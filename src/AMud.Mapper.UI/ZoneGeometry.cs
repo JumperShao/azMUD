@@ -1,0 +1,360 @@
+using AMud.Mapper.Model;
+using Avalonia;
+using Avalonia.Media;
+
+namespace AMud.Mapper.UI;
+
+/// <summary>Kind of per-room marker drawn inside or next to the room box.</summary>
+[Flags]
+public enum RoomMarkers
+{
+    None = 0,
+    /// <summary>An exit up (triangle in the top half).</summary>
+    Up = 1,
+    /// <summary>An exit down (triangle in the bottom half).</summary>
+    Down = 2,
+    /// <summary>A non-standard ("Other") exit: small solid circle at the lower right (cMUD).</summary>
+    Other = 4,
+    /// <summary>Do-Not-Enter room.</summary>
+    DoNotEnter = 8,
+    /// <summary>An unexplored up/down stub.</summary>
+    UpStub = 16,
+    DownStub = 32,
+}
+
+/// <summary>A room as drawn: box in map units plus markers.</summary>
+public sealed class RoomVisual
+{
+    public required MapRoom Room { get; init; }
+    public required Rect Bounds { get; init; }
+    public required Color Fill { get; init; }
+    public RoomMarkers Markers { get; set; }
+    /// <summary>Label text and side (<see cref="MapRoom.LabelDir"/>), or null.</summary>
+    public string? Label { get; init; }
+    public MapDir LabelDir { get; init; } = MapDir.None;
+    public MapStyle? LabelStyle { get; init; }
+    /// <summary>Sides on which a self-loop is drawn as a small circle.</summary>
+    public List<MapDir> Loops { get; } = new();
+}
+
+/// <summary>A link (both halves of a pair) or a stub, in map units.</summary>
+public sealed class LinkVisual
+{
+    public required MapExit Exit { get; init; }
+    public required Point[] Points { get; init; }
+    public required Rect Bounds { get; init; }
+    public Color? Color { get; init; }
+    /// <summary>Arrowhead at the last point (one-way link).</summary>
+    public bool OneWay { get; init; }
+    /// <summary>Drawn dashed when untested links are shown (cMUD ShowTested).</summary>
+    public bool Untested { get; init; }
+    /// <summary>A stub (broken link, zone link, link to another level, or unexplored exit).</summary>
+    public bool IsStub { get; init; }
+    /// <summary>Text drawn at the stub end (Link Label, or destination zone name for zone links).</summary>
+    public string? Label { get; init; }
+    /// <summary>Destination zone for zone links (double-click opens it).</summary>
+    public int? TargetZoneId { get; init; }
+    /// <summary>Door markers: position and fill.</summary>
+    public List<(Point At, Color Fill, bool Locked)> Doors { get; } = new();
+}
+
+/// <summary>A DrawTbl label.</summary>
+public sealed class LabelVisual
+{
+    public required MapLabel Label { get; init; }
+    public required Point Position { get; init; }
+    public MapStyle? Style { get; init; }
+}
+
+/// <summary>Everything drawn on one level of a zone, precomputed in map units.</summary>
+public sealed class LevelGeometry
+{
+    public int Level { get; init; }
+    public List<RoomVisual> Rooms { get; } = new();
+    public List<LinkVisual> Links { get; } = new();
+    public List<LabelVisual> Labels { get; } = new();
+    public Rect Bounds { get; set; }
+}
+
+/// <summary>
+/// Precomputed drawing geometry of one zone (all levels), built from the map the way cMUD draws it: rooms as boxes at
+/// their centre coordinates, compass links from room edge to room edge (with MetaTbl bends), up/down/other markers,
+/// stubs for unexplored, broken, cross-level and zone links, one-way arrows and door markers.
+/// </summary>
+public sealed class ZoneGeometry
+{
+    /// <summary>Length of a stub line in map units (a quarter of the grid spacing).</summary>
+    public const double StubLength = 60;
+
+    private readonly Dictionary<int, LevelGeometry> _levels = new();
+    private readonly Dictionary<int, RoomVisual> _byRoom = new();
+
+    private ZoneGeometry(MapZone? zone, int zoneId, long revision)
+    {
+        Zone = zone;
+        ZoneId = zoneId;
+        Revision = revision;
+    }
+
+    public MapZone? Zone { get; }
+    public int ZoneId { get; }
+
+    /// <summary>The map revision this geometry was built from.</summary>
+    public long Revision { get; }
+
+    /// <summary>Levels that contain rooms or labels, ascending.</summary>
+    public IReadOnlyList<int> Levels => _levels.Keys.Order().ToList();
+
+    public LevelGeometry? GetLevel(int z) => _levels.GetValueOrDefault(z);
+
+    public RoomVisual? GetRoom(int roomId) => _byRoom.GetValueOrDefault(roomId);
+
+    /// <summary>Bounds of all levels.</summary>
+    public Rect Bounds { get; private set; }
+
+    /// <summary>Builds the geometry for a zone.</summary>
+    public static ZoneGeometry Build(MapDatabase db, int zoneId, MapRenderSettings settings)
+    {
+        var zone = db.Zones.Get(zoneId);
+        var g = new ZoneGeometry(zone, zoneId, db.Revision);
+        var roomW = zone?.RoomWidth ?? MapZone.DefaultRoomSize;
+        var roomH = zone?.RoomHeight ?? MapZone.DefaultRoomSize;
+        var defaultStyle = db.Styles.Get(0);
+
+        // Rooms (stacked rooms at the same spot are drawn slightly offset, like cMUD).
+        var stacks = new Dictionary<(int, int, int), int>();
+        foreach (var room in db.RoomsInZone(zoneId).OrderBy(r => r.Id))
+        {
+            var key = (room.X, room.Y, room.Z);
+            stacks.TryGetValue(key, out var depth);
+            stacks[key] = depth + 1;
+            var w = room.Width > 0 ? room.Width : roomW;
+            var h = room.Height > 0 ? room.Height : roomH;
+            var offset = depth * 16.0;
+            var rect = new Rect(room.X - w / 2.0 + offset, room.Y - h / 2.0 + offset, w, h);
+            var kind = db.RoomKinds.Get(room.KindId);
+            var fill = !room.Color.IsNone ? MapRenderSettings.ToColor(room.Color)
+                : kind is not null && !kind.Color.IsNone ? MapRenderSettings.ToColor(kind.Color)
+                : settings.RoomColor;
+            string? label = null;
+            if (room.LabelDir != MapDir.None)
+                label = settings.UseRoomName || room.ShortName.Length == 0 ? room.Name : room.ShortName;
+            var visual = new RoomVisual
+            {
+                Room = room, Bounds = rect, Fill = fill, Label = label, LabelDir = room.LabelDir,
+                LabelStyle = db.Styles.Get(room.StyleId) ?? defaultStyle,
+                Markers = room.DoNotEnter ? RoomMarkers.DoNotEnter : RoomMarkers.None,
+            };
+            g._byRoom[room.Id] = visual;
+            g.Level(room.Z).Rooms.Add(visual);
+        }
+
+        // Links.
+        foreach (var visual in g._byRoom.Values)
+        {
+            var room = visual.Room;
+            foreach (var exit in db.ExitsFrom(room.Id)) g.AddExit(db, visual, exit);
+        }
+
+        // Labels.
+        foreach (var label in db.LabelsInZone(zoneId))
+        {
+            g.Level(label.Z).Labels.Add(new LabelVisual
+            {
+                Label = label, Position = new Point(label.X, label.Y), Style = db.Styles.Get(label.StyleId) ?? defaultStyle,
+            });
+        }
+
+        foreach (var level in g._levels.Values)
+        {
+            Rect? b = null;
+            foreach (var r in level.Rooms) b = b is null ? r.Bounds : b.Value.Union(r.Bounds);
+            foreach (var l in level.Links) b = b is null ? l.Bounds : b.Value.Union(l.Bounds);
+            foreach (var l in level.Labels) b = b is null ? new Rect(l.Position, new Size(Math.Max(1, l.Label.Width), Math.Max(1, l.Label.Height))) : b.Value.Union(new Rect(l.Position, new Size(Math.Max(1, l.Label.Width), Math.Max(1, l.Label.Height))));
+            level.Bounds = b ?? default;
+        }
+        Rect? all = null;
+        foreach (var level in g._levels.Values)
+            if (level.Rooms.Count > 0) all = all is null ? level.Bounds : all.Value.Union(level.Bounds);
+        g.Bounds = all ?? default;
+        return g;
+    }
+
+    private LevelGeometry Level(int z)
+    {
+        if (!_levels.TryGetValue(z, out var level)) _levels[z] = level = new LevelGeometry { Level = z };
+        return level;
+    }
+
+    private void AddExit(MapDatabase db, RoomVisual from, MapExit exit)
+    {
+        var dir = exit.Direction;
+        if (exit.IsOther || dir == MapDir.Other)
+        {
+            // cMUD: an Other link is drawn as a small solid circle at the lower right of the room.
+            if (dir == MapDir.Other || dir == MapDir.None)
+            {
+                from.Markers |= RoomMarkers.Other;
+                return;
+            }
+        }
+        if (dir == MapDir.None) return;
+
+        var stub = exit.IsStub;
+        if (dir == MapDir.Up)
+        {
+            from.Markers |= stub ? RoomMarkers.UpStub : RoomMarkers.Up;
+            return;
+        }
+        if (dir == MapDir.Down)
+        {
+            from.Markers |= stub ? RoomMarkers.DownStub : RoomMarkers.Down;
+            return;
+        }
+
+        var start = Edge(from.Bounds, dir);
+        var kind = exit.Kind;
+        Color? lineColor = kind is not null && !kind.Color.IsNone ? MapRenderSettings.ToColor(kind.Color) : null;
+
+        if (exit.IsLoop)
+        {
+            from.Loops.Add(dir);
+            return;
+        }
+
+        var target = stub ? null : _byRoom.GetValueOrDefault(exit.ToId);
+        var targetRoom = stub ? null : db.GetRoom(exit.ToId);
+        var drawLink = (exit.Flags & ExitFlags.DrawLink) != 0 && (exit.Flags & ExitFlags.ZoneStub) == 0;
+        var sameLevel = target is not null && target.Room.Z == from.Room.Z;
+
+        if (stub || target is null || !sameLevel || !drawLink)
+        {
+            var (ux, uy) = Unit(dir);
+            var end = new Point(start.X + ux * StubLength, start.Y + uy * StubLength);
+            string? label = exit.Label.Length > 0 ? exit.Label : null;
+            int? targetZone = null;
+            if (targetRoom is not null && targetRoom.ZoneId != from.Room.ZoneId)
+            {
+                targetZone = targetRoom.ZoneId;
+                label ??= db.Zones.Get(targetRoom.ZoneId)?.Name;
+            }
+            var visual = new LinkVisual
+            {
+                Exit = exit, Points = [start, end], Bounds = BoundsOf([start, end]), Color = lineColor, IsStub = true,
+                Untested = !exit.Tested, Label = label, TargetZoneId = targetZone,
+                OneWay = false,
+            };
+            AddDoor(visual, exit, start, end);
+            Level(from.Room.Z).Links.Add(visual);
+            return;
+        }
+
+        // A full link between two drawn rooms on this level. Pairs are drawn once (by the lower exit id).
+        var reverse = exit.Reverse;
+        if (reverse is not null && reverse.Id < exit.Id && IsDrawnAsLine(reverse, db)) return;
+
+        var arrival = exit.ArrivalDirection.IsCompass() ? exit.ArrivalDirection
+            : reverse is not null && reverse.Direction.IsCompass() ? reverse.Direction
+            : dir.Reverse();
+        var endPoint = Edge(target!.Bounds, arrival);
+        var points = new List<Point> { start };
+        var meta = exit.MetaId > 0 ? db.Metas.Get(exit.MetaId) : null;
+        if (meta is null && reverse is not null && reverse.MetaId > 0) meta = db.Metas.Get(reverse.MetaId);
+        if (meta is not null)
+        {
+            var bends = meta.Points.Select(p => new Point(p.X, p.Y)).ToList();
+            // Bends are stored once for the pair; order them from this end.
+            if (bends.Count > 1 && Distance(bends[^1], start) < Distance(bends[0], start)) bends.Reverse();
+            points.AddRange(bends);
+        }
+        points.Add(endPoint);
+        var link = new LinkVisual
+        {
+            Exit = exit, Points = points.ToArray(), Bounds = BoundsOf(points), Color = lineColor,
+            OneWay = reverse is null, Untested = !exit.Tested && (reverse?.Tested ?? false) == false,
+        };
+        var bothDoors = exit.Kind is { IsDoor: true } && reverse?.Kind is { IsDoor: true };
+        if (bothDoors)
+        {
+            // A two-sided door: one marker in the middle of the link.
+            var mid = Midpoint(points);
+            var doorKind = exit.Kind!.IsLocked || !reverse!.Kind!.IsLocked ? exit.Kind : reverse.Kind!;
+            link.Doors.Add((mid, DoorFill(doorKind), doorKind.IsLocked));
+        }
+        else
+        {
+            AddDoor(link, exit, points[0], points[1]);
+            if (reverse is not null) AddDoor(link, reverse, points[^1], points[^2]);
+        }
+        Level(from.Room.Z).Links.Add(link);
+    }
+
+    private bool IsDrawnAsLine(MapExit reverse, MapDatabase db)
+    {
+        if (reverse.IsStub || !reverse.Direction.IsCompass() || reverse.IsLoop || reverse.IsOther) return false;
+        if ((reverse.Flags & ExitFlags.DrawLink) == 0 || (reverse.Flags & ExitFlags.ZoneStub) != 0) return false;
+        var from = _byRoom.GetValueOrDefault(reverse.FromId);
+        var to = _byRoom.GetValueOrDefault(reverse.ToId);
+        return from is not null && to is not null && from.Room.Z == to.Room.Z;
+    }
+
+    private static void AddDoor(LinkVisual link, MapExit exit, Point from, Point towards)
+    {
+        var kind = exit.Kind;
+        if (kind is not { IsDoor: true }) return;
+        // The door marker sits on the owning end of the link, a little away from the room edge.
+        var d = Distance(from, towards);
+        var t = d <= 0 ? 0 : Math.Min(0.5, 30 / d);
+        var at = new Point(from.X + (towards.X - from.X) * t, from.Y + (towards.Y - from.Y) * t);
+        link.Doors.Add((at, DoorFill(kind), kind.IsLocked));
+    }
+
+    private static Color DoorFill(MapExitKind kind) =>
+        !kind.FillColor.IsNone ? MapRenderSettings.ToColor(kind.FillColor) : (kind.IsLocked ? Colors.Black : Colors.White);
+
+    private static Point Midpoint(IReadOnlyList<Point> points)
+    {
+        var total = 0.0;
+        for (var i = 0; i + 1 < points.Count; i++) total += Distance(points[i], points[i + 1]);
+        var half = total / 2;
+        for (var i = 0; i + 1 < points.Count; i++)
+        {
+            var d = Distance(points[i], points[i + 1]);
+            if (half <= d && d > 0)
+            {
+                var t = half / d;
+                return new Point(points[i].X + (points[i + 1].X - points[i].X) * t, points[i].Y + (points[i + 1].Y - points[i].Y) * t);
+            }
+            half -= d;
+        }
+        return points[0];
+    }
+
+    /// <summary>Point on the edge (or corner, for diagonals) of a room box in a compass direction.</summary>
+    public static Point Edge(Rect r, MapDir dir)
+    {
+        var (ux, uy) = Unit(dir);
+        return new Point(r.Center.X + ux * r.Width / 2, r.Center.Y + uy * r.Height / 2);
+    }
+
+    private static (int X, int Y) Unit(MapDir dir)
+    {
+        var (dx, dy, _) = dir.Delta();
+        return (dx, dy);
+    }
+
+    private static double Distance(Point a, Point b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
+    private static Rect BoundsOf(IReadOnlyList<Point> points)
+    {
+        double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+        foreach (var p in points)
+        {
+            x0 = Math.Min(x0, p.X);
+            y0 = Math.Min(y0, p.Y);
+            x1 = Math.Max(x1, p.X);
+            y1 = Math.Max(y1, p.Y);
+        }
+        return new Rect(x0, y0, Math.Max(1, x1 - x0), Math.Max(1, y1 - y0));
+    }
+}

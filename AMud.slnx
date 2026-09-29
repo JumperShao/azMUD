@@ -6,6 +6,7 @@
     <Project Path="src/AMud.Lua/AMud.Lua.csproj" />
     <Project Path="src/AMud.Mapper/AMud.Mapper.csproj" />
     <Project Path="src/AMud.Import/AMud.Import.csproj" />
+    <Project Path="src/AMud.Mapper.UI/AMud.Mapper.UI.csproj" />
     <Project Path="src/AMud.App/AMud.App.csproj" />
   </Folder>
   <Folder Name="/tests/">

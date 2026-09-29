@@ -1,0 +1,630 @@
+using AMud.Mapper.Directions;
+using AMud.Mapper.Editing;
+using AMud.Mapper.Model;
+
+namespace AMud.Mapper.Tracking;
+
+/// <summary>cMUD mapper modes.</summary>
+public enum MapperMode
+{
+    /// <summary>Follow existing rooms and links; never create rooms (cMUD "Follow mode").</summary>
+    Follow,
+
+    /// <summary>Create rooms and links while moving into unknown territory (cMUD "Map mode").</summary>
+    Map,
+
+    /// <summary>Tracking disabled: movement commands are ignored.</summary>
+    Off,
+}
+
+/// <summary>A movement command waiting for the MUD to confirm it (the cMUD "Direction Queue").</summary>
+/// <param name="Command">The command as sent.</param>
+/// <param name="Direction">Map direction of the move (<see cref="MapDir.Other"/> for non-standard commands and portals).</param>
+/// <param name="FromRoomId">Predicted room the move starts from (-1 if unknown).</param>
+/// <param name="Exit">Existing exit expected to be followed (may be a stub).</param>
+/// <param name="ExpectedRoomId">Predicted destination (-1 if unknown).</param>
+/// <param name="Portal">Portal used, if the command is a portal.</param>
+/// <param name="Placement">For <c>&gt;cmd&gt;dir</c> map-dir syntax: where to place a new room.</param>
+public sealed record PendingMove(string Command, MapDir Direction, int FromRoomId, MapExit? Exit, int ExpectedRoomId,
+    MapPortal? Portal = null, MapDir? Placement = null);
+
+/// <summary>Why the current room changed.</summary>
+public enum RoomChangeReason
+{
+    /// <summary>A queued move was confirmed.</summary>
+    Moved,
+    /// <summary>Set explicitly (#TELEPORT, clicking on the map).</summary>
+    Teleported,
+    /// <summary>A new room was created by automapping.</summary>
+    Created,
+    /// <summary>The room was identified from MUD data (vnum or unique name/description) without a matching move.</summary>
+    Relocated,
+}
+
+/// <summary>Event data for <see cref="RoomTracker.CurrentRoomChanged"/>.</summary>
+public sealed class RoomChangedEventArgs(int previousRoomId, int currentRoomId, RoomChangeReason reason, MapExit? via) : EventArgs
+{
+    public int PreviousRoomId { get; } = previousRoomId;
+    public int CurrentRoomId { get; } = currentRoomId;
+    public RoomChangeReason Reason { get; } = reason;
+    public MapExit? Via { get; } = via;
+}
+
+/// <summary>Outcome of processing a room observation.</summary>
+public enum TrackOutcome
+{
+    /// <summary>Moved to an existing room.</summary>
+    Moved,
+    /// <summary>Stayed in the current room (e.g. <c>look</c>).</summary>
+    Stayed,
+    /// <summary>A new room was created (Map mode).</summary>
+    Created,
+    /// <summary>Moved to a room identified by vnum/name without a matching queued move.</summary>
+    Relocated,
+    /// <summary>The room could not be identified (Follow mode, unknown territory).</summary>
+    Lost,
+}
+
+/// <summary>Result of <see cref="RoomTracker.OnRoomInfo"/>.</summary>
+public sealed record TrackResult(TrackOutcome Outcome, MapRoom? Room, PendingMove? Move = null, bool NameMismatch = false);
+
+/// <summary>Options for <see cref="RoomTracker"/>.</summary>
+public sealed class TrackerOptions
+{
+    /// <summary>Use the MUD's room number to identify rooms (cMUD "Use vNum to match rooms", on by default).</summary>
+    public bool UseVnumMatching { get; set; } = true;
+
+    /// <summary>In Map mode, store the MUD's vnum on matched rooms that do not have it yet (cMUD 3 GMCP behaviour).</summary>
+    public bool UpdateVnums { get; set; } = true;
+
+    /// <summary>Also compare descriptions when matching by name.</summary>
+    public bool MatchDescription { get; set; }
+
+    /// <summary>In Map mode, create unexplored stub exits for exits the MUD lists that the room does not have yet.</summary>
+    public bool CreateStubs { get; set; } = true;
+
+    /// <summary>Connect to an existing room at the target position when it has a stub (or no exit) back (cMUD <c>ConnectStub</c>).</summary>
+    public bool ConnectStub { get; set; } = true;
+
+    /// <summary>Always connect to an existing room at the target position, whatever its name (cMUD <c>AlwaysConnect</c>).</summary>
+    public bool AlwaysConnect { get; set; }
+
+    /// <summary>Create the reverse half of new links (cMUD default: two-way).</summary>
+    public bool TwoWayLinks { get; set; } = true;
+
+    /// <summary>
+    /// When a room arrives without a queued move and without a vnum, relocate if exactly one room matches its name and
+    /// (non-empty) description.
+    /// </summary>
+    public bool RelocateByDescription { get; set; } = true;
+
+    /// <summary>Create zones named after <see cref="RoomObservation.Zone"/> when no zone of that name exists (Map mode).</summary>
+    public bool CreateZonesFromObservation { get; set; }
+
+    /// <summary>Prefix for non-standard movement while mapping (<c>&gt;enter</c>, <c>&gt;enter&gt;e</c>), cMUD's MapDir char.</summary>
+    public char MapDirChar { get; set; } = '>';
+
+    /// <summary>Record automapping changes on the editor's undo stack.</summary>
+    public bool RecordUndo { get; set; } = true;
+}
+
+/// <summary>
+/// The location tracker / automapper. The session calls <see cref="NotifyMove"/> for every command sent (it ignores
+/// non-movement commands), <see cref="OnRoomInfo"/> when room data arrives (GMCP, MXP tags, #TAG, text capture), and
+/// <see cref="CancelMove"/> for failed moves (#NODIR). See README.md for the matching rules.
+/// </summary>
+public sealed class RoomTracker
+{
+    private readonly List<PendingMove> _queue = new();
+    private int _currentRoomId = -1;
+
+    public RoomTracker(MapDatabase db, DirectionTable? directions = null, MapEditor? editor = null)
+    {
+        Database = db;
+        Directions = directions ?? DirectionTable.FromMap(db);
+        Editor = editor ?? new MapEditor(db);
+    }
+
+    public MapDatabase Database { get; }
+    public DirectionTable Directions { get; set; }
+    public MapEditor Editor { get; }
+    public TrackerOptions Options { get; } = new();
+
+    public MapperMode Mode { get; set; } = MapperMode.Follow;
+
+    /// <summary>Current room key, or -1.</summary>
+    public int CurrentRoomId => _currentRoomId;
+
+    /// <summary>The current room record.</summary>
+    public MapRoom? CurrentRoom => Database.GetRoom(_currentRoomId);
+
+    /// <summary>The direction queue (oldest first).</summary>
+    public IReadOnlyList<PendingMove> Queue => _queue;
+
+    /// <summary>The last observation processed.</summary>
+    public RoomObservation? LastObservation { get; private set; }
+
+    public event EventHandler<RoomChangedEventArgs>? CurrentRoomChanged;
+
+    /// <summary>Raised when automapping creates a room (cMUD <c>onRoomCreate</c>).</summary>
+    public event EventHandler<MapRoom>? RoomCreated;
+
+    /// <summary>Raised when the direction queue changes.</summary>
+    public event EventHandler? QueueChanged;
+
+    // ------------------------------------------------------------------ movement queue
+
+    /// <summary>
+    /// Called for each command sent to the MUD. Movement commands (direction commands, a non-standard exit command of
+    /// the predicted room, a portal name, or the <c>&gt;cmd[&gt;dir]</c> map-dir syntax) are queued; returns true if
+    /// the command was treated as a movement.
+    /// </summary>
+    public bool NotifyMove(string command)
+    {
+        if (Mode == MapperMode.Off) return false;
+        var cmd = command.Trim();
+        if (cmd.Length == 0) return false;
+        var from = PredictedRoomId;
+
+        MapDir? placement = null;
+        var forceOther = false;
+        if (cmd[0] == Options.MapDirChar && cmd.Length > 1)
+        {
+            var parts = cmd[1..].Split(Options.MapDirChar, 2);
+            cmd = parts[0].Trim();
+            if (parts.Length > 1 && MapDirs.TryParse(parts[1], out var pd)) placement = pd;
+            else if (parts.Length > 1 && Directions.TryGetDirection(parts[1], out var pd2)) placement = pd2;
+            forceOther = true;
+        }
+
+        // 1. A non-standard exit (or command override) of the predicted room.
+        if (from >= 0 && Database.FindExitByCommand(from, cmd) is { } byCommand)
+        {
+            Enqueue(new PendingMove(cmd, byCommand.IsOther ? MapDir.Other : byCommand.Direction, from, byCommand,
+                byCommand.IsStub ? -1 : byCommand.ToId, null, placement));
+            return true;
+        }
+
+        // 2. A direction command.
+        if (!forceOther && Directions.TryGetDirection(cmd, out var dir))
+        {
+            var exit = from >= 0 ? FindDirectionExit(from, dir) : null;
+            Enqueue(new PendingMove(cmd, dir, from, exit, exit is null || exit.IsStub ? -1 : exit.ToId));
+            return true;
+        }
+
+        // 3. A portal.
+        var portal = Database.Portals.FirstOrDefault(p => p.Enabled && p.Command.Equals(cmd, StringComparison.OrdinalIgnoreCase));
+        if (portal is not null)
+        {
+            Enqueue(new PendingMove(cmd, MapDir.Other, from, null, portal.ToId, portal));
+            return true;
+        }
+
+        // 4. Explicit map-dir syntax for a new non-standard exit.
+        if (forceOther)
+        {
+            Enqueue(new PendingMove(cmd, MapDir.Other, from, null, -1, null, placement));
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Removes the <b>last</b> queued move (<c>#NODIR</c>), or the whole queue (<c>#NODIR 1</c>).
+    /// </summary>
+    public void CancelMove(bool all = false)
+    {
+        if (_queue.Count == 0) return;
+        if (all) _queue.Clear();
+        else _queue.RemoveAt(_queue.Count - 1);
+        QueueChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Clears the direction queue.</summary>
+    public void ClearQueue() => CancelMove(all: true);
+
+    /// <summary>The direction at the top of the queue (<c>%lastdir</c>), or null.</summary>
+    public PendingMove? NextPendingMove => _queue.Count > 0 ? _queue[0] : null;
+
+    /// <summary>Where the character will be once all queued moves succeed (or -1 when unknown).</summary>
+    public int PredictedRoomId
+    {
+        get
+        {
+            if (_queue.Count == 0) return _currentRoomId;
+            return _queue[^1].ExpectedRoomId;
+        }
+    }
+
+    /// <summary>Sets the current room without moving (#TELEPORT). Clears the queue unless <paramref name="clearQueue"/> is false.</summary>
+    public bool SetCurrentRoom(int roomId, bool clearQueue = true)
+    {
+        if (roomId != -1 && Database.GetRoom(roomId) is null) return false;
+        if (clearQueue) ClearQueue();
+        ChangeRoom(roomId, RoomChangeReason.Teleported, null);
+        return true;
+    }
+
+    /// <summary>
+    /// Moves the marker one step along an existing link without sending anything (<c>#MOVE dir</c>). Returns false when
+    /// there is no such link.
+    /// </summary>
+    public bool Move(string direction)
+    {
+        var from = _currentRoomId;
+        if (from < 0) return false;
+        var exit = Database.FindExitByCommand(from, direction);
+        if (exit is null && Directions.TryGetDirection(direction, out var dir)) exit = FindDirectionExit(from, dir);
+        if (exit is null || exit.IsStub) return false;
+        ChangeRoom(exit.ToId, RoomChangeReason.Moved, exit);
+        return true;
+    }
+
+    /// <summary>Confirms the oldest queued move without room data (<c>#OK</c>, dark rooms).</summary>
+    public TrackResult ConfirmMove() => OnRoomInfo(new RoomObservation { Source = "#OK" });
+
+    // ------------------------------------------------------------------ room arrival
+
+    /// <summary>
+    /// Processes room data from the MUD: pops the oldest queued move, identifies the room (vnum → expected link → name,
+    /// exits and zone fallbacks), and in Map mode creates rooms and links for unknown territory.
+    /// </summary>
+    public TrackResult OnRoomInfo(RoomObservation observation)
+    {
+        if (Mode == MapperMode.Off) return new TrackResult(TrackOutcome.Stayed, CurrentRoom);
+        LastObservation = observation;
+        PendingMove? move = null;
+        if (_queue.Count > 0)
+        {
+            move = _queue[0];
+            _queue.RemoveAt(0);
+            QueueChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        var fromId = _currentRoomId;
+        var from = Database.GetRoom(fromId);
+        var exit = move is null ? null : ResolveExit(move, fromId);
+        var expected = exit is not null && !exit.IsStub ? Database.GetRoom(exit.ToId) : null;
+        if (expected is null && move?.Portal is { } portal) expected = Database.GetRoom(portal.ToId);
+
+        // 1. Identify by vnum.
+        MapRoom? target = null;
+        if (Options.UseVnumMatching && observation.Vnum is { } vnum)
+            target = FindByVnum(vnum, observation.Zone, expected, from);
+
+        // 2. The link we expected to follow.
+        var mismatch = false;
+        if (target is null && expected is not null)
+        {
+            if (NameMatches(expected, observation)) target = expected;
+            else
+            {
+                // Several links in that direction? Pick one whose destination matches.
+                var alt = move is null ? null : Database.ExitsFrom(fromId)
+                    .Where(e => !e.IsStub && e != exit && (e.Direction == move.Direction || e.Command.Equals(move.Command, StringComparison.OrdinalIgnoreCase)))
+                    .Select(e => Database.GetRoom(e.ToId)).FirstOrDefault(r => r is not null && NameMatches(r, observation));
+                if (alt is not null) target = alt;
+                else
+                {
+                    target = expected; // trust the map, but report the mismatch
+                    mismatch = true;
+                }
+            }
+        }
+
+        // 3. No move: "look", or an unsolicited room change.
+        if (target is null && move is null)
+        {
+            if (from is not null && (observation.Name is null || NameMatches(from, observation)))
+                return Finish(new TrackResult(TrackOutcome.Stayed, from), from, observation, null, fromId);
+            var located = LocateByText(observation);
+            if (located is not null)
+            {
+                ChangeRoom(located.Id, RoomChangeReason.Relocated, null);
+                return new TrackResult(TrackOutcome.Relocated, located);
+            }
+            return new TrackResult(TrackOutcome.Lost, from);
+        }
+
+        // 4. Unknown territory.
+        if (target is null && move is not null)
+        {
+            if (Mode == MapperMode.Map && from is not null)
+                return CreateOrConnect(move, from, exit, observation);
+            var located = LocateByText(observation);
+            if (located is not null)
+            {
+                ChangeRoom(located.Id, RoomChangeReason.Relocated, null);
+                return new TrackResult(TrackOutcome.Relocated, located, move);
+            }
+            return new TrackResult(TrackOutcome.Lost, from, move);
+        }
+
+        var outcome = move is null
+            ? (target!.Id == fromId ? TrackOutcome.Stayed : TrackOutcome.Relocated)
+            : (target!.Id == expected?.Id ? TrackOutcome.Moved : TrackOutcome.Relocated);
+        var result = new TrackResult(outcome, target, move, mismatch);
+
+        // In Map mode, record a newly discovered link (e.g. vnum match without an existing exit).
+        if (Mode == MapperMode.Map && move is not null && from is not null && target.Id != from.Id &&
+            (exit is null || exit.IsStub) && move.Portal is null)
+        {
+            using (RecordScope())
+                exit = CreateLink(move, from, target, observation, exit);
+            result = result with { Outcome = TrackOutcome.Moved };
+        }
+        else if (exit is not null && !exit.Tested && Mode == MapperMode.Map && exit.ToId == target.Id)
+        {
+            using (RecordScope()) Editor.SetProperty(exit, nameof(MapExit.Tested), true);
+        }
+
+        return Finish(result, target, observation, exit is not null && exit.ToId == target.Id ? exit : null, fromId);
+    }
+
+    private TrackResult Finish(TrackResult result, MapRoom room, RoomObservation obs, MapExit? via, int previous)
+    {
+        if (Mode == MapperMode.Map) UpdateRoomFromObservation(room, obs);
+        if (room.Id != previous)
+            ChangeRoom(room.Id, result.Outcome == TrackOutcome.Created ? RoomChangeReason.Created
+                : result.Outcome == TrackOutcome.Relocated ? RoomChangeReason.Relocated : RoomChangeReason.Moved, via);
+        return result;
+    }
+
+    // ------------------------------------------------------------------ automapping
+
+    private TrackResult CreateOrConnect(PendingMove move, MapRoom from, MapExit? stub, RoomObservation obs)
+    {
+        using var scope = RecordScope();
+        using var group = Editor.Group("Map room");
+        var zone = ChooseZone(from, obs);
+        var placeDir = move.Placement ?? (move.Direction.IsStandard() ? move.Direction : (MapDir?)null);
+        var (x, y, z) = zone.Id == from.ZoneId
+            ? PlaceNear(from, zone, placeDir)
+            : (0, 0, 0);
+
+        // ConnectStub / AlwaysConnect: an existing room at the target position.
+        MapRoom? existing = null;
+        if (zone.Id == from.ZoneId && placeDir is { } pd)
+        {
+            var (tx, ty, tz) = Offset(from, zone, pd);
+            foreach (var r in Database.RoomsAt(zone.Id, tx, ty, tz))
+            {
+                if (Options.AlwaysConnect) { existing = r; break; }
+                if (!Options.ConnectStub || !NameMatches(r, obs)) continue;
+                var back = pd.Reverse();
+                var backExit = back == MapDir.None ? null : FindDirectionExit(r.Id, back);
+                if (backExit is null || backExit.IsStub || backExit.ToId == from.Id) { existing = r; break; }
+            }
+        }
+
+        if (existing is not null)
+        {
+            var link = CreateLink(move, from, existing, obs, stub);
+            group.Dispose();
+            return Finish(new TrackResult(TrackOutcome.Moved, existing, move), existing, obs, link, from.Id);
+        }
+
+        var room = Editor.AddRoom(zone.Id, x, y, z, obs.Name ?? "", obs.Description ?? "", obs.Vnum);
+        if (obs.Vnum is not null) Editor.SetProperty(room, nameof(MapRoom.Flags), room.Flags | RoomFlags.RealVnum);
+        var via = CreateLink(move, from, room, obs, stub);
+        if (Options.CreateStubs && obs.Exits is not null) AddObservedExits(room, obs);
+        group.Dispose();
+        RoomCreated?.Invoke(this, room);
+        return Finish(new TrackResult(TrackOutcome.Created, room, move), room, obs, via, from.Id);
+    }
+
+    private MapExit CreateLink(PendingMove move, MapRoom from, MapRoom to, RoomObservation obs, MapExit? stub)
+    {
+        var standard = move.Direction.IsStandard() && move.Portal is null;
+        var drawDir = standard ? move.Direction : move.Placement ?? MapDir.Other;
+        var command = standard ? "" : move.Command;
+        var reverse = standard ? move.Direction.Reverse() : MapDir.None;
+        var twoWay = Options.TwoWayLinks && reverse != MapDir.None &&
+                     (obs.Exits is null || obs.Exits.Any(e => ExitDirection(e) == reverse)) &&
+                     FindDirectionExit(to.Id, reverse) is null or { IsStub: true };
+        // LinkRooms reuses an unexplored stub in drawDir (the stub parameter), so no duplicate exit is created.
+        _ = stub;
+        var (forward, back) = Editor.LinkRooms(from.Id, drawDir, to.Id, standard ? reverse : MapDir.None, twoWay, command);
+        if (back is null && reverse != MapDir.None && FindDirectionExit(to.Id, reverse) is { IsStub: false, ReverseId: < 0 } existingBack &&
+            existingBack.ToId == from.Id)
+        {
+            // The destination already links back to us (e.g. we went up and now come down): pair the halves.
+            Editor.SetProperty(existingBack, nameof(MapExit.ReverseId), forward.Id);
+            Editor.SetProperty(forward, nameof(MapExit.ReverseId), existingBack.Id);
+        }
+        return forward;
+    }
+
+    private void AddObservedExits(MapRoom room, RoomObservation obs)
+    {
+        foreach (var oe in obs.Exits!)
+        {
+            var dir = ExitDirection(oe);
+            if (dir == MapDir.None)
+            {
+                if (Database.FindExitByCommand(room.Id, oe.Direction) is null)
+                    Editor.AddStub(room.Id, MapDir.Other, oe.Direction);
+                continue;
+            }
+            if (FindDirectionExit(room.Id, dir) is not null) continue;
+            // GMCP gives destination vnums: link straight to known rooms.
+            if (oe.ToVnum is { } tv && FindByVnum(tv, obs.Zone, null, room) is { } dest && dest.Id != room.Id)
+            {
+                var back = FindDirectionExit(dest.Id, dir.Reverse());
+                var twoWay = back is null || back.IsStub;
+                Editor.LinkRooms(room.Id, dir, dest.Id, dir.Reverse(), twoWay: twoWay && Options.TwoWayLinks, tested: false);
+                continue;
+            }
+            var ex = Editor.AddStub(room.Id, dir);
+            if (oe.IsDoor) Editor.SetProperty(ex, nameof(MapExit.KindId), 1);
+        }
+    }
+
+    private void UpdateRoomFromObservation(MapRoom room, RoomObservation obs)
+    {
+        using var scope = RecordScope();
+        var reload = room.Flags;
+        if (obs.Name is { Length: > 0 } name && (room.Name.Length == 0 || (reload & RoomFlags.Reload16) != 0 && room.Name != name))
+            Editor.SetProperty(room, nameof(MapRoom.Name), name);
+        if (obs.Description is { Length: > 0 } desc && (room.Description.Length == 0 || (reload & RoomFlags.Reload8) != 0) && room.Description != desc)
+            Editor.SetProperty(room, nameof(MapRoom.Description), desc);
+        if (Options.UpdateVnums && obs.Vnum is { } v && room.Vnum != v && (room.Flags & RoomFlags.RealVnum) == 0 &&
+            !Database.RoomsByVnum(v).Any(r => r.ZoneId == room.ZoneId && r.Id != room.Id))
+        {
+            Editor.SetProperty(room, nameof(MapRoom.Vnum), v);
+            Editor.SetProperty(room, nameof(MapRoom.Flags), room.Flags | RoomFlags.RealVnum);
+        }
+    }
+
+    private MapZone ChooseZone(MapRoom from, RoomObservation obs)
+    {
+        var fromZone = Database.Zones.Get(from.ZoneId);
+        if (obs.Zone is { Length: > 0 } zn)
+        {
+            if (fromZone is not null && fromZone.Name.Equals(zn, StringComparison.OrdinalIgnoreCase)) return fromZone;
+            var match = Database.Zones.FirstOrDefault(z => z.Name.Equals(zn, StringComparison.OrdinalIgnoreCase));
+            if (match is not null) return match;
+            if (Options.CreateZonesFromObservation) return Editor.AddZone(zn);
+        }
+        return fromZone ?? Database.Zones.FirstOrDefault() ?? Editor.AddZone("New Zone");
+    }
+
+    /// <summary>Grid position one step from <paramref name="from"/> in <paramref name="dir"/> (cMUD spacing: 2 room sizes).</summary>
+    public static (int X, int Y, int Z) Offset(MapRoom from, MapZone zone, MapDir dir)
+    {
+        var (dx, dy, dz) = dir.Delta();
+        return (from.X + dx * zone.SpacingX, from.Y + dy * zone.SpacingY, from.Z + dz);
+    }
+
+    /// <summary>
+    /// Position for a new room: one step in <paramref name="dir"/>; when the direction is unknown (non-standard exit),
+    /// the first vacant neighbouring cell (e, s, w, n, diagonals, then two steps away). An occupied target position is
+    /// used anyway (the room is stacked, as cMUD does).
+    /// </summary>
+    public (int X, int Y, int Z) PlaceNear(MapRoom from, MapZone zone, MapDir? dir)
+    {
+        if (dir is { } d && d.IsStandard()) return Offset(from, zone, d);
+        MapDir[] order = [MapDir.East, MapDir.South, MapDir.West, MapDir.North, MapDir.SouthEast, MapDir.SouthWest, MapDir.NorthWest, MapDir.NorthEast];
+        for (var ring = 1; ring <= 3; ring++)
+            foreach (var o in order)
+            {
+                var (dx, dy, _) = o.Delta();
+                var (x, y) = (from.X + dx * zone.SpacingX * ring, from.Y + dy * zone.SpacingY * ring);
+                if (!Database.RoomsAt(zone.Id, x, y, from.Z).Any()) return (x, y, from.Z);
+            }
+        return (from.X + zone.SpacingX, from.Y + zone.SpacingY, from.Z);
+    }
+
+    // ------------------------------------------------------------------ matching helpers
+
+    private MapExit? ResolveExit(PendingMove move, int fromId)
+    {
+        if (fromId < 0) return null;
+        if (move.FromRoomId == fromId && move.Exit is not null && Database.Exits.Contains(move.Exit.Id)) return move.Exit;
+        return Database.FindExitByCommand(fromId, move.Command)
+               ?? (move.Direction.IsStandard() ? FindDirectionExit(fromId, move.Direction) : null);
+    }
+
+    /// <summary>Exit in a standard direction that is traversed with the direction command (no command override).</summary>
+    private MapExit? FindDirectionExit(int roomId, MapDir dir)
+    {
+        MapExit? stub = null;
+        foreach (var e in Database.ExitsFrom(roomId))
+        {
+            if (e.Direction != dir || e.Command.Length > 0 && !Directions.TryGetDirection(e.Command, out _)) continue;
+            if (!e.IsStub) return e;
+            stub ??= e;
+        }
+        return stub;
+    }
+
+    private MapDir ExitDirection(ObservedExit e) =>
+        Directions.TryGetDirection(e.Direction, out var d) ? d : MapDir.None;
+
+    private MapRoom? FindByVnum(int vnum, string? zoneName, MapRoom? expected, MapRoom? near)
+    {
+        var candidates = Database.RoomsByVnum(vnum);
+        if (candidates.Count == 0)
+        {
+            var key = vnum.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            candidates = Database.Rooms.Where(r => !r.IsDeleted && r.ShortName == key).ToList();
+            if (candidates.Count == 0) return null;
+        }
+        if (candidates.Count == 1) return candidates[0];
+        if (expected is not null && candidates.Contains(expected)) return expected;
+        if (zoneName is { Length: > 0 })
+        {
+            var inZone = candidates.Where(r => Database.Zones.Get(r.ZoneId)?.Name.Equals(zoneName, StringComparison.OrdinalIgnoreCase) == true).ToList();
+            if (inZone.Count > 0) return inZone[0];
+        }
+        if (near is not null)
+        {
+            var neighbours = Database.ExitsFrom(near.Id).Select(e => e.ToId).ToHashSet();
+            var adj = candidates.FirstOrDefault(r => neighbours.Contains(r.Id));
+            if (adj is not null) return adj;
+            var sameZone = candidates.FirstOrDefault(r => r.ZoneId == near.ZoneId);
+            if (sameZone is not null) return sameZone;
+        }
+        return candidates[0];
+    }
+
+    private bool NameMatches(MapRoom room, RoomObservation obs)
+    {
+        if (obs.Name is null || room.Name.Length == 0) return true;
+        if (!string.Equals(Normalize(room.Name), Normalize(obs.Name), StringComparison.OrdinalIgnoreCase)) return false;
+        if (Options.MatchDescription && obs.Description is { Length: > 0 } d && room.Description.Length > 0)
+            return string.Equals(Normalize(room.Description), Normalize(d), StringComparison.OrdinalIgnoreCase);
+        return true;
+    }
+
+    private MapRoom? LocateByText(RoomObservation obs)
+    {
+        if (!Options.RelocateByDescription || obs.Name is not { Length: > 0 } name || obs.Description is not { Length: > 0 } desc) return null;
+        var n = Normalize(name);
+        var d = Normalize(desc);
+        MapRoom? found = null;
+        foreach (var r in Database.Rooms)
+        {
+            if (r.IsDeleted || !Normalize(r.Name).Equals(n, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!Normalize(r.Description).Equals(d, StringComparison.OrdinalIgnoreCase)) continue;
+            if (found is not null) return null; // ambiguous
+            found = r;
+        }
+        return found;
+    }
+
+    private static string Normalize(string s) =>
+        string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    private void Enqueue(PendingMove move)
+    {
+        _queue.Add(move);
+        QueueChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ChangeRoom(int roomId, RoomChangeReason reason, MapExit? via)
+    {
+        var previous = _currentRoomId;
+        _currentRoomId = roomId;
+        if (previous != roomId || reason == RoomChangeReason.Teleported)
+            CurrentRoomChanged?.Invoke(this, new RoomChangedEventArgs(previous, roomId, reason, via));
+    }
+
+    private IDisposable RecordScope() => new RecordUndoScope(Editor, Options.RecordUndo);
+
+    private sealed class RecordUndoScope : IDisposable
+    {
+        private readonly MapEditor _editor;
+        private readonly bool _old;
+
+        public RecordUndoScope(MapEditor editor, bool record)
+        {
+            _editor = editor;
+            _old = editor.RecordUndo;
+            editor.RecordUndo = _old && record;
+        }
+
+        public void Dispose() => _editor.RecordUndo = _old;
+    }
+}

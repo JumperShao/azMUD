@@ -1,0 +1,342 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using AMud.Mapper.Model;
+using AMud.Mapper.Tracking;
+using Avalonia;
+
+namespace AMud.Mapper.UI;
+
+/// <summary>
+/// View state of a map view: which zone and level are shown, zoom and scroll position, the current (tracked) room,
+/// selection and hover. Bind the App's map window to it; <see cref="MapView"/> renders it.
+/// </summary>
+public sealed class MapViewModel : INotifyPropertyChanged
+{
+    /// <summary>Smallest and largest zoom (pixels per map unit).</summary>
+    public const double MinScale = 0.005, MaxScale = 2.0;
+
+    private MapDatabase? _database;
+    private int _zoneId = -1;
+    private int _level;
+    private double _scale = 0.1;
+    private Point _center;
+    private int _currentRoomId = -1;
+    private int _hoverRoomId = -1;
+    private readonly HashSet<int> _selected = new();
+    private IReadOnlyCollection<int> _pathRooms = [];
+    private ZoneGeometry? _geometry;
+    private MapRenderSettings _settings = new();
+    private bool _followCurrentRoom = true;
+    private RoomTracker? _tracker;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Raised when anything that affects rendering changes.</summary>
+    public event EventHandler? Invalidated;
+
+    /// <summary>The map shown.</summary>
+    public MapDatabase? Database
+    {
+        get => _database;
+        set
+        {
+            if (ReferenceEquals(_database, value)) return;
+            if (_database is not null) _database.Changed -= OnMapChanged;
+            _database = value;
+            if (_database is not null) _database.Changed += OnMapChanged;
+            _geometry = null;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(Zones));
+            if (_database is not null && Zone is null)
+            {
+                var first = _database.Zones.OrderBy(z => z.Id).FirstOrDefault(z => _database.RoomsInZone(z.Id).Count > 0);
+                if (first is not null) ShowZone(first.Id);
+            }
+            Invalidate();
+        }
+    }
+
+    /// <summary>Visual settings (colours, fonts, options).</summary>
+    public MapRenderSettings Settings
+    {
+        get => _settings;
+        set
+        {
+            _settings = value;
+            _geometry = null;
+            OnPropertyChanged();
+            Invalidate();
+        }
+    }
+
+    /// <summary>Zones of the map, ordered by name (cMUD <c>SortZone</c>).</summary>
+    public IReadOnlyList<MapZone> Zones =>
+        _database?.Zones.OrderBy(z => z.Name, StringComparer.CurrentCultureIgnoreCase).ToList() ?? [];
+
+    /// <summary>Displayed zone id.</summary>
+    public int ZoneId
+    {
+        get => _zoneId;
+        set => ShowZone(value);
+    }
+
+    /// <summary>Displayed zone record.</summary>
+    public MapZone? Zone => _database?.Zones.Get(_zoneId);
+
+    /// <summary>Displayed zone name.</summary>
+    public string ZoneName => Zone?.Name ?? "";
+
+    /// <summary>Displayed level (Z).</summary>
+    public int Level
+    {
+        get => _level;
+        set
+        {
+            if (_level == value) return;
+            _level = value;
+            OnPropertyChanged();
+            Invalidate();
+        }
+    }
+
+    /// <summary>Levels of the displayed zone that contain rooms.</summary>
+    public IReadOnlyList<int> Levels => Geometry?.Levels.Where(l => Geometry.GetLevel(l)!.Rooms.Count > 0).ToList() ?? [];
+
+    /// <summary>Zoom in pixels per map unit (0.1 = 12-pixel rooms).</summary>
+    public double Scale
+    {
+        get => _scale;
+        set
+        {
+            var v = Math.Clamp(value, MinScale, MaxScale);
+            if (Math.Abs(v - _scale) < 1e-9) return;
+            _scale = v;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ZoomPercent));
+            Invalidate();
+        }
+    }
+
+    /// <summary>Zoom relative to <see cref="MapRenderSettings.ReferenceScale"/>, in percent.</summary>
+    public double ZoomPercent => _scale / _settings.ReferenceScale * 100;
+
+    /// <summary>Map coordinates at the centre of the view.</summary>
+    public Point Center
+    {
+        get => _center;
+        set
+        {
+            if (_center == value) return;
+            _center = value;
+            OnPropertyChanged();
+            Invalidate();
+        }
+    }
+
+    /// <summary>The tracked location (highlighted with the location marker).</summary>
+    public int CurrentRoomId
+    {
+        get => _currentRoomId;
+        set
+        {
+            if (_currentRoomId == value) return;
+            _currentRoomId = value;
+            OnPropertyChanged();
+            if (_followCurrentRoom && value >= 0) CenterOnRoom(value);
+            Invalidate();
+        }
+    }
+
+    /// <summary>Switch zone/level and scroll to follow <see cref="CurrentRoomId"/> (cMUD <c>TrackWindow</c>).</summary>
+    public bool FollowCurrentRoom
+    {
+        get => _followCurrentRoom;
+        set
+        {
+            _followCurrentRoom = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Room under the mouse, or -1.</summary>
+    public int HoverRoomId
+    {
+        get => _hoverRoomId;
+        set
+        {
+            if (_hoverRoomId == value) return;
+            _hoverRoomId = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HoverRoom));
+            Invalidate();
+        }
+    }
+
+    /// <summary>The hovered room.</summary>
+    public MapRoom? HoverRoom => _database?.GetRoom(_hoverRoomId);
+
+    /// <summary>Selected rooms.</summary>
+    public IReadOnlyCollection<int> SelectedRoomIds => _selected;
+
+    /// <summary>The single selected room, or -1.</summary>
+    public int SelectedRoomId => _selected.Count == 1 ? _selected.First() : -1;
+
+    /// <summary>Rooms of a path to highlight (e.g. the path of the current walk).</summary>
+    public IReadOnlyCollection<int> PathRoomIds
+    {
+        get => _pathRooms;
+        set
+        {
+            _pathRooms = value;
+            OnPropertyChanged();
+            Invalidate();
+        }
+    }
+
+    /// <summary>The precomputed geometry of the displayed zone (rebuilt lazily when the map changes).</summary>
+    public ZoneGeometry? Geometry
+    {
+        get
+        {
+            if (_database is null || _zoneId < 0) return null;
+            if (_geometry is null || _geometry.ZoneId != _zoneId || _geometry.Revision != _database.Revision)
+                _geometry = ZoneGeometry.Build(_database, _zoneId, _settings);
+            return _geometry;
+        }
+    }
+
+    /// <summary>Follows a tracker's current room (and stops following the previous tracker).</summary>
+    public void Attach(RoomTracker? tracker)
+    {
+        if (_tracker is not null) _tracker.CurrentRoomChanged -= OnTrackerMoved;
+        _tracker = tracker;
+        if (tracker is null) return;
+        tracker.CurrentRoomChanged += OnTrackerMoved;
+        if (!ReferenceEquals(Database, tracker.Database)) Database = tracker.Database;
+        CurrentRoomId = tracker.CurrentRoomId;
+    }
+
+    private void OnTrackerMoved(object? sender, RoomChangedEventArgs e) => CurrentRoomId = e.CurrentRoomId;
+
+    /// <summary>Shows a zone (centred on its rooms, on the level with the most rooms or level 0).</summary>
+    public void ShowZone(int zoneId)
+    {
+        if (_zoneId == zoneId) return;
+        _zoneId = zoneId;
+        _geometry = null;
+        var g = Geometry;
+        if (g is not null)
+        {
+            var levels = g.Levels.Where(l => g.GetLevel(l)!.Rooms.Count > 0).ToList();
+            _level = levels.Contains(0) || levels.Count == 0 ? 0 : levels.OrderByDescending(l => g.GetLevel(l)!.Rooms.Count).First();
+            var b = g.GetLevel(_level)?.Bounds ?? g.Bounds;
+            _center = b.Center;
+        }
+        OnPropertyChanged(nameof(ZoneId));
+        OnPropertyChanged(nameof(Zone));
+        OnPropertyChanged(nameof(ZoneName));
+        OnPropertyChanged(nameof(Level));
+        OnPropertyChanged(nameof(Levels));
+        OnPropertyChanged(nameof(Center));
+        Invalidate();
+    }
+
+    /// <summary>Shows the zone and level of a room and centres on it.</summary>
+    public bool CenterOnRoom(int roomId)
+    {
+        var room = _database?.GetRoom(roomId);
+        if (room is null) return false;
+        if (room.ZoneId != _zoneId) ShowZone(room.ZoneId);
+        Level = room.Z;
+        var visual = Geometry?.GetRoom(roomId);
+        Center = visual?.Bounds.Center ?? new Point(room.X, room.Y);
+        return true;
+    }
+
+    /// <summary>Centres on the current room.</summary>
+    public bool CenterOnCurrentRoom() => CenterOnRoom(_currentRoomId);
+
+    /// <summary>Scales the whole level into a viewport.</summary>
+    public void ZoomToFit(Size viewport, double padding = 20)
+    {
+        var b = Geometry?.GetLevel(_level)?.Bounds;
+        if (b is null || b.Value.Width <= 0) return;
+        Scale = Math.Min((viewport.Width - 2 * padding) / b.Value.Width, (viewport.Height - 2 * padding) / b.Value.Height);
+        Center = b.Value.Center;
+    }
+
+    /// <summary>Next level up with rooms (or +1).</summary>
+    public void LevelUp() => Level = Levels.Where(l => l > _level).DefaultIfEmpty(_level + 1).Min();
+
+    /// <summary>Next level down with rooms (or -1).</summary>
+    public void LevelDown() => Level = Levels.Where(l => l < _level).DefaultIfEmpty(_level - 1).Max();
+
+    /// <summary>Zooms by <paramref name="factor"/>, keeping the map point under <paramref name="anchor"/> (viewport pixels) fixed.</summary>
+    public void ZoomAt(double factor, Point anchor, Size viewport)
+    {
+        var before = MapRenderer.ToMap(anchor, State(viewport)!, viewport);
+        Scale = _scale * factor;
+        var after = MapRenderer.ToMap(anchor, State(viewport)!, viewport);
+        Center = new Point(_center.X + before.X - after.X, _center.Y + before.Y - after.Y);
+    }
+
+    /// <summary>Pans by a pixel delta.</summary>
+    public void PanBy(Vector pixels) => Center = new Point(_center.X - pixels.X / _scale, _center.Y - pixels.Y / _scale);
+
+    /// <summary>Selects one room (or clears with -1); <paramref name="toggle"/> adds/removes like shift-click.</summary>
+    public void Select(int roomId, bool toggle = false)
+    {
+        if (!toggle) _selected.Clear();
+        if (roomId >= 0 && (!toggle || !_selected.Remove(roomId))) _selected.Add(roomId);
+        OnPropertyChanged(nameof(SelectedRoomIds));
+        OnPropertyChanged(nameof(SelectedRoomId));
+        Invalidate();
+    }
+
+    /// <summary>The room drawn at a viewport point on the displayed level (topmost), or null.</summary>
+    public MapRoom? HitTestRoom(Point viewportPoint, Size viewport, double slopPixels = 2)
+    {
+        var s = State(viewport);
+        var level = s?.Geometry.GetLevel(_level);
+        if (s is null || level is null) return null;
+        var p = MapRenderer.ToMap(viewportPoint, s, viewport);
+        var slop = slopPixels / _scale;
+        for (var i = level.Rooms.Count - 1; i >= 0; i--)
+            if (level.Rooms[i].Bounds.Inflate(slop).Contains(p)) return level.Rooms[i].Room;
+        return null;
+    }
+
+    /// <summary>The zone-link stub at a viewport point, or null.</summary>
+    public LinkVisual? HitTestZoneLink(Point viewportPoint, Size viewport, double radiusPixels = 6)
+    {
+        var s = State(viewport);
+        var level = s?.Geometry.GetLevel(_level);
+        if (s is null || level is null) return null;
+        var p = MapRenderer.ToMap(viewportPoint, s, viewport);
+        var r = radiusPixels / _scale;
+        return level.Links.FirstOrDefault(l => l.TargetZoneId is not null && l.Bounds.Inflate(r).Contains(p));
+    }
+
+    /// <summary>The render state for a viewport, or null when nothing is shown.</summary>
+    public MapRenderState? State(Size viewport)
+    {
+        var g = Geometry;
+        if (g is null) return null;
+        return new MapRenderState
+        {
+            Geometry = g, Level = _level, Scale = _scale, Center = _center, CurrentRoomId = _currentRoomId,
+            SelectedRoomIds = _selected, HoverRoomId = _hoverRoomId, PathRoomIds = _pathRooms, Settings = _settings,
+        };
+    }
+
+    private void OnMapChanged(object? sender, MapChangedEventArgs e)
+    {
+        if (e.Kind == MapChangeKind.Reset || e.Record is MapZone) OnPropertyChanged(nameof(Zones));
+        Invalidate();
+    }
+
+    private void Invalidate() => Invalidated?.Invoke(this, EventArgs.Empty);
+
+    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}

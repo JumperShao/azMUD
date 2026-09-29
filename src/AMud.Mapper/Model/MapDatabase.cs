@@ -1,0 +1,519 @@
+using System.Globalization;
+using AMud.Mapper.Storage;
+
+namespace AMud.Mapper.Model;
+
+/// <summary>
+/// An in-memory cMUD map: every table of the cMUD 3 <c>.dbm</c> schema, indexes for fast lookups, id allocation through
+/// <c>VersTbl</c> counters, and change tracking for incremental saves back to the same file.
+/// </summary>
+/// <remarks>
+/// Not thread-safe: use it from one thread (the session/UI thread) or synchronise externally.
+/// </remarks>
+public sealed class MapDatabase
+{
+    private readonly Dictionary<int, List<MapExit>> _exitsFrom = new();
+    private readonly Dictionary<int, List<MapExit>> _exitsTo = new();
+    private readonly Dictionary<int, List<MapRoom>> _roomsByZone = new();
+    private readonly Dictionary<int, List<MapRoom>> _roomsByVnum = new();
+    private readonly Dictionary<int, List<MapNote>> _notesByRoom = new();
+    private int _batchDepth;
+    private bool _batchChanged;
+    private bool _indexing = true;
+
+    /// <summary>Creates an empty, detached map. Use <see cref="CreateNew"/> for a map with cMUD's seed rows.</summary>
+    public MapDatabase()
+    {
+        Rooms = new MapTable<MapRoom>(this, "ObjectTbl");
+        Exits = new MapTable<MapExit>(this, "ExitTbl");
+        Zones = new MapTable<MapZone>(this, "ZoneTbl");
+        RoomKinds = new MapTable<MapRoomKind>(this, "KindTbl");
+        ExitKinds = new MapTable<MapExitKind>(this, "ExitKindTbl");
+        Labels = new MapTable<MapLabel>(this, "DrawTbl");
+        Metas = new MapTable<MapMeta>(this, "MetaTbl");
+        Notes = new MapTable<MapNote>(this, "NoteTbl");
+        Portals = new MapTable<MapPortal>(this, "PortalTbl");
+        Styles = new MapTable<MapStyle>(this, "StyleTbl");
+        Icons = new MapTable<MapIcon>(this, "IconTbl");
+        Favorites = new MapTable<MapFavorite>(this, "FavTbl");
+        DirectionRows = new MapTable<MapDirectionRow>(this, "DirTbl");
+        var versions = new MapTable<MapVersionInfo>(this, "VersTbl");
+        VersionTable = versions;
+        Version = new MapVersionInfo { Id = 1 };
+        versions.Load(Version);
+    }
+
+    /// <summary>Creates a new map with the rows cMUD puts in a fresh map (directions, link kinds, room kind, style, counters).</summary>
+    public static MapDatabase CreateNew()
+    {
+        var db = new MapDatabase();
+        CmudSchema.Seed(db);
+        db.Version.Touch();
+        db.IsNewFile = true;
+        return db;
+    }
+
+    /// <summary>Loads a cMUD <c>.dbm</c> file.</summary>
+    public static MapDatabase Load(string path) => CmudMapStore.Load(path);
+
+    /// <summary>Rooms (<c>ObjectTbl</c>), including soft-deleted rows (<see cref="MapRoom.IsDeleted"/>).</summary>
+    public MapTable<MapRoom> Rooms { get; }
+
+    /// <summary>Exits (<c>ExitTbl</c>).</summary>
+    public MapTable<MapExit> Exits { get; }
+
+    /// <summary>Zones (<c>ZoneTbl</c>).</summary>
+    public MapTable<MapZone> Zones { get; }
+
+    /// <summary>Room kinds (<c>KindTbl</c>).</summary>
+    public MapTable<MapRoomKind> RoomKinds { get; }
+
+    /// <summary>Link kinds (<c>ExitKindTbl</c>).</summary>
+    public MapTable<MapExitKind> ExitKinds { get; }
+
+    /// <summary>Labels and drawings (<c>DrawTbl</c>).</summary>
+    public MapTable<MapLabel> Labels { get; }
+
+    /// <summary>Bend points and other geometry (<c>MetaTbl</c>).</summary>
+    public MapTable<MapMeta> Metas { get; }
+
+    /// <summary>Room notes (<c>NoteTbl</c>).</summary>
+    public MapTable<MapNote> Notes { get; }
+
+    /// <summary>Portals (<c>PortalTbl</c>).</summary>
+    public MapTable<MapPortal> Portals { get; }
+
+    /// <summary>Text styles (<c>StyleTbl</c>).</summary>
+    public MapTable<MapStyle> Styles { get; }
+
+    /// <summary>Icons (<c>IconTbl</c>).</summary>
+    public MapTable<MapIcon> Icons { get; }
+
+    /// <summary>Favourites (<c>FavTbl</c>).</summary>
+    public MapTable<MapFavorite> Favorites { get; }
+
+    /// <summary>Direction definitions (<c>DirTbl</c>).</summary>
+    public MapTable<MapDirectionRow> DirectionRows { get; }
+
+    /// <summary>Schema version and id counters (<c>VersTbl</c>).</summary>
+    public MapVersionInfo Version { get; internal set; }
+
+    internal MapTable<MapVersionInfo> VersionTable { get; }
+
+    /// <summary>File this map was loaded from / last saved to.</summary>
+    public string? FilePath { get; internal set; }
+
+    /// <summary>True until the map has been written to a file for the first time.</summary>
+    public bool IsNewFile { get; internal set; }
+
+    /// <summary>Text encoding used when writing text columns (default <see cref="MapTextEncoding.Ansi"/>, like cMUD).</summary>
+    public MapTextEncoding TextEncoding
+    {
+        get => Conventions.TextEncoding;
+        set => Conventions.TextEncoding = value;
+    }
+
+    internal StorageConventions Conventions { get; } = new();
+
+    /// <summary>Incremented on every change. Caches (path graph, render geometry) compare it to detect staleness.</summary>
+    public long Revision { get; private set; }
+
+    /// <summary>Incremented on changes that affect connectivity (rooms added/removed, exits, portals, costs).</summary>
+    public long GraphRevision { get; private set; }
+
+    /// <summary>Raised after each change (or once per batch, with <see cref="MapChangeKind.Reset"/>).</summary>
+    public event EventHandler<MapChangedEventArgs>? Changed;
+
+    /// <summary>True when any table has unsaved changes.</summary>
+    public bool HasChanges => AllTables.Any(t => t.HasChanges);
+
+    internal IReadOnlyList<ITableInfo> AllTables =>
+    [
+        new TableInfo<MapRoom>(Rooms), new TableInfo<MapExit>(Exits), new TableInfo<MapZone>(Zones),
+        new TableInfo<MapRoomKind>(RoomKinds), new TableInfo<MapExitKind>(ExitKinds), new TableInfo<MapLabel>(Labels),
+        new TableInfo<MapMeta>(Metas), new TableInfo<MapNote>(Notes), new TableInfo<MapPortal>(Portals),
+        new TableInfo<MapStyle>(Styles), new TableInfo<MapIcon>(Icons), new TableInfo<MapFavorite>(Favorites),
+        new TableInfo<MapDirectionRow>(DirectionRows), new TableInfo<MapVersionInfo>(VersionTable),
+    ];
+
+    // ---------------------------------------------------------------- saving
+
+    /// <summary>Writes pending changes back to <see cref="FilePath"/> (only rows that changed).</summary>
+    public void Save()
+    {
+        if (FilePath is null) throw new InvalidOperationException("The map has no file path; use SaveAs.");
+        CmudMapStore.Save(this, FilePath);
+    }
+
+    /// <summary>
+    /// Saves to <paramref name="path"/>. If the map came from a file, that file is copied first (so tables and columns
+    /// this version does not model are preserved) and pending changes are applied; otherwise a new file is created.
+    /// </summary>
+    public void SaveAs(string path) => CmudMapStore.SaveAs(this, path);
+
+    // ---------------------------------------------------------------- batches & events
+
+    /// <summary>Groups many changes: listeners get a single <see cref="MapChangeKind.Reset"/> when the batch ends.</summary>
+    public IDisposable BeginBatch()
+    {
+        _batchDepth++;
+        return new BatchScope(this);
+    }
+
+    private sealed class BatchScope(MapDatabase db) : IDisposable
+    {
+        private bool _done;
+
+        public void Dispose()
+        {
+            if (_done) return;
+            _done = true;
+            if (--db._batchDepth == 0 && db._batchChanged)
+            {
+                db._batchChanged = false;
+                db.Changed?.Invoke(db, new MapChangedEventArgs(MapChangeKind.Reset, null, null));
+            }
+        }
+    }
+
+    internal void RaiseChanged(MapChangeKind kind, MapRecord? record, string? property)
+    {
+        Revision++;
+        if (IsGraphChange(record, property, kind)) GraphRevision++;
+        if (_batchDepth > 0)
+        {
+            _batchChanged = true;
+            return;
+        }
+        Changed?.Invoke(this, new MapChangedEventArgs(kind, record, property));
+    }
+
+    private static bool IsGraphChange(MapRecord? record, string? property, MapChangeKind kind) => record switch
+    {
+        null => true,
+        MapExit => true,
+        MapPortal => true,
+        MapRoom => kind != MapChangeKind.Modified || property is nameof(MapRoom.Cost) or nameof(MapRoom.Enabled)
+            or nameof(MapRoom.IsDeleted) or nameof(MapRoom.ZoneId) or null,
+        MapExitKind => true,
+        _ => false,
+    };
+
+    // ---------------------------------------------------------------- id allocation
+
+    /// <summary>Allocates the next free id for a table, honouring and bumping its <c>VersTbl</c> counter.</summary>
+    public int AllocateId(string tableName)
+    {
+        var column = MapVersionInfo.CounterTables.FirstOrDefault(p => p.Value.Equals(tableName, StringComparison.OrdinalIgnoreCase)).Key
+                     ?? throw new ArgumentException($"No id counter for table {tableName}.", nameof(tableName));
+        var maxId = tableName.ToUpperInvariant() switch
+        {
+            "OBJECTTBL" => Rooms.MaxId,
+            "EXITTBL" => Exits.MaxId,
+            "ZONETBL" => Zones.MaxId,
+            "KINDTBL" => RoomKinds.MaxId,
+            "EXITKINDTBL" => ExitKinds.MaxId,
+            "DRAWTBL" => Labels.MaxId,
+            "METATBL" => Metas.MaxId,
+            "NOTETBL" => Notes.MaxId,
+            "PORTALTBL" => Portals.MaxId,
+            "STYLETBL" => Styles.MaxId,
+            "ICONTBL" => Icons.MaxId,
+            "FAVTBL" => Favorites.MaxId,
+            "DIRTBL" => DirectionRows.MaxId,
+            _ => -1,
+        };
+        var id = Math.Max(Math.Max(Version.GetCounter(column), maxId + 1), 1);
+        Version.SetCounter(column, id + 1);
+        return id;
+    }
+
+    // ---------------------------------------------------------------- generic add/remove
+
+    /// <summary>Adds a record to its table. If <paramref name="keepId"/> is false a new id is allocated.</summary>
+    public T Add<T>(MapTable<T> table, T record, bool keepId = false) where T : MapRecord
+    {
+        if (!keepId) record.Id = AllocateId(table.Name);
+        else
+        {
+            // Keep the VersTbl counter ahead of restored ids.
+            var column = MapVersionInfo.CounterTables.FirstOrDefault(p => p.Value.Equals(table.Name, StringComparison.OrdinalIgnoreCase)).Key;
+            if (column is not null && Version.GetCounter(column) <= record.Id) Version.SetCounter(column, record.Id + 1);
+        }
+        table.Insert(record);
+        IndexAdd(record);
+        RaiseChanged(MapChangeKind.Added, record, null);
+        return record;
+    }
+
+    /// <summary>Removes a record from its table (no cascading; see <see cref="Editing.MapEditor"/> for cMUD-style deletes).</summary>
+    public bool Remove<T>(MapTable<T> table, int id) where T : MapRecord
+    {
+        var record = table.Get(id);
+        if (record is null) return false;
+        IndexRemove(record);
+        table.Delete(id);
+        RaiseChanged(MapChangeKind.Removed, record, null);
+        return true;
+    }
+
+    // ---------------------------------------------------------------- convenience creators
+
+    /// <summary>Creates a room at the given position with cMUD's defaults for new rooms.</summary>
+    public MapRoom CreateRoom(int zoneId, int x, int y, int z, string name = "", string description = "")
+    {
+        var now = Timestamp();
+        var room = new MapRoom
+        {
+            ZoneId = zoneId, X = x, Y = y, Z = z, Name = name, Description = description,
+            Modified = now, DateAdded = now, StyleId = -1, UserId = -1, ServerId = 0,
+        };
+        Add(Rooms, room);
+        room.Vnum = room.Id; // cMUD auto-assigns RefNum = ObjId for rooms without a MUD vnum.
+        room.FKey = room.Id;
+        return room;
+    }
+
+    /// <summary>Creates one exit half. Use <see cref="Editing.MapEditor.LinkRooms"/> for two-way links.</summary>
+    public MapExit CreateExit(int fromId, int toId, MapDir direction, MapDir arrival = MapDir.None, string command = "")
+    {
+        var exit = new MapExit
+        {
+            FromId = fromId, ToId = toId, Direction = direction, ArrivalDirection = arrival, Command = command,
+            Flags = ExitFlags.DrawLink, Modified = Timestamp(),
+        };
+        if (fromId >= 0 && toId >= 0 && Rooms.Get(fromId) is { } f && Rooms.Get(toId) is { } t && f.ZoneId != t.ZoneId)
+            exit.Flags |= ExitFlags.ZoneStub;
+        return Add(Exits, exit);
+    }
+
+    /// <summary>Creates a zone with cMUD's defaults (120-unit rooms, 120 grid).</summary>
+    public MapZone CreateZone(string name, int parentId = -1)
+    {
+        var zone = new MapZone
+        {
+            Name = name, ParentId = parentId, DefSize = MapZone.DefaultRoomSize, DefSizeY = MapZone.DefaultRoomSize,
+            XScale = 1, YScale = 1, Multiplier = 100, Modified = Timestamp(),
+        };
+        return Add(Zones, zone);
+    }
+
+    /// <summary>Adds a note to a room.</summary>
+    public MapNote CreateNote(int roomId, string text) =>
+        Add(Notes, new MapNote { RoomId = roomId, Text = text, Modified = Timestamp() });
+
+    /// <summary>Adds a text label.</summary>
+    public MapLabel CreateLabel(int zoneId, int x, int y, int z, string text, int styleId = 0) =>
+        Add(Labels, new MapLabel { ZoneId = zoneId, X = x, Y = y, Z = z, Text = text, StyleId = styleId, Modified = Timestamp() });
+
+    /// <summary>Adds a portal.</summary>
+    public MapPortal CreatePortal(string command, int toRoomId, int cost = 0, int zoneId = -1) =>
+        Add(Portals, new MapPortal { Command = command, ToId = toRoomId, Cost = cost, ZoneId = zoneId, Modified = Timestamp() });
+
+    /// <summary>cMUD timestamp format for "now".</summary>
+    public static string Timestamp() => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
+    // ---------------------------------------------------------------- lookups
+
+    /// <summary>Exits leaving a room.</summary>
+    public IReadOnlyList<MapExit> ExitsFrom(int roomId) => _exitsFrom.TryGetValue(roomId, out var l) ? l : [];
+
+    /// <summary>Exits arriving at a room.</summary>
+    public IReadOnlyList<MapExit> ExitsTo(int roomId) => _exitsTo.TryGetValue(roomId, out var l) ? l : [];
+
+    /// <summary>Non-deleted rooms of a zone.</summary>
+    public IReadOnlyList<MapRoom> RoomsInZone(int zoneId) => _roomsByZone.TryGetValue(zoneId, out var l) ? l : [];
+
+    /// <summary>Non-deleted rooms with a vnum (<c>RefNum</c>), in any zone.</summary>
+    public IReadOnlyList<MapRoom> RoomsByVnum(int vnum) => _roomsByVnum.TryGetValue(vnum, out var l) ? l : [];
+
+    /// <summary>Non-deleted notes of a room.</summary>
+    public IEnumerable<MapNote> NotesFor(int roomId) =>
+        _notesByRoom.TryGetValue(roomId, out var l) ? l.Where(n => !n.IsDeleted) : [];
+
+    /// <summary>Labels drawn in a zone.</summary>
+    public IEnumerable<MapLabel> LabelsInZone(int zoneId) => Labels.Where(l => l.ZoneId == zoneId);
+
+    /// <summary>Returns the room with this key, if it exists and is not soft-deleted.</summary>
+    public MapRoom? GetRoom(int id) => Rooms.Get(id) is { IsDeleted: false } r ? r : null;
+
+    /// <summary>Finds a zone by name (case-insensitive) or numeric id.</summary>
+    public MapZone? FindZone(string nameOrId)
+    {
+        if (int.TryParse(nameOrId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) && Zones.Get(id) is { } byId) return byId;
+        return Zones.FirstOrDefault(z => z.Name.Equals(nameOrId.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The first exit of <paramref name="roomId"/> in <paramref name="dir"/> (ignoring exits with a command override).</summary>
+    public MapExit? FindExit(int roomId, MapDir dir) =>
+        ExitsFrom(roomId).FirstOrDefault(e => e.Direction == dir && e.Command.Length == 0)
+        ?? ExitsFrom(roomId).FirstOrDefault(e => e.Direction == dir);
+
+    /// <summary>The first exit of <paramref name="roomId"/> whose command override equals <paramref name="command"/>.</summary>
+    public MapExit? FindExitByCommand(int roomId, string command) =>
+        ExitsFrom(roomId).FirstOrDefault(e => e.Command.Length > 0 && e.Command.Equals(command.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Rooms (not deleted) at an exact position.</summary>
+    public IEnumerable<MapRoom> RoomsAt(int zoneId, int x, int y, int z) =>
+        RoomsInZone(zoneId).Where(r => r.X == x && r.Y == y && r.Z == z);
+
+    /// <summary>
+    /// Recomputes the cached zone bounds (<c>MinX..MaxZ</c>) from rooms and labels, with one room size of margin, as
+    /// cMUD stores them.
+    /// </summary>
+    public void RecomputeZoneBounds(MapZone zone)
+    {
+        var rooms = RoomsInZone(zone.Id);
+        if (rooms.Count == 0) return;
+        var margin = zone.RoomWidth;
+        int minX = int.MaxValue, minY = int.MaxValue, minZ = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue, maxZ = int.MinValue;
+        foreach (var r in rooms)
+        {
+            minX = Math.Min(minX, r.X);
+            minY = Math.Min(minY, r.Y);
+            minZ = Math.Min(minZ, r.Z);
+            maxX = Math.Max(maxX, r.X);
+            maxY = Math.Max(maxY, r.Y);
+            maxZ = Math.Max(maxZ, r.Z);
+        }
+        foreach (var l in LabelsInZone(zone.Id))
+        {
+            minX = Math.Min(minX, l.X);
+            minY = Math.Min(minY, l.Y);
+            minZ = Math.Min(minZ, l.Z);
+            maxX = Math.Max(maxX, l.X + l.Width);
+            maxY = Math.Max(maxY, l.Y + l.Height);
+            maxZ = Math.Max(maxZ, l.Z);
+        }
+        zone.MinX = minX - margin;
+        zone.MinY = minY - margin;
+        zone.MaxX = maxX + margin;
+        zone.MaxY = maxY + margin;
+        zone.MinZ = minZ;
+        zone.MaxZ = maxZ;
+    }
+
+    // ---------------------------------------------------------------- index maintenance
+
+    internal void SuspendIndexing() => _indexing = false;
+
+    internal void RebuildIndexes()
+    {
+        _indexing = true;
+        _exitsFrom.Clear();
+        _exitsTo.Clear();
+        _roomsByZone.Clear();
+        _roomsByVnum.Clear();
+        _notesByRoom.Clear();
+        foreach (var r in Rooms)
+        {
+            if (r.IsDeleted) continue;
+            AddTo(_roomsByZone, r.ZoneId, r, check: false);
+            AddTo(_roomsByVnum, r.Vnum, r, check: false);
+        }
+        foreach (var e in Exits)
+        {
+            AddTo(_exitsFrom, e.FromId, e, check: false);
+            AddTo(_exitsTo, e.ToId, e, check: false);
+        }
+        foreach (var n in Notes) AddTo(_notesByRoom, n.RoomId, n, check: false);
+    }
+
+    private void IndexAdd(MapRecord record)
+    {
+        if (!_indexing) return;
+        switch (record)
+        {
+            case MapRoom r when !r.IsDeleted:
+                AddTo(_roomsByZone, r.ZoneId, r);
+                AddTo(_roomsByVnum, r.Vnum, r);
+                break;
+            case MapExit e:
+                AddTo(_exitsFrom, e.FromId, e);
+                AddTo(_exitsTo, e.ToId, e);
+                break;
+            case MapNote n:
+                AddTo(_notesByRoom, n.RoomId, n);
+                break;
+        }
+    }
+
+    private void IndexRemove(MapRecord record)
+    {
+        switch (record)
+        {
+            case MapRoom r:
+                RemoveFrom(_roomsByZone, r.ZoneId, r);
+                RemoveFrom(_roomsByVnum, r.Vnum, r);
+                break;
+            case MapExit e:
+                RemoveFrom(_exitsFrom, e.FromId, e);
+                RemoveFrom(_exitsTo, e.ToId, e);
+                break;
+            case MapNote n:
+                RemoveFrom(_notesByRoom, n.RoomId, n);
+                break;
+        }
+    }
+
+    internal void OnRoomIndexChanged(MapRoom room, int oldZone)
+    {
+        if (!_indexing || room.Table is null) return;
+        RemoveFrom(_roomsByZone, oldZone, room);
+        RemoveFrom(_roomsByZone, room.ZoneId, room);
+        RemoveFrom(_roomsByVnum, room.Vnum, room);
+        if (!room.IsDeleted)
+        {
+            AddTo(_roomsByZone, room.ZoneId, room);
+            AddTo(_roomsByVnum, room.Vnum, room);
+        }
+    }
+
+    internal void OnRoomVnumChanged(MapRoom room, int oldVnum)
+    {
+        if (!_indexing || room.Table is null) return;
+        RemoveFrom(_roomsByVnum, oldVnum, room);
+        if (!room.IsDeleted) AddTo(_roomsByVnum, room.Vnum, room);
+    }
+
+    internal void OnExitEndpointsChanged(MapExit exit, int oldFrom, int oldTo)
+    {
+        if (!_indexing || exit.Table is null) return;
+        RemoveFrom(_exitsFrom, oldFrom, exit);
+        RemoveFrom(_exitsTo, oldTo, exit);
+        AddTo(_exitsFrom, exit.FromId, exit);
+        AddTo(_exitsTo, exit.ToId, exit);
+    }
+
+    internal void OnNoteRoomChanged(MapNote note, int oldRoom)
+    {
+        if (!_indexing || note.Table is null) return;
+        RemoveFrom(_notesByRoom, oldRoom, note);
+        AddTo(_notesByRoom, note.RoomId, note);
+    }
+
+    private static void AddTo<T>(Dictionary<int, List<T>> index, int key, T item, bool check = true)
+    {
+        if (!index.TryGetValue(key, out var list)) index[key] = list = new List<T>(4);
+        if (!check || !list.Contains(item)) list.Add(item);
+    }
+
+    private static void RemoveFrom<T>(Dictionary<int, List<T>> index, int key, T item)
+    {
+        if (!index.TryGetValue(key, out var list)) return;
+        list.Remove(item);
+        if (list.Count == 0) index.Remove(key);
+    }
+}
+
+internal interface ITableInfo
+{
+    string Name { get; }
+    bool HasChanges { get; }
+}
+
+internal sealed class TableInfo<T>(MapTable<T> table) : ITableInfo where T : MapRecord
+{
+    public string Name => table.Name;
+    public bool HasChanges => table.HasChanges;
+}
