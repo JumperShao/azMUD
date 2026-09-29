@@ -1,0 +1,367 @@
+# cMUD 3 map database (`*.dbm`)
+
+Status: reverse-engineered, mainly from `references/AardMap.dbm`. That file is an Aardwolf map written by cMUD 3.1x in 2009, and it contains data converted from older zMUD-era maps, so it covers both "native" and "converted" rows. 28,882 rooms, 87,011 exits, 258 zones.
+
+Confirming sources:
+
+- The COM type library inside `cMUD.exe` 3.34 (map direction enum, and the room/link object property names).
+- The cMUD 3.34 offline help ("Map Object Properties", "Using Zones", "New Mapper", "Room Scripts").
+- The cMUD version history.
+
+`references/aardwolf/AardMap.dbm` differs from `references/AardMap.dbm` only in the SQLite file-change counter (byte 28). The two files are the same map.
+
+A second sample, `references/Aardwolf.dbm`, was used to cross-check the findings. It is an Aardwolf map created in May 2011 by a later cMUD 3.x (SQLite 3.7.0), probably with GMCP-driven mapping: 7,875 rooms, 29,346 exits, 170 zones, and no descriptions. Every structural finding below holds in both files. Numbers quoted are from `AardMap.dbm` unless a row says otherwise.
+
+Labels used: **VERIFIED** = observed consistently in the data and/or documented. **INFERRED** = most consistent reading. **UNVERIFIED** = open question.
+
+Where this file sits in cMUD's history:
+
+- Before cMUD 3.01 (21-Nov-2008), zMUD and cMUD 1.x/2.x maps were Microsoft Jet/ADO databases (`*.mdb`; the `.dbm` name was also used). See §12.
+- cMUD 3.01+: "New mapper uses SQLITE 3.x database (*.dbm) instead of Microsoft MDAC/ADO database (*.mdb)" (version history).
+- The map file is referenced from the session package by a map object (`settings.kind=0` with `<opt><mapdb>AardMap.dbm</mapdb></opt>`; see `cmud-package-pkg.md` §4.1).
+
+---
+
+## 1. Storage conventions (all tables)
+
+cMUD 3 accesses the map through the ZeosLib database components (help, `#SQLDB`: "CMUD uses the open-source ZeosLib database components"). They impose these conventions:
+
+| Type | On-disk representation | Status |
+|---|---|---|
+| `BOOLEAN` | TEXT `'Y'` / `'N'` | VERIFIED (`typeof(Tested)='text'`) |
+| `TIMESTAMP` | TEXT `'YYYY-MM-DD HH:MM:SS'` (local time) | VERIFIED |
+| `BLOB` | Stored as TEXT with NUL bytes escaped as `%0`. Probably ZeosLib's escaping, where `%` becomes `%%`. | VERIFIED for `%0`; `%%` UNVERIFIED |
+| Colours | Delphi `TColor` integers, **BGR** (`0x00BBGGRR`). `536870911` = `0x1FFFFFFF` = `clNone`, meaning "no colour / use default". | VERIFIED (e.g. `255` = red, `65535` = yellow, `16711680` = blue, `12632256` = silver) |
+| System colours | Negative values `0xFF0000nn` = Windows system colour `nn` (e.g. `-16777196` = COLOR_BTNHIGHLIGHT). Seen in `*.ini`. | VERIFIED (Delphi convention) |
+| Text | UTF-8. Multi-line text uses CRLF. | VERIFIED |
+| Id allocation | `VersTbl` holds the **next free id** for every table (§10). New rows must use and bump those counters. | VERIFIED (`VersTbl.ObjID=45629` = `max(ObjId)+1`, and likewise for every table) |
+| Column order | Differs between cMUD builds. Always address columns **by name**. | VERIFIED (a CMUD 3.34-created map has a different column order) |
+
+Page size in the sample is 8192, encoding UTF-8, `user_version` 0.
+
+---
+
+## 2. Coordinate system
+
+| Property | Value | Evidence |
+|---|---|---|
+| Units | Abstract map units. The default room box is **120 x 120** (`ZoneTbl.DefSize`/`DefSizeY` = 120, grid increment 120). Adjacent rooms are normally **240** apart: one room plus one empty cell. | VERIFIED: 19,314 of 20,314 north exits in the same zone have ΔY = -240, ΔX = 0 |
+| X axis | Increases to the **east** | VERIFIED: east exits have mean ΔX = +229.8, ΔY ≈ 0 |
+| Y axis | Increases to the **south** (screen coordinates) | VERIFIED: north exits have ΔY = -240; `DirTbl` north has `Dy=-200` |
+| X, Y reference point | Room **centre** (INFERRED: 26,086 rooms sit exactly on the 120 grid, and the rest at ±60 offsets) | INFERRED |
+| Z | Integer **level** number. `up` = Z+1, `down` = Z-1. Z values range from about -10 to +10. | VERIFIED: 1,244 of 1,792 same-zone "up" exits have ΔZ=+1 and ΔX=ΔY=0; 1,379 "down" exits have ΔZ=-1 |
+| Per-zone space | Every zone has its own coordinate space. Rooms of different zones are never drawn together. Aardwolf's converted zones use one shared, roughly continuous space, but no importer may rely on that. | VERIFIED (help, "Using Zones") |
+| Room size | `ObjectTbl.Dx`/`Dy` = explicit room box size. `0` = use the zone's `DefSize`/`DefSizeY`. | INFERRED (all rooms have 0; the zone default is 120) |
+
+Converting to a unit grid: `gx = round(X / 240)`, `gy = round(Y / 240)` (+gy = south), `gz = Z`. Some rooms are placed off-grid (ΔY = -480, -720 and so on for stretched links), so keep the raw coordinates.
+
+---
+
+## 3. Direction codes (`ExitTbl.DirType`, `ExitTbl.DirToType`, `ObjectTbl.LabelDir`, package `kind=8.subkind`)
+
+VERIFIED by three independent sources: the COM enum `cDirN..cDirNone` in cMUD 3.34, `DirTbl` (`DirType = DirId - 1`), and the coordinate deltas measured on 87k exits.
+
+| Code | Direction | DirTbl row (DirId / DirName / DirRef char / RevId / Dx, Dy, Dz) | Measured mean ΔX, ΔY, ΔZ (same-zone exits) |
+|---|---|---|---|
+| 0 | north | 1 / north / `n` (110) / 5 / 0, -200, 0 | -1, **-227**, 0 (n=20,314) |
+| 1 | northeast | 2 / ne / `j` (106) / 6 / 200, -200, 0 | +63, -572, 0 (n=38; Aardwolf has almost no diagonals) |
+| 2 | east | 3 / east / `e` (101) / 7 / 200, 0, 0 | **+230**, 0, 0 (n=20,182) |
+| 3 | southeast | 4 / se / `l` (108) / 8 / 200, 200, 0 | +624, +19, 0 (n=25) |
+| 4 | south | 5 / south / `s` (115) / 1 / 0, 200, 0 | 0, **+231**, 0 (n=20,022) |
+| 5 | southwest | 6 / sw / `k` (107) / 2 / -200, 200, 0 | -62, +485, 0 (n=25) |
+| 6 | west | 7 / west / `w` (119) / 3 / -200, 0, 0 | **-230**, +1, 0 (n=20,186) |
+| 7 | northwest | 8 / nw / `h` (104) / 4 / -200, -200, 0 | -530, -95, 0 (n=29) |
+| 8 | up | 9 / up / `u` (117) / 10 / 0, 0, 100 | 0, 0, **+0.78** (mostly ΔZ=+1) |
+| 9 | down | 10 / down / `d` (100) / 9 / 0, 0, -100 | 0, 0, **-0.74** (mostly ΔZ=-1) |
+| 10 | **other** (non-standard exit; the command is in `ExitTbl.Name`) | (no DirTbl row) | e.g. `enter portal`, `climb tree`, `say help`, `board airship` |
+| 11 | **none** (no direction; not drawn; as DirToType: "no reverse / unknown") | (no DirTbl row) | |
+| -1 | invalid / unset (7 legacy rows, all with a `Name`) | | treat as "other" |
+
+Notes:
+
+- `DirTbl.DirRef` is the ASCII code of the direction's **speedwalk character**. The stock English Directions package uses `h`=nw, `j`=ne, `k`=sw, `l`=se. `RevId` is the `DirId` of the reverse direction. `Dx/Dy/Dz` are unit direction vectors scaled by 200 (±100 for Z). Their exact use in cMUD, possibly as the stub/label offset in percent of the room size, is UNVERIFIED. Use only their signs.
+- `ObjectTbl.LabelDir` uses the same codes for where the room's label is drawn. `11` (none) = no label: 28,881 rooms. One room has `0` (label above).
+- A third-party converter (github.com/llamabyrg/wot_map_converter) writes 11 for "other" exits. The cMUD COM enum (`cDirOther=10`, `cDirNone=11`) and this map (475 of the 489 exits with a `Name` command have DirType 10; the rest are standard directions with a command override, plus 7 rows with DirType -1; no exit has DirType 11 and a `Name`) show that **10 = other** is what cMUD writes. When reading, treat both 10 and 11 with a non-empty `Name` as "other".
+
+---
+
+## 4. `ObjectTbl`: rooms
+
+```sql
+CREATE TABLE ObjectTbl ([ObjId] INTEGER PRIMARY KEY,[Name] VARCHAR(255),[IDName] VARCHAR(255),
+ [Hint] VARCHAR(255),[Desc] TEXT,[KindID] INTEGER DEFAULT 0,[IconID] INTEGER DEFAULT -1,
+ [RefNum] INTEGER DEFAULT 0,[fKey] INTEGER DEFAULT 0,[X] INTEGER DEFAULT 0,[Y] INTEGER DEFAULT 0,
+ [Z] INTEGER DEFAULT 0,[Dx] INTEGER DEFAULT 0,[Dy] INTEGER DEFAULT 0,[ExitX] INTEGER DEFAULT 0,
+ [ExitY] INTEGER DEFAULT 0,[ExitZ] INTEGER DEFAULT 0,[Cost] INTEGER DEFAULT 0,
+ [Color] INTEGER DEFAULT 536870911,[MetaID] INTEGER DEFAULT -1,[StyleID] INTEGER DEFAULT 0,
+ [LabelDir] INTEGER DEFAULT 11,[Enabled] BOOLEAN DEFAULT TRUE,[Script] TEXT,[Param] VARCHAR(80),
+ [UserStr] VARCHAR(255),[UserInt] INTEGER DEFAULT 0,[Content] TEXT,[Flags] INTEGER DEFAULT 0,
+ [Deleted] BOOLEAN DEFAULT FALSE,[UserID] INTEGER DEFAULT 0,[Modified] TIMESTAMP,
+ [DateAdded] TIMESTAMP,[ServerID] INTEGER DEFAULT -1,[ZoneID] INTEGER DEFAULT 1);
+```
+
+| Column | Meaning | Status / evidence |
+|---|---|---|
+| `ObjId` | **Room key**: the absolute, unique room id. Scripts call it the "room key" (`%roomkey`, `#TELEPORT key`), and package location objects store it. | VERIFIED |
+| `Name` | Room name (short description) as captured from the MUD | VERIFIED |
+| `IDName` | **Short Name** (help, "Other page": "the Short Name is used to display the room label ... It also can be used to identify the room with many script commands and functions"). Also called ShortID. Aardwolf uses it for area-entrance rooms. | VERIFIED |
+| `Hint` | Tooltip/hint text (1 real value: `enter well`; 12 whitespace-only) | INFERRED |
+| `Desc` | Room description, multi-line CRLF, as captured, often with leading indentation. It may include the exits line (Aardwolf `[Exits: ...]`). | VERIFIED |
+| `KindID` | Room kind → `KindTbl` (room type: colour/icon/style). All rows are 0 (`Room`). | VERIFIED |
+| `IconID` | → `IconTbl` (`-1` = none) | VERIFIED |
+| `RefNum` | **VNUM**: the MUD's room number, or a user-assigned number. The help says it should be unique within a zone. Not globally unique (the same vnum appears in several zones). 30 (zone, vnum) duplicates exist in the sample. In rooms added in 2009 `RefNum = ObjId` (auto-assigned). | VERIFIED |
+| `fKey` | Legacy key. In converted zMUD-era rooms it usually equals `RefNum`. In newer rooms it is 0 or `ObjId`. Probably the old zMUD per-zone room key. Do not rely on it. | UNVERIFIED |
+| `X`,`Y`,`Z` | Position (§2) | VERIFIED |
+| `Dx`,`Dy` | Room box size override (0 = zone default) | INFERRED |
+| `ExitX/Y/Z` | Always 0. Probably the offset of the "other exit" dot. | UNVERIFIED |
+| `Cost` | Speedwalk cost to **enter** the room. `0`/`1` = normal. **`2147483647` = "Do Not Enter"** (help: "The Do Not Enter flag causes the walk algorithm to treat the cost as 2 billion"). 9 rooms have it. | VERIFIED |
+| `Color` | Room fill colour (TColor BGR; `536870911` = default/none). 500 rooms coloured, e.g. `8421504` gray, `16777088` light cyan, `255` red. | VERIFIED |
+| `MetaID` | → `MetaTbl` (extra drawing data). All `-1`. | VERIFIED |
+| `StyleID` | → `StyleTbl` (label font/colour). `0` = the "Default" style. `-1` in rooms created by newer code. | VERIFIED |
+| `LabelDir` | Label position, direction code (§3). `11` = no label. | VERIFIED |
+| `Enabled` | `'Y'`/`'N'`. All `Y`. | VERIFIED |
+| `Script` | **Legacy room script** (zMUD / cMUD 2). In cMUD 3 room scripts moved into the session package as a class folder per room inside the map object, run as OnEnable (help, "New Mapper"). Format: see §4.2. | VERIFIED |
+| `Param` | Always empty. It is probably room-level other data, or the room-name matching override (UNVERIFIED). | UNVERIFIED |
+| `UserStr`, `UserInt` | User-defined values (`%roomuser`-style access). 1 value (`ImmortalHomes`). | INFERRED |
+| `Content` | "Contents" page: cross-link to the Database module (help). Empty strings or NULL here. | INFERRED |
+| `Flags` | Room flag bits (§4.1) | partly INFERRED |
+| `Deleted` | Soft-delete flag `'Y'`/`'N'`. All `N`. **Importers must skip `Deleted='Y'` rows.** | INFERRED from the name and index (`IObjectTbl_Deleted`) |
+| `UserID` | 0 or -1 (the multi-user mapping owner?). Ignore. | UNVERIFIED |
+| `Modified`, `DateAdded` | Timestamps | VERIFIED |
+| `ServerID` | `-1` or `0` (the zMapper shared-server sync id?). Ignore. | UNVERIFIED |
+| `ZoneID` | → `ZoneTbl.ZoneId`. 2 orphan rooms reference no zone. | VERIFIED |
+
+Example rows:
+
+```
+ObjId Name                 RefNum ZoneID X     Y     Z Cost Color     Flags KindID StyleID LabelDir
+3156  Traveller's Crescent 142    48     19080 30600 0 1    536870911 0     0      0       11
+3157  Traveller's Crescent 143    48     19080 30840 0 1    536870911 0     0      0       11   (240 units south of 3156)
+```
+
+### 4.1 Room `Flags` bits
+
+Values present: `0` (19,220), `8` (9,275), `16` (153), `32` (15), `24`, `40`, `56` (213).
+
+| Bit | Observation | Interpretation |
+|---|---|---|
+| 8 | 9,222 of 9,275 rooms with only bit 8 set have an **empty description** | "Reload description" (help: "The Reload flags ... tell the mapper whether to reload part of the room information the next time the room is entered"). INFERRED |
+| 16, 32 | `56` (8+16+32): 199 of 213 rooms have an empty name **and** an empty description | the other two reload flags (name and exits; which bit is which is UNVERIFIED) |
+| 1024 | `Aardwolf.dbm` (2011): 7,871 of 7,875 rooms have `1032` = 1024+8. All of them have an empty description, and all were created by automatic (GMCP-era) mapping. | Unknown. Possibly "created from server data", or one of the options below. UNVERIFIED |
+| others | not present | "Force Entry", and "Room Name matches beginning/end of line" overrides (help, "Other page"). Bit positions UNVERIFIED |
+
+"Do Not Enter" is **not** a flag. It is `Cost = 2147483647` (the version history: "Fixed Do Not Enter ... to set the Cost value"). In zMUD it was bit 128 of the room kind: the `%roomkind` help says "Add 128 to set Do Not Enter flag".
+
+At the script level, `%roomload(vnum,value)` exposes the reload flags as **1 = name, 2 = description, 4 = exit info** (help). The three stored bits 8/16/32 are very probably those values shifted left by 3. If so, a straight shift gives 8 = name, 16 = description, 32 = exits. The data points the other way, because rooms with only bit 8 set have empty descriptions. The exact mapping is therefore **UNVERIFIED**. `%roomflags` is a different thing: a free-form user **string**, probably stored in `UserStr` (UNVERIFIED).
+
+### 4.2 Legacy room/zone `Script` encoding
+
+Two encodings appear:
+
+1. **zMUD-converted form** (12,837 rooms): a sequence of `EventName` + `0x1E` + `script`, entries separated by `0x1D`. Examples:
+   - `41 6C 6C 1E` = `All` event, empty script.
+   - `All\x1E#nodir\x1DWalk\x1E#nodir` = event `All` → `#nodir`, event `Walk` → `#nodir` (room "Only clan leaders can enter that room.").
+   - Zones: `All\x1E\x1DExplore\x1E` (193 zones).
+   - `All` = run on any entry, `Walk` = run while speedwalking through, `Explore` = run while mapping. These event names follow the zMUD room-script modes (INFERRED).
+2. **String-list/record form** (1 zone): `Explore|All="#T+ ""Insanitaria"""`. This is a cMUD record `key=value|...` with CSV-style doubled quotes.
+
+cMUD 3 moves these scripts into the package when it opens the map. An importer should treat non-empty `Script` values (other than bare `All`/`Explore` with empty bodies) as room OnEnable scripts.
+
+---
+
+## 5. `ExitTbl`: exits (links)
+
+```sql
+CREATE TABLE ExitTbl ([ExitId] INTEGER PRIMARY KEY,[ExitIdTo] INTEGER DEFAULT -1,
+ [FromID] INTEGER DEFAULT -1,[ToID] INTEGER DEFAULT -1,[ExitKindID] INTEGER DEFAULT 0,
+ [Name] VARCHAR(80),[Param] VARCHAR(80),[Label] VARCHAR(80),[X0] INTEGER DEFAULT 0,
+ [Y0] INTEGER DEFAULT 0,[Z0] INTEGER DEFAULT 0,[X1] INTEGER DEFAULT 0,[Y1] INTEGER DEFAULT 0,
+ [Z1] INTEGER DEFAULT 0,[Distance] INTEGER DEFAULT 0,[Script] TEXT,[Color] INTEGER DEFAULT 536870911,
+ [MetaID] INTEGER DEFAULT -1,[DrawRev] BOOLEAN DEFAULT FALSE,[DirType] INTEGER DEFAULT 0,
+ [DirToType] INTEGER DEFAULT 0,[Tested] BOOLEAN DEFAULT TRUE,[Flags] INTEGER DEFAULT 0,
+ [UserID] INTEGER DEFAULT 0,[Modified] TIMESTAMP);
+```
+
+**One row per direction per room.** A two-way link is two rows, one owned by each room, and each points at the other through `ExitIdTo`.
+
+| Column | Meaning | Status |
+|---|---|---|
+| `ExitId` | Exit id | VERIFIED |
+| `ExitIdTo` | `ExitId` of the **reverse half** (the exit in `ToID` that leads back to `FromID`). `-1` = one-way. 84,391 exits are paired; 84,270 of those form consistent pairs (A.ExitIdTo=B, B.ExitIdTo=A, endpoints swapped); 17 are inconsistent and 104 point to missing rows. | VERIFIED |
+| `FromID`, `ToID` | Source and destination `ObjectTbl.ObjId`. 6 exits reference missing rooms (`ToID=0` etc.). Importers must tolerate this. | VERIFIED |
+| `ExitKindID` | → `ExitKindTbl`: `0` normal, `1` door (4,418), `2` locked door (61) | VERIFIED |
+| `Name` | **Movement command**. For non-standard exits it holds the command ("Other Com": `enter portal`, `climb tree`, `say help`). The help says a non-empty value "overrides the normal movement command for the room no matter what link direction is selected". Normally empty for standard directions. A standard-direction exit may still carry a `Name`: it is drawn in its direction but traversed with the command. `Aardwolf.dbm` has DirType 0 `enter gate`, DirType 4 `climb rungs`, DirType 8 `enter bucket`. The value may contain several commands separated by `;` (`sleep bed;wake`). | VERIFIED |
+| `Param` | **Door name** used by the door command (`door`, `gate`, `pillar`). It replaces `%1` in `ExitKindTbl.Script`, e.g. `open %1` → `open gate`. If empty, the direction is used. | VERIFIED values; substitution INFERRED from the help (the zMUD-era "Door Command" used `%2` for the door name) |
+| `Label` | Link label text for "broken" links (help: "Link Label ... turn off the Draw Link option ... a short line stub will be drawn ... and the label"). 1 sample: `Watchman Clan Maze`. | VERIFIED |
+| `X0,Y0,Z0,X1,Y1,Z1` | Always 0 except in one row. Probably explicit endpoint offsets. | UNVERIFIED |
+| `Distance` | Always 0. Probably an extra speedwalk cost for the link. | UNVERIFIED |
+| `Script` | Always NULL/empty. A per-link script. | UNVERIFIED |
+| `Color` | Always default. A third-party writer reports that cMUD ignores it and draws the link in the ExitKind colour. | UNVERIFIED |
+| `MetaID` | → `MetaTbl` **bend points** of the link. Both halves of a pair share the same MetaID (exits 7033/7034 → Meta 1). `-1` or NULL = straight line. `0` also appears (2,708 rows) and means none. | VERIFIED |
+| `DrawRev` | Always `N`. Probably "draw this link from the reverse end". | UNVERIFIED |
+| `DirType` | Direction of this exit **leaving `FromID`** (§3). This is where the link is drawn on the source room and, unless `Name` is set, the command that speedwalking sends. | VERIFIED |
+| `DirToType` | Direction at which the link **arrives at `ToID`**, i.e. the side of the destination room the line attaches to. For paired exits it equals the partner's `DirType` (only 1 mismatch in 84k). `11` = none (typical for one-way and "other" exits). | VERIFIED |
+| `Tested` | `'Y'` = the link was verified by actually walking it. `'N'` = inferred, e.g. created from an exits line or by the auto-linker. Help / version history 3.01: "Added Tested checkbox to Link page ... to help better determine what links are testing and which are not". `ShowTested` in the mapper ini toggles its display. 55,235 Y, 31,776 N. | VERIFIED meaning |
+| `Flags` | Link flag bits (§5.2) | partly INFERRED |
+| `UserID`, `Modified` | as for rooms | |
+
+### 5.1 Pairing, one-way links, zone links
+
+- **Two-way link**: A→B with `ExitIdTo` = the id of B→A, and B→A with `ExitIdTo` = the id of A→B. The two halves may have different kinds or doors. Help: "doors can be one sided (select Door on one end of the link, but deselect it on the other end)".
+- **One-way link**: `ExitIdTo=-1`. `DirToType` is usually `11`. If it is a real direction, it is only used to draw the arrow end at the destination. 2,620 one-way exits.
+- **Zone links**: an exit whose `FromID` and `ToID` are in different zones. There is no special table. 1,978 cross-zone exits; 1,616 of them are paired. Help: "By default, zone links are displayed as broken, labeled links, with the name of the destination zone as the link label". Double-clicking one opens the destination zone.
+- **Self-loops** (`FromID=ToID`): 1,175. Most are `Tested='N'`, unpaired, `DirToType=11`. These are placeholder or unexplored exits (maze "stays in room" exits, or exit stubs whose destination is unknown). Help: "Deleting a room ... will cause all links to become unattached stubs." Represent them as stubs in the importer. INFERRED. The scripting API has matching sentinels: `%roomlink(vnum,dir,value)` takes `value=-1` to delete a link, `-2` for an "unknown link" (a stub), and `-3` for "a link back to the same room" (help). An importer should expect all three states.
+
+Example pair (rooms 3156 and 3157, 240 apart vertically, with one bend):
+
+```
+ExitId ExitIdTo FromID ToID ExitKindID DirType DirToType Tested Flags MetaID
+7033   7034     3156   3157 0          4(s)    0(n)      Y      1     1
+7034   7033     3157   3156 0          0(n)    4(s)      Y      1     1
+```
+
+Example locked door: `18464 ↔ 18465` (rooms 8501/8502), `ExitKindID=2`, `DirType` 0/4.
+
+### 5.2 Exit `Flags` bits
+
+| Flags | Count | Cross-zone | Self-loop | "Far" (\|ΔX\|+\|ΔY\| > 480) |
+|---|---|---|---|---|
+| 0 | 291 | 116 | 58 | 116 |
+| 1 | 85,991 | 1,178 | 1,110 | 2,810 |
+| 2 | 17 | 12 | 0 | 15 |
+| 3 | 704 | 672 | 5 | 684 |
+
+- **bit0 (1)**: set on 98.8% of exits and cleared mostly on self-loops and far or cross-zone links. It matches the **"Draw Link"** option (default on; turning it off draws a stub plus label). INFERRED.
+- **bit1 (2)**: set almost only on cross-zone and far links. In `Aardwolf.dbm`, 1,139 of the 1,149 exits with `Flags=3` cross zones. It probably marks a link drawn as a **stub / zone link** (the COM `cMUDLink` object has an `IsStub` property). INFERRED.
+- One-way status is **not** a flag. It is `ExitIdTo=-1`. The COM `Oneway` property is derived.
+- Door and locked door are **not** exit flags. They are `ExitKindID` (and `ExitKindTbl.Flags`).
+
+---
+
+## 6. `ExitKindTbl`: link kinds
+
+| ExitKindId | Name | Script | Flags | FillColor | DoorColor | Color |
+|---|---|---|---|---|---|---|
+| 0 | Normal Exit | | 0 | default | default | default |
+| 1 | Door | `open %1` | **1** | 16777215 (white) | default | default |
+| 2 | Locked Door | `unlock %1;open %1` | **3** | 0 (black) | default | default |
+
+- `Flags`: bit0 = door, bit1 = locked (INFERRED from the rows: door=1, locked door=1|2).
+- `Script`: command(s) sent before traversing a link of this kind while speedwalking. `%1` = the exit's `Param` (door name), or the direction if the name is empty (INFERRED). The help: "The open door command is only issued when traversing a link that is marked as a door. By default, the open door command just uses the direction of the door."
+- `Style`, `Color`, `InnerWidth`, `InnerColor`, `FillColor`, `DoorColor`: line style and colours used to draw links of this kind. The door marker fill is white for doors and black for locked doors.
+- `ParentID` gives a tree of kinds (`-1` = root), `DrawDef` = "use default drawing" (Y/N), and `MetaID`/`IconID`/`Dx` are unused (-1/0).
+- Users may add kinds. The third-party converter adds "Zone Boundary Door" and similar.
+
+## 7. `KindTbl`: room kinds (room types)
+
+Only the default row: `(KindId 0, Name 'Room', Color clNone, IconID -1, StyleID 0, ParentID -1, DrawDef 'Y', Pen 0, Flags 0, Script NULL)`. A room kind supplies the default colour, icon, style, border pen and drawing for rooms with that `KindID`. cMUD 3 added "room types directly from CMUD" and room border colour and width (version history), probably via `Color`/`Pen`/`Flags` (UNVERIFIED). `%roomkind` reads and sets it. The version history also notes "`%roomkind(,0)` now resets the Do Not Enter flag", so kind 0 is tied to cost.
+
+## 8. `ZoneTbl`: zones (areas)
+
+```sql
+CREATE TABLE ZoneTbl ([ZoneId] INTEGER PRIMARY KEY,[Name] VARCHAR(80),[ZoneFile] VARCHAR(80),
+ [UserID] INTEGER DEFAULT 0,[Modified] TIMESTAMP,[Script] TEXT,[Desc] TEXT,[X] INTEGER DEFAULT 0,
+ [Y] INTEGER DEFAULT 0,[Z] INTEGER DEFAULT 0,[Dx] INTEGER DEFAULT 0,[Dy] INTEGER DEFAULT 0,
+ [MinX] ...,[MinY],[MinZ],[MaxX],[MaxY],[MaxZ],[Background] VARCHAR(80),[XScale],[YScale],
+ [XOffset],[YOffset],[Divisor] DEFAULT 1,[Multiplier] DEFAULT 1,[DefSize],[DefSizeY],[Res],
+ [Color] DEFAULT 536870911,[GridXInc] DEFAULT 120,[GridYInc] DEFAULT 120,[GridXOff],[GridYOff],
+ [GridCol],[Flags],[Parent] INTEGER DEFAULT -1);
+```
+
+| Column | Meaning | Status |
+|---|---|---|
+| `ZoneId`, `Name` | Zone id and display name | VERIFIED |
+| `ZoneFile` | Original zMUD per-zone map file name (`chessboard.map`). Empty for zones created later. Informational only. | VERIFIED values |
+| `Script` | Legacy zone script (§4.2) | VERIFIED |
+| `Desc` | Zone description | |
+| `X`,`Y`,`Z` | The third-party writer reports "last viewed position; CMUD rewrites it as you use the map". The values here (`-5100,-360` in 133 zones) look like view or scroll positions, not geometry. | UNVERIFIED |
+| `Dx` | 300..2400 in steps of 100/200; `Dy`=0. Unknown (a saved zoom?). | UNVERIFIED |
+| `MinX..MaxZ` | Cached **bounding box** of rooms and labels, with a margin of one 120 cell. `MinZ=-10` appears where labels sit at Z=-10. Recompute it rather than trust it. | VERIFIED (compared with room extents) |
+| `XOffset`,`YOffset` | Often close to `MinX`/`MinY`. Probably a saved scroll origin. | UNVERIFIED |
+| `XScale`,`YScale`,`Multiplier`,`Divisor`,`Res` | Two populations: 64 zones with `XScale=YScale=1, Multiplier=100, Res=0` (created 2004 to 2006), and 194 with `0,0,1,2`. A zoom setting (percent) and grid resolution. They do not affect stored coordinates, which already share the 240 grid in both populations. | UNVERIFIED |
+| `DefSize`,`DefSizeY` | Default room box size (120) | VERIFIED |
+| `GridXInc`,`GridYInc`,`GridXOff`,`GridYOff`,`GridCol` | Background grid spacing, offset and colour | VERIFIED by name |
+| `Background` | Background image file (empty) | |
+| `Color` | Zone background colour | |
+| `Flags` | 0 | UNVERIFIED |
+| `Parent` | **Zone tree**: parent `ZoneId`, `-1` = top level (help: "drag and drop zones into other zone in this list to make a collapsible tree"). All -1 here. | VERIFIED meaning |
+
+## 9. Labels, drawings and bends: `DrawTbl`, `MetaTbl`, `StyleTbl`, `IconTbl`
+
+### DrawTbl: text labels and drawn objects on the map (301 rows)
+
+`(DrawId, X, Y, Z, Dx, Dy, Name, Hint, MetaID, StyleID, ZoneID, Flags, UserID, Modified)`
+
+- `Name` = label text (e.g. `Adam Warren - 2002`, `Outer Space`, `auto transfer to maze`).
+- `X,Y` = position (top-left, INFERRED), `Z` = level, `ZoneID` = zone.
+- `Dx,Dy` = box size (0 = auto-size to text; 62 rows have explicit sizes such as 1307x170).
+- `StyleID` → `StyleTbl` (font). `MetaID` → `MetaTbl` for shapes (all -1 here, so every row is a text label).
+- `Z=-10` holds 103 labels (all the "Adam Warren - 2002" credits). Either these are on level -10 or -10 means "shown on all levels" (UNVERIFIED).
+
+### MetaTbl: extra geometry, used for link bend points (9 rows)
+
+`(MetaId, X,Y,Z,Dx,Dy, Label, DrawData BLOB, HasData, Ref, UID1, UID2, IconID, ZoneID, Color, Flags, ParentID, UserID, Modified)`
+
+`DrawData` is stored as TEXT with `%0` = NUL (ZeosLib escaping). Decoded, it is little-endian int32s: `[a][b] (X,Y)*`.
+
+- Meta 1 raw `%0%0%0%0%0%0%0%0 87 4A %0%0 C8 77 %0%0` → `0, 0, (19079, 30664)`. That is one bend point between rooms (19080,30600) and (19080,30840). Most rows are this shape: one point. The points lie between the two rooms in 5 of the 6 referenced rows.
+- Meta 9 (unreferenced) → `0, 32, (120520,119100), (120515,119105), (120500,119105)`.
+- The meaning of header ints `a`/`b` is UNVERIFIED (`b` = 0 for one point, 32 for three points). Read points as pairs until the end of the data.
+- `HasData='Y'`. All other columns are defaults.
+
+### StyleTbl: text styles
+
+1 row: `(0, 'Default', ParentID -1, 'MS Sans Serif', 8, FontStyle 0, Color 12632256 (silver), Color2 clNone, Flags 0)`. `FontStyle` is probably a Delphi `TFontStyles` bitset: 1 bold, 2 italic, 4 underline, 8 strikeout (INFERRED). cMUD 3 `#STYLE` creates user styles, stored here or in the package (UNVERIFIED).
+
+### IconTbl
+
+Empty. `(IconId, Bitmap BLOB, Filename, UID1, UID2, UserID, Modified)` holds room icon images.
+
+## 10. `NoteTbl`, `FavTbl`, `PortalTbl`, `VersTbl`, `DirTbl`
+
+- **NoteTbl** (226): `(NoteId, ObjID → room, Note TEXT (CRLF multi-line), Category 0, Flags 0, UserID, Deleted 'N', Modified)`. This is the room **Notes** field. Aardwolf users stored mob names in it (`Palor Toff\r\nShi'gach`). Several notes per room are possible (`INoteTbl_ObjID`, `Category`). Skip `Deleted='Y'`.
+- **FavTbl** (2): `(FavId, Name, KindID, ParentID → FavId (folder tree, -1 root), ObjID → room)`. Favourite rooms (help: "Add To Favorites", displayed as a tree), e.g. `(2, 'jolly farmer', 0, -1, 40231)`. Folder rows presumably have `ObjID=-1` (UNVERIFIED).
+- **PortalTbl** (0 rows): `(PortalId, ToID → room, Cost, ZoneID, Name = command, Flags, Enable 'Y'/'N', Modified)`. **Portals** are commands usable from **any** room, such as `recall`, that lead to a fixed room. The speedwalk algorithm considers them (`#PORTAL`, `%portal`, `%portalenabled`). `ZoneID` is probably the zone restriction, with -1 = global (UNVERIFIED).
+- **VersTbl** (1 row): `VersNum=42` is the schema version. All other columns (`IconID, MetaID, DrawID, KindID, FavID, ZoneID, ObjID, ExitKindID, NoteID, StyleID, ExitID, PortalID, DirID`) are **next-id counters** for their tables (VERIFIED: each equals `max(id)+1`).
+- **DirTbl** (10): see §3.
+
+---
+
+## 11. Import recipe and queries
+
+1. Load `DirTbl`, `ExitKindTbl`, `KindTbl`, `StyleTbl`, and `ZoneTbl` (tree via `Parent`).
+2. Load rooms `WHERE Deleted <> 'Y'`. Key them by `ObjId`, and keep `RefNum` (vnum), `IDName` (short name) and `ZoneID`.
+3. Load exits and resolve `FromID`/`ToID`. Drop or flag exits whose rooms are missing.
+4. Build links: pair by `ExitIdTo` when it is mutual, otherwise treat the exit as one-way. Where the pairing is broken, fall back to matching the reverse direction between the same two rooms.
+5. Movement command for an exit: if `Name` is non-empty, use `Name`. Otherwise use the direction command, `DirTbl.DirName` or the package direction settings.
+6. Door handling: if `ExitKindID` is a door kind, prefix the move with the kind's `Script`, replacing `%1` with `Param` (or with the direction if `Param` is empty).
+7. Cost: room `Cost` (2147483647 = never enter); `Distance` is probably an extra link cost.
+8. Notes from `NoteTbl`, favourites from `FavTbl`, labels from `DrawTbl`, bends from `MetaTbl`.
+
+```sql
+-- rooms with zone
+SELECT o.ObjId, o.RefNum AS vnum, o.Name, z.Name AS zone, o.X, o.Y, o.Z
+FROM ObjectTbl o LEFT JOIN ZoneTbl z ON z.ZoneId = o.ZoneID WHERE o.Deleted <> 'Y';
+
+-- exits with direction names and door info
+SELECT e.ExitId, e.FromID, e.ToID,
+  CASE e.DirType WHEN 10 THEN 'other:'||e.Name WHEN 11 THEN 'none'
+       ELSE (SELECT DirName FROM DirTbl WHERE DirId = e.DirType+1) END AS dir,
+  e.ExitIdTo = -1 AS oneway, k.Name AS kind, e.Param AS door
+FROM ExitTbl e LEFT JOIN ExitKindTbl k ON k.ExitKindId = e.ExitKindID;
+
+-- check pair consistency
+SELECT count(*) FROM ExitTbl a JOIN ExitTbl b ON b.ExitId = a.ExitIdTo
+WHERE b.ExitIdTo = a.ExitId AND a.FromID = b.ToID AND a.ToID = b.FromID;
+
+-- verify direction geometry
+SELECT e.DirType, avg(t.X-f.X), avg(t.Y-f.Y), avg(t.Z-f.Z), count(*)
+FROM ExitTbl e JOIN ObjectTbl f ON f.ObjId=e.FromID JOIN ObjectTbl t ON t.ObjId=e.ToID
+WHERE f.ZoneID = t.ZoneID GROUP BY 1;
+```
+
+---
+
+## 12. Older map formats (future)
+
+- **zMUD and cMUD 1.x/2.x maps**: Microsoft Jet (Access) databases opened through ADO/MDAC, file extension `*.mdb`. The cMUD 2 mapper was "a direct port of the zMUD mapper" (help, "New Mapper"). cMUD 3 converts them automatically when it first opens them. A stand-alone "Map Conversion program" converts between the two formats (version history 3.01 to 3.12: "Fixed problem with not converting old *.MDB ADO/MDAC map files"). zMUD's mapper stored its configuration in `*.zfg` files (see `cmud-other-files.md`). The table layout of the `.mdb` is not documented here. The SQLite schema above keeps the same concepts: rooms with `Name/Desc/RefNum/Cost/Color/KindID`, per-direction links, zones, notes and portals. `ZoneTbl.ZoneFile` (`*.map`) points back to even older per-zone zMUD map files. **Future work**: document the `.mdb` schema from a real zMUD map (readable with mdbtools).
