@@ -1,0 +1,156 @@
+using AMud.ZScript.Runtime;
+
+namespace AMud.ZScript.Functions;
+
+/// <summary>String list and record (database variable) functions.</summary>
+internal static partial class FunctionRegistrations
+{
+    private static void RegisterLists()
+    {
+        F("item", c =>
+        {
+            var v = c.Value(0);
+            var n = c.Int(1);
+            if (v.Kind == ZValueKind.Record || v.LooksLikeRecord)
+            {
+                var rec = v.AsRecord();
+                return n >= 1 && n <= rec.Count ? rec.At((int)n - 1).Value : ZValue.Empty;
+            }
+            var list = v.AsList();
+            return n >= 1 && n <= list.Count ? list[(int)n - 1] : ZValue.Empty;
+        });
+        F("numitems", c =>
+        {
+            if (c.Has(1))
+            {
+                var parts = c.Text(0).Split(c.Text(1), c.Has(2) && c.Bool(2) ? StringSplitOptions.RemoveEmptyEntries : StringSplitOptions.None);
+                return c.Text(0).Length == 0 ? 0 : parts.Length;
+            }
+            var v = c.Value(0);
+            return v.Kind == ZValueKind.Record || v.LooksLikeRecord ? v.AsRecord().Count : v.AsList().Count;
+        });
+        F("ismember", c => c.Value(1).AsList().IndexOf(c.Text(0)));
+        F("additem", c =>
+        {
+            var list = c.Value(1).AsList().Clone();
+            list.Add(c.Value(0));
+            return ZValue.FromList(list);
+        });
+        F("push", c =>
+        {
+            var list = c.Value(1).AsList().Clone();
+            list.Insert(0, c.Value(0));
+            return ZValue.FromList(list);
+        });
+        F("delitem", c =>
+        {
+            var list = c.Value(1).AsList().Clone();
+            var i = list.IndexOf(c.Text(0));
+            if (i > 0) list.RemoveAt(i - 1);
+            return ZValue.FromList(list);
+        });
+        F("delnitem", c =>
+        {
+            var list = c.Value(0).AsList().Clone();
+            var n = c.Int(1);
+            if (n >= 1 && n <= list.Count) list.RemoveAt((int)n - 1);
+            return ZValue.FromList(list);
+        });
+        F("replaceitem", c =>
+        {
+            var list = c.Value(2).AsList().Clone();
+            var n = c.Int(1);
+            if (n >= 1 && n <= list.Count) list[(int)n - 1] = c.Value(0);
+            else if (n == list.Count + 1) list.Add(c.Value(0));
+            return ZValue.FromList(list);
+        });
+        F("pop", c =>
+        {
+            var name = c.Raw(0).Trim().TrimStart('@');
+            var value = name.StartsWith('$') ? c.Evaluator.ReadLocal(name[1..], c.Frame) : c.Engine.GetVariable(name);
+            var list = value.AsList().Clone();
+            if (list.Count == 0) return ZValue.Empty;
+            var first = list[0];
+            list.RemoveAt(0);
+            c.Engine.Interpreter.AssignTarget(name, ZValue.FromList(list), c.Frame);
+            return first;
+        });
+        F("sort", c =>
+        {
+            var items = c.Value(0).AsList().OrderBy(i => i.AsString(), StringComparer.OrdinalIgnoreCase);
+            var sorted = c.Has(1) && c.Bool(1) ? items.Reverse() : items;
+            return ZValue.FromList(new ZList(sorted.ToList()));
+        });
+        F("dups", c =>
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            return ZValue.FromList(new ZList(c.Value(0).AsList().Where(i => seen.Add(i.AsString()))));
+        });
+        F("countlist", c =>
+        {
+            var counts = new ZRecord();
+            foreach (var item in c.Value(0).AsList())
+            {
+                var key = item.AsString();
+                counts[key] = counts[key].AsInteger() + 1;
+            }
+            return ZValue.FromRecord(counts);
+        });
+        F("expandlist", c => string.Join(c.Has(1) ? c.Text(1) : " ", c.Value(0).AsList().Strings));
+        F("sum", c =>
+        {
+            ZValue total = 0;
+            foreach (var v in c.Value(0).AsList()) total = Evaluator.Apply(Syntax.BinaryOp.Add, total, v.IsNumeric ? v : 0);
+            return total;
+        }, "sums the items of a string list (the database-column form is not supported)");
+
+        F("db", c =>
+        {
+            var v = c.Value(0);
+            var key = c.Text(1);
+            return Evaluator.TryGetMember(v, key, out var member) ? member : v.AsRecord()[key];
+        });
+        F("addkey", c =>
+        {
+            var rec = c.Value(0).IsEmpty ? new ZRecord() : c.Value(0).AsRecord().Clone();
+            for (var i = 1; i + 1 < c.Count; i += 2) rec[c.Text(i)] = c.Value(i + 1);
+            if (c.Count == 2) foreach (var (k, v) in c.Value(1).AsRecord()) rec[k] = v;
+            return ZValue.FromRecord(rec);
+        });
+        F("delkey", c =>
+        {
+            var rec = c.Value(0).AsRecord().Clone();
+            rec.Remove(c.Text(1));
+            return ZValue.FromRecord(rec);
+        });
+        F("iskey", c => c.Value(0).AsRecord().IndexOfKey(c.Text(1)));
+        F("isvalue", c =>
+        {
+            var rec = c.Value(0).AsRecord();
+            var target = c.Text(1);
+            var i = 0;
+            foreach (var (_, v) in rec)
+            {
+                i++;
+                if (string.Equals(v.AsString(), target, StringComparison.OrdinalIgnoreCase)) return i;
+            }
+            return 0;
+        });
+        F("numkeys", c => c.Value(0).AsRecord().Count);
+        F("dbkeys", c => ZValue.FromList(new ZList(c.Value(0).AsRecord().Keys)));
+        F("dbvalues", c => ZValue.FromList(new ZList(c.Value(0).AsRecord().Values)));
+        F("dbitems", c => ZValue.FromList(new ZList(c.Value(0).AsRecord().SelectMany(kv => new[] { ZValue.FromString(kv.Key), kv.Value }))));
+        F("dbkey", c =>
+        {
+            var rec = c.Value(0).AsRecord();
+            var n = c.Int(1);
+            return n >= 1 && n <= rec.Count ? rec.At((int)n - 1).Key : ZValue.Empty;
+        });
+        F("expanddb", c =>
+        {
+            var delim = c.Has(1) ? c.Text(1) : "|";
+            var valueDelim = c.Has(2) ? c.Text(2) : "=";
+            return string.Join(delim, c.Value(0).AsRecord().Select(kv => kv.Key + valueDelim + kv.Value.AsString()));
+        });
+    }
+}

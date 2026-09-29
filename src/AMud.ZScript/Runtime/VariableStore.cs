@@ -1,0 +1,298 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using AMud.Core.Model;
+
+namespace AMud.ZScript.Runtime;
+
+/// <summary>
+/// Global (session) variables, stored as <see cref="Variable"/> items in the profile's settings tree.
+/// </summary>
+/// <remarks>
+/// <para><b>Paths</b> (docs/reference/zscript-language.md §7.3): <c>name</c>; <c>Class/Sub/name</c> (relative to the
+/// current class, then from the root); <c>/name</c> (root); <c>./name</c> (current class); <c>../name</c>
+/// (parent of the current class); <c>//Package/Class/name</c> (absolute).</para>
+/// <para><b>Lookup</b> of a plain name: the running setting's class and its parents, then the default class and
+/// its parents, then the first enabled variable of that name anywhere (variables in disabled classes are only
+/// reachable by full path).</para>
+/// <para>Setting names may carry a parameter list (<c>MySum($a,$b)</c> for functions); lookups ignore it.</para>
+/// </remarks>
+internal sealed class VariableStore
+{
+    private static readonly TimeSpan IndexLifetime = TimeSpan.FromSeconds(1);
+
+    private readonly ZScriptEngine _engine;
+    private readonly ConditionalWeakTable<Variable, ParsedCache> _parsed = new();
+    private Dictionary<string, Variable>? _index;
+    private Profile? _indexProfile;
+    private long _indexBuilt;
+
+    public VariableStore(ZScriptEngine engine) => _engine = engine;
+
+    private Profile Profile => _engine.Profile;
+
+    public void Invalidate() => _index = null;
+
+    /// <summary>The setting name without any <c>(params)</c> suffix.</summary>
+    public static string BaseName(string name)
+    {
+        var p = name.IndexOf('(');
+        return p > 0 ? name[..p].TrimEnd() : name;
+    }
+
+    /// <summary>The named parameters declared in a setting name such as <c>MySum($a,$b)</c> (without <c>$</c>).</summary>
+    public static List<string> DeclaredParameters(string name)
+    {
+        var p = name.IndexOf('(');
+        var q = name.LastIndexOf(')');
+        if (p < 0 || q < p) return [];
+        return name[(p + 1)..q].Split(',', ' ').Select(s => s.Trim().TrimStart('$', '%', '@'))
+            .Where(s => s.Length > 0).ToList();
+    }
+
+    private Dictionary<string, Variable> Index
+    {
+        get
+        {
+            if (_index is not null && ReferenceEquals(_indexProfile, Profile) &&
+                Stopwatch.GetElapsedTime(_indexBuilt) < IndexLifetime) return _index;
+            var index = new Dictionary<string, Variable>(StringComparer.OrdinalIgnoreCase);
+            foreach (var v in Profile.All<Variable>())
+            {
+                if (!v.IsEffectivelyEnabled) continue;
+                index.TryAdd(BaseName(v.Name), v);
+            }
+            _index = index;
+            _indexProfile = Profile;
+            _indexBuilt = Stopwatch.GetTimestamp();
+            return index;
+        }
+    }
+
+    // ------------------------------------------------------------------ path resolution
+
+    /// <summary>Splits a path into the class it names (if any) and the variable name.</summary>
+    public (ClassFolder? Class, string Name, bool Explicit) SplitPath(string path, ExecutionFrame? frame)
+    {
+        var root = Profile.Root;
+        if (path.StartsWith("//", StringComparison.Ordinal))
+        {
+            var rest = path[2..];
+            var slash = rest.LastIndexOf('/');
+            return slash < 0 ? (root, rest, true) : (root.ResolveClass(rest[..slash]), rest[(slash + 1)..], true);
+        }
+        if (path.StartsWith('/'))
+        {
+            var rest = path[1..];
+            var slash = rest.LastIndexOf('/');
+            return slash < 0 ? (root, rest, true) : (root.ResolveClass(rest[..slash]), rest[(slash + 1)..], true);
+        }
+        if (path.StartsWith("./", StringComparison.Ordinal) || path.StartsWith("../", StringComparison.Ordinal))
+        {
+            var cls = CurrentClass(frame);
+            var rest = path;
+            while (true)
+            {
+                if (rest.StartsWith("./", StringComparison.Ordinal)) rest = rest[2..];
+                else if (rest.StartsWith("../", StringComparison.Ordinal))
+                {
+                    cls = cls.Parent ?? cls;
+                    rest = rest[3..];
+                }
+                else break;
+            }
+            var slash = rest.LastIndexOf('/');
+            return slash < 0 ? (cls, rest, true) : (cls.ResolveClass(rest[..slash]), rest[(slash + 1)..], true);
+        }
+        var s = path.LastIndexOf('/');
+        if (s < 0) return (null, path, false);
+        var classPath = path[..s];
+        var name = path[(s + 1)..];
+        var current = CurrentClass(frame);
+        var found = current.ResolveClass(classPath) ?? root.ResolveClass(classPath);
+        if (found is null)
+        {
+            var first = classPath.Split('/')[0];
+            var named = Profile.FindClassByName(first);
+            if (named is not null) found = classPath.Contains('/') ? named.ResolveClass(classPath[(first.Length + 1)..]) : named;
+        }
+        return (found, name, true);
+    }
+
+    /// <summary>The "current class" for <c>./</c> paths and new settings: the default class set by #CLASS, else the root.</summary>
+    public ClassFolder CurrentClass(ExecutionFrame? frame) =>
+        _engine.DefaultClass is { Parent: not null } c ? c : Profile.Root;
+
+    /// <summary>Finds the variable a path refers to, or null.</summary>
+    public Variable? Find(string path, ExecutionFrame? frame)
+    {
+        var (cls, name, isExplicit) = SplitPath(path, frame);
+        if (isExplicit) return cls is null ? null : ChildVariable(cls, name);
+        return FindByName(name, frame);
+    }
+
+    private Variable? FindByName(string name, ExecutionFrame? frame)
+    {
+        for (var c = frame?.Source?.Parent; c is not null && !c.IsRoot; c = c.Parent)
+            if (ChildVariable(c, name) is { } v) return v;
+        for (var c = _engine.DefaultClass; c is not null && !c.IsRoot; c = c.Parent)
+            if (ChildVariable(c, name) is { } v) return v;
+        if (Index.TryGetValue(name, out var hit))
+        {
+            if (hit.Parent is not null && hit.IsEffectivelyEnabled && string.Equals(BaseName(hit.Name), name, StringComparison.OrdinalIgnoreCase))
+                return hit;
+            _index = null;
+            return Index.GetValueOrDefault(name);
+        }
+        return null;
+    }
+
+    private static Variable? ChildVariable(ClassFolder cls, string name) =>
+        cls.Children.OfType<Variable>().FirstOrDefault(v => string.Equals(BaseName(v.Name), name, StringComparison.OrdinalIgnoreCase));
+
+    // ------------------------------------------------------------------ reading
+
+    /// <summary>The typed value of a variable (lists and records parsed and cached).</summary>
+    public ZValue Read(Variable v)
+    {
+        var raw = v.Value ?? "";
+        switch (v.Type)
+        {
+            case VariableType.Integer:
+                return ZNumber.TryParse(raw.Trim(), out var n) ? ZValue.FromInteger(n.IsFloat ? ZNumber.Truncate(n.Float) : n.Integer) : ZValue.FromString(raw);
+            case VariableType.Float:
+                return ZNumber.TryParse(raw.Trim(), out var f) ? ZValue.FromFloat(f.AsDouble) : ZValue.FromString(raw);
+            case VariableType.StringList:
+            case VariableType.Record:
+            case VariableType.Json:
+                var cache = _parsed.GetOrCreateValue(v);
+                if (!ReferenceEquals(cache.Raw, raw) || cache.Type != v.Type)
+                {
+                    cache.Raw = raw;
+                    cache.Type = v.Type;
+                    cache.Value = v.Type switch
+                    {
+                        VariableType.StringList => ZValue.FromList(ZFormat.ParseList(raw)),
+                        VariableType.Record => ZValue.FromRecord(ZFormat.ParseRecord(raw)),
+                        _ => ZFormat.TryParseJson(raw, out var j) ? j : ZValue.FromString(raw),
+                    };
+                }
+                return cache.Value;
+            default:
+                return ZValue.FromString(raw);
+        }
+    }
+
+    // ------------------------------------------------------------------ writing
+
+    /// <summary>
+    /// Assigns a value. An existing variable found by <see cref="Find"/> is updated; otherwise a new one is created
+    /// in the named class, the class given by the path, or the current class.
+    /// </summary>
+    public Variable Set(string path, ZValue value, ExecutionFrame? frame, VariableType? type = null, string? className = null, bool forceCurrentClass = false)
+    {
+        Variable? v;
+        ClassFolder? target = null;
+        string name;
+        if (!string.IsNullOrEmpty(className))
+        {
+            target = ResolveClassForCreate(className, frame);
+            name = SplitPath(path, frame).Name;
+            v = ChildVariable(target, name);
+        }
+        else
+        {
+            var (cls, n, isExplicit) = SplitPath(path, frame);
+            name = n;
+            if (isExplicit)
+            {
+                target = cls ?? CreateClassFor(path, frame);
+                v = ChildVariable(target, name);
+            }
+            else if (forceCurrentClass)
+            {
+                target = CurrentClass(frame);
+                v = ChildVariable(target, name);
+            }
+            else v = FindByName(name, frame);
+        }
+
+        if (v is null)
+        {
+            v = (target ?? CurrentClass(frame)).Add(new Variable { Name = name });
+            _index = null;
+            Write(v, value, type);
+            _engine.OnVariableCreated(v);
+            return v;
+        }
+        Write(v, value, type);
+        _engine.OnVariableChanged(v);
+        return v;
+    }
+
+    /// <summary>Writes a value into an existing variable, setting its type from the value (or <paramref name="type"/>).</summary>
+    public void Write(Variable v, ZValue value, VariableType? type = null)
+    {
+        switch (value.Kind)
+        {
+            case ZValueKind.List:
+                v.Type = type ?? VariableType.StringList;
+                v.Value = value.AsString();
+                _parsed.AddOrUpdate(v, new ParsedCache { Raw = v.Value, Type = v.Type, Value = value });
+                return;
+            case ZValueKind.Record:
+                v.Type = type ?? VariableType.Record;
+                v.Value = value.AsString();
+                _parsed.AddOrUpdate(v, new ParsedCache { Raw = v.Value, Type = v.Type, Value = value });
+                return;
+        }
+        if (type is { } t) v.Type = t;
+        else if (v.Type is VariableType.StringList or VariableType.Record or VariableType.Json or VariableType.Expression)
+            v.Type = VariableType.Auto;
+        if (v.Type == VariableType.Integer && value.IsNumeric) v.Value = value.AsInteger().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        else v.Value = value.AsString();
+    }
+
+    private ClassFolder ResolveClassForCreate(string className, ExecutionFrame? frame)
+    {
+        className = className.Replace('|', '/');
+        if (className is "." or "./") return CurrentClass(frame);
+        if (className.StartsWith("//", StringComparison.Ordinal)) return Profile.Root.ResolveClass(className[2..], create: true)!;
+        if (className.StartsWith('/')) return Profile.Root.ResolveClass(className[1..], create: true)!;
+        if (className.StartsWith("./", StringComparison.Ordinal)) return CurrentClass(frame).ResolveClass(className[2..], create: true)!;
+        if (!className.Contains('/') && Profile.FindClassByName(className) is { } existing) return existing;
+        return Profile.Root.ResolveClass(className, create: true)!;
+    }
+
+    internal ClassFolder ResolveClassForCreatePublic(string className, ExecutionFrame? frame) => ResolveClassForCreate(className, frame);
+
+    private ClassFolder CreateClassFor(string path, ExecutionFrame? frame)
+    {
+        var slash = path.LastIndexOf('/');
+        var classPath = slash > 0 ? path[..slash] : "/";
+        return ResolveClassForCreate(classPath.Length == 0 ? "/" : classPath, frame);
+    }
+
+    /// <summary>Deletes a variable; returns false if not found.</summary>
+    public bool Remove(string path, ExecutionFrame? frame, string? className = null)
+    {
+        Variable? v;
+        if (!string.IsNullOrEmpty(className))
+        {
+            var cls = Profile.FindClassByName(className.Replace('|', '/'));
+            v = cls is null ? null : ChildVariable(cls, SplitPath(path, frame).Name);
+        }
+        else v = Find(path, frame);
+        if (v?.Parent is null) return false;
+        v.Parent.Remove(v);
+        _index = null;
+        _engine.Host?.NotifySettingsChanged(v);
+        return true;
+    }
+
+    private sealed class ParsedCache
+    {
+        public string? Raw;
+        public VariableType Type;
+        public ZValue Value;
+    }
+}

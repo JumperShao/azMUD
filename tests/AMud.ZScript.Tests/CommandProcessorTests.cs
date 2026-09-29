@@ -1,0 +1,204 @@
+using AMud.Core.Mapping;
+using AMud.Core.Model;
+
+namespace AMud.ZScript.Tests;
+
+/// <summary>Command-line processing (ICommandProcessor): separators, aliases, speedwalks, direct send, movement.</summary>
+public sealed class CommandProcessorTests : ScriptTestBase
+{
+    [Fact]
+    public void PlainTextIsSent()
+    {
+        Input("say hello");
+        Assert.Equal(["say hello"], Host.Sent);
+    }
+
+    [Fact]
+    public void SeparatorsSplitCommands()
+    {
+        Input("n;e;look");
+        Assert.Equal(["n", "e", "look"], Host.Sent);
+    }
+
+    [Fact]
+    public void EmptyInputSendsBlankLine()
+    {
+        Input("");
+        Assert.Equal([""], Host.Sent);
+    }
+
+    [Fact]
+    public void QuotesAndBracesAreKeptInMudText()
+    {
+        Input("say \"hi there\";emote {waves}");
+        Assert.Equal(["say \"hi there\"", "emote {waves}"], Host.Sent);
+    }
+
+    [Fact]
+    public void VariablesExpandInMudText()
+    {
+        SetVar("target", "orc");
+        Input("kill @target;say %upper(@target)");
+        Assert.Equal(["kill orc", "say ORC"], Host.Sent);
+    }
+
+    [Fact]
+    public void DirectCharSendsVerbatim()
+    {
+        Input("`#say @x;y");
+        Assert.Equal(["#say @x;y"], Host.Sent);
+    }
+
+    [Fact]
+    public void EscapeBypassesAlias()
+    {
+        Run("#alias kill {kill %1;kick %1}");
+        Input("~kill orc");
+        Assert.Equal(["kill orc"], Host.Sent);
+    }
+
+    [Fact]
+    public void AliasParameters()
+    {
+        Run("#alias test {#say [%1] [%2] [%-1] [%-2] [%0] [%numparam()] [%params(2)] [%param(1)]}");
+        Input("test This is a test");
+        Assert.Equal("[This] [is] [This is a test] [is a test] [This is a test] [4] [is a test] [This]", Host.Echoes.Single());
+    }
+
+    [Fact]
+    public void AliasGroupedParameters()
+    {
+        Run("#ALIAS testParam {#SAY %numParam()}");
+        Input("testparam 123 \"456 789\" {abc def}");
+        Assert.Equal("3", Host.Echoes.Single());
+        Run("#alias show2 {#say %2}");
+        Input("show2 a \"b c\"");
+        Assert.Equal("b c", Host.Echoes.Last());
+    }
+
+    [Fact]
+    public void AliasNoAutoAppend()
+    {
+        Run("#alias k {kill}");
+        Input("k orc");
+        Assert.Equal(["kill"], Host.Sent);
+        Run("#alias k2 {kill %params}");
+        Input("k2 big orc");
+        Assert.Equal("kill big orc", Host.Sent.Last());
+    }
+
+    [Fact]
+    public void AliasCallingItselfSendsToMud()
+    {
+        Run("#alias north {north;look}");
+        Input("north");
+        Assert.Equal(["north", "look"], Host.Sent);
+    }
+
+    [Fact]
+    public void AliasesCallOtherAliases()
+    {
+        Run("#alias a1 {a2 %1};#alias a2 {say %1!}");
+        Input("a1 hi");
+        Assert.Equal(["say hi!"], Host.Sent);
+    }
+
+    [Fact]
+    public void AliasInDisabledClassIsIgnored()
+    {
+        Run("#alias foo {bar} Off");
+        Profile.FindClassByName("Off")!.Enabled = false;
+        Engine.InvalidateCaches();
+        Input("foo");
+        Assert.Equal(["foo"], Host.Sent);
+    }
+
+    [Fact]
+    public void LuaAliasRunsThroughHost()
+    {
+        Profile.Root.Add(new Alias { Name = "lua1", Script = "send('x')", Language = ScriptLanguage.Lua });
+        Engine.InvalidateCaches();
+        Input("lua1 a");
+        Assert.Equal(("send('x')", ScriptLanguage.Lua), Host.ForeignScripts.Single());
+    }
+
+    [Fact]
+    public void Speedwalks()
+    {
+        Input(".3n2e");
+        Assert.Equal(["n", "n", "n", "e", "e"], Host.Sent);
+        Host.Sent.Clear();
+        Input(".n2es(open door;knock)u");
+        Assert.Equal(["n", "e", "e", "s", "open door", "knock", "u"], Host.Sent);
+        Host.Sent.Clear();
+        Input(".hjkl");
+        Assert.Equal(["nw", "ne", "sw", "se"], Host.Sent);
+    }
+
+    [Fact]
+    public void SpeedwalkNotifiesMapper()
+    {
+        Host.FakeMap = new FakeMap();
+        Input(".2n;north;say hi;ne");
+        Assert.Equal(["n", "n", "north", "ne"], Host.FakeMap.Moves);
+    }
+
+    [Fact]
+    public void CustomSpecialCharacters()
+    {
+        Profile.Syntax.SeparatorChar = '|';
+        Profile.Syntax.CommandChar = '/';
+        Input("/say a|b");
+        Assert.Equal(["a"], Host.Echoes);
+        Assert.Equal(["b"], Host.Sent);
+    }
+
+    [Fact]
+    public void VerbatimDisablesParsing()
+    {
+        Input("#VERBATIM 0");
+        Input("#say x;y");
+        Assert.Equal(["#say x;y"], Host.Sent);
+        Engine.GetType(); // parsing can be re-enabled from a script
+        Run("#verbatim 1");
+        Input("#say z");
+        Assert.Equal("z", Host.Echoes.Last());
+    }
+
+    [Fact]
+    public void InputHistoryVariables()
+    {
+        Input("one");
+        Input("two;three");
+        Assert.Equal("two;three|one|three|two", EchoOf("#say %lastinput|%lastin2|%lastcom|%lastcom2"));
+    }
+
+    [Fact]
+    public void SyntaxErrorsAreReportedOnce()
+    {
+        Run("#alias bad {#if (1 +) {x}}");
+        Input("bad");
+        var count = Host.Errors.Count(e => e.Contains("syntax"));
+        Input("bad");
+        Input("bad");
+        Assert.Equal(count, Host.Errors.Count(e => e.Contains("syntax")));
+        Assert.Contains(Host.Errors, e => e.Contains("Alias \"bad\"") && e.Contains("line 1"));
+    }
+
+    [Fact]
+    public void RuntimeErrorsNameTheSetting()
+    {
+        Run("#alias divide {#var x (1/0)}");
+        Input("divide");
+        Assert.Contains(Host.Errors, e => e.Contains("Alias \"divide\"") && e.Contains("Division by zero"));
+    }
+
+    [Fact]
+    public void MovementCommandsAreReportedToTheMap()
+    {
+        var map = new FakeMap();
+        Host.FakeMap = map;
+        Input("n;look;southwest");
+        Assert.Equal(["n", "southwest"], map.Moves);
+    }
+}

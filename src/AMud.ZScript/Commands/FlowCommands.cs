@@ -1,0 +1,541 @@
+using AMud.Core.Model;
+using AMud.Core.Scripting;
+using AMud.ZScript.Runtime;
+using AMud.ZScript.Syntax;
+
+namespace AMud.ZScript.Commands;
+
+/// <summary>Conditionals, loops, flow control, threads and waits.</summary>
+internal static partial class CommandRegistrations
+{
+    private static void RegisterFlow()
+    {
+        RegAsync("IF", If);
+        Reg("ELSE", c =>
+        {
+            c.Error("#ELSE without a matching #IF");
+            return Flow.Normal;
+        });
+        Reg("ELSEIF", c =>
+        {
+            c.Error("#ELSEIF without a matching #IF");
+            return Flow.Normal;
+        });
+        RegAsync("CASE", Case);
+        RegAsync("SWITCH", Switch).Shape = (tokens, _) => tokens.Select(t => t.Form == ArgForm.Paren ? ParamKind.Expression : ParamKind.Command).ToArray();
+        RegAsync("WHILE", While);
+        RegAsync("UNTIL", Until);
+        RegAsync("LOOP", Loop);
+        RegAsync("REPEAT", Repeat);
+        RegAsync("FORALL", ForAll);
+        RegAsync("LOOPDB", LoopDb);
+        Reg("BREAK", _ => Flow.Break);
+        Reg("CONTINUE", _ => Flow.Continue);
+        Reg("EXIT", _ => Flow.Exit);
+        Reg("ABORT", c => c.HasValue(0) && (string.Equals(c.Raw(0), "all", StringComparison.OrdinalIgnoreCase) || c.Expr(0).AsBool())
+            ? Flow.AbortAll
+            : Flow.Abort);
+        Reg("RETURN", c =>
+        {
+            c.Frame.Result = c.Count > 0 ? c.Expr(0) : ZValue.Null;
+            return Flow.Return;
+        });
+        Reg("RESULT", c =>
+        {
+            c.Frame.Result = c.Expr(0);
+            return Flow.Normal;
+        });
+        Reg("NOOP", c =>
+        {
+            for (var i = 0; i < c.Count; i++) _ = c.Ev.Render(c.Args[i].Form == ArgForm.Brace ? c.Args[i].ContentTemplate : c.Args[i].Template, c.Frame);
+            return Flow.Normal;
+        });
+        Reg("CALL", c =>
+        {
+            for (var i = 0; i < c.Count; i++) _ = c.Expr(i);
+            return Flow.Normal;
+        });
+        RegAsync("EXECUTE", Execute);
+        RegAsync("PRIORITY", c => c.RunBlockAsync(0), "runs its commands; the zMUD 'block incoming text' effect is not needed");
+        RegAsync("SECTION", Section, "scripts run on one thread, so a section never blocks");
+        RegAsync("THREAD", Thread, "threads are cooperative: they run on the script thread and interleave only at waits");
+        RegAsync("WAIT", Wait);
+        RegAsync("WAITFOR", WaitFor, "implemented with a temporary trigger; captures of the awaited line are not passed to the script");
+        RegAsync("WAITSIGNAL", WaitSignal);
+        RegAsync("WAITTHREAD", WaitThread, "waits for the thread to finish; the 'suspend' flag is not supported");
+        Reg("SIGNAL", Signal);
+        Reg("SUSPEND", Suspend);
+        Reg("RESUME", Resume);
+        Reg("LOCAL", c =>
+        {
+            foreach (var name in LocalNames(c)) c.Frame.DeclareLocal(name, ZValue.Null);
+            return Flow.Normal;
+        });
+        Reg("EVALUATE", c =>
+        {
+            c.Echo(string.Join(' ', Enumerable.Range(0, c.Count).Select(i => c.Expr(i).AsString())));
+            return Flow.Normal;
+        });
+        Reg("EXPAND", c =>
+        {
+            c.Echo(c.TextFrom(0));
+            return Flow.Normal;
+        });
+        Reg("DUMP", c =>
+        {
+            for (var i = 0; i < c.Count; i++) c.Echo($"{i + 1}: {c.Text(i)}");
+            return Flow.Normal;
+        });
+    }
+
+    private static IEnumerable<string> LocalNames(CommandContext c) =>
+        c.Args.SelectMany(a => a.Raw.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            .Select(n => n.Trim().TrimStart('$')).Where(n => n.Length > 0);
+
+    private static async ValueTask<Flow> If(CommandContext c)
+    {
+        if (c.Count == 0) return Flow.Normal;
+        if (c.Condition(c.Args[0])) return await c.RunBlockAsync(1);
+        if (c.Count >= 3) return await c.RunBlockAsync(2);
+        foreach (var clause in c.Statement.ElseClauses)
+            if (clause.Condition is null || c.Condition(clause.Condition))
+                return await c.RunAsync(clause.Block.Block);
+        return Flow.Normal;
+    }
+
+    private static async ValueTask<Flow> Case(CommandContext c)
+    {
+        var count = c.Count - 1;
+        if (count <= 0) return Flow.Normal;
+        var n = c.Expr(0).AsInteger();
+        var index = (int)(((n - 1) % count + count) % count);
+        return await c.RunBlockAsync(index + 1);
+    }
+
+    private static async ValueTask<Flow> Switch(CommandContext c)
+    {
+        var i = 0;
+        ZValue? subject = null;
+        if (c.Count >= 2 && c.Args[0].Form == ArgForm.Paren && c.Args[1].Form == ArgForm.Paren)
+        {
+            subject = c.Expr(0);
+            i = 1;
+        }
+        while (i < c.Count)
+        {
+            if (i == c.Count - 1) return await c.RunBlockAsync(i); // else branch
+            var matched = subject is { } s ? Evaluator.Compare(s, c.Expr(i)) == 0 : c.Bool(i);
+            if (matched) return await c.RunBlockAsync(i + 1);
+            i += 2;
+        }
+        return Flow.Normal;
+    }
+
+    /// <summary>Runs one loop body; returns null to keep looping or the flow that ends the loop.</summary>
+    private static Flow? LoopFlow(Flow flow) => flow switch
+    {
+        Flow.Normal or Flow.Continue => null,
+        Flow.Break or Flow.Abort => Flow.Normal,
+        _ => flow,
+    };
+
+    private static void CheckIterations(CommandContext c, long n)
+    {
+        if (n > c.Engine.Options.MaxLoopIterations)
+            throw new ZScriptRuntimeException($"#{c.Statement.Command.Name} aborted after {c.Engine.Options.MaxLoopIterations} iterations");
+    }
+
+    private static async ValueTask<Flow> While(CommandContext c)
+    {
+        long n = 0;
+        while (c.Condition(c.Args[0]))
+        {
+            CheckIterations(c, ++n);
+            if (LoopFlow(await c.RunAsync(c.Block(1))) is { } end) return end;
+        }
+        return Flow.Normal;
+    }
+
+    private static async ValueTask<Flow> Until(CommandContext c)
+    {
+        long n = 0;
+        do
+        {
+            CheckIterations(c, ++n);
+            if (LoopFlow(await c.RunAsync(c.Block(1))) is { } end) return end;
+        } while (!c.Condition(c.Args[0]));
+        return Flow.Normal;
+    }
+
+    /// <summary>Runs <paramref name="body"/> once per value, with the value in %i.</summary>
+    private static async ValueTask<Flow> Iterate(CommandContext c, IEnumerable<ZValue> values, ScriptBlock body, Action<LoopState, ZValue>? set = null)
+    {
+        var loop = new LoopState();
+        c.Frame.Loops.Add(loop);
+        try
+        {
+            foreach (var v in values)
+            {
+                if (set is null) loop.Value = v;
+                else set(loop, v);
+                if (LoopFlow(await c.RunAsync(body)) is { } end) return end;
+            }
+            return Flow.Normal;
+        }
+        finally
+        {
+            c.Frame.Loops.Remove(loop);
+        }
+    }
+
+    private static IEnumerable<ZValue> Range(long from, long to)
+    {
+        if (from <= to)
+            for (var i = from; i <= to; i++) yield return i;
+        else
+            for (var i = from; i >= to; i--) yield return i;
+    }
+
+    private static ValueTask<Flow> Loop(CommandContext c)
+    {
+        if (c.Count < 2) return new ValueTask<Flow>(Flow.Normal);
+        var (from, to, ok) = ParseRange(c, c.Args[0]);
+        if (!ok) return new ValueTask<Flow>(Flow.Normal);
+        CheckIterations(c, Math.Abs(to - from));
+        return Iterate(c, Range(from, to), c.Block(1));
+    }
+
+    /// <summary>Parses a #LOOP range: <c>min,max</c>, or <c>n</c> (1..n; -n counts -1 down to -n).</summary>
+    private static (long From, long To, bool Ok) ParseRange(CommandContext c, Arg arg)
+    {
+        var raw = Evaluator.ArgRaw(arg);
+        var parts = Scan.SplitTopLevel(raw, 0, raw.Length, ',', '~');
+        long Value(int i)
+        {
+            var (s, e) = Scan.Trim(raw, parts[i].Start, parts[i].End);
+            var text = raw[s..e];
+            var expr = c.Engine.GetExpression(text);
+            var v = expr is not null ? c.Ev.Eval(expr, c.Frame) : ZValue.FromString(c.RenderText(text));
+            return v.AsInteger();
+        }
+        if (parts.Count >= 2) return (Value(0), Value(1), true);
+        var n = Value(0);
+        if (n == 0) return (0, 0, false);
+        return n > 0 ? (1, n, true) : (-1, n, true);
+    }
+
+    private static ValueTask<Flow> Repeat(CommandContext c)
+    {
+        if (c.Count < 2) return new ValueTask<Flow>(Flow.Normal);
+        var n = c.Expr(0).AsInteger();
+        CheckIterations(c, n);
+        return n <= 0 ? new ValueTask<Flow>(Flow.Normal) : Iterate(c, Range(1, n), c.Block(1));
+    }
+
+    private static ValueTask<Flow> ForAll(CommandContext c)
+    {
+        if (c.Count < 2) return new ValueTask<Flow>(Flow.Normal);
+        var list = c.TextValue(0).AsList().ToList();
+        return Iterate(c, list, c.Block(1));
+    }
+
+    private static ValueTask<Flow> LoopDb(CommandContext c)
+    {
+        if (c.Count < 2) return new ValueTask<Flow>(Flow.Normal);
+        var rec = c.TextValue(0).AsRecord();
+        var pairs = rec.Select(kv => ZValue.FromList(new ZList([ZValue.FromString(kv.Key), kv.Value]))).ToList();
+        return Iterate(c, pairs, c.Block(1), (loop, pair) =>
+        {
+            var p = pair.AsList();
+            loop.Key = p[0];
+            loop.Val = p[1];
+            loop.Value = p[1];
+        });
+    }
+
+    private static async ValueTask<Flow> Execute(CommandContext c)
+    {
+        var text = c.Count == 1 ? c.Text(0) : c.TextFrom(0);
+        if (text.Trim().Length == 0) return Flow.Normal;
+        var script = c.Engine.GetScript(text);
+        c.Engine.ReportDiagnostics(script, null);
+        return await c.RunAsync(script.Root);
+    }
+
+    private static async ValueTask<Flow> Section(CommandContext c)
+    {
+        var name = c.Text(0);
+        var sections = c.Engine.Sections;
+        sections[name] = sections.GetValueOrDefault(name) + 1;
+        try
+        {
+            return await c.RunBlockAsync(1);
+        }
+        finally
+        {
+            if (--sections[name] <= 0) sections.Remove(name);
+        }
+    }
+
+    private static ScriptThread CurrentThread(CommandContext c)
+    {
+        if (c.Frame.Thread is { } t) return t;
+        t = new ScriptThread("");
+        for (var f = c.Frame; f is not null; f = f.Caller) f.Thread ??= t;
+        c.Engine.Threads[t.Id] = t;
+        return t;
+    }
+
+    private static ValueTask<Flow> Thread(CommandContext c)
+    {
+        if (c.Count == 0)
+        {
+            var list = c.Engine.Threads.Values.Where(t => !t.Stopped).ToList();
+            c.Echo(list.Count == 0 ? "No threads are running." : string.Join("\n", list.Select(t => $"{t.Id}: {t.Name}{(t.Suspended ? " (suspended)" : "")}")));
+            return new ValueTask<Flow>(Flow.Normal);
+        }
+        var name = c.Text(0);
+        if (c.Count < 2)
+        {
+            CurrentThread(c).Name = name;
+            return new ValueTask<Flow>(Flow.Normal);
+        }
+        var thread = new ScriptThread(name);
+        c.Engine.Threads[thread.Id] = thread;
+        var frame = new ExecutionFrame(c.Script, c.Frame) { };
+        frame.Thread = thread;
+        var block = c.Block(1);
+        c.Host.Schedule(TimeSpan.Zero, () => c.Engine.Track(RunThread(c.Engine, block, frame, thread)));
+        return new ValueTask<Flow>(Flow.Normal);
+    }
+
+    private static async Task RunThread(ZScriptEngine engine, ScriptBlock block, ExecutionFrame frame, ScriptThread thread)
+    {
+        try
+        {
+            await engine.Interpreter.RunNestedAsync(block, frame);
+        }
+        catch (ZScriptRuntimeException ex)
+        {
+            engine.ReportError($"Thread \"{thread.Name}\": {ex.Message}");
+        }
+        finally
+        {
+            thread.Stopped = true;
+            engine.Threads.Remove(thread.Id);
+            engine.OnThreadFinished(thread);
+        }
+    }
+
+    /// <summary>Suspends the current script for <paramref name="delay"/>; returns false if the thread was stopped meanwhile.</summary>
+    internal static async ValueTask<bool> Delay(CommandContext c, TimeSpan delay)
+    {
+        var thread = CurrentThread(c);
+        var tcs = new TaskCompletionSource<bool>();
+        var timer = c.Host.Schedule(delay, () => tcs.TrySetResult(true));
+        thread.ResumeAction = () => tcs.TrySetResult(true);
+        void OnStop() => tcs.TrySetResult(false);
+        c.Engine.ThreadStopHandlers[thread.Id] = OnStop;
+        try
+        {
+            var ok = await tcs.Task;
+            while (ok && thread.Suspended)
+            {
+                var resumed = new TaskCompletionSource<bool>();
+                thread.ResumeAction = () => resumed.TrySetResult(true);
+                c.Engine.ThreadStopHandlers[thread.Id] = () => resumed.TrySetResult(false);
+                ok = await resumed.Task;
+            }
+            return ok && !thread.Stopped;
+        }
+        finally
+        {
+            timer.Dispose();
+            thread.ResumeAction = null;
+            c.Engine.ThreadStopHandlers.Remove(thread.Id);
+        }
+    }
+
+    private static async ValueTask<Flow> Wait(CommandContext c)
+    {
+        var ms = c.HasValue(0) ? Math.Max(0, c.Expr(0).AsInteger()) : 0;
+        return await Delay(c, TimeSpan.FromMilliseconds(ms)) ? Flow.Normal : Flow.AbortAll;
+    }
+
+    private static async ValueTask<Flow> WaitFor(CommandContext c)
+    {
+        var pattern = c.Engine.SubstituteStored(c.Raw(0), c.Frame);
+        var timeout = c.HasValue(1) ? c.Expr(1).AsInteger() : 0;
+        var thread = CurrentThread(c);
+        var tcs = new TaskCompletionSource<bool>();
+        var trigger = new Trigger
+        {
+            Name = $"__waitfor_{thread.Id}",
+            Pattern = pattern,
+            Script = $"#RESUME __waitfor_{thread.Id}",
+            Flags = TriggerFlags.OnLine | TriggerFlags.Temporary,
+        };
+        c.Engine.Waiters[trigger.Name] = () => tcs.TrySetResult(true);
+        c.Engine.ThreadStopHandlers[thread.Id] = () => tcs.TrySetResult(false);
+        c.Profile.Root.Add(trigger);
+        c.Engine.OnSettingsChanged(trigger);
+        IDisposable? timer = timeout > 0 ? c.Host.Schedule(TimeSpan.FromMilliseconds(timeout), () => tcs.TrySetResult(false)) : null;
+        bool matched;
+        try
+        {
+            matched = await tcs.Task;
+        }
+        finally
+        {
+            timer?.Dispose();
+            c.Engine.Waiters.Remove(trigger.Name);
+            c.Engine.ThreadStopHandlers.Remove(thread.Id);
+            if (trigger.Parent is { } parent)
+            {
+                parent.Remove(trigger);
+                c.Engine.OnSettingsChanged(trigger);
+            }
+        }
+        if (thread.Stopped) return Flow.AbortAll;
+        if (matched) return c.Count > 2 ? await c.RunBlockAsync(2) : Flow.Normal;
+        return c.Count > 3 ? await c.RunBlockAsync(3) : Flow.AbortAll;
+    }
+
+    private static async ValueTask<Flow> WaitSignal(CommandContext c)
+    {
+        var name = c.Text(0);
+        var timeout = c.HasValue(1) ? c.Expr(1).AsInteger() : 0;
+        var engine = c.Engine;
+        bool ok;
+        if (engine.Signals.GetValueOrDefault(name)) ok = true;
+        else
+        {
+            var thread = CurrentThread(c);
+            var tcs = new TaskCompletionSource<bool>();
+            Action release = () => tcs.TrySetResult(true);
+            if (!engine.SignalWaiters.TryGetValue(name, out var list)) engine.SignalWaiters[name] = list = new List<Action>();
+            list.Add(release);
+            engine.ThreadStopHandlers[thread.Id] = () => tcs.TrySetResult(false);
+            var timer = timeout > 0 ? c.Host.Schedule(TimeSpan.FromMilliseconds(timeout), () => tcs.TrySetResult(false)) : null;
+            try
+            {
+                ok = await tcs.Task;
+            }
+            finally
+            {
+                timer?.Dispose();
+                list.Remove(release);
+                engine.ThreadStopHandlers.Remove(thread.Id);
+            }
+            if (thread.Stopped) return Flow.AbortAll;
+        }
+        if (ok) return c.Count > 2 ? await c.RunBlockAsync(2) : Flow.Normal;
+        return c.Count > 3 ? await c.RunBlockAsync(3) : Flow.AbortAll;
+    }
+
+    private static Flow Signal(CommandContext c)
+    {
+        var engine = c.Engine;
+        if (c.Count == 0)
+        {
+            c.Echo(engine.Signals.Count == 0 ? "No signals." : string.Join("\n", engine.Signals.Select(s => $"{s.Key}: {(s.Value ? 1 : 0)}")));
+            return Flow.Normal;
+        }
+        var name = c.Text(0);
+        var set = !c.HasValue(1) || c.Expr(1).AsBool();
+        engine.Signals[name] = set;
+        if (set && engine.SignalWaiters.TryGetValue(name, out var waiters))
+            foreach (var w in waiters.ToList()) w();
+        return Flow.Normal;
+    }
+
+    private static async ValueTask<Flow> WaitThread(CommandContext c)
+    {
+        var id = c.Text(0);
+        var target = c.Engine.FindThread(id);
+        if (target is null || target.Stopped) return Flow.Normal;
+        var timeout = c.HasValue(2) ? c.Expr(2).AsInteger() : 0;
+        var tcs = new TaskCompletionSource<bool>();
+        void Done(ScriptThread t)
+        {
+            if (ReferenceEquals(t, target)) tcs.TrySetResult(true);
+        }
+        c.Engine.ThreadFinished += Done;
+        var timer = timeout > 0 ? c.Host.Schedule(TimeSpan.FromMilliseconds(timeout), () => tcs.TrySetResult(false)) : null;
+        try
+        {
+            return await tcs.Task ? Flow.Normal : Flow.AbortAll;
+        }
+        finally
+        {
+            timer?.Dispose();
+            c.Engine.ThreadFinished -= Done;
+        }
+    }
+
+    private static Flow Suspend(CommandContext c)
+    {
+        var id = c.Count > 0 ? c.Text(0) : "";
+        var engine = c.Engine;
+        if (engine.FindThread(id) is { } thread)
+        {
+            thread.Suspended = true;
+            return Flow.Normal;
+        }
+        var setting = id.Length == 0 ? (SettingItem?)engine.LastTrigger : FindTimed(c, id);
+        switch (setting)
+        {
+            case Alarm alarm when c.Host.AlarmControl is { } ac:
+                ac.Suspend(alarm);
+                break;
+            case Alarm alarm:
+                alarm.Enabled = false;
+                engine.OnSettingsChanged(alarm);
+                break;
+            case Trigger t when c.Host.TriggerControl is { } tc:
+                tc.Suspend(t);
+                break;
+            case null:
+                c.Warn($"no alarm, trigger or thread named \"{id}\"");
+                break;
+        }
+        engine.LastSuspended = setting;
+        return Flow.Normal;
+    }
+
+    private static Flow Resume(CommandContext c)
+    {
+        var id = c.Count > 0 ? c.Text(0) : "";
+        var engine = c.Engine;
+        if (engine.Waiters.Remove(id, out var waiter))
+        {
+            waiter();
+            return Flow.Normal;
+        }
+        if (engine.FindThread(id) is { } thread)
+        {
+            thread.Suspended = false;
+            thread.ResumeAction?.Invoke();
+            return Flow.Normal;
+        }
+        var setting = id.Length == 0 ? engine.LastSuspended : FindTimed(c, id);
+        switch (setting)
+        {
+            case Alarm alarm when c.Host.AlarmControl is { } ac:
+                ac.Resume(alarm);
+                break;
+            case Alarm alarm:
+                alarm.Enabled = true;
+                engine.OnSettingsChanged(alarm);
+                break;
+            case Trigger t when c.Host.TriggerControl is { } tc:
+                tc.Resume(t);
+                break;
+        }
+        return Flow.Normal;
+    }
+
+    private static SettingItem? FindTimed(CommandContext c, string id) =>
+        c.Profile.All<Alarm>().FirstOrDefault(a => string.Equals(a.Name, id, StringComparison.OrdinalIgnoreCase) || a.TimeSpec == id)
+        ?? (SettingItem?)c.Profile.All<Trigger>().FirstOrDefault(t => string.Equals(t.Name, id, StringComparison.OrdinalIgnoreCase) || t.Pattern == id);
+}
