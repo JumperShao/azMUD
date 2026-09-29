@@ -231,6 +231,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         if (string.IsNullOrWhiteSpace(link)) return;
         if (Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto")
             _windows.OpenUri(uri);
+        else if (_session is ClientMudSession client)
+        {
+            if (client.ActivateLink(link) is { } url && Uri.TryCreate(url, UriKind.Absolute, out var target))
+                _windows.OpenUri(target);
+        }
         else
             SubmitInput(link);
     }

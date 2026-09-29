@@ -24,14 +24,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AMud.Core\AMud.Core.csproj" />
-    <!--
-      TEMPORARILY removed while the other projects are in flux; the lead re-adds these and adapts
-      AMud.Client's ClientSession to Session/IMudSession:
-      <ProjectReference Include="..\AMud.Client\AMud.Client.csproj" />
-      <ProjectReference Include="..\AMud.ZScript\AMud.ZScript.csproj" />
-      <ProjectReference Include="..\AMud.Lua\AMud.Lua.csproj" />
-      <ProjectReference Include="..\AMud.Mapper\AMud.Mapper.csproj" />
-      <ProjectReference Include="..\AMud.Import\AMud.Import.csproj" />
-    -->
+    <ProjectReference Include="..\AMud.Client\AMud.Client.csproj" />
   </ItemGroup>
 </Project>

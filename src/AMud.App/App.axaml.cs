@@ -13,10 +13,9 @@ namespace AMud.App;
 public partial class App : Application
 {
     /// <summary>
-    /// Creates sessions for profiles. Composition-root seam: replace <see cref="DemoSessionFactory"/> with a factory
-    /// that adapts AMud.Client's session to <see cref="IMudSession"/> (see README).
+    /// Creates sessions for profiles: real <see cref="ClientSessionFactory"/> sessions (the demo profile stays fake).
     /// </summary>
-    public static ISessionFactory SessionFactory { get; set; } = new DemoSessionFactory();
+    public static ISessionFactory SessionFactory { get; set; } = new ClientSessionFactory();
 
     /// <summary>Importer hook (AMud.Import); placeholder until wired.</summary>
     public static IImportService ImportService { get; set; } = new UnavailableImportService();
