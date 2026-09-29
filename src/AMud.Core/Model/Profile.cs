@@ -10,6 +10,12 @@ public sealed class Profile
     public string Host { get; set; } = "";
     public int Port { get; set; } = 23;
 
+    /// <summary>Wrap the connection in TLS.</summary>
+    public bool UseTls { get; set; }
+
+    /// <summary>Accept self-signed / invalid TLS certificates (many MUDs use them).</summary>
+    public bool AllowInvalidCertificates { get; set; }
+
     /// <summary>Text encoding name used for the connection (e.g. "utf-8", "iso-8859-1").</summary>
     public string Encoding { get; set; } = "utf-8";
 
@@ -18,6 +24,9 @@ public sealed class Profile
 
     /// <summary>Character name / password for auto-login; stored by the persistence layer (optionally encrypted).</summary>
     public string? Character { get; set; }
+
+    /// <summary>Password for auto-login / MXP &lt;PASSWORD&gt;. The persistence layer decides how it is stored.</summary>
+    public string? Password { get; set; }
 
     /// <summary>zMUD command characters, configurable as in zMUD preferences.</summary>
     public ScriptSyntaxOptions Syntax { get; set; } = new();

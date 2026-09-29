@@ -286,8 +286,8 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         var endpoint = new TransportEndpoint(
             host ?? Profile.Host,
             port ?? Profile.Port,
-            useTls ?? (Options.UseTls || IsTrue(Profile.Options.GetValueOrDefault("UseTls"))),
-            Options.AllowInvalidCertificates);
+            useTls ?? (Profile.UseTls || Options.UseTls || IsTrue(Profile.Options.GetValueOrDefault("UseTls"))),
+            Profile.AllowInvalidCertificates || Options.AllowInvalidCertificates);
         _lastEndpoint = endpoint;
 
         var connection = new Connection(_transportFactory);
@@ -565,8 +565,8 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
             case "USER" when !string.IsNullOrEmpty(Profile.Character):
                 SendRaw(Profile.Character + "\r\n");
                 break;
-            case "PASSWORD" when Profile.Options.TryGetValue("Password", out var password) && password.Length > 0:
-                SendRaw(password + "\r\n");
+            case "PASSWORD" when !string.IsNullOrEmpty(Profile.Password):
+                SendRaw(Profile.Password + "\r\n");
                 break;
         }
         MxpTagReceived?.Invoke(this, tag);
@@ -946,6 +946,15 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
 
     /// <summary>Asks the UI to clear the output window (#CLR).</summary>
     public void Clear() => Cleared?.Invoke(this, EventArgs.Empty);
+
+    /// <inheritdoc />
+    public void ClearScreen() => Clear();
+
+    /// <inheritdoc />
+    public ITriggerControl TriggerControl => Triggers;
+
+    /// <inheritdoc />
+    public IAlarmControl AlarmControl => Alarms;
 
     // ================================================================== events & settings
 

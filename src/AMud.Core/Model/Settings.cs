@@ -201,6 +201,20 @@ public enum TriggerConditionType
     Expression,
     /// <summary>Always true; used with #COND manual state advance.</summary>
     Manual,
+    /// <summary>Fire on the next Param lines regardless of content.</summary>
+    LoopLines,
+    /// <summary>Keep firing while an expression is true.</summary>
+    LoopExpression,
+    /// <summary>Timed state (#ALARM-style time pattern in Pattern).</summary>
+    Alarm,
+    /// <summary>Matches commands the user sends (#ONINPUT).</summary>
+    CommandInput,
+    /// <summary>Fires on an MXP tag (#MXPTRIG).</summary>
+    Mxp,
+    /// <summary>Fires on a telnet option negotiation / subnegotiation.</summary>
+    Telnet,
+    /// <summary>Fires on a GMCP message.</summary>
+    Gmcp,
 }
 
 /// <summary>Additional state in a multi-state trigger (cMUD #CONDITION). State 0 is the trigger itself.</summary>
@@ -225,6 +239,9 @@ public sealed class Trigger : ScriptedSetting
     public string Pattern { get; set; } = "";
     public TriggerPatternType PatternType { get; set; } = TriggerPatternType.ZMud;
     public TriggerFlags Flags { get; set; } = TriggerFlags.Default;
+
+    /// <summary>Type of state 0 (pattern, expression, alarm, input, MXP...). Pattern for ordinary triggers.</summary>
+    public TriggerConditionType TriggerType { get; set; } = TriggerConditionType.Pattern;
 
     /// <summary>Extra states (cMUD multi-state triggers). Empty for a plain trigger.</summary>
     public List<TriggerCondition> Conditions { get; } = new();
@@ -270,8 +287,9 @@ public sealed class Alarm : ScriptedSetting
     public override SettingKind Kind => SettingKind.Alarm;
 
     /// <summary>
-    /// zMUD/cMUD time pattern: "*5" = every 5s, "-5" = 5s before tick (zMUD), "+5" = once after 5s,
-    /// "10:30" = at wall clock time, "*0:30" = every 30 min, "*0.5"= every 500ms (cMUD), etc.
+    /// cMUD time pattern "h:m:s" (missing hours/minutes default to *). Each field is a number, "*" or "*N"
+    /// (divisible by N): "*5" = every 5 seconds, "30" = at :30 past every minute, "10:30" = minute 10 second 30
+    /// of every hour, "3:00:00" = daily at 3am, "+N" = once after N seconds, "-N" = connection-time relative.
     /// </summary>
     public string TimeSpec { get; set; } = "";
 

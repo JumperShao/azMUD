@@ -10,7 +10,7 @@ namespace AMud.Client.Alarms;
 /// connected). One-shot (<c>+N</c>) and <see cref="Alarm.Temporary"/> alarms delete themselves after firing.
 /// See <see cref="AlarmSchedule"/> for the time pattern syntax.
 /// </summary>
-public sealed class AlarmScheduler : IDisposable
+public sealed class AlarmScheduler : IAlarmControl, IDisposable
 {
     private readonly IClientHost _host;
     private readonly TimeProvider _time;

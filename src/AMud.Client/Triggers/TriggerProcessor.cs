@@ -38,7 +38,7 @@ public enum TriggerInputKind
 /// on <see cref="CheckExpressions"/>. <b>Manual</b> only fires via <see cref="SetCondition"/> / <see cref="Fire"/>.
 /// When a state resets, the same line is re-tested against state 0.</para>
 /// </remarks>
-public sealed class TriggerProcessor
+public sealed class TriggerProcessor : ITriggerControl
 {
     private readonly IClientHost _host;
     private readonly TimeProvider _time;

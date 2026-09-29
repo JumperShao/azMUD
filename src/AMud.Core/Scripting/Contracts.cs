@@ -145,4 +145,55 @@ public interface IClientHost
 
     /// <summary>Writes a diagnostic message (script errors, warnings) to the output in a distinctive style.</summary>
     void Error(string message);
+
+    /// <summary>Clears the output window (#CLR).</summary>
+    void ClearScreen() { }
+
+    /// <summary>Displays text with MXP tags interpreted in secure mode (#MXP).</summary>
+    void ShowMxp(string text) => Show(text);
+
+    /// <summary>Multi-state trigger control (#STATE, #SET, #RESET, #SUSPEND/#RESUME of triggers), if supported.</summary>
+    ITriggerControl? TriggerControl => null;
+
+    /// <summary>Alarm control (%alarm, #SUSPEND/#RESUME of alarms), if supported.</summary>
+    IAlarmControl? AlarmControl => null;
+}
+
+/// <summary>Runtime state of triggers, exposed to scripts.</summary>
+public interface ITriggerControl
+{
+    /// <summary>Current state index (0 = the trigger's own pattern).</summary>
+    int GetState(Trigger trigger);
+
+    void SetState(Trigger trigger, int state);
+
+    /// <summary>Marks a state's condition as met (or not) for manual states (#SET).</summary>
+    void SetCondition(Trigger trigger, int state, bool value = true);
+
+    void Reset(Trigger trigger);
+
+    void ResetAll();
+
+    /// <summary>Fires the trigger's current state as though it had matched.</summary>
+    void Fire(Trigger trigger, LineContext? line = null);
+
+    void Suspend(Trigger trigger);
+
+    void Resume(Trigger trigger);
+
+    /// <summary>Re-tests expression triggers/states (call after variables change).</summary>
+    void CheckExpressions();
+}
+
+/// <summary>Runtime state of alarms, exposed to scripts.</summary>
+public interface IAlarmControl
+{
+    /// <summary>Time until the alarm next fires, or null if it is not scheduled.</summary>
+    TimeSpan? GetRemaining(Alarm alarm);
+
+    bool SetRemaining(Alarm alarm, TimeSpan remaining);
+
+    bool Suspend(Alarm alarm);
+
+    bool Resume(Alarm alarm);
 }
