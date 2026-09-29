@@ -63,7 +63,7 @@ public interface IMapService
     /// <summary>Returns the list of commands to walk from <paramref name="fromId"/> to <paramref name="toId"/>, or null if no path.</summary>
     IReadOnlyList<string>? FindPath(int fromId, int toId);
 
-    /// <summary>Returns a zMUD-style speedwalk string ("3n2e.enter portal") for the path, or null.</summary>
+    /// <summary>Returns a cMUD speedwalk string (".3n2e(enter portal)w") for the path, or null.</summary>
     string? GetSpeedwalk(int fromId, int toId);
 
     /// <summary>Notifies the mapper that the user issued a movement command (#MOVE / auto-detected on send).</summary>

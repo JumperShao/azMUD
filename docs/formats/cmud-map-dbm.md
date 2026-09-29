@@ -365,3 +365,14 @@ WHERE f.ZoneID = t.ZoneID GROUP BY 1;
 ## 12. Older map formats (future)
 
 - **zMUD and cMUD 1.x/2.x maps**: Microsoft Jet (Access) databases opened through ADO/MDAC, file extension `*.mdb`. The cMUD 2 mapper was "a direct port of the zMUD mapper" (help, "New Mapper"). cMUD 3 converts them automatically when it first opens them. A stand-alone "Map Conversion program" converts between the two formats (version history 3.01 to 3.12: "Fixed problem with not converting old *.MDB ADO/MDAC map files"). zMUD's mapper stored its configuration in `*.zfg` files (see `cmud-other-files.md`). The table layout of the `.mdb` is not documented here. The SQLite schema above keeps the same concepts: rooms with `Name/Desc/RefNum/Cost/Color/KindID`, per-direction links, zones, notes and portals. `ZoneTbl.ZoneFile` (`*.map`) points back to even older per-zone zMUD map files. **Future work**: document the `.mdb` schema from a real zMUD map (readable with mdbtools).
+
+## 13. Corrections found while implementing the mapper
+
+These were confirmed against both sample maps while building `AMud.Mapper`. Where they disagree with the sections above, they take precedence.
+
+- **Text encoding is Windows-1252, not UTF-8.** Every non-ASCII byte in both samples is cp1252 (`Aur\xE9lie's Bedroom`, `Academy\xB4s`). Read UTF-8 when the bytes are valid UTF-8 and cp1252 otherwise. Write cp1252. Reading through a SQLite driver's normal UTF-8 string path silently corrupts these rows, so read raw bytes.
+- **Booleans are not always `'Y'`/`'N'`.** In the 2011 map (`Aardwolf.dbm`), `KindTbl.DrawDef` and `ExitKindTbl.DrawDef` hold integers. Keep whichever convention each column already uses on disk.
+- **Room `Flags` bit 1024** is set on 7,871 of the 2011 map's 7,875 rooms, all created in the GMCP era. It is taken to mean "real vnum loaded from the MUD". This is inferred and unverified.
+- **Unexplored stubs** are stored as untested self-loops: `ToID = FromID`, no reverse half (`ExitIdTo = -1`), and no arrival direction. There are 1,809 of them in the 2011 map.
+- **`%walk` output format** is `.3n2e(enter portal)w`: a leading `.`, runs of direction characters with counts, and other commands in parentheses. The Aardwolf `rrun` alias in `Mapper.pkg` confirms it. (Core's `IMapService.GetSpeedwalk` doc comment had this wrong.)
+- **`Direction.In`/`Out`:** cMUD has no codes for these. DirType 10 means "other" and 11 means "none". aMUD maps "other" exits named in/enter/out/leave onto In/Out.

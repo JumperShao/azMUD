@@ -449,3 +449,13 @@ CREATE TABLE comments (id INTEGER PRIMARY KEY, pkgid INTEGER, author INTEGER, co
 - An empty package-library cache.
 - The help database, with table `articles`.
 - The **command syntax DB**, with tables `commands` and `params`. Every command and function is listed with its minimum abbreviation and argument kinds. Used by `docs/reference/zscript-commands.md` and `docs/reference/zscript-functions.md`.
+
+
+## 8. Corrections found while implementing the importer
+
+- **The format-version `config` row is `pid=1, id=0, parent=NULL, valint=3`,** not `id=1` as §2.3 says. This matches all samples.
+- **Encodings the importer chose without confirming them.** All samples round-trip with these choices. Test packages made in cMUD 3.34 are needed to confirm them.
+  - `valkind` 1 is read as Lua.
+  - Macro option bits: 1 = daisy chain, 2 = send, 4 = append.
+  - Class option bits above bit 0 follow the `#CLASS` keyword order.
+  - Multi-state trigger conditions are stored as kind-5 rows, with `owner` pointing at the first state and `userint` holding the parameter.
