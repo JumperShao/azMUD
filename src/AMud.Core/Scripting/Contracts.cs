@@ -256,6 +256,58 @@ public interface IClientHost
     /// headless sessions). Scripts fall back to <see cref="RaiseEvent"/> notifications when it is null.
     /// </summary>
     IClientUi? Ui => null;
+
+    // ------------------------------------------------------------------ added for zScript (#ECHOPROMPT, #SENDSB, ...)
+
+    /// <summary>
+    /// Displays a local line as a prompt (#ECHOPROMPT, #SAYPROMPT): without a line break, so the next text from the
+    /// MUD continues it. The default shows it as a complete line.
+    /// </summary>
+    void EchoPrompt(StyledLine line) => Echo(line);
+
+    /// <summary>Processes text as a prompt from the MUD (#SHOWPROMPT): prompt triggers fire. The default treats it as a line.</summary>
+    void ShowPrompt(string text) => Show(text);
+
+    /// <summary>
+    /// Sends <c>IAC SB option data IAC SE</c> (#SENDSB). <paramref name="data"/> is sent as Latin-1 bytes (IAC is
+    /// doubled). Returns false if the host has no telnet connection.
+    /// </summary>
+    bool SendSubnegotiation(int option, string data) => false;
+
+    /// <summary>
+    /// #DEBUGFILE: logs all incoming data exactly as received to <paramref name="rawPath"/> and a readable record of
+    /// incoming and outgoing packets (control codes as &lt;IAC&gt;, &lt;SB&gt;, &lt;ESC&gt;...) to
+    /// <paramref name="readablePath"/>. Both null stops logging. Returns false if not supported or a file cannot be opened.
+    /// </summary>
+    bool SetDebugFiles(string? rawPath, string? readablePath) => false;
+
+    /// <summary>
+    /// Processes raw bytes as though received from the server (#READ file raw: replays a #DEBUGFILE raw file).
+    /// Returns false if not supported.
+    /// </summary>
+    bool ReplayData(byte[] data) => false;
+
+    /// <summary>#MEDIA: a command for the media player (play, pause, resume, stop, close, next, prev, rewind...).</summary>
+    void ControlMedia(string command) { }
+
+    /// <summary>
+    /// The most recent lines shown in the main output window, oldest first (as many as the host keeps): #CAPTURE n,
+    /// #SCROLL, %line(n). Empty when the host keeps none.
+    /// </summary>
+    IReadOnlyList<StyledLine> RecentLines => Array.Empty<StyledLine>();
+
+    /// <summary>The MXP entities (variables) the MUD defined (%mud.name). Empty when MXP is not active.</summary>
+    IReadOnlyDictionary<string, string> MxpEntities => new Dictionary<string, string>();
+
+    /// <summary>When the current connection was opened (%ctime), or null when not connected / unknown.</summary>
+    DateTimeOffset? ConnectedAt => null;
+
+    /// <summary>
+    /// The data of the last MCP (MUD Client Protocol) message of each name received from the MUD (%mcp): message name
+    /// → key/value pairs. <c>mcp-negotiate</c> has a <c>list</c> key with the server's packages. Empty when unsupported.
+    /// </summary>
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> McpData =>
+        new Dictionary<string, IReadOnlyDictionary<string, string>>();
 }
 
 /// <summary>Runtime state of triggers, exposed to scripts.</summary>
@@ -293,6 +345,18 @@ public interface ITriggerControl
 
     /// <summary>#GAGBLOCK: gag the following lines from the MUD until a blank line (which is shown) arrives.</summary>
     bool GagBlock { get => false; set { } }
+
+    /// <summary>#GAG n: the number of lines from the MUD after the current one that are still to be gagged.</summary>
+    int GagNextLines { get => 0; set { } }
+
+    /// <summary>#GAGSPACE: gag the blank lines from the MUD that follow, until a line with text arrives.</summary>
+    bool GagBlankLines { get => false; set { } }
+
+    /// <summary>
+    /// #FIRE: runs a line through the triggers as though it had been received (multi-state triggers advance), without
+    /// displaying it. Returns false if the host cannot (the engine then matches single-state triggers itself).
+    /// </summary>
+    bool ProcessLine(LineContext line) => false;
 }
 
 /// <summary>Runtime state of alarms, exposed to scripts.</summary>

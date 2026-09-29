@@ -44,7 +44,23 @@ public sealed class CommandTextBox : TextBox
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == TextProperty && !_settingText) Controller?.TextEdited();
+        if (change.Property == TextProperty)
+        {
+            if (!_settingText) Controller?.TextEdited();
+            Controller?.TextChanged(Text ?? "");
+        }
+        else if (change.Property == ControllerProperty)
+        {
+            if (change.OldValue is ICommandLineEditor old) old.TextReplaceRequested -= OnReplaceRequested;
+            if (change.NewValue is ICommandLineEditor editor) editor.TextReplaceRequested += OnReplaceRequested;
+            (change.NewValue as ICommandLineController)?.TextChanged(Text ?? "");
+        }
+    }
+
+    private void OnReplaceRequested(object? sender, CommandLineReplace e)
+    {
+        SetText(e.Text, e.Text.Length);
+        if (e.SelectAll) SelectAll();
     }
 
     private bool HandleKey(ICommandLineController controller, KeyEventArgs e)

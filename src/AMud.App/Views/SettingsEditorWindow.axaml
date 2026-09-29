@@ -469,6 +469,8 @@
     <Border DockPanel.Dock="Top" Classes="panel" BorderThickness="0,0,0,1" Padding="8,6">
       <DockPanel>
         <Button DockPanel.Dock="Right" Content="Save" Command="{Binding SaveCommand}" Classes="accent" />
+        <CheckBox DockPanel.Dock="Right" Content="Show hidden" IsChecked="{Binding ShowHidden}" Margin="0,0,12,0"
+                  ToolTip.Tip="Show classes with the Hidden option" />
         <StackPanel Orientation="Horizontal" Spacing="4">
           <DropDownButton Content="New">
             <DropDownButton.Flyout>
@@ -514,6 +516,7 @@
         <TreeView.Styles>
           <Style Selector="TreeViewItem" x:DataType="vm:SettingNodeViewModel">
             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+            <Setter Property="IsVisible" Value="{Binding IsShownInTree}" />
           </Style>
         </TreeView.Styles>
         <TreeView.ItemTemplate>

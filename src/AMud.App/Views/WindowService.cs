@@ -1,5 +1,6 @@
 using AMud.App.Services;
 using AMud.App.ViewModels;
+using AMud.Core.Scripting;
 using Profile = AMud.Core.Model.Profile;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -9,8 +10,8 @@ using AvaloniaApplication = Avalonia.Application;
 
 namespace AMud.App.Views;
 
-/// <summary><see cref="IWindowService"/> for the desktop: dialogs are owned by the main window.</summary>
-public sealed class WindowService(Window owner, ProfileLibrary library) : IWindowService
+/// <summary><see cref="IWindowService"/> and the script dialogs for the desktop: dialogs are owned by the main window.</summary>
+public sealed class WindowService(Window owner, ProfileLibrary library) : IWindowService, IScriptDialogService
 {
     private readonly Dictionary<object, Window> _open = new();
 
@@ -101,6 +102,18 @@ public sealed class WindowService(Window owner, ProfileLibrary library) : IWindo
         ok.Click += (_, _) => dialog.Close();
         await dialog.ShowDialog(owner);
     }
+
+    public Task<string?> PromptAsync(string caption, string? defaultValue, bool password) =>
+        ScriptDialog<string?>(ScriptDialogs.CreatePrompt(caption, defaultValue, password));
+
+    public Task<IReadOnlyList<int>?> PickAsync(string? caption, IReadOnlyList<PickItem> items, bool multiple) =>
+        ScriptDialog<IReadOnlyList<int>?>(ScriptDialogs.CreatePick(caption, items, multiple));
+
+    public Task<int?> YesNoAsync(string question, IReadOnlyList<DialogButton> buttons) =>
+        ScriptDialog<int?>(ScriptDialogs.CreateYesNo(question, buttons));
+
+    /// <summary>Shows a script dialog, modal to the main window; the script awaits the answer.</summary>
+    private Task<T> ScriptDialog<T>(Window dialog) => dialog.ShowDialog<T>(owner);
 
     public void OpenUri(Uri uri) => _ = owner.Launcher.LaunchUriAsync(uri);
 

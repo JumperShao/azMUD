@@ -1,5 +1,6 @@
 using AMud.App.ViewModels;
 using AMud.Core.Model;
+using AMud.Core.Scripting;
 
 namespace AMud.App.Services;
 
@@ -30,6 +31,19 @@ public interface IWindowService
     void OpenUri(Uri uri);
 
     void Quit();
+}
+
+/// <summary>
+/// The dialogs scripts open (<c>#PROMPT</c>/<c>%prompt</c>, <c>#PICK</c>/<c>%pick</c>, <c>#YESNO</c>/<c>%yesno</c>), shown by the
+/// view layer (<c>Views/WindowService</c>). Scripts await them without blocking the UI thread. Null results mean cancelled.
+/// </summary>
+public interface IScriptDialogService
+{
+    Task<string?> PromptAsync(string caption, string? defaultValue, bool password);
+
+    Task<IReadOnlyList<int>?> PickAsync(string? caption, IReadOnlyList<PickItem> items, bool multiple);
+
+    Task<int?> YesNoAsync(string question, IReadOnlyList<DialogButton> buttons);
 }
 
 /// <summary>

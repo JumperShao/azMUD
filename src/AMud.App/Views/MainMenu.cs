@@ -37,6 +37,19 @@ public static class MainMenu
 
     public static NativeMenu BuildWindowMenu(MainWindowViewModel vm, IEditActions edit)
     {
+        // File › Log…: starts a session log (asks for the file) or, while logging, stops it.
+        var log = new NativeMenuItem("Log…")
+        {
+            Command = vm.ToggleLogCommand,
+            ToggleType = MenuItemToggleType.CheckBox,
+            IsChecked = vm.IsLogging,
+            Gesture = Gesture(Key.L, KeyModifiers.Shift),
+        };
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainWindowViewModel.IsLogging)) log.IsChecked = vm.IsLogging;
+        };
+
         var file = new NativeMenu
         {
             Item("New Session…", vm.NewSessionCommand, Gesture(Key.N)),
@@ -50,6 +63,8 @@ public static class MainMenu
             Item("Open Map…", vm.OpenMapCommand),
             Item("New Map…", vm.NewMapCommand),
             Item("Save Map", vm.SaveMapCommand, Gesture(Key.S, KeyModifiers.Alt)),
+            new NativeMenuItemSeparator(),
+            log,
         };
         if (!PlatformInfo.IsMacOS)
         {

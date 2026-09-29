@@ -2,6 +2,7 @@ using AMud.App.Services;
 using AMud.App.Session;
 using AMud.App.ViewModels;
 using AMud.Core.Model;
+using AMud.Core.Scripting;
 using AMud.Core.Text;
 using Avalonia.Threading;
 
@@ -27,8 +28,36 @@ public sealed class MemoryPreferencesStore : IPreferencesStore
     public void Save(AppPreferences preferences) => Current = preferences.Clone();
 }
 
-public sealed class FakeWindowService : IWindowService
+public sealed class FakeWindowService : IWindowService, IScriptDialogService
 {
+    /// <summary>Answers for script dialogs, in order (a string, a list of indexes, an int, or null = cancel).</summary>
+    public Queue<object?> DialogAnswers { get; } = new();
+
+    /// <summary>The dialogs scripts opened: (kind, caption, details).</summary>
+    public List<(string Kind, string? Caption, string Details)> Dialogs { get; } = new();
+
+    public List<Uri> OpenedUris { get; } = new();
+
+    public List<string> SavePrompts { get; } = new();
+
+    public Task<string?> PromptAsync(string caption, string? defaultValue, bool password)
+    {
+        Dialogs.Add(("prompt", caption, defaultValue ?? ""));
+        return Task.FromResult(DialogAnswers.Count > 0 ? DialogAnswers.Dequeue() as string : null);
+    }
+
+    public Task<IReadOnlyList<int>?> PickAsync(string? caption, IReadOnlyList<PickItem> items, bool multiple)
+    {
+        Dialogs.Add(("pick", caption, string.Join("|", items.Select(i => i.Caption))));
+        return Task.FromResult(DialogAnswers.Count > 0 ? DialogAnswers.Dequeue() as IReadOnlyList<int> : null);
+    }
+
+    public Task<int?> YesNoAsync(string question, IReadOnlyList<DialogButton> buttons)
+    {
+        Dialogs.Add(("yesno", question, string.Join("|", buttons.Select(b => b.Caption))));
+        return Task.FromResult(DialogAnswers.Count > 0 ? DialogAnswers.Dequeue() as int? : null);
+    }
+
     public string? PickResult { get; set; }
     public string? SaveResult { get; set; }
     public int MapperShown { get; private set; }
@@ -46,8 +75,11 @@ public sealed class FakeWindowService : IWindowService
     public Task ShowPreferencesAsync(PreferencesViewModel preferences) => Task.CompletedTask;
     public Task<string?> PickFileAsync(string title, IReadOnlyList<FileFilter> filters) => Task.FromResult(PickResult);
 
-    public Task<string?> PickSaveFileAsync(string title, string suggestedName, IReadOnlyList<FileFilter> filters) =>
-        Task.FromResult(SaveResult);
+    public Task<string?> PickSaveFileAsync(string title, string suggestedName, IReadOnlyList<FileFilter> filters)
+    {
+        SavePrompts.Add(suggestedName);
+        return Task.FromResult(SaveResult);
+    }
 
     public Task<bool> ShowRoomPropertiesAsync(RoomPropertiesViewModel room)
     {
@@ -57,7 +89,7 @@ public sealed class FakeWindowService : IWindowService
     }
 
     public Task ShowMessageAsync(string title, string message) => Task.CompletedTask;
-    public void OpenUri(Uri uri) { }
+    public void OpenUri(Uri uri) => OpenedUris.Add(uri);
     public void Quit() { }
 }
 

@@ -16,7 +16,7 @@ Built with C# / .NET 10 and Avalonia 12.
 ```sh
 dotnet run --project src/AMud.App                 # sessions list
 dotnet run --project src/AMud.App -- --demo       # built-in fake MUD, no network
-dotnet run --project src/AMud.App -- --loopback   # in-process MUD with GMCP and a map
+dotnet run --project src/AMud.App -- --loopback   # in-process MUD with GMCP, a map and the script engines
 dotnet test AMud.slnx                             # all tests
 ```
 
@@ -31,7 +31,7 @@ dotnet test AMud.slnx                             # all tests
 | [`src/AMud.Mapper`](src/AMud.Mapper/README.md) | Map model, `.dbm` storage, pathfinding, speedwalks, room tracking and automapper |
 | `src/AMud.Mapper.UI` | Avalonia map view (described in the Mapper README) |
 | [`src/AMud.Import`](src/AMud.Import/README.md) | cMUD package/XML/text import and export, and the native `.amud.json` profile format |
-| [`src/AMud.App`](src/AMud.App/README.md) | Desktop UI |
+| [`src/AMud.App`](src/AMud.App/README.md) | Desktop UI; attaches the zScript and Lua engines to every session and implements their UI (`IClientUi`) |
 | `tests/*` | xUnit tests for each project |
 
 Everything except `AMud.App` and `AMud.Mapper.UI` is UI-free and platform-neutral, so a future iPad front-end can

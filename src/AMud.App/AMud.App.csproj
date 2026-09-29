@@ -28,6 +28,8 @@
     <ProjectReference Include="..\AMud.Import\AMud.Import.csproj" />
     <ProjectReference Include="..\AMud.Mapper\AMud.Mapper.csproj" />
     <ProjectReference Include="..\AMud.Mapper.UI\AMud.Mapper.UI.csproj" />
+    <ProjectReference Include="..\AMud.ZScript\AMud.ZScript.csproj" />
+    <ProjectReference Include="..\AMud.Lua\AMud.Lua.csproj" />
   </ItemGroup>
 
   <ItemGroup>

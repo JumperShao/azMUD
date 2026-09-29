@@ -153,6 +153,8 @@ internal static class DevScreenshotTour
         await Task.Delay(2500);
         loopback.ResponseDelay = TimeSpan.Zero;
 
+        await ScriptingTourAsync(desktop, main, vm, dir);
+
         vm.ShowMapperCommand.Execute(null);
         await Task.Delay(600);
         if (desktop.Windows.OfType<MapperWindow>().FirstOrDefault() is { } mapper)
@@ -175,6 +177,36 @@ internal static class DevScreenshotTour
             await edit;
         }
         vm.Mapper.FollowCurrentRoom = true;
+    }
+
+    /// <summary>
+    /// The script engines on the loopback session: named windows (#WIN, as tabs below the output), the gauge/status
+    /// strip (#GAUGE, #STATUS) and a script dialog (#PROMPT).
+    /// </summary>
+    private static async Task ScriptingTourAsync(IClassicDesktopStyleApplicationLifetime desktop, MainWindow main, MainWindowViewModel vm, string dir)
+    {
+        vm.Input.Submit("#VAR hp 640;#VAR maxhp 800;#VAR mana 120;#VAR maxmana 500;#VAR gold 1234");
+        vm.Input.Submit("#GAUGE hpbar HP @hp @maxhp 200 {} green red");
+        vm.Input.Submit("#GAUGE manabar Mana @mana @maxmana 150 {} blue red");
+        vm.Input.Submit("#STATUS {Gold: @gold  Room: %roomname()}");
+        vm.Input.Submit("#WIN chat {[Gossip] Alice: anyone up for the lighthouse run?}");
+        vm.Input.Submit("#WIN chat {[Gossip] Bob: meet at the square in 5}");
+        vm.Input.Submit("#WIN tells {Carol tells you: thanks for the map!}");
+        vm.Input.Submit("#LUA {zs.cmd.win('chat', '[Lua] ' .. zs.func.upper('lua reaches zScript too'))}");
+        vm.Input.Submit("#ECHO Scripting: zScript and Lua engines attached.");
+        vm.SelectedNamedWindow = vm.NamedWindows.FirstOrDefault(w => w.Name == "chat");
+        await Task.Delay(1500);
+        Save(main, Path.Combine(dir, "11-named-windows-gauges.png"));
+
+        vm.Input.Submit("#PROMPT charname {What is your character's name?}");
+        await Task.Delay(700);
+        if (main.OwnedWindows.LastOrDefault() is { } prompt)
+        {
+            Save(prompt, Path.Combine(dir, "12-script-prompt.png"));
+            prompt.Close();
+        }
+        await Task.Delay(200);
+        foreach (var w in vm.NamedWindows.ToList()) w.CloseCommand.Execute(null);
     }
 
     /// <summary>

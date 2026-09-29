@@ -12,21 +12,22 @@ AMUD_SCREENSHOT_DIR=/tmp/shots dotnet run --project src/AMud.App -- --demo   # r
 dotnet test tests/AMud.App.Tests                  # headless (Avalonia.Headless.XUnit, xunit v3)
 ```
 
-The app references AMud.Core, AMud.Client, AMud.Import, AMud.Mapper and AMud.Mapper.UI. The script engines
-(AMud.ZScript, AMud.Lua) are not referenced yet: they attach through `ClientSessionFactory.Configure`.
+The app references AMud.Core, AMud.Client, AMud.Import, AMud.Mapper, AMud.Mapper.UI, AMud.ZScript and AMud.Lua. Every
+client session gets both script engines (see *Scripting* below).
 
 ## Layout
 
 | Folder | Contents |
 | --- | --- |
 | `Session/` | `IMudSession` (UI-facing session adapter), `ISessionFactory`, `ClientMudSession` + `ClientSessionFactory` (real AMud.Client sessions), `AvaloniaScriptDispatcher` (UI thread = script thread), `LoopbackMud` (in-process scripted GMCP MUD + matching map, for `--loopback`, tests and the tour), `DemoSession` (fake MUD) + `DemoAnsi` |
+| `Scripting/` | `SessionScripting` (a session's zScript + Lua engines, per-profile folders), `ZScriptBridge` (Lua's `IZScriptBridge` over `ZScriptEngine`) |
 | `Mapping/` | `SessionMapper`: one session ↔ its map (open/create/save, GMCP/MXP room data, movement, mapper events, walking) |
 | `Output/` | `OutputBuffer` — ring-buffer scrollback addressed by absolute line index, plus the prompt/partial line |
-| `Input/` | `KeyNames` (Avalonia key → zMUD notation), `IKeyMacroHandler` + `ProfileKeyMacroHandler`, `CommandHistory`, `WordCompletionIndex`, `ICommandLineController` |
+| `Input/` | `KeyNames` (Avalonia key → zMUD notation), `IKeyMacroHandler` + `ProfileKeyMacroHandler` (macro Send/Append/Daisy chain), `CommandHistory`, `WordCompletionIndex`, `ICommandLineController` / `ICommandLineEditor` / `ICommandLineText` |
 | `Controls/` | `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper), `KeyCaptureBox` (the map control is `AMud.Mapper.UI.MapView`) |
-| `ViewModels/` | `MainWindowViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `SettingsEditorViewModel` + `SettingNodes.cs` (one node VM per `SettingKind`), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`), `RoomPropertiesViewModel`, `PreferencesViewModel`, `ButtonBarItemViewModel` |
-| `Views/` | Windows (`MainWindow`, `SessionsWindow`, `SettingsEditorWindow`, `MapperWindow`, `RoomPropertiesWindow`, `PreferencesWindow`), `MapPanel` (mapper toolbar + map + status; docked and detached), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`), converters, `DevScreenshotTour` |
-| `Services/` | `IProfileStore` + `NativeProfileStore` (AMud.Import native JSON), `ProfileLibrary` (the single in-memory set of profiles), `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IImportService` + `CmudImportService`, `AppPaths`/`PlatformInfo`, `SampleProfiles` |
+| `ViewModels/` | `MainWindowViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `SettingsEditorViewModel` + `SettingNodes.cs` (one node VM per `SettingKind`), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`), `RoomPropertiesViewModel`, `PreferencesViewModel`, `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`) |
+| `Views/` | Windows (`MainWindow`, `SessionsWindow`, `SettingsEditorWindow`, `MapperWindow`, `RoomPropertiesWindow`, `PreferencesWindow`), `MapPanel` (mapper toolbar + map + status; docked and detached), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService` and `IScriptDialogService`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
+| `Services/` | `IProfileStore` + `NativeProfileStore` (AMud.Import native JSON), `ProfileLibrary` (the single in-memory set of profiles), `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`PlatformInfo`, `SampleProfiles` |
 | `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark); `Controls.axaml` — control styles referencing those resources |
 | `Assets/Highlighting/` | `ZScript.xshd`, `Lua.xshd` for the script editor |
 
@@ -54,6 +55,7 @@ public interface IMudSession : IDisposable
     void RunScript(string code, ScriptLanguage language);   // macros, buttons
     void SetWindowSize(int columns, int rows);       // NAWS, debounced by the UI
     void NotifySettingsChanged(SettingItem? item = null);   // from the settings editor
+    void AbortScripts() { }                          // ESC
 }
 
 public interface ISessionFactory { IMudSession Create(Profile profile); }
@@ -75,8 +77,8 @@ Contract details:
 ### Real sessions and threading
 
 `App.SessionFactory` is a `ClientSessionFactory`: every non-demo profile gets an AMud.Client `ClientSession` wrapped in
-`ClientMudSession`, plus a `SessionMapper`. `Configure` hooks run for each new `ClientSession` (script engines register
-there). Profiles whose host is `loopback.amud.invalid` connect to the in-process `LoopbackMud`.
+`ClientMudSession`, plus a `SessionMapper`. `Configure` hooks run for each new `ClientSession`; the factory's own hook
+attaches the script engines (`new ClientSessionFactory(scripting: false)` leaves them out). Profiles whose host is `loopback.amud.invalid` connect to the in-process `LoopbackMud`.
 
 **The UI thread is the script thread** (cMUD's model): sessions are created with `AvaloniaScriptDispatcher`, so the
 telnet/ANSI/MXP pipeline, triggers, scripts, the mapper and the UI share one thread and the single-threaded map model
@@ -87,6 +89,47 @@ dispatcher in order. The dispatcher posts at `DispatcherPriority.Background` (be
 (50 000 lines through the loopback transport): about 55–70 k lines/s, lines complete and in order, appended in batches
 of about 2 000, and input-priority work waits ~2 ms on average. The longest stalls (up to ~120 ms) are GC pauses:
 our own jobs stay at about 10–25 ms.
+
+## Scripting
+
+`ClientSessionFactory` attaches a `SessionScripting` to every client session (a `Configure` hook):
+
+* A `ZScriptEngine` is registered first, so it becomes the session's `ICommandProcessor` (typed input: aliases,
+  `#commands`, speedwalks) and `IPatternCompiler` (zMUD trigger patterns). A `LuaScriptEngine` is registered next.
+  `#LUA`, Lua-language settings (triggers, aliases, events, macros, buttons) and Lua `#FUNCTION` bodies called from
+  zScript (`@f()`) reach the Lua engine through `IClientHost.RunScript`/`GetEngine(Lua).Run`; zScript functions called
+  from Lua (`zs.execfunc`) go back through the bridge.
+* `ZScriptBridge` implements Lua's `IZScriptBridge` over zScript's public API: `zs.cmd.*` (`ExecuteCommandAsync`;
+  names and abbreviations resolved through `Parse`; setting commands return the created/changed setting),
+  `zs.func.*` (`CallFunction`), `zs.sys.*` (`GetPredefined`), `zs.execfunc` (`CallUserFunction`) and
+  `zs.eval`/`amud.eval` (`EvaluateExpression`). Lists and records cross as .NET lists and dictionaries.
+* Per-profile folders: `<ApplicationData>/aMUD/sessions/<profile>/` is zScript's `DataDirectory` (`#FILE`, `#READ`),
+  `scripts/` in it is Lua's `ScriptsDirectory` (`require`, `dofile`), and `logs/` holds logs (`ClientSessionFactory.DataDirectory`
+  changes the root; the tests use a temp folder).
+* Events: `onLoad` is raised once before the first connect, `onConnect`/`onDisconnect` by the client session and
+  `onExit` when the session closes; handlers in either language run. Settings-editor edits call
+  `NotifySettingsChanged`, which drops the engines' caches (`IScriptEngine.SettingsChanged`).
+* Disposal: `ClientMudSession.Dispose` aborts running scripts, disposes the Lua engine (removing its callback
+  settings), saves the map and clears `ClientSession.Ui`.
+* Movement: zScript reports every sent command to `IMapService.NotifyMove`, so `SessionMapper`'s typed-line fallback
+  switches itself off (no double moves; see *Mapper*).
+
+### The UI for scripts (`SessionUi : IClientUi`)
+
+`MainWindowViewModel.ConnectTo` sets `ClientSession.Ui` to a `SessionUi` for the session. It covers every `IClientUi`
+member:
+
+| Member | What the app does |
+|---|---|
+| `WindowText` (#WIN/#WINDOW, #CAPTURE, MXP `<DEST>`) | `NamedWindows`: created on first text, shown as tabs (a `MudOutputView` each) in a resizable pane below the output; the tab's × closes it. `OpenWindow`/`CloseWindow`/`ClearWindow`/`WindowNames` too. |
+| `ShowMessage` (#MESSAGE) | a popup over the output, hidden after the duration or on ×. |
+| `SetCommandLine` (#INPUT) | `CommandInputViewModel.SetText` (the command line follows through `ICommandLineEditor`). |
+| `OpenUrl` (#URL) | the browser (`http://` is added when there is no scheme). |
+| `ExecuteCommand` (#CMD) | cMUD internal command names (Reconnect, Disconnect, Log, NewLog, CloseLog, Clear, Aliases/Triggers/… → settings editor, Pref… → preferences, AutoMapper, SaveSession, About, Help, Exit…); unknown names return false. |
+| `PromptAsync`, `PickAsync`, `YesNoAsync` | real modal dialogs (`ScriptDialogs`, shown by `WindowService` as `IScriptDialogService`); the zScript interpreter awaits them without blocking the UI thread. |
+| `SetStatusItem`, `UpdateGauge` (#STATUS, #STWIN, #GAUGE, MXP gauges) | the status strip above the command line: a bar per `Gauge` (value/max evaluated with zScript, low colour at or below the low value) and a text per `StatusBarItem` (expanded like #STATUS). It refreshes when the session reports a settings change (variables included; coalesced to one refresh per UI cycle) and every second. A failing expression is reported once and skipped until it changes. |
+| `IsLogging`, `StartLog`, `StopLog`, `WriteLog` (#LOG, #WRITELOG) | `ClientSession.StartLog`/`Log`; relative names go to the profile's `logs/`; `.html` → HTML, `.ans` → ANSI, else text. File › Log… (⇧⌘L) asks for a file, or stops the log. |
+| `SaveSettings` (#SAVE) | saves the profile through the `ProfileLibrary`. |
 
 ## Mapper
 
@@ -102,7 +145,8 @@ our own jobs stay at about 10–25 ms.
 * **Room data.** GMCP `Room.Info` → `MapService.OnGmcp` path (tracker). MXP room tags (`<RName>`/`<RDesc>`/`<RExits>`/
   `<RNum>`, and elements with `FLAG="RoomName"`…) are accumulated with `RoomTagAccumulator` and completed on the prompt
   (or when the next room name starts). Once a connection has sent GMCP room data, MXP tags are ignored.
-* **Movement.** Until the session has an `ICommandProcessor` (zScript), every typed line is reported with `NotifyMove`
+* **Movement.** zScript (the command processor of every client session) reports each command it sends with
+  `NotifyMove`. Only without one (`ClientSessionFactory(scripting: false)`), every typed line is reported with `NotifyMove`
   (`ClientMudSession.SubmitInput` → `SessionMapper.OnInputSubmitted`), which returns true when the line was a movement. When the engine registers as command
   processor, this stops automatically, because the engine reports moves itself. `AutoNotifyMoves = false` switches it
   off entirely.
@@ -147,18 +191,27 @@ PageUp/PageDown scroll, ⌘/Ctrl+Home/End jump. Columns×rows are reported for N
 
 **Command line (`CommandTextBox` + `CommandInputViewModel`)** — Enter sends, Shift+Enter inserts a newline (grows up
 to 8 lines), Up/Down history (deduplicated, configurable size, draft restored), ⌘/Ctrl+Up/Down prefix search,
-Tab/Shift+Tab completion from words seen in recent MUD output (cycles), Esc clears, password masking + no history
-while the server has echo off, optional zMUD "keep text selected after send". Typing anywhere in the window focuses it.
+Tab/Shift+Tab completion from words seen in recent MUD output (cycles), Esc clears (and aborts running scripts, see
+below), password masking + no history while the server has echo off, optional zMUD "keep text selected after send".
+Typing anywhere in the window focuses it. The view model tracks the text (`Text`) and can replace it (`SetText`, #INPUT).
 
 **Key macros** — `MainWindow` tunnels every KeyDown through `KeyNames` (`F1`, `CTRL-A`, `ALT-F2`, `SHIFT-F5`,
 `KEY_PAD8`, `KEY_PAD+`, `PGUP`, `META-X`, …) to `IKeyMacroHandler` *before* the command line sees it.
-`ProfileKeyMacroHandler` runs matching enabled `Macro` settings, then falls back to keypad navigation.
+`ProfileKeyMacroHandler` runs matching enabled `Macro` settings with cMUD's options: **Send** executes the script,
+**Append** appends the script text to the command line, **Daisy chain** appends it and sends the whole line when the
+command line ends with a space (F5 = `go `, chained KEY_PAD8 = `north` sends `go north`), otherwise the Send/Append
+options apply. Then it falls back to keypad navigation (`north`, `south`…), submitted like typed input so it goes through
+the command processor (aliases, the mapper). **ESC** calls `IMudSession.AbortScripts` (every engine's `Abort`: loops,
+`#WAIT`, dialogs) and ends a map walk; the key still clears the command line. A script loop without waits runs on the
+UI thread, so the key cannot interrupt it (zScript's iteration guard does); `AbortScripts` itself is safe from any thread.
 
-**Main window** — output, button bar (from `Button` settings, toggle buttons supported), command line, status bar
+**Main window** — output (with the named-window tabs below it), the script status strip, button bar (from `Button`
+settings: push, toggle and multi-state buttons, separators, and menu buttons listing the class's `MenuItem`s with
+sub-menus; gauge buttons are drawn in the status strip), command line, status bar
 (connection, status text, password-mode badge, NAWS size), unified title/tool bar (`ExtendClientAreaToDecorationsHint`
 on macOS). Native menu (macOS global menu bar; rendered in-window via `NativeMenuBar` elsewhere): app menu
 (About, Preferences… ⌘,), File (New Session, Connect…, Reconnect, Disconnect, Import cMUD/zMUD Settings…, Import Map…,
-Open Map…, New Map…, Save Map, Quit on Windows/Linux — on macOS Quit is in the app menu), Edit, View (Mapper Panel,
+Open Map…, New Map…, Save Map, Log…, Quit on Windows/Linux — on macOS Quit is in the app menu), Edit, View (Mapper Panel,
 Mapper Window, Settings Editor, split scrollback, text size), Settings, Window, Help.
 
 **Sessions dialog** — profile list with name/address, New/Duplicate/Delete, editable name/host/port/encoding/
@@ -166,7 +219,8 @@ character/map file, Connect (double-click works too). Persisted via `IProfileSto
 (`<ApplicationData>/aMUD/profiles/<id>.json`: `~/Library/Application Support/aMUD` on macOS). A "Demo World" profile
 is created on first run.
 
-**Settings editor** — tree of `Profile.Root` (classes as folders, kind badges, enable checkboxes, detail preview),
+**Settings editor** — tree of `Profile.Root` (classes as folders, kind badges, enable checkboxes, detail preview; classes
+with the cMUD `hidden` option are left out unless **Show hidden** is ticked),
 New (any kind) / Delete / Move up / Move down, and a panel per kind (`ViewModels/SettingNodes.cs` has one node view
 model per kind, `Views/SettingsEditorWindow.axaml` one `DataTemplate` per node type; badge brushes are
 `Kind{Kind}Brush` in `Styles/Theme.axaml`, mapped by `KindBrushConverter`):
@@ -216,17 +270,36 @@ under `ThemeDictionaries`; a macOS-look or classic-zMUD theme is a new dictionar
 * `CommandHistory`, `WordCompletionIndex` and `KeyNames`;
 * the settings editor: every node view model's fields write through and report the edit, labels, the New command for
   the new kinds, and a headless render of `SettingsEditorWindow` with a panel for every kind and no binding errors;
-* smoke tests of `MainWindow` with the docked mapper, `MapperWindow` and `RoomPropertiesWindow`.
+* smoke tests of `MainWindow` with the docked mapper, `MapperWindow` and `RoomPropertiesWindow`;
+* scripting (`ScriptingTests`, real engines on a real `ClientSession` against `LoopbackMud`): aliases, #commands,
+  speedwalks, zScript triggers (gag, #SUB, #ECHO, captures), Lua triggers, the zs bridge (`zs.cmd`/`func`/`sys`/
+  `execfunc`/`eval`, Lua `#FUNCTION`s called from zScript), onLoad/onConnect handlers in both languages, editor edits
+  reaching the engines, #WIN and MXP `<DEST>` windows, #PROMPT/%pick/%yesno with a fake dialog service, #GAUGE/#STATUS in
+  the strip (variable-triggered and timer refresh), #MESSAGE/#INPUT/#URL/#CMD, #LOG/#WRITELOG and File › Log…, macro
+  Send/Append/Daisy chain, keypad walking, one `NotifyMove` per sent command, ESC aborting a `#WHILE` loop (with waits,
+  and a busy loop from another thread), engine disposal, and `references/Packages/Mapper.pkg` and
+  `references/aardwolf/aardwolf.pkg` imported, connected and exercised without script errors (skipped when absent);
+* `ScriptingUiTests`: the named-window tabs and status strip rendered in `MainWindow`, ESC through the window, the real
+  dialogs of `WindowService`, hidden classes in the editor tree, and the button bar's separator/menu/multi-state buttons.
 
 Set `AMUD_TEST_SHOTS=/dir` to keep the headless renders. The AardMap integration test skips when
 `references/AardMap.dbm` is absent. The screenshot tour also connects to the loopback MUD. It writes
-`06-main-docked-mapper.png` (the docked map during a walk), `07-mapper-window.png` and `08-room-properties.png`, and
-appends the flood measurements to `flood-timing.txt`.
+`06-main-docked-mapper.png` (the docked map during a walk), `07-mapper-window.png`, `08-room-properties.png`,
+`11-named-windows-gauges.png` (#WIN tabs and the gauge/status strip, fed by zScript and Lua) and `12-script-prompt.png`
+(a #PROMPT dialog), and appends the flood measurements to `flood-timing.txt`.
 
 ## Known gaps / next steps
 
+* Scripting UI: named windows are tabs only (no floating/docked windows, and #MAKEWINDOW options are ignored); one
+  session per window, so `ExecuteInWindow`/`ExecuteInAllSessions`/`OpenSession` and the other `IClientUi` members added
+  for zScript (#AFK lock uses the default prompt loop, #EDITOR, #FREEZE, #WRAP, #IMAGE, %clip, %pref, #HELP, #STYLE,
+  #PSUB line replacement, #LOAD/#UNLOAD, the debugger window) keep their defaults. Multi-state buttons run their script
+  like push buttons (no state list); gauge captions and menu captions are not expanded. No Lua command line (Ctrl-`).
+* A busy script loop (no `#WAIT`) blocks the UI thread until zScript's iteration guard stops it, so ESC cannot interrupt
+  it; the interpreter would need to yield periodically.
+
 * Settings editor: no drag & drop between classes, no search/filter, no undo; deleting has no confirmation.
-* Output: no find-in-scrollback, no logging, no timestamps column; selection highlight covers text runs only
+* Output: no find-in-scrollback, no timestamps column; logs are plain/ANSI/HTML with no format or timestamp options; selection highlight covers text runs only
   (not the trailing end-of-line area); blink is not animated. Scroll bar is in logical-line units (wrapped lines
   count as one).
 * Only one session per window; multi-session tabs/windows and window layout persistence later.

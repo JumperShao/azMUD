@@ -4,7 +4,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace AMud.App.ViewModels;
 
 /// <summary>State and behaviour of the command line: history, tab completion, password mode.</summary>
-public sealed partial class CommandInputViewModel(Action<string> submit, int historySize = 500) : ViewModelBase, ICommandLineController
+public sealed partial class CommandInputViewModel(Action<string> submit, int historySize = 500)
+    : ViewModelBase, ICommandLineController, ICommandLineEditor, ICommandLineText
 {
     private IReadOnlyList<string>? _candidates;
     private int _candidateIndex;
@@ -25,6 +26,27 @@ public sealed partial class CommandInputViewModel(Action<string> submit, int his
     public partial bool IsPasswordMode { get; set; }
 
     public char PasswordChar => IsPasswordMode ? '•' : '\0';
+
+    /// <summary>The current command-line text (kept up to date by the view).</summary>
+    public string Text { get; private set; } = "";
+
+    public event EventHandler<CommandLineReplace>? TextReplaceRequested;
+
+    public void TextChanged(string text) => Text = text;
+
+    /// <summary>Replaces the command-line text (#INPUT, Append macros), optionally selecting it.</summary>
+    public void SetText(string text, bool selectAll = false)
+    {
+        _candidates = null;
+        Text = text;
+        TextReplaceRequested?.Invoke(this, new CommandLineReplace(text, selectAll));
+    }
+
+    public void SubmitText(string text)
+    {
+        var result = Submit(text);
+        SetText(result.Text, result.SelectAll);
+    }
 
     public string Watermark => IsPasswordMode ? "Password (hidden, not stored in history)" : "Type a command — Enter to send, Shift+Enter for a new line";
 

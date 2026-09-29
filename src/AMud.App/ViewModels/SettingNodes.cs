@@ -72,6 +72,19 @@ public abstract class SettingNodeViewModel(SettingItem model, SettingsEditorView
 
     public bool IsExpanded { get => _isExpanded; set => SetProperty(ref _isExpanded, value); }
 
+    /// <summary>
+    /// Shown in the tree: false for a class with the cMUD <c>hidden</c> option (<see cref="ClassFlags.Hidden"/>), unless
+    /// the editor's "Show hidden" is on. Its contents are hidden with it.
+    /// </summary>
+    public bool IsShownInTree => Owner.ShowHidden || Model is not ClassFolder { } c || !c.Has(ClassFlags.Hidden);
+
+    internal void RefreshShown()
+    {
+        OnPropertyChanged(nameof(IsShownInTree));
+        if (Children is { } children)
+            foreach (var child in children) child.RefreshShown();
+    }
+
     public string Name
     {
         get => Model.Name;
@@ -213,7 +226,15 @@ public sealed class ClassNodeViewModel : SettingNodeViewModel
     public bool EnableOnConnect { get => Has(ClassFlags.EnableOnConnect); set => SetFlag(ClassFlags.EnableOnConnect, value); }
     public bool DisableOnConnect { get => Has(ClassFlags.DisableOnConnect); set => SetFlag(ClassFlags.DisableOnConnect, value); }
     public bool Remove { get => Has(ClassFlags.Remove); set => SetFlag(ClassFlags.Remove, value); }
-    public bool Hidden { get => Has(ClassFlags.Hidden); set => SetFlag(ClassFlags.Hidden, value); }
+    public bool Hidden
+    {
+        get => Has(ClassFlags.Hidden);
+        set
+        {
+            SetFlag(ClassFlags.Hidden, value);
+            OnPropertyChanged(nameof(IsShownInTree));
+        }
+    }
     public bool SubMenu { get => Has(ClassFlags.SubMenu); set => SetFlag(ClassFlags.SubMenu, value); }
     public bool SetDefault { get => Has(ClassFlags.SetDefault); set => SetFlag(ClassFlags.SetDefault, value); }
 

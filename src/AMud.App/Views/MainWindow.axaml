@@ -58,7 +58,25 @@
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:ButtonBarItemViewModel">
-              <Button Content="{Binding Caption}" Command="{Binding ClickCommand}" ToolTip.Tip="{Binding ToolTip}" />
+              <Panel>
+                <Border Classes="buttonSeparator" IsVisible="{Binding IsSeparator}" />
+                <Button Content="{Binding Caption}" Command="{Binding ClickCommand}" ToolTip.Tip="{Binding ToolTip}"
+                        IsVisible="{Binding IsPlainButton}" />
+                <DropDownButton Content="{Binding Caption}" ToolTip.Tip="{Binding ToolTip}" IsVisible="{Binding IsMenu}">
+                  <DropDownButton.Flyout>
+                    <MenuFlyout ItemsSource="{Binding MenuItems}">
+                      <MenuFlyout.ItemContainerTheme>
+                        <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:ButtonMenuItemViewModel">
+                          <Setter Property="Header" Value="{Binding Caption}" />
+                          <Setter Property="Command" Value="{Binding ClickCommand}" />
+                          <Setter Property="ItemsSource" Value="{Binding Children}" />
+                          <Setter Property="IsEnabled" Value="{Binding !IsSeparator}" />
+                        </ControlTheme>
+                      </MenuFlyout.ItemContainerTheme>
+                    </MenuFlyout>
+                  </DropDownButton.Flyout>
+                </DropDownButton>
+              </Panel>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
@@ -71,17 +89,83 @@
       </DockPanel>
     </Border>
 
-    <!-- Output, and the optional docked mapper at the right (View › Mapper Panel). -->
+    <!-- Script status strip: gauges (#GAUGE) and status-bar items (#STATUS), above the command line. -->
+    <Border DockPanel.Dock="Bottom" Classes="scriptStrip" x:Name="ScriptStrip" IsVisible="{Binding HasStatusStrip}">
+      <WrapPanel>
+        <ItemsControl ItemsSource="{Binding StatusStrip.Gauges}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:GaugeViewModel">
+              <Panel Classes="gauge" Width="{x:Static vm:GaugeViewModel.BarWidth}" ToolTip.Tip="{Binding Text}">
+                <Border Background="{Binding Back}" CornerRadius="3" />
+                <Border Background="{Binding Fill}" CornerRadius="3" HorizontalAlignment="Left" Width="{Binding FillWidth}" />
+                <TextBlock Text="{Binding Text}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Panel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ItemsControl ItemsSource="{Binding StatusStrip.Items}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:StatusItemViewModel">
+              <TextBlock Classes="statusItem" Text="{Binding Text}" ToolTip.Tip="{Binding Id}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </WrapPanel>
+    </Border>
+
+    <!-- Output (with the named-window tabs below it), and the optional docked mapper at the right (View › Mapper Panel). -->
     <Grid x:Name="ContentGrid" ColumnDefinitions="*,Auto,0">
-      <c:MudOutputView x:Name="OutputView"
-                       Buffer="{Binding Output}"
-                       FontFamily="{Binding OutputFont}"
-                       FontSize="{Binding OutputFontSize}"
-                       SplitScrollback="{Binding SplitScrollback}"
-                       WrapColumn="{Binding WrapColumn}"
-                       LinkCommand="{Binding OpenLinkCommand}"
-                       TerminalColumns="{Binding TerminalColumns}"
-                       TerminalRows="{Binding TerminalRows}" />
+      <Grid x:Name="OutputGrid" RowDefinitions="*,Auto,0">
+        <c:MudOutputView x:Name="OutputView"
+                         Buffer="{Binding Output}"
+                         FontFamily="{Binding OutputFont}"
+                         FontSize="{Binding OutputFontSize}"
+                         SplitScrollback="{Binding SplitScrollback}"
+                         WrapColumn="{Binding WrapColumn}"
+                         LinkCommand="{Binding OpenLinkCommand}"
+                         TerminalColumns="{Binding TerminalColumns}"
+                         TerminalRows="{Binding TerminalRows}" />
+        <GridSplitter Grid.Row="1" Classes="windowSplitter" ResizeDirection="Rows" IsVisible="{Binding HasNamedWindows}" />
+        <TabControl Grid.Row="2" x:Name="NamedWindowTabs" Classes="namedWindows"
+                    ItemsSource="{Binding NamedWindows}" SelectedItem="{Binding SelectedNamedWindow}"
+                    IsVisible="{Binding HasNamedWindows}">
+          <TabControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:NamedWindowViewModel">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                <Button Classes="tabClose" Content="×" Command="{Binding CloseCommand}" ToolTip.Tip="Close this window" />
+              </StackPanel>
+            </DataTemplate>
+          </TabControl.ItemTemplate>
+          <TabControl.ContentTemplate>
+            <DataTemplate x:DataType="vm:NamedWindowViewModel">
+              <c:MudOutputView Buffer="{Binding Output}"
+                               FontFamily="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OutputFont, FallbackValue={x:Null}}"
+                               FontSize="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OutputFontSize, FallbackValue=13}"
+                               SplitScrollback="False"
+                               LinkCommand="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenLinkCommand, FallbackValue={x:Null}}" />
+            </DataTemplate>
+          </TabControl.ContentTemplate>
+        </TabControl>
+        <!-- #MESSAGE popup -->
+        <Border Classes="scriptMessage" IsVisible="{Binding IsMessageVisible}"
+                HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,16,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Text="{Binding MessageText}" TextWrapping="Wrap" MaxWidth="520" VerticalAlignment="Center" />
+            <Button Classes="tabClose" Content="×" Command="{Binding DismissMessageCommand}" />
+          </StackPanel>
+        </Border>
+      </Grid>
       <GridSplitter Grid.Column="1" x:Name="MapSplitter" Classes="mapSplitter" ResizeDirection="Columns"
                     IsVisible="{Binding IsMapperDocked}" />
       <v:MapPanel Grid.Column="2" x:Name="MapPanel" DataContext="{Binding Mapper}"

@@ -14,9 +14,22 @@ public interface IKeyMacroHandler
 
 /// <summary>
 /// Default handler: runs enabled <see cref="Macro"/> settings of the current session's profile, then falls back
-/// to zMUD's built-in keypad navigation (KEY_PAD8 = north, ...).
+/// to zMUD's built-in keypad navigation (KEY_PAD8 = north, ...), which is submitted like typed input, so it goes through
+/// the session's command processor (aliases, the mapper's movement tracking).
 /// </summary>
-public sealed class ProfileKeyMacroHandler(Func<IMudSession?> session, Func<bool> keypadNavigation) : IKeyMacroHandler
+/// <remarks>
+/// <see cref="Macro.Options"/> follow cMUD ("Editing Macros", <c>#KEY</c>):
+/// <list type="bullet">
+/// <item><b>Send</b>: the script is executed (sent to the MUD).</item>
+/// <item><b>Append</b>: the script text is appended to the command line (usually without Send).</item>
+/// <item><b>Daisy chain</b>: when the command line ends with a space, the script text is appended to it and the whole
+/// line is sent (F5 = <c>go </c>, then a chained KEY_PAD8 = <c>north</c> sends <c>go north</c>). Otherwise the macro
+/// behaves as its Send/Append options say.</item>
+/// </list>
+/// Without a command line (<paramref name="commandLine"/> null) Append and Daisy chain are ignored.
+/// </remarks>
+public sealed class ProfileKeyMacroHandler(Func<IMudSession?> session, Func<bool> keypadNavigation, ICommandLineText? commandLine = null)
+    : IKeyMacroHandler
 {
     private static readonly Dictionary<string, string> KeypadDirections = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -53,7 +66,7 @@ public sealed class ProfileKeyMacroHandler(Func<IMudSession?> session, Func<bool
 
         if (_macros.TryGetValue(keyName, out var macro))
         {
-            s.RunScript(macro.Script, macro.Language);
+            RunMacro(s, macro);
             return true;
         }
 
@@ -63,5 +76,17 @@ public sealed class ProfileKeyMacroHandler(Func<IMudSession?> session, Func<bool
             return true;
         }
         return false;
+    }
+
+    private void RunMacro(IMudSession s, Macro macro)
+    {
+        var line = commandLine?.Text ?? "";
+        if (commandLine is not null && macro.Has(MacroOptions.DaisyChain) && line.Length > 0 && line.EndsWith(' '))
+        {
+            commandLine.SubmitText(line + macro.Script);
+            return;
+        }
+        if (commandLine is not null && macro.Has(MacroOptions.Append)) commandLine.SetText(line + macro.Script);
+        if (macro.Has(MacroOptions.Send)) s.RunScript(macro.Script, macro.Language);
     }
 }

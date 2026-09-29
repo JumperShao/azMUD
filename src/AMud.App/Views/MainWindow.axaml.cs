@@ -40,13 +40,43 @@ public partial class MainWindow : Window, IEditActions
         NativeMenu.SetMenu(this, MainMenu.BuildWindowMenu(vm, this));
         vm.PropertyChanged += OnViewModelPropertyChanged;
         UpdateMapperColumn();
+        UpdateWindowRow();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(MainWindowViewModel.IsMapperDocked) or nameof(MainWindowViewModel.MapperPanelWidth))
             UpdateMapperColumn();
+        else if (e.PropertyName == nameof(MainWindowViewModel.HasNamedWindows))
+            UpdateWindowRow();
     }
+
+    /// <summary>Shows or hides the named-window pane below the output (the splitter then resizes it).</summary>
+    private void UpdateWindowRow()
+    {
+        if (ViewModel is not { } vm) return;
+        var row = OutputGrid.RowDefinitions[2];
+        if (vm.HasNamedWindows)
+        {
+            if (row.Height.Value > 0) return;
+            row.MinHeight = 60;
+            row.Height = new GridLength(_windowPaneHeight);
+        }
+        else
+        {
+            if (row.ActualHeight > 0) _windowPaneHeight = row.ActualHeight;
+            row.MinHeight = 0;
+            row.Height = new GridLength(0);
+        }
+    }
+
+    private double _windowPaneHeight = 190;
+
+    /// <summary>The named-window tabs (tests, screenshot tour).</summary>
+    public TabControl NamedWindowsTabs => NamedWindowTabs;
+
+    /// <summary>The gauge/status strip (tests, screenshot tour).</summary>
+    public Border ScriptStatusStrip => ScriptStrip;
 
     /// <summary>Shows or hides the docked mapper column (the splitter then resizes it).</summary>
     private void UpdateMapperColumn()
@@ -72,6 +102,9 @@ public partial class MainWindow : Window, IEditActions
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
         if (ViewModel is not { } vm) return;
+
+        // ESC aborts running scripts (cMUD); the key still reaches the command line (which clears its text).
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None) vm.AbortScripts();
 
         // Copy from the output when the command line has no selection of its own.
         if (e.Key == Key.C && e.KeyModifiers == Primary && OutputView.HasSelection && string.IsNullOrEmpty(CommandLine.SelectedText))

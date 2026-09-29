@@ -23,6 +23,9 @@ public sealed class LoopbackHarness : IAsyncDisposable
 
     public TempDir Dir { get; }
     public LoopbackMud Mud { get; }
+
+    /// <summary>The session's script engines (null without scripting).</summary>
+    public AMud.App.Scripting.SessionScripting? Scripting => Session.Scripting;
     public MainWindowViewModel ViewModel { get; }
     public FakeWindowService Windows { get; }
     public Profile Profile { get; }
@@ -33,16 +36,19 @@ public sealed class LoopbackHarness : IAsyncDisposable
     public MapperViewModel MapperView => ViewModel.Mapper;
 
     /// <summary>Connects and waits until the mapper has located the player (from the first GMCP Room.Info).</summary>
-    public static async Task<LoopbackHarness> StartAsync(bool withMap = true, LoopbackMud? mud = null, Action<Profile>? configure = null)
+    /// <param name="scripting">Attach the zScript and Lua engines (the app's default); false tests the engine-less paths.</param>
+    public static async Task<LoopbackHarness> StartAsync(bool withMap = true, LoopbackMud? mud = null, Action<Profile>? configure = null,
+        bool scripting = true, Profile? profile = null, FakeWindowService? windows = null)
     {
         var dir = new TempDir();
         mud ??= new LoopbackMud();
         var map = dir.File("loopback.dbm");
         if (withMap) LoopbackMud.CreateMap(map);
-        var profile = LoopbackMud.CreateProfile(withMap ? map : null);
+        profile ??= LoopbackMud.CreateProfile(withMap ? map : null);
+        if (withMap) profile.MapFile = map;
         configure?.Invoke(profile);
-        var factory = new ClientSessionFactory { Loopback = mud };
-        var windows = new FakeWindowService();
+        var factory = new ClientSessionFactory(scripting) { Loopback = mud, DataDirectory = dir.Path };
+        windows ??= new FakeWindowService();
         var vm = Ui.CreateMainViewModel(factory, windows);
         var h = new LoopbackHarness(dir, mud, vm, windows, profile);
         vm.ConnectTo(profile);

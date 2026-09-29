@@ -1,4 +1,5 @@
 using AMud.App.Mapping;
+using AMud.App.Scripting;
 using AMud.App.Services;
 using AMud.Client;
 using AMud.Client.Mxp;
@@ -14,6 +15,7 @@ namespace AMud.App.Session;
 public sealed class ClientMudSession : IMudSession
 {
     private readonly ClientSession _session;
+    private bool _loaded;
 
     public ClientMudSession(ClientSession session, SessionMapper? mapper = null)
     {
@@ -21,7 +23,7 @@ public sealed class ClientMudSession : IMudSession
         Mapper = mapper;
         _session.LineAdded += (_, line) => LineAdded?.Invoke(this, line);
         _session.PromptUpdated += (_, line) => PromptUpdated?.Invoke(this, line);
-        // Until the UI has named windows, MXP <DEST> text is shown in the main window.
+        // MXP <DEST> text goes to the UI's named windows (ClientSession.Ui); without a UI it is shown in the main window.
         _session.WindowLineAdded += (_, e) => LineAdded?.Invoke(this, e.Line);
         _session.Cleared += (_, _) => OutputCleared?.Invoke(this, EventArgs.Empty);
         _session.Connected += (_, _) => Connected?.Invoke(this, EventArgs.Empty);
@@ -36,6 +38,9 @@ public sealed class ClientMudSession : IMudSession
     /// <summary>The session's mapper (map file, room tracking, walking).</summary>
     public SessionMapper? Mapper { get; }
 
+    /// <summary>The session's script engines (zScript, Lua), when the factory attached them.</summary>
+    public SessionScripting? Scripting => SessionScripting.For(_session);
+
     public Profile Profile => _session.Profile;
 
     public bool IsConnected => _session.IsConnected;
@@ -48,7 +53,16 @@ public sealed class ClientMudSession : IMudSession
     public event EventHandler<bool>? EchoModeChanged;
     public event EventHandler<string>? StatusChanged;
 
-    public void Connect(string host, int port) => _session.Connect(host, port);
+    public void Connect(string host, int port)
+    {
+        if (!_loaded)
+        {
+            // cMUD's onLoad: the session's settings are loaded (raised once, before the first onConnect).
+            _loaded = true;
+            _session.Post(() => _session.RaiseEvent("onLoad"));
+        }
+        _session.Connect(host, port);
+    }
 
     public void Disconnect() => _session.Disconnect();
 
@@ -65,6 +79,9 @@ public sealed class ClientMudSession : IMudSession
     public void SetWindowSize(int columns, int rows) => _session.Post(() => _session.SetWindowSize(columns, rows));
 
     public void NotifySettingsChanged(SettingItem? item = null) => _session.Post(() => _session.NotifySettingsChanged(item));
+
+    /// <summary>ESC: stops every running and waiting script (all engines). Safe from any thread.</summary>
+    public void AbortScripts() => _session.AbortScripts();
 
     /// <summary>
     /// Handles a clicked output link that is not a plain web URL: MXP send links run their first command,
@@ -86,7 +103,16 @@ public sealed class ClientMudSession : IMudSession
     // Fire-and-forget: disposal disconnects and drains the script thread, which must not block the UI thread.
     public void Dispose()
     {
-        if (Mapper is { } mapper) _session.Dispatcher.Run(mapper.Dispose); // saves and closes the map
+        _session.Dispatcher.Run(() =>
+        {
+            if (Scripting is { } scripting)
+            {
+                if (_loaded) _session.RaiseEvent("onExit"); // cMUD: the session window closes
+                scripting.Dispose();
+            }
+            Mapper?.Dispose(); // saves and closes the map
+            _session.Ui = null;
+        });
         _ = _session.DisposeAsync();
     }
 }
@@ -101,8 +127,17 @@ public sealed class ClientSessionFactory : ISessionFactory
 {
     private readonly DemoSessionFactory _demo = new();
 
+    /// <param name="scripting">Attach the zScript and Lua engines to every session (<see cref="SessionScripting"/>).</param>
+    public ClientSessionFactory(bool scripting = true)
+    {
+        if (scripting) Configure.Add(session => SessionScripting.Attach(session, DataDirectory));
+    }
+
     /// <summary>Called for every new session, in order, before it is handed to the UI.</summary>
     public List<Action<ClientSession>> Configure { get; } = new();
+
+    /// <summary>Root of the per-profile data folders (Lua scripts, zScript files, logs): the app data directory by default.</summary>
+    public string DataDirectory { get; set; } = AppPaths.DataDirectory;
 
     /// <summary>The script thread of new sessions: the UI thread by default (cMUD's model).</summary>
     public IScriptDispatcher Dispatcher { get; init; } = AvaloniaScriptDispatcher.Shared;

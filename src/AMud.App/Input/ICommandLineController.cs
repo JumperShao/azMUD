@@ -27,4 +27,30 @@ public interface ICommandLineController
 
     /// <summary>The user edited the text by other means; reset history / completion cycling.</summary>
     void TextEdited();
+
+    /// <summary>The command-line text changed (by the user or by the controller); <paramref name="text"/> is the new text.</summary>
+    void TextChanged(string text) { }
+}
+
+/// <summary>A request from the controller to replace the command-line text (#INPUT, macros).</summary>
+public readonly record struct CommandLineReplace(string Text, bool SelectAll);
+
+/// <summary>A controller that can change the command line itself; the <c>CommandTextBox</c> applies the requests.</summary>
+public interface ICommandLineEditor
+{
+    event EventHandler<CommandLineReplace>? TextReplaceRequested;
+}
+
+/// <summary>
+/// The command line as seen by key macros and scripts: its current text, replacing it (<c>#INPUT</c>, Append macros)
+/// and submitting text as if typed (daisy-chained macros).
+/// </summary>
+public interface ICommandLineText
+{
+    string Text { get; }
+
+    void SetText(string text, bool selectAll = false);
+
+    /// <summary>Submits <paramref name="text"/> as if typed and Enter pressed (history, then the command line resets).</summary>
+    void SubmitText(string text);
 }

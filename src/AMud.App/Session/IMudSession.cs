@@ -65,6 +65,9 @@ public interface IMudSession : IDisposable
 
     /// <summary>The settings editor changed/added/removed an item (null = many / unknown).</summary>
     void NotifySettingsChanged(SettingItem? item = null);
+
+    /// <summary>ESC: stops every running and waiting script (#WAIT, loops, dialogs). Safe from any thread.</summary>
+    void AbortScripts() { }
 }
 
 /// <summary>Creates sessions for profiles. The lead swaps <see cref="DemoSessionFactory"/> for one that builds real client sessions.</summary>

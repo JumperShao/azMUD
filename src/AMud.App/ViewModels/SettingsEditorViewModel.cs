@@ -22,7 +22,24 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         _save = save;
         Nodes = new ObservableCollection<SettingNodeViewModel>(profile.Root.Children.Select(c => SettingNodeViewModel.Create(c, this)));
         foreach (var n in Nodes.OfType<ClassNodeViewModel>()) n.IsExpanded = true;
-        Selected = Nodes.FirstOrDefault();
+        Selected = Nodes.FirstOrDefault(n => n.IsShownInTree);
+    }
+
+    /// <summary>Show classes with the cMUD <c>hidden</c> option (and their contents) in the tree.</summary>
+    [ObservableProperty] public partial bool ShowHidden { get; set; }
+
+    partial void OnShowHiddenChanged(bool value)
+    {
+        foreach (var node in Nodes) node.RefreshShown();
+        if (!value && Selected is { } selected && !IsShown(selected)) Selected = Nodes.FirstOrDefault(n => n.IsShownInTree);
+    }
+
+    /// <summary>The node and all its parents are shown in the tree.</summary>
+    public static bool IsShown(SettingNodeViewModel node)
+    {
+        for (SettingNodeViewModel? n = node; n is not null; n = n.Parent)
+            if (!n.IsShownInTree) return false;
+        return true;
     }
 
     public Profile Profile { get; }

@@ -3,8 +3,11 @@ using System.Collections.ObjectModel;
 using AMud.App.Input;
 using AMud.App.Mapping;
 using AMud.App.Output;
+using AMud.App.Scripting;
 using AMud.App.Services;
 using AMud.App.Session;
+using AMud.Client;
+using AMud.Client.Logging;
 using AMud.Core.Model;
 using AMud.Core.Text;
 using Avalonia.Media;
@@ -36,19 +39,31 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private SessionMapper? _sessionMapper;
     private bool _ownsSessionMapper;
     private CancellationTokenSource? _nawsDebounce;
+    private ClientSession? _scriptedClient;
+    private bool _statusRefreshQueued;
+    private readonly DispatcherTimer _statusTimer;
+    private CancellationTokenSource? _messageHide;
 
     public MainWindowViewModel(ProfileLibrary library, ISessionFactory sessionFactory, IWindowService windows,
-        IImportService importer, IPreferencesStore preferencesStore)
+        IImportService importer, IPreferencesStore preferencesStore, IScriptDialogService? dialogs = null)
     {
         _library = library;
         _sessionFactory = sessionFactory;
         _windows = windows;
         _importer = importer;
         _preferencesStore = preferencesStore;
+        Dialogs = dialogs ?? windows as IScriptDialogService;
         Preferences = preferencesStore.Load();
         Output = new OutputBuffer(Preferences.ScrollbackLines);
         Input = new CommandInputViewModel(SubmitInput, Preferences.HistorySize);
-        MacroHandler = new ProfileKeyMacroHandler(() => _session, () => Preferences.KeypadNavigation);
+        MacroHandler = new ProfileKeyMacroHandler(() => _session, () => Preferences.KeypadNavigation, Input);
+        NamedWindows.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNamedWindows));
+        StatusStrip.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(StatusStripViewModel.HasContent)) OnPropertyChanged(nameof(HasStatusStrip));
+        };
+        // Fallback refresh of the gauges and status items (variables normally trigger a refresh themselves).
+        _statusTimer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => RefreshStatusStrip());
         _mapper = new MapperViewModel(windows.ShowRoomPropertiesAsync)
         {
             OpenMapCommand = OpenMapCommand,
@@ -69,6 +84,32 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public ProfileKeyMacroHandler MacroHandler { get; }
 
     public IMudSession? Session => _session;
+
+    /// <summary>Dialogs for scripts (#PROMPT, #PICK, #YESNO); null when there is no UI to show them.</summary>
+    public IScriptDialogService? Dialogs { get; }
+
+    /// <summary>Named output windows (#WIN, #CAPTURE, MXP &lt;DEST&gt;), shown as tabs below the output.</summary>
+    public ObservableCollection<NamedWindowViewModel> NamedWindows { get; } = [];
+
+    public bool HasNamedWindows => NamedWindows.Count > 0;
+
+    [ObservableProperty] public partial NamedWindowViewModel? SelectedNamedWindow { get; set; }
+
+    /// <summary>Gauges and status-bar items (#GAUGE, #STATUS) under the output.</summary>
+    public StatusStripViewModel StatusStrip { get; } = new();
+
+    public bool HasStatusStrip => StatusStrip.HasContent;
+
+    /// <summary>The #MESSAGE popup text (shown while <see cref="IsMessageVisible"/>).</summary>
+    [ObservableProperty] public partial string MessageText { get; set; } = "";
+
+    [ObservableProperty] public partial bool IsMessageVisible { get; set; }
+
+    /// <summary>The session is being logged (File › Log…, #LOG).</summary>
+    [ObservableProperty] public partial bool IsLogging { get; set; }
+
+    /// <summary>The file being logged to.</summary>
+    public string? LogPath { get; private set; }
 
     /// <summary>The mapper panel (docked side panel and detached mapper window share it).</summary>
     public MapperViewModel Mapper => _mapper;
@@ -350,6 +391,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _session = session;
         Attach(session);
         AttachMapper(session);
+        AttachScripting(session);
         MacroHandler.Invalidate();
         RebuildButtons();
         SessionName = profile.Name;
@@ -366,6 +408,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>Closes the current session: detaches the mapper (saving the view state and the map) and saves the profile.</summary>
     private void CloseSession()
     {
+        DetachScripting();
         _mapper.Attach(null);
         var mapper = _sessionMapper;
         if (mapper is not null) mapper.StatusChanged -= OnMapperStatus;
@@ -527,7 +570,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
         _session?.NotifySettingsChanged(item);
         MacroHandler.Invalidate();
-        if (item is null or Button or ClassFolder) RebuildButtons();
+        if (item is null or Button or ClassFolder or MenuItem) RebuildButtons();
+        if (item is null or Gauge or StatusBarItem or ClassFolder) ScheduleStatusRefresh();
     }
 
     private void RebuildButtons()
@@ -535,8 +579,257 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         Buttons.Clear();
         if (_session?.Profile is { } profile)
             foreach (var b in profile.Active<Button>())
+            {
+                if (b.Type == ButtonType.Gauge) continue; // gauges are drawn in the status strip
                 Buttons.Add(new ButtonBarItemViewModel(b, RunScript));
+            }
         OnPropertyChanged(nameof(HasButtons));
+    }
+
+    // ------------------------------------------------------------------ scripting (IClientUi)
+
+    private void AttachScripting(IMudSession session)
+    {
+        NamedWindows.Clear();
+        StatusStrip.Clear();
+        if (session is not ClientMudSession client) return;
+        client.Client.Ui = new SessionUi(this, client);
+        if (client.Scripting is null) return;
+        _scriptedClient = client.Client;
+        _scriptedClient.SettingsChanged += OnClientSettingsChanged;
+        _scriptedClient.Disconnected += OnClientDisconnected;
+        RefreshStatusStrip();
+        _statusTimer.Start();
+    }
+
+    private void DetachScripting()
+    {
+        _statusTimer.Stop();
+        if (_scriptedClient is { } client)
+        {
+            client.SettingsChanged -= OnClientSettingsChanged;
+            client.Disconnected -= OnClientDisconnected;
+        }
+        _scriptedClient = null;
+        if (IsLogging) StopLog();
+    }
+
+    private void OnClientSettingsChanged(object? sender, SettingItem? item)
+    {
+        ScheduleStatusRefresh();
+        if (item is null or Button or ClassFolder or MenuItem)
+            Dispatcher.UIThread.Post(() =>
+            {
+                MacroHandler.Invalidate();
+                RebuildButtons();
+            }, DispatcherPriority.Background);
+        else if (item is Macro) MacroHandler.Invalidate();
+    }
+
+    private void OnClientDisconnected(object? sender, AMud.Client.Net.DisconnectedEventArgs e) =>
+        Dispatcher.UIThread.Post(() => IsLogging = _scriptedClient?.Log is not null);
+
+    /// <summary>Coalesces refreshes: a flood of variable changes costs one evaluation per UI cycle.</summary>
+    private void ScheduleStatusRefresh()
+    {
+        if (_statusRefreshQueued) return;
+        _statusRefreshQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _statusRefreshQueued = false;
+            RefreshStatusStrip();
+        }, DispatcherPriority.Background);
+    }
+
+    /// <summary>Re-evaluates the gauges and status items of the session's profile (script thread = UI thread).</summary>
+    public void RefreshStatusStrip()
+    {
+        if ((_session as ClientMudSession)?.Scripting is not { } scripting) return;
+        StatusStrip.Refresh(_session!.Profile, scripting.TryExpand, scripting.TryEvaluate);
+    }
+
+    /// <summary>ESC: stops every running script of the session.</summary>
+    public void AbortScripts()
+    {
+        _session?.AbortScripts();
+        _sessionMapper?.EndWalk();
+    }
+
+    /// <summary>Shows a line in a named window, creating it (and selecting its tab) on first use.</summary>
+    public void WindowText(string window, StyledLine? line)
+    {
+        var name = window.Trim();
+        if (name.Length == 0) name = "main";
+        var named = NamedWindows.FirstOrDefault(w => string.Equals(w.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (named is null)
+        {
+            named = new NamedWindowViewModel(name, Math.Min(Preferences.ScrollbackLines, 5000), CloseNamedWindow);
+            NamedWindows.Add(named);
+            SelectedNamedWindow ??= named;
+        }
+        if (line is not null) named.Output.Append(line);
+    }
+
+    /// <summary>The named window called <paramref name="name"/> (case-insensitive), or null.</summary>
+    public NamedWindowViewModel? FindNamedWindow(string name) =>
+        NamedWindows.FirstOrDefault(w => string.Equals(w.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Closes a named window by name (#CLOSE); unknown names are ignored.</summary>
+    public void CloseNamedWindow(string name)
+    {
+        if (FindNamedWindow(name) is { } window) CloseNamedWindow(window);
+    }
+
+    private void CloseNamedWindow(NamedWindowViewModel window)
+    {
+        var index = NamedWindows.IndexOf(window);
+        NamedWindows.Remove(window);
+        if (ReferenceEquals(SelectedNamedWindow, window) || SelectedNamedWindow is null)
+            SelectedNamedWindow = NamedWindows.Count == 0 ? null : NamedWindows[Math.Clamp(index, 0, NamedWindows.Count - 1)];
+    }
+
+    /// <summary>#MESSAGE: a popup over the output that hides itself after <paramref name="duration"/> (or a click).</summary>
+    public async void ShowMessage(string text, TimeSpan duration)
+    {
+        _messageHide?.Cancel();
+        var cts = _messageHide = new CancellationTokenSource();
+        MessageText = text;
+        IsMessageVisible = true;
+        if (duration <= TimeSpan.Zero) duration = TimeSpan.FromSeconds(5);
+        try { await Task.Delay(duration, cts.Token); }
+        catch (TaskCanceledException) { return; }
+        IsMessageVisible = false;
+    }
+
+    [RelayCommand]
+    private void DismissMessage()
+    {
+        _messageHide?.Cancel();
+        IsMessageVisible = false;
+    }
+
+    /// <summary>#URL: opens a web or mail link in the browser.</summary>
+    public void OpenUrl(string url)
+    {
+        url = url.Trim();
+        if (url.Length == 0) return;
+        if (!url.Contains("://", StringComparison.Ordinal) && !url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)) url = "http://" + url;
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto") _windows.OpenUri(uri);
+        else StatusText = $"Not a web address: {url}";
+    }
+
+    /// <summary>
+    /// #CMD / the execute form of #MENU: runs one of cMUD's internal commands (names from the cMUD help, case and
+    /// spaces ignored). Returns false for names aMUD does not know.
+    /// </summary>
+    public bool ExecuteUiCommand(string command)
+    {
+        var name = new string(command.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        Action? action = name switch
+        {
+            "reconnect" => () => ReconnectCommand.Execute(null),
+            "disconnect" or "close" => () => DisconnectCommand.Execute(null),
+            "open" or "newsession" or "connect" or "sessions" => () => _ = ShowSessionsAsync(),
+            "log" => () => _ = ToggleLogAsync(),
+            "newlog" => () => StartLog(null, append: false),
+            "appendlog" => () => StartLog(null, append: true),
+            "closelog" => StopLog,
+            "clear" or "clearwindow" or "emptyscrollback" => Output.Clear,
+            "settings" or "editor" or "classes" or "aliases" or "variables" or "paths" or "triggers" or "macros" or "buttons"
+                or "directions" or "menus" or "tabcompletion" or "statusbars" or "packagelibrary" => () => _ = ShowSettingsEditor(),
+            "automapper" or "mapper" => ShowMapper,
+            "savesession" or "save" => SaveProfile,
+            "about" => () => _ = About(),
+            "help" or "helpsearch" or "helpreference" => OpenHelp,
+            "exit" => Quit,
+            _ when name.StartsWith("pref", StringComparison.Ordinal) => () => _ = ShowPreferences(),
+            _ => null,
+        };
+        if (action is null) return false;
+        action();
+        return true;
+    }
+
+    /// <summary>#SAVE: saves the session's profile now.</summary>
+    public void SaveProfile()
+    {
+        if (_session?.Profile is not { } profile) return;
+        if (!_library.Profiles.Contains(profile)) _library.Profiles.Add(profile);
+        _library.Save(profile);
+        StatusText = $"Settings of {profile.Name} saved.";
+    }
+
+    // ------------------------------------------------------------------ logging
+
+    /// <summary>File › Log…: stops the log, or asks for a file and starts logging to it.</summary>
+    [RelayCommand]
+    private async Task ToggleLog()
+    {
+        if (IsLogging)
+        {
+            StopLog();
+            return;
+        }
+        if (_session is not ClientMudSession)
+        {
+            StatusText = "Open a session before logging.";
+            return;
+        }
+        var suggested = DefaultLogName();
+        var path = await _windows.PickSaveFileAsync("Log session to", suggested,
+            [new FileFilter("Text log", "*.txt"), new FileFilter("HTML log", "*.html"), new FileFilter("ANSI log", "*.ans")]);
+        if (path is not null) StartLog(path, append: true);
+    }
+
+    private Task ToggleLogAsync() => ToggleLogCommand.ExecuteAsync(null);
+
+    private string DefaultLogName()
+    {
+        var name = string.Join("_", (_session?.Profile.Name ?? "session").Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
+        return $"{(name.Length > 0 ? name : "session")}-{DateTime.Now:yyyy-MM-dd}.txt";
+    }
+
+    /// <summary>
+    /// Starts logging the session (#LOG file [new], File › Log…). A relative path or null (a dated file) goes into the
+    /// profile's log folder. The format follows the extension: <c>.htm(l)</c> HTML, <c>.ans</c>/<c>.ansi</c> ANSI, else
+    /// plain text. Returns false (and reports why) if the file cannot be opened.
+    /// </summary>
+    public bool StartLog(string? path, bool append = true)
+    {
+        if (_session is not ClientMudSession client) return false;
+        var folder = client.Scripting?.LogDirectory ?? Path.Combine(AppPaths.DataDirectory, "logs");
+        path = string.IsNullOrWhiteSpace(path) ? Path.Combine(folder, DefaultLogName()) : path.Trim();
+        if (!Path.IsPathRooted(path)) path = Path.Combine(folder, path);
+        var format = Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".htm" or ".html" => LogFormat.Html,
+            ".ans" or ".ansi" => LogFormat.Ansi,
+            _ => LogFormat.PlainText,
+        };
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (!append && File.Exists(path)) File.Delete(path);
+            client.Client.StartLog(path, format);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            StatusText = $"Could not start the log: {ex.Message}";
+            return false;
+        }
+        LogPath = path;
+        IsLogging = true;
+        StatusText = $"Logging to {path}";
+        return true;
+    }
+
+    /// <summary>Stops logging (#LOG without arguments while logging, File › Log…).</summary>
+    public void StopLog()
+    {
+        if (_session is ClientMudSession client) client.Client.StopLog();
+        else if (_scriptedClient is { } c) c.StopLog();
+        if (IsLogging && LogPath is not null) StatusText = $"Log closed: {LogPath}";
+        IsLogging = false;
     }
 
     partial void OnTerminalColumnsChanged(int value) => ScheduleNaws();
@@ -590,6 +883,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     public void Dispose()
     {
+        _statusTimer.Stop();
         CloseSession();
         _session = null;
         if (_editor is { IsDirty: true }) _library.Save(_editor.Profile);

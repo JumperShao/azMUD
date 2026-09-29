@@ -29,7 +29,8 @@ public class SessionMapperTests
     [AvaloniaFact]
     public async Task TypedMovement_IsReported_AndGmcpMovesTheMarker()
     {
-        await using var h = await LoopbackHarness.StartAsync();
+        // Without script engines: the mapper's own fallback reports typed lines.
+        await using var h = await LoopbackHarness.StartAsync(scripting: false);
         var events = new List<ScriptEventArgs>();
         h.Client.EventRaised += (_, e) => events.Add(e);
 
@@ -58,7 +59,7 @@ public class SessionMapperTests
     [AvaloniaFact]
     public async Task AutoNotify_CanBeSwitchedOff()
     {
-        await using var h = await LoopbackHarness.StartAsync();
+        await using var h = await LoopbackHarness.StartAsync(scripting: false);
         h.Mapper.AutoNotifyMoves = false;
         h.Mud.ResponseDelay = TimeSpan.FromSeconds(1);
         h.ViewModel.Input.Submit("east");
