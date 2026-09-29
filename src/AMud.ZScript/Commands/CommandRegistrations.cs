@@ -15,6 +15,7 @@ internal static partial class CommandRegistrations
         RegisterConnection();
         RegisterMisc();
         RegisterFilesAndTimers();
+        RegisterDialogs();
     }
 
     private static CommandInfo Reg(string name, CommandHandler handler, string? note = null)

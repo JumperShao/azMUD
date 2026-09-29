@@ -115,7 +115,9 @@ public static class ZScriptValues
 
     /// <summary>
     /// Returns a variable's value as a .NET value according to its type: numbers for Integer/Float (and Auto values that
-    /// are canonical numbers), lists for string lists (and Auto values containing '|'), dictionaries for records, parsed JSON for Json.
+    /// are canonical numbers), lists for string lists (and Auto values containing '|'), dictionaries for records, parsed
+    /// JSON for Json. Literal and expanded strings, aMUD expressions and COM values are returned as their stored text
+    /// (expanding or evaluating them is the zScript engine's job).
     /// </summary>
     public static object? FromVariable(Variable variable)
     {
@@ -123,7 +125,10 @@ public static class ZScriptValues
         switch (variable.Type)
         {
             case VariableType.String:
+            case VariableType.ExpandedString:
             case VariableType.Expression:
+            case VariableType.Array:
+            case VariableType.ComObject:
                 return v;
             case VariableType.Integer:
                 if (long.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var l)) return l;
@@ -144,8 +149,9 @@ public static class ZScriptValues
     }
 
     /// <summary>
-    /// Stores a .NET value into a variable, choosing the cMUD type: lists become string lists, dictionaries records,
-    /// nested structures JSON. Integer/Float/String types are kept when the new value fits them.
+    /// Stores a .NET value into a variable, choosing the cMUD type: lists become string lists (sorted when the variable
+    /// is <see cref="Variable.Sorted"/>), dictionaries records, nested structures JSON. Integer/Float/String types are
+    /// kept when the new value fits them; literal/expanded strings and expressions keep their type for string values.
     /// </summary>
     public static void AssignVariable(Variable variable, object? value)
     {
@@ -186,6 +192,8 @@ public static class ZScriptValues
         if (AsList(value) is { } list)
         {
             var nested = list.Any(IsStructured);
+            if (!nested && variable.Sorted)
+                list = list.Select(ToText).Order(StringComparer.OrdinalIgnoreCase).Cast<object?>().ToList();
             variable.Value = nested ? ToJson(list) : ToText(list);
             variable.Type = nested ? VariableType.Json : VariableType.StringList;
             return;
@@ -193,27 +201,35 @@ public static class ZScriptValues
         variable.Value = ToText(value);
     }
 
-    /// <summary>cMUD's numeric variable type codes (<c>%vartype</c>): 0 Auto, 1 Integer, 2 String expanded, 3 String literal, 4 String list, 5 Record, 7 Float.</summary>
+    /// <summary>
+    /// cMUD's numeric variable type codes (<c>%vartype</c>, Lua <c>vartype</c>): 0 Auto, 1 Integer, 2 String (expanded),
+    /// 3 String (literal), 4 String list, 5 Record, 6 Array, 7 Float, 8 COM object. aMUD's JSON variables report 5 and
+    /// its expression variables 2.
+    /// </summary>
     public static int ToCmudVarType(VariableType type) => type switch
     {
         VariableType.Integer => 1,
-        VariableType.Expression => 2,
+        VariableType.ExpandedString or VariableType.Expression => 2,
         VariableType.String => 3,
         VariableType.StringList => 4,
         VariableType.Record or VariableType.Json => 5,
+        VariableType.Array => 6,
         VariableType.Float => 7,
+        VariableType.ComObject => 8,
         _ => 0,
     };
 
-    /// <summary>Inverse of <see cref="ToCmudVarType"/>.</summary>
+    /// <summary>Inverse of <see cref="ToCmudVarType"/> (2 is an expanded string; unknown codes are Auto).</summary>
     public static VariableType FromCmudVarType(int code) => code switch
     {
         1 => VariableType.Integer,
-        2 => VariableType.Expression,
+        2 => VariableType.ExpandedString,
         3 => VariableType.String,
         4 => VariableType.StringList,
         5 => VariableType.Record,
+        6 => VariableType.Array,
         7 => VariableType.Float,
+        8 => VariableType.ComObject,
         _ => VariableType.Auto,
     };
 

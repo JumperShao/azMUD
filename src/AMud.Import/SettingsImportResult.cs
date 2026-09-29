@@ -51,19 +51,19 @@ public class SettingsImportResult
     /// <summary>The settings tree (same as <c>Profile.Root</c>).</summary>
     public ClassFolder Root => Profile.Root;
 
-    /// <summary>cMUD data that Core cannot represent: per-setting extras, config, directions, unsupported items...</summary>
+    /// <summary>cMUD data kept for lossless export: original package rows, config, views, unknown kinds.</summary>
     public CmudProfileData Data { get; }
 
     /// <summary>Non-fatal problems, in the order found.</summary>
     public IReadOnlyList<ImportWarning> Warnings { get; }
 
-    /// <summary>Speedwalk/mapper directions (kind 8 / #DIR).</summary>
-    public IReadOnlyList<DirectionDefinition> Directions => Data.Directions;
+    /// <summary>Speedwalk/mapper directions (kind 8 / #DIR): the <see cref="DirectionSetting"/>s of the profile, in tree order.</summary>
+    public IReadOnlyList<DirectionSetting> Directions => Profile.All<DirectionSetting>().ToList();
 
-    /// <summary>Map location objects (kind 14).</summary>
-    public IReadOnlyList<LocationObject> Locations => Data.Locations;
+    /// <summary>Map location markers (kind 14): the <see cref="LocationSetting"/>s of the profile, in tree order.</summary>
+    public IReadOnlyList<LocationSetting> Locations => Profile.All<LocationSetting>().ToList();
 
-    /// <summary>Settings with no Core equivalent, preserved verbatim.</summary>
+    /// <summary>Settings of unknown kinds, preserved verbatim.</summary>
     public IReadOnlyList<PreservedSetting> Unsupported => Data.Unsupported;
 
     /// <summary>Package metadata, if the source had any.</summary>

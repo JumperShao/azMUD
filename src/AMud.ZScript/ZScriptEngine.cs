@@ -50,10 +50,19 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
     private readonly HashSet<string> _warned = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<Task> _pending = new();
     private readonly long _startTimestamp;
+    private static readonly TimeSpan IndexLifetime = TimeSpan.FromSeconds(1);
     private Dictionary<string, Alias>? _aliasIndex;
     private Profile? _aliasProfile;
     private long _aliasIndexBuilt;
+    private Dictionary<string, FunctionSetting>? _functionIndex;
+    private Profile? _functionProfile;
+    private long _functionIndexBuilt;
+    private DirectionTable? _directions;
     private Profile? _directionsProfile;
+    private long _directionsBuilt;
+    private string? _directionsSignature;
+    private long _abortGeneration;
+    private CancellationTokenSource _abortSource = new();
 
     /// <summary>Creates an engine. Call <see cref="Initialize"/> (the host does) before running scripts.</summary>
     public ZScriptEngine(ZScriptOptions? options = null)
@@ -91,21 +100,28 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
     internal ScriptFiles Files { get; }
     internal TickTimer Ticks { get; }
 
-    /// <summary>Speedwalk directions (#DIR).</summary>
+    /// <summary>
+    /// Speedwalk directions: the profile's enabled <see cref="DirectionSetting"/>s (#DIR), or the stock English
+    /// directions when the profile has none.
+    /// </summary>
     public DirectionTable Directions
     {
         get
         {
-            if (!ReferenceEquals(_directionsProfile, Profile))
+            if (_directions is null || !ReferenceEquals(_directionsProfile, Profile) ||
+                System.Diagnostics.Stopwatch.GetElapsedTime(_directionsBuilt) > IndexLifetime)
             {
-                _directions.Load(Profile);
+                var table = DirectionTable.For(Profile);
+                var signature = string.Join('\u0001', table.All.Select(d => $"{d.Char}{d.Reverse}:{string.Join('|', d.Commands)}"));
+                if (_directionsSignature is not null && signature != _directionsSignature) Patterns.OnDirectionsChanged();
+                _directionsSignature = signature;
+                _directions = table;
                 _directionsProfile = Profile;
+                _directionsBuilt = System.Diagnostics.Stopwatch.GetTimestamp();
             }
             return _directions;
         }
     }
-
-    private readonly DirectionTable _directions = new();
 
     /// <summary>The default class for new settings (<c>#CLASS name</c>); null = the root.</summary>
     public ClassFolder? DefaultClass { get; internal set; }
@@ -128,11 +144,9 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
     internal readonly Dictionary<string, List<Action>> SignalWaiters = new(StringComparer.OrdinalIgnoreCase);
     internal readonly Dictionary<int, ScriptThread> Threads = new();
     internal readonly Dictionary<string, int> Sections = new(StringComparer.OrdinalIgnoreCase);
-    internal readonly HashSet<string> SortedLists = new(StringComparer.OrdinalIgnoreCase);
     internal readonly Stack<SyntaxChars> SyntaxStack = new();
     internal readonly Dictionary<string, Action> Waiters = new(StringComparer.OrdinalIgnoreCase);
     internal readonly Dictionary<int, Action> ThreadStopHandlers = new();
-    internal int GagCounter;
     internal List<string>? RecordedCommands;
     internal int RoomMode;
     internal Trigger? LastTrigger;
@@ -169,12 +183,42 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         InvalidateCaches();
     }
 
-    /// <summary>Drops cached lookups of aliases and variables (call after bulk changes to the settings tree).</summary>
-    public void InvalidateCaches()
+    /// <summary>Drops cached lookups of aliases, functions, variables, directions and patterns (call after bulk changes).</summary>
+    public void InvalidateCaches() => InvalidateFor(null);
+
+    /// <summary>
+    /// The host tells the engine that a setting changed (<see cref="IScriptEngine.SettingsChanged"/>): the lookups
+    /// that depend on it are dropped. Never calls the host back.
+    /// </summary>
+    public void SettingsChanged(SettingItem? item) => InvalidateFor(item);
+
+    private void InvalidateFor(SettingItem? item)
     {
-        _aliasIndex = null;
-        Variables.Invalidate();
-        _directionsProfile = null;
+        switch (item)
+        {
+            case Alias:
+                _aliasIndex = null;
+                break;
+            case FunctionSetting:
+                _functionIndex = null;
+                break;
+            case Variable v:
+                Variables.OnVariableChanged(v);
+                Patterns.OnVariableChanged(VariableStore.BaseName(v.Name));
+                break;
+            case DirectionSetting:
+                _directions = null;
+                Patterns.OnDirectionsChanged();
+                break;
+            case null or ClassFolder:
+                _aliasIndex = null;
+                _functionIndex = null;
+                _directions = null;
+                Variables.Invalidate();
+                Patterns.OnVariablesChanged();
+                Patterns.OnDirectionsChanged();
+                break;
+        }
     }
 
     public void Execute(string code, ScriptContext context)
@@ -188,13 +232,106 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         if (string.IsNullOrWhiteSpace(code)) return Task.CompletedTask;
         var script = GetScript(code);
         ReportDiagnostics(script, context.Source);
-        var frame = new ExecutionFrame(context, null);
+        var frame = RootFrame(context);
         if (context.Line is { } line) RememberLine(line.Line.Text);
-        AssignNamedCaptures(context, frame);
         return Track(RunRootAsync(script.Root, frame));
     }
 
     public string Evaluate(string expression, ScriptContext context) => EvaluateExpression(expression, context).AsString();
+
+    /// <summary>
+    /// Runs a script body as a function (<see cref="IScriptEngine.Run"/>) and returns its <c>#RETURN</c>/<c>#RESULT</c>
+    /// value as a .NET value: a <see cref="string"/>, <see cref="long"/> or <see cref="double"/>, or null when there is no
+    /// result or the script is still waiting (#WAIT).
+    /// </summary>
+    public object? Run(string code, ScriptContext context)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return null;
+        var script = GetScript(code);
+        ReportDiagnostics(script, context.Source);
+        var frame = new ExecutionFrame(context, null) { IsFunction = true, AbortGeneration = AbortGeneration };
+        try
+        {
+            var run = Interpreter.RunBlockAsync(script.Root, frame);
+            if (!run.IsCompleted)
+            {
+                Track(run.AsTask());
+                return null;
+            }
+            run.GetAwaiter().GetResult();
+        }
+        catch (ZScriptRuntimeException ex)
+        {
+            ReportError(Describe(ex.Setting ?? frame.Source) + ex.Message);
+            return null;
+        }
+        return ToClrValue(frame.Result);
+    }
+
+    /// <summary>Converts a value to .NET: integers to <see cref="long"/>, floats to <see cref="double"/>, lists and records to their text, null to null.</summary>
+    public static object? ToClrValue(ZValue? value) => value switch
+    {
+        null => null,
+        { Kind: ZValueKind.Null } => null,
+        { Kind: ZValueKind.Integer } v => v.AsInteger(),
+        { Kind: ZValueKind.Float } v => v.AsDouble(),
+        { } v => v.AsString(),
+    };
+
+    /// <summary>Converts a .NET value (e.g. the result of a Lua function) to a zScript value.</summary>
+    public static ZValue FromClrValue(object? value) => value switch
+    {
+        null => ZValue.Null,
+        ZValue z => z,
+        string s => s,
+        long l => l,
+        int i => i,
+        short i => (long)i,
+        byte i => (long)i,
+        double d => d,
+        float f => (double)f,
+        decimal m => (double)m,
+        bool b => b,
+        IEnumerable<object?> items => ZValue.FromList(new ZList(items.Select(FromClrValue))),
+        _ => ZValue.FromString(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)),
+    };
+
+    /// <summary>
+    /// Stops every running and waiting script: threads, #WAIT, #WAITFOR, #WAITSIGNAL, dialogs and loops (the user
+    /// pressed ESC). Safe to call from any thread; scripts started afterwards run normally.
+    /// </summary>
+    public void Abort()
+    {
+        Interlocked.Increment(ref _abortGeneration);
+        var old = Interlocked.Exchange(ref _abortSource, new CancellationTokenSource());
+        old.Cancel();
+    }
+
+    /// <summary>Incremented by <see cref="Abort"/>; frames started before the current value stop.</summary>
+    internal long AbortGeneration => Interlocked.Read(ref _abortGeneration);
+
+    /// <summary>Cancelled by the next <see cref="Abort"/>; waits register on it.</summary>
+    internal CancellationToken AbortToken => Volatile.Read(ref _abortSource).Token;
+
+    /// <summary>A frame for a new top-level script.</summary>
+    internal ExecutionFrame RootFrame(ScriptContext context, SettingItem? source = null) =>
+        new(context, null, source) { AbortGeneration = AbortGeneration };
+
+    /// <summary>
+    /// Waits for a dialog task (or an abort). Returns (false, null) when the script was aborted; a faulted or
+    /// cancelled dialog counts as cancelled by the user (null result).
+    /// </summary>
+    internal async Task<(bool Answered, T? Result)> WaitForDialogAsync<T>(Task<T> task)
+    {
+        if (!task.IsCompleted)
+        {
+            var aborted = new TaskCompletionSource();
+            using (AbortToken.Register(() => aborted.TrySetResult()))
+                await Task.WhenAny(task, aborted.Task);
+            if (!task.IsCompleted) return (false, default);
+        }
+        return (true, task.IsCompletedSuccessfully ? task.Result : default);
+    }
 
     // ================================================================== ICommandProcessor
 
@@ -218,13 +355,21 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         Push(LastInputs, input);
         var script = GetScript(input, chars);
         ReportDiagnostics(script, null);
-        var frame = new ExecutionFrame(context ?? new ScriptContext(), null);
+        var frame = RootFrame(context ?? new ScriptContext());
         return Track(RunRootAsync(script.Root, frame));
     }
 
     // ================================================================== IPatternCompiler
 
     public Regex Compile(string pattern, TriggerPatternType type, bool caseSensitive) => Patterns.Compile(pattern, type, caseSensitive);
+
+    /// <summary>
+    /// Compiles a pattern and reports the <c>@variables</c> it embeds (<see cref="CompiledPattern.VariableDependencies"/>)
+    /// and its <c>&amp;var</c> / <c>(?var:...)</c> captures (<see cref="CompiledPattern.VariableCaptures"/>: encoded
+    /// group name → variable path), which the host assigns when the pattern matches.
+    /// </summary>
+    public CompiledPattern CompilePattern(string pattern, TriggerPatternType type, bool caseSensitive) =>
+        Patterns.CompilePattern(pattern, type, caseSensitive);
 
     /// <summary>Translates a pattern without compiling it (for diagnostics and tests).</summary>
     public TranslatedPattern TranslatePattern(string pattern, TriggerPatternType type) =>
@@ -239,7 +384,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
     /// <summary>Evaluates an expression (<c>zs.eval</c>).</summary>
     public ZValue EvaluateExpression(string expression, ScriptContext? context = null)
     {
-        var frame = new ExecutionFrame(context ?? new ScriptContext(), null);
+        var frame = RootFrame(context ?? new ScriptContext());
         frame.PushScope();
         var (expr, _) = ScriptParser.ParseExpressionText(expression, null, Options.ZMudLogicalOperators);
         if (expr is null)
@@ -253,7 +398,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
     /// <summary>Expands variables and functions in text, as a String argument would be (<c>%expand</c>).</summary>
     public string Expand(string text, ScriptContext? context = null)
     {
-        var frame = new ExecutionFrame(context ?? new ScriptContext(), null);
+        var frame = RootFrame(context ?? new ScriptContext());
         frame.PushScope();
         var parser = new ScriptParser(text);
         return Guard(() => ZValue.FromString(Evaluator.Render(parser.ParseTemplate(0, text.Length), frame))).AsString();
@@ -265,19 +410,25 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         name = name.TrimStart('%');
         var info = FunctionTable.Find(name) ?? throw new ArgumentException($"Unknown function %{name}", nameof(name));
         if (info.Handler is null) throw new NotSupportedException($"%{info.Name} is not implemented yet");
-        var frame = new ExecutionFrame(context ?? new ScriptContext(), null);
+        var frame = RootFrame(context ?? new ScriptContext());
         frame.PushScope();
         var funcArgs = args.Select(a => new FuncArg(null, Quote(a.AsString()), 0)).ToList();
         return Guard(() => info.Handler(new FunctionContext(this, Evaluator, frame, info, funcArgs)));
     }
 
-    /// <summary>Calls a user function defined with #FUNCTION/#VARFUNC (<c>zs.execfunc</c>).</summary>
+    /// <summary>
+    /// Calls a user function (<c>zs.execfunc</c>): a <see cref="FunctionSetting"/> (#FUNCTION) first, else a
+    /// variable called as an inline function (#VARFUNC).
+    /// </summary>
     public ZValue CallUserFunction(string name, IReadOnlyList<ZValue> args, ScriptContext? context = null)
     {
-        var frame = new ExecutionFrame(context ?? new ScriptContext(), null);
+        var frame = RootFrame(context ?? new ScriptContext());
         frame.PushScope();
-        var v = Variables.Find(name.TrimStart('@'), frame) ?? throw new ArgumentException($"Unknown function @{name}", nameof(name));
-        return Guard(() => CallUserFunction(v, args.Select(a => a.AsString()).ToList(), frame, textContext: false));
+        var path = name.TrimStart('@');
+        var values = args.Select(a => a.AsString()).ToList();
+        if (FindFunction(path, frame) is { } fn) return Guard(() => CallFunctionSetting(fn, values, frame));
+        var v = Variables.Find(path, frame) ?? throw new ArgumentException($"Unknown function @{name}", nameof(name));
+        return Guard(() => CallVariableFunction(v, values, frame, textContext: false));
     }
 
     /// <summary>Reads a variable by name or path (<c>zs.var.name</c>); null value if undefined.</summary>
@@ -315,7 +466,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
             }).ToList(),
             RawArgs = string.Join(' ', args),
         };
-        var frame = new ExecutionFrame(context ?? new ScriptContext(), null);
+        var frame = RootFrame(context ?? new ScriptContext());
         return Track(RunStatementRootAsync(stmt, frame));
     }
 
@@ -327,7 +478,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
 
     /// <summary>Reads a predefined <c>%variable</c> (<c>zs.sys.name</c>).</summary>
     public ZValue GetPredefined(string name, ScriptContext? context = null) =>
-        Predefined.Get(name.TrimStart('%').ToLowerInvariant(), new ExecutionFrame(context ?? new ScriptContext(), null));
+        Predefined.Get(name.TrimStart('%').ToLowerInvariant(), RootFrame(context ?? new ScriptContext()));
 
     private static string Quote(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
 
@@ -389,9 +540,13 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         {
             ReportError(ex.Message);
         }
+        finally
+        {
+            EndThread(frame);
+        }
     }
 
-    private static string Describe(SettingItem? source) => source switch
+    internal static string Describe(SettingItem? source) => source switch
     {
         null => "",
         Trigger t => $"Trigger \"{(t.Name.Length > 0 ? t.Name : t.Pattern)}\": ",
@@ -468,7 +623,8 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
             Push(LastCommands, line);
             RecordedCommands?.Add(line);
             Host?.Send(line);
-            if (line.Length > 0 && Directions.IsMovement(line)) Host?.Map?.NotifyMove(line.Trim());
+            // The mapper decides what is a movement (it knows the exits of the expected room, portals...).
+            if (line.Trim() is { Length: > 0 } command) Host?.Map?.NotifyMove(command);
             Speedwalk.OnCommandSent(line);
         }
     }
@@ -503,40 +659,57 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
 
     // ================================================================== variables and captures
 
-    internal void OnVariableCreated(Variable v)
-    {
-        Patterns.OnVariableChanged(VariableStore.BaseName(v.Name));
-        Host?.NotifySettingsChanged(v);
-        if (Patterns.IsPatternVariable(VariableStore.BaseName(v.Name))) Host?.NotifySettingsChanged(null);
-    }
+    /// <summary>
+    /// A variable was created or changed. The host is told with <see cref="IClientHost.NotifySettingsChanged"/>; it
+    /// recompiles the trigger patterns that embed the variable.
+    /// </summary>
+    internal void OnVariableCreated(Variable v) => OnSettingsChanged(v);
 
-    internal void OnVariableChanged(Variable v)
-    {
-        var name = VariableStore.BaseName(v.Name);
-        Patterns.OnVariableChanged(name);
-        Host?.NotifySettingsChanged(v);
-        if (Patterns.IsPatternVariable(name)) Host?.NotifySettingsChanged(null);
-    }
+    internal void OnVariableChanged(Variable v) => OnSettingsChanged(v);
 
-    /// <summary>Called when a setting is added or removed by a command.</summary>
+    /// <summary>Called when a setting is added, changed or removed by a command.</summary>
     internal void OnSettingsChanged(SettingItem? item)
     {
-        _aliasIndex = null;
-        if (item is Variable or ClassFolder or null) Variables.Invalidate();
+        InvalidateFor(item);
         Host?.NotifySettingsChanged(item);
     }
 
     /// <summary>
-    /// Assigns trigger captures that target variables (<c>&amp;var</c>, regex <c>(?Var:...)</c>): the host passes them as
-    /// named captures with the <see cref="PatternCompiler.CaptureVariablePrefix"/> prefix.
+    /// Assigns a trigger capture to a variable as the host does for <see cref="CompiledPattern.VariableCaptures"/>
+    /// (used by #FIRE): the path is resolved with <see cref="Profile.ResolveVariable"/> relative to the trigger's class
+    /// and created if needed; <c>name.key</c> sets a key of a record variable.
     /// </summary>
-    private void AssignNamedCaptures(ScriptContext context, ExecutionFrame frame)
+    internal void AssignCapture(string path, string value, ClassFolder? scope)
     {
-        foreach (var (key, value) in context.Named)
+        path = path.Trim();
+        var slash = path.LastIndexOf('/');
+        var dot = path.IndexOf('.', slash + 1);
+        if (dot > slash + 1 && dot < path.Length - 1)
         {
-            if (PatternCompiler.DecodeCaptureVariable(key) is not { } path) continue;
-            Interpreter.AssignTarget(path, value, frame);
+            if (Profile.ResolveVariable(path[..dot], scope, create: true) is not { } rec) return;
+            var current = Variables.Read(rec);
+            var record = current.IsEmpty ? new ZRecord() : current.AsRecord().Clone();
+            record[path[(dot + 1)..]] = value;
+            Variables.Write(rec, ZValue.FromRecord(record));
+            OnVariableChanged(rec);
+            return;
         }
+        if (Profile.ResolveVariable(path, scope, create: true) is not { } v) return;
+        Variables.Write(v, value);
+        OnVariableChanged(v);
+    }
+
+    /// <summary>
+    /// The class a new setting created without a class goes into: the running setting's class when that class (or a
+    /// class containing it) has the <c>setdef</c> option, else the default class (#CLASS), else the root.
+    /// </summary>
+    internal ClassFolder ClassForNewSetting(ExecutionFrame? frame)
+    {
+        if (frame?.Source?.Parent is { } own)
+            for (var c = own; c is not null && !c.IsRoot; c = c.Parent)
+                if (c.Has(ClassFlags.SetDefault))
+                    return own;
+        return DefaultClass is { Parent: not null } d ? d : Profile.Root;
     }
 
     /// <summary>Assigns <c>&amp;var</c> and <c>$local</c> captures of a match made inside a script (=~, %match).</summary>
@@ -601,13 +774,13 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         return sb.ToString();
     }
 
-    // ================================================================== aliases
+    // ================================================================== aliases and functions
 
-    /// <summary>Finds an enabled alias by name (a parameter list in the setting name is ignored).</summary>
+    /// <summary>Finds an enabled alias by name (a legacy parameter list in the setting name is ignored).</summary>
     internal Alias? FindAlias(string name)
     {
         if (_aliasIndex is null || !ReferenceEquals(_aliasProfile, Profile) ||
-            System.Diagnostics.Stopwatch.GetElapsedTime(_aliasIndexBuilt) > TimeSpan.FromSeconds(1))
+            System.Diagnostics.Stopwatch.GetElapsedTime(_aliasIndexBuilt) > IndexLifetime)
         {
             var index = new Dictionary<string, Alias>(StringComparer.OrdinalIgnoreCase);
             foreach (var a in Profile.Active<Alias>())
@@ -625,61 +798,126 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         return alias;
     }
 
-    // ================================================================== user functions
+    /// <summary>
+    /// Finds an enabled user function (#FUNCTION) by name or class path (<c>Pkg/Class/name</c>). Plain names are
+    /// looked up in the running setting's class and its parents first.
+    /// </summary>
+    internal FunctionSetting? FindFunction(string path, ExecutionFrame? frame)
+    {
+        var slash = path.LastIndexOf('/');
+        if (slash >= 0)
+        {
+            var (cls, name, _) = Variables.SplitPath(path, frame);
+            return cls?.Children.OfType<FunctionSetting>().FirstOrDefault(fn =>
+                fn.IsEffectivelyEnabled && string.Equals(VariableStore.BaseName(fn.Name), name, StringComparison.OrdinalIgnoreCase));
+        }
+        for (var c = frame?.Source?.Parent; c is not null && !c.IsRoot; c = c.Parent)
+            foreach (var child in c.Children)
+                if (child is FunctionSetting fn && fn.Enabled && string.Equals(VariableStore.BaseName(fn.Name), path, StringComparison.OrdinalIgnoreCase))
+                    return fn;
+        if (_functionIndex is null || !ReferenceEquals(_functionProfile, Profile) ||
+            System.Diagnostics.Stopwatch.GetElapsedTime(_functionIndexBuilt) > IndexLifetime)
+        {
+            var index = new Dictionary<string, FunctionSetting>(StringComparer.OrdinalIgnoreCase);
+            foreach (var fn in Profile.Active<FunctionSetting>()) index.TryAdd(VariableStore.BaseName(fn.Name), fn);
+            _functionIndex = index;
+            _functionProfile = Profile;
+            _functionIndexBuilt = System.Diagnostics.Stopwatch.GetTimestamp();
+        }
+        if (!_functionIndex.TryGetValue(path, out var hit)) return null;
+        if (hit.Parent is null || !hit.IsEffectivelyEnabled)
+        {
+            _functionIndex = null;
+            return FindFunction(path, frame);
+        }
+        return hit;
+    }
 
+    /// <summary><c>@name(args)</c>: a #FUNCTION setting, else a variable called as an inline function.</summary>
     internal ZValue CallUserFunction(string path, IReadOnlyList<FuncArg> args, ExecutionFrame f, bool textContext)
     {
-        var v = Variables.Find(path, f);
-        if (v is null)
+        var fn = FindFunction(path, f);
+        var v = fn is null ? Variables.Find(path, f) : null;
+        if (fn is null && v is null)
         {
             WarnOnce("ufunc:" + path, $"Unknown function @{path}");
             return ZValue.Null;
         }
         var values = args.Select(a => Evaluator.FuncArgValue(a, ParamKind.String, f).AsString()).ToList();
-        return CallUserFunction(v, values, f, textContext);
+        return fn is not null ? CallFunctionSetting(fn, values, f) : CallVariableFunction(v!, values, f, textContext);
     }
 
-    /// <summary>
-    /// Calls a function stored in a variable of type <see cref="VariableType.Expression"/>: a script function
-    /// (#FUNCTION, result from #RETURN/#RESULT) or an inline expression (#VARFUNC).
-    /// </summary>
-    internal ZValue CallUserFunction(Variable v, IReadOnlyList<string> values, ExecutionFrame caller, bool textContext)
+    private static (List<string> Args, Dictionary<string, string> Named) BindArguments(SettingItem setting, IReadOnlyList<string> values)
     {
-        if (v.Type != VariableType.Expression) return Variables.Read(v);
-        var parameters = VariableStore.DeclaredParameters(v.Name);
         var named = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var parameters = Interpreter.ParameterNames(setting);
         for (var i = 0; i < parameters.Count; i++) named[parameters[i]] = i < values.Count ? values[i] : "";
         var args = new List<string>(values.Count + 1) { string.Join(' ', values) };
         args.AddRange(values);
+        return (args, named);
+    }
+
+    /// <summary>
+    /// Calls a <see cref="FunctionSetting"/>: a zScript body returns its value with #RETURN/#RESULT; a body in another
+    /// language runs through that language's engine (<see cref="IScriptEngine.Run"/>).
+    /// </summary>
+    internal ZValue CallFunctionSetting(FunctionSetting fn, IReadOnlyList<string> values, ExecutionFrame caller)
+    {
+        if (caller.Depth > 200) throw new ZScriptRuntimeException($"Function @{fn.Name} nesting too deep (recursive function?)");
+        var (args, named) = BindArguments(fn, values);
+        var ctx = new ScriptContext { Args = args, Named = named, Line = caller.Line, Source = fn };
+        if (fn.Language != ScriptLanguage.ZScript)
+        {
+            if (Host?.GetEngine(fn.Language) is not { } engine)
+            {
+                WarnOnce("ufunc-lang:" + fn.Name, $"Function @{fn.Name}: no {fn.Language} engine is available");
+                return ZValue.Null;
+            }
+            return FromClrValue(engine.Run(fn.Script, ctx));
+        }
+        var frame = new ExecutionFrame(ctx, caller, fn) { IsFunction = true };
+        try
+        {
+            var script = GetScript(fn.Script);
+            ReportDiagnostics(script, fn);
+            var run = Interpreter.RunBlockAsync(script.Root, frame);
+            if (run.IsCompleted) run.GetAwaiter().GetResult();
+            else Track(run.AsTask());
+            return frame.Result ?? ZValue.Null;
+        }
+        catch (ZScriptRuntimeException ex) when (ex.Setting is null)
+        {
+            ex.Setting = fn;
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Calls a variable as a function. An <see cref="VariableType.ExpandedString"/> (#VARFUNC) or
+    /// <see cref="VariableType.Expression"/> variable is an inline function: its value is expanded with the arguments
+    /// bound to <c>%1..</c> and its named parameters, then evaluated unless it is used as text. Other variables return
+    /// their value.
+    /// </summary>
+    internal ZValue CallVariableFunction(Variable v, IReadOnlyList<string> values, ExecutionFrame caller, bool textContext)
+    {
+        if (v.Type is not (VariableType.Expression or VariableType.ExpandedString)) return Variables.Read(v);
+        if (caller.Depth > 200) throw new ZScriptRuntimeException($"@{v.Name} nesting too deep (recursive function?)");
+        var (args, named) = BindArguments(v, values);
         var ctx = new ScriptContext { Args = args, Named = named, Line = caller.Line, Source = v };
         var frame = new ExecutionFrame(ctx, caller, v) { IsFunction = true };
         try
         {
-            return RunUserFunction(v, frame, textContext);
+            frame.PushScope();
+            var expanded = Evaluator.Render(GetTemplate(v.Value ?? ""), frame);
+            if (textContext) return ZValue.FromString(expanded);
+            var expr = GetExpression(expanded);
+            return expr is null ? ZValue.FromString(expanded) : Evaluator.Eval(expr, frame);
         }
         catch (ZScriptRuntimeException ex) when (ex.Setting is null)
         {
             ex.Setting = v;
             throw;
         }
-    }
-
-    private ZValue RunUserFunction(Variable v, ExecutionFrame frame, bool textContext)
-    {
-        var body = v.Value ?? "";
-        if (IsScriptFunction(body))
-        {
-            var run = Interpreter.RunBlockAsync(GetScript(body).Root, frame);
-            if (run.IsCompleted) run.GetAwaiter().GetResult();
-            else Track(run.AsTask());
-            return frame.Result ?? ZValue.Null;
-        }
-        frame.PushScope();
-        var template = GetTemplate(body);
-        var expanded = Evaluator.Render(template, frame);
-        if (textContext) return ZValue.FromString(expanded);
-        var expr = GetExpression(expanded);
-        return expr is null ? ZValue.FromString(expanded) : Evaluator.Eval(expr, frame);
     }
 
     private readonly Dictionary<string, TextTemplate> _templates = new();
@@ -697,12 +935,5 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         if (_expressions.TryGetValue(text, out var e)) return e;
         if (_expressions.Count > 2000) _expressions.Clear();
         return _expressions[text] = new ScriptParser(text, null) { ZMudLogicalOperators = Options.ZMudLogicalOperators }.TryParseExpression(0, text.Length, report: false);
-    }
-
-    /// <summary>A function body is a script (not an inline expression) if it has several statements or starts with a command or assignment.</summary>
-    internal bool IsScriptFunction(string body)
-    {
-        var script = GetScript(body);
-        return script.Root.Statements.Count != 1 || script.Root.Statements[0] is not TextStatement;
     }
 }

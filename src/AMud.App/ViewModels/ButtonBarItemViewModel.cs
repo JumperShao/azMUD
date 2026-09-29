@@ -17,7 +17,9 @@ public sealed partial class ButtonBarItemViewModel(Button model, Action<string, 
         ? Model.OffCaption!
         : string.IsNullOrEmpty(Model.Caption) ? Model.Name : Model.Caption;
 
-    public string ToolTip => Model.IsToggle && IsOn ? Model.OffScript ?? "" : Model.Script;
+    /// <summary>The button's tooltip, or else the script it runs.</summary>
+    public string ToolTip => !string.IsNullOrEmpty(Model.ToolTip) ? Model.ToolTip
+        : Model.IsToggle && IsOn ? Model.OffScript ?? "" : Model.Script;
 
     [RelayCommand]
     private void Click()

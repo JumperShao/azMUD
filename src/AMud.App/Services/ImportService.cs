@@ -49,7 +49,18 @@ public sealed class CmudImportService : IImportService
         }
         target.MapFile ??= source.MapFile;
         target.Character ??= source.Character;
+        target.Password ??= source.Password;
+        target.SessionIcon ??= source.SessionIcon;
+        if (target.ColorCodes.IsDefault) target.ColorCodes = source.ColorCodes;
         foreach (var (key, value) in source.Options) target.Options.TryAdd(key, value);
+
+        // The imported package's primary window (the source root) describes the target's root.
+        if (target.Root.ObjectType == ClassObjectType.Class && source.Root.ObjectType != ClassObjectType.Class)
+        {
+            target.Root.ObjectType = source.Root.ObjectType;
+            target.Root.Guid ??= source.Root.Guid;
+            if (target.Root.OnEnableScript.Length == 0) target.Root.OnEnableScript = source.Root.OnEnableScript;
+        }
 
         var data = result.Data;
         if (target.TryGetCmudData() is not { } existing)
@@ -64,8 +75,6 @@ public sealed class CmudImportService : IImportService
         existing.Package ??= data.Package;
         if (existing.Config.Count == 0) existing.Config.AddRange(data.Config);
         if (existing.Views.Count == 0) existing.Views.AddRange(data.Views);
-        existing.Directions.AddRange(data.Directions);
-        existing.Locations.AddRange(data.Locations);
         existing.Unsupported.AddRange(data.Unsupported);
         return added;
     }

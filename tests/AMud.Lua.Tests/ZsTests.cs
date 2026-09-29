@@ -1,6 +1,5 @@
 using AMud.Core.Model;
 using AMud.Core.Scripting;
-using ModelEventHandler = AMud.Core.Model.EventHandler;
 
 namespace AMud.Lua.Tests;
 
@@ -260,7 +259,7 @@ public sealed class ZsTests : LuaTestBase
         var trigger = Profile.All<Trigger>().Single();
         Assert.Equal(("you get (\\d+) coins", TriggerPatternType.Regex, "split %1"), (trigger.Pattern, trigger.PatternType, trigger.Script));
         Assert.Equal("val", cls.Children.OfType<Variable>().Single().Value);
-        Assert.Equal("onevent", cls.Children.OfType<ModelEventHandler>().Single().EventName);
+        Assert.Equal("onevent", cls.Children.OfType<EventSetting>().Single().EventName);
         Assert.Equal("3n2e", cls.Children.OfType<PathSetting>().Single().Speedwalk);
         Assert.Equal("@hp", cls.Children.OfType<StatusBarItem>().Single().Expression);
         var button = Profile.All<Button>().Single();
@@ -378,9 +377,15 @@ public sealed class ZsTests : LuaTestBase
     }
 
     [Fact]
-    public void Makefunc_and_execfunc_need_the_zscript_engine()
+    public void Execfunc_of_an_unknown_function_is_an_error()
     {
-        Assert.Contains("zScript engine", RunError("zs.makefunc{'f', 'x'}"));
-        Assert.Contains("zScript engine", RunError("zs.execfunc('f', 1)"));
+        Assert.Contains("no function called 'f'", RunError("zs.execfunc('f', 1)"));
+    }
+
+    [Fact]
+    public void Zscript_functions_need_the_zscript_engine()
+    {
+        Run("zs.makefunc{'f', '#return 1'}");
+        Assert.Contains("zScript engine is not attached", RunError("zs.execfunc('f', 1)"));
     }
 }

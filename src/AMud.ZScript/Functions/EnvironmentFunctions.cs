@@ -79,7 +79,7 @@ internal static partial class FunctionRegistrations
             var raw = c.Raw(0).Trim();
             if (raw.StartsWith('$'))
             {
-                var parameters = VariableStore.DeclaredParameters(c.Frame.Source?.Name ?? "");
+                var parameters = Interpreter.ParameterNames(c.Frame.Source);
                 var index = parameters.FindIndex(p => string.Equals(p, raw[1..], StringComparison.OrdinalIgnoreCase));
                 return Evaluator.ReadParam(index < 0 ? 1 : index + 1, true, c.Frame);
             }
@@ -179,7 +179,6 @@ internal static partial class FunctionRegistrations
 
         foreach (var (name, why) in new[]
                  {
-                     ("yesno", "needs a UI dialog"), ("prompt", "needs a UI dialog"), ("pick", "needs a UI dialog"),
                      ("clip", "needs clipboard access"), ("packages", "packages are managed by the application"),
                      ("comactive", "COM is Windows-only"), ("comcreate", "COM is Windows-only"), ("comget", "COM is Windows-only"),
                      ("comset", "COM is Windows-only"), ("dde", "DDE is Windows-only"), ("ddeclose", "DDE is Windows-only"),
@@ -218,34 +217,47 @@ internal static partial class FunctionRegistrations
         return CommandRegistrations.FindSettingById(c.Engine.Profile, name, type) is not null;
     }
 
+    /// <summary>
+    /// %vartype(name[,type]): cMUD's type codes: 0 auto, 1 integer, 2 expanded string, 3 literal string, 4 string
+    /// list, 5 record, 6 array, 7 float, 8 COM object. aMUD's JSON and expression variables report 5 and 2.
+    /// </summary>
     private static ZValue VarType(FunctionContext c)
     {
         var v = c.Engine.Variables.Find(c.Text(0).TrimStart('@'), c.Frame);
         if (v is null) return ZValue.Null;
-        var current = v.Type switch
-        {
-            VariableType.Integer => 1,
-            VariableType.String => 2,
-            VariableType.StringList => 4,
-            VariableType.Record or VariableType.Json => 5,
-            VariableType.Float => 7,
-            _ => 0,
-        };
+        var current = VarTypeCode(v.Type);
         if (c.Has(1))
         {
             v.Type = c.Int(1) switch
             {
                 1 => VariableType.Integer,
-                2 or 3 => VariableType.String,
+                2 => VariableType.ExpandedString,
+                3 => VariableType.String,
                 4 => VariableType.StringList,
                 5 => VariableType.Record,
+                6 => VariableType.Array,
                 7 => VariableType.Float,
+                8 => VariableType.ComObject,
                 _ => VariableType.Auto,
             };
             c.Engine.OnVariableChanged(v);
         }
         return current;
     }
+
+    /// <summary>The cMUD <c>%vartype</c> code of a variable type.</summary>
+    internal static int VarTypeCode(VariableType type) => type switch
+    {
+        VariableType.Integer => 1,
+        VariableType.ExpandedString or VariableType.Expression => 2,
+        VariableType.String => 3,
+        VariableType.StringList => 4,
+        VariableType.Record or VariableType.Json => 5,
+        VariableType.Array => 6,
+        VariableType.Float => 7,
+        VariableType.ComObject => 8,
+        _ => 0,
+    };
 
     /// <summary>%exec: runs commands, returning the text they would have sent to the MUD, separated by <c>|</c>.</summary>
     private static ZValue Exec(FunctionContext c)

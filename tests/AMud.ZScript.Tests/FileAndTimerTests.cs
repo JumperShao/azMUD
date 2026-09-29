@@ -162,7 +162,7 @@ public sealed class FileAndTimerTests : ScriptTestBase, IDisposable
     {
         Run("#MODULE Combat;#alias hit {kill};#MODULE 0");
         var module = Profile.Root.FindClass("Combat")!;
-        Assert.True(module.Flags.HasFlag(ClassFlags.Module));
+        Assert.Equal(ClassObjectType.Module, module.ObjectType);
         Assert.Single(module.Children.OfType<Alias>());
         Run("#var gold 1;#ST {Gold: @gold} \"\" goldbar;#var gold 2;#UPDATE goldbar");
         Assert.Equal("Gold: 2", Host.Statuses.Last());

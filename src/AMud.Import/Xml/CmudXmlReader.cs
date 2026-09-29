@@ -3,15 +3,15 @@ using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using AMud.Core.Model;
+using AMud.Core.Text;
 using AMud.Import.Cmud;
-using EventHandler = AMud.Core.Model.EventHandler;
 
 namespace AMud.Import.Xml;
 
 /// <summary>
 /// Imports the cMUD XML format (Package Editor File/Export, the per-setting XML tab and clipboard copies; see
 /// docs/formats/cmud-other-files.md §6). Accepts a full <c>&lt;cmud&gt;</c> document or a bare fragment of setting elements.
-/// Attributes and child elements that aMUD does not model are kept in <see cref="SettingExtras.Properties"/>.
+/// Attributes and child elements that aMUD does not model are kept in <see cref="SettingItem.Extensions"/> (<c>xml:@attr</c>, <c>xml:child</c>).
 /// </summary>
 public static partial class CmudXmlReader
 {
@@ -40,7 +40,7 @@ public static partial class CmudXmlReader
         return t.StartsWith('<') && SettingElementRegex().IsMatch(t[..Math.Min(t.Length, 400)]);
     }
 
-    [GeneratedRegex(@"^<\s*(cmud|class|alias|var|trigger|macro|event|func|button|stat|status|module|window|path|dir|menu|tab)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^<\s*(cmud|class|alias|var|trigger|macro|event|func|button|stat|status|module|window|path|dir|menu|tab|location)\b", RegexOptions.IgnoreCase)]
     private static partial Regex SettingElementRegex();
 
     [GeneratedRegex(@"^\s*<\?xml[^>]*\?>", RegexOptions.IgnoreCase)]
@@ -120,8 +120,9 @@ public static partial class CmudXmlReader
             switch (e.Name.LocalName.ToLowerInvariant())
             {
                 case "class": ReadClass(e, target); break;
-                case "module": ReadObject(e, target, CmudObjectType.Module); break;
-                case "window": ReadObject(e, target, CmudObjectType.Window); break;
+                case "module": ReadObject(e, target, ClassObjectType.Module); break;
+                case "window": ReadObject(e, target, ClassObjectType.Window); break;
+                case "map": ReadObject(e, target, ClassObjectType.Map); break;
                 case "alias": ReadAlias(e, target); break;
                 case "var": case "variable": ReadVar(e, target); break;
                 case "trigger": ReadTrigger(e, target); break;
@@ -131,9 +132,10 @@ public static partial class CmudXmlReader
                 case "stat": case "status": ReadStatus(e, target); break;
                 case "path": ReadPath(e, target); break;
                 case "dir": case "direction": ReadDirection(e, target); break;
-                case "func": case "function": Preserve(e, target, CmudKind.Function); break;
-                case "menu": Preserve(e, target, CmudKind.Menu); break;
-                case "tab": Preserve(e, target, CmudKind.TabWord); break;
+                case "func": case "function": ReadFunction(e, target); break;
+                case "menu": ReadMenu(e, target); break;
+                case "tab": ReadTab(e, target); break;
+                case "location": ReadLocation(e, target); break;
                 case "cmud": ReadChildren(e, target); break;
                 default:
                     Preserve(e, target, (CmudKind)(-1));
@@ -163,33 +165,37 @@ public static partial class CmudXmlReader
         private static int? Int(string? v) =>
             int.TryParse(v?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) ? i : null;
 
-        /// <summary>Applies the common attributes and stores everything not handled as properties.</summary>
-        private SettingExtras Common(XElement e, SettingItem item, HashSet<string> handledAttrs, HashSet<string> handledChildren)
+        /// <summary>Applies the common attributes and stores everything not handled as extensions.</summary>
+        private void Common(XElement e, SettingItem item, HashSet<string> handledAttrs, HashSet<string> handledChildren,
+            Func<string, string?>? attributeKey = null)
         {
             item.Enabled = Bool(Attr(e, "enabled")) ?? true;
             if (Int(Attr(e, "priority")) is { } p) item.Priority = p;
             if ((ChildText(e, "notes") ?? ChildText(e, "comment") ?? Attr(e, "notes")) is { } notes) item.Comment = notes;
+            if (Bool(Attr(e, "saved")) == false) item.Transient = true;
             if (item is ScriptedSetting s)
             {
                 s.Language = CmudCodec.LanguageFromName(Attr(e, "language"));
                 if (Attr(e, "language") is { } lang && s.Language == ScriptLanguage.ZScript && !lang.Equals("zscript", StringComparison.OrdinalIgnoreCase))
                     _w.Warn(ImportWarningCodes.UnknownLanguage, $"script language '{lang}' is not supported; treated as zScript.", Where(e));
             }
-            var ex = _data.For(item);
-            KeepUnknown(e, ex, handledAttrs, handledChildren);
-            return ex;
+            KeepUnknown(e, item.Extensions, handledAttrs, handledChildren, attributeKey);
         }
 
-        private static readonly HashSet<string> Ignored = new(StringComparer.OrdinalIgnoreCase) { "id", "copy", "enabled", "priority", "language", "notes", "comment" };
+        private static readonly HashSet<string> Ignored = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "id", "copy", "enabled", "priority", "language", "notes", "comment", "saved",
+        };
 
-        private static void KeepUnknown(XElement e, SettingExtras ex, HashSet<string> handledAttrs, HashSet<string> handledChildren)
+        private static void KeepUnknown(XElement e, Dictionary<string, string> extensions, HashSet<string> handledAttrs,
+            HashSet<string> handledChildren, Func<string, string?>? attributeKey = null)
         {
             foreach (var a in e.Attributes())
                 if (!Ignored.Contains(a.Name.LocalName) && !handledAttrs.Contains(a.Name.LocalName))
-                    ex.SetProperty("@" + a.Name.LocalName, a.Value);
+                    extensions[attributeKey?.Invoke(a.Name.LocalName) ?? CmudExtensions.XmlPrefix + "@" + a.Name.LocalName] = a.Value;
             foreach (var c in e.Elements())
                 if (!Ignored.Contains(c.Name.LocalName) && !handledChildren.Contains(c.Name.LocalName))
-                    ex.SetProperty(c.Name.LocalName, c.HasElements ? string.Concat(c.Nodes().Select(n => n.ToString())) : c.Value);
+                    extensions[CmudExtensions.XmlPrefix + c.Name.LocalName] = c.HasElements ? string.Concat(c.Nodes().Select(n => n.ToString())) : c.Value;
         }
 
         private static HashSet<string> Set(params string[] names) => new(names, StringComparer.OrdinalIgnoreCase);
@@ -201,81 +207,99 @@ public static partial class CmudXmlReader
             return e.HasElements ? string.Concat(e.Nodes().OfType<XText>().Select(t => t.Value)).Trim() : e.Value;
         }
 
+        private static string? ArgList(XElement e) => ChildText(e, "arglist") ?? Attr(e, "arglist");
+
         // ---------------------------------------------------------------- elements
+
+        private static ClassFlags ClassOptions(XElement e)
+        {
+            var flags = ClassFlags.None;
+            foreach (var (flag, keyword) in CmudCodec.ClassOptionKeywords)
+                if (Bool(Attr(e, keyword)) == true) flags |= flag;
+            return flags;
+        }
+
+        private static readonly HashSet<string> ClassAttrs = Set("name", "enable", "disable", "remove", "hidden", "menu", "setdef");
 
         private void ReadClass(XElement e, ClassFolder target)
         {
-            var f = target.Add(new ClassFolder { Name = Attr(e, "name") ?? "" });
-            var ex = Common(e, f, Set("name", "enable", "disable", "remove", "hidden", "menu", "setdef"), SettingChildren);
-            var opts = CmudClassOptions.None;
-            foreach (var o in new[] { "enable", "disable", "remove", "hidden", "menu", "setdef" })
-                if (Bool(Attr(e, o)) == true) opts |= CmudCodec.ParseClassOption(o);
-            f.Flags = CmudCodec.ToCoreClassFlags(opts);
-            var rest = opts & ~(CmudClassOptions.Enable | CmudClassOptions.Disable);
-            if (rest != 0) ex.ClassOptions = rest;
+            var f = target.Add(new ClassFolder { Name = Attr(e, "name") ?? "", Flags = ClassOptions(e) });
+            ReadClassScripts(e, f);
+            Common(e, f, ClassAttrs, new HashSet<string>(SettingChildren.Concat(ClassScriptChildren), StringComparer.OrdinalIgnoreCase));
             ReadChildren(e, f);
         }
 
-        private static readonly HashSet<string> SettingChildren = Set(
-            "class", "module", "window", "alias", "var", "variable", "trigger", "macro", "key", "event", "button", "stat", "status",
-            "path", "dir", "direction", "func", "function", "menu", "tab");
+        private static readonly string[] ClassScriptChildren = ["onenable", "ondisable", "enablescript", "disablescript"];
 
-        private void ReadObject(XElement e, ClassFolder target, CmudObjectType type)
+        private static void ReadClassScripts(XElement e, ClassFolder f)
         {
-            var f = target.Add(new ClassFolder { Name = Attr(e, "name") ?? "", Flags = ClassFlags.Module });
-            var ex = Common(e, f, Set("name"), new HashSet<string>(SettingChildren.Append("uid"), StringComparer.OrdinalIgnoreCase));
-            ex.ObjectType = type;
-            ex.Guid = ChildText(e, "uid")?.Trim();
+            f.OnEnableScript = ChildText(e, "onenable") ?? ChildText(e, "enablescript") ?? "";
+            f.OnDisableScript = ChildText(e, "ondisable") ?? ChildText(e, "disablescript") ?? "";
+            f.ScriptLanguage = CmudCodec.LanguageFromName(Attr(e, "language"));
+        }
+
+        private static readonly HashSet<string> SettingChildren = Set(
+            "class", "module", "window", "map", "alias", "var", "variable", "trigger", "macro", "key", "event", "button", "stat", "status",
+            "path", "dir", "direction", "func", "function", "menu", "tab", "location");
+
+        private void ReadObject(XElement e, ClassFolder target, ClassObjectType type)
+        {
+            var f = target.Add(new ClassFolder
+            {
+                Name = Attr(e, "name") ?? "", ObjectType = type, Guid = ChildText(e, "uid")?.Trim(), Flags = ClassOptions(e),
+            });
+            ReadClassScripts(e, f);
+            Common(e, f, ClassAttrs, new HashSet<string>(SettingChildren.Append("uid").Concat(ClassScriptChildren), StringComparer.OrdinalIgnoreCase));
             if (!target.IsRoot) _w.Info(ImportWarningCodes.OrphanRow, "module/window nested inside another setting.", Where(e));
             ReadChildren(e, f);
         }
 
         private void ReadAlias(XElement e, ClassFolder target)
         {
-            var a = target.Add(new Alias { Name = Attr(e, "name") ?? "", Script = Value(e) });
-            var ex = Common(e, a, Set("name", "autoappend", "regex"), Set("value", "arglist"));
-            ex.AutoAppend = Bool(Attr(e, "autoappend"));
-            a.IsRegex = Bool(Attr(e, "regex")) ?? false;
-            ex.ArgList = ChildText(e, "arglist") ?? Attr(e, "arglist");
+            var a = target.Add(new Alias
+            {
+                Name = Attr(e, "name") ?? "", Script = Value(e), AutoAppend = Bool(Attr(e, "autoappend")) ?? false,
+                IsRegex = Bool(Attr(e, "regex")) ?? false, ParseArguments = Bool(Attr(e, "parsearg")) ?? true,
+            });
+            a.Parameters.AddRange(CmudCodec.ParseArgList(ArgList(e)));
+            Common(e, a, Set("name", "autoappend", "regex", "parsearg", "arglist"), Set("value", "arglist"));
         }
 
         private void ReadVar(XElement e, ClassFolder target)
         {
             var v = target.Add(new Variable { Name = Attr(e, "name") ?? "", Value = Value(e) });
-            var ex = Common(e, v, Set("name", "type", "sorted", "usedef", "default", "arglist"), Set("value", "json", "default", "arglist"));
+            Common(e, v, Set("name", "type", "sorted", "usedef", "default", "arglist"), Set("value", "json", "default", "arglist"));
             var typeName = Attr(e, "type");
             var vt = CmudCodec.ParseVariableType(typeName);
             if (vt is null)
             {
                 _w.Warn(ImportWarningCodes.UnknownSubkind, $"variable type '{typeName}' is unknown; imported as Auto.", Where(e));
-                ex.SetProperty("@type", typeName!);
+                v.Extensions[CmudExtensions.XmlPrefix + "@type"] = typeName!;
                 vt = CmudVariableType.Auto;
             }
             v.Type = CmudCodec.ToCoreVariableType(vt.Value);
-            if (CmudCodec.FromCoreVariableType(v.Type) != vt) ex.VariableType = vt;
-            if (Attr(e, "sorted") is { } sorted) ex.Sorted = Bool(sorted) ?? sorted != "0";
-            ex.Json = ChildText(e, "json");
-            ex.ArgList = ChildText(e, "arglist") ?? Attr(e, "arglist");
+            if (Attr(e, "sorted") is { } sorted) v.Sorted = Bool(sorted) ?? sorted != "0";
+            if (ChildText(e, "json") is { } json) v.SetExtension(CmudExtensions.Json, json);
+            v.Parameters.AddRange(CmudCodec.ParseArgList(ArgList(e)));
             v.UseDefault = Bool(Attr(e, "usedef")) ?? false;
             v.DefaultValue = ChildText(e, "default") ?? Attr(e, "default");
             if (v.UseDefault && v.DefaultValue is null) v.DefaultValue = v.Value;
         }
 
         private static readonly HashSet<string> TriggerAttrs = Set(
-            "name", "type", "param", "case", "repeat", "regex", "newline", "prompt", "temp", "saved", "stop", "color", "ansi",
+            "name", "type", "param", "case", "repeat", "regex", "newline", "prompt", "temp", "stop", "color", "ansi",
             "verbatim", "trigontrig", "notrig", "linecolor", "trigcolor", "pattern");
 
         private void ReadTrigger(XElement e, ClassFolder target)
         {
             var typeName = Attr(e, "type");
-            var st = CmudCodec.ParseStateType(typeName);
-            if (st == CmudTriggerStateType.Alarm)
+            var type = CmudCodec.ParseTriggerType(typeName, out var regexType);
+            if (type == TriggerConditionType.Alarm)
             {
                 var spec = ChildText(e, "pattern") ?? Attr(e, "pattern") ?? "";
                 var al = target.Add(new Alarm { Name = Attr(e, "name") ?? "", TimeSpec = spec, Script = ChildText(e, "value") ?? "" });
-                var aex = Common(e, al, TriggerAttrs, Set("pattern", "value", "trigger"));
+                Common(e, al, TriggerAttrs, Set("pattern", "value", "trigger"));
                 al.Temporary = Bool(Attr(e, "temp")) == true || spec.TrimStart().StartsWith('+');
-                if (Bool(Attr(e, "saved")) == false) aex.NotSaved = true;
                 if (e.Elements().Any(c => c.Name.LocalName.Equals("trigger", StringComparison.OrdinalIgnoreCase)))
                     _w.Warn(ImportWarningCodes.NotRepresentable, "additional states of an alarm are not supported; dropped.", Where(e));
                 return;
@@ -284,70 +308,55 @@ public static partial class CmudXmlReader
             var t = target.Add(new Trigger
             {
                 Name = Attr(e, "name") ?? "", Pattern = ChildText(e, "pattern") ?? Attr(e, "pattern") ?? "",
-                Script = ChildText(e, "value") ?? "",
+                Script = ChildText(e, "value") ?? "", TriggerType = type ?? TriggerConditionType.Pattern,
+                Param = Int(Attr(e, "param")) ?? 0,
             });
-            var ex = Common(e, t, TriggerAttrs, Set("pattern", "value", "trigger"));
-            var (flags, pt) = TriggerOptions(e, st, ex);
-            t.Flags = flags;
-            t.PatternType = pt;
-            ApplyType(e, typeName, st, ex, isFirst: true);
-            if (Int(Attr(e, "param")) is { } param && param != 0) ex.Param = param;
+            Common(e, t, TriggerAttrs, Set("pattern", "value", "trigger"));
+            (t.Flags, t.PatternType, t.LineColor) = TriggerOptions(e, t.TriggerType, regexType);
+            UnknownType(e, typeName, type, t.Extensions);
 
-            var i = 0;
             foreach (var s in e.Elements().Where(c => c.Name.LocalName.Equals("trigger", StringComparison.OrdinalIgnoreCase)))
             {
-                var sTypeName = Attr(s, "type");
-                var sst = CmudCodec.ParseStateType(sTypeName) ?? CmudTriggerStateType.Pattern;
-                var cex = ex.ForCondition(i);
-                var cond = new TriggerCondition
-                {
-                    Pattern = ChildText(s, "pattern") ?? Attr(s, "pattern") ?? "",
-                    Script = ChildText(s, "value") ?? "",
-                    Param = Int(Attr(s, "param")) ?? 0,
-                    Language = CmudCodec.LanguageFromName(Attr(s, "language") ?? Attr(e, "language")),
-                    ConditionType = CmudCodec.ToCoreConditionType(sst, out var exact),
-                };
-                (cond.Flags, cond.PatternType) = TriggerOptions(s, sst, cex);
-                if (!exact || sst == CmudTriggerStateType.Regex) cex.StateType = sst;
-                ApplyType(s, sTypeName, CmudCodec.ParseStateType(sTypeName), cex, isFirst: false);
-                KeepUnknown(s, cex, new HashSet<string>(TriggerAttrs.Append("enabled"), StringComparer.OrdinalIgnoreCase), Set("pattern", "value", "trigger"));
+                t.Conditions.Add(ReadState(s, e));
                 if (s.Elements().Any(c => c.Name.LocalName.Equals("trigger", StringComparison.OrdinalIgnoreCase)))
                     _w.Warn(ImportWarningCodes.Syntax, "trigger states nested inside a state are flattened.", Where(s));
-                t.Conditions.Add(cond);
-                i++;
             }
             // Grand-children states (malformed nesting) are appended in document order.
             foreach (var deep in e.Elements().Where(c => c.Name.LocalName.Equals("trigger", StringComparison.OrdinalIgnoreCase))
                          .SelectMany(c => c.Descendants().Where(d => d.Name.LocalName.Equals("trigger", StringComparison.OrdinalIgnoreCase))))
-            {
-                var dst = CmudCodec.ParseStateType(Attr(deep, "type")) ?? CmudTriggerStateType.Pattern;
-                var cond = new TriggerCondition
-                {
-                    Pattern = ChildText(deep, "pattern") ?? "", Script = ChildText(deep, "value") ?? "", Param = Int(Attr(deep, "param")) ?? 0,
-                    ConditionType = CmudCodec.ToCoreConditionType(dst, out _),
-                };
-                (cond.Flags, cond.PatternType) = TriggerOptions(deep, dst, ex.ForCondition(i));
-                t.Conditions.Add(cond);
-                i++;
-            }
+                t.Conditions.Add(ReadState(deep, e));
         }
 
-        private void ApplyType(XElement e, string? typeName, CmudTriggerStateType? st, SettingExtras ex, bool isFirst)
+        private TriggerCondition ReadState(XElement s, XElement trigger)
         {
-            if (string.IsNullOrWhiteSpace(typeName)) return;
-            if (st is null)
+            var typeName = Attr(s, "type");
+            var type = CmudCodec.ParseTriggerType(typeName, out var regexType);
+            var cond = new TriggerCondition
             {
-                ex.StateTypeName = typeName;
-                if (CmudCodec.IsKnownUncodedStateType(typeName))
-                    _w.Info(ImportWarningCodes.UnknownSubkind, $"trigger type '{typeName}' is kept by name (its pkg code is unverified).", Where(e));
-                else
-                    _w.Warn(ImportWarningCodes.UnknownSubkind, $"unknown trigger type '{typeName}'; kept by name.", Where(e));
-            }
-            else if (isFirst && st is not (CmudTriggerStateType.Pattern or CmudTriggerStateType.Regex or CmudTriggerStateType.CommandInput))
-                ex.StateType = st;
+                Pattern = ChildText(s, "pattern") ?? Attr(s, "pattern") ?? "",
+                Script = ChildText(s, "value") ?? "",
+                Param = Int(Attr(s, "param")) ?? 0,
+                Language = CmudCodec.LanguageFromName(Attr(s, "language") ?? Attr(trigger, "language")),
+                ConditionType = type ?? TriggerConditionType.Pattern,
+            };
+            (cond.Flags, cond.PatternType, cond.LineColor) = TriggerOptions(s, cond.ConditionType, regexType);
+            UnknownType(s, typeName, type, cond.Extensions);
+            KeepUnknown(s, cond.Extensions, new HashSet<string>(TriggerAttrs.Concat(["enabled", "language"]), StringComparer.OrdinalIgnoreCase),
+                Set("pattern", "value", "trigger"));
+            return cond;
         }
 
-        private static (TriggerFlags, TriggerPatternType) TriggerOptions(XElement e, CmudTriggerStateType? st, SettingExtras ex)
+        private void UnknownType(XElement e, string? typeName, TriggerConditionType? type, Dictionary<string, string> extensions)
+        {
+            if (string.IsNullOrWhiteSpace(typeName) || type is not null) return;
+            extensions[CmudExtensions.StateType] = typeName;
+            if (CmudCodec.IsKnownUncodedStateType(typeName))
+                _w.Info(ImportWarningCodes.UnknownSubkind, $"trigger type '{typeName}' is not supported by aMUD; kept by name.", Where(e));
+            else
+                _w.Warn(ImportWarningCodes.UnknownSubkind, $"unknown trigger type '{typeName}'; kept by name.", Where(e));
+        }
+
+        private static (TriggerFlags, TriggerPatternType, string?) TriggerOptions(XElement e, TriggerConditionType type, bool regexType)
         {
             var f = TriggerFlags.OnLine;
             if (Bool(Attr(e, "newline")) == false) f &= ~TriggerFlags.OnLine;
@@ -357,36 +366,43 @@ public static partial class CmudXmlReader
             if (Bool(Attr(e, "stop")) == true) f |= TriggerFlags.StopFurther;
             if (Bool(Attr(e, "temp")) == true) f |= TriggerFlags.Temporary;
             if (Bool(Attr(e, "color") ?? Attr(e, "ansi")) == true) f |= TriggerFlags.MatchColor;
-            if (st == CmudTriggerStateType.CommandInput) f |= TriggerFlags.OnInput;
-            if (Bool(Attr(e, "verbatim")) is { } vb) ex.Verbatim = vb;
-            if (Bool(Attr(e, "trigontrig")) is { } tt) ex.TriggerOnTrigger = tt;
-            if (Bool(Attr(e, "notrig")) == true) ex.TriggerOnTrigger = false;
-            if (Bool(Attr(e, "saved")) == false) ex.NotSaved = true;
-            if ((Attr(e, "linecolor") ?? Attr(e, "trigcolor")) is { Length: > 0 } lc) ex.LineColor = lc;
-            var pt = Bool(Attr(e, "regex")) == true || st == CmudTriggerStateType.Regex ? TriggerPatternType.Regex : TriggerPatternType.ZMud;
-            return (f, pt);
+            if (Bool(Attr(e, "verbatim")) == true) f |= TriggerFlags.Verbatim;
+            if (Bool(Attr(e, "trigontrig")) == false || Bool(Attr(e, "notrig")) == true) f |= TriggerFlags.NoTriggerOnTrigger;
+            if (type == TriggerConditionType.CommandInput) f |= TriggerFlags.OnInput;
+            var pt = Bool(Attr(e, "regex")) == true || regexType ? TriggerPatternType.Regex : TriggerPatternType.ZMud;
+            var lineColor = (Attr(e, "linecolor") ?? Attr(e, "trigcolor")) is { Length: > 0 } lc ? lc : null;
+            return (f, pt, lineColor);
         }
 
         private void ReadMacro(XElement e, ClassFolder target)
         {
-            var m = target.Add(new Macro { Key = Attr(e, "key") ?? Attr(e, "name") ?? "", Script = Value(e) });
-            var ex = Common(e, m, Set("key", "name", "append", "nosend", "chain", "send", "daisy"), Set("value"));
-            var o = CmudMacroOptions.Send;
-            if (Bool(Attr(e, "nosend")) == true || Bool(Attr(e, "send")) == false) o &= ~CmudMacroOptions.Send;
-            if (Bool(Attr(e, "append")) == true) o |= CmudMacroOptions.Append;
-            if (Bool(Attr(e, "chain") ?? Attr(e, "daisy")) == true) o |= CmudMacroOptions.DaisyChain;
-            ex.MacroOptions = o;
+            var o = MacroOptions.Send;
+            if (Bool(Attr(e, "nosend")) == true || Bool(Attr(e, "send")) == false) o &= ~MacroOptions.Send;
+            if (Bool(Attr(e, "append")) == true) o |= MacroOptions.Append;
+            if (Bool(Attr(e, "chain") ?? Attr(e, "daisy")) == true) o |= MacroOptions.DaisyChain;
+            var m = target.Add(new Macro { Key = Attr(e, "key") ?? Attr(e, "name") ?? "", Script = Value(e), Options = o });
+            Common(e, m, Set("key", "name", "append", "nosend", "chain", "send", "daisy"), Set("value"));
             if (KeyNames.ToShortcut(m.Key) is null)
                 _w.Info(ImportWarningCodes.UnknownSubkind, $"key name '{m.Key}' is not recognised.", Where(e));
         }
 
         private void ReadEvent(XElement e, ClassFolder target)
         {
-            var ev = target.Add(new EventHandler { EventName = Attr(e, "event") ?? Attr(e, "name") ?? "", Script = Value(e) });
-            var ex = Common(e, ev, Set("event", "name"), Set("value", "arglist"));
-            ex.ArgList = ChildText(e, "arglist") ?? Attr(e, "arglist");
-            ev.Parameters.AddRange(CmudCodec.ParseArgList(ex.ArgList));
+            var eventName = Attr(e, "event");
+            var ev = target.Add(new EventSetting
+            {
+                EventName = eventName ?? Attr(e, "name") ?? "", Name = eventName is null ? "" : Attr(e, "name") ?? "", Script = Value(e),
+            });
+            ev.Parameters.AddRange(CmudCodec.ParseArgList(ArgList(e)));
+            Common(e, ev, Set("event", "name", "arglist"), Set("value", "arglist"));
         }
+
+        /// <summary>Known button/gauge attributes are kept as <c>button.*</c>/<c>gauge.*</c> extensions.</summary>
+        private static readonly HashSet<string> ButtonAttributes = Set(
+            "autosize", "width", "height", "toolbar", "margin", "inset", "toolstyle", "gaugelowcol", "gaugebackcol", "autopos", "top",
+            "left", "offcolor", "oncolor", "image", "number", "panel", "transparent", "color", "value", "options");
+
+        private static string? ButtonAttributeKey(string attr) => ButtonAttributes.Contains(attr) ? CmudExtensions.ButtonKey(attr) : null;
 
         private void ReadButton(XElement e, ClassFolder target)
         {
@@ -395,30 +411,30 @@ public static partial class CmudXmlReader
             if (bt is null)
             {
                 _w.Warn(ImportWarningCodes.UnknownSubkind, $"button type '{typeName}' is unknown; imported as a push button.", Where(e));
-                bt = CmudButtonType.Push;
+                bt = ButtonType.Push;
             }
-            if (bt == CmudButtonType.Gauge)
+            if (bt == ButtonType.Gauge)
             {
                 var g = target.Add(new Gauge
                 {
                     Name = Attr(e, "name") ?? "", Caption = ChildText(e, "caption") ?? "",
                     ValueExpression = ChildText(e, "value") ?? ChildText(e, "gaugevalue") ?? "",
                     MaxExpression = Attr(e, "gaugemax") ?? ChildText(e, "gaugemax") ?? "",
+                    LowExpression = Attr(e, "gaugelow") ?? ChildText(e, "gaugelow"),
                     Color = Attr(e, "color"),
                 });
-                var gex = Common(e, g, Set("name", "type", "color", "gaugemax"), Set("caption", "value", "gaugemax"));
-                if (g.ValueExpression.Length == 0 && Attr(e, "variable") is { } gv) g.ValueExpression = "@" + gv;
-                gex.ButtonType = CmudButtonType.Gauge;
+                Common(e, g, Set("name", "type", "color", "gaugemax", "gaugelow"), Set("caption", "value", "gaugemax", "gaugelow"), ButtonAttributeKey);
+                if (g.ValueExpression.Length == 0 && g.GetExtension(CmudExtensions.XmlPrefix + "@variable") is { } gv) g.ValueExpression = "@" + gv;
                 return;
             }
             var b = target.Add(new Button
             {
-                Name = Attr(e, "name") ?? "", Caption = ChildText(e, "caption") ?? "", Script = ChildText(e, "value") ?? "",
-                IsToggle = bt == CmudButtonType.Toggle,
+                Name = Attr(e, "name") ?? "", Caption = ChildText(e, "caption") ?? "", Script = ChildText(e, "value") ?? "", Type = bt.Value,
                 OffCaption = ChildText(e, "offcaption") ?? ChildText(e, "caption2"), OffScript = ChildText(e, "offvalue") ?? ChildText(e, "value2"),
+                Variable = Attr(e, "variable"), ToolTip = Attr(e, "hint") ?? ChildText(e, "hint"),
             });
-            var ex = Common(e, b, Set("name", "type"), Set("caption", "value", "offcaption", "caption2", "offvalue", "value2"));
-            if (bt is not (CmudButtonType.Push or CmudButtonType.Toggle)) ex.ButtonType = bt;
+            Common(e, b, Set("name", "type", "variable", "hint"), Set("caption", "value", "offcaption", "caption2", "offvalue", "value2", "hint"),
+                ButtonAttributeKey);
         }
 
         private void ReadStatus(XElement e, ClassFolder target)
@@ -439,14 +455,57 @@ public static partial class CmudXmlReader
             var name = Attr(e, "name") ?? "";
             var rev = Attr(e, "reverse");
             if (rev is null && name.Length == 2) { rev = name[1..]; name = name[..1]; }
-            _data.Directions.Add(new DirectionDefinition
+            var d = target.Add(new DirectionSetting
             {
                 Character = name, ReverseCharacter = string.IsNullOrEmpty(rev) ? null : rev,
-                MapDirection = CmudCodec.ParseMapDirection(Attr(e, "mapdir") ?? Attr(e, "dir")) ?? MapDirection.None,
-                Commands = StringList.Parse(Value(e)), Enabled = Bool(Attr(e, "enabled")) ?? true,
-                Priority = Int(Attr(e, "priority")) ?? 0, ParentId = target.IsRoot ? null : target.Id,
+                MapDirection = CmudCodec.ToCoreDirection(CmudCodec.ParseMapDirection(Attr(e, "mapdir") ?? Attr(e, "dir")) ?? MapDirection.None),
             });
+            d.Commands.AddRange(StringList.Parse(Value(e)));
+            Common(e, d, Set("name", "reverse", "mapdir", "dir"), Set("value"));
             _w.Info(ImportWarningCodes.UnverifiedBits, "the XML form of directions is unverified (no sample).", Where(e));
+        }
+
+        private void ReadFunction(XElement e, ClassFolder target)
+        {
+            var f = target.Add(new FunctionSetting { Name = Attr(e, "name") ?? "", Script = Value(e) });
+            f.Parameters.AddRange(CmudCodec.ParseArgList(ArgList(e)));
+            Common(e, f, Set("name", "arglist"), Set("value", "arglist"));
+        }
+
+        private void ReadMenu(XElement e, ClassFolder target)
+        {
+            var m = target.Add(new MenuItem
+            {
+                Name = Attr(e, "id") is { } id && ChildText(e, "caption") is not null ? id : "",
+                Caption = ChildText(e, "caption") ?? Attr(e, "name") ?? "", Script = Value(e),
+                SubMenuClass = Attr(e, "submenu") ?? Attr(e, "subclass"),
+            });
+            Common(e, m, Set("name", "submenu", "subclass"), Set("value", "caption"));
+            _w.Info(ImportWarningCodes.UnverifiedBits, "the XML form of menu items is unverified (no sample).", Where(e));
+        }
+
+        private void ReadTab(XElement e, ClassFolder target)
+        {
+            var value = ChildText(e, "value");
+            var t = target.Add(new TabWord { Name = Attr(e, "name") ?? (value is null ? e.Value.Trim() : ""), Value = value });
+            Common(e, t, Set("name"), Set("value"));
+        }
+
+        private void ReadLocation(XElement e, ClassFolder target)
+        {
+            var l = target.Add(new LocationSetting
+            {
+                Name = Attr(e, "name") ?? "", RoomId = Int(Attr(e, "room") ?? Value(e)), MapGuid = Attr(e, "map"),
+            });
+            if (Attr(e, "color") is { } c && MxpColor(c) is { } rgb) l.Color = rgb;
+            Common(e, l, Set("name", "room", "map", "color"), Set("value"));
+        }
+
+        private static RgbColor? MxpColor(string s)
+        {
+            try { return RgbColor.FromHex(s); }
+            catch (FormatException) { return null; }
+            catch (ArgumentException) { return null; }
         }
 
         private void Preserve(XElement e, ClassFolder target, CmudKind kind)
@@ -466,8 +525,6 @@ public static partial class CmudXmlReader
                 Kind = kind, Row = row, ParentId = target.IsRoot ? null : target.Id,
                 SourceXml = e.ToString(SaveOptions.DisableFormatting),
             });
-            if ((int)kind >= 0)
-                _w.Warn(ImportWarningCodes.UnsupportedKind, $"{kind} settings have no aMUD equivalent yet; preserved.", Where(e));
         }
     }
 }

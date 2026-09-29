@@ -4,52 +4,107 @@ using AMud.Core.Model;
 
 namespace AMud.ZScript.Runtime;
 
-/// <summary>A speedwalk direction (cMUD Direction setting / <c>#DIR</c>).</summary>
+/// <summary>A speedwalk direction (built from a <see cref="DirectionSetting"/>).</summary>
 /// <param name="Char">The single speedwalk character.</param>
 /// <param name="Reverse">The reverse direction character, if any.</param>
 /// <param name="Commands">MUD commands for this direction; the first is what speedwalking sends.</param>
-/// <param name="MapDirection">The mapper direction.</param>
-public sealed record DirectionDefinition(char Char, char? Reverse, IReadOnlyList<string> Commands, Direction MapDirection);
+/// <param name="MapDirection">The mapper direction; null when the direction is not a map direction.</param>
+public sealed record DirectionDefinition(char Char, char? Reverse, IReadOnlyList<string> Commands, Direction? MapDirection);
 
 /// <summary>
-/// The speedwalk direction table. Defaults to cMUD's stock "English Directions" package
-/// (<c>n s e w u d</c> plus <c>h</c>=nw, <c>j</c>=ne, <c>k</c>=sw, <c>l</c>=se). Changes made with <c>#DIR</c> are
-/// persisted in <see cref="Profile.Options"/> under <see cref="OptionKey"/>.
+/// The speedwalk direction table, built from the profile's enabled <see cref="DirectionSetting"/>s
+/// (<c>#DIR</c>). A profile without any direction setting uses cMUD's stock "English Directions"
+/// (<c>n s e w u d</c> plus <c>h</c>=nw, <c>j</c>=ne, <c>k</c>=sw, <c>l</c>=se), as the mapper does.
 /// </summary>
 public sealed class DirectionTable
 {
-    /// <summary>Profile option holding user-defined directions.</summary>
-    public const string OptionKey = "ZScript.Directions";
+    /// <summary>The profile option older versions of aMUD kept <c>#DIR</c> directions in (migrated to settings).</summary>
+    public const string LegacyOptionKey = "ZScript.Directions";
 
     private readonly Dictionary<char, DirectionDefinition> _byChar = new();
 
-    public DirectionTable() => Reset();
+    /// <summary>A table with the stock directions.</summary>
+    public DirectionTable()
+    {
+        foreach (var d in Stock) Add(d);
+    }
+
+    /// <summary>cMUD's stock English directions.</summary>
+    public static IReadOnlyList<DirectionDefinition> Stock { get; } =
+    [
+        new('n', 's', ["n", "north"], Direction.North),
+        new('s', 'n', ["s", "south"], Direction.South),
+        new('e', 'w', ["e", "east"], Direction.East),
+        new('w', 'e', ["w", "west"], Direction.West),
+        new('u', 'd', ["u", "up"], Direction.Up),
+        new('d', 'u', ["d", "down"], Direction.Down),
+        new('h', 'l', ["nw", "northwest"], Direction.NorthWest),
+        new('j', 'k', ["ne", "northeast"], Direction.NorthEast),
+        new('k', 'j', ["sw", "southwest"], Direction.SouthWest),
+        new('l', 'h', ["se", "southeast"], Direction.SouthEast),
+    ];
+
+    /// <summary>The stock directions as settings (to materialise them before the first <c>#DIR</c>/<c>#UNDIR</c>).</summary>
+    public static IEnumerable<DirectionSetting> CreateStockSettings() => Stock.Select(ToSetting);
+
+    public static DirectionSetting ToSetting(DirectionDefinition d)
+    {
+        var setting = new DirectionSetting
+        {
+            Character = d.Char.ToString(),
+            ReverseCharacter = d.Reverse?.ToString(),
+            MapDirection = d.MapDirection,
+        };
+        setting.Commands.AddRange(d.Commands);
+        return setting;
+    }
+
+    /// <summary>Builds the table of a profile: its enabled directions, or the stock ones when it has none.</summary>
+    public static DirectionTable For(Profile profile)
+    {
+        MigrateLegacyOption(profile);
+        if (!profile.All<DirectionSetting>().Any()) return new DirectionTable();
+        var table = new DirectionTable();
+        table._byChar.Clear();
+        foreach (var d in profile.Active<DirectionSetting>())
+        {
+            if (d.Character.Length == 0) continue;
+            var c = d.Character[0];
+            if (table._byChar.ContainsKey(char.ToLowerInvariant(c))) continue; // the first definition wins
+            char? rev = string.IsNullOrEmpty(d.ReverseCharacter) ? null : d.ReverseCharacter[0];
+            var commands = d.Commands.Where(x => x.Length > 0).ToList();
+            if (commands.Count == 0) commands.Add(d.Character);
+            table.Add(new DirectionDefinition(c, rev, commands, d.MapDirection));
+        }
+        return table;
+    }
+
+    /// <summary>
+    /// Converts directions stored by older versions in <see cref="Profile.Options"/> into <see cref="DirectionSetting"/>s
+    /// (in the root class) and removes the option. Returns true if something was migrated.
+    /// </summary>
+    public static bool MigrateLegacyOption(Profile profile)
+    {
+        if (!profile.Options.Remove(LegacyOptionKey, out var data)) return false;
+        if (string.IsNullOrWhiteSpace(data) || profile.All<DirectionSetting>().Any()) return true;
+        foreach (var line in data.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = line.Split('\t');
+            if (parts.Length < 4 || parts[0].Length != 1) continue;
+            char? rev = parts[1].Length == 1 ? parts[1][0] : null;
+            Direction? dir = Enum.TryParse<Direction>(parts[3], out var d) ? d : null;
+            profile.Root.Add(ToSetting(new DirectionDefinition(parts[0][0], rev, parts[2].Split('|'), dir)));
+        }
+        return true;
+    }
+
+    private void Add(DirectionDefinition d) => _byChar[char.ToLowerInvariant(d.Char)] = d with { Char = char.ToLowerInvariant(d.Char) };
 
     public IReadOnlyCollection<DirectionDefinition> All => _byChar.Values;
 
-    public void Reset()
-    {
-        _byChar.Clear();
-        Define('n', 's', ["n", "north"], Direction.North);
-        Define('s', 'n', ["s", "south"], Direction.South);
-        Define('e', 'w', ["e", "east"], Direction.East);
-        Define('w', 'e', ["w", "west"], Direction.West);
-        Define('u', 'd', ["u", "up"], Direction.Up);
-        Define('d', 'u', ["d", "down"], Direction.Down);
-        Define('h', 'l', ["nw", "northwest"], Direction.NorthWest);
-        Define('j', 'k', ["ne", "northeast"], Direction.NorthEast);
-        Define('k', 'j', ["sw", "southwest"], Direction.SouthWest);
-        Define('l', 'h', ["se", "southeast"], Direction.SouthEast);
-    }
-
-    public void Define(char c, char? reverse, IReadOnlyList<string> commands, Direction dir) =>
-        _byChar[char.ToLowerInvariant(c)] = new DirectionDefinition(char.ToLowerInvariant(c), reverse, commands, dir);
-
-    public bool Remove(char c) => _byChar.Remove(char.ToLowerInvariant(c));
-
     public DirectionDefinition? Get(char c) => _byChar.GetValueOrDefault(char.ToLowerInvariant(c));
 
-    /// <summary>Every command that is a movement (for <c>%t</c> and mapper notification).</summary>
+    /// <summary>Every command that is a movement (for <c>%t</c> and slow walking).</summary>
     public IEnumerable<string> AllCommands => _byChar.Values.SelectMany(d => d.Commands).Distinct(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The direction whose command list contains <paramref name="command"/>.</summary>
@@ -63,43 +118,34 @@ public sealed class DirectionTable
 
     public bool IsMovement(string command) => FindByCommand(command) is not null;
 
-    /// <summary>Parses a mapper direction name (<c>n ne e se s sw w nw u d in out other</c> or the long names).</summary>
-    public static Direction ParseMapDirection(string s) => s.Trim().ToLowerInvariant() switch
-    {
-        "n" or "north" => Direction.North,
-        "ne" or "northeast" => Direction.NorthEast,
-        "e" or "east" => Direction.East,
-        "se" or "southeast" => Direction.SouthEast,
-        "s" or "south" => Direction.South,
-        "sw" or "southwest" => Direction.SouthWest,
-        "w" or "west" => Direction.West,
-        "nw" or "northwest" => Direction.NorthWest,
-        "u" or "up" => Direction.Up,
-        "d" or "down" => Direction.Down,
-        "in" => Direction.In,
-        "out" => Direction.Out,
-        _ => Direction.Other,
-    };
+    /// <summary>Parses a mapper direction name (<c>n ne e se s sw w nw u d in out other</c> or the long names); unknown names are <see cref="Direction.Other"/>.</summary>
+    public static Direction ParseMapDirection(string s) => TryParseMapDirection(s, out var d) ? d ?? Direction.Other : Direction.Other;
 
-    // ------------------------------------------------------------------ persistence
-
-    public void Load(Profile profile)
+    /// <summary>
+    /// Parses a mapper direction name. <c>none</c> (or an empty name) gives null: not a map direction. Returns false
+    /// for unknown names.
+    /// </summary>
+    public static bool TryParseMapDirection(string s, out Direction? direction)
     {
-        Reset();
-        if (!profile.Options.TryGetValue(OptionKey, out var data) || string.IsNullOrWhiteSpace(data)) return;
-        _byChar.Clear();
-        foreach (var line in data.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        direction = s.Trim().ToLowerInvariant() switch
         {
-            var parts = line.Split('\t');
-            if (parts.Length < 4 || parts[0].Length != 1) continue;
-            char? rev = parts[1].Length == 1 ? parts[1][0] : null;
-            Define(parts[0][0], rev, parts[2].Split('|'), Enum.TryParse<Direction>(parts[3], out var d) ? d : Direction.Other);
-        }
+            "n" or "north" => Direction.North,
+            "ne" or "northeast" => Direction.NorthEast,
+            "e" or "east" => Direction.East,
+            "se" or "southeast" => Direction.SouthEast,
+            "s" or "south" => Direction.South,
+            "sw" or "southwest" => Direction.SouthWest,
+            "w" or "west" => Direction.West,
+            "nw" or "northwest" => Direction.NorthWest,
+            "u" or "up" => Direction.Up,
+            "d" or "down" => Direction.Down,
+            "in" => Direction.In,
+            "out" => Direction.Out,
+            "other" => Direction.Other,
+            _ => null,
+        };
+        return direction is not null || s.Trim().Length == 0 || s.Trim().Equals("none", StringComparison.OrdinalIgnoreCase);
     }
-
-    public void Save(Profile profile) =>
-        profile.Options[OptionKey] = string.Join('\n', _byChar.Values.Select(d =>
-            $"{d.Char}\t{d.Reverse}\t{string.Join('|', d.Commands)}\t{d.MapDirection}"));
 
     // ------------------------------------------------------------------ speedwalk strings
 

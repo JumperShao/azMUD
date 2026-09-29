@@ -2,7 +2,6 @@ using AMud.Core.Model;
 using AMud.Core.Scripting;
 using KeraLua;
 using LuaState = KeraLua.Lua;
-using EventHandler = AMud.Core.Model.EventHandler;
 
 namespace AMud.Lua;
 
@@ -35,13 +34,7 @@ public sealed partial class LuaScriptEngine
         Add(L, t, "func", NFunction);
         Add(L, t, "sys", NSystemVariable);
         Add(L, t, "execalias", NExecAlias);
-        Add(L, t, "execfunc", l =>
-        {
-            var name = Str(l, 1, "zs.execfunc").TrimStart('@', '%');
-            var bridge = Bridge ?? throw new LuaApiException("zs.execfunc: user functions need the zScript engine, which is not attached");
-            PushValue(l, bridge.CallUserFunction(name, ReadArgs(l, 2), CurrentContext));
-            return 1;
-        });
+        Add(L, t, "execfunc", NExecFunc);
     }
 
     private static string CommandName(string name) => name.TrimStart('#').ToLowerInvariant();
@@ -133,10 +126,27 @@ public sealed partial class LuaScriptEngine
             ?? throw new LuaApiException($"zs.execalias: there is no alias called '{name}'");
         var args = new List<string>();
         for (var i = 2; i <= L.GetTop(); i++) args.Add(Text(L, i));
-        var all = new List<string> { string.Join(" ", args) };
-        all.AddRange(args);
-        Host.RunScript(alias.Script, alias.Language, new ScriptContext { Args = all, Source = alias, Line = CurrentContext.Line });
+        Host.RunScript(alias.Script, alias.Language, ContextFor(alias, args));
         return 0;
+    }
+
+    /// <summary>
+    /// zs.execfunc(name, ...): calls a user function (<see cref="FunctionSetting"/>) and returns its value. Lua functions
+    /// run here; zScript functions, and names that are not function settings (e.g. #VARFUNC variables), go to the
+    /// zScript engine.
+    /// </summary>
+    private int NExecFunc(LuaState L)
+    {
+        var name = Str(L, 1, "zs.execfunc").TrimStart('@', '%');
+        var args = ReadArgs(L, 2);
+        if (Host.Profile.FindFunction(name) is { } function)
+        {
+            PushValue(L, CallFunctionSetting(function, args));
+            return 1;
+        }
+        var bridge = Bridge ?? throw new LuaApiException($"zs.execfunc: there is no function called '{name}'");
+        PushValue(L, bridge.CallUserFunction(name, args, CurrentContext));
+        return 1;
     }
 
     private static string Arg(IReadOnlyList<object?> args, int i) => i < args.Count ? ZScriptValues.ToText(args[i]) : "";
@@ -210,7 +220,7 @@ public sealed partial class LuaScriptEngine
             {
                 var pattern = Arg(args, 0);
                 var cls = ClassArg(2);
-                var trig = cls.Children.OfType<Trigger>().FirstOrDefault(x => x.Pattern == pattern) ?? cls.Add(new Trigger { Pattern = pattern });
+                var trig = cls.Children.OfType<Trigger>().FirstOrDefault(x => x.Pattern == pattern) ?? cls.Add(new Trigger { Pattern = pattern, TriggerType = TriggerConditionType.Pattern });
                 if (name == "regex") trig.PatternType = TriggerPatternType.Regex;
                 if (args.Count > 1) { trig.Script = Arg(args, 1); trig.Language = ScriptLanguage.ZScript; }
                 return Changed(trig);
@@ -226,7 +236,7 @@ public sealed partial class LuaScriptEngine
             case "event":
             {
                 var cls = ClassArg(2);
-                var handler = cls.Add(new EventHandler { EventName = Arg(args, 0), Script = Arg(args, 1) });
+                var handler = cls.Add(new EventSetting { EventName = Arg(args, 0), Script = Arg(args, 1) });
                 return Changed(handler);
             }
             case "class" or "cl":

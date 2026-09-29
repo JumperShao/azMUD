@@ -1,5 +1,6 @@
 using System.Globalization;
 using AMud.Core.Mapping;
+using AMud.Core.Model;
 using AMud.Mapper.Directions;
 using AMud.Mapper.Editing;
 using AMud.Mapper.Model;
@@ -86,6 +87,26 @@ public sealed class MapService : IMapService
     /// <summary>Defines or moves a location marker.</summary>
     public void SetLocation(string name, int roomKey) => _locations[name.TrimStart(':')] = roomKey;
 
+    /// <summary>
+    /// Applies a profile's settings to the map: its enabled <see cref="DirectionSetting"/>s take precedence over the map's
+    /// DirTbl directions (<see cref="DirectionTable.With(Profile)"/>), its speedwalk character is used for speedwalk
+    /// strings, and its enabled <see cref="LocationSetting"/>s whose room exists become location markers. Returns the
+    /// room of the first such location (cMUD keeps the character's marker there), or -1.
+    /// </summary>
+    public int ApplyProfile(Profile profile)
+    {
+        Directions = DirectionTable.FromMap(Database).With(profile);
+        SpeedwalkChar = profile.Syntax.SpeedwalkChar;
+        var first = -1;
+        foreach (var loc in profile.Active<LocationSetting>())
+        {
+            if (loc.Name.Length == 0 || loc.RoomId is not { } room || Database.GetRoom(room) is null) continue;
+            SetLocation(loc.Name, room);
+            if (first < 0) first = room;
+        }
+        return first;
+    }
+
     /// <summary>The current zone (of the current room), or null.</summary>
     public MapZone? CurrentZone => Tracker.CurrentRoom?.Zone;
 
@@ -121,7 +142,8 @@ public sealed class MapService : IMapService
             ["flags"] = ((int)r.Flags).ToString(CultureInfo.InvariantCulture),
         };
         return new RoomInfo(r.Id, r.Name, r.Description, r.ZoneId, zone?.Name ?? "", r.X, r.Y, r.Z,
-            r.ShortName.Length > 0 ? r.ShortName : null, r.NoteText is { Length: > 0 } n ? n : null, exits, props);
+            r.ShortName.Length > 0 ? r.ShortName : null, r.NoteText is { Length: > 0 } n ? n : null, exits, props,
+            r.Vnum > 0 ? r.Vnum : null);
     }
 
     /// <summary>
@@ -163,20 +185,27 @@ public sealed class MapService : IMapService
 
     public IReadOnlyList<string>? FindPath(int fromId, int toId) => PathFinder.FindPath(fromId, toId, PathOptions)?.Commands;
 
+    /// <summary>Room keys along the shortest path, start and destination included (walk highlighting), or null.</summary>
+    public IReadOnlyList<int>? FindPathRooms(int fromId, int toId) => PathFinder.FindPath(fromId, toId, PathOptions)?.Rooms;
+
     public string? GetSpeedwalk(int fromId, int toId) =>
         PathFinder.FindPath(fromId, toId, PathOptions)?.ToSpeedwalk(Directions, SpeedwalkChar);
 
-    public void NotifyMove(string command) => Tracker.NotifyMove(command);
-
-    public void CancelMove() => Tracker.CancelMove();
+    /// <summary>
+    /// A command is being sent: queues a move when it is a movement (a direction command, an exit command of the expected
+    /// room, a portal command, <c>&gt;cmd</c>). Returns true if it was queued.
+    /// </summary>
+    public bool NotifyMove(string command) => Tracker.NotifyMove(command);
 
     // =================================================================== session inputs
 
     /// <summary><c>#NODIR [1]</c>: cancels the last queued move, or the whole queue.</summary>
-    public void CancelMove(bool all) => Tracker.CancelMove(all);
+    public void CancelMove(bool all = false) => Tracker.CancelMove(all);
 
     /// <summary><c>#OK</c>: confirms the oldest queued move without room data.</summary>
     public TrackResult ConfirmMove() => Tracker.ConfirmMove();
+
+    void IMapService.ConfirmMove() => ConfirmMove();
 
     /// <summary>Feeds room data (MXP tags, #TAG, text capture) to the tracker.</summary>
     public TrackResult OnRoomInfo(RoomObservation observation) => Tracker.OnRoomInfo(observation);

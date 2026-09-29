@@ -336,25 +336,31 @@ internal static partial class CommandRegistrations
         thread.ResumeAction = () => tcs.TrySetResult(true);
         void OnStop() => tcs.TrySetResult(false);
         c.Engine.ThreadStopHandlers[thread.Id] = OnStop;
+        var abort = c.Engine.AbortToken.Register(OnStop);
         try
         {
             var ok = await tcs.Task;
-            while (ok && thread.Suspended)
+            while (ok && thread.Suspended && !Aborted(c))
             {
                 var resumed = new TaskCompletionSource<bool>();
                 thread.ResumeAction = () => resumed.TrySetResult(true);
                 c.Engine.ThreadStopHandlers[thread.Id] = () => resumed.TrySetResult(false);
+                using var abortResume = c.Engine.AbortToken.Register(() => resumed.TrySetResult(false));
                 ok = await resumed.Task;
             }
-            return ok && !thread.Stopped;
+            return ok && !thread.Stopped && !Aborted(c);
         }
         finally
         {
+            abort.Dispose();
             timer.Dispose();
             thread.ResumeAction = null;
             c.Engine.ThreadStopHandlers.Remove(thread.Id);
         }
     }
+
+    /// <summary>True when <see cref="ZScriptEngine.Abort"/> was called after the running script started.</summary>
+    private static bool Aborted(CommandContext c) => c.Frame.AbortGeneration != c.Engine.AbortGeneration;
 
     private static async ValueTask<Flow> Wait(CommandContext c)
     {
@@ -374,9 +380,11 @@ internal static partial class CommandRegistrations
             Pattern = pattern,
             Script = $"#RESUME __waitfor_{thread.Id}",
             Flags = TriggerFlags.OnLine | TriggerFlags.Temporary,
+            Transient = true,
         };
         c.Engine.Waiters[trigger.Name] = () => tcs.TrySetResult(true);
         c.Engine.ThreadStopHandlers[thread.Id] = () => tcs.TrySetResult(false);
+        using var abort = c.Engine.AbortToken.Register(() => tcs.TrySetResult(false));
         c.Profile.Root.Add(trigger);
         c.Engine.OnSettingsChanged(trigger);
         IDisposable? timer = timeout > 0 ? c.Host.Schedule(TimeSpan.FromMilliseconds(timeout), () => tcs.TrySetResult(false)) : null;
@@ -396,7 +404,7 @@ internal static partial class CommandRegistrations
                 c.Engine.OnSettingsChanged(trigger);
             }
         }
-        if (thread.Stopped) return Flow.AbortAll;
+        if (thread.Stopped || Aborted(c)) return Flow.AbortAll;
         if (matched) return c.Count > 2 ? await c.RunBlockAsync(2) : Flow.Normal;
         return c.Count > 3 ? await c.RunBlockAsync(3) : Flow.AbortAll;
     }
@@ -417,17 +425,19 @@ internal static partial class CommandRegistrations
             list.Add(release);
             engine.ThreadStopHandlers[thread.Id] = () => tcs.TrySetResult(false);
             var timer = timeout > 0 ? c.Host.Schedule(TimeSpan.FromMilliseconds(timeout), () => tcs.TrySetResult(false)) : null;
+            var abort = engine.AbortToken.Register(() => tcs.TrySetResult(false));
             try
             {
                 ok = await tcs.Task;
             }
             finally
             {
+                abort.Dispose();
                 timer?.Dispose();
                 list.Remove(release);
                 engine.ThreadStopHandlers.Remove(thread.Id);
             }
-            if (thread.Stopped) return Flow.AbortAll;
+            if (thread.Stopped || Aborted(c)) return Flow.AbortAll;
         }
         if (ok) return c.Count > 2 ? await c.RunBlockAsync(2) : Flow.Normal;
         return c.Count > 3 ? await c.RunBlockAsync(3) : Flow.AbortAll;
@@ -462,12 +472,14 @@ internal static partial class CommandRegistrations
         }
         c.Engine.ThreadFinished += Done;
         var timer = timeout > 0 ? c.Host.Schedule(TimeSpan.FromMilliseconds(timeout), () => tcs.TrySetResult(false)) : null;
+        var abort = c.Engine.AbortToken.Register(() => tcs.TrySetResult(false));
         try
         {
-            return await tcs.Task ? Flow.Normal : Flow.AbortAll;
+            return await tcs.Task && !Aborted(c) ? Flow.Normal : Flow.AbortAll;
         }
         finally
         {
+            abort.Dispose();
             timer?.Dispose();
             c.Engine.ThreadFinished -= Done;
         }

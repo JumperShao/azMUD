@@ -1,3 +1,4 @@
+using AMud.Core.Model;
 using AMud.Mapper.Model;
 
 namespace AMud.Mapper.Directions;
@@ -27,6 +28,24 @@ public sealed record DirectionDefinition(char SpeedwalkChar, IReadOnlyList<strin
             value.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             MapDirs.FromCode(subkind),
             reverseAscii is > 0 and < 0x10000 ? (char)reverseAscii : '\0');
+
+    /// <summary>
+    /// Converts a direction setting from the profile tree (<see cref="DirectionSetting"/>: package kind 8, <c>#DIR</c>).
+    /// Returns null for a setting with neither a character nor commands. A setting that is not a map direction
+    /// (<see cref="DirectionSetting.MapDirection"/> null) becomes <see cref="MapDir.None"/>: it is still recognised as a
+    /// command for speedwalks, but never moves the map.
+    /// </summary>
+    public static DirectionDefinition? FromSetting(DirectionSetting setting)
+    {
+        var commands = setting.Commands.Select(c => c.Trim()).Where(c => c.Length > 0).ToList();
+        if (setting.Character.Length == 0 && commands.Count == 0) return null;
+        var dir = setting.MapDirection is { } d ? MapDirs.FromCoreDirection(d) : MapDir.None;
+        return new DirectionDefinition(
+            setting.Character.Length > 0 ? setting.Character[0] : '\0',
+            commands,
+            dir,
+            setting.ReverseCharacter is { Length: > 0 } r ? r[0] : '\0');
+    }
 
     /// <summary>Parses the arguments of <c>#DIR dirchar[revchar] dircommand [mapdir]</c>.</summary>
     public static DirectionDefinition FromDirCommand(string chars, string commands, string? mapDir = null)
@@ -103,6 +122,13 @@ public sealed class DirectionTable
 
     /// <summary>Returns a new table where <paramref name="overrides"/> (e.g. package direction settings) take precedence.</summary>
     public DirectionTable With(IEnumerable<DirectionDefinition> overrides) => new(overrides.Concat(_definitions));
+
+    /// <summary>
+    /// Returns a new table where the enabled direction settings of <paramref name="profile"/>
+    /// (<c>Profile.Active&lt;DirectionSetting&gt;()</c>, in priority order) take precedence over this table.
+    /// </summary>
+    public DirectionTable With(Profile profile) =>
+        With(profile.Active<DirectionSetting>().Select(DirectionDefinition.FromSetting).OfType<DirectionDefinition>());
 
     /// <summary>All definitions, in priority order.</summary>
     public IReadOnlyList<DirectionDefinition> Definitions => _definitions;

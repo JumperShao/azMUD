@@ -74,6 +74,11 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
             SettingKind.Path => new PathSetting { Name = "newpath" },
             SettingKind.Gauge => new Gauge { Caption = "Gauge" },
             SettingKind.StatusBar => new StatusBarItem { Name = "status" },
+            SettingKind.Function => new FunctionSetting { Name = "newfunc" },
+            SettingKind.Menu => new MenuItem { Caption = "New menu item" },
+            SettingKind.TabWord => new TabWord { Name = "newword" },
+            SettingKind.Direction => new DirectionSetting { Character = "x" },
+            SettingKind.Location => new LocationSetting { Name = "newlocation" },
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
 

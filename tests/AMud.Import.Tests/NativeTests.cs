@@ -17,9 +17,9 @@ public sealed class NativeTests
         p.Syntax.SpeedwalkEnabled = false;
         p.Options["ui.theme"] = "dark";
         p.Options["window.layout"] = "{\"a\":1}";
-        var ex = p.GetCmudData().For(p.All<Trigger>().First());
-        ex.SetProperty("@custom", "yes");
-        ex.Verbatim = true;
+        var t = p.All<Trigger>().First();
+        t.SetExtension("xml:@custom", "yes");
+        t.Flags |= TriggerFlags.Verbatim;
         return p;
     }
 
@@ -58,7 +58,7 @@ public sealed class NativeTests
         p.Root.Add(new Variable { Name = "v", Value = "x" });
         var json = NativeProfileSerializer.Serialize(p);
         Assert.Contains("\"format\": \"amud-profile\"", json);
-        Assert.Contains("\"formatVersion\": 1", json);
+        Assert.Contains("\"formatVersion\": 2", json);
         Assert.Contains("\"type\": \"alias\"", json);
         Assert.Contains("\"line2 <b> & 'q'\"", json); // lines as array, no \u escapes
         Assert.DoesNotContain("\"enabled\"", json); // defaults omitted
@@ -115,7 +115,7 @@ public sealed class NativeTests
         store.Save(p);
         Assert.Single(store.Load(path).All<Alias>(), a => a.Name == "later");
         Assert.Equal(new[] { "My_ MUD_Profile" }, store.List());
-        Assert.Empty(Directory.GetFiles(dir).Where(f => !f.EndsWith(ProfileStore.Extension)));
+        Assert.DoesNotContain(Directory.GetFiles(dir), f => !f.EndsWith(ProfileStore.Extension));
 
         Assert.True(store.Delete("My: MUD/Profile"));
         Assert.False(store.Exists("My: MUD/Profile"));
@@ -130,6 +130,6 @@ public sealed class NativeTests
         var r = SettingsImporter.Import(path);
         Assert.Equal(SettingsFormat.NativeJson, r.Format);
         Assert.Equal("Coded", r.Profile.Name);
-        Assert.Single(r.Directions);
+        Assert.Equal(2, r.Directions.Count);
     }
 }

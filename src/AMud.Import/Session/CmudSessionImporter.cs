@@ -76,7 +76,7 @@ public static class CmudSessionImporter
 
         // Descriptive files.
         if (Find(stem + ".txt") is { } txt) profile.Options["cmud.description"] = File.ReadAllText(txt).Trim();
-        if (Find(stem + ".gif") is { } gif) profile.Options["cmud.icon"] = gif;
+        if (Find(stem + ".gif") is { } gif) profile.Options["cmud.icon"] = gif; // the session's picture (SessionIcon is config 51)
         if (Find(stem + ".xly") is { } xly) profile.Options["cmud.layoutFile"] = xly;
         if (Find(stem + ".tbz") is { } tbz) profile.Options["cmud.toolbarFile"] = tbz;
         profile.Options["cmud.sessionFolder"] = dir;
@@ -146,6 +146,11 @@ public static class CmudSessionImporter
                     if (string.IsNullOrWhiteSpace(host)) continue;
                     profile.Host = host.Trim();
                     if (CmudInt.FromDb(portObj).Or(0) is > 0 and < 65536 and var port) profile.Port = (int)port;
+                    // Auto-login details, if the list has them (column names are a heuristic too).
+                    string? Column(params string[] parts) => match.FirstOrDefault(kv =>
+                        parts.Any(p => kv.Key.Contains(p, StringComparison.OrdinalIgnoreCase)) && kv.Value is string { Length: > 0 }).Value as string;
+                    if (profile.Character is null && Column("char", "user", "login") is { } character) profile.Character = character;
+                    if (profile.Password is null && Column("pass", "pwd") is { } password) profile.Password = password;
                     w.Info(ImportWarningCodes.MissingConnection, $"host/port read from {db.FullName} table '{t}' (heuristic; schema unverified).");
                     return true;
                 }

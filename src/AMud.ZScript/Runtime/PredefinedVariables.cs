@@ -53,7 +53,7 @@ internal sealed class PredefinedVariables
                 return ZValue.FromRecord(new ZRecord());
         }
         if (Predefined.IsIndexed(name, "param", out var p)) return p < f.Args.Count ? f.Args[p] : "";
-        if (Predefined.IsIndexed(name, "t", out var t)) return t < f.Args.Count ? f.Args[t] : "";
+        if (Predefined.IsIndexed(name, "t", out var t)) return StateCapture(f, t);
         if (Predefined.IsIndexed(name, "x", out var x)) return CapturePosition(f, x);
         return ZValue.Null;
     }
@@ -98,10 +98,47 @@ internal sealed class PredefinedVariables
         return Math.Max(0, fg) + 16 * Math.Max(0, bg & 7);
     }
 
-    /// <summary><c>%x1..%x99</c>: "XStart XEnd" (1-based, inclusive) of a capture within the triggering line.</summary>
+    /// <summary>
+    /// <c>%t1..%t99</c>: the captures of every state of a multi-state trigger that fired in the current cycle
+    /// (<see cref="Core.Scripting.ScriptContext.StateCaptures"/>), numbered consecutively: groups 1..n of state 0, then
+    /// those of state 1, and so on. Outside multi-state triggers these are the current captures (<c>%1..</c>).
+    /// </summary>
+    private static ZValue StateCapture(ExecutionFrame f, int index)
+    {
+        var states = FindStateCaptures(f);
+        if (states is null) return index < f.Args.Count ? f.Args[index] : "";
+        var n = index;
+        foreach (var captures in states)
+        {
+            var groups = Math.Max(0, captures.Count - 1);
+            if (n <= groups) return captures[n];
+            n -= groups;
+        }
+        return "";
+    }
+
+    private static IReadOnlyList<IReadOnlyList<string>>? FindStateCaptures(ExecutionFrame f)
+    {
+        for (var x = f; x is not null; x = x.Caller)
+            if (x.Context.StateCaptures.Count > 0) return x.Context.StateCaptures;
+        return null;
+    }
+
+    /// <summary>
+    /// <c>%x1..%x99</c>: "XStart XEnd" (1-based, inclusive) of a capture within the triggering line, from the match
+    /// positions the host reports (<see cref="Core.Scripting.LineContext.GroupSpans"/>). When the host reports none,
+    /// the capture text is searched for in the line.
+    /// </summary>
     private static ZValue CapturePosition(ExecutionFrame f, int index)
     {
-        if (f.Line is not { } ctx || index >= f.Args.Count) return "";
+        if (f.Line is not { } ctx) return "";
+        if (ctx.GroupSpans.Count > 0)
+        {
+            if (index >= ctx.GroupSpans.Count || !ctx.GroupSpans[index].IsMatched) return "";
+            var span = ctx.GroupSpans[index];
+            return $"{span.Start + 1} {span.End}";
+        }
+        if (index >= f.Args.Count) return "";
         var text = ctx.Line.Text;
         var capture = f.Args[index];
         if (capture.Length == 0) return "";

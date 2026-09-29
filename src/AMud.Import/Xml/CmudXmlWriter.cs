@@ -4,7 +4,6 @@ using System.Xml;
 using System.Xml.Linq;
 using AMud.Core.Model;
 using AMud.Import.Cmud;
-using EventHandler = AMud.Core.Model.EventHandler;
 
 namespace AMud.Import.Xml;
 
@@ -80,16 +79,22 @@ public static class CmudXmlWriter
             if (item is ScriptedSetting { Language: ScriptLanguage.Lua }) Put(e, "language", "Lua");
         }
 
-        private static void Restore(XElement e, SettingExtras? ex)
+        /// <summary>Writes back extensions that came from XML (<c>xml:@attr</c>, <c>xml:child</c>) and button/gauge extensions.</summary>
+        private static void Restore(XElement e, IReadOnlyDictionary<string, string> extensions, bool buttonAttributes = false)
         {
-            if (ex?.Properties is null) return;
-            foreach (var (k, v) in ex.Properties.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            foreach (var (k, v) in extensions.OrderBy(kv => kv.Key, StringComparer.Ordinal))
             {
-                if (k.StartsWith('@'))
+                if (k.StartsWith(CmudExtensions.XmlPrefix, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (e.Attribute(k[1..]) is null && XmlName(k[1..])) e.SetAttributeValue(k[1..], v);
+                    var name = k[CmudExtensions.XmlPrefix.Length..];
+                    if (name.StartsWith('@'))
+                    {
+                        if (e.Attribute(name[1..]) is null && XmlName(name[1..])) e.SetAttributeValue(name[1..], v);
+                    }
+                    else if (XmlName(name) && e.Element(name) is null) e.Add(new XElement(name, v));
                 }
-                else if (XmlName(k) && e.Element(k) is null) e.Add(new XElement(k, v));
+                else if (buttonAttributes && CmudExtensions.ButtonTag(k) is { } tag && XmlName(tag) && e.Attribute(tag) is null)
+                    e.SetAttributeValue(tag, v);
             }
         }
 
@@ -104,33 +109,46 @@ public static class CmudXmlWriter
             if (!string.IsNullOrEmpty(item.Comment)) e.Add(new XElement("notes", item.Comment));
         }
 
+        private static void ClassOptions(XElement e, ClassFolder f)
+        {
+            foreach (var (flag, keyword) in CmudCodec.ClassOptionKeywords)
+                if (f.Has(flag) && flag != ClassFlags.None) Put(e, keyword, "true");
+        }
+
+        private static void ClassScripts(XElement e, ClassFolder f)
+        {
+            if (f.ScriptLanguage == ScriptLanguage.Lua && (f.OnEnableScript.Length > 0 || f.OnDisableScript.Length > 0)) Put(e, "language", "Lua");
+            if (f.OnEnableScript.Length > 0) e.Add(new XElement("onenable", f.OnEnableScript));
+            if (f.OnDisableScript.Length > 0) e.Add(new XElement("ondisable", f.OnDisableScript));
+        }
+
+        private static void Saved(XElement e, SettingItem item)
+        {
+            if (item.Transient) Put(e, "saved", "false");
+        }
+
         public void WriteItem(XElement parent, SettingItem item)
         {
-            var ex = _data.Get(item);
             switch (item)
             {
                 case ClassFolder f:
                 {
-                    var isObject = f.Parent?.IsRoot == true && ((f.Flags & ClassFlags.Module) != 0 || ex?.ObjectType is not null);
-                    var e = new XElement(isObject ? ex?.ObjectType == CmudObjectType.Window ? "window" : "module" : "class");
+                    var isObject = f.Parent?.IsRoot == true && f.IsObject;
+                    var e = new XElement(!isObject ? "class" : f.ObjectType switch
+                    {
+                        ClassObjectType.Window => "window",
+                        _ => "module",
+                    });
                     Put(e, "name", f.Name);
                     if (!f.Enabled) Put(e, "enabled", "false");
-                    if (!isObject)
-                    {
-                        var o = CmudCodec.FromCoreClassFlags(f.Flags, ex?.ClassOptions);
-                        foreach (var (flag, name) in new[]
-                                 {
-                                     (CmudClassOptions.Enable, "enable"), (CmudClassOptions.Disable, "disable"),
-                                     (CmudClassOptions.Remove, "remove"), (CmudClassOptions.Hidden, "hidden"),
-                                     (CmudClassOptions.Menu, "menu"), (CmudClassOptions.SetDefault, "setdef"),
-                                 })
-                            if (o.HasFlag(flag)) Put(e, name, "true");
-                        if (ex?.ObjectType == CmudObjectType.Map)
-                            _w.Info(ImportWarningCodes.NotRepresentable, $"map object '{f.Name}' exported as a module.");
-                    }
-                    else if (ex?.Guid is { } g) e.Add(new XElement("uid", g));
+                    ClassOptions(e, f);
+                    Saved(e, f);
+                    if (isObject && f.Guid is { } g) e.Add(new XElement("uid", g));
+                    if (isObject && f.ObjectType == ClassObjectType.Map)
+                        _w.Info(ImportWarningCodes.NotRepresentable, $"map object '{f.Name}' exported as a module.");
+                    ClassScripts(e, f);
                     Notes(e, f);
-                    Restore(e, ex);
+                    Restore(e, f.Extensions);
                     foreach (var c in f.Children) WriteItem(e, c);
                     WriteExtras(e, f, f.Id);
                     parent.Add(e);
@@ -140,13 +158,15 @@ public static class CmudXmlWriter
                 {
                     var e = new XElement("alias");
                     Put(e, "name", a.Name);
-                    if (ex?.AutoAppend == true) Put(e, "autoappend", "true");
+                    if (a.AutoAppend) Put(e, "autoappend", "true");
                     if (a.IsRegex) Put(e, "regex", "true");
+                    if (!a.ParseArguments) Put(e, "parsearg", "false");
                     CommonAttrs(e, a);
+                    Saved(e, a);
                     Text(e, "value", a.Script);
-                    Text(e, "arglist", NullIfEmpty(ex?.ArgList));
+                    Text(e, "arglist", ArgList(a.Parameters));
                     Notes(e, a);
-                    Restore(e, ex);
+                    Restore(e, a.Extensions);
                     parent.Add(e);
                     return;
                 }
@@ -154,16 +174,19 @@ public static class CmudXmlWriter
                 {
                     var e = new XElement("var");
                     Put(e, "name", v.Name);
-                    Put(e, "type", CmudCodec.VariableTypeName(CmudCodec.FromCoreVariableType(v.Type, ex?.VariableType)));
-                    if (ex?.Sorted == true) Put(e, "sorted", "1");
+                    var vt = CmudCodec.FromCoreVariableType(v.Type, out var exact);
+                    if (!exact) _w.Info(ImportWarningCodes.NotRepresentable, $"variable '{v.Name}': type {v.Type} exported as {vt}.");
+                    Put(e, "type", CmudCodec.VariableTypeName(vt));
+                    if (v.Sorted) Put(e, "sorted", "1");
                     if (v.UseDefault) Put(e, "usedef", "true");
                     CommonAttrs(e, v);
+                    Saved(e, v);
                     Text(e, "value", v.Value);
-                    Text(e, "json", ex?.Json);
+                    Text(e, "json", v.GetExtension(CmudExtensions.Json));
                     if (v.DefaultValue is not null && !(v.UseDefault && v.DefaultValue == v.Value)) Text(e, "default", v.DefaultValue);
-                    Text(e, "arglist", NullIfEmpty(ex?.ArgList));
+                    Text(e, "arglist", ArgList(v.Parameters));
                     Notes(e, v);
-                    Restore(e, ex);
+                    Restore(e, v.Extensions);
                     parent.Add(e);
                     return;
                 }
@@ -171,37 +194,31 @@ public static class CmudXmlWriter
                 {
                     var e = new XElement("trigger");
                     Put(e, "name", NullIfEmpty(t.Name));
-                    var st = ex?.StateType ?? ((t.Flags & TriggerFlags.OnInput) != 0 ? CmudTriggerStateType.CommandInput : CmudTriggerStateType.Pattern);
-                    if (ex?.StateTypeName is { } stn) Put(e, "type", stn);
-                    else if (st is not (CmudTriggerStateType.Pattern or CmudTriggerStateType.Regex)) Put(e, "type", CmudCodec.StateTypeName(st));
-                    if (ex?.Param is { } p and not 0) Put(e, "param", p.ToString(CultureInfo.InvariantCulture));
+                    TriggerType(e, t.TriggerType, t.Flags, t.Extensions);
+                    if (t.Param != 0) Put(e, "param", t.Param.ToString(CultureInfo.InvariantCulture));
                     if (t.Priority != 0) Put(e, "priority", t.Priority.ToString(CultureInfo.InvariantCulture));
-                    TriggerAttrs(e, t.Flags, t.PatternType, ex);
+                    TriggerAttrs(e, t.Flags, t.PatternType, t.LineColor);
                     if (!t.Enabled) Put(e, "enabled", "false");
                     if ((t.Flags & TriggerFlags.Temporary) != 0) Put(e, "temp", "true");
-                    if (ex?.NotSaved == true) Put(e, "saved", "false");
+                    Saved(e, t);
                     if (t.Language == ScriptLanguage.Lua) Put(e, "language", "Lua");
                     Text(e, "pattern", t.Pattern);
                     Text(e, "value", t.Script);
                     Notes(e, t);
-                    for (var i = 0; i < t.Conditions.Count; i++)
+                    foreach (var c in t.Conditions)
                     {
-                        var c = t.Conditions[i];
-                        var cex = ex?.GetCondition(i);
                         var s = new XElement("trigger");
-                        var cst = CmudCodec.ResolveStateType(cex?.StateType, c.ConditionType, c.PatternType, c.Flags);
-                        if (cex?.StateTypeName is { } cstn) Put(s, "type", cstn);
-                        else if (cst is not (CmudTriggerStateType.Pattern or CmudTriggerStateType.Regex)) Put(s, "type", CmudCodec.StateTypeName(cst));
+                        TriggerType(s, c.ConditionType, c.Flags, c.Extensions);
                         if (c.Param != 0) Put(s, "param", c.Param.ToString(CultureInfo.InvariantCulture));
-                        TriggerAttrs(s, c.Flags, c.PatternType, cex);
+                        TriggerAttrs(s, c.Flags, c.PatternType, c.LineColor);
                         if ((c.Flags & TriggerFlags.Temporary) != 0) Put(s, "temp", "true");
                         if (c.Language == ScriptLanguage.Lua) Put(s, "language", "Lua");
                         Text(s, "pattern", c.Pattern);
                         Text(s, "value", c.Script);
-                        Restore(s, cex);
+                        Restore(s, c.Extensions);
                         e.Add(s);
                     }
-                    Restore(e, ex);
+                    Restore(e, t.Extensions);
                     parent.Add(e);
                     return;
                 }
@@ -212,11 +229,11 @@ public static class CmudXmlWriter
                     Put(e, "type", "Alarm");
                     CommonAttrs(e, al);
                     if (al.Temporary && !al.TimeSpec.TrimStart().StartsWith('+')) Put(e, "temp", "true");
-                    if (ex?.NotSaved == true) Put(e, "saved", "false");
+                    Saved(e, al);
                     Text(e, "pattern", al.TimeSpec);
                     Text(e, "value", al.Script);
                     Notes(e, al);
-                    Restore(e, ex);
+                    Restore(e, al.Extensions);
                     parent.Add(e);
                     return;
                 }
@@ -224,26 +241,28 @@ public static class CmudXmlWriter
                 {
                     var e = new XElement("macro");
                     Put(e, "key", m.Key);
-                    var o = ex?.MacroOptions ?? CmudMacroOptions.Send;
-                    if ((o & CmudMacroOptions.Send) == 0) Put(e, "nosend", "true");
-                    if ((o & CmudMacroOptions.Append) != 0) Put(e, "append", "true");
-                    if ((o & CmudMacroOptions.DaisyChain) != 0) Put(e, "chain", "true");
+                    if (!m.Has(MacroOptions.Send)) Put(e, "nosend", "true");
+                    if (m.Has(MacroOptions.Append)) Put(e, "append", "true");
+                    if (m.Has(MacroOptions.DaisyChain)) Put(e, "chain", "true");
                     CommonAttrs(e, m);
+                    Saved(e, m);
                     Text(e, "value", m.Script);
                     Notes(e, m);
-                    Restore(e, ex);
+                    Restore(e, m.Extensions);
                     parent.Add(e);
                     return;
                 }
-                case EventHandler ev:
+                case EventSetting ev:
                 {
                     var e = new XElement("event");
                     Put(e, "event", ev.EventName);
+                    Put(e, "name", NullIfEmpty(ev.Name));
                     CommonAttrs(e, ev);
+                    Saved(e, ev);
                     Text(e, "value", ev.Script);
-                    Text(e, "arglist", NullIfEmpty(CmudCodec.ResolveArgList(ex?.ArgList, ev.Parameters)));
+                    Text(e, "arglist", ArgList(ev.Parameters));
                     Notes(e, ev);
-                    Restore(e, ex);
+                    Restore(e, ev.Extensions);
                     parent.Add(e);
                     return;
                 }
@@ -251,15 +270,17 @@ public static class CmudXmlWriter
                 {
                     var e = new XElement("button");
                     Put(e, "name", NullIfEmpty(b.Name));
-                    var bt = b.IsToggle ? CmudButtonType.Toggle : ex?.ButtonType ?? CmudButtonType.Push;
-                    Put(e, "type", CmudCodec.ButtonTypeName(bt));
+                    Put(e, "type", CmudCodec.ButtonTypeName(b.Type));
+                    Put(e, "variable", b.Variable);
+                    Put(e, "hint", b.ToolTip);
                     CommonAttrs(e, b);
+                    Saved(e, b);
                     Text(e, "caption", b.Caption);
                     Text(e, "value", b.Script);
                     Text(e, "offcaption", b.OffCaption);
                     Text(e, "offvalue", b.OffScript);
                     Notes(e, b);
-                    Restore(e, ex);
+                    Restore(e, b.Extensions, buttonAttributes: true);
                     parent.Add(e);
                     return;
                 }
@@ -270,34 +291,90 @@ public static class CmudXmlWriter
                     Put(e, "type", "Gauge");
                     Put(e, "color", g.Color);
                     Put(e, "gaugemax", NullIfEmpty(g.MaxExpression));
+                    Put(e, "gaugelow", g.LowExpression);
                     CommonAttrs(e, g);
+                    Saved(e, g);
                     Text(e, "caption", g.Caption);
                     Text(e, "value", g.ValueExpression);
                     Notes(e, g);
-                    Restore(e, ex);
+                    Restore(e, g.Extensions, buttonAttributes: true);
                     parent.Add(e);
                     return;
                 }
                 case StatusBarItem s:
+                    Simple(parent, "stat", s, s.Name, s.Expression);
+                    return;
+                case PathSetting ps:
+                    Simple(parent, "path", ps, ps.Name, ps.Speedwalk);
+                    return;
+                case FunctionSetting fn:
                 {
-                    var e = new XElement("stat");
-                    Put(e, "name", s.Name);
-                    CommonAttrs(e, s);
-                    Text(e, "value", s.Expression);
-                    Notes(e, s);
-                    Restore(e, ex);
+                    var e = new XElement("func");
+                    Put(e, "name", fn.Name);
+                    CommonAttrs(e, fn);
+                    Saved(e, fn);
+                    Text(e, "value", fn.Script);
+                    Text(e, "arglist", ArgList(fn.Parameters));
+                    Notes(e, fn);
+                    Restore(e, fn.Extensions);
                     parent.Add(e);
                     return;
                 }
-                case PathSetting ps:
+                case MenuItem mi:
                 {
-                    var e = new XElement("path");
-                    Put(e, "name", ps.Name);
-                    CommonAttrs(e, ps);
-                    Text(e, "value", ps.Speedwalk);
-                    Notes(e, ps);
-                    Restore(e, ex);
+                    var e = new XElement("menu");
+                    if (mi.Name.Length > 0) Put(e, "id", mi.Name);
+                    Put(e, "submenu", mi.SubMenuClass);
+                    CommonAttrs(e, mi);
+                    Saved(e, mi);
+                    Text(e, "caption", mi.Caption);
+                    Text(e, "value", mi.Script);
+                    Notes(e, mi);
+                    Restore(e, mi.Extensions);
                     parent.Add(e);
+                    _w.Info(ImportWarningCodes.NotRepresentable, $"menu item '{mi.Caption}' is exported with an unverified <menu> element layout.");
+                    return;
+                }
+                case TabWord tw:
+                {
+                    var e = new XElement("tab");
+                    Put(e, "name", tw.Name);
+                    CommonAttrs(e, tw);
+                    Saved(e, tw);
+                    Text(e, "value", tw.Value);
+                    Notes(e, tw);
+                    Restore(e, tw.Extensions);
+                    parent.Add(e);
+                    return;
+                }
+                case DirectionSetting d:
+                {
+                    var e = new XElement("dir");
+                    Put(e, "name", d.Character);
+                    Put(e, "reverse", d.ReverseCharacter);
+                    Put(e, "mapdir", CmudCodec.MapDirectionKeyword(CmudCodec.FromCoreDirection(d.MapDirection)));
+                    CommonAttrs(e, d);
+                    Saved(e, d);
+                    Text(e, "value", StringList.Format(d.Commands));
+                    Notes(e, d);
+                    Restore(e, d.Extensions);
+                    parent.Add(e);
+                    _w.Info(ImportWarningCodes.NotRepresentable, "directions are exported with an unverified <dir> element layout.");
+                    return;
+                }
+                case LocationSetting l:
+                {
+                    var e = new XElement("location");
+                    Put(e, "name", l.Name);
+                    Put(e, "room", l.RoomId?.ToString(CultureInfo.InvariantCulture));
+                    Put(e, "map", l.MapGuid);
+                    if (l.Color != new LocationSetting().Color) Put(e, "color", l.Color.ToHex());
+                    CommonAttrs(e, l);
+                    Saved(e, l);
+                    Notes(e, l);
+                    Restore(e, l.Extensions);
+                    parent.Add(e);
+                    _w.Info(ImportWarningCodes.NotRepresentable, $"map location '{l.Name}' is exported with an aMUD-specific <location> element.");
                     return;
                 }
                 default:
@@ -306,7 +383,28 @@ public static class CmudXmlWriter
             }
         }
 
-        private static void TriggerAttrs(XElement e, TriggerFlags f, TriggerPatternType pt, SettingExtras? ex)
+        private static void Simple(XElement parent, string element, SettingItem item, string name, string value)
+        {
+            var e = new XElement(element);
+            Put(e, "name", name);
+            CommonAttrs(e, item);
+            Saved(e, item);
+            Text(e, "value", value);
+            Notes(e, item);
+            Restore(e, item.Extensions);
+            parent.Add(e);
+        }
+
+        private static string? ArgList(IReadOnlyList<string> parameters) => parameters.Count == 0 ? null : CmudCodec.FormatArgList(parameters);
+
+        private static void TriggerType(XElement e, TriggerConditionType type, TriggerFlags flags, IReadOnlyDictionary<string, string> extensions)
+        {
+            if (extensions.TryGetValue(CmudExtensions.StateType, out var name)) Put(e, "type", name);
+            else if (type == TriggerConditionType.Pattern && (flags & TriggerFlags.OnInput) != 0) Put(e, "type", "Command Input");
+            else Put(e, "type", CmudCodec.TriggerTypeName(type));
+        }
+
+        private static void TriggerAttrs(XElement e, TriggerFlags f, TriggerPatternType pt, string? lineColor)
         {
             if ((f & TriggerFlags.CaseSensitive) != 0) Put(e, "case", "true");
             if ((f & TriggerFlags.RepeatMatches) != 0) Put(e, "repeat", "true");
@@ -315,30 +413,15 @@ public static class CmudXmlWriter
             if ((f & TriggerFlags.OnPrompt) != 0) Put(e, "prompt", "true");
             if ((f & TriggerFlags.StopFurther) != 0) Put(e, "stop", "true");
             if ((f & TriggerFlags.MatchColor) != 0) Put(e, "color", "true");
-            if (ex?.Verbatim == true) Put(e, "verbatim", "true");
-            if (ex?.TriggerOnTrigger == false) Put(e, "trigontrig", "false");
-            if (ex?.LineColor is { Length: > 0 } lc) Put(e, "linecolor", lc);
+            if ((f & TriggerFlags.Verbatim) != 0) Put(e, "verbatim", "true");
+            if ((f & TriggerFlags.NoTriggerOnTrigger) != 0) Put(e, "trigontrig", "false");
+            if (lineColor is { Length: > 0 } lc) Put(e, "linecolor", lc);
         }
 
-        /// <summary>Directions, locations and preserved settings whose parent is <paramref name="folderId"/>.</summary>
+        /// <summary>Preserved settings of unknown kinds whose parent is <paramref name="folderId"/>.</summary>
         public void WriteExtras(XElement parent, ClassFolder? folder, string folderId)
         {
             bool Mine(string? pid) => folder is null ? pid is null || pid == folderId : pid == folderId;
-            foreach (var d in _data.Directions.Where(d => Mine(d.ParentId)))
-            {
-                var e = new XElement("dir");
-                Put(e, "name", d.Character);
-                Put(e, "reverse", d.ReverseCharacter);
-                Put(e, "mapdir", CmudCodec.MapDirectionKeyword(d.MapDirection));
-                if (d.Priority != 0) Put(e, "priority", d.Priority.ToString(CultureInfo.InvariantCulture));
-                if (!d.Enabled) Put(e, "enabled", "false");
-                Text(e, "value", StringList.Format(d.Commands));
-                parent.Add(e);
-            }
-            if (_data.Directions.Any(d => Mine(d.ParentId)))
-                _w.Info(ImportWarningCodes.NotRepresentable, "directions are exported with an unverified <dir> element layout.");
-            foreach (var l in _data.Locations.Where(l => Mine(l.ParentId)))
-                _w.Info(ImportWarningCodes.NotRepresentable, $"map location '{l.Name}' has no known XML form; skipped.");
             foreach (var u in _data.Unsupported.Where(u => Mine(u.ParentId)))
             {
                 if (u.SourceXml is not null)
@@ -346,21 +429,9 @@ public static class CmudXmlWriter
                     try { parent.Add(XElement.Parse(u.SourceXml)); continue; }
                     catch (XmlException) { /* fall through */ }
                 }
-                if (u.Kind == CmudKind.Function)
-                {
-                    var e = new XElement("func");
-                    Put(e, "name", u.Row.Name);
-                    if (u.Row.Valkind.Or(0) == 1) Put(e, "language", "Lua");
-                    Text(e, "value", LineEndingsToLf(u.Row.Val));
-                    if (OptionsXml.Parse(u.Row.Options).Get("arglist") is { Length: > 0 } al) Text(e, "arglist", al);
-                    parent.Add(e);
-                    continue;
-                }
                 _w.Info(ImportWarningCodes.NotRepresentable, $"{u.Kind} '{u.Row.Name}' has no known XML form; skipped.");
             }
         }
-
-        private static string? LineEndingsToLf(string? s) => s?.Replace("\r\n", "\n");
     }
 
     private static string? NullIfEmpty(string? s) => string.IsNullOrEmpty(s) ? null : s;

@@ -30,7 +30,7 @@ internal sealed class Interpreter
         {
             foreach (var stmt in block.Statements)
             {
-                if (f.Thread is { Stopped: true }) return Flow.AbortAll;
+                if (f.Thread is { Stopped: true } || f.AbortGeneration != _engine.AbortGeneration) return Flow.AbortAll;
                 var flow = await RunStatementAsync(stmt, f);
                 if (flow != Flow.Normal) return flow;
             }
@@ -49,9 +49,88 @@ internal sealed class Interpreter
         return flow == Flow.Abort ? Flow.Normal : flow;
     }
 
+    /// <summary>
+    /// Runs one statement. A dialog function (<c>%prompt</c>...) whose dialog is still open suspends the statement:
+    /// it runs again when the dialog has been answered, with the answers replayed (see <see cref="DialogReplay"/>).
+    /// Statements of function bodies do not suspend themselves; the calling statement does.
+    /// </summary>
     public ValueTask<Flow> RunStatementAsync(Statement stmt, ExecutionFrame f)
     {
         if (f.Depth > MaxDepth) throw new ZScriptRuntimeException("Script nesting too deep (recursive alias or function?)");
+        if (f.IsFunction) return RunStatementCore(stmt, f);
+        var depth = f.EnterStatement();
+        ValueTask<Flow> run;
+        try
+        {
+            run = RunStatementCore(stmt, f);
+        }
+        catch (PendingDialogException pending)
+        {
+            return ResumeAfterDialogAsync(stmt, f, depth, pending);
+        }
+        catch
+        {
+            f.ExitStatement(depth);
+            throw;
+        }
+        if (run.IsCompletedSuccessfully)
+        {
+            f.ExitStatement(depth);
+            return run;
+        }
+        return AwaitStatementAsync(run, stmt, f, depth);
+    }
+
+    private async ValueTask<Flow> AwaitStatementAsync(ValueTask<Flow> run, Statement stmt, ExecutionFrame f, int depth)
+    {
+        Flow flow;
+        try
+        {
+            flow = await run;
+        }
+        catch (PendingDialogException pending)
+        {
+            return await ResumeAfterDialogAsync(stmt, f, depth, pending);
+        }
+        catch
+        {
+            f.ExitStatement(depth);
+            throw;
+        }
+        f.ExitStatement(depth);
+        return flow;
+    }
+
+    private async ValueTask<Flow> ResumeAfterDialogAsync(Statement stmt, ExecutionFrame f, int depth, PendingDialogException pending)
+    {
+        try
+        {
+            while (true)
+            {
+                var replay = f.ReplayAt(depth);
+                var (answered, result) = await _engine.WaitForDialogAsync(pending.Task);
+                if (!answered || f.AbortGeneration != _engine.AbortGeneration) return Flow.AbortAll;
+                replay.Results.Add(result);
+                replay.Next = 0;
+                f.TruncateReplays(depth);
+                try
+                {
+                    return await RunStatementCore(stmt, f);
+                }
+                catch (PendingDialogException next)
+                {
+                    pending = next;
+                }
+            }
+        }
+        finally
+        {
+            f.ExitStatement(depth);
+        }
+    }
+
+    private ValueTask<Flow> RunStatementCore(Statement stmt, ExecutionFrame f)
+    {
         switch (stmt)
         {
             case CommandStatement c:
@@ -129,12 +208,79 @@ internal sealed class Interpreter
     /// <summary>Runs an alias with the arguments of a text statement.</summary>
     public async ValueTask<Flow> CallAliasAsync(Alias alias, TextStatement t, ExecutionFrame f)
     {
+        if (!alias.ParseArguments)
+        {
+            // cMUD "parse arguments" off: the whole argument text is %1.
+            var whole = t.Args.Count == 0 ? "" : RenderRest(t, 0, f);
+            string[] single = t.Args.Count == 0 ? [] : [whole];
+            return await CallAliasAsync(alias, single, [whole, whole], f);
+        }
         var values = t.Args.Select(a => Ev.ArgText(a, f)).ToList();
         // %-n: the text from argument n on, with the original spacing (MUD rendering keeps quotes).
         var rest = new string[values.Count + 1];
         rest[0] = t.Args.Count == 0 ? "" : RenderRest(t, 0, f);
         for (var i = 0; i < t.Args.Count; i++) rest[i + 1] = RenderRest(t, i, f);
         return await CallAliasAsync(alias, values, rest, f);
+    }
+
+    /// <summary>
+    /// The declared parameter names of a setting, without their <c>$</c>: <see cref="Alias.Parameters"/> and friends,
+    /// or (for settings from old profiles) a <c>name($a,$b)</c> suffix of the setting name.
+    /// </summary>
+    public static List<string> ParameterNames(SettingItem? setting)
+    {
+        IReadOnlyList<string>? declared = setting switch
+        {
+            Alias a => a.Parameters,
+            FunctionSetting fn => fn.Parameters,
+            Variable v => v.Parameters,
+            EventSetting e => e.Parameters,
+            _ => null,
+        };
+        if (declared is { Count: > 0 })
+            return declared.Select(p => p.Trim().TrimStart('$', '%', '@')).Where(p => p.Length > 0).ToList();
+        return setting is null ? [] : VariableStore.DeclaredParameters(setting.Name);
+    }
+
+    /// <summary>
+    /// For zMUD "Auto append" aliases: the index of the first argument the alias script does not use (arguments
+    /// after the highest <c>%n</c> or named parameter it references), or -1 when it uses them all (<c>%-n</c>,
+    /// <c>%params</c>, <c>%numparam</c>...).
+    /// </summary>
+    internal static int FirstUnusedArgument(string script, IReadOnlyList<string> parameters)
+    {
+        var highest = 0;
+        for (var i = 0; i < script.Length; i++)
+        {
+            var c = script[i];
+            if (c == '%' && i + 1 < script.Length)
+            {
+                var n = script[i + 1];
+                if (n == '-' || n == '0') return -1;
+                if (char.IsAsciiDigit(n))
+                {
+                    var j = i + 1;
+                    var value = 0;
+                    while (j < script.Length && j - i <= 2 && char.IsAsciiDigit(script[j])) value = value * 10 + (script[j++] - '0');
+                    highest = Math.Max(highest, value);
+                    continue;
+                }
+                if (string.Compare(script, i + 1, "param", 0, 5, StringComparison.OrdinalIgnoreCase) == 0 ||
+                    string.Compare(script, i + 1, "numparam", 0, 8, StringComparison.OrdinalIgnoreCase) == 0) return -1;
+            }
+            else if (c == '$' && i + 1 < script.Length && Syntax.Scan.IsNameStart(script[i + 1]))
+            {
+                var j = i + 1;
+                while (j < script.Length && Syntax.Scan.IsNameChar(script[j])) j++;
+                var name = script[(i + 1)..j];
+                var index = -1;
+                for (var k = 0; k < parameters.Count; k++)
+                    if (string.Equals(parameters[k], name, StringComparison.OrdinalIgnoreCase)) index = k;
+                if (index >= 0) highest = Math.Max(highest, index + 1);
+                i = j - 1;
+            }
+        }
+        return highest;
     }
 
     private string RenderRest(TextStatement t, int from, ExecutionFrame f)
@@ -160,17 +306,25 @@ internal sealed class Interpreter
         var args = new List<string>(values.Count + 1) { rest is { Count: > 0 } ? rest[0] : string.Join(' ', values) };
         args.AddRange(values);
         var named = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var parameters = VariableStore.DeclaredParameters(alias.Name);
+        var parameters = ParameterNames(alias);
         for (var i = 0; i < parameters.Count; i++) named[parameters[i]] = i < values.Count ? values[i] : "";
 
         var ctx = new ScriptContext { Args = args, Named = named, Line = caller.Line, Source = alias };
+        var code = alias.Script;
+        if (alias.AutoAppend && values.Count > 0 && alias.Language == ScriptLanguage.ZScript)
+        {
+            // zMUD "Auto append": the arguments the alias does not use are appended to its text.
+            var unused = FirstUnusedArgument(code, parameters);
+            if (unused >= 0 && unused < values.Count)
+                code = code.TrimEnd() + " %-" + (unused + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
         if (alias.Language != ScriptLanguage.ZScript)
         {
             _engine.Host?.RunScript(alias.Script, alias.Language, ctx);
             return Flow.Normal;
         }
         var frame = new ExecutionFrame(ctx, caller, alias) { ExpandingAlias = alias, RestArgs = rest };
-        var script = _engine.GetScript(alias.Script);
+        var script = _engine.GetScript(code);
         _engine.ReportDiagnostics(script, alias);
         try
         {

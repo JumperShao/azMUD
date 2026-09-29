@@ -1,9 +1,11 @@
 using System.Text;
+using AMud.Core.Mapping;
 using AMud.Core.Model;
+using AMud.Core.Text;
 using AMud.Import.Cmud;
 using AMud.Import.Package;
 using AMud.Import.Tests.Support;
-using EventHandler = AMud.Core.Model.EventHandler;
+
 
 namespace AMud.Import.Tests;
 
@@ -25,10 +27,9 @@ public sealed class PackageReaderTests
         Assert.Equal(4000, P.Port);
         Assert.Equal("Everything.dbm", P.MapFile);
         Assert.Equal("forestseer", P.Character);
-        var rootEx = D.Get(P.Root)!;
-        Assert.Equal(CmudObjectType.Window, rootEx.ObjectType);
-        Assert.Equal("{E69A4DB3-220F-444B-B645-6764B9A3CEAE}", rootEx.Guid);
-        Assert.Equal(0, rootEx.PackageRow!.Id);
+        Assert.Equal(ClassObjectType.Window, P.Root.ObjectType);
+        Assert.Equal("{E69A4DB3-220F-444B-B645-6764B9A3CEAE}", P.Root.Guid);
+        Assert.Equal(0, D.Get(P.Root)!.PackageRow!.Id);
 
         Assert.Equal("Everything", R.Metadata!.Name);
         Assert.Equal("1.2", R.Metadata.Version);
@@ -44,12 +45,12 @@ public sealed class PackageReaderTests
         var chat = P.Root.FindClass("Chat")!;
         var lib = P.Root.FindClass("Lib")!;
         var map = P.Root.FindClass("EverMap Map")!;
-        Assert.All(new[] { chat, lib, map }, f => Assert.True(f.Flags.HasFlag(ClassFlags.Module)));
-        Assert.Equal(CmudObjectType.Window, D.Get(chat)!.ObjectType);
-        Assert.Equal(CmudObjectType.Module, D.Get(lib)!.ObjectType);
-        Assert.Equal(CmudObjectType.Map, D.Get(map)!.ObjectType);
-        Assert.Equal("{769F11FA-BFEE-4121-9CEA-68560BA6F820}", D.Get(lib)!.Guid);
-        Assert.Equal("#say loaded", D.Get(lib)!.PackageRow!.Val); // module script kept raw
+        Assert.All(new[] { chat, lib, map }, f => Assert.True(f.IsObject));
+        Assert.Equal(ClassObjectType.Window, chat.ObjectType);
+        Assert.Equal(ClassObjectType.Module, lib.ObjectType);
+        Assert.Equal(ClassObjectType.Map, map.ObjectType);
+        Assert.Equal("{769F11FA-BFEE-4121-9CEA-68560BA6F820}", lib.Guid);
+        Assert.Equal("#say loaded", lib.OnEnableScript); // the module's val is its OnEnable script
         Assert.Equal("chatalias", Assert.Single(chat.Children).Name);
         var libVar = (Variable)lib.ResolveClass("Data")!.Children.Single();
         Assert.Equal(VariableType.Record, libVar.Type);
@@ -66,8 +67,7 @@ public sealed class PackageReaderTests
         Assert.False(healing.Enabled);
         Assert.Equal(ClassFlags.EnableOnConnect, healing.Flags);
         var opts = P.Root.FindClass("Opts")!;
-        Assert.Equal(ClassFlags.DisableOnConnect, opts.Flags);
-        Assert.Equal(CmudClassOptions.Remove, D.Get(opts)!.ClassOptions);
+        Assert.Equal(ClassFlags.DisableOnConnect | ClassFlags.Remove, opts.Flags);
         Assert.Equal("Combat/Healing", healing.FullPath);
     }
 
@@ -76,7 +76,7 @@ public sealed class PackageReaderTests
     {
         var kk = One<Alias>(a => a.Name == "kk");
         Assert.Equal("kill %1\nkick %1", kk.Script);
-        Assert.Equal("$target, $amount", D.Get(kk)!.ArgList);
+        Assert.Equal(["$target", "$amount"], kk.Parameters);
         Assert.Equal(40, kk.Priority);
         var gg = One<Alias>(a => a.Name == "gg");
         Assert.Equal(ScriptLanguage.Lua, gg.Language);
@@ -85,20 +85,18 @@ public sealed class PackageReaderTests
     }
 
     [Theory]
-    [InlineData("var0", VariableType.Auto, null)]
-    [InlineData("var1", VariableType.Integer, null)]
-    [InlineData("var2", VariableType.Expression, null)]
-    [InlineData("var3", VariableType.String, null)]
-    [InlineData("var4", VariableType.StringList, null)]
-    [InlineData("var5", VariableType.Record, null)]
-    [InlineData("var6", VariableType.Auto, CmudVariableType.Array)]
-    [InlineData("var7", VariableType.Float, null)]
-    [InlineData("var8", VariableType.Auto, CmudVariableType.ComObject)]
-    public void Variable_types_map_to_core(string name, VariableType type, CmudVariableType? extra)
+    [InlineData("var0", VariableType.Auto)]
+    [InlineData("var1", VariableType.Integer)]
+    [InlineData("var2", VariableType.ExpandedString)]
+    [InlineData("var3", VariableType.String)]
+    [InlineData("var4", VariableType.StringList)]
+    [InlineData("var5", VariableType.Record)]
+    [InlineData("var6", VariableType.Array)]
+    [InlineData("var7", VariableType.Float)]
+    [InlineData("var8", VariableType.ComObject)]
+    public void Variable_types_map_to_core(string name, VariableType type)
     {
-        var v = One<Variable>(x => x.Name == name);
-        Assert.Equal(type, v.Type);
-        Assert.Equal(extra, D.Get(v)!.VariableType);
+        Assert.Equal(type, One<Variable>(x => x.Name == name).Type);
     }
 
     [Fact]
@@ -107,7 +105,9 @@ public sealed class PackageReaderTests
         Assert.Equal(new[] { "a", "b", "c|d" }, StringList.Parse(One<Variable>(v => v.Name == "var4").Value));
         Assert.Equal("k=v|q=\"x|y\"", One<Variable>(v => v.Name == "var5").Value);
         Assert.Equal("def", One<Variable>(v => v.Name == "withDefault").DefaultValue);
-        Assert.Equal("$a,$b", D.Get(One<Variable>(v => v.Name == "varfunc"))!.ArgList);
+        var varfunc = One<Variable>(v => v.Name == "varfunc");
+        Assert.Equal(VariableType.ExpandedString, varfunc.Type);
+        Assert.Equal(["$a", "$b"], varfunc.Parameters);
     }
 
     [Fact]
@@ -137,11 +137,13 @@ public sealed class PackageReaderTests
 
         var input = One<Trigger>(t => t.Name == "laser");
         Assert.True(input.Has(TriggerFlags.OnInput));
+        Assert.Equal(TriggerConditionType.CommandInput, input.TriggerType);
         Assert.True(input.Has(TriggerFlags.OnPrompt));
         Assert.Equal(TriggerPatternType.Regex, input.PatternType);
 
         var exp = One<Trigger>(t => t.Pattern == "@hp < 10");
-        Assert.Equal(CmudTriggerStateType.Expression, D.Get(exp)!.StateType);
+        Assert.Equal(TriggerConditionType.Expression, exp.TriggerType);
+        Assert.Equal(TriggerConditionType.Pattern, plain.TriggerType);
 
         Assert.Equal(TriggerPatternType.Regex, One<Trigger>(t => t.Pattern == "regex type").PatternType);
     }
@@ -151,7 +153,7 @@ public sealed class PackageReaderTests
     {
         var t = One<Trigger>(x => x.Pattern.StartsWith("\\b(((https?"));
         Assert.Equal("", t.Name);
-        Assert.Equal("red", D.Get(t)!.LineColor);
+        Assert.Equal("red", t.LineColor);
         Assert.Contains("<MRU>", D.Get(t)!.PackageRow!.Options);
     }
 
@@ -176,8 +178,8 @@ public sealed class PackageReaderTests
         Assert.Equal("^You finish", t.Conditions[0].Pattern);
         Assert.Equal(TriggerConditionType.Wait, t.Conditions[1].ConditionType);
         Assert.Equal(2000, t.Conditions[1].Param);
-        Assert.Equal(TriggerConditionType.Pattern, t.Conditions[2].ConditionType);
-        Assert.Equal(CmudTriggerStateType.LoopLines, D.Get(t)!.GetCondition(2)!.StateType);
+        Assert.Equal(TriggerConditionType.LoopLines, t.Conditions[2].ConditionType);
+        Assert.Equal(3, t.Conditions[2].Param);
         Assert.Equal(TriggerPatternType.Regex, t.Conditions[2].PatternType);
         Assert.Contains(R.Warnings, w => w.Code == ImportWarningCodes.UnverifiedMultiState);
         // State rows are not also imported as separate triggers.
@@ -189,9 +191,9 @@ public sealed class PackageReaderTests
     {
         var f1 = One<Macro>(m => m.Key == "F1");
         Assert.Equal("rrun 1", f1.Script);
-        Assert.Equal(CmudMacroOptions.Send, D.Get(f1)!.MacroOptions);
+        Assert.Equal(MacroOptions.Send, f1.Options);
         var k8 = One<Macro>(m => m.Key == "KEY8");
-        Assert.Equal(CmudMacroOptions.Send | CmudMacroOptions.DaisyChain, D.Get(k8)!.MacroOptions);
+        Assert.Equal(MacroOptions.Send | MacroOptions.DaisyChain, k8.Options);
         Assert.Single(P.All<Macro>(), m => m.Key == "CTRL-ALT-F1");
         Assert.DoesNotContain(R.Warnings, w => w.Location == "settings.id=302"); // code matches the name
     }
@@ -210,7 +212,8 @@ public sealed class PackageReaderTests
         Assert.Equal("@hp", hp.ValueExpression);
         Assert.Equal("@maxhp", hp.MaxExpression);
         Assert.Equal("red", hp.Color);
-        Assert.Equal(CmudButtonType.Separator, D.Get(One<Button>(b => b.Caption == "-"))!.ButtonType);
+        Assert.Equal(ButtonType.Separator, One<Button>(b => b.Caption == "-").Type);
+        Assert.Equal(ButtonType.Toggle, auto.Type);
     }
 
     [Fact]
@@ -219,39 +222,46 @@ public sealed class PackageReaderTests
         Assert.Equal(3, R.Directions.Count);
         var n = R.Directions.Single(d => d.Character == "n");
         Assert.Equal("s", n.ReverseCharacter);
-        Assert.Equal(MapDirection.North, n.MapDirection);
+        Assert.Equal(Direction.North, n.MapDirection);
         Assert.Equal(new[] { "n", "north" }, n.Commands);
-        Assert.Equal(P.Root.FindClass("Opts")!.Id, n.ParentId);
+        Assert.Same(P.Root.FindClass("Opts"), n.Parent); // directions live in their class
         var h = R.Directions.Single(d => d.Character == "h");
-        Assert.Equal(MapDirection.NorthWest, h.MapDirection);
+        Assert.Equal(Direction.NorthWest, h.MapDirection);
         Assert.Equal("l", h.ReverseCharacter);
         var x = R.Directions.Single(d => d.Character == "x");
         Assert.Null(x.ReverseCharacter);
-        Assert.Equal(MapDirection.Other, x.MapDirection);
-        Assert.Null(x.ParentId);
-        Assert.Equal(3, D.ActiveDirections(P).Count());
+        Assert.Equal(Direction.Other, x.MapDirection); // cMUD code 10 = other
+        Assert.Same(P.Root, x.Parent);
+        Assert.Equal(3, P.Active<DirectionSetting>().Count());
     }
 
     [Fact]
     public void Events_status_location_and_unsupported()
     {
-        var ev = One<EventHandler>(e => e.EventName == "onChannel");
+        var ev = One<EventSetting>(e => e.EventName == "onChannel");
         Assert.Equal(new[] { "$channel", "$text" }, ev.Parameters);
         Assert.Equal("Lib", ev.ClassPath);
-        Assert.Empty(One<EventHandler>(e => e.EventName == "onLoad").Parameters);
+        Assert.Empty(One<EventSetting>(e => e.EventName == "onLoad").Parameters);
 
         Assert.Equal("HP: @hp", One<StatusBarItem>(s => s.Name == "hpstat").Expression);
 
         var loc = Assert.Single(R.Locations);
         Assert.Equal("forestseer", loc.Name);
-        Assert.Equal(0xFF0000, loc.Color);
-        Assert.Equal("11916", loc.RoomId);
+        Assert.Equal(new RgbColor(0, 0, 255), loc.Color); // TColor 0xFF0000 is BGR blue
+        Assert.Equal(11916, loc.RoomId);
         Assert.Equal("{AC2BB904-7E56-4AC4-A614-97BCEDF7149C}", loc.MapGuid);
 
-        Assert.Equal(new[] { CmudKind.Menu, CmudKind.TabWord, CmudKind.Function, (CmudKind)42 },
-            R.Unsupported.Select(u => u.Kind).ToArray());
+        var menu = One<MenuItem>(m => m.Caption == "Kill");
+        Assert.Equal("kill %selword", menu.Script);
+        Assert.Equal("", menu.Name);
+        Assert.Equal("zugg", One<TabWord>(_ => true).Name);
+        var fn = One<FunctionSetting>(f => f.Name == "MySum");
+        Assert.Equal("#RETURN ($a+$b)", fn.Script);
+        Assert.Equal(["$a", "$b"], fn.Parameters);
+
+        Assert.Equal(new[] { (CmudKind)42 }, R.Unsupported.Select(u => u.Kind).ToArray());
         Assert.Single(R.Warnings, w => w.Code == ImportWarningCodes.UnknownKind);
-        Assert.Equal(3, R.Warnings.Count(w => w.Code == ImportWarningCodes.UnsupportedKind));
+        Assert.DoesNotContain(R.Warnings, w => w.Code == ImportWarningCodes.UnsupportedKind);
     }
 
     [Fact]

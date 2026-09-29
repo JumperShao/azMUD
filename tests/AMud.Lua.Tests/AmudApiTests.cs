@@ -2,7 +2,6 @@ using AMud.Core.Model;
 using AMud.Core.Scripting;
 using AMud.Core.Text;
 using AMud.Lua.Tests.Fakes;
-using ModelEventHandler = AMud.Core.Model.EventHandler;
 
 namespace AMud.Lua.Tests;
 
@@ -181,7 +180,7 @@ public sealed class AmudApiTests : LuaTestBase
         Assert.Equal(["10", "mage"], Host.Events.Single().Args);
         Run("amud.off(handle) amud.raise('onLevel', 11, 'mage')");
         Assert.Equal("10:mage", Run("return table.concat(got, ',')"));
-        Assert.Empty(Profile.All<ModelEventHandler>());
+        Assert.Empty(Profile.All<EventSetting>());
     }
 
     [Fact]

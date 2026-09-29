@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AMud.Core.Mapping;
 using AMud.Core.Model;
 using AMud.Import.Cmud;
 
@@ -15,13 +16,27 @@ internal sealed class ProfileDocument
     [JsonPropertyOrder(-98)] public string Name { get; set; } = "";
     public string? Host { get; set; }
     public int? Port { get; set; }
+    public bool? UseTls { get; set; }
+    public bool? AllowInvalidCertificates { get; set; }
     public string? Encoding { get; set; }
     public string? MapFile { get; set; }
     public string? Character { get; set; }
+    /// <summary>Written only when <see cref="SavePassword"/> is set (TODO: macOS Keychain / platform credential store).</summary>
+    public string? Password { get; set; }
+    public bool? SavePassword { get; set; }
+    public string? SessionIcon { get; set; }
+    public ColorCodesDto? ColorCodes { get; set; }
     public SyntaxDto? Syntax { get; set; }
     public SortedDictionary<string, string>? Options { get; set; }
     [JsonPropertyOrder(100)] public FolderDto Root { get; set; } = new();
     [JsonPropertyOrder(101)] public CmudDocument? Cmud { get; set; }
+}
+
+internal sealed class ColorCodesDto
+{
+    public bool? Enabled { get; set; }
+    public string? Prefix { get; set; }
+    public List<string?>? Codes { get; set; }
 }
 
 internal sealed class SyntaxDto
@@ -52,6 +67,11 @@ internal sealed class SyntaxDto
 [JsonDerivedType(typeof(PathDto), "path")]
 [JsonDerivedType(typeof(GaugeDto), "gauge")]
 [JsonDerivedType(typeof(StatusDto), "status")]
+[JsonDerivedType(typeof(FunctionDto), "function")]
+[JsonDerivedType(typeof(MenuDto), "menu")]
+[JsonDerivedType(typeof(TabWordDto), "tab")]
+[JsonDerivedType(typeof(DirectionDto), "direction")]
+[JsonDerivedType(typeof(LocationDto), "location")]
 internal abstract class SettingDto
 {
     [JsonPropertyOrder(-10)] public string Name { get; set; } = "";
@@ -59,6 +79,7 @@ internal abstract class SettingDto
     [JsonPropertyOrder(-8)] public bool? Enabled { get; set; }
     [JsonPropertyOrder(-7)] public int? Priority { get; set; }
     [JsonPropertyOrder(-6)] public string? Comment { get; set; }
+    [JsonPropertyOrder(80)] public SortedDictionary<string, string>? Extensions { get; set; }
     [JsonPropertyOrder(90)] public ExtrasDto? Cmud { get; set; }
 }
 
@@ -71,19 +92,30 @@ internal abstract class ScriptedDto : SettingDto
 internal sealed class FolderDto : SettingDto
 {
     public ClassFlags? Flags { get; set; }
+    public ClassObjectType? ObjectType { get; set; }
+    public string? Guid { get; set; }
+    public ScriptLanguage? ScriptLanguage { get; set; }
+    [JsonConverter(typeof(MultilineStringConverter))] public string? OnEnableScript { get; set; }
+    [JsonConverter(typeof(MultilineStringConverter))] public string? OnDisableScript { get; set; }
     [JsonPropertyOrder(95)] public List<SettingDto>? Children { get; set; }
 }
 
 internal sealed class AliasDto : ScriptedDto
 {
     public bool? IsRegex { get; set; }
+    public List<string>? Parameters { get; set; }
+    public bool? AutoAppend { get; set; }
+    public bool? ParseArguments { get; set; }
 }
 
 internal sealed class TriggerDto : ScriptedDto
 {
     public string Pattern { get; set; } = "";
     public TriggerPatternType? PatternType { get; set; }
+    public TriggerConditionType? TriggerType { get; set; }
+    public int? Param { get; set; }
     public TriggerFlags Flags { get; set; } = TriggerFlags.Default;
+    public string? LineColor { get; set; }
     [JsonPropertyOrder(60)] public List<ConditionDto>? Conditions { get; set; }
 }
 
@@ -94,8 +126,10 @@ internal sealed class ConditionDto
     public TriggerConditionType? ConditionType { get; set; }
     public int? Param { get; set; }
     public TriggerFlags Flags { get; set; } = TriggerFlags.Default;
+    public string? LineColor { get; set; }
     public ScriptLanguage? Language { get; set; }
     [JsonConverter(typeof(MultilineStringConverter))] public string? Script { get; set; }
+    public SortedDictionary<string, string>? Extensions { get; set; }
     public ExtrasDto? Cmud { get; set; }
 }
 
@@ -105,6 +139,8 @@ internal sealed class VariableDto : SettingDto
     [JsonConverter(typeof(MultilineStringConverter))] public string? Value { get; set; }
     [JsonConverter(typeof(MultilineStringConverter))] public string? DefaultValue { get; set; }
     public bool? UseDefault { get; set; }
+    public bool? Sorted { get; set; }
+    public List<string>? Parameters { get; set; }
 }
 
 internal sealed class AlarmDto : ScriptedDto
@@ -113,18 +149,24 @@ internal sealed class AlarmDto : ScriptedDto
     public bool? Temporary { get; set; }
 }
 
-internal sealed class MacroDto : ScriptedDto;
+internal sealed class MacroDto : ScriptedDto
+{
+    public MacroOptions? Options { get; set; }
+}
 
 internal sealed class ButtonDto : ScriptedDto
 {
+    public ButtonType? ButtonType { get; set; }
     public string? Caption { get; set; }
-    public bool? IsToggle { get; set; }
     public string? OffCaption { get; set; }
     [JsonConverter(typeof(MultilineStringConverter))] public string? OffScript { get; set; }
+    public string? Variable { get; set; }
+    public string? ToolTip { get; set; }
 }
 
 internal sealed class EventDto : ScriptedDto
 {
+    public string? EventName { get; set; }
     public List<string>? Parameters { get; set; }
 }
 
@@ -138,6 +180,7 @@ internal sealed class GaugeDto : SettingDto
     public string? Caption { get; set; }
     public string? ValueExpression { get; set; }
     public string? MaxExpression { get; set; }
+    public string? LowExpression { get; set; }
     public string? Color { get; set; }
 }
 
@@ -146,28 +189,43 @@ internal sealed class StatusDto : SettingDto
     [JsonConverter(typeof(MultilineStringConverter))] public string? Expression { get; set; }
 }
 
-/// <summary>Serialized <see cref="SettingExtras"/>. <see cref="Row"/> holds only the pkg columns that differ from what the writer would synthesize.</summary>
+internal sealed class FunctionDto : ScriptedDto
+{
+    public List<string>? Parameters { get; set; }
+}
+
+internal sealed class MenuDto : ScriptedDto
+{
+    public string? Caption { get; set; }
+    public string? SubMenuClass { get; set; }
+}
+
+internal sealed class TabWordDto : SettingDto
+{
+    public string? Value { get; set; }
+}
+
+/// <summary>A direction setting; <see cref="SettingDto.Name"/> is the speedwalk character.</summary>
+internal sealed class DirectionDto : SettingDto
+{
+    public string? Reverse { get; set; }
+    /// <summary>The map direction; absent means "none" (not a map direction).</summary>
+    public Direction? MapDirection { get; set; }
+    public List<string>? Commands { get; set; }
+}
+
+internal sealed class LocationDto : SettingDto
+{
+    public int? RoomId { get; set; }
+    /// <summary><c>#rrggbb</c>; absent means cMUD's default blue.</summary>
+    public string? Color { get; set; }
+    public string? MapGuid { get; set; }
+}
+
+/// <summary>The original package row of a setting. <see cref="Row"/> holds only the pkg columns that differ from what the writer would synthesize.</summary>
 internal sealed class ExtrasDto
 {
     public RowDto? Row { get; set; }
-    public string? ArgList { get; set; }
-    public CmudTriggerStateType? StateType { get; set; }
-    public string? StateTypeName { get; set; }
-    public int? Param { get; set; }
-    public CmudObjectType? ObjectType { get; set; }
-    public string? Guid { get; set; }
-    public bool? AutoAppend { get; set; }
-    public CmudVariableType? VariableType { get; set; }
-    public string? Json { get; set; }
-    public bool? Sorted { get; set; }
-    public string? LineColor { get; set; }
-    public bool? NotSaved { get; set; }
-    public bool? Verbatim { get; set; }
-    public bool? TriggerOnTrigger { get; set; }
-    public CmudMacroOptions? MacroOptions { get; set; }
-    public CmudClassOptions? ClassOptions { get; set; }
-    public CmudButtonType? ButtonType { get; set; }
-    public SortedDictionary<string, string>? Properties { get; set; }
 }
 
 /// <summary>A (partial) pkg row. Absent members mean "as synthesized"; <see cref="Nulls"/> lists columns that are SQL NULL.</summary>
@@ -200,35 +258,7 @@ internal sealed class CmudDocument
     public CmudPackageInfo? Package { get; set; }
     public List<CmudConfigEntry>? Config { get; set; }
     public List<CmudViewRow>? Views { get; set; }
-    public List<DirectionDto>? Directions { get; set; }
-    public List<LocationDto>? Locations { get; set; }
     public List<PreservedDto>? Unsupported { get; set; }
-}
-
-internal sealed class DirectionDto
-{
-    public string Character { get; set; } = "";
-    public string? Reverse { get; set; }
-    public MapDirection MapDirection { get; set; } = MapDirection.None;
-    public List<string> Commands { get; set; } = new();
-    public bool? Enabled { get; set; }
-    public int? Priority { get; set; }
-    public string? Comment { get; set; }
-    public string? ParentId { get; set; }
-    public RowDto? Row { get; set; }
-}
-
-internal sealed class LocationDto
-{
-    public string Name { get; set; } = "";
-    public long Color { get; set; }
-    public string? RoomId { get; set; }
-    public string? MapGuid { get; set; }
-    public bool? Enabled { get; set; }
-    public int? Priority { get; set; }
-    public string? Comment { get; set; }
-    public string? ParentId { get; set; }
-    public RowDto? Row { get; set; }
 }
 
 internal sealed class PreservedDto

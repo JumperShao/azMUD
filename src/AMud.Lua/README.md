@@ -69,7 +69,10 @@ Values are converted as in cMUD:
 * Integer and float variables become numbers, as do auto-typed values that look like numbers.
 * Assigning a Lua array stores a string list, and assigning a table stores a record. Nested tables are stored as JSON.
   `true`/`false` store `1`/`0`, and `nil` stores an empty value.
-* Expression variables are evaluated by the zScript engine.
+* String (literal) variables (`vartype` 3) are returned as text. Expanded-string variables (cMUD "String (expanded)",
+  `vartype` 2, also `#VARFUNC` functions) are expanded with `%expand`, and aMUD expression variables are evaluated, by
+  the zScript engine. Without the zScript engine their text is returned.
+* Assigning a Lua array to a `sorted` variable stores the items sorted.
 
 ### Commands, functions and predefined variables
 ```lua
@@ -107,29 +110,71 @@ myvar = zs.getvar("MyVariable")    -- by name or by index 1..zs.numvar
 print(myvar.class.name, myvar.name, myvar.value)
 ```
 * `zs.make<kind>{...}` creates a setting, or changes the existing one with the same name/ID. It exists for alias,
-  var, trigger, event, button, path, status and func, plus key, alarm, gauge and class.
+  var, trigger, event, func, menu, button, path and status, plus key, alarm, gauge and class. None of them needs the
+  zScript engine.
 * `zs.get<kind>(id)` and `zs.num<kind>` exist for alias, trigger (alarms included), var, event, func, menu, path,
-  button, status, class and module.
-* `zs.curclass`, `zs.curmodule` and `zs.module` return class and module objects.
-* `zs.execalias(name, ...)` runs an alias. `zs.execfunc(name, ...)` calls a user function (needs the zScript engine).
+  button, status, class and module. An `id` string matches a setting's name or ID first, then what else identifies
+  it: a trigger's pattern, a button's or menu item's caption, an event handler's event name.
+* `zs.curclass`, `zs.curmodule` and `zs.module` return class and module objects. Modules are classes whose object
+  type is window or module (`zs.nummodule` counts the session itself too).
+* `zs.execalias(name, ...)` runs an alias, with its `$parameters` bound to the arguments.
+* `zs.execfunc(name, ...)` calls a user function (`#FUNCTION`) and returns its value. A Lua-language function body
+  runs directly in the Lua engine and returns its first `return` value; a zScript function runs in the zScript engine.
+  Names that are not function settings (e.g. `#VARFUNC` variables) go to the zScript engine.
+
+Names of aliases, functions and events may carry their parameters: `zs.makealias{"kk($target)", "kill $target"}`
+creates alias `kk` with the parameter `$target`. Scripts see parameters as `zs.param("target")` / `matches.target`
+(and as `%1..` / `...`).
+
+Event handlers have an optional **ID** separate from the event: `zs.makeevent{"onevent", "commands", "myclass",
+"myevent"}` handles `onevent` and has the ID `myevent`. `zs.getevent` finds a handler by ID or by event name. The
+object's `name` is the ID, or the event name when there is no ID; `event` is always the event name.
 
 Common object properties: `name`, `index`, `isvalid`, `class`, `value`, `enabled`, `fullname`, `priority`,
-`comment` and `language`. Methods: `beginupdate()` and `endupdate()`.
+`comment` and `language`. aMUD adds `uid`, `kind`, `classpath`, `transient` (not saved) and `extensions` (a copy of
+the setting's extension properties). Methods: `beginupdate()`, `endupdate()`, and aMUD's `:enable()`, `:disable()`,
+`:remove()` and `:execute(...)` (which returns a function's value).
 
 Kind-specific properties:
 
 | kind | properties |
 |---|---|
-| alias | `autoappend`, `parsearg` |
-| var | `usedef`, `defval`, `vartype` (cMUD type codes 0/1/2/3/4/5/7), `sorted` |
-| trigger | `trigger`, `waitcr`, `bothcr`, `isalarm`, `isregex`, `isexp`, `iscommand`, `trigcolor`, `verbatim`, `iscolor`, `exclusive`, `curcond`, `condkind` |
-| class | `eninit`, `disinit`, `submenu`, `setdef` |
+| alias | `autoappend`, `parsearg` (default true), `isregex`, `params` (list; also a `"$a,$b"` string) |
+| var | `usedef`, `defval`, `vartype`, `type`, `sorted`, `text` (raw value), `params` (`#VARFUNC`) |
+| trigger | `trigger`, `waitcr`, `bothcr`, `isalarm`, `isregex`, `isexp`, `iscommand`, `trigcolor`, `verbatim`, `iscolor`, `exclusive`, `notrig`, `curcond`, `condkind`; aMUD: `type`, `param`, `linecolor`, `casesensitive`, `repeat`, `temp`, `states` |
+| event | `event`, `id`, `params` |
+| func | `params` |
+| menu | `caption`, `subclass`, `id`, `isseparator` |
+| class | `eninit`, `disinit`, `submenu`, `setdef`, `hidden`; aMUD: `objecttype`, `guid`, `onenable`, `ondisable`, `language` |
 | module | `ispublished`, `isexternal`, `haswindow`, `isvisible`, `attachcommand`, `showstatbar` |
-| button | `caption`, `offcaption`, `oncaption`, `offcommand`, `oncommand`, `istoggle`, ... |
+| key | `key`; aMUD: `chain`, `send`, `nosend`, `append`, `options` (flags 1 chain, 2 send, 4 append) |
+| button | `caption`/`oncaption`, `offcaption`, `oncommand`, `offcommand`, `istoggle`, `seper`, `multistate`, `ismenu`, `isgauge`, `toggle` (variable), `tooltip`, `panelnum`, `boolval`, `butw`, `buth`, `butl`, `butt`, `autosize`, `autopos`, `offcol`, `oncol`, `textcol`, `transparent`, `explore`, `doinset`, `bitname`, `margin`, `iconleft`, `alignright`, `dostack`, `showbar`, `gaugelowcol`, `gaugebackcol`, `gaugemax`, `gaugelow`; aMUD: `type`, `variable`, `hint`, `width`, `height`, `left`, `top`, `color`, `offcolor`, `image`, `inset` |
+| gauge | `caption`, `gaugemax`, `gaugelow`, `color`, `gaugelowcol`, `gaugebackcol` |
 | status | `showinbar`, `showinwin` |
 
-Properties cMUD has but aMUD does not model yet can still be set and read back during the session. They are not
-saved. Examples are a button's pixel size and colours, `autoappend`, and `trigcolor`.
+Where the values are stored:
+
+* `vartype` uses cMUD's codes: 0 auto, 1 integer, 2 string (expanded), 3 string (literal), 4 string list,
+  5 record, 6 array, 7 float, 8 COM object. aMUD's JSON variables report 5 and its expression variables report 2.
+  `type` takes names: `auto`, `string`, `expanded`, `integer`, `float`, `stringlist`, `record`, `array`,
+  `comobject`, `json`, `expression`.
+* A trigger's `isexp`, `iscommand`, `condkind` (for state 0) and `type` all set its state-0 trigger type. Type names:
+  `pattern`, `expression`, `input`, `mxp`, `gmcp`, `telnet`, `within`, `wait`, `duration`, `skip`, `reparse`,
+  `looppattern`, `looplines`, `loopexpression`, `manual`. `condkind` of a later state sets that state's type.
+  `trigcolor` and `linecolor` set the line colour the line must start in (`trigcolor` reads back as a number when it
+  is one, 0 when unset).
+* `ispublished`/`ismodule` make a class a module and `haswindow` makes it a window (`objecttype` sets it directly).
+* A button's `type` is `push`, `toggle`, `multistate`, `gauge`, `separator` or `menu`. `istoggle`, `seper`,
+  `multistate`, `ismenu` and `isgauge` set it too.
+* Everything else without a place of its own in aMUD's model is kept in the setting's **extensions**, which are saved
+  with the profile and exported to cMUD where possible: button geometry, colours and images (`button.width`,
+  `button.offColor`, `button.image`, `button.transparent`, ...), gauge colours (`gauge.lowColor`,
+  `gauge.backColor`), status options (`status.showInBar`, `status.showInWin`) and cMUD window options aMUD does not
+  use (`cmud.isExternal`, `cmud.isVisible`, `cmud.attachCommand`, `cmud.showStatBar`). Values are strings; booleans
+  are stored as `1`/`0` and read back as booleans, numbers as numbers. Unset properties read as cMUD's defaults.
+* Any extension can also be read and written by its key: `b["button.toolbar"] = "Main"`. Assigning `nil` removes it.
+
+So every property a script sets is saved.
 
 ### Lua 5.1 compatibility
 cMUD embedded Lua 5.1, so aMUD adds the functions 5.4 removed: `loadstring`, `unpack`, `table.getn`, `table.maxn`,
@@ -143,8 +188,6 @@ Remaining differences from Lua 5.1:
 * `module()` and `setfenv(0, ...)` are not available.
 
 ### Not supported (yet)
-* Menus: `zs.makemenu`. Functions: `zs.makefunc` and `zs.getfunc` need the zScript engine.
-* Event IDs: aMUD event handlers have no separate ID.
 * COM objects, WSH languages, and `windows[...]` for windows other than the session.
 
 ---
@@ -185,8 +228,10 @@ amud.getvar("hp")  amud.setvar("gold", 50, "Money")  amud.delvar("gold")
 ### Triggers, aliases, timers, keys, buttons
 Each takes either `(primary, action, options)` or a single table. The action is a **Lua function**, a Lua script
 string, or `zscript = "..."`. These calls create real settings: they appear in the settings editor and follow class
-enabling. A setting with a string body is saved like any other. A setting that calls a Lua function is removed when
-the session closes, because the function cannot be saved, so create those again from a startup script.
+enabling. A setting with a string body is saved like any other. A setting that calls a Lua function is marked
+**not saved** (`transient`) and is removed when the session closes, because the function cannot be saved, so create
+those again from a startup script. If its script is replaced (from Lua or in the settings editor) it becomes an
+ordinary setting and is saved again.
 ```lua
 amud.trigger("^(\\w+) hits you", function(who) amud.echo(who .. " attacks!", "red") end,
              { regex = true, name = "hit", class = "Combat" })
@@ -195,12 +240,20 @@ amud.alias("heal", function(target) amud.send("cast heal " .. (target or "me")) 
 amud.timer(30, function() amud.send("save") end, { name = "autosave" })   -- alarm "*30"
 amud.timer{ interval = 5, once = true, script = "..." }                    -- alarm "+5"
 amud.key("F5", function() amud.send("flee") end)
+amud.func("double", function(x) return x * 2 end)                        -- #FUNCTION: @double(21) in zScript
+amud.menu("Kill", function() amud.send("kill " .. amud.vars.target) end)  -- speed-menu item (#MENU)
+amud.tab("Gandalf")                                                       -- tab-completion word (#TAB)
+amud.direction("q", "enter portal", { reverse = "z", mapdir = "other" })  -- speedwalk direction (#DIR)
 ```
 Trigger options:
 * `regex`: the pattern is a regular expression. Without it, the pattern uses zMUD/cMUD syntax.
 * `name`: the trigger ID. Creating a trigger with an existing name replaces it.
-* `class`, `priority`, `enabled`, `prompt`, `online`, `input`, `stop`, `casesensitive`, `repeat`, `oneshot` and
-  `matchcolor` are also accepted.
+* `class`, `priority`, `enabled`, `prompt`, `online`, `input` (a command-input trigger, #ONINPUT), `stop`,
+  `casesensitive`, `repeat`, `oneshot` and `matchcolor` are also accepted.
+* `verbatim` (match the pattern literally), `notrig` (other triggers do not fire on text this trigger's script
+  shows), `linecolor` (the line must start in this colour), `param` and `type` (`"expression"`, `"input"`, `"mxp"`,
+  `"gmcp"`, `"telnet"`, ... as above; the pattern is then the expression, MXP tag or GMCP package).
+* `transient = true` creates a setting that is not saved.
 * All the cMUD property names (`isregex`, `bothcr`, ...) work too.
 
 Every call returns a settings object with the same properties as the zs objects, plus these methods:
@@ -215,7 +268,7 @@ amud.get("hit")  amud.remove("hit")  amud.class("Combat/Healing"):disable()  amu
 
 ### Events
 ```lua
-local h = amud.on("onLevel", function(level, class) ... end)
+local h = amud.on("onLevel", function(level, class) ... end)          -- { name = "id" } gives the handler an ID
 amud.raise("onLevel", 10, "mage")
 amud.off(h)
 ```
@@ -258,14 +311,22 @@ amud.gmcp.get("Room.Info")
 ### Map
 ```lua
 amud.map.available()  amud.map.current()        -- room id or nil
-local r = amud.map.room()                        -- {id, name, description, zone, zoneid, x, y, z, shortname, notes,
-                                                 --  exits = {{dir="n", command, to, door, locked, hidden}}, properties}
+local r = amud.map.room()                        -- {id, vnum, name, description, zone, zoneid, x, y, z, shortname,
+                                                 --  notes, exits = {{dir="n", command, to, door, locked, hidden}},
+                                                 --  properties}; vnum is the MUD's room number (nil if unknown)
 amud.map.room(1234)  amud.map.find("temple")
 amud.map.path(1234)  amud.map.speedwalk(1234)  amud.map.walk(1234)   -- from the current room (or pass `from`)
+amud.map.pathrooms(1234)                         -- room ids along the path, both ends included
 amud.map.setroom(1234)  amud.map.getprop(id, key)  amud.map.setprop(id, key, value)
-amud.map.move("n")  amud.map.cancelmove()
+amud.map.move("n")                               -- tell the mapper a command is sent; true if it was a movement
+amud.map.cancelmove()  amud.map.cancelmove(true) -- #NODIR: cancel the last pending move, or all of them
+amud.map.confirmmove()                           -- #OK: confirm the oldest pending move
+amud.map.directions()                            -- {{char, reverse, dir, commands, command}, ...}
 local l = amud.map.onchange(function(id) ... end)  l.cancel()
 ```
+`amud.map.directions()` works without a map. It lists the profile's enabled direction settings (#DIR) in priority
+order, or cMUD's stock English directions (n s e w u d, h=nw j=ne k=sw l=se) when the profile has none, as the
+mapper and the speedwalker do.
 
 ### JSON and colours
 ```lua
@@ -317,7 +378,7 @@ var lua = new LuaScriptEngine(new LuaEngineOptions { ScriptsDirectory = profileS
 session.RegisterEngine(lua);         // calls lua.Initialize(session)
 lua.ScriptError += (_, e) => ...;    // structured errors (also sent to IClientHost.Error)
 lua.ExecuteCommandLine(text);        // cMUD's Lua command line (Ctrl-`): prints expression values
-lua.RequestAbort();                  // ESC: any thread
+lua.RequestAbort();                  // ESC: any thread (IScriptEngine.Abort does the same)
 lua.Dispose();                       // at session end
 ```
 
@@ -325,15 +386,21 @@ lua.Dispose();                       // at session end
   session's script thread. The engine calls `IClientHost` only from inside those calls, or from actions it scheduled
   with `IClientHost.Schedule`: timers, `amud.wait` and `zs.wait`. `IMapService.CurrentRoomChanged` must also be raised
   on the script thread.
-* `Execute` and `Evaluate` never throw for script errors. They report through `IClientHost.Error`.
-  * `Run(code, ctx)` returns the chunk's first return value as a .NET value. Use it for Lua-language `#FUNCTION`
-    bodies.
+* `Execute`, `Evaluate` and `Run` never throw for script errors. They report through `IClientHost.Error`.
+  * `Run(code, ctx)` (`IScriptEngine.Run`) returns the chunk's first return value as a .NET value (null, bool, long,
+    double, string, list, dictionary or setting). Use it for Lua-language `#FUNCTION` bodies; the arguments are
+    `ctx.Args[1..]`, and `ctx.Named` holds the function's `$parameters`.
   * `Evaluate` formats the result for zScript: `true`/`false` become `1`/`0`, and tables become lists or records.
   * `CallFunction("lib.fn", args)` calls a global Lua function.
 * `ScriptContext.Args[1..]` are passed to the chunk as `...`. `Args[0]` is `%0`. `Named` holds the named captures.
 * The `gmcp` table is refreshed from `IClientHost.GmcpData` before each top-level execution.
-* Settings created with Lua function callbacks have the script `return amud._invoke("<setting id>", ...)` and
-  language Lua. The engine removes them on `Dispose`, and removes leftovers from earlier sessions on `Initialize`.
+* Settings created with Lua function callbacks have the script `return amud._invoke("<setting id>", ...)`, language
+  Lua and `Transient = true`, so persistence never saves them. The engine removes them on `Dispose`. As a safety
+  net it also removes such settings on `Initialize`: they can only be left over from profiles saved before
+  `Transient` existed (or copied in from elsewhere), and the function they call is gone.
+* `IScriptEngine.SettingsChanged(item)`: the engine caches nothing about settings except which settings are its
+  callback settings. When one's script is replaced from outside, it stops being one: it is saved again and not removed
+  on `Dispose`. The engine never calls `NotifySettingsChanged` from it.
 * `ZScriptValues` converts between .NET values and cMUD text (string lists, records, numbers) for bridge
   implementers.
 

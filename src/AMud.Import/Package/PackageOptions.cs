@@ -9,7 +9,7 @@ public sealed class CmudImportOptions
     /// <summary>
     /// When true (default), the settings of the package's primary window (the first top-level window, normally the session
     /// window) are placed directly in <c>Profile.Root</c>. Other top-level objects (modules, child windows, the map object)
-    /// always become class folders flagged <c>ClassFlags.Module</c>. When false, every top-level object becomes a folder.
+    /// always become class folders with their <c>ClassFolder.ObjectType</c> (window, module or map). When false, every top-level object becomes a folder.
     /// </summary>
     public bool FlattenPrimaryWindow { get; init; } = true;
 

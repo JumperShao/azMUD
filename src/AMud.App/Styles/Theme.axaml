@@ -44,6 +44,11 @@
       <SolidColorBrush x:Key="KindButtonBrush" Color="#5A6ACF" />
       <SolidColorBrush x:Key="KindEventBrush" Color="#C2458E" />
       <SolidColorBrush x:Key="KindPathBrush" Color="#6C8F2E" />
+      <SolidColorBrush x:Key="KindFunctionBrush" Color="#1F8FA8" />
+      <SolidColorBrush x:Key="KindMenuBrush" Color="#9A6B3F" />
+      <SolidColorBrush x:Key="KindTabWordBrush" Color="#5D7A99" />
+      <SolidColorBrush x:Key="KindDirectionBrush" Color="#3E8E5E" />
+      <SolidColorBrush x:Key="KindLocationBrush" Color="#2456C8" />
       <SolidColorBrush x:Key="KindOtherBrush" Color="#7A7A7A" />
     </ResourceDictionary>
 
@@ -82,6 +87,11 @@
       <SolidColorBrush x:Key="KindButtonBrush" Color="#7B89E8" />
       <SolidColorBrush x:Key="KindEventBrush" Color="#DB6BAA" />
       <SolidColorBrush x:Key="KindPathBrush" Color="#8DB84A" />
+      <SolidColorBrush x:Key="KindFunctionBrush" Color="#3FB3CC" />
+      <SolidColorBrush x:Key="KindMenuBrush" Color="#C08A57" />
+      <SolidColorBrush x:Key="KindTabWordBrush" Color="#7F9CBB" />
+      <SolidColorBrush x:Key="KindDirectionBrush" Color="#56B07A" />
+      <SolidColorBrush x:Key="KindLocationBrush" Color="#5A86E8" />
       <SolidColorBrush x:Key="KindOtherBrush" Color="#8A8A8A" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>

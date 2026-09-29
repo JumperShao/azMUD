@@ -43,7 +43,7 @@ public static class SampleProfiles
         buttons.Add(new Button { Caption = "Who", Script = "who" });
         buttons.Add(new Button { Caption = "Score", Script = "score" });
         buttons.Add(new Button { Caption = "Colours", Script = "colors" });
-        buttons.Add(new Button { Caption = "AFK on", OffCaption = "AFK off", Script = "say brb", OffScript = "say back", IsToggle = true });
+        buttons.Add(new Button { Caption = "AFK on", OffCaption = "AFK off", Script = "say brb", OffScript = "say back", Type = ButtonType.Toggle });
 
         root.Add(new PathSetting { Name = "totemple", Speedwalk = "n" });
         root.Add(new EventSetting { EventName = "onConnect", Script = "#echo Connected!" });

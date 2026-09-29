@@ -42,6 +42,15 @@ public sealed class FakeScriptEngine(ScriptLanguage language = ScriptLanguage.ZS
 
     public string Evaluate(string expression, ScriptContext context) =>
         _expressions.TryGetValue(expression, out var h) ? h(context) : "";
+
+    /// <summary>Items passed to <see cref="SettingsChanged"/> (null = bulk change).</summary>
+    public List<SettingItem?> SettingsChanges { get; } = new();
+
+    public int Aborts { get; private set; }
+
+    public void SettingsChanged(SettingItem? item) => SettingsChanges.Add(item);
+
+    public void Abort() => Aborts++;
 }
 
 /// <summary>A command processor that records input and optionally forwards it.</summary>

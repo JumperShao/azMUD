@@ -4,13 +4,16 @@ using AMud.Core.Model;
 using AMud.Core.Scripting;
 using AMud.Core.Text;
 using AMud.ZScript;
-using ModelEventHandler = AMud.Core.Model.EventHandler;
+using AMud.ZScript.Runtime;
 
 namespace AMud.ZScript.Tests;
 
 /// <summary>
 /// A test host: records everything scripts do, runs event handlers and triggers through the engine, and has a
-/// manual scheduler (<see cref="Advance"/>) so that #WAIT and alarms can be tested deterministically.
+/// manual scheduler (<see cref="Advance"/>) so that #WAIT and alarms can be tested deterministically. Like the real
+/// host (AMud.Client) it compiles patterns with <see cref="IPatternCompiler.CompilePattern"/>, assigns
+/// <c>&amp;var</c> captures itself, applies #IGNORE/#GAGON/#GAGBLOCK, reports group spans and forwards settings
+/// changes to the engine (<see cref="IScriptEngine.SettingsChanged"/>).
 /// </summary>
 public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
 {
@@ -47,6 +50,7 @@ public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
     public int Disconnects { get; private set; }
     public int Clears { get; private set; }
     public int SettingsChanges { get; private set; }
+    public List<SettingItem?> ChangedSettings { get; } = new();
     public Dictionary<string, string> GmcpValues { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>If true, <see cref="Show"/> runs the text through the triggers.</summary>
@@ -55,6 +59,13 @@ public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
     public FakeMap? FakeMap { get; set; }
 
     public IMapService? Map => FakeMap;
+
+    public FakeUi? FakeUi { get; set; }
+
+    public IClientUi? Ui => FakeUi;
+
+    /// <summary>Scripts of other languages run by <see cref="IScriptEngine.Run"/> (e.g. Lua function bodies).</summary>
+    public FakeEngine? OtherEngine { get; set; }
 
     public IReadOnlyDictionary<string, string> GmcpData => GmcpValues;
 
@@ -70,7 +81,7 @@ public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
         {
             var command = line.TrimEnd('\r');
             // Command input triggers (#ONINPUT), as the real session does.
-            var ctx = new LineContext(new StyledLine(command) { IsLocal = true });
+            var ctx = new LineContext(new StyledLine(command) { IsLocal = true }, LineKind.Input);
             RunTriggers(ctx, TriggerFlags.OnInput);
             if (ctx.Gagged) continue;
             Sent.Add(ctx.Line.Text);
@@ -99,12 +110,13 @@ public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
         else ForeignScripts.Add((code, language));
     }
 
-    public IScriptEngine? GetEngine(ScriptLanguage language) => language == ScriptLanguage.ZScript ? Engine : null;
+    public IScriptEngine? GetEngine(ScriptLanguage language) =>
+        language == ScriptLanguage.ZScript ? Engine : OtherEngine is { } other && other.Language == language ? other : null;
 
     public void RaiseEvent(string name, params string[] args)
     {
         Events.Add((name, args));
-        foreach (var handler in Profile.Active<ModelEventHandler>().Where(h => string.Equals(h.EventName, name, StringComparison.OrdinalIgnoreCase)).ToList())
+        foreach (var handler in Profile.Active<EventSetting>().Where(h => string.Equals(h.EventName, name, StringComparison.OrdinalIgnoreCase)).ToList())
         {
             var all = new List<string> { string.Join(' ', args) };
             all.AddRange(args);
@@ -128,7 +140,12 @@ public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
         IsConnected = false;
     }
 
-    public void NotifySettingsChanged(SettingItem? item = null) => SettingsChanges++;
+    public void NotifySettingsChanged(SettingItem? item = null)
+    {
+        SettingsChanges++;
+        ChangedSettings.Add(item);
+        Engine?.SettingsChanged(item); // as ClientSession does for every registered engine
+    }
 
     public void SetStatus(string text) => Statuses.Add(text);
 
@@ -179,60 +196,108 @@ public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
     // ------------------------------------------------------------------ triggers
 
     /// <summary>Processes a line as if received from the MUD; returns its context (gag/substitution results).</summary>
-    public LineContext ReceiveLine(string text, bool prompt = false)
-    {
-        var ctx = new LineContext(new StyledLine(text), prompt);
-        RunTriggers(ctx, prompt ? TriggerFlags.OnPrompt : TriggerFlags.OnLine);
-        return ctx;
-    }
+    public LineContext ReceiveLine(string text, bool prompt = false) =>
+        ReceiveLine(new StyledLine(text), prompt ? LineKind.Prompt : LineKind.Line);
 
     /// <summary>Processes a styled line as if received from the MUD.</summary>
-    public LineContext ReceiveLine(StyledLine line)
+    public LineContext ReceiveLine(StyledLine line) => ReceiveLine(line, LineKind.Line);
+
+    private LineContext ReceiveLine(StyledLine line, LineKind kind)
     {
-        var ctx = new LineContext(line);
-        RunTriggers(ctx, TriggerFlags.OnLine);
+        var ctx = new LineContext(line, kind);
+        // #GAGON / #GAGBLOCK, as ClientSession does: the blank line that ends a block is shown.
+        var inGagBlock = GagBlock;
+        if (GagLevel > 0) ctx.Gagged = true;
+        if (inGagBlock)
+        {
+            if (line.Text.Trim().Length == 0) GagBlock = false;
+            else ctx.Gagged = true;
+        }
+        RunTriggers(ctx, kind == LineKind.Prompt ? TriggerFlags.OnPrompt : TriggerFlags.OnLine);
         return ctx;
     }
 
     private void RunTriggers(LineContext ctx, TriggerFlags kind)
     {
-        if (Engine is null) return;
+        if (Engine is null || IgnoreTriggers) return;
         foreach (var t in Profile.Active<Trigger>().ToList())
         {
             if (ctx.StopProcessing) break;
             var flags = t.Flags;
             if ((flags & (TriggerFlags.OnLine | TriggerFlags.OnPrompt | TriggerFlags.OnInput)) == 0) flags |= TriggerFlags.OnLine;
             if ((flags & kind) == 0) continue;
-            if (t.TriggerType == TriggerConditionType.Expression) continue;
-            Regex regex;
+            if (t.TriggerType is not (TriggerConditionType.Pattern or TriggerConditionType.CommandInput)) continue;
+            CompiledPattern compiled;
             try
             {
-                regex = Engine.Compile(t.Pattern, t.PatternType, t.Has(TriggerFlags.CaseSensitive));
+                compiled = t.Has(TriggerFlags.Verbatim)
+                    ? new CompiledPattern(new Regex(Regex.Escape(t.Pattern), t.Has(TriggerFlags.CaseSensitive) ? RegexOptions.None : RegexOptions.IgnoreCase))
+                    : Engine.CompilePattern(t.Pattern, t.PatternType, t.Has(TriggerFlags.CaseSensitive));
             }
             catch (ArgumentException ex)
             {
                 Errors.Add($"bad pattern {t.Pattern}: {ex.Message}");
                 continue;
             }
-            var m = regex.Match(ctx.Line.Text);
+            CompiledPatterns.Add((t.Pattern, compiled));
+            var m = compiled.Regex.Match(ctx.Line.Text);
             if (!m.Success) continue;
             ctx.MatchStart = m.Index;
             ctx.MatchLength = m.Length;
             var args = new List<string>();
+            var spans = new List<MatchSpan>();
             var named = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (Group g in m.Groups)
             {
                 if (int.TryParse(g.Name, out var n))
                 {
                     while (args.Count <= n) args.Add("");
+                    while (spans.Count <= n) spans.Add(MatchSpan.None);
                     args[n] = g.Success ? g.Value : "";
+                    if (g.Success) spans[n] = new MatchSpan(g.Index, g.Length);
                 }
-                else named[g.Name] = g.Success ? g.Value : "";
+                else if (!compiled.VariableCaptures.ContainsKey(g.Name)) named[g.Name] = g.Success ? g.Value : "";
             }
+            ctx.GroupSpans = spans;
+            // &var captures are assigned by the host before the script runs (also when there is no script).
+            foreach (var (group, path) in compiled.VariableCaptures)
+                if (m.Groups[group] is { Success: true } g) AssignCapture(path, g.Value, t.Parent);
             if (t.Has(TriggerFlags.Temporary)) t.Parent?.Remove(t);
-            if (t.Script.Length > 0) RunScript(t.Script, t.Language, new ScriptContext { Args = args, Named = named, Line = ctx, Source = t });
+            if (t.Script.Length > 0)
+                RunScript(t.Script, t.Language, new ScriptContext { Args = args, Named = named, Line = ctx, Source = t, StateCaptures = NextStateCaptures });
             if (t.Has(TriggerFlags.StopFurther)) ctx.StopProcessing = true;
         }
+    }
+
+    /// <summary>Every pattern compiled while processing lines (pattern text and result).</summary>
+    public List<(string Pattern, CompiledPattern Compiled)> CompiledPatterns { get; } = new();
+
+    /// <summary>State captures passed to the trigger scripts run next (to simulate multi-state triggers).</summary>
+    public IReadOnlyList<IReadOnlyList<string>> NextStateCaptures { get; set; } = [];
+
+    /// <summary>Assigns a <c>&amp;var</c> capture as ClientSession does (ResolveVariable, <c>name.key</c> record keys).</summary>
+    private void AssignCapture(string path, string value, ClassFolder? scope)
+    {
+        var slash = path.LastIndexOf('/');
+        var dot = path.IndexOf('.', slash + 1);
+        Variable? v;
+        if (dot > slash + 1)
+        {
+            v = Profile.ResolveVariable(path[..dot], scope, create: true);
+            if (v is null) return;
+            var record = ZFormat.ParseRecord(v.Value ?? "");
+            record[path[(dot + 1)..]] = value;
+            v.Value = ZFormat.FormatRecord(record);
+            v.Type = VariableType.Record;
+        }
+        else
+        {
+            v = Profile.ResolveVariable(path, scope, create: true);
+            if (v is null) return;
+            v.Value = value;
+            if (v.Type is VariableType.StringList or VariableType.Record or VariableType.Json) v.Type = VariableType.Auto;
+        }
+        NotifySettingsChanged(v);
     }
 
     // ------------------------------------------------------------------ ITriggerControl / IAlarmControl
@@ -248,6 +313,9 @@ public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
     public void Suspend(Trigger trigger) => TriggerCalls.Add($"suspend {trigger.Name}");
     public void Resume(Trigger trigger) => TriggerCalls.Add($"resume {trigger.Name}");
     public void CheckExpressions() => TriggerCalls.Add("check");
+    public bool IgnoreTriggers { get; set; }
+    public int GagLevel { get; set; }
+    public bool GagBlock { get; set; }
 
     public Dictionary<Alarm, TimeSpan> AlarmRemaining { get; } = new();
     public List<string> AlarmCalls { get; } = new();
@@ -262,8 +330,21 @@ public sealed class FakeMap : IMapService
 {
     public Dictionary<int, RoomInfo> Rooms { get; } = new();
     public Dictionary<(int, string), string> Properties { get; } = new();
+    /// <summary>Movement commands (<see cref="NotifyMove"/> calls this fake recognises as moves).</summary>
     public List<string> Moves { get; } = new();
+
+    /// <summary>Every command reported with <see cref="NotifyMove"/>.</summary>
+    public List<string> Notified { get; } = new();
+
     public int Cancels { get; private set; }
+    public int CancelAlls { get; private set; }
+    public int Confirms { get; private set; }
+
+    private static readonly HashSet<string> DirectionWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "n", "s", "e", "w", "ne", "nw", "se", "sw", "u", "d", "north", "south", "east", "west", "northeast", "northwest",
+        "southeast", "southwest", "up", "down", "in", "out",
+    };
 
     public int CurrentRoomId { get; set; } = -1;
 
@@ -307,9 +388,25 @@ public sealed class FakeMap : IMapService
 
     public string? GetSpeedwalk(int fromId, int toId) => FindPath(fromId, toId) is { } p ? string.Concat(p) : null;
 
-    public void NotifyMove(string command) => Moves.Add(command);
+    /// <summary>As the real mapper: a direction word or an exit command of the current room is a move.</summary>
+    public bool NotifyMove(string command)
+    {
+        Notified.Add(command);
+        var isMove = DirectionWords.Contains(command) ||
+                     GetRoom(CurrentRoomId)?.Exits.Any(e => string.Equals(e.Command, command, StringComparison.OrdinalIgnoreCase)) == true;
+        if (isMove) Moves.Add(command);
+        return isMove;
+    }
 
-    public void CancelMove() => Cancels++;
+    public void CancelMove(bool all = false)
+    {
+        if (all) CancelAlls++;
+        else Cancels++;
+    }
+
+    public void ConfirmMove() => Confirms++;
+
+    public IReadOnlyList<int>? FindPathRooms(int fromId, int toId) => null;
 
     public string? GetRoomProperty(int id, string key) => Properties.GetValueOrDefault((id, key));
 
@@ -320,4 +417,121 @@ public sealed class FakeMap : IMapService
     public void AddRoom(int id, string name, params (Direction Dir, string Cmd, int To)[] exits) =>
         Rooms[id] = new RoomInfo(id, name, name + " description", 1, "Town", 0, 0, 0, null, null,
             exits.Select(e => new ExitInfo(e.Dir, e.Cmd, e.To, false, false, false)).ToList(), new Dictionary<string, string>());
+}
+
+/// <summary>
+/// A test UI: records window text, messages and logging, and answers dialogs either immediately
+/// (<see cref="AnswerImmediately"/>) or later through the pending task sources.
+/// </summary>
+public sealed class FakeUi : IClientUi
+{
+    public List<(string Window, string? Text)> WindowLines { get; } = new();
+    public List<(string Text, TimeSpan Duration)> Messages { get; } = new();
+    public List<(string Text, bool Select)> CommandLines { get; } = new();
+    public List<string> Urls { get; } = new();
+    public List<string> Commands { get; } = new();
+    public List<(string Id, string Text)> StatusItems { get; } = new();
+    public List<string> LogLines { get; } = new();
+    public List<(string? Path, bool Append)> LogStarts { get; } = new();
+    public int LogStops { get; private set; }
+    public int Saves { get; private set; }
+    public bool Logging { get; set; }
+
+    /// <summary>Known UI commands (#CMD, #MENU); others are reported as unknown.</summary>
+    public HashSet<string> KnownCommands { get; } = new(StringComparer.OrdinalIgnoreCase) { "Aliases", "File|Exit" };
+
+    /// <summary>When set, dialogs complete at once with these answers; otherwise they wait for Complete*.</summary>
+    public bool AnswerImmediately { get; set; }
+    public string? PromptAnswer { get; set; }
+    public IReadOnlyList<int>? PickAnswer { get; set; }
+    public int? YesNoAnswer { get; set; }
+
+    public List<(string Caption, string? Default, bool Password)> Prompts { get; } = new();
+    public List<(string? Caption, IReadOnlyList<PickItem> Items, bool Multiple)> Picks { get; } = new();
+    public List<(string Question, IReadOnlyList<DialogButton> Buttons)> Questions { get; } = new();
+
+    private readonly Queue<TaskCompletionSource<string?>> _prompts = new();
+    private readonly Queue<TaskCompletionSource<IReadOnlyList<int>?>> _picks = new();
+    private readonly Queue<TaskCompletionSource<int?>> _yesNos = new();
+
+    public int OpenDialogs => _prompts.Count + _picks.Count + _yesNos.Count;
+
+    public void WindowText(string window, StyledLine? line) => WindowLines.Add((window, line?.Text));
+    public void ShowMessage(string text, TimeSpan duration) => Messages.Add((text, duration));
+    public void SetCommandLine(string text, bool select) => CommandLines.Add((text, select));
+    public void OpenUrl(string url) => Urls.Add(url);
+
+    public bool ExecuteCommand(string command)
+    {
+        Commands.Add(command);
+        return KnownCommands.Contains(command);
+    }
+
+    public Task<string?> PromptAsync(string caption, string? defaultValue = null, bool password = false)
+    {
+        Prompts.Add((caption, defaultValue, password));
+        if (AnswerImmediately) return Task.FromResult(PromptAnswer);
+        var tcs = new TaskCompletionSource<string?>();
+        _prompts.Enqueue(tcs);
+        return tcs.Task;
+    }
+
+    public Task<IReadOnlyList<int>?> PickAsync(string? caption, IReadOnlyList<PickItem> items, bool multiple)
+    {
+        Picks.Add((caption, items, multiple));
+        if (AnswerImmediately) return Task.FromResult(PickAnswer);
+        var tcs = new TaskCompletionSource<IReadOnlyList<int>?>();
+        _picks.Enqueue(tcs);
+        return tcs.Task;
+    }
+
+    public Task<int?> YesNoAsync(string question, IReadOnlyList<DialogButton> buttons)
+    {
+        Questions.Add((question, buttons));
+        if (AnswerImmediately) return Task.FromResult(YesNoAnswer);
+        var tcs = new TaskCompletionSource<int?>();
+        _yesNos.Enqueue(tcs);
+        return tcs.Task;
+    }
+
+    public void CompletePrompt(string? answer) => _prompts.Dequeue().SetResult(answer);
+    public void CompletePick(params int[]? answer) => _picks.Dequeue().SetResult(answer);
+    public void CompleteYesNo(int? answer) => _yesNos.Dequeue().SetResult(answer);
+
+    public void SetStatusItem(string id, string text) => StatusItems.Add((id, text));
+    public bool IsLogging => Logging;
+
+    public bool StartLog(string? path, bool append = true)
+    {
+        LogStarts.Add((path, append));
+        Logging = true;
+        return true;
+    }
+
+    public void StopLog()
+    {
+        LogStops++;
+        Logging = false;
+    }
+
+    public void WriteLog(string text) => LogLines.Add(text);
+    public void SaveSettings() => Saves++;
+}
+
+/// <summary>A stand-in for another script engine (e.g. Lua) that returns canned results from <see cref="Run"/>.</summary>
+public sealed class FakeEngine(ScriptLanguage language) : IScriptEngine
+{
+    public ScriptLanguage Language { get; } = language;
+    public List<(string Code, ScriptContext Context)> Runs { get; } = new();
+    public Func<string, ScriptContext, object?> Result { get; set; } = (_, _) => null;
+
+    public void Initialize(IClientHost host) { }
+    public void Execute(string code, ScriptContext context) => Runs.Add((code, context));
+    public string Evaluate(string expression, ScriptContext context) => "";
+
+    public object? Run(string code, ScriptContext context)
+    {
+        Runs.Add((code, context));
+        return Result(code, context);
+    }
 }

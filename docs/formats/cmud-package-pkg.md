@@ -459,3 +459,29 @@ CREATE TABLE comments (id INTEGER PRIMARY KEY, pkgid INTEGER, author INTEGER, co
   - Macro option bits: 1 = daisy chain, 2 = send, 4 = append.
   - Class option bits above bit 0 follow the `#CLASS` keyword order.
   - Multi-state trigger conditions are stored as kind-5 rows, with `owner` pointing at the first state and `userint` holding the parameter.
+
+## 9. aMUD model mapping
+
+Every kind is now a first-class setting in aMUD's Core model (`AMud.Core.Model`); the importer keeps the original rows only
+to write packages back byte for byte. The full column mapping is in `src/AMud.Import/README.md` ("Where cMUD data goes").
+Choices that go beyond the evidence above:
+
+- **Kind 0/1 `val`** is read as the object's or class's OnEnable script (`ClassFolder.OnEnableScript`); `Combat.pkg`'s
+  module has a script there (§4.1). No column is known for the OnDisable script (§4.2), so it is not written to packages.
+- **Kind 0 object type** maps to `ClassFolder.ObjectType` (`Window`, `Module`, `Map`) using the heuristic of §4.1.
+- **Class `opt`** maps all six `#CLASS` options to `ClassFlags` in keyword order (bit 0 inferred, the rest guesses).
+- **Trigger `subkind`** maps to `Trigger.TriggerType` / `TriggerCondition.ConditionType` one to one (RegEx 13 is a Pattern
+  with a regex pattern; Command Input 3 also sets the OnInput flag). Telnet and GMCP types have no known code: they are
+  written as Pattern with a warning. `userint` is the state parameter (`Trigger.Param`), `<TrigColor>` the line colour.
+- **Variable `subkind`** maps one to one to `VariableType` (2 = `ExpandedString`, 3 = `String`, 6 = `Array`,
+  8 = `ComObject`). aMUD's own `Expression` type is written as 2.
+- **Direction `subkind`** 0..9 equal AMud.Core's `Direction`; 10 (other) is `Direction.Other`, and 11 (none) is a
+  direction setting whose `MapDirection` is null. Core's `In`/`Out` are written as 10.
+- **Location `subkind`** (a BGR `TColor`) is converted to an RGB colour; `val` is the room key.
+- **Kinds 9, 10 and 13** (menu item, tab word, function) are read as `MenuItem` (`name` = caption, `idname` = id),
+  `TabWord` (`name`, `val`) and `FunctionSetting` (`name`, `val`, `<arglist>`). No sample exists for any of them.
+- **Buttons**: `subkind` is the button type; `options` tags other than the known ones are kept as `button.<tag>`
+  extensions and written back as tags.
+- **`config`** 51 (session icon), 141-155/164/168 (MUD colour codes: the 15 code letters in DOS colour order 1..15, the
+  prefix, enabled) are mapped to `Profile.SessionIcon` and `Profile.ColorCodes`. The prefix Aardwolf stores is `@F`; aMUD
+  uses its first character as the code escape.

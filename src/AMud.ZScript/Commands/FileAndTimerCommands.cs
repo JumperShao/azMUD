@@ -6,13 +6,12 @@ using AMud.ZScript.Syntax;
 namespace AMud.ZScript.Commands;
 
 /// <summary>
-/// File slots (#FILE, #READ n, #WRITE, #CLOSE, #ERASE, #TYPE), the tick timer (#TIMER, #TSET, #TZERO, #T?), and
-/// commands built on internal triggers (#GAGON/#GAGOFF/#GAGBLOCK, #C+/#C-, #SETPROMPT).
+/// File slots (#FILE, #READ n, #WRITE, #CLOSE, #ERASE, #TYPE), the tick timer (#TIMER, #TSET, #TZERO, #T?),
+/// gagging (#GAGON/#GAGOFF/#GAGBLOCK through <see cref="ITriggerControl"/>), logging, and commands built on internal
+/// (transient) triggers (#C+/#C-, #SETPROMPT).
 /// </summary>
 internal static partial class CommandRegistrations
 {
-    private const string GagOnTrigger = "__gagon";
-    private const string GagBlockTrigger = "__gagblock";
     private const string CaptureTrigger = "__capture";
     private const string SetPromptTrigger = "__setprompt";
 
@@ -84,27 +83,27 @@ internal static partial class CommandRegistrations
 
         Reg("GAGON", c =>
         {
-            if (++c.Engine.GagCounter == 1) AddInternalTrigger(c, GagOnTrigger, "*", "#GAG", TriggerPatternType.ZMud);
+            if (TriggerControl(c) is { } tc) tc.GagLevel++;
             return Flow.Normal;
-        }, "implemented with an internal trigger");
+        });
         Reg("GAGOFF", c =>
         {
-            c.Engine.GagCounter = c.HasValue(0) && c.Expr(0).AsBool() ? 0 : Math.Max(0, c.Engine.GagCounter - 1);
-            if (c.Engine.GagCounter == 0) RemoveInternalTrigger(c, GagOnTrigger);
-            RemoveInternalTrigger(c, GagBlockTrigger);
+            if (TriggerControl(c) is not { } tc) return Flow.Normal;
+            tc.GagLevel = c.HasValue(0) && c.Expr(0).AsBool() ? 0 : Math.Max(0, tc.GagLevel - 1);
+            tc.GagBlock = false;
             return Flow.Normal;
-        }, "implemented with an internal trigger");
+        });
         Reg("GAGBLOCK", c =>
         {
-            AddInternalTrigger(c, GagBlockTrigger, "^(*)$", $"#if (%len(%1) = 0) {{#untrigger {GagBlockTrigger}}} {{#gag}}", TriggerPatternType.ZMud);
+            if (TriggerControl(c) is { } tc) tc.GagBlock = true;
             return Flow.Normal;
-        }, "implemented with an internal trigger; the blank line that ends the block is shown");
+        });
         Reg("C+", c =>
         {
             var window = c.HasValue(0) ? c.Text(0) : "";
-            AddInternalTrigger(c, CaptureTrigger, "^(*)$", $"#window {{{window}}} {{%1}}", TriggerPatternType.ZMud);
+            AddInternalTrigger(c, CaptureTrigger, "*", $"#capture 1 {{{window}}}", TriggerPatternType.ZMud);
             return Flow.Normal;
-        }, $"captured lines are sent with the {ZScriptEvents.WindowText} event");
+        });
         Reg("C-", c =>
         {
             RemoveInternalTrigger(c, CaptureTrigger);
@@ -163,7 +162,7 @@ internal static partial class CommandRegistrations
             foreach (var item in c.Profile.Root.Descendants().Where(i => string.Equals(i.Name, id, StringComparison.OrdinalIgnoreCase) ||
                                                                           i is ClassFolder cf && string.Equals(cf.Name, id, StringComparison.OrdinalIgnoreCase)).ToList())
             {
-                if (item is StatusBarItem status) c.Host.SetStatus(c.RenderText(status.Expression));
+                if (item is StatusBarItem status) ShowStatus(c, status.Name, c.RenderText(status.Expression));
                 c.Engine.OnSettingsChanged(item);
             }
             return Flow.Normal;
@@ -177,9 +176,9 @@ internal static partial class CommandRegistrations
             item.Name = "stwin";
             item.Expression = raw.StartsWith('+') ? item.Expression + "\r" + raw[1..].TrimStart() : raw;
             c.Engine.OnSettingsChanged(item);
-            c.Host.SetStatus(c.RenderText(item.Expression));
+            ShowStatus(c, item.Name, c.RenderText(item.Expression));
             return Flow.Normal;
-        }, "stored as the status bar item \"stwin\" and shown with IClientHost.SetStatus");
+        }, "stored as the status bar item \"stwin\"; shown with IClientHost.SetStatus and IClientUi.SetStatusItem");
         Reg("MODULE", c =>
         {
             var name = c.Text(0).Trim();
@@ -189,28 +188,26 @@ internal static partial class CommandRegistrations
                 return Flow.Normal;
             }
             var module = c.Profile.Root.FindClass(name) ?? c.Profile.Root.Add(new ClassFolder { Name = name });
-            module.Flags |= ClassFlags.Module;
+            module.ObjectType = ClassObjectType.Module;
             if (c.HasValue(1)) module.Enabled = c.Expr(1).AsBool();
             else c.Engine.DefaultClass = module;
             c.Engine.OnSettingsChanged(module);
             return Flow.Normal;
-        }, "modules are top-level class folders with the Module flag");
+        }, "modules are top-level classes of object type Module; without a name the default class is reset (modules are not listed)");
         Reg("WRITELOG", c =>
         {
-            c.Host.RaiseEvent(ZScriptEvents.WriteLog, c.Text(0));
+            if (c.Ui is { } ui) ui.WriteLog(c.Text(0));
+            else c.Host.RaiseEvent(ZScriptEvents.WriteLog, c.Text(0));
             return Flow.Normal;
-        }, $"raises the {ZScriptEvents.WriteLog} event for the host's logger");
+        });
         RestFrom("WRITELOG", 0);
-        Reg("LOG", c =>
-        {
-            c.Host.RaiseEvent(ZScriptEvents.Log, c.Text(0), c.Text(1));
-            return Flow.Normal;
-        }, $"raises the {ZScriptEvents.Log} event for the host's logger");
+        Reg("LOG", Log);
         Reg("SAVE", c =>
         {
-            c.Host.RaiseEvent(ZScriptEvents.Save);
+            if (c.Ui is { } ui) ui.SaveSettings();
+            else c.Host.RaiseEvent(ZScriptEvents.Save);
             return Flow.Normal;
-        }, $"raises the {ZScriptEvents.Save} event");
+        });
         Reg("DEBUG", c =>
         {
             c.Host.RaiseEvent(ZScriptEvents.Debug, c.Text(0));
@@ -219,9 +216,39 @@ internal static partial class CommandRegistrations
         RestFrom("DEBUG", 0);
     }
 
+    /// <summary>#LOG [file [new]]: starts logging to a file (appending unless "new"); without a file, toggles logging.</summary>
+    private static Flow Log(CommandContext c)
+    {
+        var file = c.HasValue(0) ? c.Text(0).Trim() : null;
+        var mode = c.HasValue(1) ? c.Text(1).Trim() : "";
+        if (c.Ui is not { } ui)
+        {
+            c.Host.RaiseEvent(ZScriptEvents.Log, file ?? "", mode);
+            return Flow.Normal;
+        }
+        if (file is null && ui.IsLogging)
+        {
+            ui.StopLog();
+            return Flow.Normal;
+        }
+        if (!ui.StartLog(file, append: !mode.Equals("new", StringComparison.OrdinalIgnoreCase)))
+            c.Error(file is null ? "logging could not be started" : $"cannot log to \"{file}\"");
+        return Flow.Normal;
+    }
+
+    /// <summary>The host's trigger control (#GAGON, #IGNORE...), or null with a warning.</summary>
+    private static ITriggerControl? TriggerControl(CommandContext c)
+    {
+        if (c.Host.TriggerControl is { } tc) return tc;
+        c.Warn("trigger control is not supported by this host");
+        return null;
+    }
+
+    /// <summary>Adds (or updates) an internal root trigger. Internal triggers are transient: they are never saved.</summary>
     private static Trigger AddInternalTrigger(CommandContext c, string name, string pattern, string script, TriggerPatternType type, TriggerFlags flags = TriggerFlags.OnLine)
     {
         var trigger = c.Profile.Root.Children.OfType<Trigger>().FirstOrDefault(t => t.Name == name) ?? c.Profile.Root.Add(new Trigger { Name = name });
+        trigger.Transient = true;
         trigger.Pattern = pattern;
         trigger.PatternType = type;
         trigger.Script = script;

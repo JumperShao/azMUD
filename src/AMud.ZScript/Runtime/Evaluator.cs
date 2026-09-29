@@ -66,8 +66,14 @@ internal sealed class Evaluator
     {
         var v = _engine.Variables.Find(path, f);
         if (v is null) return ZValue.Null;
-        if (v.Type == VariableType.Expression) return _engine.CallUserFunction(v, [], f, textContext);
-        return _engine.Variables.Read(v);
+        return v.Type switch
+        {
+            // aMUD expression variable: evaluated on each read.
+            VariableType.Expression => _engine.CallVariableFunction(v, [], f, textContext),
+            // cMUD "String (expanded)": @var and %func() in the value are expanded on each read.
+            VariableType.ExpandedString => _engine.CallVariableFunction(v, [], f, textContext: true),
+            _ => _engine.Variables.Read(v),
+        };
     }
 
     public ZValue ReadLocal(string name, ExecutionFrame f)

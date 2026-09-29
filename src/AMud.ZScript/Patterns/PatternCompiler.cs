@@ -25,7 +25,11 @@ public interface IPatternEnvironment
 /// <param name="Variables">Names of <c>@variables</c> the pattern depends on (recompile when they change).</param>
 /// <param name="CaptureVariables">Variable paths assigned by <c>&amp;var</c> captures (group names are encoded with <see cref="PatternCompiler.EncodeCaptureVariable"/>).</param>
 /// <param name="GroupCount">Number of numbered groups (<c>%1..%n</c>).</param>
-public sealed record TranslatedPattern(string Regex, IReadOnlyList<string> Variables, IReadOnlyList<string> CaptureVariables, int GroupCount);
+public sealed record TranslatedPattern(string Regex, IReadOnlyList<string> Variables, IReadOnlyList<string> CaptureVariables, int GroupCount)
+{
+    /// <summary>The pattern uses <c>%t</c> (the direction commands), so it changes when the directions change.</summary>
+    public bool UsesDirections { get; init; }
+}
 
 /// <summary>
 /// Translates zMUD/cMUD trigger patterns (docs/reference/zscript-language.md §9.1) and PCRE regex triggers into
@@ -36,7 +40,8 @@ public sealed record TranslatedPattern(string Regex, IReadOnlyList<string> Varia
 /// cMUD's rule of counting opening parentheses from the left, including <c>&amp;var</c> captures and named groups
 /// (in .NET, named groups would otherwise be numbered after all unnamed ones).</para>
 /// <para><c>&amp;VarName</c> captures become an extra named group <c>amudvar_...</c> (see
-/// <see cref="EncodeCaptureVariable"/>); the engine assigns those groups to variables when the trigger fires.
+/// <see cref="EncodeCaptureVariable"/>), reported in <see cref="AMud.Core.Scripting.CompiledPattern.VariableCaptures"/>;
+/// the host assigns those groups to variables when the trigger fires.
 /// <c>($name:pattern)</c> and regex <c>(?&lt;name&gt;...)</c> groups become named groups that the host passes to the
 /// script as <c>$name</c> locals.</para>
 /// <para>zMUD <c>*</c> is greedy (<c>.*</c>). <c>%d %n %w %a %s %x %p [range]</c> match one or more characters;
@@ -108,11 +113,12 @@ public sealed class PatternCompiler
         }
         TranslateZMud(pattern, i, pattern.Length, sb, state);
         while (state.Closers.Count > 0) sb.Append(state.Closers.Pop());
-        return new TranslatedPattern(sb.ToString(), state.Variables, state.CaptureVariables, state.Groups);
+        return new TranslatedPattern(sb.ToString(), state.Variables, state.CaptureVariables, state.Groups) { UsesDirections = state.UsesDirections };
     }
 
     private sealed class State
     {
+        public bool UsesDirections;
         public int Groups;
         public readonly Stack<string> Closers = new();
         public readonly List<string> Variables = new();
@@ -243,7 +249,10 @@ public sealed class PatternCompiler
             case 'p': sb.Append(@"[\p{P}\p{S}]+"); return i + 2;
             case 'q': sb.Append(@"[\p{P}\p{S}]*"); return i + 2;
             case 'e': sb.Append(@"\x1B"); return i + 2;
-            case 't': sb.Append(DirectionAlternation()); return i + 2;
+            case 't':
+                st.UsesDirections = true;
+                sb.Append(DirectionAlternation());
+                return i + 2;
             case '*': sb.Append(".*"); return i + 2;
         }
         if (k == '/')
@@ -462,7 +471,7 @@ public sealed class PatternCompiler
         var st = new State();
         var body = TranslateRegexInto(pattern, st);
         // Unbalanced groups are left unbalanced so that the regex engine reports the error.
-        return new TranslatedPattern(body, st.Variables, st.CaptureVariables, st.Groups);
+        return new TranslatedPattern(body, st.Variables, st.CaptureVariables, st.Groups) { UsesDirections = st.UsesDirections };
     }
 
     private string TranslateRegexInto(string p, State st)

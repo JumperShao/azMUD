@@ -28,6 +28,9 @@ public sealed class CommandContext
 
     public Profile Profile => Engine.Profile;
 
+    /// <summary>The host's user interface, or null (tests, headless sessions: commands fall back to host events).</summary>
+    public IClientUi? Ui => Engine.Host?.Ui;
+
     public IReadOnlyList<Arg> Args => Statement.Args;
 
     public int Count => Statement.Args.Count;

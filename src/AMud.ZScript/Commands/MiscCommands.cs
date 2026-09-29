@@ -52,6 +52,13 @@ internal static partial class CommandRegistrations
             return Flow.Normal;
         });
         RegAsync("EXECWIN", c => c.RunBlockAsync(1), "aMUD has one window per session: the commands run in the current one");
+        Reg("IGNORE", c =>
+        {
+            // #IGNORE [value]: suspends (1) or resumes (0) all trigger processing; toggles without a value.
+            if (TriggerControl(c) is not { } tc) return Flow.Normal;
+            tc.IgnoreTriggers = c.HasValue(0) ? c.Expr(0).AsBool() : !tc.IgnoreTriggers;
+            return Flow.Normal;
+        });
         RegAsync("ALL", async c =>
         {
             var script = c.Engine.GetScript(c.Text(0));
@@ -60,10 +67,8 @@ internal static partial class CommandRegistrations
 
         foreach (var (name, why) in new[]
                  {
-                     ("IGNORE", "needs host support to suspend trigger processing"),
                      ("SS", "Windows Script Host is not available"), ("MSS", "Windows Script Host is not available"),
                      ("SCRIPT", "Windows Script Host is not available"), ("COM", "COM is Windows-only"), ("DDE", "DDE is Windows-only"),
-                     ("PICK", "needs a UI dialog"), ("YESNO", "needs a UI dialog"), ("PROMPT", "needs a UI dialog"),
                      ("AFK", "needs a UI dialog"), ("EDITOR", "needs the UI"), ("HISTORY", "command history is in the UI"),
                      ("H+", "command history is in the UI"), ("H-", "command history is in the UI"),
                      ("HISTLOAD", "command history is in the UI"), ("HISTSAVE", "command history is in the UI"),

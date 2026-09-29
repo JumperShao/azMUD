@@ -23,21 +23,21 @@ internal static partial class CommandRegistrations
         }, "uses IMapService.NotifyMove");
         Reg("NODIR", c =>
         {
-            if (c.Host.Map is not { } map) return Flow.Normal;
-            map.CancelMove();
+            // #NODIR [1]: cancels the last queued move, or (1) the whole queue.
+            c.Host.Map?.CancelMove(all: c.HasValue(0) && c.Expr(0).AsBool());
             return Flow.Normal;
-        }, "removes only the last queued move (IMapService has no 'clear queue')");
+        });
         Reg("TELEPORT", c =>
         {
             if (RequireMap(c) is not { } map) return Flow.Normal;
-            if (ResolveRoom(map, c.Text(0)) is { } room) map.SetCurrentRoom(room);
+            if (ResolveRoom(map, c.Text(0), c.Profile) is { } room) map.SetCurrentRoom(room);
             else c.Warn($"room \"{c.Text(0)}\" not found");
             return Flow.Normal;
         }, "zones are not used to disambiguate rooms");
         Reg("WALK", c =>
         {
             if (RequireMap(c) is not { } map) return Flow.Normal;
-            var target = ResolveRoom(map, c.Text(0));
+            var target = ResolveRoom(map, c.Text(0), c.Profile);
             if (target is null)
             {
                 c.Warn($"room \"{c.Text(0)}\" not found");
@@ -72,7 +72,7 @@ internal static partial class CommandRegistrations
         Reg("DESCRIBE", c =>
         {
             if (RequireMap(c) is not { } map) return Flow.Normal;
-            var id = c.HasValue(0) ? ResolveRoom(map, c.Text(0)) : map.CurrentRoomId;
+            var id = c.HasValue(0) ? ResolveRoom(map, c.Text(0), c.Profile) : map.CurrentRoomId;
             if (id is null || map.GetRoom(id.Value) is not { } room)
             {
                 c.Warn("room not found");
@@ -87,9 +87,12 @@ internal static partial class CommandRegistrations
 
         Reg("OK", c =>
         {
+            c.Host.Map?.ConfirmMove();
             c.Engine.Speedwalk.Ok(c.HasValue(0) && c.Expr(0).AsBool(), c.Frame);
             return Flow.Normal;
-        }, "slow walking only: the next step is sent on #OK (not on the prompt)");
+        }, "confirms the mapper's oldest pending move; slow walks send their next step on #OK (not on the prompt)");
+        Reg("LOCATION", Location, "location markers are LocationSetting settings; there is no separate 'current scripting location'");
+        Reg("UNLOC", c => RemoveSetting<LocationSetting>(c, l => string.Equals(l.Name, c.Text(0).Trim(), StringComparison.OrdinalIgnoreCase)));
         Reg("STEP", c =>
         {
             c.Engine.Speedwalk.Step(c.HasValue(0) ? c.Text(0) : null, c.Frame);
@@ -136,14 +139,49 @@ internal static partial class CommandRegistrations
                      ("DOOR", "IMapService cannot edit exits"), ("MAKEROOM", "IMapService cannot create rooms"),
                      ("MERGE", "IMapService cannot merge rooms"), ("PORTAL", "IMapService has no portals"),
                      ("UNPORTAL", "IMapService has no portals"), ("ZONE", "IMapService has no zones API"),
-                     ("LOCATION", "IMapService has no location markers"), ("WITHLOC", "IMapService has no location markers"),
-                     ("TRACK", "IMapService has no location markers"), ("UNLOC", "IMapService has no location markers"),
+                     ("WITHLOC", "there is no separate scripting location"), ("TRACK", "the map window's tracking is not exposed to scripts"),
                      ("QUEUE", "IMapService has no direction queue access"), ("PATHHIGH", "IMapService cannot highlight paths"),
                      ("CONFIGURE", "no mapper configuration files"),
                      ("RECALL", "IMapService has no recall room"), ("LOOK", "the mapper reads rooms itself"),
                      ("FIND", "the mapper reads rooms itself; the database module is not implemented"),
                  })
             Unsupported(name, why);
+    }
+
+    /// <summary>
+    /// #LOCATION [name [roomkey] [color]]: creates or moves a map location marker (a <see cref="LocationSetting"/>).
+    /// Without a room the marker goes to the mapper's current room. With no arguments the markers are listed.
+    /// </summary>
+    private static Flow Location(CommandContext c)
+    {
+        if (c.Count == 0 || !c.HasValue(0))
+        {
+            List<LocationSetting>(c, l => $"{l.Name}: {(l.RoomId is { } id ? id.ToString(System.Globalization.CultureInfo.InvariantCulture) : "?")}");
+            return Flow.Normal;
+        }
+        var name = c.Text(0).Trim();
+        var map = c.Host.Map;
+        int? room = null;
+        string? color = null;
+        if (c.HasValue(1))
+        {
+            // The second argument is the room, unless it is not a room number: then it is the colour.
+            var second = c.Text(1).Trim();
+            if (int.TryParse(second, out var id)) room = id;
+            else color = second;
+        }
+        if (c.HasValue(2)) color = c.Text(2).Trim();
+        room ??= map is { CurrentRoomId: >= 0 } m ? m.CurrentRoomId : null;
+        var location = Upsert<LocationSetting>(TargetClass(c, null), c.Profile, l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
+        location.Name = name;
+        if (room is not null || location.RoomId is null) location.RoomId = room;
+        if (color is not null)
+        {
+            if (Colors.TryParse(color, out var spec) && spec.Foreground is { } rgb) location.Color = rgb;
+            else c.Warn($"unknown color \"{color}\"");
+        }
+        c.Engine.OnSettingsChanged(location);
+        return Flow.Normal;
     }
 
     private static IMapService? RequireMap(CommandContext c)
@@ -153,11 +191,16 @@ internal static partial class CommandRegistrations
         return null;
     }
 
-    /// <summary>Resolves a room reference: a room id, or a name / short name.</summary>
-    internal static int? ResolveRoom(IMapService map, string reference)
+    /// <summary>Resolves a room reference: a room id, a <c>:location</c> marker, or a name / short name.</summary>
+    internal static int? ResolveRoom(IMapService map, string reference, Profile? profile = null)
     {
         reference = reference.Trim();
         if (reference.Length == 0) return map.CurrentRoomId >= 0 ? map.CurrentRoomId : null;
+        if (reference.Length > 1 && reference[0] == ':' && profile is not null)
+        {
+            var name = reference[1..];
+            return profile.Active<LocationSetting>().FirstOrDefault(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase))?.RoomId;
+        }
         if (int.TryParse(reference, out var id)) return map.GetRoom(id) is null ? null : id;
         var rooms = map.FindRooms(reference);
         return rooms.Count > 0 ? rooms[0].Id : null;

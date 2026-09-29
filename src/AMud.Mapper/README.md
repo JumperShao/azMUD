@@ -14,19 +14,22 @@ Format references: `docs/formats/cmud-map-dbm.md`, `docs/reference/zmud-mapper.m
 | `AMud.Mapper.Pathing` | `PathFinder`, `PathOptions`, `MapPath`, `PathStep` |
 | `AMud.Mapper.Tracking` | `RoomTracker`, `RoomObservation`, `ObservedExit`, `RoomTagAccumulator`, `ExitParser`, `IRoomTextCapture`, `ParagraphRoomCapture` |
 | `AMud.Mapper.Editing` | `MapEditor` (undo/redo), `IMapEdit` and the edit classes |
-| `AMud.Mapper.Services` | `MapService`: implements `AMud.Core.Mapping.IMapService` plus the script helpers |
+| `AMud.Mapper.Services` | `MapService`: implements `AMud.Core.Mapping.IMapService` (rooms with their `Vnum`, `NotifyMove` → bool, `CancelMove(all)`, `ConfirmMove`, `FindPathRooms` for walk highlighting) plus the script helpers |
 
 ## Wiring it into a session
 
 ```csharp
 var map = MapService.Open(profile.MapFile!);          // also reads <map>.ini (AutoDoor, SaveDoorPath, ConnectStub...)
+var start = map.ApplyProfile(profile);                // the profile's settings, see below; returns the first location's room
+// ApplyProfile is shorthand for:
 map.Directions = DirectionTable.FromMap(map.Database) // DirTbl speedwalk chars
-    .With(packageDirections);                         // package kind 8 rows: DirectionDefinition.FromPackage(name, val, subkind, userint)
-map.SetLocation("forestseer", 11916);                 // package kind 14 location objects (":name" references)
+    .With(profile);                                   // Profile.Active<DirectionSetting>() (package kind 8 / #DIR), in priority order
+map.SpeedwalkChar = profile.Syntax.SpeedwalkChar;
+map.SetLocation("forestseer", 11916);                 // every enabled LocationSetting (package kind 14, ":name" references)
 map.Tracker.Mode = MapperMode.Follow;                 // or MapperMode.Map to automap
 
 // For every command actually sent to the MUD (after alias expansion, one command at a time):
-map.NotifyMove(command);                              // ignores non-movement commands
+bool moved = map.NotifyMove(command);                 // true if it was a movement (queued); other commands are ignored
 
 // Room data from the MUD:
 map.OnGmcp(package, json);                            // "Room.Info" (IRE and Aardwolf shapes)
@@ -75,7 +78,7 @@ key (`UseRoomKeys = true`, `%roommode 1`, default) or vnum (`%roommode 0`, curre
 | `#MOVE dir` | `Move(dir)` |
 | `#MAP dir` | `Move(dir)` plus the recorded path (path recording belongs to the script engine) |
 | `#MAKEROOM dir [name] [desc]` | `MakeRoom("cmd|mapdir|returncmd" or dir, name, desc)` |
-| `#NODIR [1]`, `#OK` | `CancelMove(all)`, `ConfirmMove()` |
+| `#NODIR [1]`, `#OK` | `CancelMove(all)`, `ConfirmMove()` (also on `IMapService`) |
 | `%lastdir`, `%nextroom`, `%inwalk`-style queue state | `Tracker.NextPendingMove`, `Tracker.Queue`, `Tracker.PredictedRoomId` |
 | `%portal(name[, room])`, `#PORTAL name [room]`, `#UNPORTAL` | `Portal(name)`, `SetPortal(name, key)`, `Editor.RemovePortal(name)` |
 | `%portalenabled(name[, value])` | `PortalEnabled(name, value)` (returns the previous state) |
@@ -90,7 +93,11 @@ key (`UseRoomKeys = true`, `%roommode 1`, default) or vnum (`%roommode 0`, curre
 ## Behaviour notes
 
 **Directions.** `MapDir` uses cMUD's stored codes: 0 n … 7 nw, 8 up, 9 down, 10 other, 11 none. (AMud.Core's
-`Direction` differs above 9; use `ToCoreDirection`/`FromCoreDirection`.) `DirectionTable.English` is the stock
+`Direction` differs above 9: it has In = 10, Out = 11 and Other = 12, which all map to cMUD's "other"; use
+`ToCoreDirection`/`FromCoreDirection`.) Direction settings live in the profile's settings tree as
+`DirectionSetting`s, so they can be enabled, disabled and edited like any setting; `DirectionDefinition.FromSetting`
+converts one (a setting whose `MapDirection` is null, cMUD "none", becomes `MapDir.None`: recognised for speedwalks
+but never moving the map). `DirectionTable.English` is the stock
 "English Directions" package: `n s e w u d`, and `h`=nw, `j`=ne, `k`=sw, `l`=se as speedwalk characters.
 
 **Speedwalk strings** (what `%walk` returns): a leading `.`, runs of direction characters with counts (`3n`, max 999 per

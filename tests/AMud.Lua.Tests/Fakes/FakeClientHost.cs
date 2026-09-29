@@ -2,7 +2,6 @@ using AMud.Core.Mapping;
 using AMud.Core.Model;
 using AMud.Core.Scripting;
 using AMud.Core.Text;
-using ModelEventHandler = AMud.Core.Model.EventHandler;
 
 namespace AMud.Lua.Tests.Fakes;
 
@@ -76,17 +75,20 @@ public sealed class FakeClientHost : IClientHost
 
     public IScriptEngine? GetEngine(ScriptLanguage language) => _engines.GetValueOrDefault(language);
 
-    /// <summary>Like ClientSession: runs matching enabled event handler settings with %0 = all args joined.</summary>
+    /// <summary>Like ClientSession: runs matching enabled event settings with %0 = all args joined and $params bound.</summary>
     public void RaiseEvent(string name, params string[] args)
     {
         Events.Add((name, args));
-        var handlers = Profile.Active<ModelEventHandler>()
+        var handlers = Profile.Active<EventSetting>()
             .Where(h => string.Equals(h.EventName, name, StringComparison.OrdinalIgnoreCase)).ToList();
         foreach (var handler in handlers)
         {
             var all = new List<string> { string.Join(' ', args) };
             all.AddRange(args);
-            RunScript(handler.Script, handler.Language, new ScriptContext { Args = all, Source = handler });
+            var named = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < handler.Parameters.Count; i++)
+                named[handler.Parameters[i].TrimStart('$')] = i < args.Length ? args[i] : "";
+            RunScript(handler.Script, handler.Language, new ScriptContext { Args = all, Named = named, Source = handler });
         }
     }
 
@@ -102,7 +104,12 @@ public sealed class FakeClientHost : IClientHost
     public void Connect(string host, int port) => Connects.Add((host, port));
     public void Disconnect() => Disconnects++;
     public IDisposable Schedule(TimeSpan delay, Action action) => Scheduler.Schedule(delay, action);
-    public void NotifySettingsChanged(SettingItem? item = null) => SettingsChanged.Add(item);
+    /// <summary>Like ClientSession: records the change, then tells every engine so it can drop caches.</summary>
+    public void NotifySettingsChanged(SettingItem? item = null)
+    {
+        SettingsChanged.Add(item);
+        foreach (var engine in _engines.Values.ToList()) engine.SettingsChanged(item);
+    }
     public void SetStatus(string text) => Statuses.Add(text);
     public void PlaySound(string? path) => Sounds.Add(path);
     public void Error(string message) => Errors.Add(message);

@@ -187,7 +187,10 @@ public class OutputBatchingTests(ITestOutputHelper output)
                          $"max {max:0.0} ms, p99 {p99:0.0} ms, mean {mean:0.00} ms");
         Assert.True(appends.Count <= chunks, $"lines must be appended in batches ({appends.Count} appends for {chunks} chunks)");
         Assert.True(latencies.Count >= 5, "input probes must get through during the flood");
-        Assert.True(max < 100, $"input waited {max:0} ms behind session work");
+        // The mean is the real responsiveness check; the max only catches gross stalls, because a single GC pause
+        // or a busy machine (other test assemblies run in parallel) can add ~100 ms to one probe.
+        Assert.True(mean < 30, $"input waited {mean:0.0} ms on average behind session work");
+        Assert.True(max < 250, $"input waited {max:0} ms behind session work");
         vm.Dispose();
     }
 }

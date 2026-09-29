@@ -14,6 +14,7 @@ internal static partial class FunctionRegistrations
         RegisterTime();
         RegisterEnvironment();
         RegisterMap();
+        RegisterDialogs();
     }
 
     private static FunctionInfo F(string name, FunctionHandler handler, string? note = null)

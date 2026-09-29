@@ -1,9 +1,9 @@
 using AMud.App.Services;
 using AMud.App.Tests.Support;
+using AMud.Core.Mapping;
 using AMud.Core.Model;
 using AMud.Import;
 using AMud.Import.Cmud;
-using ImportDirection = AMud.Import.Cmud.DirectionDefinition;
 
 namespace AMud.App.Tests;
 
@@ -15,12 +15,13 @@ public class ImportMergeTests
         var cls = p.Root.Add(new ClassFolder { Name = "Combat" });
         cls.Add(new Alias { Name = "k", Script = "kill @target" });
         p.Root.Add(new Trigger { Pattern = "^You are hungry", Script = "eat" });
+        p.Root.ObjectType = ClassObjectType.Window;
+        p.Root.Guid = "{G}";
         p.Options["cmud.sessionIni.x"] = "1";
         fill?.Invoke(p);
         var d = new CmudProfileData();
         d.Items[p.Root.Id] = new SettingExtras();
-        d.Directions.Add(new ImportDirection { Character = "n", MapDirection = MapDirection.North, Commands = ["n", "north"] });
-        d.Locations.Add(new LocationObject { Name = "me", RoomId = "12" });
+        d.Unsupported.Add(new PreservedSetting { Kind = (CmudKind)42 });
         data?.Invoke(d);
         return new SettingsImportResult(SettingsFormat.ZScriptText, "src.txt", p, d, []);
     }
@@ -39,8 +40,8 @@ public class ImportMergeTests
         Assert.Equal("1", target.Options["cmud.sessionIni.x"]);
         var data = target.TryGetCmudData()!;
         Assert.True(data.Items.ContainsKey(target.Root.Id)); // primary window extras re-keyed to the target root
-        Assert.Single(data.Directions);
-        Assert.Single(data.Locations);
+        Assert.Single(data.Unsupported);
+        Assert.Equal((ClassObjectType.Window, "{G}"), (target.Root.ObjectType, target.Root.Guid)); // the primary window
     }
 
     [Fact]
@@ -49,7 +50,9 @@ public class ImportMergeTests
         var target = new Profile { Name = "t", Host = "keep.example", Port = 23, MapFile = "/keep.dbm", Character = "Al" };
         target.Options["cmud.sessionIni.x"] = "old";
         var existing = target.GetCmudData();
-        existing.Directions.Add(new ImportDirection { Character = "u", MapDirection = MapDirection.Up, Commands = ["up"] });
+        existing.Unsupported.Add(new PreservedSetting { Kind = (CmudKind)43 });
+        var up = target.Root.Add(new DirectionSetting { Character = "u", MapDirection = Direction.Up });
+        up.Commands.Add("up");
 
         CmudImportService.Merge(Imported(), target);
         Assert.Equal("keep.example", target.Host);
@@ -58,8 +61,8 @@ public class ImportMergeTests
         Assert.Equal("Al", target.Character);
         Assert.Equal("old", target.Options["cmud.sessionIni.x"]);
         Assert.Same(existing, target.TryGetCmudData());
-        Assert.Equal(2, existing.Directions.Count); // appended
-        Assert.Single(existing.Locations);
+        Assert.Equal(2, existing.Unsupported.Count); // appended
+        Assert.Same(target.Root, up.Parent);
     }
 
     [Fact]
@@ -67,7 +70,7 @@ public class ImportMergeTests
     {
         using var dir = new TempDir();
         var file = dir.File("script.txt");
-        await File.WriteAllTextAsync(file, "#ALIAS gs {say hi}\n#TRIGGER {^You are hungry} {eat bread}\n#VAR target orc\n");
+        await File.WriteAllTextAsync(file, "#ALIAS gs {say hi}\n#TRIGGER {^You are hungry} {eat bread}\n#VAR target orc\n", TestContext.Current.CancellationToken);
         var target = new Profile { Name = "t" };
         var summary = await new CmudImportService().ImportSettingsAsync(file, target);
         Assert.StartsWith("Imported 3 settings", summary);

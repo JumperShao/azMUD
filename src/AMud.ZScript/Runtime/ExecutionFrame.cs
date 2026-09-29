@@ -30,6 +30,26 @@ internal sealed class LoopState
     public ZValue Val;
 }
 
+/// <summary>
+/// Results of the dialogs (<c>%prompt</c>, <c>%pick</c>, <c>%yesno</c>) a statement has already shown. Expression
+/// evaluation is synchronous, so a function whose dialog is still open throws <see cref="PendingDialogException"/>;
+/// the statement runner waits for the dialog and then runs the statement again, and the function calls take their
+/// results from here in order.
+/// </summary>
+internal sealed class DialogReplay
+{
+    public List<object?> Results { get; } = new();
+
+    /// <summary>Index of the next result to hand out during the current run of the statement.</summary>
+    public int Next { get; set; }
+}
+
+/// <summary>Thrown by a dialog function whose dialog has not been answered yet (see <see cref="DialogReplay"/>).</summary>
+internal sealed class PendingDialogException(Task<object?> task) : Exception("A dialog is waiting for the user.")
+{
+    public Task<object?> Task { get; } = task;
+}
+
 /// <summary>A script thread (created by #WAIT and friends, or #THREAD).</summary>
 internal sealed class ScriptThread
 {
@@ -65,7 +85,14 @@ internal sealed class ExecutionFrame
         Depth = (caller?.Depth ?? 0) + 1;
         Capture = caller?.Capture;
         Thread = caller?.Thread;
+        AbortGeneration = caller?.AbortGeneration ?? 0;
     }
+
+    /// <summary>
+    /// The engine's abort generation when the root script started (<see cref="ZScriptEngine.Abort"/> increments the
+    /// engine's counter, which stops every frame started before it).
+    /// </summary>
+    public long AbortGeneration { get; set; }
 
     public ScriptContext Context { get; }
 
@@ -100,6 +127,50 @@ internal sealed class ExecutionFrame
     public IReadOnlyList<string>? RestArgs { get; init; }
 
     public LineContext? Line => Context.Line;
+
+    // ------------------------------------------------------------------ dialog replay (%prompt, %pick, %yesno)
+
+    private List<DialogReplay?>? _replays;
+
+    /// <summary>Number of statements of this frame that are running (nested blocks increase it).</summary>
+    public int StatementDepth { get; private set; }
+
+    /// <summary>Called when a statement starts; returns its depth.</summary>
+    public int EnterStatement() => ++StatementDepth;
+
+    /// <summary>Called when the statement at <paramref name="depth"/> ends: its dialog results are dropped.</summary>
+    public void ExitStatement(int depth)
+    {
+        TruncateReplays(depth - 1);
+        StatementDepth = depth - 1;
+    }
+
+    /// <summary>Drops the dialog results of statements nested deeper than <paramref name="depth"/>.</summary>
+    public void TruncateReplays(int depth)
+    {
+        if (_replays is { } r && r.Count > depth) r.RemoveRange(depth, r.Count - depth);
+    }
+
+    /// <summary>The dialog results of the statement at <paramref name="depth"/> (created on first use).</summary>
+    public DialogReplay ReplayAt(int depth)
+    {
+        _replays ??= new List<DialogReplay?>();
+        while (_replays.Count < depth) _replays.Add(null);
+        return _replays[depth - 1] ??= new DialogReplay();
+    }
+
+    /// <summary>
+    /// The dialog results of the innermost running statement that can suspend and re-run (function bodies defer to
+    /// the statement that called them), or null when there is none (an expression evaluated by the host).
+    /// </summary>
+    public DialogReplay? ActiveReplay()
+    {
+        for (var f = this; f is not null; f = f.Caller)
+        {
+            if (!f.IsFunction) return f.StatementDepth > 0 ? f.ReplayAt(f.StatementDepth) : null;
+        }
+        return null;
+    }
 
     // ------------------------------------------------------------------ locals
 

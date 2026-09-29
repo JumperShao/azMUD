@@ -4,38 +4,19 @@ using AMud.Core.Model;
 using AMud.Core.Scripting;
 using KeraLua;
 using LuaState = KeraLua.Lua;
-using EventHandler = AMud.Core.Model.EventHandler;
 
 namespace AMud.Lua;
 
 public sealed partial class LuaScriptEngine
 {
-    private const string CallbackComment = "Created by a Lua script; calls a Lua function (removed when the session closes)";
+    private const string CallbackComment = "Created by a Lua script; calls a Lua function (not saved)";
     private static readonly Regex CallbackBody = new("^return amud\\._invoke\\(\"([0-9a-fA-F]+)\", \\.\\.\\.\\)$", RegexOptions.CultureInvariant);
 
-    /// <summary>Settings whose script calls a Lua function; they cannot survive the Lua state, so they are removed on dispose.</summary>
+    /// <summary>
+    /// Settings whose script calls a Lua function. They are <see cref="SettingItem.Transient"/> (never saved) and are
+    /// removed on dispose, because the function does not outlive the Lua state.
+    /// </summary>
     private readonly HashSet<SettingItem> _callbackItems = new(ReferenceEqualityComparer.Instance);
-
-    /// <summary>cMUD object properties that aMUD's model does not store; values are kept in memory so scripts can read them back.</summary>
-    private static readonly HashSet<string> UnmodelledProperties = new(StringComparer.Ordinal)
-    {
-        "autoappend", "parsearg", "sorted", "submenu", "setdef", "isexternal", "haswindow", "isvisible", "attachcommand",
-        "showstatbar", "trigcolor", "verbatim", "subclass", "showinbar", "showinwin", "toggle", "panelnum", "boolval",
-        "butw", "buth", "butl", "butt", "autosize", "autopos", "offcol", "oncol", "transparent", "explore", "doinset",
-        "bitname", "margin", "tooltip", "iconleft", "alignright", "dostack", "gaugelowcol", "gaugebackcol", "gaugelow",
-        "textcol", "seper", "multistate", "ismenu", "isgauge", "showbar",
-    };
-
-    private static readonly Dictionary<string, object?> UnmodelledDefaults = new(StringComparer.Ordinal)
-    {
-        ["autoappend"] = false, ["parsearg"] = true, ["sorted"] = false, ["submenu"] = false, ["setdef"] = false,
-        ["isexternal"] = false, ["haswindow"] = false, ["isvisible"] = true, ["attachcommand"] = true, ["showstatbar"] = true,
-        ["trigcolor"] = 0L, ["verbatim"] = false, ["showinbar"] = true, ["showinwin"] = false, ["transparent"] = true,
-        ["autosize"] = true, ["autopos"] = true, ["seper"] = false, ["multistate"] = false, ["ismenu"] = false,
-        ["isgauge"] = false, ["showbar"] = true, ["panelnum"] = 1L,
-    };
-
-    private readonly Dictionary<(SettingItem, string), object?> _extraProperties = new();
 
     private void RegisterSettingNatives(LuaState L, int t)
     {
@@ -109,8 +90,14 @@ public sealed partial class LuaScriptEngine
         "function" => "func",
         "variable" => "var",
         "statusbar" => "status",
+        "menuitem" => "menu",
+        "direction" => "dir",
+        "tabword" => "tab",
         var k => k,
     };
+
+    /// <summary>True for the window/module containers cMUD's zs.getmodule lists.</summary>
+    private static bool IsModule(ClassFolder c) => c.ObjectType is ClassObjectType.Module or ClassObjectType.Window;
 
     private IEnumerable<SettingItem> ListOf(string kind)
     {
@@ -120,21 +107,28 @@ public sealed partial class LuaScriptEngine
             "alias" => p.All<Alias>(),
             "trigger" => p.Root.Descendants().Where(i => i is Trigger or Alarm),
             "var" => p.All<Variable>(),
-            "event" => p.All<EventHandler>(),
+            "event" => p.All<EventSetting>(),
+            "func" => p.All<FunctionSetting>(),
+            "menu" => p.All<MenuItem>(),
             "path" => p.All<PathSetting>(),
             "button" => p.All<Button>(),
             "status" => p.All<StatusBarItem>(),
             "class" => p.All<ClassFolder>(),
-            "module" => new SettingItem[] { p.Root }.Concat(p.All<ClassFolder>().Where(c => c.Flags.HasFlag(ClassFlags.Module))),
+            "module" => new SettingItem[] { p.Root }.Concat(p.All<ClassFolder>().Where(IsModule)),
             "macro" => p.All<Macro>(),
             "alarm" => p.All<Alarm>(),
             "gauge" => p.All<Gauge>(),
-            "func" or "menu" => [],
+            "tab" => p.All<TabWord>(),
+            "dir" => p.All<DirectionSetting>(),
+            "location" => p.All<LocationSetting>(),
             var k => throw new LuaApiException($"unknown setting kind '{k}'"),
         };
     }
 
-    /// <summary>cMUD zs.get&lt;kind&gt;(id): id is a 1-based index or a name/ID (patterns for triggers, captions for buttons).</summary>
+    /// <summary>
+    /// cMUD zs.get&lt;kind&gt;(id): id is a 1-based index or a name/ID. Names/IDs are matched first, then what else
+    /// identifies the setting (patterns for triggers, captions for buttons and menus, event names for events).
+    /// </summary>
     private SettingItem? Lookup(string kind, object? id)
     {
         var list = ListOf(kind);
@@ -151,7 +145,9 @@ public sealed partial class LuaScriptEngine
             var byPath = name.IndexOfAny(['/', '\\']) >= 0 ? Host.Profile.Root.ResolveClass(name.TrimStart('/', '\\')) : null;
             if (byPath is not null) return byPath;
         }
-        return list.FirstOrDefault(i => Matches(i, name));
+        var materialized = list as IList<SettingItem> ?? list.ToList();
+        return materialized.FirstOrDefault(i => i.Name.Length > 0 && string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase))
+            ?? materialized.FirstOrDefault(i => Matches(i, name));
     }
 
     private static bool Matches(SettingItem item, string name)
@@ -162,6 +158,8 @@ public sealed partial class LuaScriptEngine
             Trigger t => Eq(t.Name, name) || Eq(t.Pattern, name),
             Alarm a => Eq(a.Name, name) || Eq(a.TimeSpec, name),
             Button b => Eq(b.Name, name) || Eq(b.Caption, name),
+            EventSetting e => Eq(e.Name, name) || Eq(e.EventName, name),
+            MenuItem m => Eq(m.Name, name) || Eq(m.Caption, name),
             ClassFolder c => Eq(c.Name, name) || Eq(c.FullPath, name),
             _ => Eq(item.Name, name),
         };
@@ -197,10 +195,11 @@ public sealed partial class LuaScriptEngine
         return root.Add(new ClassFolder { Name = name });
     }
 
+    /// <summary>The window or module containing <paramref name="cls"/> (cMUD zs.curmodule), or the root.</summary>
     private ClassFolder ModuleOf(ClassFolder cls)
     {
         for (var c = cls; c is not null; c = c.Parent)
-            if (c.Flags.HasFlag(ClassFlags.Module)) return c;
+            if (IsModule(c)) return c;
         return Host.Profile.Root;
     }
 
@@ -217,13 +216,18 @@ public sealed partial class LuaScriptEngine
         Trigger => "trigger",
         Alarm => "alarm",
         Variable => "var",
-        EventHandler => "event",
+        EventSetting => "event",
+        FunctionSetting => "func",
+        MenuItem => "menu",
         ClassFolder => "class",
         Macro => "key",
         Button => "button",
         PathSetting => "path",
         Gauge => "gauge",
         StatusBarItem => "status",
+        TabWord => "tab",
+        DirectionSetting => "dir",
+        LocationSetting => "location",
         _ => item.Kind.ToString().ToLowerInvariant(),
     };
 
@@ -233,11 +237,16 @@ public sealed partial class LuaScriptEngine
         Trigger t => $"Trigger: {t.Pattern}",
         Alarm a => $"Alarm: {a.TimeSpec}",
         Variable v => $"Var: {v.Name}",
-        EventHandler e => $"Event: {e.EventName}",
+        EventSetting e => e.Name.Length > 0 ? $"Event: {e.EventName} ({e.Name})" : $"Event: {e.EventName}",
+        FunctionSetting f => $"Func: {f.Name}",
+        MenuItem m => $"Menu: {(m.Name.Length > 0 ? m.Name : m.Caption)}",
         ClassFolder { IsRoot: true } => $"Module: {Host.Profile.Name}",
+        ClassFolder c when IsModule(c) => $"Module: {c.FullPath}",
         ClassFolder c => $"Class: {c.FullPath}",
         Macro m => $"Key: {m.Key}",
         Button b => $"Button: {(b.Name.Length > 0 ? b.Name : b.Caption)}",
+        DirectionSetting d => $"Direction: {d.Character}",
+        TabWord w => $"Tab: {w.Name}",
         _ => $"{KindName(item)}: {item.Name}",
     };
 
@@ -252,325 +261,6 @@ public sealed partial class LuaScriptEngine
         }
         return 0;
     }
-
-    // ================================================================== properties
-
-    private static string LanguageName(ScriptLanguage l) => l == ScriptLanguage.Lua ? "Lua" : "zScript";
-
-    private static ScriptLanguage ParseLanguage(object? value) =>
-        ZScriptValues.ToText(value).Trim().ToLowerInvariant() switch
-        {
-            "lua" => ScriptLanguage.Lua,
-            "zscript" or "cscript" or "zmud" or "cmud" or "" => ScriptLanguage.ZScript,
-            var s => throw new LuaApiException($"unknown script language '{s}' (use \"Lua\" or \"zScript\")"),
-        };
-
-    private static bool ToBool(object? v) => v switch
-    {
-        null => false,
-        bool b => b,
-        long l => l != 0,
-        double d => d != 0,
-        string s => s.Length > 0 && s != "0" && !s.Equals("false", StringComparison.OrdinalIgnoreCase),
-        _ => true,
-    };
-
-    private static int ToInt(object? v, string prop) => v switch
-    {
-        long l => (int)l,
-        double d => (int)d,
-        string s when int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) => i,
-        _ => throw new LuaApiException($"property '{prop}' expects a number"),
-    };
-
-    private object? GetProperty(SettingItem item, string key)
-    {
-        key = key.ToLowerInvariant();
-        switch (key)
-        {
-            case "name": return item is ClassFolder { IsRoot: true } ? Host.Profile.Name : item.Name;
-            case "uid": return item.Id;
-            case "kind": return KindName(item);
-            case "index": return (long)IndexOf(item);
-            case "isvalid": return IsAttached(item);
-            case "class": return item.Parent;
-            case "classpath": return item.ClassPath;
-            case "enabled": return item.Enabled;
-            case "priority": return (long)item.Priority;
-            case "comment": return item.Comment ?? "";
-            case "language": return item is ScriptedSetting ss ? LanguageName(ss.Language) : null;
-            case "value" or "script": return ValueOf(item);
-        }
-        switch (item)
-        {
-            case Alias a when key is "isregex" or "regex": return a.IsRegex;
-            case Variable v:
-                switch (key)
-                {
-                    case "fullname": return v.Name;
-                    case "usedef": return v.UseDefault;
-                    case "defval" or "default": return v.DefaultValue ?? "";
-                    case "vartype": return (long)ZScriptValues.ToCmudVarType(v.Type);
-                    case "type": return v.Type.ToString().ToLowerInvariant();
-                    case "text" or "rawvalue": return v.Value;
-                }
-                break;
-            case Trigger t:
-                switch (key)
-                {
-                    case "trigger" or "pattern" or "fullname": return t.Pattern;
-                    case "isregex" or "regex": return t.PatternType == TriggerPatternType.Regex;
-                    case "waitcr" or "online": return t.Has(TriggerFlags.OnLine);
-                    case "bothcr" or "prompt": return t.Has(TriggerFlags.OnPrompt);
-                    case "iscommand" or "input": return t.Has(TriggerFlags.OnInput);
-                    case "exclusive" or "stop": return t.Has(TriggerFlags.StopFurther);
-                    case "iscolor" or "matchcolor": return t.Has(TriggerFlags.MatchColor);
-                    case "casesensitive": return t.Has(TriggerFlags.CaseSensitive);
-                    case "repeat": return t.Has(TriggerFlags.RepeatMatches);
-                    case "temp" or "oneshot": return t.Has(TriggerFlags.Temporary);
-                    case "isalarm": return false;
-                    case "isexp": return false;
-                    case "curcond" or "state": return (long)(Host.TriggerControl?.GetState(t) ?? 0);
-                    case "condkind":
-                        var state = Host.TriggerControl?.GetState(t) ?? 0;
-                        return state <= 0 || state > t.Conditions.Count ? "pattern" : t.Conditions[state - 1].ConditionType.ToString().ToLowerInvariant();
-                    case "numconds" or "states": return (long)(t.Conditions.Count + 1);
-                }
-                break;
-            case Alarm a:
-                switch (key)
-                {
-                    case "trigger" or "pattern" or "fullname" or "spec" or "interval": return a.TimeSpec;
-                    case "isalarm": return true;
-                    case "temp" or "oneshot": return a.Temporary;
-                    case "remaining": return Host.AlarmControl?.GetRemaining(a)?.TotalSeconds;
-                }
-                break;
-            case EventHandler e:
-                switch (key)
-                {
-                    case "event" or "fullname": return e.EventName;
-                    case "params" or "parameters": return e.Parameters.ToList();
-                }
-                break;
-            case ClassFolder c:
-                switch (key)
-                {
-                    case "fullname": return c.IsRoot ? Host.Profile.Name : c.FullPath;
-                    case "eninit" or "enableonconnect": return c.Flags.HasFlag(ClassFlags.EnableOnConnect);
-                    case "disinit" or "disableonconnect": return c.Flags.HasFlag(ClassFlags.DisableOnConnect);
-                    case "ispublished" or "ismodule": return c.IsRoot || c.Flags.HasFlag(ClassFlags.Module);
-                    case "haswindow": return c.IsRoot;
-                }
-                break;
-            case Button b:
-                switch (key)
-                {
-                    case "caption" or "oncaption": return b.Caption;
-                    case "offcaption": return b.OffCaption ?? b.Caption;
-                    case "oncommand": return b.Script;
-                    case "offcommand": return b.OffScript ?? b.Script;
-                    case "istoggle": return b.IsToggle;
-                    case "fullname": return b.Caption;
-                }
-                break;
-            case Macro m when key is "key" or "fullname": return m.Key;
-            case PathSetting p when key is "path" or "speedwalk" or "fullname": return p.Speedwalk;
-            case StatusBarItem s when key is "expression": return s.Expression;
-            case Gauge g:
-                switch (key)
-                {
-                    case "caption" or "fullname": return g.Caption;
-                    case "gaugemax" or "max": return g.MaxExpression;
-                    case "color": return g.Color;
-                }
-                break;
-        }
-        if (key == "fullname") return item.Name;
-        if (_extraProperties.TryGetValue((item, key), out var extra)) return extra;
-        if (UnmodelledProperties.Contains(key)) return UnmodelledDefaults.GetValueOrDefault(key);
-        throw new LuaApiException($"{KindName(item)} objects have no property '{key}'");
-    }
-
-    private object? ValueOf(SettingItem item) => item switch
-    {
-        ScriptedSetting s => s.Script,
-        Variable v => v.Type == VariableType.Expression && Bridge is { } bridge
-            ? bridge.Evaluate(v.Value, CurrentContext)
-            : ZScriptValues.FromVariable(v),
-        PathSetting p => p.Speedwalk,
-        StatusBarItem s => s.Expression,
-        Gauge g => g.ValueExpression,
-        _ => "",
-    };
-
-    private void SetProperty(SettingItem item, string key, object? value, string fn)
-    {
-        key = key.ToLowerInvariant();
-        string S() => ZScriptValues.ToText(value);
-        switch (key)
-        {
-            case "index" or "isvalid" or "kind" or "uid" or "classpath" or "isalarm":
-                throw new LuaApiException($"property '{key}' is read-only");
-            case "name" when item is EventHandler e: e.EventName = S(); return;
-            case "name":
-                if (item is ClassFolder { IsRoot: true }) throw new LuaApiException("the module name cannot be changed from Lua");
-                item.Name = S();
-                return;
-            case "enabled": item.Enabled = ToBool(value); return;
-            case "priority": item.Priority = ToInt(value, key); return;
-            case "comment": item.Comment = value is null ? null : S(); return;
-            case "class":
-                if (item is ClassFolder { IsRoot: true }) throw new LuaApiException("the root class cannot be moved");
-                var cls = ResolveClassArg(value, create: true) ?? Host.Profile.Root;
-                if (item is ClassFolder moving && IsAncestor(moving, cls)) throw new LuaApiException("a class cannot be moved inside itself");
-                cls.Add(item);
-                return;
-            case "language" when item is ScriptedSetting ls: ls.Language = ParseLanguage(value); return;
-            case "value" or "script":
-                SetValue(item, value);
-                return;
-        }
-        switch (item)
-        {
-            case Alias a when key is "isregex" or "regex": a.IsRegex = ToBool(value); return;
-            case Variable v:
-                switch (key)
-                {
-                    case "usedef": v.UseDefault = ToBool(value); return;
-                    case "defval" or "default": v.DefaultValue = value is null ? null : S(); return;
-                    case "vartype": v.Type = value is string vs && !int.TryParse(vs, out _) ? ParseVarType(vs) : ZScriptValues.FromCmudVarType(ToInt(value, key)); return;
-                    case "type": v.Type = ParseVarType(S()); return;
-                    case "text" or "rawvalue": v.Value = S(); return;
-                }
-                break;
-            case Trigger t:
-                switch (key)
-                {
-                    case "trigger" or "pattern" or "fullname": t.Pattern = S(); return;
-                    case "isregex" or "regex": t.PatternType = ToBool(value) ? TriggerPatternType.Regex : TriggerPatternType.ZMud; return;
-                    case "waitcr" or "online": SetFlag(t, TriggerFlags.OnLine, value); return;
-                    case "bothcr" or "prompt": SetFlag(t, TriggerFlags.OnPrompt, value); return;
-                    case "iscommand" or "input": SetFlag(t, TriggerFlags.OnInput, value); return;
-                    case "exclusive" or "stop": SetFlag(t, TriggerFlags.StopFurther, value); return;
-                    case "iscolor" or "matchcolor": SetFlag(t, TriggerFlags.MatchColor, value); return;
-                    case "casesensitive": SetFlag(t, TriggerFlags.CaseSensitive, value); return;
-                    case "repeat": SetFlag(t, TriggerFlags.RepeatMatches, value); return;
-                    case "temp" or "oneshot": SetFlag(t, TriggerFlags.Temporary, value); return;
-                    case "curcond" or "state":
-                        (Host.TriggerControl ?? throw new LuaApiException("trigger control is not available in this client")).SetState(t, ToInt(value, key));
-                        return;
-                    case "isexp" or "condkind" or "numconds" or "states": throw new LuaApiException($"property '{key}' is read-only");
-                }
-                break;
-            case Alarm a:
-                switch (key)
-                {
-                    case "trigger" or "pattern" or "fullname" or "spec": a.TimeSpec = S(); return;
-                    case "interval": a.TimeSpec = FormatInterval(value, a.Temporary); return;
-                    case "temp" or "oneshot":
-                        a.Temporary = ToBool(value);
-                        return;
-                    case "remaining":
-                        var control = Host.AlarmControl ?? throw new LuaApiException("alarm control is not available in this client");
-                        control.SetRemaining(a, TimeSpan.FromSeconds(Convert.ToDouble(value ?? 0, CultureInfo.InvariantCulture)));
-                        return;
-                }
-                break;
-            case EventHandler e:
-                switch (key)
-                {
-                    case "event" or "fullname": e.EventName = S(); return;
-                    case "params" or "parameters":
-                        e.Parameters.Clear();
-                        e.Parameters.AddRange(value is string ps
-                            ? ps.Split([',', ' ', '|'], StringSplitOptions.RemoveEmptyEntries)
-                            : (ZScriptValues.AsList(value) ?? []).Select(ZScriptValues.ToText));
-                        return;
-                }
-                break;
-            case ClassFolder c:
-                switch (key)
-                {
-                    case "eninit" or "enableonconnect": c.Flags = ToBool(value) ? c.Flags | ClassFlags.EnableOnConnect : c.Flags & ~ClassFlags.EnableOnConnect; return;
-                    case "disinit" or "disableonconnect": c.Flags = ToBool(value) ? c.Flags | ClassFlags.DisableOnConnect : c.Flags & ~ClassFlags.DisableOnConnect; return;
-                    case "ispublished" or "ismodule": c.Flags = ToBool(value) ? c.Flags | ClassFlags.Module : c.Flags & ~ClassFlags.Module; return;
-                    case "fullname": throw new LuaApiException("property 'fullname' is read-only for classes");
-                }
-                break;
-            case Button b:
-                switch (key)
-                {
-                    case "caption" or "oncaption" or "fullname": b.Caption = S(); return;
-                    case "offcaption": b.OffCaption = S(); return;
-                    case "oncommand": b.Script = S(); return;
-                    case "offcommand": b.OffScript = S(); return;
-                    case "istoggle": b.IsToggle = ToBool(value); return;
-                }
-                break;
-            case Macro m when key is "key" or "fullname": m.Key = S(); return;
-            case PathSetting p when key is "path" or "speedwalk" or "fullname": p.Speedwalk = S(); return;
-            case StatusBarItem s when key is "expression": s.Expression = S(); return;
-            case Gauge g:
-                switch (key)
-                {
-                    case "caption" or "fullname": g.Caption = S(); return;
-                    case "gaugemax" or "max": g.MaxExpression = S(); return;
-                    case "color": g.Color = S(); return;
-                }
-                break;
-        }
-        if (key == "fullname")
-        {
-            item.Name = S();
-            return;
-        }
-        if (UnmodelledProperties.Contains(key))
-        {
-            _extraProperties[(item, key)] = value;
-            return;
-        }
-        throw new LuaApiException($"{KindName(item)} objects have no property '{key}'");
-    }
-
-    private void SetValue(SettingItem item, object? value)
-    {
-        switch (item)
-        {
-            case Variable v: ZScriptValues.AssignVariable(v, value); break;
-            case ScriptedSetting s:
-                s.Script = ZScriptValues.ToText(value);
-                _callbackItems.Remove(s);
-                break;
-            case PathSetting p: p.Speedwalk = ZScriptValues.ToText(value); break;
-            case StatusBarItem st: st.Expression = ZScriptValues.ToText(value); break;
-            case Gauge g: g.ValueExpression = ZScriptValues.ToText(value); break;
-            default: throw new LuaApiException($"{KindName(item)} objects have no value");
-        }
-    }
-
-    private static bool IsAncestor(ClassFolder candidate, ClassFolder node)
-    {
-        for (var c = node; c is not null; c = c.Parent)
-            if (ReferenceEquals(c, candidate)) return true;
-        return false;
-    }
-
-    private static void SetFlag(Trigger t, TriggerFlags flag, object? value) =>
-        t.Flags = ToBool(value) ? t.Flags | flag : t.Flags & ~flag;
-
-    private static VariableType ParseVarType(string name) => name.Trim().ToLowerInvariant() switch
-    {
-        "auto" or "autotype" => VariableType.Auto,
-        "string" or "literal" => VariableType.String,
-        "integer" or "int" or "number" => VariableType.Integer,
-        "float" or "real" => VariableType.Float,
-        "stringlist" or "list" => VariableType.StringList,
-        "record" or "database" or "table" or "db" => VariableType.Record,
-        "expression" or "expanded" => VariableType.Expression,
-        "json" => VariableType.Json,
-        var s => throw new LuaApiException($"unknown variable type '{s}'"),
-    };
 
     /// <summary>Converts a number of seconds to a cMUD alarm time spec: "*5" repeats every 5s, "+5" fires once after 5s.</summary>
     private static string FormatInterval(object? value, bool once)
@@ -651,9 +341,13 @@ public sealed partial class LuaScriptEngine
         {
             case "alias":
             {
-                var name = Take("name", "pattern") ?? throw new LuaApiException($"{fn}: an alias needs a name");
-                item = profile.All<Alias>().FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase))
+                var raw = Take("name", "pattern") ?? throw new LuaApiException($"{fn}: an alias needs a name");
+                var parameters = new List<string>();
+                var name = SplitParameters(raw, parameters);
+                var alias = profile.All<Alias>().FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase))
                     ?? cls.Add(new Alias { Name = name });
+                if (raw.Trim() != name) ReplaceList(alias.Parameters, parameters);
+                item = alias;
                 break;
             }
             case "var":
@@ -669,7 +363,7 @@ public sealed partial class LuaScriptEngine
                 var existing = id is not null
                     ? profile.All<Trigger>().FirstOrDefault(x => string.Equals(x.Name, id, StringComparison.OrdinalIgnoreCase))
                     : cls.Children.OfType<Trigger>().FirstOrDefault(x => x.Name.Length == 0 && x.Pattern == pattern);
-                var trig = existing ?? cls.Add(new Trigger());
+                var trig = existing ?? cls.Add(new Trigger { TriggerType = TriggerConditionType.Pattern });
                 trig.Pattern = pattern;
                 if (id is not null) trig.Name = id;
                 item = trig;
@@ -692,13 +386,56 @@ public sealed partial class LuaScriptEngine
             }
             case "event":
             {
-                var evName = Take("event", "name") ?? throw new LuaApiException($"{fn}: an event handler needs an event name");
-                named.Remove("name");
-                named.Remove("id");
+                // cMUD: zs.makeevent{event, value, class, name}: the name is the handler's ID, separate from the event.
+                var evName = Take("event", "eventname");
+                var id = Take("name", "id");
+                if (evName is null)
+                {
+                    evName = id ?? throw new LuaApiException($"{fn}: an event handler needs an event name");
+                    id = null;
+                }
+                var parameters = new List<string>();
+                var bare = SplitParameters(evName, parameters);
                 var text = body is null ? "" : ZScriptValues.ToText(body);
-                var handler = withCallback ? null : cls.Children.OfType<EventHandler>().FirstOrDefault(e =>
-                    string.Equals(e.EventName, evName, StringComparison.OrdinalIgnoreCase) && e.Script == text);
-                item = handler ?? cls.Add(new EventHandler { EventName = evName });
+                var handler = id is not null
+                    ? profile.All<EventSetting>().FirstOrDefault(e => string.Equals(e.Name, id, StringComparison.OrdinalIgnoreCase))
+                    : withCallback ? null : cls.Children.OfType<EventSetting>().FirstOrDefault(e =>
+                        e.Name.Length == 0 && string.Equals(e.EventName, bare, StringComparison.OrdinalIgnoreCase) && e.Script == text);
+                handler ??= cls.Add(new EventSetting());
+                handler.EventName = bare;
+                if (evName.Trim() != bare) ReplaceList(handler.Parameters, parameters);
+                if (id is not null) handler.Name = id;
+                item = handler;
+                break;
+            }
+            case "func":
+            {
+                var raw = Take("name") ?? throw new LuaApiException($"{fn}: a function needs a name");
+                var parameters = new List<string>();
+                var name = SplitParameters(raw, parameters);
+                var func = profile.All<FunctionSetting>().FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase))
+                    ?? cls.Add(new FunctionSetting { Name = name });
+                if (raw.Trim() != name) ReplaceList(func.Parameters, parameters);
+                item = func;
+                break;
+            }
+            case "menu":
+            {
+                // zs.makemenu{"caption", commands, class}: the first value is the caption unless a caption is given,
+                // in which case it is the item's ID.
+                var caption = Take("caption");
+                var id = Take("id");
+                var nameArg = Take("name");
+                if (caption is null) caption = nameArg;
+                else id ??= nameArg;
+                if (caption is null && id is null) throw new LuaApiException($"{fn}: a menu item needs a caption");
+                var existing = id is not null
+                    ? profile.All<MenuItem>().FirstOrDefault(m => string.Equals(m.Name, id, StringComparison.OrdinalIgnoreCase))
+                    : profile.All<MenuItem>().FirstOrDefault(m => m.Name.Length == 0 && m.Caption == caption);
+                var menu = existing ?? cls.Add(new MenuItem());
+                if (id is not null) menu.Name = id;
+                menu.Caption = caption ?? (menu.Caption.Length > 0 ? menu.Caption : id!);
+                item = menu;
                 break;
             }
             case "button":
@@ -749,17 +486,20 @@ public sealed partial class LuaScriptEngine
                     : parent.FindClass(name) ?? parent.Add(new ClassFolder { Name = name });
                 break;
             }
-            case "func":
+            case "tab":
             {
-                var bridge = Bridge ?? throw new LuaApiException($"zs.makefunc: user functions need the zScript engine, which is not attached");
-                var name = Take("name") ?? throw new LuaApiException($"{fn}: a function needs a name");
-                var created = bridge.ExecuteCommand("function", [name, body is null ? "" : ZScriptValues.ToText(body), cls.FullPath], CurrentContext);
-                PushSetting(L, created);
-                L.PushNil();
-                return 2;
+                var word = Take("name", "word") ?? throw new LuaApiException($"{fn}: a tab word needs a word");
+                item = profile.All<TabWord>().FirstOrDefault(w => string.Equals(w.Name, word, StringComparison.OrdinalIgnoreCase))
+                    ?? cls.Add(new TabWord { Name = word });
+                break;
             }
-            case "menu":
-                throw new LuaApiException("zs.makemenu: menus are not supported yet");
+            case "dir":
+            {
+                var ch = Take("name", "char", "character") ?? throw new LuaApiException($"{fn}: a direction needs a speedwalk character");
+                item = profile.All<DirectionSetting>().FirstOrDefault(d => d.Character == ch)
+                    ?? cls.Add(new DirectionSetting { Character = ch });
+                break;
+            }
             default:
                 throw new LuaApiException($"cannot create settings of kind '{kind}'");
         }
@@ -767,8 +507,10 @@ public sealed partial class LuaScriptEngine
         if (withCallback)
         {
             if (item is not ScriptedSetting cs) throw new LuaApiException($"{fn}: {KindName(item)} settings cannot call a Lua function");
-            cs.Script = $"return amud._invoke(\"{item.Id}\", ...)";
+            cs.Script = CallbackScript(item);
             cs.Language = ScriptLanguage.Lua;
+            // The function lives only in this Lua state, so the setting must never be saved.
+            item.Transient = true;
             item.Comment ??= CallbackComment;
             _callbackItems.Add(item);
         }
@@ -789,23 +531,68 @@ public sealed partial class LuaScriptEngine
         return 2;
     }
 
+    private static void ReplaceList(List<string> target, List<string> values)
+    {
+        target.Clear();
+        target.AddRange(values);
+    }
+
+    private static string CallbackScript(SettingItem item) => $"return amud._invoke(\"{item.Id}\", ...)";
+
     // ================================================================== object methods
+
+    /// <summary>
+    /// The context for running a setting with arguments: <c>%0</c> = all arguments, <c>%1..</c>, and the setting's
+    /// declared parameters (<c>$name</c>) bound to them by position in <see cref="ScriptContext.Named"/>.
+    /// </summary>
+    private ScriptContext ContextFor(SettingItem item, IReadOnlyList<string> args)
+    {
+        var all = new List<string>(args.Count + 1) { string.Join(" ", args) };
+        all.AddRange(args);
+        var named = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyList<string> parameters = item switch
+        {
+            Alias a => a.Parameters,
+            FunctionSetting f => f.Parameters,
+            EventSetting e => e.Parameters,
+            Variable v => v.Parameters,
+            _ => [],
+        };
+        for (var i = 0; i < parameters.Count; i++)
+            named[parameters[i].TrimStart('$', '%', '&')] = i < args.Count ? args[i] : "";
+        return new ScriptContext { Args = all, Named = named, Source = item, Line = CurrentContext.Line };
+    }
 
     private int NExecuteSetting(LuaState L)
     {
         var item = ItemOf(L, 1, "object:execute");
         var args = new List<string>();
         for (var i = 2; i <= L.GetTop(); i++) args.Add(Text(L, i));
-        var all = new List<string> { string.Join(" ", args) };
-        all.AddRange(args);
-        var context = new ScriptContext { Args = all, Source = item, Line = CurrentContext.Line };
+        var context = ContextFor(item, args);
         switch (item)
         {
+            case FunctionSetting f:
+                PushValue(L, CallFunctionSetting(f, args.Cast<object?>().ToList()));
+                return 1;
             case ScriptedSetting s: Host.RunScript(s.Script, s.Language, context); break;
             case PathSetting p: Host.ExecuteInput(Host.Profile.Syntax.SpeedwalkChar + p.Speedwalk, context); break;
+            case DirectionSetting d: Host.ExecuteInput(d.Command, context); break;
             default: throw new LuaApiException($"{KindName(item)} objects cannot be executed");
         }
         return 0;
+    }
+
+    /// <summary>
+    /// Calls a user function (#FUNCTION) and returns its value. Lua bodies run directly in this engine; zScript bodies
+    /// go through the bridge, or the host's zScript engine (<see cref="IScriptEngine.Run"/>) when there is no bridge.
+    /// </summary>
+    private object? CallFunctionSetting(FunctionSetting f, IReadOnlyList<object?> args)
+    {
+        var texts = args.Select(ZScriptValues.ToText).ToList();
+        if (f.Language == ScriptLanguage.Lua) return Run(f.Script, ContextFor(f, texts));
+        if (Bridge is { } bridge) return bridge.CallUserFunction(f.Name, args, CurrentContext);
+        if (Host.GetEngine(ScriptLanguage.ZScript) is { } zscript) return zscript.Run(f.Script, ContextFor(f, texts));
+        throw new LuaApiException($"function '{f.Name}' is written in zScript, and the zScript engine is not attached");
     }
 
     private int NTriggerControl(LuaState L)
@@ -834,7 +621,11 @@ public sealed partial class LuaScriptEngine
 
     // ================================================================== callback settings lifetime
 
-    /// <summary>Removes settings left over from a previous session whose script called a Lua function that no longer exists.</summary>
+    /// <summary>
+    /// Safety net: removes Lua callback settings (<c>return amud._invoke("id", ...)</c>) found when the engine starts.
+    /// Callback settings are <see cref="SettingItem.Transient"/>, so persistence never saves them; leftovers can only
+    /// come from profiles saved before that flag existed or copied in from elsewhere, and their function is gone.
+    /// </summary>
     private void RemoveStaleCallbackSettings()
     {
         var stale = Host.Profile.Root.Descendants().OfType<ScriptedSetting>()
@@ -857,5 +648,27 @@ public sealed partial class LuaScriptEngine
         {
             // host may already be shutting down
         }
+    }
+
+    /// <summary>
+    /// <see cref="IScriptEngine.SettingsChanged"/>: when a callback setting's script was replaced from outside (the
+    /// settings editor, zScript), it no longer calls a Lua function, so it becomes an ordinary setting: it is saved
+    /// again and no longer removed on dispose.
+    /// </summary>
+    public void SettingsChanged(SettingItem? item)
+    {
+        if (_callbackItems.Count == 0) return;
+        if (item is null)
+        {
+            foreach (var s in _callbackItems.ToList()) ReleaseIfNotCallback(s);
+        }
+        else if (_callbackItems.Contains(item)) ReleaseIfNotCallback(item);
+    }
+
+    private void ReleaseIfNotCallback(SettingItem item)
+    {
+        if (item is ScriptedSetting { Language: ScriptLanguage.Lua } s && s.Script == CallbackScript(s)) return;
+        _callbackItems.Remove(item);
+        item.Transient = false;
     }
 }

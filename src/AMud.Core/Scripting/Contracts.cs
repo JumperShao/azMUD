@@ -5,22 +5,58 @@ using AMud.Core.Text;
 
 namespace AMud.Core.Scripting;
 
+/// <summary>What a <see cref="LineContext"/> holds.</summary>
+public enum LineKind
+{
+    /// <summary>A complete line received from the MUD (or shown with #SHOW).</summary>
+    Line,
+    /// <summary>A prompt: a partial line not terminated by a newline (IAC GA/EOR or a timeout).</summary>
+    Prompt,
+    /// <summary>A command about to be sent to the MUD (#ONINPUT / command-input triggers). Gagging it cancels sending.</summary>
+    Input,
+}
+
+/// <summary>Position of a capture group within <see cref="LineContext.Line"/>. <see cref="Start"/> is -1 when the group did not match.</summary>
+public readonly record struct MatchSpan(int Start, int Length)
+{
+    public static MatchSpan None => new(-1, 0);
+
+    public bool IsMatched => Start >= 0;
+
+    /// <summary>Index after the last character.</summary>
+    public int End => Start + Length;
+}
+
 /// <summary>
 /// The line currently being processed by triggers. Scripts can gag, substitute or recolour it.
 /// </summary>
 public sealed class LineContext
 {
     public LineContext(StyledLine line, bool isPrompt = false)
+        : this(line, isPrompt ? LineKind.Prompt : LineKind.Line)
+    {
+    }
+
+    public LineContext(StyledLine line, LineKind kind)
     {
         Line = line;
-        IsPrompt = isPrompt;
+        Kind = kind;
     }
 
     public StyledLine Line { get; }
-    public bool IsPrompt { get; }
 
-    /// <summary>Set by #GAG: line will not be displayed (still logged if configured).</summary>
+    public LineKind Kind { get; }
+
+    public bool IsPrompt => Kind == LineKind.Prompt;
+
+    /// <summary>The context is a command being sent (input triggers), not text from the MUD.</summary>
+    public bool IsInput => Kind == LineKind.Input;
+
+    /// <summary>Set by #GAG: line will not be displayed (still logged if configured). For input, the command is not sent.</summary>
     public bool Gagged { get; set; }
+
+    /// <summary>Set by #GAGLOG: the line is displayed but not written to the session log.</summary>
+    public bool ExcludeFromLog { get; set; }
 
     /// <summary>Set by StopFurther triggers / #STOP-like commands.</summary>
     public bool StopProcessing { get; set; }
@@ -31,6 +67,12 @@ public sealed class LineContext
     /// <summary>Start index and length of the most recent trigger match within <see cref="Line"/> (for #SUB / #CW / %begin %end).</summary>
     public int MatchStart { get; set; }
     public int MatchLength { get; set; }
+
+    /// <summary>
+    /// Positions of the capture groups of the most recent trigger match within <see cref="Line"/> (plain-text
+    /// positions, also for colour triggers). Index = group number (0 = the whole match), as zScript's <c>%x1..%x99</c>.
+    /// </summary>
+    public IReadOnlyList<MatchSpan> GroupSpans { get; set; } = Array.Empty<MatchSpan>();
 }
 
 /// <summary>Context passed to every script execution.</summary>
@@ -50,6 +92,14 @@ public sealed class ScriptContext
     /// <summary>The setting (alias/trigger/alarm/...) that caused this execution, if any.</summary>
     public SettingItem? Source { get; init; }
 
+    /// <summary>
+    /// For multi-state triggers: the captures of every state that has fired in the current cycle, including the one
+    /// running now. Index = state number (0 = the trigger's own pattern); each entry is that state's <see cref="Args"/>
+    /// (entry 0 is the whole match). States that have not fired are empty. zScript's <c>%t1..%t99</c> number the
+    /// groups of all states consecutively. Empty for other executions.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<string>> StateCaptures { get; init; } = Array.Empty<IReadOnlyList<string>>();
+
     /// <summary>Arbitrary per-execution state for the engine (e.g. cMUD local $variables).</summary>
     public Dictionary<string, object?> Locals { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
@@ -66,6 +116,27 @@ public interface IScriptEngine
 
     /// <summary>Evaluates an expression and returns its string value (used for gauges, status bars, #IF-like host needs).</summary>
     string Evaluate(string expression, ScriptContext context);
+
+    /// <summary>
+    /// Runs a script body and returns its result as a .NET value: the <c>#RETURN</c>/<c>#RESULT</c> value of a zScript
+    /// body, the first return value of a Lua chunk. Used for function bodies (<see cref="FunctionSetting"/>) of another
+    /// language. Returns null when there is no result, or when the script is still waiting (#WAIT).
+    /// </summary>
+    object? Run(string code, ScriptContext context)
+    {
+        Execute(code, context);
+        return null;
+    }
+
+    /// <summary>Aborts every running and waiting script (the user pressed ESC). Safe to call from any thread.</summary>
+    void Abort() { }
+
+    /// <summary>
+    /// Called by the host after the settings tree changed (through the UI, another engine or the host itself) so the
+    /// engine can drop cached lookups; <paramref name="item"/> is null for bulk changes. Must not call
+    /// <see cref="IClientHost.NotifySettingsChanged"/>.
+    /// </summary>
+    void SettingsChanged(SettingItem? item) { }
 }
 
 /// <summary>
@@ -77,6 +148,24 @@ public interface ICommandProcessor
     void ProcessInput(string input, ScriptContext? context = null);
 }
 
+/// <summary>A compiled trigger pattern and what it depends on.</summary>
+/// <param name="Regex">The regex. Numbered groups are <c>%1..%n</c>, named groups are <see cref="ScriptContext.Named"/>.</param>
+public sealed record CompiledPattern(Regex Regex)
+{
+    /// <summary>
+    /// Variables the pattern embeds (<c>@var</c>, <c>@list</c>): the host recompiles the pattern when one of them changes.
+    /// Names as written in the pattern (the last path segment is the variable name).
+    /// </summary>
+    public IReadOnlyList<string> VariableDependencies { get; init; } = Array.Empty<string>();
+
+    /// <summary>
+    /// Groups that capture straight into variables (cMUD <c>&amp;var</c>, regex <c>(?var:...)</c>): group name →
+    /// variable path (<c>hp</c>, <c>Class/hp</c>, <c>char.Gold</c>). The host assigns them whenever the pattern matches,
+    /// before any script runs, and does not pass these groups in <see cref="ScriptContext.Named"/>.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> VariableCaptures { get; init; } = new Dictionary<string, string>();
+}
+
 /// <summary>Compiles a trigger pattern of a given type to a .NET regex.</summary>
 public interface IPatternCompiler
 {
@@ -85,6 +174,10 @@ public interface IPatternCompiler
     /// correspond to %1..%n and named groups (e.g. &amp;name / &amp;{name}) to <see cref="ScriptContext.Named"/>.
     /// </summary>
     Regex Compile(string pattern, TriggerPatternType type, bool caseSensitive);
+
+    /// <summary>Compiles a pattern and reports its variable dependencies and variable captures.</summary>
+    CompiledPattern CompilePattern(string pattern, TriggerPatternType type, bool caseSensitive) =>
+        new(Compile(pattern, type, caseSensitive));
 }
 
 /// <summary>Output-side services a script can use. Implemented by the client session.</summary>
@@ -116,7 +209,7 @@ public interface IClientHost
 
     IScriptEngine? GetEngine(ScriptLanguage language);
 
-    /// <summary>Raises a named event: invokes matching <see cref="EventHandler"/> settings and host listeners.</summary>
+    /// <summary>Raises a named event: invokes matching <see cref="EventSetting"/> settings and host listeners.</summary>
     void RaiseEvent(string name, params string[] args);
 
     /// <summary>Sends an out-of-band GMCP message ("Package.Message", JSON payload).</summary>
@@ -157,6 +250,12 @@ public interface IClientHost
 
     /// <summary>Alarm control (%alarm, #SUSPEND/#RESUME of alarms), if supported.</summary>
     IAlarmControl? AlarmControl => null;
+
+    /// <summary>
+    /// The user interface (named windows, dialogs, status bar, gauges, logging), or null when there is none (tests,
+    /// headless sessions). Scripts fall back to <see cref="RaiseEvent"/> notifications when it is null.
+    /// </summary>
+    IClientUi? Ui => null;
 }
 
 /// <summary>Runtime state of triggers, exposed to scripts.</summary>
@@ -183,6 +282,17 @@ public interface ITriggerControl
 
     /// <summary>Re-tests expression triggers/states (call after variables change).</summary>
     void CheckExpressions();
+
+    /// <summary>#IGNORE: while true no trigger fires (line, prompt, input, MXP, GMCP). Alarms keep running.</summary>
+    bool IgnoreTriggers { get => false; set { } }
+
+    /// <summary>
+    /// #GAGON/#GAGOFF counter: while it is above zero every line and prompt from the MUD is gagged. Triggers still run.
+    /// </summary>
+    int GagLevel { get => 0; set { } }
+
+    /// <summary>#GAGBLOCK: gag the following lines from the MUD until a blank line (which is shown) arrives.</summary>
+    bool GagBlock { get => false; set { } }
 }
 
 /// <summary>Runtime state of alarms, exposed to scripts.</summary>

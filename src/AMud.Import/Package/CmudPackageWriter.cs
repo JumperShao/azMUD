@@ -107,15 +107,15 @@ public static class CmudPackageWriter
         var folderNodes = new Dictionary<string, Node>(StringComparer.Ordinal);
         var root = profile.Root;
 
-        bool IsObjectFolder(SettingItem s) =>
-            s is ClassFolder f && ((f.Flags & ClassFlags.Module) != 0 || data.Get(f)?.ObjectType is not null);
+        static bool IsObjectFolder(SettingItem s) => s is ClassFolder { IsObject: true };
 
-        var folderIds = root.Descendants().OfType<ClassFolder>().Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        var saved = root.Children.Where(c => !c.Transient).ToList(); // "not saved" settings are skipped
+        var folderIds = root.Descendants().OfType<ClassFolder>().Where(f => !f.IsEffectivelyTransient).Select(f => f.Id)
+            .ToHashSet(StringComparer.Ordinal);
         bool AtRoot(string? parentId) => parentId is null || !folderIds.Contains(parentId);
         var rootEx = data.Get(root);
-        var needPrimary = root.Children.Any(c => !IsObjectFolder(c)) || rootEx?.PackageRow?.KindCode == CmudKind.Object ||
-                          rootEx?.ObjectType is not null || !root.Children.Any(IsObjectFolder) ||
-                          data.Directions.Any(d => AtRoot(d.ParentId)) || data.Locations.Any(l => AtRoot(l.ParentId)) ||
+        var needPrimary = saved.Any(c => !IsObjectFolder(c)) || rootEx?.PackageRow?.KindCode == CmudKind.Object ||
+                          root.ObjectType != ClassObjectType.Class || !saved.Any(IsObjectFolder) ||
                           data.Unsupported.Any(u => AtRoot(u.ParentId));
 
         Node? primary = null;
@@ -134,6 +134,7 @@ public static class CmudPackageWriter
         {
             foreach (var child in folder.Children)
             {
+                if (child.Transient) continue;
                 var ex = data.Get(child);
                 var top = folder.IsRoot && IsObjectFolder(child);
                 var node = new Node
@@ -170,10 +171,6 @@ public static class CmudPackageWriter
                 w.Warn(ImportWarningCodes.OrphanRow, $"{what}: containing class no longer exists; written at the top of the package.");
             return primary;
         }
-        foreach (var d in data.Directions)
-            nodes.Add(new Node { Source = d, Container = ContainerFor(d.ParentId, $"direction '{d.Character}'"), PreferredId = d.PackageRow?.Id });
-        foreach (var l in data.Locations)
-            nodes.Add(new Node { Source = l, Container = ContainerFor(l.ParentId, $"location '{l.Name}'"), PreferredId = l.PackageRow?.Id });
         foreach (var u in data.Unsupported)
             nodes.Add(new Node { Source = u, Container = ContainerFor(u.ParentId, $"{u.Kind} '{u.Row.Name}'"), PreferredId = u.Row.Id });
 
@@ -208,10 +205,8 @@ public static class CmudPackageWriter
                 ClassFolder f when n.IsPrimary => builder.BuildObject(f, n.Ex, ctx, profile),
                 ClassFolder f when n.IsObject => builder.BuildObject(f, n.Ex, ctx, null),
                 ClassFolder f => builder.BuildClass(f, n.Ex, ctx),
-                SettingItem s => builder.BuildLeaf(s, n.Ex, ctx, out _),
+                SettingItem s => builder.BuildLeaf(s, n.Ex, ctx),
                 TriggerCondition c => builder.BuildCondition(c, n.Ex, ctx, n.TriggerPriority),
-                DirectionDefinition d => builder.BuildDirection(d, ctx),
-                LocationObject l => builder.BuildLocation(l, ctx),
                 PreservedSetting p => CmudRowBuilder.BuildPreserved(p, ctx),
                 _ => null,
             };
@@ -246,11 +241,37 @@ public static class CmudPackageWriter
             else if (existing.ValStr is null || !same(existing.ValStr, value)) existing.ValStr = value;
         }
 
+        void SetInt(int prefId, long? value)
+        {
+            var existing = config.FirstOrDefault(c => c.PreferenceId.Value == prefId && c.Parent.Or(0) == 0);
+            if (value is null)
+            {
+                if (existing is not null) config.Remove(existing);
+                return;
+            }
+            if (existing is null)
+                config.Add(new CmudConfigEntry { Pid = NextPid(), PreferenceId = CmudInt.Of(prefId), Parent = CmudInt.Of(0), ValInt = CmudInt.Of(value.Value) });
+            else if (existing.ValInt.Or(0) != value) existing.ValInt = CmudInt.Of(value.Value);
+        }
+
         var map = profile.MapFile;
         if (map is not null && System.IO.Path.IsPathRooted(map)) map = System.IO.Path.GetFileName(map);
         SetString(ConfigIds.MapFile, map, (a, b) =>
             string.Equals(System.IO.Path.GetFileName(a), System.IO.Path.GetFileName(b), StringComparison.OrdinalIgnoreCase));
         SetString(ConfigIds.Character, profile.Character, string.Equals);
+        SetString(ConfigIds.Icon, profile.SessionIcon, string.Equals);
+
+        // MUD colour-code translation (Aardwolf @-codes).
+        var cc = profile.ColorCodes;
+        var hadCodes = config.Any(c => c.PreferenceId.Value is >= ConfigIds.ColorCodeFirst and < ConfigIds.ColorCodeFirst + 15 && c.Parent.Or(0) == 0);
+        if (!cc.IsDefault || hadCodes)
+        {
+            var codes = cc.EffectiveCodes;
+            for (var i = 0; i < 15; i++) SetString(ConfigIds.ColorCodeFirst + i, i < codes.Count ? codes[i] : null, string.Equals);
+            SetString(ConfigIds.ColorCodePrefix, cc.Prefix, string.Equals);
+        }
+        var enabledRow = config.FirstOrDefault(c => c.PreferenceId.Value == ConfigIds.ColorCodeEnabled && c.Parent.Or(0) == 0);
+        if (cc.Enabled || (enabledRow is not null && enabledRow.ValInt.Or(0) != 0)) SetInt(ConfigIds.ColorCodeEnabled, cc.Enabled ? 1 : 0);
         return config;
     }
 

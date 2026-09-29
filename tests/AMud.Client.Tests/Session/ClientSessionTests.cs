@@ -8,7 +8,7 @@ using AMud.Client.Tests.Support;
 using AMud.Core.Model;
 using AMud.Core.Scripting;
 using AMud.Core.Text;
-using ModelEventHandler = AMud.Core.Model.EventHandler;
+
 
 namespace AMud.Client.Tests.Session;
 
@@ -298,8 +298,8 @@ public class ClientSessionTests
     public async Task Connect_and_disconnect_raise_events_and_script_handlers()
     {
         var h = new SessionHarness();
-        h.Profile.Root.Add(new ModelEventHandler { EventName = "OnConnect", Script = "hello" });
-        h.Profile.Root.Add(new ModelEventHandler { EventName = "onDisconnect", Script = "bye" });
+        h.Profile.Root.Add(new EventSetting { EventName = "OnConnect", Script = "hello" });
+        h.Profile.Root.Add(new EventSetting { EventName = "onDisconnect", Script = "bye" });
         var events = new List<string>();
         h.Session.Connected += (_, _) => events.Add("connected");
         h.Session.Disconnected += (_, e) => events.Add("disconnected:" + e.Reason);
@@ -336,7 +336,7 @@ public class ClientSessionTests
     public async Task Reconnect_raises_on_connect_with_reconnect_flag()
     {
         var h = new SessionHarness();
-        h.Profile.Root.Add(new ModelEventHandler { EventName = "onConnect", Script = "hello" });
+        h.Profile.Root.Add(new EventSetting { EventName = "onConnect", Script = "hello" });
         await h.ConnectAsync();
         h.NewTransport();
         await h.Session.ReconnectAsync();
@@ -372,10 +372,10 @@ public class ClientSessionTests
     public async Task Gmcp_is_stored_raised_and_sendable()
     {
         var h = new SessionHarness();
-        var handler = new ModelEventHandler { EventName = "onGMCP", Script = "gmcp" };
+        var handler = new EventSetting { EventName = "onGMCP", Script = "gmcp" };
         handler.Parameters.AddRange(["$package", "$data"]);
         h.Profile.Root.Add(handler);
-        h.Profile.Root.Add(new ModelEventHandler { EventName = "gmcp.Char.Vitals", Script = "vitals" });
+        h.Profile.Root.Add(new EventSetting { EventName = "gmcp.Char.Vitals", Script = "vitals" });
         var received = new List<GmcpMessage>();
         h.Session.GmcpReceived += (_, m) => received.Add(m);
         await h.ConnectAsync();
@@ -428,7 +428,7 @@ public class ClientSessionTests
     public void Event_handlers_follow_enabled_state_and_cache_invalidation()
     {
         var h = new SessionHarness();
-        var handler = h.Profile.Root.Add(new ModelEventHandler { EventName = "onTest", Script = "t" });
+        var handler = h.Profile.Root.Add(new EventSetting { EventName = "onTest", Script = "t" });
         h.Session.RaiseEvent("ONTEST", "a", "b");
         Assert.Equal(["a b", "a", "b"], h.Engine.Executions.Single().Context.Args);
         handler.Enabled = false;
@@ -436,7 +436,7 @@ public class ClientSessionTests
         Assert.Single(h.Engine.Executions);
 
         handler.Enabled = true;
-        h.Profile.Root.Add(new ModelEventHandler { EventName = "onTest", Script = "t2" });
+        h.Profile.Root.Add(new EventSetting { EventName = "onTest", Script = "t2" });
         h.Session.NotifySettingsChanged();
         h.Session.RaiseEvent("onTest");
         Assert.Equal(["t", "t", "t2"], h.Engine.Executed);

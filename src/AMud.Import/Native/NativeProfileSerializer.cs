@@ -1,10 +1,11 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AMud.Core.Model;
+using AMud.Core.Text;
 using AMud.Import.Cmud;
 using AMud.Import.Package;
-using EventHandler = AMud.Core.Model.EventHandler;
 
 namespace AMud.Import.Native;
 
@@ -24,7 +25,7 @@ public static class NativeProfileSerializer
     public const string FormatName = "amud-profile";
 
     /// <summary>The format version written by this build. Older versions are migrated on load.</summary>
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     // Relaxed escaping keeps '<', '>', '&' and quotes readable in scripts and XML fragments (files are never embedded in HTML).
     private static readonly NativeJsonContext Context = new(new JsonSerializerOptions(NativeJsonContext.Default.Options)
@@ -96,14 +97,26 @@ public static class NativeProfileSerializer
         var synth = new Synthesizer(p);
         var def = new ScriptSyntaxOptions();
         var s = p.Syntax;
+        var cc = p.ColorCodes;
         var doc = new ProfileDocument
         {
             Name = p.Name,
             Host = NullIfEmpty(p.Host),
             Port = p.Port == 23 ? null : p.Port,
+            UseTls = p.UseTls ? true : null,
+            AllowInvalidCertificates = p.AllowInvalidCertificates ? true : null,
             Encoding = p.Encoding == "utf-8" ? null : p.Encoding,
             MapFile = p.MapFile,
             Character = p.Character,
+            // The password is only written when the user opted in. TODO: store it in the macOS Keychain instead.
+            Password = p.SavePassword ? p.Password : null,
+            SavePassword = p.SavePassword ? true : null,
+            SessionIcon = p.SessionIcon,
+            ColorCodes = cc.IsDefault ? null : new ColorCodesDto
+            {
+                Enabled = cc.Enabled ? true : null, Prefix = cc.Prefix == "@" ? null : cc.Prefix,
+                Codes = cc.Codes.Count == 0 ? null : cc.Codes.ToList(),
+            },
             Syntax = new SyntaxDto
             {
                 CommandChar = Ch(s.CommandChar, def.CommandChar), SeparatorChar = Ch(s.SeparatorChar, def.SeparatorChar),
@@ -125,26 +138,13 @@ public static class NativeProfileSerializer
                 Package = data.Package,
                 Config = data.Config.Count == 0 ? null : data.Config,
                 Views = data.Views.Count == 0 ? null : data.Views,
-                Directions = data.Directions.Count == 0 ? null : data.Directions.Select(d => new DirectionDto
-                {
-                    Character = d.Character, Reverse = d.ReverseCharacter, MapDirection = d.MapDirection, Commands = d.Commands,
-                    Enabled = d.Enabled ? null : false, Priority = d.Priority == 0 ? null : d.Priority, Comment = d.Comment,
-                    ParentId = d.ParentId, Row = d.PackageRow is null ? null : Residual(d.PackageRow, synth.Direction(d)),
-                }).ToList(),
-                Locations = data.Locations.Count == 0 ? null : data.Locations.Select(l => new LocationDto
-                {
-                    Name = l.Name, Color = l.Color, RoomId = l.RoomId, MapGuid = l.MapGuid, Enabled = l.Enabled ? null : false,
-                    Priority = l.Priority == 0 ? null : l.Priority, Comment = l.Comment, ParentId = l.ParentId,
-                    Row = l.PackageRow is null ? null : Residual(l.PackageRow, synth.Location(l)),
-                }).ToList(),
                 Unsupported = data.Unsupported.Count == 0 ? null : data.Unsupported.Select(u => new PreservedDto
                 {
                     Kind = u.Kind, ParentId = u.ParentId, Row = Residual(u.Row, new CmudRow()), SourceXml = u.SourceXml,
                     SourceText = u.SourceText,
                 }).ToList(),
             };
-            if (cd.Package is not null || cd.Config is not null || cd.Views is not null || cd.Directions is not null ||
-                cd.Locations is not null || cd.Unsupported is not null)
+            if (cd.Package is not null || cd.Config is not null || cd.Views is not null || cd.Unsupported is not null)
                 doc.Cmud = cd;
         }
         return doc;
@@ -157,50 +157,77 @@ public static class NativeProfileSerializer
 
     private static string? Ch(char v, char d) => v == d ? null : v.ToString();
 
+    private static List<string>? List(IReadOnlyCollection<string> items) => items.Count == 0 ? null : items.ToList();
+
+    private static SortedDictionary<string, string>? Extensions(IReadOnlyDictionary<string, string> e) =>
+        e.Count == 0 ? null : new SortedDictionary<string, string>(e.ToDictionary(kv => kv.Key, kv => kv.Value), StringComparer.Ordinal);
+
     // topObjectId: row id of the enclosing kind-0 object, i.e. the pkgid the writer will compute.
     private static SettingDto ToDto(SettingItem item, CmudProfileData? data, Synthesizer synth, long topObjectId)
     {
-        if (item is ClassFolder { Parent.IsRoot: true } && data?.Get(item) is { ObjectType: not null, PackageRow: { } objRow })
+        if (item is ClassFolder { Parent.IsRoot: true, IsObject: true } && data?.Get(item) is { PackageRow: { } objRow })
             topObjectId = objRow.Id;
         SettingDto dto = item switch
         {
             ClassFolder f => new FolderDto
             {
                 Flags = f.Flags == ClassFlags.None ? null : f.Flags,
-                Children = f.Children.Count == 0 ? null : f.Children.Select(c => ToDto(c, data, synth, topObjectId)).ToList(),
+                ObjectType = f.ObjectType == ClassObjectType.Class ? null : f.ObjectType,
+                Guid = f.Guid,
+                OnEnableScript = NullIfEmpty(f.OnEnableScript),
+                OnDisableScript = NullIfEmpty(f.OnDisableScript),
+                ScriptLanguage = f.ScriptLanguage == ScriptLanguage.ZScript ? null : f.ScriptLanguage,
+                Children = f.Children.Where(c => !c.Transient).Select(c => ToDto(c, data, synth, topObjectId)).ToList() is { Count: > 0 } kids ? kids : null,
             },
-            Alias a => Scripted(new AliasDto { IsRegex = a.IsRegex ? true : null }, a),
+            Alias a => Scripted(new AliasDto
+            {
+                IsRegex = a.IsRegex ? true : null, Parameters = List(a.Parameters), AutoAppend = a.AutoAppend ? true : null,
+                ParseArguments = a.ParseArguments ? null : false,
+            }, a),
             Trigger t => Scripted(new TriggerDto
             {
                 Pattern = t.Pattern, PatternType = t.PatternType == TriggerPatternType.ZMud ? null : t.PatternType, Flags = t.Flags,
+                TriggerType = t.TriggerType == TriggerConditionType.Pattern ? null : t.TriggerType, Param = t.Param == 0 ? null : t.Param,
+                LineColor = t.LineColor,
                 Conditions = t.Conditions.Count == 0 ? null : t.Conditions.Select((c, i) => new ConditionDto
                 {
                     Pattern = c.Pattern, PatternType = c.PatternType == TriggerPatternType.ZMud ? null : c.PatternType,
                     ConditionType = c.ConditionType == TriggerConditionType.Pattern ? null : c.ConditionType,
-                    Param = c.Param == 0 ? null : c.Param, Flags = c.Flags,
+                    Param = c.Param == 0 ? null : c.Param, Flags = c.Flags, LineColor = c.LineColor,
                     Language = c.Language == ScriptLanguage.ZScript ? null : c.Language, Script = NullIfEmpty(c.Script),
-                    Cmud = ExtrasToDto(data?.Get(t)?.GetCondition(i), row => synth.Condition(t, i, c, row), topObjectId, isState: true),
+                    Extensions = Extensions(c.Extensions),
+                    Cmud = ExtrasToDto(data?.Get(t)?.GetCondition(i), () => synth.Condition(t, c), topObjectId, isState: true),
                 }).ToList(),
             }, t),
             Variable v => new VariableDto
             {
                 VariableType = v.Type == VariableType.Auto ? null : v.Type, Value = NullIfEmpty(v.Value),
-                DefaultValue = v.DefaultValue, UseDefault = v.UseDefault ? true : null,
+                DefaultValue = v.DefaultValue, UseDefault = v.UseDefault ? true : null, Sorted = v.Sorted ? true : null,
+                Parameters = List(v.Parameters),
             },
             Alarm al => Scripted(new AlarmDto { TimeSpec = al.TimeSpec, Temporary = al.Temporary ? true : null }, al),
-            Macro m => Scripted(new MacroDto(), m),
+            Macro m => Scripted(new MacroDto { Options = m.Options == MacroOptions.Default ? null : m.Options }, m),
             Button b => Scripted(new ButtonDto
             {
-                Caption = NullIfEmpty(b.Caption), IsToggle = b.IsToggle ? true : null, OffCaption = b.OffCaption, OffScript = b.OffScript,
+                ButtonType = b.Type == ButtonType.Push ? null : b.Type, Caption = NullIfEmpty(b.Caption), OffCaption = b.OffCaption,
+                OffScript = b.OffScript, Variable = b.Variable, ToolTip = b.ToolTip,
             }, b),
-            EventHandler e => Scripted(new EventDto { Parameters = e.Parameters.Count == 0 ? null : e.Parameters.ToList() }, e),
+            EventSetting e => Scripted(new EventDto { EventName = e.EventName, Parameters = List(e.Parameters) }, e),
             PathSetting ps => new PathDto { Speedwalk = ps.Speedwalk },
             Gauge g => new GaugeDto
             {
                 Caption = NullIfEmpty(g.Caption), ValueExpression = NullIfEmpty(g.ValueExpression),
-                MaxExpression = NullIfEmpty(g.MaxExpression), Color = g.Color,
+                MaxExpression = NullIfEmpty(g.MaxExpression), LowExpression = g.LowExpression, Color = g.Color,
             },
             StatusBarItem st => new StatusDto { Expression = NullIfEmpty(st.Expression) },
+            FunctionSetting fn => Scripted(new FunctionDto { Parameters = List(fn.Parameters) }, fn),
+            MenuItem mi => Scripted(new MenuDto { Caption = NullIfEmpty(mi.Caption), SubMenuClass = mi.SubMenuClass }, mi),
+            TabWord tw => new TabWordDto { Value = tw.Value },
+            DirectionSetting d => new DirectionDto { Reverse = d.ReverseCharacter, MapDirection = d.MapDirection, Commands = List(d.Commands) },
+            LocationSetting l => new LocationDto
+            {
+                RoomId = l.RoomId, MapGuid = l.MapGuid, Color = l.Color == new LocationSetting().Color ? null : l.Color.ToHex(),
+            },
             _ => throw new NotSupportedException($"Setting type {item.GetType().Name} is not supported by the native format."),
         };
         dto.Name = item.Name;
@@ -208,7 +235,8 @@ public static class NativeProfileSerializer
         dto.Enabled = item.Enabled ? null : false;
         dto.Priority = item.Priority == 0 ? null : item.Priority;
         dto.Comment = item.Comment;
-        dto.Cmud = ExtrasToDto(data?.Get(item), row => synth.Item(item, row), item is ClassFolder { IsRoot: true } ? null : topObjectId);
+        dto.Extensions = Extensions(item.Extensions);
+        dto.Cmud = ExtrasToDto(data?.Get(item), () => synth.Item(item), item is ClassFolder { IsRoot: true } ? null : topObjectId);
         return dto;
     }
 
@@ -219,33 +247,18 @@ public static class NativeProfileSerializer
         return dto;
     }
 
-    private static ExtrasDto? ExtrasToDto(SettingExtras? e, Func<SettingExtras, CmudRow?> synthesize, long? topObjectId,
-        bool isState = false)
+    private static ExtrasDto? ExtrasToDto(SettingExtras? e, Func<CmudRow?> synthesize, long? topObjectId, bool isState = false)
     {
-        if (e is null || e.IsEmpty) return null;
-        var dto = new ExtrasDto
+        if (e?.PackageRow is not { } raw) return null;
+        var dto = new ExtrasDto { Row = Residual(raw, synthesize() ?? new CmudRow()) };
+        // Keep the placement columns only when they are not what the writer would compute (inconsistent source files).
+        var quirky = topObjectId is { } top && raw.KindCode != CmudKind.Object &&
+                     (raw.PkgId.Value != top || (!isState && raw.Owner != raw.Parent));
+        if (quirky)
         {
-            ArgList = e.ArgList, StateType = e.StateType, StateTypeName = e.StateTypeName, Param = e.Param, ObjectType = e.ObjectType,
-            Guid = e.Guid, AutoAppend = e.AutoAppend, VariableType = e.VariableType, Json = e.Json, Sorted = e.Sorted,
-            LineColor = e.LineColor, NotSaved = e.NotSaved, Verbatim = e.Verbatim, TriggerOnTrigger = e.TriggerOnTrigger,
-            MacroOptions = e.MacroOptions, ClassOptions = e.ClassOptions, ButtonType = e.ButtonType,
-            Properties = e.Properties is { Count: > 0 } ? new SortedDictionary<string, string>(e.Properties, StringComparer.Ordinal) : null,
-        };
-        if (e.PackageRow is { } raw)
-        {
-            var bare = e.Clone();
-            bare.PackageRow = null;
-            bare.Conditions = null;
-            dto.Row = Residual(raw, synthesize(bare) ?? new CmudRow());
-            // Keep the placement columns only when they are not what the writer would compute (inconsistent source files).
-            var quirky = topObjectId is { } top && raw.KindCode != CmudKind.Object &&
-                         (raw.PkgId.Value != top || (!isState && raw.Owner != raw.Parent));
-            if (quirky)
-            {
-                dto.Row.Parent = raw.Parent;
-                dto.Row.Owner = raw.Owner;
-                dto.Row.PkgId = raw.PkgId;
-            }
+            dto.Row.Parent = raw.Parent;
+            dto.Row.Owner = raw.Owner;
+            dto.Row.PkgId = raw.PkgId;
         }
         return dto;
     }
@@ -256,9 +269,17 @@ public static class NativeProfileSerializer
     {
         var p = new Profile
         {
-            Name = doc.Name, Host = doc.Host ?? "", Port = doc.Port ?? 23, Encoding = doc.Encoding ?? "utf-8",
-            MapFile = doc.MapFile, Character = doc.Character,
+            Name = doc.Name, Host = doc.Host ?? "", Port = doc.Port ?? 23, UseTls = doc.UseTls ?? false,
+            AllowInvalidCertificates = doc.AllowInvalidCertificates ?? false, Encoding = doc.Encoding ?? "utf-8",
+            MapFile = doc.MapFile, Character = doc.Character, SavePassword = doc.SavePassword ?? false,
+            Password = doc.SavePassword == true ? doc.Password : null, SessionIcon = doc.SessionIcon,
         };
+        if (doc.ColorCodes is { } cc)
+        {
+            p.ColorCodes.Enabled = cc.Enabled ?? false;
+            p.ColorCodes.Prefix = cc.Prefix ?? "@";
+            p.ColorCodes.Codes = cc.Codes ?? new List<string?>();
+        }
         if (doc.Syntax is { } s)
         {
             var y = p.Syntax;
@@ -280,6 +301,7 @@ public static class NativeProfileSerializer
 
         var data = new CmudProfileData();
         var pendingRows = new List<Action<Synthesizer>>();
+        ApplyFolder(p.Root, doc.Root);
         ApplyCommon(p.Root, doc.Root, data, pendingRows, isRoot: true);
         FillFolder(p.Root, doc.Root, data, pendingRows);
 
@@ -288,26 +310,6 @@ public static class NativeProfileSerializer
             data.Package = cd.Package;
             data.Config = cd.Config ?? new();
             data.Views = cd.Views ?? new();
-            foreach (var d in cd.Directions ?? new())
-            {
-                var def = new DirectionDefinition
-                {
-                    Character = d.Character, ReverseCharacter = d.Reverse, MapDirection = d.MapDirection, Commands = d.Commands,
-                    Enabled = d.Enabled ?? true, Priority = d.Priority ?? 0, Comment = d.Comment, ParentId = d.ParentId,
-                };
-                data.Directions.Add(def);
-                if (d.Row is { } r) pendingRows.Add(sy => def.PackageRow = Apply(sy.Direction(def), r));
-            }
-            foreach (var l in cd.Locations ?? new())
-            {
-                var loc = new LocationObject
-                {
-                    Name = l.Name, Color = l.Color, RoomId = l.RoomId, MapGuid = l.MapGuid, Enabled = l.Enabled ?? true,
-                    Priority = l.Priority ?? 0, Comment = l.Comment, ParentId = l.ParentId,
-                };
-                data.Locations.Add(loc);
-                if (l.Row is { } r) pendingRows.Add(sy => loc.PackageRow = Apply(sy.Location(loc), r));
-            }
             foreach (var u in cd.Unsupported ?? new())
                 data.Unsupported.Add(new PreservedSetting
                 {
@@ -322,44 +324,80 @@ public static class NativeProfileSerializer
         return p;
     }
 
+    private static void ApplyFolder(ClassFolder f, FolderDto d)
+    {
+        f.Flags = d.Flags ?? ClassFlags.None;
+        f.ObjectType = d.ObjectType ?? ClassObjectType.Class;
+        f.Guid = d.Guid;
+        f.OnEnableScript = d.OnEnableScript ?? "";
+        f.OnDisableScript = d.OnDisableScript ?? "";
+        f.ScriptLanguage = d.ScriptLanguage ?? ScriptLanguage.ZScript;
+    }
+
     private static void FillFolder(ClassFolder folder, FolderDto dto, CmudProfileData data, List<Action<Synthesizer>> pending)
     {
         foreach (var c in dto.Children ?? new())
         {
             SettingItem item = c switch
             {
-                FolderDto f => new ClassFolder { Flags = f.Flags ?? ClassFlags.None },
-                AliasDto a => Script(new Alias { IsRegex = a.IsRegex ?? false }, a),
+                FolderDto => new ClassFolder(),
+                AliasDto a => Script(new Alias
+                {
+                    IsRegex = a.IsRegex ?? false, AutoAppend = a.AutoAppend ?? false, ParseArguments = a.ParseArguments ?? true,
+                }, a),
                 TriggerDto t => Script(new Trigger
                 {
                     Pattern = t.Pattern, PatternType = t.PatternType ?? TriggerPatternType.ZMud, Flags = t.Flags,
+                    TriggerType = t.TriggerType ?? TriggerConditionType.Pattern, Param = t.Param ?? 0, LineColor = t.LineColor,
                 }, t),
                 VariableDto v => new Variable
                 {
                     Type = v.VariableType ?? VariableType.Auto, Value = v.Value ?? "", DefaultValue = v.DefaultValue,
-                    UseDefault = v.UseDefault ?? false,
+                    UseDefault = v.UseDefault ?? false, Sorted = v.Sorted ?? false,
                 },
                 AlarmDto al => Script(new Alarm { TimeSpec = al.TimeSpec, Temporary = al.Temporary ?? false }, al),
-                MacroDto m => Script(new Macro(), m),
+                MacroDto m => Script(new Macro { Options = m.Options ?? MacroOptions.Default }, m),
                 ButtonDto b => Script(new Button
                 {
-                    Caption = b.Caption ?? "", IsToggle = b.IsToggle ?? false, OffCaption = b.OffCaption, OffScript = b.OffScript,
+                    Type = b.ButtonType ?? ButtonType.Push, Caption = b.Caption ?? "", OffCaption = b.OffCaption, OffScript = b.OffScript,
+                    Variable = b.Variable, ToolTip = b.ToolTip,
                 }, b),
-                EventDto e => Script(new EventHandler(), e),
+                EventDto e => Script(new EventSetting { EventName = e.EventName ?? "" }, e),
                 PathDto ps => new PathSetting { Speedwalk = ps.Speedwalk },
                 GaugeDto g => new Gauge
                 {
-                    Caption = g.Caption ?? "", ValueExpression = g.ValueExpression ?? "", MaxExpression = g.MaxExpression ?? "", Color = g.Color,
+                    Caption = g.Caption ?? "", ValueExpression = g.ValueExpression ?? "", MaxExpression = g.MaxExpression ?? "",
+                    LowExpression = g.LowExpression, Color = g.Color,
                 },
                 StatusDto st => new StatusBarItem { Expression = st.Expression ?? "" },
+                FunctionDto fn => Script(new FunctionSetting(), fn),
+                MenuDto mi => Script(new MenuItem { Caption = mi.Caption ?? "", SubMenuClass = mi.SubMenuClass }, mi),
+                TabWordDto tw => new TabWord { Value = tw.Value },
+                DirectionDto d => new DirectionSetting { ReverseCharacter = d.Reverse, MapDirection = d.MapDirection },
+                LocationDto l => new LocationSetting
+                {
+                    RoomId = l.RoomId, MapGuid = l.MapGuid, Color = l.Color is { Length: > 0 } col ? RgbColor.FromHex(col) : new LocationSetting().Color,
+                },
                 _ => throw new SettingsImportException($"Unknown setting type in profile: {c.GetType().Name}"),
             };
             folder.Add(item);
             ApplyCommon(item, c, data, pending, isRoot: false);
             switch (item, c)
             {
-                case (EventHandler e, EventDto ed):
-                    if (ed.Parameters is not null) e.Parameters.AddRange(ed.Parameters);
+                case (Alias a, AliasDto ad):
+                    a.Parameters.AddRange(ad.Parameters ?? []);
+                    break;
+                case (EventSetting e, EventDto ed):
+                    e.Parameters.AddRange(ed.Parameters ?? []);
+                    break;
+                case (Variable v, VariableDto vd):
+                    v.Parameters.AddRange(vd.Parameters ?? []);
+                    break;
+                case (FunctionSetting f, FunctionDto fd):
+                    f.Parameters.AddRange(fd.Parameters ?? []);
+                    break;
+                case (DirectionSetting d, DirectionDto dd):
+                    d.Commands.AddRange(dd.Commands ?? []);
                     break;
                 case (Trigger t, TriggerDto td) when td.Conditions is not null:
                     for (var i = 0; i < td.Conditions.Count; i++)
@@ -369,19 +407,19 @@ public static class NativeProfileSerializer
                         {
                             Pattern = cd.Pattern, PatternType = cd.PatternType ?? TriggerPatternType.ZMud,
                             ConditionType = cd.ConditionType ?? TriggerConditionType.Pattern, Param = cd.Param ?? 0,
-                            Flags = cd.Flags, Language = cd.Language ?? ScriptLanguage.ZScript, Script = cd.Script ?? "",
+                            Flags = cd.Flags, LineColor = cd.LineColor, Language = cd.Language ?? ScriptLanguage.ZScript, Script = cd.Script ?? "",
                         };
+                        foreach (var (k, v) in cd.Extensions ?? new()) cond.Extensions[k] = v;
                         t.Conditions.Add(cond);
-                        if (cd.Cmud is { } cex)
+                        if (cd.Cmud?.Row is { } r)
                         {
-                            var index = i;
-                            var ex = data.For(t).ForCondition(index);
-                            CopyExtras(cex, ex);
-                            if (cex.Row is { } r) pending.Add(sy => ex.PackageRow = Apply(sy.Condition(t, index, cond, WithoutRow(ex)), r));
+                            var ex = data.For(t).ForCondition(i);
+                            pending.Add(sy => ex.PackageRow = Apply(sy.Condition(t, cond), r));
                         }
                     }
                     break;
                 case (ClassFolder f, FolderDto fd):
+                    ApplyFolder(f, fd);
                     FillFolder(f, fd, data, pending);
                     break;
             }
@@ -402,30 +440,12 @@ public static class NativeProfileSerializer
         item.Enabled = dto.Enabled ?? true;
         item.Priority = dto.Priority ?? 0;
         item.Comment = dto.Comment;
-        if (dto.Cmud is { } e)
+        foreach (var (k, v) in dto.Extensions ?? new()) item.Extensions[k] = v;
+        if (dto.Cmud?.Row is { } r)
         {
             var ex = data.For(item);
-            CopyExtras(e, ex);
-            if (e.Row is { } r) pending.Add(sy => ex.PackageRow = Apply(sy.Item(item, WithoutRow(ex)) ?? new CmudRow(), r));
+            pending.Add(sy => ex.PackageRow = Apply(sy.Item(item) ?? new CmudRow(), r));
         }
-    }
-
-    private static SettingExtras WithoutRow(SettingExtras ex)
-    {
-        var bare = ex.Clone();
-        bare.PackageRow = null;
-        bare.Conditions = null;
-        return bare;
-    }
-
-    private static void CopyExtras(ExtrasDto d, SettingExtras e)
-    {
-        e.ArgList = d.ArgList; e.StateType = d.StateType; e.StateTypeName = d.StateTypeName; e.Param = d.Param;
-        e.ObjectType = d.ObjectType; e.Guid = d.Guid; e.AutoAppend = d.AutoAppend; e.VariableType = d.VariableType;
-        e.Json = d.Json; e.Sorted = d.Sorted; e.LineColor = d.LineColor; e.NotSaved = d.NotSaved; e.Verbatim = d.Verbatim;
-        e.TriggerOnTrigger = d.TriggerOnTrigger; e.MacroOptions = d.MacroOptions; e.ClassOptions = d.ClassOptions;
-        e.ButtonType = d.ButtonType;
-        e.Properties = d.Properties is null ? null : new Dictionary<string, string>(d.Properties, StringComparer.OrdinalIgnoreCase);
     }
 
     // ================================================================================ row residuals
@@ -440,23 +460,18 @@ public static class NativeProfileSerializer
 
         private static RowContext Ctx => new(0, CmudInt.Null, CmudInt.Null, CmudInt.Null);
 
-        public CmudRow? Item(SettingItem item, SettingExtras bare)
+        public CmudRow? Item(SettingItem item)
         {
             if (item is ClassFolder f)
             {
-                if (f.IsRoot) return _b.BuildObject(f, bare, Ctx, _profile);
-                if (bare.ObjectType is not null) return _b.BuildObject(f, bare, Ctx, null);
-                return _b.BuildClass(f, bare, Ctx);
+                if (f.IsRoot) return _b.BuildObject(f, null, Ctx, _profile);
+                if (f.IsObject) return _b.BuildObject(f, null, Ctx, null);
+                return _b.BuildClass(f, null, Ctx);
             }
-            return _b.BuildLeaf(item, bare, Ctx, out _);
+            return _b.BuildLeaf(item, null, Ctx);
         }
 
-        public CmudRow Condition(Trigger t, int index, TriggerCondition c, SettingExtras bare) => _b.BuildCondition(c, bare, Ctx, t.Priority);
-        public CmudRow Direction(DirectionDefinition d) => _b.BuildDirection(StripRow(d), Ctx);
-        public CmudRow Location(LocationObject l) => _b.BuildLocation(StripRow(l), Ctx);
-
-        private static DirectionDefinition StripRow(DirectionDefinition d) { var c = d.Clone(); c.PackageRow = null; return c; }
-        private static LocationObject StripRow(LocationObject l) { var c = l.Clone(); c.PackageRow = null; return c; }
+        public CmudRow Condition(Trigger t, TriggerCondition c) => _b.BuildCondition(c, null, Ctx, t.Priority);
     }
 
     // Structural columns are recomputed by the writer and never stored.
@@ -558,11 +573,263 @@ internal static class ProfileMigrations
     [
         // 0 -> 1: documents without a version are treated as version 1 drafts.
         _ => { },
+        // 1 -> 2: cMUD properties kept in "cmud" extras, directions and locations move into the settings tree.
+        V1ToV2.Migrate,
     ];
 
     public static void Migrate(JsonObject doc, int fromVersion)
     {
         for (var v = Math.Max(0, fromVersion); v < NativeProfileSerializer.CurrentVersion; v++) Steps[v](doc);
         doc["formatVersion"] = NativeProfileSerializer.CurrentVersion;
+    }
+
+    /// <summary>
+    /// Version 1 kept cMUD properties that the Core model could not hold in each setting's <c>cmud</c> object (argList,
+    /// stateType, param, objectType, guid, lineColor, verbatim, macroOptions...), class modules as a <c>Module</c> flag,
+    /// parameters in setting names (<c>kk($t)</c>) and directions/locations in <c>cmud.directions</c>/<c>cmud.locations</c>.
+    /// Version 2 models all of them natively.
+    /// </summary>
+    private static class V1ToV2
+    {
+        private static readonly Dictionary<string, string> StateTypes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["SkipLines"] = "Skip", ["Regex"] = "Pattern",
+        };
+
+        private static readonly Dictionary<string, string> VariableTypes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["LiteralString"] = "String", ["ExpandedString"] = "ExpandedString",
+        };
+
+        private static readonly Dictionary<string, string> ClassOptions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Enable"] = "EnableOnConnect", ["Disable"] = "DisableOnConnect", ["Menu"] = "SubMenu",
+        };
+
+        public static void Migrate(JsonObject doc)
+        {
+            if (doc["root"] is not JsonObject root) return;
+            var folders = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+            Walk(root, folders, isRoot: true);
+            if (doc["cmud"] is not JsonObject cmud) return;
+            if (cmud["directions"] is JsonArray dirs)
+            {
+                foreach (var d in dirs.OfType<JsonObject>().ToList())
+                {
+                    var node = new JsonObject { ["type"] = "direction", ["name"] = Str(d, "character") ?? "" };
+                    Copy(d, "reverse", node);
+                    var map = Str(d, "mapDirection");
+                    if (map is not null && !map.Equals("None", StringComparison.OrdinalIgnoreCase)) node["mapDirection"] = map;
+                    Copy(d, "commands", node);
+                    Copy(d, "enabled", node);
+                    Copy(d, "priority", node);
+                    Copy(d, "comment", node);
+                    if (d["row"] is { } row) node["cmud"] = new JsonObject { ["row"] = row.DeepClone() };
+                    Children(Target(folders, root, Str(d, "parentId"))).Add(node);
+                }
+                cmud.Remove("directions");
+            }
+            if (cmud["locations"] is JsonArray locs)
+            {
+                foreach (var l in locs.OfType<JsonObject>().ToList())
+                {
+                    var node = new JsonObject { ["type"] = "location", ["name"] = Str(l, "name") ?? "" };
+                    if (int.TryParse(Str(l, "roomId"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var room)) node["roomId"] = room;
+                    if (l["color"] is JsonValue cv && cv.TryGetValue<long>(out var tcolor) && tcolor != 0xFF0000)
+                        node["color"] = CmudCodec.FromTColor(tcolor).ToHex();
+                    Copy(l, "mapGuid", node);
+                    Copy(l, "enabled", node);
+                    Copy(l, "priority", node);
+                    Copy(l, "comment", node);
+                    if (l["row"] is { } row) node["cmud"] = new JsonObject { ["row"] = row.DeepClone() };
+                    Children(Target(folders, root, Str(l, "parentId"))).Add(node);
+                }
+                cmud.Remove("locations");
+            }
+        }
+
+        private static JsonObject Target(Dictionary<string, JsonObject> folders, JsonObject root, string? id) =>
+            id is not null && folders.TryGetValue(id, out var f) ? f : root;
+
+        private static JsonArray Children(JsonObject folder)
+        {
+            if (folder["children"] is JsonArray a) return a;
+            var created = new JsonArray();
+            folder["children"] = created;
+            return created;
+        }
+
+        private static void Walk(JsonObject folder, Dictionary<string, JsonObject> folders, bool isRoot)
+        {
+            if (Str(folder, "id") is { } id) folders[id] = folder;
+            MigrateSetting(folder, "class", isRoot);
+            if (folder["children"] is not JsonArray children) return;
+            foreach (var child in children.OfType<JsonObject>())
+            {
+                var type = Str(child, "type") ?? "";
+                if (type == "class") Walk(child, folders, isRoot: false);
+                else MigrateSetting(child, type, isRoot: false);
+            }
+        }
+
+        private static void MigrateSetting(JsonObject node, string type, bool isRoot)
+        {
+            var cmud = node["cmud"] as JsonObject;
+            string? Take(string key)
+            {
+                if (cmud?[key] is not { } v) return null;
+                cmud.Remove(key);
+                return v is JsonValue jv && jv.TryGetValue<string>(out var sv) ? sv : v.ToJsonString();
+            }
+
+            // Named parameters: <arglist> text, or a "(...)" suffix in the name.
+            var argList = Take("argList");
+            if (type is "alias" or "event" or "variable" && Str(node, "name") is { } name)
+            {
+                var paren = name.IndexOf('(');
+                if (paren > 0 && name.EndsWith(')'))
+                {
+                    argList ??= name[(paren + 1)..^1];
+                    node["name"] = name[..paren].TrimEnd();
+                }
+            }
+            if (argList is not null && type is "alias" or "event" or "variable" && node["parameters"] is null)
+            {
+                var ps = CmudCodec.ParseArgList(argList);
+                if (ps.Count > 0) node["parameters"] = new JsonArray(ps.Select(p => (JsonNode?)p).ToArray());
+            }
+
+            switch (type)
+            {
+                case "class":
+                {
+                    var flags = Flags(node);
+                    var objectType = Take("objectType");
+                    if (flags.Remove("Module")) objectType ??= "Module";
+                    if (objectType is not null) node["objectType"] = objectType;
+                    if (Take("guid") is { } guid) node["guid"] = guid;
+                    foreach (var o in (Take("classOptions") ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                        flags.Add(ClassOptions.GetValueOrDefault(o, o));
+                    SetFlags(node, flags, "flags");
+                    break;
+                }
+                case "alias":
+                    if (Take("autoAppend") == "true") node["autoAppend"] = true;
+                    break;
+                case "event":
+                    if (node["eventName"] is null) node["eventName"] = Str(node, "name") ?? "";
+                    node["name"] = "";
+                    break;
+                case "variable":
+                {
+                    var vt = Take("variableType");
+                    var current = Str(node, "variableType");
+                    if (vt is not null) node["variableType"] = VariableTypes.GetValueOrDefault(vt, vt);
+                    else if (current is "Expression") node["variableType"] = "ExpandedString"; // v1 stored cMUD expanded strings as Expression
+                    if (Str(node, "variableType") is "Auto") node.Remove("variableType");
+                    if (Take("sorted") == "true") node["sorted"] = true;
+                    if (Take("json") is { } json) Extension(node, CmudExtensions.Json, json);
+                    break;
+                }
+                case "macro":
+                    if (Take("macroOptions") is { } mo) node["options"] = mo;
+                    break;
+                case "button":
+                {
+                    var bt = Take("buttonType");
+                    if (node["isToggle"] is JsonValue t && t.TryGetValue<bool>(out var toggle) && toggle) bt = "Toggle";
+                    node.Remove("isToggle");
+                    if (bt is not null && bt != "Push") node["buttonType"] = bt;
+                    break;
+                }
+                case "gauge":
+                    Take("buttonType");
+                    break;
+                case "trigger":
+                    MigrateTriggerState(node, cmud, isState: false);
+                    if (node["conditions"] is JsonArray conds)
+                        foreach (var c in conds.OfType<JsonObject>()) MigrateTriggerState(c, c["cmud"] as JsonObject, isState: true);
+                    break;
+            }
+            if (Take("notSaved") is not null) { } // "not saved" settings were saved by v1; they are kept as ordinary settings
+            MoveProperties(node, cmud);
+            if (cmud is not null && cmud.Count == 0) node.Remove("cmud");
+        }
+
+        private static void MigrateTriggerState(JsonObject node, JsonObject? cmud, bool isState)
+        {
+            string? Take(string key)
+            {
+                if (cmud?[key] is not { } v) return null;
+                cmud.Remove(key);
+                return v is JsonValue jv && jv.TryGetValue<string>(out var sv) ? sv : v.ToJsonString();
+            }
+            var flags = Flags(node);
+            var typeKey = isState ? "conditionType" : "triggerType";
+            var stateType = Take("stateType");
+            var stateTypeName = Take("stateTypeName");
+            if (stateType is not null) node[typeKey] = StateTypes.GetValueOrDefault(stateType, stateType);
+            else if (stateTypeName is { } n)
+            {
+                if (n.Equals("telnet", StringComparison.OrdinalIgnoreCase)) node[typeKey] = "Telnet";
+                else if (n.Equals("gmcp", StringComparison.OrdinalIgnoreCase)) node[typeKey] = "Gmcp";
+                else Extension(node, CmudExtensions.StateType, n);
+            }
+            else if (!isState && flags.Contains("OnInput")) node[typeKey] = "CommandInput";
+            if (Str(node, typeKey) is "Pattern") node.Remove(typeKey);
+            if (Take("param") is { } param && int.TryParse(param, out var pv) && pv != 0) node["param"] = pv;
+            if (Take("lineColor") is { } lc) node["lineColor"] = lc;
+            if (Take("verbatim") == "true") flags.Add("Verbatim");
+            if (Take("triggerOnTrigger") == "false") flags.Add("NoTriggerOnTrigger");
+            Take("notSaved");
+            SetFlags(node, flags, "flags", keepEmpty: true);
+            if (isState)
+            {
+                MoveProperties(node, cmud);
+                if (cmud is not null && cmud.Count == 0) node.Remove("cmud");
+            }
+        }
+
+        /// <summary>v1 <c>cmud.properties</c> (unknown XML attributes/children, extra arguments) → extensions.</summary>
+        private static void MoveProperties(JsonObject node, JsonObject? cmud)
+        {
+            if (cmud?["properties"] is not JsonObject props) return;
+            foreach (var (k, v) in props)
+            {
+                var value = v is JsonValue jv && jv.TryGetValue<string>(out var sv) ? sv : v?.ToJsonString() ?? "";
+                var key = k.StartsWith('@') ? CmudExtensions.XmlPrefix + k
+                    : k.StartsWith("arg", StringComparison.Ordinal) && k[3..].All(char.IsAsciiDigit) ? CmudExtensions.TextPrefix + k
+                    : k == "number" ? "button.number"
+                    : CmudExtensions.XmlPrefix + k;
+                Extension(node, key, value);
+            }
+            cmud.Remove("properties");
+        }
+
+        private static void Extension(JsonObject node, string key, string value)
+        {
+            if (node["extensions"] is not JsonObject ext) node["extensions"] = ext = new JsonObject();
+            ext[key] = value;
+        }
+
+        private static HashSet<string> Flags(JsonObject node) =>
+            (Str(node, "flags") ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .ToHashSet(StringComparer.Ordinal);
+
+        private static void SetFlags(JsonObject node, HashSet<string> flags, string key, bool keepEmpty = false)
+        {
+            var had = node[key] is not null;
+            if (flags.Count > 0) node[key] = string.Join(", ", flags);
+            else if (had && keepEmpty) node[key] = "None";
+            else node.Remove(key);
+        }
+
+        private static void Copy(JsonObject from, string key, JsonObject to)
+        {
+            if (from[key] is { } v) to[key] = v.DeepClone();
+        }
+
+        private static string? Str(JsonObject o, string key) =>
+            o[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
     }
 }

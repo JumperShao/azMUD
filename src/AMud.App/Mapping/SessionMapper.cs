@@ -13,7 +13,6 @@ using AMud.Mapper.Pathing;
 using AMud.Mapper.Services;
 using AMud.Mapper.Storage;
 using AMud.Mapper.Tracking;
-using MapperDirection = AMud.Mapper.Directions.DirectionDefinition;
 
 namespace AMud.App.Mapping;
 
@@ -192,8 +191,8 @@ public sealed class SessionMapper : IDisposable
     }
 
     /// <summary>
-    /// Makes <paramref name="map"/> the session's map: sets <see cref="ClientSession.Map"/>, merges the profile's cMUD
-    /// directions over the map's DirTbl, loads location markers and restores the last known room.
+    /// Makes <paramref name="map"/> the session's map: sets <see cref="ClientSession.Map"/>, merges the profile's
+    /// direction settings over the map's DirTbl, loads the location markers and restores the last known room.
     /// </summary>
     public void Attach(MapService map)
     {
@@ -202,20 +201,11 @@ public sealed class SessionMapper : IDisposable
         if (Client is not null) Client.Map = map;
         if (map.Database.FilePath is { } file) Profile.MapFile = file;
 
-        var cmud = Profile.TryGetCmudData();
-        var packageDirections = cmud?.ActiveDirections(Profile).Select(ToMapperDirection).OfType<MapperDirection>().ToList() ?? [];
-        map.Directions = DirectionTable.FromMap(map.Database).With(packageDirections);
-        map.SpeedwalkChar = Profile.Syntax.SpeedwalkChar;
+        // Direction settings (Profile.Active<DirectionSetting>) over the map's DirTbl, and the location markers; cMUD keeps
+        // the character's location marker on the current room.
+        var start = map.ApplyProfile(Profile);
         map.Tracker.Mode = _mode;
 
-        var start = -1;
-        if (cmud is not null)
-            foreach (var loc in cmud.Locations.Where(l => l.Enabled && l.Name.Length > 0))
-                if (int.TryParse(loc.RoomId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var key) && map.Database.GetRoom(key) is not null)
-                {
-                    map.SetLocation(loc.Name, key);
-                    if (start < 0) start = key; // cMUD keeps the character's location marker here
-                }
         if (Profile.Options.TryGetValue(RoomOptionKey, out var saved) &&
             int.TryParse(saved, NumberStyles.Integer, CultureInfo.InvariantCulture, out var last) && map.Database.GetRoom(last) is not null)
             start = last;
@@ -478,18 +468,6 @@ public sealed class SessionMapper : IDisposable
     private void Status(string message) => StatusChanged?.Invoke(this, message);
 
     // ------------------------------------------------------------------ helpers
-
-    /// <summary>Converts an imported cMUD direction setting (package kind 8) to the mapper's definition.</summary>
-    public static MapperDirection? ToMapperDirection(AMud.Import.Cmud.DirectionDefinition d)
-    {
-        if (d.Character.Length == 0 && d.Commands.Count == 0) return null;
-        var dir = MapDirs.FromCode((int)d.MapDirection);
-        return new MapperDirection(
-            d.Character.Length > 0 ? d.Character[0] : '\0',
-            d.Commands.Where(c => c.Length > 0).ToList(),
-            dir,
-            d.ReverseCharacter is { Length: > 0 } r ? r[0] : '\0');
-    }
 
     public void Dispose()
     {

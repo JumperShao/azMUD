@@ -1,5 +1,4 @@
 using AMud.Core.Model;
-using ModelEventHandler = AMud.Core.Model.EventHandler;
 
 namespace AMud.ZScript.Tests;
 
@@ -45,7 +44,8 @@ public sealed class SettingCommandTests : ScriptTestBase
         Run("#ALIAS make($spell) {#ALIAS $spell($target) {cast $spell $target}}");
         Input("make heal");
         var heal = Profile.All<Alias>().Single(a => a.Name.StartsWith("heal"));
-        Assert.Equal("heal($target)", heal.Name);
+        Assert.Equal("heal", heal.Name);
+        Assert.Equal(["$target"], heal.Parameters);
         Assert.Equal("cast heal $target", heal.Script);
         Input("heal Bob");
         Assert.Equal("cast heal Bob", Host.Sent.Last());
@@ -263,14 +263,14 @@ public sealed class SettingCommandTests : ScriptTestBase
         Run("#RAISE MyEvent \"test\"");
         Assert.Equal("MyEvent: test", Host.Shown.Last());
         Run("#EVENT OnKill($target) {kill $target}");
-        Assert.Equal(["target"], Profile.All<ModelEventHandler>().Single(e => e.EventName == "OnKill").Parameters);
+        Assert.Equal(["$target"], Profile.All<EventSetting>().Single(e => e.EventName == "OnKill").Parameters);
         Run("#RAISE OnKill lion");
         Assert.Equal("kill lion", Host.Sent.Last());
         Run("#raiseevent onSpellOn {12} {30}");
         Assert.Equal("onSpellOn", Host.Events.Last().Name);
         Assert.Equal(["12", "30"], Host.Events.Last().Args);
         Run("#UNEVENT MyEvent");
-        Assert.DoesNotContain(Profile.All<ModelEventHandler>(), e => e.EventName == "MyEvent");
+        Assert.DoesNotContain(Profile.All<EventSetting>(), e => e.EventName == "MyEvent");
     }
 
     [Fact]
@@ -346,9 +346,14 @@ public sealed class SettingCommandTests : ScriptTestBase
         Run("#DIR oi \"out|leave\" out");
         Input(".2o");
         Assert.Equal(["out", "out"], Host.Sent);
-        Assert.Contains("ZScript.Directions", Profile.Options.Keys);
+        var o = Profile.All<DirectionSetting>().Single(d => d.Character == "o");
+        Assert.Equal("i", o.ReverseCharacter);
+        Assert.Equal(["out", "leave"], o.Commands);
+        Assert.Equal(AMud.Core.Mapping.Direction.Out, o.MapDirection);
+        Assert.DoesNotContain("ZScript.Directions", Profile.Options.Keys);
         Run("#UNDIR o");
         Assert.Null(Engine.Directions.Get('o'));
+        Assert.DoesNotContain(Profile.All<DirectionSetting>(), d => d.Character == "o");
     }
 
     [Fact]

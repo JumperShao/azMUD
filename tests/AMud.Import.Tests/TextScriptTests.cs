@@ -1,10 +1,11 @@
 using System.Text;
+using AMud.Core.Mapping;
 using AMud.Core.Model;
 using AMud.Import.Cmud;
 using AMud.Import.Tests.Support;
 using AMud.Import.Text;
 using Xunit.Abstractions;
-using EventHandler = AMud.Core.Model.EventHandler;
+
 
 namespace AMud.Import.Tests;
 
@@ -34,6 +35,7 @@ public sealed class TextScriptTests
         #TRIGGER {Zugg} {#CW high,red}
         #COND {Hello} {#CW high,blue} {Within|Param=1}
         #COND {} {#ADDITEM Inv %line} {LoopLines|Param=5}
+        #TRIGGER lit {a.b} {x} "" {verbatim|notrig|line=red}
         #TR hp {^HP: (%d)} {#var hp %1
           #if (%1 < 10) {flee}
         } combat {case|pri=50|stop|regex}
@@ -56,6 +58,8 @@ public sealed class TextScriptTests
         #VARFUNC half($x) {@x/2}
         #MENU Kill {kill %selword}
         #TAB zugg
+        #TAB zg {Zugg the Great}
+        #TEMPVAR scratch 5
         #MODULE Lib
         #AL libby {x}
         #MODULE 0
@@ -79,7 +83,7 @@ public sealed class TextScriptTests
 
         Assert.Equal("kill %1", p.All<Alias>().Single(a => a.Name == "k").Script);
         var kk = p.All<Alias>().Single(a => a.Name == "kk");
-        Assert.Equal("$target,$n", d.Get(kk)!.ArgList);
+        Assert.Equal(["$target", "$n"], kk.Parameters);
         Assert.Equal("combat/melee", kk.ClassPath);
 
         var container = p.All<Variable>().Single(v => v.Name == "container");
@@ -90,7 +94,8 @@ public sealed class TextScriptTests
         Assert.Equal(("john", "mary", "joseph"), (people.Value, people.DefaultValue, people.ClassPath));
 
         Assert.Equal("cast heal", p.All<Macro>().Single(m => m.Key == "F1").Script);
-        Assert.Equal(CmudMacroOptions.Append, d.Get(p.All<Macro>().Single(m => m.Key == "F2"))!.MacroOptions);
+        Assert.Equal(MacroOptions.Append, p.All<Macro>().Single(m => m.Key == "F2").Options);
+        Assert.Equal(MacroOptions.Send, p.All<Macro>().Single(m => m.Key == "F1").Options);
         Assert.Equal("drink water", p.All<Macro>().Single(m => m.Key == "ALT-D").Script);
         Assert.Equal("3n2ws", p.All<PathSetting>().Single().Speedwalk);
 
@@ -101,7 +106,7 @@ public sealed class TextScriptTests
         Assert.Equal(2, zugg.Conditions.Count);
         Assert.Equal(TriggerConditionType.WithinLines, zugg.Conditions[0].ConditionType);
         Assert.Equal(1, zugg.Conditions[0].Param);
-        Assert.Equal(CmudTriggerStateType.LoopLines, d.Get(zugg)!.GetCondition(1)!.StateType);
+        Assert.Equal(TriggerConditionType.LoopLines, zugg.Conditions[1].ConditionType);
         Assert.Equal(5, zugg.Conditions[1].Param);
 
         var hp = p.All<Trigger>().Single(t => t.Name == "hp");
@@ -113,43 +118,55 @@ public sealed class TextScriptTests
         Assert.Contains("#if (%1 < 10) {flee}", hp.Script);
 
         var exp = p.All<Trigger>().Single(t => t.Pattern == "@a=1");
-        Assert.Equal(CmudTriggerStateType.LoopExpression, d.Get(exp)!.StateType);
+        Assert.Equal(TriggerConditionType.LoopExpression, exp.TriggerType);
         var telnet = p.All<Trigger>().Single(t => t.Pattern.StartsWith("Char.Name"));
-        Assert.Equal("telnet", d.Get(telnet)!.StateTypeName);
-        Assert.Equal(200, d.Get(telnet)!.Param);
+        Assert.Equal(TriggerConditionType.Telnet, telnet.TriggerType);
+        Assert.Equal(200, telnet.Param);
+        var lit = p.All<Trigger>().Single(t => t.Name == "lit");
+        Assert.True(lit.Has(TriggerFlags.Verbatim | TriggerFlags.NoTriggerOnTrigger));
+        Assert.Equal("red", lit.LineColor);
         Assert.Equal(TriggerPatternType.Regex, p.All<Trigger>().Single(t => t.Pattern == "(Zugg|Darker)").PatternType);
-        Assert.True(p.All<Trigger>().Single(t => t.Pattern == "^h$").Has(TriggerFlags.OnInput));
+        var oninput = p.All<Trigger>().Single(t => t.Pattern == "^h$");
+        Assert.True(oninput.Has(TriggerFlags.OnInput));
+        Assert.Equal(TriggerConditionType.CommandInput, oninput.TriggerType);
         Assert.True(p.All<Trigger>().Single(t => t.Pattern == "You failed your cast").Has(TriggerFlags.Temporary));
 
-        var onKill = p.All<EventHandler>().Single(e => e.EventName == "OnKill");
+        var onKill = p.All<EventSetting>().Single(e => e.EventName == "OnKill");
         Assert.Equal(new[] { "$target" }, onKill.Parameters);
-        Assert.Single(p.All<EventHandler>(), e => e.EventName == "onConnect");
+        Assert.Single(p.All<EventSetting>(), e => e.EventName == "onConnect");
 
         var menu = p.Root.FindClass("MyMenu")!;
         Assert.False(menu.Enabled);
-        Assert.Equal(CmudClassOptions.Menu | CmudClassOptions.Hidden, d.Get(menu)!.ClassOptions);
+        Assert.Equal(ClassFlags.SubMenu | ClassFlags.Hidden, menu.Flags);
 
         var btn = p.All<Button>().Single();
         Assert.Equal(("test", "Test Button", "look"), (btn.Name, btn.Caption, btn.Script));
         var g = p.All<Gauge>().Single();
         Assert.Equal(("hp", "hp", "@hp", "@maxhp", "blue"), (g.Name, g.Caption, g.ValueExpression, g.MaxExpression, g.Color));
-        Assert.Equal("(@maxhp/10)", d.Get(g)!.GetProperty("gaugelow"));
+        Assert.Equal("(@maxhp/10)", g.LowExpression);
+        Assert.Equal("red", g.GetExtension("gauge.lowColor"));
         var st = p.All<StatusBarItem>().Single();
         Assert.Equal(("goldstat", "Gold: @gold  Tank: @tank"), (st.Name, st.Expression));
 
         Assert.Equal(2, r.Directions.Count);
-        Assert.Equal(("n", "s", MapDirection.North), (r.Directions[0].Character, r.Directions[0].ReverseCharacter, r.Directions[0].MapDirection));
+        Assert.Equal(("n", "s", (Direction?)Direction.North), (r.Directions[0].Character, r.Directions[0].ReverseCharacter, r.Directions[0].MapDirection));
         Assert.Equal(new[] { "nw", "northwest" }, r.Directions[1].Commands);
 
         var half = p.All<Variable>().Single(v => v.Name == "half");
-        Assert.Equal(VariableType.Expression, half.Type);
-        Assert.Equal("$x", d.Get(half)!.ArgList);
-        Assert.Equal(new[] { CmudKind.Function, CmudKind.Menu, CmudKind.TabWord }, r.Unsupported.Select(u => u.Kind));
-        Assert.Equal("MySum", r.Unsupported[0].Row.Name);
-        Assert.Equal("#RETURN ($a+$b)", r.Unsupported[0].Row.Val);
+        Assert.Equal(VariableType.ExpandedString, half.Type);
+        Assert.Equal(["$x"], half.Parameters);
+        var fn = p.All<FunctionSetting>().Single();
+        Assert.Equal(("MySum", "#RETURN ($a+$b)"), (fn.Name, fn.Script));
+        Assert.Equal(["$a", "$b"], fn.Parameters);
+        var kill = p.All<MenuItem>().Single();
+        Assert.Equal(("Kill", "kill %selword"), (kill.Caption, kill.Script));
+        Assert.Equal(["zugg", "zg"], p.All<TabWord>().Select(t => t.Name));
+        Assert.Equal("Zugg the Great", p.All<TabWord>().Last().Value);
+        Assert.True(p.All<Variable>().Single(v => v.Name == "scratch").Transient);
+        Assert.Empty(r.Unsupported);
 
         var lib = p.Root.FindClass("Lib")!;
-        Assert.True(lib.Flags.HasFlag(ClassFlags.Module));
+        Assert.Equal(ClassObjectType.Module, lib.ObjectType);
         Assert.Equal("libby", Assert.Single(lib.Children).Name);
 
         Assert.Contains(r.Warnings, w => w.Code == ImportWarningCodes.Skipped && w.Message.Contains("#SHOW"));
@@ -165,8 +182,12 @@ public sealed class TextScriptTests
         Assert.Equal(r.Profile.All<Alias>().Count(), back.Profile.All<Alias>().Count());
         Assert.Equal(r.Profile.All<Trigger>().Count(), back.Profile.All<Trigger>().Count());
         Assert.Equal(2, back.Directions.Count);
-        Assert.Equal(3, back.Unsupported.Count);
-        Assert.Equal("$target", back.Profile.All<EventHandler>().Single(e => e.EventName == "OnKill").Parameters.Single());
+        Assert.Empty(back.Unsupported);
+        Assert.Single(back.Profile.All<FunctionSetting>());
+        Assert.Single(back.Profile.All<MenuItem>());
+        Assert.Equal(2, back.Profile.All<TabWord>().Count());
+        Assert.DoesNotContain(back.Profile.All<Variable>(), v => v.Name == "scratch"); // #TEMPVAR is not saved
+        Assert.Equal("$target", back.Profile.All<EventSetting>().Single(e => e.EventName == "OnKill").Parameters.Single());
     }
 
     [Fact]

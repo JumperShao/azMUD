@@ -62,15 +62,15 @@ internal static partial class FunctionRegistrations
         {
             var map = c.Engine.Host?.Map;
             if (map is null) return ZValue.Empty;
-            var target = CommandRegistrations.ResolveRoom(map, c.Text(0));
+            var target = CommandRegistrations.ResolveRoom(map, c.Text(0), c.Engine.Profile);
             return target is null ? ZValue.Empty : map.GetSpeedwalk(map.CurrentRoomId, target.Value) ?? "";
         });
         F("pathfrom", c =>
         {
             var map = c.Engine.Host?.Map;
             if (map is null) return ZValue.Empty;
-            var from = c.Count >= 2 && c.Has(0) ? CommandRegistrations.ResolveRoom(map, c.Text(0)) : map.CurrentRoomId;
-            var to = CommandRegistrations.ResolveRoom(map, c.Text(c.Count >= 2 ? 1 : 0));
+            var from = c.Count >= 2 && c.Has(0) ? CommandRegistrations.ResolveRoom(map, c.Text(0), c.Engine.Profile) : map.CurrentRoomId;
+            var to = CommandRegistrations.ResolveRoom(map, c.Text(c.Count >= 2 ? 1 : 0), c.Engine.Profile);
             return from is null || to is null ? ZValue.Empty : map.GetSpeedwalk(from.Value, to.Value) ?? "";
         });
         F("mapquery", c =>
@@ -112,7 +112,7 @@ internal static partial class FunctionRegistrations
     {
         var map = c.Engine.Host?.Map;
         if (map is null) return null;
-        return c.Has(i) ? CommandRegistrations.ResolveRoom(map, c.Text(i)) : map.CurrentRoomId >= 0 ? map.CurrentRoomId : null;
+        return c.Has(i) ? CommandRegistrations.ResolveRoom(map, c.Text(i), c.Engine.Profile) : map.CurrentRoomId >= 0 ? map.CurrentRoomId : null;
     }
 
     private static RoomInfo? Room(FunctionContext c, int i)

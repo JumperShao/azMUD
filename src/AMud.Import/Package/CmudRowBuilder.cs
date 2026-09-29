@@ -1,6 +1,5 @@
 using AMud.Core.Model;
 using AMud.Import.Cmud;
-using EventHandler = AMud.Core.Model.EventHandler;
 
 namespace AMud.Import.Package;
 
@@ -108,7 +107,7 @@ internal sealed class CmudRowBuilder
 
     // ------------------------------------------------------------------ objects and folders
 
-    /// <summary>A kind-0 object: the primary window (<paramref name="profile"/> given) or a module/window folder.</summary>
+    /// <summary>A kind-0 object: the primary window (<paramref name="profile"/> given) or a module/window/map folder.</summary>
     public CmudRow BuildObject(ClassFolder folder, SettingExtras? ex, RowContext ctx, Profile? profile)
     {
         var raw = ex?.PackageRow is { } pr && pr.KindCode == CmudKind.Object ? pr : null;
@@ -117,18 +116,30 @@ internal sealed class CmudRowBuilder
         row.Name = PickText(raw, raw?.Name, name);
         row.IdName = IdNameCopy(raw, name);
         Common(row, raw, folder);
+        var type = folder.ObjectType != ClassObjectType.Class ? folder.ObjectType
+            : profile is null ? ClassObjectType.Module : ClassObjectType.Window;
         if (raw is null)
         {
             row.Priority = CmudInt.Of(folder.Priority);
             row.Flag = CmudInt.Of(128);
-            row.Opt = CmudInt.Of((ex?.ObjectType ?? (profile is null ? CmudObjectType.Module : CmudObjectType.Window)) switch
+            row.Opt = CmudInt.Of(type switch
             {
-                CmudObjectType.Module => 320,
-                CmudObjectType.Map => 2305,
+                ClassObjectType.Module => 320,
+                ClassObjectType.Map => 2305,
                 _ => 0,
             });
         }
-        row.UserVal = ex?.Guid ?? (raw is not null ? raw.UserVal
+        else if (CmudPackageReader.ObjectTypeOf(raw) != type)
+        {
+            var opt = raw.Opt.Or(0) & ~(long)CmudCodec.ObjectOptModule;
+            if (type is ClassObjectType.Module or ClassObjectType.Map) opt |= CmudCodec.ObjectOptModule;
+            row.Opt = CmudInt.Of(opt);
+            if (type == ClassObjectType.Map && !OptionsXml.Parse(raw.Options).Has("mapdb"))
+                _w.Info(ImportWarningCodes.NotRepresentable, $"'{folder.Name}': a map object needs a <mapdb> option to be recognised by cMUD.");
+        }
+        row.Val = PickText(raw, raw?.Val, folder.OnEnableScript, script: true);
+        row.Valkind = PickInt(raw, raw?.Valkind ?? default, CmudCodec.ValkindFromLanguage(folder.ScriptLanguage), 0);
+        row.UserVal = folder.Guid ?? (raw is not null ? raw.UserVal
             : _deterministic ? "" : "{" + Guid.NewGuid().ToString().ToUpperInvariant() + "}");
         if (profile is not null && _opt.WriteHostToWindow && !string.IsNullOrWhiteSpace(profile.Host))
             row.Options = Options(raw, o =>
@@ -136,6 +147,7 @@ internal sealed class CmudRowBuilder
                 o.Set("host", profile.Host);
                 o.Set("Port", profile.Port.ToString(System.Globalization.CultureInfo.InvariantCulture));
             });
+        WarnOnDisable(folder);
         return row;
     }
 
@@ -146,23 +158,39 @@ internal sealed class CmudRowBuilder
         row.Name = PickText(raw, raw?.Name, f.Name);
         row.IdName = IdNameCopy(raw, f.Name);
         Common(row, raw, f, folder: true);
-        var opts = (long)CmudCodec.FromCoreClassFlags(f.Flags, ex?.ClassOptions);
+        var opts = (long)f.Flags & CmudCodec.ClassOptMask;
         var rawOpt = raw?.Opt.Or(0) ?? 0;
-        if ((rawOpt & 0x3F) != opts)
+        if ((rawOpt & CmudCodec.ClassOptMask) != opts)
         {
-            row.Opt = CmudInt.Of((rawOpt & ~0x3FL) | opts);
+            row.Opt = CmudInt.Of((rawOpt & ~(long)CmudCodec.ClassOptMask) | opts);
             if ((opts & ~1L) != 0)
                 _w.Info(ImportWarningCodes.UnverifiedBits, $"class '{f.Name}': option bits other than 'enable' are UNVERIFIED guesses.");
         }
+        row.Val = PickText(raw, raw?.Val, f.OnEnableScript, script: true);
+        row.Valkind = PickInt(raw, raw?.Valkind ?? default, CmudCodec.ValkindFromLanguage(f.ScriptLanguage), 0);
+        if (f.OnEnableScript.Length > 0 && raw is null)
+            _w.Info(ImportWarningCodes.NotRepresentable, $"class '{f.Name}': the OnEnable script is written to 'val' (UNVERIFIED encoding).");
+        WarnOnDisable(f);
         return row;
+    }
+
+    private void WarnOnDisable(ClassFolder f)
+    {
+        if (f.OnDisableScript.Length > 0)
+            _w.Warn(ImportWarningCodes.NotRepresentable, $"class '{f.Name}': the OnDisable script has no known package encoding and is not written.");
     }
 
     // ------------------------------------------------------------------ leaves
 
-    /// <summary>Builds the row of a leaf setting; trigger states are returned through <paramref name="states"/>.</summary>
-    public CmudRow? BuildLeaf(SettingItem item, SettingExtras? ex, RowContext ctx, out List<(TriggerCondition Cond, SettingExtras? Ex)>? states)
+    /// <summary>Builds the row of a leaf setting.</summary>
+    public CmudRow? BuildLeaf(SettingItem item, SettingExtras? ex)
     {
-        states = null;
+        return BuildLeaf(item, ex, new RowContext(0, CmudInt.Null, CmudInt.Null, CmudInt.Null));
+    }
+
+    /// <summary>Builds the row of a leaf setting (trigger states are built with <see cref="BuildCondition"/>).</summary>
+    public CmudRow? BuildLeaf(SettingItem item, SettingExtras? ex, RowContext ctx)
+    {
         var raw = ex?.PackageRow;
         switch (item)
         {
@@ -173,8 +201,10 @@ internal sealed class CmudRowBuilder
                 row.Name = PickText(raw, raw?.Name, a.Name);
                 row.IdName = IdNameCopy(raw, a.Name);
                 Scripted(row, raw, a);
-                row.Options = Options(raw, o => o.Set("arglist", NullIfEmpty(ex?.ArgList)));
+                row.Options = Options(raw, o => o.Set("arglist", ArgList(raw, a.Parameters)));
                 if (a.IsRegex) _w.Warn(ImportWarningCodes.NotRepresentable, $"alias '{a.Name}': regex aliases cannot be encoded in a cMUD package.");
+                if ((a.AutoAppend || !a.ParseArguments) && raw is null)
+                    _w.Info(ImportWarningCodes.NotRepresentable, $"alias '{a.Name}': the auto-append / parse-arguments options have no known pkg bit.");
                 return row;
             }
             case Variable v:
@@ -185,15 +215,17 @@ internal sealed class CmudRowBuilder
                 row.IdName = IdNameCopy(raw, v.Name);
                 Common(row, raw, v);
                 row.Val = PickText(raw, raw?.Val, v.Value);
-                row.Subkind = PickInt(raw, raw?.Subkind ?? default, (long)CmudCodec.FromCoreVariableType(v.Type, ex?.VariableType), 0);
+                var vt = CmudCodec.FromCoreVariableType(v.Type, out var exactType);
+                row.Subkind = PickInt(raw, raw?.Subkind ?? default, (long)vt, 0);
                 row.UserVal = PickText(raw, raw?.UserVal, v.DefaultValue);
                 row.Options = Options(raw, o =>
                 {
-                    o.Set("arglist", NullIfEmpty(ex?.ArgList));
-                    o.Set("json", ex?.Json);
+                    o.Set("arglist", ArgList(raw, v.Parameters));
+                    o.Set("json", v.GetExtension(CmudExtensions.Json));
                 });
                 if (v.UseDefault) _w.Info(ImportWarningCodes.NotRepresentable, $"variable '{v.Name}': the 'use default' flag's pkg bit is unknown.");
-                if (v.Type == VariableType.Json) _w.Info(ImportWarningCodes.NotRepresentable, $"variable '{v.Name}': JSON type written as AutoType.");
+                if (v.Sorted && raw is null) _w.Info(ImportWarningCodes.NotRepresentable, $"variable '{v.Name}': the 'sorted' flag's pkg bit is unknown.");
+                if (!exactType) _w.Info(ImportWarningCodes.NotRepresentable, $"variable '{v.Name}': type {v.Type} written as {vt}.");
                 return row;
             }
             case PathSetting p:
@@ -213,14 +245,11 @@ internal sealed class CmudRowBuilder
                 row.Name = PickText(raw, raw?.Name, t.Pattern);
                 row.IdName = IdNameWithId(raw, t.Name, t.Pattern);
                 Scripted(row, raw, t);
-                EncodeTrigger(row, raw, t.Flags, t.PatternType, ex?.StateType, null, ex?.Param, $"trigger '{Label(t)}'");
-                row.Options = Options(raw, o => SetLineColor(o, raw, ex?.LineColor));
+                EncodeTrigger(row, raw, t.Flags, t.PatternType, t.TriggerType, t.Param, $"trigger '{Label(t)}'");
+                row.Options = Options(raw, o => SetLineColor(o, t.LineColor));
                 if (t.Conditions.Count > 0)
-                {
-                    states = t.Conditions.Select((c, i) => (c, ex?.GetCondition(i))).ToList();
                     _w.Info(ImportWarningCodes.UnverifiedMultiState,
                         $"trigger '{Label(t)}': {t.Conditions.Count} extra state(s) written as kind-5 rows owned by the trigger (UNVERIFIED encoding).");
-                }
                 return row;
             }
             case Alarm al:
@@ -247,9 +276,9 @@ internal sealed class CmudRowBuilder
                 if (KeyNames.ToShortcut(m.Key) is null)
                     _w.Info(ImportWarningCodes.NotRepresentable, $"macro '{m.Key}': key name not recognised; key code {code} written.");
                 row.Subkind = PickInt(raw, raw?.Subkind ?? default, code, 0);
-                var mo = (long)(ex?.MacroOptions ?? CmudMacroOptions.Send);
+                var mo = (long)m.Options & CmudCodec.MacroOptMask;
                 var rawOpt = raw?.Opt.Or(0) ?? 0;
-                if ((rawOpt & 7) != mo || raw is null) row.Opt = CmudInt.Of((rawOpt & ~7L) | mo);
+                if ((rawOpt & CmudCodec.MacroOptMask) != mo || raw is null) row.Opt = CmudInt.Of((rawOpt & ~(long)CmudCodec.MacroOptMask) | mo);
                 return row;
             }
             case Button b:
@@ -259,14 +288,15 @@ internal sealed class CmudRowBuilder
                 row.Name = PickText(raw, raw?.Name, b.Caption);
                 row.IdName = IdNameWithId(raw, b.Name, b.Caption);
                 Scripted(row, raw, b);
-                var bt = ex?.ButtonType ?? (b.IsToggle ? CmudButtonType.Toggle : CmudButtonType.Push);
-                if (b.IsToggle) bt = CmudButtonType.Toggle;
-                else if (bt == CmudButtonType.Toggle) bt = CmudButtonType.Push;
-                row.Subkind = PickInt(raw, raw?.Subkind ?? default, (long)bt, 0);
+                row.Subkind = PickInt(raw, raw?.Subkind ?? default, (long)b.Type, 0);
+                var original = raw is null ? null : OptionsXml.Parse(raw.Options);
                 row.Options = Options(raw, o =>
                 {
                     o.Set("offcaption", b.OffCaption);
                     o.Set("offcommand", b.OffScript is null ? null : _opt.CrLfScripts ? LineEndings.ToCrLf(b.OffScript) : b.OffScript);
+                    o.Set("variable", b.Variable);
+                    o.Set("hint", b.ToolTip);
+                    CmudExtensions.WriteButtonOptions(b, o, original, CmudExtensions.ButtonOptionTags);
                 });
                 _w.Info(ImportWarningCodes.NotRepresentable, $"button '{Label(b)}': button encoding in packages is UNVERIFIED.");
                 return row;
@@ -279,11 +309,14 @@ internal sealed class CmudRowBuilder
                 row.IdName = IdNameWithId(raw, g.Name, g.Caption);
                 Common(row, raw, g);
                 row.Val = PickText(raw, raw?.Val, g.ValueExpression);
-                row.Subkind = PickInt(raw, raw?.Subkind ?? default, (long)CmudButtonType.Gauge, 0);
+                row.Subkind = PickInt(raw, raw?.Subkind ?? default, (long)ButtonType.Gauge, 0);
+                var original = raw is null ? null : OptionsXml.Parse(raw.Options);
                 row.Options = Options(raw, o =>
                 {
                     o.Set("gaugemax", NullIfEmpty(g.MaxExpression));
                     o.Set("color", g.Color);
+                    o.Set("gaugelow", g.LowExpression);
+                    CmudExtensions.WriteButtonOptions(g, o, original, CmudExtensions.GaugeOptionTags);
                 });
                 _w.Info(ImportWarningCodes.NotRepresentable, $"gauge '{Label(g)}': button encoding in packages is UNVERIFIED.");
                 return row;
@@ -298,14 +331,82 @@ internal sealed class CmudRowBuilder
                 row.Val = PickText(raw, raw?.Val, s.Expression);
                 return row;
             }
-            case EventHandler e:
+            case EventSetting e:
             {
                 raw = KindOrNull(raw, CmudKind.Event);
                 var row = Start(raw, CmudKind.Event, ctx);
                 row.Name = PickText(raw, raw?.Name, e.EventName);
-                row.IdName = IdNameCopy(raw, e.EventName);
+                row.IdName = IdNameWithId(raw, e.Name, e.EventName);
                 Scripted(row, raw, e);
-                row.Options = Options(raw, o => o.Set("arglist", NullIfEmpty(CmudCodec.ResolveArgList(ex?.ArgList, e.Parameters))));
+                row.Options = Options(raw, o => o.Set("arglist", ArgList(raw, e.Parameters)));
+                return row;
+            }
+            case FunctionSetting f:
+            {
+                raw = KindOrNull(raw, CmudKind.Function);
+                var row = Start(raw, CmudKind.Function, ctx);
+                row.Name = PickText(raw, raw?.Name, f.Name);
+                row.IdName = IdNameCopy(raw, f.Name);
+                Scripted(row, raw, f);
+                row.Options = Options(raw, o => o.Set("arglist", ArgList(raw, f.Parameters)));
+                if (raw is null) _w.Info(ImportWarningCodes.NotRepresentable, $"function '{f.Name}': the package encoding of functions (kind 13) is UNVERIFIED.");
+                return row;
+            }
+            case MenuItem mi:
+            {
+                raw = KindOrNull(raw, CmudKind.Menu);
+                var row = Start(raw, CmudKind.Menu, ctx);
+                row.Name = PickText(raw, raw?.Name, mi.Caption);
+                row.IdName = IdNameWithId(raw, mi.Name, mi.Caption);
+                Scripted(row, raw, mi);
+                row.Options = Options(raw, o => o.Set("submenu", mi.SubMenuClass));
+                if (raw is null) _w.Info(ImportWarningCodes.NotRepresentable, $"menu item '{mi.Caption}': the package encoding of menu items (kind 9) is UNVERIFIED.");
+                return row;
+            }
+            case TabWord tw:
+            {
+                raw = KindOrNull(raw, CmudKind.TabWord);
+                var row = Start(raw, CmudKind.TabWord, ctx);
+                row.Name = PickText(raw, raw?.Name, tw.Name);
+                row.IdName = IdNameCopy(raw, tw.Name);
+                Common(row, raw, tw);
+                row.Val = PickText(raw, raw?.Val, tw.Value);
+                if (raw is null) _w.Info(ImportWarningCodes.NotRepresentable, $"tab word '{tw.Name}': the package encoding of tab words (kind 10) is UNVERIFIED.");
+                return row;
+            }
+            case DirectionSetting d:
+            {
+                raw = KindOrNull(raw, CmudKind.Direction);
+                var row = Start(raw, CmudKind.Direction, ctx);
+                row.Name = PickText(raw, raw?.Name, d.Character);
+                row.IdName = IdNameCopy(raw, d.Character);
+                Common(row, raw, d);
+                var dir = CmudCodec.FromCoreDirection(d.MapDirection);
+                row.Subkind = raw is not null && CmudCodec.ToCoreDirection((MapDirection)raw.Subkind.Or((long)MapDirection.None)) == d.MapDirection
+                    ? raw.Subkind
+                    : PickInt(raw, raw?.Subkind ?? default, (long)dir, (long)MapDirection.None);
+                var rev = string.IsNullOrEmpty(d.ReverseCharacter) ? 0 : char.ConvertToUtf32(d.ReverseCharacter, 0);
+                row.Opt = PickInt(raw, raw?.Opt ?? default, rev, 0);
+                row.UserInt = PickInt(raw, raw?.UserInt ?? default, rev, 0);
+                row.Val = raw is not null && StringList.Parse(raw.Val).SequenceEqual(d.Commands) ? raw.Val : StringList.Format(d.Commands);
+                return row;
+            }
+            case LocationSetting l:
+            {
+                raw = KindOrNull(raw, CmudKind.Location);
+                var row = Start(raw, CmudKind.Location, ctx);
+                row.Name = PickText(raw, raw?.Name, l.Name);
+                row.IdName = IdNameCopy(raw, l.Name);
+                Common(row, raw, l);
+                row.Subkind = raw is not null && CmudCodec.FromTColor(raw.Subkind.Or(0xFF0000)) == l.Color
+                    ? raw.Subkind
+                    : CmudInt.Of(CmudCodec.ToTColor(l.Color));
+                var rawRoom = raw is not null && int.TryParse(raw.Val, System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out var r) ? r : (int?)null;
+                row.Val = raw is not null && rawRoom == l.RoomId
+                    ? raw.Val
+                    : PickText(raw, raw?.Val, l.RoomId?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                row.UserVal = PickText(raw, raw?.UserVal, l.MapGuid);
                 return row;
             }
             default:
@@ -313,6 +414,10 @@ internal sealed class CmudRowBuilder
                 return null;
         }
     }
+
+    /// <summary>The <c>&lt;arglist&gt;</c> to write: the original text if it still names <paramref name="parameters"/>.</summary>
+    private static string? ArgList(CmudRow? raw, IReadOnlyList<string> parameters) =>
+        NullIfEmpty(CmudCodec.ResolveArgList(raw is null ? null : OptionsXml.Parse(raw.Options).Get("arglist"), parameters));
 
     /// <summary>An additional trigger state.</summary>
     public CmudRow BuildCondition(TriggerCondition c, SettingExtras? ex, RowContext ctx, int triggerPriority)
@@ -324,25 +429,23 @@ internal sealed class CmudRowBuilder
         row.Val = PickText(raw, raw?.Val, c.Script, script: true);
         row.Valkind = PickInt(raw, raw?.Valkind ?? default, CmudCodec.ValkindFromLanguage(c.Language), 0);
         row.Priority = PickInt(raw, raw?.Priority ?? default, raw?.Priority.Or(triggerPriority) ?? triggerPriority, 0);
-        EncodeTrigger(row, raw, c.Flags, c.PatternType, ex?.StateType, c.ConditionType, c.Param, $"trigger state '{c.Pattern}'");
-        row.Options = Options(raw, o => SetLineColor(o, raw, ex?.LineColor));
+        EncodeTrigger(row, raw, c.Flags, c.PatternType, c.ConditionType, c.Param, $"trigger state '{c.Pattern}'");
+        row.Options = Options(raw, o => SetLineColor(o, c.LineColor));
         return row;
     }
 
-    private void EncodeTrigger(CmudRow row, CmudRow? raw, TriggerFlags flags, TriggerPatternType pt, CmudTriggerStateType? preserved,
-        TriggerConditionType? conditionType, int? param, string label)
+    private void EncodeTrigger(CmudRow row, CmudRow? raw, TriggerFlags flags, TriggerPatternType pt, TriggerConditionType type, int param,
+        string label)
     {
-        CmudTriggerStateType st;
-        if (conditionType is { } ct) st = CmudCodec.ResolveStateType(preserved, ct, pt, flags);
-        else if ((flags & TriggerFlags.OnInput) != 0) st = CmudTriggerStateType.CommandInput;
-        else if (preserved is { } p && p != CmudTriggerStateType.CommandInput) st = p;
-        else st = raw is not null && raw.Subkind.Or(0) == (long)CmudTriggerStateType.Regex && pt == TriggerPatternType.Regex
-            ? CmudTriggerStateType.Regex
-            : CmudTriggerStateType.Pattern;
+        var rawSt = raw is null ? (CmudTriggerStateType?)null : (CmudTriggerStateType)raw.Subkind.Or(0);
+        var st = CmudCodec.ResolveStateType(type, pt, flags, rawSt, out var exact);
+        // A state type without a known code keeps the original code when it still decodes to the model.
+        if (!exact && rawSt is { } unknown && CmudCodec.ToCoreTriggerType(unknown, out _) == TriggerConditionType.Pattern) st = unknown;
+        if (!exact && raw is null)
+            _w.Warn(ImportWarningCodes.NotRepresentable, $"{label}: trigger type {type} has no known pkg code; written as a pattern trigger.");
 
         // Keep the raw subkind/opt whenever they still decode to the model.
         var rawOpt = raw?.Opt.Or(0) ?? CmudCodec.TriggerOptDefaultBase;
-        var rawSt = (CmudTriggerStateType)(raw?.Subkind.Or(0) ?? 0);
         var modelBits = flags & (TriggerFlags.OnLine | TriggerFlags.OnPrompt | TriggerFlags.MatchColor | TriggerFlags.OnInput);
         row.Subkind = PickInt(raw, raw?.Subkind ?? default, (long)st, 0);
         var decoded = CmudPackageReader.DecodeTriggerOpt(rawOpt, st);
@@ -356,49 +459,18 @@ internal sealed class CmudRowBuilder
             if (pt == TriggerPatternType.Regex && st == CmudTriggerStateType.Regex) opt |= rawOpt & CmudCodec.TriggerOptRegex;
             row.Opt = raw is not null && raw.Opt.Or(0) == opt ? raw.Opt : CmudInt.Of(opt);
         }
-        var unencodable = flags & (TriggerFlags.CaseSensitive | TriggerFlags.RepeatMatches | TriggerFlags.StopFurther | TriggerFlags.Temporary);
+        var unencodable = flags & (TriggerFlags.CaseSensitive | TriggerFlags.RepeatMatches | TriggerFlags.StopFurther | TriggerFlags.Temporary |
+                                   TriggerFlags.Verbatim | TriggerFlags.NoTriggerOnTrigger);
         if (unencodable != 0 && raw is null)
             _w.Warn(ImportWarningCodes.NotRepresentable, $"{label}: options {unencodable} have no known pkg bit and are not written.");
-        if (param is { } pv && pv != 0 || raw is not null)
-            row.UserInt = PickInt(raw, raw?.UserInt ?? default, param ?? 0, 0);
+        if (param != 0 || raw is not null)
+            row.UserInt = PickInt(raw, raw?.UserInt ?? default, param, 0);
     }
 
-    private static void SetLineColor(OptionsXml o, CmudRow? raw, string? lineColor)
+    private static void SetLineColor(OptionsXml o, string? lineColor)
     {
         if (lineColor is not null) o.Set("TrigColor", lineColor);
         else if (o.Get("TrigColor") is { Length: > 0 }) o.Set("TrigColor", "");
-    }
-
-    public CmudRow BuildDirection(DirectionDefinition d, RowContext ctx)
-    {
-        var raw = KindOrNull(d.PackageRow, CmudKind.Direction);
-        var row = Start(raw, CmudKind.Direction, ctx);
-        row.Name = PickText(raw, raw?.Name, d.Character);
-        row.IdName = IdNameCopy(raw, d.Character);
-        row.Enabled = PickInt(raw, raw?.Enabled ?? default, d.Enabled ? -1 : 0, -1);
-        row.Priority = PickInt(raw, raw?.Priority ?? default, d.Priority, 0);
-        row.Comment = PickText(raw, raw?.Comment, d.Comment);
-        row.Subkind = PickInt(raw, raw?.Subkind ?? default, (long)d.MapDirection, (long)MapDirection.None);
-        var rev = string.IsNullOrEmpty(d.ReverseCharacter) ? 0 : char.ConvertToUtf32(d.ReverseCharacter, 0);
-        row.Opt = PickInt(raw, raw?.Opt ?? default, rev, 0);
-        row.UserInt = PickInt(raw, raw?.UserInt ?? default, rev, 0);
-        row.Val = raw is not null && StringList.Parse(raw.Val).SequenceEqual(d.Commands) ? raw.Val : StringList.Format(d.Commands);
-        return row;
-    }
-
-    public CmudRow BuildLocation(LocationObject l, RowContext ctx)
-    {
-        var raw = KindOrNull(l.PackageRow, CmudKind.Location);
-        var row = Start(raw, CmudKind.Location, ctx);
-        row.Name = PickText(raw, raw?.Name, l.Name);
-        row.IdName = IdNameCopy(raw, l.Name);
-        row.Enabled = PickInt(raw, raw?.Enabled ?? default, l.Enabled ? -1 : 0, -1);
-        row.Priority = PickInt(raw, raw?.Priority ?? default, l.Priority, 0);
-        row.Comment = PickText(raw, raw?.Comment, l.Comment);
-        row.Subkind = PickInt(raw, raw?.Subkind ?? default, l.Color, 0xFF0000);
-        row.Val = PickText(raw, raw?.Val, l.RoomId);
-        row.UserVal = PickText(raw, raw?.UserVal, l.MapGuid);
-        return row;
     }
 
     public static CmudRow BuildPreserved(PreservedSetting p, RowContext ctx)

@@ -292,8 +292,8 @@ public sealed class FlowCommandTests : ScriptTestBase
     [Fact]
     public void UnimplementedCommandWarnsOnce()
     {
-        Run("#pick {a} {b};#pick {c}");
-        Assert.Single(Host.Errors, e => e.Contains("#PICK is not implemented yet"));
+        Run("#editor a;#editor b");
+        Assert.Single(Host.Errors, e => e.Contains("#EDITOR is not implemented yet"));
     }
 
     [Fact]

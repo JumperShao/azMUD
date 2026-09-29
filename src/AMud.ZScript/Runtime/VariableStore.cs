@@ -14,7 +14,8 @@ namespace AMud.ZScript.Runtime;
 /// <para><b>Lookup</b> of a plain name: the running setting's class and its parents, then the default class and
 /// its parents, then the first enabled variable of that name anywhere (variables in disabled classes are only
 /// reachable by full path).</para>
-/// <para>Setting names may carry a parameter list (<c>MySum($a,$b)</c> for functions); lookups ignore it.</para>
+/// <para>Setting names from old profiles may still carry a parameter list (<c>MySum($a,$b)</c>); lookups ignore it.
+/// Parameters are now kept in <see cref="Variable.Parameters"/>.</para>
 /// </remarks>
 internal sealed class VariableStore
 {
@@ -31,6 +32,21 @@ internal sealed class VariableStore
     private Profile Profile => _engine.Profile;
 
     public void Invalidate() => _index = null;
+
+    /// <summary>
+    /// A variable changed (value, name, class or removal). The name index stays valid for value changes; it is
+    /// rebuilt when the variable is new to it, was renamed or was removed.
+    /// </summary>
+    public void OnVariableChanged(Variable v)
+    {
+        if (_index is null) return;
+        if (v.Parent is null || !_index.TryGetValue(BaseName(v.Name), out var hit) || !ReferenceEquals(hit, v) && !hit.IsEffectivelyEnabled)
+        {
+            _index = null;
+            return;
+        }
+        if (ReferenceEquals(hit, v) && !v.IsEffectivelyEnabled) _index = null;
+    }
 
     /// <summary>The setting name without any <c>(params)</c> suffix.</summary>
     public static string BaseName(string name)
@@ -218,7 +234,7 @@ internal sealed class VariableStore
 
         if (v is null)
         {
-            v = (target ?? CurrentClass(frame)).Add(new Variable { Name = name });
+            v = (target ?? _engine.ClassForNewSetting(frame)).Add(new Variable { Name = name });
             _index = null;
             Write(v, value, type);
             _engine.OnVariableCreated(v);
@@ -246,7 +262,7 @@ internal sealed class VariableStore
                 return;
         }
         if (type is { } t) v.Type = t;
-        else if (v.Type is VariableType.StringList or VariableType.Record or VariableType.Json or VariableType.Expression)
+        else if (v.Type is VariableType.StringList or VariableType.Record or VariableType.Json or VariableType.Expression or VariableType.ExpandedString)
             v.Type = VariableType.Auto;
         if (v.Type == VariableType.Integer && value.IsNumeric) v.Value = value.AsInteger().ToString(System.Globalization.CultureInfo.InvariantCulture);
         else v.Value = value.AsString();
@@ -285,7 +301,7 @@ internal sealed class VariableStore
         if (v?.Parent is null) return false;
         v.Parent.Remove(v);
         _index = null;
-        _engine.Host?.NotifySettingsChanged(v);
+        _engine.OnSettingsChanged(v);
         return true;
     }
 

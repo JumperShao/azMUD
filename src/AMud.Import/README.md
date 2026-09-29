@@ -10,10 +10,10 @@ Format references: `docs/formats/cmud-package-pkg.md`, `docs/formats/cmud-other-
 
 ```csharp
 SettingsImportResult r = SettingsImporter.Import(path);   // file or cMUD session folder
-Profile profile = r.Profile;                              // Core model
-CmudProfileData data = r.Data;                            // everything Core cannot hold (also: profile.GetCmudData())
+Profile profile = r.Profile;                              // Core model: every setting aMUD understands
+CmudProfileData data = r.Data;                            // original package rows etc. for lossless export (also: profile.GetCmudData())
 IReadOnlyList<ImportWarning> warnings = r.Warnings;
-IReadOnlyList<DirectionDefinition> dirs = r.Directions;   // for the mapper / speedwalker
+IReadOnlyList<DirectionSetting> dirs = r.Directions;      // shorthand for profile.All<DirectionSetting>()
 ```
 
 `SettingsImporter.DetectFormat(path)` recognises, by header first, then content, then extension:
@@ -35,24 +35,43 @@ code from `ImportWarningCodes`.
 
 ## Where cMUD data goes
 
-The Core model (`AMud.Core.Model`) is frozen, so anything it cannot represent is kept in **`CmudProfileData`**, attached
-to the `Profile` instance (`profile.GetCmudData()`, a `ConditionalWeakTable`), persisted by the native store and used by
-the exporters:
+Everything aMUD understands is modelled in the Core `Profile` (`AMud.Core.Model`):
+
+| cMUD | Core |
+|---|---|
+| kind 0 window / module / map object | `ClassFolder` with `ObjectType` `Window`/`Module`/`Map`, `Guid` (`userval`), `OnEnableScript` (`val`) |
+| kind 1 class | `ClassFolder`: `Flags` = all six `#CLASS` options (`opt` bits in keyword order), `OnEnableScript` (`val`, UNVERIFIED) |
+| kind 2 alias | `Alias`: `Parameters` (`<arglist>`), `AutoAppend`, `ParseArguments` (no known pkg bit; XML/Lua only) |
+| kind 3 variable | `Variable`: `Type` (all nine cMUD types, exactly: `subkind`), `DefaultValue` (`userval`), `Parameters` (`<arglist>`, #VARFUNC), `Sorted` (XML), JSON form in `Extensions["cmud.json"]` |
+| kind 4 path | `PathSetting` |
+| kind 5 trigger | `Trigger`: `TriggerType` (`subkind`, every type), `Param` (`userint`), `LineColor` (`<TrigColor>`), `Flags` (newline/prompt/ANSI/regex bits; `Verbatim`, `NoTriggerOnTrigger`, case, repeat, stop, temp from XML/text), states as `Conditions`; alarm-type rows are `Alarm` settings |
+| kind 6 macro | `Macro`: `Options` (`opt` bits 1 daisy chain, 2 send, 4 append) |
+| kind 7 button | `Button` (`Type` = `subkind`, `Variable`, `ToolTip`, `OffCaption`/`OffScript`) or `Gauge` (`LowExpression`); other options tags / XML attributes in `Extensions["button.*"]`/`["gauge.*"]` |
+| kind 8 direction | `DirectionSetting` in its class (`name` char, `opt`/`userint` reverse char, `subkind` map direction: 0-9 as Core, 10 → `Direction.Other`, 11 → null, `val` commands) |
+| kind 9 menu item | `MenuItem` (`name` caption, `idname` id, `val` script) - no sample, UNVERIFIED |
+| kind 10 tab word | `TabWord` (`name` word, `val` value) - no sample, UNVERIFIED |
+| kind 11 status item | `StatusBarItem` |
+| kind 12 event | `EventSetting`: `EventName` (`name`), `Name` = the optional id (`idname` when it differs), `Parameters` |
+| kind 13 function | `FunctionSetting` (`Parameters` from `<arglist>`, script, language) - UNVERIFIED code |
+| kind 14 location | `LocationSetting` (`RoomId` from `val`, `Color` from the TColor `subkind`, `MapGuid` from `userval`) |
+| XML `saved="false"` | `SettingItem.Transient` |
+| unknown XML attributes / children | `Extensions["xml:@attr"]` / `Extensions["xml:child"]` (written back to XML) |
+| config 51, 141-155/164/168, 294, 397 | `Profile.SessionIcon`, `Profile.ColorCodes`, `Profile.MapFile`, `Profile.Character` |
+
+**`CmudProfileData`** (attached to the `Profile` instance with `profile.GetCmudData()`, a `ConditionalWeakTable`,
+persisted by the native store and used by the exporters) now keeps only what is needed to write a package back byte
+for byte:
 
 - `Items[settingId]` → `SettingExtras`: the original pkg row (`PackageRow`, every column exactly, including the
-  NULL / `''` / `0` distinction), plus typed cMUD-only properties: `ArgList`, trigger `StateType`/`Param`/`LineColor`/
-  `Verbatim`/`TriggerOnTrigger`/`NotSaved`, `MacroOptions`, `ClassOptions`, `VariableType` (Array/COM/literal vs expanded),
-  `Json`, `Sorted`, `AutoAppend`, `ButtonType`, `ObjectType`/`Guid` for windows and modules, per-state extras
-  (`Conditions`), and `Properties` for unmodelled XML attributes/children and extra command arguments.
-- `Package` (desc table), `Config` (config table, verbatim), `Views`.
-- `Directions` (`DirectionDefinition`: speedwalk char, reverse char, `MapDirection`, command list, parent class id),
-  `Locations` (`LocationObject`, map markers), `Unsupported` (`PreservedSetting`: menu items, tab words, functions,
-  unknown kinds, kept verbatim for export).
+  NULL / `''` / `0` distinction and bits aMUD does not know), and the rows of each trigger state (`Conditions`).
+- `Package` (desc table), `Config` (config table, verbatim; the known entries are also mapped to the profile), `Views`.
+- `Unsupported` (`PreservedSetting`): rows of unknown kind codes and unknown XML elements, kept verbatim for export.
 
 Package tree mapping: the package's **primary window** (first top-level window) becomes `Profile.Root`
-(`CmudImportOptions.FlattenPrimaryWindow`). Every other top-level object (modules, child windows, the map object) becomes a
-top-level `ClassFolder` with `ClassFlags.Module` and `SettingExtras.ObjectType`. Class paths like `Mapper/Data` therefore
-resolve with `ResolveClass`. Siblings are ordered by `priority`, then `id`, as cMUD does.
+(`CmudImportOptions.FlattenPrimaryWindow`), with `Root.ObjectType = Window` and its GUID. Every other top-level object
+(modules, child windows, the map object) becomes a top-level `ClassFolder` with its `ObjectType`. Class paths like
+`Mapper/Data` therefore resolve with `ResolveClass`. Siblings are ordered by `priority`, then `id`, as cMUD does; the
+root's own settings come before the other top-level objects.
 
 Scripts are converted CRLF → LF on import (`NormalizeLineEndings`) and back to CRLF on export.
 
@@ -64,7 +83,13 @@ model-derived column keeps the original cell when it still decodes to the model 
 copied unchanged. Original ids are kept, and new settings get fresh ids. **All 14 SQLite 3 sample packages are written back
 with byte-identical `settings`, `config`, `desc` and `views` contents**, both directly and via the native JSON format.
 
-`CmudXmlWriter.Write(profile)` exports cMUD XML (for cMUD's File/Import or paste).
+Settings marked `Transient` ("not saved") are skipped, with everything inside a transient class. Values without a known
+encoding (a class's OnDisable script, Verbatim and other trigger options without a known bit, Telnet/GMCP trigger types,
+aMUD's Expression variable type) are reported as `not-representable` warnings.
+
+`CmudXmlWriter.Write(profile)` exports cMUD XML (for cMUD's File/Import or paste). Transient settings are exported with
+`saved="false"`; directions, menu items, class scripts and locations use aMUD's unverified element layout (`<dir>`,
+`<menu>`, `<onenable>`, `<location>`).
 
 ## Native persistence
 
@@ -73,10 +98,17 @@ with byte-identical `settings`, `config`, `desc` and `views` contents**, both di
 - JSON through System.Text.Json source generation (AOT-safe). Output is indented and deterministic, with relaxed escaping.
   The settings tree is nested with a `type` discriminator. Defaults are omitted. Multi-line scripts are written as
   arrays of lines, so a diff shows one line per script line.
-- `"format": "amud-profile", "formatVersion": 1`. `ProfileMigrations` upgrades older documents, and newer versions are
-  refused.
+- `"format": "amud-profile", "formatVersion": 2`. `ProfileMigrations` upgrades older documents, and newer versions are
+  refused. Version 1 kept cMUD properties in per-setting `cmud` objects, modules as a `Module` class flag, parameters in
+  setting names and directions/locations in `cmud.directions`/`cmud.locations`; the 1 → 2 step moves all of them into the
+  model.
+- Every setting kind has a `type` (`class`, `alias`, `trigger`, `variable`, `alarm`, `macro`, `button`, `event`, `path`,
+  `gauge`, `status`, `function`, `menu`, `tab`, `direction`, `location`), and every setting may have `extensions`.
+- `Transient` settings are never written. The password is written only when `Profile.SavePassword` is set (TODO: keep
+  it in the macOS Keychain instead); connection options (`useTls`, `allowInvalidCertificates`), `sessionIcon` and
+  `colorCodes` are saved.
 - cMUD rows are stored as **residuals**: only the columns that differ from what the writer would synthesize from the model
-  (usually just `id` and a few `''`/unknown-bit cells).
+  (usually just `id` and a few `''`/unknown-bit cells). With nearly everything modelled, residuals are small.
 - Hand editing is tolerated: comments, trailing commas and any property order are accepted.
 - `ProfileStore(dir)`: `Save(profile)` writes one `<name>.amud.json` per profile, atomically (temp file, flush, rename).
   It also has `Load`, `List`, `Exists` and `Delete`.
@@ -86,9 +118,10 @@ with byte-identical `settings`, `config`, `desc` and `views` contents**, both di
 `ZScriptTextReader` is a lightweight definitions extractor, **not an interpreter**. The tokenizer handles braces,
 parentheses, quotes, the `~` escape, `;` and newlines. It recognises #ALIAS, #TRIGGER/#ACTION, #TEMP, #REGEX, #ONINPUT,
 #MXPTRIG, #CONDITION, #VARIABLE/#NEWVAR, #VARFUNC, #CLASS, #MODULE, #KEY and `<KEY>=cmd`, #ALARM, #EVENT, #BUTTON, #GAUGE,
-#STATUS, #PATH, #DIRECTION, #FUNCTION, #MENU and #TAB, with cMUD minimum abbreviations, class arguments, option lists
-(`prompt|nocr|case|verbatim|notrig|color|disable|stop|regex|pri=N|param=N|line=c|<type>`) and named parameters
-`name($a,$b)`. Other statements are counted and skipped.
+#STATUS, #PATH, #DIRECTION, #FUNCTION, #MENU, #TAB and #TEMPVAR (a transient variable), with cMUD minimum abbreviations,
+class arguments, option lists (`prompt|nocr|case|verbatim|notrig|color|disable|stop|regex|pri=N|param=N|line=c|<type>`)
+and named parameters `name($a,$b)` (stored in `Parameters`). #VARFUNC creates an expanded-string variable with
+parameters; #FUNCTION a `FunctionSetting`. Other statements are counted and skipped.
 
 ## Session folders
 
@@ -96,8 +129,8 @@ parentheses, quotes, the `~` escape, `;` and newlines. It recognises #ALIAS, #TR
 the map (`config` 294 / `<mapdb>` / the only `.dbm`) to a full path, and loads `<pkg>.ini` and `<map>.ini` into
 `Profile.Options` (`cmud.sessionIni.*`, `cmud.mapIni.*`). It also records the description, icon, layout and toolbar files.
 cMUD keeps host/port in its global session list, not in the folder. They are taken from the primary window's
-`<host>/<Port>` when set, otherwise from a `sessions.db` in the folder or a parent folder (heuristic). If neither exists,
-a `missing-connection` warning is raised.
+`<host>/<Port>` when set, otherwise from a `sessions.db` in the folder or a parent folder (heuristic), which also
+supplies the character name and password when it has them. If neither exists, a `missing-connection` warning is raised.
 
 ## Unverified encodings (see the format docs)
 
@@ -109,4 +142,10 @@ a `missing-connection` warning is raised.
 - `valkind` 1 is read as Lua. Macro `opt` bit 0 is daisy chain and bit 1 is send (inferred), and bit 2 is append (a guess).
   Class `opt` bits beyond bit 0 follow the `#CLASS` keyword order (a guess). Button, status, function, menu and tab-word
   columns are unverified, and their raw rows are kept.
+- Kind 0/1 `val` is read as the object's/class's OnEnable script (Combat.pkg's module has a script there); no column is
+  known for the OnDisable script.
+- Button options tags other than `offcaption`, `offcommand`, `variable`, `hint`, `gaugemax`, `gaugelow` and `color` are
+  read into `button.<tag>` extensions (`gaugelowcol`/`gaugebackcol` → `gauge.lowColor`/`gauge.backColor`) and written back
+  as tags.
 - Kind-0 object type: `<mapdb>` means a map object, `opt & 256` means a module, anything else is a window.
+- Menu items: `name` = caption, `idname` = id, `options` `<submenu>` = the sub-menu class (the last is aMUD's guess).

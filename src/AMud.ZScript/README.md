@@ -7,9 +7,9 @@ cMUD behaviour is the reference; zMUD-only syntax is accepted only where cMUD ac
 
 | Contract | Role |
 |---|---|
-| `IScriptEngine` | Runs trigger, alias, alarm and event scripts (`Execute`/`ExecuteAsync`, `Evaluate`). |
-| `ICommandProcessor` | Handles command-line input: aliases, speedwalk, the direct character, `#` commands and NotifyMove. |
-| `IPatternCompiler` | Translates zMUD trigger patterns (and PCRE regexes) into .NET `Regex`. |
+| `IScriptEngine` | Runs trigger, alias, alarm and event scripts (`Execute`/`ExecuteAsync`, `Evaluate`), function bodies (`Run`: returns the `#RETURN`/`#RESULT` value), stops every script on ESC (`Abort`) and drops its caches when the host reports a settings change (`SettingsChanged`). |
+| `ICommandProcessor` | Handles command-line input: aliases, speedwalk, the direct character and `#` commands. Every command sent to the MUD is reported to `IMapService.NotifyMove`. |
+| `IPatternCompiler` | Translates zMUD trigger patterns (and PCRE regexes) into .NET `Regex`. `CompilePattern` also reports the `@variables` a pattern embeds and its `&var` captures (`CompiledPattern`). |
 
 `ClientSession` adopts the engine's `ICommandProcessor`/`IPatternCompiler` automatically when the engine is registered.
 
@@ -37,9 +37,12 @@ text ──Lexer──► statements ──ScriptParser──► AST (ScriptBloc
   - Values and variables: `ZValue` (string/integer/float/list/record), `ZList`/`ZRecord`, and `ZFormat` (list,
     record and JSON text forms). `VariableStore` resolves variables in the Profile tree.
   - Execution: `Interpreter` is a tree-walking, asynchronous interpreter returning `ValueTask<Flow>`. `#WAIT`,
-    `#WAITFOR` and threads continue through `IClientHost.Schedule`.
-  - Services: `Evaluator`, `Speedwalker`, `Directions`, `DisplayText` (ANSI and MXP-lite to `StyledLine`), `Colors`,
-    `ScriptFiles` (the `#FILE` slots), `TickTimer`.
+    `#WAITFOR` and threads continue through `IClientHost.Schedule`; a statement waiting for a dialog continues when
+    the dialog task completes (`ExecutionFrame` keeps the dialog results it replays). `Abort` stops every frame
+    started before it (an abort generation and a cancellation token the waits register on).
+  - Services: `Evaluator`, `Speedwalker`, `Directions` (the `DirectionTable` built from `DirectionSetting`s),
+    `Dialogs` (pick-list and button parsing), `DisplayText` (ANSI and MXP-lite to `StyledLine`), `Colors`,
+    `ScriptFiles` (the `#FILE` slots), `TickTimer`, `PatternService` (the cache of `CompiledPattern`s).
 - **Patterns/**: `PatternCompiler`, which covers the complete zMUD pattern syntax (`*`, `%d %w %a %s %x %y %p %q %e %t %*`,
   `[range]`, `{a|b}`, `{^x}`, `($name:...)`, `&var`, `&nn`, `@var`, `%/regex/%`, `%%func()`, `^`, `$`, `~` escapes) and
   normalises PCRE for .NET. Groups are numbered explicitly, so `%1..%99` always follow cMUD's numbering.
@@ -54,14 +57,20 @@ current line and the running setting.
 | `ZValue EvaluateExpression(string expression, ScriptContext? ctx = null)` | Evaluates a cMUD expression (`@hp < 50 and %len($x) > 2`). |
 | `string Expand(string text, ScriptContext? ctx = null)` | Expands `@var`, `%func()`, `%1`, `$local` in text, as `#SAY` would. |
 | `ZValue CallFunction(string name, IReadOnlyList<ZValue> args, ScriptContext? ctx = null)` | Calls a built-in `%function` (name without `%`). |
-| `ZValue CallUserFunction(string name, IReadOnlyList<ZValue> args, ScriptContext? ctx = null)` | Calls a user function (`#FUNCTION` / `@name(args)`). |
+| `ZValue CallUserFunction(string name, IReadOnlyList<ZValue> args, ScriptContext? ctx = null)` | Calls a user function (`@name(args)`): a `FunctionSetting` (#FUNCTION) first, else a variable called as an inline function (#VARFUNC). |
+| `object? Run(string code, ScriptContext ctx)` | Runs a script body as a function and returns its `#RETURN`/`#RESULT` value as `string`/`long`/`double`, or null (no result, or still waiting in `#WAIT`). |
+| `void Abort()` | Stops every running and waiting script: threads, `#WAIT`, `#WAITFOR`, `#WAITSIGNAL`, `#WAITTHREAD`, open dialogs and loops. Scripts started afterwards run normally. |
+| `void SettingsChanged(SettingItem? item)` | Drops the alias, function and variable indexes, the direction table and the cached patterns that depend on the item. Never calls the host back. |
+| `CompiledPattern CompilePattern(string pattern, TriggerPatternType type, bool caseSensitive)` | The regex plus `VariableDependencies` (the `@variables` it embeds) and `VariableCaptures` (encoded group name → variable path of `&var` / `(?var:...)`). |
+| `DirectionTable Directions` | The speedwalk directions in use (the profile's `DirectionSetting`s, or the stock English directions). |
+| `static object? ToClrValue(ZValue?)` / `static ZValue FromClrValue(object?)` | Conversions used for function results of other languages. |
 | `ZValue GetVariable(string path)` / `SetVariable(string path, ZValue value, string? className = null)` | Profile variables. Paths may be class paths (`Pkg/Class/name`) and keys (`rec.key`). |
 | `Task ExecuteCommandAsync(string command, IReadOnlyList<string> args, ScriptContext? ctx = null)` | Runs one `#command` with arguments that are already split (e.g. Lua's `zs.cmd.echo("x")`). |
 | `ZValue GetPredefined(string name, ScriptContext? ctx = null)` | Predefined variables such as `%time`, `%char`, `%host`. |
 | `ParsedScript Parse(string code, bool commandLine = false)` | Parses and returns the AST and diagnostics, for syntax checking in the editor. |
 | `static CommandNames` / `static FunctionNames` | For completion. |
 | `event Action<string> Diagnostic` | Syntax and runtime errors (these are also shown through the host). |
-| `int PendingScripts` | The number of suspended scripts (`#WAIT`, threads). |
+| `int PendingScripts` | The number of suspended scripts (`#WAIT`, threads, dialogs). |
 
 `ZValue` converts implicitly from `string`, `long`, `int`, `double` and `bool`. `AsString()`, `AsInteger()`,
 `AsDouble()`, `AsBool()`, `AsList()` and `AsRecord()` convert it back. A Lua bridge should map a `ZList` to an
@@ -78,39 +87,124 @@ array-style table (1-based) and a `ZRecord` to a key/value table.
 | `MaxLoopIterations` | Runaway-loop guard. |
 | `DataDirectory` | The only directory `#FILE`, `#READ`, `#SEND file` and `%read` can reach. |
 
-### Host events (`ZScriptEvents`)
+### The user interface (`IClientHost.Ui`) and the host events (`ZScriptEvents`)
 
-Features without a Core API are raised as `IClientHost.RaiseEvent` events named `aMUD.*`. The host may
-handle them or ignore them.
+When the host has a user interface (`IClientHost.Ui`, an `IClientUi`), commands use it directly:
+
+| Command | `IClientUi` member |
+|---|---|
+| `#WINDOW`, `#CAPTURE`, `#C+` | `WindowText` (a `StyledLine` built with `DisplayText`; `#CAPTURE` and `#C+` pass the captured line with its colours) |
+| `#MESSAGE` | `ShowMessage` |
+| `#INPUT` | `SetCommandLine` |
+| `#URL` | `OpenUrl` |
+| `#CMD`, `#MENU command` (one argument) | `ExecuteCommand` (an unknown command is reported) |
+| `#LOG [file [new]]` | `StartLog` (`new` = do not append) or, without a file while `IsLogging`, `StopLog` |
+| `#WRITELOG`, `#SAVE` | `WriteLog`, `SaveSettings` |
+| `#STATUS`, `#STWIN`, `#UPDATE` | `SetStatusItem` (in addition to `IClientHost.SetStatus`) |
+| `#PROMPT`, `#PICK`, `#YESNO`, `%prompt`, `%pick`, `%yesno` | `PromptAsync`, `PickAsync`, `YesNoAsync` |
+
+Without a UI (tests, headless sessions) the same commands raise these `IClientHost.RaiseEvent` events instead, as
+before. The mapper events and `#DEBUG` have no Core API and are always raised. Dialogs need a UI: without one they
+report an error and do nothing.
 
 | Event | Raised by |
 |---|---|
-| `aMUD.WindowText` | `#WINDOW`, `#C+` |
-| `aMUD.MapTag`, `aMUD.MapIgnoreLine`, `aMUD.MapCommand` | `#TAG`, `#NOMAP`, other mapper commands |
-| `aMUD.Message` | `#MESSAGE` |
-| `aMUD.CommandLine`, `aMUD.OpenUrl`, `aMUD.UiCommand` | `#INPUT`, `#URL`, `#CMD` |
-| `aMUD.WriteLog`, `aMUD.Log`, `aMUD.Save`, `aMUD.Debug` | `#WRITELOG`, `#LOG`, `#SAVE`, `#DEBUG` |
+| `aMUD.WindowText` | `#WINDOW`, `#CAPTURE`, `#C+` (fallback) |
+| `aMUD.Message` | `#MESSAGE` (fallback) |
+| `aMUD.CommandLine`, `aMUD.OpenUrl`, `aMUD.UiCommand` | `#INPUT`, `#URL`, `#CMD` / `#MENU command` (fallback) |
+| `aMUD.WriteLog`, `aMUD.Log`, `aMUD.Save` | `#WRITELOG`, `#LOG`, `#SAVE` (fallback) |
+| `aMUD.MapTag`, `aMUD.MapIgnoreLine`, `aMUD.MapCommand` | `#TAG`, `#NOMAP`, other mapper commands (always) |
+| `aMUD.Debug` | `#DEBUG` (always) |
 
-## Conventions (Core workarounds)
+### Dialogs
 
-- **Functions** (`#FUNCTION`, `#VARFUNC`) are stored as a `Variable` with `Type = Expression`.
-  - A body with more than one statement, or whose single statement is not plain text, runs as a script function
-    (`#RETURN`/`#RESULT`).
-  - Any other body is an inline expression.
-- **Alias parameters** are kept in the alias name: `kk($target)`. The name before `(` is the alias name, and the
-  names in the parentheses become `$locals` bound to `%1..`.
-- **`&var` captures** are compiled as named groups `amudvar_<encoded name>` and assigned by the engine after a match.
-  A trigger with an empty script is given `#NOOP`, so the host still calls the engine.
+`#PROMPT var [caption] [echochar]`, `#PICK` and `#YESNO` are asynchronous commands: the script waits for the dialog
+task without blocking the script thread (the UI thread in the app), like `#WAIT`. Cancelling a dialog does nothing
+(`#PROMPT` leaves the variable unchanged). `#PICK` and `%pick` accept `p:prompt`, `o:1` (single selection), `*item`
+(pre-selected) and `caption:command`; a single string-list argument is split into items, which are expanded when the
+list is shown. `#YESNO` and `%yesno` accept `{Caption:command}` buttons and `*` for the default button; a dialog always
+has at least Yes and No.
+
+`%prompt`, `%pick` and `%yesno` are called during (synchronous) expression evaluation. If the dialog task has already
+completed, its result is used. Otherwise the function throws an internal "pending dialog" signal; the statement that is
+running catches it, waits for the dialog, and then runs again, with the dialog results replayed in order (a
+statement with two dialogs shows each once). Statements inside `#FUNCTION` bodies defer to the statement that called
+the function. `%yesno` returns 1/0 with two buttons and the button number with more; Escape gives 0.
+
+## Conventions (Core model mapping)
+
+The commands create and use the Core settings model directly:
+
+- **Functions**: `#FUNCTION name($a,$b) {script} [class]` creates a `FunctionSetting` (`Parameters`, `Script`,
+  `Language`). `@name(args)` and `CallUserFunction` call a `FunctionSetting` first; a zScript body returns its value
+  with `#RETURN`/`#RESULT`, a body in another language runs through `Host.GetEngine(language).Run(...)` and its result
+  is converted. `#FUNCTION` with no arguments lists the functions.
+- **Inline functions**: `#VARFUNC name($a) {expr}` creates a `Variable` of type `ExpandedString` with `Parameters`.
+  Calling an `ExpandedString` or `Expression` variable with arguments expands its value with the arguments bound, and
+  evaluates it only in an expression context (`#SHOW @f(1)` shows the expanded text). Reading an `ExpandedString`
+  variable without a call (`@name`) expands it as text; an `Expression` variable is evaluated on read.
+- **`%vartype`** uses cMUD's codes both ways: 0 auto, 1 integer, 2 expanded string, 3 literal string (`String`),
+  4 string list, 5 record, 6 array, 7 float, 8 COM object. `Json` reports 5 and `Expression` 2.
+- **Parameters** (`#ALIAS kk($target,$n)`, `#EVENT`, `#FUNCTION`, `#VARFUNC`) are kept in the setting's `Parameters`
+  as declared (usually with `$`) and bound as locals to `%1..`. The name is only `kk`. A `name($a)` suffix in the
+  name of a setting from an old profile is still understood, and `#RENAME` moves it into `Parameters`.
+- **Aliases**: `AutoAppend` (zMUD "Auto append") appends the arguments after the highest `%n` or named parameter the
+  script uses (nothing is appended when it uses `%-n`, `%0`, `%params` or `%numparam`). With `ParseArguments = false`
+  the whole argument text is `%1`.
+- **Events**: `#EVENT name($a) {script}` sets `EventName` and `Parameters`; it updates the class's handler of that
+  event that has no id (`Name` is the optional id, e.g. from Lua). `#UNEVENT`, `#T+`/`#T-` and `%class(x,event)`
+  match the id or the event name.
+- **Triggers**: every creator sets `TriggerType`: `Pattern`, `Expression` for `#TRIGGER (expr)`, `CommandInput` for
+  `#ONINPUT` (which also sets the `OnInput` flag), `Mxp` for `#MXPTRIG`, and `Gmcp`, `Telnet` or a loop type from the
+  option keywords. `param=N` sets `Param` (`TriggerCondition.Param` for `#COND`), `line=color` sets `LineColor`,
+  `verbatim` sets `TriggerFlags.Verbatim` (the host matches the pattern literally; the pattern text is not changed),
+  `notrig` sets `TriggerFlags.NoTriggerOnTrigger`. A `#TRIGGER`/`#TEMP` of type `alarm` creates an `Alarm` setting.
+- **`&var` captures** are compiled as named groups (`amudvar_<encoded path>`) and reported in
+  `CompiledPattern.VariableCaptures`; the host assigns them before the trigger's script runs, also for triggers without
+  a script. The engine assigns in-script captures of `=~` and `%match` itself.
 - **Variables**:
   - Lookup order: the running setting's class chain, then the default class (`#CLASS`/`#MODULE`), then a global
     index. Disabled classes are hidden.
-  - A new variable is created in the running setting's class.
-  - Changes call `IClientHost.NotifySettingsChanged(variable)`. When the variable is referenced by a trigger pattern,
-    the call is `NotifySettingsChanged(null)`, so that patterns are recompiled.
-- **Directions** (`#DIRECTION`) are persisted in `Profile.Options["ZScript.Directions"]`.
-- **Internal triggers**: `#GAGON`, `#GAGBLOCK`, `#C+` and `#SETPROMPT` create root triggers named
-  `__gagon`, `__gagblock`, `__capture` and `__setprompt`.
-- **Temporary triggers**: `#WAITFOR` creates temporary triggers named `__waitfor_<id>`.
+  - A new setting or variable is created in the default class, or in the running setting's class when that class
+    has the `setdef` option.
+  - Changes call `IClientHost.NotifySettingsChanged(variable)`; the host recompiles the trigger patterns that embed
+    the variable (`CompiledPattern.VariableDependencies`). The host calls `SettingsChanged` back for changes made
+    elsewhere, which drops the engine's cached patterns and indexes.
+  - `#TEMPVAR` and `#NOSAVE` set `Transient` (not saved); `UseDefault` keeps its own meaning. `#SORT` sets
+    `Variable.Sorted`, and `#ADDITEM` inserts into a sorted list in order.
+- **Classes**: `#CLASS name {enable|disable|remove|hidden|menu|setdef}` sets `ClassFlags` (`menu` = `SubMenu`,
+  `setdef` = `SetDefault`). `#MODULE` creates a top-level class of `ObjectType = Module`.
+- **Keys**: `#KEY key {commands} [class] [append|nosend|chain]` sets `Macro.Options`.
+- **Directions**: `#DIR dirchar[revchar] commands [mapdir] [class]` creates or updates a `DirectionSetting`; `#UNDIR`
+  removes one. The speedwalker, `%t` in patterns and the path functions use `Profile.Active<DirectionSetting>()`, or
+  the stock English directions when the profile has no direction setting at all. The first `#DIR`/`#UNDIR` of such a
+  profile creates the stock directions as settings first (in the command's class), so they stay defined. Directions
+  stored by older versions in `Profile.Options["ZScript.Directions"]` are migrated to settings once and the option is
+  removed.
+- **Menus, tab words, locations**: `#MENU [id|number] caption {commands} [class subclass]` creates a `MenuItem`
+  (`Name` = id; a number is the position among the class's menu items); `#UNMENU` removes one by caption, id or
+  number. `#TAB word [value] [class]` creates a `TabWord`, `#UNTAB` removes it, `#TAB` lists them.
+  `#LOCATION name [room] [color]` creates or moves a `LocationSetting` (the room defaults to the mapper's current
+  room); `#UNLOC` removes it; `:name` can be used wherever a room is expected (`#WALK :Dog`, `%roomname(:Dog)`).
+- **Buttons and gauges**: `#BUTTON` sets `Type` from the Button-Kind argument (`Separ`, `Menu`, `Gauge|...`, a type
+  name or number; otherwise toggle when an "on" caption or "off" command is given), `Variable` [6], `ToolTip` [20],
+  the id [21] and the class [18]; the other positional arguments go to the `button.*` extensions (`button.value`
+  [5], `button.image` [7], `button.autoSize` [8], `button.width` [9], `button.height` [10], `button.autoPos` [11],
+  `button.top` [12], `button.left` [13], `button.offColor` [14], `button.color` [15], `button.margin` [17],
+  `button.options` [19], `button.panel` [22], `button.number` for a numeric first argument, `button.kind` for the
+  gauge parameters of the kind list). `#GAUGE` sets `LowExpression`, `gauge.lowColor` and `gauge.backColor`.
+- **Trigger control**: `#IGNORE [value]` sets `ITriggerControl.IgnoreTriggers` (toggles without a value);
+  `#GAGON`/`#GAGOFF` increment and decrement `GagLevel` (`#GAGOFF 1` forces zero, and clears `GagBlock`);
+  `#GAGBLOCK` sets `GagBlock`; `#GAGLOG` sets `LineContext.ExcludeFromLog`.
+- **Captures and positions from the host**: `%t1..%t99` number the groups of every state in
+  `ScriptContext.StateCaptures` consecutively (groups 1..n of state 0, then of state 1...; states that did not fire
+  contribute nothing), falling back to `%1..` outside multi-state triggers. `%x1..%x99` are "XStart XEnd" (1-based)
+  from `LineContext.GroupSpans`; only when the host reports no spans is the capture text searched for in the line.
+  `#PCOL` and `#PSUB` take these positions.
+- **Mapper**: every command sent to the MUD is reported with `IMapService.NotifyMove` (the mapper decides what is a
+  movement); `#NODIR [1]` calls `CancelMove(all)`, `#OK` calls `ConfirmMove` (and confirms a slow-walk step).
+- **Internal triggers**: `#C+` and `#SETPROMPT` create root triggers named `__capture` and `__setprompt`, and
+  `#WAITFOR` creates temporary triggers named `__waitfor_<id>`. All of them are `Transient`.
 - `#SAY` or `#ECHO` inside a trigger inserts the line after the triggering line (`LineContext.InsertAfter`).
 
 ## Deliberate deviations
@@ -123,5 +217,7 @@ handle them or ignore them.
 | An alias that expands to its own name sends the text instead of recursing. | |
 | Loops stop after `MaxLoopIterations` iterations, with an error. | |
 | A `.NET` regex needs balanced groups. | Invalid regexes are reported, not auto-closed. |
-| An inline function returns its evaluated value, even in text context. | |
-| Unsupported commands (COM, DDE, database module, UI dialogs, ...) give an error. | The script continues. |
+| Unsupported commands (COM, DDE, database module, ...) give an error. | The script continues. |
+| A statement that waits for a dialog function (`%prompt`...) runs again when the dialog is answered. | Side effects earlier in the same statement (e.g. `%pop` before the `%prompt`) happen twice. |
+| Dialog functions cannot wait in host evaluations (`Evaluate`: gauges, expression triggers) or in `Run`. | An open dialog gives an empty result and a warning there. |
+| Trigger patterns using `%t` that the host has already compiled are not recompiled when the directions change. | `CompiledPattern` can only report variable dependencies; the engine's own pattern cache does follow direction changes. |

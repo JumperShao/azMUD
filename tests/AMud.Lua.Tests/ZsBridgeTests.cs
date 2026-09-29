@@ -95,12 +95,38 @@ public sealed class ZsBridgeTests : LuaTestBase
     }
 
     [Fact]
-    public void Makefunc_uses_the_function_command()
+    public void Makefunc_creates_the_setting_itself()
     {
-        IReadOnlyList<object?>? seen = null;
-        Bridge!.Commands["function"] = (args, _) => { seen = args; return null; };
         Run("zs.makefunc{'myfunc', 'commands', 'myclass'}");
-        Assert.Equal(["myfunc", "commands", "myclass"], seen!.Select(a => a?.ToString()));
+        Assert.Empty(Bridge!.Calls);
+        var f = Profile.All<FunctionSetting>().Single();
+        Assert.Equal(("myfunc", "commands", ScriptLanguage.ZScript, "myclass"), (f.Name, f.Script, f.Language, f.Parent!.Name));
+    }
+
+    [Fact]
+    public void Execfunc_runs_zscript_functions_through_the_bridge()
+    {
+        Profile.Root.Add(new FunctionSetting { Name = "twice", Script = "#return %1*2" });
+        Bridge!.UserFunctions["twice"] = args => Convert.ToInt64(args[0]) * 2;
+        Assert.Equal(14L, Run("return zs.execfunc('twice', 7)"));
+        Assert.Equal(("userfunc", "twice"), (Bridge.Calls[^1].Kind, Bridge.Calls[^1].Name));
+    }
+
+    [Fact]
+    public void Execfunc_runs_lua_functions_without_the_bridge()
+    {
+        Profile.Root.Add(new FunctionSetting { Name = "luafn", Script = "return 'lua ' .. ...", Language = ScriptLanguage.Lua });
+        Assert.Equal("lua x", Run("return zs.execfunc('luafn', 'x')"));
+        Assert.Empty(Bridge!.Calls);
+    }
+
+    [Fact]
+    public void Expanded_string_variables_are_expanded_by_the_bridge()
+    {
+        Profile.Root.Add(new Variable { Name = "greeting", Value = "hi @name", Type = VariableType.ExpandedString });
+        Bridge!.Functions["expand"] = args => ((string)args[0]!).Replace("@name", "Bob");
+        Assert.Equal("hi Bob", Run("return zs.var.greeting"));
+        Assert.Equal("hi @name", Run("return zs.getvar('greeting').text"));
     }
 
     [Fact]

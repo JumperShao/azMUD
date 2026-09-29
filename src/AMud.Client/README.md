@@ -64,20 +64,45 @@ speedwalks) → `Send` → OnInput triggers (these can gag or rewrite the comman
 
 ## Triggers (`TriggerProcessor`)
 
-- Patterns are compiled by the injected `IPatternCompiler`. The zScript engine supplies the zMUD
+- Patterns are compiled by the injected `IPatternCompiler` (`CompilePattern`). The zScript engine supplies the zMUD
   pattern compiler, and it is adopted automatically when the engine implements the interface.
   Until then, `DefaultPatternCompiler` compiles regex patterns and treats zMUD patterns as literals
-  (anchors `^`/`$` still work).
-- Compiled regexes are cached by pattern. `NotifySettingsChanged()` refreshes the cache and the
-  trigger list.
+  (anchors `^`/`$` still work). A `Verbatim` trigger's pattern is matched literally without the compiler.
+- Compiled patterns are cached. `NotifySettingsChanged()` (no item) clears the cache and the trigger list.
+  **Variable dependencies**: a `CompiledPattern` lists the `@variables` it embeds (`VariableDependencies`);
+  `NotifySettingsChanged(variable)` recompiles exactly the patterns that depend on that variable.
+- **Variable captures** (`&var`, `&{var}`, regex `(?var:...)`): the compiler lists them in
+  `CompiledPattern.VariableCaptures`. Whenever such a pattern matches, before the script runs (and even when the
+  trigger has no script), the processor stores each captured value with `Profile.ResolveVariable(path,
+  trigger's class, create: true)`; `name.key` sets a key of a record variable. The variable is then reported with
+  `NotifySettingsChanged(variable)`. These groups are not passed in `Named`; they still count as `%1..%n`.
 - Triggers are evaluated in priority order. The flags are OnLine, OnPrompt, OnInput, CaseSensitive,
-  RepeatMatches, StopFurther, Temporary and MatchColor. MatchColor triggers match the ANSI text
-  produced by `AnsiEncoder`, and positions and captures are mapped back to the plain text.
+  RepeatMatches, StopFurther, Temporary, MatchColor, Verbatim and NoTriggerOnTrigger. MatchColor triggers match the
+  ANSI text produced by `AnsiEncoder`, and positions and captures are mapped back to the plain text.
+  - `NoTriggerOnTrigger` (cMUD `notrig`): while the trigger's script runs, no trigger fires on the text it
+    generates (`#SHOW`, sent commands).
+  - `LineColor` (cMUD `line=color`): the line must start in that colour: a zMUD colour number (0-15, DOS order),
+    an ANSI colour name with an optional `high`/`bright` prefix, an HTML colour name or `#rrggbb` (`CmudColors`).
 - The `ScriptContext` passed to a trigger script holds:
   - `Args`: `%0` is the match and `%1..%n` are the numbered groups.
-  - `Named`: the named groups.
-  - `Line`: the `LineContext`, with `MatchStart` and `MatchLength` set.
+  - `Named`: the named groups (except variable captures).
+  - `Line`: the `LineContext`, with `MatchStart`, `MatchLength` and `GroupSpans` (the plain-text position of every
+    numbered group, for zScript's `%x1..`) set. Commands being sent get a context of kind `LineKind.Input`.
+  - `StateCaptures`: the `Args` of every state that fired in the current cycle of a multi-state trigger, by state
+    number (zScript's `%t1..`). A new cycle starts empty.
   - `Source`: the trigger.
+- **State 0** has the trigger's `TriggerType` (and `Param`):
+
+  | Type | Fires on |
+  |---|---|
+  | Pattern | Matching lines and prompts (per the OnLine/OnPrompt flags) or sent commands (OnInput). |
+  | CommandInput | Sent commands only (#ONINPUT). |
+  | Expression | Variable changes: fires when the expression becomes true (false → true), tested on `NotifySettingsChanged(variable)`. Not re-tested while the trigger's own script runs. |
+  | Mxp | Closed MXP elements (#MXPTRIG): the pattern matches the tag name followed by its attribute values (`send look`); `%0` is the element text. |
+  | Gmcp | GMCP messages: the pattern matches the package name; `%0` is the JSON. |
+  | Telnet | Telnet subnegotiations of option `Param`: the pattern matches the data. |
+  | loop and other types | As the corresponding state types below. |
+
 - Multi-state triggers follow the cMUD help:
 
   | State type | Behaviour |
@@ -89,11 +114,45 @@ speedwalks) → `Send` → OnInput triggers (these can gag or rewrite the comman
   | Wait(ms) | Ignores lines for the given time, then waits for the pattern. With an empty pattern it fires on the timer. |
   | Duration(ms) | Fires on every match within the time window, then moves on. |
   | LoopPattern(N) | Fires on the next N matches. |
+  | LoopLines(N) | Fires on every match within the next N lines, then advances. An empty pattern matches every line. |
   | Reparse | Re-tests the same line, and always advances. |
   | Expression | Fires when the expression is true. It is tested on entry, on each line, and on `NotifySettingsChanged(variable)`. |
+  | LoopExpression(N) | Tested on entry and on each line: fires once per line while true, up to N times; advances when false. |
+  | Alarm | Fires when its `#ALARM` time pattern is next due after the state became active (`+5`, `*10`, ...). |
   | Manual | Fires only through `SetCondition` or `Fire`. |
+  | CommandInput, Mxp, Gmcp, Telnet | As for state 0. |
 
   Other entry points: `SetState` (#STATE), and `Suspend`/`Resume` (#SUSPEND/#RESUME).
+- `ITriggerControl` also has the session-wide switches:
+  - `IgnoreTriggers` (#IGNORE): no trigger fires at all; alarms keep running.
+  - `GagLevel` (#GAGON/#GAGOFF counter): while above zero, every line and prompt from the MUD is gagged (triggers
+    still run).
+  - `GagBlock` (#GAGBLOCK): gags the lines after the one that set it, up to a blank line, which is shown and ends
+    the block.
+- `LineContext.ExcludeFromLog` (#GAGLOG) keeps a displayed line out of the session log.
+
+## Classes
+
+`ClassFolder.OnEnableScript`/`OnDisableScript` run when a class's effective enabled state changes (checked on
+`NotifySettingsChanged()` and `NotifySettingsChanged(class)`; the first check only records the states).
+`EnableOnConnect`/`DisableOnConnect` classes are switched when the connection opens.
+
+## MUD colour codes
+
+When `Profile.ColorCodes.Enabled` is set (cMUD session preferences 141-155/164/168, imported from packages), received
+text is translated before the ANSI parser (`ColorCodeTranslator`): with the escape `@` (the first character of
+`Prefix`), `@<letter>` selects one of the 15 colours of `ColorCodes.EffectiveCodes` (Aardwolf: `b g c r m y w D B G C R M
+Y W` for DOS colours 1-15), `@x<nnn>` an xterm 256-colour index, and `@@` is a literal `@`. A code split across network
+chunks is completed with the next chunk.
+
+## Script engines and the UI
+
+- `RegisterEngine` initializes an engine; `NotifySettingsChanged(item)` also calls every engine's
+  `IScriptEngine.SettingsChanged(item)` so it can drop its caches; `AbortScripts()` calls every engine's `Abort()`
+  (the ESC key).
+- `ClientSession.Ui` (`IClientHost.Ui`) is the `IClientUi` the application implements: named windows, dialogs,
+  status bar, gauges and logging for scripts. MXP `<DEST>` text goes to `Ui.WindowText` when it is set, else to the
+  `WindowLineAdded` event, else (optionally) to the main output.
 
 ## Alarms (`AlarmScheduler`, `AlarmSchedule`)
 
@@ -136,11 +195,12 @@ cMUD `#ALARM` time patterns:
 - `<DEST>` text goes to `WindowLineAdded`. If nothing handles that event, the text is shown in the
   main output.
 - Entities marked `PUBLISH`, `<VAR>`, and elements with `FLAG="set x"` are stored as profile
-  variables.
+  variables (and reported with `NotifySettingsChanged(variable)`).
+- Closed elements feed MXP triggers (`TriggerConditionType.Mxp`).
 
 ## Built-in script events
 
-`RaiseEvent` runs every enabled `EventHandler` setting with that name (case-insensitive) and then
+`RaiseEvent` runs every enabled `EventSetting` whose `EventName` matches (case-insensitive) and then
 raises `EventRaised`. For handlers, `%0` is all the arguments joined together, `%1..` are the
 individual arguments, and `$params` are bound by position. The built-in events are:
 

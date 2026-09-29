@@ -63,16 +63,19 @@ internal static partial class CommandRegistrations
         {
             var target = VarTarget(c, 0);
             var keep = !c.HasValue(1) || c.Expr(1).AsBool();
-            if (!keep)
+            if (keep)
             {
-                c.Engine.SortedLists.Remove(target);
-                return Flow.Normal;
+                var sorted = new ZList(ReadTarget(c, target).AsList().OrderBy(i => i.AsString(), StringComparer.OrdinalIgnoreCase));
+                c.Interp.AssignTarget(target, ZValue.FromList(sorted), c.Frame);
             }
-            c.Engine.SortedLists.Add(target);
-            var sorted = new ZList(ReadTarget(c, target).AsList().OrderBy(i => i.AsString(), StringComparer.OrdinalIgnoreCase));
-            c.Interp.AssignTarget(target, ZValue.FromList(sorted), c.Frame);
+            if (target.StartsWith('$')) return Flow.Normal;
+            if (c.Engine.Variables.Find(c.Interp.SplitKeys(target, c.Frame).Base, c.Frame) is { } v && v.Sorted != keep)
+            {
+                v.Sorted = keep;
+                c.Engine.OnVariableChanged(v);
+            }
             return Flow.Normal;
-        }, "the sorted flag is kept for the session only");
+        });
         Reg("NEWVAR", c =>
         {
             var target = VarTarget(c, 0);
@@ -84,11 +87,11 @@ internal static partial class CommandRegistrations
         {
             var target = VarTarget(c, 0);
             var v = c.Engine.Variables.Set(target, ValueWithType(c, 1, out var type), c.Frame, type, c.HasValue(2) ? c.Text(2) : null);
-            v.UseDefault = true;
+            v.Transient = true;
             return Flow.Normal;
-        }, "marked UseDefault (not saved); the value is also reset to the default when the profile is reloaded");
-        Reg("VARFUNC", c => DefineFunction(c, inline: true));
-        Reg("FUNCTION", c => DefineFunction(c, inline: false));
+        });
+        Reg("VARFUNC", VarFunc);
+        Reg("FUNCTION", Function);
         Reg("RESET", Reset);
         Reg("SHOWDB", c =>
         {
@@ -103,10 +106,20 @@ internal static partial class CommandRegistrations
         });
         Reg("NOSAVE", c =>
         {
-            var v = c.Engine.Variables.Find(c.Raw(0).TrimStart('@'), c.Frame);
-            if (v is not null) v.UseDefault = !(c.HasValue(1) && c.Expr(1).AsBool());
+            // #NOSAVE name [value] [type]: the setting is not saved (Transient) unless value is non-zero.
+            var name = c.Raw(0).Trim().TrimStart('@');
+            var type = c.HasValue(2) ? c.Text(2).Trim().ToLowerInvariant() : "";
+            SettingItem? item = type is "" or "variable" or "var" ? c.Engine.Variables.Find(name, c.Frame) : null;
+            item ??= FindSettingById(c, name, type);
+            if (item is null)
+            {
+                c.Warn($"setting \"{name}\" not found");
+                return Flow.Normal;
+            }
+            item.Transient = !(c.HasValue(1) && c.Expr(1).AsBool());
+            c.Engine.OnSettingsChanged(item);
             return Flow.Normal;
-        }, "variables only (sets UseDefault)");
+        });
     }
 
     /// <summary>
@@ -203,7 +216,7 @@ internal static partial class CommandRegistrations
         {
             var s = item.AsString();
             if (list.IndexOfExact(s) > 0) continue;
-            if (c.Engine.SortedLists.Contains(target))
+            if (!target.StartsWith('$') && c.Engine.Variables.Find(c.Interp.SplitKeys(target, c.Frame).Base, c.Frame) is { Sorted: true })
             {
                 var pos = 0;
                 while (pos < list.Count && string.Compare(list[pos].AsString(), s, StringComparison.OrdinalIgnoreCase) < 0) pos++;
@@ -237,24 +250,59 @@ internal static partial class CommandRegistrations
         return Flow.Normal;
     }
 
-    private static Flow DefineFunction(CommandContext c, bool inline)
+    /// <summary>#FUNCTION name($a,$b) {script} [class]: a <see cref="FunctionSetting"/> called as <c>@name(args)</c>.</summary>
+    private static Flow Function(CommandContext c)
     {
         if (c.Count == 0)
         {
-            foreach (var v in c.Profile.All<Variable>().Where(v => v.Type == VariableType.Expression)) c.Echo($"{v.Name} = {v.Value}");
+            List<FunctionSetting>(c, fn => $"{fn.Name}{ParameterSuffix(fn.Parameters)} = {fn.Script}");
             return Flow.Normal;
         }
-        var name = SettingName(c, 0);
-        var body = c.Count > 1 ? c.Stored(1) : "";
-        var cls = TargetClass(c, c.HasValue(2) ? c.Text(2) : null);
-        var baseName = VariableStore.BaseName(name);
-        var existing = cls.Children.OfType<Variable>().FirstOrDefault(v => string.Equals(VariableStore.BaseName(v.Name), baseName, StringComparison.OrdinalIgnoreCase))
-                       ?? c.Profile.All<Variable>().FirstOrDefault(v => v.Type == VariableType.Expression && string.Equals(VariableStore.BaseName(v.Name), baseName, StringComparison.OrdinalIgnoreCase));
-        var variable = existing ?? cls.Add(new Variable());
+        var (name, parameters) = Declaration(c, 0);
+        if (c.Count == 1)
+        {
+            var existing = c.Engine.FindFunction(name, c.Frame);
+            c.Echo(existing is null ? $"Function \"{name}\" is not defined." : $"{existing.Name}{ParameterSuffix(existing.Parameters)} = {existing.Script}");
+            return Flow.Normal;
+        }
+        var className = c.HasValue(2) ? c.Text(2) : null;
+        var cls = TargetClass(c, className);
+        var fn = Upsert<FunctionSetting>(cls, c.Profile, f => NameIs(f.Name, name), searchAll: className is null);
+        fn.Name = name;
+        fn.Parameters.Clear();
+        fn.Parameters.AddRange(parameters);
+        fn.Script = c.Stored(1);
+        fn.Language = ScriptLanguage.ZScript;
+        c.Engine.OnSettingsChanged(fn);
+        return Flow.Normal;
+    }
+
+    /// <summary>
+    /// #VARFUNC name($a,$b) {expression} [class]: an inline function, stored as a variable of type
+    /// <see cref="VariableType.ExpandedString"/> with <see cref="Variable.Parameters"/>.
+    /// </summary>
+    private static Flow VarFunc(CommandContext c)
+    {
+        if (c.Count == 0)
+        {
+            foreach (var v in c.Profile.All<Variable>().Where(v => v.Type == VariableType.ExpandedString))
+                c.Echo($"{v.Name}{ParameterSuffix(v.Parameters)} = {v.Value}");
+            return Flow.Normal;
+        }
+        var (name, parameters) = Declaration(c, 0);
+        var className = c.HasValue(2) ? c.Text(2) : null;
+        var cls = TargetClass(c, className);
+        var variable = cls.Children.OfType<Variable>().FirstOrDefault(v => NameIs(v.Name, name))
+                       ?? (className is null ? c.Engine.Variables.Find(name, c.Frame) : null);
+        var created = variable is null;
+        variable ??= cls.Add(new Variable());
         variable.Name = name;
-        variable.Type = VariableType.Expression;
-        variable.Value = body;
-        c.Engine.OnSettingsChanged(variable);
+        variable.Parameters.Clear();
+        variable.Parameters.AddRange(parameters);
+        variable.Type = VariableType.ExpandedString;
+        variable.Value = c.Count > 1 ? c.Stored(1) : "";
+        if (created) c.Engine.OnVariableCreated(variable);
+        else c.Engine.OnVariableChanged(variable);
         return Flow.Normal;
     }
 

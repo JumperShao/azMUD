@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using AMud.Core.Mapping;
+using AMud.Core.Model;
 using AMud.Core.Scripting;
 using KeraLua;
 using LuaState = KeraLua.Lua;
@@ -146,8 +147,17 @@ public sealed partial class LuaScriptEngine
             RequireMap().SetRoomProperty((int)Int(l, 1, "amud.map.setprop"), Str(l, 2, "amud.map.setprop"), Text(l, 3));
             return 0;
         });
-        Add(L, t, "mapmove", l => { RequireMap().NotifyMove(Str(l, 1, "amud.map.move")); return 0; });
-        Add(L, t, "mapcancelmove", _ => { RequireMap().CancelMove(); return 0; });
+        Add(L, t, "mapmove", l => { l.PushBoolean(RequireMap().NotifyMove(Str(l, 1, "amud.map.move"))); return 1; });
+        Add(L, t, "mapcancelmove", l => { RequireMap().CancelMove(Truthy(l, 1)); return 0; });
+        Add(L, t, "mapconfirmmove", _ => { RequireMap().ConfirmMove(); return 0; });
+        Add(L, t, "mappathrooms", l =>
+        {
+            var map = RequireMap();
+            var (from, to) = PathEnds(l, map, "amud.map.pathrooms");
+            PushValue(l, from < 0 ? null : map.FindPathRooms(from, to)?.Select(id => (long)id).ToList());
+            return 1;
+        });
+        Add(L, t, "mapdirections", l => { PushValue(l, DirectionTable()); return 1; });
         Add(L, t, "maplisten", _ =>
         {
             _mapListening = true;
@@ -328,7 +338,47 @@ public sealed partial class LuaScriptEngine
         return (from, to);
     }
 
-    private static readonly string[] DirectionNames = ["n", "ne", "e", "se", "s", "sw", "w", "nw", "u", "d", "in", "out", "other"];
+    /// <summary>cMUD's stock English directions, used when the profile has no <see cref="DirectionSetting"/> at all.</summary>
+    private static readonly (string Char, string Reverse, Direction Dir, string[] Commands)[] StockDirections =
+    [
+        ("n", "s", Direction.North, ["n", "north"]),
+        ("s", "n", Direction.South, ["s", "south"]),
+        ("w", "e", Direction.West, ["w", "west"]),
+        ("e", "w", Direction.East, ["e", "east"]),
+        ("u", "d", Direction.Up, ["u", "up"]),
+        ("d", "u", Direction.Down, ["d", "down"]),
+        ("h", "l", Direction.NorthWest, ["nw", "northwest"]),
+        ("j", "k", Direction.NorthEast, ["ne", "northeast"]),
+        ("k", "j", Direction.SouthWest, ["sw", "southwest"]),
+        ("l", "h", Direction.SouthEast, ["se", "southeast"]),
+    ];
+
+    /// <summary>
+    /// The speedwalk/mapper directions: the profile's enabled <see cref="DirectionSetting"/>s in priority order, or the
+    /// stock English directions when the profile defines none (as the mapper and the zScript speedwalker do).
+    /// </summary>
+    private List<object?> DirectionTable()
+    {
+        var profile = Host.Profile;
+        if (!profile.All<DirectionSetting>().Any())
+            return StockDirections.Select(d => (object?)new Dictionary<string, object?>
+            {
+                ["char"] = d.Char,
+                ["reverse"] = d.Reverse,
+                ["dir"] = DirectionName(d.Dir),
+                ["commands"] = d.Commands.ToList(),
+                ["command"] = d.Commands[0],
+            }).ToList();
+        return profile.Active<DirectionSetting>().Select(d => (object?)new Dictionary<string, object?>
+        {
+            ["char"] = d.Character,
+            ["reverse"] = d.ReverseCharacter,
+            ["dir"] = d.MapDirection is { } md ? DirectionName(md) : null,
+            ["commands"] = d.Commands.ToList(),
+            ["command"] = d.Command,
+            ["setting"] = d,
+        }).ToList();
+    }
 
     private void PushRoom(LuaState L, RoomInfo? room)
     {
@@ -340,6 +390,7 @@ public sealed partial class LuaScriptEngine
         PushValue(L, new Dictionary<string, object?>
         {
             ["id"] = (long)room.Id,
+            ["vnum"] = room.Vnum is { } vnum ? (long)vnum : null,
             ["name"] = room.Name,
             ["description"] = room.Description,
             ["zone"] = room.ZoneName,
@@ -351,7 +402,7 @@ public sealed partial class LuaScriptEngine
             ["notes"] = room.Notes,
             ["exits"] = room.Exits.Select(e => new Dictionary<string, object?>
             {
-                ["dir"] = DirectionNames[Math.Clamp((int)e.Direction, 0, DirectionNames.Length - 1)],
+                ["dir"] = DirectionName(e.Direction),
                 ["command"] = e.Command,
                 ["to"] = (long)e.ToRoomId,
                 ["door"] = e.IsDoor,

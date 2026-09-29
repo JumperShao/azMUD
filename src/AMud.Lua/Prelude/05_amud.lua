@@ -79,7 +79,8 @@ amud.delvar = W.vardelete
 -- Settings: triggers, aliases, timers (alarms), events, classes
 ------------------------------------------------------------------------------------------------------------------
 local primary = { trigger = "pattern", alias = "name", timer = "interval", alarm = "interval", event = "event",
-                  key = "key", macro = "key", button = "caption", var = "name", path = "name", class = "name" }
+                  key = "key", macro = "key", button = "caption", var = "name", path = "name", class = "name",
+                  func = "name", menu = "caption", tab = "name", dir = "name" }
 
 local function makesetting(kind, a, b, c)
   local spec
@@ -109,6 +110,10 @@ function amud.alias(a, b, c) return makesetting("alias", a, b, c) end
 function amud.timer(a, b, c) return makesetting("alarm", a, b, c) end
 function amud.key(a, b, c) return makesetting("macro", a, b, c) end
 function amud.button(a, b, c) return makesetting("button", a, b, c) end
+function amud.func(a, b, c) return makesetting("func", a, b, c) end
+function amud.menu(a, b, c) return makesetting("menu", a, b, c) end
+function amud.tab(a, b, c) return makesetting("tab", a, b, c) end
+function amud.direction(a, b, c) return makesetting("dir", a, b, c) end
 function amud.on(event, fn, c) return makesetting("event", event, fn, c) end
 function amud.off(handle)
   if type(handle) == "table" and handle.remove then return handle:remove() end
@@ -249,8 +254,11 @@ local map = {
   setroom = W.mapsetroom,
   getprop = W.mapgetprop,
   setprop = W.mapsetprop,
+  pathrooms = W.mappathrooms,
   move = W.mapmove,
   cancelmove = W.mapcancelmove,
+  confirmmove = W.mapconfirmmove,
+  directions = W.mapdirections,
 }
 function map.onchange(fn)
   checkfn(fn, "amud.map.onchange")

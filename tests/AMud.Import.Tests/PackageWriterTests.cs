@@ -1,9 +1,11 @@
+using AMud.Core.Mapping;
 using AMud.Core.Model;
+using AMud.Core.Text;
 using AMud.Import.Cmud;
 using AMud.Import.Package;
 using AMud.Import.Tests.Support;
 using Microsoft.Data.Sqlite;
-using EventHandler = AMud.Core.Model.EventHandler;
+
 
 namespace AMud.Import.Tests;
 
@@ -132,13 +134,16 @@ public sealed class PackageWriterTests
         Assert.True(w.RowCount > 10);
         var back = CmudPackageReader.Read(path).Profile;
         var diffs = ProfileComparer.Diff(p, back, compareRows: false);
-        // Guids generated on export for new objects and cMUD-only encodings are compared separately.
-        diffs.RemoveAll(d => d.Contains(".cmud.Guid") || d.Contains(".cmud.ObjectType") || d.Contains(".cmud.MacroOptions") ||
-                            d.Contains("/cased["));
-        Assert.Empty(diffs);
+        // Guids generated on export for new objects, and the case-sensitive flag (no known pkg bit), are compared separately.
+        diffs.RemoveAll(d => d.Contains(".Guid: '' != '{") || d.Contains("/cased[") || d == "root.ObjectType: 'Class' != 'Window'");
+        Assert.True(diffs.Count == 0, string.Join("\n", diffs));
+        Assert.StartsWith("{", back.Root.FindClass("Lib")!.Guid);
 
         var t = back.All<Trigger>().Single(x => x.Name == "multi");
-        Assert.Equal(2, t.Conditions.Count);
+        Assert.Equal(3, t.Conditions.Count);
+        Assert.Equal(TriggerConditionType.Alarm, t.Conditions[2].ConditionType);
+        Assert.Equal("blue", t.Conditions[0].LineColor);
+        Assert.Equal("60", back.All<Button>().Single(b => b.Name == "b1").GetExtension("button.width"));
         Assert.Contains(w.Warnings, x => x.Code == ImportWarningCodes.UnverifiedMultiState);
         Assert.Contains(w.Warnings, x => x.Code == ImportWarningCodes.NotRepresentable && x.Message.Contains("CaseSensitive"));
     }
@@ -155,7 +160,7 @@ public sealed class PackageWriterTests
         t.PatternType = TriggerPatternType.Regex;
         p.Root.FindClass("Combat")!.Add(new Variable { Name = "fresh", Value = "1", Type = VariableType.Integer });
         p.All<ClassFolder>().Single(f => f.Name == "Healing").Enabled = true;
-        a.Data.Directions[0].Commands.Add("n!");
+        p.All<DirectionSetting>().Single(d => d.Character == "n").Commands.Add("n!");
         p.MapFile = "/some/where/Other.dbm";
         p.Character = null;
 
@@ -194,7 +199,7 @@ public sealed class PackageWriterTests
     public void Library_profile_without_root_content_writes_only_modules()
     {
         var p = new Profile { Name = "Mapper" };
-        var m = p.Root.Add(new ClassFolder { Name = "Mapper", Flags = ClassFlags.Module });
+        var m = p.Root.Add(new ClassFolder { Name = "Mapper", ObjectType = ClassObjectType.Module });
         m.Add(new Alias { Name = "lr", Script = "x" });
         var path = TempFiles.NewPath(".pkg");
         CmudPackageWriter.Write(p, path);
@@ -210,39 +215,58 @@ public sealed class PackageWriterTests
     internal static Profile BuildProfile()
     {
         var p = new Profile { Name = "Coded", Host = "mud.example.org", Port = 4000, MapFile = "coded.dbm", Character = "hero" };
-        var data = p.GetCmudData();
-        var combat = p.Root.Add(new ClassFolder { Name = "Combat", Flags = ClassFlags.EnableOnConnect });
+        var combat = p.Root.Add(new ClassFolder { Name = "Combat", Flags = ClassFlags.EnableOnConnect | ClassFlags.Remove, OnEnableScript = "#echo on" });
         var inner = combat.Add(new ClassFolder { Name = "Inner", Enabled = false, Comment = "notes" });
-        combat.Add(new Alias { Name = "kk", Script = "kill %1\nkick %1", Priority = 10 });
-        data.For(combat.Children[^1]).ArgList = "$target";
+        var kk = combat.Add(new Alias { Name = "kk", Script = "kill %1\nkick %1", Priority = 10 });
+        kk.Parameters.Add("$target");
         inner.Add(new Variable { Name = "hp", Value = "100", Type = VariableType.Integer, DefaultValue = "50" });
         inner.Add(new Variable { Name = "list", Value = "a|b", Type = VariableType.StringList });
         inner.Add(new Variable { Name = "rec", Value = "a=1|b=2", Type = VariableType.Record });
         inner.Add(new Variable { Name = "lit", Value = "@x", Type = VariableType.String });
-        inner.Add(new Variable { Name = "exp", Value = "@x", Type = VariableType.Expression });
+        inner.Add(new Variable { Name = "exp", Value = "@x", Type = VariableType.ExpandedString });
         inner.Add(new Variable { Name = "flt", Value = "1.5", Type = VariableType.Float });
+        inner.Add(new Variable { Name = "arr", Value = "x", Type = VariableType.Array });
+        var vf = inner.Add(new Variable { Name = "half", Value = "%1/2", Type = VariableType.ExpandedString });
+        vf.Parameters.Add("$n");
         p.Root.Add(new PathSetting { Name = "shop", Speedwalk = "3n2w" });
         p.Root.Add(new Trigger { Pattern = "^You are hungry", Script = "eat", Flags = TriggerFlags.OnLine | TriggerFlags.OnPrompt });
-        p.Root.Add(new Trigger { Name = "rx", Pattern = @"^(\w+) tells you", Script = "reply", PatternType = TriggerPatternType.Regex, Flags = TriggerFlags.OnLine | TriggerFlags.MatchColor });
-        p.Root.Add(new Trigger { Name = "input", Pattern = "^h$", Script = "cast heal", Flags = TriggerFlags.OnInput | TriggerFlags.OnLine });
+        p.Root.Add(new Trigger { Name = "rx", Pattern = @"^(\w+) tells you", Script = "reply", PatternType = TriggerPatternType.Regex, Flags = TriggerFlags.OnLine | TriggerFlags.MatchColor, LineColor = "red" });
+        p.Root.Add(new Trigger { Name = "input", Pattern = "^h$", Script = "cast heal", Flags = TriggerFlags.OnInput | TriggerFlags.OnLine, TriggerType = TriggerConditionType.CommandInput });
         p.Root.Add(new Trigger { Name = "cased", Pattern = "Zugg", Script = "wave", Flags = TriggerFlags.OnLine | TriggerFlags.CaseSensitive });
+        p.Root.Add(new Trigger { Name = "expr", Pattern = "@hp < 10", Script = "flee", TriggerType = TriggerConditionType.Expression });
+        p.Root.Add(new Trigger { Name = "loop", Pattern = "@on", Script = "go", TriggerType = TriggerConditionType.LoopExpression, Param = 4 });
+        p.Root.Add(new Trigger { Name = "mxp", Pattern = "color red", Script = "x", TriggerType = TriggerConditionType.Mxp });
         var multi = p.Root.Add(new Trigger { Name = "multi", Pattern = "^start", Script = "a" });
-        multi.Conditions.Add(new TriggerCondition { Pattern = "^end", Script = "b", ConditionType = TriggerConditionType.WithinLines, Param = 3 });
+        multi.Conditions.Add(new TriggerCondition { Pattern = "^end", Script = "b", ConditionType = TriggerConditionType.WithinLines, Param = 3, LineColor = "blue" });
         multi.Conditions.Add(new TriggerCondition { Pattern = "", Script = "c", ConditionType = TriggerConditionType.Wait, Param = 500 });
+        multi.Conditions.Add(new TriggerCondition { Pattern = "*10", Script = "d", ConditionType = TriggerConditionType.Alarm });
         p.Root.Add(new Alarm { Name = "tick", TimeSpec = "*30", Script = "save" });
         p.Root.Add(new Macro { Key = "F5", Script = "look" });
-        p.Root.Add(new Macro { Key = "CTRL-KEY8", Script = "north" });
-        p.Root.Add(new Button { Name = "b1", Caption = "Go", Script = "go" });
+        p.Root.Add(new Macro { Key = "CTRL-KEY8", Script = "north", Options = MacroOptions.DaisyChain | MacroOptions.Send });
+        p.Root.Add(new Macro { Key = "F6", Script = "cast ", Options = MacroOptions.Append });
+        var go = p.Root.Add(new Button { Name = "b1", Caption = "Go", Script = "go", Variable = "goState", ToolTip = "Go now" });
+        go.SetExtension("button.width", "60");
+        go.SetExtension("button.color", "red");
         p.Root.Add(new Button { Caption = "Auto", Script = "#t+ a", IsToggle = true, OffCaption = "Man", OffScript = "#t- a" });
-        p.Root.Add(new Gauge { Name = "hpg", Caption = "HP", ValueExpression = "@hp", MaxExpression = "@maxhp", Color = "red" });
+        p.Root.Add(new Button { Caption = "-", Type = ButtonType.Separator });
+        var hpg = p.Root.Add(new Gauge { Name = "hpg", Caption = "HP", ValueExpression = "@hp", MaxExpression = "@maxhp", LowExpression = "@maxhp/5", Color = "red" });
+        hpg.SetExtension("gauge.lowColor", "yellow");
+        hpg.SetExtension("gauge.backColor", "#202020");
         p.Root.Add(new StatusBarItem { Name = "st", Expression = "HP: @hp" });
-        var ev = p.Root.Add(new EventHandler { EventName = "onKill", Script = "#say $who", Language = ScriptLanguage.Lua });
+        var ev = p.Root.Add(new EventSetting { EventName = "onKill", Name = "killHandler", Script = "#say $who", Language = ScriptLanguage.Lua });
         ev.Parameters.Add("$who");
-        data.For(ev).ArgList = "$who";
-        var lib = p.Root.Add(new ClassFolder { Name = "Lib", Flags = ClassFlags.Module });
+        var fn = p.Root.Add(new FunctionSetting { Name = "MySum", Script = "#RETURN ($a+$b)" });
+        fn.Parameters.AddRange(["$a", "$b"]);
+        p.Root.Add(new MenuItem { Name = "killmenu", Caption = "Kill", Script = "kill %selword", SubMenuClass = "Targets" });
+        p.Root.Add(new TabWord { Name = "zugg", Value = "Zugg the Great" });
+        var n = combat.Add(new DirectionSetting { Character = "n", ReverseCharacter = "s", MapDirection = Direction.North, Priority = 20 });
+        n.Commands.AddRange(["n", "north"]);
+        var portal = p.Root.Add(new DirectionSetting { Character = "p", MapDirection = null });
+        portal.Commands.Add("enter portal");
+        p.Root.Add(new LocationSetting { Name = "me", Color = new RgbColor(255, 0, 0), RoomId = 42, MapGuid = "{X}" });
+        // Modules are package-root objects: cMUD lists them after the session window's settings.
+        var lib = p.Root.Add(new ClassFolder { Name = "Lib", ObjectType = ClassObjectType.Module });
         lib.Add(new Alias { Name = "libalias", Script = "x" });
-        data.Directions.Add(new DirectionDefinition { Character = "n", ReverseCharacter = "s", MapDirection = MapDirection.North, Commands = { "n", "north" }, ParentId = combat.Id });
-        data.Locations.Add(new LocationObject { Name = "me", Color = 255, RoomId = "42", MapGuid = "{X}" });
         return p;
     }
 }

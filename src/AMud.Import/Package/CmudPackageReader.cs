@@ -2,7 +2,6 @@ using System.Globalization;
 using AMud.Core.Model;
 using AMud.Import.Cmud;
 using Microsoft.Data.Sqlite;
-using EventHandler = AMud.Core.Model.EventHandler;
 
 namespace AMud.Import.Package;
 
@@ -140,7 +139,7 @@ public static class CmudPackageReader
 
             CmudRow? primary = null;
             if (_opt.FlattenPrimaryWindow)
-                primary = _roots.Where(r => r.KindCode == CmudKind.Object && ObjectTypeOf(r) == CmudObjectType.Window)
+                primary = _roots.Where(r => r.KindCode == CmudKind.Object && ObjectTypeOf(r) == ClassObjectType.Window)
                     .OrderBy(r => r.Id).FirstOrDefault();
 
             _profile.Name = primary?.Name is { Length: > 0 } pn ? pn
@@ -207,12 +206,6 @@ public static class CmudPackageReader
             return false;
         }
 
-        internal static CmudObjectType ObjectTypeOf(CmudRow r)
-        {
-            var o = OptionsXml.Parse(r.Options);
-            if (o.Has("mapdb")) return CmudObjectType.Map;
-            return (r.Opt.Or(0) & CmudCodec.ObjectOptModule) != 0 ? CmudObjectType.Module : CmudObjectType.Window;
-        }
 
         private void BuildPrimary(CmudRow row)
         {
@@ -220,10 +213,11 @@ public static class CmudPackageReader
             root.Enabled = row.Enabled.Or(-1) != 0;
             root.Priority = (int)row.Priority.Or(0);
             root.Comment = NullIfEmpty(row.Comment);
-            var ex = _data.For(root);
-            ex.PackageRow = row.Clone();
-            ex.ObjectType = CmudObjectType.Window;
-            ex.Guid = NullIfEmpty(row.UserVal);
+            root.ObjectType = ClassObjectType.Window;
+            root.Guid = NullIfEmpty(row.UserVal);
+            root.OnEnableScript = Script(row.Val);
+            root.ScriptLanguage = Language(row);
+            _data.For(root).PackageRow = row.Clone();
             CheckOptions(row);
             BuildChildren(row, root);
         }
@@ -240,13 +234,14 @@ public static class CmudPackageReader
             {
                 case CmudKind.Object:
                 {
-                    var type = ObjectTypeOf(row);
-                    var f = target.Add(new ClassFolder { Name = row.Name ?? "", Flags = ClassFlags.Module });
+                    var f = target.Add(new ClassFolder
+                    {
+                        Name = row.Name ?? "", ObjectType = ObjectTypeOf(row), Guid = NullIfEmpty(row.UserVal),
+                        OnEnableScript = Script(row.Val),
+                    });
                     Common(f, row);
-                    var ex = _data.For(f);
-                    ex.PackageRow = row.Clone();
-                    ex.ObjectType = type;
-                    ex.Guid = NullIfEmpty(row.UserVal);
+                    f.ScriptLanguage = Language(row);
+                    _data.For(f).PackageRow = row.Clone();
                     if (target != _profile.Root)
                         _w.Info(ImportWarningCodes.OrphanRow, "module/window object nested below the top level.", Loc(row));
                     CheckOptions(row);
@@ -255,16 +250,17 @@ public static class CmudPackageReader
                 }
                 case CmudKind.Class:
                 {
-                    var f = target.Add(new ClassFolder { Name = row.Name ?? "" });
+                    var f = target.Add(new ClassFolder
+                    {
+                        Name = row.Name ?? "", Flags = (ClassFlags)(row.Opt.Or(0) & CmudCodec.ClassOptMask), OnEnableScript = Script(row.Val),
+                    });
                     Common(f, row);
-                    var opts = (CmudClassOptions)(row.Opt.Or(0) & 0x3F);
-                    f.Flags = CmudCodec.ToCoreClassFlags(opts);
-                    var rest = opts & ~(CmudClassOptions.Enable | CmudClassOptions.Disable);
-                    var ex = _data.For(f);
-                    ex.PackageRow = row.Clone();
-                    if (rest != 0) ex.ClassOptions = rest;
+                    f.ScriptLanguage = Language(row);
+                    _data.For(f).PackageRow = row.Clone();
                     if ((row.Opt.Or(0) & ~1L) != 0)
                         _w.Info(ImportWarningCodes.UnverifiedBits, $"class opt={row.Opt}: only bit 0 (enable on connect) is inferred.", Loc(row));
+                    if (f.OnEnableScript.Length > 0)
+                        _w.Info(ImportWarningCodes.UnverifiedBits, "class val read as its OnEnable script (UNVERIFIED).", Loc(row));
                     BuildChildren(row, f);
                     return;
                 }
@@ -315,7 +311,14 @@ public static class CmudPackageReader
             return o;
         }
 
-        private string? ParentIdOf(ClassFolder target) => target.IsRoot ? null : target.Id;
+        private T Leaf<T>(ClassFolder target, T item, CmudRow row) where T : SettingItem
+        {
+            target.Add(item);
+            if (item is ScriptedSetting s) Scripted(s, row);
+            else Common(item, row);
+            _data.For(item).PackageRow = row.Clone();
+            return item;
+        }
 
         private void BuildLeaf(CmudRow row, ClassFolder target)
         {
@@ -324,39 +327,29 @@ public static class CmudPackageReader
             {
                 case CmudKind.Alias:
                 {
-                    var a = target.Add(new Alias { Name = row.Name ?? "" });
-                    Scripted(a, row);
-                    var ex = _data.For(a);
-                    ex.PackageRow = row.Clone();
-                    ex.ArgList = opts.Get("arglist");
+                    var a = Leaf(target, new Alias { Name = row.Name ?? "" }, row);
+                    a.Parameters.AddRange(CmudCodec.ParseArgList(opts.Get("arglist")));
                     if (row.Opt.Or(0) != 0)
                         _w.Info(ImportWarningCodes.UnverifiedBits, $"alias opt={row.Opt} (auto-append bit unverified); kept raw.", Loc(row));
                     break;
                 }
                 case CmudKind.Variable:
                 {
-                    var v = target.Add(new Variable { Name = row.Name ?? "", Value = row.Val ?? "" });
-                    Common(v, row);
                     var sub = row.Subkind.Or(0);
-                    var ex = _data.For(v);
-                    ex.PackageRow = row.Clone();
                     if (!Enum.IsDefined(typeof(CmudVariableType), (int)sub))
                         _w.Warn(ImportWarningCodes.UnknownSubkind, $"variable type {sub} is unknown; imported as Auto.", Loc(row));
-                    var vt = (CmudVariableType)sub;
-                    v.Type = CmudCodec.ToCoreVariableType(vt);
-                    if (CmudCodec.FromCoreVariableType(v.Type) != vt) ex.VariableType = vt;
-                    v.DefaultValue = NullIfEmpty(row.UserVal);
-                    ex.ArgList = opts.Get("arglist");
-                    ex.Json = opts.Get("json");
+                    var v = Leaf(target, new Variable
+                    {
+                        Name = row.Name ?? "", Value = row.Val ?? "", Type = CmudCodec.ToCoreVariableType((CmudVariableType)sub),
+                        DefaultValue = NullIfEmpty(row.UserVal),
+                    }, row);
+                    v.Parameters.AddRange(CmudCodec.ParseArgList(opts.Get("arglist")));
+                    if (opts.Get("json") is { } json) v.SetExtension(CmudExtensions.Json, json);
                     break;
                 }
                 case CmudKind.Path:
-                {
-                    var p = target.Add(new PathSetting { Name = row.Name ?? "", Speedwalk = row.Val ?? "" });
-                    Common(p, row);
-                    _data.For(p).PackageRow = row.Clone();
+                    Leaf(target, new PathSetting { Name = row.Name ?? "", Speedwalk = row.Val ?? "" }, row);
                     break;
-                }
                 case CmudKind.Trigger:
                     BuildTrigger(row, target, opts);
                     break;
@@ -364,11 +357,7 @@ public static class CmudPackageReader
                 {
                     var name = row.Name;
                     if (string.IsNullOrEmpty(name)) name = KeyNames.FromShortcut(row.Subkind.Or(0)) ?? "";
-                    var m = target.Add(new Macro { Key = name });
-                    Scripted(m, row);
-                    var ex = _data.For(m);
-                    ex.PackageRow = row.Clone();
-                    ex.MacroOptions = (CmudMacroOptions)(row.Opt.Or(0) & 7);
+                    Leaf(target, new Macro { Key = name, Options = (MacroOptions)(row.Opt.Or(0) & CmudCodec.MacroOptMask) }, row);
                     if (KeyNames.ToShortcut(name) is { } sc && sc != row.Subkind.Or(sc))
                         _w.Info(ImportWarningCodes.UnknownSubkind, $"macro key code {row.Subkind} does not match key name '{name}'; the name is used.", Loc(row));
                     break;
@@ -383,48 +372,50 @@ public static class CmudPackageReader
                     var sub = row.Subkind.Or((long)MapDirection.None);
                     if (!Enum.IsDefined(typeof(MapDirection), (int)sub))
                         _w.Warn(ImportWarningCodes.UnknownSubkind, $"map direction code {sub} is unknown.", Loc(row));
-                    _data.Directions.Add(new DirectionDefinition
+                    var d = Leaf(target, new DirectionSetting
                     {
-                        Character = row.Name ?? "", ReverseCharacter = rev, MapDirection = (MapDirection)sub,
-                        Commands = StringList.Parse(row.Val), Enabled = row.Enabled.Or(-1) != 0,
-                        Priority = (int)row.Priority.Or(0), Comment = NullIfEmpty(row.Comment),
-                        ParentId = ParentIdOf(target), PackageRow = row.Clone(),
-                    });
+                        Character = row.Name ?? "", ReverseCharacter = rev, MapDirection = CmudCodec.ToCoreDirection((MapDirection)sub),
+                    }, row);
+                    d.Commands.AddRange(StringList.Parse(row.Val));
                     break;
                 }
                 case CmudKind.Status:
-                {
-                    var s = target.Add(new StatusBarItem { Name = row.Name ?? "", Expression = row.Val ?? "" });
-                    Common(s, row);
-                    _data.For(s).PackageRow = row.Clone();
+                    Leaf(target, new StatusBarItem { Name = row.Name ?? "", Expression = row.Val ?? "" }, row);
                     _w.Info(ImportWarningCodes.UnverifiedBits, "status-bar item encoding is unverified (no sample).", Loc(row));
                     break;
-                }
                 case CmudKind.Event:
                 {
-                    var e = target.Add(new EventHandler { EventName = row.Name ?? "" });
-                    Scripted(e, row);
-                    var ex = _data.For(e);
-                    ex.PackageRow = row.Clone();
-                    ex.ArgList = opts.Get("arglist");
-                    e.Parameters.AddRange(CmudCodec.ParseArgList(ex.ArgList));
+                    var e = Leaf(target, new EventSetting { EventName = row.Name ?? "", Name = DeriveId(row.Name, row.IdName) }, row);
+                    e.Parameters.AddRange(CmudCodec.ParseArgList(opts.Get("arglist")));
                     break;
                 }
                 case CmudKind.Location:
-                    _data.Locations.Add(new LocationObject
+                    Leaf(target, new LocationSetting
                     {
-                        Name = row.Name ?? "", Color = row.Subkind.Or(0xFF0000), RoomId = row.Val, MapGuid = NullIfEmpty(row.UserVal),
-                        Enabled = row.Enabled.Or(-1) != 0, Priority = (int)row.Priority.Or(0), Comment = NullIfEmpty(row.Comment),
-                        ParentId = ParentIdOf(target), PackageRow = row.Clone(),
-                    });
+                        Name = row.Name ?? "", Color = CmudCodec.FromTColor(row.Subkind.Or(0xFF0000)), MapGuid = NullIfEmpty(row.UserVal),
+                        RoomId = int.TryParse(row.Val, NumberStyles.Integer, CultureInfo.InvariantCulture, out var room) ? room : null,
+                    }, row);
                     break;
-                case CmudKind.Menu or CmudKind.TabWord or CmudKind.Function:
-                    _data.Unsupported.Add(new PreservedSetting { Kind = row.KindCode, Row = row.Clone(), ParentId = ParentIdOf(target) });
-                    _w.Warn(ImportWarningCodes.UnsupportedKind,
-                        $"{row.KindCode} '{row.Name}' has no aMUD equivalent yet; preserved verbatim for export.", Loc(row));
+                case CmudKind.Function:
+                {
+                    var f = Leaf(target, new FunctionSetting { Name = row.Name ?? "" }, row);
+                    f.Parameters.AddRange(CmudCodec.ParseArgList(opts.Get("arglist")));
+                    _w.Info(ImportWarningCodes.UnverifiedBits, "function encoding (kind 13) is unverified (no sample); raw row kept.", Loc(row));
+                    break;
+                }
+                case CmudKind.Menu:
+                    Leaf(target, new MenuItem
+                    {
+                        Name = DeriveId(row.Name, row.IdName), Caption = row.Name ?? "", SubMenuClass = NullIfEmpty(opts.Get("submenu")),
+                    }, row);
+                    _w.Info(ImportWarningCodes.UnverifiedBits, "menu item encoding (kind 9) is unverified (no sample); raw row kept.", Loc(row));
+                    break;
+                case CmudKind.TabWord:
+                    Leaf(target, new TabWord { Name = row.Name ?? "", Value = NullIfEmpty(row.Val) }, row);
+                    _w.Info(ImportWarningCodes.UnverifiedBits, "tab word encoding (kind 10) is unverified (no sample); raw row kept.", Loc(row));
                     break;
                 default:
-                    _data.Unsupported.Add(new PreservedSetting { Kind = row.KindCode, Row = row.Clone(), ParentId = ParentIdOf(target) });
+                    _data.Unsupported.Add(new PreservedSetting { Kind = row.KindCode, Row = row.Clone(), ParentId = target.IsRoot ? null : target.Id });
                     _w.Warn(ImportWarningCodes.UnknownKind, $"unknown setting kind {row.Kind}; preserved verbatim.", Loc(row));
                     break;
             }
@@ -445,27 +436,23 @@ public static class CmudPackageReader
             if (st == CmudTriggerStateType.Alarm)
             {
                 var spec = row.Name ?? "";
-                var a = target.Add(new Alarm { Name = id, TimeSpec = spec, Temporary = spec.TrimStart().StartsWith('+') });
-                Scripted(a, row);
-                _data.For(a).PackageRow = row.Clone();
+                Leaf(target, new Alarm { Name = id, TimeSpec = spec, Temporary = spec.TrimStart().StartsWith('+') }, row);
                 if (states is not null)
                     foreach (var s in states)
                     {
-                        _data.Unsupported.Add(new PreservedSetting { Kind = CmudKind.Trigger, Row = s.Clone(), ParentId = ParentIdOf(target) });
+                        _data.Unsupported.Add(new PreservedSetting { Kind = CmudKind.Trigger, Row = s.Clone(), ParentId = target.IsRoot ? null : target.Id });
                         _w.Warn(ImportWarningCodes.NotRepresentable, "additional state of an alarm cannot be represented; preserved verbatim.", Loc(s));
                     }
                 return;
             }
 
-            var t = target.Add(new Trigger { Name = id, Pattern = row.Name ?? "" });
-            Scripted(t, row);
+            var t = Leaf(target, new Trigger
+            {
+                Name = id, Pattern = row.Name ?? "", TriggerType = CmudCodec.ToCoreTriggerType(st, out _), Param = (int)row.UserInt.Or(0),
+                LineColor = NullIfEmpty(opts.Get("TrigColor")),
+            }, row);
             (t.Flags, t.PatternType) = DecodeTriggerOpt(opt, st);
             var ex = _data.For(t);
-            ex.PackageRow = row.Clone();
-            if (st is not (CmudTriggerStateType.Pattern or CmudTriggerStateType.Regex or CmudTriggerStateType.CommandInput))
-                ex.StateType = st;
-            if (row.UserInt.Or(0) != 0) ex.Param = (int)row.UserInt.Or(0);
-            if (opts.Get("TrigColor") is { Length: > 0 } lc) ex.LineColor = lc;
 
             if (states is null) return;
             _w.Info(ImportWarningCodes.UnverifiedMultiState,
@@ -478,17 +465,15 @@ public static class CmudPackageReader
                 var cond = new TriggerCondition
                 {
                     Pattern = s.Name ?? "",
-                    ConditionType = CmudCodec.ToCoreConditionType(sst, out var exact),
+                    ConditionType = CmudCodec.ToCoreTriggerType(sst, out _),
                     Param = (int)s.UserInt.Or(0),
                     Script = Script(s.Val),
                     Language = Language(s),
+                    LineColor = NullIfEmpty(so.Get("TrigColor")),
                 };
                 (cond.Flags, cond.PatternType) = DecodeTriggerOpt(s.Opt.Or(0), sst);
                 t.Conditions.Add(cond);
-                var cex = ex.ForCondition(i);
-                cex.PackageRow = s.Clone();
-                if (!exact || sst == CmudTriggerStateType.Regex) cex.StateType = sst;
-                if (so.Get("TrigColor") is { Length: > 0 } slc) cex.LineColor = slc;
+                ex.ForCondition(i).PackageRow = s.Clone();
                 if (_children.ContainsKey(s.Id))
                     _w.Warn(ImportWarningCodes.OrphanRow, "rows parented to a trigger state are ignored.", Loc(s));
             }
@@ -496,29 +481,27 @@ public static class CmudPackageReader
 
         private void BuildButton(CmudRow row, ClassFolder target, OptionsXml opts)
         {
-            var bt = (CmudButtonType)row.Subkind.Or(0);
+            var bt = (ButtonType)row.Subkind.Or(0);
+            if (!Enum.IsDefined(bt)) bt = ButtonType.Push;
             _w.Info(ImportWarningCodes.UnverifiedBits, "button encoding is unverified (no sample); raw row kept.", Loc(row));
             var id = DeriveId(row.Name, row.IdName);
-            if (bt == CmudButtonType.Gauge)
+            if (bt == ButtonType.Gauge)
             {
-                var g = target.Add(new Gauge
+                var g = Leaf(target, new Gauge
                 {
                     Name = id, Caption = row.Name ?? "", ValueExpression = row.Val ?? "",
-                    MaxExpression = opts.Get("gaugemax") ?? "", Color = opts.Get("color"),
-                });
-                Common(g, row);
-                _data.For(g).PackageRow = row.Clone();
+                    MaxExpression = opts.Get("gaugemax") ?? "", Color = opts.Get("color"), LowExpression = opts.Get("gaugelow"),
+                }, row);
+                CmudExtensions.ReadButtonOptions(g, opts, CmudExtensions.GaugeOptionTags);
                 return;
             }
-            var b = target.Add(new Button
+            var b = Leaf(target, new Button
             {
-                Name = id, Caption = row.Name ?? "", IsToggle = bt == CmudButtonType.Toggle,
-                OffCaption = opts.Get("offcaption"), OffScript = opts.Get("offcommand") is { } oc ? Script(oc) : null,
-            });
-            Scripted(b, row);
-            var ex = _data.For(b);
-            ex.PackageRow = row.Clone();
-            if (bt is not (CmudButtonType.Push or CmudButtonType.Toggle)) ex.ButtonType = bt;
+                Name = id, Caption = row.Name ?? "", Type = bt, OffCaption = opts.Get("offcaption"),
+                OffScript = opts.Get("offcommand") is { } oc ? Script(oc) : null,
+                Variable = opts.Get("variable"), ToolTip = opts.Get("hint"),
+            }, row);
+            CmudExtensions.ReadButtonOptions(b, opts, CmudExtensions.ButtonOptionTags);
         }
 
         private void ApplyProfileSettings(CmudRow? primary)
@@ -532,13 +515,23 @@ public static class CmudPackageReader
                     _profile.Port = port;
             }
             if (_data.FindConfig(ConfigIds.Character)?.ValStr is { Length: > 0 } ch) _profile.Character = ch;
+            if (_data.FindConfig(ConfigIds.Icon)?.ValStr is { Length: > 0 } icon) _profile.SessionIcon = icon;
             if (_data.FindConfig(ConfigIds.MapFile)?.ValStr is { Length: > 0 } mf) _profile.MapFile = mf;
             else
             {
                 var map = _raw.Settings.FirstOrDefault(r => r.KindCode == CmudKind.Object && OptionsXml.Parse(r.Options).Has("mapdb"));
                 if (map is not null) _profile.MapFile = OptionsXml.Parse(map.Options).Get("mapdb");
             }
+            ConfigIds.ReadColorCodes(_data, _profile.ColorCodes);
         }
+    }
+
+    /// <summary>What a kind-0 row is: <c>&lt;mapdb&gt;</c> → map object, <c>opt &amp; 256</c> → module, otherwise a window (INFERRED).</summary>
+    internal static ClassObjectType ObjectTypeOf(CmudRow r)
+    {
+        var o = OptionsXml.Parse(r.Options);
+        if (o.Has("mapdb")) return ClassObjectType.Map;
+        return (r.Opt.Or(0) & CmudCodec.ObjectOptModule) != 0 ? ClassObjectType.Module : ClassObjectType.Window;
     }
 
     /// <summary>The trigger ID stored in <c>idname</c>, or "" when <c>idname</c> is just a (possibly truncated) copy of the pattern.</summary>
@@ -589,4 +582,20 @@ public static class ConfigIds
     public const int ColorCodePrefix = 164;
     /// <summary>Enable colour-code translation.</summary>
     public const int ColorCodeEnabled = 168;
+
+    /// <summary>Reads the colour-code preferences (141..155, 164, 168) of the session into <paramref name="options"/>.</summary>
+    internal static void ReadColorCodes(CmudProfileData data, ColorCodeOptions options)
+    {
+        var codes = new List<string?>();
+        var any = false;
+        for (var i = 0; i < 15; i++)
+        {
+            var v = data.FindConfig(ColorCodeFirst + i)?.ValStr;
+            any |= v is not null;
+            codes.Add(string.IsNullOrEmpty(v) ? null : v);
+        }
+        if (any) options.Codes = codes;
+        if (data.FindConfig(ColorCodePrefix)?.ValStr is { Length: > 0 } prefix) options.Prefix = prefix;
+        if (data.FindConfig(ColorCodeEnabled) is { } enabled) options.Enabled = enabled.ValInt.Or(0) != 0;
+    }
 }

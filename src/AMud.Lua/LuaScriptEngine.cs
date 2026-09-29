@@ -156,9 +156,10 @@ public sealed partial class LuaScriptEngine : IScriptEngine, IDisposable
     public void Execute(string code, ScriptContext context) => Run(code, context);
 
     /// <summary>
-    /// Executes a script body and returns its first return value as a .NET value (null, bool, long, double, string,
-    /// <see cref="List{T}"/>, <see cref="Dictionary{TKey,TValue}"/> or <see cref="SettingItem"/>). Used for Lua-language
-    /// functions, whose <c>return</c> gives the result. Returns null on error or if the script suspended itself.
+    /// <see cref="IScriptEngine.Run"/>: executes a script body and returns its first return value as a .NET value (null,
+    /// bool, long, double, string, <see cref="List{T}"/>, <see cref="Dictionary{TKey,TValue}"/> or <see cref="SettingItem"/>).
+    /// Used for Lua-language functions (<see cref="FunctionSetting"/>), whose <c>return</c> gives the result. Returns
+    /// null on error or if the script suspended itself (<c>amud.wait</c>).
     /// </summary>
     /// <remarks>Captures (<c>%1..%n</c>, i.e. <see cref="ScriptContext.Args"/> from index 1) are passed to the chunk as <c>...</c>.</remarks>
     public object? Run(string code, ScriptContext context)
@@ -275,6 +276,9 @@ public sealed partial class LuaScriptEngine : IScriptEngine, IDisposable
         _abortRequested = true;
         Interlocked.Increment(ref _abortGeneration);
     }
+
+    /// <summary><see cref="IScriptEngine.Abort"/>: the same as <see cref="RequestAbort"/>. Safe to call from any thread.</summary>
+    public void Abort() => RequestAbort();
 
     /// <summary>Cancels timers and waits, removes settings that call Lua functions, and closes the Lua state.</summary>
     public void Dispose()
@@ -576,7 +580,9 @@ public sealed partial class LuaScriptEngine : IScriptEngine, IDisposable
             Trigger t => $"trigger \"{(t.Name.Length > 0 ? t.Name : t.Pattern)}\"",
             Alarm a => $"alarm \"{(a.Name.Length > 0 ? a.Name : a.TimeSpec)}\"",
             Alias a => $"alias \"{a.Name}\"",
-            AMud.Core.Model.EventHandler e => $"event \"{e.EventName}\"",
+            EventSetting e => e.Name.Length > 0 ? $"event \"{e.EventName}\" ({e.Name})" : $"event \"{e.EventName}\"",
+            FunctionSetting f => $"function \"{f.Name}\"",
+            MenuItem m => $"menu \"{(m.Name.Length > 0 ? m.Name : m.Caption)}\"",
             Macro m => $"key \"{m.Key}\"",
             Button b => $"button \"{(b.Name.Length > 0 ? b.Name : b.Caption)}\"",
             _ => $"{KindName(item)} \"{item.Name}\"",

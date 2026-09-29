@@ -1,11 +1,13 @@
 using AMud.Core.Model;
 using AMud.ZScript.Runtime;
 using AMud.ZScript.Syntax;
-using ModelEventHandler = AMud.Core.Model.EventHandler;
 
 namespace AMud.ZScript.Commands;
 
-/// <summary>Creating, changing and removing settings: aliases, triggers, classes, keys, alarms, events, buttons, paths.</summary>
+/// <summary>
+/// Creating, changing and removing settings: aliases, triggers, classes, keys, alarms, events, buttons, paths, menus,
+/// tab words and directions.
+/// </summary>
 internal static partial class CommandRegistrations
 {
     private static void RegisterSettings()
@@ -19,7 +21,7 @@ internal static partial class CommandRegistrations
         Reg("CONDITION", Condition).Shape = TriggerShape;
         Reg("UNTRIGGER", c => RemoveSetting<Trigger>(c, t => string.Equals(t.Name, c.Raw(0), StringComparison.OrdinalIgnoreCase) || t.Pattern == c.Raw(0)));
 
-        Reg("CLASS", Class, "the 'remove', 'hidden' and 'menu' class options are not modelled");
+        Reg("CLASS", Class);
         Reg("T+", c => Toggle(c, true));
         Reg("T-", c => Toggle(c, false));
         Reg("UNCLASS", c =>
@@ -40,7 +42,7 @@ internal static partial class CommandRegistrations
             return Flow.Normal;
         });
 
-        Reg("KEY", Key, "the append/nosend/chain options are not modelled by macros");
+        Reg("KEY", Key);
         Reg("UNKEY", c => RemoveSetting<Macro>(c, m => string.Equals(m.Key, KeyName(c.Text(0)), StringComparison.OrdinalIgnoreCase)));
 
         Reg("ALARM", Alarm).Shape = (tokens, _) =>
@@ -56,7 +58,7 @@ internal static partial class CommandRegistrations
         };
 
         Reg("EVENT", Event);
-        Reg("UNEVENT", c => RemoveSetting<ModelEventHandler>(c, e => string.Equals(e.EventName, c.Text(0), StringComparison.OrdinalIgnoreCase), all: true));
+        Reg("UNEVENT", c => RemoveSetting<EventSetting>(c, e => EventMatches(e, c.Text(0).Trim()), all: true));
         Reg("RAISEEVENT", c =>
         {
             var args = Enumerable.Range(1, Math.Max(0, c.Count - 1)).Select(c.Text).ToArray();
@@ -64,7 +66,7 @@ internal static partial class CommandRegistrations
             return Flow.Normal;
         });
 
-        Reg("BUTTON", Button, "defines push/toggle buttons (id, caption, commands) or clicks one; the full export form is not supported");
+        Reg("BUTTON", Button, "the button bar is drawn by the UI: geometry, colours and images are stored in the button's extensions");
         Reg("UNBUTTON", c =>
         {
             var id = c.Text(0);
@@ -78,7 +80,7 @@ internal static partial class CommandRegistrations
         Reg("PATH", Path);
         Reg("UNPATH", c => RemoveSetting<PathSetting>(c, p => string.Equals(p.Name, c.Text(0), StringComparison.OrdinalIgnoreCase)));
         Reg("GAUGE", Gauge);
-        Reg("STATUS", Status, "stored as a status bar item and shown with IClientHost.SetStatus");
+        Reg("STATUS", Status, "stored as a status bar item; shown with IClientHost.SetStatus and IClientUi.SetStatusItem");
 
         Reg("STATE", State);
         Reg("SET", Set);
@@ -90,18 +92,13 @@ internal static partial class CommandRegistrations
             return Flow.Normal;
         }, "removes every setting in the profile");
         Reg("RENAME", Rename);
-        Reg("DIRECTION", Direction, "directions are stored in the profile options, not as settings");
-        Reg("UNDIR", c =>
-        {
-            var text = c.Text(0);
-            if (text.Length > 0 && c.Engine.Directions.Remove(text[0])) c.Engine.Directions.Save(c.Profile);
-            return Flow.Normal;
-        });
+        Reg("DIRECTION", Direction);
+        Reg("UNDIR", UnDirection);
 
-        Unsupported("MENU", "aMUD has no speed-menu settings yet");
-        Unsupported("UNMENU", "aMUD has no speed-menu settings yet");
-        Unsupported("TAB", "tab-completion words are handled by the UI");
-        Unsupported("UNTAB", "tab-completion words are handled by the UI");
+        Reg("MENU", Menu).Shape = MenuShape;
+        Reg("UNMENU", UnMenu);
+        Reg("TAB", Tab);
+        Reg("UNTAB", c => RemoveSetting<TabWord>(c, t => string.Equals(t.Name, c.Text(0).Trim(), StringComparison.OrdinalIgnoreCase)));
     }
 
     // ------------------------------------------------------------------ helpers
@@ -110,12 +107,13 @@ internal static partial class CommandRegistrations
         string.Equals(VariableStore.BaseName(settingName), VariableStore.BaseName(name), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The name argument of a setting command. A named-parameter list (<c>kk($target)</c>) is kept literally while
-    /// the name part is expanded (so <c>$spell($target)</c> gives <c>heal($target)</c>).
+    /// The name argument of a setting command, with its named-parameter list: <c>kk($target,$n)</c> gives
+    /// (<c>kk</c>, [<c>$target</c>, <c>$n</c>]). The parameters are kept as declared while the name part is expanded
+    /// (so <c>$spell($target)</c> inside an alias gives <c>heal</c> with the parameter <c>$target</c>).
     /// </summary>
-    private static string SettingName(CommandContext c, int i)
+    private static (string Name, List<string> Parameters) Declaration(CommandContext c, int i)
     {
-        var raw = c.Raw(i);
+        var raw = c.Raw(i).Trim();
         var paren = raw.IndexOf('(');
         if (paren > 0 && raw.EndsWith(')'))
         {
@@ -123,15 +121,23 @@ internal static partial class CommandRegistrations
             var expanded = basePart.Contains('$') || basePart.Contains('@') || basePart.Contains('%')
                 ? c.RenderText(c.Engine.SubstituteStored(basePart, c.Frame))
                 : basePart;
-            return expanded.Trim() + raw[paren..];
+            var parameters = raw[(paren + 1)..^1].Split(',').Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
+            return (expanded.Trim(), parameters);
         }
-        return c.Engine.SubstituteStored(c.Text(i), c.Frame).Trim();
+        return (c.Engine.SubstituteStored(c.Text(i), c.Frame).Trim(), []);
     }
 
-    /// <summary>The class for a new setting: the named class (created if needed), else the default class, else the root.</summary>
+    /// <summary>The <c>($a,$b)</c> suffix for listings.</summary>
+    private static string ParameterSuffix(IReadOnlyCollection<string> parameters) =>
+        parameters.Count == 0 ? "" : "(" + string.Join(",", parameters) + ")";
+
+    /// <summary>
+    /// The class for a new setting: the named class (created if needed), else the running setting's class when it
+    /// has the <c>setdef</c> option, else the default class, else the root.
+    /// </summary>
     internal static ClassFolder TargetClass(CommandContext c, string? className)
     {
-        if (string.IsNullOrWhiteSpace(className)) return c.Engine.DefaultClass is { Parent: not null } d ? d : c.Profile.Root;
+        if (string.IsNullOrWhiteSpace(className)) return c.Engine.ClassForNewSetting(c.Frame);
         return c.Engine.Variables.ResolveClassForCreatePublic(className.Trim(), c.Frame);
     }
 
@@ -154,7 +160,7 @@ internal static partial class CommandRegistrations
         IEnumerable<T> candidates = c.Profile.All<T>();
         if (c.HasValue(1) && c.Profile.FindClassByName(c.Text(1)) is { } cls) candidates = cls.Descendants().OfType<T>();
         var found = candidates.Where(match).ToList();
-        if (found.Count == 0) return NotFound(c, typeof(T).Name.ToLowerInvariant());
+        if (found.Count == 0) return NotFound(c, KindName(typeof(T)));
         foreach (var item in all ? found : found.Take(1))
         {
             item.Parent?.Remove(item);
@@ -172,9 +178,22 @@ internal static partial class CommandRegistrations
     private static void List<T>(CommandContext c, Func<T, string> describe) where T : SettingItem
     {
         var items = c.Profile.All<T>().ToList();
-        if (items.Count == 0) c.Echo($"No {typeof(T).Name.ToLowerInvariant()}s defined.");
+        if (items.Count == 0) c.Echo($"No {KindName(typeof(T))}s defined.");
         foreach (var item in items) c.Echo(describe(item));
     }
+
+    private static string KindName(Type t) => t.Name switch
+    {
+        nameof(EventSetting) => "event",
+        nameof(FunctionSetting) => "function",
+        nameof(MenuItem) => "menu item",
+        nameof(TabWord) => "tab word",
+        nameof(DirectionSetting) => "direction",
+        nameof(LocationSetting) => "location",
+        nameof(PathSetting) => "path",
+        nameof(StatusBarItem) => "status item",
+        _ => t.Name.ToLowerInvariant(),
+    };
 
     // ------------------------------------------------------------------ aliases
 
@@ -182,19 +201,21 @@ internal static partial class CommandRegistrations
     {
         if (c.Count == 0)
         {
-            List<Alias>(c, a => $"{a.Name} = {a.Script}");
+            List<Alias>(c, a => $"{a.Name}{ParameterSuffix(a.Parameters)} = {a.Script}");
             return Flow.Normal;
         }
-        var name = SettingName(c, 0);
+        var (name, parameters) = Declaration(c, 0);
         if (c.Count == 1)
         {
-            var a = c.Engine.FindAlias(VariableStore.BaseName(name));
-            c.Echo(a is null ? $"Alias \"{name}\" is not defined." : $"{a.Name} = {a.Script}");
+            var a = c.Engine.FindAlias(name);
+            c.Echo(a is null ? $"Alias \"{name}\" is not defined." : $"{a.Name}{ParameterSuffix(a.Parameters)} = {a.Script}");
             return Flow.Normal;
         }
         var cls = TargetClass(c, c.HasValue(2) ? c.Text(2) : null);
         var alias = Upsert<Alias>(cls, c.Profile, a => NameIs(a.Name, name), searchAll: !c.HasValue(2));
         alias.Name = name;
+        alias.Parameters.Clear();
+        alias.Parameters.AddRange(parameters);
         alias.Script = c.Stored(1);
         c.Engine.OnSettingsChanged(alias);
         return Flow.Normal;
@@ -223,10 +244,18 @@ internal static partial class CommandRegistrations
         forms.Count >= 3 && forms[0] is not (ArgForm.Brace or ArgForm.Paren) &&
         forms[1] is ArgForm.Brace or ArgForm.Paren && forms[2] == ArgForm.Brace;
 
-    /// <summary>Applies a trigger option string list (<c>nocr|prompt|case|stop|pri=10|regex|Skip|Param=5...</c>).</summary>
-    private static void ApplyTriggerOptions(Trigger t, string options, Action<TriggerConditionType, int>? state0 = null)
+    /// <summary>The state-0 settings of a trigger option list that are not trigger flags.</summary>
+    private sealed record TriggerOptions(TriggerConditionType? Type, int Param, string? LineColor);
+
+    /// <summary>
+    /// Applies a trigger option string list (<c>nocr|prompt|case|verbatim|notrig|stop|pri=10|regex|line=red|Skip|Param=5...</c>)
+    /// to the flags, priority and pattern type of <paramref name="t"/>; returns the type keyword, <c>param=</c> and
+    /// <c>line=</c> values.
+    /// </summary>
+    private static TriggerOptions ApplyTriggerOptions(Trigger t, string options)
     {
         var param = 0;
+        string? lineColor = null;
         TriggerConditionType? type = null;
         foreach (var raw in options.Split('|', ',', ' '))
         {
@@ -245,30 +274,20 @@ internal static partial class CommandRegistrations
                 case "stop": t.Flags |= TriggerFlags.StopFurther; break;
                 case "repeat": t.Flags |= TriggerFlags.RepeatMatches; break;
                 case "temp": t.Flags |= TriggerFlags.Temporary; break;
+                case "verbatim": t.Flags |= TriggerFlags.Verbatim; break;
+                case "notrig": t.Flags |= TriggerFlags.NoTriggerOnTrigger; break;
                 case "disable": t.Enabled = false; break;
                 case "regex": t.PatternType = TriggerPatternType.Regex; break;
-                case "verbatim": t.Pattern = VerbatimPattern(t.Pattern); break;
                 case "pri" or "priority": if (int.TryParse(value, out var pri)) t.Priority = pri; break;
                 case "param": int.TryParse(value, out param); break;
+                case "line": if (value.Length > 0) lineColor = value; break;
                 default:
                     if (ParseStateType(key) is { } st) type = st;
                     break;
             }
         }
-        if (type is { } tt) t.TriggerType = tt;
         if (type == TriggerConditionType.CommandInput) t.Flags = (t.Flags & ~TriggerFlags.OnLine) | TriggerFlags.OnInput;
-        state0?.Invoke(t.TriggerType, param);
-    }
-
-    private static string VerbatimPattern(string pattern)
-    {
-        var sb = new System.Text.StringBuilder();
-        foreach (var ch in pattern)
-        {
-            if (!char.IsLetterOrDigit(ch) && ch != ' ') sb.Append('~');
-            sb.Append(ch);
-        }
-        return sb.ToString();
+        return new TriggerOptions(type, param, lineColor);
     }
 
     /// <summary>Maps a trigger/condition type keyword to a state type.</summary>
@@ -285,6 +304,7 @@ internal static partial class CommandRegistrations
         "loopexp" => TriggerConditionType.LoopExpression,
         "dur" or "duration" => TriggerConditionType.Duration,
         "manual" => TriggerConditionType.Manual,
+        "loopexpression" => TriggerConditionType.LoopExpression,
         "within" => TriggerConditionType.WithinLines,
         "reparse" => TriggerConditionType.Reparse,
         "mxp" => TriggerConditionType.Mxp,
@@ -312,6 +332,11 @@ internal static partial class CommandRegistrations
         var options = c.Count > offset + 3 ? string.Join('|', Enumerable.Range(offset + 3, c.Count - offset - 3).Select(c.Text)) : "";
         var cls = TargetClass(c, className);
 
+        // A trigger of type "alarm" is a timed trigger: aMUD keeps those as Alarm settings.
+        var scratch = new Trigger();
+        if (ApplyTriggerOptions(scratch, options).Type == TriggerConditionType.Alarm && command is "TRIGGER" or "ACTION" or "TEMP")
+            return DefineAlarm(c, cls, id, pattern, script, className is null, temporary: command == "TEMP", scratch);
+
         var trigger = Upsert<Trigger>(cls, c.Profile,
             t => hasId ? string.Equals(t.Name, id, StringComparison.OrdinalIgnoreCase) : t.Name.Length == 0 && t.Pattern == pattern,
             searchAll: className is null);
@@ -320,6 +345,8 @@ internal static partial class CommandRegistrations
         trigger.Script = script;
         trigger.Conditions.Clear();
         trigger.Flags = TriggerFlags.Default;
+        trigger.Param = 0;
+        trigger.LineColor = null;
         trigger.PatternType = command == "REGEX" ? TriggerPatternType.Regex : TriggerPatternType.ZMud;
         trigger.TriggerType = isExpression ? TriggerConditionType.Expression : TriggerConditionType.Pattern;
         switch (command)
@@ -335,11 +362,29 @@ internal static partial class CommandRegistrations
                 trigger.TriggerType = TriggerConditionType.Mxp;
                 break;
         }
-        ApplyTriggerOptions(trigger, options);
-        // &var captures only happen when the script runs, so make sure there is one.
-        if (trigger.Script.Length == 0 && trigger.PatternType == TriggerPatternType.ZMud && pattern.Contains('&')) trigger.Script = "#NOOP";
+        var parsed = ApplyTriggerOptions(trigger, options);
+        if (parsed.Type is { } type) trigger.TriggerType = type;
+        trigger.Param = parsed.Param;
+        trigger.LineColor = parsed.LineColor;
         c.Engine.LastTrigger = trigger;
         c.Engine.OnSettingsChanged(trigger);
+        return Flow.Normal;
+    }
+
+    /// <summary>#TRIGGER/#TEMP with the <c>alarm</c> type: the pattern is a time pattern.</summary>
+    private static Flow DefineAlarm(CommandContext c, ClassFolder cls, string id, string spec, string script, bool searchAll, bool temporary, Trigger options)
+    {
+        spec = spec.Trim();
+        var alarm = Upsert<Alarm>(cls, c.Profile,
+            a => id.Length > 0 ? string.Equals(a.Name, id, StringComparison.OrdinalIgnoreCase) : a.Name.Length == 0 && a.TimeSpec == spec,
+            searchAll);
+        alarm.Name = id;
+        alarm.TimeSpec = spec;
+        alarm.Script = script;
+        alarm.Temporary = temporary || spec.StartsWith('+');
+        alarm.Enabled = options.Enabled;
+        alarm.Priority = options.Priority;
+        c.Engine.OnSettingsChanged(alarm);
         return Flow.Normal;
     }
 
@@ -369,12 +414,12 @@ internal static partial class CommandRegistrations
         };
         var options = c.Count > offset + 2 ? string.Join('|', Enumerable.Range(offset + 2, c.Count - offset - 2).Select(c.Text)) : "";
         var scratch = new Trigger { Pattern = condition.Pattern };
-        var param = 0;
-        ApplyTriggerOptions(scratch, options, (_, p) => param = p);
+        var parsed = ApplyTriggerOptions(scratch, options);
         condition.Flags = scratch.Flags;
         condition.PatternType = scratch.PatternType;
-        condition.Param = param;
-        if (scratch.TriggerType != TriggerConditionType.Pattern) condition.ConditionType = scratch.TriggerType;
+        condition.Param = parsed.Param;
+        condition.LineColor = parsed.LineColor;
+        if (parsed.Type is { } type) condition.ConditionType = type;
         trigger.Conditions.Add(condition);
         c.Engine.OnSettingsChanged(trigger);
         return Flow.Normal;
@@ -389,7 +434,7 @@ internal static partial class CommandRegistrations
         if (c.Count == 0)
         {
             foreach (var cls in c.Profile.All<ClassFolder>())
-                c.Echo($"{cls.FullPath}: {(cls.Enabled ? "enabled" : "disabled")}");
+                c.Echo($"{cls.FullPath}: {(cls.Enabled ? "enabled" : "disabled")}{(cls.Flags == ClassFlags.None ? "" : " {" + ClassOptionText(cls.Flags) + "}")}");
             return Flow.Normal;
         }
         var name = c.Text(0).Trim();
@@ -404,18 +449,35 @@ internal static partial class CommandRegistrations
         var words = second.Split(['|', ',', ' '], StringSplitOptions.RemoveEmptyEntries);
         if (words.Length > 0 && words.All(w => ClassOptions.Contains(w.ToLowerInvariant())))
         {
+            // #CLASS name {options} (the export form) defines the class options.
+            var flags = ClassFlags.None;
             foreach (var w in words)
             {
-                switch (w.ToLowerInvariant())
+                flags |= w.ToLowerInvariant() switch
                 {
-                    case "enable": target.Flags |= ClassFlags.EnableOnConnect; break;
-                    case "disable": target.Flags |= ClassFlags.DisableOnConnect; break;
-                }
+                    "enable" => ClassFlags.EnableOnConnect,
+                    "disable" => ClassFlags.DisableOnConnect,
+                    "remove" => ClassFlags.Remove,
+                    "hidden" => ClassFlags.Hidden,
+                    "menu" => ClassFlags.SubMenu,
+                    "setdef" => ClassFlags.SetDefault,
+                    _ => ClassFlags.None,
+                };
             }
+            target.Flags = flags;
         }
+        else if (second.Length == 0 && c.Args[1].Form == ArgForm.Brace) target.Flags = ClassFlags.None;
         else target.Enabled = c.Expr(1).AsBool();
         c.Engine.OnSettingsChanged(target);
         return Flow.Normal;
+    }
+
+    private static string ClassOptionText(ClassFlags flags)
+    {
+        var words = new List<string>();
+        for (var i = 0; i < ClassOptions.Length; i++)
+            if (((int)flags & (1 << i)) != 0) words.Add(ClassOptions[i]);
+        return string.Join('|', words);
     }
 
     /// <summary>#T+/#T-: enables or disables a class (searched first) or the setting with that id.</summary>
@@ -458,7 +520,17 @@ internal static partial class CommandRegistrations
         if (Wants("button"))
             if (all.OfType<Button>().FirstOrDefault(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase)) is { } b) return b;
         if (Wants("event"))
-            if (all.OfType<ModelEventHandler>().FirstOrDefault(e => string.Equals(e.EventName, name, StringComparison.OrdinalIgnoreCase)) is { } e) return e;
+            if (all.OfType<EventSetting>().FirstOrDefault(e => EventMatches(e, name)) is { } e) return e;
+        if (Wants("function") || Wants("func"))
+            if (all.OfType<FunctionSetting>().FirstOrDefault(fn => NameIs(fn.Name, name)) is { } fn) return fn;
+        if (Wants("menu"))
+            if (all.OfType<MenuItem>().FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase) || m.Caption == name) is { } mi) return mi;
+        if (Wants("tab"))
+            if (all.OfType<TabWord>().FirstOrDefault(tw => string.Equals(tw.Name, name, StringComparison.OrdinalIgnoreCase)) is { } tw) return tw;
+        if (Wants("direction") || Wants("dir"))
+            if (all.OfType<DirectionSetting>().FirstOrDefault(d => d.Character == name || string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase)) is { } d) return d;
+        if (Wants("location") || Wants("loc"))
+            if (all.OfType<LocationSetting>().FirstOrDefault(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)) is { } l) return l;
         if (Wants("path"))
             if (all.OfType<PathSetting>().FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) is { } p) return p;
         if (Wants("status"))
@@ -468,9 +540,30 @@ internal static partial class CommandRegistrations
         return null;
     }
 
+    /// <summary>An event handler matches its id (<see cref="SettingItem.Name"/>) or its event name.</summary>
+    private static bool EventMatches(EventSetting e, string idOrName) =>
+        idOrName.Length > 0 && (string.Equals(e.Name, idOrName, StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(e.EventName, idOrName, StringComparison.OrdinalIgnoreCase));
+
     // ------------------------------------------------------------------ keys, alarms, events, buttons
 
     private static string KeyName(string key) => key.Trim().TrimStart('<').TrimEnd('>').ToUpperInvariant();
+
+    /// <summary>#KEY options: <c>append</c>, <c>nosend</c>, <c>chain</c> (anything else is ignored).</summary>
+    private static MacroOptions ParseMacroOptions(string options)
+    {
+        var result = MacroOptions.Default;
+        foreach (var raw in options.Split('|', ',', ' '))
+        {
+            switch (raw.Trim().ToLowerInvariant())
+            {
+                case "append": result |= MacroOptions.Append; break;
+                case "nosend": result &= ~MacroOptions.Send; break;
+                case "chain": result |= MacroOptions.DaisyChain; break;
+            }
+        }
+        return result;
+    }
 
     private static Flow Key(CommandContext c)
     {
@@ -484,6 +577,7 @@ internal static partial class CommandRegistrations
         var macro = Upsert<Macro>(cls, c.Profile, m => string.Equals(m.Key, key, StringComparison.OrdinalIgnoreCase));
         macro.Key = key;
         macro.Script = c.Stored(1);
+        macro.Options = ParseMacroOptions(c.HasValue(3) ? c.Text(3) : "");
         c.Engine.OnSettingsChanged(macro);
         return Flow.Normal;
     }
@@ -525,21 +619,33 @@ internal static partial class CommandRegistrations
     {
         if (c.Count == 0)
         {
-            List<ModelEventHandler>(c, e => $"{e.EventName}({string.Join(", ", e.Parameters)}) = {e.Script}");
+            List<EventSetting>(c, e => $"{(e.Name.Length > 0 ? e.Name + ": " : "")}{e.EventName}{ParameterSuffix(e.Parameters)} = {e.Script}");
             return Flow.Normal;
         }
-        var name = SettingName(c, 0);
-        var eventName = VariableStore.BaseName(name);
+        var (eventName, parameters) = Declaration(c, 0);
         var cls = TargetClass(c, c.HasValue(2) ? c.Text(2) : null);
-        var handler = cls.Children.OfType<ModelEventHandler>().FirstOrDefault(e => string.Equals(e.EventName, eventName, StringComparison.OrdinalIgnoreCase))
-                      ?? cls.Add(new ModelEventHandler());
+        // #EVENT updates the class's handler of that event that has no id (handlers with an id are separate).
+        var handler = cls.Children.OfType<EventSetting>().FirstOrDefault(e => e.Name.Length == 0 && string.Equals(e.EventName, eventName, StringComparison.OrdinalIgnoreCase))
+                      ?? cls.Add(new EventSetting());
         handler.EventName = eventName;
         handler.Parameters.Clear();
-        handler.Parameters.AddRange(VariableStore.DeclaredParameters(name));
+        handler.Parameters.AddRange(parameters);
         handler.Script = c.Count > 1 ? c.Stored(1) : "";
         c.Engine.OnSettingsChanged(handler);
         return Flow.Normal;
     }
+
+    /// <summary>
+    /// The <c>button.*</c> extension keys of the positional #BUTTON arguments (the full export form, see
+    /// docs/reference/zscript-commands.md): index → key. Caption [1], commands [2], on-caption [3], off-command [4],
+    /// variable [6], kind [16], class [18], tooltip [20] and id [21] are first-class.
+    /// </summary>
+    private static readonly (int Index, string Key)[] ButtonExtensions =
+    [
+        (5, "button.value"), (7, "button.image"), (8, "button.autoSize"), (9, "button.width"), (10, "button.height"),
+        (11, "button.autoPos"), (12, "button.top"), (13, "button.left"), (14, "button.offColor"), (15, "button.color"),
+        (17, "button.margin"), (19, "button.options"), (22, "button.panel"),
+    ];
 
     private static Flow Button(CommandContext c)
     {
@@ -548,9 +654,10 @@ internal static partial class CommandRegistrations
             List<Button>(c, b => $"{b.Name}: {b.Caption} = {b.Script}");
             return Flow.Normal;
         }
-        var id = c.Text(0);
+        var id = c.Text(0).Trim();
         var buttons = c.Profile.All<Button>().ToList();
-        var existing = int.TryParse(id, out var n) && n >= 1 && n <= buttons.Count
+        var isNumber = int.TryParse(id, out var n);
+        var existing = isNumber && n >= 1 && n <= buttons.Count
             ? buttons[n - 1]
             : buttons.FirstOrDefault(b => string.Equals(b.Name, id, StringComparison.OrdinalIgnoreCase));
         if (c.Count == 1)
@@ -561,17 +668,50 @@ internal static partial class CommandRegistrations
             if (script.Length > 0) c.Host.RunScript(script, existing.Language, new Core.Scripting.ScriptContext { Source = existing });
             return Flow.Normal;
         }
-        var button = existing is not null && id != "0" ? existing : TargetClass(c, null).Add(new Button { Name = int.TryParse(id, out _) ? "" : id });
+        var explicitId = c.HasValue(21) ? c.Text(21).Trim() : null;
+        if (explicitId is not null && buttons.FirstOrDefault(b => string.Equals(b.Name, explicitId, StringComparison.OrdinalIgnoreCase)) is { } byId)
+            existing = byId;
+        var cls = TargetClass(c, c.HasValue(18) ? c.Text(18) : null);
+        var button = existing is not null && id != "0" ? existing : cls.Add(new Button { Name = isNumber ? "" : id });
+        if (explicitId is not null) button.Name = explicitId;
+        if (isNumber && id != "0") button.SetExtension("button.number", id);
         button.Caption = c.Text(1);
         if (c.Count > 2) button.Script = c.Stored(2);
-        if (c.Count > 3)
-        {
-            button.OffCaption = c.Text(3);
-            button.IsToggle = true;
-        }
-        if (c.Count > 4) button.OffScript = c.Stored(4);
+        if (c.HasValue(3)) button.OffCaption = c.Text(3);
+        if (c.HasValue(4)) button.OffScript = c.Stored(4);
+        button.Type = ButtonKind(c.HasValue(16) ? c.Raw(16).Trim() : "", toggle: c.HasValue(3) || c.HasValue(4), out var kindData);
+        button.SetExtension("button.kind", kindData);
+        if (c.HasValue(6)) button.Variable = c.Raw(6).Trim().TrimStart('@');
+        if (c.HasValue(20)) button.ToolTip = c.Text(20);
+        foreach (var (index, key) in ButtonExtensions)
+            if (c.HasValue(index)) button.SetExtension(key, c.Raw(index));
         c.Engine.OnSettingsChanged(button);
         return Flow.Normal;
+    }
+
+    /// <summary>
+    /// The button type of the Button-Kind argument: <c>Separ</c>, <c>Menu</c>, <c>Gauge|color|lowcolor|max|low</c>,
+    /// a type name or its number (cMUD <c>cButtonType</c>); empty = push, or toggle when an "on" caption or "off"
+    /// command is given. <paramref name="data"/> receives the gauge parameters, if any.
+    /// </summary>
+    private static ButtonType ButtonKind(string kind, bool toggle, out string? data)
+    {
+        data = null;
+        var parts = kind.Split('|');
+        var head = parts[0].Trim().ToLowerInvariant();
+        if (parts.Length > 1) data = string.Join('|', parts.Skip(1));
+        if (int.TryParse(head, out var number) && Enum.IsDefined(typeof(ButtonType), number)) return (ButtonType)number;
+        return head switch
+        {
+            "" => toggle ? ButtonType.Toggle : ButtonType.Push,
+            "push" or "button" => ButtonType.Push,
+            "toggle" => ButtonType.Toggle,
+            "multi" or "multistate" or "multi-state" => ButtonType.MultiState,
+            "gauge" => ButtonType.Gauge,
+            _ when head.StartsWith("separ", StringComparison.Ordinal) => ButtonType.Separator,
+            "menu" => ButtonType.Menu,
+            _ => toggle ? ButtonType.Toggle : ButtonType.Push,
+        };
     }
 
     // ------------------------------------------------------------------ paths, gauges, status
@@ -594,6 +734,7 @@ internal static partial class CommandRegistrations
         return Flow.Normal;
     }
 
+    /// <summary>#GAUGE id caption [value maxvalue lowvalue class normcolor lowcolor backcolor].</summary>
     private static Flow Gauge(CommandContext c)
     {
         var id = c.Text(0);
@@ -603,7 +744,10 @@ internal static partial class CommandRegistrations
         if (c.Count > 1) gauge.Caption = c.Text(1);
         if (c.Count > 2) gauge.ValueExpression = c.Raw(2);
         if (c.Count > 3) gauge.MaxExpression = c.Raw(3);
+        if (c.Count > 4) gauge.LowExpression = c.HasValue(4) ? c.Raw(4) : null;
         if (c.HasValue(6)) gauge.Color = c.Text(6);
+        if (c.HasValue(7)) gauge.SetExtension("gauge.lowColor", c.Text(7));
+        if (c.HasValue(8)) gauge.SetExtension("gauge.backColor", c.Text(8));
         c.Engine.OnSettingsChanged(gauge);
         return Flow.Normal;
     }
@@ -622,8 +766,15 @@ internal static partial class CommandRegistrations
         item.Name = id;
         item.Expression = definition;
         c.Engine.OnSettingsChanged(item);
-        c.Host.SetStatus(c.RenderText(definition));
+        ShowStatus(c, id, c.RenderText(definition));
         return Flow.Normal;
+    }
+
+    /// <summary>Shows a status item: the host's status bar, and the UI's item <paramref name="id"/> when there is a UI.</summary>
+    internal static void ShowStatus(CommandContext c, string id, string text)
+    {
+        c.Host.SetStatus(text);
+        c.Ui?.SetStatusItem(id, text);
     }
 
     // ------------------------------------------------------------------ trigger states
@@ -691,20 +842,179 @@ internal static partial class CommandRegistrations
             _ => c.Profile.All<Alias>().FirstOrDefault(a => NameIs(a.Name, oldName)),
         };
         if (item is null) return NotFound(c, "setting");
-        var paren = item.Name.IndexOf('(');
-        item.Name = paren > 0 && !newName.Contains('(') ? newName + item.Name[paren..] : newName;
+        // A name from an old profile may still carry its parameter list: move it to Parameters.
+        if (item.Name.Contains('(') && item is Alias { Parameters.Count: 0 } legacy)
+            legacy.Parameters.AddRange(VariableStore.DeclaredParameters(item.Name).Select(p => "$" + p));
+        else if (item.Name.Contains('(') && item is Variable { Parameters.Count: 0 } legacyVar)
+            legacyVar.Parameters.AddRange(VariableStore.DeclaredParameters(item.Name).Select(p => "$" + p));
+        var paren = newName.IndexOf('(');
+        item.Name = paren > 0 ? newName[..paren].Trim() : newName;
         c.Engine.OnSettingsChanged(item);
         return Flow.Normal;
     }
 
+    // ------------------------------------------------------------------ directions
+
+    /// <summary>
+    /// Before the first #DIR/#UNDIR of a profile that has no direction settings (so it uses the stock English
+    /// directions), the stock directions are created as settings in <paramref name="cls"/>, so they stay defined.
+    /// </summary>
+    private static void MaterializeStockDirections(CommandContext c, ClassFolder cls)
+    {
+        var migrated = DirectionTable.MigrateLegacyOption(c.Profile);
+        if (!c.Profile.All<DirectionSetting>().Any())
+        {
+            foreach (var d in DirectionTable.CreateStockSettings()) cls.Add(d);
+            migrated = true;
+        }
+        if (migrated) c.Engine.OnSettingsChanged(null);
+    }
+
+    private static DirectionSetting? FindDirection(IEnumerable<SettingItem> items, string character) =>
+        items.OfType<DirectionSetting>().FirstOrDefault(d => string.Equals(d.Character, character, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>#DIR dirchar[revchar] commands [mapdir] [class]: creates or updates a <see cref="DirectionSetting"/>.</summary>
     private static Flow Direction(CommandContext c)
     {
         var chars = c.Text(0).Trim();
-        if (chars.Length == 0) return Flow.Normal;
+        if (chars.Length == 0)
+        {
+            foreach (var d in c.Engine.Directions.All)
+                c.Echo($"{d.Char}{d.Reverse}: {string.Join('|', d.Commands)}{(d.MapDirection is { } m ? " " + m : "")}");
+            return Flow.Normal;
+        }
         var commands = c.TextValue(1).AsList().Strings.Where(s => s.Length > 0).ToList();
-        var mapDir = c.HasValue(2) ? DirectionTable.ParseMapDirection(c.Text(2)) : commands.Count > 0 ? DirectionTable.ParseMapDirection(commands[0]) : Core.Mapping.Direction.Other;
-        c.Engine.Directions.Define(chars[0], chars.Length > 1 ? chars[1] : null, commands, mapDir);
-        c.Engine.Directions.Save(c.Profile);
+        // The map direction: the third argument ("none" = not a map direction; unknown names are "other"), else the
+        // direction the first command names, if any.
+        Core.Mapping.Direction? mapDir = null;
+        if (c.HasValue(2))
+        {
+            if (!DirectionTable.TryParseMapDirection(c.Text(2), out mapDir)) mapDir = Core.Mapping.Direction.Other;
+        }
+        else if (commands.Count > 0) DirectionTable.TryParseMapDirection(commands[0], out mapDir);
+        var className = c.HasValue(3) ? c.Text(3) : null;
+        var cls = TargetClass(c, className);
+        MaterializeStockDirections(c, cls);
+        var character = chars[0].ToString();
+        var direction = FindDirection(cls.Children, character)
+                        ?? (className is null ? FindDirection(c.Profile.All<DirectionSetting>(), character) : null)
+                        ?? cls.Add(new DirectionSetting());
+        direction.Character = character;
+        direction.ReverseCharacter = chars.Length > 1 ? chars[1].ToString() : null;
+        direction.MapDirection = mapDir;
+        direction.Commands.Clear();
+        direction.Commands.AddRange(commands);
+        c.Engine.OnSettingsChanged(direction);
+        return Flow.Normal;
+    }
+
+    /// <summary>#UNDIR dirchar [class]: removes a direction.</summary>
+    private static Flow UnDirection(CommandContext c)
+    {
+        var text = c.Text(0).Trim();
+        if (text.Length == 0) return Flow.Normal;
+        var cls = c.HasValue(1) ? c.Profile.FindClassByName(c.Text(1)) : null;
+        MaterializeStockDirections(c, cls ?? TargetClass(c, null));
+        var items = cls is null ? c.Profile.All<DirectionSetting>().ToList() : cls.Descendants().OfType<DirectionSetting>().ToList();
+        var found = items.Where(d => string.Equals(d.Character, text[..1], StringComparison.OrdinalIgnoreCase)).ToList();
+        if (found.Count == 0) return NotFound(c, "direction");
+        foreach (var d in found)
+        {
+            d.Parent?.Remove(d);
+            c.Engine.OnSettingsChanged(d);
+        }
+        return Flow.Normal;
+    }
+
+    // ------------------------------------------------------------------ speed menus and tab words
+
+    /// <summary>
+    /// <c>#MENU [id|number] caption {commands} [class subclass]</c>: the first argument is an id (or position) when
+    /// the third argument is the command block.
+    /// </summary>
+    private static ParamKind[] MenuShape(IReadOnlyList<ArgToken> tokens, string text)
+    {
+        var hasId = tokens.Count >= 3 && tokens[1].Form != ArgForm.Brace && tokens[2].Form == ArgForm.Brace;
+        return tokens.Select((_, i) => (hasId ? i - 1 : i) switch
+        {
+            -1 => ParamKind.Name,
+            0 => ParamKind.StringStore,
+            1 => ParamKind.CommandStore,
+            2 => ParamKind.ClassName,
+            _ => ParamKind.String,
+        }).ToArray();
+    }
+
+    /// <summary>#MENU command (runs a UI menu command) or #MENU [id|number] caption {commands} [class subclass].</summary>
+    private static Flow Menu(CommandContext c)
+    {
+        if (c.Count == 0)
+        {
+            List<MenuItem>(c, m => $"{(m.Name.Length > 0 ? m.Name + ": " : "")}{m.Caption} = {m.Script}{(m.SubMenuClass is { } sub ? " [" + sub + "]" : "")}");
+            return Flow.Normal;
+        }
+        if (c.Count == 1)
+        {
+            RunUiCommand(c, c.Text(0));
+            return Flow.Normal;
+        }
+        var hasId = c.Count >= 3 && c.Args[1].Form != ArgForm.Brace && c.Args[2].Form == ArgForm.Brace;
+        var offset = hasId ? 1 : 0;
+        var id = hasId ? c.Text(0).Trim() : "";
+        var position = int.TryParse(id, out var pos) ? pos : 0;
+        if (position > 0) id = "";
+        var caption = c.Stored(offset);
+        var className = c.HasValue(offset + 2) ? c.Text(offset + 2) : null;
+        var cls = TargetClass(c, className);
+        var item = Upsert<MenuItem>(cls, c.Profile,
+            m => id.Length > 0 ? string.Equals(m.Name, id, StringComparison.OrdinalIgnoreCase) : m.Name.Length == 0 && m.Caption == caption,
+            searchAll: className is null);
+        item.Name = id;
+        item.Caption = caption;
+        item.Script = c.Count > offset + 1 ? c.Stored(offset + 1) : "";
+        item.SubMenuClass = c.HasValue(offset + 3) ? c.Text(offset + 3).Trim() : null;
+        if (position > 0 && item.Parent is { } parent)
+        {
+            // The menu number puts the item at that position among the class's menu items.
+            var others = parent.Children.OfType<MenuItem>().Where(m => !ReferenceEquals(m, item)).ToList();
+            parent.Remove(item);
+            var anchor = position - 1 < others.Count ? others[position - 1] : null;
+            if (anchor is null) parent.Add(item);
+            else parent.Insert(parent.Children.ToList().IndexOf(anchor), item);
+        }
+        c.Engine.OnSettingsChanged(item);
+        return Flow.Normal;
+    }
+
+    /// <summary>#UNMENU caption|number|id [class].</summary>
+    private static Flow UnMenu(CommandContext c)
+    {
+        var key = c.Text(0).Trim();
+        IEnumerable<MenuItem> items = c.Profile.All<MenuItem>();
+        if (c.HasValue(1) && c.Profile.FindClassByName(c.Text(1)) is { } cls) items = cls.Descendants().OfType<MenuItem>();
+        var list = items.ToList();
+        var target = int.TryParse(key, out var n) && n >= 1 && n <= list.Count && !list.Any(m => m.Caption == key)
+            ? list[n - 1]
+            : list.FirstOrDefault(m => m.Caption == key) ??
+              list.FirstOrDefault(m => string.Equals(m.Caption, key, StringComparison.OrdinalIgnoreCase) || string.Equals(m.Name, key, StringComparison.OrdinalIgnoreCase));
+        return Remove(c, target, "menu item");
+    }
+
+    /// <summary>#TAB [word [value] [class]]: adds a tab-completion word, or lists them.</summary>
+    private static Flow Tab(CommandContext c)
+    {
+        if (c.Count == 0 || !c.HasValue(0))
+        {
+            List<TabWord>(c, t => t.Value is { Length: > 0 } v ? $"{t.Name} = {v}" : t.Name);
+            return Flow.Normal;
+        }
+        var word = c.Text(0).Trim();
+        var className = c.HasValue(2) ? c.Text(2) : null;
+        var cls = TargetClass(c, className);
+        var tab = Upsert<TabWord>(cls, c.Profile, t => string.Equals(t.Name, word, StringComparison.OrdinalIgnoreCase), searchAll: className is null);
+        tab.Name = word;
+        tab.Value = c.HasValue(1) ? c.Text(1) : null;
+        c.Engine.OnSettingsChanged(tab);
         return Flow.Normal;
     }
 }

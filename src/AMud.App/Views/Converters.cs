@@ -24,6 +24,11 @@ public sealed class KindBrushConverter : IValueConverter
             SettingKind.Button => "KindButtonBrush",
             SettingKind.Event => "KindEventBrush",
             SettingKind.Path => "KindPathBrush",
+            SettingKind.Function => "KindFunctionBrush",
+            SettingKind.Menu => "KindMenuBrush",
+            SettingKind.TabWord => "KindTabWordBrush",
+            SettingKind.Direction => "KindDirectionBrush",
+            SettingKind.Location => "KindLocationBrush",
             _ => "KindOtherBrush",
         };
         var app = Application.Current;

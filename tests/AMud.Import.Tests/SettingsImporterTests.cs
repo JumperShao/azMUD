@@ -81,11 +81,15 @@ public sealed class SettingsImporterTests
         {
             c.Open();
             using var cmd = c.CreateCommand();
-            cmd.CommandText = "CREATE TABLE mud (Title TEXT, Host TEXT, Port INTEGER, FileName TEXT); INSERT INTO mud VALUES ('zMUD test','zuggsoft.com',23,'zmud.pkg')";
+            cmd.CommandText = "CREATE TABLE mud (Title TEXT, Host TEXT, Port INTEGER, FileName TEXT, CharName TEXT, Password TEXT); " +
+                              "INSERT INTO mud VALUES ('zMUD test','zuggsoft.com',23,'zmud.pkg','Zugg','s3cret')";
             cmd.ExecuteNonQuery();
         }
         var r = SettingsImporter.Import(dir);
         Assert.Equal("zuggsoft.com", r.Profile.Host);
+        Assert.Equal("Zugg", r.Profile.Character);
+        Assert.Equal("s3cret", r.Profile.Password); // imported, but not saved by the native store unless opted in
+        Assert.DoesNotContain("s3cret", Native.NativeProfileSerializer.Serialize(r.Profile));
         Assert.DoesNotContain(r.Warnings, w => w.Severity >= ImportWarningSeverity.Warning && w.Code == ImportWarningCodes.MissingConnection);
     }
 

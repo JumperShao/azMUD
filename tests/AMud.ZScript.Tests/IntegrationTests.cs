@@ -1,7 +1,6 @@
 using AMud.Core.Mapping;
 using AMud.Core.Model;
 using AMud.Core.Text;
-using ModelEventHandler = AMud.Core.Model.EventHandler;
 
 namespace AMud.ZScript.Tests;
 
@@ -26,7 +25,7 @@ public sealed class IntegrationTests : ScriptTestBase
         });
         // Package "Chat": a record variable maps channels to windows, an event handler routes the text.
         AddTo("Chat/Data", new Variable { Name = "channelData", Value = "gtell=\"Personal|Group\"|newbie=Helper", Type = VariableType.Record });
-        var handler = AddTo("Chat", new ModelEventHandler { EventName = "onChannel", Script = "#forall {@//Chat/Data/channelData.$channel} {\r\n  #Win %i {$text}\r\n}" });
+        var handler = AddTo("Chat", new EventSetting { EventName = "onChannel", Script = "#forall {@//Chat/Data/channelData.$channel} {\r\n  #Win %i {$text}\r\n}" });
         handler.Parameters.AddRange(["channel", "text"]);
         Engine.InvalidateCaches();
 
@@ -42,7 +41,7 @@ public sealed class IntegrationTests : ScriptTestBase
     public void PromptEventUpdatesPackageRecord()
     {
         AddTo("Mapper/Data", new Variable { Name = "mapData", Value = "exits=|roomName=", Type = VariableType.Record });
-        var handler = AddTo("Mapper/Events", new ModelEventHandler
+        var handler = AddTo("Mapper/Events", new EventSetting
         {
             EventName = "onPrompt",
             Script = "#var //Mapper/Data/mapData.exits {$exits}\r\n#var //Mapper/Data/mapData.roomName {$roomName}",

@@ -4,13 +4,12 @@ using AMud.App.Session;
 using AMud.App.Tests.Support;
 using AMud.Client;
 using AMud.Client.Net;
+using AMud.Core.Mapping;
 using AMud.Core.Model;
 using AMud.Core.Scripting;
-using AMud.Import.Cmud;
 using AMud.Mapper.Model;
 using AMud.Mapper.Tracking;
 using Avalonia.Headless.XUnit;
-using ImportDirection = AMud.Import.Cmud.DirectionDefinition;
 
 namespace AMud.App.Tests;
 
@@ -181,18 +180,19 @@ public class SessionMapperTests
     }
 
     [AvaloniaFact]
-    public void ImportedDirections_And_Locations_AreApplied()
+    public void ProfileDirections_And_Locations_AreApplied()
     {
         using var dir = new TempDir();
         var path = dir.File("dirs.dbm");
         LoopbackMud.CreateMap(path);
         var profile = new Profile { Name = "dirs" };
-        var data = profile.GetCmudData();
-        data.Directions.Add(new ImportDirection { Character = "x", ReverseCharacter = "s", MapDirection = MapDirection.North, Commands = ["xnorth"] });
-        data.Directions.Add(new ImportDirection { Character = "q", MapDirection = MapDirection.South, Commands = ["qsouth"], Enabled = false });
+        var x = profile.Root.Add(new DirectionSetting { Character = "x", ReverseCharacter = "s", MapDirection = Direction.North });
+        x.Commands.Add("xnorth");
+        var q = profile.Root.Add(new DirectionSetting { Character = "q", MapDirection = Direction.South, Enabled = false });
+        q.Commands.Add("qsouth");
         var db = MapDatabase.Load(path);
         var tavern = db.RoomsByVnum(1011).Single().Id;
-        data.Locations.Add(new LocationObject { Name = "me", RoomId = tavern.ToString() });
+        profile.Root.Add(new LocationSetting { Name = "me", RoomId = tavern });
 
         using var mapper = new SessionMapper(profile);
         Assert.True(mapper.Open(path));
@@ -203,20 +203,6 @@ public class SessionMapperTests
         Assert.Equal(tavern, map.Locations["me"]);
         Assert.Equal(tavern, map.CurrentRoomId); // cMUD's location marker restores the position
         Assert.Equal('.', map.SpeedwalkChar);
-    }
-
-    [AvaloniaFact]
-    public void ToMapperDirection_ConvertsPackageRows()
-    {
-        var d = SessionMapper.ToMapperDirection(new ImportDirection
-        {
-            Character = "h", ReverseCharacter = "l", MapDirection = MapDirection.NorthWest, Commands = ["nw", "northwest"],
-        })!;
-        Assert.Equal('h', d.SpeedwalkChar);
-        Assert.Equal('l', d.ReverseChar);
-        Assert.Equal(MapDir.NorthWest, d.MapDirection);
-        Assert.Equal(["nw", "northwest"], d.Commands);
-        Assert.Null(SessionMapper.ToMapperDirection(new ImportDirection()));
     }
 
     [Fact]

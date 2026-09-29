@@ -212,7 +212,8 @@ public sealed class VariableCommandTests : ScriptTestBase
     public void TempVar()
     {
         Run("#TEMPVAR passwd \"test\"");
-        Assert.True(Find("passwd")!.UseDefault);
+        Assert.True(Find("passwd")!.Transient);
+        Assert.False(Find("passwd")!.UseDefault);
         Assert.Equal("test", Var("passwd"));
     }
 

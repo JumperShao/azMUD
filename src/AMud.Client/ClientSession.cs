@@ -11,7 +11,6 @@ using AMud.Core.Mapping;
 using AMud.Core.Model;
 using AMud.Core.Scripting;
 using AMud.Core.Text;
-using ModelEventHandler = AMud.Core.Model.EventHandler;
 
 namespace AMud.Client;
 
@@ -31,7 +30,7 @@ namespace AMud.Client;
 /// gagged, followed by <see cref="LineContext.InsertAfter"/> lines. A partial line becomes a prompt when IAC GA /
 /// IAC EOR arrives or after <see cref="ClientSessionOptions.PromptTimeout"/>: prompt triggers fire and it is shown
 /// via <see cref="PromptUpdated"/>; when the line is later completed the UI replaces it with the final line.</para>
-/// <para><b>Built-in script events</b> (<see cref="RaiseEvent"/>; handled by <see cref="ModelEventHandler"/> settings and
+/// <para><b>Built-in script events</b> (<see cref="RaiseEvent"/>; handled by <see cref="EventSetting"/> settings and
 /// <see cref="EventRaised"/>): <c>onConnect</c> (window/profile name, host, reconnect flag "0"/"1", as in cMUD);
 /// <c>onDisconnect</c> (reason); <c>onGMCP</c> (package, json) and
 /// <c>gmcp.&lt;Package&gt;</c> (package, json); <c>onMSDP</c> (variable, json); <c>onMSSP</c>.</para>
@@ -53,13 +52,15 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
     private TransportEndpoint? _lastEndpoint;
     private TelnetSession _telnet;
     private IncrementalTextDecoder _decoder;
+    private ColorCodeTranslator? _colorCodes;
     private MxpProcessor? _mxp;
-    private Dictionary<string, List<ModelEventHandler>>? _eventHandlers;
+    private Dictionary<string, List<EventSetting>>? _eventHandlers;
     private IReadOnlyDictionary<string, IReadOnlyList<string>> _mssp = new Dictionary<string, IReadOnlyList<string>>();
     private bool _patternCompilerSet;
     private volatile bool _reconnecting;
     private int _cols = 80, _rows = 24;
     private bool _ownsLog;
+    private readonly Dictionary<ClassFolder, bool> _classStates = new(ReferenceEqualityComparer.Instance);
 
     // Prompt state
     private IDisposable? _promptTimer;
@@ -106,6 +107,8 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         Triggers = new TriggerProcessor(this, _time, new AnsiEncoder(Options.Ansi.Palette, Options.Ansi.BoldAsBright));
         Alarms = new AlarmScheduler(this, _time);
         Alarms.Start();
+        _colorCodes = ColorCodeTranslator.For(profile);
+        RunClassScripts(); // records the initial enabled state of classes with OnEnable/OnDisable scripts
     }
 
     // ================================================================== events (raised on the script thread)
@@ -116,7 +119,10 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
     /// <summary>The partial (prompt) line to show below the output; null when it has been completed or removed.</summary>
     public event EventHandler<StyledLine?>? PromptUpdated;
 
-    /// <summary>A line addressed to a named window (MXP &lt;DEST&gt;). If unhandled, see <see cref="ClientSessionOptions.FallbackUnhandledWindowText"/>.</summary>
+    /// <summary>
+    /// A line addressed to a named window (MXP &lt;DEST&gt;), raised when there is no <see cref="Ui"/>. If unhandled, see
+    /// <see cref="ClientSessionOptions.FallbackUnhandledWindowText"/>.
+    /// </summary>
     public event EventHandler<WindowLineEventArgs>? WindowLineAdded;
 
     /// <summary>The output should be cleared (#CLR).</summary>
@@ -220,6 +226,9 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
     }
 
     public IMapService? Map { get; set; }
+
+    /// <summary>The user interface for scripts (named windows, dialogs, status bar, logging); set by the application.</summary>
+    public IClientUi? Ui { get; set; }
 
     /// <summary>Optional session log. The caller owns the writer (see <see cref="StartLog"/> for an owned one).</summary>
     public LogWriter? Log { get; set; }
@@ -346,6 +355,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         _parser.ResetStyle();
         _gmcp.Clear();
         _msdp.Clear();
+        _colorCodes = ColorCodeTranslator.For(Profile);
         ResetPromptState();
 
         ApplyConnectClassFlags();
@@ -439,9 +449,10 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
             if (enabled) ActivateMxp();
             else if (!t.IsEnabled(TelnetOption.Mxp, OptionSide.Local) && !t.IsEnabled(TelnetOption.Mxp, OptionSide.Remote)) DeactivateMxp();
         };
-        t.SubnegotiationReceived += (option, _) =>
+        t.SubnegotiationReceived += (option, data) =>
         {
             if (option == TelnetOption.Mxp) ActivateMxp(); // IAC SB MXP IAC SE: start MXP
+            Triggers.ProcessTelnet(option, System.Text.Encoding.Latin1.GetString(data));
         };
         t.SetWindowSize(_cols, _rows);
         return t;
@@ -450,6 +461,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
     private void OnTelnetData(ReadOnlySpan<byte> bytes)
     {
         var text = _decoder.Decode(bytes);
+        if (_colorCodes is not null) text = _colorCodes.Translate(text);
         if (text.Length > 0) _parser.Feed(text);
     }
 
@@ -492,6 +504,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         GmcpReceived?.Invoke(this, message);
         RaiseEvent("onGMCP", message.Package, message.Json ?? "");
         RaiseEvent("gmcp." + message.Package, message.Package, message.Json ?? "");
+        Triggers.ProcessGmcp(message.Package, message.Json ?? "");
     }
 
     private void OnMsdp(string variable, MsdpValue value)
@@ -536,6 +549,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         m.LinksExpired += name => MxpLinksExpired?.Invoke(this, name);
         m.MediaRequested += request => MediaRequested?.Invoke(this, request);
         m.WindowLine += OnWindowLine;
+        m.ElementClosed += e => Triggers.ProcessMxp(e.Name, e.Attributes, e.Text); // #MXPTRIG
         m.Disabled += () => Post(DeactivateMxp); // not while the parser is mid-feed
         m.Diagnostic += message => Diagnostic?.Invoke(this, message);
         _mxp = m;
@@ -574,16 +588,16 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
 
     private void SetMxpVariable(string name, string value)
     {
-        var existed = Profile.FindVariable(name) is not null;
         var variable = Profile.GetOrCreateVariable(name);
         variable.Value = value;
-        if (!existed) NotifySettingsChanged(variable);
+        NotifySettingsChanged(variable);
         MxpVariableSet?.Invoke(this, new MxpVariableEventArgs(name, value));
     }
 
     private void OnWindowLine(string window, StyledLine line)
     {
-        if (WindowLineAdded is not null) WindowLineAdded(this, new WindowLineEventArgs(window, line));
+        if (Ui is { } ui) ui.WindowText(window, line);
+        else if (WindowLineAdded is not null) WindowLineAdded(this, new WindowLineEventArgs(window, line));
         else if (Options.FallbackUnhandledWindowText) Display(line);
     }
 
@@ -618,7 +632,14 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
     {
         if (Options.EnableMsp && ExtractMsp(line)) gagged = true;
         var ctx = new LineContext(line) { Gagged = gagged };
+        var inGagBlock = Triggers.GagBlock; // #GAGBLOCK gags the lines after the one that started it
         RunTriggers(ctx, excludePromptTriggers);
+        if (Triggers.GagLevel > 0) ctx.Gagged = true; // #GAGON
+        if (inGagBlock)
+        {
+            if (line.Text.Trim().Length == 0) Triggers.GagBlock = false; // the blank line ends the block and is shown
+            else ctx.Gagged = true;
+        }
         Output(ctx);
     }
 
@@ -654,14 +675,14 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
 
     private void Output(LineContext ctx)
     {
-        if (!ctx.Gagged) Display(ctx.Line);
-        else if (Options.LogGaggedLines) WriteLog(ctx.Line);
+        if (!ctx.Gagged) Display(ctx.Line, log: !ctx.ExcludeFromLog);
+        else if (Options.LogGaggedLines && !ctx.ExcludeFromLog) WriteLog(ctx.Line);
         foreach (var extra in ctx.InsertAfter) Display(extra);
     }
 
-    private void Display(StyledLine line)
+    private void Display(StyledLine line, bool log = true)
     {
-        WriteLog(line);
+        if (log) WriteLog(line);
         LineAdded?.Invoke(this, line);
     }
 
@@ -729,7 +750,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         _promptVersion = _parser.PartialLineVersion;
         _promptRawText = rawText;
         _promptLine = ctx.Line;
-        _promptGagged = ctx.Gagged;
+        _promptGagged = ctx.Gagged || Triggers.GagLevel > 0;
         foreach (var extra in ctx.InsertAfter) Display(extra);
 
         if (_deferredPromptEchoes.Count > 0)
@@ -824,7 +845,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
 
         if (_inputTriggerDepth == 0)
         {
-            var ctx = new LineContext(new StyledLine(command) { IsLocal = true });
+            var ctx = new LineContext(new StyledLine(command) { IsLocal = true }, LineKind.Input);
             _inputTriggerDepth++;
             try
             {
@@ -956,6 +977,12 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
     /// <inheritdoc />
     public IAlarmControl AlarmControl => Alarms;
 
+    /// <summary>Aborts every running and waiting script in every engine (the ESC key). Safe from any thread.</summary>
+    public void AbortScripts()
+    {
+        foreach (var engine in _engines.Values.ToList()) engine.Abort();
+    }
+
     // ================================================================== events & settings
 
     public void RaiseEvent(string name, params string[] args)
@@ -977,9 +1004,9 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         EventRaised?.Invoke(this, new ScriptEventArgs(name, args));
     }
 
-    private List<ModelEventHandler>? HandlersFor(string name)
+    private List<EventSetting>? HandlersFor(string name)
     {
-        _eventHandlers ??= Profile.Active<ModelEventHandler>()
+        _eventHandlers ??= Profile.Active<EventSetting>()
             .GroupBy(h => h.EventName, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         return _eventHandlers.GetValueOrDefault(name);
@@ -987,9 +1014,10 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
 
     public void NotifySettingsChanged(SettingItem? item = null)
     {
-        if (item is Variable)
+        if (item is Variable variable)
         {
-            Triggers.CheckExpressions(); // expression states are re-tested when variables change
+            // Patterns embedding @variable are recompiled; expression triggers and states are re-tested.
+            Triggers.OnVariableChanged(variable);
         }
         else
         {
@@ -997,7 +1025,41 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
             _eventHandlers = null;
             Alarms.Refresh();
         }
+        foreach (var engine in _engines.Values.ToList())
+        {
+            try
+            {
+                engine.SettingsChanged(item);
+            }
+            catch (Exception ex)
+            {
+                Error($"{engine.Language} engine failed to refresh its caches: {ex.Message}");
+            }
+        }
         SettingsChanged?.Invoke(this, item);
+        if (item is null or ClassFolder) RunClassScripts();
+    }
+
+    /// <summary>
+    /// Runs <see cref="ClassFolder.OnEnableScript"/>/<see cref="ClassFolder.OnDisableScript"/> of classes whose effective
+    /// enabled state changed since the last check (the first check only records the states).
+    /// </summary>
+    private void RunClassScripts()
+    {
+        List<(ClassFolder Class, bool Enabled)>? changed = null;
+        var seen = new HashSet<ClassFolder>(ReferenceEqualityComparer.Instance);
+        foreach (var cls in Profile.All<ClassFolder>())
+        {
+            if (cls.OnEnableScript.Length == 0 && cls.OnDisableScript.Length == 0) continue;
+            seen.Add(cls);
+            var now = cls.IsEffectivelyEnabled;
+            if (_classStates.TryGetValue(cls, out var was) && was != now) (changed ??= new()).Add((cls, now));
+            _classStates[cls] = now;
+        }
+        foreach (var gone in _classStates.Keys.Where(k => !seen.Contains(k)).ToList()) _classStates.Remove(gone);
+        if (changed is null) return;
+        foreach (var (cls, enabled) in changed)
+            RunScript(enabled ? cls.OnEnableScript : cls.OnDisableScript, cls.ScriptLanguage, new ScriptContext { Source = cls });
     }
 
     // ================================================================== scheduling

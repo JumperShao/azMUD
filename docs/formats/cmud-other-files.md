@@ -178,6 +178,24 @@ Conventions:
 - `id` is the setting id in the source package. On import, ignore it or remap it.
 - `language` is omitted for zScript and is `Lua` for Lua scripts.
 
+### 6.3 aMUD mapping
+
+aMUD's reader and writer (`src/AMud.Import/Xml`) map the XML onto the Core model:
+
+- `saved="false"` → `SettingItem.Transient`. `verbatim`, `trigontrig="false"`/`notrig`, `linecolor` → trigger flags and
+  `LineColor`; `type` → `TriggerType` (including `Telnet` and `GMCP`), `param` → `Param`.
+- `alias autoappend`, `parsearg`; `var sorted`, `type` (all nine cMUD types), `<json>` (kept in the `cmud.json`
+  extension), `<arglist>` → `Parameters` for aliases, variables, events and functions.
+- `event`: the `event` attribute is the event name and `name` the handler id.
+- `button`: `type`, `variable`, `hint` are first-class; `autosize`, `width`, `height`, `toolbar`, `margin`, `inset`,
+  `toolstyle`, `color` and similar attributes are kept as `button.*` extensions; `gaugelowcol`/`gaugebackcol` as
+  `gauge.lowColor`/`gauge.backColor`, `gaugelow` as the gauge's low value.
+- `func` → `FunctionSetting`, `menu` → `MenuItem` (`id`, `submenu`, `<caption>`), `tab` → `TabWord`, `dir` →
+  `DirectionSetting` (`name`, `reverse`, `mapdir`), `module`/`window` → class folders with that object type (`<uid>` is
+  the GUID). Class `<onenable>`/`<ondisable>` hold the class scripts. `location` (`name`, `room`, `map`, `color`) is an
+  aMUD extension for map markers. These layouts are UNVERIFIED: no cMUD export of them has been seen.
+- Unknown attributes and child elements are kept as `xml:@name` / `xml:name` extensions and written back.
+
 ## 7. zMUD text script format (future)
 
 zMUD could export settings as text: a sequence of ordinary zScript commands that recreate the settings when read back (`#READ` or the Editor's Parse/Send). cMUD "cannot import any text files exported from zMUD" directly. The help suggests opening the file in the cMUD Editor with Parse enabled and sending it to the command line (help, "Importing zMUD files").

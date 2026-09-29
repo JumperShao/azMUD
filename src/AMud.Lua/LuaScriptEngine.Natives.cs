@@ -519,10 +519,7 @@ public sealed partial class LuaScriptEngine
             L.PushNil();
             return 1;
         }
-        if (v.Type == VariableType.Expression && Bridge is { } bridge)
-            PushValue(L, bridge.Evaluate(v.Value, CurrentContext));
-        else
-            PushValue(L, ZScriptValues.FromVariable(v));
+        PushValue(L, VariableValue(v));
         return 1;
     }
 

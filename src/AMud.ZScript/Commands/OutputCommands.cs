@@ -30,7 +30,7 @@ internal static partial class CommandRegistrations
             return Flow.Normal;
         });
         RestFrom("SAYADD", 0);
-        Reg("FIRE", Fire, "single-state triggers are matched by the engine; multi-state triggers are not advanced");
+        Reg("FIRE", Fire, "single-state pattern triggers are matched by the engine; multi-state triggers are not advanced");
         RestFrom("FIRE", 0);
         Reg("SHOW", c =>
         {
@@ -63,9 +63,10 @@ internal static partial class CommandRegistrations
                 seconds = s.ToString(CultureInfo.InvariantCulture);
                 text = c.RenderText(raw[(space + 1)..].TrimStart());
             }
-            c.Host.RaiseEvent(ZScriptEvents.Message, text, seconds);
+            if (c.Ui is { } ui) ui.ShowMessage(text, TimeSpan.FromSeconds(int.Parse(seconds, CultureInfo.InvariantCulture)));
+            else c.Host.RaiseEvent(ZScriptEvents.Message, text, seconds);
             return Flow.Normal;
-        }, $"raises the {ZScriptEvents.Message} event for the UI");
+        });
         RestFrom("MESSAGE", 0);
 
         Reg("COLOR", c => Colorize(c, whole: true)).Shape = OptionalPatternShape(ParamKind.Color);
@@ -128,31 +129,38 @@ internal static partial class CommandRegistrations
 
         Reg("WINDOW", c =>
         {
-            c.Host.RaiseEvent(ZScriptEvents.WindowText, c.Text(0), c.Text(1));
+            var window = c.Text(0);
+            if (c.Ui is { } ui) ui.WindowText(window, c.Has(1) ? DisplayText.ToLine(c.Text(1)) : null);
+            else c.Host.RaiseEvent(ZScriptEvents.WindowText, window, c.Text(1));
             return Flow.Normal;
-        }, $"raises the {ZScriptEvents.WindowText} event (window name, text)");
+        });
         RestFrom("WINDOW", 1);
         Reg("CAPTURE", c =>
         {
-            var window = c.HasValue(1) ? c.Text(1) : "";
-            c.Host.RaiseEvent(ZScriptEvents.WindowText, window, c.Line?.Line.Text ?? c.Engine.LastLines.FirstOrDefault() ?? "");
+            // #CAPTURE [number] [window]: a non-numeric first argument is the window.
+            var window = c.HasValue(1) ? c.Text(1) : c.HasValue(0) && !c.Expr(0).IsNumeric ? c.Text(0) : "";
+            if (c.Ui is { } ui) ui.WindowText(window, c.Line?.Line.Clone() ?? DisplayText.ToLine(c.Engine.LastLines.FirstOrDefault() ?? ""));
+            else c.Host.RaiseEvent(ZScriptEvents.WindowText, window, c.Line?.Line.Text ?? c.Engine.LastLines.FirstOrDefault() ?? "");
             return Flow.Normal;
         }, "captures the current line only");
         Reg("INPUT", c =>
         {
-            c.Host.RaiseEvent(ZScriptEvents.CommandLine, c.Text(0), c.HasValue(1) && c.Expr(1).AsBool() ? "1" : "0");
+            var select = c.HasValue(1) && c.Expr(1).AsBool();
+            if (c.Ui is { } ui) ui.SetCommandLine(c.Text(0), select);
+            else c.Host.RaiseEvent(ZScriptEvents.CommandLine, c.Text(0), select ? "1" : "0");
             return Flow.Normal;
-        }, $"raises the {ZScriptEvents.CommandLine} event");
+        });
         Reg("URL", c =>
         {
-            c.Host.RaiseEvent(ZScriptEvents.OpenUrl, c.Text(0));
+            if (c.Ui is { } ui) ui.OpenUrl(c.Text(0));
+            else c.Host.RaiseEvent(ZScriptEvents.OpenUrl, c.Text(0));
             return Flow.Normal;
-        }, $"raises the {ZScriptEvents.OpenUrl} event");
+        });
         Reg("CMD", c =>
         {
-            c.Host.RaiseEvent(ZScriptEvents.UiCommand, c.Text(0));
+            RunUiCommand(c, c.Text(0));
             return Flow.Normal;
-        }, $"raises the {ZScriptEvents.UiCommand} event");
+        });
 
         Reg("STYLE", c =>
         {
@@ -174,8 +182,21 @@ internal static partial class CommandRegistrations
             return Flow.Normal;
         });
         Reg("HELP", Help, "shows the command syntax from the command table");
+        Reg("GAGLOG", c =>
+        {
+            if (c.Line is { } line) line.ExcludeFromLog = true;
+            return Flow.Normal;
+        });
+    }
 
-        Unsupported("GAGLOG", "needs host support for excluding lines from the log");
+    /// <summary>#CMD name / #MENU command: runs a UI command (<see cref="Core.Scripting.IClientUi.ExecuteCommand"/>).</summary>
+    internal static void RunUiCommand(CommandContext c, string command)
+    {
+        if (c.Ui is { } ui)
+        {
+            if (!ui.ExecuteCommand(command.Trim())) c.Warn($"unknown command \"{command.Trim()}\"");
+        }
+        else c.Host.RaiseEvent(ZScriptEvents.UiCommand, command);
     }
 
     /// <summary>Argument shape for <c>#COLOR [pattern] color</c> style commands.</summary>
@@ -343,7 +364,8 @@ internal static partial class CommandRegistrations
 
     /// <summary>
     /// #FIRE text: runs the text through the enabled line triggers without displaying it. Changes that the
-    /// triggers make to the line (colour, substitution) are discarded.
+    /// triggers make to the line (colour, substitution) are discarded. As the host does, <c>&amp;var</c> captures are
+    /// assigned before a trigger's script runs.
     /// </summary>
     private static Flow Fire(CommandContext c)
     {
@@ -355,10 +377,15 @@ internal static partial class CommandRegistrations
             var flags = t.Flags;
             if ((flags & (TriggerFlags.OnLine | TriggerFlags.OnPrompt | TriggerFlags.OnInput)) == 0) flags |= TriggerFlags.OnLine;
             if ((flags & TriggerFlags.OnLine) == 0 || t.TriggerType != TriggerConditionType.Pattern || t.Pattern.Length == 0) continue;
+            Core.Scripting.CompiledPattern compiled;
             System.Text.RegularExpressions.Match m;
             try
             {
-                m = c.Engine.Compile(t.Pattern, t.PatternType, t.Has(TriggerFlags.CaseSensitive)).Match(text);
+                compiled = t.Has(TriggerFlags.Verbatim)
+                    ? new Core.Scripting.CompiledPattern(new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(t.Pattern),
+                        t.Has(TriggerFlags.CaseSensitive) ? System.Text.RegularExpressions.RegexOptions.None : System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                    : c.Engine.CompilePattern(t.Pattern, t.PatternType, t.Has(TriggerFlags.CaseSensitive));
+                m = compiled.Regex.Match(text);
             }
             catch (ArgumentException)
             {
@@ -368,16 +395,24 @@ internal static partial class CommandRegistrations
             line.MatchStart = m.Index;
             line.MatchLength = m.Length;
             var args = new List<string>();
+            var spans = new List<Core.Scripting.MatchSpan>();
             var named = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (System.Text.RegularExpressions.Group g in m.Groups)
             {
                 if (int.TryParse(g.Name, out var n))
                 {
                     while (args.Count <= n) args.Add("");
+                    while (spans.Count <= n) spans.Add(Core.Scripting.MatchSpan.None);
                     args[n] = g.Success ? g.Value : "";
+                    if (g.Success) spans[n] = new Core.Scripting.MatchSpan(g.Index, g.Length);
+                }
+                else if (compiled.VariableCaptures.TryGetValue(g.Name, out var path))
+                {
+                    if (g.Success) c.Engine.AssignCapture(path, g.Value, t.Parent);
                 }
                 else named[g.Name] = g.Success ? g.Value : "";
             }
+            line.GroupSpans = spans;
             if (t.Script.Length > 0) c.Host.RunScript(t.Script, t.Language, new Core.Scripting.ScriptContext { Args = args, Named = named, Line = line, Source = t });
             if (t.Has(TriggerFlags.StopFurther)) break;
         }

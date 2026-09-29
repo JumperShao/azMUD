@@ -352,7 +352,14 @@ public sealed class FunctionTests : ScriptTestBase
     [Fact]
     public void UnimplementedFunctionWarns()
     {
+        Assert.Equal("", EvalText("%clip()"));
+        Assert.Contains(Host.Errors, e => e.Contains("%clip is not implemented yet"));
+    }
+
+    [Fact]
+    public void DialogFunctionsWithoutUiWarn()
+    {
         Assert.Equal("", EvalText("%yesno(\"quit?\")"));
-        Assert.Contains(Host.Errors, e => e.Contains("%yesno is not implemented yet"));
+        Assert.Contains(Host.Errors, e => e.Contains("%yesno needs a user interface"));
     }
 }

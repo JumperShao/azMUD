@@ -93,17 +93,17 @@ our own jobs stay at about 10–25 ms.
 `SessionMapper` (`Mapping/`) connects a session to its map:
 
 * **Opening.** When a session starts and `Profile.MapFile` exists, the map is loaded on a worker thread
-  (`MapService.Open`, which also reads the map's `.ini`) and attached on the UI thread: `ClientSession.Map` is set,
-  directions come from the map's DirTbl overridden by the profile's imported cMUD directions
-  (`CmudProfileData.ActiveDirections`), location markers (`CmudProfileData.Locations`) are loaded, the speedwalk
-  character comes from `Profile.Syntax`. The position is restored from the last known room (`amud.mapper.room`), or from
-  the cMUD location marker, or from the session's cached GMCP `Room.Info` when the map finishes loading after the MUD
-  has already sent it. A missing file is reported, and the panel offers Open Map… / New Map….
+  (`MapService.Open`, which also reads the map's `.ini`) and attached on the UI thread: `ClientSession.Map` is set and
+  `MapService.ApplyProfile(Profile)` merges the profile's enabled direction settings (`Profile.Active<DirectionSetting>()`)
+  over the map's DirTbl and loads the enabled location markers (`LocationSetting`s); the speedwalk character comes from
+  `Profile.Syntax`. The position is restored from the last known room (`amud.mapper.room`), or from the room of the
+  first location marker (cMUD keeps the character's marker on the current room), or from the session's cached GMCP
+  `Room.Info` when the map finishes loading after the MUD has already sent it. A missing file is reported, and the panel offers Open Map… / New Map….
 * **Room data.** GMCP `Room.Info` → `MapService.OnGmcp` path (tracker). MXP room tags (`<RName>`/`<RDesc>`/`<RExits>`/
   `<RNum>`, and elements with `FLAG="RoomName"`…) are accumulated with `RoomTagAccumulator` and completed on the prompt
   (or when the next room name starts). Once a connection has sent GMCP room data, MXP tags are ignored.
 * **Movement.** Until the session has an `ICommandProcessor` (zScript), every typed line is reported with `NotifyMove`
-  (`ClientMudSession.SubmitInput` → `SessionMapper.OnInputSubmitted`). When the engine registers as command
+  (`ClientMudSession.SubmitInput` → `SessionMapper.OnInputSubmitted`), which returns true when the line was a movement. When the engine registers as command
   processor, this stops automatically, because the engine reports moves itself. `AutoNotifyMoves = false` switches it
   off entirely.
 * **Events.** `onRoomEnter` (after the legacy room entry script, when a zScript engine is registered), `onRoomCreate`,
@@ -167,11 +167,33 @@ character/map file, Connect (double-click works too). Persisted via `IProfileSto
 is created on first run.
 
 **Settings editor** — tree of `Profile.Root` (classes as folders, kind badges, enable checkboxes, detail preview),
-New (any kind) / Delete / Move up / Move down, per-kind editor panels (Class, Alias, Trigger incl. flags and a
-multi-state condition list, Variable, Alarm, Macro with key capture, Button incl. toggle, Event, Path, Gauge,
-Status bar item). Scripts use `ScriptEditor` (AvaloniaEdit 12 with zScript/Lua highlighting) — the seam for richer
-editing. Edits write through to the live model and call `IMudSession.NotifySettingsChanged`; Save (⌘S) persists, and
-the editor autosaves on close.
+New (any kind) / Delete / Move up / Move down, and a panel per kind (`ViewModels/SettingNodes.cs` has one node view
+model per kind, `Views/SettingsEditorWindow.axaml` one `DataTemplate` per node type; badge brushes are
+`Kind{Kind}Brush` in `Styles/Theme.axaml`, mapped by `KindBrushConverter`):
+
+* **Class** — name, type (Class / Window / Module / Map object; the panel header shows it), options (enable/disable on
+  connect, remove, hidden, sub-menu class, set default class) and the OnEnable/OnDisable scripts with their language.
+* **Alias** — name, parameters (comma-separated: `$target, $n`), regex name, Parse arguments, Auto append.
+* **Trigger** — pattern, pattern type, ID, state-0 type (`TriggerConditionType`: Pattern, Expression, CommandInput,
+  Mxp, Gmcp, Telnet, loops; choosing CommandInput also ticks On input) with its parameter, line colour, the flags
+  (incl. Verbatim and cMUD's "Trigger on trigger", which is the inverse of `NoTriggerOnTrigger`) and the multi-state
+  condition list (each state has its own type, parameter, pattern, line colour and script).
+* **Variable** — name, type (every `VariableType`, incl. ExpandedString, Array, ComObject), Sorted, value,
+  #VARFUNC parameters, default value.
+* **Alarm** — time pattern, name, temporary. **Path** — speedwalk. **Status bar item** — expression. **Macro** — key
+  capture and the Send / Append / Daisy chain options.
+* **Button** — caption, type (`ButtonType`; the "caption when on" and off script apply to Toggle), state variable,
+  tooltip (the button bar shows it instead of the script when set). **Event** — event name, optional handler ID (the
+  tree shows `event (id)`), parameters. **Gauge** — caption, value, maximum, low value, colour.
+* **Function** (#FUNCTION) — name, parameters, script. **Menu item** (#MENU) — caption (`-` = separator), ID,
+  sub-menu class, script. **Tab word** (#TAB) — word, value. **Direction** (#DIR) — character, reverse character, map
+  direction (a `Direction` or "none"), commands (`|`-separated, the first is sent when speedwalking). **Location
+  marker** — name, room id (empty = unknown), colour (`#rrggbb`; other text is ignored), map GUID.
+* Every panel ends with Enabled, **Not saved** (`SettingItem.Transient`), Priority and Comment.
+
+Scripts use `ScriptEditor` (AvaloniaEdit 12 with zScript/Lua highlighting) — the seam for richer editing. List fields
+are edited as delimited text and trimmed; empty optional text fields store null. Edits write through to the live model
+and call `IMudSession.NotifySettingsChanged`; Save (⌘S) persists, and the editor autosaves on close.
 
 **Mapper** — see *Mapper* above.
 
@@ -192,6 +214,8 @@ under `ThemeDictionaries`; a macOS-look or classic-zMUD theme is a new dictionar
 * the import merge;
 * `NativeProfileStore`;
 * `CommandHistory`, `WordCompletionIndex` and `KeyNames`;
+* the settings editor: every node view model's fields write through and report the edit, labels, the New command for
+  the new kinds, and a headless render of `SettingsEditorWindow` with a panel for every kind and no binding errors;
 * smoke tests of `MainWindow` with the docked mapper, `MapperWindow` and `RoomPropertiesWindow`.
 
 Set `AMUD_TEST_SHOTS=/dir` to keep the headless renders. The AardMap integration test skips when

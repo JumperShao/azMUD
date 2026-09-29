@@ -1,11 +1,12 @@
 using System.Text;
+using AMud.Core.Mapping;
 using AMud.Core.Model;
 using AMud.Import.Cmud;
 using AMud.Import.Package;
 using AMud.Import.Tests.Support;
 using AMud.Import.Xml;
 using Xunit.Abstractions;
-using EventHandler = AMud.Core.Model.EventHandler;
+
 
 namespace AMud.Import.Tests;
 
@@ -73,8 +74,8 @@ public sealed class XmlTests
         var cls = p.Root.FindClass("SpellQue")!;
         var rec = (Variable)cls.Children[0];
         Assert.Equal(VariableType.Record, rec.Type);
-        Assert.True(d.Get(rec)!.Sorted);
-        Assert.StartsWith("{\"Energy", d.Get(rec)!.Json);
+        Assert.True(rec.Sorted);
+        Assert.StartsWith("{\"Energy", rec.GetExtension(CmudExtensions.Json));
 
         var spells = (Trigger)cls.Children[1];
         Assert.Equal("Spells", spells.Name);
@@ -85,6 +86,7 @@ public sealed class XmlTests
 
         var ci = p.All<Trigger>().Single(t => t.Pattern == "^cityenemies$");
         Assert.True(ci.Has(TriggerFlags.OnInput));
+        Assert.Equal(TriggerConditionType.CommandInput, ci.TriggerType);
         Assert.Equal(TriggerPatternType.Regex, ci.PatternType);
         var within = Assert.Single(ci.Conditions);
         Assert.Equal(TriggerConditionType.WithinLines, within.ConditionType);
@@ -92,19 +94,20 @@ public sealed class XmlTests
         Assert.True((within.Flags & TriggerFlags.CaseSensitive) != 0);
 
         Assert.Equal("kill %1", p.All<Alias>().Single(a => a.Name == "k").Script);
-        Assert.True(d.Get(p.All<Alias>().Single(a => a.Name == "old"))!.AutoAppend);
+        Assert.True(p.All<Alias>().Single(a => a.Name == "old").AutoAppend);
         Assert.Equal("north", p.All<Macro>().Single(m => m.Key == "CTRL-KEY8").Script);
-        var ev = p.All<EventHandler>().Single(e => e.EventName == "onKilled");
+        var ev = p.All<EventSetting>().Single(e => e.EventName == "onKilled");
         Assert.Equal(new[] { "$killed" }, ev.Parameters);
         Assert.Equal(150, ev.Priority);
-        Assert.Equal(ScriptLanguage.Lua, p.All<EventHandler>().Single(e => e.EventName == "onLua").Language);
+        Assert.Equal(ScriptLanguage.Lua, p.All<EventSetting>().Single(e => e.EventName == "onLua").Language);
 
         var g = p.All<Gauge>().Single();
         Assert.Equal("Health", g.Caption);
         Assert.Equal("@HpVar", g.ValueExpression);
         Assert.Equal("red", g.Color);
-        Assert.Equal("60", d.Get(g)!.GetProperty("@width"));
-        Assert.Equal("#F0F0F0", d.Get(g)!.GetProperty("@gaugebackcol"));
+        Assert.Equal("60", g.GetExtension("button.width"));
+        Assert.Equal("#F0F0F0", g.GetExtension("gauge.backColor"));
+        Assert.Equal("red", g.GetExtension("gauge.lowColor"));
 
         Assert.Equal("@promptVar", p.All<StatusBarItem>().Single().Expression);
         var ud = p.All<Variable>().Single(v => v.Name == "usedef");
@@ -112,13 +115,16 @@ public sealed class XmlTests
         Assert.Equal("5", ud.Value);
         Assert.Equal("*30", p.All<Alarm>().Single().TimeSpec);
         var telnet = p.All<Trigger>().Single(t => t.Pattern == "Char.Name");
-        Assert.Equal("Telnet", d.Get(telnet)!.StateTypeName);
-        Assert.Equal(200, d.Get(telnet)!.Param);
+        Assert.Equal(TriggerConditionType.Telnet, telnet.TriggerType);
+        Assert.Equal(200, telnet.Param);
 
         var wa = p.Root.FindClass("WA")!;
-        Assert.Equal(CmudObjectType.Module, d.Get(wa)!.ObjectType);
-        Assert.Equal("{11111111-2222-3333-4444-555555555555}", d.Get(wa)!.Guid);
-        Assert.Equal(CmudKind.Function, Assert.Single(r.Unsupported).Kind);
+        Assert.Equal(ClassObjectType.Module, wa.ObjectType);
+        Assert.Equal("{11111111-2222-3333-4444-555555555555}", wa.Guid);
+        var fn = p.All<FunctionSetting>().Single();
+        Assert.Equal(("MySum", ScriptLanguage.Lua, "return a+b"), (fn.Name, fn.Language, fn.Script));
+        Assert.Equal(["a", "b"], fn.Parameters);
+        Assert.Empty(r.Unsupported);
         Assert.DoesNotContain(r.Warnings, w => w.Code == ImportWarningCodes.UnknownKind);
     }
 
@@ -145,14 +151,22 @@ public sealed class XmlTests
         Assert.Equal(pkg.Profile.All<Trigger>().Count(), p.All<Trigger>().Count());
         Assert.Equal(pkg.Profile.All<Variable>().Count(), p.All<Variable>().Count());
         Assert.Equal(pkg.Profile.All<Alarm>().Count(), p.All<Alarm>().Count());
-        Assert.Equal(pkg.Profile.All<EventHandler>().Count(), p.All<EventHandler>().Count());
+        Assert.Equal(pkg.Profile.All<EventSetting>().Count(), p.All<EventSetting>().Count());
         Assert.Equal(3, back.Directions.Count);
+        Assert.Equal(Direction.Other, back.Directions.Single(d => d.Character == "x").MapDirection);
         var multi = p.All<Trigger>().Single(t => t.Name == "multi");
         Assert.Equal(3, multi.Conditions.Count);
-        Assert.Equal(CmudTriggerStateType.LoopLines, back.Data.Get(multi)!.GetCondition(2)!.StateType);
-        Assert.Equal(CmudVariableType.Array, back.Data.Get(p.All<Variable>().Single(v => v.Name == "var6"))!.VariableType);
-        Assert.Equal("$target, $amount", back.Data.Get(p.All<Alias>().Single(v => v.Name == "kk"))!.ArgList);
-        Assert.Contains("<func name=\"MySum\">", xml);
+        Assert.Equal(TriggerConditionType.LoopLines, multi.Conditions[2].ConditionType);
+        Assert.Equal(VariableType.Array, p.All<Variable>().Single(v => v.Name == "var6").Type);
+        Assert.Equal(["$target", "$amount"], p.All<Alias>().Single(v => v.Name == "kk").Parameters);
+        Assert.Contains("<func name=\"MySum\"", xml);
+        Assert.Single(p.All<FunctionSetting>());
+        Assert.Single(p.All<MenuItem>());
+        Assert.Single(p.All<TabWord>());
+        Assert.Equal(11916, Assert.Single(back.Locations).RoomId);
+        // Every setting survives the XML round trip; only the map object becomes a module (XML has no map element).
+        var diff = ProfileComparer.Diff(pkg.Profile, back.Profile, compareRows: false).Where(x => x.StartsWith("root/")).ToList();
+        Assert.Equal(["root/EverMap Map[23].ObjectType: 'Map' != 'Module'"], diff);
     }
 
     [Fact]

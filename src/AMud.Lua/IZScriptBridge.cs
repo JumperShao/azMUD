@@ -44,8 +44,10 @@ public interface IZScriptBridge
     object? CallFunction(string name, IReadOnlyList<object?> args, ScriptContext context);
 
     /// <summary>
-    /// Calls a user-defined zScript function (cMUD <c>#FUNCTION</c> setting; <c>zs.execfunc(name, ...)</c>). The arguments are
-    /// %1..%n inside the function. Throw if there is no such function.
+    /// Calls a user-defined zScript function (<c>zs.execfunc(name, ...)</c>): a zScript-language
+    /// <see cref="FunctionSetting"/>, or another callable name such as a <c>#VARFUNC</c> variable. The arguments are
+    /// %1..%n (and the declared <c>$parameters</c>) inside the function. Lua-language functions never reach the bridge:
+    /// the Lua engine runs them itself. Throw if there is no such function.
     /// </summary>
     object? CallUserFunction(string name, IReadOnlyList<object?> args, ScriptContext context);
 

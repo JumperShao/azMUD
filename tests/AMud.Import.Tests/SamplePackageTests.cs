@@ -1,11 +1,13 @@
 using System.Text;
+using AMud.Core.Mapping;
 using AMud.Core.Model;
+using AMud.Core.Text;
 using AMud.Import.Cmud;
 using AMud.Import.Native;
 using AMud.Import.Package;
 using AMud.Import.Tests.Support;
 using Xunit.Abstractions;
-using EventHandler = AMud.Core.Model.EventHandler;
+
 
 namespace AMud.Import.Tests;
 
@@ -62,7 +64,7 @@ public sealed class SamplePackageTests
         var d = r.Data;
         var n = d.Items.Values.Count(e => e.PackageRow is not null);
         n += d.Items.Values.Sum(e => e.Conditions?.Count(c => c?.PackageRow is not null) ?? 0);
-        n += d.Directions.Count(x => x.PackageRow is not null) + d.Locations.Count(x => x.PackageRow is not null) + d.Unsupported.Count;
+        n += d.Unsupported.Count;
         return n;
     }
 
@@ -74,8 +76,8 @@ public sealed class SamplePackageTests
         {
             if (count > 0) parts.Add($"{label} {count}");
         }
-        var objects = p.All<ClassFolder>().Count(f => r.Data.Get(f)?.ObjectType is not null);
-        Add("windows/modules", objects + (r.Data.Get(p.Root)?.ObjectType is not null ? 1 : 0));
+        var objects = p.All<ClassFolder>().Count(f => f.IsObject);
+        Add("windows/modules", objects + (p.Root.IsObject ? 1 : 0));
         Add("classes", p.All<ClassFolder>().Count() - objects);
         Add("aliases", p.All<Alias>().Count());
         Add("variables", p.All<Variable>().Count());
@@ -87,7 +89,10 @@ public sealed class SamplePackageTests
         Add("buttons", p.All<Button>().Count());
         Add("gauges", p.All<Gauge>().Count());
         Add("status", p.All<StatusBarItem>().Count());
-        Add("events", p.All<EventHandler>().Count());
+        Add("events", p.All<EventSetting>().Count());
+        Add("functions", p.All<FunctionSetting>().Count());
+        Add("menu items", p.All<MenuItem>().Count());
+        Add("tab words", p.All<TabWord>().Count());
         Add("directions", r.Directions.Count);
         Add("locations", r.Locations.Count);
         Add("unsupported", r.Unsupported.Count);
@@ -108,21 +113,21 @@ public sealed class SamplePackageTests
         var dirs = CmudPackageReader.Read(Path.Combine(dir, "English Directions.pkg"));
         Assert.Equal(10, dirs.Directions.Count);
         var nw = dirs.Directions.Single(d => d.Character == "h");
-        Assert.Equal(MapDirection.NorthWest, nw.MapDirection);
+        Assert.Equal(Direction.NorthWest, nw.MapDirection);
         Assert.Equal("l", nw.ReverseCharacter);
         Assert.Equal(new[] { "nw", "northwest" }, nw.Commands);
         Assert.Equal("Defines standard English directions.", dirs.Metadata!.Description);
-        Assert.Equal("DirectionsDiag", dirs.Profile.All<ClassFolder>().Single(f => f.Id == nw.ParentId).Name);
+        Assert.Equal("DirectionsDiag", nw.Parent!.Name);
 
         var keypad = CmudPackageReader.Read(Path.Combine(dir, "English Keypad.pkg"));
         var k8 = keypad.Profile.All<Macro>().Single(m => m.Key == "KEY8");
         Assert.Equal("n", k8.Script);
-        Assert.Equal(CmudMacroOptions.Send | CmudMacroOptions.DaisyChain, keypad.Data.Get(k8)!.MacroOptions);
+        Assert.Equal(MacroOptions.Send | MacroOptions.DaisyChain, k8.Options);
         Assert.Equal(11, keypad.Profile.All<Macro>().Count());
 
         var mapper = CmudPackageReader.Read(Path.Combine(dir, "Mapper.pkg"));
         var module = mapper.Root.FindClass("Mapper")!;
-        Assert.Equal(CmudObjectType.Module, mapper.Data.Get(module)!.ObjectType);
+        Assert.Equal(ClassObjectType.Module, module.ObjectType);
         var mapData = mapper.Profile.All<Variable>().Single(v => v.Name == "mapData");
         Assert.Equal(VariableType.Record, mapData.Type);
         Assert.Equal("Mapper/Data", mapData.ClassPath);
@@ -131,9 +136,10 @@ public sealed class SamplePackageTests
         Assert.Equal("$", next.Pattern);
         Assert.True(next.Has(TriggerFlags.OnInput));
         Assert.False(next.Enabled);
-        Assert.Equal("roomKey", mapper.Data.Get(mapper.Profile.All<Alias>().Single(a => a.Name == "rrun"))!.ArgList);
+        Assert.Equal(["roomKey"], mapper.Profile.All<Alias>().Single(a => a.Name == "rrun").Parameters);
+        Assert.Equal(TriggerConditionType.CommandInput, next.TriggerType);
         Assert.Equal(12, mapper.Profile.All<Macro>().Count(m => m.Key.StartsWith('F')));
-        var onPrompt = mapper.Profile.All<EventHandler>().Single(e => e.EventName == "onPrompt");
+        var onPrompt = mapper.Profile.All<EventSetting>().Single(e => e.EventName == "onPrompt");
         Assert.Equal(16, onPrompt.Parameters.Count);
         Assert.Equal("$tnl", onPrompt.Parameters[0]);
 
@@ -172,17 +178,22 @@ public sealed class SamplePackageTests
         Assert.Equal("Aardwolf", r.Profile.Name);
         Assert.Equal("AardMap.dbm", r.Profile.MapFile);
         Assert.Equal("forestseer", r.Profile.Character);
-        var windows = r.Root.Children.OfType<ClassFolder>().Where(f => r.Data.Get(f)?.ObjectType == CmudObjectType.Window).Select(f => f.Name).ToList();
+        var windows = r.Root.Children.OfType<ClassFolder>().Where(f => f.ObjectType == ClassObjectType.Window).Select(f => f.Name).ToList();
         Assert.Equal(new[] { "Ftalk", "Clan", "Group", "Helper", "Personal" }, windows);
         var map = r.Root.FindClass("AardMap Map")!;
-        Assert.Equal(CmudObjectType.Map, r.Data.Get(map)!.ObjectType);
+        Assert.Equal(ClassObjectType.Map, map.ObjectType);
         var loc = Assert.Single(r.Locations);
         Assert.Equal("forestseer", loc.Name);
-        Assert.Equal("11916", loc.RoomId);
-        Assert.Equal(r.Data.Get(map)!.Guid, loc.MapGuid);
+        Assert.Equal(11916, loc.RoomId);
+        Assert.Equal(new RgbColor(0, 0, 255), loc.Color);
+        Assert.Equal(map.Guid, loc.MapGuid);
         Assert.Equal("#sendprompt %char(8)", r.Profile.All<Trigger>().Single(t => t.Pattern == "glaze over").Script);
-        // Aardwolf colour-code preferences are kept in the config table.
+        // Aardwolf colour-code preferences are mapped to the profile (and kept in the config table for export).
         Assert.Equal("@F", r.Data.FindConfig(ConfigIds.ColorCodePrefix)!.ValStr);
+        Assert.True(r.Profile.ColorCodes.Enabled);
+        Assert.Equal("@F", r.Profile.ColorCodes.Prefix);
+        Assert.Equal(ColorCodeOptions.AardwolfCodes, r.Profile.ColorCodes.Codes);
+        Assert.Equal("cmudicon", CmudPackageReader.Read(Path.Combine(Samples.PackagesDir!, "Aardwolf.pkg")).Profile.SessionIcon);
     }
 
     [SamplesFact("Packages")]
