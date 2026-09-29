@@ -1,0 +1,26 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.3" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.3" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.3" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.3" />
+    <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3">
+      <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
+      <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AMud.Core\AMud.Core.csproj" />
+    <ProjectReference Include="..\AMud.Client\AMud.Client.csproj" />
+    <ProjectReference Include="..\AMud.ZScript\AMud.ZScript.csproj" />
+    <ProjectReference Include="..\AMud.Lua\AMud.Lua.csproj" />
+    <ProjectReference Include="..\AMud.Mapper\AMud.Mapper.csproj" />
+    <ProjectReference Include="..\AMud.Import\AMud.Import.csproj" />
+  </ItemGroup>
+</Project>
