@@ -1,0 +1,64 @@
+using AMud.Client.Ansi;
+using AMud.Client.Telnet;
+using AMud.Core.Text;
+
+namespace AMud.Client;
+
+/// <summary>Behavioural options for a <see cref="ClientSession"/>.</summary>
+public sealed class ClientSessionOptions
+{
+    public TelnetSessionOptions Telnet { get; set; } = new();
+
+    public AnsiParserOptions Ansi { get; set; } = new();
+
+    /// <summary>
+    /// A partial line that receives no more data for this long is treated as a prompt (prompt triggers fire
+    /// and it is shown). <see cref="TimeSpan.Zero"/> disables the timeout, leaving only GA/EOR detection.
+    /// </summary>
+    public TimeSpan PromptTimeout { get; set; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>Treat IAC GA / IAC EOR as the end of a line (Mudlet style) rather than zMUD's "prompt stays open until the newline".</summary>
+    public bool PromptMarkerEndsLine { get; set; }
+
+    /// <summary>Echo sent commands into the output.</summary>
+    public bool LocalEcho { get; set; } = true;
+
+    public TextStyle LocalEchoStyle { get; set; } = new(RgbColor.FromHex("#C0C000"), RgbColor.Default);
+
+    /// <summary>
+    /// When a command is sent while a prompt is displayed, append the echoed command to the prompt line and
+    /// finish it (zMUD behaviour: "&lt;100hp&gt; look"). The server's next line break is then absorbed.
+    /// </summary>
+    public bool EchoOnPromptLine { get; set; } = true;
+
+    public TextStyle ErrorStyle { get; set; } = new(RgbColor.FromHex("#FF4040"), RgbColor.Default, TextAttributes.Bold);
+
+    public string ErrorPrefix { get; set; } = "Error: ";
+
+    /// <summary>Default for connections that do not specify TLS (a profile can also set Options["UseTls"] = "true").</summary>
+    public bool UseTls { get; set; }
+
+    /// <summary>Accept self-signed / invalid TLS certificates (common among MUDs).</summary>
+    public bool AllowInvalidCertificates { get; set; } = true;
+
+    /// <summary>Decode bytes that are invalid UTF-8 as Latin-1 rather than U+FFFD.</summary>
+    public bool Latin1Fallback { get; set; } = true;
+
+    /// <summary>Write gagged lines to the session log.</summary>
+    public bool LogGaggedLines { get; set; }
+
+    /// <summary>Maximum nesting of <see cref="ClientSession.Show"/> calls made from triggers (loop protection).</summary>
+    public int MaxShowDepth { get; set; } = 16;
+
+    /// <summary>Interpret MXP when the server negotiates it.</summary>
+    public bool EnableMxp { get; set; } = true;
+
+    /// <summary>Interpret MSP "!!SOUND(...)" / "!!MUSIC(...)" lines.</summary>
+    public bool EnableMsp { get; set; } = true;
+
+    /// <summary>
+    /// If nothing handles <see cref="ClientSession.WindowLineAdded"/>, text addressed to another window (MXP &lt;DEST&gt;)
+    /// is shown in the main output instead of being lost.
+    /// </summary>
+    public bool FallbackUnhandledWindowText { get; set; } = true;
+}

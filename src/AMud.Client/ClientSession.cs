@@ -1,0 +1,1092 @@
+using System.Text;
+using AMud.Client.Alarms;
+using AMud.Client.Ansi;
+using AMud.Client.Logging;
+using AMud.Client.Mxp;
+using AMud.Client.Net;
+using AMud.Client.Telnet;
+using AMud.Client.Threading;
+using AMud.Client.Triggers;
+using AMud.Core.Mapping;
+using AMud.Core.Model;
+using AMud.Core.Scripting;
+using AMud.Core.Text;
+using ModelEventHandler = AMud.Core.Model.EventHandler;
+
+namespace AMud.Client;
+
+/// <summary>
+/// One MUD session: owns the profile, the connection and the telnet → (MXP) → ANSI → trigger pipeline, and
+/// implements <see cref="IClientHost"/> for script engines.
+/// </summary>
+/// <remarks>
+/// <para><b>Threading.</b> All session state is owned by the <see cref="Dispatcher"/> ("script thread"). Network
+/// I/O runs on background tasks and is marshalled onto it; timers (<see cref="Schedule"/>, alarms, prompt
+/// detection) fire onto it; scripts therefore never run concurrently. <see cref="IClientHost"/> members and
+/// <see cref="ReceiveData"/> must be called on the script thread. <see cref="SubmitInput"/>,
+/// <see cref="ConnectAsync"/>, <see cref="DisconnectAsync"/>, <see cref="SetWindowSize"/> and <see cref="Post"/>
+/// are safe from any thread. Events are raised on the script thread; UI handlers must marshal to the UI thread.</para>
+/// <para><b>Line pipeline.</b> A completed line becomes a <see cref="LineContext"/>, MSP sound triggers are
+/// extracted, triggers run (they may gag or modify it), then it is displayed (<see cref="LineAdded"/>) unless
+/// gagged, followed by <see cref="LineContext.InsertAfter"/> lines. A partial line becomes a prompt when IAC GA /
+/// IAC EOR arrives or after <see cref="ClientSessionOptions.PromptTimeout"/>: prompt triggers fire and it is shown
+/// via <see cref="PromptUpdated"/>; when the line is later completed the UI replaces it with the final line.</para>
+/// <para><b>Built-in script events</b> (<see cref="RaiseEvent"/>; handled by <see cref="ModelEventHandler"/> settings and
+/// <see cref="EventRaised"/>): <c>onConnect</c> (window/profile name, host, reconnect flag "0"/"1", as in cMUD);
+/// <c>onDisconnect</c> (reason); <c>onGMCP</c> (package, json) and
+/// <c>gmcp.&lt;Package&gt;</c> (package, json); <c>onMSDP</c> (variable, json); <c>onMSSP</c>.</para>
+/// </remarks>
+public sealed class ClientSession : IClientHost, IAsyncDisposable
+{
+    private readonly IScriptDispatcher _dispatcher;
+    private readonly bool _ownsDispatcher;
+    private readonly TimeProvider _time;
+    private readonly Func<ITransport> _transportFactory;
+    private readonly Dictionary<ScriptLanguage, IScriptEngine> _engines = new();
+    private readonly Dictionary<string, string> _gmcp = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, MsdpValue> _msdp = new(StringComparer.OrdinalIgnoreCase);
+    private readonly AnsiParser _parser;
+    private readonly List<string?> _deferredPromptEchoes = new();
+
+    private volatile Connection? _connection; // most recently requested connection
+    private Connection? _active;               // connection whose Connected event has been processed (script thread)
+    private TransportEndpoint? _lastEndpoint;
+    private TelnetSession _telnet;
+    private IncrementalTextDecoder _decoder;
+    private MxpProcessor? _mxp;
+    private Dictionary<string, List<ModelEventHandler>>? _eventHandlers;
+    private IReadOnlyDictionary<string, IReadOnlyList<string>> _mssp = new Dictionary<string, IReadOnlyList<string>>();
+    private bool _patternCompilerSet;
+    private volatile bool _reconnecting;
+    private int _cols = 80, _rows = 24;
+    private bool _ownsLog;
+
+    // Prompt state
+    private IDisposable? _promptTimer;
+    private long _promptVersion = -1;
+    private string? _promptRawText;
+    private StyledLine? _promptLine;
+    private bool _promptGagged;
+    private bool _promptShown;
+
+    // Re-entrancy
+    private LineContext? _currentContext;
+    private int _showDepth;
+    private int _inputTriggerDepth;
+    private bool _disposed;
+
+    /// <param name="profile">The session profile (settings tree, connection details).</param>
+    /// <param name="options">Behavioural options.</param>
+    /// <param name="dispatcher">Script-thread dispatcher; a <see cref="ScriptThreadDispatcher"/> is created (and owned) if null.</param>
+    /// <param name="timeProvider">Clock for timers, alarms and timestamps (inject a fake one in tests).</param>
+    /// <param name="transportFactory">Creates the transport for each connection attempt (default: <see cref="TcpTransport"/>).</param>
+    public ClientSession(
+        Profile profile,
+        ClientSessionOptions? options = null,
+        IScriptDispatcher? dispatcher = null,
+        TimeProvider? timeProvider = null,
+        Func<ITransport>? transportFactory = null)
+    {
+        Profile = profile;
+        Options = options ?? new ClientSessionOptions();
+        _ownsDispatcher = dispatcher is null;
+        _dispatcher = dispatcher ?? new ScriptThreadDispatcher($"aMUD script thread ({profile.Name})");
+        if (_dispatcher is ScriptThreadDispatcher std && _ownsDispatcher)
+            std.UnhandledException += (_, ex) => Error($"Unhandled exception: {ex.Message}");
+        _time = timeProvider ?? TimeProvider.System;
+        _transportFactory = transportFactory ?? (() => new TcpTransport());
+
+        Encoding = TextEncodings.Resolve(profile.Encoding);
+        _decoder = new IncrementalTextDecoder(Encoding, Options.Latin1Fallback);
+        _parser = new AnsiParser(Options.Ansi, localLines: false, _time);
+        _parser.LineCompleted += OnLineCompleted;
+        _parser.Bell += () => Bell?.Invoke(this, EventArgs.Empty);
+        _telnet = CreateTelnet(secure: false);
+
+        Triggers = new TriggerProcessor(this, _time, new AnsiEncoder(Options.Ansi.Palette, Options.Ansi.BoldAsBright));
+        Alarms = new AlarmScheduler(this, _time);
+        Alarms.Start();
+    }
+
+    // ================================================================== events (raised on the script thread)
+
+    /// <summary>A line to display in the main output (received, echoed or generated locally).</summary>
+    public event EventHandler<StyledLine>? LineAdded;
+
+    /// <summary>The partial (prompt) line to show below the output; null when it has been completed or removed.</summary>
+    public event EventHandler<StyledLine?>? PromptUpdated;
+
+    /// <summary>A line addressed to a named window (MXP &lt;DEST&gt;). If unhandled, see <see cref="ClientSessionOptions.FallbackUnhandledWindowText"/>.</summary>
+    public event EventHandler<WindowLineEventArgs>? WindowLineAdded;
+
+    /// <summary>The output should be cleared (#CLR).</summary>
+    public event System.EventHandler? Cleared;
+
+    public event EventHandler<string>? StatusChanged;
+
+    public event System.EventHandler? Connected;
+
+    public event EventHandler<DisconnectedEventArgs>? Disconnected;
+
+    /// <summary>True when the server has taken over echoing (the user is typing a password: hide input).</summary>
+    public event EventHandler<bool>? EchoModeChanged;
+
+    public event System.EventHandler? Bell;
+
+    /// <summary>A sound was requested by a script (#PLAY / #BEEP; null path = beep).</summary>
+    public event EventHandler<string?>? SoundRequested;
+
+    /// <summary>Sound or music requested by MSP or MXP.</summary>
+    public event EventHandler<MediaRequest>? MediaRequested;
+
+    public event EventHandler<GmcpMessage>? GmcpReceived;
+
+    public event EventHandler<MsdpEventArgs>? MsdpReceived;
+
+    public event EventHandler<IReadOnlyDictionary<string, IReadOnlyList<string>>>? MsspReceived;
+
+    /// <summary>Every event passed to <see cref="RaiseEvent"/> (built-in or script-raised).</summary>
+    public event EventHandler<ScriptEventArgs>? EventRaised;
+
+    /// <summary>The settings tree changed (<see cref="NotifySettingsChanged"/>); argument is the item, if known.</summary>
+    public event EventHandler<SettingItem?>? SettingsChanged;
+
+    /// <summary>MXP tags for the UI: IMAGE, GAUGE, STAT, FRAME, DEST, RELOCATE, USER, PASSWORD.</summary>
+    public event EventHandler<MxpTagEventArgs>? MxpTagReceived;
+
+    /// <summary>MXP room name / description / exits / number (for the mapper).</summary>
+    public event EventHandler<MxpRoomInfoEventArgs>? MxpRoomInfo;
+
+    /// <summary>An MXP variable was set; it has already been stored with <see cref="Profile.GetOrCreateVariable"/>.</summary>
+    public event EventHandler<MxpVariableEventArgs>? MxpVariableSet;
+
+    public event EventHandler<MxpEntityChange>? MxpEntityChanged;
+
+    /// <summary>MXP links with this expire name (null = all MXP links) should be disabled. See <see cref="MxpLink.IsExpiredBy"/>.</summary>
+    public event EventHandler<string?>? MxpLinksExpired;
+
+    /// <summary>MXP was switched on (true) or off (false).</summary>
+    public event EventHandler<bool>? MxpStateChanged;
+
+    /// <summary>Protocol diagnostics (telnet/MXP irregularities), for a debug view.</summary>
+    public event EventHandler<string>? Diagnostic;
+
+    // ================================================================== properties
+
+    public Profile Profile { get; }
+
+    public ClientSessionOptions Options { get; }
+
+    /// <summary>The script-thread dispatcher.</summary>
+    public IScriptDispatcher Dispatcher => _dispatcher;
+
+    public TimeProvider TimeProvider => _time;
+
+    public TriggerProcessor Triggers { get; }
+
+    public AlarmScheduler Alarms { get; }
+
+    /// <summary>The telnet state of the current connection.</summary>
+    public TelnetSession Telnet => _telnet;
+
+    /// <summary>The MXP interpreter, while MXP is active.</summary>
+    public MxpProcessor? Mxp => _mxp;
+
+    public bool IsConnected => _active is not null;
+
+    /// <summary>Where the current/last connection goes.</summary>
+    public TransportEndpoint? Endpoint => _lastEndpoint;
+
+    /// <summary>True while the server echoes input (password entry).</summary>
+    public bool IsPasswordMode { get; private set; }
+
+    /// <summary>The text encoding of the connection (from the profile, or negotiated via CHARSET).</summary>
+    public Encoding Encoding { get; private set; }
+
+    public string Status { get; private set; } = "";
+
+    /// <summary>Processes typed input: aliases, #commands, speedwalks. Supplied by the zScript engine; if null input is sent verbatim.</summary>
+    public ICommandProcessor? CommandProcessor { get; set; }
+
+    /// <summary>Compiles trigger patterns. Defaults to <see cref="DefaultPatternCompiler"/> until an engine provides one.</summary>
+    public IPatternCompiler PatternCompiler
+    {
+        get => Triggers.PatternCompiler;
+        set
+        {
+            _patternCompilerSet = true;
+            Triggers.PatternCompiler = value;
+        }
+    }
+
+    public IMapService? Map { get; set; }
+
+    /// <summary>Optional session log. The caller owns the writer (see <see cref="StartLog"/> for an owned one).</summary>
+    public LogWriter? Log { get; set; }
+
+    public IReadOnlyDictionary<string, string> GmcpData => _gmcp;
+
+    public IReadOnlyDictionary<string, MsdpValue> MsdpData => _msdp;
+
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> MsspData => _mssp;
+
+    /// <summary>The partial line currently shown as a prompt, if any.</summary>
+    public StyledLine? CurrentPrompt => _promptShown ? _promptLine : null;
+
+    // ================================================================== engines
+
+    /// <summary>
+    /// Registers a script engine (replacing any for the same language) and initializes it. An engine that also
+    /// implements <see cref="ICommandProcessor"/> or <see cref="IPatternCompiler"/> becomes the session's command
+    /// processor / pattern compiler unless one was set explicitly.
+    /// </summary>
+    public void RegisterEngine(IScriptEngine engine)
+    {
+        _engines[engine.Language] = engine;
+        engine.Initialize(this);
+        if (CommandProcessor is null && engine is ICommandProcessor processor) CommandProcessor = processor;
+        if (!_patternCompilerSet && engine is IPatternCompiler compiler) Triggers.PatternCompiler = compiler;
+    }
+
+    public IScriptEngine? GetEngine(ScriptLanguage language) => _engines.GetValueOrDefault(language);
+
+    public void RunScript(string code, ScriptLanguage language, ScriptContext context)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return;
+        var engine = GetEngine(language);
+        if (engine is null)
+        {
+            Error($"No {language} script engine is available{DescribeSource(context.Source)}.");
+            return;
+        }
+        try
+        {
+            engine.Execute(code, context);
+        }
+        catch (Exception ex)
+        {
+            Error($"Script error{DescribeSource(context.Source)}: {ex.Message}");
+        }
+    }
+
+    private static string DescribeSource(SettingItem? source) => source switch
+    {
+        null => "",
+        Trigger t => $" in trigger \"{(t.Name.Length > 0 ? t.Name : t.Pattern)}\"",
+        Alarm a => $" in alarm \"{(a.Name.Length > 0 ? a.Name : a.TimeSpec)}\"",
+        _ => $" in {source.Kind.ToString().ToLowerInvariant()} \"{source.Name}\"",
+    };
+
+    // ================================================================== connection
+
+    /// <summary>Connects to <paramref name="host"/>:<paramref name="port"/> (defaults: the profile's). Safe from any thread.
+    /// Failures are reported through <see cref="Error"/> and <see cref="Disconnected"/> rather than thrown.</summary>
+    public async Task ConnectAsync(string? host = null, int? port = null, bool? useTls = null, CancellationToken cancellationToken = default)
+    {
+        var endpoint = new TransportEndpoint(
+            host ?? Profile.Host,
+            port ?? Profile.Port,
+            useTls ?? (Options.UseTls || IsTrue(Profile.Options.GetValueOrDefault("UseTls"))),
+            Options.AllowInvalidCertificates);
+        _lastEndpoint = endpoint;
+
+        var connection = new Connection(_transportFactory);
+        connection.Connected += (_, _) => Post(() => OnConnected(connection));
+        connection.DataReceived += (_, data) => Post(() => OnData(connection, data));
+        connection.Disconnected += (_, e) => Post(() => OnDisconnected(connection, e));
+
+        var previous = Interlocked.Exchange(ref _connection, connection);
+        if (previous is not null) await previous.DisposeAsync().ConfigureAwait(false);
+
+        Post(() => SetStatus($"Connecting to {endpoint}..."));
+        try
+        {
+            await connection.ConnectAsync(endpoint, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Post(() =>
+            {
+                if (_connection == connection) Error($"Could not connect to {endpoint}: {ex.Message}");
+            });
+        }
+    }
+
+    /// <summary>Reconnects to the last endpoint.</summary>
+    public Task ReconnectAsync(CancellationToken cancellationToken = default)
+    {
+        _reconnecting = true;
+        var e = _lastEndpoint;
+        return e is null
+            ? ConnectAsync(cancellationToken: cancellationToken)
+            : ConnectAsync(e.Host, e.Port, e.UseTls, cancellationToken);
+    }
+
+    public async Task DisconnectAsync()
+    {
+        var connection = _connection;
+        if (connection is not null) await connection.DisconnectAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Connects to host:port (fire-and-forget; see <see cref="ConnectAsync"/>).</summary>
+    public void Connect(string host, int port) => _ = ConnectAsync(host, port);
+
+    /// <summary>Disconnects (fire-and-forget; see <see cref="DisconnectAsync"/>).</summary>
+    public void Disconnect() => _ = DisconnectAsync();
+
+    private void OnConnected(Connection connection)
+    {
+        if (_connection != connection) return; // superseded by a newer attempt
+        _active = connection;
+
+        _telnet.Dispose();
+        _telnet = CreateTelnet(connection.IsSecure);
+        _decoder = new IncrementalTextDecoder(Encoding = TextEncodings.Resolve(Profile.Encoding), Options.Latin1Fallback);
+        DeactivateMxp();
+        _parser.ResetStyle();
+        _gmcp.Clear();
+        _msdp.Clear();
+        ResetPromptState();
+
+        ApplyConnectClassFlags();
+        Alarms.SetConnected(_time.GetLocalNow());
+        SetStatus($"Connected to {connection.Endpoint}");
+        Connected?.Invoke(this, EventArgs.Empty);
+        var reconnect = _reconnecting;
+        _reconnecting = false;
+        RaiseEvent("onConnect", Profile.Name, connection.Endpoint?.Host ?? "", reconnect ? "1" : "0");
+    }
+
+    private void OnData(Connection connection, byte[] data)
+    {
+        if (_active != connection) return;
+        ReceiveData(data);
+    }
+
+    private void OnDisconnected(Connection connection, DisconnectedEventArgs e)
+    {
+        if (e.Reason == DisconnectReason.ConnectFailed)
+        {
+            if (_connection == connection)
+            {
+                SetStatus("Not connected");
+                Disconnected?.Invoke(this, e);
+            }
+            return;
+        }
+        if (_active != connection) return;
+
+        var tail = _decoder.Flush();
+        if (tail.Length > 0) _parser.Feed(tail);
+        _parser.CompletePartialLine();
+        CancelPromptTimer();
+        if (_promptShown)
+        {
+            _promptShown = false;
+            PromptUpdated?.Invoke(this, null);
+        }
+        ResetPromptState();
+
+        _active = null;
+        Alarms.SetConnected(null);
+        if (IsPasswordMode)
+        {
+            IsPasswordMode = false;
+            EchoModeChanged?.Invoke(this, false);
+        }
+        if (e.Error is not null && e.Reason == DisconnectReason.Error) Error($"Connection lost: {e.Error.Message}");
+        SetStatus("Disconnected");
+        Disconnected?.Invoke(this, e);
+        RaiseEvent("onDisconnect", e.Reason.ToString());
+    }
+
+    private void ApplyConnectClassFlags()
+    {
+        var changed = false;
+        foreach (var cls in Profile.All<ClassFolder>())
+        {
+            if ((cls.Flags & ClassFlags.EnableOnConnect) != 0 && !cls.Enabled) { cls.Enabled = true; changed = true; }
+            if ((cls.Flags & ClassFlags.DisableOnConnect) != 0 && cls.Enabled) { cls.Enabled = false; changed = true; }
+        }
+        if (changed) NotifySettingsChanged();
+    }
+
+    private static bool IsTrue(string? value) =>
+        value is not null && (value.Equals("true", StringComparison.OrdinalIgnoreCase) || value == "1" || value.Equals("yes", StringComparison.OrdinalIgnoreCase));
+
+    // ================================================================== telnet wiring
+
+    private TelnetSession CreateTelnet(bool secure)
+    {
+        var t = new TelnetSession(Options.Telnet, secure);
+        t.DataReceived += OnTelnetData;
+        t.PromptMarkerReceived += _ => HandlePrompt(marker: true);
+        t.EchoChanged += serverEchoes =>
+        {
+            if (IsPasswordMode == serverEchoes) return;
+            IsPasswordMode = serverEchoes;
+            EchoModeChanged?.Invoke(this, serverEchoes);
+        };
+        t.GmcpReceived += OnGmcp;
+        t.MsdpReceived += OnMsdp;
+        t.MsspReceived += OnMssp;
+        t.CharsetNegotiated += name => SetEncoding(TextEncodings.Resolve(name));
+        t.Output += bytes => _active?.Send(bytes);
+        t.ProtocolError += message => Diagnostic?.Invoke(this, message);
+        t.OptionChanged += (option, _, enabled) =>
+        {
+            if (option != TelnetOption.Mxp) return;
+            if (enabled) ActivateMxp();
+            else if (!t.IsEnabled(TelnetOption.Mxp, OptionSide.Local) && !t.IsEnabled(TelnetOption.Mxp, OptionSide.Remote)) DeactivateMxp();
+        };
+        t.SubnegotiationReceived += (option, _) =>
+        {
+            if (option == TelnetOption.Mxp) ActivateMxp(); // IAC SB MXP IAC SE: start MXP
+        };
+        t.SetWindowSize(_cols, _rows);
+        return t;
+    }
+
+    private void OnTelnetData(ReadOnlySpan<byte> bytes)
+    {
+        var text = _decoder.Decode(bytes);
+        if (text.Length > 0) _parser.Feed(text);
+    }
+
+    /// <summary>
+    /// Processes bytes as though received from the server (telnet → decoding → MXP/ANSI → triggers).
+    /// Used by the connection, and directly by tests and log replay. Script thread only.
+    /// </summary>
+    public void ReceiveData(ReadOnlySpan<byte> data)
+    {
+        CancelPromptTimer();
+        _telnet.Receive(data);
+        if (Options.PromptTimeout > TimeSpan.Zero && _parser.HasPartialLine && _parser.PartialLineVersion != _promptVersion)
+        {
+            _promptTimer = Schedule(Options.PromptTimeout, () =>
+            {
+                _promptTimer = null;
+                HandlePrompt(marker: false);
+            });
+        }
+    }
+
+    /// <summary>Changes the text encoding (takes effect for subsequent data).</summary>
+    public void SetEncoding(Encoding encoding)
+    {
+        Encoding = encoding;
+        _decoder.Encoding = encoding;
+    }
+
+    /// <summary>Updates the window size reported via NAWS. Safe from any thread.</summary>
+    public void SetWindowSize(int columns, int rows)
+    {
+        _cols = columns;
+        _rows = rows;
+        _dispatcher.Run(() => _telnet.SetWindowSize(columns, rows));
+    }
+
+    private void OnGmcp(GmcpMessage message)
+    {
+        _gmcp[message.Package] = message.Json ?? "";
+        GmcpReceived?.Invoke(this, message);
+        RaiseEvent("onGMCP", message.Package, message.Json ?? "");
+        RaiseEvent("gmcp." + message.Package, message.Package, message.Json ?? "");
+    }
+
+    private void OnMsdp(string variable, MsdpValue value)
+    {
+        _msdp[variable] = value;
+        MsdpReceived?.Invoke(this, new MsdpEventArgs(variable, value));
+        RaiseEvent("onMSDP", variable, value.ToJson());
+    }
+
+    private void OnMssp(IReadOnlyDictionary<string, IReadOnlyList<string>> data)
+    {
+        _mssp = data;
+        MsspReceived?.Invoke(this, data);
+        RaiseEvent("onMSSP");
+    }
+
+    public void SendGmcp(string package, string? json = null) => _telnet.SendGmcp(package, json);
+
+    /// <summary>Sends an MSDP command, e.g. ("REPORT", "HEALTH").</summary>
+    public bool SendMsdp(string variable, params string[] values) => _telnet.SendMsdp(variable, values);
+
+    // ================================================================== MXP
+
+    private void ActivateMxp()
+    {
+        if (!Options.EnableMxp || _mxp is not null) return;
+        var m = new MxpProcessor(new MxpOptions
+        {
+            ClientName = "aMUD",
+            ClientVersion = Options.Telnet.ClientVersion,
+            Palette = Options.Ansi.Palette,
+        });
+        m.Reply += text => SendRaw(text + "\r\n");
+        m.TagReceived += OnMxpTag;
+        m.RoomInfo += (kind, text) => MxpRoomInfo?.Invoke(this, new MxpRoomInfoEventArgs(kind, text));
+        m.VariableSet += SetMxpVariable;
+        m.EntityChanged += change =>
+        {
+            MxpEntityChanged?.Invoke(this, change);
+            if (change is { IsPublished: true, Value: not null }) SetMxpVariable(change.Name, change.Value);
+        };
+        m.LinksExpired += name => MxpLinksExpired?.Invoke(this, name);
+        m.MediaRequested += request => MediaRequested?.Invoke(this, request);
+        m.WindowLine += OnWindowLine;
+        m.Disabled += () => Post(DeactivateMxp); // not while the parser is mid-feed
+        m.Diagnostic += message => Diagnostic?.Invoke(this, message);
+        _mxp = m;
+        _parser.Mxp = m;
+        MxpStateChanged?.Invoke(this, true);
+    }
+
+    private void DeactivateMxp()
+    {
+        if (_mxp is null) return;
+        _parser.Mxp = null;
+        _mxp = null;
+        MxpStateChanged?.Invoke(this, false);
+    }
+
+    /// <summary>Switches MXP on or off manually (e.g. for servers that use MXP without negotiating it).</summary>
+    public void SetMxpEnabled(bool enabled)
+    {
+        if (enabled) ActivateMxp();
+        else DeactivateMxp();
+    }
+
+    private void OnMxpTag(MxpTagEventArgs tag)
+    {
+        switch (tag.Tag)
+        {
+            case "USER" when !string.IsNullOrEmpty(Profile.Character):
+                SendRaw(Profile.Character + "\r\n");
+                break;
+            case "PASSWORD" when Profile.Options.TryGetValue("Password", out var password) && password.Length > 0:
+                SendRaw(password + "\r\n");
+                break;
+        }
+        MxpTagReceived?.Invoke(this, tag);
+    }
+
+    private void SetMxpVariable(string name, string value)
+    {
+        var existed = Profile.FindVariable(name) is not null;
+        var variable = Profile.GetOrCreateVariable(name);
+        variable.Value = value;
+        if (!existed) NotifySettingsChanged(variable);
+        MxpVariableSet?.Invoke(this, new MxpVariableEventArgs(name, value));
+    }
+
+    private void OnWindowLine(string window, StyledLine line)
+    {
+        if (WindowLineAdded is not null) WindowLineAdded(this, new WindowLineEventArgs(window, line));
+        else if (Options.FallbackUnhandledWindowText) Display(line);
+    }
+
+    // ================================================================== line pipeline
+
+    private void OnLineCompleted(StyledLine raw)
+    {
+        CancelPromptTimer();
+        var line = raw;
+        var excludePromptTriggers = false;
+        var gagged = false;
+        if (_promptRawText is not null)
+        {
+            if (raw.Text == _promptRawText)
+            {
+                // The prompt was completed without new text: keep what prompt triggers did to it.
+                line = _promptLine!;
+                excludePromptTriggers = true;
+                gagged = _promptGagged;
+            }
+            ResetPromptState();
+        }
+        if (_promptShown)
+        {
+            _promptShown = false;
+            PromptUpdated?.Invoke(this, null);
+        }
+        ProcessIncomingLine(line, excludePromptTriggers, gagged);
+    }
+
+    private void ProcessIncomingLine(StyledLine line, bool excludePromptTriggers, bool gagged)
+    {
+        if (Options.EnableMsp && ExtractMsp(line)) gagged = true;
+        var ctx = new LineContext(line) { Gagged = gagged };
+        RunTriggers(ctx, excludePromptTriggers);
+        Output(ctx);
+    }
+
+    private void RunTriggers(LineContext ctx, bool excludePromptTriggers)
+    {
+        var previous = _currentContext;
+        _currentContext = ctx;
+        try
+        {
+            Triggers.ProcessLine(ctx, excludePromptTriggers);
+        }
+        catch (Exception ex)
+        {
+            Error($"Trigger processing failed: {ex.Message}");
+        }
+        finally
+        {
+            _currentContext = previous;
+        }
+    }
+
+    /// <summary>Removes MSP triggers from the line and raises <see cref="MediaRequested"/>; true if nothing else was on the line.</summary>
+    private bool ExtractMsp(StyledLine line)
+    {
+        var text = line.Text;
+        if (!MspParser.MayContain(text)) return false;
+        var found = MspParser.Extract(text);
+        if (found.Count == 0) return false;
+        for (var i = found.Count - 1; i >= 0; i--) line.Replace(found[i].Start, found[i].Length, "");
+        foreach (var (request, _, _) in found) MediaRequested?.Invoke(this, request);
+        return line.Text.Trim().Length == 0;
+    }
+
+    private void Output(LineContext ctx)
+    {
+        if (!ctx.Gagged) Display(ctx.Line);
+        else if (Options.LogGaggedLines) WriteLog(ctx.Line);
+        foreach (var extra in ctx.InsertAfter) Display(extra);
+    }
+
+    private void Display(StyledLine line)
+    {
+        WriteLog(line);
+        LineAdded?.Invoke(this, line);
+    }
+
+    private void WriteLog(StyledLine line)
+    {
+        var log = Log;
+        if (log is null) return;
+        try
+        {
+            log.WriteLine(line);
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            Log = null;
+            Error($"Logging stopped: {ex.Message}");
+        }
+    }
+
+    // ------------------------------------------------------------------ prompts
+
+    private void HandlePrompt(bool marker)
+    {
+        if (!_parser.HasPartialLine) return;
+        if (_parser.PartialLineVersion != _promptVersion) ProcessPrompt();
+        if (!_parser.HasPartialLine || _promptLine is null) return; // committed by a trigger's command
+
+        if (marker && Options.PromptMarkerEndsLine)
+        {
+            _parser.TakePartialLine();
+            var line = _promptLine;
+            var gagged = _promptGagged;
+            ResetPromptState();
+            if (_promptShown)
+            {
+                _promptShown = false;
+                PromptUpdated?.Invoke(this, null);
+            }
+            ProcessIncomingLine(line, excludePromptTriggers: true, gagged);
+            return;
+        }
+
+        if (_promptGagged)
+        {
+            if (_promptShown)
+            {
+                _promptShown = false;
+                PromptUpdated?.Invoke(this, null);
+            }
+            return;
+        }
+        _promptShown = true;
+        PromptUpdated?.Invoke(this, _promptLine);
+    }
+
+    /// <summary>Runs prompt triggers on the current partial line and records the result.</summary>
+    private void ProcessPrompt()
+    {
+        CancelPromptTimer();
+        var raw = _parser.PeekPartialLine();
+        var rawText = raw.Text;
+        var ctx = new LineContext(raw, isPrompt: true);
+        _deferredPromptEchoes.Clear();
+        RunTriggers(ctx, excludePromptTriggers: false);
+
+        _promptVersion = _parser.PartialLineVersion;
+        _promptRawText = rawText;
+        _promptLine = ctx.Line;
+        _promptGagged = ctx.Gagged;
+        foreach (var extra in ctx.InsertAfter) Display(extra);
+
+        if (_deferredPromptEchoes.Count > 0)
+        {
+            // Prompt triggers sent commands (e.g. auto-login): show them on the prompt line, zMUD style.
+            var echoes = _deferredPromptEchoes.ToList();
+            _deferredPromptEchoes.Clear();
+            if (!Options.EchoOnPromptLine || !CommitPrompt(echoes[0]))
+            {
+                if (echoes[0] is { } first) Display(EchoLine(first));
+            }
+            foreach (var echo in echoes.Skip(1))
+                if (echo is not null) Display(EchoLine(echo));
+        }
+    }
+
+    /// <summary>Finishes the partial line (prompt) because the user sent a command, appending the echo.</summary>
+    private bool CommitPrompt(string? echo)
+    {
+        if (!_parser.HasPartialLine) return false;
+        if (_parser.PartialLineVersion != _promptVersion)
+        {
+            ProcessPrompt();
+            if (!_parser.HasPartialLine) return false;
+        }
+
+        _parser.TakePartialLine();
+        var line = _promptLine!;
+        var gagged = _promptGagged;
+        ResetPromptState();
+        if (_promptShown)
+        {
+            _promptShown = false;
+            PromptUpdated?.Invoke(this, null);
+        }
+        _parser.SuppressNextLineBreak(); // the server's newline after our command would leave an empty line
+
+        if (echo is not null) line.Append(echo, Options.LocalEchoStyle);
+        if (!gagged) Display(line);
+        else if (echo is not null) Display(EchoLine(echo));
+        return true;
+    }
+
+    private void ResetPromptState()
+    {
+        _promptVersion = -1;
+        _promptRawText = null;
+        _promptLine = null;
+        _promptGagged = false;
+    }
+
+    private void CancelPromptTimer()
+    {
+        _promptTimer?.Dispose();
+        _promptTimer = null;
+    }
+
+    // ================================================================== input / output (IClientHost)
+
+    /// <summary>Queues typed input for processing on the script thread (UI entry point). Safe from any thread.</summary>
+    public void SubmitInput(string input) => _dispatcher.Run(() => Guard(() => ExecuteInput(input)));
+
+    public void ExecuteInput(string input, ScriptContext? context = null)
+    {
+        if (CommandProcessor is { } processor)
+        {
+            try
+            {
+                processor.ProcessInput(input, context);
+            }
+            catch (Exception ex)
+            {
+                Error($"Command error: {ex.Message}");
+            }
+            return;
+        }
+        Send(input);
+    }
+
+    public void Send(string text)
+    {
+        foreach (var line in text.Split('\n')) SendLine(line.TrimEnd('\r'));
+    }
+
+    private void SendLine(string command)
+    {
+        if (!IsConnected)
+        {
+            Error("Not connected.");
+            return;
+        }
+
+        if (_inputTriggerDepth == 0)
+        {
+            var ctx = new LineContext(new StyledLine(command) { IsLocal = true });
+            _inputTriggerDepth++;
+            try
+            {
+                Triggers.ProcessInput(ctx);
+            }
+            catch (Exception ex)
+            {
+                Error($"Input trigger failed: {ex.Message}");
+            }
+            finally
+            {
+                _inputTriggerDepth--;
+            }
+            if (ctx.Gagged) return; // an input trigger swallowed the command
+            command = ctx.Line.Text;
+        }
+
+        EchoCommand(command);
+        _telnet.SendData(Encoding.GetBytes(command + "\r\n"));
+    }
+
+    private void EchoCommand(string command)
+    {
+        var echo = Options.LocalEcho && !IsPasswordMode ? command : null;
+        switch (_currentContext)
+        {
+            case { IsPrompt: true }:
+                _deferredPromptEchoes.Add(echo);
+                return;
+            case { } line:
+                if (echo is not null) line.InsertAfter.Add(EchoLine(echo)); // after the line that triggered it
+                return;
+        }
+        if (Options.EchoOnPromptLine && CommitPrompt(echo)) return;
+        if (echo is not null) Display(EchoLine(echo));
+    }
+
+    private StyledLine EchoLine(string text)
+    {
+        var line = new StyledLine { IsLocal = true, Timestamp = _time.GetLocalNow().DateTime };
+        line.Append(text, Options.LocalEchoStyle);
+        return line;
+    }
+
+    public void SendRaw(string text)
+    {
+        if (!IsConnected) return;
+        _telnet.SendData(Encoding.GetBytes(text));
+    }
+
+    /// <summary>Displays local text. ANSI codes and open MXP tags (e.g. &lt;color red&gt;) are interpreted, as in cMUD's #ECHO.</summary>
+    public void Echo(string text)
+    {
+        foreach (var line in ParseLocal(text, local: true, secureMxp: false)) Display(line);
+    }
+
+    public void Echo(StyledLine line) => Display(line);
+
+    /// <summary>Processes text as if received from the MUD, so triggers fire (#SHOW). Open MXP tags are interpreted.</summary>
+    public void Show(string text) => ShowCore(text, secureMxp: false);
+
+    /// <summary>Like <see cref="Show"/> but secure MXP tags (&lt;send&gt;, &lt;a&gt;, ...) are allowed (cMUD #MXP).</summary>
+    public void ShowMxp(string text) => ShowCore(text, secureMxp: true);
+
+    private void ShowCore(string text, bool secureMxp)
+    {
+        if (_showDepth >= Options.MaxShowDepth)
+        {
+            Error("#SHOW nested too deeply (trigger loop?).");
+            return;
+        }
+        _showDepth++;
+        try
+        {
+            foreach (var line in ParseLocal(text, local: false, secureMxp))
+                ProcessIncomingLine(line, excludePromptTriggers: false, gagged: false);
+        }
+        finally
+        {
+            _showDepth--;
+        }
+    }
+
+    /// <summary>Parses locally generated text (ANSI, plus MXP unless disabled) into complete lines.</summary>
+    private List<StyledLine> ParseLocal(string text, bool local, bool secureMxp)
+    {
+        var parser = new AnsiParser(Options.Ansi, local, _time);
+        var lines = new List<StyledLine>();
+        parser.LineCompleted += lines.Add;
+        if (Options.EnableMxp && (secureMxp || text.Contains('<') || text.Contains('&')))
+        {
+            var mxp = new MxpProcessor(new MxpOptions { Palette = Options.Ansi.Palette, SuppressMarkupOnlyLines = false });
+            mxp.WindowLine += OnWindowLine;
+            mxp.VariableSet += SetMxpVariable;
+            mxp.MediaRequested += request => MediaRequested?.Invoke(this, request);
+            parser.Mxp = mxp;
+            if (secureMxp) parser.Feed("\x1B[6z"); // lock secure mode for the whole text
+        }
+        parser.Feed(text);
+        // Terminate the last line through the pipeline so that unfinished MXP markup is flushed as text.
+        if (text.Length > 0 && !text.EndsWith('\n')) parser.Feed("\n");
+        return lines;
+    }
+
+    public void Error(string message)
+    {
+        var line = new StyledLine { IsLocal = true, Timestamp = _time.GetLocalNow().DateTime };
+        line.Append(Options.ErrorPrefix + message, Options.ErrorStyle);
+        Display(line);
+    }
+
+    public void SetStatus(string text)
+    {
+        Status = text;
+        StatusChanged?.Invoke(this, text);
+    }
+
+    public void PlaySound(string? path) => SoundRequested?.Invoke(this, path);
+
+    /// <summary>Asks the UI to clear the output window (#CLR).</summary>
+    public void Clear() => Cleared?.Invoke(this, EventArgs.Empty);
+
+    // ================================================================== events & settings
+
+    public void RaiseEvent(string name, params string[] args)
+    {
+        if (HandlersFor(name) is { } handlers)
+        {
+            var all = new string[args.Length + 1];
+            all[0] = string.Join(' ', args);
+            args.CopyTo(all, 1);
+            foreach (var handler in handlers.ToList())
+            {
+                if (!handler.IsEffectivelyEnabled || handler.Parent is null) continue;
+                var named = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                for (var i = 0; i < handler.Parameters.Count; i++)
+                    named[handler.Parameters[i].TrimStart('$', '%', '@')] = i < args.Length ? args[i] : "";
+                RunScript(handler.Script, handler.Language, new ScriptContext { Args = all, Named = named, Source = handler });
+            }
+        }
+        EventRaised?.Invoke(this, new ScriptEventArgs(name, args));
+    }
+
+    private List<ModelEventHandler>? HandlersFor(string name)
+    {
+        _eventHandlers ??= Profile.Active<ModelEventHandler>()
+            .GroupBy(h => h.EventName, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+        return _eventHandlers.GetValueOrDefault(name);
+    }
+
+    public void NotifySettingsChanged(SettingItem? item = null)
+    {
+        if (item is Variable)
+        {
+            Triggers.CheckExpressions(); // expression states are re-tested when variables change
+        }
+        else
+        {
+            Triggers.Invalidate(item);
+            _eventHandlers = null;
+            Alarms.Refresh();
+        }
+        SettingsChanged?.Invoke(this, item);
+    }
+
+    // ================================================================== scheduling
+
+    public IDisposable Schedule(TimeSpan delay, Action action)
+    {
+        var op = new ScheduledAction(this, action);
+        op.Start(delay < TimeSpan.Zero ? TimeSpan.Zero : delay);
+        return op;
+    }
+
+    /// <summary>Queues work on the script thread, reporting any exception through <see cref="Error"/>. Safe from any thread.</summary>
+    public void Post(Action action) => _dispatcher.Post(() => Guard(action));
+
+    private void Guard(Action action)
+    {
+        if (_disposed) return;
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            Error($"Internal error: {ex.Message}");
+        }
+    }
+
+    private sealed class ScheduledAction(ClientSession session, Action action) : IDisposable
+    {
+        private ITimer? _timer;
+        private volatile bool _cancelled;
+
+        public void Start(TimeSpan delay) =>
+            _timer = session._time.CreateTimer(static s => ((ScheduledAction)s!).Elapsed(), this, delay, Timeout.InfiniteTimeSpan);
+
+        private void Elapsed() => session.Post(() =>
+        {
+            if (_cancelled) return;
+            _cancelled = true;
+            _timer?.Dispose();
+            action();
+        });
+
+        public void Dispose()
+        {
+            _cancelled = true;
+            _timer?.Dispose();
+        }
+    }
+
+    // ================================================================== logging & disposal
+
+    /// <summary>Starts logging to a file (closing any session-owned log).</summary>
+    public void StartLog(string path, LogFormat format)
+    {
+        StopLog();
+        Log = LogWriter.Create(path, format, Options.Ansi.Palette);
+        _ownsLog = true;
+    }
+
+    /// <summary>Stops logging (closing the file if it was opened by <see cref="StartLog"/>).</summary>
+    public void StopLog()
+    {
+        if (_ownsLog) Log?.Dispose();
+        _ownsLog = false;
+        Log = null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+        var connection = _connection;
+        if (connection is not null) await connection.DisposeAsync().ConfigureAwait(false);
+        void Cleanup()
+        {
+            CancelPromptTimer();
+            Alarms.Stop();
+            Triggers.ResetAll();
+            StopLog();
+            _telnet.Dispose();
+            _disposed = true;
+        }
+
+        if (_dispatcher.CheckAccess())
+        {
+            Cleanup();
+        }
+        else
+        {
+            try
+            {
+                await _dispatcher.InvokeAsync(Cleanup).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                _disposed = true; // the dispatcher is not being pumped; drop further work
+            }
+        }
+        if (_ownsDispatcher && _dispatcher is IDisposable d) d.Dispose();
+    }
+}

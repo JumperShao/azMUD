@@ -1,0 +1,554 @@
+using System.Buffers.Binary;
+using System.Text;
+using System.Text.Json;
+
+namespace AMud.Client.Telnet;
+
+/// <summary>
+/// Sans-IO telnet protocol engine. Feed received bytes to <see cref="Receive"/>; application data,
+/// prompt markers and out-of-band messages are reported through events (in stream order), and bytes
+/// that must be transmitted are reported through <see cref="Output"/>.
+/// </summary>
+/// <remarks>
+/// Handles IAC escaping, RFC 1143 option negotiation, ECHO, SGA, NAWS, TTYPE/MTTS, CHARSET, EOR/GA,
+/// MCCP2 and legacy MCCP1 (inbound compression, including a compressed stream that begins or ends
+/// mid-buffer; v2 is preferred when both are offered),
+/// MCCP3 (outbound compression), GMCP, MSDP and MSSP. Not thread-safe: use from one thread.
+/// </remarks>
+public sealed class TelnetSession : IDisposable
+{
+    private enum State : byte { Data, Iac, Negotiate, SubOption, SubData, SubIac }
+
+    private const byte TtypeIs = 0, TtypeSend = 1;
+    private const byte CharsetRequest = 1, CharsetAccepted = 2, CharsetRejected = 3;
+    private static readonly byte[] EscapedIac = [TelnetCommand.IAC];
+
+    private readonly TelnetSessionOptions _options;
+    private readonly bool _isSecure;
+    private readonly List<byte> _sub = new();
+    private readonly ByteSpanHandler _parseDecompressed;
+
+    private State _state;
+    private byte _verb;
+    private byte _subOption;
+    private bool _subOverflow;
+    private bool _startCompression;
+    private ZlibInflater? _inflater;
+    private byte _compressionOption;
+    private ZlibDeflater? _deflater;
+    private int _ttypeIndex;
+    private bool _disposed;
+
+    public TelnetSession(TelnetSessionOptions? options = null, bool isSecure = false)
+    {
+        _options = options ?? new TelnetSessionOptions();
+        _isSecure = isSecure;
+        Negotiator = new TelnetOptionNegotiator(Accept, SendNegotiation, OnOptionChanged);
+        Negotiator.ProtocolError += m => ProtocolError?.Invoke(m);
+        _parseDecompressed = span => Parse(span, fromCompressedStream: true);
+    }
+
+    /// <summary>Application data (already unescaped and decompressed). The span is only valid during the call.</summary>
+    public event ByteSpanHandler? DataReceived;
+
+    /// <summary>IAC GA or IAC EOR was received: the text since the last newline is a prompt. Argument is the command byte.</summary>
+    public event Action<byte>? PromptMarkerReceived;
+
+    /// <summary>Any other telnet command (NOP, AYT, BRK, ...).</summary>
+    public event Action<byte>? CommandReceived;
+
+    /// <summary>The server started (true) or stopped (false) echoing: true means the user is typing a password.</summary>
+    public event Action<bool>? EchoChanged;
+
+    /// <summary>An option was enabled or disabled on a side.</summary>
+    public event Action<byte, OptionSide, bool>? OptionChanged;
+
+    public event Action<GmcpMessage>? GmcpReceived;
+
+    /// <summary>One top-level MSDP variable and its value.</summary>
+    public event Action<string, MsdpValue>? MsdpReceived;
+
+    public event Action<IReadOnlyDictionary<string, IReadOnlyList<string>>>? MsspReceived;
+
+    /// <summary>A character set was agreed via the CHARSET option. Argument is the charset name as offered.</summary>
+    public event Action<string>? CharsetNegotiated;
+
+    /// <summary>Inbound (MCCP2/MCCP1) compression started (true) or ended (false).</summary>
+    public event Action<bool>? CompressionChanged;
+
+    /// <summary>A subnegotiation for an option this class does not interpret (e.g. MXP, NEW-ENVIRON).</summary>
+    public event Action<byte, byte[]>? SubnegotiationReceived;
+
+    /// <summary>Bytes to write to the network, in order.</summary>
+    public event Action<byte[]>? Output;
+
+    /// <summary>A malformed or unexpected sequence was received (diagnostic only; parsing continues).</summary>
+    public event Action<string>? ProtocolError;
+
+    public TelnetOptionNegotiator Negotiator { get; }
+
+    /// <summary>True while the server echoes our input (password mode).</summary>
+    public bool ServerEchoes => Negotiator.IsEnabled(TelnetOption.Echo, OptionSide.Remote);
+
+    /// <summary>True while inbound data is MCCP-compressed.</summary>
+    public bool IsCompressing => _inflater is not null;
+
+    /// <summary>True while outbound data is MCCP3-compressed.</summary>
+    public bool IsOutboundCompressed => _deflater is not null;
+
+    public int WindowWidth { get; private set; } = 80;
+    public int WindowHeight { get; private set; } = 24;
+
+    public bool IsEnabled(byte option, OptionSide side) => Negotiator.IsEnabled(option, side);
+
+    /// <summary>The MTTS bit vector reported to the server.</summary>
+    public int MttsValue => (int)(_options.Mtts | (_isSecure ? MttsFlags.Ssl : 0));
+
+    // ------------------------------------------------------------------ receive
+
+    /// <summary>Processes bytes received from the network.</summary>
+    public void Receive(ReadOnlySpan<byte> data)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        while (!data.IsEmpty)
+        {
+            if (_inflater is null)
+            {
+                data = data[Parse(data, fromCompressedStream: false)..];
+                continue;
+            }
+
+            int consumed;
+            try
+            {
+                consumed = _inflater.Inflate(data, _parseDecompressed);
+            }
+            catch (InvalidDataException ex)
+            {
+                ProtocolError?.Invoke($"MCCP decompression failed: {ex.Message}");
+                EndCompression();
+                Negotiator.Request(_compressionOption, OptionSide.Remote, enable: false);
+                return; // the rest of this buffer is undecodable
+            }
+            data = data[consumed..];
+            if (_inflater.IsFinished) EndCompression();
+        }
+    }
+
+    /// <summary>Parses raw telnet bytes; returns the number consumed (stops early when compression starts).</summary>
+    private int Parse(ReadOnlySpan<byte> data, bool fromCompressedStream)
+    {
+        var runStart = -1;
+        for (var i = 0; i < data.Length; i++)
+        {
+            var b = data[i];
+            switch (_state)
+            {
+                case State.Data:
+                    if (b == TelnetCommand.IAC)
+                    {
+                        FlushRun(data, ref runStart, i);
+                        _state = State.Iac;
+                    }
+                    else if (runStart < 0)
+                    {
+                        runStart = i;
+                    }
+                    break;
+
+                case State.Iac:
+                    _state = State.Data;
+                    switch (b)
+                    {
+                        case TelnetCommand.IAC:
+                            DataReceived?.Invoke(EscapedIac);
+                            break;
+                        case TelnetCommand.WILL or TelnetCommand.WONT or TelnetCommand.DO or TelnetCommand.DONT:
+                            _verb = b;
+                            _state = State.Negotiate;
+                            break;
+                        case TelnetCommand.SB:
+                            _state = State.SubOption;
+                            break;
+                        case TelnetCommand.GA or TelnetCommand.EOR:
+                            PromptMarkerReceived?.Invoke(b);
+                            break;
+                        case TelnetCommand.SE:
+                            ProtocolError?.Invoke("Stray IAC SE");
+                            break;
+                        default:
+                            CommandReceived?.Invoke(b);
+                            break;
+                    }
+                    break;
+
+                case State.Negotiate:
+                    _state = State.Data;
+                    Negotiator.Receive(_verb, b);
+                    break;
+
+                case State.SubOption:
+                    _subOption = b;
+                    _sub.Clear();
+                    _subOverflow = false;
+                    _state = State.SubData;
+                    break;
+
+                case State.SubData:
+                    if (b == TelnetCommand.IAC)
+                    {
+                        _state = State.SubIac;
+                    }
+                    else if (b == TelnetCommand.SE && _subOption == TelnetOption.Mccp1 && _sub is [TelnetCommand.WILL])
+                    {
+                        // MCCP v1's start marker is the malformed "IAC SB 85 WILL SE" (no IAC before SE).
+                        _state = State.Data;
+                        if (FinishSubnegotiation(fromCompressedStream)) return i + 1;
+                    }
+                    else
+                    {
+                        AppendSub(b);
+                    }
+                    break;
+
+                case State.SubIac:
+                    if (b == TelnetCommand.IAC)
+                    {
+                        AppendSub(b);
+                        _state = State.SubData;
+                    }
+                    else if (b == TelnetCommand.SE)
+                    {
+                        _state = State.Data;
+                        if (FinishSubnegotiation(fromCompressedStream)) return i + 1;
+                    }
+                    else
+                    {
+                        // IAC <command> inside a subnegotiation: the SB was never terminated. Abandon it
+                        // and process the command normally.
+                        ProtocolError?.Invoke($"Unterminated subnegotiation for {TelnetOption.Name(_subOption)}");
+                        _state = State.Iac;
+                        i--;
+                    }
+                    break;
+            }
+        }
+        FlushRun(data, ref runStart, data.Length);
+        return data.Length;
+    }
+
+    /// <summary>Handles a completed subnegotiation; returns true if inbound compression starts after it.</summary>
+    private bool FinishSubnegotiation(bool fromCompressedStream)
+    {
+        HandleSubnegotiation();
+        if (!_startCompression) return false;
+        _startCompression = false;
+        if (fromCompressedStream) return false; // cannot nest compressed streams
+        StartCompression();
+        return true;
+    }
+
+    private void FlushRun(ReadOnlySpan<byte> data, ref int runStart, int end)
+    {
+        if (runStart < 0) return;
+        if (end > runStart) DataReceived?.Invoke(data[runStart..end]);
+        runStart = -1;
+    }
+
+    private void AppendSub(byte b)
+    {
+        if (_sub.Count < _options.MaxSubnegotiationLength) _sub.Add(b);
+        else if (!_subOverflow)
+        {
+            _subOverflow = true;
+            ProtocolError?.Invoke($"Subnegotiation for {TelnetOption.Name(_subOption)} exceeded {_options.MaxSubnegotiationLength} bytes; truncated");
+        }
+    }
+
+    private void HandleSubnegotiation()
+    {
+        var payload = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_sub);
+        switch (_subOption)
+        {
+            case TelnetOption.TerminalType when payload.Length > 0 && payload[0] == TtypeSend:
+                if (IsEnabled(TelnetOption.TerminalType, OptionSide.Local)) SendTerminalType();
+                break;
+            case TelnetOption.Charset when payload.Length > 0:
+                HandleCharset(payload);
+                break;
+            case TelnetOption.Mccp2 or TelnetOption.Mccp1:
+                if (IsEnabled(_subOption, OptionSide.Remote) && _inflater is null) _startCompression = true;
+                break;
+            case TelnetOption.Gmcp:
+                GmcpReceived?.Invoke(GmcpMessage.Parse(payload));
+                break;
+            case TelnetOption.Msdp:
+                foreach (var (name, value) in MsdpCodec.Parse(payload))
+                    MsdpReceived?.Invoke(name, value);
+                break;
+            case TelnetOption.Mssp:
+                MsspReceived?.Invoke(MsspCodec.Parse(payload));
+                break;
+            default:
+                SubnegotiationReceived?.Invoke(_subOption, payload.ToArray());
+                break;
+        }
+    }
+
+    private void HandleCharset(ReadOnlySpan<byte> payload)
+    {
+        if (payload[0] != CharsetRequest) return; // ACCEPTED/REJECTED replies to requests we never make
+        var body = payload[1..];
+        var ttable = "[TTABLE]"u8;
+        if (body.StartsWith(ttable)) body = body.Length > ttable.Length ? body[(ttable.Length + 1)..] : [];
+        if (body.IsEmpty)
+        {
+            SendSubnegotiation(TelnetOption.Charset, [CharsetRejected]);
+            return;
+        }
+
+        var separator = (char)body[0];
+        var offered = Encoding.ASCII.GetString(body[1..]).Split(separator, StringSplitOptions.RemoveEmptyEntries);
+        string? chosen = null;
+        foreach (var wanted in _options.AcceptedCharsets)
+        {
+            chosen = offered.FirstOrDefault(o => CharsetEquals(o, wanted));
+            if (chosen is not null) break;
+        }
+
+        if (chosen is null)
+        {
+            SendSubnegotiation(TelnetOption.Charset, [CharsetRejected]);
+            return;
+        }
+
+        var reply = new byte[1 + chosen.Length];
+        reply[0] = CharsetAccepted;
+        Encoding.ASCII.GetBytes(chosen, reply.AsSpan(1));
+        SendSubnegotiation(TelnetOption.Charset, reply);
+        CharsetNegotiated?.Invoke(chosen);
+    }
+
+    private static bool CharsetEquals(string a, string b) =>
+        string.Equals(Normalize(a), Normalize(b), StringComparison.OrdinalIgnoreCase);
+
+    private static string Normalize(string name) => name.Trim().Replace("-", "").Replace("_", "");
+
+    // ------------------------------------------------------------------ compression
+
+    private void StartCompression()
+    {
+        _compressionOption = _subOption;
+        _inflater = new ZlibInflater();
+        CompressionChanged?.Invoke(true);
+    }
+
+    private void EndCompression()
+    {
+        if (_inflater is null) return;
+        _inflater.Dispose();
+        _inflater = null;
+        CompressionChanged?.Invoke(false);
+    }
+
+    // ------------------------------------------------------------------ negotiation policy
+
+    private bool Accept(byte option, OptionSide side) => side == OptionSide.Remote
+        ? option switch
+        {
+            TelnetOption.Echo or TelnetOption.SuppressGoAhead => true,
+            TelnetOption.EndOfRecord => _options.EnableEndOfRecord,
+            TelnetOption.Mccp2 => _options.EnableMccp2,
+            // v1 only when v2 is not (being) negotiated; see OnOptionChanged for the reverse order.
+            TelnetOption.Mccp1 => _options.EnableMccp1 && !IsEnabled(TelnetOption.Mccp2, OptionSide.Remote),
+            TelnetOption.Mccp3 => _options.EnableMccp3,
+            TelnetOption.Gmcp => _options.EnableGmcp,
+            TelnetOption.Msdp => _options.EnableMsdp,
+            TelnetOption.Mssp => _options.EnableMssp,
+            TelnetOption.Charset => _options.EnableCharset,
+            TelnetOption.Mxp => _options.EnableMxp,
+            TelnetOption.Msp => _options.EnableMsp,
+            _ => false,
+        }
+        : option switch
+        {
+            TelnetOption.SuppressGoAhead => true,
+            TelnetOption.TerminalType => _options.EnableTerminalType,
+            TelnetOption.Naws => _options.EnableNaws,
+            TelnetOption.Charset => _options.EnableCharset,
+            TelnetOption.Mxp => _options.EnableMxp,
+            _ => false,
+        };
+
+    private void OnOptionChanged(byte option, OptionSide side, bool enabled)
+    {
+        switch (option, side)
+        {
+            case (TelnetOption.Echo, OptionSide.Remote):
+                EchoChanged?.Invoke(enabled);
+                break;
+            case (TelnetOption.Naws, OptionSide.Local) when enabled:
+                SendWindowSize();
+                break;
+            case (TelnetOption.TerminalType, OptionSide.Local):
+                _ttypeIndex = 0;
+                break;
+            case (TelnetOption.Mccp2, OptionSide.Remote) when enabled && IsEnabled(TelnetOption.Mccp1, OptionSide.Remote):
+                Negotiator.Request(TelnetOption.Mccp1, OptionSide.Remote, enable: false); // prefer v2
+                break;
+            case (TelnetOption.Gmcp, OptionSide.Remote) when enabled:
+                SendGmcpHandshake();
+                break;
+            case (TelnetOption.Mccp3, OptionSide.Remote):
+                if (enabled && _deflater is null)
+                {
+                    SendSubnegotiation(TelnetOption.Mccp3, []);
+                    _deflater = new ZlibDeflater();
+                }
+                else if (!enabled && _deflater is not null)
+                {
+                    var tail = _deflater.Finish();
+                    _deflater = null;
+                    if (tail.Length > 0) Output?.Invoke(tail);
+                }
+                break;
+        }
+        OptionChanged?.Invoke(option, side, enabled);
+    }
+
+    private void SendTerminalType()
+    {
+        var name = Math.Min(_ttypeIndex, 2) switch
+        {
+            0 => _options.ClientName,
+            1 => _options.TerminalType,
+            _ => $"MTTS {MttsValue}",
+        };
+        // Sequence: client, terminal, MTTS, MTTS (repeat = end of list), then start over.
+        _ttypeIndex = _ttypeIndex >= 3 ? 0 : _ttypeIndex + 1;
+        var payload = new byte[1 + name.Length];
+        payload[0] = TtypeIs;
+        Encoding.ASCII.GetBytes(name, payload.AsSpan(1));
+        SendSubnegotiation(TelnetOption.TerminalType, payload);
+    }
+
+    private void SendGmcpHandshake()
+    {
+        SendGmcp("Core.Hello", Json(w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("client", _options.ClientName);
+            w.WriteString("version", _options.ClientVersion);
+            w.WriteEndObject();
+        }));
+        if (_options.GmcpSupports.Count > 0)
+        {
+            SendGmcp("Core.Supports.Set", Json(w =>
+            {
+                w.WriteStartArray();
+                foreach (var s in _options.GmcpSupports) w.WriteStringValue(s);
+                w.WriteEndArray();
+            }));
+        }
+    }
+
+    private static string Json(Action<Utf8JsonWriter> write)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms)) write(w);
+        return Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    // ------------------------------------------------------------------ send
+
+    /// <summary>Sends application data, escaping IAC bytes.</summary>
+    public void SendData(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty) return;
+        var iacs = data.Count(TelnetCommand.IAC);
+        if (iacs == 0)
+        {
+            Transmit(data.ToArray());
+            return;
+        }
+        var escaped = new byte[data.Length + iacs];
+        var j = 0;
+        foreach (var b in data)
+        {
+            escaped[j++] = b;
+            if (b == TelnetCommand.IAC) escaped[j++] = TelnetCommand.IAC;
+        }
+        Transmit(escaped);
+    }
+
+    /// <summary>Sends IAC &lt;command&gt; (e.g. NOP, AYT, GA).</summary>
+    public void SendCommand(byte command) => Transmit([TelnetCommand.IAC, command]);
+
+    /// <summary>Sends IAC SB option payload IAC SE, escaping IAC bytes within the payload.</summary>
+    public void SendSubnegotiation(byte option, ReadOnlySpan<byte> payload)
+    {
+        var buffer = new List<byte>(payload.Length + 6) { TelnetCommand.IAC, TelnetCommand.SB, option };
+        foreach (var b in payload)
+        {
+            buffer.Add(b);
+            if (b == TelnetCommand.IAC) buffer.Add(TelnetCommand.IAC);
+        }
+        buffer.Add(TelnetCommand.IAC);
+        buffer.Add(TelnetCommand.SE);
+        Transmit(buffer.ToArray());
+    }
+
+    /// <summary>Requests that <paramref name="option"/> be enabled or disabled on a side (RFC 1143 semantics).</summary>
+    public bool RequestOption(byte option, OptionSide side, bool enable) => Negotiator.Request(option, side, enable);
+
+    /// <summary>Sends a GMCP message. Returns false (and sends nothing) unless GMCP is enabled.</summary>
+    public bool SendGmcp(string package, string? json = null)
+    {
+        if (!IsEnabled(TelnetOption.Gmcp, OptionSide.Remote)) return false;
+        SendSubnegotiation(TelnetOption.Gmcp, new GmcpMessage(package, json).ToBytes());
+        return true;
+    }
+
+    /// <summary>Sends an MSDP command such as <c>("REPORT", "HEALTH", "MANA")</c> or <c>("LIST", "COMMANDS")</c>.</summary>
+    public bool SendMsdp(string variable, params string[] values)
+    {
+        if (!IsEnabled(TelnetOption.Msdp, OptionSide.Remote)) return false;
+        SendSubnegotiation(TelnetOption.Msdp, MsdpCodec.Encode(variable, values));
+        return true;
+    }
+
+    /// <summary>Updates the window size, sending NAWS if it is enabled and the size changed.</summary>
+    public void SetWindowSize(int width, int height)
+    {
+        width = Math.Clamp(width, 1, ushort.MaxValue);
+        height = Math.Clamp(height, 1, ushort.MaxValue);
+        if (width == WindowWidth && height == WindowHeight) return;
+        WindowWidth = width;
+        WindowHeight = height;
+        if (IsEnabled(TelnetOption.Naws, OptionSide.Local)) SendWindowSize();
+    }
+
+    private void SendWindowSize()
+    {
+        Span<byte> payload = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt16BigEndian(payload, (ushort)WindowWidth);
+        BinaryPrimitives.WriteUInt16BigEndian(payload[2..], (ushort)WindowHeight);
+        SendSubnegotiation(TelnetOption.Naws, payload);
+    }
+
+    private void SendNegotiation(byte verb, byte option) => Transmit([TelnetCommand.IAC, verb, option]);
+
+    private void Transmit(byte[] bytes)
+    {
+        if (_deflater is not null) bytes = _deflater.Compress(bytes);
+        Output?.Invoke(bytes);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _inflater?.Dispose();
+        _deflater?.Dispose();
+    }
+}
