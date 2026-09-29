@@ -1,0 +1,107 @@
+using AMud.App.Input;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+
+namespace AMud.App.Controls;
+
+/// <summary>
+/// The command line. A TextBox that forwards Enter / Up / Down / Tab / Esc to an <see cref="ICommandLineController"/>;
+/// Shift+Enter inserts a newline (the box grows up to <see cref="TextBox.MaxLines"/>).
+/// </summary>
+public sealed class CommandTextBox : TextBox
+{
+    public static readonly StyledProperty<ICommandLineController?> ControllerProperty =
+        AvaloniaProperty.Register<CommandTextBox, ICommandLineController?>(nameof(Controller));
+
+    private bool _settingText;
+
+    public CommandTextBox()
+    {
+        AcceptsReturn = true;
+        TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        MaxLines = 8;
+    }
+
+    protected override Type StyleKeyOverride => typeof(TextBox);
+
+    public ICommandLineController? Controller
+    {
+        get => GetValue(ControllerProperty);
+        set => SetValue(ControllerProperty, value);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (Controller is { } controller && !e.Handled && HandleKey(controller, e))
+        {
+            e.Handled = true;
+            return;
+        }
+        base.OnKeyDown(e);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == TextProperty && !_settingText) Controller?.TextEdited();
+    }
+
+    private bool HandleKey(ICommandLineController controller, KeyEventArgs e)
+    {
+        var text = Text ?? "";
+        var mods = e.KeyModifiers;
+        var searchModifier = mods.HasFlag(KeyModifiers.Control) || mods.HasFlag(KeyModifiers.Meta);
+        switch (e.Key)
+        {
+            case Key.Enter when !mods.HasFlag(KeyModifiers.Shift):
+                var result = controller.Submit(text);
+                SetText(result.Text, result.Text.Length);
+                if (result.SelectAll) SelectAll();
+                return true;
+
+            case Key.Up when searchModifier:
+                return Replace(controller.SearchHistory(text, older: true));
+            case Key.Down when searchModifier:
+                return Replace(controller.SearchHistory(text, older: false));
+            case Key.Up when mods == KeyModifiers.None && IsCaretOnFirstLine(text):
+                return Replace(controller.NavigateHistory(text, older: true));
+            case Key.Down when mods == KeyModifiers.None && IsCaretOnLastLine(text):
+                return Replace(controller.NavigateHistory(text, older: false));
+
+            case Key.Tab when (mods & ~KeyModifiers.Shift) == KeyModifiers.None:
+                if (controller.Complete(text, CaretIndex, backwards: mods.HasFlag(KeyModifiers.Shift)) is { } edit)
+                    SetText(edit.Text, edit.Caret);
+                return true; // never move focus away from the command line
+
+            case Key.Escape when text.Length > 0:
+                SetText("", 0);
+                controller.TextEdited();
+                return true;
+        }
+        return false;
+    }
+
+    private bool Replace(string? text)
+    {
+        if (text is null) return true; // swallow the key at the ends of history
+        SetText(text, text.Length);
+        return true;
+    }
+
+    private void SetText(string text, int caret)
+    {
+        _settingText = true;
+        try
+        {
+            Text = text;
+            ClearSelection();
+            CaretIndex = Math.Clamp(caret, 0, text.Length);
+        }
+        finally { _settingText = false; }
+    }
+
+    private bool IsCaretOnFirstLine(string text) => text.LastIndexOf('\n', Math.Max(0, Math.Min(CaretIndex, text.Length) - 1)) < 0 || CaretIndex == 0;
+
+    private bool IsCaretOnLastLine(string text) => text.IndexOf('\n', Math.Min(CaretIndex, text.Length)) < 0;
+}

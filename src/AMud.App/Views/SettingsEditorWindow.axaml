@@ -1,0 +1,380 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AMud.App.ViewModels"
+        xmlns:v="using:AMud.App.Views"
+        xmlns:c="using:AMud.App.Controls"
+        xmlns:m="using:AMud.Core.Model"
+        x:Class="AMud.App.Views.SettingsEditorWindow"
+        x:DataType="vm:SettingsEditorViewModel"
+        Title="{Binding Title}"
+        Width="1120" Height="740" MinWidth="720" MinHeight="420"
+        WindowStartupLocation="CenterOwner">
+
+  <Window.Resources>
+    <!-- Shared header / footer for every editor panel -->
+    <DataTemplate x:Key="EditorHeader" x:DataType="vm:SettingNodeViewModel">
+      <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,0,6">
+        <TextBlock Classes="sectionHeader" Margin="0" Text="{Binding KindName}" />
+        <TextBlock Classes="detail" Text="{Binding ClassPath, StringFormat='in {0}'}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate x:Key="EditorFooter" x:DataType="vm:SettingNodeViewModel">
+      <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10" Margin="0,8,0,0">
+        <TextBlock Grid.Row="0" Classes="fieldLabel" Text="Enabled" />
+        <CheckBox Grid.Row="0" Grid.Column="1" IsChecked="{Binding Enabled}" />
+        <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Priority" />
+        <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding Priority}" FormatString="0" Increment="1"
+                       Width="140" HorizontalAlignment="Left" ToolTip.Tip="Lower numbers are evaluated first" />
+        <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Comment" />
+        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Comment}" AcceptsReturn="True" MinHeight="48" TextWrapping="Wrap" />
+      </Grid>
+    </DataTemplate>
+  </Window.Resources>
+
+  <Window.DataTemplates>
+    <DataTemplate DataType="vm:ClassNodeViewModel">
+      <StackPanel Spacing="10">
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorHeader}" />
+        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" RowSpacing="10">
+          <TextBlock Classes="fieldLabel" Text="Class name" />
+          <TextBox Grid.Column="1" Text="{Binding Name}" />
+          <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Options" />
+          <WrapPanel Grid.Row="1" Grid.Column="1">
+            <CheckBox Content="Enable on connect" IsChecked="{Binding EnableOnConnect}" Margin="0,0,16,0" />
+            <CheckBox Content="Disable on connect" IsChecked="{Binding DisableOnConnect}" Margin="0,0,16,0" />
+            <CheckBox Content="Module / package root" IsChecked="{Binding IsModule}" />
+          </WrapPanel>
+        </Grid>
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorFooter}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:AliasNodeViewModel">
+      <StackPanel Spacing="10">
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorHeader}" />
+        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" RowSpacing="10">
+          <TextBlock Classes="fieldLabel" Text="Name" />
+          <TextBox Grid.Column="1" Classes="mono" Text="{Binding Name}" PlaceholderText="alias name (or pattern when Regex)" />
+          <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Language" />
+          <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="16">
+            <ComboBox ItemsSource="{x:Static vm:EnumLists.ScriptLanguages}" SelectedItem="{Binding Language}" Width="140" />
+            <CheckBox Content="Name is a regular expression" IsChecked="{Binding IsRegex}" />
+          </StackPanel>
+        </Grid>
+        <TextBlock Classes="fieldLabel" Text="Script" />
+        <Border Classes="scriptFrame" Height="280">
+          <c:ScriptEditor Text="{Binding Script}" Language="{Binding Language}" />
+        </Border>
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorFooter}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:TriggerNodeViewModel">
+      <StackPanel Spacing="10">
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorHeader}" />
+        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
+          <TextBlock Classes="fieldLabel" Text="Pattern" />
+          <TextBox Grid.Column="1" Classes="mono" Text="{Binding Pattern}" PlaceholderText="^You are hungry" />
+          <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Type / ID" />
+          <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="12">
+            <ComboBox ItemsSource="{x:Static vm:EnumLists.PatternTypes}" SelectedItem="{Binding PatternType}" Width="140" />
+            <TextBox Text="{Binding Name}" PlaceholderText="trigger ID (optional)" Width="220" />
+          </StackPanel>
+          <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Options" />
+          <WrapPanel Grid.Row="2" Grid.Column="1">
+            <CheckBox Content="On line" IsChecked="{Binding OnLine}" Margin="0,0,14,0" />
+            <CheckBox Content="On prompt" IsChecked="{Binding OnPrompt}" Margin="0,0,14,0" />
+            <CheckBox Content="On input" IsChecked="{Binding OnInput}" Margin="0,0,14,0" />
+            <CheckBox Content="Case sensitive" IsChecked="{Binding CaseSensitive}" Margin="0,0,14,0" />
+            <CheckBox Content="Match colour" IsChecked="{Binding MatchColor}" Margin="0,0,14,0" />
+            <CheckBox Content="Repeat matches" IsChecked="{Binding RepeatMatches}" Margin="0,0,14,0" />
+            <CheckBox Content="Stop further" IsChecked="{Binding StopFurther}" Margin="0,0,14,0" />
+            <CheckBox Content="Temporary" IsChecked="{Binding Temporary}" />
+          </WrapPanel>
+          <TextBlock Grid.Row="3" Classes="fieldLabel" Text="Language" />
+          <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{x:Static vm:EnumLists.ScriptLanguages}" SelectedItem="{Binding Language}" Width="140" />
+        </Grid>
+        <TextBlock Classes="fieldLabel" Text="Script" />
+        <Border Classes="scriptFrame" Height="200">
+          <c:ScriptEditor Text="{Binding Script}" Language="{Binding Language}" />
+        </Border>
+
+        <TextBlock Classes="sectionHeader" Margin="0,8,0,0" Text="Additional states (conditions)" />
+        <Grid ColumnDefinitions="240,*" ColumnSpacing="12">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="4" Margin="0,6,0,0">
+              <Button Content="Add state" Command="{Binding AddConditionCommand}" />
+              <Button Content="Remove" Command="{Binding RemoveConditionCommand}" />
+            </StackPanel>
+            <ListBox ItemsSource="{Binding Conditions}" SelectedItem="{Binding SelectedCondition}" MinHeight="120">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:TriggerConditionViewModel">
+                  <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+          <ContentControl Grid.Column="1" Content="{Binding SelectedCondition}" />
+        </Grid>
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorFooter}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:TriggerConditionViewModel">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+          <TextBlock Classes="fieldLabel" Text="Condition" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+            <ComboBox ItemsSource="{x:Static vm:EnumLists.ConditionTypes}" SelectedItem="{Binding ConditionType}" Width="150" />
+            <NumericUpDown Value="{Binding Param}" FormatString="0" Increment="1" Width="130" ToolTip.Tip="Lines or milliseconds, depending on the condition" />
+          </StackPanel>
+          <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Pattern" />
+          <TextBox Grid.Row="1" Grid.Column="1" Classes="mono" Text="{Binding Pattern}" />
+          <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Type" />
+          <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+            <ComboBox ItemsSource="{x:Static vm:EnumLists.PatternTypes}" SelectedItem="{Binding PatternType}" Width="120" />
+            <ComboBox ItemsSource="{x:Static vm:EnumLists.ScriptLanguages}" SelectedItem="{Binding Language}" Width="120" />
+          </StackPanel>
+        </Grid>
+        <Border Classes="scriptFrame" Height="130">
+          <c:ScriptEditor Text="{Binding Script}" Language="{Binding Language}" />
+        </Border>
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:VariableNodeViewModel">
+      <StackPanel Spacing="10">
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorHeader}" />
+        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+          <TextBlock Classes="fieldLabel" Text="Name" />
+          <TextBox Grid.Column="1" Classes="mono" Text="{Binding Name}" />
+          <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Type" />
+          <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{x:Static vm:EnumLists.VariableTypes}" SelectedItem="{Binding Type}" Width="160" />
+          <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Value" VerticalAlignment="Top" Margin="0,6,10,0" />
+          <TextBox Grid.Row="2" Grid.Column="1" Classes="mono" Text="{Binding Value}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="120" />
+          <TextBlock Grid.Row="3" Classes="fieldLabel" Text="Default" />
+          <TextBox Grid.Row="3" Grid.Column="1" Classes="mono" Text="{Binding DefaultValue}" />
+          <CheckBox Grid.Row="4" Grid.Column="1" Content="Reset to default on load (don't save the value)" IsChecked="{Binding UseDefault}" />
+        </Grid>
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorFooter}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:AlarmNodeViewModel">
+      <StackPanel Spacing="10">
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorHeader}" />
+        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
+          <TextBlock Classes="fieldLabel" Text="Time" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+            <TextBox Classes="mono" Text="{Binding TimeSpec}" Width="140" />
+            <TextBlock Classes="detail" Text="*5 = every 5s · +5 = once after 5s · 10:30 = at clock time · *0.5 = every 500ms" />
+          </StackPanel>
+          <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Name" />
+          <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="16">
+            <TextBox Text="{Binding Name}" Width="220" PlaceholderText="(optional)" />
+            <CheckBox Content="Temporary (fires once)" IsChecked="{Binding Temporary}" />
+          </StackPanel>
+          <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Language" />
+          <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{x:Static vm:EnumLists.ScriptLanguages}" SelectedItem="{Binding Language}" Width="140" />
+        </Grid>
+        <TextBlock Classes="fieldLabel" Text="Script" />
+        <Border Classes="scriptFrame" Height="260">
+          <c:ScriptEditor Text="{Binding Script}" Language="{Binding Language}" />
+        </Border>
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorFooter}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:MacroNodeViewModel">
+      <StackPanel Spacing="10">
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorHeader}" />
+        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" RowSpacing="10">
+          <TextBlock Classes="fieldLabel" Text="Key" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+            <c:KeyCaptureBox Text="{Binding Key}" Width="200" PlaceholderText="press a key…" />
+            <TextBlock Classes="detail" Text="Click the box and press the key combination (e.g. F1, CTRL-A, KEY_PAD8)" />
+          </StackPanel>
+          <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Language" />
+          <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{x:Static vm:EnumLists.ScriptLanguages}" SelectedItem="{Binding Language}" Width="140" />
+        </Grid>
+        <TextBlock Classes="fieldLabel" Text="Script" />
+        <Border Classes="scriptFrame" Height="260">
+          <c:ScriptEditor Text="{Binding Script}" Language="{Binding Language}" />
+        </Border>
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorFooter}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:ButtonNodeViewModel">
+      <StackPanel Spacing="10">
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorHeader}" />
+        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
+          <TextBlock Classes="fieldLabel" Text="Caption" />
+          <TextBox Grid.Column="1" Text="{Binding Caption}" />
+          <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Toggle" />
+          <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="12">
+            <CheckBox Content="Toggle button" IsChecked="{Binding IsToggle}" />
+            <TextBox Text="{Binding OffCaption}" PlaceholderText="caption when on" Width="200" IsEnabled="{Binding IsToggle}" />
+          </StackPanel>
+          <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Language" />
+          <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{x:Static vm:EnumLists.ScriptLanguages}" SelectedItem="{Binding Language}" Width="140" />
+        </Grid>
+        <TextBlock Classes="fieldLabel" Text="Script (when pressed / turned on)" />
+        <Border Classes="scriptFrame" Height="180">
+          <c:ScriptEditor Text="{Binding Script}" Language="{Binding Language}" />
+        </Border>
+        <StackPanel Spacing="10" IsVisible="{Binding IsToggle}">
+          <TextBlock Classes="fieldLabel" Text="Script when turned off" />
+          <Border Classes="scriptFrame" Height="140">
+            <c:ScriptEditor Text="{Binding OffScript}" Language="{Binding Language}" />
+          </Border>
+        </StackPanel>
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorFooter}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:EventNodeViewModel">
+      <StackPanel Spacing="10">
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorHeader}" />
+        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
+          <TextBlock Classes="fieldLabel" Text="Event" />
+          <TextBox Grid.Column="1" Classes="mono" Text="{Binding Name}" PlaceholderText="onConnect, onRoomEnter, gmcp.Char.Vitals…" />
+          <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Parameters" />
+          <TextBox Grid.Row="1" Grid.Column="1" Classes="mono" Text="{Binding ParametersText}" PlaceholderText="$param1, $param2" />
+          <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Language" />
+          <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{x:Static vm:EnumLists.ScriptLanguages}" SelectedItem="{Binding Language}" Width="140" />
+        </Grid>
+        <TextBlock Classes="fieldLabel" Text="Script" />
+        <Border Classes="scriptFrame" Height="260">
+          <c:ScriptEditor Text="{Binding Script}" Language="{Binding Language}" />
+        </Border>
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorFooter}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:PathNodeViewModel">
+      <StackPanel Spacing="10">
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorHeader}" />
+        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" RowSpacing="10">
+          <TextBlock Classes="fieldLabel" Text="Name" />
+          <TextBox Grid.Column="1" Classes="mono" Text="{Binding Name}" />
+          <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Speedwalk" />
+          <TextBox Grid.Row="1" Grid.Column="1" Classes="mono" Text="{Binding Speedwalk}" PlaceholderText="3n2e(enter portal)s" />
+        </Grid>
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorFooter}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:GaugeNodeViewModel">
+      <StackPanel Spacing="10">
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorHeader}" />
+        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+          <TextBlock Classes="fieldLabel" Text="Name" />
+          <TextBox Grid.Column="1" Text="{Binding Name}" />
+          <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Caption" />
+          <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Caption}" />
+          <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Value" />
+          <TextBox Grid.Row="2" Grid.Column="1" Classes="mono" Text="{Binding ValueExpression}" PlaceholderText="@hp" />
+          <TextBlock Grid.Row="3" Classes="fieldLabel" Text="Maximum" />
+          <TextBox Grid.Row="3" Grid.Column="1" Classes="mono" Text="{Binding MaxExpression}" PlaceholderText="@maxhp" />
+          <TextBlock Grid.Row="4" Classes="fieldLabel" Text="Colour" />
+          <TextBox Grid.Row="4" Grid.Column="1" Classes="mono" Text="{Binding Color}" Width="140" HorizontalAlignment="Left" PlaceholderText="#FF0000" />
+        </Grid>
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorFooter}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:StatusBarNodeViewModel">
+      <StackPanel Spacing="10">
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorHeader}" />
+        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" RowSpacing="10">
+          <TextBlock Classes="fieldLabel" Text="Name" />
+          <TextBox Grid.Column="1" Text="{Binding Name}" />
+          <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Expression" />
+          <TextBox Grid.Row="1" Grid.Column="1" Classes="mono" Text="{Binding Expression}" />
+        </Grid>
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource EditorFooter}" />
+      </StackPanel>
+    </DataTemplate>
+  </Window.DataTemplates>
+
+  <DockPanel>
+    <!-- Toolbar -->
+    <Border DockPanel.Dock="Top" Classes="panel" BorderThickness="0,0,0,1" Padding="8,6">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Save" Command="{Binding SaveCommand}" Classes="accent" />
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <DropDownButton Content="New">
+            <DropDownButton.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                <MenuItem Header="Class folder" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Class}" />
+                <Separator />
+                <MenuItem Header="Alias" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Alias}" />
+                <MenuItem Header="Trigger" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Trigger}" />
+                <MenuItem Header="Variable" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Variable}" />
+                <MenuItem Header="Alarm" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Alarm}" />
+                <MenuItem Header="Macro (key)" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Macro}" />
+                <MenuItem Header="Button" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Button}" />
+                <MenuItem Header="Event handler" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Event}" />
+                <MenuItem Header="Path" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Path}" />
+                <MenuItem Header="Gauge" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Gauge}" />
+                <MenuItem Header="Status bar item" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.StatusBar}" />
+              </MenuFlyout>
+            </DropDownButton.Flyout>
+          </DropDownButton>
+          <Button Content="+ Class" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Class}" />
+          <Button Content="+ Alias" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Alias}" />
+          <Button Content="+ Trigger" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Trigger}" />
+          <Border Width="1" Margin="6,4" Background="{DynamicResource ChromeBorderBrush}" />
+          <Button Content="Delete" Command="{Binding DeleteCommand}" />
+          <Button Content="Move up" Command="{Binding MoveUpCommand}" />
+          <Button Content="Move down" Command="{Binding MoveDownCommand}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Bottom" Classes="statusBar">
+      <TextBlock Text="{Binding Summary}" />
+    </Border>
+
+    <Grid ColumnDefinitions="340,5,*">
+      <TreeView Grid.Column="0" ItemsSource="{Binding Nodes}" SelectedItem="{Binding Selected}">
+        <TreeView.Styles>
+          <Style Selector="TreeViewItem" x:DataType="vm:SettingNodeViewModel">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+          </Style>
+        </TreeView.Styles>
+        <TreeView.ItemTemplate>
+          <TreeDataTemplate DataType="vm:SettingNodeViewModel" ItemsSource="{Binding Children}">
+            <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="6">
+              <CheckBox Grid.Column="0" IsChecked="{Binding Enabled}" MinWidth="0" MinHeight="0" Padding="0"
+                        ToolTip.Tip="Enabled" />
+              <Panel Grid.Column="1" Width="18" Height="18" VerticalAlignment="Center">
+                <Border Classes="kindBadge" IsVisible="{Binding !IsClass}"
+                        Background="{Binding Kind, Converter={x:Static v:KindBrushConverter.Instance}}">
+                  <TextBlock Text="{Binding Badge}" />
+                </Border>
+                <PathIcon Data="{StaticResource FolderIcon}" Width="16" Height="16" IsVisible="{Binding IsClass}"
+                          Foreground="{Binding Kind, Converter={x:Static v:KindBrushConverter.Instance}}" />
+              </Panel>
+              <TextBlock Grid.Column="2" Text="{Binding Label}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="3" Classes="detail" Text="{Binding Detail}" />
+            </Grid>
+          </TreeDataTemplate>
+        </TreeView.ItemTemplate>
+      </TreeView>
+
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource ChromeBorderBrush}" />
+
+      <Panel Grid.Column="2">
+        <TextBlock Classes="detail" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Text="Select an item on the left, or add one with New."
+                   IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNull}}" />
+        <ScrollViewer Padding="20,16">
+          <ContentControl Content="{Binding Selected}" />
+        </ScrollViewer>
+      </Panel>
+    </Grid>
+  </DockPanel>
+</Window>

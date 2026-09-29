@@ -1,0 +1,104 @@
+using AMud.App.Services;
+using AMud.App.ViewModels;
+using Profile = AMud.Core.Model.Profile;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Layout;
+using Avalonia.Platform.Storage;
+using AvaloniaApplication = Avalonia.Application;
+
+namespace AMud.App.Views;
+
+/// <summary><see cref="IWindowService"/> for the desktop: dialogs are owned by the main window.</summary>
+public sealed class WindowService(Window owner, ProfileLibrary library) : IWindowService
+{
+    private readonly Dictionary<object, Window> _open = new();
+
+    public async Task<Profile?> ShowSessionsAsync()
+    {
+        var current = (owner.DataContext as MainWindowViewModel)?.Session?.Profile;
+        var vm = new SessionsViewModel(library, current);
+        var dialog = new SessionsWindow { DataContext = vm };
+        vm.CloseRequested += profile => dialog.Close(profile);
+        dialog.Closing += (_, _) => vm.SaveChanges();
+        return await dialog.ShowDialog<Profile?>(owner);
+    }
+
+    public void ShowSettingsEditor(SettingsEditorViewModel editor) =>
+        ShowTool(editor, () =>
+        {
+            var w = new SettingsEditorWindow { DataContext = editor };
+            w.Closed += (_, _) =>
+            {
+                if (editor.IsDirty) editor.SaveCommand.Execute(null); // autosave, like cMUD
+            };
+            return w;
+        });
+
+    public void ShowMapper(MapperViewModel mapper) => ShowTool(mapper, () => new MapperWindow { DataContext = mapper });
+
+    public async Task ShowPreferencesAsync(PreferencesViewModel preferences)
+    {
+        var dialog = new PreferencesWindow { DataContext = preferences };
+        preferences.CloseRequested += _ => dialog.Close();
+        await dialog.ShowDialog(owner);
+    }
+
+    public async Task<string?> PickFileAsync(string title, IReadOnlyList<FileFilter> filters)
+    {
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter = filters.Select(f => new FilePickerFileType(f.Name) { Patterns = f.Patterns }).ToList(),
+        });
+        return files.Count > 0 ? files[0].TryGetLocalPath() : null;
+    }
+
+    public async Task ShowMessageAsync(string title, string message)
+    {
+        var ok = new Button { Content = "OK", IsDefault = true, IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };
+        var dialog = new Window
+        {
+            Title = title,
+            Width = 420,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Avalonia.Thickness(20),
+                Spacing = 16,
+                Children =
+                {
+                    new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    ok,
+                },
+            },
+        };
+        ok.Click += (_, _) => dialog.Close();
+        await dialog.ShowDialog(owner);
+    }
+
+    public void OpenUri(Uri uri) => _ = owner.Launcher.LaunchUriAsync(uri);
+
+    public void Quit()
+    {
+        if (AvaloniaApplication.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+            desktop.Shutdown();
+    }
+
+    /// <summary>Shows a modeless tool window for <paramref name="key"/>, re-activating it if already open.</summary>
+    private void ShowTool(object key, Func<Window> create)
+    {
+        if (_open.TryGetValue(key, out var existing))
+        {
+            existing.Activate();
+            return;
+        }
+        var window = create();
+        _open[key] = window;
+        window.Closed += (_, _) => _open.Remove(key);
+        window.Show();
+    }
+}

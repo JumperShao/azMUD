@@ -1,0 +1,55 @@
+using AMud.App.ViewModels;
+using AMud.Core.Model;
+
+namespace AMud.App.Services;
+
+public sealed record FileFilter(string Name, params string[] Patterns);
+
+/// <summary>Window / dialog operations the view models need, implemented by the view layer (<c>Views/WindowService</c>).</summary>
+public interface IWindowService
+{
+    /// <summary>Shows the sessions (character) list; returns the profile to connect to, or null if cancelled.</summary>
+    Task<Profile?> ShowSessionsAsync();
+
+    void ShowSettingsEditor(SettingsEditorViewModel editor);
+
+    void ShowMapper(MapperViewModel mapper);
+
+    Task ShowPreferencesAsync(PreferencesViewModel preferences);
+
+    Task<string?> PickFileAsync(string title, IReadOnlyList<FileFilter> filters);
+
+    Task ShowMessageAsync(string title, string message);
+
+    void OpenUri(Uri uri);
+
+    void Quit();
+}
+
+/// <summary>
+/// Hook for the importers (AMud.Import). Placeholder until that project is wired in: the lead supplies an
+/// implementation that loads zMUD .mud / cMUD package files and zMUD/cMUD map databases.
+/// </summary>
+public interface IImportService
+{
+    bool CanImportSettings { get; }
+    bool CanImportMaps { get; }
+
+    /// <summary>Imports settings from <paramref name="path"/> into <paramref name="target"/>; returns a summary for the status bar.</summary>
+    Task<string> ImportSettingsAsync(string path, Profile target);
+
+    /// <summary>Imports / attaches a map database for <paramref name="target"/>; returns a summary.</summary>
+    Task<string> ImportMapAsync(string path, Profile target);
+}
+
+public sealed class UnavailableImportService : IImportService
+{
+    public bool CanImportSettings => false;
+    public bool CanImportMaps => false;
+
+    public Task<string> ImportSettingsAsync(string path, Profile target) =>
+        Task.FromResult($"Settings import is not available in this build ({Path.GetFileName(path)}).");
+
+    public Task<string> ImportMapAsync(string path, Profile target) =>
+        Task.FromResult($"Map import is not available in this build ({Path.GetFileName(path)}).");
+}

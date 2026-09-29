@@ -1,0 +1,38 @@
+<?xml version="1.0"?>
+<SyntaxDefinition name="Lua" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <Color name="Comment" foreground="#6A9955" fontStyle="italic" />
+  <Color name="String" foreground="#C8773A" />
+  <Color name="Keyword" foreground="#3F8FD6" fontWeight="bold" />
+  <Color name="Literal" foreground="#B35FC8" />
+  <Color name="Number" foreground="#8E9A2F" />
+  <Color name="Builtin" foreground="#1FA39A" />
+
+  <RuleSet>
+    <Span color="Comment" multiline="true" begin="--\[\[" end="\]\]" />
+    <Span color="Comment" begin="--" />
+    <Span color="String" multiline="true" begin="\[\[" end="\]\]" />
+    <Span color="String">
+      <Begin>"</Begin>
+      <End>"</End>
+      <RuleSet><Span begin="\\" end="." /></RuleSet>
+    </Span>
+    <Span color="String">
+      <Begin>'</Begin>
+      <End>'</End>
+      <RuleSet><Span begin="\\" end="." /></RuleSet>
+    </Span>
+    <Keywords color="Keyword">
+      <Word>and</Word><Word>break</Word><Word>do</Word><Word>else</Word><Word>elseif</Word><Word>end</Word>
+      <Word>for</Word><Word>function</Word><Word>goto</Word><Word>if</Word><Word>in</Word><Word>local</Word>
+      <Word>not</Word><Word>or</Word><Word>repeat</Word><Word>return</Word><Word>then</Word><Word>until</Word><Word>while</Word>
+    </Keywords>
+    <Keywords color="Literal">
+      <Word>true</Word><Word>false</Word><Word>nil</Word>
+    </Keywords>
+    <Keywords color="Builtin">
+      <Word>print</Word><Word>pairs</Word><Word>ipairs</Word><Word>tostring</Word><Word>tonumber</Word><Word>type</Word>
+      <Word>string</Word><Word>table</Word><Word>math</Word><Word>send</Word><Word>echo</Word>
+    </Keywords>
+    <Rule color="Number">\b0[xX][0-9a-fA-F]+\b|\b\d+(\.\d+)?([eE][+-]?\d+)?\b</Rule>
+  </RuleSet>
+</SyntaxDefinition>

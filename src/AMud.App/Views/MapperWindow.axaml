@@ -1,0 +1,23 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AMud.App.ViewModels"
+        xmlns:c="using:AMud.App.Controls"
+        x:Class="AMud.App.Views.MapperWindow"
+        x:DataType="vm:MapperViewModel"
+        Title="Mapper"
+        Width="640" Height="520" MinWidth="320" MinHeight="240">
+  <!-- Secondary window for now; the MapView control can later be docked into the main window unchanged. -->
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="panel" BorderThickness="0,0,0,1" Padding="8,6">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+          <Button Content="−" Command="{Binding ZoomOutCommand}" ToolTip.Tip="Zoom out" />
+          <Button Content="100%" Command="{Binding ResetZoomCommand}" />
+          <Button Content="+" Command="{Binding ZoomInCommand}" ToolTip.Tip="Zoom in" />
+        </StackPanel>
+        <TextBlock VerticalAlignment="Center" Text="{Binding StatusText}" />
+      </DockPanel>
+    </Border>
+    <c:MapView Map="{Binding Map}" Zoom="{Binding Zoom}" Message="{Binding StatusText}" />
+  </DockPanel>
+</Window>

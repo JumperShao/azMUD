@@ -1,0 +1,83 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:AMud.App.ViewModels"
+        xmlns:c="using:AMud.App.Controls"
+        xmlns:svc="using:AMud.App.Services"
+        mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="700"
+        x:Class="AMud.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding Title}"
+        Width="1100" Height="760" MinWidth="480" MinHeight="320"
+        WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="{x:Static svc:PlatformInfo.IsMacOS}"
+        ExtendClientAreaTitleBarHeightHint="{DynamicResource TitleBarHeight}">
+
+  <DockPanel>
+    <!-- Renders the NativeMenu in-window on Windows/Linux; hides itself when the OS shows a global menu bar. -->
+    <NativeMenuBar DockPanel.Dock="Top" />
+
+    <!-- Unified title/tool bar. On macOS the client area extends under it, next to the traffic lights. -->
+    <Border DockPanel.Dock="Top" Classes="titleBar">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2" Margin="6,0,0,0">
+          <Button Content="Connect…" Command="{Binding ConnectCommand}" ToolTip.Tip="Open the sessions list" />
+          <Button Content="Reconnect" Command="{Binding ReconnectCommand}" />
+          <Button Content="Disconnect" Command="{Binding DisconnectCommand}" />
+        </StackPanel>
+        <TextBlock Grid.Column="1" Classes="title" Text="{Binding Title}" HorizontalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" IsHitTestVisible="False"
+                   IsVisible="{x:Static svc:PlatformInfo.IsMacOS}" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
+          <Button Content="Settings" Command="{Binding ShowSettingsEditorCommand}" ToolTip.Tip="Settings editor (aliases, triggers, …)" />
+          <Button Content="Map" Command="{Binding ShowMapperCommand}" ToolTip.Tip="Mapper" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Border DockPanel.Dock="Bottom" Classes="statusBar">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+        <Ellipse Grid.Column="0" Classes="connection" Classes.connected="{Binding IsConnected}" />
+        <TextBlock Grid.Column="1" Margin="6,0,16,0" Text="{Binding ConnectionText}" />
+        <TextBlock Grid.Column="2" Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="3" Classes="passwordMode" Margin="12,0" Text="PASSWORD MODE"
+                   IsVisible="{Binding Input.IsPasswordMode}" />
+        <TextBlock Grid.Column="4" Text="{Binding TerminalSizeText}" ToolTip.Tip="Window size reported to the MUD (NAWS)" />
+      </Grid>
+    </Border>
+
+    <Border DockPanel.Dock="Bottom" Classes="inputArea">
+      <DockPanel>
+        <ItemsControl DockPanel.Dock="Top" Classes="buttonBar" ItemsSource="{Binding Buttons}" IsVisible="{Binding HasButtons}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ButtonBarItemViewModel">
+              <Button Content="{Binding Caption}" Command="{Binding ClickCommand}" ToolTip.Tip="{Binding ToolTip}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <c:CommandTextBox x:Name="CommandLine"
+                          Controller="{Binding Input}"
+                          PasswordChar="{Binding Input.PasswordChar}"
+                          PlaceholderText="{Binding Input.Watermark}"
+                          FontFamily="{Binding OutputFont}"
+                          FontSize="{Binding OutputFontSize}" />
+      </DockPanel>
+    </Border>
+
+    <c:MudOutputView x:Name="OutputView"
+                     Buffer="{Binding Output}"
+                     FontFamily="{Binding OutputFont}"
+                     FontSize="{Binding OutputFontSize}"
+                     SplitScrollback="{Binding SplitScrollback}"
+                     WrapColumn="{Binding WrapColumn}"
+                     LinkCommand="{Binding OpenLinkCommand}"
+                     TerminalColumns="{Binding TerminalColumns}"
+                     TerminalRows="{Binding TerminalRows}" />
+  </DockPanel>
+</Window>

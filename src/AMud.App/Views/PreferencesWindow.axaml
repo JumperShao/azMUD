@@ -1,0 +1,48 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AMud.App.ViewModels"
+        x:Class="AMud.App.Views.PreferencesWindow"
+        x:DataType="vm:PreferencesViewModel"
+        Title="Preferences"
+        Width="560" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="20" Spacing="14">
+    <TextBlock Classes="sectionHeader" Text="Output" />
+    <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
+      <TextBlock Classes="fieldLabel" Text="Font" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <AutoCompleteBox Text="{Binding FontFamilyName}" ItemsSource="{Binding FontFamilies}" FilterMode="ContainsOrdinal"
+                         MinimumPrefixLength="0" Width="240" />
+        <NumericUpDown Value="{Binding FontSize}" Minimum="6" Maximum="48" Increment="1" FormatString="0.#" Width="110" />
+        <Button Content="Default" Command="{Binding ResetFontCommand}" />
+      </StackPanel>
+      <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Scrollback lines" />
+      <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding ScrollbackLines}" Minimum="500" Maximum="1000000"
+                     Increment="1000" FormatString="0" Width="160" HorizontalAlignment="Left" />
+      <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Wrap column" />
+      <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <NumericUpDown Value="{Binding WrapColumn}" Minimum="0" Maximum="1000" Increment="1" FormatString="0" Width="160" />
+        <TextBlock Classes="detail" Text="0 = wrap at window width" />
+      </StackPanel>
+      <CheckBox Grid.Row="3" Grid.Column="1" Content="Split screen while scrolled back (live output pane)" IsChecked="{Binding SplitScrollback}" />
+    </Grid>
+
+    <TextBlock Classes="sectionHeader" Text="Command line" />
+    <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
+      <TextBlock Classes="fieldLabel" Text="History size" />
+      <NumericUpDown Grid.Column="1" Value="{Binding HistorySize}" Minimum="10" Maximum="10000" Increment="50"
+                     FormatString="0" Width="160" HorizontalAlignment="Left" />
+      <CheckBox Grid.Row="1" Grid.Column="1" Content="Keep command selected after sending (zMUD style)" IsChecked="{Binding KeepInputSelected}" />
+      <CheckBox Grid.Row="2" Grid.Column="1" Content="Scroll to the end when sending a command" IsChecked="{Binding ScrollToEndOnInput}" />
+      <CheckBox Grid.Row="3" Grid.Column="1" Content="Numeric keypad walks (KEY_PAD8 = north, …)" IsChecked="{Binding KeypadNavigation}" />
+    </Grid>
+
+    <TextBlock Classes="sectionHeader" Text="Startup" />
+    <CheckBox Content="Show the sessions list on startup" IsChecked="{Binding ShowSessionsOnStartup}" Margin="150,0,0,0" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
+      <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
+      <Button Content="OK" Command="{Binding OkCommand}" IsDefault="True" Classes="accent" />
+    </StackPanel>
+  </StackPanel>
+</Window>

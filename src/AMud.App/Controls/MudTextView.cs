@@ -1,0 +1,767 @@
+using System.Text;
+using AMud.App.Output;
+using AMud.Core.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.Immutable;
+using Avalonia.Media.TextFormatting;
+using Avalonia.Utilities;
+
+namespace AMud.App.Controls;
+
+/// <summary>A position in the output: absolute buffer line index (the prompt is <see cref="OutputBuffer.EndIndex"/>) and character column.</summary>
+public readonly record struct OutputPosition(long Line, int Column) : IComparable<OutputPosition>
+{
+    public int CompareTo(OutputPosition other) => Line != other.Line ? Line.CompareTo(other.Line) : Column.CompareTo(other.Column);
+    public static bool operator <(OutputPosition a, OutputPosition b) => a.CompareTo(b) < 0;
+    public static bool operator >(OutputPosition a, OutputPosition b) => a.CompareTo(b) > 0;
+    public static bool operator <=(OutputPosition a, OutputPosition b) => a.CompareTo(b) <= 0;
+    public static bool operator >=(OutputPosition a, OutputPosition b) => a.CompareTo(b) >= 0;
+}
+
+public sealed class LinkClickedEventArgs(RoutedEvent routedEvent, string link) : RoutedEventArgs(routedEvent)
+{
+    public string Link { get; } = link;
+}
+
+/// <summary>
+/// Virtualized renderer for an <see cref="OutputBuffer"/>. Lays out only the lines that are visible (bottom-up
+/// from an anchor line), caches one <see cref="TextLayout"/> per line for the current width, and supports
+/// row-accurate scrolling, mouse selection and clickable links. Not focusable: the command line keeps focus.
+/// </summary>
+public sealed class MudTextView : Control
+{
+    public static readonly StyledProperty<OutputBuffer?> BufferProperty =
+        AvaloniaProperty.Register<MudTextView, OutputBuffer?>(nameof(Buffer));
+
+    public static readonly StyledProperty<FontFamily> FontFamilyProperty =
+        TextElement.FontFamilyProperty.AddOwner<MudTextView>();
+
+    public static readonly StyledProperty<double> FontSizeProperty =
+        TextElement.FontSizeProperty.AddOwner<MudTextView>();
+
+    public static readonly StyledProperty<IBrush?> ForegroundProperty =
+        AvaloniaProperty.Register<MudTextView, IBrush?>(nameof(Foreground), Brushes.LightGray);
+
+    public static readonly StyledProperty<IBrush?> BackgroundProperty =
+        AvaloniaProperty.Register<MudTextView, IBrush?>(nameof(Background), Brushes.Black);
+
+    public static readonly StyledProperty<IBrush?> SelectionBrushProperty =
+        AvaloniaProperty.Register<MudTextView, IBrush?>(nameof(SelectionBrush), new ImmutableSolidColorBrush(Color.FromArgb(0x70, 0x3A, 0x7B, 0xD5)));
+
+    public static readonly StyledProperty<IBrush?> LinkForegroundProperty =
+        AvaloniaProperty.Register<MudTextView, IBrush?>(nameof(LinkForeground), Brushes.DeepSkyBlue);
+
+    public static readonly StyledProperty<Thickness> PaddingProperty =
+        AvaloniaProperty.Register<MudTextView, Thickness>(nameof(Padding), new Thickness(6, 4));
+
+    /// <summary>A live view always shows the newest output and ignores scrolling (used for the split-screen pane).</summary>
+    public static readonly StyledProperty<bool> IsLiveProperty =
+        AvaloniaProperty.Register<MudTextView, bool>(nameof(IsLive));
+
+    /// <summary>Wrap at this many columns instead of at the control width (0 = control width).</summary>
+    public static readonly StyledProperty<int> WrapColumnProperty =
+        AvaloniaProperty.Register<MudTextView, int>(nameof(WrapColumn));
+
+    public static readonly DirectProperty<MudTextView, bool> IsScrolledBackProperty =
+        AvaloniaProperty.RegisterDirect<MudTextView, bool>(nameof(IsScrolledBack), o => o.IsScrolledBack);
+
+    public static readonly DirectProperty<MudTextView, int> NewLinesBelowProperty =
+        AvaloniaProperty.RegisterDirect<MudTextView, int>(nameof(NewLinesBelow), o => o.NewLinesBelow);
+
+    public static readonly RoutedEvent<LinkClickedEventArgs> LinkClickedEvent =
+        RoutedEvent.Register<MudTextView, LinkClickedEventArgs>(nameof(LinkClicked), RoutingStrategies.Bubble);
+
+    private static readonly Cursor HandCursor = new(StandardCursorType.Hand);
+    private static readonly Cursor IBeamCursor = new(StandardCursorType.Ibeam);
+    private static readonly Dictionary<uint, IBrush> BrushCache = new();
+
+    private readonly Dictionary<StyledLine, LineLayout> _layouts = new(ReferenceEqualityComparer.Instance);
+    private readonly List<VisibleLine> _visible = []; // bottom-up, as rendered
+    private readonly Typeface[] _typefaces = new Typeface[4];
+    private TextDecorationCollection? _underlineStrike;
+    private double _charWidth, _rowHeight;
+    private double _layoutWidth = -1;
+    private int _frame;
+
+    // Scroll state: when not following, _anchor is the bottom-most visible item and _rowsBelow is how many of
+    // its wrapped rows are hidden below the bottom edge.
+    private bool _follow = true;
+    private long _anchor;
+    private int _rowsBelow;
+    private double _wheelAccumulator;
+
+    private OutputPosition? _selAnchor, _selActive;
+    private bool _selecting;
+    private string? _pendingLink;
+    private Point _pressPoint;
+
+    private OutputBuffer? _subscribed;
+    private bool _isScrolledBack;
+    private int _newLinesBelow;
+
+    static MudTextView()
+    {
+        AffectsRender<MudTextView>(SelectionBrushProperty);
+        FocusableProperty.OverrideDefaultValue<MudTextView>(false);
+        ClipToBoundsProperty.OverrideDefaultValue<MudTextView>(true);
+    }
+
+    public MudTextView()
+    {
+        Cursor = IBeamCursor;
+    }
+
+    public OutputBuffer? Buffer { get => GetValue(BufferProperty); set => SetValue(BufferProperty, value); }
+    public FontFamily FontFamily { get => GetValue(FontFamilyProperty); set => SetValue(FontFamilyProperty, value); }
+    public double FontSize { get => GetValue(FontSizeProperty); set => SetValue(FontSizeProperty, value); }
+    public IBrush? Foreground { get => GetValue(ForegroundProperty); set => SetValue(ForegroundProperty, value); }
+    public IBrush? Background { get => GetValue(BackgroundProperty); set => SetValue(BackgroundProperty, value); }
+    public IBrush? SelectionBrush { get => GetValue(SelectionBrushProperty); set => SetValue(SelectionBrushProperty, value); }
+    public IBrush? LinkForeground { get => GetValue(LinkForegroundProperty); set => SetValue(LinkForegroundProperty, value); }
+    public Thickness Padding { get => GetValue(PaddingProperty); set => SetValue(PaddingProperty, value); }
+    public bool IsLive { get => GetValue(IsLiveProperty); set => SetValue(IsLiveProperty, value); }
+    public int WrapColumn { get => GetValue(WrapColumnProperty); set => SetValue(WrapColumnProperty, value); }
+
+    public bool IsScrolledBack { get => _isScrolledBack; private set => SetAndRaise(IsScrolledBackProperty, ref _isScrolledBack, value); }
+
+    /// <summary>Lines that arrived below the viewport while scrolled back.</summary>
+    public int NewLinesBelow { get => _newLinesBelow; private set => SetAndRaise(NewLinesBelowProperty, ref _newLinesBelow, value); }
+
+    public event EventHandler<LinkClickedEventArgs>? LinkClicked
+    {
+        add => AddHandler(LinkClickedEvent, value);
+        remove => RemoveHandler(LinkClickedEvent, value);
+    }
+
+    /// <summary>Raised when the scroll position, extent or viewport changed (for an external scroll bar).</summary>
+    public event EventHandler? ScrollStateChanged;
+
+    /// <summary>Raised when the mouse selection gesture ends.</summary>
+    public event EventHandler? SelectionCompleted;
+
+    public double CharWidth { get { EnsureMetrics(); return _charWidth; } }
+    public double RowHeight { get { EnsureMetrics(); return _rowHeight; } }
+
+    /// <summary>Whole character columns that fit at the current width (for NAWS).</summary>
+    public int Columns => CharWidth <= 0 ? 0 : (int)Math.Floor(WrapWidth / CharWidth);
+
+    /// <summary>Whole text rows that fit at the current height.</summary>
+    public int ViewportRows => RowHeight <= 0 ? 0 : Math.Max(1, (int)Math.Floor((Bounds.Height - Padding.Top - Padding.Bottom) / RowHeight));
+
+    // Scroll bar model, in logical-line units (value = bottom-most visible line, relative to FirstIndex).
+    public double ScrollMaximum => Buffer is { } b ? Math.Max(0, LastItemIndex(b) - b.FirstIndex) : 0;
+    public double ScrollValue => Buffer is { } b ? Math.Clamp((_follow ? LastItemIndex(b) : _anchor) - b.FirstIndex, 0, ScrollMaximum) : 0;
+
+    public bool HasSelection => _selAnchor is { } a && _selActive is { } b && a != b;
+
+    // ---------------------------------------------------------------- scrolling API
+
+    /// <summary>Scrolls by wrapped rows; positive = towards older output.</summary>
+    public void ScrollRows(int rowsUp)
+    {
+        if (IsLive || Buffer is not { } buffer || rowsUp == 0) return;
+        if (rowsUp > 0)
+        {
+            if (_follow)
+            {
+                if (LastItemIndex(buffer) < buffer.FirstIndex) return;
+                _anchor = LastItemIndex(buffer);
+                _rowsBelow = 0;
+                _follow = false;
+            }
+            _rowsBelow += rowsUp;
+            while (true)
+            {
+                var rows = RowsOf(_anchor);
+                if (_rowsBelow < rows) break;
+                if (_anchor <= buffer.FirstIndex)
+                {
+                    _rowsBelow = rows - 1;
+                    break;
+                }
+                _rowsBelow -= rows;
+                _anchor--;
+            }
+            ClampTop();
+        }
+        else ScrollDownCore(-rowsUp);
+        ScrollChanged();
+    }
+
+    public void PageUp() => ScrollRows(Math.Max(1, ViewportRows - 1));
+    public void PageDown() => ScrollRows(-Math.Max(1, ViewportRows - 1));
+
+    public void ScrollToEnd()
+    {
+        SetFollow();
+        ScrollChanged();
+    }
+
+    public void ScrollToHome()
+    {
+        if (Buffer is not { } b || IsLive) return;
+        ScrollToLine(b.FirstIndex);
+    }
+
+    /// <summary>Makes <paramref name="line"/> the bottom-most visible line (clamped so the view stays full).</summary>
+    public void ScrollToLine(long line)
+    {
+        if (IsLive || Buffer is not { } buffer) return;
+        if (line >= LastItemIndex(buffer)) SetFollow();
+        else
+        {
+            _follow = false;
+            _anchor = Math.Max(buffer.FirstIndex, line);
+            _rowsBelow = 0;
+            ClampTop();
+        }
+        ScrollChanged();
+    }
+
+    // ---------------------------------------------------------------- selection API
+
+    public void ClearSelection()
+    {
+        _selAnchor = _selActive = null;
+        InvalidateVisual();
+    }
+
+    public void SelectAll()
+    {
+        if (Buffer is not { } b) return;
+        var last = LastItemIndex(b);
+        _selAnchor = new OutputPosition(b.FirstIndex, 0);
+        _selActive = new OutputPosition(last, GetItem(last)?.Length ?? 0);
+        InvalidateVisual();
+    }
+
+    public string GetSelectedText()
+    {
+        if (!HasSelection || Buffer is null) return "";
+        var (start, end) = OrderedSelection();
+        var sb = new StringBuilder();
+        for (var l = start.Line; l <= end.Line; l++)
+        {
+            if (GetItem(l) is not { } line) continue;
+            var text = line.Text;
+            var s = l == start.Line ? Math.Min(start.Column, text.Length) : 0;
+            var e = l == end.Line ? Math.Min(end.Column, text.Length) : text.Length;
+            if (e > s) sb.Append(text, s, e - s);
+            if (l != end.Line) sb.Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    public async Task<bool> CopySelectionAsync()
+    {
+        var text = GetSelectedText();
+        if (text.Length == 0 || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return false;
+        await clipboard.SetTextAsync(text);
+        return true;
+    }
+
+    // ---------------------------------------------------------------- property / tree plumbing
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == BufferProperty)
+        {
+            Subscribe(VisualRoot is not null ? Buffer : null);
+            ResetView();
+        }
+        else if (change.Property == FontFamilyProperty || change.Property == FontSizeProperty)
+        {
+            _charWidth = 0;
+            ClearLayouts();
+            ScrollChanged();
+        }
+        else if (change.Property == ForegroundProperty || change.Property == BackgroundProperty ||
+                 change.Property == LinkForegroundProperty || change.Property == PaddingProperty ||
+                 change.Property == WrapColumnProperty)
+        {
+            ClearLayouts();
+            InvalidateVisual();
+        }
+        else if (change.Property == IsLiveProperty && IsLive)
+        {
+            SetFollow();
+        }
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        Subscribe(Buffer);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        Subscribe(null);
+        ClearLayouts();
+    }
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        if (!_follow) ClampTop();
+        ScrollChanged();
+    }
+
+    private void Subscribe(OutputBuffer? buffer)
+    {
+        if (ReferenceEquals(_subscribed, buffer)) return;
+        if (_subscribed is not null) _subscribed.Changed -= OnBufferChanged;
+        _subscribed = buffer;
+        if (buffer is not null) buffer.Changed += OnBufferChanged;
+    }
+
+    private void ResetView()
+    {
+        ClearLayouts();
+        _selAnchor = _selActive = null;
+        SetFollow();
+        ScrollChanged();
+    }
+
+    private void OnBufferChanged(object? sender, OutputBufferChangedEventArgs e)
+    {
+        if (Buffer is not { } buffer) return;
+        switch (e.Change)
+        {
+            case OutputBufferChange.ScrollToEndRequested:
+                ScrollToEnd();
+                return;
+            case OutputBufferChange.Cleared:
+                ResetView();
+                return;
+            case OutputBufferChange.Appended when !_follow:
+                NewLinesBelow += e.Count;
+                break;
+        }
+
+        if (!_follow)
+        {
+            if (_anchor < buffer.FirstIndex)
+            {
+                _anchor = buffer.FirstIndex;
+                _rowsBelow = 0;
+                ClampTop();
+            }
+            else if (_anchor > LastItemIndex(buffer)) SetFollow();
+        }
+        if (_selAnchor is { } a && _selActive is { } b && Math.Min(a.Line, b.Line) < buffer.FirstIndex)
+            _selAnchor = _selActive = null;
+        ScrollChanged();
+    }
+
+    private void SetFollow()
+    {
+        _follow = true;
+        _rowsBelow = 0;
+        _wheelAccumulator = 0;
+        NewLinesBelow = 0;
+    }
+
+    private void ScrollChanged()
+    {
+        IsScrolledBack = !_follow;
+        InvalidateVisual();
+        ScrollStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    // ---------------------------------------------------------------- layout helpers
+
+    private static long LastItemIndex(OutputBuffer b) => b.Prompt is not null ? b.EndIndex : b.EndIndex - 1;
+
+    private StyledLine? GetItem(long index)
+    {
+        if (Buffer is not { } b) return null;
+        if (index == b.EndIndex) return b.Prompt;
+        return b.Contains(index) ? b[index] : null;
+    }
+
+    private double WrapWidth
+    {
+        get
+        {
+            var w = Math.Max(1, Bounds.Width - Padding.Left - Padding.Right);
+            if (WrapColumn > 0 && _charWidth > 0) w = Math.Min(w, WrapColumn * _charWidth + 0.5);
+            return w;
+        }
+    }
+
+    private void EnsureMetrics()
+    {
+        if (_charWidth > 0) return;
+        var family = FontFamily;
+        _typefaces[0] = new Typeface(family, FontStyle.Normal, FontWeight.Normal, FontStretch.Normal);
+        _typefaces[1] = new Typeface(family, FontStyle.Normal, FontWeight.Bold, FontStretch.Normal);
+        _typefaces[2] = new Typeface(family, FontStyle.Italic, FontWeight.Normal, FontStretch.Normal);
+        _typefaces[3] = new Typeface(family, FontStyle.Italic, FontWeight.Bold, FontStretch.Normal);
+        using var probe = new TextLayout("MMMMMMMMMM", _typefaces[0], FontSize, Foreground, TextAlignment.Left,
+            TextWrapping.NoWrap, TextTrimming.None, null, FlowDirection.LeftToRight, double.PositiveInfinity,
+            double.PositiveInfinity, double.NaN, 0, 0, null, null);
+        _charWidth = Math.Max(1, probe.WidthIncludingTrailingWhitespace / 10);
+        _rowHeight = Math.Max(1, probe.Height);
+    }
+
+    private void ClearLayouts()
+    {
+        foreach (var l in _layouts.Values) l.Layout.Dispose();
+        _layouts.Clear();
+        _layoutWidth = -1;
+    }
+
+    private int RowsOf(long index) => GetItem(index) is { } line ? GetLayout(line).Rows : 1;
+
+    private LineLayout GetLayout(StyledLine line)
+    {
+        EnsureMetrics();
+        var width = WrapWidth;
+        if (Math.Abs(width - _layoutWidth) > 0.01)
+        {
+            ClearLayouts();
+            _layoutWidth = width;
+        }
+        if (!_layouts.TryGetValue(line, out var layout))
+        {
+            layout = BuildLayout(line, width);
+            _layouts[line] = layout;
+        }
+        layout.LastUsed = _frame;
+        return layout;
+    }
+
+    private LineLayout BuildLayout(StyledLine line, double width)
+    {
+        var text = Sanitize(line.Text);
+        var overrides = new List<ValueSpan<TextRunProperties>>(line.Runs.Count);
+        List<(int Start, int Length, IBrush Brush)>? backgrounds = null;
+        List<LinkSpan>? links = null;
+        var pos = 0;
+        foreach (var run in line.Runs)
+        {
+            var len = run.Text.Length;
+            if (len == 0) continue;
+            var s = run.Style;
+            if (s.Attributes != TextAttributes.None || !s.Foreground.IsDefault || !s.Background.IsDefault || s.Link is not null)
+            {
+                var (fg, bg) = ResolveBrushes(s);
+                var typeface = _typefaces[(s.Has(TextAttributes.Bold) ? 1 : 0) + (s.Has(TextAttributes.Italic) ? 2 : 0)];
+                var props = new GenericTextRunProperties(typeface, FontSize, Decorations(s), fg, null,
+                    BaselineAlignment.Baseline, null, null);
+                overrides.Add(new ValueSpan<TextRunProperties>(pos, len, props));
+                if (bg is not null) (backgrounds ??= []).Add((pos, len, bg));
+                if (s.Link is not null) (links ??= []).Add(new LinkSpan(pos, len, s.Link));
+            }
+            pos += len;
+        }
+
+        var layout = new TextLayout(text, _typefaces[0], FontSize, Foreground, TextAlignment.Left, TextWrapping.Wrap,
+            TextTrimming.None, null, FlowDirection.LeftToRight, width, double.PositiveInfinity, double.NaN, 0, 0,
+            null, overrides.Count > 0 ? overrides : null);
+
+        List<(Rect, IBrush)>? rects = null;
+        if (backgrounds is not null)
+        {
+            rects = [];
+            foreach (var (start, length, brush) in backgrounds)
+                foreach (var r in layout.HitTestTextRange(start, length))
+                    rects.Add((r, brush));
+        }
+        return new LineLayout(layout, rects?.ToArray(), links?.ToArray());
+    }
+
+    private static string Sanitize(string text)
+    {
+        // Keep a 1:1 index mapping with StyledLine; control characters would otherwise shape oddly.
+        foreach (var c in text)
+        {
+            if (c >= ' ') continue;
+            return string.Create(text.Length, text, static (span, src) =>
+            {
+                for (var i = 0; i < src.Length; i++) span[i] = src[i] < ' ' ? ' ' : src[i];
+            });
+        }
+        return text;
+    }
+
+    private (IBrush Fg, IBrush? Bg) ResolveBrushes(TextStyle s)
+    {
+        IBrush fg = s.Foreground.IsDefault
+            ? (s.Link is not null ? LinkForeground : Foreground) ?? Brushes.Gray
+            : BrushFor(s.Foreground);
+        IBrush? bg = s.Background.IsDefault ? null : BrushFor(s.Background);
+        if (s.Has(TextAttributes.Reverse))
+        {
+            var newFg = bg ?? Background ?? Brushes.Black;
+            bg = fg;
+            fg = newFg;
+        }
+        if (s.Has(TextAttributes.Faint) && fg is ISolidColorBrush solid)
+            fg = new ImmutableSolidColorBrush(solid.Color, solid.Opacity * 0.55);
+        return (fg, bg);
+    }
+
+    private static IBrush BrushFor(RgbColor c)
+    {
+        var key = (uint)(c.R << 16 | c.G << 8 | c.B);
+        if (!BrushCache.TryGetValue(key, out var brush))
+            BrushCache[key] = brush = new ImmutableSolidColorBrush(Color.FromRgb(c.R, c.G, c.B));
+        return brush;
+    }
+
+    private TextDecorationCollection? Decorations(TextStyle s)
+    {
+        var underline = s.Has(TextAttributes.Underline) || s.Link is not null;
+        var strike = s.Has(TextAttributes.Strikethrough);
+        if (underline && strike)
+            return _underlineStrike ??= new TextDecorationCollection(TextDecorations.Underline.Concat(TextDecorations.Strikethrough));
+        return underline ? TextDecorations.Underline : strike ? TextDecorations.Strikethrough : null;
+    }
+
+    private void ClampTop()
+    {
+        if (_follow || Buffer is not { } buffer) return;
+        var need = ViewportRows;
+        var visible = RowsOf(_anchor) - _rowsBelow;
+        var i = _anchor - 1;
+        while (visible < need && i >= buffer.FirstIndex) visible += RowsOf(i--);
+        if (visible < need) ScrollDownCore(need - visible);
+    }
+
+    private void ScrollDownCore(int rows)
+    {
+        if (_follow || Buffer is not { } buffer) return;
+        _rowsBelow -= rows;
+        while (_rowsBelow < 0)
+        {
+            if (_anchor >= LastItemIndex(buffer))
+            {
+                SetFollow();
+                return;
+            }
+            _anchor++;
+            _rowsBelow += RowsOf(_anchor);
+        }
+        if (_anchor >= LastItemIndex(buffer) && _rowsBelow == 0) SetFollow();
+    }
+
+    // ---------------------------------------------------------------- rendering
+
+    public override void Render(DrawingContext context)
+    {
+        var bounds = new Rect(Bounds.Size);
+        context.FillRectangle(Background ?? Brushes.Black, bounds);
+        _visible.Clear();
+        if (Buffer is not { } buffer) return;
+
+        _frame++;
+        var padding = Padding;
+        var selection = HasSelection ? OrderedSelection() : default((OutputPosition, OutputPosition)?);
+        var index = _follow ? LastItemIndex(buffer) : _anchor;
+        var skipRows = _follow ? 0 : _rowsBelow;
+        var y = bounds.Height - padding.Bottom;
+
+        while (index >= buffer.FirstIndex && y > 0)
+        {
+            if (GetItem(index) is not { } line)
+            {
+                index--;
+                continue;
+            }
+            var layout = GetLayout(line);
+            var hidden = 0.0;
+            if (skipRows > 0)
+            {
+                var lines = layout.Layout.TextLines;
+                for (var r = 0; r < skipRows && r < lines.Count; r++) hidden += lines[lines.Count - 1 - r].Height;
+                skipRows = 0;
+            }
+            var top = y - layout.Height + hidden;
+            var origin = new Point(padding.Left, top);
+
+            if (layout.Backgrounds is { } bgs)
+                foreach (var (rect, brush) in bgs) context.FillRectangle(brush, rect.Translate(origin));
+
+            if (selection is var (selStart, selEnd) && index >= selStart.Line && index <= selEnd.Line && SelectionBrush is { } selBrush)
+            {
+                var s = index == selStart.Line ? selStart.Column : 0;
+                var e = index == selEnd.Line ? selEnd.Column : line.Length;
+                if (e > s)
+                    foreach (var r in layout.Layout.HitTestTextRange(s, e - s))
+                        context.FillRectangle(selBrush, r.Translate(origin));
+            }
+
+            layout.Layout.Draw(context, origin);
+            _visible.Add(new VisibleLine(index, layout, top));
+            y = top;
+            index--;
+        }
+
+        if (_layouts.Count > 4000) PruneLayouts();
+    }
+
+    private void PruneLayouts()
+    {
+        var stale = _layouts.Where(kv => _frame - kv.Value.LastUsed > 2).Select(kv => kv.Key).ToList();
+        foreach (var key in stale)
+        {
+            _layouts[key].Layout.Dispose();
+            _layouts.Remove(key);
+        }
+    }
+
+    // ---------------------------------------------------------------- input
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        if (IsLive) return; // bubble to the host, which scrolls the main view
+        _wheelAccumulator += e.Delta.Y * 3;
+        var rows = (int)Math.Truncate(_wheelAccumulator);
+        _wheelAccumulator -= rows;
+        if (rows != 0) ScrollRows(rows);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        var point = e.GetCurrentPoint(this);
+        if (!point.Properties.IsLeftButtonPressed) return;
+        if (HitTest(point.Position, out var link) is not { } pos) return;
+
+        if (e.ClickCount == 2) SelectWord(pos);
+        else if (e.ClickCount >= 3) SelectLine(pos);
+        else
+        {
+            if (!e.KeyModifiers.HasFlag(KeyModifiers.Shift) || _selAnchor is null) _selAnchor = pos;
+            _selActive = pos;
+            _pendingLink = link;
+            _pressPoint = point.Position;
+            _selecting = true;
+            e.Pointer.Capture(this);
+        }
+        InvalidateVisual();
+        e.Handled = true;
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        var p = e.GetPosition(this);
+        if (!_selecting)
+        {
+            Cursor = LinkAt(p) is not null ? HandCursor : IBeamCursor;
+            return;
+        }
+
+        if (_pendingLink is not null && Math.Abs(p.X - _pressPoint.X) + Math.Abs(p.Y - _pressPoint.Y) > 4) _pendingLink = null;
+        if (p.Y < 0) ScrollRows(1);
+        else if (p.Y > Bounds.Height) ScrollRows(-1);
+        var clamped = new Point(p.X, Math.Clamp(p.Y, 0, Math.Max(0, Bounds.Height - 1)));
+        if (HitTest(clamped, out _) is { } pos) _selActive = pos;
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (!_selecting) return;
+        _selecting = false;
+        e.Pointer.Capture(null);
+        if (!HasSelection)
+        {
+            _selAnchor = _selActive = null;
+            if (_pendingLink is { } link) RaiseEvent(new LinkClickedEventArgs(LinkClickedEvent, link));
+        }
+        _pendingLink = null;
+        InvalidateVisual();
+        SelectionCompleted?.Invoke(this, EventArgs.Empty);
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        _selecting = false;
+    }
+
+    private void SelectWord(OutputPosition pos)
+    {
+        if (GetItem(pos.Line) is not { } line) return;
+        var text = line.Text;
+        static bool IsWord(char c) => char.IsLetterOrDigit(c) || c is '_' or '\'' or '-';
+        var s = Math.Min(pos.Column, text.Length);
+        var e = s;
+        while (s > 0 && IsWord(text[s - 1])) s--;
+        while (e < text.Length && IsWord(text[e])) e++;
+        if (e == s && e < text.Length) e++;
+        _selAnchor = pos with { Column = s };
+        _selActive = pos with { Column = e };
+    }
+
+    private void SelectLine(OutputPosition pos)
+    {
+        _selAnchor = pos with { Column = 0 };
+        _selActive = pos with { Column = GetItem(pos.Line)?.Length ?? 0 };
+    }
+
+    private (OutputPosition Start, OutputPosition End) OrderedSelection()
+    {
+        var a = _selAnchor!.Value;
+        var b = _selActive!.Value;
+        return a <= b ? (a, b) : (b, a);
+    }
+
+    private OutputPosition? HitTest(Point p, out string? link)
+    {
+        link = null;
+        if (_visible.Count == 0) return null;
+        var bottom = _visible[0];
+        if (p.Y >= bottom.Top + bottom.Layout.Height)
+            return new OutputPosition(bottom.Index, GetItem(bottom.Index)?.Length ?? 0);
+        foreach (var v in _visible)
+        {
+            if (p.Y < v.Top) continue;
+            var hit = v.Layout.Layout.HitTestPoint(new Point(p.X - Padding.Left, p.Y - v.Top));
+            if (hit.IsInside && v.Layout.Links is { } links)
+                foreach (var l in links)
+                    if (hit.TextPosition >= l.Start && hit.TextPosition < l.Start + l.Length)
+                        link = l.Link;
+            var col = hit.CharacterHit.FirstCharacterIndex + hit.CharacterHit.TrailingLength;
+            return new OutputPosition(v.Index, Math.Clamp(col, 0, GetItem(v.Index)?.Length ?? 0));
+        }
+        var top = _visible[^1];
+        return new OutputPosition(top.Index, 0);
+    }
+
+    private string? LinkAt(Point p)
+    {
+        if (p.Y < 0 || p.Y > Bounds.Height) return null;
+        HitTest(p, out var link);
+        return link;
+    }
+
+    private readonly record struct LinkSpan(int Start, int Length, string Link);
+
+    private readonly record struct VisibleLine(long Index, LineLayout Layout, double Top);
+
+    private sealed class LineLayout(TextLayout layout, (Rect Rect, IBrush Brush)[]? backgrounds, LinkSpan[]? links)
+    {
+        public TextLayout Layout { get; } = layout;
+        public (Rect Rect, IBrush Brush)[]? Backgrounds { get; } = backgrounds;
+        public LinkSpan[]? Links { get; } = links;
+        public double Height { get; } = layout.Height;
+        public int Rows { get; } = Math.Max(1, layout.TextLines.Count);
+        public int LastUsed { get; set; }
+    }
+}

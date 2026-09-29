@@ -1,0 +1,152 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:AMud.App.Controls">
+
+  <!-- MUD output -->
+  <Style Selector="c|MudTextView">
+    <Setter Property="Background" Value="{DynamicResource MudOutputBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource MudOutputForegroundBrush}" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource MudSelectionBrush}" />
+    <Setter Property="LinkForeground" Value="{DynamicResource MudLinkBrush}" />
+  </Style>
+  <Style Selector="c|MudOutputView">
+    <Setter Property="Background" Value="{DynamicResource MudOutputBackgroundBrush}" />
+  </Style>
+  <Style Selector="c|MudTextView.live">
+    <Setter Property="Background" Value="{DynamicResource MudOutputLiveBackgroundBrush}" />
+  </Style>
+  <Style Selector="GridSplitter.outputSplitter">
+    <Setter Property="Height" Value="5" />
+    <Setter Property="Background" Value="{DynamicResource MudSplitterBrush}" />
+  </Style>
+  <Style Selector="Button.moreBelow">
+    <Setter Property="Background" Value="{DynamicResource MoreBelowBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource MoreBelowForegroundBrush}" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="12,4" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontFamily" Value="{x:Static FontFamily.Default}" />
+  </Style>
+
+  <!-- Map placeholder -->
+  <Style Selector="c|MapView">
+    <Setter Property="Background" Value="{DynamicResource MapBackgroundBrush}" />
+    <Setter Property="GridBrush" Value="{DynamicResource MapGridBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource MapForegroundBrush}" />
+  </Style>
+
+  <!-- Title / tool bar -->
+  <Style Selector="Border.titleBar">
+    <Setter Property="Background" Value="{DynamicResource TitleBarBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="MinHeight" Value="{DynamicResource TitleBarHeight}" />
+  </Style>
+  <!-- macOS: leave room for the traffic lights when the client area is extended into the title bar. -->
+  <Style Selector="Window.mac Border.titleBar">
+    <Setter Property="Padding" Value="74,0,0,0" />
+  </Style>
+  <Style Selector="Border.titleBar TextBlock.title">
+    <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.titleBar Button">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Status bar -->
+  <Style Selector="Border.statusBar">
+    <Setter Property="Background" Value="{DynamicResource StatusBarBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="MinHeight" Value="{DynamicResource StatusBarHeight}" />
+    <Setter Property="Padding" Value="10,2" />
+  </Style>
+  <Style Selector="Border.statusBar TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource StatusBarForegroundBrush}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Ellipse.connection">
+    <Setter Property="Width" Value="8" />
+    <Setter Property="Height" Value="8" />
+    <Setter Property="Fill" Value="{DynamicResource DisconnectedBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Ellipse.connection.connected">
+    <Setter Property="Fill" Value="{DynamicResource ConnectedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.passwordMode">
+    <Setter Property="Foreground" Value="{DynamicResource PasswordModeBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <!-- Input area -->
+  <Style Selector="Border.inputArea">
+    <Setter Property="Background" Value="{DynamicResource InputAreaBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="6" />
+  </Style>
+  <Style Selector="c|CommandTextBox">
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ItemsControl.buttonBar Button">
+    <Setter Property="Margin" Value="0,0,4,4" />
+    <Setter Property="Padding" Value="10,2" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Focusable" Value="False" />
+  </Style>
+
+  <!-- Settings editor -->
+  <Style Selector="Border.kindBadge">
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.kindBadge TextBlock">
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.detail">
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="TextBlock.fieldLabel">
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="0,0,10,0" />
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+  </Style>
+  <Style Selector="TextBlock.sectionHeader">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="Margin" Value="0,0,0,8" />
+  </Style>
+  <Style Selector="TextBox.mono, c|KeyCaptureBox, c|ScriptEditor">
+    <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+  </Style>
+  <Style Selector="Border.panel">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+  <Style Selector="Border.scriptFrame">
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="ClipToBounds" Value="True" />
+    <Setter Property="MinHeight" Value="120" />
+  </Style>
+</Styles>
