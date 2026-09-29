@@ -6,3 +6,4 @@ obj/
 TestResults/
 .DS_Store
 references/
+.claude/scheduled_tasks.lock
