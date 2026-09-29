@@ -19,6 +19,12 @@ public interface IWindowService
 
     Task<string?> PickFileAsync(string title, IReadOnlyList<FileFilter> filters);
 
+    /// <summary>Asks for a file to create; returns its path, or null if cancelled.</summary>
+    Task<string?> PickSaveFileAsync(string title, string suggestedName, IReadOnlyList<FileFilter> filters);
+
+    /// <summary>Shows the Room Properties dialog; true if the changes were applied.</summary>
+    Task<bool> ShowRoomPropertiesAsync(RoomPropertiesViewModel room);
+
     Task ShowMessageAsync(string title, string message);
 
     void OpenUri(Uri uri);

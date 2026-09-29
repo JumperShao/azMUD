@@ -28,11 +28,55 @@
     <Setter Property="FontFamily" Value="{x:Static FontFamily.Default}" />
   </Style>
 
-  <!-- Map placeholder -->
-  <Style Selector="c|MapView">
+  <!-- Mapper panel -->
+  <Style Selector="Border.mapToolbar">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="4,3" />
+  </Style>
+  <Style Selector="Border.mapToolbar Button, Border.mapToolbar ToggleButton">
+    <Setter Property="Padding" Value="7,2" />
+    <Setter Property="MinWidth" Value="26" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Margin" Value="0,1,3,1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.mapToolbar ComboBox">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="6,1" />
+    <Setter Property="Margin" Value="0,1,3,1" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.mapToolbar TextBlock">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="2,0,5,0" />
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+  </Style>
+  <Style Selector="Border.mapStatus">
+    <Setter Property="Background" Value="{DynamicResource StatusBarBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="8,3" />
+  </Style>
+  <Style Selector="Border.mapStatus TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource StatusBarForegroundBrush}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.mapEmpty">
     <Setter Property="Background" Value="{DynamicResource MapBackgroundBrush}" />
-    <Setter Property="GridBrush" Value="{DynamicResource MapGridBrush}" />
+  </Style>
+  <Style Selector="Border.mapEmpty TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource MapForegroundBrush}" />
+  </Style>
+  <Style Selector="GridSplitter.mapSplitter">
+    <Setter Property="Width" Value="5" />
+    <Setter Property="Background" Value="{DynamicResource MudSplitterBrush}" />
   </Style>
 
   <!-- Title / tool bar -->
@@ -52,7 +96,7 @@
     <Setter Property="FontSize" Value="13" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Border.titleBar Button">
+  <Style Selector="Border.titleBar Button, Border.titleBar ToggleButton">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Padding" Value="8,3" />
     <Setter Property="FontSize" Value="12" />

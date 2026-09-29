@@ -1,0 +1,142 @@
+using AMud.App.Services;
+using AMud.App.Session;
+using AMud.App.ViewModels;
+using AMud.Core.Model;
+using AMud.Core.Text;
+using Avalonia.Threading;
+
+namespace AMud.App.Tests.Support;
+
+public sealed class MemoryProfileStore : IProfileStore
+{
+    public List<Profile> Saved { get; } = new();
+
+    public IReadOnlyList<Profile> LoadAll() => [];
+
+    public void Save(Profile profile) => Saved.Add(profile);
+
+    public void Delete(Profile profile) { }
+}
+
+public sealed class MemoryPreferencesStore : IPreferencesStore
+{
+    public AppPreferences Current { get; set; } = new() { ShowSessionsOnStartup = false };
+
+    public AppPreferences Load() => Current.Clone();
+
+    public void Save(AppPreferences preferences) => Current = preferences.Clone();
+}
+
+public sealed class FakeWindowService : IWindowService
+{
+    public string? PickResult { get; set; }
+    public string? SaveResult { get; set; }
+    public int MapperShown { get; private set; }
+    public List<RoomPropertiesViewModel> RoomDialogs { get; } = new();
+
+    /// <summary>What the room dialog does: apply the fields (true) or cancel.</summary>
+    public bool AcceptRoomDialog { get; set; } = true;
+
+    /// <summary>Fills in the room dialog before it is applied ("the user types").</summary>
+    public Action<RoomPropertiesViewModel>? EditRoomDialog { get; set; }
+
+    public Task<Profile?> ShowSessionsAsync() => Task.FromResult<Profile?>(null);
+    public void ShowSettingsEditor(SettingsEditorViewModel editor) { }
+    public void ShowMapper(MapperViewModel mapper) => MapperShown++;
+    public Task ShowPreferencesAsync(PreferencesViewModel preferences) => Task.CompletedTask;
+    public Task<string?> PickFileAsync(string title, IReadOnlyList<FileFilter> filters) => Task.FromResult(PickResult);
+
+    public Task<string?> PickSaveFileAsync(string title, string suggestedName, IReadOnlyList<FileFilter> filters) =>
+        Task.FromResult(SaveResult);
+
+    public Task<bool> ShowRoomPropertiesAsync(RoomPropertiesViewModel room)
+    {
+        RoomDialogs.Add(room);
+        EditRoomDialog?.Invoke(room);
+        return Task.FromResult(AcceptRoomDialog && room.Apply());
+    }
+
+    public Task ShowMessageAsync(string title, string message) => Task.CompletedTask;
+    public void OpenUri(Uri uri) { }
+    public void Quit() { }
+}
+
+/// <summary>An <see cref="IMudSession"/> whose events the test raises (from any thread).</summary>
+public sealed class FakeMudSession(Profile profile) : IMudSession
+{
+    public Profile Profile { get; } = profile;
+    public bool IsConnected { get; set; }
+    public List<string> Submitted { get; } = new();
+
+    public event EventHandler<StyledLine>? LineAdded;
+    public event EventHandler<StyledLine?>? PromptUpdated;
+    public event EventHandler? OutputCleared;
+    public event EventHandler? Connected;
+    public event EventHandler<string?>? Disconnected;
+    public event EventHandler<bool>? EchoModeChanged;
+    public event EventHandler<string>? StatusChanged;
+
+    public void RaiseLine(string text) => LineAdded?.Invoke(this, new StyledLine(text));
+    public void RaisePrompt(string? text) => PromptUpdated?.Invoke(this, text is null ? null : new StyledLine(text));
+    public void RaiseCleared() => OutputCleared?.Invoke(this, EventArgs.Empty);
+    public void RaiseConnected() => Connected?.Invoke(this, EventArgs.Empty);
+    public void RaiseDisconnected(string? reason) => Disconnected?.Invoke(this, reason);
+    public void RaiseEcho(bool password) => EchoModeChanged?.Invoke(this, password);
+    public void RaiseStatus(string text) => StatusChanged?.Invoke(this, text);
+
+    public void Connect(string host, int port) { }
+    public void Disconnect() { }
+    public void SubmitInput(string text) => Submitted.Add(text);
+    public void RunScript(string code, ScriptLanguage language) { }
+    public void SetWindowSize(int columns, int rows) { }
+    public void NotifySettingsChanged(SettingItem? item = null) { }
+    public void Dispose() { }
+}
+
+public sealed class FakeSessionFactory(Func<Profile, IMudSession> create) : ISessionFactory
+{
+    public IMudSession Create(Profile profile) => create(profile);
+}
+
+/// <summary>A temporary directory, deleted on dispose.</summary>
+public sealed class TempDir : IDisposable
+{
+    public TempDir() => Directory.CreateDirectory(Path);
+
+    public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "amud-app-tests-" + Guid.NewGuid().ToString("N"));
+
+    public string File(string name) => System.IO.Path.Combine(Path, name);
+
+    public void Dispose()
+    {
+        try { Directory.Delete(Path, recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+}
+
+public static class Ui
+{
+    /// <summary>Pumps the UI thread until <paramref name="condition"/> holds (fails after <paramref name="timeoutMs"/>).</summary>
+    public static async Task WaitUntil(Func<bool> condition, int timeoutMs = 10_000, string? what = null)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (sw.ElapsedMilliseconds > timeoutMs) Assert.Fail($"Timed out waiting for {what ?? "condition"}.");
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(5);
+        }
+    }
+
+    /// <summary>Runs all queued UI jobs (including Background ones).</summary>
+    public static void Drain()
+    {
+        for (var i = 0; i < 5; i++) Dispatcher.UIThread.RunJobs();
+    }
+
+    public static MainWindowViewModel CreateMainViewModel(ISessionFactory factory, FakeWindowService? windows = null,
+        MemoryPreferencesStore? preferences = null, MemoryProfileStore? store = null) =>
+        new(new ProfileLibrary(store ?? new MemoryProfileStore()), factory, windows ?? new FakeWindowService(),
+            new UnavailableImportService(), preferences ?? new MemoryPreferencesStore());
+}

@@ -28,6 +28,12 @@ public sealed class AppPreferences
 
     public bool ShowSessionsOnStartup { get; set; } = true;
 
+    /// <summary>Show the mapper as a side panel of the main window (View › Mapper Panel).</summary>
+    public bool MapperDocked { get; set; }
+
+    /// <summary>Width of the docked mapper panel, in pixels.</summary>
+    public double MapperPanelWidth { get; set; } = 380;
+
     public AppPreferences Clone() => (AppPreferences)MemberwiseClone();
 }
 

@@ -7,22 +7,25 @@ Avalonia 12 / .NET 10 front-end for aMUD. MVVM with CommunityToolkit.Mvvm, compi
 dotnet run --project src/AMud.App              # shows the sessions list on startup
 dotnet run --project src/AMud.App -- --demo    # connects straight to the built-in fake MUD
 dotnet run --project src/AMud.App -- --connect "Profile name"
+dotnet run --project src/AMud.App -- --loopback   # real client session + mapper against an in-process GMCP test MUD
 AMUD_SCREENSHOT_DIR=/tmp/shots dotnet run --project src/AMud.App -- --demo   # renders each screen to PNG and exits
+dotnet test tests/AMud.App.Tests                  # headless (Avalonia.Headless.XUnit, xunit v3)
 ```
 
-The app currently references only `AMud.Core`. The references to AMud.Client / ZScript / Lua / Mapper / Import are
-commented out in `AMud.App.csproj` while those projects are in flux; see *Wiring the real client* below.
+The app references AMud.Core, AMud.Client, AMud.Import, AMud.Mapper and AMud.Mapper.UI. The script engines
+(AMud.ZScript, AMud.Lua) are not referenced yet: they attach through `ClientSessionFactory.Configure`.
 
 ## Layout
 
 | Folder | Contents |
 | --- | --- |
-| `Session/` | `IMudSession` (UI-facing session adapter), `ISessionFactory`, `DemoSession` (fake MUD) + `DemoAnsi` (tiny SGR parser used only by the demo) |
+| `Session/` | `IMudSession` (UI-facing session adapter), `ISessionFactory`, `ClientMudSession` + `ClientSessionFactory` (real AMud.Client sessions), `AvaloniaScriptDispatcher` (UI thread = script thread), `LoopbackMud` (in-process scripted GMCP MUD + matching map, for `--loopback`, tests and the tour), `DemoSession` (fake MUD) + `DemoAnsi` |
+| `Mapping/` | `SessionMapper`: one session ↔ its map (open/create/save, GMCP/MXP room data, movement, mapper events, walking) |
 | `Output/` | `OutputBuffer` — ring-buffer scrollback addressed by absolute line index, plus the prompt/partial line |
 | `Input/` | `KeyNames` (Avalonia key → zMUD notation), `IKeyMacroHandler` + `ProfileKeyMacroHandler`, `CommandHistory`, `WordCompletionIndex`, `ICommandLineController` |
-| `Controls/` | `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper), `KeyCaptureBox`, `MapView` (placeholder) |
-| `ViewModels/` | `MainWindowViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `SettingsEditorViewModel` + `SettingNodes.cs` (one node VM per `SettingKind`), `MapperViewModel`, `PreferencesViewModel`, `ButtonBarItemViewModel` |
-| `Views/` | Windows (`MainWindow`, `SessionsWindow`, `SettingsEditorWindow`, `MapperWindow`, `PreferencesWindow`), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`), converters, `DevScreenshotTour` |
+| `Controls/` | `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper), `KeyCaptureBox` (the map control is `AMud.Mapper.UI.MapView`) |
+| `ViewModels/` | `MainWindowViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `SettingsEditorViewModel` + `SettingNodes.cs` (one node VM per `SettingKind`), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`), `RoomPropertiesViewModel`, `PreferencesViewModel`, `ButtonBarItemViewModel` |
+| `Views/` | Windows (`MainWindow`, `SessionsWindow`, `SettingsEditorWindow`, `MapperWindow`, `RoomPropertiesWindow`, `PreferencesWindow`), `MapPanel` (mapper toolbar + map + status; docked and detached), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`), converters, `DevScreenshotTour` |
 | `Services/` | `IProfileStore` + `NativeProfileStore` (AMud.Import native JSON), `ProfileLibrary` (the single in-memory set of profiles), `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IImportService` + `CmudImportService`, `AppPaths`/`PlatformInfo`, `SampleProfiles` |
 | `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark); `Controls.axaml` — control styles referencing those resources |
 | `Assets/Highlighting/` | `ZScript.xshd`, `Lua.xshd` for the script editor |
@@ -58,9 +61,9 @@ public interface ISessionFactory { IMudSession Create(Profile profile); }
 
 Contract details:
 
-* **Threading** — events may be raised on any thread. `MainWindowViewModel` queues them and applies them on the
-  UI thread in order, batching consecutive `LineAdded` into one buffer append (so floods are cheap). Methods are
-  called on the UI thread and must not block.
+* **Threading** — events may be raised on any thread (real sessions raise them on the UI thread, see below).
+  `MainWindowViewModel` queues them and applies them on the UI thread in order, batching consecutive `LineAdded` into
+  one buffer append (so floods are cheap). Methods are called on the UI thread and must not block.
 * **Prompt model** — `PromptUpdated` sets the line shown after the last completed line (replaced in place on each
   update). `LineAdded` implicitly clears it; if the prompt should stay in the scrollback (typical MUD behaviour),
   the session raises `LineAdded` with it before the next output. Don't mutate a `StyledLine` after raising it —
@@ -69,18 +72,67 @@ Contract details:
 * **Links** — runs whose `TextStyle.Link` is set are underlined and clickable. `http(s)`/`mailto` links open in
   the browser; anything else is sent through `SubmitInput` (MXP `<send>` semantics).
 
-### Wiring the real client
+### Real sessions and threading
 
-1. Re-enable the project references in `AMud.App.csproj`.
-2. Write an adapter `ClientSessionAdapter : IMudSession` over `AMud.Client`'s session (forward its line/prompt/
-   GMCP/echo events, route `SubmitInput` to `ICommandProcessor.ProcessInput`, `RunScript` to `IClientHost.RunScript`,
-   `NotifySettingsChanged` to `IClientHost.NotifySettingsChanged`, `SetWindowSize` to NAWS).
-3. Set `App.SessionFactory = new ClientSessionFactory(...)` (static seam in `App.axaml.cs`) — or replace the
-   `DemoSessionFactory` there. Keep the demo reachable for hosts named `demo.amud.invalid` if useful
-   (`SampleProfiles.IsDemo`).
-4. Importers: implement `IImportService` over AMud.Import and set `App.ImportService`. File › Import cMUD/zMUD
-   Settings… / Import Map… already call it with the picked file and the current profile.
-5. Mapper: set `MapperViewModel.Map` to the session's `IMapService` and replace `MapView.Render`.
+`App.SessionFactory` is a `ClientSessionFactory`: every non-demo profile gets an AMud.Client `ClientSession` wrapped in
+`ClientMudSession`, plus a `SessionMapper`. `Configure` hooks run for each new `ClientSession` (script engines register
+there). Profiles whose host is `loopback.amud.invalid` connect to the in-process `LoopbackMud`.
+
+**The UI thread is the script thread** (cMUD's model): sessions are created with `AvaloniaScriptDispatcher`, so the
+telnet/ANSI/MXP pipeline, triggers, scripts, the mapper and the UI share one thread and the single-threaded map model
+is rendered without locking. Network I/O stays on background tasks, and `ClientSession` posts each network event to the
+dispatcher in order. The dispatcher posts at `DispatcherPriority.Background` (below input and rendering), and
+`MainWindowViewModel.Flush` works in 8 ms slices and re-posts itself, so a flood cannot starve the UI. Measured with
+`tests/AMud.App.Tests` (`Flood_ThroughClientSession_…`: 40 000 lines through `ReceiveData`) and the screenshot tour
+(50 000 lines through the loopback transport): about 55–70 k lines/s, lines complete and in order, appended in batches
+of about 2 000, and input-priority work waits ~2 ms on average. The longest stalls (up to ~120 ms) are GC pauses:
+our own jobs stay at about 10–25 ms.
+
+## Mapper
+
+`SessionMapper` (`Mapping/`) connects a session to its map:
+
+* **Opening.** When a session starts and `Profile.MapFile` exists, the map is loaded on a worker thread
+  (`MapService.Open`, which also reads the map's `.ini`) and attached on the UI thread: `ClientSession.Map` is set,
+  directions come from the map's DirTbl overridden by the profile's imported cMUD directions
+  (`CmudProfileData.ActiveDirections`), location markers (`CmudProfileData.Locations`) are loaded, the speedwalk
+  character comes from `Profile.Syntax`. The position is restored from the last known room (`amud.mapper.room`), or from
+  the cMUD location marker, or from the session's cached GMCP `Room.Info` when the map finishes loading after the MUD
+  has already sent it. A missing file is reported, and the panel offers Open Map… / New Map….
+* **Room data.** GMCP `Room.Info` → `MapService.OnGmcp` path (tracker). MXP room tags (`<RName>`/`<RDesc>`/`<RExits>`/
+  `<RNum>`, and elements with `FLAG="RoomName"`…) are accumulated with `RoomTagAccumulator` and completed on the prompt
+  (or when the next room name starts). Once a connection has sent GMCP room data, MXP tags are ignored.
+* **Movement.** Until the session has an `ICommandProcessor` (zScript), every typed line is reported with `NotifyMove`
+  (`ClientMudSession.SubmitInput` → `SessionMapper.OnInputSubmitted`). When the engine registers as command
+  processor, this stops automatically, because the engine reports moves itself. `AutoNotifyMoves = false` switches it
+  off entirely.
+* **Events.** `onRoomEnter` (after the legacy room entry script, when a zScript engine is registered), `onRoomCreate`,
+  `onRoomWalk` (walking through a room on the path) and `onWalkEnd`. `%1` is the room (key or vnum per room mode).
+  cMUD passes no arguments, so this is an addition.
+* **Map mode** creates rooms through the tracker. In an empty map, the first observed room is created at 0,0.
+* **Saving.** The map is saved on disconnect, when the session closes, and every minute when it has changes
+  (`AutoSaveInterval`). File › Save Map saves it on demand.
+* **Walking** (double-click, or "Walk Here"): computes the path (door commands included per AutoDoor). With a command
+  processor, the speedwalk string (`.3en`) goes through the session input, so aliases and speedwalk processing apply.
+  Without one, each command is reported to the tracker and sent in turn. The path is highlighted until you arrive,
+  teleport or leave the path.
+
+`MapperViewModel` wraps Mapper.UI's `MapViewModel`. `MapPanel` hosts the Mapper.UI `MapView` with:
+
+* a toolbar: zone picker, level ▲/▼, zoom −/+/Fit, centre on me, Follow toggle, mapper mode (Follow / Map / Off);
+* a status line: room name · vnum · zone · queued moves;
+* a right-click menu: Walk Here, Set as Current Room (teleport), Room Properties…, Delete Room, Undo/Redo (MapEditor),
+  Centre, Zoom to Fit.
+
+`RoomPropertiesWindow` edits the name, short name, vnum, colour, cost, notes and Do Not Enter as one undo step.
+Colours come from the map's `.ini` (`MapRenderSettings.FromPreferences`). The view state (zone, level, zoom, scroll,
+follow) is stored per profile in `Profile.Options["amud.mapper.view"]`, and the mapper mode in `amud.mapper.mode`.
+
+The panel is docked at the right of the output (View › Mapper Panel, ⇧⌘M, the Map toggle in the title bar; resizable
+with a GridSplitter, width and visibility kept in the preferences) and/or shown in the detached `MapperWindow`
+(View › Mapper Window). Both show the same view model. File menu: Open Map…, New Map…, Save Map, and Import Map…, which
+attaches the map to the profile and opens it right away for the running session. With no session, a map opens
+standalone (viewing and editing only).
 
 ## Features
 
@@ -106,8 +158,8 @@ while the server has echo off, optional zMUD "keep text selected after send". Ty
 (connection, status text, password-mode badge, NAWS size), unified title/tool bar (`ExtendClientAreaToDecorationsHint`
 on macOS). Native menu (macOS global menu bar; rendered in-window via `NativeMenuBar` elsewhere): app menu
 (About, Preferences… ⌘,), File (New Session, Connect…, Reconnect, Disconnect, Import cMUD/zMUD Settings…, Import Map…,
-Quit on Windows/Linux — on macOS Quit is in the app menu), Edit, View (Mapper, Settings Editor, split scrollback,
-text size), Settings, Window, Help.
+Open Map…, New Map…, Save Map, Quit on Windows/Linux — on macOS Quit is in the app menu), Edit, View (Mapper Panel,
+Mapper Window, Settings Editor, split scrollback, text size), Settings, Window, Help.
 
 **Sessions dialog** — profile list with name/address, New/Duplicate/Delete, editable name/host/port/encoding/
 character/map file, Connect (double-click works too). Persisted via `IProfileStore` → `NativeProfileStore`
@@ -121,10 +173,31 @@ Status bar item). Scripts use `ScriptEditor` (AvaloniaEdit 12 with zScript/Lua h
 editing. Edits write through to the live model and call `IMudSession.NotifySettingsChanged`; Save (⌘S) persists, and
 the editor autosaves on close.
 
-**Mapper** — `MapperWindow` + `MapView` placeholder (grid + "No map loaded"), zoom commands in the VM.
+**Mapper** — see *Mapper* above.
 
 **Theming** — `RequestedThemeVariant="Default"` follows the OS. All colours are resources in `Styles/Theme.axaml`
 under `ThemeDictionaries`; a macOS-look or classic-zMUD theme is a new dictionary, no code changes.
+
+## Tests
+
+`tests/AMud.App.Tests` (xunit v3 + Avalonia.Headless.XUnit, which runs the real `App` styles headless with Skia):
+
+* the dispatcher;
+* output batching and ordering, from worker threads and from the UI thread;
+* the flood measurement;
+* `SessionMapper` with a real `ClientSession`: GMCP through `LoopbackMud`, MXP tags through `ReceiveData`, Map mode,
+  saving, directions and locations;
+* walking: double-click on the `MapView`, the context menu, speedwalk with a command processor;
+* Room Properties;
+* the import merge;
+* `NativeProfileStore`;
+* `CommandHistory`, `WordCompletionIndex` and `KeyNames`;
+* smoke tests of `MainWindow` with the docked mapper, `MapperWindow` and `RoomPropertiesWindow`.
+
+Set `AMUD_TEST_SHOTS=/dir` to keep the headless renders. The AardMap integration test skips when
+`references/AardMap.dbm` is absent. The screenshot tour also connects to the loopback MUD. It writes
+`06-main-docked-mapper.png` (the docked map during a walk), `07-mapper-window.png` and `08-room-properties.png`, and
+appends the flood measurements to `flood-timing.txt`.
 
 ## Known gaps / next steps
 
@@ -132,8 +205,14 @@ under `ThemeDictionaries`; a macOS-look or classic-zMUD theme is a new dictionar
 * Output: no find-in-scrollback, no logging, no timestamps column; selection highlight covers text runs only
   (not the trailing end-of-line area); blink is not animated. Scroll bar is in logical-line units (wrapped lines
   count as one).
-* Only one session per window; multi-session tabs/windows, window layout persistence and dockable mapper later.
+* Only one session per window; multi-session tabs/windows and window layout persistence later.
+* Mapper:
+  * no plain-text room capture (`ParagraphRoomCapture`) wiring yet: it needs cMUD's configuration wizard settings;
+  * no walk modes (Slow/Safe, `#PAUSE`/`#STOP`): walks behave like Safe mode;
+  * no direction-queue display;
+  * no room dragging (`MapView.AllowRoomDrag` is not enabled), linking, zone or label editing in the UI;
+  * the map background follows cMUD's colours (white by default), not the app theme.
+* Network backpressure: a server that sends faster than the UI thread can parse builds up a queue (memory, output
+  latency). The UI stays responsive, but the queue is unbounded.
 * Preferences are app-wide; per-profile display options (`Profile.Options`) are not surfaced yet.
-* JSON profile format is a placeholder (reflection-based System.Text.Json; switch to a source-generated context
-  for trimming/AOT).
-* No automated UI tests yet (Avalonia.Headless would fit; view models/`OutputBuffer`/`CommandHistory` are UI-free).
+* JSON preferences use reflection-based System.Text.Json (switch to a source-generated context for trimming/AOT).

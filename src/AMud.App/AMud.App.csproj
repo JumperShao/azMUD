@@ -26,5 +26,11 @@
     <ProjectReference Include="..\AMud.Core\AMud.Core.csproj" />
     <ProjectReference Include="..\AMud.Client\AMud.Client.csproj" />
     <ProjectReference Include="..\AMud.Import\AMud.Import.csproj" />
+    <ProjectReference Include="..\AMud.Mapper\AMud.Mapper.csproj" />
+    <ProjectReference Include="..\AMud.Mapper.UI\AMud.Mapper.UI.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AMud.App.Tests" />
   </ItemGroup>
 </Project>

@@ -5,6 +5,7 @@
         xmlns:vm="using:AMud.App.ViewModels"
         xmlns:c="using:AMud.App.Controls"
         xmlns:svc="using:AMud.App.Services"
+        xmlns:v="using:AMud.App.Views"
         mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="700"
         x:Class="AMud.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -31,7 +32,7 @@
                    IsVisible="{x:Static svc:PlatformInfo.IsMacOS}" />
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
           <Button Content="Settings" Command="{Binding ShowSettingsEditorCommand}" ToolTip.Tip="Settings editor (aliases, triggers, …)" />
-          <Button Content="Map" Command="{Binding ShowMapperCommand}" ToolTip.Tip="Mapper" />
+          <ToggleButton Content="Map" IsChecked="{Binding IsMapperDocked}" ToolTip.Tip="Show the mapper panel (View › Mapper Panel)" />
         </StackPanel>
       </Grid>
     </Border>
@@ -70,14 +71,21 @@
       </DockPanel>
     </Border>
 
-    <c:MudOutputView x:Name="OutputView"
-                     Buffer="{Binding Output}"
-                     FontFamily="{Binding OutputFont}"
-                     FontSize="{Binding OutputFontSize}"
-                     SplitScrollback="{Binding SplitScrollback}"
-                     WrapColumn="{Binding WrapColumn}"
-                     LinkCommand="{Binding OpenLinkCommand}"
-                     TerminalColumns="{Binding TerminalColumns}"
-                     TerminalRows="{Binding TerminalRows}" />
+    <!-- Output, and the optional docked mapper at the right (View › Mapper Panel). -->
+    <Grid x:Name="ContentGrid" ColumnDefinitions="*,Auto,0">
+      <c:MudOutputView x:Name="OutputView"
+                       Buffer="{Binding Output}"
+                       FontFamily="{Binding OutputFont}"
+                       FontSize="{Binding OutputFontSize}"
+                       SplitScrollback="{Binding SplitScrollback}"
+                       WrapColumn="{Binding WrapColumn}"
+                       LinkCommand="{Binding OpenLinkCommand}"
+                       TerminalColumns="{Binding TerminalColumns}"
+                       TerminalRows="{Binding TerminalRows}" />
+      <GridSplitter Grid.Column="1" x:Name="MapSplitter" Classes="mapSplitter" ResizeDirection="Columns"
+                    IsVisible="{Binding IsMapperDocked}" />
+      <v:MapPanel Grid.Column="2" x:Name="MapPanel" DataContext="{Binding Mapper}"
+                  IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).IsMapperDocked, FallbackValue=False}" />
+    </Grid>
   </DockPanel>
 </Window>

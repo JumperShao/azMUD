@@ -55,6 +55,28 @@ public sealed class WindowService(Window owner, ProfileLibrary library) : IWindo
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
 
+    public async Task<string?> PickSaveFileAsync(string title, string suggestedName, IReadOnlyList<FileFilter> filters)
+    {
+        var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedName,
+            ShowOverwritePrompt = true,
+            FileTypeChoices = filters.Select(f => new FilePickerFileType(f.Name) { Patterns = f.Patterns }).ToList(),
+        });
+        return file?.TryGetLocalPath();
+    }
+
+    public async Task<bool> ShowRoomPropertiesAsync(RoomPropertiesViewModel room)
+    {
+        var dialog = new RoomPropertiesWindow { DataContext = room };
+        room.CloseRequested += accepted => dialog.Close(accepted);
+        var owning = _open.TryGetValue(owner.DataContext is MainWindowViewModel vm ? vm.Mapper : owner, out var mapper) && mapper.IsActive
+            ? mapper
+            : owner;
+        return await dialog.ShowDialog<bool>(owning);
+    }
+
     public async Task ShowMessageAsync(string title, string message)
     {
         var ok = new Button { Content = "OK", IsDefault = true, IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };

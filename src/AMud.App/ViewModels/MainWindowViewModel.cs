@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using AMud.App.Input;
+using AMud.App.Mapping;
 using AMud.App.Output;
 using AMud.App.Services;
 using AMud.App.Session;
@@ -31,7 +32,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private int _flushScheduled;
     private IMudSession? _session;
     private SettingsEditorViewModel? _editor;
-    private readonly MapperViewModel _mapper = new();
+    private readonly MapperViewModel _mapper;
+    private SessionMapper? _sessionMapper;
+    private bool _ownsSessionMapper;
     private CancellationTokenSource? _nawsDebounce;
 
     public MainWindowViewModel(ProfileLibrary library, ISessionFactory sessionFactory, IWindowService windows,
@@ -46,6 +49,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         Output = new OutputBuffer(Preferences.ScrollbackLines);
         Input = new CommandInputViewModel(SubmitInput, Preferences.HistorySize);
         MacroHandler = new ProfileKeyMacroHandler(() => _session, () => Preferences.KeypadNavigation);
+        _mapper = new MapperViewModel(windows.ShowRoomPropertiesAsync)
+        {
+            OpenMapCommand = OpenMapCommand,
+            NewMapCommand = NewMapCommand,
+        };
+        IsMapperDocked = Preferences.MapperDocked;
+        MapperPanelWidth = Preferences.MapperPanelWidth;
         ApplyPreferences();
         WriteWelcome();
     }
@@ -59,6 +69,18 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public ProfileKeyMacroHandler MacroHandler { get; }
 
     public IMudSession? Session => _session;
+
+    /// <summary>The mapper panel (docked side panel and detached mapper window share it).</summary>
+    public MapperViewModel Mapper => _mapper;
+
+    /// <summary>The current session's mapper (or a standalone one for a map opened without a client session).</summary>
+    public SessionMapper? SessionMapper => _sessionMapper;
+
+    /// <summary>View › Mapper Panel: the map is docked at the right of the output.</summary>
+    [ObservableProperty] public partial bool IsMapperDocked { get; set; }
+
+    /// <summary>Width of the docked mapper panel.</summary>
+    [ObservableProperty] public partial double MapperPanelWidth { get; set; } = 380;
 
     public ObservableCollection<ButtonBarItemViewModel> Buttons { get; } = [];
 
@@ -98,6 +120,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public async Task StartupAsync(IReadOnlyList<string> args)
     {
         var connectIndex = args.ToList().FindIndex(a => a is "--connect" or "-c");
+        if (args.Contains("--loopback"))
+        {
+            ConnectTo(LoopbackMud.CreateProfileWithMap(Path.Combine(AppPaths.DataDirectory, "loopback")));
+            return;
+        }
         if (args.Contains("--demo"))
         {
             ConnectTo(_library.Profiles.FirstOrDefault(SampleProfiles.IsDemo) ?? _library.Add(SampleProfiles.CreateDemo()));
@@ -151,14 +178,16 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         OnSettingsChanged(null);
     }
 
+    private static readonly FileFilter[] MapFilters =
+    [
+        new FileFilter("cMUD maps", "*.dbm"),
+        new FileFilter("All files", "*"),
+    ];
+
     [RelayCommand]
     private async Task ImportMap()
     {
-        var path = await _windows.PickFileAsync("Open cMUD map",
-        [
-            new FileFilter("cMUD maps", "*.dbm"),
-            new FileFilter("All files", "*"),
-        ]);
+        var path = await _windows.PickFileAsync("Import cMUD map", MapFilters);
         if (path is null) return;
         if (_session?.Profile is not { } profile)
         {
@@ -167,17 +196,78 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
         StatusText = await _importer.ImportMapAsync(path, profile);
         _library.Save(profile);
+        // Open it right away for the running session.
+        if (profile.MapFile is { Length: > 0 } file && _sessionMapper is { } mapper && ReferenceEquals(mapper.Profile, profile))
+            await OpenMapFileAsync(file);
+    }
+
+    [RelayCommand]
+    private async Task OpenMap()
+    {
+        var path = await _windows.PickFileAsync("Open map", MapFilters);
+        if (path is not null) await OpenMapFileAsync(path);
+    }
+
+    /// <summary>Opens a map file for the current session (or standalone without one) and makes it the profile's map.</summary>
+    public async Task<bool> OpenMapFileAsync(string path)
+    {
+        var mapper = EnsureSessionMapper();
+        if (!await mapper.OpenAsync(path)) return false;
+        SaveMapperProfile(mapper);
+        if (!IsMapperDocked) ShowMapper();
+        return true;
+    }
+
+    [RelayCommand]
+    private async Task NewMap()
+    {
+        var mapper = EnsureSessionMapper();
+        var name = string.Join("_", mapper.Profile.Name.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
+        var path = await _windows.PickSaveFileAsync("New map", (name.Length > 0 ? name : "map") + ".dbm", MapFilters);
+        if (path is null) return;
+        if (!path.EndsWith(".dbm", StringComparison.OrdinalIgnoreCase)) path += ".dbm";
+        if (!mapper.CreateNew(path)) return;
+        SaveMapperProfile(mapper);
+        if (!IsMapperDocked) ShowMapper();
+    }
+
+    private bool CanSaveMap() => _sessionMapper?.Map is not null;
+
+    [RelayCommand(CanExecute = nameof(CanSaveMap))]
+    private void SaveMap()
+    {
+        if (_sessionMapper?.Map is null)
+        {
+            StatusText = "No map is open.";
+            return;
+        }
+        if (_sessionMapper.Save()) StatusText = $"Map saved ({Path.GetFileName(_sessionMapper.Map.Database.FilePath)}).";
+    }
+
+    [RelayCommand]
+    private void ToggleMapperPanel() => IsMapperDocked = !IsMapperDocked;
+
+    partial void OnIsMapperDockedChanged(bool value)
+    {
+        if (Preferences.MapperDocked == value) return;
+        Preferences.MapperDocked = value;
+        SavePreferences();
+    }
+
+    /// <summary>Called by the view when the user resized the docked panel.</summary>
+    public void CommitMapperPanelWidth(double width)
+    {
+        if (width < 120 || Math.Abs(Preferences.MapperPanelWidth - width) < 1) return;
+        MapperPanelWidth = width;
+        Preferences.MapperPanelWidth = width;
+        SavePreferences();
     }
 
     [RelayCommand]
     private void Quit() => _windows.Quit();
 
     [RelayCommand]
-    private void ShowMapper()
-    {
-        _mapper.ProfileName = _session?.Profile.Name;
-        _windows.ShowMapper(_mapper);
-    }
+    private void ShowMapper() => _windows.ShowMapper(_mapper);
 
     [RelayCommand]
     private async Task ShowSettingsEditor()
@@ -251,11 +341,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     public void ConnectTo(Profile profile)
     {
-        if (_session is { } old)
-        {
-            old.Dispose();
-            if (old.IsConnected) LocalLine("--- Session closed ---");
-        }
+        CloseSession();
         _session = null;
         IsConnected = false;
         Input.IsPasswordMode = false;
@@ -263,11 +349,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         var session = _sessionFactory.Create(profile);
         _session = session;
         Attach(session);
+        AttachMapper(session);
         MacroHandler.Invalidate();
         RebuildButtons();
         SessionName = profile.Name;
         Title = $"{profile.Name} — aMUD";
-        _mapper.ProfileName = profile.Name;
         OnPropertyChanged(nameof(ConnectionText));
         OnPropertyChanged(nameof(Session));
         ReconnectCommand.NotifyCanExecuteChanged();
@@ -276,6 +362,66 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         session.Connect(profile.Host, profile.Port);
         if (TerminalColumns > 0) session.SetWindowSize(TerminalColumns, TerminalRows);
     }
+
+    /// <summary>Closes the current session: detaches the mapper (saving the view state and the map) and saves the profile.</summary>
+    private void CloseSession()
+    {
+        _mapper.Attach(null);
+        var mapper = _sessionMapper;
+        if (mapper is not null) mapper.StatusChanged -= OnMapperStatus;
+        if (_ownsSessionMapper) mapper?.Dispose();
+        _sessionMapper = null;
+        _ownsSessionMapper = false;
+        if (_session is { } old)
+        {
+            old.Dispose(); // a client session saves and closes its map here
+            if (old.IsConnected) LocalLine("--- Session closed ---");
+            if (_library.Profiles.Contains(old.Profile)) _library.Save(old.Profile);
+        }
+        else if (mapper is not null) SaveMapperProfile(mapper);
+        SaveMapCommand.NotifyCanExecuteChanged();
+    }
+
+    private void AttachMapper(IMudSession session)
+    {
+        var mapper = (session as ClientMudSession)?.Mapper;
+        _ownsSessionMapper = mapper is null;
+        mapper ??= new SessionMapper(session.Profile);
+        SetSessionMapper(mapper);
+        if (mapper.Profile.MapFile is { Length: > 0 }) _ = OpenProfileMapAsync(mapper);
+    }
+
+    private void SetSessionMapper(SessionMapper mapper)
+    {
+        _sessionMapper = mapper;
+        mapper.StatusChanged += OnMapperStatus;
+        mapper.MapChanged += (_, _) => SaveMapCommand.NotifyCanExecuteChanged();
+        _mapper.Attach(mapper);
+        SaveMapCommand.NotifyCanExecuteChanged();
+    }
+
+    private async Task OpenProfileMapAsync(SessionMapper mapper)
+    {
+        await mapper.OpenProfileMapAsync();
+        SaveMapCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>The session mapper, creating a standalone one (no tracking) when no session is open.</summary>
+    private SessionMapper EnsureSessionMapper()
+    {
+        if (_sessionMapper is { } existing) return existing;
+        _ownsSessionMapper = true;
+        var mapper = new SessionMapper(new Profile { Name = "Map" });
+        SetSessionMapper(mapper);
+        return mapper;
+    }
+
+    private void SaveMapperProfile(SessionMapper mapper)
+    {
+        if (_library.Profiles.Contains(mapper.Profile)) _library.Save(mapper.Profile);
+    }
+
+    private void OnMapperStatus(object? sender, string message) => StatusText = message;
 
     private async Task ShowSessionsAsync()
     {
@@ -315,11 +461,23 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             Dispatcher.UIThread.Post(Flush, DispatcherPriority.Background);
     }
 
-    /// <summary>Applies queued session events in order; consecutive lines are appended as one batch.</summary>
+    /// <summary>How long one flush may run before yielding the UI thread (input and rendering go first).</summary>
+    internal static TimeSpan FlushTimeSlice { get; set; } = TimeSpan.FromMilliseconds(8);
+
+    /// <summary>Longest flush so far, in milliseconds (diagnostics for the flood measurements).</summary>
+    internal static double LongestFlushMs { get; set; }
+
+    /// <summary>
+    /// Applies queued session events in order; consecutive lines are appended as one batch. A flush stops after
+    /// <see cref="FlushTimeSlice"/> and re-posts itself for the rest, so a flood never blocks the UI thread for long.
+    /// </summary>
     private void Flush()
     {
         Volatile.Write(ref _flushScheduled, 0);
+        var deadline = System.Diagnostics.Stopwatch.GetTimestamp() +
+                       (long)(FlushTimeSlice.TotalSeconds * System.Diagnostics.Stopwatch.Frequency);
         var batch = new List<StyledLine>();
+        var count = 0;
         while (_events.TryDequeue(out var e))
         {
             if (!ReferenceEquals(e.Source, _session)) continue; // event from a session we already closed
@@ -327,16 +485,23 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             {
                 batch.Add(line);
                 if (!line.IsLocal) Input.Words.AddText(line.Text);
-                continue;
             }
-            if (batch.Count > 0)
+            else
             {
-                Output.AppendRange(batch);
-                batch.Clear();
+                if (batch.Count > 0)
+                {
+                    Output.AppendRange(batch);
+                    batch.Clear();
+                }
+                e.Apply!();
             }
-            e.Apply!();
+            if ((++count & 255) == 0 && System.Diagnostics.Stopwatch.GetTimestamp() > deadline) break;
         }
         if (batch.Count > 0) Output.AppendRange(batch);
+        var ms = (System.Diagnostics.Stopwatch.GetTimestamp() - deadline) * 1000.0 / System.Diagnostics.Stopwatch.Frequency + FlushTimeSlice.TotalMilliseconds;
+        if (ms > LongestFlushMs) LongestFlushMs = ms;
+        if (!_events.IsEmpty && Interlocked.Exchange(ref _flushScheduled, 1) == 0)
+            Dispatcher.UIThread.Post(Flush, DispatcherPriority.Background);
     }
 
     private void SubmitInput(string text)
@@ -425,7 +590,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     public void Dispose()
     {
-        _session?.Dispose();
+        CloseSession();
         _session = null;
         if (_editor is { IsDirty: true }) _library.Save(_editor.Profile);
     }

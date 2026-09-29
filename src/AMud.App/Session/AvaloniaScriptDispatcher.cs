@@ -1,0 +1,60 @@
+using AMud.Client.Threading;
+using Avalonia.Threading;
+
+namespace AMud.App.Session;
+
+/// <summary>
+/// Makes the Avalonia UI thread the session's script thread, as in cMUD: scripts, triggers, the mapper and the UI
+/// share one thread, so the (single-threaded) map model can be rendered and edited without locking. Network I/O stays
+/// on background tasks; <see cref="AMud.Client.ClientSession"/> posts each network event here in order.
+/// </summary>
+/// <remarks>
+/// <para>Work is posted at <see cref="DispatcherPriority.Background"/> by default: below input and rendering, so a
+/// flood of MUD output cannot starve the UI (input is handled and frames are drawn between network chunks). All work
+/// of a session goes through the same priority, so it stays FIFO.</para>
+/// <para>Exceptions thrown by posted work are caught and reported through <see cref="UnhandledException"/> instead of
+/// reaching Avalonia's dispatcher (which would tear the app down). <see cref="AMud.Client.ClientSession"/> already
+/// guards its own work; this is the last line of defence.</para>
+/// </remarks>
+public sealed class AvaloniaScriptDispatcher : IScriptDispatcher
+{
+    /// <summary>The dispatcher shared by all sessions of the app (they all run on the UI thread).</summary>
+    public static AvaloniaScriptDispatcher Shared { get; } = new();
+
+    public AvaloniaScriptDispatcher(DispatcherPriority? priority = null, Dispatcher? dispatcher = null)
+    {
+        Priority = priority ?? DispatcherPriority.Background;
+        _dispatcher = dispatcher;
+    }
+
+    private readonly Dispatcher? _dispatcher;
+
+    private Dispatcher Target => _dispatcher ?? Dispatcher.UIThread;
+
+    /// <summary>Priority of posted work.</summary>
+    public DispatcherPriority Priority { get; }
+
+    /// <summary>A posted action threw.</summary>
+    public event EventHandler<Exception>? UnhandledException;
+
+    /// <summary>Longest single posted action so far, in milliseconds (diagnostics for the flood measurements).</summary>
+    internal static double LongestActionMs { get; set; }
+
+    public void Post(Action action) => Target.Post(() =>
+    {
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
+            action();
+            var ms = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            if (ms > LongestActionMs) LongestActionMs = ms;
+        }
+        catch (Exception ex)
+        {
+            if (UnhandledException is { } handler) handler(this, ex);
+            else System.Diagnostics.Trace.WriteLine($"aMUD: unhandled script-thread exception: {ex}");
+        }
+    }, Priority);
+
+    public bool CheckAccess() => Target.CheckAccess();
+}

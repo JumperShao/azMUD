@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AMud.App.ViewModels"
+             xmlns:m="using:AMud.Mapper.UI"
+             xmlns:mm="using:AMud.Mapper.Model"
+             x:Class="AMud.App.Views.MapPanel"
+             x:DataType="vm:MapperViewModel">
+  <!-- The mapper: toolbar, the AMud.Mapper.UI map view and a status line. Used docked in the main window and in the
+       detached MapperWindow (both show the same MapperViewModel). -->
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="mapToolbar">
+      <WrapPanel>
+        <ComboBox x:Name="ZonePicker" ItemsSource="{Binding Zones}" SelectedItem="{Binding SelectedZone}"
+                  MinWidth="130" MaxWidth="220" IsEnabled="{Binding HasMap}" ToolTip.Tip="Zone">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="mm:MapZone">
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <StackPanel Orientation="Horizontal">
+          <Button Content="▲" Command="{Binding LevelUpCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Level up (Page Up)" />
+          <TextBlock Text="{Binding LevelText}" MinWidth="16" TextAlignment="Center" ToolTip.Tip="Level" />
+          <Button Content="▼" Command="{Binding LevelDownCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Level down (Page Down)" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <Button Content="−" Command="{Binding ZoomOutCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Zoom out" />
+          <TextBlock Text="{Binding ZoomText}" MinWidth="34" TextAlignment="Center" />
+          <Button Content="+" Command="{Binding ZoomInCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Zoom in" />
+          <Button Content="Fit" Command="{Binding ZoomToFitCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Fit the level into the view" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <Button Content="◎" Command="{Binding CenterOnMeCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Centre on my location (Home)" />
+          <ToggleButton Content="Follow" IsChecked="{Binding FollowCurrentRoom}" IsEnabled="{Binding HasMap}"
+                        ToolTip.Tip="Follow my location (switch zone and level, keep it centred)" />
+          <ComboBox x:Name="ModePicker" ItemsSource="{x:Static vm:MapperViewModel.Modes}" SelectedItem="{Binding Mode}"
+                    IsEnabled="{Binding HasMap}" MinWidth="84"
+                    ToolTip.Tip="Mapper mode: Follow tracks existing rooms, Map creates rooms as you explore, Off ignores movement" />
+        </StackPanel>
+      </WrapPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Bottom" Classes="mapStatus">
+      <TextBlock Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}" />
+    </Border>
+
+    <Grid>
+      <m:MapView x:Name="MapCanvas" ViewModel="{Binding View}" IsVisible="{Binding HasMap}" />
+      <Border Classes="mapEmpty" IsVisible="{Binding HasNoMap}">
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Margin="16">
+          <TextBlock Text="{Binding EmptyText}" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="320" />
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
+            <Button Content="Open Map…" Command="{Binding OpenMapCommand}" />
+            <Button Content="New Map…" Command="{Binding NewMapCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</UserControl>

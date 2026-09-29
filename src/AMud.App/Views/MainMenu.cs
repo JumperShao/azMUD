@@ -46,6 +46,10 @@ public static class MainMenu
             new NativeMenuItemSeparator(),
             Item("Import cMUD/zMUD Settings…", vm.ImportSettingsCommand),
             Item("Import Map…", vm.ImportMapCommand),
+            new NativeMenuItemSeparator(),
+            Item("Open Map…", vm.OpenMapCommand),
+            Item("New Map…", vm.NewMapCommand),
+            Item("Save Map", vm.SaveMapCommand, Gesture(Key.S, KeyModifiers.Alt)),
         };
         if (!PlatformInfo.IsMacOS)
         {
@@ -75,9 +79,22 @@ public static class MainMenu
             if (e.PropertyName == nameof(MainWindowViewModel.SplitScrollback)) split.IsChecked = vm.SplitScrollback;
         };
 
+        var mapperPanel = new NativeMenuItem("Mapper Panel")
+        {
+            Command = vm.ToggleMapperPanelCommand,
+            ToggleType = MenuItemToggleType.CheckBox,
+            IsChecked = vm.IsMapperDocked,
+            Gesture = Gesture(Key.M, KeyModifiers.Shift),
+        };
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainWindowViewModel.IsMapperDocked)) mapperPanel.IsChecked = vm.IsMapperDocked;
+        };
+
         var view = new NativeMenu
         {
-            Item("Mapper", vm.ShowMapperCommand, Gesture(Key.M, KeyModifiers.Shift)),
+            mapperPanel,
+            Item("Mapper Window", vm.ShowMapperCommand, Gesture(Key.M, KeyModifiers.Alt)),
             Item("Settings Editor", vm.ShowSettingsEditorCommand, Gesture(Key.E, KeyModifiers.Shift)),
             new NativeMenuItemSeparator(),
             split,
@@ -99,7 +116,7 @@ public static class MainMenu
             Item("Minimize", new RelayCommand(edit.Minimize), PlatformInfo.IsMacOS ? Gesture(Key.M) : null),
             Item("Zoom", new RelayCommand(edit.Zoom)),
             new NativeMenuItemSeparator(),
-            Item("Mapper", vm.ShowMapperCommand),
+            Item("Mapper Window", vm.ShowMapperCommand),
             Item("Settings Editor", vm.ShowSettingsEditorCommand),
         };
 

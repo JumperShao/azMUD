@@ -37,7 +37,7 @@ public sealed class NativeProfileStore(string directory) : IProfileStore
                 result.Add(profile);
             }
             catch (Exception ex) when (ex is IOException or FormatException or InvalidOperationException or UnauthorizedAccessException
-                                           or System.Text.Json.JsonException)
+                                           or System.Text.Json.JsonException or AMud.Import.SettingsImportException)
             {
                 System.Diagnostics.Trace.WriteLine($"aMUD: skipping unreadable profile {stem}: {ex.Message}");
             }

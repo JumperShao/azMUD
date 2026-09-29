@@ -1,6 +1,8 @@
 using AMud.App.Input;
 using AMud.App.Services;
+using System.ComponentModel;
 using AMud.App.ViewModels;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -20,17 +22,52 @@ public partial class MainWindow : Window, IEditActions
         // Tunnel so macros see keys before the command line does (zMUD semantics).
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         OutputView.SelectionCompleted += (_, _) => CommandLine.Focus();
+        MapSplitter.DragCompleted += (_, _) => ViewModel?.CommitMapperPanelWidth(ContentGrid.ColumnDefinitions[2].ActualWidth);
         Opened += (_, _) => CommandLine.Focus();
         Activated += (_, _) => CommandLine.Focus();
     }
 
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
 
+    private MainWindowViewModel? _subscribed;
+
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (ViewModel is { } vm) NativeMenu.SetMenu(this, MainMenu.BuildWindowMenu(vm, this));
+        if (_subscribed is not null) _subscribed.PropertyChanged -= OnViewModelPropertyChanged;
+        _subscribed = ViewModel;
+        if (ViewModel is not { } vm) return;
+        NativeMenu.SetMenu(this, MainMenu.BuildWindowMenu(vm, this));
+        vm.PropertyChanged += OnViewModelPropertyChanged;
+        UpdateMapperColumn();
     }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MainWindowViewModel.IsMapperDocked) or nameof(MainWindowViewModel.MapperPanelWidth))
+            UpdateMapperColumn();
+    }
+
+    /// <summary>Shows or hides the docked mapper column (the splitter then resizes it).</summary>
+    private void UpdateMapperColumn()
+    {
+        if (ViewModel is not { } vm) return;
+        var column = ContentGrid.ColumnDefinitions[2];
+        if (vm.IsMapperDocked)
+        {
+            column.MinWidth = 200;
+            column.Width = new GridLength(Math.Max(200, vm.MapperPanelWidth));
+        }
+        else
+        {
+            if (column.ActualWidth > 0) vm.CommitMapperPanelWidth(column.ActualWidth);
+            column.MinWidth = 0;
+            column.Width = new GridLength(0);
+        }
+    }
+
+    /// <summary>The docked mapper panel (tests, screenshot tour).</summary>
+    public MapPanel DockedMapPanel => MapPanel;
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
@@ -49,6 +86,9 @@ public partial class MainWindow : Window, IEditActions
             e.Handled = true;
             return;
         }
+
+        // The docked map has keyboard focus: let it handle its keys (levels, zoom, panning).
+        if (MapPanel.IsKeyboardFocusWithin) return;
 
         switch (e.Key)
         {
