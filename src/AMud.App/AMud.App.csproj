@@ -25,5 +25,6 @@
   <ItemGroup>
     <ProjectReference Include="..\AMud.Core\AMud.Core.csproj" />
     <ProjectReference Include="..\AMud.Client\AMud.Client.csproj" />
+    <ProjectReference Include="..\AMud.Import\AMud.Import.csproj" />
   </ItemGroup>
 </Project>

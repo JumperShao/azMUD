@@ -23,7 +23,7 @@ commented out in `AMud.App.csproj` while those projects are in flux; see *Wiring
 | `Controls/` | `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper), `KeyCaptureBox`, `MapView` (placeholder) |
 | `ViewModels/` | `MainWindowViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `SettingsEditorViewModel` + `SettingNodes.cs` (one node VM per `SettingKind`), `MapperViewModel`, `PreferencesViewModel`, `ButtonBarItemViewModel` |
 | `Views/` | Windows (`MainWindow`, `SessionsWindow`, `SettingsEditorWindow`, `MapperWindow`, `PreferencesWindow`), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`), converters, `DevScreenshotTour` |
-| `Services/` | `IProfileStore` + `JsonProfileStore`, `ProfileLibrary` (the single in-memory set of profiles), `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IImportService` (placeholder), `AppPaths`/`PlatformInfo`, `SampleProfiles` |
+| `Services/` | `IProfileStore` + `NativeProfileStore` (AMud.Import native JSON), `ProfileLibrary` (the single in-memory set of profiles), `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IImportService` + `CmudImportService`, `AppPaths`/`PlatformInfo`, `SampleProfiles` |
 | `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark); `Controls.axaml` — control styles referencing those resources |
 | `Assets/Highlighting/` | `ZScript.xshd`, `Lua.xshd` for the script editor |
 
@@ -110,7 +110,7 @@ Quit on Windows/Linux — on macOS Quit is in the app menu), Edit, View (Mapper,
 text size), Settings, Window, Help.
 
 **Sessions dialog** — profile list with name/address, New/Duplicate/Delete, editable name/host/port/encoding/
-character/map file, Connect (double-click works too). Persisted via `IProfileStore` → `JsonProfileStore`
+character/map file, Connect (double-click works too). Persisted via `IProfileStore` → `NativeProfileStore`
 (`<ApplicationData>/aMUD/profiles/<id>.json`: `~/Library/Application Support/aMUD` on macOS). A "Demo World" profile
 is created on first run.
 

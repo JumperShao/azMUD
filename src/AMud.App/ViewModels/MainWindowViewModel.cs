@@ -135,9 +135,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private async Task ImportSettings()
     {
-        var path = await _windows.PickFileAsync("Import zMUD / cMUD settings",
+        var path = await _windows.PickFileAsync("Import cMUD settings",
         [
-            new FileFilter("zMUD / cMUD settings", "*.mud", "*.pkg", "*.xml", "*.txt"),
+            new FileFilter("cMUD packages, exports and sessions", "*.pkg", "*.xml", "*.txt", "*.ini", "*.json"),
             new FileFilter("All files", "*"),
         ]);
         if (path is null) return;
@@ -154,9 +154,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private async Task ImportMap()
     {
-        var path = await _windows.PickFileAsync("Import zMUD / cMUD map",
+        var path = await _windows.PickFileAsync("Open cMUD map",
         [
-            new FileFilter("zMUD / cMUD maps", "*.mdb", "*.dbm", "*.db"),
+            new FileFilter("cMUD maps", "*.dbm"),
             new FileFilter("All files", "*"),
         ]);
         if (path is null) return;

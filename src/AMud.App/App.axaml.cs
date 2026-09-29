@@ -17,8 +17,8 @@ public partial class App : Application
     /// </summary>
     public static ISessionFactory SessionFactory { get; set; } = new ClientSessionFactory();
 
-    /// <summary>Importer hook (AMud.Import); placeholder until wired.</summary>
-    public static IImportService ImportService { get; set; } = new UnavailableImportService();
+    /// <summary>Settings and map importer (AMud.Import).</summary>
+    public static IImportService ImportService { get; set; } = new CmudImportService();
 
     public override void Initialize()
     {
@@ -31,7 +31,7 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var library = new ProfileLibrary(new JsonProfileStore());
+            var library = new ProfileLibrary(new NativeProfileStore());
             var window = new MainWindow();
             var windows = new WindowService(window, library);
             var vm = new MainWindowViewModel(library, SessionFactory, windows, ImportService, new JsonPreferencesStore());
