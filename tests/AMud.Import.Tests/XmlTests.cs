@@ -1,0 +1,218 @@
+using System.Text;
+using AMud.Core.Model;
+using AMud.Import.Cmud;
+using AMud.Import.Package;
+using AMud.Import.Tests.Support;
+using AMud.Import.Xml;
+using Xunit.Abstractions;
+using EventHandler = AMud.Core.Model.EventHandler;
+
+namespace AMud.Import.Tests;
+
+public sealed class XmlTests
+{
+    private readonly ITestOutputHelper _out;
+
+    public XmlTests(ITestOutputHelper output) => _out = output;
+
+    // The example from docs/formats/cmud-other-files.md §6.1 (assembled from real forum exports).
+    internal const string DocExample = """
+        <?xml version="1.0" encoding="ISO-8859-1" ?>
+        <cmud>
+          <class name="SpellQue" copy="yes">
+            <var name="SpellStartedMessages" type="Record" sorted="1" copy="yes">
+              <value>Energy crackles through your wand=Lightning bolt|You raise your wand=Lightning bolt</value>
+              <json>{"Energy crackles through your wand":"Lightning bolt","You raise your wand":"Lightning bolt"}</json>
+            </var>
+            <trigger name="Spells" priority="50" copy="yes">
+              <pattern>^({@SpellStartedMessages})</pattern>
+              <value>alias-spell-started %db(@SpellStartedMessages,%1)</value>
+              <trigger>
+                <pattern>^({@SpellDoneMessages})</pattern>
+                <value>$value = %db(@SpellDoneMessages,%1)
+        alias-spell-done $value</value>
+              </trigger>
+            </trigger>
+          </class>
+          <trigger type="Command Input" priority="1310" regex="true" copy="yes">
+            <pattern>^cityenemies$</pattern>
+            <value>city_enemies = %null</value>
+            <trigger type="Within Lines" param="5" case="true" regex="true">
+              <pattern>^(?:[A-Z][a-z]+, )+(?:[A-Z][a-z]+)(?:,|.) ?$</pattern>
+              <value>#t+ parse_city_enemies</value>
+            </trigger>
+          </trigger>
+          <alias name="k" id="31"><value>kill %1</value></alias>
+          <alias name="old" autoappend="true"><value>say</value></alias>
+          <macro key="CTRL-KEY8" id="43"><value>north</value></macro>
+          <event event="onKilled" priority="150" id="15">
+            <value>#ADDKEY myKills $killed 1</value>
+            <arglist>$killed</arglist>
+          </event>
+          <event event="onLua" language="Lua"><value>print("hi")</value></event>
+          <button type="Gauge" variable="HpVar" autosize="false" width="60" height="23" color="red"
+                  gaugelowcol="red" gaugebackcol="#F0F0F0" priority="260" id="723">
+            <caption>Health</caption>
+          </button>
+          <stat name="PromptValue" priority="10" copy="yes"><value>@promptVar</value></stat>
+          <var name="usedef" usedef="true">5</var>
+          <trigger type="Alarm" name="tick"><pattern>*30</pattern><value>save</value></trigger>
+          <trigger type="Telnet" param="200"><pattern>Char.Name</pattern><value>#echo gmcp</value></trigger>
+          <module name="WA"><uid>{11111111-2222-3333-4444-555555555555}</uid><alias name="wa"><value>x</value></alias></module>
+          <func name="MySum" language="Lua"><value>return a+b</value><arglist>a,b</arglist></func>
+        </cmud>
+        """;
+
+    [Fact]
+    public void Doc_example_imports()
+    {
+        var r = CmudXmlReader.Read(DocExample);
+        var p = r.Profile;
+        var d = r.Data;
+
+        var cls = p.Root.FindClass("SpellQue")!;
+        var rec = (Variable)cls.Children[0];
+        Assert.Equal(VariableType.Record, rec.Type);
+        Assert.True(d.Get(rec)!.Sorted);
+        Assert.StartsWith("{\"Energy", d.Get(rec)!.Json);
+
+        var spells = (Trigger)cls.Children[1];
+        Assert.Equal("Spells", spells.Name);
+        Assert.Equal(50, spells.Priority);
+        var state = Assert.Single(spells.Conditions);
+        Assert.Equal("^({@SpellDoneMessages})", state.Pattern);
+        Assert.Equal("$value = %db(@SpellDoneMessages,%1)\nalias-spell-done $value", state.Script);
+
+        var ci = p.All<Trigger>().Single(t => t.Pattern == "^cityenemies$");
+        Assert.True(ci.Has(TriggerFlags.OnInput));
+        Assert.Equal(TriggerPatternType.Regex, ci.PatternType);
+        var within = Assert.Single(ci.Conditions);
+        Assert.Equal(TriggerConditionType.WithinLines, within.ConditionType);
+        Assert.Equal(5, within.Param);
+        Assert.True((within.Flags & TriggerFlags.CaseSensitive) != 0);
+
+        Assert.Equal("kill %1", p.All<Alias>().Single(a => a.Name == "k").Script);
+        Assert.True(d.Get(p.All<Alias>().Single(a => a.Name == "old"))!.AutoAppend);
+        Assert.Equal("north", p.All<Macro>().Single(m => m.Key == "CTRL-KEY8").Script);
+        var ev = p.All<EventHandler>().Single(e => e.EventName == "onKilled");
+        Assert.Equal(new[] { "$killed" }, ev.Parameters);
+        Assert.Equal(150, ev.Priority);
+        Assert.Equal(ScriptLanguage.Lua, p.All<EventHandler>().Single(e => e.EventName == "onLua").Language);
+
+        var g = p.All<Gauge>().Single();
+        Assert.Equal("Health", g.Caption);
+        Assert.Equal("@HpVar", g.ValueExpression);
+        Assert.Equal("red", g.Color);
+        Assert.Equal("60", d.Get(g)!.GetProperty("@width"));
+        Assert.Equal("#F0F0F0", d.Get(g)!.GetProperty("@gaugebackcol"));
+
+        Assert.Equal("@promptVar", p.All<StatusBarItem>().Single().Expression);
+        var ud = p.All<Variable>().Single(v => v.Name == "usedef");
+        Assert.True(ud.UseDefault);
+        Assert.Equal("5", ud.Value);
+        Assert.Equal("*30", p.All<Alarm>().Single().TimeSpec);
+        var telnet = p.All<Trigger>().Single(t => t.Pattern == "Char.Name");
+        Assert.Equal("Telnet", d.Get(telnet)!.StateTypeName);
+        Assert.Equal(200, d.Get(telnet)!.Param);
+
+        var wa = p.Root.FindClass("WA")!;
+        Assert.Equal(CmudObjectType.Module, d.Get(wa)!.ObjectType);
+        Assert.Equal("{11111111-2222-3333-4444-555555555555}", d.Get(wa)!.Guid);
+        Assert.Equal(CmudKind.Function, Assert.Single(r.Unsupported).Kind);
+        Assert.DoesNotContain(r.Warnings, w => w.Code == ImportWarningCodes.UnknownKind);
+    }
+
+    [Fact]
+    public void Xml_round_trips_through_the_writer()
+    {
+        var a = CmudXmlReader.Read(DocExample);
+        var xml = CmudXmlWriter.Write(a.Profile);
+        var b = CmudXmlReader.Read(xml);
+        Assert.Empty(ProfileComparer.Diff(a.Profile, b.Profile, compareRows: false));
+        Assert.Contains("<trigger type=\"Within Lines\" param=\"5\" case=\"true\" regex=\"true\">", xml);
+        Assert.Contains("<macro key=\"CTRL-KEY8\">", xml);
+        Assert.Contains("<module name=\"WA\">", xml);
+    }
+
+    [Fact]
+    public void Package_exports_to_xml_and_back()
+    {
+        var pkg = CmudPackageReader.Read(SyntheticPackage.BuildEverything());
+        var xml = CmudXmlWriter.Write(pkg.Profile);
+        var back = CmudXmlReader.Read(xml, profileName: pkg.Profile.Name);
+        var p = back.Profile;
+        Assert.Equal(pkg.Profile.All<Alias>().Count(), p.All<Alias>().Count());
+        Assert.Equal(pkg.Profile.All<Trigger>().Count(), p.All<Trigger>().Count());
+        Assert.Equal(pkg.Profile.All<Variable>().Count(), p.All<Variable>().Count());
+        Assert.Equal(pkg.Profile.All<Alarm>().Count(), p.All<Alarm>().Count());
+        Assert.Equal(pkg.Profile.All<EventHandler>().Count(), p.All<EventHandler>().Count());
+        Assert.Equal(3, back.Directions.Count);
+        var multi = p.All<Trigger>().Single(t => t.Name == "multi");
+        Assert.Equal(3, multi.Conditions.Count);
+        Assert.Equal(CmudTriggerStateType.LoopLines, back.Data.Get(multi)!.GetCondition(2)!.StateType);
+        Assert.Equal(CmudVariableType.Array, back.Data.Get(p.All<Variable>().Single(v => v.Name == "var6"))!.VariableType);
+        Assert.Equal("$target, $amount", back.Data.Get(p.All<Alias>().Single(v => v.Name == "kk"))!.ArgList);
+        Assert.Contains("<func name=\"MySum\">", xml);
+    }
+
+    [Fact]
+    public void Fragments_and_cdata_are_accepted()
+    {
+        var r = CmudXmlReader.Read("<alias name=\"a\"><value><![CDATA[#if (@x < 5) {say <b>}]]></value></alias><alias name=\"b\"><value>y</value></alias>");
+        Assert.Equal(new[] { "a", "b" }, r.Profile.All<Alias>().Select(a => a.Name));
+        Assert.Equal("#if (@x < 5) {say <b>}", r.Profile.All<Alias>().First().Script);
+    }
+
+    [Fact]
+    public void Unescaped_less_than_is_repaired()
+    {
+        var r = CmudXmlReader.Read("<trigger><pattern>x</pattern><value>#if (@hp < 10) {flee} & run</value></trigger>");
+        Assert.Equal("#if (@hp < 10) {flee} & run", r.Profile.All<Trigger>().Single().Script);
+        Assert.Contains(r.Warnings, w => w.Code == ImportWarningCodes.Syntax);
+    }
+
+    [Fact]
+    public void Malformed_xml_throws()
+    {
+        Assert.Throws<SettingsImportException>(() => CmudXmlReader.Read("<alias name=\"x><value>y</alias>"));
+    }
+
+    // Pseudo-XML used to explain class scoping in a forum discussion; not a cMUD export.
+    private static readonly HashSet<string> KnownNotExports = new() { "t_5409e62d3e.html" };
+
+    [SamplesFact("extracted/forum-xml")]
+    public void Forum_xml_exports_import_and_round_trip()
+    {
+        var blocks = ForumCorpus.Blocks().Where(ForumCorpus.IsXml).ToList();
+        Assert.NotEmpty(blocks);
+        var failures = new List<string>();
+        var sb = new StringBuilder();
+        int ok = 0, settings = 0;
+        foreach (var b in blocks)
+        {
+            SettingsImportResult r;
+            try
+            {
+                r = CmudXmlReader.Read(b.Text, profileName: b.Name);
+            }
+            catch (SettingsImportException ex)
+            {
+                if (!KnownNotExports.Contains(b.File)) failures.Add($"{b.Name}: {ex.Message}");
+                sb.AppendLine($"{b.Name}: not importable ({ex.Message})");
+                continue;
+            }
+            ok++;
+            var count = r.Profile.Root.Descendants().Count() + r.Directions.Count + r.Unsupported.Count;
+            settings += count;
+            if (r.Warnings.Any(w => w.Code == ImportWarningCodes.UnknownKind))
+                failures.Add($"{b.Name}: unknown elements: {string.Join("; ", r.Warnings.Where(w => w.Code == ImportWarningCodes.UnknownKind))}");
+            var again = CmudXmlReader.Read(CmudXmlWriter.Write(r.Profile), profileName: b.Name);
+            var diff = ProfileComparer.Diff(r.Profile, again.Profile, compareRows: false);
+            if (diff.Count > 0) failures.Add($"{b.Name}: XML round trip differs: {string.Join("; ", diff.Take(5))}");
+            sb.AppendLine(SamplePackageTests.Summarize(b.Name, r));
+        }
+        sb.Insert(0, $"forum XML blocks: {blocks.Count}, imported: {ok}, settings: {settings}\n");
+        _out.WriteLine(sb.ToString());
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+    }
+}
