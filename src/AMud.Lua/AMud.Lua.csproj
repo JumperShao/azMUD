@@ -1,10 +1,32 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Missing XML comments on internal/private members are not interesting. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\AMud.Core\AMud.Core.csproj" />
   </ItemGroup>
 
-  <PropertyGroup>
-  </PropertyGroup>
+  <ItemGroup>
+    <!--
+      KeraLua is the native binding layer of the NLua project. It ships real Lua 5.4 (5.4.8) native libraries for
+      osx (universal x64+arm64), win-x64/x86/arm64, linux-x64/arm64, android, iOS/tvOS/Mac Catalyst frameworks.
+      Pinned to 1.4.9: its osx dylib needs macOS 15+, whereas 1.4.10's needs macOS 26+.
+      NLua's reflection bridge on top of it is deliberately NOT used: it lets scripts reach arbitrary .NET types
+      (luanet, import, obj:GetType()), which would defeat the sandbox. See README.md.
+    -->
+    <PackageReference Include="KeraLua" Version="1.4.9" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Prelude\*.lua" LogicalName="AMud.Lua.Prelude.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AMud.Lua.Tests" />
+  </ItemGroup>
 
 </Project>
