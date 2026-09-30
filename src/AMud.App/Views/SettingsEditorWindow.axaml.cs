@@ -11,6 +11,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
 
@@ -48,6 +49,14 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
         InitializeComponent();
         if (PlatformInfo.IsMacOS) Classes.Add("mac");
         EditorTitleBar.PointerPressed += OnTitleBarPointerPressed;
+        EditorTitleBar.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty) Dispatcher.UIThread.Post(UpdateCompactToolbar, DispatcherPriority.Render);
+        };
+        ToolbarLeft.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty) Dispatcher.UIThread.Post(UpdateCompactToolbar, DispatcherPriority.Render);
+        };
         WindowTitleText.PropertyChanged += (_, e) =>
         {
             if (e.Property == BoundsProperty || e.Property == TextBlock.TextProperty) HideTitleWhenTrimmed();
@@ -97,6 +106,25 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
         if (e.ClickCount == 2) Zoom();
         else BeginMoveDrag(e);
     }
+
+    /// <summary>
+    /// The toolbar's buttons lose their labels when the row is too narrow for them beside the search and package boxes
+    /// (they would be covered). The width they need is their own measure, which the labels' visibility doesn't change.
+    /// </summary>
+    private void UpdateCompactToolbar()
+    {
+        var bar = EditorTitleBar;
+        if (!bar.Classes.Contains("compact")) _labelledToolbarWidth = VisibleWidth(ToolbarLeft);
+        var room = bar.Bounds.Width - bar.Padding.Left - bar.Padding.Right - ToolbarRight.DesiredSize.Width - 8;
+        bar.Classes.Set("compact", _labelledToolbarWidth > room);
+
+        // A horizontal StackPanel measures its children at their full width (its own desired size is cut to the room).
+        static double VisibleWidth(StackPanel panel) =>
+            panel.Children.Where(c => c.IsVisible).Sum(c => c.DesiredSize.Width + c.Margin.Left + c.Margin.Right)
+            + panel.Spacing * Math.Max(0, panel.Children.Count(c => c.IsVisible) - 1);
+    }
+
+    private double _labelledToolbarWidth;
 
     /// <summary>The title in the title bar shows only whole: when the toolbar leaves too little room it would be an ellipsis.</summary>
     private void HideTitleWhenTrimmed()

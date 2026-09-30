@@ -9,6 +9,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia;
 using Avalonia.VisualTree;
 
 namespace AMud.App.Tests;
@@ -382,5 +383,31 @@ public class PackageEditorGapTests
         var moduleCopy = (ClassNodeViewModel)r.Editor.CopyTo(r.Editor.NodeOf(module)!, null);
         Assert.False(moduleCopy.IsLoadedPackage);
         Assert.False(moduleCopy.Folder.Transient);
+    }
+
+    [AvaloniaFact]
+    public void A_narrow_window_shows_the_toolbar_buttons_without_labels_so_the_search_box_covers_nothing()
+    {
+        var profile = new Profile();
+        profile.Root.Add(new Alias { Name = "a", Script = "look" });
+        var editor = new SettingsEditorViewModel(profile, _ => { }, () => { });
+        var window = new SettingsEditorWindow { DataContext = editor, Width = 1000, Height = 700 };
+        window.Show();
+        Ui.Drain();
+        Ui.Drain();
+        var bar = window.FindControl<Border>("EditorTitleBar")!;
+        var left = window.FindControl<StackPanel>("ToolbarLeft")!;
+        var right = window.FindControl<StackPanel>("ToolbarRight")!;
+        double RightEdgeOfLeftButtons() =>
+            left.GetVisualDescendants().OfType<Avalonia.Controls.Button>().Where(b => b.IsEffectivelyVisible)
+                .Max(b => b.TranslatePoint(new Avalonia.Point(b.Bounds.Width, 0), window)!.Value.X);
+        Assert.Contains("compact", bar.Classes);
+        Assert.True(RightEdgeOfLeftButtons() <= right.TranslatePoint(default, window)!.Value.X + 0.5, "the buttons run under the search box");
+
+        window.Width = 1600;
+        Ui.Drain();
+        Ui.Drain();
+        Assert.DoesNotContain("compact", bar.Classes); // room again: the labels are back
+        window.Close();
     }
 }

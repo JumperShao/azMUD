@@ -52,6 +52,10 @@
       <Setter Property="Orientation" Value="Horizontal" />
       <Setter Property="Spacing" Value="5" />
     </Style>
+    <!-- Too narrow for the labels (the search and package boxes would cover the buttons): icons only, the tooltips stay. -->
+    <Style Selector="Border.editorToolbar.compact StackPanel.toolButton > TextBlock">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
     <Style Selector="Border.editorToolbar PathIcon">
       <Setter Property="Width" Value="13" />
       <Setter Property="Height" Value="13" />
@@ -175,7 +179,7 @@
     <!-- Toolbars (View › Toolbars): New ▾ | Save changes, Revert | Delete, move, Check Syntax | search | package selector -->
     <Border Name="EditorTitleBar" DockPanel.Dock="Top" Classes="editorToolbar">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+        <StackPanel Name="ToolbarRight" DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
           <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding ShowSearchToolbar}">
             <!-- The search box holds, at its right, the match count and previous/next (while searching) and Names. -->
             <TextBox Name="SearchBox" Classes="searchBox" Text="{Binding SearchText}" Width="236" PlaceholderText="Search (⌘F)" FontSize="12"
@@ -207,7 +211,7 @@
             <ComboBox ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}" MinWidth="140" FontSize="12" MinHeight="26" />
           </StackPanel>
         </StackPanel>
-        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+        <StackPanel Name="ToolbarLeft" DockPanel.Dock="Left" Orientation="Horizontal">
           <Button Name="NewButton" Flyout="{StaticResource NewMenu}" ToolTip.Tip="New setting (⌘N)" IsVisible="{Binding ShowMainToolbar}">
             <StackPanel Classes="toolButton">
               <PathIcon Data="{StaticResource EditorIconNew}" />
