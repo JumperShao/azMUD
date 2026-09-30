@@ -28,6 +28,8 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
     private const double DefaultTreeWidth = 310;
 
     private static readonly DataFormat<string> SettingFormat = DataFormat.CreateInProcessFormat<string>("amud-setting-node");
+    private string? _dragToken;
+    private SettingNodeViewModel? _draggedNode;
 
     private SettingNodeViewModel? _dragNode;
     private PointerPressedEventArgs? _dragPress;
@@ -327,10 +329,21 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
         var delta = e.GetPosition(Tree) - _dragStart;
         if (Math.Abs(delta.X) < 6 && Math.Abs(delta.Y) < 6) return;
         _dragging = true;
+        // The drop finds the node by this token (settings read from some files have no id), and the drag also carries
+        // the setting's name as text: macOS's drag session needs at least one item it can put on the pasteboard, and a
+        // drag with only an in-process item aborts the app inside AppKit.
+        _dragToken = Guid.NewGuid().ToString("N");
+        _draggedNode = _dragNode;
         var data = new DataTransfer();
-        data.Add(DataTransferItem.Create(SettingFormat, _dragNode.Model.Id));
+        data.Add(DataTransferItem.Create(SettingFormat, _dragToken));
+        data.Add(DataTransferItem.CreateText(_dragNode.Label is { Length: > 0 } label ? label : _dragNode.KindName));
         try { await DragDrop.DoDragDropAsync(_dragPress, data, DragDropEffects.Move); }
-        finally { ResetDrag(); }
+        finally
+        {
+            ResetDrag();
+            _draggedNode = null;
+            _dragToken = null;
+        }
     }
 
     private void ResetDrag()
@@ -342,9 +355,8 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
 
     private (SettingNodeViewModel Dragged, SettingNodeViewModel? Target)? DropInfo(DragEventArgs e)
     {
-        if (ViewModel is not { } vm || e.DataTransfer.TryGetValue(SettingFormat) is not { } id) return null;
-        var dragged = vm.AllNodes().FirstOrDefault(n => n.Model.Id == id);
-        if (dragged is null) return null;
+        if (ViewModel is null || e.DataTransfer.TryGetValue(SettingFormat) is not { } token || token != _dragToken) return null;
+        if (_draggedNode is not { } dragged) return null;
         var target = (e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext as SettingNodeViewModel;
         return (dragged, target);
     }
