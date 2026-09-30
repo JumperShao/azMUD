@@ -34,7 +34,7 @@ client session gets both script engines (see *Scripting* below).
 | `Docking/` | `SessionLayout` (a tab's dock layout: the output document and the tools around it), `SessionTools` (the dockables: `OutputDocument`, `MapTool`, `NamedWindowTool`, `StatusStripTool`, `StatusWindowTool`, four `ButtonBarTool`s, `DebuggerTool`; tool and dock ids), `SessionDockFactory` (Dock's factory per tab), `LayoutState` (the saved layout, `ILayoutStore`, `FileLayoutStore`, `MemoryLayoutStore`, source-generated JSON; named layouts and the default layout), `MakeWindowOptions` (#MAKEWINDOW's options and coordinates), `CmudLayoutImport` (cMUD `.xly` files), `DockSetup` (app-wide Dock settings) |
 | `Views/` | `SessionView` (one tab's content: a `DockControl`), `OutputDocumentView` (find bar, output, #MESSAGE, #IMAGE, command line), the tool views (`NamedWindowView`, `StatusStripView`, `StatusWindowView`, `ButtonBarView`, `DebuggerView`; the map is `MapPanel`), `DockViewLocator` (builds them), `ToolHostWindow` (a floating tool's window), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `HelpWindow`, `SettingsEditorWindow` (+ `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `ScriptWizardView`), `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `MapPropertiesWindow`, `PortalsWindow`, `RoomListWindow`, `PreferencesWindow`, `ReportWindow`, `ExportSettingsWindow`, `ScriptCheckWindow`, `DefineMacroWindow`), `MapPanel` (mapper menu bar, toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked or floating), `MainMenu` and `PackageEditorMenu` (the NativeMenu builders of the session window and the package editor), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
 | `Services/` | `IProfileStore` + `NativeProfileStore` (session folders, AMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`SessionPaths`/`SessionFolders` (where data lives), `AppDataMigration` (the old app-data folder), `PackageLibrary` (shared packages), `PackageExport` (writing a package back, exports), `PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles`, `CrashReporter` (crash and error logs, the abnormal-exit notice), `BackgroundActivity` (no App Nap while connected), `CmudConfigColors` (an imported package's window colours from its `config` rows) |
-| `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark), the dock chrome's `Dock*` tokens included; `Controls.axaml` — control styles referencing those resources; `Dock.axaml` — the dock chrome (tool menu, document tabs, floating windows, splitters) |
+| `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark), the dock chrome's `Dock*` tokens included; `Controls.axaml` — control styles referencing those resources; `Dock.axaml` — the dock chrome (tool menu, document tabs, floating windows, splitters); `ToolbarIcons.axaml` — the main toolbar's icons; `EditorIcons.axaml` — the package editor's setting-kind and toolbar icons |
 | `Assets/` | `Highlighting/ZScript.xshd`, `Highlighting/Lua.xshd` for the script editor; `aMUD.png` (a copy of `build/icon/png/aMUD-256.png`), the window icon |
 
 `App.axaml.cs` is the composition root.
@@ -737,6 +737,25 @@ also used when the reference is missing.
 **Package editor** (`SettingsEditorWindow`, `SettingsEditorViewModel`; View › All Settings, ⇧⌘E, #EDITOR) —
 modelled on cMUD's Package Editor (its layout and workflow, restyled to the aMUD theme, dark or light):
 
+* **Window chrome**: on macOS the editor has no separate title bar, as the main window: the client area extends under
+  it (`ExtendClientAreaToDecorationsHint`, a 40 px title bar) and the toolbar row is the title bar — room on the left for
+  the traffic lights (`Window.mac`), the window title in its free space (hidden rather than cut to "…" when the toolbar
+  leaves too little room), and its empty parts drag the window (`BeginMoveDrag`; a double-click zooms). Windows and
+  Linux keep the platform title bar, with the menu bar in the window under it (`NativeMenuBar`), as the main window.
+* **Icons** (`Styles/EditorIcons.axaml`, `Views/SettingKindIcons.cs`): every setting kind has a silhouette drawn as the
+  main toolbar's (24×24, one colour, `PathIcon`): a folder for a class, `>_` for an alias, a lightning bolt for a
+  trigger, `@` for a variable, a clock for an alarm, a key cap for a macro, a push button, a bell for an event, two
+  footprints for a path, a dial for a gauge, a window's status strip for a status bar item, an italic f for a function,
+  a dropping menu for a menu item, the Tab key's arrow for a tab word, a compass for a direction and a map pin for a
+  location. Kinds that have a main-toolbar button use its geometry (`ToolbarIcons.axaml`: Sessions' folder, Triggers,
+  Macros, Buttons, Paths), so each shape has one source. `KindIcon` draws a kind's icon in the kind's colour (the
+  theme's `Kind{Kind}Brush`, following the theme) in the tree rows, the editor header and the New ▾ menu; down the
+  filter bar the icons are the toolbar's single grey at rest and take the kind's colour (with the checked background)
+  when the filter is on — sixteen colours in a column read as noise, one lit icon shows the filter at a glance. The
+  letter badges (`SettingNodeViewModel.Badge`) stay for plain-text uses. The toolbar's actions have icons of the same
+  kind (a plus for New, a check for Save changes, a turning-back arrow for Revert, a bin, arrows for the moves, a
+  checked circle for Check Syntax, arrows for the package ▲/▼); the package strip's other buttons keep their captions.
+
 * **Editor help** (cMUD's code completion and code hints; `ScriptAssistance` for every script editor of the window, the
   inherited `ScriptEditor.Assistance`): typing `#` and a letter opens a completion list of the commands (in the case
   typed, with their minimum abbreviation), `%` the functions and predefined variables, `@` the session's variables with
@@ -812,10 +831,11 @@ modelled on cMUD's Package Editor (its layout and workflow, restyled to the aMUD
   native `.json`; `PackageExport`; a loaded package keeps its cMUD rows, see *Export*). A loaded package's tab and settings say that it is shared: Save
   writes an edited package back to the library (`PackageLibrary.Save`, native format) or to the file it was loaded
   from, and other sessions get the change when they load it again.
-* **Kind filter bar** (the icons on the left): show class folders (off: a flat list of the settings), All, and one
-  button per kind; a click shows that kind only, ⌘-click combines kinds. Above the tree the class selector
+* **Kind filter bar** (the icons on the left): show class folders (the class tree; off: a flat list of the settings),
+  All (lit while no kind filter is on), and one button per kind with its name as the tooltip; a click shows that kind
+  only (its icon lit in the kind's colour), ⌘-click combines kinds. Above the tree the class selector
   ("(root)") roots the tree at a class.
-* **Tree**: classes as folders, kind badges, enable checkboxes, a detail (script preview, variable value), ● for unsaved
+* **Tree**: classes as folders, each setting's kind icon in its colour, enable checkboxes, a detail (script preview, variable value), ● for unsaved
   edits, disabled settings and the contents of disabled classes greyed; hidden classes only with Show hidden. Drag a
   setting onto a class (or next to a setting) to move it there; the context menu has Delete and the moves.
 * **Editor panel**: the header (`Alias: eb`, the class path, ● Modified, Enabled), a "changed outside the editor"
@@ -1341,7 +1361,10 @@ transcript is how you check what happened.
   with its draft; the Pattern wizard (`You get 120 coins` → `You get (%d) coins` with `%1: 120`, anchors, word, list,
   named captures, merging sample lines, escaping, regex triggers, Next) and the Script wizard (generating, reordering,
   parsing back incl. abbreviations, hand-edited scripts, the preference); headless renders in both themes (an alias,
-  the Pattern wizard, the Script wizard, Compiled Code, XML, a filtered tree) with no binding errors; and cMUD's
+  the Pattern wizard, the Script wizard, Compiled Code, XML, a filtered tree) with no binding errors; the kind icons
+  (`SettingsEditorIconTests`: a geometry resource for every kind, the shared toolbar keys, and renders of a profile with
+  one setting of every kind — the tree, a checked filter, the New ▾ menu, the title in a wide window — in both themes
+  with no binding errors); and cMUD's
   sample packages from `references/` (skipped when absent) imported through `CmudImportService` and opened in the
   editor: every panel renders, every script compiles without errors, and renders of each kind are written;
 * the package editor's menu bar (`PackageEditorMenuTests`): cMUD's menus and items by name, no item without a command

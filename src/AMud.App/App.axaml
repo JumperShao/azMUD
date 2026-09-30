@@ -11,6 +11,7 @@
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="/Styles/Theme.axaml" />
         <ResourceInclude Source="/Styles/ToolbarIcons.axaml" />
+        <ResourceInclude Source="/Styles/EditorIcons.axaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Application.Resources>

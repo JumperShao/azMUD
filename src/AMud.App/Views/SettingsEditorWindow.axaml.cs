@@ -9,6 +9,8 @@ using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
 
@@ -18,7 +20,8 @@ namespace AMud.App.Views;
 /// The package editor window (<see cref="SettingsEditorViewModel"/>). Code-behind is view glue: the menu bar
 /// (<see cref="PackageEditorMenu"/>) and its actions that need the view (the clipboard, the find bar, the panels), keyboard
 /// shortcuts (⌘S save, ⌘F search, ⌘N new, Delete, ⌘↑/⌘↓ move, ⌘1–⌘5 tabs, Ctrl-K syntax check, Esc clears the search), the
-/// kind filter's ⌘-click, dragging settings between classes, and the script editor's caret for the status bar.
+/// kind filter's ⌘-click, dragging settings between classes, the script editor's caret for the status bar, and on macOS the
+/// toolbar row as the title bar (drag to move, double-click to zoom).
 /// </summary>
 public partial class SettingsEditorWindow : Window, IPackageEditorActions
 {
@@ -40,6 +43,12 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
     public SettingsEditorWindow()
     {
         InitializeComponent();
+        if (PlatformInfo.IsMacOS) Classes.Add("mac");
+        EditorTitleBar.PointerPressed += OnTitleBarPointerPressed;
+        WindowTitleText.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty || e.Property == TextBlock.TextProperty) HideTitleWhenTrimmed();
+        };
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, (_, e) => LastModifiers = e.KeyModifiers, RoutingStrategies.Tunnel, handledEventsToo: true);
         Tree.AddHandler(KeyDownEvent, OnTreeKeyDown, RoutingStrategies.Tunnel);
@@ -65,6 +74,30 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
     }
 
     private SettingsEditorViewModel? ViewModel => DataContext as SettingsEditorViewModel;
+
+    /// <summary>
+    /// macOS, where the toolbar row is the title bar: a press on its empty parts (the buttons and boxes take theirs) drags
+    /// the window, a double-click zooms it.
+    /// </summary>
+    private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!ExtendClientAreaToDecorationsHint || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        e.Handled = true;
+        if (e.ClickCount == 2) Zoom();
+        else BeginMoveDrag(e);
+    }
+
+    /// <summary>The title in the title bar shows only whole: when the toolbar leaves too little room it would be an ellipsis.</summary>
+    private void HideTitleWhenTrimmed()
+    {
+        var title = WindowTitleText;
+        if (string.IsNullOrEmpty(title.Text)) return;
+        using var layout = new TextLayout(title.Text, new Typeface(title.FontFamily, title.FontStyle, title.FontWeight), title.FontSize, null);
+        title.Opacity = title.Bounds.Width + 0.5 >= layout.WidthIncludingTrailingWhitespace ? 1 : 0;
+    }
+
+    /// <summary>The title bar's double-click: maximised, or back to the normal size.</summary>
+    public void Zoom() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
     private static KeyModifiers CommandModifier => PlatformInfo.IsMacOS ? KeyModifiers.Meta : KeyModifiers.Control;
 

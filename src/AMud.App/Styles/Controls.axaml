@@ -403,19 +403,6 @@
   </Style>
 
   <!-- Settings editor -->
-  <Style Selector="Border.kindBadge">
-    <Setter Property="Width" Value="18" />
-    <Setter Property="Height" Value="18" />
-    <Setter Property="CornerRadius" Value="4" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <Style Selector="Border.kindBadge TextBlock">
-    <Setter Property="Foreground" Value="White" />
-    <Setter Property="FontSize" Value="10.5" />
-    <Setter Property="FontWeight" Value="Bold" />
-    <Setter Property="HorizontalAlignment" Value="Center" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
   <Style Selector="TextBlock.detail">
     <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
     <Setter Property="FontSize" Value="11.5" />
@@ -460,7 +447,7 @@
     <Setter Property="Margin" Value="0,0,3,0" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Border.editorToolbar TextBlock">
+  <Style Selector="Border.editorToolbar TextBlock.toolbarLabel">
     <Setter Property="FontSize" Value="12" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
@@ -518,11 +505,12 @@
     <Setter Property="Padding" Value="3,4" />
   </Style>
   <Style Selector="Border.filterBar ToggleButton, Border.filterBar Button">
-    <Setter Property="Width" Value="28" />
-    <Setter Property="Height" Value="26" />
+    <Setter Property="Width" Value="30" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="CornerRadius" Value="5" />
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="Margin" Value="0,0,0,3" />
+    <Setter Property="Margin" Value="0,0,0,2" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
