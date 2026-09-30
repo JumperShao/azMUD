@@ -234,7 +234,7 @@ public sealed class ScriptParser
         var nameStart = i;
         while (i < end)
         {
-            if (Scan.IsNameChar(_s[i]) || _s[i] is '/' or '.' or '$') i++;
+            if (Scan.IsNameChar(_s[i]) || _s[i] == _c.Class || _s[i] is '.' or '$') i++;
             // An object property with arguments: row.Item("field") = value.
             else if (_s[i] == '(' && i > nameStart && _s.AsSpan(nameStart, i - nameStart).Contains('.') &&
                      Scan.ParenClose(_s, i, end, _c.Escape) is var close and > 0) i = close + 1;
@@ -333,7 +333,7 @@ public sealed class ScriptParser
                     continue;
                 }
             }
-            else if (c == '&' && ParseDbField(i, end) is { } field)
+            else if (c == _c.Database && ParseDbField(i, end) is { } field)
             {
                 Flush(i);
                 parts.Add(new ExprPart(field.Expr) { Offset = i, Length = field.Next - i });
@@ -407,7 +407,7 @@ public sealed class ScriptParser
     /// </summary>
     private (Expr Expr, int Next)? ParseDbField(int i, int end)
     {
-        if (i + 1 >= end || !Scan.IsNameStart(_s[i + 1]) || i > 0 && _s[i - 1] == '&') return null;
+        if (i + 1 >= end || !Scan.IsNameStart(_s[i + 1]) || i > 0 && _s[i - 1] == _c.Database) return null;
         var j = i + 1;
         while (j < end && Scan.IsNameChar(_s[j])) j++;
         var name = _s[(i + 1)..j];
@@ -440,13 +440,14 @@ public sealed class ScriptParser
         }
 
         var pathStart = j;
-        // Class path prefixes: //pkg/..., /name, ./name, ../name
-        if (_s[j] == '/' && j + 1 < end && _s[j + 1] == '/') j += 2;
-        else if (_s[j] == '/') j++;
+        // Class path prefixes: //pkg/..., /name, ./name, ../name (none with the class character switched off).
+        var cls = _c.Class;
+        if (_s[j] == cls && j + 1 < end && _s[j + 1] == cls) j += 2;
+        else if (_s[j] == cls) j++;
         else
         {
-            while (j + 1 < end && _s[j] == '.' && _s[j + 1] == '/') j += 2;
-            while (j + 2 < end && _s[j] == '.' && _s[j + 1] == '.' && _s[j + 2] == '/') j += 3;
+            while (j + 1 < end && _s[j] == '.' && _s[j + 1] == cls) j += 2;
+            while (j + 2 < end && _s[j] == '.' && _s[j + 1] == '.' && _s[j + 2] == cls) j += 3;
         }
         if (j < end && j == pathStart && char.IsAsciiDigit(_s[j]))
         {
@@ -462,7 +463,7 @@ public sealed class ScriptParser
         {
             while (j < end && Scan.IsNameChar(_s[j])) j++;
             // Continue a class path (Class/Sub/name) only when a name follows the slash.
-            if (j + 1 < end && _s[j] == '/' && Scan.IsNameStart(_s[j + 1]))
+            if (j + 1 < end && _s[j] == cls && Scan.IsNameStart(_s[j + 1]))
             {
                 j++;
                 continue;
@@ -885,7 +886,7 @@ public sealed class ScriptParser
                 Pos = b + 1;
                 return new TemplateExpr(t) { Offset = at, Length = Pos - at };
             }
-            if (c == '&' && p.ParseDbField(Pos, end) is { } field)
+            if (c == p._c.Database && p.ParseDbField(Pos, end) is { } field)
             {
                 Pos = field.Next;
                 return field.Expr;
