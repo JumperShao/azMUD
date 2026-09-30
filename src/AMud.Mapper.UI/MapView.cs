@@ -302,7 +302,7 @@ public sealed class MapView : Control
         if (id != vm.HoverRoomId)
         {
             vm.HoverRoomId = id;
-            ToolTip.SetTip(this, room is null ? null : Describe(room, vm.Database));
+            ToolTip.SetTip(this, room is null ? null : vm.RoomHint?.Invoke(room) ?? Describe(room, vm.Database));
         }
         vm.HoverExitId = Editing && room is null ? vm.HitTestLink(p, Bounds.Size)?.Exit.Id ?? -1 : -1;
     }

@@ -1,5 +1,6 @@
 using System.Globalization;
 using AMud.Mapper.Pathing;
+using AMud.Mapper.Tracking;
 
 namespace AMud.Mapper.Model;
 
@@ -12,11 +13,43 @@ public sealed class MapPreferences
     // [Options]
     public bool AutoDoor { get; set; } = true;
     public bool SaveDoorPath { get; set; }
+
+    /// <summary>Strings and Doors › "Default door name if %2 is not defined" (<c>DefDoor</c>): <c>%2</c> of a door script for a link with no door name.</summary>
     public string DefaultDoor { get; set; } = "door";
+
+    /// <summary>
+    /// Strings and Doors › "Only send door command, do not send direction" (<c>SendDoorDir</c>, INFERRED): a walk through a
+    /// door link sends the door command in place of the move (the door command moves you, <c>open %1;%1</c>).
+    /// </summary>
     public bool SendDoorDir { get; set; }
+
     public bool ConnectStub { get; set; } = true;
     public bool AlwaysConnect { get; set; }
+
+    /// <summary>
+    /// Interface › Auto Connect (<c>AutoConnect</c>): a room made in Map mode is linked to the rooms next to it on the grid
+    /// (<see cref="AutoDiag"/> picks all directions or not diagonals). Off = cMUD's None.
+    /// </summary>
     public bool AutoConnect { get; set; }
+
+    /// <summary>
+    /// Interface › "Only autoconnect using keypad": Auto Connect only for rooms made with the keypad (Zone › Keyboard
+    /// Creation), not for rooms mapped from the MUD. cMUD's key for it is not known (perhaps <c>AlwaysConnect</c>
+    /// inverted, which aMUD uses for another option), so aMUD keeps it under a key of its own, <c>AutoConnectKeypad</c>.
+    /// </summary>
+    public bool AutoConnectKeypad { get; set; } = true;
+
+    /// <summary>cMUD's Auto Connect choice: None, Not diagonals (<see cref="AutoConnect"/>), All directions (with <see cref="AutoDiag"/>).</summary>
+    public AutoConnectMode AutoConnectMode
+    {
+        get => !AutoConnect ? AutoConnectMode.None : AutoDiag ? AutoConnectMode.AllDirections : AutoConnectMode.NotDiagonals;
+        set
+        {
+            AutoConnect = value != AutoConnectMode.None;
+            AutoDiag = value == AutoConnectMode.AllDirections;
+        }
+    }
+
     public bool ShowGrid { get; set; }
 
     /// <summary>Snap to Grid (<c>Snap</c>): dragged rooms, new rooms and bends snap to the zone's grid.</summary>
@@ -70,10 +103,13 @@ public sealed class MapPreferences
     /// <summary>MUD Prompt › "Allow blank line to trigger speedwalking as prompt" (<c>BlankPrompt</c>). Not used by aMUD yet.</summary>
     public bool BlankPrompt { get; set; } = true;
 
-    /// <summary>Interface › Auto Connect "All directions" (with <see cref="AutoConnect"/>) vs "Not diagonals" (<c>AutoDiag</c>).</summary>
+    /// <summary>Interface › Auto Connect "All directions" (with <see cref="AutoConnect"/>) vs "Not diagonals" (<c>AutoDiag</c>; INFERRED).</summary>
     public bool AutoDiag { get; set; }
 
-    /// <summary>Interface › "Output room info when offline" (<c>ShowOutput</c>). Not used by aMUD yet.</summary>
+    /// <summary>
+    /// Interface › "Output room info when offline" (<c>ShowOutput</c>): while the session is not connected, moving on the map
+    /// (keyboard creation, Set as Current Room) shows the room's name, description and exits in the session window.
+    /// </summary>
     public bool ShowOutput { get; set; } = true;
 
     /// <summary>Appearance › "Draw symbol in Pause rooms" (<c>DrawPaused</c>). Not used by aMUD yet.</summary>
@@ -88,7 +124,10 @@ public sealed class MapPreferences
     /// <summary>The colour of <see cref="ColorRoomsWithoutRealVnum"/> (<c>RealCol</c>, gray).</summary>
     public CmudColor RealVnumColor { get; set; } = new(8421504);
 
-    /// <summary>Interface › Hint (<c>RoomHint</c>): the room tooltip; <c>&lt;name&gt;</c>, <c>&lt;id&gt;</c>, <c>&lt;vnum&gt;</c>, <c>\n</c>, @vars, %funcs.</summary>
+    /// <summary>
+    /// Interface › Hint (<c>RoomHint</c>): the room tooltip; <c>&lt;name&gt;</c>, <c>&lt;id&gt;</c>, <c>&lt;vnum&gt;</c>,
+    /// <c>&lt;x&gt;</c>, <c>&lt;y&gt;</c>, <c>\n</c>, @vars, %funcs (<see cref="RoomHintTemplate"/>). Empty: aMUD's own tooltip.
+    /// </summary>
     public string RoomHint { get; set; } = "";
     public string FontName { get; set; } = "Segoe UI";
     public int FontSize { get; set; } = 9;
@@ -138,6 +177,7 @@ public sealed class MapPreferences
         SendDoorCommands = AutoDoor,
         DoorCommandsInSpeedwalk = SaveDoorPath,
         DefaultDoorName = DefaultDoor,
+        DoorCommandOnly = SendDoorDir,
     };
 
     /// <summary>
@@ -191,6 +231,7 @@ public sealed class MapPreferences
         p.ConnectStub = B("Options.ConnectStub", p.ConnectStub);
         p.AlwaysConnect = B("Options.AlwaysConnect", p.AlwaysConnect);
         p.AutoConnect = B("Options.AutoConnect", p.AutoConnect);
+        p.AutoConnectKeypad = B("Options.AutoConnectKeypad", p.AutoConnectKeypad);
         p.ShowGrid = B("Options.ShowGrid", p.ShowGrid);
         p.Snap = B("Options.Snap", p.Snap);
         p.DragSelect = B("Options.DragSelect", p.DragSelect);
@@ -259,6 +300,7 @@ public sealed class MapPreferences
             ["Options.ConnectStub"] = B(ConnectStub),
             ["Options.AlwaysConnect"] = B(AlwaysConnect),
             ["Options.AutoConnect"] = B(AutoConnect),
+            ["Options.AutoConnectKeypad"] = B(AutoConnectKeypad),
             ["Options.ShowGrid"] = B(ShowGrid),
             ["Options.Snap"] = B(Snap),
             ["Options.DragSelect"] = B(DragSelect),

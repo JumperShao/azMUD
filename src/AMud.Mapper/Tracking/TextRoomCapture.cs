@@ -119,6 +119,9 @@ public sealed class ParagraphRoomCapture(TextCaptureOptions? options = null) : I
 
     public void ProcessLine(StyledLine line, bool isPrompt = false) => Process(line.Text, FirstColor(line), isPrompt);
 
+    /// <summary>Processes one line given as its text and the colour of its first visible character (<see cref="FirstColor"/>).</summary>
+    public void ProcessLine(string text, RgbColor? color, bool isPrompt) => Process(text, color, isPrompt);
+
     private void Process(string text, RgbColor? color, bool isPrompt)
     {
         var line = text.TrimEnd('\r', '\n');
@@ -235,6 +238,10 @@ public sealed class ParagraphRoomCapture(TextCaptureOptions? options = null) : I
         if (Options.CaptureDescription)
         {
             var (from, to) = Options.ExitsBeforeDescription ? (exitIndex + 1, lines.Count) : (nameIndex + 1, exitIndex);
+            // Blank lines around the description (a MUD that leaves a blank line before its exit line, with
+            // BlankLineEndsParagraph off) are not part of it.
+            while (from < to && lines[from].Text.Trim().Length == 0) from++;
+            while (to > from && lines[to - 1].Text.Trim().Length == 0) to--;
             if (to > from) desc = string.Join("\r\n", lines.Skip(from).Take(to - from).Select(l => l.Text));
         }
         var exitText = exitMatch!.Groups.Count > 1 && exitMatch.Groups[1].Success ? exitMatch.Groups[1].Value : lines[exitIndex].Text;
