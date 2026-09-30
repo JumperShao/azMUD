@@ -105,6 +105,14 @@ public sealed class TrackerOptions
     /// <summary>Prefix for non-standard movement while mapping (<c>&gt;enter</c>, <c>&gt;enter&gt;e</c>), cMUD's MapDir char.</summary>
     public char MapDirChar { get; set; } = '>';
 
+    /// <summary>
+    /// cMUD's Fast mode (<c>MapSpeed</c> 0, <c>%walkmode</c>): in Follow mode every movement command moves the marker along
+    /// the map's link as it is sent, and the MUD's room output (room text, GMCP, MXP tags) is not used to confirm, correct
+    /// or relocate it. A blocked move desyncs the map; <c>#FIND</c> and <c>#LOOK</c> still read the room. Map mode
+    /// always follows the room output (it needs it to create rooms).
+    /// </summary>
+    public bool FastMoves { get; set; }
+
     /// <summary>Record automapping changes on the editor's undo stack.</summary>
     public bool RecordUndo { get; set; } = true;
 
@@ -369,6 +377,11 @@ public sealed class RoomTracker
     /// </summary>
     public TrackResult OnRoomInfo(RoomObservation observation)
     {
+        if (Options.FastMoves && Mode == MapperMode.Follow && _queue.Count == 0 && PendingLook is null)
+        {
+            LastObservation = observation;
+            return new TrackResult(TrackOutcome.Stayed, CurrentRoom);
+        }
         if (_ignoreRoomInfo > 0 && Mode != MapperMode.Off)
         {
             _ignoreRoomInfo--;
@@ -821,6 +834,13 @@ public sealed class RoomTracker
 
     private void Enqueue(PendingMove move)
     {
+        if (Options.FastMoves && Mode == MapperMode.Follow)
+        {
+            // Fast: the move is taken as made, along the map's link, without waiting for the MUD. Nothing is queued.
+            if (move.ExpectedRoomId >= 0 && move.ExpectedRoomId != _currentRoomId)
+                ChangeRoom(move.ExpectedRoomId, RoomChangeReason.Moved, move.Exit);
+            return;
+        }
         _ignoreRoomInfo = 0; // a new move: the MUD's room output is tracked again (see IgnoreRoomInfo)
         _queue.Add(move);
         QueueChanged?.Invoke(this, EventArgs.Empty);

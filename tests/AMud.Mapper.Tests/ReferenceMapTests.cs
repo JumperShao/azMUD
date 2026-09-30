@@ -35,6 +35,15 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         tracker.NotifyMove("e");
         tracker.OnRoomInfo(new AMud.Mapper.Tracking.RoomObservation { Name = "The Entrance to a Large Forest", Vnum = 27994 });
         Assert.Equal(40919, tracker.CurrentRoomId);
+
+        // The user's cMUD setting: Fast mode, where the room output (GMCP included) is not used at all.
+        map.WalkMode = 0;
+        tracker.NotifyMove("w");
+        Assert.Equal(28972, tracker.CurrentRoomId);
+        tracker.OnRoomInfo(new AMud.Mapper.Tracking.RoomObservation { Name = "Within the Dragon's Eye Forest", Vnum = 28972 });
+        tracker.NotifyMove("e");
+        tracker.OnRoomInfo(new AMud.Mapper.Tracking.RoomObservation { Name = "The Entrance to a Large Forest", Vnum = 27994 });
+        Assert.Equal(40919, tracker.CurrentRoomId);
     }
 
     [Fact]

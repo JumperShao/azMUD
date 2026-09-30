@@ -1316,7 +1316,8 @@ public sealed partial class PreferenceCatalog
 
         const string walking = "Walking and display";
         l.Add(M("MapWalkMode", walking, "walk", "Walk mode", PreferenceKind.Choice, "",
-            "Fast: every step is sent at once, the map jumps to the destination and the MUD's output is ignored (a locked door or lag desyncs it). " +
+            "Fast: every step is sent at once, the map jumps to the destination and the MUD's output is ignored (a locked door or lag desyncs it); " +
+            "in Follow mode the directions you type move the map as they are sent, too, without room matching (GMCP included). " +
             "Safe: the steps are sent in bursts, and the map moves only as the MUD confirms each room; a blocked step stops it. " +
             "Slow: one step at a time, the next only when the MUD has confirmed the last.") with { Choices = [new("", "The map's default (MapSpeed)"), new("Fast", "Fast"), new("Safe", "Safe"), new("Slow", "Slow")] });
         l.Add(M("MapSafeBurst", walking, "walk.burst", "Safe mode: steps sent before waiting", PreferenceKind.Integer, "0",

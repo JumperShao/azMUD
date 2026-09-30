@@ -140,11 +140,12 @@ public sealed class MapWalker : IDisposable
                 break;
             case WalkMode.Fast:
                 StepsSent = path.Steps.Count;
-                send(path.Steps);
-                // cMUD: the marker jumps to the destination at once.
+                // cMUD: the marker jumps to the destination at once. The walk's own moves (which, with the tracker's
+                // FastMoves, move the marker as they are sent) are not tracked as confirmations.
                 _teleporting = true;
                 try
                 {
+                    send(path.Steps);
                     _tracker.SetCurrentRoom(path.Rooms[^1]);
                     // Fast: the MUD's output is ignored. The room text of each step would otherwise move the marker back
                     // along the path (or elsewhere, on a desync); it is skipped until the next move.

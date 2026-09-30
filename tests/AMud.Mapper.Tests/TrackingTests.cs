@@ -100,6 +100,42 @@ public sealed class TrackingTests
     }
 
     [Fact]
+    public void Fast_mode_moves_the_marker_as_each_direction_is_sent_and_ignores_the_mud()
+    {
+        _map.WalkMode = 0; // cMUD's Fast (MapSpeed 0)
+        Assert.True(Tracker.Options.FastMoves);
+        Tracker.SetCurrentRoom(1);
+        Tracker.NotifyMove("e");
+        Assert.Equal(2, Tracker.CurrentRoomId); // at once, along the map's link
+        Assert.Empty(Tracker.Queue);
+        Tracker.NotifyMove("s");
+        Assert.Equal(5, Tracker.CurrentRoomId);
+
+        // The MUD's room output neither confirms nor moves it (a desync stays a desync, as in cMUD).
+        Assert.Equal(TrackOutcome.Stayed, Tracker.OnRoomInfo(Room("Room 9", vnum: 109)).Outcome);
+        Assert.Equal(5, Tracker.CurrentRoomId);
+
+        // No link that way: the marker stays where it is.
+        Tracker.NotifyMove("se");
+        Assert.Equal(5, Tracker.CurrentRoomId);
+
+        // #FIND still reads the room.
+        Tracker.PendingLook = AMud.Core.Mapping.MapLookMode.Find;
+        Tracker.OnRoomInfo(Room("Room 9", vnum: 109));
+        Assert.Equal(9, Tracker.CurrentRoomId);
+
+        // Map mode needs the room output: it is followed again.
+        Tracker.Mode = MapperMode.Map;
+        Tracker.NotifyMove("w");
+        Assert.Equal(9, Tracker.CurrentRoomId);
+        Tracker.OnRoomInfo(Room("Room 8"));
+        Assert.Equal(8, Tracker.CurrentRoomId);
+
+        _map.WalkMode = 1;
+        Assert.False(Tracker.Options.FastMoves);
+    }
+
+    [Fact]
     public void A_vnum_loaded_from_the_mud_still_wins_over_the_link()
     {
         // RealVnum: the number came from the MUD (GMCP), so it identifies the room even when the map's link disagrees.

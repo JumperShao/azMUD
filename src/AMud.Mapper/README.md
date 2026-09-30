@@ -254,7 +254,11 @@ raises `MovesCancelled` with the removed moves.
 `MapSpeed`):
 - **Fast**: every step is sent at once and the marker jumps to the destination. The MUD's output is ignored: the room
   data of the walk's steps is skipped (`RoomTracker.IgnoreRoomInfo`) until the next move, so a locked door, an
-  aggressive mob or a lag spike desyncs the map, as the user describes cMUD's Fast mode.
+  aggressive mob or a lag spike desyncs the map, as the user describes cMUD's Fast mode. Fast is the whole mapper's
+  mode, not only the walks': with it (`MapSpeed` 0, `TrackerOptions.FastMoves`), every movement command in Follow mode
+  moves the marker along the map's link as it is sent and nothing is queued, and room output (text, GMCP, MXP) is not
+  used to confirm, correct or relocate it; `#FIND`/`#LOOK` still read the room, and Map mode still follows the room
+  output. This is how the user ran cMUD, which is why old maps without the MUD's vnums tracked well there.
 - **Safe** (the default): the steps are sent in bursts of `SafeBurst` (Preferences › Mapper › Walking and display,
   `walk.burst`; 0, the default, sends them all at once), the next burst once the MUD has confirmed the last room of the
   previous one; the tracker moves the marker only as each room is confirmed. A single cancelled move (failure message,

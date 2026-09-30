@@ -33,6 +33,7 @@ public sealed class MapService : IMapService
         _locked = Tracker.Mode != MapperMode.Map;
         // cMUD: "This state is automatically changed when switching to and from MapMode".
         Tracker.ModeChanged += (_, _) => Locked = Tracker.Mode != MapperMode.Map;
+        Tracker.Options.FastMoves = WalkMode == 0;
     }
 
     /// <summary>Opens a cMUD map file (and applies the map's <c>.ini</c> preferences when one sits next to it).</summary>
@@ -58,6 +59,7 @@ public sealed class MapService : IMapService
         Tracker.Options.ConnectStub = preferences.ConnectStub;
         Tracker.Options.AlwaysConnect = preferences.AlwaysConnect;
         Tracker.Options.ParseMode = preferences.ParseMode is >= 0 and <= 2 ? preferences.ParseMode : 0;
+        Tracker.Options.FastMoves = WalkMode == 0;
     }
 
     public MapDatabase Database { get; }
@@ -917,7 +919,11 @@ public sealed class MapService : IMapService
     public int WalkMode
     {
         get => Preferences.MapSpeed is >= 0 and <= 2 ? Preferences.MapSpeed : 1;
-        set => Preferences.MapSpeed = Math.Clamp(value, 0, 2);
+        set
+        {
+            Preferences.MapSpeed = Math.Clamp(value, 0, 2);
+            Tracker.Options.FastMoves = Preferences.MapSpeed == 0; // cMUD's Fast mode tracks every move without the MUD
+        }
     }
 
     // ------------------------------------------------------------------ room text, modes, configuration
