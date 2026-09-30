@@ -546,6 +546,15 @@
     <Setter Property="BorderThickness" Value="2" />
     <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
   </Style>
+  <!-- Buttons unlocked (Layout › Lock Buttons off): an accent outline and the move cursor; a drag moves them. -->
+  <Style Selector="Border.buttonBarArea.unlocked ItemsControl.buttonBar Button, Border.buttonBarArea.unlocked ItemsControl.buttonBar DropDownButton">
+    <Setter Property="Cursor" Value="SizeAll" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorAccentBrush}" />
+  </Style>
+  <Style Selector="Border.buttonDragGhost">
+    <Setter Property="Opacity" Value="0.8" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
 
   <!-- Named windows (#WIN, MXP <DEST>) and #MESSAGE -->
   <Style Selector="GridSplitter.windowSplitter">

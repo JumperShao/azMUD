@@ -98,6 +98,9 @@
                        ClearCommand="{Binding ClearOutputCommand}"
                        TerminalColumns="{Binding TerminalColumns}"
                        TerminalRows="{Binding TerminalRows}" />
+      <!-- cMUD's free-floating buttons (Toolbar 0) over the text; between them the output takes the mouse. Always there
+           (without a background), so an unlocked button can be dropped over the text. -->
+      <v:ButtonBarView DataContext="{Binding FloatingButtons}" />
       <!-- #MESSAGE popup -->
       <Border Classes="scriptMessage" IsVisible="{Binding IsMessageVisible}"
               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,16,0,0">

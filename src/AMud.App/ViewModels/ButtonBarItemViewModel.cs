@@ -63,6 +63,8 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
         var (width, height) = ButtonAppearance.FixedSize(model);
         Width = width > 0 ? width : _look.DefaultWidth > 0 ? _look.DefaultWidth : double.NaN;
         Height = height > 0 ? height : _look.DefaultHeight > 0 ? _look.DefaultHeight : double.NaN;
+        IsAutoPosition = ButtonAppearance.IsAutoPosition(model);
+        (Left, Top) = ButtonAppearance.Position(model);
         IsStacked = ButtonAppearance.IsStacked(model);
         IsRightAligned = ButtonAppearance.IsRightAligned(model);
         IsToolStyle = ButtonAppearance.IsToolStyle(model);
@@ -81,6 +83,15 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
 
     /// <summary>The height (NaN: the theme's).</summary>
     public double Height { get; }
+
+    /// <summary>After the previous button (cMUD's Auto Position); off, the button is at <see cref="Left"/>, <see cref="Top"/>.</summary>
+    public bool IsAutoPosition { get; }
+
+    /// <summary>Pixels from the left of its bar (or of the output, for a floating button) when Auto Position is off.</summary>
+    public double Left { get; }
+
+    /// <summary>Pixels from the top of its bar (or of the output) when Auto Position is off.</summary>
+    public double Top { get; }
 
     /// <summary>Stacked under the previous button (cMUD's Stacked).</summary>
     public bool IsStacked { get; }

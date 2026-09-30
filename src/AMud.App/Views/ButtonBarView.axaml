@@ -2,11 +2,15 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AMud.App.ViewModels"
              xmlns:v="using:AMud.App.Views"
+             xmlns:c="using:AMud.App.Controls"
              x:Class="AMud.App.Views.ButtonBarView"
              x:DataType="vm:ButtonBarViewModel">
-  <!-- One of the four button bars (#BUTTON settings): a dock tool on its ToolbarN edge, or fixed on the output's edge.
-       Buttons are in stacks (a stacked button goes under the previous one); right-aligned ones go to the end. -->
-  <Border Classes="buttonBarArea" Classes.vertical="{Binding IsVertical}">
+  <!-- One of the four button bars (#BUTTON settings): a dock tool on its ToolbarN edge, or fixed on the output's edge;
+       or (bar 0) the buttons floating over the output. Buttons are in stacks (a stacked button goes under the previous
+       one); right-aligned ones go to the end; those with Auto Position off are at their Left and Top. Unlocked (Layout ›
+       Lock Buttons off), a button is dragged to a new place. -->
+  <Border Classes="buttonBarArea" Classes.vertical="{Binding IsVertical}" Classes.floating="{Binding IsFloating}"
+          Classes.unlocked="{Binding IsUnlocked}">
     <Border.DataTemplates>
       <DataTemplate DataType="vm:ButtonStackViewModel">
         <ItemsControl ItemsSource="{Binding Items}" Classes="buttonBar">
@@ -82,6 +86,7 @@
         </Panel>
       </DataTemplate>
     </Border.DataTemplates>
+    <Panel>
     <DockPanel>
       <ItemsControl DockPanel.Dock="{Binding EndDock}" ItemsSource="{Binding EndStacks}">
         <ItemsControl.ItemsPanel>
@@ -98,5 +103,13 @@
         </ItemsControl.ItemsPanel>
       </ItemsControl>
     </DockPanel>
+    <ItemsControl x:Name="PositionedItems" Classes="buttonBar positioned" ItemsSource="{Binding Positioned}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <c:ButtonCanvas />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+    </ItemsControl>
+    </Panel>
   </Border>
 </UserControl>

@@ -1,4 +1,5 @@
 using AMud.App.Preferences;
+using AMud.App.Services;
 using AMud.App.Session;
 using AMud.Client;
 using AMud.Client.Mxp;
@@ -14,7 +15,8 @@ namespace AMud.App.ViewModels;
 /// The status bar side of a session tab (cMUD's status bar options): MXP <c>&lt;GAUGE&gt;</c> and <c>&lt;STAT&gt;</c>
 /// feeding the status strip (<c>MXPGauges</c>, <c>MXPStatbar</c>, <c>MXPStatus</c>), the status colours, the connection
 /// timer (<c>ConnTimer</c>) and tick timer (cMUD's "Show tick timer"), and the four button bars (<c>Toolbar1</c>…
-/// <c>Toolbar4</c>, <c>ButtonBarStyle</c>, <c>DefButtonWidth</c>/<c>DefButtonHeight</c>) with the buttons' images.
+/// <c>Toolbar4</c>, <c>ButtonBarStyle</c>, <c>DefButtonWidth</c>/<c>DefButtonHeight</c>) with the buttons' images, the
+/// buttons floating over the output (cMUD's Toolbar 0) and moving buttons while they are unlocked (Layout › Lock Buttons).
 /// </summary>
 public sealed partial class SessionViewModel
 {
@@ -29,6 +31,14 @@ public sealed partial class SessionViewModel
 
     /// <summary>The four button bars (cMUD's Toolbar1…Toolbar4); bar 1 holds the buttons that name no bar.</summary>
     public IReadOnlyList<ButtonBarViewModel> ButtonBars { get; } = [new(1), new(2), new(3), new(4)];
+
+    /// <summary>
+    /// cMUD's free-floating buttons: "Set the Toolbar number to zero to place buttons over the main MUD window instead of
+    /// docked to a button panel" (cMUD 3.06). Drawn over the output, each at its Left and Top.
+    /// </summary>
+    public ButtonBarViewModel FloatingButtons { get; } = new(0);
+
+    private IEnumerable<ButtonBarViewModel> AllButtonBars => ButtonBars.Append(FloatingButtons);
 
     /// <summary>How long the session has been connected (h:mm:ss), or "" when it is not shown.</summary>
     [ObservableProperty]
@@ -50,6 +60,12 @@ public sealed partial class SessionViewModel
         StatusStrip.LinkCommand = OpenLinkCommand;
         StatusStrip.Window.LinkCommand = OpenLinkCommand;
         _buttonLook = new ButtonLook(0, 0, LoadButtonImage);
+        foreach (var bar in AllButtonBars)
+        {
+            bar.Owner = this;
+            bar.MoveButton = MoveButton;
+        }
+        ApplyButtonLock();
         PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(IsConnected)) return;
@@ -170,6 +186,7 @@ public sealed partial class SessionViewModel
         foreach (var b in Buttons) b.Detach();
         Buttons.Clear();
         var bars = ButtonBars.Select(_ => new List<object>()).ToArray();
+        var floating = new List<object>();
         var gauges = false;
         if (_session?.Profile is { } profile)
             foreach (var setting in profile.Active<SettingItem>())
@@ -185,12 +202,58 @@ public sealed partial class SessionViewModel
                         if (ButtonAppearance.Flag(b, "button.showBar") == false) break;
                         var item = new ButtonBarItemViewModel(b, RunScript, ExpandCaption, SetButtonVariable, caption => MenuCaption = caption, _buttonLook);
                         Buttons.Add(item);
-                        bars[(ButtonAppearance.BarNumber(b) ?? 1) - 1].Add(item);
+                        if (ButtonAppearance.IsFloating(b)) floating.Add(item);
+                        else bars[(ButtonAppearance.BarNumber(b) ?? 1) - 1].Add(item);
                         break;
                 }
         for (var i = 0; i < ButtonBars.Count; i++) ButtonBars[i].SetItems(bars[i]);
+        FloatingButtons.SetItems(floating);
         OnPropertyChanged(nameof(HasButtons));
         if (gauges) ScheduleStatusRefresh();
+    }
+
+    /// <summary>Layout › Lock Buttons (the shell's, for every tab): off, the buttons are dragged to new places rather than clicked.</summary>
+    internal void ApplyButtonLock()
+    {
+        foreach (var bar in AllButtonBars) bar.IsUnlocked = !Shell.AreButtonsLocked;
+    }
+
+    /// <summary>
+    /// A button dragged while unlocked was dropped on <paramref name="target"/> (a bar, or the output for bar 0) at
+    /// <paramref name="left"/>, <paramref name="top"/>: its Toolbar, Auto Position (off), Left and Top are set in the setting
+    /// and saved at once, as cMUD does (a drop is the explicit action; there is no Save to wait for outside the package
+    /// editor, which shows the change as made outside it). A button in a loaded package is written back to the package.
+    /// </summary>
+    internal void MoveButton(ButtonBarItemViewModel item, ButtonBarViewModel target, double left, double top)
+    {
+        var button = item.Model;
+        if ((ButtonAppearance.Toolbar(button) ?? 1) != target.Number) ButtonAppearance.SetToolbar(button, target.Number);
+        ButtonAppearance.SetPosition(button, left, top);
+        OnSettingsChanged(button);
+        var where = target.IsFloating ? "over the output" : $"on button bar {target.Number}";
+        StatusText = SaveMovedButton(button) is { } error
+            ? $"Button {item.Caption} moved {where}, but it could not be saved: {error}"
+            : $"Button {item.Caption} moved {where} ({left:0}, {top:0}).";
+    }
+
+    /// <summary>Saves the profile, or the loaded package <paramref name="button"/> is in; the error, or null.</summary>
+    private string? SaveMovedButton(Button button)
+    {
+        for (var c = button.Parent; c is not null; c = c.Parent)
+        {
+            if (c.GetExtension(PackageLoader.PackageExtension) is null) continue;
+            try
+            {
+                PackageExport.SaveModule(c, new PackageLibrary());
+                return null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                return ex.Message;
+            }
+        }
+        SaveProfile();
+        return null;
     }
 
     /// <summary>

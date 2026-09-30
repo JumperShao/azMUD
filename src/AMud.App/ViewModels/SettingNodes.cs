@@ -1073,6 +1073,37 @@ public sealed class ButtonNodeViewModel(Button model, SettingsEditorViewModel ow
         get => M.OffScript;
         set => Set<Button, string?>(m => m.OffScript, (m, v) => m.OffScript = v, value);
     }
+
+    /// <summary>cMUD's Toolbar: the button bar, 1–4, or 0 for a button floating over the MUD output.</summary>
+    public decimal? Toolbar
+    {
+        get => ButtonAppearance.Toolbar(M) ?? 1;
+        set => Set<Button, int>(m => ButtonAppearance.Toolbar(m) ?? 1, ButtonAppearance.SetToolbar, Math.Clamp((int)(value ?? 1), 0, 4));
+    }
+
+    /// <summary>cMUD's Auto Position: after the previous button; off, at <see cref="Left"/> and <see cref="Top"/>.</summary>
+    public bool AutoPosition
+    {
+        get => ButtonAppearance.IsAutoPosition(M);
+        set => Set<Button, bool>(ButtonAppearance.IsAutoPosition, ButtonAppearance.SetAutoPosition, value);
+    }
+
+    /// <summary>Pixels from the left of the bar (or of the output, Toolbar 0) with Auto Position off.</summary>
+    public decimal? Left
+    {
+        get => (decimal)ButtonAppearance.Position(M).Left;
+        set => SetExtension("button.left", Pixels(value));
+    }
+
+    /// <summary>Pixels from the top of the bar (or of the output) with Auto Position off.</summary>
+    public decimal? Top
+    {
+        get => (decimal)ButtonAppearance.Position(M).Top;
+        set => SetExtension("button.top", Pixels(value));
+    }
+
+    private static string Pixels(decimal? value) =>
+        ((int)Math.Clamp(value ?? 0, 0, 10000)).ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
 
 public sealed class EventNodeViewModel(EventSetting model, SettingsEditorViewModel owner) : ScriptedNodeViewModel(model, owner)
