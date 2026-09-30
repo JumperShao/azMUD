@@ -208,7 +208,7 @@ public partial class MapPanel : UserControl
         new Separator(),
         Item("Zone Properties…", () => vm.EditZoneCommand.Execute(null)),
         new Separator(),
-        Item("Mapper Preferences…", () => vm.ShowPreferencesCommand.Execute(null)),
+        Item("Map Preferences…", () => vm.ShowPreferencesCommand.Execute(null)),
     ];
 
     private static MenuItem Radio(string header, bool isChecked, Action action)

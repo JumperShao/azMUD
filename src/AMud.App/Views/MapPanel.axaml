@@ -60,7 +60,7 @@
         <MenuItem Header="Grid" IsEnabled="{Binding HasMap}">
           <MenuItem Header="Grid" ToggleType="CheckBox" IsChecked="{Binding ShowGrid, Mode=OneWay}" Command="{Binding ToggleGridCommand}" />
           <MenuItem Header="Snap to Grid" ToggleType="CheckBox" IsChecked="{Binding SnapToGrid, Mode=OneWay}" Command="{Binding ToggleSnapToGridCommand}" />
-          <!-- cMUD's X spacing / Y spacing are text boxes in this menu; in aMUD they are in Edit › Map Properties. -->
+          <!-- cMUD's X spacing / Y spacing are text boxes in this menu; in aMUD they are in Map Preferences › Interface. -->
         </MenuItem>
         <MenuItem Header="Show Panels" ToggleType="CheckBox" IsChecked="{Binding ShowSidePane, Mode=OneWay}"
                   Command="{Binding ToggleSidePaneCommand}" IsEnabled="{Binding HasMap}" />
@@ -123,7 +123,7 @@
         </MenuItem>
         <MenuItem Header="Save Config" Command="{Binding SaveConfigCommand}" />
         <Separator />
-        <MenuItem Header="Configuration Settings…" Command="{Binding ShowPreferencesCommand}" />
+        <MenuItem Header="Configuration Settings…" Command="{Binding ShowConfigurationSettingsCommand}" />
       </MenuItem>
       <MenuItem Header="Help">
         <MenuItem Header="Getting Started with the Mapper" Command="{Binding ShowHelpTopicCommand}" CommandParameter="1. Architecture (cMUD 3)" />

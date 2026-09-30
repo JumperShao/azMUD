@@ -100,22 +100,22 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
         return Task.FromResult(move.Accepted);
     }
 
-    /// <summary>The Map Properties dialogs shown; <see cref="EditMapProperties"/> "types" before OK (null = Cancel).</summary>
-    public List<MapPropertiesViewModel> MapPropertiesDialogs { get; } = new();
+    /// <summary>The Map Preferences windows shown; <see cref="EditMapPreferences"/> "types" before OK (null = Cancel).</summary>
+    public List<MapPreferencesViewModel> MapPreferencesDialogs { get; } = new();
 
-    public Action<MapPropertiesViewModel>? EditMapProperties { get; set; }
+    public Action<MapPreferencesViewModel>? EditMapPreferences { get; set; }
 
-    public Task<bool> ShowMapPropertiesAsync(MapPropertiesViewModel properties)
+    public Task<bool> ShowMapPreferencesAsync(MapPreferencesViewModel preferences)
     {
-        MapPropertiesDialogs.Add(properties);
-        if (EditMapProperties is null)
+        MapPreferencesDialogs.Add(preferences);
+        if (EditMapPreferences is null)
         {
-            properties.CancelCommand.Execute(null);
+            preferences.CancelCommand.Execute(null);
             return Task.FromResult(false);
         }
-        EditMapProperties(properties);
-        properties.OkCommand.Execute(null);
-        return Task.FromResult(properties.Accepted);
+        EditMapPreferences(preferences);
+        preferences.OkCommand.Execute(null);
+        return Task.FromResult(preferences.Accepted);
     }
 
     /// <summary>The Portals dialogs shown; <see cref="EditPortals"/> edits before OK (null = Cancel).</summary>

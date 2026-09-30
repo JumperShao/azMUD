@@ -310,22 +310,23 @@ public class MapperMenuTests
     }
 
     [AvaloniaFact]
-    public async Task Map_properties_are_saved_to_the_maps_ini_with_the_zones_grid_spacing()
+    public async Task Map_properties_opens_map_preferences_and_saves_to_the_maps_ini_with_the_zones_grid_spacing()
     {
         await using var h = await LoopbackHarness.StartAsync();
         var vm = h.MapperView;
         var map = h.Mapper.Map!;
         var ini = Path.ChangeExtension(map.Database.FilePath!, ".ini");
         var zone = vm.View.Zone!;
-        h.Windows.EditMapProperties = p =>
+        h.Windows.EditMapPreferences = p =>
         {
-            Assert.True(p.HasZone);
-            Assert.Equal(MapZone.DefaultRoomSize, p.GridX);
-            p.ShowRoomNum = true;
-            p.FillBelow = false;
-            p.LookCommand = "l";
-            p.GridX = 240;
-            p.GridY = 200;
+            // Edit › Map Properties opens Map Preferences at Appearance (cMUD's one window for both).
+            Assert.Equal("Appearance/General", p.SelectedNode!.Path);
+            Assert.Equal(MapZone.DefaultRoomSize.ToString(System.Globalization.CultureInfo.InvariantCulture), p.Item("GridXInc")!.Value);
+            ((BoolPreferenceItem)p.Item("ShowRoomNum")!).IsChecked = true;
+            ((BoolPreferenceItem)p.Item("FillBelow")!).IsChecked = false;
+            ((TextPreferenceItem)p.Item("LookCommand")!).Text = "l";
+            ((IntegerPreferenceItem)p.Item("GridXInc")!).Number = 240;
+            ((IntegerPreferenceItem)p.Item("GridYInc")!).Number = 200;
         };
         Assert.True(await vm.ShowMapPropertiesAsync());
         var text = File.ReadAllText(ini);
@@ -339,11 +340,13 @@ public class MapperMenuTests
         Assert.Equal((240, 200), (zone.GridXInc, zone.GridYInc));
         Assert.Equal("Grid spacing", map.Editor.UndoDescription);
 
-        // Invalid spacing keeps the dialog open; Cancel changes nothing.
-        h.Windows.EditMapProperties = p => p.GridX = 5;
+        // An empty look command is an error, which keeps OK from storing anything; Cancel changes nothing.
+        h.Windows.EditMapPreferences = p => ((TextPreferenceItem)p.Item("LookCommand")!).Text = " ";
         Assert.False(await vm.ShowMapPropertiesAsync());
-        Assert.NotNull(h.Windows.MapPropertiesDialogs[^1].Error);
-        h.Windows.EditMapProperties = null;
+        Assert.True(h.Windows.MapPreferencesDialogs[^1].HasErrors);
+        Assert.False(h.Windows.MapPreferencesDialogs[^1].Accepted);
+        Assert.Equal("l", map.LookCommand);
+        h.Windows.EditMapPreferences = null;
         Assert.False(await vm.ShowMapPropertiesAsync());
         Assert.Equal(240, zone.GridXInc);
     }
@@ -689,7 +692,11 @@ public class MapperMenuTests
         panel.Close();
         Window[] dialogs =
         [
-            new MapPropertiesWindow { DataContext = new MapPropertiesViewModel(map, h.MapperView.View.Zone) },
+            new MapPreferencesWindow
+            {
+                DataContext = new MapPreferencesViewModel(new MapPreferencesContext(map, h.MapperView.View.Zone,
+                    h.ViewModel.CreatePreferencesContext(h.ViewModel.Active)))
+            },
             new PortalsWindow { DataContext = new PortalsViewModel(map, h.Key(1001)) },
             new RoomListWindow { DataContext = new RoomListViewModel(map, h.MapperView.View.ZoneId) },
         ];
@@ -708,8 +715,11 @@ public class MapperMenuTests
     {
         await using var h = await LoopbackHarness.StartAsync();
         var window = Show(h.MapperView);
+        // Config › Configuration Settings is Map Preferences at Configuration › Room Name (cMUD's help says so).
         Click(Item(window.Panel, "Config", "Configuration Settings…"));
-        await Ui.WaitUntil(() => h.Windows.PreferencesShown.Count == 1, what: "the preferences");
+        await Ui.WaitUntil(() => h.Windows.MapPreferencesDialogs.Count == 1, what: "map preferences");
+        Assert.Equal("Configuration/Room Name", h.Windows.MapPreferencesDialogs[0].SelectedNode!.Path);
+        Assert.Empty(h.Windows.PreferencesShown);
         Click(Item(window.Panel, "Help", "Using Zones"));
         Assert.Equal("8. Zones", h.Windows.HelpShown.Single().SelectedTopic?.Title);
         window.Close();

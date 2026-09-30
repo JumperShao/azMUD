@@ -227,8 +227,8 @@ written for cMUD depend on them.
 ### Profile options
 
 All live in `Profile.Options` and are written only when they differ from the default. They are on the Preferences
-window's Telnet and protocols › GMCP and GMCP room data pages (per session; GMCP on or off also has an All sessions
-default), and `%pref` sets them under the ids shown there (`%pref(GmcpMerge, 0)`).
+window's Protocols › GMCP page and, for the room data, Map Preferences › Configuration › Room data (per session; GMCP on
+or off also has an All sessions default), and `%pref` sets them under the ids shown there (`%pref(GmcpMerge, 0)`).
 
 | Key | Default | Meaning |
 |---|---|---|

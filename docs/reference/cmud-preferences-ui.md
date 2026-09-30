@@ -602,7 +602,8 @@ aMUD: `MXPTags`, one line per tag (`20 gag`, `21 fore=red back=navy`, `22 window
 
 aMUD's `GmcpModulesAdd` and `GmcpModulesRemove` change its standard list instead of replacing it, and its other GMCP
 options (merging, the channel window, the vitals gauges, `Client.Media`, `Core.Ping`) are on this tab. aMUD adds a
-**GMCP room data** tab at the end of Protocols (the mapper's GMCP paths).
+**GMCP room data** tab at the end of Protocols; the mapper's GMCP paths themselves are in Map Preferences › Configuration ›
+Room data ([`cmud-map-preferences-ui.md`](cmud-map-preferences-ui.md)), which the tab's button opens.
 
 **Not implemented in aMUD**: editing the whole package list as one list (it is the standard list plus and minus
 aMUD's two lists).
@@ -675,7 +676,8 @@ What aMUD's Preferences window (`PreferencesWindow`, `PreferencesViewModel`) tak
   otherwise. aMUD has no modules; its two levels are the session and All sessions (`PreferenceScope`).
 - **Scope**: aMUD keeps its scope switch (All sessions / This session) and its search box in a bar at the top, where
   cMUD has the advanced menu. The bold labels are cMUD's "Bold changed options".
-- **Categories and tabs**: cMUD's, in cMUD's order, then aMUD's **Mapper** category. A tab or category without any aMUD
+- **Categories and tabs**: cMUD's, in cMUD's order, then aMUD's **Mapper** category (one page with a button that
+  opens Map Preferences, where the mapper's options are, [`cmud-map-preferences-ui.md`](cmud-map-preferences-ui.md)). A tab or category without any aMUD
   preference is hidden (Backups, Packages, DNS Lookup, MSP Sounds, MXP Entities, the GSL tabs, SSH). aMUD's own tabs
   come last in their category: User Interface › **Package editor**, Scripting › **Tick timer**, Styles › **Schemes**,
   Protocols › **GMCP room data**. Styles gets tabs of its own (see §5); Sounds has one page and no tab strip. The

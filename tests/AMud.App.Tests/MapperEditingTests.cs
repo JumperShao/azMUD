@@ -430,11 +430,10 @@ public class MapperEditingTests
     {
         using var f = new Fixture();
         await Ui.WaitUntil(() => f.Mapper.HasMap, what: "map opened");
-        // The toolbar's ⚙ opens the Preferences window at its Mapper page, for this session.
-        f.Windows.EditPreferences = p =>
+        // The ⋯ menu's Map Preferences opens Map Preferences for this map and session.
+        f.Windows.EditMapPreferences = p =>
         {
-            Assert.Equal("Mapper", p.SelectedNode!.Category);
-            Assert.True(p.IsSessionScope);
+            Assert.Equal("Appearance", p.SelectedNode!.Category);
             ((ChoicePreferenceItem)p.Item("MapCapture")!).Selected = p.Item("MapCapture")!.Definition.Choices.Single(c => c.Value == "Text");
             ((TextPreferenceItem)p.Item("MapNameColor")!).Text = "bold yellow";
             ((MultilinePreferenceItem)p.Item("MapFailures")!).Text = "^Nope\n^Ouch";
@@ -442,7 +441,8 @@ public class MapperEditingTests
             ((BoolPreferenceItem)p.Item("MapCmudColors")!).IsChecked = true;
         };
         await f.Mapper.ShowPreferencesCommand.ExecuteAsync(null);
-        Assert.Single(f.Windows.PreferencesShown);
+        Assert.Single(f.Windows.MapPreferencesDialogs);
+        Assert.Empty(f.Windows.PreferencesShown);
         var settings = f.Vm.SessionMapper!.Settings;
         Assert.Equal(RoomCaptureMethod.Text, settings.CaptureMethod);
         Assert.Equal("bold yellow", settings.NameColor);
@@ -453,14 +453,16 @@ public class MapperEditingTests
         Assert.False(f.Mapper.View.Settings.UsesTheme); // cMUD colours
 
         // An invalid pattern is an error, which keeps OK and Apply from storing anything.
-        var vm = f.Vm.CreatePreferencesViewModel("Mapper", sessionScope: true);
-        var exits = (TextPreferenceItem)vm.Item("MapExitPattern")!;
-        exits.Text = "(unclosed";
-        Assert.True(exits.HasError);
-        Assert.Contains("regular expression", exits.Error);
-        Assert.False(vm.ApplyCommand.CanExecute(null));
-        vm.OkCommand.Execute(null);
-        Assert.False(vm.Accepted);
+        f.Windows.EditMapPreferences = p =>
+        {
+            var exits = (TextPreferenceItem)p.Item("MapExitPattern")!;
+            exits.Text = "(unclosed";
+            Assert.True(exits.HasError);
+            Assert.Contains("regular expression", exits.Error);
+            Assert.False(p.ApplyCommand.CanExecute(null));
+        };
+        await f.Mapper.ShowPreferencesCommand.ExecuteAsync(null);
+        Assert.False(f.Windows.MapPreferencesDialogs[^1].Accepted);
         Assert.NotEqual("(unclosed", f.Vm.SessionMapper.Settings.ExitPattern);
     }
 

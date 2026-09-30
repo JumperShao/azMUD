@@ -192,7 +192,7 @@ which is already a real dialog here.
   changes; the map is saved and dropped when the last session closes it. While a map is open, `<map>.amud-lock` next
   to it names the process. When another running aMUD holds the map, it opens read-only with a warning in the status
   bar instead of two processes overwriting each other; a lock left by a process that no longer runs is taken over.
-* **Room data.** Where rooms come from is the profile's capture method (Preferences › Mapper, `MapperSettings`): **Auto**
+* **Room data.** Where rooms come from is the profile's capture method (Map Preferences › Configuration › Room data, `MapperSettings`): **Auto**
   (the default) uses GMCP `Room.Info` when the MUD sends it, else MXP room tags, else the plain-text capture; **Gmcp**,
   **Mxp**, **Text** and **Scripts** (`#TAG` only) force one. GMCP `Room.Info` → `MapService.OnGmcp` path (tracker). MXP
   room tags (`<RName>`/`<RDesc>`/`<RExits>`/`<RNum>`, and elements with `FLAG="RoomName"`…) are accumulated with
@@ -221,7 +221,7 @@ which is already a real dialog here.
 * **Saving.** The map is saved on disconnect, when the last session using it closes, and every minute when it has
   changes (`AutoSaveInterval`). Tools › Map › Save Map saves it on demand.
 * **Walking** (double-click, "Walk Here", the search results): computes the path (door commands included per
-  AutoDoor) and walks it with a `MapWalker` in the walk mode (toolbar or Preferences › Mapper; stored per profile and
+  AutoDoor) and walks it with a `MapWalker` in the walk mode (toolbar or Map Preferences › Speedwalking; stored per profile and
   mirrored to `%walkmode`, else the map's `MapSpeed`, Safe by default). **Fast** and **Safe** send every step at once: with a
   command processor as one speedwalk string (`.3en`) through the session input, so aliases and speedwalk processing
   apply; without one each command is reported to the tracker and sent. Fast then jumps the marker to the destination;
@@ -241,11 +241,8 @@ which is already a real dialog here.
   * **Edit**: Move… (the Move dialog for the selection), Move Rooms to Zone… (a list of the zones, New Zone… first),
     Merge Rooms, Delete, Add Link (links the two selected rooms both ways), Add Room (edit mode with the Room tool), Find
     Room (the room search field over the map), Portals… (the map's `PortalTbl`: rename, cost, on/off for pathing, remove, add one to the
-    selected or current room; OK applies it as one undo step), Room Properties…, Map Properties… (the map file's
-    preferences aMUD uses: room names and numbers, tested links, Do Not Enter marks, level shading, the grid and the
-    displayed zone's X and Y spacing, Snap, Drag to Select, ConnectStub, AlwaysConnect, AutoDoor, SaveDoorPath and the
-    look command; OK writes only the changed keys to `<map>.ini`, `MapPreferences.SaveChanges`, and the spacing to the
-    zone as one undo step);
+    selected or current room; OK applies it as one undo step), Room Properties…, Map Properties… (Map Preferences at
+    Appearance, below);
   * **View**: Toolbars ▸ (cMUD's bars: Main Toolbar; Draw, the drawing tools while the map is edited; Tracking, the
     status bar's tracked location; Room Name, the current room in the status bar; Zone, the zone row; hidden ones are
     kept per session in `amud.mapper.toolbars`), Grid ▸ (Grid, Snap to Grid: the map's `ShowGrid` and `Snap`), Show
@@ -253,7 +250,7 @@ which is already a real dialog here.
     in edit mode scrolls the map), Zoom In, Zoom Out, Normal Size (100%), Center on Selected Room, Center on Current
     Room, Spreadsheet View… (the rooms of the zone, or of every zone, sorted by any column and filtered; double-click a
     room for Room Properties, Show on Map centres it). cMUD's X spacing and Y spacing are text boxes inside its Grid
-    menu; here they are in Map Properties, and they set the displayed zone's grid (cMUD 3 keeps the grid per zone);
+    menu; here they are in Map Preferences › Interface, and they set the displayed zone's grid (cMUD 3 keeps the grid per zone);
   * **Zone**: New Zone…, Rename…, Delete Zone… (asks first; the zone's rooms and labels go, child zones move up, links
     from other zones become unexplored exits; one undo step), Zone Script…, Keyboard Creation (Map mode, then the keypad's
     eight compass keys, with the map focused, follow a link or make a linked room in that direction; nothing is sent to
@@ -262,11 +259,11 @@ which is already a real dialog here.
     location, else the start location, as `#RECALL` does; nothing is sent, the MUD's recall command is the user's alias
     or portal), Set Current Position (the selected room), Set Recall Location and Set Start Location (the selected room,
     else the current one: the map's `[Startup] RecallRoom`, and `StartRoom` with `DoStart`), Clear Start Location, Look
-    (Reload Room Info) and Find Location on MUD (send the map's look command, `look` unless `%look` or Map Properties
-    change it, and re-read the room or locate it on the map, as `#LOOK` and `#FIND`);
+    (Reload Room Info) and Find Location on MUD (send the map's look command, `look` unless `%look` or Map Preferences'
+    Look Command change it, and re-read the room or locate it on the map, as `#LOOK` and `#FIND`);
   * **Config**: Import Config ▸ (From zfg File…, From txt File…, From Clipboard), Export Config ▸ (To txt File…, To
     Clipboard), Save Config (saves the session's profile, where the configuration lives) and Configuration Settings…
-    (Preferences › Mapper for the session). The configuration is the session's `MapperSettings` (room capture, failure
+    (Map Preferences at Configuration › Room Name). The configuration is the session's `MapperSettings` (room capture, failure
     messages, walking) as text: a `[Mapper]` section with the `amud.mapper.*` keys without the prefix, one `failure=`
     line per message (`MapperSettings.ToConfigText`/`FromConfigText`; cMUD's own export format is not documented). A
     binary cMUD `.zfg` is read with `CmudMapperConfigFile` (docs/formats/cmud-other-files.md §1): of its partly decoded
@@ -284,7 +281,7 @@ which is already a real dialog here.
   names it, Ctrl-R, but does not say what it does; a link's end is moved by dragging it), and Config › New configuration
   and Reconfigure (the configuration wizard is not written yet; the capture is configured in Configuration Settings).
   Keyboard Creation has no keys for up and down (cMUD's help does not say which it uses). Other sessions sharing a map
-  read its changed Map Properties, recall and start locations when they open it again;
+  read its changed map preferences, recall and start locations when they open it again;
 * the **main toolbar**, cMUD's in the order of its `mapper.tbz` (docs/formats/cmud-other-files.md §4; | is a separator):
   icon buttons (`Styles/ToolbarIcons.axaml`, `MapIcon*`: single-colour silhouettes in `ToolbarIconBrush`, the pressed
   one tinted in `ToolbarActiveBrush`), each with cMUD's hint as its tooltip:
@@ -301,7 +298,7 @@ which is already a real dialog here.
   pixels the toolbar needs (the docked map fits it on one row);
 * the **zone row** (cMUD's Zone bar): "Zone", the zone drop-down (its hint is the zone's parents, level and room count),
   "Lvl 0" with ▲ (View level above) and ▼ (View level below), and ⋯: aMUD's view options without a cMUD button (Find
-  Room, Centre on My Location, Keep My Location Centred, Zone Properties…, Mapper Preferences…);
+  Room, Centre on My Location, Keep My Location Centred, Zone Properties…, Map Preferences…);
 * the **Draw toolbar** while the map is edited: the Select, Room and Text tools, undo, redo and delete;
 * the **nearby pane** at the left (cMUD's side panes; View › Show Panels, the status bar's ◀ / ▶, ‹ in its header; the
   splitter sets its width): **Nearby** (the rooms up to six steps from the current room by the links, nearest first,
@@ -362,12 +359,22 @@ MXP room data then corrects it. aMUD does not send MUD-specific requests itself:
 [docs/reference/gmcp.md](../../docs/reference/gmcp.md). (`onConnect` is too early: GMCP is not negotiated yet and the
 character is not logged in.)
 
-**Mapper preferences** are the Mapper page of the Preferences window (the map's Config › Configuration Settings…, ⋯ ›
-Mapper Preferences… and Settings › Mapper
-Preferences… open it there, for the map's session; per profile, in `Profile.Options` as `amud.mapper.*`, which
-`SessionMapper.ReloadSettings` reads again after a change): the room capture method and cMUD's text-capture
-configuration (with "Use the last room's colour" for the name colour), the failure messages (one pattern per line), the
-walk mode, the slow-walk timeout (`WalkTimeout`), "a timeout aborts the walk" (`AbortWalk`) and **use cMUD colours**. **Zone Properties** edit the name, parent zone (Up zone and
+**Map Preferences** (`MapPreferencesWindow`, `MapPreferencesViewModel`, laid out by `MapPreferenceCatalog`; see
+[docs/reference/cmud-map-preferences-ui.md](../../docs/reference/cmud-map-preferences-ui.md)) is cMUD's mapper
+preferences window: Appearance (General, Colors), Configuration (Room Name, Room Description, Room Exits, MUD Prompt,
+and aMUD's Room data and Failed moves), Interface, Strings and Doors and Speedwalking, with the Preferences window's
+look, search and OK / Apply / Cancel. Edit › Map Properties… opens it at Appearance, Config › Configuration Settings… at
+Configuration › Room Name, ⋯ › Map Preferences… and Options › Map Preferences… at Appearance; the Preferences window's
+Mapper category and GMCP room data are pages whose button opens it. It holds the map's options (the `.ini`'s: room
+names and numbers, tested links, Do Not Enter marks, level shading, the grid, Snap, Drag to Select, ConnectStub,
+AlwaysConnect, AutoDoor, SaveDoorPath and the look command, of which OK or Apply writes only the changed keys,
+`MapPreferences.SaveChanges`; and the displayed zone's X and Y spacing, one undo step) and the session's (per profile,
+in `Profile.Options` as `amud.mapper.*` and `amud.gmcp.room.*`, `%pref` as before, which `SessionMapper.ReloadSettings`
+reads again after a change): the room capture method and cMUD's text-capture configuration (with "Use the last room's
+colour" for the name colour), the GMCP room paths, the failure messages (one pattern per line), the walk mode, the
+Safe burst, vnum matching and recording, the slow-walk timeout (`WalkTimeout`) and "a timeout aborts the walk"
+(`AbortWalk`), both also on Preferences › Scripting › Slow walking, and **use cMUD colours**. Each tab says at the top
+whether it is saved in the map's `.ini` (every session that uses the map) or with the session. **Zone Properties** edit the name, parent zone (Up zone and
 cMUD's zone tree), background colour and grid spacing/colour as one undo step.
 **Room Properties** (`RoomPropertiesWindow`, `RoomPropertiesViewModel`, `RoomExitItem`) follows cMUD 3's window: six
 pages behind icon tabs down the right (`Styles/RoomPropertiesIcons.axaml`, drawn in the toolbar icons' style), the page and
@@ -581,7 +588,7 @@ line with the dictionary's suggestions), Find…, Find Next/Previous); View (All
 filtered to Classes, Aliases, Variables, Paths, Triggers, Macro Keys, Buttons, Menus, Status Bars, Tab Completion,
 Directions or Locations (`SettingsEditorViewModel.ShowOnly`), Timestamps, Freeze Output, Sounds, text size); Options
 (General…, Colours…, Fonts…, Sounds… — the Preferences window at that page —, Theme ▸ Dark/Light/Follow the System,
-Parse (Ctrl+R), Lua Command Line, Enable Triggers (#IGNORE), Session Properties…, Mapper Preferences…, Set Up
+Parse (Ctrl+R), Lua Command Line, Enable Triggers (#IGNORE), Session Properties…, Map Preferences…, Set Up
 Auto-Login…, MSP Sounds…); Actions (Make Alias…, Record Alias (#RECORD), Record Path, Speedwalk to Path…, Simple Trigger
 Wizard…, Make Trigger…, Define Macro Key…, Make Button…, Add Tab Word…, Define Status Bar…, Tick Timer… (its
 preferences), Sync Timer (#TS), Send File To Server… (the lines sent as they are), Execute Script… (a zScript or `.lua`
@@ -1046,8 +1053,8 @@ Package editor), Session (Emulation, Keyboard, Scrollback, Logging, Word wrap, P
 Scripting, Special Characters, Slow walking, and aMUD's Tick timer), Network (Proxy server, Connection), Styles (General,
 Session, Syntax Editor: the folders of cMUD's style tree, and aMUD's Schemes), ANSI Colors (Attributes, Foreground
 Colors, Background Colors, Color Syntax), Sounds (one page, no tabs), MSP (Sound Protocol (MSP) Options), MXP (MXP/HTML
-Options, MXP Elements, MXP Tags), Protocols (GMCP, and aMUD's GMCP room data), then aMUD's Mapper (Room capture, Failed
-moves, Walking and display). cMUD's tabs without any aMUD preference are not shown (Backups, Packages, DNS Lookup, MSP
+Options, MXP Elements, MXP Tags), Protocols (GMCP, and aMUD's GMCP room data), then aMUD's Mapper. GMCP room data and the Mapper
+category's one page only say where their options went and open Map Preferences there (`PreferenceCatalog.LinkPages`). cMUD's tabs without any aMUD preference are not shown (Backups, Packages, DNS Lookup, MSP
 Sounds, MXP Entities, the GSL tabs, the SSH category); `PreferenceCatalog.AmudPages` marks aMUD's own (their tab's hint
 says so). The options of a tab are in cMUD's order, aMUD's own after them (`PreferenceCatalog.PageOrder`; the catalog's
 `Definitions` are in the window's order), with cMUD's labels where aMUD has the same option.
@@ -1055,8 +1062,7 @@ says so). The options of a tab are in cMUD's order, aMUD's own after them (`Pref
 It opens from Preferences… (⌘, in the macOS application menu: All sessions), `#CMD Pref…`, and the session window's
 Options › General… (User Interface), Colours… (ANSI Colors), Fonts… (Styles › Session, the output font) and Sounds…
 (Sounds), which open with the session's own values as cMUD's "Preferences for Module: name" does (All sessions without a
-session); Options › Session Properties… opens Network › Connection, Actions › Tick Timer… Scripting › Tick timer and the
-mapper toolbar's ⚙ and Options › Mapper Preferences… the Mapper category, all for the session. A page is named
+session); Options › Session Properties… opens Network › Connection, Actions › Tick Timer… Scripting › Tick timer, all for the session. A page is named
 "Category" (its first tab) or "Category/Page"; the names the window had before it followed cMUD ("Display/Fonts",
 "Colours/Foreground", "Telnet and protocols/GMCP", "Session/Proxy"...) still open the right tab
 (`PreferenceCatalog.ResolvePage`). The title is "Preferences for <session>" in the session scope, "Preferences for All
@@ -1387,7 +1393,7 @@ transcript is how you check what happened.
   Bend Here, dragging a bend, Straighten Link, Remove Bend, the bend saved to the `.dbm`), dragging a link's end to
   another room and dropping it on empty space, the Move dialog (one room, the selection, cancel, invalid input), the
   Room and Text tools, label drag and edit, zone properties, Move to New Zone, the zone path, zone list and zone overview, the
-  mapper preferences (⋯ › Mapper Preferences… opens Preferences › Mapper for the session; applied, stored per profile, an
+  mapper preferences (⋯ › Map Preferences… opens Map Preferences for the session; applied, stored per profile, an
   invalid pattern blocks OK); the plain-text capture on the loopback MUD without
   GMCP (name colour, `look`, "Alas, you cannot go that way." cancelling a move in Map mode, a `#NOMAP` trigger), Slow walks
   (one step in flight, queue indicator, pause on a failed step, resume, clear), Safe and Fast walks, the search (by name
@@ -1406,7 +1412,7 @@ transcript is how you check what happened.
   or a submenu, the Help topics present in the reference, the menu in the docked panel of the main window, the check and
   radio marks following the view model (mode, speedwalk mode, toolbars, grid, Show Panels); Save As, Exit, Move Rooms to
   Zone (a listed zone and New Zone), Merge, Add Link, Add Room, Move, Room Properties, Find Room (the search box),
-  Portals (rename, disable, remove, add, one undo step, invalid input, Cancel), Map Properties (the changed keys in the
+  Portals (rename, disable, remove, add, one undo step, invalid input, Cancel), Map Properties (Map Preferences: the changed keys in the
   `.ini`, the zone's grid spacing, invalid input, Cancel), the toolbars kept per session, Grid, Snap to Grid, Drag to
   Select, Normal Size, Centre on Selected Room, the spreadsheet view (sort, filter, all zones, Show, Room Properties),
   New/Rename/Delete Zone (asked, undoable), Keyboard Creation (a new linked room, following links, the keypad, nothing
@@ -1414,6 +1420,12 @@ transcript is how you check what happened.
   and Find (the map's look command sent, the location corrected), the configuration exported and imported through a text
   file and the clipboard, a blank binary `.zfg` refused, the 2021 layout's prompt pattern imported and a text one
   applied, Configuration Settings and Help;
+* Map Preferences (`MapPreferencesTests`): cMUD's categories and tabs in cMUD's order, the entry points (Edit › Map
+  Properties at Appearance, Config › Configuration Settings at Room Name, the Preferences window's Mapper and GMCP
+  room data pages), every former Map Properties and Preferences › Mapper option there exactly once with cMUD's labels
+  and aMUD's own marked, each tab's line saying where it is saved, OK and Apply writing the map's options to its `.ini`
+  and the zone and the session's to the profile (`%pref` included), Cancel discarding, and the window in both themes,
+  narrow, with the macOS title bar and no binding errors;
 * the preferences (`PreferencesTests`, `PreferenceConsumerTests`): the registry (every definition placed, typed,
   stored, its default canonical; cMUD's IDs and the older aliases), normalisation (cMUD's `-1`, Delphi `TColor`
   numbers, choice indexes, ranges), the session → All sessions → default fallback, change notification per level and
@@ -1689,7 +1701,7 @@ and appends the flood measurements to `flood-timing.txt`.
     room was captured; the map menu's Config › New configuration and Reconfigure are left out) and no multi-line exits,
     exits in the prompt or exits in the name line; cMUD's binary `.zfg` configuration files cannot be read;
   * the map menu has no Print, Relink Link (undocumented in cMUD), Customize or Lock Toolbars; Keyboard Creation has no
-    up/down keys; Map Properties, the recall and start locations reach other sessions sharing the map when they open it
+    up/down keys; the map's preferences, the recall and start locations reach other sessions sharing the map when they open it
     again;
   * slow walks send the next step on the room confirmation, not on the following prompt (`PromptStepSlow`).
 * Network backpressure: a server that sends faster than the UI thread can parse builds up a queue (memory, output

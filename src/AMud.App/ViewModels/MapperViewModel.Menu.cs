@@ -1,5 +1,6 @@
 using System.Globalization;
 using AMud.App.Mapping;
+using AMud.App.Preferences;
 using AMud.App.Services;
 using AMud.Core.Mapping;
 using AMud.Mapper.Model;
@@ -16,8 +17,9 @@ namespace AMud.App.ViewModels;
 /// The commands of the map panel's menu bar, laid out as cMUD's AutoMapper window menus (File, Edit, View, Zone, Actions,
 /// Config, Help; <c>Views/MapPanel.axaml</c>). Most reuse the toolbar and context-menu features; the rest are here: Save
 /// As, Exit, the toolbars, grid, snap and drag-select options, Normal Size, Centre on selected room, the spreadsheet
-/// view, Map Properties, Portals, zone New/Rename/Delete/Refresh, Keyboard Creation, the speedwalk mode, recall and start
-/// locations, Look and Find, the mapper configuration's import and export, and the help topics.
+/// view, Map Preferences (Map Properties, Configuration Settings), Portals, zone New/Rename/Delete/Refresh, Keyboard
+/// Creation, the speedwalk mode, recall and start locations, Look and Find, the mapper configuration's import and export,
+/// and the help topics.
 /// </summary>
 /// <remarks>
 /// Nothing here sends a MUD-specific command: Look and Find send the map's look command (cMUD's generic <c>look</c>
@@ -211,19 +213,37 @@ public sealed partial class MapperViewModel
         return await Dialogs.ShowPortalsAsync(portals);
     }
 
-    /// <summary>Edit › Map Properties (Ctrl-O): the map file's preferences, saved to its <c>.ini</c>.</summary>
+    /// <summary>Edit › Map Properties (Ctrl-O): Map Preferences at Appearance (cMUD's one window for both).</summary>
     [RelayCommand]
-    public async Task<bool> ShowMapPropertiesAsync()
+    public async Task<bool> ShowMapPropertiesAsync() => RequireMap() && await ShowMapPreferencesAsync(MapPreferenceCatalog.AppearancePath);
+
+    /// <summary>Config › Configuration Settings: Map Preferences at Configuration › Room Name, as in cMUD.</summary>
+    [RelayCommand]
+    public Task<bool> ShowConfigurationSettingsAsync() => ShowMapPreferencesAsync(MapPreferenceCatalog.ConfigurationPath);
+
+    /// <summary>
+    /// Map Preferences (<see cref="MapPreferencesViewModel"/>) for this map, its displayed zone and the session, at
+    /// <paramref name="page"/> (null: Appearance, or Configuration without a map). True when something was stored (OK
+    /// or Apply); the map is redrawn after each store.
+    /// </summary>
+    public async Task<bool> ShowMapPreferencesAsync(string? page)
     {
-        if (!RequireMap() || Dialogs is null) return false;
-        var properties = new MapPropertiesViewModel(_map!, View.Zone);
-        if (!await Dialogs.ShowMapPropertiesAsync(properties)) return false;
-        RefreshRenderSettings();
-        View.Invalidate();
-        RefreshMenuState();
-        ActionText = "Map properties saved.";
-        return true;
+        if (Dialogs is null) return false;
+        var context = SessionPreferences?.Invoke() ?? new PreferencesContext(new PreferenceService(new AppPreferences()), null, null);
+        var preferences = new MapPreferencesViewModel(new MapPreferencesContext(_map, _map is null ? null : View.Zone, context), page);
+        preferences.Applied += () =>
+        {
+            RefreshRenderSettings();
+            View.Invalidate();
+            RefreshMenuState();
+            ActionText = "Map preferences saved.";
+        };
+        await Dialogs.ShowMapPreferencesAsync(preferences);
+        return preferences.HasApplied;
     }
+
+    /// <summary>The session's preferences, for Map Preferences' session options (set by the session tab).</summary>
+    public Func<PreferencesContext>? SessionPreferences { get; set; }
 
     // ================================================================== View
 

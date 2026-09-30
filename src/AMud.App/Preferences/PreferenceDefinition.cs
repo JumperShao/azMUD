@@ -129,6 +129,12 @@ public sealed record ProfileSlot(Func<Profile, string?> Get, Action<Profile, str
 public sealed record PreferenceSuggestion(string Caption);
 
 /// <summary>
+/// A page of the Preferences window whose options moved to Map Preferences: what it says, and the Map Preferences page
+/// its button opens ("Category/Page"; null: the first).
+/// </summary>
+public sealed record PreferenceLink(string Text, string Caption, string? Target);
+
+/// <summary>
 /// One preference: its identity (the cMUD <c>%pref</c> ID where cMUD has one), where the Preferences window shows it,
 /// its type and default, its scope and storage, and which consumers apply it.
 /// </summary>
@@ -197,6 +203,12 @@ public sealed record PreferenceDefinition
 
     /// <summary>Not listed in the Preferences window (an alias with other semantics, reachable through <c>%pref</c>).</summary>
     public bool Hidden { get; init; }
+
+    /// <summary>
+    /// The mapper's: edited in Map Preferences (<see cref="Category"/> and <see cref="Page"/> are its tab, see
+    /// <see cref="MapPreferenceCatalog"/>), not in the Preferences window. <c>%pref</c> reads and writes it as any other.
+    /// </summary>
+    public bool MapPreference { get; init; }
 
     /// <summary>The application-wide value (<see cref="PreferenceScope.App"/>, <see cref="PreferenceScope.ProfileWithAppDefault"/>).</summary>
     public AppSlot? AppStorage { get; init; }

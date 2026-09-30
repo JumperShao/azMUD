@@ -29,11 +29,12 @@ public sealed partial class WindowService : IMapperDialogs
         return await dialog.ShowDialog<bool>(MapperOwner());
     }
 
-    public async Task<bool> ShowMapPropertiesAsync(MapPropertiesViewModel properties)
+    /// <summary>Map Preferences, over the window it was opened from (the Preferences window, the floating map, the main window).</summary>
+    public async Task<bool> ShowMapPreferencesAsync(MapPreferencesViewModel preferences)
     {
-        var dialog = new MapPropertiesWindow { DataContext = properties };
-        properties.CloseRequested += accepted => dialog.Close(accepted);
-        return await dialog.ShowDialog<bool>(MapperOwner());
+        var dialog = new MapPreferencesWindow { DataContext = preferences };
+        preferences.CloseRequested += accepted => dialog.Close(accepted);
+        return await dialog.ShowDialog<bool>(owner.OwnedWindows.FirstOrDefault(w => w.IsActive) ?? owner);
     }
 
     public async Task<bool> ShowPortalsAsync(PortalsViewModel portals)

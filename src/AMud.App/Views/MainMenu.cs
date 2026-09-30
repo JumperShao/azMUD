@@ -184,7 +184,7 @@ public static class MainMenu
             Check("Enable Triggers", vm.ToggleTriggersCommand, nameof(MainWindowViewModel.TriggersEnabled), () => vm.TriggersEnabled),
             Separator(),
             Item("Session Properties…", vm.ShowSessionPropertiesCommand),
-            Item("Mapper Preferences…", vm.ShowMapperPreferencesCommand),
+            Item("Map Preferences…", vm.ShowMapperPreferencesCommand),
             Item("Set Up Auto-Login…", vm.DetectLoginCommand),
             Item("MSP Sounds…", vm.ShowSoundListCommand));
 
