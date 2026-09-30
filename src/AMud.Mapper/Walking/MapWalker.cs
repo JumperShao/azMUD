@@ -40,8 +40,10 @@ public sealed class WalkEndedEventArgs(MapPath path, WalkEndReason reason) : Eve
 /// <summary>
 /// Walks a <see cref="MapPath"/> the way cMUD's mapper does (help, "Speedwalking with the Map"):
 /// <list type="bullet">
-/// <item><b>Fast</b>: every step is sent at once and the marker jumps to the destination.</item>
-/// <item><b>Safe</b>: every step is sent at once; the tracker moves the marker as the MUD confirms each room.</item>
+/// <item><b>Fast</b>: every step is sent at once and the marker jumps to the destination; the MUD's output is ignored
+/// (a locked door or a lag spike desyncs the map).</item>
+/// <item><b>Safe</b>: the steps are sent in bursts (<see cref="SafeBurst"/>; all at once by default); the marker moves only
+/// as the MUD confirms each room, and a blocked step stops the walk.</item>
 /// <item><b>Slow</b>: one step is sent, and the next only when the tracker confirms the room (room data, or <c>#OK</c>).
 /// A failed step (failure message, <c>#NODIR</c>) or a step that is not confirmed within <see cref="SlowTimeout"/>
 /// pauses the walk (cMUD <c>#STOP</c>: the step is repeated by <see cref="Resume"/>, cMUD <c>#STEP</c>); with
@@ -89,6 +91,12 @@ public sealed class MapWalker : IDisposable
     /// <summary>Steps not sent yet (Slow walks).</summary>
     public IReadOnlyList<PathStep> UnsentSteps => Path is { } p ? p.Steps.Skip(StepsSent).ToList() : [];
 
+    /// <summary>
+    /// Safe walk: how many steps are sent before waiting for the MUD to confirm them all (0 = every step at once). The next
+    /// burst goes when the last room of this one is confirmed.
+    /// </summary>
+    public int SafeBurst { get; set; }
+
     /// <summary>Slow walk: how long to wait for a step to be confirmed.</summary>
     public TimeSpan SlowTimeout { get; set; } = TimeSpan.FromSeconds(5);
 
@@ -128,8 +136,7 @@ public sealed class MapWalker : IDisposable
                 SendNext();
                 break;
             case WalkMode.Safe:
-                StepsSent = path.Steps.Count;
-                send(path.Steps);
+                SendBurst();
                 break;
             case WalkMode.Fast:
                 StepsSent = path.Steps.Count;
@@ -139,6 +146,9 @@ public sealed class MapWalker : IDisposable
                 try
                 {
                     _tracker.SetCurrentRoom(path.Rooms[^1]);
+                    // Fast: the MUD's output is ignored. The room text of each step would otherwise move the marker back
+                    // along the path (or elsewhere, on a desync); it is skipped until the next move.
+                    _tracker.IgnoreRoomInfo(path.Steps.Count);
                 }
                 finally
                 {
@@ -177,6 +187,19 @@ public sealed class MapWalker : IDisposable
 
     /// <summary>Stops the walk (the commands already sent are not recalled).</summary>
     public void Stop() => End(WalkEndReason.Stopped);
+
+    /// <summary>Safe walk: the next <see cref="SafeBurst"/> steps (or all that are left).</summary>
+    private void SendBurst()
+    {
+        var path = Path!;
+        var left = path.Steps.Count - StepsSent;
+        if (left <= 0) return;
+        var count = SafeBurst > 0 ? Math.Min(SafeBurst, left) : left;
+        var steps = path.Steps.Skip(StepsSent).Take(count).ToList();
+        StepsSent += count;
+        Changed?.Invoke(this, EventArgs.Empty);
+        _send!(steps);
+    }
 
     private void SendNext()
     {
@@ -217,6 +240,7 @@ public sealed class MapWalker : IDisposable
             StopTimer();
             if (!IsPaused) SendNext();
         }
+        else if (Mode == WalkMode.Safe && StepsConfirmed == StepsSent && !IsPaused) SendBurst();
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

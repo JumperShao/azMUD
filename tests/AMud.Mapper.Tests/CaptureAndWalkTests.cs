@@ -161,11 +161,11 @@ public sealed class CaptureAndWalkTests
     }
 
     /// <summary>Walks from room 1 to room 9 on the grid: e, s, (open gate) e, s (the link 5-6 is a door named "gate").</summary>
-    private (MapWalker Walker, MapPath Path, List<string> Sent, List<string> Events) Walk(WalkMode mode, ManualTime? time = null)
+    private (MapWalker Walker, MapPath Path, List<string> Sent, List<string> Events) Walk(WalkMode mode, ManualTime? time = null, int safeBurst = 0)
     {
         Tracker.SetCurrentRoom(1);
         var path = _map.PathFinder.FindPath(1, 9, _map.PathOptions)!;
-        var walker = new MapWalker(Tracker, time);
+        var walker = new MapWalker(Tracker, time) { SafeBurst = safeBurst };
         var sent = new List<string>();
         var events = new List<string>();
         walker.RoomReached += (_, id) => events.Add($"walk {id}");
@@ -266,6 +266,37 @@ public sealed class CaptureAndWalkTests
     }
 
     [Fact]
+    public void Fast_walk_ignores_the_muds_room_output_until_the_next_move()
+    {
+        var (fast, _, _, _) = Walk(WalkMode.Fast);
+        Assert.Equal(9, Tracker.CurrentRoomId);
+        // The room text of each step arrives after the jump: it must not pull the marker back along the path.
+        foreach (var name in new[] { "Room 2", "Room 5", "Room 6", "Room 9" }) Arrive(name);
+        Assert.Equal(9, Tracker.CurrentRoomId);
+        Assert.False(fast.IsWalking);
+        // The next move is tracked again.
+        Tracker.NotifyMove("n");
+        Assert.Equal(0, Tracker.IgnoredRoomInfo);
+        Arrive("Room 6");
+        Assert.Equal(6, Tracker.CurrentRoomId);
+    }
+
+    [Fact]
+    public void Safe_walk_sends_its_steps_in_bursts_and_the_next_burst_after_the_last_is_confirmed()
+    {
+        var (walker, _, sent, _) = Walk(WalkMode.Safe, safeBurst: 2);
+        Assert.Equal(["e", "s"], sent);
+        Arrive("Room 2");
+        Assert.Equal(2, sent.Count); // the burst's last room is not confirmed yet
+        Arrive("Room 5");
+        Assert.Equal(["e", "s", "open gate", "e", "s"], sent);
+        Arrive("Room 6");
+        Arrive("Room 9");
+        Assert.Equal(9, Tracker.CurrentRoomId);
+        Assert.False(walker.IsWalking);
+    }
+
+    [Fact]
     public void Safe_walk_ends_when_a_move_fails_or_leaves_the_path()
     {
         var (walker, _, _, events) = Walk(WalkMode.Safe);
@@ -290,6 +321,7 @@ public sealed class CaptureAndWalkTests
             VnumPattern = @"#(\d+)", ExitPattern = @"^Exits: (.*)$", ExitsBeforeDescription = true, PromptPattern = @"^\d+hp",
             PromptChar = ">", AutoPromptDetect = false, BlankLineEndsParagraph = false, FailurePatterns = ["^Nope", "^Ouch"],
             WalkMode = WalkMode.Slow, SlowWalkTimeoutMs = 2500, TimeoutAbortsWalk = false, UseCmudColors = true, CaptureDescription = false,
+            SafeWalkBurst = 3,
         };
         var options = new Dictionary<string, string>();
         s.Save(options);
@@ -299,6 +331,7 @@ public sealed class CaptureAndWalkTests
         Assert.Equal((@"^Exits: (.*)$", true, @"^\d+hp", ">"), (back.ExitPattern, back.ExitsBeforeDescription, back.PromptPattern, back.PromptChar));
         Assert.Equal((false, false, false), (back.AutoPromptDetect, back.BlankLineEndsParagraph, back.CaptureDescription));
         Assert.Equal(["^Nope", "^Ouch"], back.FailurePatterns);
+        Assert.Equal(3, back.SafeWalkBurst);
         Assert.Equal((WalkMode.Slow, 2500, false, true), (back.WalkMode, back.SlowWalkTimeoutMs, back.TimeoutAbortsWalk, back.UseCmudColors));
         Assert.Equal(MoveFailureDetector.DefaultPatterns, MapperSettings.Load(new Dictionary<string, string>()).FailurePatterns);
         Assert.Null(MapperSettings.Load(new Dictionary<string, string>()).WalkMode);

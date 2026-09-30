@@ -93,6 +93,9 @@ public sealed class MapperSettings
     /// <summary>Slow walk: a step that times out aborts (pauses) the walk; off = the step is confirmed (cMUD "Timeout aborts walk").</summary>
     public bool TimeoutAbortsWalk { get; set; } = true;
 
+    /// <summary>Safe walk: steps sent before waiting for their confirmation (0 = all at once; <see cref="MapWalker.SafeBurst"/>).</summary>
+    public int SafeWalkBurst { get; set; }
+
     // ------------------------------------------------------------------ display
 
     /// <summary>Draw the map in cMUD's own colours (white background) instead of following the app theme.</summary>
@@ -259,6 +262,7 @@ public sealed class MapperSettings
         if (Enum.TryParse<WalkMode>(Get("walk"), true, out var walk)) s.WalkMode = walk;
         s.SlowWalkTimeoutMs = Math.Clamp(I("walk.timeout", s.SlowWalkTimeoutMs), 100, 600_000);
         s.TimeoutAbortsWalk = B("walk.timeoutaborts", s.TimeoutAbortsWalk);
+        s.SafeWalkBurst = Math.Clamp(I("walk.burst", s.SafeWalkBurst), 0, 1000);
         s.UseCmudColors = B("cmudcolors", s.UseCmudColors);
         return s;
     }
@@ -290,6 +294,7 @@ public sealed class MapperSettings
         else options.Remove(KeyPrefix + "walk");
         Put("walk.timeout", I(SlowWalkTimeoutMs));
         Put("walk.timeoutaborts", B(TimeoutAbortsWalk));
+        Put("walk.burst", I(SafeWalkBurst));
         Put("cmudcolors", B(UseCmudColors));
     }
 }

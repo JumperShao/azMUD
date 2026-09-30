@@ -252,9 +252,14 @@ raises `MovesCancelled` with the removed moves.
 
 **Walking** (`AMud.Mapper.Walking.MapWalker`), cMUD's three speedwalk modes ("Speedwalking with the Map", `%walkmode`,
 `MapSpeed`):
-- **Fast**: every step is sent at once and the marker jumps to the destination (room data then relocates it by vnum).
-- **Safe** (the default): every step is sent at once; the tracker moves the marker as each room is confirmed. A single
-  cancelled move (failure message, `#NODIR`) ends the walk as *Failed*; a cleared queue (teleport, `#NODIR 1`) stops it.
+- **Fast**: every step is sent at once and the marker jumps to the destination. The MUD's output is ignored: the room
+  data of the walk's steps is skipped (`RoomTracker.IgnoreRoomInfo`) until the next move, so a locked door, an
+  aggressive mob or a lag spike desyncs the map, as the user describes cMUD's Fast mode.
+- **Safe** (the default): the steps are sent in bursts of `SafeBurst` (Preferences › Mapper › Walking and display,
+  `walk.burst`; 0, the default, sends them all at once), the next burst once the MUD has confirmed the last room of the
+  previous one; the tracker moves the marker only as each room is confirmed. A single cancelled move (failure message,
+  `#NODIR`) ends the walk as *Failed* (the map stops updating); a cleared queue (teleport, `#NODIR 1`) stops it. cMUD's
+  own burst setting is not known; aMUD's is its own.
 - **Slow**: one step (with its door commands) is sent, and the next only when the tracker confirms the room (room data
   or `#OK`). A failed step pauses the walk and `Resume` sends it again (cMUD `#STOP`/`#STEP`); `Pause` is `#PAUSE`.
   A step not confirmed within `SlowTimeout` pauses the walk and drops the queued move, or, with `TimeoutAbortsWalk` off,

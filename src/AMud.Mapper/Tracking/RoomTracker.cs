@@ -126,6 +126,7 @@ public sealed class RoomTracker
     private readonly List<IRoomTextCapture> _captures = new();
     private int _currentRoomId = -1;
     private int _forcedRoomId = -1;
+    private int _ignoreRoomInfo;
     private MapperMode _mode = MapperMode.Follow;
 
     public RoomTracker(MapDatabase db, DirectionTable? directions = null, MapEditor? editor = null)
@@ -150,6 +151,15 @@ public sealed class RoomTracker
             ModeChanged?.Invoke(this, EventArgs.Empty);
         }
     }
+
+    /// <summary>
+    /// Skips the next <paramref name="count"/> room observations (a Fast walk ignores the MUD's output). The next queued
+    /// move ends the skipping.
+    /// </summary>
+    public void IgnoreRoomInfo(int count) => _ignoreRoomInfo = Math.Max(0, count);
+
+    /// <summary>Room observations still to be skipped (<see cref="IgnoreRoomInfo"/>).</summary>
+    public int IgnoredRoomInfo => _ignoreRoomInfo;
 
     /// <summary>Raised when <see cref="Mode"/> changes.</summary>
     public event EventHandler? ModeChanged;
@@ -359,6 +369,12 @@ public sealed class RoomTracker
     /// </summary>
     public TrackResult OnRoomInfo(RoomObservation observation)
     {
+        if (_ignoreRoomInfo > 0 && Mode != MapperMode.Off)
+        {
+            _ignoreRoomInfo--;
+            LastObservation = observation;
+            return new TrackResult(TrackOutcome.Stayed, CurrentRoom);
+        }
         var forced = _forcedRoomId;
         _forcedRoomId = -1;
         var result = Identify(observation, forced);
@@ -805,6 +821,7 @@ public sealed class RoomTracker
 
     private void Enqueue(PendingMove move)
     {
+        _ignoreRoomInfo = 0; // a new move: the MUD's room output is tracked again (see IgnoreRoomInfo)
         _queue.Add(move);
         QueueChanged?.Invoke(this, EventArgs.Empty);
         ConfirmForcedMoves();

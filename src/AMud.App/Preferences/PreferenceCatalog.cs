@@ -1316,7 +1316,12 @@ public sealed partial class PreferenceCatalog
 
         const string walking = "Walking and display";
         l.Add(M("MapWalkMode", walking, "walk", "Walk mode", PreferenceKind.Choice, "",
-            "Fast sends every step and jumps; Safe sends every step and follows the confirmations; Slow sends one step at a time.") with { Choices = [new("", "The map's default (MapSpeed)"), new("Fast", "Fast"), new("Safe", "Safe"), new("Slow", "Slow")] });
+            "Fast: every step is sent at once, the map jumps to the destination and the MUD's output is ignored (a locked door or lag desyncs it). " +
+            "Safe: the steps are sent in bursts, and the map moves only as the MUD confirms each room; a blocked step stops it. " +
+            "Slow: one step at a time, the next only when the MUD has confirmed the last.") with { Choices = [new("", "The map's default (MapSpeed)"), new("Fast", "Fast"), new("Safe", "Safe"), new("Slow", "Slow")] });
+        l.Add(M("MapSafeBurst", walking, "walk.burst", "Safe mode: steps sent before waiting", PreferenceKind.Integer, "0",
+            "A Safe walk sends this many steps, then the next ones once the MUD has confirmed them. 0: every step at once.")
+            with { Min = 0, Max = 1000, Unit = "steps" });
         // cMUD's Scripting › Slow walking tab.
         l.Add(M("WalkTimeout", "Slow walking", "walk.timeout", "Timeout value (1000 = 1 sec)", PreferenceKind.Integer, Int(defaults.SlowWalkTimeoutMs),
             "How long a Slow walk (#SLOW, the mapper's Slow mode) waits for each step to be confirmed.", "Scripting")
