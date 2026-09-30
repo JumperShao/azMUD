@@ -50,7 +50,7 @@ public static partial class LogReader
 
     private static List<StyledLine> ReadAnsi(string text, AnsiParserOptions? options)
     {
-        var parser = new AnsiParser(options);
+        var parser = new AnsiParser(options) { EmulateVt100 = false }; // a log has lines, not a screen
         var lines = new List<StyledLine>();
         parser.LineCompleted += lines.Add;
         parser.Feed(text.Replace("\r\n", "\n", StringComparison.Ordinal));

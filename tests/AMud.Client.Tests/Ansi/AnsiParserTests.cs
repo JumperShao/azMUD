@@ -223,9 +223,19 @@ public class AnsiParserTests
     [Fact]
     public void Other_escape_sequences_are_stripped()
     {
-        var line = One("\x1B[2J\x1B[H\x1B[?25l\x1B[5;10Hpos\x1B(B\x1B)0\u001B7\u001B8\x1B]0;window title\a\x1BPdcs data\x1B\\ end\x1B[K");
+        // Without VT100 emulation (cMUD's DoVT100 off) the cursor sequences are dropped.
+        var line = One("\x1B[2J\x1B[H\x1B[?25l\x1B[5;10Hpos\x1B(B\x1B)0\u001B7\u001B8\x1B]0;window title\a\x1BPdcs data\x1B\\ end\x1B[K",
+            new AnsiParserOptions { Vt100 = false });
         Assert.Equal("pos end", line.Text);
         Assert.Equal(TextStyle.Default, line.Runs[0].Style);
+    }
+
+    [Fact]
+    public void Vt100_cursor_sequences_are_not_shown()
+    {
+        // With it, they move the cursor: the line starts at column 10 of its row.
+        var line = One("\x1B[2J\x1B[H\x1B[?25l\x1B[5;10Hpos\x1B(B\x1B)0\u001B7\u001B8\x1B]0;window title\a\x1BPdcs data\x1B\\ end\x1B[K");
+        Assert.Equal("         pos end", line.Text);
     }
 
     [Fact]
