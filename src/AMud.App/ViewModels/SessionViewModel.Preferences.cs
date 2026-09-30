@@ -95,6 +95,7 @@ public sealed partial class SessionViewModel
         if ((targets & PreferenceTarget.CommandLine) != 0)
         {
             Input.History.Capacity = p.GetInt("HistoryNum", null);
+            Input.History.MinLength = p.GetInt("HistoryMinLength", null);
             Input.KeepSelected = !p.GetBool("AutoClear", null);
             Input.CompleteFromOutput = p.GetBool("TabOutputWords", profile);
             Input.LowerCaseOutputCompletions = p.GetBool("ForceLower", null);

@@ -15,6 +15,9 @@ public sealed class CommandHistory(int capacity = 500)
 
     public int Capacity { get; set; } = capacity;
 
+    /// <summary>Shorter commands are not saved (cMUD's "Minimum command length to save"); 0 or 1 saves every command.</summary>
+    public int MinLength { get; set; }
+
     public IReadOnlyList<string> Items => _items;
 
     /// <summary>Up/Down (or a prefix search) is walking the list; the text being typed is kept as the draft.</summary>
@@ -26,7 +29,7 @@ public sealed class CommandHistory(int capacity = 500)
     public void Add(string command)
     {
         ResetNavigation();
-        if (string.IsNullOrWhiteSpace(command)) return;
+        if (string.IsNullOrWhiteSpace(command) || command.Length < MinLength) return;
         _items.Remove(command);
         _items.Add(command);
         if (_items.Count > Capacity) _items.RemoveRange(0, _items.Count - Capacity);

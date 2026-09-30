@@ -23,6 +23,19 @@ public class CommandHistoryTests
     }
 
     [Fact]
+    public void Commands_shorter_than_the_minimum_length_are_not_saved()
+    {
+        var h = new CommandHistory { MinLength = 2 };
+        h.Add("n");
+        h.Add("ne");
+        h.Add("look");
+        Assert.Equal(["ne", "look"], h.Items);
+        h.MinLength = 0;
+        h.Add("s");
+        Assert.Equal("s", h.Items[^1]);
+    }
+
+    [Fact]
     public void Duplicates_MoveToTheEnd_BlankIgnored_CapacityTrims()
     {
         var h = new CommandHistory(capacity: 3);

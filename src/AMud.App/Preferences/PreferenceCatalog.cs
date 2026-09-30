@@ -59,7 +59,7 @@ public sealed partial class PreferenceCatalog
     /// </summary>
     private static Dictionary<string, string[]> PageOrder => new(StringComparer.OrdinalIgnoreCase)
     {
-        ["User Interface/Command line"] = ["AutoClear", "MacroOverride", "Clock", "TwentyFourhr", "ShowTickTimer", "TabOutputWords", "ForceLower", "HistoryNum", "BellColumn", "ColumnNum"],
+        ["User Interface/Command line"] = ["AutoClear", "MacroOverride", "Clock", "TwentyFourhr", "ShowTickTimer", "TabOutputWords", "ForceLower", "HistoryNum", "HistoryMinLength", "BellColumn", "ColumnNum"],
         ["User Interface/Buttons"] = ["Toolbar1", "Toolbar2", "Toolbar3", "Toolbar4", "DefButtonWidth", "DefButtonHeight"],
         ["User Interface/Spelling"] =["SpellCheck", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst"],
         ["Session/Emulation"] = ["DoMCP", "TelnetOptions", "DoMXP", "DoMCCP", "DoNAWS", "DoEOR", "TermType"],
@@ -739,6 +739,14 @@ public sealed partial class PreferenceCatalog
             AppStorage = AppInt(p => p.HistorySize, (p, v) => p.HistorySize = v, 500),
             Target = PreferenceTarget.CommandLine | PreferenceTarget.Scripting,
             Help = "Up and Down recall them; the history is saved with each session. Also the size of the ! history.",
+        });
+        l.Add(new("HistoryMinLength", "User Interface", "Command line", "Minimum command length to save", PreferenceKind.Integer, "2")
+        {
+            Min = 0, Max = 100, Unit = "characters",
+            AppStorage = AppSlot.Value("HistoryMinLength"),
+            Target = PreferenceTarget.CommandLine,
+            Help = "Shorter commands (single-letter directions, say) are not added to the history. 0 or 1 saves every command.",
+            Keywords = "history short",
         });
         l.Add(new("MacroOverride", "User Interface", "Command line", "Macros override menu shortcuts", PreferenceKind.Bool, "1")
         {

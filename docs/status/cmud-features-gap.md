@@ -485,7 +485,7 @@ aMUD's own (`RestoreWindow`, `RestoreSessions`, `WindowMaximized`, `MXPTags`, `M
 | Missing | 42 |
 | N/A | 51 |
 
-A further 49 options have no `%pref` ID (15 implemented, 8 partial, 20 missing, 6 N/A): 18 from the help pages, and 31
+A further 49 options have no `%pref` ID (16 implemented, 8 partial, 19 missing, 6 N/A): 18 from the help pages, and 31
 more from the screenshots of cMUD 3.34's window (October 2026).
 
 **The window.** aMUD's Preferences window follows cMUD 3.34's layout: its categories on the left (User Interface,
@@ -576,7 +576,7 @@ take the option names of the 3.34 window where they differ.
 | *(no ID)* Show tick timer | The tick timer's countdown in the status bar | Page (Command line) | L → Profile (app default) | **Implemented**: aMUD's `ShowTickTimer`, Preferences › User Interface › Command line |
 | *(no ID)* Expand Aliases with tab completion | Not documented; probably Tab expands an alias name to its script | Page (Command line) | L → Profile | **Missing** |
 | *(no ID)* Server-based Tab completion | Not documented; probably asks the MUD for completions | Page (Command line) | L → Profile | **Missing** |
-| *(no ID)* Minimum command length to save | Shorter commands are not added to the history (2 in the screenshot) | Page (Command line) | G → App | **Missing** |
+| *(no ID)* Minimum command length to save | Shorter commands are not added to the history (2 in the screenshot) | Page (Command line) | G → App | **Implemented**: aMUD's `HistoryMinLength` (default 2), Preferences › User Interface › Command line |
 
 ### 19.3 Spelling
 

@@ -84,7 +84,7 @@ Two columns of check boxes, then three number fields and a check box.
 | Expand Aliases with tab completion | checkbox | [ ] | (none known) | — |
 | Server-based Tab completion | checkbox | [ ] | (none known) | — |
 | Number of commands to save in histor[y] (truncated) | number | 1000 | `HistoryNum` | `HistoryNum` |
-| Minimum command length to sav[e] (truncated) | number | 2 | (none known) | — |
+| Minimum command length to sav[e] (truncated) | number | 2 | (none known) | `HistoryMinLength` (aMUD's ID) |
 | Bell Colum[n] (truncated) | number | -1 | `BellColumn` | `BellColumn` |
 | Show column number | checkbox | [ ] | `ColumnNum` | `ColumnNum` |
 
@@ -93,7 +93,7 @@ aMUD adds on this tab: `TabOutputWords`, `ForceLower` (a zMUD ID), `HistoryPrefi
 **Not implemented in aMUD**: Smart command line (switch), Activate NumLock (N/A), Word-wrap command line (switch),
 Use threads for command line, Ctrl-Alt-key sends Ctrl-key, F1 opens Help
 instead of Reference (N/A), Allow any key to be a macro, Enable Macros in Character Mode, Expand Aliases with tab
-completion, Server-based Tab completion, Minimum command length to save.
+completion, Server-based Tab completion.
 
 ### Spelling (screenshot 02)
 
