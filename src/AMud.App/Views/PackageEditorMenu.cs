@@ -12,6 +12,12 @@ namespace AMud.App.Views;
 /// <summary>Package editor menu actions that need the view (the focused text, the find bar), implemented by <see cref="SettingsEditorWindow"/>.</summary>
 public interface IPackageEditorActions
 {
+    /// <summary>Edit › Undo: the focused text box's or script's own undo, else the editor's (<see cref="SettingsEditorViewModel.Undo"/>).</summary>
+    void Undo();
+
+    /// <summary>Edit › Redo.</summary>
+    void Redo();
+
     /// <summary>Edit › Cut: the focused text's selection, else the selected setting (as XML).</summary>
     Task CutAsync();
 
@@ -123,6 +129,10 @@ public static class PackageEditorMenu
             NewObject("New Module", ClassObjectType.Module),
             NewObject("New Map Module", ClassObjectType.Map));
         var edit = Menu(
+            // ⌘Z / ⇧⌘Z (cMUD's Ctrl-Z / Ctrl-Y): a focused text box or script undoes its own typing; elsewhere the editor's steps.
+            Item("Undo", new RelayCommand(view.Undo), Gesture(Key.Z)),
+            Item("Redo", new RelayCommand(view.Redo), Gesture(Key.Z, KeyModifiers.Shift)),
+            Separator(),
             Item("Cut", new AsyncRelayCommand(view.CutAsync), Gesture(Key.X)),
             Item("Copy", new AsyncRelayCommand(view.CopyAsync), Gesture(Key.C)),
             Item("Paste", new AsyncRelayCommand(view.PasteAsync), Gesture(Key.V)),

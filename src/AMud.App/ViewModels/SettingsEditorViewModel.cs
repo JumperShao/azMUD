@@ -367,6 +367,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
     /// </summary>
     internal SettingNodeViewModel InsertNew(SettingItem item, bool topLevel = false)
     {
+        RecordStructure("New " + (item is ClassFolder { ObjectType: not ClassObjectType.Class } o ? o.ObjectType.ToString() : SettingNodeViewModel.KindNameFor(item.Kind)));
         var parentNode = topLevel ? null : Selected as ClassNodeViewModel ?? Selected?.Parent ?? CurrentClass ?? SelectedPackage?.Node;
         var siblings = parentNode?.Children ?? Nodes;
         // Insert after the selected leaf, else append to the class.
@@ -409,6 +410,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
     /// <summary>Deletes a node without asking (the Delete command asks first).</summary>
     public void DeleteNode(SettingNodeViewModel node)
     {
+        RecordStructure("Delete");
         var siblings = SiblingsOf(node);
         var index = siblings.IndexOf(node);
         TouchPackage(node);
@@ -441,6 +443,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         var index = siblings.IndexOf(node);
         var target = index + delta;
         if (target < 0 || target >= siblings.Count) return;
+        RecordStructure("Move");
         siblings.Move(index, target);
         MarkStructure(FolderOf(node.Parent));
         TouchPackage(node);
@@ -457,6 +460,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
     {
         for (var t = target; t is not null; t = t.Parent)
             if (ReferenceEquals(t, node)) return false;
+        RecordStructure("Move");
         var from = SiblingsOf(node);
         var to = target?.Children ?? Nodes;
         var oldParent = node.Parent;
@@ -489,6 +493,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
     /// </summary>
     public SettingNodeViewModel CopyTo(SettingNodeViewModel node, ClassNodeViewModel? target, int? index = null)
     {
+        RecordStructure("Copy");
         var item = CopyOf(node);
         if (target is null && item is ClassFolder module && PackageExport.IsLoadedPackage(module))
         {
@@ -544,6 +549,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         if (!IsDirty)
         {
             _save();
+            ClearUndo();
             return true;
         }
         Sync(); // merge anything the scripts changed meanwhile first
@@ -586,6 +592,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         _touchedPackages.Clear();
         UpdateDirty();
         foreach (var n in AllNodes()) n.RefreshFromModel();
+        ClearUndo(); // Undo works on unsaved edits: what was saved stays saved
         StatusText = failures.Count > 0
             ? "Saved, but a package could not be written: " + string.Join("; ", failures)
             : "Saved." + (packages > 0 ? $" {packages} shared package{(packages == 1 ? "" : "s")} written back to {(packages == 1 ? "its file" : "their files")}" : "")
@@ -637,12 +644,17 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         RefreshPackages();
         ApplyFilter();
         Selected = selected is not null && _map.TryGetValue(selected, out var node) ? node : FirstVisible();
+        ClearUndo();
         StatusText = "Unsaved changes discarded.";
     }
 
     /// <summary>The selected setting's "changed outside the editor" notice: Reload takes the live setting.</summary>
     [RelayCommand]
-    private void ReloadSelected() => Selected?.DiscardDraft();
+    private void ReloadSelected()
+    {
+        Selected?.BeforeEdit("reload");
+        Selected?.DiscardDraft();
+    }
 
     /// <summary>The notice's "Keep mine": Save will overwrite the outside change.</summary>
     [RelayCommand]
