@@ -397,7 +397,7 @@ public sealed class RoomTracker
         // 1. Identify by vnum.
         MapRoom? target = null;
         if (Options.UseVnumMatching && observation.Vnum is { } vnum)
-            target = FindByVnum(vnum, observation.Zone, expected, from);
+            target = FindByVnum(vnum, observation.Zone, expected, from, observation);
 
         // 2. The link we expected to follow.
         var mismatch = false;
@@ -497,7 +497,7 @@ public sealed class RoomTracker
     {
         var from = CurrentRoom;
         MapRoom? found = null;
-        if (obs.Vnum is { } vnum) found = FindByVnum(vnum, obs.Zone, null, from);
+        if (obs.Vnum is { } vnum) found = FindByVnum(vnum, obs.Zone, null, from, obs);
         found ??= LocateByText(obs, force: true);
         if (found is null) return new TrackResult(TrackOutcome.Lost, from);
         if (found.Id == _currentRoomId) return new TrackResult(TrackOutcome.Stayed, found);
@@ -593,7 +593,7 @@ public sealed class RoomTracker
             }
             if (FindDirectionExit(room.Id, dir) is not null) continue;
             // GMCP gives destination vnums: link straight to known rooms.
-            if (oe.ToVnum is { } tv && FindByVnum(tv, obs.Zone, null, room) is { } dest && dest.Id != room.Id)
+            if (oe.ToVnum is { } tv && FindByVnum(tv, obs.Zone, null, room, null) is { } dest && dest.Id != room.Id)
             {
                 var back = FindDirectionExit(dest.Id, dir.Reverse());
                 var twoWay = back is null || back.IsStub;
@@ -728,13 +728,31 @@ public sealed class RoomTracker
     private MapDir ExitDirection(ObservedExit e) =>
         Directions.TryGetDirection(e.Direction, out var d) ? d : MapDir.None;
 
-    private MapRoom? FindByVnum(int vnum, string? zoneName, MapRoom? expected, MapRoom? near)
+    /// <summary>
+    /// The room with the MUD's room number <paramref name="vnum"/>, or null. A room whose vnum was loaded from the MUD
+    /// (<see cref="RoomFlags.RealVnum"/>) is trusted. Any other room's number may be a zMUD-era per-zone number (cMUD's
+    /// <c>RefNum</c> is only meant to be unique within a zone, and old maps number rooms 1, 2, 3… in each zone), so such a
+    /// room is only taken when its name matches <paramref name="named"/>'s (never without a name to compare), and never
+    /// in place of the <paramref name="expected"/> room of the link just followed when that room's name matches (whatever
+    /// number the map gives that room: in maps like the 2009 Aardwolf one it is the room's key copied, in the same range as
+    /// the MUD's real numbers).
+    /// </summary>
+    private MapRoom? FindByVnum(int vnum, string? zoneName, MapRoom? expected, MapRoom? near, RoomObservation? named)
     {
         var candidates = Database.RoomsByVnum(vnum);
         if (candidates.Count == 0)
         {
             var key = vnum.ToString(System.Globalization.CultureInfo.InvariantCulture);
             candidates = Database.Rooms.Where(r => !r.IsDeleted && r.ShortName == key).ToList();
+            if (candidates.Count == 0) return null;
+        }
+        var trusted = candidates.Where(r => (r.Flags & RoomFlags.RealVnum) != 0).ToList();
+        if (trusted.Count > 0) candidates = trusted;
+        else
+        {
+            if (named?.Name is not { Length: > 0 }) return null;
+            if (expected is not null && !candidates.Contains(expected) && NameMatches(expected, named)) return null;
+            candidates = candidates.Where(r => NameMatches(r, named)).ToList();
             if (candidates.Count == 0) return null;
         }
         if (candidates.Count == 1) return candidates[0];

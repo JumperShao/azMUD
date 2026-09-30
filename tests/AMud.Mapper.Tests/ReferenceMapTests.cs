@@ -14,6 +14,30 @@ namespace AMud.Mapper.Tests;
 public sealed class ReferenceMapTests(ITestOutputHelper output)
 {
     [Fact]
+    public void AardMap_west_then_east_from_the_forest_entrance_comes_back_with_gmcp_room_numbers()
+    {
+        // The user's report: from "The Entrance to a Large Forest" (40919), w then e in Follow mode left the map somewhere
+        // unexpected. This map's RefNums are zMUD-era numbers (40919 has none; zone 285 numbers its rooms 18301, 18302…),
+        // so the room number Aardwolf's GMCP sends for the entrance can be another room's: here 18301, "Great Andolor
+        // Highway". The link walked must win.
+        var path = TestMaps.Reference("AardMap.dbm");
+        if (path is null)
+        {
+            output.WriteLine("references/AardMap.dbm not present; skipped.");
+            return;
+        }
+        var map = new MapService(MapDatabase.Load(path), AMud.Mapper.Directions.DirectionTable.English);
+        var tracker = map.Tracker;
+        Assert.True(map.SetCurrentRoom(40919));
+        tracker.NotifyMove("w");
+        tracker.OnRoomInfo(new AMud.Mapper.Tracking.RoomObservation { Name = "Within the Dragon's Eye Forest", Vnum = 28972 });
+        Assert.Equal(28972, tracker.CurrentRoomId);
+        tracker.NotifyMove("e");
+        tracker.OnRoomInfo(new AMud.Mapper.Tracking.RoomObservation { Name = "The Entrance to a Large Forest", Vnum = 18301 });
+        Assert.Equal(40919, tracker.CurrentRoomId);
+    }
+
+    [Fact]
     public void AardMap_2009_loads_fast_with_expected_counts_and_invariants()
     {
         var path = TestMaps.Reference("AardMap.dbm");

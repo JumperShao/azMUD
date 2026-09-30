@@ -72,6 +72,48 @@ public sealed class TrackingTests
     }
 
     [Fact]
+    public void A_zmud_era_room_number_does_not_override_the_link_walked()
+    {
+        // Old maps number rooms per zone (cMUD's RefNum is only unique within a zone): the MUD's real room number can be
+        // another room's. Room 2 has no number of its own; room 5 happens to carry the one the MUD sends for room 2.
+        _map.Database.GetRoom(2)!.Vnum = 0;
+        _map.Database.GetRoom(5)!.Vnum = 777;
+        Tracker.SetCurrentRoom(1);
+        Tracker.NotifyMove("e");
+        var r = Tracker.OnRoomInfo(Room("Room 2", vnum: 777));
+        Assert.Equal(TrackOutcome.Moved, r.Outcome);
+        Assert.Equal(2, Tracker.CurrentRoomId);
+
+        // Nor when both rooms carry such numbers and share the name (a forest of same-named rooms, numbered by key).
+        _map.Database.GetRoom(5)!.Name = "Room 3";
+        Tracker.NotifyMove("e");
+        r = Tracker.OnRoomInfo(Room("Room 3", vnum: 777)); // room 3 has 103; room 5, also "Room 3", has 777
+        Assert.Equal(3, Tracker.CurrentRoomId);
+        Tracker.SetCurrentRoom(2);
+        _map.Database.GetRoom(5)!.Name = "Room 5";
+
+        // A room with such a number is not taken when its name disagrees with the MUD's either.
+        Tracker.NotifyMove("s");
+        r = Tracker.OnRoomInfo(Room("Room 5", vnum: 101)); // room 1's number, room 5's name
+        Assert.Equal(5, Tracker.CurrentRoomId);
+        Assert.Equal(TrackOutcome.Moved, r.Outcome);
+    }
+
+    [Fact]
+    public void A_vnum_loaded_from_the_mud_still_wins_over_the_link()
+    {
+        // RealVnum: the number came from the MUD (GMCP), so it identifies the room even when the map's link disagrees.
+        var room5 = _map.Database.GetRoom(5)!;
+        room5.Vnum = 777;
+        room5.Flags |= RoomFlags.RealVnum;
+        Tracker.SetCurrentRoom(1);
+        Tracker.NotifyMove("e");
+        var r = Tracker.OnRoomInfo(Room("Room 2", vnum: 777));
+        Assert.Equal(5, Tracker.CurrentRoomId);
+        Assert.Equal(TrackOutcome.Relocated, r.Outcome);
+    }
+
+    [Fact]
     public void Unsolicited_room_is_relocated_by_unique_name_and_description()
     {
         Tracker.SetCurrentRoom(1);
@@ -201,6 +243,8 @@ public sealed class TrackingTests
         Assert.Equal(3, obs.Exits!.Count);
         Assert.Equal((30, 19), obs.Coordinates);
 
+        // Room 2's number was loaded from the MUD (cMUD flags such rooms): GMCP's exit numbers may link to it.
+        _map.Database.GetRoom(2)!.Flags |= RoomFlags.RealVnum;
         Tracker.Mode = MapperMode.Map;
         Tracker.SetCurrentRoom(1);
         Tracker.NotifyMove("n");
@@ -217,6 +261,20 @@ public sealed class TrackingTests
         Tracker.SetCurrentRoom(5);
         Assert.Equal(TrackOutcome.Relocated, Tracker.OnRoomInfo(obs).Outcome);
         Assert.Equal(created.Id, Tracker.CurrentRoomId);
+    }
+
+    [Fact]
+    public void Gmcp_exit_numbers_do_not_link_to_rooms_whose_number_is_not_the_muds()
+    {
+        // An old map's per-zone number (no RealVnum flag) says nothing about which room GMCP's exit leads to.
+        var obs = RoomObservation.FromGmcpRoomInfo("""
+            {"num": 32418, "name": "The Grand City of Aylor", "zone": "aylor", "exits": {"s": 101, "e": 102}}
+            """)!;
+        Tracker.Mode = MapperMode.Map;
+        Tracker.SetCurrentRoom(1);
+        Tracker.NotifyMove("n");
+        var created = Tracker.OnRoomInfo(obs).Room!;
+        Assert.NotEqual(2, _map.Database.FindExit(created.Id, MapDir.East)?.ToId);
     }
 
     [Fact]

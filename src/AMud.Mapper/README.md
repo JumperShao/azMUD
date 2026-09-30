@@ -191,9 +191,13 @@ counts, `(...)`/`{...}` groups and unknown letters (sent as-is, like zMUD).
   predicted room (`ExitTbl.Name`), a portal command, or the map-dir syntax `>cmd` / `>cmd>dir`. Each queued move predicts
   its destination from the previous one.
 - `OnRoomInfo` pops the oldest move and identifies the room in this order:
-  1. By **vnum** (`RefNum`; `IDName` equal to the vnum text as a fallback). Duplicate vnums are resolved by the expected
-     room, then a zone whose name equals the observation's zone, then a neighbour of the previous room, then the
-     previous room's zone.
+  1. By **vnum** (`RefNum`; `IDName` equal to the vnum text as a fallback). A room whose vnum came from the MUD (flag
+     1024, "real vnum") is trusted. Any other room's number may be a zMUD-era per-zone number (cMUD's `RefNum` is only
+     unique within a zone; old maps number each zone's rooms 1, 2, 3…, and the 2009 Aardwolf map has no MUD vnums at
+     all), so it counts only when the room's name matches the observation's, and never in place of the room of the link
+     being followed when that room's name matches (GMCP's destination vnums, which come
+     without names, never match such rooms). Duplicate vnums are resolved by the expected room, then a zone whose name
+     equals the observation's zone, then a neighbour of the previous room, then the previous room's zone.
   2. By the **link being followed**, checked against the room name (and the description when `MatchDescription` is
      set). If the name does not match, another link in the same direction with a matching room is tried. Failing that,
      the map is trusted and the result reports `NameMismatch`.
