@@ -88,6 +88,16 @@ public sealed class MudOutputView : UserControl
     public static readonly StyledProperty<bool> UnderlineLinksProperty =
         MudTextView.UnderlineLinksProperty.AddOwner<MudOutputView>();
 
+    /// <summary>A finished selection goes to the clipboard (cMUD's "Automatically copy highlighted text to clipboard").</summary>
+    public static readonly StyledProperty<bool> AutoCopySelectionProperty =
+        AvaloniaProperty.Register<MudOutputView, bool>(nameof(AutoCopySelection));
+
+    public bool AutoCopySelection
+    {
+        get => GetValue(AutoCopySelectionProperty);
+        set => SetValue(AutoCopySelectionProperty, value);
+    }
+
     /// <summary>The owner's context-menu entries (#MENU items, MXP link menus); null: the standard menu only.</summary>
     public static readonly StyledProperty<IOutputMenuProvider?> MenuProviderProperty =
         AvaloniaProperty.Register<MudOutputView, IOutputMenuProvider?>(nameof(MenuProvider));
@@ -145,7 +155,11 @@ public sealed class MudOutputView : UserControl
             view.Bind(MudTextView.LineSpacingProperty, this.GetObservable(LineSpacingProperty));
             view.Bind(MudTextView.WrapIndentProperty, this.GetObservable(WrapIndentProperty));
             view.Bind(MudTextView.UnderlineLinksProperty, this.GetObservable(UnderlineLinksProperty));
-            view.SelectionCompleted += (_, _) => SelectionCompleted?.Invoke(this, EventArgs.Empty);
+            view.SelectionCompleted += (_, _) =>
+            {
+                if (AutoCopySelection && HasSelection) CopyInBackground(CopySelectionAsync());
+                SelectionCompleted?.Invoke(this, EventArgs.Empty);
+            };
             view.Clicked += (_, click) =>
             {
                 _lastClick = click;

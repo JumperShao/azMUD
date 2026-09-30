@@ -34,6 +34,7 @@
                      LineSpacing="{Binding Display.LineSpacing}"
                      WrapIndent="{Binding Display.WrapIndent}"
                      UnderlineLinks="{Binding Display.UnderlineLinks}"
+                     AutoCopySelection="{Binding Display.AutoCopySelection}"
                      MenuProvider="{Binding}"
                      LinkCommand="{Binding LinkCommand}" />
   </DockPanel>

@@ -8,6 +8,7 @@ using MenuItem = Avalonia.Controls.MenuItem;
 using AMud.Core.Text;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input.Platform;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 
@@ -157,5 +158,40 @@ public class OutputMenuTests
     {
         public OutputMenuContent Content { get; set; } = OutputMenuContent.None;
         public OutputMenuContent MenuFor(OutputClick? click) => Content;
+    }
+
+    [AvaloniaFact]
+    public async Task A_finished_selection_is_copied_when_auto_copy_is_on()
+    {
+        var buffer = new OutputBuffer(100);
+        buffer.Append(new StyledLine("You see a loaf of bread here."));
+        var view = new MudOutputView { Buffer = buffer, FontFamily = FontFamily.Default, FontSize = 13 };
+        var window = new Window { Content = view, Width = 500, Height = 200 };
+        window.Show();
+        Ui.Drain();
+        var y = window.Bounds.Height - view.Main.Padding.Bottom - view.Main.RowHeight / 2;
+        async Task<string?> Drag()
+        {
+            await window.Clipboard!.SetTextAsync("before");
+            window.MouseDown(new Avalonia.Point(view.Main.Padding.Left + 1, y), Avalonia.Input.MouseButton.Left);
+            window.MouseMove(new Avalonia.Point(120, y));
+            window.MouseUp(new Avalonia.Point(120, y), Avalonia.Input.MouseButton.Left);
+            Ui.Drain();
+            Assert.True(view.HasSelection);
+            return await window.Clipboard!.TryGetTextAsync();
+        }
+
+        Assert.Equal("before", await Drag()); // off: the clipboard is left alone
+        view.AutoCopySelection = true;
+        await Drag();
+        string? copied = null;
+        await Ui.WaitUntil(() =>
+        {
+            copied = window.Clipboard!.TryGetTextAsync().GetAwaiter().GetResult();
+            return copied != "before";
+        });
+        Assert.StartsWith("You", copied); // (a second press this soon is a double click: the word)
+        Assert.Equal(view.SelectedText, copied);
+        window.Close();
     }
 }

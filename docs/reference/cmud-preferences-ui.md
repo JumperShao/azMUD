@@ -121,7 +121,7 @@ control on this page) here.
 | Update main icon with status | checkbox | [x] | `Activity` | — (always: the tab dot) |
 | *(gap)* | | | | |
 | Show session output | checkbox | [x] | (none known) | — |
-| Automatically copy highlighted text to clipboard | checkbox | [x] | (none known) | — |
+| Automatically copy highlighted text to clipboard | checkbox | [x] | (none known) | `AutoCopySelection` (aMUD's ID) |
 | *(gap)* | | | | |
 | Show Close button on window tabs | checkbox | [ ] | (none known) | — (aMUD's tabs always have one) |
 
@@ -130,7 +130,7 @@ aMUD adds on this tab: `ThemeName`, `ShowSessionsOnStartup`, `RestoreWindow`, `R
 
 **Not implemented in aMUD**: Automatically bring to front window with activity, Use ALT for docking (N/A), Update main
 icon with status (switch), Show session output (meaning unclear: probably the session window's output pane),
-Automatically copy highlighted text to clipboard, Show Close button on window tabs (switch).
+Show Close button on window tabs (switch).
 
 ### Back[ups] (screenshot 04; the tab name is truncated)
 

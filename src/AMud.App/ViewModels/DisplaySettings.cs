@@ -27,4 +27,7 @@ public sealed partial class DisplaySettings : ViewModelBase
 
     /// <summary>cMUD's <c>MXPUnderline</c> (the All sessions value), for the named windows.</summary>
     [ObservableProperty] public partial bool UnderlineLinks { get; set; } = true;
+
+    /// <summary>cMUD's "Automatically copy highlighted text to clipboard": a finished selection is copied.</summary>
+    [ObservableProperty] public partial bool AutoCopySelection { get; set; } = true;
 }

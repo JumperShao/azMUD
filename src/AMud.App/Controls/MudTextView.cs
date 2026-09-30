@@ -935,6 +935,8 @@ public sealed class MudTextView : Control
         }
         InvalidateVisual();
         e.Handled = true;
+        // A double or triple click selects at once: the selection is finished (a drag finishes on release).
+        if (!_selecting && HasSelection) SelectionCompleted?.Invoke(this, EventArgs.Empty);
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)

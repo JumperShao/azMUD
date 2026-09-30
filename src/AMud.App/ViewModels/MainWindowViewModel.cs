@@ -917,6 +917,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         Display.LineSpacing = Prefs.GetInt("VerticalAdjust", null);
         Display.WrapIndent = Prefs.GetInt("WrapIndent", null);
         Display.UnderlineLinks = Prefs.GetBool("MXPUnderline", null);
+        Display.AutoCopySelection = Prefs.GetBool("AutoCopySelection", null);
         // The package editor's colours (cMUD's stx IDs).
         AMud.App.Controls.ScriptHighlighting.Apply(AMud.App.Controls.ScriptHighlighting.PreferenceIds.ToDictionary(id => id, id => Prefs.Get(id, null)));
     }

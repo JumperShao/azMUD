@@ -485,7 +485,7 @@ aMUD's own (`RestoreWindow`, `RestoreSessions`, `WindowMaximized`, `MXPTags`, `M
 | Missing | 42 |
 | N/A | 51 |
 
-A further 49 options have no `%pref` ID (16 implemented, 8 partial, 19 missing, 6 N/A): 18 from the help pages, and 31
+A further 49 options have no `%pref` ID (17 implemented, 8 partial, 18 missing, 6 N/A): 18 from the help pages, and 31
 more from the screenshots of cMUD 3.34's window (October 2026).
 
 **The window.** aMUD's Preferences window follows cMUD 3.34's layout: its categories on the left (User Interface,
@@ -549,7 +549,7 @@ take the option names of the 3.34 window where they differ.
 | *(no ID)* F1 opens help instead of the reference | Chooses the window F1 opens | Page (Command line) | G → – | **N/A**: aMUD has one help window |
 | *(no ID)* The advanced menu | Bold changed options, Bold Global options, Relative and Absolute options, and the Modules, Inherited and Dependant menus (which module's preferences to edit) | The window's drop-down (`cmud_pref_advanced.txt`) | – | **Partial**: bold marks a session's own value, or a value changed from the default; the scope switch picks the session or All sessions |
 | *(no ID)* Show session output | Not documented; probably shows the session window's output pane | Page (Window options) | – | **Missing** |
-| *(no ID)* Automatically copy highlighted text to clipboard | Copies the output selection as it is made | Page (Window options) | G → App | **Missing** |
+| *(no ID)* Automatically copy highlighted text to clipboard | Copies the output selection as it is made | Page (Window options) | G → App | **Implemented**: aMUD's `AutoCopySelection` (on, as in cMUD), Preferences › User Interface › Window options; a drag copies on release, a double or triple click at once |
 | *(no ID)* Show Close button on window tabs | A close box on each window tab | Page (Window options) | G → App | **Partial**: aMUD's session tabs always have one |
 | *(no ID)* Number of backup files to keep, Minimum time between backups (minutes) | Backup copies (1 and 30 in the screenshot) | Page (Backups) | G → App | **Missing** (2 options) |
 | *(no ID)* Use threads for command line | Not documented (a Windows implementation detail) | Page (Command line) | – | **N/A** |

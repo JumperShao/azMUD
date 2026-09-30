@@ -70,6 +70,7 @@
                        FontFamily="{Binding OutputFont}"
                        FontSize="{Binding OutputFontSize}"
                        SplitScrollback="{Binding Display.SplitScrollback}"
+                       AutoCopySelection="{Binding Display.AutoCopySelection}"
                        WrapColumn="{Binding WrapColumn}"
                        WordWrap="{Binding WordWrap}"
                        ShowTimestamps="{Binding ShowTimestamps}"

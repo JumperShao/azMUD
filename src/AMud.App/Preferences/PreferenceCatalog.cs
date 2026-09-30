@@ -60,6 +60,7 @@ public sealed partial class PreferenceCatalog
     private static Dictionary<string, string[]> PageOrder => new(StringComparer.OrdinalIgnoreCase)
     {
         ["User Interface/Command line"] = ["AutoClear", "MacroOverride", "Clock", "TwentyFourhr", "ShowTickTimer", "TabOutputWords", "ForceLower", "HistoryNum", "HistoryMinLength", "BellColumn", "ColumnNum"],
+        ["User Interface/Window options"] = ["AutoCopySelection"],
         ["User Interface/Buttons"] = ["Toolbar1", "Toolbar2", "Toolbar3", "Toolbar4", "DefButtonWidth", "DefButtonHeight"],
         ["User Interface/Spelling"] =["SpellCheck", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst"],
         ["Session/Emulation"] = ["DoMCP", "TelnetOptions", "DoMXP", "DoMCCP", "DoNAWS", "DoEOR", "TermType"],
@@ -92,7 +93,7 @@ public sealed partial class PreferenceCatalog
         {
             ["User Interface/Command line"] = [("TabOutputWords", null), ("HistoryNum", null), ("ScrollOnInput", null)],
             ["User Interface/Spelling"] = [("SpellCommands", null), ("SpellCheckEditor", null)],
-            ["User Interface/Window options"] = [("ShowSessionsOnStartup", null), ("AutoSaveLayout", null)],
+            ["User Interface/Window options"] = [("ThemeName", null), ("ShowSessionsOnStartup", null), ("AutoSaveLayout", null)],
             ["User Interface/Buttons"] = [("DefButtonWidth", null), ("ButtonBarStyle", null)],
             ["Session/Emulation"] = [("TelnetOptions", null), ("DoCharset", null)],
             ["Session/Scrollback"] = [("SplitScroll", null), ("ShowTime", null)],
@@ -318,6 +319,14 @@ public sealed partial class PreferenceCatalog
 
     private static void General(List<PreferenceDefinition> l)
     {
+        l.Add(new("AutoCopySelection", "User Interface", "Window options", "Automatically copy highlighted text to clipboard", PreferenceKind.Bool, "1")
+        {
+            AppStorage = AppSlot.Value("AutoCopySelection"),
+            Target = PreferenceTarget.Output,
+            Help = "Selecting text in a session's output (or a window's) copies it as you let go of the mouse, as cMUD does. " +
+                   "Off: copy with ⌘C or the right-click menu.",
+            Keywords = "copy clipboard selection highlight",
+        });
         l.Add(new("ThemeName", "User Interface", "Window options", "Theme", PreferenceKind.Choice, "Dark")
         {
             IsCmud = true,
