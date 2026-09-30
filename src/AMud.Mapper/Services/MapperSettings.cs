@@ -98,18 +98,6 @@ public sealed class MapperSettings
     /// <summary>Draw the map in cMUD's own colours (white background) instead of following the app theme.</summary>
     public bool UseCmudColors { get; set; }
 
-    // ------------------------------------------------------------------ room data
-
-    /// <summary>The profile option of <see cref="GmcpRoomRequest"/> (read by AMud.Client's <c>GmcpLoginRequests</c>).</summary>
-    public const string GmcpRoomRequestKey = "amud.gmcp.roomRequest";
-
-    /// <summary>
-    /// The GMCP message that asks the MUD for the current room on the first prompt after a (re)login, for MUDs that do
-    /// not resend it by themselves (Aardwolf: <c>request room</c>). Empty = automatic (Aardwolf hosts only), "off" = never.
-    /// Not under <see cref="KeyPrefix"/>: the session sends it, with or without a map.
-    /// </summary>
-    public string GmcpRoomRequest { get; set; } = "";
-
     /// <summary>A copy.</summary>
     public MapperSettings Clone()
     {
@@ -208,7 +196,6 @@ public sealed class MapperSettings
         s.SlowWalkTimeoutMs = Math.Clamp(I("walk.timeout", s.SlowWalkTimeoutMs), 100, 600_000);
         s.TimeoutAbortsWalk = B("walk.timeoutaborts", s.TimeoutAbortsWalk);
         s.UseCmudColors = B("cmudcolors", s.UseCmudColors);
-        if (options.TryGetValue(GmcpRoomRequestKey, out var request)) s.GmcpRoomRequest = request.Trim().Length == 0 ? "off" : request.Trim();
         return s;
     }
 
@@ -240,7 +227,5 @@ public sealed class MapperSettings
         Put("walk.timeout", I(SlowWalkTimeoutMs));
         Put("walk.timeoutaborts", B(TimeoutAbortsWalk));
         Put("cmudcolors", B(UseCmudColors));
-        if (GmcpRoomRequest.Trim().Length == 0) options.Remove(GmcpRoomRequestKey); // automatic
-        else options[GmcpRoomRequestKey] = GmcpRoomRequest.Trim();
     }
 }

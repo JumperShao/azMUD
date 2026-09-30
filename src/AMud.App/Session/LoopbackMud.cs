@@ -51,7 +51,7 @@ public sealed class LoopbackMud
 
     /// <summary>
     /// Send the room (text and GMCP) when a client connects (default on). Off behaves like Aardwolf when a link-dead
-    /// character reconnects: no room.info until the character moves or the client sends GMCP <c>request room</c>.
+    /// character reconnects: no room.info until the character moves (or a user trigger sends GMCP <c>request room</c>).
     /// </summary>
     public bool SendRoomOnConnect { get; init; } = true;
 
@@ -226,7 +226,7 @@ public sealed class LoopbackMud
         CommandHandled?.Invoke(command);
     }
 
-    /// <summary>A GMCP message from the client: Aardwolf's <c>request room</c> sends the current room's room.info.</summary>
+    /// <summary>A GMCP message from the client. Like Aardwolf, <c>request room</c> (sent by a user's own trigger) resends room.info.</summary>
     private void HandleGmcp(InMemoryTransport t, string message)
     {
         lock (_gate) _gmcpReceived.Add(message);

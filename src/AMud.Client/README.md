@@ -227,23 +227,6 @@ cMUD `#ALARM` time patterns:
   variables (and reported with `NotifySettingsChanged(variable)`).
 - Closed elements feed MXP triggers (`TriggerConditionType.Mxp`).
 
-## GMCP requests after login (`GmcpLoginRequests`)
-
-Some servers do not resend GMCP data after a (re)login. Aardwolf sends `room.info` when the character moves, but not
-when a link-dead character reconnects, so the map shows no location until the first move. The session therefore sends
-the profile's **room request** on the first prompt after the character is logged in. "Logged in" means the server has
-sent `Char.*` data, or has ended password mode (echo back on after the password). The request is not sent while the
-server has already sent `room.*` data on this connection, and at most three times per connection (one per login signal).
-It is never sent in password mode or without GMCP.
-
-| `Profile.Options` key | Meaning |
-| --- | --- |
-| `amud.gmcp.roomRequest` | The GMCP message to send (`request room`). Not set: Aardwolf hosts (`aardmud.org`, `*.aardmud.org`, `*aardwolf*`) get `request room`, other servers nothing. `off` (or empty): never. |
-| `amud.gmcp.reannounce` | `1` also repeats `Core.Supports.Set` at that moment (off by default; the list replaces the server's, so repeating it is harmless). |
-
-The app sets the first in Mapper Preferences ("GMCP room request"). `TelnetSession.ReannounceGmcpSupports()` sends the
-supports list again on demand.
-
 ## Network robustness
 
 - **SIGPIPE** cannot end the process. The .NET runtime ignores SIGPIPE, and a write to a closed or reset socket fails

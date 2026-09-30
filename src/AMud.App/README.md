@@ -235,11 +235,9 @@ east/south in map units; the view then shows that level. Links to rooms left beh
 edit goes through the map's `MapEditor` as one undo step (a whole drag, a whole move), so scripts and the UI share one
 undo stack; Cmd+Z / Shift+Cmd+Z in the map view (and the toolbar and menu) undo and redo.
 
-**GMCP room request.** Aardwolf does not resend `room.info` when a link-dead character reconnects, so the map showed
-"Location unknown" until the first move. The session now sends GMCP `request room` on the first prompt after logging in
-(`GmcpLoginRequests` in AMud.Client) when the server has sent no room data yet; Mapper Preferences › Room capture ›
-"GMCP room request" sets it per profile (`amud.gmcp.roomRequest`): empty = automatic (Aardwolf hosts only), `off` =
-never, anything else is the GMCP message to send.
+**Location after reconnecting.** The session remembers where the character was and restores it on connect; GMCP or
+MXP room data then corrects it. aMUD does not send MUD-specific requests itself: a MUD that needs one (Aardwolf's GMCP
+`request room`, for example) is handled with the user's own trigger or event, e.g. `#EVENT onConnect {#SENDGMCP {request room}}`.
 
 **Mapper Preferences** (⚙, Settings › Mapper Preferences…; per profile, in `Profile.Options` as `amud.mapper.*`): the
 room capture method and cMUD's text-capture configuration, the failure messages (one pattern per line), the walk mode

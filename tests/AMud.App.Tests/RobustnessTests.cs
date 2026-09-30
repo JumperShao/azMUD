@@ -292,47 +292,6 @@ public class RobustnessTests
         }
     }
 
-    // ------------------------------------------------------------------ GMCP room request
-
-    [AvaloniaFact]
-    public async Task After_a_reconnect_without_room_info_the_room_request_locates_the_player()
-    {
-        // Aardwolf does not send room.info when a character reconnects; "request room" makes it.
-        var mud = new LoopbackMud { SendRoomOnConnect = false, Vitals = () => "{\"hp\":160}" };
-        await using var h = await LoopbackHarness.StartAsync(mud: mud,
-            configure: p => p.Options[GmcpLoginRequests.RoomRequestOption] = GmcpLoginRequests.AardwolfRoomRequest);
-        Assert.Equal(1001, h.CurrentVnum);
-        Assert.Contains("request room", mud.GmcpReceived);
-    }
-
-    [AvaloniaFact]
-    public async Task Without_the_room_request_the_location_stays_unknown_until_a_move()
-    {
-        var mud = new LoopbackMud { SendRoomOnConnect = false, Vitals = () => "{\"hp\":160}" };
-        await using var h = await LoopbackHarness.StartAsync(mud: mud, withMap: false); // loopback.amud.invalid: not Aardwolf, so off
-        h.Session.SubmitInput("look"); // a round trip: everything the client would have sent after the prompt has gone out
-        await Ui.WaitUntil(() => mud.Received.Contains("look"), what: "look");
-        Assert.DoesNotContain(mud.GmcpReceived, m => m.StartsWith("request", StringComparison.Ordinal));
-        Assert.Contains(mud.GmcpReceived, m => m.StartsWith("Core.Supports.Set", StringComparison.Ordinal));
-    }
-
-    [Theory]
-    [InlineData("", "aardmud.org", "request room")] // automatic: Aardwolf only
-    [InlineData("", "mud.example", null)]
-    [InlineData("off", "aardmud.org", null)]
-    [InlineData("Room.Get", "mud.example", "Room.Get")]
-    public void The_room_request_is_set_in_mapper_preferences(string entered, string host, string? sent)
-    {
-        var profile = new Profile { Name = "P", Host = host };
-        var dialog = new ViewModels.MapperPreferencesViewModel(AMud.Mapper.Services.MapperSettings.Load(profile.Options)) { GmcpRoomRequest = entered };
-        dialog.OkCommand.Execute(null);
-        Assert.True(dialog.Accepted);
-        dialog.Result.Save(profile.Options);
-        Assert.Equal(sent, GmcpLoginRequests.RoomRequestFor(profile, host));
-        // ...and it reads back into the dialog the same way.
-        Assert.Equal(entered, AMud.Mapper.Services.MapperSettings.Load(profile.Options).GmcpRoomRequest);
-    }
-
     // ------------------------------------------------------------------ real TCP: disconnect and quit
 
     /// <summary>A local telnet server: offers GMCP, sends a prompt with GA, and records whether each client went away.</summary>

@@ -432,17 +432,6 @@ public sealed class TelnetSession : IDisposable
         SendSubnegotiation(TelnetOption.TerminalType, payload);
     }
 
-    /// <summary>
-    /// Sends GMCP <c>Core.Supports.Set</c> with <see cref="TelnetSessionOptions.GmcpSupports"/> again (the list replaces
-    /// the server's, so repeating it is harmless). Returns false when GMCP is not enabled or the list is empty.
-    /// </summary>
-    public bool ReannounceGmcpSupports()
-    {
-        if (!IsEnabled(TelnetOption.Gmcp, OptionSide.Remote) || _options.GmcpSupports.Count == 0) return false;
-        SendGmcpSupports();
-        return true;
-    }
-
     private void SendGmcpSupports() =>
         SendGmcp("Core.Supports.Set", Json(w =>
         {
