@@ -30,24 +30,24 @@ Features (§1–§18, one row per feature):
 
 | Status | Rows | of which planned or in progress |
 |---|---:|---:|
-| Implemented | 173 | 2 |
+| Implemented | 177 | 2 |
 | Partial | 43 | 1 |
-| Missing | 10 | 2 |
+| Missing | 6 | 0 |
 | N/A | 14 | – |
 | In progress (new code, no cMUD equivalent) | 2 | 2 |
-| **Total** | **242** | **7** |
+| **Total** | **242** | **5** |
 
 Preferences (§19, one row per cMUD `%pref` ID; details and scopes in §19):
 
 | Status | IDs |
 |---|---:|
-| Implemented | 214 |
+| Implemented | 215 |
 | Partial | 27 |
-| Missing | 34 |
+| Missing | 33 |
 | N/A | 50 |
 | **Total** | **325** |
 
-Another 49 preferences have no `%pref` ID, and the map file's `.ini` preferences are listed separately in §19.17.
+Another 50 preferences have no `%pref` ID, and the map file's `.ini` preferences are listed separately in §19.17.
 
 In short, the scripting engine, the protocols, import and the mapper core are close to cMUD. The largest gaps are all
 in the user interface: the package editor (cMUD's pretty-printing options, undo), windows (customizable
@@ -483,13 +483,13 @@ aMUD's own (`RestoreWindow`, `RestoreSessions`, `WindowMaximized`, `MXPTags`, `M
 
 | aMUD status | IDs |
 |---|---:|
-| Implemented | 214 |
+| Implemented | 215 |
 | Partial | 27 |
-| Missing | 34 |
+| Missing | 33 |
 | N/A | 50 |
 
-A further 49 options have no `%pref` ID (18 implemented, 9 partial, 16 missing, 6 N/A): 18 from the help pages, and 31
-more from the screenshots of cMUD 3.34's window (October 2026).
+A further 50 options have no `%pref` ID (19 implemented, 9 partial, 16 missing, 6 N/A): 18 from the help pages, 31
+more from the screenshots of cMUD 3.34's window (October 2026), and the command line's position (cMUD moves it by customising its toolbars).
 
 **The window.** aMUD's Preferences window follows cMUD 3.34's layout: its categories on the left (User Interface,
 Session, Scripting, Network, Styles, ANSI Colors, Sounds, MSP, MXP, Protocols, SSH), their tabs across the top, and
