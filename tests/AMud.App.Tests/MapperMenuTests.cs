@@ -161,11 +161,11 @@ public class MapperMenuTests
         Assert.True(Item(panel, "View", "Grid", "Grid").IsChecked);
 
         Assert.False(Item(panel, "View", "Show Panels").IsChecked);
-        vm.ShowZoneList = true;
+        vm.ShowSidePane = true;
         Ui.Drain();
         Assert.True(Item(panel, "View", "Show Panels").IsChecked);
         Click(Item(panel, "View", "Show Panels"));
-        Assert.False(vm.ShowZoneList);
+        Assert.False(vm.ShowSidePane);
         Assert.False(Item(panel, "View", "Show Panels").IsChecked);
         window.Close();
     }
@@ -259,9 +259,10 @@ public class MapperMenuTests
     {
         await using var h = await LoopbackHarness.StartAsync();
         var window = Show(h.MapperView);
-        h.MapperView.ShowMainToolbar = false;
+        h.MapperView.ShowMainToolbar = false; // the search field is over the map, not in the toolbar
         Click(Item(window.Panel, "Edit", "Find Room"));
-        Assert.True(h.MapperView.ShowMainToolbar);
+        Assert.True(h.MapperView.IsSearchOpen);
+        Assert.True(window.Panel.FindControl<Border>("SearchResultsPanel")!.IsVisible);
         Assert.True(window.Panel.FindControl<TextBox>("SearchBox")!.IsFocused);
         window.Close();
     }
@@ -394,8 +395,8 @@ public class MapperMenuTests
         Assert.False(MapPreferences.ForMap(map.Database.FilePath!).Snap);
 
         // Show Panels: the zone list.
-        vm.ToggleZoneListCommand.Execute(null);
-        Assert.True(vm.ShowZoneList);
+        vm.ToggleSidePaneCommand.Execute(null);
+        Assert.True(vm.ShowSidePane);
 
         // Normal Size and Centre on selected room.
         vm.View.Scale *= 3;

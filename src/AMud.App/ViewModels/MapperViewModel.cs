@@ -157,8 +157,11 @@ public sealed partial class MapperViewModel : ViewModelBase
 
     // ------------------------------------------------------------------ zones: list, breadcrumb, overview
 
-    /// <summary>Show the zone list beside the map (cMUD's "nearby panel").</summary>
-    [ObservableProperty] public partial bool ShowZoneList { get; set; }
+    /// <summary>
+    /// Show the side pane beside the map (cMUD's nearby pane: the Nearby, Zones and Favorites tabs; View › Show Panels,
+    /// the status bar's ◀ / ▶).
+    /// </summary>
+    [ObservableProperty] public partial bool ShowSidePane { get; set; }
 
     /// <summary>The zones with their room counts, by name.</summary>
     public IReadOnlyList<ZoneListItem> ZoneItems => _zoneItems;
@@ -295,6 +298,7 @@ public sealed partial class MapperViewModel : ViewModelBase
         OnPropertyChanged(nameof(QueueItems));
         OnPropertyChanged(nameof(QueueText));
         OnPropertyChanged(nameof(HasQueue));
+        OnPropertyChanged(nameof(HasNoQueue));
         OnPropertyChanged(nameof(IsWalking));
         OnPropertyChanged(nameof(IsWalkPaused));
         OnPropertyChanged(nameof(WalkText));
@@ -314,7 +318,11 @@ public sealed partial class MapperViewModel : ViewModelBase
 
     [ObservableProperty] public partial bool ShowSearch { get; set; }
 
-    partial void OnSearchTextChanged(string value) => Search(value);
+    partial void OnSearchTextChanged(string value)
+    {
+        if (value.Trim().Length > 0) IsSearchOpen = true;
+        Search(value);
+    }
 
     /// <summary>Finds rooms (numbers match the room key, then the vnum; text matches short names and names).</summary>
     public void Search(string text)
@@ -363,6 +371,7 @@ public sealed partial class MapperViewModel : ViewModelBase
     {
         SearchText = "";
         ShowSearch = false;
+        IsSearchOpen = false;
     }
 
     // ------------------------------------------------------------------ attach
@@ -476,6 +485,8 @@ public sealed partial class MapperViewModel : ViewModelBase
         if (SearchText.Length > 0) Search(SearchText);
         RefreshLocations();
         RefreshFavorites();
+        RefreshTrackers();
+        RefreshNearby();
         if (map is null) KeyboardCreation = false;
         RefreshMenuState();
     }
@@ -518,24 +529,33 @@ public sealed partial class MapperViewModel : ViewModelBase
             case nameof(MapViewModel.CurrentRoomId):
                 RefreshStatus();
                 RefreshLocations(); // a #TRACKed marker changes with the current room
+                RefreshNearby();
                 break;
             case nameof(MapViewModel.ZoneId) or nameof(MapViewModel.Zone):
                 OnPropertyChanged(nameof(SelectedZone));
                 OnPropertyChanged(nameof(SelectedZoneItem));
                 OnPropertyChanged(nameof(ZoneDetail));
+                OnPropertyChanged(nameof(ZoneTip));
+                OnPropertyChanged(nameof(HasParentZone));
                 break;
             case nameof(MapViewModel.ZonePath):
                 OnPropertyChanged(nameof(ZonePath));
+                OnPropertyChanged(nameof(ZoneTip));
+                OnPropertyChanged(nameof(HasParentZone));
                 break;
             case nameof(MapViewModel.Zones):
                 RefreshZones();
                 break;
             case nameof(MapViewModel.Level):
                 OnPropertyChanged(nameof(LevelText));
+                OnPropertyChanged(nameof(LevelCaption));
                 OnPropertyChanged(nameof(ZoneDetail));
+                OnPropertyChanged(nameof(ZoneTip));
+                OnPropertyChanged(nameof(HasParentZone));
                 break;
             case nameof(MapViewModel.Scale):
                 OnPropertyChanged(nameof(ZoomText));
+                OnPropertyChanged(nameof(ZoomChoices));
                 break;
             case nameof(MapViewModel.FollowCurrentRoom):
                 OnPropertyChanged(nameof(FollowCurrentRoom));
@@ -551,6 +571,7 @@ public sealed partial class MapperViewModel : ViewModelBase
                 break;
             case nameof(MapViewModel.SelectedRoomIds) or nameof(MapViewModel.SelectedExitIds) or nameof(MapViewModel.SelectedLabelIds):
                 DeleteSelectionCommand.NotifyCanExecuteChanged();
+                OnPropertyChanged(nameof(HasTargetRoom));
                 break;
         }
     }
@@ -567,6 +588,8 @@ public sealed partial class MapperViewModel : ViewModelBase
         OnPropertyChanged(nameof(SelectedZoneItem));
         OnPropertyChanged(nameof(ZonePath));
         OnPropertyChanged(nameof(ZoneDetail));
+        OnPropertyChanged(nameof(ZoneTip));
+        OnPropertyChanged(nameof(HasParentZone));
     }
 
     private void RefreshStatus()
@@ -576,6 +599,8 @@ public sealed partial class MapperViewModel : ViewModelBase
         OnPropertyChanged(nameof(RoomVnum));
         OnPropertyChanged(nameof(RoomZone));
         OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(StatusLine));
+        OnPropertyChanged(nameof(HasTargetRoom));
     }
 
     // ------------------------------------------------------------------ view state (per profile)
@@ -622,12 +647,6 @@ public sealed partial class MapperViewModel : ViewModelBase
 
     [RelayCommand]
     private void LevelDown() => View.LevelDown();
-
-    [RelayCommand]
-    private void ZoomIn() => View.Scale *= 1.25;
-
-    [RelayCommand]
-    private void ZoomOut() => View.Scale /= 1.25;
 
     [RelayCommand]
     private void ZoomToFit()

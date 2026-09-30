@@ -410,7 +410,7 @@ public class MapperEditingTests
         Assert.Equal(town.Id, mapper.View.ZoneId);
 
         // Zone list selection and the zone overview (every level of the zone fits the view).
-        mapper.ShowZoneList = true;
+        mapper.ShowSidePane = true;
         mapper.SelectedZoneItem = mapper.ZoneItems.Single(z => z.Zone.Id == zone.Id);
         Assert.Equal(zone.Id, mapper.View.ZoneId);
         mapper.SelectedZoneItem = mapper.ZoneItems.Single(z => z.Zone.Id == town.Id);
