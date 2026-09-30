@@ -76,7 +76,10 @@ public sealed class LayoutItem
     public string? Pinned { get; set; }
 }
 
-/// <summary>A floating window: its bounds (screen pixels for the position, DIPs for the size) and its dock tree.</summary>
+/// <summary>
+/// A floating window: its bounds (screen pixels for the position, DIPs for the size, and whether it stays on top) and its
+/// dock tree.
+/// </summary>
 public sealed class FloatingWindowState
 {
     public WindowBounds Bounds { get; set; } = new();
@@ -93,6 +96,13 @@ public sealed class WindowBounds
     public double Y { get; set; } = double.NaN;
     public double Width { get; set; } = double.NaN;
     public double Height { get; set; } = double.NaN;
+
+    /// <summary>
+    /// The window stays on top of aMUD's other windows (cMUD's Stay on Top). Kept with the bounds, so a tool that was pinned
+    /// on top floats on top again when it is floated again, reopened or restored.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool StayOnTop { get; set; }
 
     [JsonIgnore]
     public bool HasPosition => double.IsFinite(X) && double.IsFinite(Y);

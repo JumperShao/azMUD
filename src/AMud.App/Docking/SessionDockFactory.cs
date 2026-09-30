@@ -34,6 +34,18 @@ public sealed class SessionDockFactory : Factory
     /// <inheritdoc cref="FloatToolCommand"/>
     public System.Windows.Input.ICommand? DockToolCommand { get; set; }
 
+    /// <summary>The ▾ menu's Dock At › Top (above the output), Right and Bottom.</summary>
+    public System.Windows.Input.ICommand? DockToolTopCommand { get; set; }
+
+    /// <inheritdoc cref="DockToolTopCommand"/>
+    public System.Windows.Input.ICommand? DockToolRightCommand { get; set; }
+
+    /// <inheritdoc cref="DockToolTopCommand"/>
+    public System.Windows.Input.ICommand? DockToolBottomCommand { get; set; }
+
+    /// <summary>Turns a floating window's Stay on Top on or off the layout's way (its header's pin button); set by <see cref="SessionLayout"/>.</summary>
+    public Action<IDockWindow, bool>? SetStayOnTop { get; set; }
+
     /// <summary>Closes a session tool the layout's way (see <see cref="SessionLayout"/>); true when it did.</summary>
     public Func<IDockable, bool>? CloseTool { get; set; }
 

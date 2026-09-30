@@ -346,6 +346,19 @@ public sealed partial class MapperViewModel
     [RelayCommand]
     private void ToggleZoneList() => ShowZoneList = !ShowZoneList;
 
+    /// <summary>
+    /// View › Stay on Top: the map's floating window stays above aMUD's other windows (kept with the layout; set by the session
+    /// tab as the layout changes).
+    /// </summary>
+    [ObservableProperty] public partial bool IsStayOnTop { get; set; }
+
+    /// <summary>Turns Stay on Top on or off; a docked map floats first (set by the session tab).</summary>
+    public Action? StayOnTopToggled { get; set; }
+
+    /// <summary>View › Stay on Top.</summary>
+    [RelayCommand]
+    private void ToggleStayOnTop() => StayOnTopToggled?.Invoke();
+
     /// <summary>View › Normal Size: 100% zoom.</summary>
     [RelayCommand]
     private void NormalSize() => View.Scale = View.Settings.ReferenceScale;

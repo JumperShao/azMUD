@@ -73,6 +73,10 @@
         <MenuItem Header="Center on Current Room" Command="{Binding CenterOnMeCommand}" InputGesture="Ctrl+W" IsEnabled="{Binding HasMap}" />
         <Separator />
         <MenuItem Header="Spreadsheet View…" Command="{Binding ShowSpreadsheetCommand}" IsEnabled="{Binding HasMap}" />
+        <Separator />
+        <!-- cMUD's window Stay on Top: the map in its own window, above aMUD's other windows (floats a docked map first). -->
+        <MenuItem Header="Stay on Top" ToggleType="CheckBox" IsChecked="{Binding IsStayOnTop, Mode=OneWay}"
+                  Command="{Binding ToggleStayOnTopCommand}" />
       </MenuItem>
       <MenuItem Header="Zone">
         <MenuItem Header="New Zone…" Command="{Binding NewZoneCommand}" IsEnabled="{Binding HasMap}" />

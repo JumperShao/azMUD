@@ -14,6 +14,9 @@
          aMUD's layouts do not have. -->
     <overlays:OverlayLayerCollection x:Key="DockDefaultOverlayLayers" x:Shared="False" />
 
+    <!-- Stay on Top: a push pin, on the toolbar icons' 24×24 grid (Styles/ToolbarIcons.axaml). -->
+    <StreamGeometry x:Key="DockIconStayOnTop">M8,2 H16 A1,1 0 0 1 17,3 V4 A1,1 0 0 1 16,5 H15 V10.2 L18.5,13.6 V15.6 H5.5 V13.6 L9,10.2 V5 H8 A1,1 0 0 1 7,4 V3 A1,1 0 0 1 8,2 Z M11.1,15.6 H12.9 L12,22.5 Z</StreamGeometry>
+
     <!-- A tool dock as Dock's Fluent theme draws it, except that the header and tabs exist only while the dock shows a
          tool: a dock whose only tool is pinned (Auto Hide) stays in the layout, and its header would bind to a missing
          tool. -->
@@ -55,7 +58,7 @@
       </Setter>
     </ControlTheme>
 
-    <!-- The ▾ menu (and right-click menu) of a tool's header: Float / Dock / Auto Hide / Close. -->
+    <!-- The ▾ menu (and right-click menu) of a tool's header: Float / Dock / Dock At / Auto Hide / Close. -->
     <MenuFlyout x:Key="ToolChromeControlContextMenu" x:DataType="dmc:IToolDock">
       <MenuItem Header="Float"
                 Command="{Binding ((docking:SessionDockFactory)Factory).FloatToolCommand, FallbackValue={x:Null}}"
@@ -63,6 +66,17 @@
       <MenuItem Header="Dock"
                 Command="{Binding ((docking:SessionDockFactory)Factory).DockToolCommand, FallbackValue={x:Null}}"
                 CommandParameter="{Binding ActiveDockable}" />
+      <MenuItem Header="Dock At">
+        <MenuItem Header="Top"
+                  Command="{Binding ((docking:SessionDockFactory)Factory).DockToolTopCommand, FallbackValue={x:Null}}"
+                  CommandParameter="{Binding ActiveDockable}" />
+        <MenuItem Header="Right"
+                  Command="{Binding ((docking:SessionDockFactory)Factory).DockToolRightCommand, FallbackValue={x:Null}}"
+                  CommandParameter="{Binding ActiveDockable}" />
+        <MenuItem Header="Bottom"
+                  Command="{Binding ((docking:SessionDockFactory)Factory).DockToolBottomCommand, FallbackValue={x:Null}}"
+                  CommandParameter="{Binding ActiveDockable}" />
+      </MenuItem>
       <MenuItem Header="Auto Hide"
                 Command="{Binding Factory.PinDockable, FallbackValue={x:Null}}"
                 CommandParameter="{Binding ActiveDockable}" />
@@ -81,8 +95,9 @@
     <Setter Property="IsVisible" Value="False" />
   </Style>
 
-  <!-- Floating windows keep the platform's title bar (traffic lights and the "Map — Aardwolf" title on macOS); the tool's
-       header still drags the window, and dropping it on a dock target docks it again. -->
+  <!-- Floating windows keep the platform's decorations (resizing, and on Windows and Linux the title bar with the "Map —
+       Aardwolf" title); the tool's header drags the window (Dock's HostWindow), and dropping it on a dock target docks it
+       again. -->
   <Style Selector="HostWindow:toolwindow:toolchromecontrolswindow">
     <Setter Property="WindowDecorations" Value="Full" />
     <Setter Property="ExtendClientAreaToDecorationsHint" Value="False" />
@@ -90,6 +105,59 @@
   <Style Selector="HostWindow:documentwindow:documentchromecontrolswindow">
     <Setter Property="WindowDecorations" Value="Full" />
     <Setter Property="ExtendClientAreaToDecorationsHint" Value="False" />
+  </Style>
+  <!-- macOS, as the main window's unified title bar: the client area extends under the title bar and the tool's header is
+       the title bar (the traffic lights sit at its left; ToolHostWindow marks the headers along the window's top edge),
+       so a floating panel looks like the docked one lifted out. -->
+  <Style Selector="HostWindow.mac:toolwindow:toolchromecontrolswindow">
+    <Setter Property="ExtendClientAreaToDecorationsHint" Value="True" />
+    <Setter Property="ExtendClientAreaTitleBarHeightHint" Value="28" />
+  </Style>
+  <Style Selector="ToolChromeControl.windowTitleBar /template/ Border#PART_Border">
+    <Setter Property="Height" Value="28" />
+  </Style>
+  <Style Selector="ToolChromeControl.windowTitleBar /template/ Grid#PART_Grip > Grid">
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ToolChromeControl.windowTitleBar.trafficLights /template/ Grid#PART_Grip > Grid">
+    <Setter Property="Margin" Value="72,0,8,0" />
+  </Style>
+
+  <!-- A floating window's Stay on Top pin (Views/ToolHostWindow adds it to the tool header, before ▾): a push pin in the
+       toolbar icons' style (ToolbarIconBrush), leaning while off, upright in the accent colour while the window is on top. -->
+  <Style Selector="ToggleButton.stayOnTop">
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="2,2,0,2" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ToggleButton.stayOnTop PathIcon">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+    <Setter Property="RenderTransform" Value="rotate(40deg)" />
+  </Style>
+  <Style Selector="ToggleButton.stayOnTop:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DockChromeButtonHoverBackgroundBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.stayOnTop:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ToggleButton.stayOnTop:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DockChromeButtonHoverBackgroundBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.stayOnTop:checked PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarActiveBrush}" />
+    <Setter Property="RenderTransform" Value="none" />
   </Style>
 
   <!-- Splitters between docks: a thin line in the chrome colour, the accent while hovered or dragged. -->

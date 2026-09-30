@@ -42,6 +42,10 @@ public sealed class SessionLayout : ObservableObject
         Factory = new SessionDockFactory { WindowTitle = WindowTitleFor };
         Factory.FloatToolCommand = new RelayCommand<IDockable?>(d => { if (d is SessionTool t) Float(t); });
         Factory.DockToolCommand = new RelayCommand<IDockable?>(d => { if (d is SessionTool t) DockBack(t); });
+        Factory.DockToolTopCommand = new RelayCommand<IDockable?>(d => { if (d is SessionTool t) DockAt(t, DockIds.Top); });
+        Factory.DockToolRightCommand = new RelayCommand<IDockable?>(d => { if (d is SessionTool t) DockAt(t, DockIds.Right); });
+        Factory.DockToolBottomCommand = new RelayCommand<IDockable?>(d => { if (d is SessionTool t) DockAt(t, DockIds.Bottom); });
+        Factory.SetStayOnTop = SetStayOnTop;
         Factory.CloseTool = d => d is SessionTool t && CloseTool(t);
         Output = new OutputDocument(session);
         Map = new MapTool(session.Mapper);
@@ -270,13 +274,59 @@ public sealed class SessionLayout : ObservableObject
     }
 
     /// <summary>Docks a tool at the right, the map's side (or at the bottom), where it is shown (MXP &lt;FRAME Internal Align&gt;).</summary>
-    public void DockAt(SessionTool tool, bool right)
+    public void DockAt(SessionTool tool, bool right) => DockAt(tool, right ? DockIds.Right : DockIds.Bottom);
+
+    /// <summary>
+    /// Docks a tool in the main window's home dock <paramref name="dockId"/> (<see cref="DockIds.Top"/> above the output,
+    /// <see cref="DockIds.Right"/>, <see cref="DockIds.Bottom"/>: the tool header's ▾ › Dock At, Tools › Map › Dock at
+    /// Top), from wherever it is; a floating tool's window bounds are kept for when it floats again.
+    /// </summary>
+    public void DockAt(SessionTool tool, string dockId)
     {
         if (_frozen) return;
-        PlaceDocked(tool, right ? DockIds.Right : DockIds.Bottom);
+        if (Locate(tool) is { Window: { } window, Hidden: false })
+        {
+            window.Save();
+            _lastFloatBounds[tool.Id] = BoundsOf(window);
+        }
+        _floatingWhenClosed.Remove(tool.Id);
+        _hidden.Remove(tool);
+        PlaceDocked(tool, dockId);
         Activate(tool);
         RaiseChanged();
     }
+
+    // ------------------------------------------------------------------ stay on top
+
+    /// <summary>The tool is floating in a window that stays on top of aMUD's other windows (cMUD's Stay on Top).</summary>
+    public bool IsStayOnTop(SessionTool tool) => Locate(tool) is { Window: { Topmost: true }, Hidden: false };
+
+    /// <summary>
+    /// Stay on Top (the map's View › Stay on Top, Tools › Map › Stay on Top): keeps the tool's floating window above aMUD's
+    /// other windows while aMUD is in front (the view makes it topmost only then), or stops. A tool that is not floating is floated first (on top); the setting goes with the window's bounds,
+    /// so the tool floats on top again after it was docked, closed or the layout was saved.
+    /// </summary>
+    public void SetStayOnTop(SessionTool tool, bool value)
+    {
+        if (_frozen) return;
+        if (!IsFloating(tool))
+        {
+            if (!value) return;
+            Float(tool);
+        }
+        if (WindowOf(tool) is { } window) SetStayOnTop(window, value);
+    }
+
+    /// <summary>Turns a floating window's Stay on Top on or off (its header's pin button).</summary>
+    public void SetStayOnTop(IDockWindow window, bool value)
+    {
+        if (_frozen || window.Topmost == value) return;
+        window.Topmost = value;
+        RaiseChanged();
+    }
+
+    /// <summary>Toggles <see cref="IsStayOnTop"/> (menu check items).</summary>
+    public void ToggleStayOnTop(SessionTool tool) => SetStayOnTop(tool, !IsStayOnTop(tool));
 
     /// <summary>Docks every floating tool (Layout › Dock Floating Panels).</summary>
     public void DockAll()
@@ -375,6 +425,7 @@ public sealed class SessionLayout : ObservableObject
             {
                 var (x, y, w, h, scaling) = ScreenArea?.Invoke() ?? (0, 0, 1440, 900, 1);
                 var bounds = options.Bounds(0, 0, w, h, charWidth, charHeight);
+                bounds.StayOnTop = options.Floating; // cMUD: "floating sets the window to be stay on top"
                 if (bounds.HasPosition)
                 {
                     bounds.X = x + bounds.X * scaling;
@@ -729,6 +780,7 @@ public sealed class SessionLayout : ObservableObject
         window.Y = bounds.HasPosition ? bounds.Y : double.NaN;
         window.Width = size.Width;
         window.Height = size.Height;
+        window.Topmost = bounds.StayOnTop;
         Factory.AddWindow(Root, window);
         window.Present(false);
         if (window.Layout is { } layout) Factory.SetFocusedDockable(layout, tool);
@@ -938,6 +990,10 @@ public sealed class SessionLayout : ObservableObject
                 dock.Alignment = Alignment.Bottom;
                 dock.Proportion = 0.28;
                 break;
+            case DockIds.Top:
+                dock.Alignment = Alignment.Top;
+                dock.Proportion = 0.4;
+                break;
             case DockIds.StatusStrip:
                 dock.Alignment = Alignment.Bottom;
                 dock.Proportion = 0.05;
@@ -986,7 +1042,7 @@ public sealed class SessionLayout : ObservableObject
     };
 
     private static WindowBounds BoundsOf(IDockWindow window) =>
-        new() { X = window.X, Y = window.Y, Width = window.Width, Height = window.Height };
+        new() { X = window.X, Y = window.Y, Width = window.Width, Height = window.Height, StayOnTop = window.Topmost };
 
     private string WindowTitleFor(IDockable dockable)
     {
@@ -1058,6 +1114,7 @@ public sealed class SessionLayout : ObservableObject
             window.Width = size.Width;
             window.Height = size.Height;
             window.WindowState = saved.State == "maximized" ? DockWindowState.Maximized : DockWindowState.Normal;
+            window.Topmost = saved.Bounds.StayOnTop;
             window.Layout = windowRoot;
             windowRoot.Window = window;
             root.Windows!.Add(window);

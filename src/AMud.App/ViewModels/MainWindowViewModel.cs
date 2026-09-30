@@ -610,6 +610,17 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void FloatMapper() => _active.FloatMapperCommand.Execute(null);
 
+    /// <summary>The active tab's map floats in a window that stays on top (Tools › Map › Stay on Top).</summary>
+    public bool IsMapStayOnTop => _active.Layout.IsStayOnTop(_active.Layout.Map);
+
+    /// <summary>Tools › Map › Stay on Top: the active tab's map window stays above aMUD's other windows (a docked map floats first).</summary>
+    [RelayCommand]
+    private void ToggleMapStayOnTop() => _active.ToggleMapStayOnTopCommand.Execute(null);
+
+    /// <summary>Tools › Map › Dock at Top: the active tab's map docked above the output.</summary>
+    [RelayCommand]
+    private void DockMapAtTop() => _active.DockMapAtTopCommand.Execute(null);
+
     /// <summary>Layout › Panels: opens or closes one of the active tab's tools (by <see cref="ToolIds"/> id).</summary>
     [RelayCommand]
     private void TogglePanel(string? id)
