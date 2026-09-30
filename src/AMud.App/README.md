@@ -542,15 +542,15 @@ Auto-Login…, MSP Sounds…); Actions (Make Alias…, Record Alias (#RECORD), R
 Wizard…, Make Trigger…, Define Macro Key…, Make Button…, Add Tab Word…, Define Status Bar…, Tick Timer… (its
 preferences), Sync Timer (#TS), Send File To Server… (the lines sent as they are), Execute Script… (a zScript or `.lua`
 file run in the session)); Tools (AutoMapper, Map ▸ (Mapper Window, Map Edit Mode, Open/New/Save/Import Map, Export Map
-Image), Room Properties…, Editor, Command History…, Script Debugger, Status Window, Statistics… (`SessionStatistics`:
+Image), Room Properties…, Command History…, Script Debugger, Status Window, Statistics… (`SessionStatistics`:
 bytes over the wire and as text, the MCCP saving, lines, gags, commands, connections, the scrollback and the settings
 by kind), Check Scripts…); Layout (Auto-save Layout, Lock Layout (`SessionLayout.IsLocked`: no dragging, floating or
 pinning), Panels ▸, Float Panel ▸, Dock Floating Panels, Split Window, Clear Window (a blank screen; the scrollback
 stays), Empty Scrollback, Save Session Layout, Save Layout As…, Load Layout…, Save Layout as Default, Reset Layout);
-Window (Minimize and Zoom on macOS, Next/Previous Window, Status Window, Reference, Editor, Script Debugger, Mapper
+Window (Minimize and Zoom on macOS, Next/Previous Window, Status Window, Reference, Script Debugger, Mapper
 Window, then the sessions numbered, the active one checked); Help (Contents, Search…, Language Reference, Mapper
 Reference, Commands and Functions (F1), cMUD Online Help). cMUD items aMUD does not have are left out rather than shown
-disabled (printing, the thesaurus, the database, FTP, the colour picker, the message log, Windows themes, the licence
+disabled (printing, the thesaurus, the database, FTP, the Editor (cMUD's plain file editor), the colour picker, the message log, Windows themes, the licence
 and update items). Check marks are refreshed as a menu opens. On Windows and Linux, where the menu shortcuts use Ctrl,
 cMUD's Ctrl+R and Ctrl+K belong to the command line, so Reconnect is Ctrl+Shift+R and Empty Scrollback is Ctrl+J (cMUD's
 "clear window"). The window icon is

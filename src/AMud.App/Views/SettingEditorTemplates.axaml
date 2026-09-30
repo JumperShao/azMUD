@@ -228,8 +228,10 @@
                        Width="160" HorizontalAlignment="Left" ToolTip.Tip="Map room id (empty = unknown)" />
         <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Colour" />
         <TextBox Grid.Row="1" Grid.Column="1" Classes="mono" Text="{Binding ColorText}" Width="140" HorizontalAlignment="Left" PlaceholderText="#0000FF" />
-        <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Map GUID" />
-        <TextBox Grid.Row="2" Grid.Column="1" Classes="mono" Text="{Binding MapGuid}" PlaceholderText="(optional) {GUID} of the map object" />
+        <!-- cMUD keeps the map object's GUID here; a .dbm map has none, so aMUD keeps the map file's full path (SessionMapper.MapIdentity). -->
+        <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Map" />
+        <TextBox Grid.Row="2" Grid.Column="1" Classes="mono" Text="{Binding MapGuid}" PlaceholderText="(optional) the map this location is on"
+                 ToolTip.Tip="The map the location belongs to: the map file's full path, or cMUD's {GUID} of a map object (cMUD's map field). Empty: any map." />
       </Grid>
     </DataTemplate>
   </v:NodeTemplateSelector>

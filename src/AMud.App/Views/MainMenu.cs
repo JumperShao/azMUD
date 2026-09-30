@@ -51,7 +51,7 @@ public static class MainMenu
     /// closes.
     /// </summary>
     /// <remarks>
-    /// cMUD items aMUD does not have are left out rather than shown disabled: printing, the thesaurus, the database, FTP,
+    /// cMUD items aMUD does not have are left out rather than shown disabled: printing, the thesaurus, the database, FTP, the Editor (cMUD's plain file editor),
     /// the colour picker, the message log, Windows themes, and the licence and update items.
     /// </remarks>
     public static NativeMenu BuildWindowMenu(MainWindowViewModel vm, IEditActions edit, Window? lifetime = null)
@@ -223,7 +223,6 @@ public static class MainMenu
             Check("AutoMapper", vm.ToggleMapperPanelCommand, nameof(MainWindowViewModel.IsMapperVisible), () => vm.IsMapperVisible, Gesture(Key.M, KeyModifiers.Shift)),
             Submenu("Map", map),
             Item("Room Properties…", vm.RoomPropertiesCommand),
-            Item("Editor", vm.ShowSettingsEditorCommand),
             Separator(),
             Item("Command History…", vm.CommandHistoryCommand),
             Item("Script Debugger", vm.ShowDebuggerCommand, Gesture(Key.D, KeyModifiers.Alt)),
@@ -300,7 +299,6 @@ public static class MainMenu
             window.Items.Add(Separator());
             window.Items.Add(Item("Status Window", vm.ShowStatusWindowCommand));
             window.Items.Add(Help("Reference", null));
-            window.Items.Add(Item("Editor", vm.ShowSettingsEditorCommand));
             window.Items.Add(Item("Script Debugger", vm.ShowDebuggerCommand));
             window.Items.Add(Item("Mapper Window", vm.FloatMapperCommand));
             // cMUD lists the session windows, numbered.
