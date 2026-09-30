@@ -840,7 +840,8 @@ modelled on cMUD's Package Editor (its layout and workflow, restyled to the aMUD
   Variables, Functions, Paths, Triggers, Alarms, Events, Macros, Buttons, Menus, Status Lines, Gauges, Directions,
   Locations, Tab Words), Sort by Name / Sort by Priority (the tree only: classes first then by name, or lowest priority
   first; the settings keep their order; the checked one again goes back to it), Use script wizard (the Hide wizard by
-  default preference, reversed), Show hidden classes, Show options panels (More/Less), Show advanced tabs (Compiled Code
+  default preference, reversed), Show hidden classes, Show default packages (the `DefPackages` preference's packages:
+  off, as in cMUD, they have no tab and are left out of All), Show options panels (More/Less), Show advanced tabs (Compiled Code
   and XML; on by default), Auto Update (on by default: outside changes are followed live; off, they wait for Refresh or
   Save), Restore default layout (every toolbar and panel, the options panel, the tree's width), Refresh (takes in
   outside changes now; drafts stay). **Editor** (the selected setting's script): Load script from file… (a `.lua` file
@@ -851,12 +852,15 @@ modelled on cMUD's Package Editor (its layout and workflow, restyled to the aMUD
   spell checking (the `SpellCheckEditor` preference), Syntax Highlighting, Show code completion (off: Ctrl+Space
   only), Show syntax tips, Show line numbers, Show folding, Word wrap (`ScriptEditorSettings`, the inherited
   `ScriptEditor.Settings`; per session, while aMUD runs). **Help**: Contents (the command reference), Getting Started
-  and Package Editor (cMUD's online help on the topic). No item uses an F-key (they are macros in cMUD). Every change
+  and Package Editor (cMUD's online help on the topic). No item has an F-key: cMUD's F3–F11 are the window's (F3
+  classes, F4 all, F5 aliases, F6 variables, F7 paths, F8 triggers, F9 macros, F10 buttons, F11 menus, as View › Show),
+  not menu key equivalents, which macOS would take from a macro's key box (the box keeps them, and F3 in a script is
+  its Find Next). Every change
   made from the menus is a draft until Save, like any other edit. cMUD items aMUD does not have are left out rather
   than shown disabled: Edit › Options ▸ (Apply filter to tree panel, Apply filter to class panel, Only show folders
   in tree panel: they are about cMUD's class panel, which aMUD does not have), View › Toolbars › Customize, View ›
-  Panels › Show dock panels and Class panel (the editor's panels do not dock), View › Show › Styles (no style
-  settings) and View › Show default packages (aMUD installs no default packages). Four are left out because what cMUD
+  Panels › Show dock panels and Class panel (the editor's panels do not dock) and View › Show › Styles (no style
+  settings). Four are left out because what cMUD
   does with them is not documented (to be revisited): File › View Package (perhaps a package file shown without
   adding it to the session), Edit › New › New child setting, Edit › Reset Priorities (perhaps the class's priorities
   renumbered in tree order) and Editor › Refresh Script. Auto Update and Show advanced tabs are aMUD's reading of
@@ -871,8 +875,10 @@ modelled on cMUD's Package Editor (its layout and workflow, restyled to the aMUD
 * **Toolbar**: New ▾ (⌘N; every kind), **Save changes** (⌘S), Revert, Delete (Delete / ⌘⌫, asks first), **Check Syntax**
   (cMUD's Ctrl-K: the selected setting's scripts and patterns, its unsaved draft included, are checked with
   `ScriptCheck`; the status bar shows the first problem and the caret goes to it in the script editor), move up/down
-  (⌘↑/⌘↓), the search box (⌘F; Esc clears it; name, pattern, script and value, any case), Show hidden and the
-  Package selector.
+  (⌘↑/⌘↓), the search box (⌘F; Esc clears it; name, pattern, script and value, any case, or with its **Names** switch
+  the names only: a trigger's pattern, a macro's key): the tree shows the matches, the box the match selected and the
+  count ("2 of 5"), and **Enter** / **⇧Enter** or its ▴▾ select the next or previous match in tree order, wrapping and
+  opening its classes), Show hidden and the Package selector.
 * **Package tabs**: All, the session's own settings, and one tab per package — each loaded package (#LOAD, the session's
   package list) and each top-level window, module or map object. Beside them the package management that used to be in
   the sessions dialog: **Load Package…** (copies the file into the shared library, `PackageLibrary`, loads it and adds it
@@ -881,15 +887,19 @@ modelled on cMUD's Package Editor (its layout and workflow, restyled to the aMUD
   list, the order packages load in when the session opens, and its module moves in the session, which decides between
   settings of the same name) and **Export…** (the selected class, or the tab's settings, as a cMUD `.pkg`, cMUD XML or
   native `.json`; `PackageExport`; a loaded package keeps its cMUD rows, see *Export*). A loaded package's tab and settings say that it is shared: Save
-  writes an edited package back to the library (`PackageLibrary.Save`, native format) or to the file it was loaded
-  from, and other sessions get the change when they load it again.
+  writes an edited package back to the library (`PackageLibrary.Save`, native format; an imported `package.pkg` stays
+  beside it) or to the file it was loaded from, and other sessions get the change when they load it again. Before aMUD
+  first overwrites a package file in a run it copies the file beside it under cMUD's backup name, `<name>_bak<ext>`
+  (`PackageExport.BackUp`; dated, `<name>-yyyyMMdd-HHmmss_bak<ext>`, when a backup exists, so none is replaced); the
+  status bar names it. cMUD's default packages (`DefPackages`) have no tab until View › Show default packages.
 * **Kind filter bar** (the icons on the left): show class folders (the class tree; off: a flat list of the settings),
   All (lit while no kind filter is on), and one button per kind with its name as the tooltip; a click shows that kind
-  only (its icon lit in the kind's colour), ⌘-click combines kinds. Above the tree the class selector
-  ("(root)") roots the tree at a class.
+  only (its icon lit in the kind's colour), ⌘-click combines kinds; cMUD's F3–F11 do the same (see the menu bar).
+  Above the tree the class selector ("(root)") roots the tree at a class.
 * **Tree**: classes as folders, each setting's kind icon in its colour, enable checkboxes, a detail (script preview, variable value), ● for unsaved
   edits, disabled settings and the contents of disabled classes greyed; hidden classes only with Show hidden. Drag a
-  setting onto a class (or next to a setting) to move it there; the context menu has Delete and the moves.
+  setting onto a class (or next to a setting) to move it there, with Shift (or ⌥) to copy it (as edited; a class with
+  its contents; `CopyTo`); the context menu has Delete and the moves.
 * **Editor panel**: the header (`Alias: eb`, the class path, ● Modified, Enabled), a "changed outside the editor"
   notice with **Reload** / **Keep mine**, the kind's Name/Language row, the bottom tabs and the **More/Less** options
   panel (it stays open while other settings are selected; on the wizard tabs it is closed until More is pressed, as
@@ -917,9 +927,10 @@ modelled on cMUD's Package Editor (its layout and workflow, restyled to the aMUD
     warning with its line and column, and the syntax tree as an outline (commands with their arguments and parsed
     expressions, nested blocks, assignments, sends); Lua is checked by loading the chunk into a bare Lua state; a
     trigger also shows its pattern compiled to the .NET regex by the `PatternCompiler`.
-  * **XML**: the setting as cMUD XML (`CmudXmlWriter`, XML highlighting). Edit it and **Apply XML**: it is read back with
-    `CmudXmlReader` into the draft (one setting of the same kind; errors are shown). A class shows its contents too
-    and is read-only.
+  * **XML**: the setting as cMUD XML (`CmudXmlWriter`, XML highlighting). Edit it and **Apply XML**, or just Save: it is
+    read back with `CmudXmlReader` into the draft (one setting of the same kind). Pending XML edits count as unsaved;
+    XML that is not such a setting shows the error and Save saves nothing (`TrySave` is false, and closing stays open);
+    selecting another setting takes valid edits into the draft. A class shows its contents too and is read-only.
   * **Pattern wizard** (`PatternWizardViewModel`, cMUD's help topic "Pattern Wizard"): a Text field (typed, or a recent
     line from the MUD) — Enter or ↑ makes it the pattern; highlight a part that changes, choose the match (exact text,
     `%d`, `%n`, `%w`, `%a`, `%x`, `*`, a `{a|b}` list), optionally *Save captured subpattern* (`(...)`) with a Name
@@ -1484,7 +1495,12 @@ transcript is how you check what happened.
   the Pattern wizard, the Script wizard, Compiled Code, XML, a filtered tree) with no binding errors; the kind icons
   (`SettingsEditorIconTests`: a geometry resource for every kind, the shared toolbar keys, and renders of a profile with
   one setting of every kind — the tree, a checked filter, the New ▾ menu, the title in a wide window — in both themes
-  with no binding errors); and cMUD's
+  with no binding errors); `PackageEditorGapTests`: the search's next and previous (tree order, wrapping, Names only, a
+  collapsed class opened, Enter and ⇧Enter in the box), F3–F11 (and a macro's key box keeping them), the XML tab read
+  back on Save (broken XML not saved, the close question staying open, edits taken into the draft on selecting another
+  setting), default packages hidden until Show default packages (by library name and by file), a package file and a
+  library package backed up before the first write-back (and an existing backup never replaced), and copying a
+  setting, a class and a loaded package by Shift-dragging; and cMUD's
   sample packages from `references/` (skipped when absent) imported through `CmudImportService` and opened in the
   editor: every panel renders, every script compiles without errors, and renders of each kind are written;
 * the package editor's menu bar (`PackageEditorMenuTests`): cMUD's menus and items by name, no item without a command
@@ -1670,7 +1686,8 @@ and appends the flood measurements to `flood-timing.txt`.
   images are not available (a button naming one shows no image), and the Value expression does not drive the state.
   Gauges without a Toolbar option are drawn in the status strip rather than on bar 1.
 * Scripting UI: #IMAGE shows one image at a time in a pane, not inline in the text. %iconstate cannot change the macOS Dock icon (the tab shows it). #AFK uses the default password
-  prompt loop. Package modules are read-only copies (edits are not saved to the `.pkg`). MSP pause/resume is not
+  prompt loop. What scripts change in a loaded package (`#VAR` in its class) is not saved to its file (the package
+  editor's Save writes its edits back). MSP pause/resume is not
   available with Windows MIDI.
 * A busy script loop (no `#WAIT`) yields to the UI thread every 50 ms (`ZScriptOptions.YieldInterval`), so the window
   stays responsive and ESC interrupts it. MUD text that arrives meanwhile is held until the script ends or waits, as in
