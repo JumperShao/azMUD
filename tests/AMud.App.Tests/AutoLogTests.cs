@@ -179,8 +179,8 @@ public class AutoLogTests
         Assert.Contains("#PW", json);
         Assert.Contains("Zugg", json);
         Assert.DoesNotContain(Password, json);
-        Assert.Equal(Password, new CredentialProfileStore(new NativeProfileStore(rig.ProfilesDir), rig.Credentials)
-            .LoadAll().Single(p => p.Name == "Test Wolf").Password);
+        var reopened = new CredentialProfileStore(new NativeProfileStore(rig.ProfilesDir), rig.Credentials);
+        Assert.Equal(Password, reopened.EnsurePassword(reopened.LoadAll().Single(p => p.Name == "Test Wolf"))); // read on demand
     }
 
     [AvaloniaFact]

@@ -37,7 +37,7 @@ public class SoundListTests
         using var _ = dir;
         await m.HandleAsync(Sound("sword.wav", type: "combat", url: "http://sounds.example/"));
         FinishAll(player);
-        await Task.Delay(20);
+        await Task.Delay(20, TestContext.Current.CancellationToken);
         await m.HandleAsync(Sound("missing.wav"));
         var entries = list.Entries;
         Assert.Equal(["sword.wav", "missing.wav"], entries.Select(e => e.Name));
@@ -59,7 +59,7 @@ public class SoundListTests
         await m.HandleAsync(Sound("hit.wav"));
         await m.HandleAsync(Sound("sword.wav", type: "combat"));
         FinishAll(player);
-        await Task.Delay(20);
+        await Task.Delay(20, TestContext.Current.CancellationToken);
         player.Played.Clear();
 
         var entries = list.Entries.ToList();
@@ -77,7 +77,7 @@ public class SoundListTests
         await m.HandleAsync(Sound("hit.wav"));
         Assert.EndsWith("mine.wav", Assert.Single(player.Played).Path);
         FinishAll(player);
-        await Task.Delay(20);
+        await Task.Delay(20, TestContext.Current.CancellationToken);
         await m.HandleAsync(Sound("sword.wav", type: "combat")); // the class is on again
         Assert.EndsWith("sword.wav", player.Played[^1].Path);
     }

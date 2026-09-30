@@ -330,6 +330,29 @@ public sealed class CredentialProfileStore(IProfileStore inner, ICredentialStore
 
     public ICredentialStore Credentials { get; } = credentials;
 
+    // The password last read from or written to the credential store, per profile. A profile that is not here has not
+    // been read yet: its password is unknown (not empty), so saving it must leave the stored password alone.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Profile, System.Runtime.CompilerServices.StrongBox<string?>> _known = new();
+
+    /// <summary>The profile has a password saved in the credential store (it may not have been read yet).</summary>
+    public static bool HasStoredPassword(Profile profile) =>
+        profile.SavePassword && profile.Options.ContainsKey(CredentialIdKey);
+
+    /// <summary>
+    /// Reads the profile's saved password into <see cref="Profile.Password"/> the first time it is needed (connecting, or
+    /// showing the session's details), not when profiles are loaded. Each read of the macOS Keychain by a build the
+    /// Keychain does not yet trust asks the user, so reading only on demand keeps those prompts to real use.
+    /// </summary>
+    public string? EnsurePassword(Profile profile)
+    {
+        if (profile.Password is { Length: > 0 } || _known.TryGetValue(profile, out _)) return profile.Password;
+        if (!HasStoredPassword(profile) || !Credentials.IsAvailable) return profile.Password;
+        var password = Credentials.Get(profile.Options[CredentialIdKey]);
+        profile.Password = password;
+        _known.AddOrUpdate(profile, new(password));
+        return password;
+    }
+
     /// <summary>The store the profile files are written to.</summary>
     public IProfileStore Inner => inner;
 
@@ -345,8 +368,7 @@ public sealed class CredentialProfileStore(IProfileStore inner, ICredentialStore
                 Save(profile);
                 continue;
             }
-            if (profile.SavePassword && profile.Options.TryGetValue(CredentialIdKey, out var id))
-                profile.Password = Credentials.Get(id);
+            // The saved password is read on demand (EnsurePassword), not here.
         }
         return profiles;
     }
@@ -357,14 +379,27 @@ public sealed class CredentialProfileStore(IProfileStore inner, ICredentialStore
     public Action PrepareSave(Profile profile)
     {
         var password = profile.Password;
+        var known = _known.TryGetValue(profile, out var last);
         if (profile.SavePassword && Credentials.IsAvailable && password is { Length: > 0 })
         {
-            if (!profile.Options.TryGetValue(CredentialIdKey, out var id))
-                profile.Options[CredentialIdKey] = id = Guid.NewGuid().ToString("N");
-            Credentials.Set(id, password);
+            // Write only when the password changed: profiles are saved often (in the background), and every write to the
+            // Keychain by an untrusted build asks the user.
+            var hasId = profile.Options.TryGetValue(CredentialIdKey, out var id);
+            if (!hasId || !known || last!.Value != password)
+            {
+                if (!hasId) profile.Options[CredentialIdKey] = id = Guid.NewGuid().ToString("N");
+                Credentials.Set(id!, password);
+                _known.AddOrUpdate(profile, new(password));
+            }
         }
-        else if (profile.Options.TryGetValue(CredentialIdKey, out var id) && (!profile.SavePassword || string.IsNullOrEmpty(password)))
+        else if (profile.Options.TryGetValue(CredentialIdKey, out var id)
+                 && (!profile.SavePassword || (known && string.IsNullOrEmpty(password))))
+        {
+            // Saving turned off, or a password that was read (or set) has been cleared. An unread password (null because it
+            // was never loaded) is left as it is.
             Credentials.Delete(id);
+            _known.AddOrUpdate(profile, new(null));
+        }
 
         // The file never holds the password (the snapshot is taken now); the in-memory profile keeps it for this run.
         profile.Password = null;

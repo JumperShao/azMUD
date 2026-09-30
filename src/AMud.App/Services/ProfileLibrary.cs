@@ -48,6 +48,10 @@ public sealed class ProfileLibrary : IDisposable
     /// <summary>The credential store saved passwords go to, or null when profiles are saved without one.</summary>
     public ICredentialStore? Credentials => (_store as CredentialProfileStore)?.Credentials;
 
+    /// <summary>Reads the profile's saved password now if it has not been read yet (see <see cref="CredentialProfileStore.EnsurePassword"/>).</summary>
+    public string? EnsurePassword(Profile profile) =>
+        _store is CredentialProfileStore store ? store.EnsurePassword(profile) : profile.Password;
+
     /// <summary>How long after the last change a changed profile is saved.</summary>
     public TimeSpan AutoSaveDelay { get; set; } = TimeSpan.FromSeconds(2);
 

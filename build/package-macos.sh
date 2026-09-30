@@ -202,12 +202,15 @@ fi
 smoke_test() { # app [machine arch to run, e.g. x86_64 under Rosetta]
   local app="$1" run_arch="${2:-}" exe="$1/Contents/MacOS/$EXE_NAME" err pid libs lib failed=0
   err="$(mktemp -t amud-smoke)"
+  # A throwaway home: the test must never read the user's ~/.aMUD profiles (and so their Keychain passwords) or run the
+  # migration from the old app-data folder.
+  local home; home="$(mktemp -d -t amud-smoke-home)"
   log "Smoke test: $exe --loopback for ${SMOKE}s${run_arch:+ ($run_arch)}"
   # DOTNET_DebugWriteToStdErr sends Trace output (Avalonia's log sink, aMUD's own warnings) to stderr.
   if [ -n "$run_arch" ]; then
-    DOTNET_DebugWriteToStdErr=1 arch "-$run_arch" "$exe" --loopback 2>"$err" >/dev/null &
+    AMUD_HOME="$home" DOTNET_DebugWriteToStdErr=1 arch "-$run_arch" "$exe" --loopback 2>"$err" >/dev/null &
   else
-    DOTNET_DebugWriteToStdErr=1 "$exe" --loopback 2>"$err" >/dev/null &
+    AMUD_HOME="$home" DOTNET_DebugWriteToStdErr=1 "$exe" --loopback 2>"$err" >/dev/null &
   fi
   pid=$!
   sleep "$SMOKE"
@@ -236,7 +239,7 @@ smoke_test() { # app [machine arch to run, e.g. x86_64 under Rosetta]
   elif [ -s "$err" ]; then
     echo "  stderr (warnings):"; sed 's/^/    /' "$err"
   fi
-  rm -f "$err"
+  rm -f "$err"; rm -rf "$home"
   [ $failed = 0 ] && echo "  smoke test passed"
   return $failed
 }

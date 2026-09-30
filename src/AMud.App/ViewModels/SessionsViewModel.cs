@@ -84,6 +84,7 @@ public sealed partial class SessionsViewModel : ViewModelBase
 
     private void Select(ProfileItemViewModel? item)
     {
+        if (item is { IsNew: false }) item.LoadStoredPassword(_library.EnsurePassword(item.Profile));
         if (_selected is not null) _selected.PropertyChanged -= OnItemChanged;
         _selected = item;
         if (item is not null) item.PropertyChanged += OnItemChanged;
@@ -384,6 +385,15 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
         _iconImage = null;
         _iconLoadedFor = null;
         _loaded = Current;
+    }
+
+    /// <summary>The saved password was read on demand: show it, unless the draft is already being edited.</summary>
+    public void LoadStoredPassword(string? password)
+    {
+        if (HasChanges || _loaded.Password == password) return;
+        _password = password;
+        _loaded = _loaded with { Password = password };
+        OnPropertyChanged(nameof(Password));
     }
 
     /// <summary>Revert: the draft shows the saved session again.</summary>

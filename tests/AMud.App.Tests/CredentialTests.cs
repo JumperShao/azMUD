@@ -25,7 +25,11 @@ public class CredentialTests
         var json = File.ReadAllText(Directory.GetFiles(dir.Path, "*", SearchOption.AllDirectories).Single());
         Assert.DoesNotContain("s3cret!", json);
 
-        var loaded = new CredentialProfileStore(new NativeProfileStore(dir.Path), credentials).LoadAll().Single();
+        var reopened = new CredentialProfileStore(new NativeProfileStore(dir.Path), credentials);
+        var loaded = reopened.LoadAll().Single();
+        Assert.Null(loaded.Password); // not read at load: only when needed
+        Assert.True(CredentialProfileStore.HasStoredPassword(loaded));
+        Assert.Equal("s3cret!", reopened.EnsurePassword(loaded));
         Assert.Equal("s3cret!", loaded.Password);
         Assert.True(loaded.SavePassword);
 
@@ -33,7 +37,57 @@ public class CredentialTests
         loaded.SavePassword = false;
         new CredentialProfileStore(new NativeProfileStore(dir.Path), credentials).Save(loaded);
         Assert.Empty(credentials.Secrets);
-        Assert.Null(new CredentialProfileStore(new NativeProfileStore(dir.Path), credentials).LoadAll().Single().Password);
+        var again = new CredentialProfileStore(new NativeProfileStore(dir.Path), credentials);
+        var reloaded = again.LoadAll().Single();
+        Assert.Null(again.EnsurePassword(reloaded));
+    }
+
+    /// <summary>Counts reads and writes, like a Keychain that asks the user each time.</summary>
+    private sealed class CountingCredentialStore : ICredentialStore
+    {
+        public readonly MemoryCredentialStore Inner = new();
+        public int Gets, Sets, Deletes;
+        public bool IsAvailable => true;
+        public string Name => "counting";
+        public string? Get(string id) { Gets++; return Inner.Get(id); }
+        public bool Set(string id, string secret) { Sets++; return Inner.Set(id, secret); }
+        public void Delete(string id) { Deletes++; Inner.Delete(id); }
+    }
+
+    [Fact]
+    public void Loading_ReadsNoPasswords_AndSaving_WritesOnlyChanges()
+    {
+        using var dir = new TempDir();
+        var counting = new CountingCredentialStore();
+        var first = new CredentialProfileStore(new NativeProfileStore(dir.Path), counting);
+        var profile = new Profile { Name = "Hero", Host = "h", Password = "pw", SavePassword = true };
+        first.Save(profile);
+        first.Save(profile); // background saves: nothing changed, no second write
+        first.Save(profile);
+        Assert.Equal(1, counting.Sets);
+
+        var store = new CredentialProfileStore(new NativeProfileStore(dir.Path), counting);
+        var loaded = store.LoadAll().Single();
+        Assert.Equal(0, counting.Gets); // startup reads nothing
+
+        loaded.Host = "h2";
+        store.Save(loaded); // an unread password is left alone: neither written nor deleted
+        Assert.Equal(1, counting.Sets);
+        Assert.Equal(0, counting.Deletes);
+        Assert.Equal("pw", counting.Inner.Get(loaded.Options[CredentialProfileStore.CredentialIdKey]));
+
+        Assert.Equal("pw", store.EnsurePassword(loaded));
+        Assert.Equal("pw", store.EnsurePassword(loaded)); // read once
+        Assert.Equal(1, counting.Gets);
+        store.Save(loaded);
+        Assert.Equal(1, counting.Sets); // unchanged after reading
+
+        loaded.Password = "new";
+        store.Save(loaded);
+        Assert.Equal(2, counting.Sets);
+        loaded.Password = null; // cleared after it was known: deleted
+        store.Save(loaded);
+        Assert.Equal(1, counting.Deletes);
     }
 
     [Fact]

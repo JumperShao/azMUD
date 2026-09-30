@@ -127,7 +127,7 @@ public class SessionsOfflineRestoreTests
         using var dir = new TempDir();
         var png = dir.File("sword.png");
         using (var bitmap = new Avalonia.Media.Imaging.WriteableBitmap(new Avalonia.PixelSize(32, 32), new Avalonia.Vector(96, 96)))
-            bitmap.Save(png);
+            bitmap.Save(png, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         var library = new ProfileLibrary(new MemoryProfileStore());
         var profile = library.Add(new Profile { Name = "Aard", Host = "aardmud.org", Port = 4000, SessionIcon = "cmudicon" });
         profile.Options["cmud.description"] = "Imported notes";

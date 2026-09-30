@@ -373,6 +373,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// </summary>
     public SessionViewModel ConnectTo(Profile profile, bool connect = true)
     {
+        Library.EnsurePassword(profile); // #PW, %pass, AutoLog and MXP <PASSWORD> need it; read only now, not at startup
         var tab = _active.HasSession ? NewTab() : _active;
         if (!ReferenceEquals(tab, _active))
         {
