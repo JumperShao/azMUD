@@ -99,6 +99,25 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void CloseLog() => _active.StopLog();
 
+    /// <summary>Raised when the macros of a tab may have changed (the menus give their shortcuts to macros: MacroOverride).</summary>
+    public event EventHandler? MacrosChanged;
+
+    private void MacrosChangedForPreferences() => MacrosChanged?.Invoke(this, EventArgs.Empty);
+
+    internal void OnMacrosChanged(SessionViewModel tab)
+    {
+        if (ReferenceEquals(tab, _active)) MacrosChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// cMUD's "Macros override menu shortcuts" (<c>MacroOverride</c>): a menu shortcut the active session has a macro on is
+    /// taken off the menu item, so the key reaches the macro (on macOS the menu would otherwise take ⌘ keys first).
+    /// </summary>
+    public bool MacroTakesShortcut(Avalonia.Input.KeyGesture gesture) =>
+        Prefs.GetBool("MacroOverride", null)
+        && AMud.App.Input.KeyNames.From(gesture.Key, gesture.KeyModifiers) is { } name
+        && _active.MacroHandler.HasMacro(name);
+
     // ------------------------------------------------------------------ Edit
 
     /// <summary>Edit › Spell Check: the command line's misspelt words, one by one.</summary>

@@ -41,8 +41,8 @@ Preferences (§19, one row per cMUD `%pref` ID; details and scopes in §19):
 
 | Status | IDs |
 |---|---:|
-| Implemented | 203 |
-| Partial | 29 |
+| Implemented | 204 |
+| Partial | 28 |
 | Missing | 42 |
 | N/A | 51 |
 | **Total** | **325** |
@@ -91,7 +91,7 @@ Auto Update, Reformat script, Check spelling, Execute script, find and replace i
 | Feature | cMUD behaviour | aMUD status | Evidence | Suggested work (size) |
 |---|---|---|---|---|
 | Aliases | Named command lists, `%1`/`$name` arguments, any characters on the command line | **Implemented** | `src/AMud.ZScript/ZScriptEngine.cs` (`ICommandProcessor`), `Alias` in `src/AMud.Core/Model/Settings.cs` (Parameters, AutoAppend, ParseArguments), alias panel in `src/AMud.App/ViewModels/SettingNodes.cs` | – |
-| Macros (keys) | A script on any key combination: Send, Append and Daisy chain options | **Implemented** | `src/AMud.App/Input/KeyNames.cs`, `ProfileKeyMacroHandler` in `src/AMud.App/Input/IKeyMacroHandler.cs`, `src/AMud.App/Controls/KeyCaptureBox.cs`; `MainWindow.axaml.cs` sends keys to macros first | macOS menu shortcuts (⌘ keys) are handled before macros; cMUD's "macros override menu shortcuts" option would need a per-key exception list (S) |
+| Macros (keys) | A script on any key combination: Send, Append and Daisy chain options | **Implemented** | `src/AMud.App/Input/KeyNames.cs`, `ProfileKeyMacroHandler` in `src/AMud.App/Input/IKeyMacroHandler.cs`, `src/AMud.App/Controls/KeyCaptureBox.cs`; `MainWindow.axaml.cs` sends keys to macros first | `MacroOverride` lets a macro take a menu shortcut; imported modifiers match in any order (`SHIFT-CTRL-UP` = `CTRL-SHIFT-UP`). Keys macOS reserves need freeing in System Settings |
 | Pattern and regex triggers | zMUD wildcards and full PCRE | **Implemented** | `src/AMud.ZScript/Patterns/PatternCompiler.cs` (zMUD patterns, and PCRE adapted to .NET), `src/AMud.Client/Triggers/TriggerProcessor.cs` | A few PCRE-only constructs are translated or rejected (documented in the ZScript README) |
 | Multi-state triggers | States of type Within/Skip/Wait/Duration/Loop/Reparse/Expression/Alarm/Manual | **Implemented**; packages read and write the states as cMUD 3.34 stores them (parent = the trigger, owner = its class, each state's own ID), checked against the user's 2021 package (October 2026) | `TriggerProcessor.cs`; state table in `src/AMud.Client/README.md`; `docs/formats/cmud-package-pkg.md` §4.5 | – |
 | Trigger options | prompt, case, repeat, stop, temporary, trigger-on-trigger (`notrig`), priority | **Implemented** | `TriggerFlags` in `Settings.cs`; `TriggerProcessor.cs` | – |
@@ -480,8 +480,8 @@ aMUD's own (`RestoreWindow`, `RestoreSessions`, `WindowMaximized`, `MXPTags`, `M
 
 | aMUD status | IDs |
 |---|---:|
-| Implemented | 203 |
-| Partial | 29 |
+| Implemented | 204 |
+| Partial | 28 |
 | Missing | 42 |
 | N/A | 51 |
 
@@ -566,7 +566,7 @@ take the option names of the 3.34 window where they differ.
 | `HistoryNum` | Number of commands kept in the history (default 20) | Page | G → App | **Implemented**: `%pref(HistoryNum)`, Preferences › User Interface › Command line (default 500, `AppPreferences.HistorySize`); the command line's history and the engine's `!` history |
 | `ForceLower` | Lower-cases Shift-Tab completions | Listed (zMUD) | G → App | **Implemented**: Preferences › User Interface › Command line; Shift+Tab completions from the MUD output are lower-cased |
 | `WindowKeys` | Ctrl-keys run menus and macros, or go to the MUD as control codes | Listed (zMUD "Enable menu key shortcuts") | L → Profile | **Missing**: Ctrl-keys go to macros; nothing is ever sent as a control code |
-| `MacroOverride` | Macros override menu shortcuts | Page | L → Profile | **Partial**: macros run before the command line, but macOS ⌘ menu shortcuts come first |
+| `MacroOverride` | Macros override menu shortcuts | Page | L → App | **Implemented**: Preferences › User Interface › Command line; a menu shortcut steps aside while the active session has a macro on its key. Keys macOS reserves (⌃-arrows, F11, F-keys as media keys) must be freed in System Settings; aMUD says which on connect |
 | `AnyMacro` | Allows macros on plain typing keys | Page (Command line: "Allow any key to be a macro") | L → Profile | **Missing**: typing keys (`KeyNames.IsEditingKey`) never run macros |
 | `CtrlAlt` | Ctrl-Alt-key sends Ctrl-key to the MUD | Page | L → Profile | **Missing** |
 | `CharMacros` | Macros stay active in character mode | Page | L → Profile | **N/A** until there is a character mode |

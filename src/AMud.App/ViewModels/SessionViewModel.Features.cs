@@ -432,7 +432,14 @@ public sealed partial class SessionViewModel
         AttachDebugger(client);
         foreach (var problem in PackageLoader.LoadAll(client.Profile, ProfileDirectory)) LocalLine(problem, error: true);
         if (PackageLoader.Loaded(client.Profile).Any()) client.NotifySettingsChanged();
+        Shell.OnMacrosChanged(this);
+        if (OperatingSystem.IsMacOS() && ReservedKeyNotices.Add(client.Profile.Name)
+            && AMud.App.Input.ProfileKeyMacroHandler.MacOSReservedNotice(MacroHandler.MacroKeys()) is { } notice)
+            foreach (var line in notice.Split('\n')) LocalLine(line);
     }
+
+    /// <summary>The profiles already told (this run) which of their macros macOS keeps for itself.</summary>
+    private static readonly HashSet<string> ReservedKeyNotices = new(StringComparer.OrdinalIgnoreCase);
 
     private void DetachFeatures()
     {

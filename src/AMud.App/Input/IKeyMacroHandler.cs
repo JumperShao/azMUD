@@ -89,6 +89,8 @@ public sealed class ProfileKeyMacroHandler(Func<IMudSession?> session, Func<bool
         var at = name.LastIndexOf('-', name.Length - 2 < 0 ? 0 : name.Length - 2);
         var prefix = at >= 0 && name.Length > at + 1 ? name[..(at + 1)] : "";
         var key = name[prefix.Length..].ToUpperInvariant();
+        // The modifiers in one order (cMUD writes SHIFT-CTRL-UP as readily as CTRL-SHIFT-UP): KeyNames' order.
+        prefix = CanonicalModifiers(prefix);
         key = key switch
         {
             ['K', 'E', 'Y', var d] when char.IsAsciiDigit(d) => "KEY_PAD" + d,
@@ -101,6 +103,60 @@ public sealed class ProfileKeyMacroHandler(Func<IMudSession?> session, Func<bool
         };
         return prefix.ToUpperInvariant() + key;
     }
+
+    private static string CanonicalModifiers(string prefix)
+    {
+        if (prefix.Length == 0) return "";
+        var parts = prefix.ToUpperInvariant().Split('-', StringSplitOptions.RemoveEmptyEntries);
+        bool Has(params string[] names) => parts.Any(p => names.Contains(p));
+        var known = new[] { "CTRL", "CONTROL", "CTL", "ALT", "OPTION", "SHIFT", "META", "CMD", "COMMAND", "WIN" };
+        if (parts.Any(p => !known.Contains(p))) return prefix.ToUpperInvariant(); // not modifiers: leave it as it is
+        return (Has("CTRL", "CONTROL", "CTL") ? "CTRL-" : "") + (Has("ALT", "OPTION") ? "ALT-" : "") + (Has("SHIFT") ? "SHIFT-" : "")
+               + (Has("META", "CMD", "COMMAND", "WIN") ? "META-" : "");
+    }
+
+    /// <summary>The active session has an enabled macro on <paramref name="keyName"/> (zMUD notation, any modifier order).</summary>
+    public bool HasMacro(string keyName)
+    {
+        if (session() is not { } s) return false;
+        var key = CanonicalKey(keyName);
+        return s.Profile.Active<Macro>().Any(m => CanonicalKey(m.Key) == key);
+    }
+
+    /// <summary>
+    /// The keys macOS takes before any app sees them, with where to free them. aMUD can't win these: Mission Control's
+    /// Control-arrows, Show Desktop's F11, and the F-keys while they are brightness/volume keys.
+    /// </summary>
+    private static readonly (string Key, string Where)[] MacOSReserved =
+    [
+        ("CTRL-UP", "Mission Control"), ("CTRL-DOWN", "Application windows"), ("CTRL-LEFT", "Move left a space"),
+        ("CTRL-RIGHT", "Move right a space"), ("F11", "Show Desktop"), ("CTRL-F2", "Move focus to the menu bar"),
+        ("CTRL-F3", "Move focus to the Dock"),
+    ];
+
+    /// <summary>
+    /// A note for macros on keys macOS reserves (System Settings › Keyboard › Keyboard Shortcuts), or null when none are.
+    /// Plain F-keys also need "Use F1, F2, etc. keys as standard function keys".
+    /// </summary>
+    internal static string? MacOSReservedNotice(IEnumerable<string> macroKeys)
+    {
+        var keys = macroKeys.Select(CanonicalKey).ToHashSet();
+        var taken = MacOSReserved.Where(r => keys.Contains(r.Key)).Select(r => $"{r.Key} ({r.Where})").ToList();
+        var fKeys = keys.Any(k => k is ['F', _, ..] && int.TryParse(k[1..], out var n) && n is >= 1 and <= 12);
+        if (taken.Count == 0 && !fKeys) return null;
+        var lines = new List<string>();
+        if (taken.Count > 0)
+            lines.Add($"macOS keeps these macro keys for itself: {string.Join(", ", taken)}. " +
+                      "Turn those shortcuts off in System Settings › Keyboard › Keyboard Shortcuts for the macros to run.");
+        if (fKeys)
+            lines.Add("Macros on F1–F12 need \"Use F1, F2, etc. keys as standard function keys\" " +
+                      "(System Settings › Keyboard › Keyboard Shortcuts › Function Keys), or hold fn.");
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>The keys of the active session's enabled macros, canonical (zMUD notation).</summary>
+    public IReadOnlyList<string> MacroKeys() =>
+        session() is { } s ? s.Profile.Active<Macro>().Select(m => CanonicalKey(m.Key)).Distinct().ToList() : [];
 
     private void RunMacro(IMudSession s, Macro macro)
     {

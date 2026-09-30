@@ -338,8 +338,30 @@ public static class MainMenu
             help.Add(Item("About aMUD", vm.AboutCommand));
         }
 
+        // cMUD's "Macros override menu shortcuts": a shortcut the active session has a macro on leaves the menu item while
+        // it does (every shortcut of the bar, remembered once, restored when the macro goes).
+        var shortcuts = new List<(NativeMenuItem Item, KeyGesture Gesture)>();
+        void Collect(NativeMenu menu)
+        {
+            foreach (var item in menu.Items.OfType<NativeMenuItem>())
+            {
+                if (item.Gesture is { } g) shortcuts.Add((item, g));
+                if (item.Menu is { } sub) Collect(sub);
+            }
+        }
+        // (The Window menu rebuilds its items as it opens; its shortcuts stay.)
+        foreach (var top in new[] { file, edits, view, options, actions, tools, layoutMenu, help }) Collect(top);
+        void ApplyShortcuts()
+        {
+            foreach (var (item, gesture) in shortcuts) item.Gesture = vm.MacroTakesShortcut(gesture) ? null : gesture;
+        }
+        ApplyShortcuts();
+        void OnMacrosChanged(object? sender, EventArgs e) => ApplyShortcuts();
+        vm.MacrosChanged += OnMacrosChanged;
+
         void OnPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
+            if (e.PropertyName == nameof(MainWindowViewModel.Active)) ApplyShortcuts();
             foreach (var (item, property, value) in checks)
                 if (e.PropertyName == property || e.PropertyName == nameof(MainWindowViewModel.Active)) item.IsChecked = value();
             if (e.PropertyName is nameof(MainWindowViewModel.Active) or nameof(MainWindowViewModel.SessionName)) RebuildWindow();
@@ -359,6 +381,7 @@ public static class MainMenu
                 vm.PropertyChanged -= OnPropertyChanged;
                 vm.PanelsChanged -= OnPanelsChanged;
                 vm.Sessions.CollectionChanged -= OnSessionsChanged;
+                vm.MacrosChanged -= OnMacrosChanged;
             };
 
         return

@@ -466,4 +466,32 @@ public class SessionMenuTests
         Assert.Contains("No new sessions", h.ViewModel.ImportPuttySessions(found), StringComparison.Ordinal);
         Assert.Contains("PuTTY has no saved sessions", h.ViewModel.ImportPuttySessions([]), StringComparison.Ordinal);
     }
+
+    [AvaloniaFact]
+    public async Task A_macro_on_a_menu_shortcut_takes_the_key_while_Macros_override_menu_shortcuts_is_on()
+    {
+        await using var h = TransportHarness.Create();
+        var tab = await h.ConnectAsync("Override");
+        var window = Show(h.ViewModel);
+        var close = AllItems(NativeMenu.GetMenu(window)!).Single(i => i.Header == "Close Window");
+        var gesture = close.Gesture!;
+        var key = AMud.App.Input.KeyNames.From(gesture.Key, gesture.KeyModifiers)!;
+
+        // cMUD writes modifiers in any order; the macro still matches the key.
+        var parts = key.Split('-');
+        tab.Session!.Profile.Root.Add(new Macro { Key = string.Join('-', parts[..^1].Reverse().Append(parts[^1])), Script = "say hi" });
+        h.ViewModel.OnMacrosChanged(tab);
+        Assert.True(tab.MacroHandler.HasMacro(key));
+        Assert.Null(close.Gesture); // the macro gets the key
+
+        h.ViewModel.Prefs.Set("MacroOverride", null, "0");
+        Ui.Drain();
+        Assert.Equal(gesture, close.Gesture); // the menu keeps it
+
+        h.ViewModel.Prefs.Set("MacroOverride", null, "1");
+        tab.Session.Profile.Root.Children.OfType<Macro>().Single().Enabled = false;
+        h.ViewModel.OnMacrosChanged(tab);
+        Assert.Equal(gesture, close.Gesture); // a disabled macro doesn't take it
+        window.Close();
+    }
 }

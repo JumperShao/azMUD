@@ -747,6 +747,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     {
         _session?.NotifySettingsChanged(item);
         MacroHandler.Invalidate();
+        if (item is null or Macro or ClassFolder) Shell.OnMacrosChanged(this);
         if (item is null or Button or ClassFolder or MenuItem or Variable) RebuildButtons();
         if (item is null or Gauge or StatusBarItem or ClassFolder) ScheduleStatusRefresh();
     }

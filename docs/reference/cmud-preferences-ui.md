@@ -72,7 +72,7 @@ Two columns of check boxes, then three number fields and a check box.
 | Word-wrap command line | checkbox | [x] | `WrapCommand` | — (always wraps) |
 | Use threads for command line | checkbox | [x] | (none known) | — |
 | *(gap)* | | | | |
-| Macros override menu shortcuts | checkbox | [x] | `MacroOverride` | — |
+| Macros override menu shortcuts | checkbox | [x] | `MacroOverride` | `MacroOverride` (a macro takes its key from the menu; keys macOS reserves still need freeing in System Settings) |
 | Ctrl-Alt-key sends Ctrl-key | checkbox | [ ] | `CtrlAlt` | — |
 | F1 opens Help instead of Reference | checkbox | [ ] | (none) | — (aMUD has one help window) |
 | *right column:* Show clock | checkbox | [x] | `Clock` | `Clock` |
@@ -91,7 +91,7 @@ Two columns of check boxes, then three number fields and a check box.
 aMUD adds on this tab: `TabOutputWords`, `ForceLower` (a zMUD ID), `HistoryPrefix`, `ScrollOnInput`.
 
 **Not implemented in aMUD**: Smart command line (switch), Activate NumLock (N/A), Word-wrap command line (switch),
-Use threads for command line, Macros override menu shortcuts (switch), Ctrl-Alt-key sends Ctrl-key, F1 opens Help
+Use threads for command line, Ctrl-Alt-key sends Ctrl-key, F1 opens Help
 instead of Reference (N/A), Allow any key to be a macro, Enable Macros in Character Mode, Expand Aliases with tab
 completion, Server-based Tab completion, Minimum command length to save.
 

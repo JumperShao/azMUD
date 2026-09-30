@@ -59,7 +59,7 @@ public sealed partial class PreferenceCatalog
     /// </summary>
     private static Dictionary<string, string[]> PageOrder => new(StringComparer.OrdinalIgnoreCase)
     {
-        ["User Interface/Command line"] = ["AutoClear", "Clock", "TwentyFourhr", "ShowTickTimer", "TabOutputWords", "ForceLower", "HistoryNum", "BellColumn", "ColumnNum"],
+        ["User Interface/Command line"] = ["AutoClear", "MacroOverride", "Clock", "TwentyFourhr", "ShowTickTimer", "TabOutputWords", "ForceLower", "HistoryNum", "BellColumn", "ColumnNum"],
         ["User Interface/Buttons"] = ["Toolbar1", "Toolbar2", "Toolbar3", "Toolbar4", "DefButtonWidth", "DefButtonHeight"],
         ["User Interface/Spelling"] =["SpellCheck", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst"],
         ["Session/Emulation"] = ["DoMCP", "TelnetOptions", "DoMXP", "DoMCCP", "DoNAWS", "DoEOR", "TermType"],
@@ -739,6 +739,16 @@ public sealed partial class PreferenceCatalog
             AppStorage = AppInt(p => p.HistorySize, (p, v) => p.HistorySize = v, 500),
             Target = PreferenceTarget.CommandLine | PreferenceTarget.Scripting,
             Help = "Up and Down recall them; the history is saved with each session. Also the size of the ! history.",
+        });
+        l.Add(new("MacroOverride", "User Interface", "Command line", "Macros override menu shortcuts", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            AppStorage = AppSlot.Value("MacroOverride"),
+            Target = PreferenceTarget.App,
+            Help = "A menu shortcut on a key the session has a macro on is given to the macro (the menu item keeps working from the menu). " +
+                   "Keys macOS itself reserves (Mission Control's ⌃↑ ⌃↓ ⌃← ⌃→, F11, the media keys) never reach any app: free them in " +
+                   "System Settings › Keyboard › Keyboard Shortcuts.",
+            Keywords = "macro key shortcut menu",
         });
         l.Add(new("AutoClear", "User Interface", "Command line", "Auto-clear command line", PreferenceKind.Bool, "0")
         {

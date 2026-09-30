@@ -926,6 +926,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
         if (e.Profile is null) ApplyDisplayPreferences();
         if (e.Profile is null) ApplyLayoutPreferences();
+        if (e.Profile is null) MacrosChangedForPreferences();
         if (e.Profile is null && (e.Targets & PreferenceTarget.CommandLine) != 0) ApplyClockPreferences();
         foreach (var session in Sessions) session.OnPreferencesChanged(e);
     }

@@ -699,6 +699,19 @@ public class SettingsEditorWorkflowTests
     [InlineData("KEY_PAD-", "KEY_PAD-")]
     [InlineData("F5", "F5")]
     [InlineData("CTRL-ALT-DEC", "CTRL-ALT-KEY_PAD.")]
+    [InlineData("SHIFT-CTRL-UP", "CTRL-SHIFT-UP")]
+    [InlineData("shift-alt-ctrl-F2", "CTRL-ALT-SHIFT-F2")]
+    [InlineData("CMD-SHIFT-K", "SHIFT-META-K")]
     public void ImportedKeypadMacroNames_MatchTheKeypadKeys(string cmud, string canonical) =>
         Assert.Equal(canonical, AMud.App.Input.ProfileKeyMacroHandler.CanonicalKey(cmud));
+
+    [Fact]
+    public void Macros_on_keys_macOS_keeps_get_a_note_on_where_to_free_them()
+    {
+        var note = AMud.App.Input.ProfileKeyMacroHandler.MacOSReservedNotice(["SHIFT-CTRL-UP", "CTRL-UP", "F5", "KEY8"])!;
+        Assert.Contains("CTRL-UP (Mission Control)", note);
+        Assert.DoesNotContain("CTRL-SHIFT-UP", note);
+        Assert.Contains("standard function keys", note);
+        Assert.Null(AMud.App.Input.ProfileKeyMacroHandler.MacOSReservedNotice(["KEY8", "CTRL-SHIFT-UP", "ALT-F5"]));
+    }
 }
