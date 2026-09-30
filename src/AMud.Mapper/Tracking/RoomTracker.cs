@@ -69,6 +69,19 @@ public enum TrackOutcome
 /// <summary>Result of <see cref="RoomTracker.OnRoomInfo"/>.</summary>
 public sealed record TrackResult(TrackOutcome Outcome, MapRoom? Room, PendingMove? Move = null, bool NameMismatch = false);
 
+/// <summary>cMUD's Auto Connect choice (Map Preferences › Interface): which neighbouring rooms a new room is linked to.</summary>
+public enum AutoConnectMode
+{
+    /// <summary>None: new rooms are linked only by the move that made them.</summary>
+    None,
+
+    /// <summary>Not diagonals: the rooms north, east, south and west of it.</summary>
+    NotDiagonals,
+
+    /// <summary>All directions: the eight compass neighbours.</summary>
+    AllDirections,
+}
+
 /// <summary>Options for <see cref="RoomTracker"/>.</summary>
 public sealed class TrackerOptions
 {
@@ -102,6 +115,15 @@ public sealed class TrackerOptions
 
     /// <summary>Always connect to an existing room at the target position, whatever its name (cMUD <c>AlwaysConnect</c>).</summary>
     public bool AlwaysConnect { get; set; }
+
+    /// <summary>
+    /// cMUD's Auto Connect (Map Preferences › Interface; the map's <c>AutoConnect</c> and <c>AutoDiag</c>): a room made in
+    /// Map mode is linked to the rooms next to it on the grid (<see cref="RoomTracker.AutoConnect"/>).
+    /// </summary>
+    public AutoConnectMode AutoConnect { get; set; }
+
+    /// <summary>"Only autoconnect using keypad": <see cref="AutoConnect"/> only for rooms made with Keyboard Creation (cMUD's default).</summary>
+    public bool AutoConnectKeypadOnly { get; set; } = true;
 
     /// <summary>Create the reverse half of new links (cMUD default: two-way).</summary>
     public bool TwoWayLinks { get; set; } = true;
@@ -613,9 +635,45 @@ public sealed class RoomTracker
         if (obs.Vnum is not null) Editor.SetProperty(room, nameof(MapRoom.Flags), room.Flags | RoomFlags.RealVnum);
         var via = CreateLink(move, from, room, obs, stub);
         if (Options.CreateStubs && obs.Exits is not null) AddObservedExits(room, obs);
+        if (!Options.AutoConnectKeypadOnly) AutoConnect(room, from.Id, exitsObserved: Options.CreateStubs && obs.Exits is not null);
         group.Dispose();
         RoomCreated?.Invoke(this, room);
         return Finish(new TrackResult(TrackOutcome.Created, room, move), room, obs, via, from.Id);
+    }
+
+    /// <summary>
+    /// cMUD's Auto Connect for a room just made in Map mode: links it both ways to the room one grid step away in each
+    /// compass direction (<see cref="TrackerOptions.AutoConnect"/>: all eight, or not the diagonals; never up or down) that
+    /// has no link of its own that way. With "Only autoconnect stub exits" (<see cref="TrackerOptions.ConnectStub"/>) the
+    /// neighbour must have an unexplored stub pointing back; with <paramref name="exitsObserved"/> (the MUD listed the
+    /// room's exits) the room must have that exit. The links are untested. Does nothing outside Map mode, so Follow mode
+    /// never changes the map. Returns the number of links made.
+    /// </summary>
+    public int AutoConnect(MapRoom room, int cameFromId = -1, bool exitsObserved = false)
+    {
+        if (Mode != MapperMode.Map || Options.AutoConnect == AutoConnectMode.None || room.Zone is not { } zone) return 0;
+        using var scope = RecordScope();
+        using var group = Editor.Group("Auto connect");
+        var linked = 0;
+        foreach (var dir in MapDirs.Standard)
+        {
+            if (!dir.IsCompass() || (Options.AutoConnect == AutoConnectMode.NotDiagonals && dir is not (MapDir.North or MapDir.East or MapDir.South or MapDir.West)))
+                continue;
+            var here = FindDirectionExit(room.Id, dir);
+            if (here is { IsStub: false } || (exitsObserved && here is null)) continue;
+            var back = dir.Reverse();
+            var (x, y, z) = Offset(room, zone, dir);
+            foreach (var neighbour in Database.RoomsAt(zone.Id, x, y, z))
+            {
+                if (neighbour.Id == room.Id || neighbour.Id == cameFromId || neighbour.IsDeleted) continue;
+                var theirs = FindDirectionExit(neighbour.Id, back);
+                if (theirs is { IsStub: false } || (Options.ConnectStub && theirs is null)) continue;
+                Editor.LinkRooms(room.Id, dir, neighbour.Id, back, twoWay: Options.TwoWayLinks, tested: false);
+                linked++;
+                break;
+            }
+        }
+        return linked;
     }
 
     private MapExit CreateLink(PendingMove move, MapRoom from, MapRoom to, RoomObservation obs, MapExit? stub)

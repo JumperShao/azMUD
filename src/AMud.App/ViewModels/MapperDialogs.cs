@@ -34,6 +34,9 @@ public interface IMapperDialogs
 
     /// <summary>Asks a yes/no question (<paramref name="confirm"/> is the yes button); true = confirmed.</summary>
     Task<bool> ConfirmAsync(string title, string question, string confirm);
+
+    /// <summary>Shows the configuration wizard (Config › New Configuration, Reconfigure) until it is finished or cancelled.</summary>
+    Task ShowMapperConfigWizardAsync(MapperConfigWizardViewModel wizard);
 }
 
 /// <summary>

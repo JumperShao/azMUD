@@ -21,6 +21,13 @@ public sealed record PathOptions
     /// </summary>
     public string? DefaultDoorName { get; init; }
 
+    /// <summary>
+    /// A door link's step sends its door command in place of the move (cMUD's <c>SendDoorDir</c>, Map Preferences ›
+    /// Strings and Doors › "Only send door command, do not send direction"; INFERRED key): for door scripts that move
+    /// you themselves. Only when door commands are sent (<see cref="SendDoorCommands"/>).
+    /// </summary>
+    public bool DoorCommandOnly { get; init; }
+
     /// <summary>Consider <c>PortalTbl</c> portals (commands usable from anywhere).</summary>
     public bool UsePortals { get; init; } = true;
 
@@ -84,11 +91,7 @@ public sealed class MapPath
         get
         {
             var list = new List<string>();
-            foreach (var s in Steps)
-            {
-                if (Options.SendDoorCommands) list.AddRange(s.DoorCommands);
-                list.AddRange(s.MoveCommands);
-            }
+            foreach (var s in Steps) list.AddRange(CommandsFor(s));
             return list;
         }
     }
@@ -105,15 +108,21 @@ public sealed class MapPath
         var items = new List<string>();
         foreach (var s in steps)
         {
-            if (options.DoorCommandsInSpeedwalk && s.DoorCommands.Count > 0) items.Add(string.Join(";", s.DoorCommands));
-            items.Add(s.MoveText);
+            var door = options.DoorCommandsInSpeedwalk && s.DoorCommands.Count > 0;
+            if (door) items.Add(string.Join(";", s.DoorCommands));
+            if (!door || !options.DoorCommandOnly) items.Add(s.MoveText);
         }
         return Speedwalk.Format(items, dirs, leadingChar);
     }
 
-    /// <summary>The commands of one step: door commands first (when <see cref="PathOptions.SendDoorCommands"/>), then the move.</summary>
+    /// <summary>
+    /// The commands of one step: door commands first (when <see cref="PathOptions.SendDoorCommands"/>), then the move (not
+    /// after a door command with <see cref="PathOptions.DoorCommandOnly"/>).
+    /// </summary>
     public IReadOnlyList<string> CommandsFor(PathStep step) =>
-        Options.SendDoorCommands ? [.. step.DoorCommands, .. step.MoveCommands] : step.MoveCommands;
+        !Options.SendDoorCommands || step.DoorCommands.Count == 0 ? step.MoveCommands
+        : Options.DoorCommandOnly ? step.DoorCommands
+        : [.. step.DoorCommands, .. step.MoveCommands];
 }
 
 /// <summary>

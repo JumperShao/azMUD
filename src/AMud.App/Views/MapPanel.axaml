@@ -112,6 +112,9 @@
         <MenuItem Header="Find Location on MUD" Command="{Binding FindLocationCommand}" IsEnabled="{Binding HasMap}" />
       </MenuItem>
       <MenuItem Header="Config">
+        <MenuItem Header="New Configuration…" Command="{Binding NewConfigurationCommand}" />
+        <MenuItem Header="Reconfigure…" Command="{Binding ReconfigureCommand}" />
+        <Separator />
         <MenuItem Header="Import Config">
           <MenuItem Header="From zfg File…" Command="{Binding ImportConfigCommand}" CommandParameter="zfg" />
           <MenuItem Header="From txt File…" Command="{Binding ImportConfigCommand}" CommandParameter="txt" />

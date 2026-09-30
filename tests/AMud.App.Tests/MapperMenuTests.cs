@@ -75,7 +75,8 @@ public class MapperMenuTests
         Assert.Equal(["Speedwalk Mode", "---", "Recall", "Set Current Position", "---", "Set Recall Location", "Set Start Location",
             "Clear Start Location", "---", "Look (Reload Room Info)", "Find Location on MUD"], Headers(Top(panel, "Actions")));
         Assert.Equal(["Fast Mode", "Safe Mode", "Slow Mode"], Headers(Item(panel, "Actions", "Speedwalk Mode")));
-        Assert.Equal(["Import Config", "Export Config", "Save Config", "---", "Configuration Settings…"], Headers(Top(panel, "Config")));
+        Assert.Equal(["New Configuration…", "Reconfigure…", "---", "Import Config", "Export Config", "Save Config", "---", "Configuration Settings…"],
+            Headers(Top(panel, "Config")));
         Assert.Equal(["From zfg File…", "From txt File…", "From Clipboard"], Headers(Item(panel, "Config", "Import Config")));
         Assert.Equal(["To txt File…", "To Clipboard"], Headers(Item(panel, "Config", "Export Config")));
         Assert.Equal(5, Top(panel, "Help").Items.Count);

@@ -129,6 +129,12 @@ public sealed partial class MapViewModel
     private bool _dragSelect = true;
 
     /// <summary>
+    /// The room tooltip (cMUD's Map Preferences › Interface › Hint, the map's <c>RoomHint</c> template, see
+    /// <see cref="AMud.Mapper.Model.RoomHintTemplate"/>); null, or a null result, shows aMUD's own (<see cref="MapView.Describe"/>).
+    /// </summary>
+    public Func<MapRoom, string?>? RoomHint { get; set; }
+
+    /// <summary>
     /// Speedwalk when double-click on room (cMUD's Map Preferences › Speedwalking, the map's <c>DoubleSpeed</c>): outside
     /// edit mode a double-click on a room walks there; off, it does nothing.
     /// </summary>

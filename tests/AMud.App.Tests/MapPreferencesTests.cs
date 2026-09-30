@@ -77,6 +77,8 @@ public class MapPreferencesTests
         [
             "UseRoomName", "ShowRoomNum", "ShowTested", "DrawDoNotEnter", "FillAbove", "FillBelow", "ShowGrid", "Snap", "DragSelect",
             "ConnectStub", "AlwaysConnect", "AutoDoor", "SaveDoorPath", "LookCommand", "GridXInc", "GridYInc",
+            // Added with the Auto Connect, door and interface options (October 2026).
+            "ShowOutput", "AutoConnect", "AutoConnectKeypad", "RoomHint", "DefDoor", "SendDoorDir",
         ];
         // Preferences › Mapper (Room capture, Failed moves, Walking and display) and Protocols › GMCP room data, with
         // cMUD's Slow walking options (also on Preferences › Scripting).
@@ -98,8 +100,9 @@ public class MapPreferencesTests
         Assert.Equal(["MapAutoPrompt", "MapPromptChar", "MapPromptPattern", "MapBlankLineEnds"], byTab["Configuration/MUD Prompt"]);
         Assert.Equal("MapCapture", byTab["Configuration/Room data"][0]);
         Assert.Equal(["MapFailures"], byTab["Configuration/Failed moves"]);
-        Assert.Equal(["Snap", "ConnectStub", "DragSelect", "AlwaysConnect", "GridXInc", "GridYInc"], byTab["Interface/Interface"]);
-        Assert.Equal(["LookCommand", "AutoDoor"], byTab["Strings and Doors/Strings and Doors"]);
+        Assert.Equal(["Snap", "ShowOutput", "AutoConnect", "AutoConnectKeypad", "ConnectStub", "RoomHint", "DragSelect", "AlwaysConnect",
+            "GridXInc", "GridYInc"], byTab["Interface/Interface"]);
+        Assert.Equal(["DefDoor", "SendDoorDir", "LookCommand", "AutoDoor"], byTab["Strings and Doors/Strings and Doors"]);
         Assert.Equal(["MapWalkMode", "SaveDoorPath", "MapUseVnum", "MapSafeBurst", "MapRecordVnums", "WalkTimeout", "AbortWalk"],
             byTab["Speedwalking/Speedwalking"]);
 
@@ -117,7 +120,7 @@ public class MapPreferencesTests
         Assert.Equal("%pref(MapNameColor) · aMUD", vm.Item("MapNameColor")!.IdText);
         Assert.Equal("%pref(WalkTimeout)", vm.Item("WalkTimeout")!.IdText); // cMUD's own, from its Scripting tab
         vm.ShowPage("Interface");
-        Assert.Equal(["", "aMUD options", "Grid of the zone " + h.MapperView.View.Zone!.Name], vm.Groups.Select(g => g.Title));
+        Assert.Equal(["", "Auto Connect", "", "aMUD options", "Grid of the zone " + h.MapperView.View.Zone!.Name], vm.Groups.Select(g => g.Title));
     }
 
     [AvaloniaFact]

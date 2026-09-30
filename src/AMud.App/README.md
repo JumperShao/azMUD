@@ -261,7 +261,20 @@ which is already a real dialog here.
     else the current one: the map's `[Startup] RecallRoom`, and `StartRoom` with `DoStart`), Clear Start Location, Look
     (Reload Room Info) and Find Location on MUD (send the map's look command, `look` unless `%look` or Map Preferences'
     Look Command change it, and re-read the room or locate it on the map, as `#LOOK` and `#FIND`);
-  * **Config**: Import Config ▸ (From zfg File…, From txt File…, From Clipboard), Export Config ▸ (To txt File…, To
+  * **Config**: New Configuration… and Reconfigure…, the configuration wizard (`MapperConfigWizardViewModel`,
+    `Views/MapperConfigWizardWindow.axaml`; cMUD's help topics 2772 and 2773), in three steps. *Room text*: Send and
+    Capture sends the move typed (`south`, cMUD's default, then the last one used, `amud.mapper.wizard.command`) to the
+    MUD once, with `ClientSession.Send` (no aliases), and `MapperConfigCapture` records the MUD's lines until the prompt
+    (GA/EOR, or a prompt-like line after the exits) or until the wait runs out (5 s); the mapper is told about the move
+    only in Follow mode, so in Map mode no room is made from it. Offline (cMUD's offline mode, with or without a
+    connection) the text is pasted (ANSI codes in it become colours) or Load Log File… reads a log's last 300 lines
+    (`LogReader`). Detect: room name, description. *Mark the room*: the lines in their colours, the proposed name,
+    description, exits and prompt highlighted (`MapperConfigurator.Propose`; Reconfigure proposes what the current
+    settings find), and buttons to mark the selected line. *Settings*: the settings derived from the marking
+    (`MapperConfigurator.Derive`: the name colour named in the session's palette, else its line; the vnum, exit and
+    prompt patterns; the description, exits-first and blank-line switches), before and after, and a test run of the
+    capture on the text (`MapperConfigurator.Check`). Finish stores them as the session's `MapperSettings` and saves
+    the profile; Cancel changes nothing. Import Config ▸ (From zfg File…, From txt File…, From Clipboard), Export Config ▸ (To txt File…, To
     Clipboard), Save Config (saves the session's profile, where the configuration lives) and Configuration Settings…
     (Map Preferences at Configuration › Room Name). The configuration is the session's `MapperSettings` (room capture, failure
     messages, walking) as text: a `[Mapper]` section with the `amud.mapper.*` keys without the prefix, one `failure=`
@@ -278,8 +291,7 @@ which is already a real dialog here.
 
   Left out rather than shown disabled: File › Print (the map cannot be printed; Tools › Map › Export Map Image… writes a
   PNG), View › Toolbars › Customize and View › Lock Toolbars (the toolbars are fixed), Edit › Relink Link (cMUD's help
-  names it, Ctrl-R, but does not say what it does; a link's end is moved by dragging it), and Config › New configuration
-  and Reconfigure (the configuration wizard is not written yet; the capture is configured in Configuration Settings).
+  names it, Ctrl-R, but does not say what it does; a link's end is moved by dragging it).
   Keyboard Creation has no keys for up and down (cMUD's help does not say which it uses). Other sessions sharing a map
   read its changed map preferences, recall and start locations when they open it again;
 * the **main toolbar**, cMUD's in the order of its `mapper.tbz` (docs/formats/cmud-other-files.md §4; | is a separator):
@@ -1779,9 +1791,9 @@ and appends the flood measurements to `flood-timing.txt`.
     session's); Room
     Properties' Exits page edits a link's command and door name (its directions, one-way and door kind are in the link's
     menu); the map cannot be printed (Export Map Image… writes a PNG);
-  * the text capture has no cMUD configuration wizard (set the name colour with "Use last room's colour" after a
-    room was captured; the map menu's Config › New configuration and Reconfigure are left out) and no multi-line exits,
-    exits in the prompt or exits in the name line; cMUD's binary `.zfg` configuration files cannot be read;
+  * the text capture has no multi-line exits, exits in the prompt or exits in the name line (so the configuration
+    wizard cannot propose them); of cMUD's binary `.zfg` configuration files only the prompt pattern is read; the
+    wizard's live capture sends the move without aliases; Auto Door creation and editing the door strings are not there;
   * the map menu has no Print, Relink Link (undocumented in cMUD), Customize or Lock Toolbars; Keyboard Creation has no
     up/down keys; the map's preferences, the recall and start locations reach other sessions sharing the map when they open it
     again;

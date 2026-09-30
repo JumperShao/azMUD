@@ -95,8 +95,8 @@ and saving writes only the keys an edit changed).
 | `PromptStepSafe` | 0 | "Wait for prompt in SAFE speedwalking" (Configuration › MUD Prompt) | A Safe step counts as done at the next prompt | read, not used |
 | `PromptStepSlow` | 1 | "Wait for prompt in SLOW speedwalking" (MUD Prompt) | Slow walking sends the next step when the prompt arrives (the `#OK` help: "the next step will be sent to the MUD when the MUD Prompt is received") | read, not used (aMUD's Slow walk steps on the room) |
 | `BlankPrompt` | 1 | "Allow blank line to trigger speedwalking as prompt" (MUD Prompt) | | read, not used |
-| `DefDoor` | `door` | "Default door name if %2 is not defined" (Strings and Doors) | `%2` of a door script when the link has no door name | **Used** (`PathOptions.DefaultDoorName`) |
-| `SendDoorDir` | 0 | "Only send door command, do not send direction" (Strings and Doors) | After opening a door, do not send the move itself (INFERRED; the key's name reads the other way) | read, not used |
+| `DefDoor` | `door` | "Default door name if %2 is not defined" (Strings and Doors) | `%2` of a door script when the link has no door name | **Used** (`PathOptions.DefaultDoorName`, in walks and `%pathfrom`) |
+| `SendDoorDir` | 0 | "Only send door command, do not send direction" (Strings and Doors) | After opening a door, do not send the move itself (INFERRED; the key's name reads the other way) | **Used** (October 2026: `PathOptions.DoorCommandOnly`) |
 | `AutoDoor` | 1 | "Auto Door creation" (Strings and Doors) | Create a door when the MUD reports one (INFERRED from the dialog: it is the page's only other door check box). aMUD reads it as "send door commands while walking" (`PathOptions.SendDoorCommands`), a doubtful reading | used (as the walk's door commands) |
 | `LookCommand` | `look` | "Look Command" (Strings and Doors) | `%look` | **Used** |
 | `ShowTested` | 0 | "Show untested links as gray" (Appearance › General) | `ExitTbl.Tested` | **Used** |
@@ -108,12 +108,13 @@ and saving writes only the keys an edit changed).
 | `FontName`, `FontSize`, `FontStyle`, `FontCol` | Segoe UI, 9, 0, 0 | "Set Map Font" (General) | Map label font | **Used** |
 | `FillAbove`, `FillBelow` | 0, 1 | "Solid above", "Solid below" (Appearance › Colors) | Shade the levels above and below | **Used** |
 | `Snap` | 1 | "Snap to grid" (Interface) | | **Used** |
-| `ShowOutput` | 1 | "Output room info when offline" (Interface) | Print the room's name and description when moving on the map offline | read, not used |
+| `ShowOutput` | 1 | "Output room info when offline" (Interface) | Print the room's name and description when moving on the map offline | **Used** (October 2026: the room's name, description and exits as local lines) |
 | `UseRoomName` | 1 | "Use Room ID value instead of vNum" (Interface)? | Label rooms with their short name (ID) | **Used** (room labels) |
-| `AutoConnect`, `AutoDiag` | 0, 0 | Auto Connect: "All directions" / "Not diagonals" / "None" (Interface) | `AutoConnect` off = None; on, `AutoDiag` picks all directions or not diagonals | read, not used |
-| `AlwaysConnect` | 0 | "Only autoconnect using keypad" (Interface), inverted | | **Used** (the tracker) |
+| `AutoConnect`, `AutoDiag` | 0, 0 | Auto Connect: "All directions" / "Not diagonals" / "None" (Interface) | `AutoConnect` off = None; on, `AutoDiag` picks all directions or not diagonals | **Used** (October 2026: `RoomTracker.AutoConnect`, Map mode only) |
+| `AlwaysConnect` | 0 | "Only autoconnect using keypad" (Interface), inverted (INFERRED) | | **Used** (the tracker), as aMUD's "Always link to an existing room in that direction" |
+| `AutoConnectKeypad` | 1 | aMUD's own key for "Only autoconnect using keypad" (Interface), until cMUD's is known | Auto Connect only for Keyboard Creation's rooms | **Used** (aMUD only; cMUD ignores it) |
 | `ConnectStub` | 1 | "Only autoconnect stub exits" (Interface) | | **Used** (the tracker) |
-| `RoomHint` | `<name>\n#<id>` | "Hint" (Interface): "Use @vars, %func, \n, <id>, <vnum>, <name>, <x>, <y>" | The room tooltip | read, not used |
+| `RoomHint` | `<name>\n#<id>` | "Hint" (Interface): "Use @vars, %func, \n, <id>, <vnum>, <name>, <x>, <y>" | The room tooltip | **Used** (October 2026: `RoomHintTemplate`; absent or empty: aMUD's own tooltip) |
 | `ShowGrid`, `GridInc`, `GridIncY` | 0, 120, 120 | View › Grid | Grid display and spacing | `ShowGrid` **used**; the spacing comes from the zone |
 | `DragSelect` | 0 | View › Drag to Select Rooms | | **Used** |
 | `ParseMode` | – | (`%parsemode`) | | **Used** |

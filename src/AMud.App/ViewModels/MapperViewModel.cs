@@ -111,7 +111,13 @@ public sealed partial class MapperViewModel : ViewModelBase
         View.SnapToGrid = prefs.Snap;
         View.DragSelect = prefs.DragSelect;
         View.WalkOnDoubleClick = prefs.DoubleSpeed;
+        // Map Preferences › Interface › Hint (RoomHint): the room tooltip, its @vars and %functions expanded by the session.
+        var hint = prefs.RoomHint;
+        View.RoomHint = hint.Trim().Length == 0 ? null : room => RoomHintTemplate.Format(hint, room, ExpandHint);
     }
+
+    private string? ExpandHint(string text) =>
+        _mapper?.Client is { } client && AMud.App.Scripting.SessionScripting.For(client) is { } scripting ? scripting.TryExpand(text) : null;
 
     // ------------------------------------------------------------------ toolbar
 

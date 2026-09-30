@@ -55,9 +55,13 @@ public sealed class MapService : IMapService
         {
             SendDoorCommands = preferences.AutoDoor,
             DoorCommandsInSpeedwalk = preferences.SaveDoorPath,
+            DefaultDoorName = preferences.DefaultDoor,
+            DoorCommandOnly = preferences.SendDoorDir,
         };
         Tracker.Options.ConnectStub = preferences.ConnectStub;
         Tracker.Options.AlwaysConnect = preferences.AlwaysConnect;
+        Tracker.Options.AutoConnect = preferences.AutoConnectMode;
+        Tracker.Options.AutoConnectKeypadOnly = preferences.AutoConnectKeypad;
         Tracker.Options.ParseMode = preferences.ParseMode is >= 0 and <= 2 ? preferences.ParseMode : 0;
         Tracker.Options.FastMoves = WalkMode == 0;
     }

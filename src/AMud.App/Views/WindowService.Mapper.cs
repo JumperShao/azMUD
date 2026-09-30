@@ -70,6 +70,13 @@ public sealed partial class WindowService : IMapperDialogs
         return await dialog.ShowDialog<int?>(MapperOwner()) == 0;
     }
 
+    public async Task ShowMapperConfigWizardAsync(MapperConfigWizardViewModel wizard)
+    {
+        var dialog = new MapperConfigWizardWindow { DataContext = wizard };
+        wizard.CloseRequested += accepted => dialog.Close(accepted);
+        await dialog.ShowDialog<bool>(MapperOwner());
+    }
+
     /// <summary>The active floating tool window (the floating map) when there is one, else the main window.</summary>
     private Window MapperOwner() => owner.OwnedWindows.OfType<ToolHostWindow>().FirstOrDefault(w => w.IsActive) ?? owner;
 }

@@ -2,7 +2,10 @@ using System.Globalization;
 using AMud.App.Mapping;
 using AMud.App.Preferences;
 using AMud.App.Services;
+using AMud.Client.Ansi;
+using AMud.Client.Logging;
 using AMud.Core.Mapping;
+using AMud.Core.Text;
 using AMud.Mapper.Model;
 using AMud.Mapper.Services;
 using AMud.Mapper.Tracking;
@@ -18,8 +21,8 @@ namespace AMud.App.ViewModels;
 /// Config, Help; <c>Views/MapPanel.axaml</c>). Most reuse the toolbar and context-menu features; the rest are here: Save
 /// As, Exit, the toolbars, grid, snap and drag-select options, Normal Size, Centre on selected room, the spreadsheet
 /// view, Map Preferences (Map Properties, Configuration Settings), Portals, zone New/Rename/Delete/Refresh, Keyboard
-/// Creation, the speedwalk mode, recall and start locations, Look and Find, the mapper configuration's import and export,
-/// and the help topics.
+/// Creation, the speedwalk mode, recall and start locations, Look and Find, the configuration wizard (New Configuration,
+/// Reconfigure), the mapper configuration's import and export, and the help topics.
 /// </summary>
 /// <remarks>
 /// Nothing here sends a MUD-specific command: Look and Find send the map's look command (cMUD's generic <c>look</c>
@@ -506,6 +509,8 @@ public sealed partial class MapperViewModel
         {
             if (exit is { IsStub: true }) _map.Editor.Unlink(exit.Id);
             room = _map.MakeRoom(dir.ShortName());
+            // Map Preferences › Interface › Auto Connect: the new room is linked to its neighbours too.
+            if (room is not null) _map.Tracker.AutoConnect(room, from.Id);
         }
         if (room is null) return false;
         View.CenterOnCurrentRoom();
@@ -627,6 +632,78 @@ public sealed partial class MapperViewModel
         _map?.Database.GetRoom(roomId) is { } r ? (r.Name.Length > 0 ? r.Name : "room " + r.Id) : "room " + roomId;
 
     // ================================================================== Config
+
+    /// <summary><see cref="AMud.Core.Model.Profile.Options"/> key of the configuration wizard's last move command.</summary>
+    public const string WizardCommandOptionKey = "amud.mapper.wizard.command";
+
+    private static readonly IReadOnlyList<FileFilter> LogFileFilters =
+        [new("Logs", "*.log", "*.txt", "*.ans", "*.htm", "*.html"), new("All files", "*")];
+
+    /// <summary>
+    /// Config › New Configuration: the configuration wizard (<see cref="MapperConfigWizardViewModel"/>) from the default
+    /// text capture settings.
+    /// </summary>
+    [RelayCommand]
+    public Task<bool> NewConfigurationAsync() => RunConfigWizardAsync(reconfigure: false);
+
+    /// <summary>Config › Reconfigure (cMUD: "you can start the wizard by selecting Reconfigure"): the wizard with the current settings.</summary>
+    [RelayCommand]
+    public Task<bool> ReconfigureAsync() => RunConfigWizardAsync(reconfigure: true);
+
+    /// <summary>
+    /// Runs the configuration wizard for the session. Finish stores its settings in the session (as Map Preferences'
+    /// Configuration tabs would) and saves the profile; Cancel changes nothing. Its only command to the MUD is the one
+    /// move it sends when Send and Capture is pressed; without a connection it works on pasted text or a log file.
+    /// </summary>
+    public async Task<bool> RunConfigWizardAsync(bool reconfigure)
+    {
+        if (_mapper is not { } mapper)
+        {
+            ActionText = "Open a session or map first.";
+            return false;
+        }
+        if (Dialogs is null) return false;
+        var client = mapper.Client;
+        var ansi = client?.Options.Ansi;
+        var palette = ansi?.Palette ?? AnsiPalette.ZMud;
+        var host = new MapperConfigWizardHost
+        {
+            IsConnected = () => mapper.Client is { IsConnected: true },
+            Capture = client is null ? null : (command, timeout) => MapperConfigCapture.CaptureAsync(mapper, command, timeout),
+            PickLogFile = PickFile is { } pick ? () => pick("Load Log File", LogFileFilters) : null,
+            ReadLog = path => LogReader.ReadFile(path, ansi),
+            ParseText = text => LogReader.Read(text, LogFormat.Ansi, ansi),
+            ResolveColor = spec => CmudColors.TryParse(spec, palette, out var c) ? c : MapperSettings.ParseHex(spec),
+            ColorName = color => ColorName(color, palette),
+            Directions = _map?.Directions,
+            LastCommand = mapper.Profile.Options.GetValueOrDefault(WizardCommandOptionKey),
+            GmcpRooms = mapper.HasGmcpRoomData,
+            CaptureMethod = mapper.Settings.CaptureMethod,
+        };
+        var wizard = new MapperConfigWizardViewModel(mapper.Settings, reconfigure, host);
+        await Dialogs.ShowMapperConfigWizardAsync(wizard);
+        if (!wizard.Accepted || wizard.Result is not { } settings)
+        {
+            ActionText = "Mapper configuration cancelled: nothing changed.";
+            return false;
+        }
+        mapper.Settings = settings; // stored in the profile and applied
+        if (wizard.UsedCommand is { } used) mapper.Profile.Options[WizardCommandOptionKey] = used;
+        SaveProfile?.Invoke();
+        RefreshMenuState();
+        ActionText = "Mapper configured from the room text.";
+        return true;
+    }
+
+    /// <summary>A colour's cMUD name in the palette (<c>yellow</c>, <c>bold yellow</c>), or null when the palette lacks it.</summary>
+    private static string? ColorName(RgbColor color, AnsiPalette palette)
+    {
+        string[] names = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
+        for (var i = 0; i < 16; i++)
+            if (palette[i] is var p && p.R == color.R && p.G == color.G && p.B == color.B)
+                return i < 8 ? names[i] : "bold " + names[i - 8];
+        return null;
+    }
 
     /// <summary>
     /// Config › Import config › From zfg file / from txt file / from clipboard: reads a mapper configuration (the room

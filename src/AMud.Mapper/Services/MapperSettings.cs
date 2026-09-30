@@ -121,6 +121,33 @@ public sealed class MapperSettings
         return c;
     }
 
+    /// <summary>
+    /// A copy with the text capture settings (cMUD's four Configuration pages: room name, description, exits, prompt) back
+    /// to their defaults, and the rest kept (where rooms come from, the failure messages, walking, colours): the start
+    /// of the configuration wizard's New Configuration.
+    /// </summary>
+    public MapperSettings WithDefaultTextCapture()
+    {
+        var d = new MapperSettings();
+        var c = Clone();
+        c.CaptureName = d.CaptureName;
+        c.NameColor = d.NameColor;
+        c.NameLine = d.NameLine;
+        c.NamePattern = d.NamePattern;
+        c.NameAfterPrompt = d.NameAfterPrompt;
+        c.NameEndsWithPeriod = d.NameEndsWithPeriod;
+        c.NameProperCase = d.NameProperCase;
+        c.VnumPattern = d.VnumPattern;
+        c.CaptureDescription = d.CaptureDescription;
+        c.ExitPattern = d.ExitPattern;
+        c.ExitsBeforeDescription = d.ExitsBeforeDescription;
+        c.PromptPattern = d.PromptPattern;
+        c.PromptChar = d.PromptChar;
+        c.AutoPromptDetect = d.AutoPromptDetect;
+        c.BlankLineEndsParagraph = d.BlankLineEndsParagraph;
+        return c;
+    }
+
     // ------------------------------------------------------------------ conversion
 
     /// <summary>

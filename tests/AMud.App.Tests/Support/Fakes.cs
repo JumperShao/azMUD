@@ -147,6 +147,18 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
         if (UseRoomList is { } use) await use(rooms);
     }
 
+    /// <summary>The configuration wizards shown; <see cref="UseConfigWizard"/> works the wizard (null: it is cancelled).</summary>
+    public List<MapperConfigWizardViewModel> ConfigWizards { get; } = new();
+
+    public Func<MapperConfigWizardViewModel, Task>? UseConfigWizard { get; set; }
+
+    public async Task ShowMapperConfigWizardAsync(MapperConfigWizardViewModel wizard)
+    {
+        ConfigWizards.Add(wizard);
+        if (UseConfigWizard is { } use) await use(wizard);
+        else wizard.CancelCommand.Execute(null);
+    }
+
     /// <summary>Answers for the mapper's pick lists (an index), in order; empty = cancel. <see cref="Picks"/> records them.</summary>
     public Queue<int?> PickAnswers { get; } = new();
 
