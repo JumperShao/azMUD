@@ -156,10 +156,10 @@ public static class PackageExport
 
     /// <summary>
     /// Saves a loaded package's module: a library package (its file is in <paramref name="library"/>) is saved with
-    /// <see cref="PackageLibrary.Save"/>; a package loaded from a file is written back to that file in its format.
-    /// Returns where it went.
+    /// <see cref="PackageLibrary.Save"/>; a package loaded from a file is written back to that file in its format. The
+    /// file it overwrites is backed up first (<see cref="BackUp"/>). Returns where it went and the backup, if one was made.
     /// </summary>
-    public static string SaveModule(ClassFolder module, PackageLibrary library)
+    public static (string File, string? Backup) SaveModule(ClassFolder module, PackageLibrary library)
     {
         var file = module.GetExtension(PackageLoader.PackageExtension) ?? throw new IOException($"{module.Name} is not a loaded package.");
         var profile = PackageProfile(module);
@@ -167,12 +167,49 @@ public static class PackageExport
         if (AppPaths.IsInside(file, library.Directory))
         {
             var name = Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath(file))!);
+            // The library writes its native file; an imported package.pkg stays beside it untouched, as the original.
+            var backup = BackUp(Path.Combine(library.DirectoryFor(name), PackageLibrary.NativeFileName));
             var saved = library.Save(name, profile);
             module.SetExtension(PackageLoader.PackageExtension, saved.File); // now the native file
-            return saved.File;
+            return (saved.File, backup);
         }
+        var copy = BackUp(file);
         WriteFile(profile, file);
-        return file;
+        return (file, copy);
+    }
+
+    private static readonly HashSet<string> BackedUp = new(AppPaths.PathComparer);
+
+    /// <summary>
+    /// Before aMUD first overwrites a package file in this run, copies the file as it is beside it, under cMUD's backup
+    /// name <c>&lt;name&gt;_bak&lt;ext&gt;</c> (<c>Aardwolf_bak.pkg</c>; for aMUD's <c>package.amud.json</c>,
+    /// <c>package_bak.amud.json</c>). An existing backup is never replaced (cMUD's own, or an earlier run's): the copy is
+    /// then dated, <c>&lt;name&gt;-yyyyMMdd-HHmmss_bak&lt;ext&gt;</c>. The <c>_bak</c> ending keeps the importers from taking a
+    /// backup for the package. Returns the backup, or null (no file yet, or backed up already in this run).
+    /// </summary>
+    public static string? BackUp(string file)
+    {
+        var full = Path.GetFullPath(file);
+        lock (BackedUp)
+        {
+            if (!File.Exists(full) || !BackedUp.Add(full)) return null;
+        }
+        var folder = Path.GetDirectoryName(full)!;
+        var fileName = Path.GetFileName(full);
+        var ext = fileName.EndsWith(ProfileStore.Extension, StringComparison.OrdinalIgnoreCase) ? ProfileStore.Extension : Path.GetExtension(fileName);
+        var stem = fileName[..^ext.Length];
+        var backup = Path.Combine(folder, stem + "_bak" + ext);
+        if (File.Exists(backup)) backup = Path.Combine(folder, $"{stem}-{DateTime.Now:yyyyMMdd-HHmmss}_bak{ext}");
+        try
+        {
+            File.Copy(full, backup, overwrite: false);
+        }
+        catch
+        {
+            lock (BackedUp) BackedUp.Remove(full); // try again next time; the caller does not write without a backup
+            throw;
+        }
+        return backup;
     }
 
     /// <summary>Exports <paramref name="items"/> by the file's extension: <c>.xml</c>, <c>.json</c> (native) or a cMUD package.</summary>

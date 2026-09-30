@@ -41,6 +41,9 @@ public sealed class SettingsEditorOptions
 
     /// <summary>Saves the <c>SpellCheckEditor</c> preference (Editor › Auto spell checking).</summary>
     public Action<bool>? SaveSpellChecking { get; init; }
+
+    /// <summary>cMUD's default packages (the <c>DefPackages</c> preference): hidden unless View › Show default packages.</summary>
+    public Func<IReadOnlyList<string>>? DefaultPackages { get; init; }
 }
 
 /// <summary>
@@ -129,7 +132,8 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
     }
 
     /// <summary>Settings with unsaved edits plus added, deleted and moved ones.</summary>
-    public int UnsavedCount => _modified.Count + _deleted.Count + AllNodes().Count(n => (n.IsNew || n.IsMoved) && !n.IsModified);
+    public int UnsavedCount => _modified.Count + _deleted.Count + AllNodes().Count(n => (n.IsNew || n.IsMoved) && !n.IsModified)
+                               + (_xmlEdited && Selected is { IsModified: false } ? 1 : 0);
 
     // ------------------------------------------------------------------ tree
 
@@ -324,7 +328,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
 
     private void UpdateDirty()
     {
-        IsDirty = _structureDirty || _modified.Count > 0;
+        IsDirty = _structureDirty || _modified.Count > 0 || _xmlEdited;
         OnPropertyChanged(nameof(Summary));
     }
 
@@ -472,18 +476,69 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         return true;
     }
 
+    /// <summary>
+    /// Copies <paramref name="node"/> into <paramref name="target"/> (null = the top level) at <paramref name="index"/>
+    /// (null = the end): drag and drop with Shift (or ⌥) held. The copy is a new setting, as edited (a class with its
+    /// contents), selected; it joins the live settings on Save.
+    /// </summary>
+    public SettingNodeViewModel CopyTo(SettingNodeViewModel node, ClassNodeViewModel? target, int? index = null)
+    {
+        var item = CopyOf(node);
+        if (target is null && item is ClassFolder module && PackageExport.IsLoadedPackage(module))
+        {
+            // A copy of a loaded package is the session's own module, not a second copy of the package file.
+            module.SetExtension(PackageLoader.PackageExtension, null);
+            module.SetExtension(PackageLoader.OwnModuleExtension, null);
+            module.Transient = false;
+        }
+        var to = target?.Children ?? Nodes;
+        var copy = CreateNode(item);
+        copy.IsNew = true;
+        copy.Parent = target;
+        to.Insert(Math.Clamp(index ?? to.Count, 0, to.Count), copy);
+        MarkStructure(FolderOf(target));
+        TouchPackage(copy);
+        if (target is not null)
+        {
+            target.IsExpanded = true;
+            target.ChildrenChanged();
+        }
+        if (target is null) RefreshPackages();
+        ApplyFilter();
+        Selected = copy;
+        StatusText = $"Copied {node.Label}: not saved yet.";
+        return copy;
+    }
+
+    /// <summary>A new setting like <paramref name="node"/> as edited: its draft, and for a class its contents in the tree.</summary>
+    private static SettingItem CopyOf(SettingNodeViewModel node)
+    {
+        if (node is not ClassNodeViewModel c) return node.Current.Clone();
+        var folder = new ClassFolder();
+        folder.CopyFrom(c.Current); // the class's own properties; the contents come from the tree (drafts, added, deleted)
+        foreach (var child in c.Children) folder.Add(CopyOf(child));
+        return folder;
+    }
+
     // ------------------------------------------------------------------ save / revert
 
     private bool CanSave() => IsDirty;
 
     /// <summary>Applies every unsaved edit to the live settings, notifies the session and persists the profile.</summary>
     [RelayCommand(CanExecute = nameof(CanSave))]
-    public void Save()
+    public void Save() => TrySave();
+
+    /// <summary>
+    /// <see cref="Save"/>. False when nothing was saved: the XML tab's edits are not a setting of the selected one's kind
+    /// (the status bar says why; everything stays unsaved).
+    /// </summary>
+    public bool TrySave()
     {
+        if (!ApplyPendingXml()) return false;
         if (!IsDirty)
         {
             _save();
-            return;
+            return true;
         }
         Sync(); // merge anything the scripts changed meanwhile first
         var committed = new List<SettingItem>();
@@ -506,11 +561,16 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         else foreach (var item in committed) _changed(item);
         _save();
 
+        // Edited packages go back to their files, each backed up before its first overwrite (PackageExport.BackUp).
         var failures = new List<string>();
+        var backups = new List<string>();
         foreach (var module in _touchedPackages)
         {
             if (module.Parent is null || module.GetExtension(PackageLoader.PackageExtension) is null) continue;
-            try { PackageExport.SaveModule(module, Library); }
+            try
+            {
+                if (PackageExport.SaveModule(module, Library).Backup is { } backup) backups.Add(Path.GetFileName(backup));
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
             {
                 failures.Add($"{module.Name}: {ex.Message}");
@@ -522,8 +582,10 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         foreach (var n in AllNodes()) n.RefreshFromModel();
         StatusText = failures.Count > 0
             ? "Saved, but a package could not be written: " + string.Join("; ", failures)
-            : "Saved." + (packages > 0 ? $" {packages} shared package{(packages == 1 ? "" : "s")} written back to the library." : "");
+            : "Saved." + (packages > 0 ? $" {packages} shared package{(packages == 1 ? "" : "s")} written back to {(packages == 1 ? "its file" : "their files")}" : "")
+              + (backups.Count > 0 ? $" (the original kept as {string.Join(", ", backups)})." : packages > 0 ? "." : "");
         RefreshPanels();
+        return true;
     }
 
     private void ApplyStructure()
@@ -558,6 +620,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
     {
         var selected = Selected?.Model;
         var expanded = AllNodes().Where(n => n.IsExpanded).Select(n => n.Model).ToHashSet(ReferenceEqualityComparer.Instance);
+        SetXmlEdited(false);
         _deleted.Clear();
         _orderEdited.Clear();
         _touchedPackages.Clear();
@@ -598,8 +661,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         switch (answer)
         {
             case 0:
-                Save();
-                return true;
+                return TrySave();
             case 1:
                 Revert();
                 return true;
@@ -650,9 +712,10 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
             if (!_map.TryGetValue(item, out node)) return false;
         }
         if (!IsShown(node)) ShowHidden = true;
-        if (!node.IsFilteredIn) ClearFilters();
         var top = node;
         while (top.Parent is not null) top = top.Parent;
+        if (IsHiddenDefault(top)) ShowDefaultPackages = true;
+        if (!node.IsFilteredIn) ClearFilters();
         if (SelectedPackage?.Contains(top) == false) SelectedPackage = Packages[0];
         if (CurrentClass is { } scope && !IsInside(node, scope)) CurrentClass = null;
         for (var p = node.Parent; p is not null; p = p.Parent) p.IsExpanded = true;

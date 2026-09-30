@@ -36,13 +36,13 @@ public interface IPackageEditorActions
 /// marks refreshed as a menu opens.
 /// </summary>
 /// <remarks>
-/// <para>Shortcuts keep to keys the script editors do not need: ⌘ on macOS, Ctrl elsewhere; no F-keys (they are macros
-/// in cMUD), and Delete Setting has none (the Delete key deletes in the tree only).</para>
+/// <para>Shortcuts keep to keys the script editors do not need: ⌘ on macOS, Ctrl elsewhere, and Delete Setting has none
+/// (the Delete key deletes in the tree only). cMUD's F3–F11 (View › Show's kinds) are handled by the window, not given
+/// to these items: as menu key equivalents macOS would take them from a macro's key box.</para>
 /// <para>cMUD items aMUD does not have are left out rather than shown disabled: View Package, New child setting, Reset
 /// Priorities and Refresh Script (what cMUD does with them is not documented), Edit › Options (it is about cMUD's class
 /// panel), View › Toolbars › Customize, View › Panels › Show dock panels and Class panel (the editor's panels do not
-/// dock and there is no class panel), View › Show › Styles (aMUD has no style settings) and View › Show default
-/// packages (aMUD installs no default packages).</para>
+/// dock and there is no class panel) and View › Show › Styles (aMUD has no style settings).</para>
 /// </remarks>
 public static class PackageEditorMenu
 {
@@ -180,6 +180,7 @@ public static class PackageEditorMenu
             Separator(),
             Check("Use script wizard", vm.ToggleScriptWizardCommand, () => vm.UseScriptWizard),
             Check("Show hidden classes", vm.ToggleHiddenCommand, () => vm.ShowHidden),
+            Check("Show default packages", vm.ToggleDefaultPackagesCommand, () => vm.ShowDefaultPackages),
             // cMUD's options panels: the More/Less panel under the editor.
             Check("Show options panels", vm.ToggleOptionsPanelCommand, () => vm.IsMorePanelVisible),
             Check("Show advanced tabs", vm.ToggleAdvancedTabsCommand, () => vm.ShowAdvancedTabs),

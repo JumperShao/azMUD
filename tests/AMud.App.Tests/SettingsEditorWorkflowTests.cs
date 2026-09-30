@@ -617,6 +617,8 @@ public class SettingsEditorWorkflowTests
         r.Editor.XmlText = "<cmud><var name=\"a\"><value>x</value></var></cmud>";
         Assert.False(r.Editor.ApplyXml());
         Assert.Contains("not a alias", r.Editor.XmlError);
+        Assert.True(r.Editor.IsDirty); // the XML edit is pending (Save would refuse it)
+        r.Editor.ResetXmlCommand.Execute(null);
         Assert.False(r.Editor.IsDirty);
     }
 

@@ -14,7 +14,8 @@ namespace AMud.App.Services;
 /// <b>file</b>: absolute, or relative to the session folder (the profile store keeps files inside the session folder
 /// relative, so the folder can be moved).</para>
 /// <para>A loaded package is not part of the profile: its module is <see cref="SettingItem.Transient"/>, so it is not
-/// written to the profile file, and edits made to it in the session are not saved back to the package file.</para>
+/// written to the profile file. The package editor's Save writes an edited package back to its file
+/// (<see cref="PackageExport.SaveModule"/>, which backs the file up first); changes made by scripts are not saved to it.</para>
 /// </remarks>
 public static class PackageLoader
 {

@@ -19,9 +19,10 @@ namespace AMud.App.Views;
 /// <summary>
 /// The package editor window (<see cref="SettingsEditorViewModel"/>). Code-behind is view glue: the menu bar
 /// (<see cref="PackageEditorMenu"/>) and its actions that need the view (the clipboard, the find bar, the panels), keyboard
-/// shortcuts (⌘S save, ⌘F search, ⌘N new, Delete, ⌘↑/⌘↓ move, ⌘1–⌘5 tabs, Ctrl-K syntax check, Esc clears the search), the
-/// kind filter's ⌘-click, dragging settings between classes, the script editor's caret for the status bar, and on macOS the
-/// toolbar row as the title bar (drag to move, double-click to zoom).
+/// shortcuts (⌘S save, ⌘F search, Enter/⇧Enter next/previous match, ⌘N new, Delete, ⌘↑/⌘↓ move, ⌘1–⌘5 tabs, Ctrl-K syntax
+/// check, Esc clears the search, cMUD's F3–F11 kinds), the kind filter's ⌘-click, dragging settings between classes
+/// (Shift or ⌥ copies), the script editor's caret for the status bar, and on macOS the toolbar row as the title bar (drag
+/// to move, double-click to zoom).
 /// </summary>
 public partial class SettingsEditorWindow : Window, IPackageEditorActions
 {
@@ -62,9 +63,17 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
         Tree.AddHandler(DragDrop.DropEvent, OnTreeDrop);
         SearchBox.AddHandler(KeyDownEvent, (_, e) =>
         {
-            if (e.Key == Key.Escape && DataContext is SettingsEditorViewModel vm && vm.SearchText.Length > 0)
+            if (DataContext is not SettingsEditorViewModel vm) return;
+            if (e.Key == Key.Escape && vm.SearchText.Length > 0)
             {
                 vm.SearchText = "";
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Enter && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
+            {
+                // Enter: the next match (the search box keeps the focus, so Enter again goes on); ⇧Enter: the previous one.
+                if (e.KeyModifiers == KeyModifiers.Shift) vm.FindPrevious();
+                else vm.FindNext();
                 e.Handled = true;
             }
         }, RoutingStrategies.Tunnel);
@@ -149,7 +158,15 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
             if (index < vm.AvailableTabs.Count) vm.ActiveTab = vm.AvailableTabs[index];
             e.Handled = true;
         }
+        else if (e.KeyModifiers == KeyModifiers.None && e.Key is >= Key.F3 and <= Key.F11 && TakesFunctionKey(e.Key))
+        {
+            // cMUD's F3–F11: show one kind (View › Show). A macro's key box captures F-keys, and F3 in a script is its Find Next.
+            e.Handled = vm.ShowKindForFunctionKey(e.Key - Key.F1 + 1);
+        }
     }
+
+    private bool TakesFunctionKey(Key key) =>
+        FocusedVisual?.FindAncestorOfType<KeyCaptureBox>(includeSelf: true) is null && !(key == Key.F3 && FocusedTextEditor is not null);
 
     private void OnTreeKeyDown(object? sender, KeyEventArgs e)
     {
@@ -337,7 +354,7 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
         var data = new DataTransfer();
         data.Add(DataTransferItem.Create(SettingFormat, _dragToken));
         data.Add(DataTransferItem.CreateText(_dragNode.Label is { Length: > 0 } label ? label : _dragNode.KindName));
-        try { await DragDrop.DoDragDropAsync(_dragPress, data, DragDropEffects.Move); }
+        try { await DragDrop.DoDragDropAsync(_dragPress, data, DragDropEffects.Move | DragDropEffects.Copy); }
         finally
         {
             ResetDrag();
@@ -361,19 +378,30 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
         return (dragged, target);
     }
 
+    /// <summary>Shift (or ⌥/Alt) held while dropping: copy the setting rather than move it.</summary>
+    private static bool IsCopyDrop(DragEventArgs e) => (e.KeyModifiers & (KeyModifiers.Shift | KeyModifiers.Alt)) != 0;
+
     private void OnTreeDragOver(object? sender, DragEventArgs e) =>
-        e.DragEffects = DropInfo(e) is { } info && !ReferenceEquals(info.Dragged, info.Target) ? DragDropEffects.Move : DragDropEffects.None;
+        e.DragEffects = DropInfo(e) is { } info && !ReferenceEquals(info.Dragged, info.Target)
+            ? IsCopyDrop(e) ? DragDropEffects.Copy : DragDropEffects.Move
+            : DragDropEffects.None;
 
     private void OnTreeDrop(object? sender, DragEventArgs e)
     {
         if (ViewModel is not { } vm || DropInfo(e) is not { } info || ReferenceEquals(info.Dragged, info.Target)) return;
-        if (info.Target is ClassNodeViewModel folder) vm.MoveTo(info.Dragged, folder);
+        var copy = IsCopyDrop(e);
+        void Drop(ClassNodeViewModel? target, int? index = null)
+        {
+            if (copy) vm.CopyTo(info.Dragged, target, index);
+            else vm.MoveTo(info.Dragged, target, index);
+        }
+        if (info.Target is ClassNodeViewModel folder) Drop(folder);
         else if (info.Target is { } leaf)
         {
             var siblings = leaf.Parent?.Children ?? vm.Nodes;
-            vm.MoveTo(info.Dragged, leaf.Parent, siblings.IndexOf(leaf) + 1);
+            Drop(leaf.Parent, siblings.IndexOf(leaf) + 1);
         }
-        else vm.MoveTo(info.Dragged, null);
+        else Drop(null);
         e.Handled = true;
     }
 }

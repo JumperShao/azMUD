@@ -381,6 +381,23 @@ public sealed partial class SettingsEditorViewModel
         OnPropertyChanged(nameof(UseScriptWizard));
     }
 
+    /// <summary>
+    /// View › Show default packages: the default packages (<see cref="SettingsEditorOptions.DefaultPackages"/>) get their
+    /// tabs and are in the All tab's tree. Off (cMUD's default) they are hidden, as editing them changes every session.
+    /// </summary>
+    [ObservableProperty] public partial bool ShowDefaultPackages { get; set; }
+
+    partial void OnShowDefaultPackagesChanged(bool value)
+    {
+        RefreshPackages();
+        RefreshClassChoices();
+        ApplyFilter();
+        if (Selected is { } s && !InScope(s)) Selected = FirstVisible();
+    }
+
+    [RelayCommand]
+    private void ToggleDefaultPackages() => ShowDefaultPackages = !ShowDefaultPackages;
+
     /// <summary>View › Show advanced tabs: the Compiled Code and XML tabs (aMUD shows them unless this is switched off).</summary>
     [ObservableProperty] public partial bool ShowAdvancedTabs { get; set; } = true;
 
