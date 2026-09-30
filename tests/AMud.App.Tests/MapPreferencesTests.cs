@@ -211,7 +211,7 @@ public class MapPreferencesTests
         Assert.Contains("UseRoomName=1", text);
         Assert.Contains("DragSelect=0", text);
         Assert.Equal(60, zone.GridYInc);
-        Assert.False(h.Profile.Options.Keys.Any(k => k.Contains("UseRoomName", StringComparison.OrdinalIgnoreCase)));
+        Assert.DoesNotContain(h.Profile.Options.Keys, k => k.Contains("UseRoomName", StringComparison.OrdinalIgnoreCase));
         // The session's: the profile (and %pref reads them), applied to the session's mapper.
         Assert.Equal("1", h.Profile.Options["amud.mapper.capture.name.period"]);
         Assert.Equal("7000", h.Profile.Options["amud.mapper.walk.timeout"]);
@@ -305,7 +305,7 @@ public class MapPreferencesTests
             Assert.True(window.FindControl<Button>("ApplyButton")!.IsEnabled);
             window.Width = 700; // narrow: the larger editors go under their label
             Ui.Drain();
-            Assert.True(window.Classes.Contains("narrow"));
+            Assert.Contains("narrow", window.Classes);
             Shot(window, "map-narrow.png");
         }
         finally
