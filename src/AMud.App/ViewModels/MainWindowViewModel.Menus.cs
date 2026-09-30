@@ -110,6 +110,20 @@ public sealed partial class MainWindowViewModel
     }
 
     /// <summary>
+    /// Raised when the #MENU items or menu classes of the active tab may have changed (the menu bar's Scripts menu is
+    /// rebuilt; it is also rebuilt when the active tab changes).
+    /// </summary>
+    public event EventHandler? ScriptMenusChanged;
+
+    internal void OnScriptMenusChanged(SessionViewModel tab)
+    {
+        if (ReferenceEquals(tab, _active)) ScriptMenusChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>The menu bar's Scripts menu for the active tab: its #MENU items and menu classes (empty: no Scripts menu).</summary>
+    public IReadOnlyList<AMud.App.Controls.OutputMenuEntry> ScriptMenu() => _active.ScriptMenuBarEntries();
+
+    /// <summary>
     /// cMUD's "Macros override menu shortcuts" (<c>MacroOverride</c>): a menu shortcut the active session has a macro on is
     /// taken off the menu item, so the key reaches the macro (on macOS the menu would otherwise take ⌘ keys first).
     /// </summary>

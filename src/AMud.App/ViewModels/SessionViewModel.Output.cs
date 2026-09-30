@@ -105,6 +105,34 @@ public sealed partial class SessionViewModel : IOutputMenuProvider
         return entries;
     }
 
+    /// <summary>
+    /// The menu bar's Scripts menu (cMUD places menu objects and menu classes on its main menu with Customize; aMUD has
+    /// no menu customising, so they get a menu of their own): the #MENU items of the right-click menu, then each menu
+    /// class those items do not already show as a sub-menu (a class marked as a sub-menu class, or the class of a menu
+    /// button) as a sub-menu with the class's name. Empty without a session or menu items. Captions are expanded now.
+    /// </summary>
+    internal IReadOnlyList<OutputMenuEntry> ScriptMenuBarEntries()
+    {
+        if (_session?.Profile is not { } profile) return [];
+        var entries = MenuEntries().ToList();
+        var root = profile.Root;
+        var shown = new HashSet<ClassFolder>(ReferenceEqualityComparer.Instance);
+        foreach (var item in profile.Active<MenuItem>())
+            if (item.SubMenuClass is { Length: > 0 } name && ButtonMenuItemViewModel.FindMenuClass(root, name) is { } cls) shown.Add(cls);
+        var classes = new List<OutputMenuEntry>();
+        foreach (var cls in root.Descendants().OfType<ClassFolder>())
+        {
+            if (!cls.IsEffectivelyEnabled || shown.Contains(cls)) continue;
+            var isMenuClass = (cls.Flags & ClassFlags.SubMenu) != 0 || cls.Children.OfType<Button>().Any(b => b.Type == ButtonType.Menu);
+            if (!isMenuClass) continue;
+            var items = ButtonMenuItemViewModel.ForClass(cls, RunScript, 0, ExpandCaption, c => MenuCaption = c);
+            if (items.Count > 0) classes.Add(new OutputMenuEntry(cls.Name, null, items.Select(Entry).ToList()));
+        }
+        if (entries.Count > 0 && classes.Count > 0) entries.Add(new OutputMenuEntry("-"));
+        entries.AddRange(classes);
+        return entries;
+    }
+
     private static OutputMenuEntry Entry(ButtonMenuItemViewModel vm) =>
         vm.IsSeparator ? new OutputMenuEntry("-")
         : new OutputMenuEntry(vm.Caption, () => vm.ClickCommand.Execute(null), vm.Children?.Select(Entry).ToList());

@@ -384,7 +384,7 @@ public static class MainMenu
                 vm.MacrosChanged -= OnMacrosChanged;
             };
 
-        return
+        NativeMenu bar =
         [
             Submenu("File", file),
             Submenu("Edit", edits),
@@ -396,6 +396,8 @@ public static class MainMenu
             Submenu("Window", window),
             Submenu("Help", help),
         ];
+        ScriptMenuBar.Attach(vm, bar, lifetime); // the session's #MENU items and menu classes, while it has some
+        return bar;
     }
 
     private static KeyGesture Gesture(Key key, KeyModifiers extra = KeyModifiers.None) => new(key, Primary | extra);
