@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AMud.App.ViewModels"
+             xmlns:v="using:AMud.App.Views"
              x:Class="AMud.App.Views.ScriptWizardView"
              x:DataType="vm:ScriptWizardViewModel">
   <UserControl.DataTemplates>
@@ -18,6 +19,13 @@
           <RadioButton Content="Whole line (#COLOR)" IsChecked="{Binding !WordsOnly}" GroupName="colorScope" />
           <RadioButton Content="Matching words only (#CW)" IsChecked="{Binding WordsOnly}" GroupName="colorScope" />
         </StackPanel>
+        <!-- The colours as they will look (in zMUD's ANSI palette). -->
+        <Border Name="ColorPreview" Classes="codeBox" HorizontalAlignment="Left" Padding="10,4"
+                Background="{Binding Background, Converter={x:Static v:CmudColorBrushConverter.Background}}">
+          <TextBlock Text="Text from the MUD" FontFamily="{DynamicResource MonospaceFontFamily}"
+                     Foreground="{Binding Foreground, Converter={x:Static v:CmudColorBrushConverter.Foreground}}"
+                     FontWeight="{Binding Bold, Converter={x:Static v:CmudColorBrushConverter.Weight}}" />
+        </Border>
       </StackPanel>
     </DataTemplate>
     <DataTemplate DataType="vm:CaptureStep">
@@ -130,7 +138,11 @@
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
           <TextBlock Classes="fieldLabel" Text="Select an action from this list:" />
           <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableActions}" SelectedItem="{Binding SelectedAction}" HorizontalAlignment="Stretch" />
-          <Button Grid.Column="2" Content="Add new step" Command="{Binding AddStepCommand}" Classes="accent" />
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+            <Button Content="Add new step" Command="{Binding AddStepCommand}" Classes="accent" />
+            <Button Content="Convert step" Command="{Binding ConvertStepCommand}"
+                    ToolTip.Tip="Turn the selected step into this action (any step into a Custom script; text steps into each other)" />
+          </StackPanel>
         </Grid>
         <TextBlock Classes="fieldLabel" Text="Current script summary" />
         <Border Classes="codeBox" MinHeight="54">
@@ -147,7 +159,11 @@
           <ItemsControl ItemsSource="{Binding Steps}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:WizardStepViewModel">
-                <TextBlock Text="{Binding OverviewLine}" TextWrapping="Wrap" Margin="0,2" />
+                <!-- cMUD: each step's description is a link to the step. -->
+                <Button Classes="wizardPartButton overviewLink" HorizontalAlignment="Left" Margin="0,2" ToolTip.Tip="Show this step"
+                        Command="{Binding Show}" CommandParameter="{Binding}">
+                  <TextBlock Text="{Binding OverviewLine}" TextWrapping="Wrap" />
+                </Button>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
