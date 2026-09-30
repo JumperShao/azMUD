@@ -1,5 +1,6 @@
 using System.Globalization;
 using AMud.Mapper.Model;
+using AMud.Mapper.Tracking;
 using static AMud.App.Preferences.PreferenceValues;
 
 namespace AMud.App.Preferences;
@@ -100,10 +101,13 @@ public static class MapPreferenceCatalog
         new("Configuration", FailedMovesPage,
             new MapPreferenceGroup(null, true, "MapFailures")),
         new("Interface", "Interface",
-            new(null, false, "Snap", "ConnectStub"),
+            new(null, false, "Snap", "ShowOutput"),
+            new("Auto Connect", false, "AutoConnect", "AutoConnectKeypad", "ConnectStub"),
+            new(null, false, "RoomHint"),
             new(Amud, true, "DragSelect", "AlwaysConnect"),
             new("Grid of the zone {zone}", true, GridXId, GridYId)),
         new("Strings and Doors", "Strings and Doors",
+            new(null, false, "DefDoor", "SendDoorDir"),
             new(null, false, "LookCommand"),
             new(Amud, true, "AutoDoor")),
         new("Speedwalking", "Speedwalking",
@@ -174,6 +178,45 @@ public static class MapPreferenceCatalog
             "Drag on empty space to select rooms (off: drag scrolls)");
         Switch("AlwaysConnect", "Interface", "Interface", "Always link to an existing room in that direction", p => p.AlwaysConnect, (p, v) => p.AlwaysConnect = v,
             "When mapping, a move to where a room already is links to it, whatever its name, rather than making a new room.");
+        Switch("ShowOutput", "Interface", "Interface", "Output room info when offline", p => p.ShowOutput, (p, v) => p.ShowOutput = v,
+            "Without a connection, moving on the map (Keyboard Creation, Set as Current Room) shows the room's name, description and " +
+            "exits in the session window.", "Show the room in the session window when offline");
+        list.Add(new MapIniOption(
+            new PreferenceDefinition("AutoConnect", "Interface", "Interface", "Auto Connect", PreferenceKind.Choice, AutoConnectValue(defaults.AutoConnectMode))
+            {
+                Scope = PreferenceScope.Profile,
+                Choices = [new("All", "All directions"), new("NotDiagonals", "Not diagonals"), new("None", "None")],
+                Help = "A room made in Map mode is linked to the rooms next to it on the grid: north, east, south and west (Not diagonals) " +
+                       "or the eight compass directions (All directions), never up or down. Saved as the map's AutoConnect and AutoDiag keys.",
+                Keywords = "map ini AutoConnect AutoDiag auto connect link neighbours diagonals",
+            },
+            p => AutoConnectValue(p.AutoConnectMode),
+            (p, v) => p.AutoConnectMode = v switch { "All" => AutoConnectMode.AllDirections, "NotDiagonals" => AutoConnectMode.NotDiagonals, _ => AutoConnectMode.None }));
+        Switch("AutoConnectKeypad", "Interface", "Interface", "Only autoconnect using keypad", p => p.AutoConnectKeypad, (p, v) => p.AutoConnectKeypad = v,
+            "Auto Connect links only the rooms made with the keypad (Zone › Keyboard Creation), not the rooms mapped from the MUD. " +
+            "cMUD's key for this is not known, so the map's .ini keeps it under aMUD's own key.");
+        list.Add(new MapIniOption(
+            new PreferenceDefinition("RoomHint", "Interface", "Interface", "Hint", PreferenceKind.Text, defaults.RoomHint)
+            {
+                Scope = PreferenceScope.Profile,
+                AllowEmpty = true,
+                Placeholder = @"<name>\n#<id>",
+                Help = @"The room tooltip. Use @vars, %func, \n, <id>, <vnum>, <name>, <x>, <y> (cMUD's list). Empty: aMUD's own tooltip (name, key, vnum, zone).",
+                Keywords = "map ini RoomHint hint tooltip template",
+            },
+            p => p.RoomHint, (p, v) => p.RoomHint = v));
+        list.Add(new MapIniOption(
+            new PreferenceDefinition("DefDoor", "Strings and Doors", "Strings and Doors", "Default door name if %2 is not defined", PreferenceKind.Text, defaults.DefaultDoor)
+            {
+                Scope = PreferenceScope.Profile,
+                AllowEmpty = true,
+                Help = "A door script's %2 (the door name) for a door link that has no name of its own; %1 is the direction. Empty: door.",
+                Keywords = "map ini DefDoor default door name",
+            },
+            p => p.DefaultDoor, (p, v) => p.DefaultDoor = v));
+        Switch("SendDoorDir", "Strings and Doors", "Strings and Doors", "Only send door command, do not send direction", p => p.SendDoorDir, (p, v) => p.SendDoorDir = v,
+            "A walk through a door link sends the door command in place of the move, for door scripts that move you (open %1;%1). " +
+            "The key (SendDoorDir) is matched to this option by its name and value, not by cMUD's documents.");
         list.Add(new MapIniOption(
             new PreferenceDefinition("LookCommand", "Strings and Doors", "Strings and Doors", "Look Command", PreferenceKind.Text, defaults.LookCommand)
             {
@@ -190,6 +233,13 @@ public static class MapPreferenceCatalog
             "The speedwalk paths the map makes (%pathfrom) include the door commands.", "Put the door commands in speedwalk paths");
         return list;
     }
+
+    private static string AutoConnectValue(AutoConnectMode mode) => mode switch
+    {
+        AutoConnectMode.AllDirections => "All",
+        AutoConnectMode.NotDiagonals => "NotDiagonals",
+        _ => "None",
+    };
 
     /// <summary>A zone's spacing as the option's value (unset: the room size).</summary>
     internal static string SpacingValue(int increment) => (increment > 0 ? increment : MapZone.DefaultRoomSize).ToString(CultureInfo.InvariantCulture);

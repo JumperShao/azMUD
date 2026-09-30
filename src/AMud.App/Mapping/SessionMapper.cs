@@ -207,6 +207,9 @@ public sealed class SessionMapper : IDisposable
         _ => false,
     };
 
+    /// <summary>The MUD sends GMCP room data on this connection (the text capture is then not used, unless the method is Text).</summary>
+    public bool HasGmcpRoomData => _gmcpRooms;
+
     /// <summary>Mapper mode; kept across map changes and stored in the profile.</summary>
     public MapperMode Mode
     {
@@ -823,6 +826,23 @@ public sealed class SessionMapper : IDisposable
         if (!hasFolder && room is not null && MapScripts.EntryScript(room.Script) is { Length: > 0 } script && client.GetEngine(ScriptLanguage.ZScript) is not null)
             client.RunScript(script, ScriptLanguage.ZScript, new AMud.Core.Scripting.ScriptContext { Args = [key, key] });
         client.RaiseEvent("onRoomEnter", key);
+        // Map Preferences › Interface › Output room info when offline (ShowOutput): moving on the map without a
+        // connection shows the room as the MUD would, after its scripts ran.
+        if (!client.IsConnected && map.Preferences.ShowOutput && room is not null && e.CurrentRoomId != e.PreviousRoomId)
+            ShowRoomOffline(client, map, room);
+    }
+
+    /// <summary>The room's name (bold), description and exits as local lines in the session window (the mapper ignores them).</summary>
+    public static void ShowRoomOffline(ClientSession client, MapService map, MapRoom room)
+    {
+        client.Echo(new StyledLine(room.Name.Length > 0 ? room.Name : "(unnamed room)",
+            TextStyle.Default with { Attributes = TextAttributes.Bold }) { IsLocal = true });
+        foreach (var line in room.Description.Replace("\r\n", "\n").Split('\n'))
+            if (line.Trim().Length > 0) client.Echo(new StyledLine(line.TrimEnd('\r')) { IsLocal = true });
+        var exits = map.Database.ExitsFrom(room.Id)
+            .Select(x => x.Command.Length > 0 ? x.Command : x.Direction.IsStandard() ? map.Directions.LongCommandFor(x.Direction) : "")
+            .Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        client.Echo(new StyledLine("Exits: " + (exits.Count > 0 ? string.Join(", ", exits) : "none") + ".") { IsLocal = true });
     }
 
     /// <summary>
