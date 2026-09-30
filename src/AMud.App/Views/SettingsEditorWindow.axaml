@@ -70,6 +70,18 @@
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
       <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
+    <!-- The search box's inner buttons: small enough to keep the box at the toolbar's height. -->
+    <Style Selector="TextBox.searchBox :is(Button)">
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox.searchBox Button PathIcon">
+      <Setter Property="Width" Value="9" />
+      <Setter Property="Height" Value="9" />
+    </Style>
     <Style Selector="StackPanel.packageButtons PathIcon">
       <Setter Property="Width" Value="10" />
       <Setter Property="Height" Value="10" />
@@ -150,8 +162,28 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
           <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding ShowSearchToolbar}">
-            <TextBox Name="SearchBox" Text="{Binding SearchText}" Width="190" PlaceholderText="Search (⌘F)" FontSize="12"
-                     MinHeight="26" Padding="6,3" VerticalContentAlignment="Center" ToolTip.Tip="Filter by name, pattern, script and value" />
+            <!-- The search box holds, at its right, the match count and previous/next (while searching) and Names. -->
+            <TextBox Name="SearchBox" Classes="searchBox" Text="{Binding SearchText}" Width="236" PlaceholderText="Search (⌘F)" FontSize="12"
+                     MinHeight="26" Padding="6,3" VerticalContentAlignment="Center"
+                     ToolTip.Tip="Find settings by name, pattern, script and value: the tree shows the matches; Enter selects the next one, ⇧Enter the previous">
+              <TextBox.InnerRightContent>
+                <StackPanel Orientation="Horizontal" Spacing="1" Margin="0,0,2,0" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="1" IsVisible="{Binding IsSearching}">
+                    <TextBlock Name="SearchMatchText" Classes="detail" Text="{Binding SearchMatchText}" FontSize="11" VerticalAlignment="Center" Margin="2,0,3,0" />
+                    <Button Name="FindPreviousButton" Command="{Binding FindPreviousCommand}" IsEnabled="{Binding HasSearchMatches}"
+                            ToolTip.Tip="Previous match (⇧Enter)">
+                      <PathIcon Data="{StaticResource EditorIconFindPrevious}" />
+                    </Button>
+                    <Button Name="FindNextButton" Command="{Binding FindNextCommand}" IsEnabled="{Binding HasSearchMatches}"
+                            ToolTip.Tip="Next match (Enter)">
+                      <PathIcon Data="{StaticResource EditorIconFindNext}" />
+                    </Button>
+                  </StackPanel>
+                  <ToggleButton Name="SearchNamesOnlyToggle" IsChecked="{Binding SearchNamesOnly}" Content="Names" FontSize="11"
+                                ToolTip.Tip="Search the names only (a trigger's pattern, a macro's key); off, the scripts and values too" />
+                </StackPanel>
+              </TextBox.InnerRightContent>
+            </TextBox>
             <CheckBox Content="Show hidden" IsChecked="{Binding ShowHidden}" FontSize="12" Margin="6,0"
                       ToolTip.Tip="Show classes with the Hidden option" />
           </StackPanel>
@@ -282,7 +314,7 @@
           <ToggleButton Name="ClassFoldersToggle" IsChecked="{Binding ShowClassFolders}" ToolTip.Tip="Show class folders (off: list the settings without their classes)">
             <PathIcon Data="{StaticResource KindIconClassTree}" />
           </ToggleButton>
-          <Button Name="AllKindsButton" Classes.active="{Binding !IsKindFiltered}" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="All: show every kind of setting">
+          <Button Name="AllKindsButton" Classes.active="{Binding !IsKindFiltered}" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="All: show every kind of setting (F4)">
             <PathIcon Data="{StaticResource KindIconAll}" />
           </Button>
           <Border Height="1" Margin="3,1,3,4" Background="{DynamicResource ChromeBorderBrush}" />
@@ -377,7 +409,7 @@
             </DockPanel>
           </Border>
           <Border DockPanel.Dock="Top" Classes="notice" IsVisible="{Binding IsSelectionInSharedPackage}">
-            <TextBlock Text="This setting is in a shared package: Save writes the package back to the library, and other sessions that use it get the change when they load it again." />
+            <TextBlock Text="This setting is in a shared package: Save writes the package back to its file (backed up first), and other sessions that use it get the change when they load it again." />
           </Border>
 
           <!-- Name / Language row -->
@@ -472,7 +504,7 @@
                     </StackPanel>
                     <TextBlock Classes="errorText" Text="{Binding XmlError}" VerticalAlignment="Center" TextWrapping="Wrap"
                                IsVisible="{Binding XmlError, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    <TextBlock Classes="detail" Text="cMUD XML (as cMUD's XML tab and exports). A class shows its contents too and is read-only."
+                    <TextBlock Classes="detail" Text="cMUD XML (as cMUD's XML tab and exports): Apply XML or Save reads it back. A class shows its contents too and is read-only."
                                IsVisible="{Binding XmlError, Converter={x:Static ObjectConverters.IsNull}}" />
                   </DockPanel>
                 </Border>

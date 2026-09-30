@@ -817,6 +817,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             if (CreateScriptCheck() is { } report) Shell.Windows.ShowScriptCheck(report);
         },
         SaveSpellChecking = on => Shell.Prefs.Set("SpellCheckEditor", null, AMud.App.Preferences.PreferenceValues.Bool(on)),
+        DefaultPackages = () => Shell.Prefs.Get("DefPackages", null).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
     };
 
     private void DetachScripting()

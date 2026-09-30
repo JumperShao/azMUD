@@ -106,7 +106,7 @@ public class PackageEditorMenuTests
             Assert.Contains(header, newMenu);
         var view = Headers(Submenu(bar, "View"));
         foreach (var header in new[] { "Find", "Group by class", "Toolbars", "Panels", "Show", "Sort by Name", "Sort by Priority", "Use script wizard",
-                     "Show hidden classes", "Show options panels", "Show advanced tabs", "Auto Update", "Restore default layout", "Refresh" })
+                     "Show hidden classes", "Show default packages", "Show options panels", "Show advanced tabs", "Auto Update", "Restore default layout", "Refresh" })
             Assert.Contains(header, view);
         Assert.Equal(["Filter", "Main Toolbar", "Search", "Packages", "Save Change"], Headers(Submenu(Submenu(bar, "View"), "Toolbars")));
         Assert.Equal(["Tree panel", "Editor panel"], Headers(Submenu(Submenu(bar, "View"), "Panels")));
@@ -124,10 +124,11 @@ public class PackageEditorMenuTests
         // Items aMUD does not have are left out rather than shown disabled.
         var all = AllItems(bar).Select(i => i.Header).ToList();
         foreach (var missing in new[] { "View Package", "New child setting", "Reset Priorities", "Options", "Customize", "Show dock panels", "Class panel",
-                     "Styles", "Show default packages", "Refresh Script" })
+                     "Styles", "Refresh Script" })
             Assert.DoesNotContain(missing, all);
 
-        // Delete Setting has no shortcut (the Delete key belongs to the text boxes), and no item uses an F-key.
+        // Delete Setting has no shortcut (the Delete key belongs to the text boxes), and no item uses an F-key (cMUD's
+        // F3–F11 are the window's: as menu key equivalents macOS would take them from a macro's key box).
         Assert.Null(Find(bar, "Edit", "Delete Setting").Gesture);
         Assert.All(AllItems(bar), i => Assert.False(i.Gesture?.Key is >= Avalonia.Input.Key.F1 and <= Avalonia.Input.Key.F24, $"{i.Header} uses an F-key"));
         window.Close();

@@ -37,7 +37,8 @@ public sealed partial class KindFilterViewModel(SettingKind kind, SettingsEditor
         SettingKind.Location => "Location markers",
         SettingKind.Path => "Paths",
         var k => k + "s",
-    } + " (⌘-click to combine)";
+    } + (SettingsEditorViewModel.FunctionKeyKinds.FirstOrDefault(p => p.Value == Kind) is { Value: not null } key ? $", F{key.Key}" : "")
+      + " (⌘-click to combine)";
 
     [ObservableProperty] public partial bool IsChecked { get; internal set; }
 
@@ -119,13 +120,15 @@ public sealed partial class SettingsEditorViewModel
     public bool IsSharedPackage => SelectedPackage?.IsLoadedPackage == true;
 
     public string SharedPackageNote => IsSharedPackage
-        ? $"Shared package: Save writes it back to {SelectedPackage!.File}. Other sessions that use it get the changes when they load it again."
+        ? $"Shared package: Save writes it back to {SelectedPackage!.File} (the file as it was is kept as a _bak copy first). Other sessions that use it get the changes when they load it again."
         : "";
 
     private void RefreshPackages()
     {
         var selected = SelectedPackage;
-        var packages = Nodes.Where(IsPackageNode).Cast<ClassNodeViewModel>().Select(c => new PackageTabViewModel(c.Label, PackageTabKind.Package, c)).ToList();
+        _defaultPackages = Options.DefaultPackages?.Invoke() ?? [];
+        var packages = Nodes.Where(n => IsPackageNode(n) && !IsHiddenDefault(n)).Cast<ClassNodeViewModel>()
+            .Select(c => new PackageTabViewModel(c.Label, PackageTabKind.Package, c)).ToList();
         var session = Profile.Name.Length > 0 ? Profile.Name : "Session";
         if (packages.Any(p => string.Equals(p.Name, session, StringComparison.OrdinalIgnoreCase))) session += " (session)";
         var tabs = new List<PackageTabViewModel> { new("All", PackageTabKind.All, null), new(session, PackageTabKind.Session, null) };
@@ -139,6 +142,34 @@ public sealed partial class SettingsEditorViewModel
     }
 
     private PackageLibrary Library => new(Options.PackageLibraryDirectory ?? AppPaths.PackagesDirectory);
+
+    private IReadOnlyList<string> _defaultPackages = [];
+
+    /// <summary>
+    /// A loaded package that is one of cMUD's default packages (the <c>DefPackages</c> preference: a library name, or a
+    /// file absolute or relative to the session folder). cMUD hides them unless View › Show Default Packages is on.
+    /// </summary>
+    public bool IsDefaultPackage(ClassNodeViewModel node)
+    {
+        if (!node.IsLoadedPackage || _defaultPackages.Count == 0) return false;
+        var file = node.Folder.GetExtension(PackageLoader.PackageExtension);
+        foreach (var entry in _defaultPackages)
+        {
+            if (PackageLoader.IsLibraryReference(entry))
+            {
+                if (string.Equals(entry.Trim(), node.Folder.Name, StringComparison.OrdinalIgnoreCase)) return true;
+                continue;
+            }
+            string? resolved;
+            try { resolved = PackageLoader.Resolve(entry, AppPaths.SessionDirectory(Profile), Library); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { resolved = null; }
+            if (string.Equals(resolved, file, AppPaths.PathComparison)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>A default package's top-level node while View › Show default packages is off: not in the tabs or the tree.</summary>
+    private bool IsHiddenDefault(SettingNodeViewModel top) => !ShowDefaultPackages && top is ClassNodeViewModel c && IsDefaultPackage(c);
 
     /// <summary>Asks for a file to open (title, filters); set by the view.</summary>
     public Func<string, IReadOnlyList<FileFilter>, Task<string?>>? PickFile { get; set; }
@@ -411,11 +442,135 @@ public sealed partial class SettingsEditorViewModel
     [RelayCommand]
     private void ToggleClassFolders() => ShowClassFolders = !ShowClassFolders;
 
+    /// <summary>
+    /// cMUD's Package Editor keys F3–F11 (its keyboard shortcuts topic): F3 classes, F4 all, F5 aliases, F6 variables, F7
+    /// paths, F8 triggers, F9 macros, F10 buttons, F11 menus. Null: every kind (F4).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<int, SettingKind?> FunctionKeyKinds = new Dictionary<int, SettingKind?>
+    {
+        [3] = SettingKind.Class,
+        [4] = null,
+        [5] = SettingKind.Alias,
+        [6] = SettingKind.Variable,
+        [7] = SettingKind.Path,
+        [8] = SettingKind.Trigger,
+        [9] = SettingKind.Macro,
+        [10] = SettingKind.Button,
+        [11] = SettingKind.Menu,
+    };
+
+    /// <summary>F<paramref name="number"/> in the editor: shows that kind (<see cref="FunctionKeyKinds"/>). False for other keys.</summary>
+    public bool ShowKindForFunctionKey(int number)
+    {
+        if (!FunctionKeyKinds.TryGetValue(number, out var kind)) return false;
+        ShowOnly(kind);
+        return true;
+    }
+
     private bool Matches(SettingNodeViewModel node)
     {
         if (IsKindFiltered && !KindFilters.Any(f => f.IsChecked && f.Kind == node.Kind)) return false;
         var search = SearchText.Trim();
-        return search.Length == 0 || node.SearchText.Contains(search, StringComparison.OrdinalIgnoreCase);
+        if (search.Length == 0) return true;
+        var text = SearchNamesOnly ? node.Label + "\n" + node.Name : node.SearchText;
+        return text.Contains(search, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // ------------------------------------------------------------------ search: next and previous
+
+    /// <summary>The search looks at the names only (a trigger's pattern, a macro's key); off, at the contents too.</summary>
+    [ObservableProperty] public partial bool SearchNamesOnly { get; set; }
+
+    partial void OnSearchNamesOnlyChanged(bool value) => ApplyFilter();
+
+    /// <summary>The settings the search finds, in the order the tree shows them (within the package tab and class selector).</summary>
+    public IReadOnlyList<SettingNodeViewModel> SearchMatches { get; private set; } = [];
+
+    /// <summary>Beside the search box: which match is selected ("2 of 5"), how many there are, or "No match".</summary>
+    public string SearchMatchText
+    {
+        get
+        {
+            if (SearchText.Trim().Length == 0) return "";
+            if (SearchMatches.Count == 0) return "No match";
+            var at = Selected is { } s ? IndexOfNode(SearchMatches, s) : -1;
+            return at >= 0 ? $"{at + 1} of {SearchMatches.Count}" : $"{SearchMatches.Count} found";
+        }
+    }
+
+    public bool HasSearchMatches => SearchMatches.Count > 0;
+
+    /// <summary>There is something in the search box (the match count and the previous/next buttons are shown).</summary>
+    public bool IsSearching => SearchText.Trim().Length > 0;
+
+    private void UpdateSearchMatches()
+    {
+        SearchMatches = SearchText.Trim().Length == 0 ? [] : DisplayOrder(TreeRoots).Where(n => n.IsFilteredIn && IsShown(n) && Matches(n)).ToList();
+        OnPropertyChanged(nameof(SearchMatches));
+        OnPropertyChanged(nameof(SearchMatchText));
+        OnPropertyChanged(nameof(HasSearchMatches));
+        OnPropertyChanged(nameof(IsSearching));
+    }
+
+    /// <summary>Every node the tree lists, top to bottom (expanded or not).</summary>
+    private IEnumerable<SettingNodeViewModel> DisplayOrder(IEnumerable<SettingNodeViewModel> nodes)
+    {
+        foreach (var n in nodes)
+        {
+            yield return n;
+            if (n.TreeChildren is { } children)
+                foreach (var d in DisplayOrder(children)) yield return d;
+        }
+    }
+
+    private static int IndexOfNode(IReadOnlyList<SettingNodeViewModel> nodes, SettingNodeViewModel node)
+    {
+        for (var i = 0; i < nodes.Count; i++)
+            if (ReferenceEquals(nodes[i], node)) return i;
+        return -1;
+    }
+
+    /// <summary>Find Next (Enter in the search box, ▾): selects the next setting the search finds, after the selection.</summary>
+    [RelayCommand]
+    public void FindNext() => StepMatch(+1);
+
+    /// <summary>Find Previous (⇧Enter in the search box, ▴).</summary>
+    [RelayCommand]
+    public void FindPrevious() => StepMatch(-1);
+
+    private void StepMatch(int delta)
+    {
+        var search = SearchText.Trim();
+        if (search.Length == 0)
+        {
+            StatusText = "Type what to search for in the search box.";
+            return;
+        }
+        if (SearchMatches.Count == 0)
+        {
+            StatusText = $"Nothing matches “{search}”.";
+            return;
+        }
+        // From the selection's place in the tree, so a selection that is not a match still counts.
+        var order = DisplayOrder(TreeRoots).ToList();
+        var here = Selected is { } s ? IndexOfNode(order, s) : -1;
+        var places = SearchMatches.Select(m => IndexOfNode(order, m)).ToList();
+        int pick;
+        if (delta > 0)
+        {
+            pick = places.FindIndex(p => p > here);
+            if (pick < 0) pick = 0;
+        }
+        else
+        {
+            pick = places.FindLastIndex(p => p < here || here < 0);
+            if (pick < 0) pick = places.Count - 1;
+        }
+        var wrapped = here >= 0 && (delta > 0 ? places[pick] <= here : places[pick] >= here);
+        var node = SearchMatches[pick];
+        for (var p = node.Parent; p is not null; p = p.Parent) p.IsExpanded = true;
+        Selected = node;
+        StatusText = wrapped ? $"Search wrapped to the {(delta > 0 ? "top" : "bottom")}." : "";
     }
 
     /// <summary>Recomputes which nodes the tree shows (kind filter, search, package tab, class selector).</summary>
@@ -424,7 +579,7 @@ public sealed partial class SettingsEditorViewModel
         var filtering = IsFiltering;
         foreach (var top in Nodes)
         {
-            var inTab = SelectedPackage?.Contains(top) ?? true;
+            var inTab = (SelectedPackage?.Contains(top) ?? true) && !IsHiddenDefault(top);
             if (!inTab)
             {
                 Filter(top, filtering, forceHidden: true);
@@ -433,6 +588,7 @@ public sealed partial class SettingsEditorViewModel
             Filter(top, filtering, forceHidden: false);
         }
         UpdateTreeRoots();
+        UpdateSearchMatches();
     }
 
     private bool Filter(SettingNodeViewModel node, bool filtering, bool forceHidden)
@@ -487,7 +643,7 @@ public sealed partial class SettingsEditorViewModel
     {
         var top = node;
         while (top.Parent is not null) top = top.Parent;
-        return (SelectedPackage?.Contains(top) ?? true) && (CurrentClass is null || IsInside(node, CurrentClass));
+        return (SelectedPackage?.Contains(top) ?? true) && !IsHiddenDefault(top) && (CurrentClass is null || IsInside(node, CurrentClass));
     }
 
     /// <summary>The class selector ("(root)" and the classes of the package tab).</summary>
@@ -527,7 +683,7 @@ public sealed partial class SettingsEditorViewModel
                 Add(c.Children, depth + 1);
             }
         }
-        Add(Nodes.Where(n => SelectedPackage?.Contains(n) ?? true), 0);
+        Add(Nodes.Where(n => (SelectedPackage?.Contains(n) ?? true) && !IsHiddenDefault(n)), 0);
         OnPropertyChanged(nameof(SelectedClassChoice));
     }
 
@@ -539,13 +695,17 @@ public sealed partial class SettingsEditorViewModel
         if (newValue is not null) newValue.PropertyChanged += OnSelectedNodeChanged;
         OnPropertyChanged(nameof(ShowExternalChangeNotice));
         OnPropertyChanged(nameof(ExternalChangeText));
-        _xmlEdited = false;
+        if (_xmlEdited && oldValue is not null && _map.TryGetValue(oldValue.Model, out var still) && ReferenceEquals(still, oldValue)
+            && !ApplyXmlTo(oldValue))
+            StatusText = $"The XML edits of {oldValue.Label} were not applied: {XmlError}";
+        SetXmlEdited(false);
         XmlError = null;
         RebuildTabs();
         OnPropertyChanged(nameof(PatternWizard));
         OnPropertyChanged(nameof(ScriptWizard));
         OnPropertyChanged(nameof(HasSelectionValue));
         OnPropertyChanged(nameof(IsSelectionInSharedPackage));
+        OnPropertyChanged(nameof(SearchMatchText));
         NotifySelectionCommands();
         RefreshPanels();
     }
@@ -690,7 +850,18 @@ public sealed partial class SettingsEditorViewModel
 
     partial void OnXmlTextChanged(string value)
     {
-        if (!_settingXml) _xmlEdited = true;
+        if (!_settingXml) SetXmlEdited(true);
+    }
+
+    /// <summary>The XML tab has edits not yet read back into the setting (Apply XML, Save, or selecting another setting).</summary>
+    public bool HasXmlEdits => _xmlEdited;
+
+    private void SetXmlEdited(bool value)
+    {
+        if (_xmlEdited == value) return;
+        _xmlEdited = value;
+        OnPropertyChanged(nameof(HasXmlEdits));
+        UpdateDirty();
     }
 
     [ObservableProperty] public partial string? XmlError { get; private set; }
@@ -737,9 +908,15 @@ public sealed partial class SettingsEditorViewModel
     [RelayCommand]
     private void ApplyXmlText() => ApplyXml();
 
-    public bool ApplyXml()
+    public bool ApplyXml() => Selected is { } node && ApplyXmlTo(node);
+
+    /// <summary>
+    /// Reads the XML tab back into <paramref name="node"/>'s draft: one setting of the node's kind, else
+    /// <see cref="XmlError"/> says why not and nothing changes.
+    /// </summary>
+    private bool ApplyXmlTo(SettingNodeViewModel node)
     {
-        if (Selected is not { } node || node is ClassNodeViewModel) return false;
+        if (node is ClassNodeViewModel) return false;
         try
         {
             var result = CmudXmlReader.Read(XmlText);
@@ -756,8 +933,8 @@ public sealed partial class SettingsEditorViewModel
             }
             XmlError = null;
             node.ApplyContent(items[0]);
-            _xmlEdited = false;
-            RefreshPanels();
+            SetXmlEdited(false);
+            if (ReferenceEquals(node, Selected)) RefreshPanels();
             return true;
         }
         catch (SettingsImportException ex)
@@ -767,11 +944,29 @@ public sealed partial class SettingsEditorViewModel
         }
     }
 
+    /// <summary>
+    /// Save reads the XML tab's edits back first (as Apply XML). False when they are not a setting of this kind: the
+    /// error is shown and nothing is saved.
+    /// </summary>
+    private bool ApplyPendingXml()
+    {
+        if (!_xmlEdited) return true;
+        if (Selected is null or ClassNodeViewModel)
+        {
+            SetXmlEdited(false);
+            return true;
+        }
+        if (ApplyXmlTo(Selected)) return true;
+        SelectTab(EditorTab.Xml);
+        StatusText = "Not saved: the XML tab has an error. " + XmlError;
+        return false;
+    }
+
     /// <summary>Throw the XML edits away and show the setting's XML again.</summary>
     [RelayCommand]
     private void ResetXml()
     {
-        _xmlEdited = false;
+        SetXmlEdited(false);
         XmlError = null;
         RefreshPanels();
     }
