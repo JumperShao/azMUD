@@ -20,6 +20,9 @@ internal sealed class Evaluator
 
     public Evaluator(ZScriptEngine engine) => _engine = engine;
 
+    /// <summary>The sub-expression values of the expression being evaluated (for %exp), or null.</summary>
+    private ZValue?[]? _recording;
+
     // ================================================================== expressions
 
     public ZValue Eval(Expr expr, ExecutionFrame f) => Eval(expr, f, textContext: false);
@@ -31,6 +34,8 @@ internal sealed class Evaluator
         {
             case LiteralExpr l:
                 return l.Value;
+            case ConstantWordExpr cw:
+                return ZValue.FromBool(cw.Value);
             case WordExpr w:
                 return ZValue.FromString(w.Word);
             case TemplateExpr t:
@@ -43,8 +48,37 @@ internal sealed class Evaluator
                 return Unary(u.Op, Eval(u.Operand, f));
             case BinaryExpr b:
                 return Binary(b, f);
+            case SubExpressionExpr se:
+            {
+                var value = Eval(se.Inner, f);
+                if (_recording is { } rec && se.Index < rec.Length) rec[se.Index] = value;
+                return value;
+            }
+            case RecordedExpr re:
+            {
+                var saved = _recording;
+                var values = new ZValue?[re.Count + 1];
+                _recording = values;
+                try
+                {
+                    var value = Eval(re.Inner, f, textContext);
+                    values[0] = value;
+                    f.RecordExpression(values);
+                    return value;
+                }
+                finally
+                {
+                    _recording = saved;
+                }
+            }
+            case VariableExpr v when v.Path.Length > 0 && char.IsAsciiDigit(v.Path[0]):
+                return ReadRecordNumber(v, f, textContext);
             case VariableExpr v:
                 return ApplyKeys(ReadVariable(v.Path, f, textContext), v.Keys, f);
+            case DbFieldExpr db:
+                return ScriptServices.For(_engine).Database.TryGetField(db.Field, out var field)
+                    ? ApplyKeys(field, db.Keys, f)
+                    : ZValue.FromString("&" + db.Field + KeysText(db.Keys, f));
             case IndirectVariableExpr iv:
                 return ApplyKeys(ReadVariable(Render(iv.Name, f).Trim(), f, textContext), iv.Keys, f);
             case LocalExpr lo:
@@ -76,6 +110,30 @@ internal sealed class Evaluator
         };
     }
 
+    /// <summary>
+    /// <c>@20.Hit</c>, <c>@19eq</c>: a record of the database module (cMUD: "you cannot use variable names that start
+    /// with a number when also using the Database Module"). Without an open database the text is kept.
+    /// </summary>
+    private ZValue ReadRecordNumber(VariableExpr v, ExecutionFrame f, bool textContext)
+    {
+        if (_engine.Variables.Find(v.Path, f) is not null) return ApplyKeys(ReadVariable(v.Path, f, textContext), v.Keys, f);
+        if (ScriptServices.For(_engine).Database.TryGetRecord(v.Path, out var record)) return ApplyKeys(record, v.Keys, f);
+        return ZValue.FromString("@" + v.Path + KeysText(v.Keys, f));
+    }
+
+    /// <summary>The key segments as text (<c>.key</c>, <c>.method(args)</c>), for references that are kept literally.</summary>
+    private string KeysText(IReadOnlyList<KeySegment> keys, ExecutionFrame f)
+    {
+        if (keys.Count == 0) return "";
+        var sb = new StringBuilder();
+        foreach (var k in keys)
+        {
+            sb.Append('.').Append(k.Literal ?? Eval(k.Dynamic!, f).AsString());
+            if (k.ArgsText is { } args) sb.Append('(').Append(Render(_engine.GetTemplate(args), f)).Append(')');
+        }
+        return sb.ToString();
+    }
+
     public ZValue ReadLocal(string name, ExecutionFrame f)
     {
         if (f.TryGetLocal(name, out var value)) return value;
@@ -97,25 +155,35 @@ internal sealed class Evaluator
         return index < args.Count ? ZValue.FromString(args[index]) : ZValue.Empty;
     }
 
-    /// <summary>Applies <c>.key</c> segments: record fields, list items (1-based), nested to any depth.</summary>
+    /// <summary>
+    /// Applies <c>.key</c> segments: record fields, list items (1-based), nested to any depth, and the properties and
+    /// methods of objects (<c>@row.Item("Title")</c>, <c>@u.Get</c>).
+    /// </summary>
     public ZValue ApplyKeys(ZValue value, IReadOnlyList<KeySegment> keys, ExecutionFrame f)
     {
         if (keys.Count == 0) return value;
         var original = value;
-        var literal = new StringBuilder();
-        foreach (var k in keys)
+        for (var i = 0; i < keys.Count; i++)
         {
+            var k = keys[i];
             var key = k.Literal ?? Eval(k.Dynamic!, f).AsString();
-            if (TryGetMember(value, key, out var member))
+            if (value.AsObject() is { } obj)
             {
-                value = member;
+                value = obj.Get(key, ObjectPaths.Arguments(this, k, f));
                 continue;
             }
+            if (TryGetMember(value, key, out var member))
+            {
+                if (k.ArgsText is null)
+                {
+                    value = member;
+                    continue;
+                }
+                // "@rec.name(s)" on a record: the parentheses are text.
+                return ZValue.FromString(member.AsString() + "(" + Render(_engine.GetTemplate(k.ArgsText), f) + ")" + KeysText(keys.Skip(i + 1).ToList(), f));
+            }
             // Not a record or list: the dot was ordinary text (e.g. "@name.How are you").
-            literal.Clear();
-            literal.Append(original.AsString());
-            foreach (var kk in keys) literal.Append('.').Append(kk.Literal ?? Eval(kk.Dynamic!, f).AsString());
-            return ZValue.FromString(literal.ToString());
+            return ZValue.FromString(original.AsString() + KeysText(keys, f));
         }
         return value;
     }
@@ -148,7 +216,9 @@ internal sealed class Evaluator
         }
         if (info.Handler is null)
         {
-            _engine.WarnOnce("func:" + info.Name, $"%{info.Name} is not implemented yet");
+            _engine.WarnOnce("func:" + info.Name, info.Status == Commands.ImplementationStatus.NotApplicable
+                ? $"%{info.Name} is not supported on this platform: {info.Note}"
+                : $"%{info.Name} is not implemented yet");
             return ZValue.Null;
         }
         return info.Handler(new FunctionContext(_engine, this, f, info, fc.Args));
@@ -171,11 +241,30 @@ internal sealed class Evaluator
                 return ZValue.FromBool(Eval(b.Left, f).AsBool() && Eval(b.Right, f).AsBool());
             case BinaryOp.Or:
                 return ZValue.FromBool(Eval(b.Left, f).AsBool() || Eval(b.Right, f).AsBool());
+            case BinaryOp.Equal or BinaryOp.NotEqual when b.Left is ConstantWordExpr || b.Right is ConstantWordExpr:
+            {
+                var l = Eval(b.Left, f);
+                var r = Eval(b.Right, f);
+                var equal = WordEquals(b.Left, l, b.Right, r) ?? Compare(l, r) == 0;
+                return ZValue.FromBool(b.Op == BinaryOp.Equal ? equal : !equal);
+            }
             case BinaryOp.Match or BinaryOp.NotMatch:
                 var matched = Match(Eval(b.Left, f).AsString(), Eval(b.Right, f).AsString(), f);
                 return ZValue.FromBool(b.Op == BinaryOp.Match ? matched : !matched);
         }
         return Apply(b.Op, Eval(b.Left, f), Eval(b.Right, f));
+    }
+
+    /// <summary>
+    /// A constant word (<c>on</c>, <c>yes</c>...) compared with a text that is not a number: equal when the text is a word of
+    /// the same group. Null when the numeric comparison applies.
+    /// </summary>
+    private static bool? WordEquals(Expr leftExpr, ZValue left, Expr rightExpr, ZValue right)
+    {
+        var (word, other) = leftExpr is ConstantWordExpr lw ? (lw, right) : rightExpr is ConstantWordExpr rw ? (rw, left) : (null, left);
+        if (word is null || other.IsNumeric || other.Kind is not (ZValueKind.String or ZValueKind.Null)) return null;
+        var text = other.AsString();
+        return word.Value ? ConstantWordExpr.IsTrueWord(text) : ConstantWordExpr.IsFalseWord(text);
     }
 
     /// <summary>Applies a binary operator to two values.</summary>
@@ -348,7 +437,12 @@ internal sealed class Evaluator
             case ArgForm.Brace:
                 return ArgValue(a, f);
             case ArgForm.Paren:
-                if (a.Expression is { } pe) return Eval(pe, f);
+                if (a.Expression is { } pe)
+                {
+                    var value = Eval(pe, f);
+                    if (pe is not RecordedExpr) f.RecordExpression([value]); // (expr) arguments: %exp is its value
+                    return value;
+                }
                 return ZValue.FromString(Render(a.Template, f));
             default:
                 if (a.Expression is { } e) return Eval(e, f);

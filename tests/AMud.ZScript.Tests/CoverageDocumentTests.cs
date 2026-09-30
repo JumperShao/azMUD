@@ -21,6 +21,7 @@ public sealed class CoverageDocumentTests
     {
         ImplementationStatus.Implemented => "implemented",
         ImplementationStatus.Partial => "partial",
+        ImplementationStatus.NotApplicable => "n/a",
         _ => "missing",
     };
 
@@ -45,12 +46,14 @@ public sealed class CoverageDocumentTests
         sb.AppendLine();
         sb.AppendLine("- **implemented**: behaves as documented.");
         sb.AppendLine("- **partial**: works, with the limitation given in the notes (usually a host feature that `IClientHost` does not expose).");
+        sb.AppendLine("- **n/a**: cannot exist on a cross-platform client (the notes give the reason); parsed normally, running it reports");
+        sb.AppendLine("  \"#XYZ is not supported on this platform: reason\" once and does nothing.");
         sb.AppendLine("- **missing**: parsed normally; running it reports \"#XYZ is not implemented yet\" once and does nothing.");
         sb.AppendLine();
-        sb.AppendLine("| | Implemented | Partial | Missing | Total |");
-        sb.AppendLine("|---|---:|---:|---:|---:|");
-        sb.AppendLine($"| Commands | {Count(commands, c => c.Status, ImplementationStatus.Implemented)} | {Count(commands, c => c.Status, ImplementationStatus.Partial)} | {Count(commands, c => c.Status, ImplementationStatus.Missing)} | {commands.Count} |");
-        sb.AppendLine($"| Functions | {Count(functions, f => f.Status, ImplementationStatus.Implemented)} | {Count(functions, f => f.Status, ImplementationStatus.Partial)} | {Count(functions, f => f.Status, ImplementationStatus.Missing)} | {functions.Count} |");
+        sb.AppendLine("| | Implemented | Partial | n/a | Missing | Total |");
+        sb.AppendLine("|---|---:|---:|---:|---:|---:|");
+        sb.AppendLine($"| Commands | {Count(commands, c => c.Status, ImplementationStatus.Implemented)} | {Count(commands, c => c.Status, ImplementationStatus.Partial)} | {Count(commands, c => c.Status, ImplementationStatus.NotApplicable)} | {Count(commands, c => c.Status, ImplementationStatus.Missing)} | {commands.Count} |");
+        sb.AppendLine($"| Functions | {Count(functions, f => f.Status, ImplementationStatus.Implemented)} | {Count(functions, f => f.Status, ImplementationStatus.Partial)} | {Count(functions, f => f.Status, ImplementationStatus.NotApplicable)} | {Count(functions, f => f.Status, ImplementationStatus.Missing)} | {functions.Count} |");
         sb.AppendLine();
         sb.AppendLine("Language features (parser and interpreter) are covered by the tests in `tests/AMud.ZScript.Tests`; see");
         sb.AppendLine("`src/AMud.ZScript/README.md` for the design and the documented deviations from cMUD.");
@@ -58,7 +61,7 @@ public sealed class CoverageDocumentTests
 
         sb.AppendLine("## Commands");
         sb.AppendLine();
-        sb.AppendLine("| Command | Min. abbreviation | Status | Notes |");
+        sb.AppendLine("| Command | Min. abbreviation | Status | Notes (limitation or n/a reason) |");
         sb.AppendLine("|---|---|---|---|");
         foreach (var c in commands)
             sb.AppendLine($"| #{c.Name} | #{c.MinAbbrev} | {Status(c.Status)} | {Escape(c.Note)} |");
@@ -76,7 +79,7 @@ public sealed class CoverageDocumentTests
 
         sb.AppendLine("## Functions");
         sb.AppendLine();
-        sb.AppendLine("| Function | Status | Notes |");
+        sb.AppendLine("| Function | Status | Notes (limitation or n/a reason) |");
         sb.AppendLine("|---|---|---|");
         foreach (var f in functions)
             sb.AppendLine($"| %{f.Name} | {Status(f.Status)} | {Escape(f.Note)} |");
@@ -111,22 +114,31 @@ public sealed class CoverageDocumentTests
         ("class", "implemented", "the default class set by #CLASS"),
         ("context, %module", "implemented", "class / top-level class of the running setting"),
         ("line, %trigger", "implemented", "the triggering line"),
-        ("line2, %line3", "partial", "only lines that reached a trigger script are remembered"),
+        ("line2, %line3", "implemented", "the lines received before the current one (IClientHost.RecentLines, local echoes skipped)"),
         ("lastcom, %lastcom2, %lastcom3", "implemented", "commands sent to the MUD"),
         ("lastinput, %lastin2", "implemented", "command lines processed"),
         ("secs", "implemented", "millisecond timer (since the engine started)"),
-        ("ctime", "partial", "seconds since the engine first saw the session connected"),
+        ("ctime", "implemented", "seconds since the connection opened (IClientHost.ConnectedAt)"),
         ("version", "implemented", "334"),
         ("gmcp", "implemented", "`%gmcp.Package.Message.key` from IClientHost.GmcpData"),
-        ("param1..%param99, %t1..%t99", "partial", "the current state's captures (no access to other trigger states)"),
-        ("x1..%x99", "partial", "positions found by searching the capture text in the line"),
-        ("linecol", "partial", "colour of the first character when it is one of the 16 colours"),
-        ("window, %curwin, %title, %names", "partial", "the profile name (one window per session)"),
-        ("windowid, %curwinid, %sessionnum", "partial", "always 1"),
+        ("gmcp_errors", "implemented", "the raw text of GMCP messages that are not valid JSON, by package path"),
+        ("param1..%param99, %t1..%t99", "implemented", "the trigger's captures; %t numbers the captures of every state of a multi-state trigger (ScriptContext.StateCaptures)"),
+        ("x1..%x99", "implemented", "\"XStart XEnd\" of the captures (LineContext.GroupSpans)"),
+        ("linecol", "implemented", "attribute of the first character (true colours are mapped to the nearest of the 16)"),
+        ("window, %title, %names", "implemented", "the window name (#NAME, else the profile name); %names lists the open windows"),
+        ("curwin", "implemented", "the window with the keyboard focus (IClientUi.ActiveWindow)"),
+        ("windowid, %curwinid, %sessionnum", "implemented", "IClientUi.SessionNumber (1 without a UI)"),
         ("def", "implemented", "special characters"),
         ("null", "implemented", ""),
-        ("mxp, %mud, %rec, %gmcp_errors", "partial", "empty tables (no MXP entities or database module)"),
-        ("selected, %selline, %selpos, %selword, %caption, %action, %ip, %tick, %zmap, %cmud, %session, %ioresult", "partial", "empty or 0 (UI/COM features)"),
+        ("rec", "implemented", "the current record of the database module (with its Num field, e.g. 20eq); an empty record when there is none"),
+        ("mxp", "implemented", "the attributes of the MXP tag of the running MXP trigger"),
+        ("mud", "implemented", "the MXP entities defined by the MUD (IClientHost.MxpEntities)"),
+        ("selected, %selline, %selpos, %selword, %caption", "implemented", "from the IClientUi selection and menu state"),
+        ("action", "implemented", "the script of the last trigger"),
+        ("ip", "implemented", "the first IPv4 address of a network interface that is up"),
+        ("tick, %ioresult", "implemented", "tick timer seconds left; result of the last file command"),
+        ("zmap", "implemented", "always 0: the external zMapper plugin (legacy) is never loaded"),
+        ("cmud, %session", "n/a", "the CMUDApplication/CMUDSession COM automation objects exist only on Windows"),
     ];
 
     [Fact]

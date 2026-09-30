@@ -154,6 +154,26 @@ chunks is completed with the next chunk.
   status bar, gauges and logging for scripts. MXP `<DEST>` text goes to `Ui.WindowText` when it is set, else to the
   `WindowLineAdded` event, else (optionally) to the main output.
 
+## Host services for scripts
+
+`ClientSession` implements these `IClientHost` members for zScript:
+
+| Member | Behaviour |
+|---|---|
+| `EchoPrompt(line)` | #ECHOPROMPT/#SAYPROMPT: the text is shown as a prompt (`PromptUpdated`) and the next line displayed starts with it; consecutive calls add to it. |
+| `ShowPrompt(text)` | #SHOWPROMPT: earlier lines are processed as lines; the last one runs the prompt triggers and is shown as a prompt. |
+| `SendSubnegotiation(option, data)` | #SENDSB: `IAC SB option data IAC SE` (data as Latin-1, IAC doubled); false when not connected. |
+| `SetDebugFiles(raw, readable)` | #DEBUGFILE: the raw file gets every byte received; the readable file gets `<-`/`->` lines with `<IAC>`, `<SB>`, `<ESC>`, `<CR><LF>`... Both null stops. |
+| `ReplayData(bytes)` | #READ file raw: the bytes go through `ReceiveData`. |
+| `ControlMedia(command)` | #MEDIA: raises `MediaCommand`. |
+| `RecentLines` | The last `Options.RecentLineCount` (1000) lines displayed, oldest first (#CAPTURE n, #SCROLL, %line). |
+| `MxpEntities`, `ConnectedAt` | The MXP processor's entities (%mud), the time the connection opened (%ctime). |
+| `McpData` | MCP 2.1 (`McpSession`, `Options.EnableMcp`): the server's `#$#mcp` is answered with an authentication key and `mcp-negotiate`; out-of-band `#$#` lines are not displayed, `#$"` lines are shown without the prefix, messages (multi-line values joined with new lines) are kept by name for %mcp, and `mcp-negotiate` has the server's packages under `list`. |
+
+`TriggerProcessor` (`ITriggerControl`) also has `GagNextLines` (#GAG n: the following lines are gagged), `GagBlankLines`
+(#GAGSPACE: the blank lines that follow are gagged until a line with text) and `ProcessLine` (#FIRE). An MXP trigger's
+script gets the tag's attributes as `ScriptContext.Locals["%mxp"]` (zScript's `%mxp.fore`).
+
 ## Alarms (`AlarmScheduler`, `AlarmSchedule`)
 
 cMUD `#ALARM` time patterns:

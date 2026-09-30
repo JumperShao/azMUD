@@ -16,6 +16,8 @@ internal static partial class CommandRegistrations
         RegisterMisc();
         RegisterFilesAndTimers();
         RegisterDialogs();
+        RegisterUi();
+        RegisterDatabase();
     }
 
     private static CommandInfo Reg(string name, CommandHandler handler, string? note = null)
@@ -36,11 +38,17 @@ internal static partial class CommandRegistrations
         return info;
     }
 
-    /// <summary>Marks a documented command as intentionally unsupported (with a reason for the coverage table).</summary>
-    private static void Unsupported(string name, string note)
+    /// <summary>
+    /// Marks a documented command as impossible on this platform (COM, DDE, Windows Script Host...): running it
+    /// reports "not supported on this platform: <paramref name="reason"/>". The reason is shown in the coverage table.
+    /// </summary>
+    private static void NotApplicable(string name, string reason)
     {
         var info = CommandTable.Get(name);
-        info.Note = note;
+        info.Handler = null;
+        info.AsyncHandler = null;
+        info.Status = ImplementationStatus.NotApplicable;
+        info.Note = reason;
     }
 
     /// <summary>Joins all arguments from <paramref name="from"/> on into one raw text argument.</summary>

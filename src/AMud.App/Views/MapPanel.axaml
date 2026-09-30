@@ -5,8 +5,9 @@
              xmlns:mm="using:AMud.Mapper.Model"
              x:Class="AMud.App.Views.MapPanel"
              x:DataType="vm:MapperViewModel">
-  <!-- The mapper: toolbar, the AMud.Mapper.UI map view and a status line. Used docked in the main window and in the
-       detached MapperWindow (both show the same MapperViewModel). -->
+  <!-- The mapper: toolbar, breadcrumb, the AMud.Mapper.UI map view (with the zone list and search results beside it) and
+       a status line with the direction queue. Used docked in the main window and in the detached MapperWindow (both show
+       the same MapperViewModel). -->
   <DockPanel>
     <Border DockPanel.Dock="Top" Classes="mapToolbar">
       <WrapPanel>
@@ -28,6 +29,7 @@
           <TextBlock Text="{Binding ZoomText}" MinWidth="34" TextAlignment="Center" />
           <Button Content="+" Command="{Binding ZoomInCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Zoom in" />
           <Button Content="Fit" Command="{Binding ZoomToFitCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Fit the level into the view" />
+          <Button Content="Zone" Command="{Binding ZoneOverviewCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Zone overview: fit the whole zone (every level)" />
         </StackPanel>
         <StackPanel Orientation="Horizontal">
           <Button Content="◎" Command="{Binding CenterOnMeCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Centre on my location (Home)" />
@@ -36,12 +38,95 @@
           <ComboBox x:Name="ModePicker" ItemsSource="{x:Static vm:MapperViewModel.Modes}" SelectedItem="{Binding Mode}"
                     IsEnabled="{Binding HasMap}" MinWidth="84"
                     ToolTip.Tip="Mapper mode: Follow tracks existing rooms, Map creates rooms as you explore, Off ignores movement" />
+          <ComboBox x:Name="WalkModePicker" ItemsSource="{x:Static vm:MapperViewModel.WalkModes}" SelectedItem="{Binding WalkMode}"
+                    IsEnabled="{Binding HasMap}" MinWidth="76"
+                    ToolTip.Tip="Walk mode (%walkmode): Fast sends every step and jumps, Safe sends every step and follows the MUD, Slow sends one step at a time" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <ToggleButton x:Name="EditToggle" Content="Edit" IsChecked="{Binding EditMode}" IsEnabled="{Binding HasMap}"
+                        ToolTip.Tip="Edit mode (unlock the map): drag rooms and labels, drag from a room edge to link, right-click for more" />
+          <StackPanel Orientation="Horizontal" IsVisible="{Binding EditMode}">
+            <RadioButton Classes="mapTool" GroupName="MapTool" Content="Select" IsChecked="{Binding IsSelectTool}" ToolTip.Tip="Select, move and link" />
+            <RadioButton Classes="mapTool" GroupName="MapTool" Content="Room" IsChecked="{Binding IsAddRoomTool}" ToolTip.Tip="Click empty grid to add a room" />
+            <RadioButton Classes="mapTool" GroupName="MapTool" Content="Text" IsChecked="{Binding IsAddLabelTool}" ToolTip.Tip="Click to add a label" />
+            <Button Content="↶" Command="{Binding UndoCommand}" ToolTip.Tip="{Binding UndoText}" />
+            <Button Content="↷" Command="{Binding RedoCommand}" ToolTip.Tip="{Binding RedoText}" />
+            <Button Content="✕" Command="{Binding DeleteSelectionCommand}" ToolTip.Tip="Delete the selection (Delete)" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <TextBox x:Name="SearchBox" Classes="mapSearch" Text="{Binding SearchText}" PlaceholderText="Find room…" Width="130"
+                   IsEnabled="{Binding HasMap}" ToolTip.Tip="Find rooms by name, vnum, key or short name" />
+          <ToggleButton Content="Zones" IsChecked="{Binding ShowZoneList}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Show the zone list" />
+          <Button Content="⚙" Command="{Binding ShowPreferencesCommand}" ToolTip.Tip="Mapper preferences (room capture, failed moves, walking, colours)" />
         </StackPanel>
       </WrapPanel>
     </Border>
 
+    <Border DockPanel.Dock="Top" Classes="mapBreadcrumb" IsVisible="{Binding HasMap}">
+      <StackPanel Orientation="Horizontal" Spacing="2">
+        <ItemsControl ItemsSource="{Binding ZonePath}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="mm:MapZone">
+              <StackPanel Orientation="Horizontal">
+                <Button Classes="crumb" Content="{Binding Name}" ToolTip.Tip="Show this zone"
+                        Command="{Binding $parent[UserControl].((vm:MapperViewModel)DataContext).ShowZoneOfCommand}" CommandParameter="{Binding}" />
+                <TextBlock Classes="crumbSeparator" Text="›" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Classes="crumbDetail" Text="{Binding ZoneDetail}" />
+        <Button Classes="crumb" Content="Properties…" Command="{Binding EditZoneCommand}" IsVisible="{Binding EditMode}"
+                ToolTip.Tip="Zone properties: name, parent, background and grid" />
+      </StackPanel>
+    </Border>
+
     <Border DockPanel.Dock="Bottom" Classes="mapStatus">
-      <TextBlock Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}" />
+      <DockPanel>
+        <StackPanel x:Name="QueuePanel" DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasQueue}"
+                    ToolTip.Tip="Direction queue: moves waiting for the MUD (and the steps of a slow walk not sent yet)">
+          <TextBlock Classes="walkText" Text="{Binding WalkText}" IsVisible="{Binding IsWalking}" />
+          <ItemsControl ItemsSource="{Binding QueueItems}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <Border Classes="queueItem"><TextBlock Text="{Binding}" /></Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Classes="queueButton" Content="❚❚" Command="{Binding PauseWalkCommand}" ToolTip.Tip="Pause the walk (#PAUSE)">
+            <Button.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="IsWalking" />
+                <Binding Path="!IsWalkPaused" />
+              </MultiBinding>
+            </Button.IsVisible>
+          </Button>
+          <Button Classes="queueButton" Content="▶" Command="{Binding ResumeWalkCommand}" IsVisible="{Binding IsWalkPaused}" ToolTip.Tip="Resume the walk (#STEP)" />
+          <Button x:Name="ClearQueueButton" Classes="queueButton" Content="✕" Command="{Binding ClearQueueCommand}"
+                  ToolTip.Tip="Clear the direction queue and stop walking" />
+        </StackPanel>
+        <TextBlock Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}" />
+      </DockPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Left" Classes="mapZoneList" IsVisible="{Binding ShowZoneList}" Width="180">
+      <ListBox x:Name="ZoneList" ItemsSource="{Binding ZoneItems}" SelectedItem="{Binding SelectedZoneItem}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ZoneListItem">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Classes="detail" Text="{Binding Detail}" Margin="6,0,0,0" />
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
     </Border>
 
     <Grid>
@@ -54,6 +139,31 @@
             <Button Content="New Map…" Command="{Binding NewMapCommand}" />
           </StackPanel>
         </StackPanel>
+      </Border>
+      <Border x:Name="SearchResultsPanel" Classes="mapSearchResults" IsVisible="{Binding ShowSearch}"
+              HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" Width="300" MaxHeight="340">
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="8,4,4,4">
+            <Button DockPanel.Dock="Right" Classes="queueButton" Content="✕" Command="{Binding CloseSearchCommand}" ToolTip.Tip="Close the search" />
+            <TextBlock Classes="detail" Text="{Binding SearchSummary}" VerticalAlignment="Center" />
+          </DockPanel>
+          <ListBox x:Name="SearchResultsList" ItemsSource="{Binding SearchResults}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:RoomSearchResult">
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="detail" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="queueButton" Content="Show" VerticalAlignment="Center" ToolTip.Tip="Show the room on the map"
+                          Command="{Binding $parent[UserControl].((vm:MapperViewModel)DataContext).ShowResultCommand}" CommandParameter="{Binding}" />
+                  <Button Grid.Column="2" Classes="queueButton" Content="Walk" VerticalAlignment="Center" ToolTip.Tip="Walk there"
+                          Command="{Binding $parent[UserControl].((vm:MapperViewModel)DataContext).WalkToResultCommand}" CommandParameter="{Binding}" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
       </Border>
     </Grid>
   </DockPanel>

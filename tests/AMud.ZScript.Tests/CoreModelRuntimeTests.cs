@@ -245,7 +245,8 @@ public sealed class CoreModelRuntimeTests : ScriptTestBase
         var ui = UseUi();
         Run("#var gold 5;#STATUS {Gold: @gold} \"\" goldbar;#STWIN {HP: 10}");
         Assert.Equal([("goldbar", "Gold: 5"), ("stwin", "HP: 10")], ui.StatusItems);
-        Assert.Equal("HP: 10", Host.Statuses.Last());
+        // The status line is made of the #STATUS items; the #STWIN text goes to the status window item.
+        Assert.Equal("Gold: 5", Host.Statuses.Last());
     }
 
     [Fact]

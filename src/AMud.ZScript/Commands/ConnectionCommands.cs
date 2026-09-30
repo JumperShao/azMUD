@@ -20,16 +20,6 @@ internal static partial class CommandRegistrations
             return Flow.Normal;
         });
         CommandTable.AddAlias("ZAP", "DISCONNECT");
-        Reg("SESSION", c =>
-        {
-            if (c.HasValue(1))
-            {
-                if (c.Host.IsConnected) c.Host.Disconnect();
-                c.Host.Connect(c.Text(0), c.Expr(1).AsInt32());
-            }
-            else c.Warn("opening another session is not supported; give a host and port to reconnect this one");
-            return Flow.Normal;
-        }, "connects the current session to a host and port; new windows are not opened");
         Reg("CHARACTER", c =>
         {
             c.Engine.SendCommand(c.Profile.Character ?? "", c.Frame);
@@ -49,8 +39,6 @@ internal static partial class CommandRegistrations
         Reg("SENDGMCP", SendGmcp);
         Reg("GMCP", SendGmcp);
         CommandTable.Get("GMCP").Status = ImplementationStatus.Implemented;
-        Unsupported("SENDSB", "IClientHost has no telnet subnegotiation API");
-        Unsupported("PUEBLO", "Pueblo is not supported");
     }
 
     private static Flow SendGmcp(CommandContext c)

@@ -14,7 +14,7 @@ Format references: `docs/formats/cmud-map-dbm.md`, `docs/reference/zmud-mapper.m
 | `AMud.Mapper.Pathing` | `PathFinder`, `PathOptions`, `MapPath`, `PathStep` |
 | `AMud.Mapper.Tracking` | `RoomTracker`, `RoomObservation`, `ObservedExit`, `RoomTagAccumulator`, `ExitParser`, `IRoomTextCapture`, `ParagraphRoomCapture` |
 | `AMud.Mapper.Editing` | `MapEditor` (undo/redo), `IMapEdit` and the edit classes |
-| `AMud.Mapper.Services` | `MapService`: implements `AMud.Core.Mapping.IMapService` (rooms with their `Vnum`, `NotifyMove` → bool, `CancelMove(all)`, `ConfirmMove`, `FindPathRooms` for walk highlighting) plus the script helpers |
+| `AMud.Mapper.Services` | `MapService`: implements `AMud.Core.Mapping.IMapService` (rooms with their `Vnum`, `NotifyMove` → bool, `CancelMove(all)`, `ConfirmMove`, `FindPathRooms` for walk highlighting, and every optional scripting member: room references, filters, exits/doors/portals, editing, zones, the direction queue, `#TAG`/`#NOMAP`/`#LOOK`/`#FIND`, modes, `#CONFIG`, location markers) plus the script helpers |
 
 ## Wiring it into a session
 
@@ -43,6 +43,9 @@ capture.ProcessLine(line.Text, isPrompt);             // skip lines hidden by #N
 // Script commands:
 map.CancelMove(all: false);                           // #NODIR / #NODIR 1
 map.ConfirmMove();                                    // #OK
+map.CompleteTaggedRoom();                             // on the MUD prompt: sends the room data of #TAG to the tracker
+map.PathHighlighted += (_, _) => view.PathRoomIds = map.HighlightedRooms;   // #PATHHIGH
+map.LockedChanged += (_, _) => view.AllowRoomDrag = !map.Locked;           // %maplocked
 map.CurrentRoomChanged += (_, roomKey) => ...;        // raise onRoomEnter etc.
 map.Tracker.RoomCreated += (_, room) => ...;          // onRoomCreate
 map.Save();                                           // writes only changed rows
@@ -61,34 +64,43 @@ key (`UseRoomKeys = true`, `%roommode 1`, default) or vnum (`%roommode 0`, curre
 
 | zScript | MapService |
 |---|---|
-| `%roomname`, `%roomdesc`, `%roomid`, `%roomnum`, `%roomcol`, `%roomcost`, `%roomkind`, `%roomzone`, `%roomnote`, `%roomflags`, `%roomint`, `%roomload`, `%roomcom`, `%roomcontents`, `%roomexit` | `GetRoomProperty(key, prop)` / `SetRoomProperty(key, prop, value)` with prop `name`, `desc`, `shortname`/`id`, `vnum`/`num`, `color` (TColor int, `$RRGGBB`, `#RRGGBB` or a colour name), `cost`, `kind` (+128 = Do Not Enter, zMUD legacy; `0` also clears it), `zone`, `note`, `roomflags`/`userstr`, `userint`, `load` (1 name, 2 desc, 4 exits, 8 real vnum), `script`/`com`, `contents`, `exits`. Also `x`, `y`, `z`, `key`, `zonename`, `kindname`, `hint`, `enabled`, `donotenter`, `flags`, `labeldir`. Unknown keys return null. Setters are undoable. |
-| `%roomkey(vnum, zone)` | `RoomKey(vnum, zone)` (vnum regardless of room mode; zone -1/missing = any, 0 = current) |
-| `%roommode` | `UseRoomKeys` |
+| `%roomname`, `%roomdesc`, `%roomid`, `%roomnum`, `%roomcol`, `%roomcost`, `%roomkind`, `%roomzone`, `%roomnote`, `%roomflags`, `%roomint`, `%roomload`, `%roomcom`, `%roomcontents`, `%roomexit`, `%roommob`, `%roomobj` | `GetRoomProperty(key, prop)` / `SetRoomProperty(key, prop, value)` with prop `name`, `desc`, `shortname`/`id`, `vnum`/`num`, `color` (TColor int, `$RRGGBB`, `#RRGGBB` or a colour name), `cost`, `kind` (reads the kind +128 for Do Not Enter; setting +128 = Do Not Enter, zMUD legacy; `0` also clears it), `zone`, `note`, `roomflags`/`userstr`, `userint`, `load` (1 name, 2 desc, 4 exits, 8 real vnum), `script`/`com`, `contents`, `exits`, `mobs`/`objects` (zMUD counts: kept in memory only, ObjectTbl has no column for them). Also `x`, `y`, `z`, `key`, `zonename`, `kindname`, `hint`, `enabled`, `donotenter`, `flags`, `labeldir`. Unknown keys return null. Setters are undoable. |
+| `%roomkey(vnum, zone)` | `RoomKey(vnum, zone)` / `IMapService.RoomKeyOfVnum` (vnum regardless of room mode; zone -1/missing = any, 0 = current) |
+| `%roommode` | `UseRoomKeys` (also on `IMapService`); room arguments go through `ResolveRoom`, results through `FormatRoom` |
 | `%roomexit(room)` / `%roomexit(room, list)` | `RoomExits(key)` → `"n|e|s"` (speedwalk chars) / `SetRoomExits(key, list)` (adds stubs, drops unlisted stubs) |
-| `%roomlink(room, dir[, value[, revdir]])` | `RoomLink(key, dir)` → dest (key/vnum), `-2` stub, `-1` none / `SetRoomLink(key, dir, value, revdir)`: `-1` delete, `-2` unknown stub, `-3` link to itself, else a two-way link |
-| `%roomportal(room, name[, value])` | `RoomPortal(key, name)` → `"name|dest"` / `SetRoomPortal(key, name, destKey)` (one-way Other exit) |
-| `%doorname(dir)`, `#DOOR dir [name]` | `DoorName(dir)`, `SetDoor(dir, name)` |
+| `%roomlink(room, dir[, value[, revdir]])` | `RoomLink(key, dir)` → dest (key/vnum), `-2` stub, `-1` none / `SetRoomLink(key, dir, value, revdir)`: `-1` delete, `-2` unknown stub, `-3` link to itself, else a two-way link. `IMapService.GetRoomLink`/`SetRoomLink` take and return keys. |
+| `%roomportal(room, name[, value[, zone]])` | `RoomPortal(key, name)` → `"name|dest"` / `SetRoomPortal(key, name, destKey)` (one-way Other exit); `IMapService.GetRoomPortal`/`SetRoomPortal` |
+| `%doorname(room, dir)`, `#DOOR dir [name]` | `DoorName(dir, room)`, `SetDoor(dir, name, room)` (`IMapService.DoorName(room, dir)`, `SetDoor(room, dir, name)`). A direction with no link gets a new unexplored stub carrying the door (`#DOOR %lastdir;#NODIR` on "The door is closed"). |
 | `%walk(room[, zone])` | `Walk(room, zone)` → `.3n2e(enter portal)w` or null |
 | `#WALK room [zone]`, double-click walk | `WalkPath(room, zone)` → `MapPath` (`Commands` to send, `Rooms` to highlight) |
 | `%pathfrom([from], tokey)` | `PathFrom(fromKey, toKey)` |
 | `%pathcompress`, `%pathexpand`, `%pathreverse` | `PathCompress`, `PathExpand`, `PathReverse` (also `Speedwalk.*`) |
 | `%reversedir(dir[, full])` | `ReverseDir(dir, full)` |
 | `#LMAP path {…}` | `RoomsAlongPath(path)` (room keys, current room first) |
-| `#TELEPORT room [zone] [noclear]` | `Teleport(room, zone, clearQueue)` |
-| `#MOVE dir` | `Move(dir)` |
-| `#MAP dir` | `Move(dir)` plus the recorded path (path recording belongs to the script engine) |
-| `#MAKEROOM dir [name] [desc]` | `MakeRoom("cmd|mapdir|returncmd" or dir, name, desc)` |
+| `#TELEPORT room [zone] [noclear]` | `Teleport(room, zone, clearQueue)`; `IMapService.SetCurrentRoom(key, clearQueue)` |
+| `#MOVE dir`, `#MAP dir [noclear]` | `MoveCurrentRoom(dir, clearQueue)` (`Tracker.Move`: follows an existing link without sending anything; the path recording of `#MAP` belongs to the script engine) |
+| `#MAKEROOM [dir [name [desc]]]` | `MakeRoom("cmd|mapdir|returncmd" or dir, name, desc, fromRoom)`; no direction = the oldest queued move, filled with the room text tagged so far |
+| `#MERGE` | `MergeRooms(key)` → `Editor.MergeRooms(key, stacked rooms)` (links, notes and inbound links move to the kept room; duplicate stubs and links between the stacked rooms are dropped; one undo step) |
 | `#NODIR [1]`, `#OK` | `CancelMove(all)`, `ConfirmMove()` (also on `IMapService`) |
-| `%lastdir`, `%nextroom`, `%inwalk`-style queue state | `Tracker.NextPendingMove`, `Tracker.Queue`, `Tracker.PredictedRoomId` |
-| `%portal(name[, room])`, `#PORTAL name [room]`, `#UNPORTAL` | `Portal(name)`, `SetPortal(name, key)`, `Editor.RemovePortal(name)` |
-| `%portalenabled(name[, value])` | `PortalEnabled(name, value)` (returns the previous state) |
-| `%numrooms`, `%numzones` | `NumRooms`, `NumZones` |
-| `%zonename(num[, name])`, `%zonenum(name)`, `%zonevnum(i)`, `#ZONE name` | `ZoneName`, `SetZoneName`, `ZoneNum`, `ZoneVnum`, `SwitchZone` |
-| `%mapquery(where)`, `#MAPQUERY` | `MapQuery(where)` → room keys (SQLite over `ObjectTbl`; pending changes are saved first) |
-| `#LOCATION`, `:name` references | `SetLocation(name, key)`, `Locations` |
-
-`%roomvnum`/`%mapvnum`/`%mapfilter` (index-based access over a filter) are not implemented yet: iterate
-`Database.Rooms`/`MapQuery` instead.
+| `#QUEUE [path]` | `RequeueMoves(commands)` → `Tracker.RequeueMoves` (the commands go first, then every queued move is recomputed from the current room) |
+| `%lastdir`, `%nextdir`, `%inwalk` | `PendingMoves` (the queued commands, oldest first) |
+| `%nextroom` | `NextRoomId` (the room the oldest queued move should reach) |
+| `#RECALL` | `RecallRoomId` (`[Startup] RecallRoom`, else `StartRoom`) |
+| `#PATHHIGH path [room]` | `HighlightPath(keys)` → `HighlightedRooms` + `PathHighlighted` |
+| `%walkmode` | `WalkMode` (`MapSpeed`: 0 fast, 1 safe, 2 slow) |
+| `%portal(name[, room])`, `#PORTAL name [room]`, `#UNPORTAL` | `Portal(name)`, `SetPortal(name, key)`, `RemovePortal(name)` (`IMapService.GetPortal`/`SetPortal`/`RemovePortal`) |
+| `%portalenabled(name[, value])`, `%portalenable` | `PortalEnabled(name, value)` (returns the previous state) |
+| `%numrooms`, `%mapvnum(i)`/`%roomvnum(i)`, `%mapfilter(sql)` | `FilteredRoomCount`, `FilteredRoom(i)` (1-based, by key), `MapFilter` (an SQL WHERE clause over `ObjectTbl`; empty = every room; cached per `Database.Revision`) |
+| `%numzones`, `%zonename(num[, name])`, `%zonenum(name)`, `%zonevnum(i)`, `#ZONE name` | `Zones` (`ZoneInfo`, by key), `ZoneName`, `RenameZone`, `ZoneNum`, `ZoneVnum`, `SwitchZone` (creates the zone when needed; in Map mode the current room moves into it, so new rooms are created there) |
+| `%mapquery(where)`, `#MAPQUERY` | `MapQuery(where)` / `QueryRooms(where)` → room keys (SQLite over `ObjectTbl`; pending changes are saved first; null for a map without a file) |
+| `#TAG kind value` | `TagRoom(kind, value)`: name, desc/descpara, exit/exitpara, vnum, flags, prompt. The tagged room goes to the tracker on a prompt tag, a new name tag, the next `NotifyMove` or `CompleteTaggedRoom()`. Flags become the room's user flags (`%roomflags`) while mapping. |
+| `#NOMAP` | `IgnoreLine(text)` → every text capture attached with `Tracker.Attach` drops the line (whether the trigger runs before or after the capture saw it) |
+| `#LOOK`, `%look` | `ExpectLook(MapLookMode.Reload)` then the host sends `LookCommand` (`[Options] LookCommand`): the next room text without a queued move reloads the current room's name, description, vnum, flags and exits and clears its reload flags |
+| `#FIND` (no arguments) | `ExpectLook(MapLookMode.Find)` then send `LookCommand`: the next room text locates the room (vnum, else a unique name + description, else a unique name) |
+| `%parsemode` | `ParseMode` → `TrackerOptions.ParseMode`: 1 brief ignores descriptions, 2 look only takes them from room text without a move |
+| `%maplocked` | `Locked` (`IMapService.MapLocked`): locked in Follow mode, unlocked in Map mode, until set; `LockedChanged`. Scripts can still edit a locked map. |
+| `#CONFIG name` | `LoadConfiguration(name)`: `name.zfg` (or the given extension) from the map's folder, read as mapper ini keys over the current preferences (`MapPreferences.Parse(text, baseline, configFile: true)`) |
+| `#LOCATION`, `#UNLOC`, `:name` references | `SetLocation(name, key)`, `RemoveLocation(name)`, `Locations` |
 
 ## Behaviour notes
 
@@ -138,17 +150,23 @@ counts, `(...)`/`{...}` groups and unknown letters (sent as-is, like zMUD).
   omits the reverse direction. Unexplored stubs of the previous room are reused. Observed exits become stubs; GMCP
   destination vnums that point at known rooms are linked directly. Rooms created from MUD vnums get `RefNum` = vnum and
   flag 1024 ("real vnum", INFERRED from the 2011 GMCP-mapped sample). An automapping step is one undo step.
-- `SetCurrentRoom` (teleport) clears the queue. `CancelMove()` removes the **last** queued move, as `#NODIR` does.
+- `SetCurrentRoom` (teleport) clears the queue unless `clearQueue` is false. `CancelMove()` removes the **last** queued
+  move, as `#NODIR` does. `DequeueMove()` removes the oldest (`#MAKEROOM` without arguments). `RequeueMoves` recomputes
+  the queue (`#QUEUE`).
+- `PendingLook` (`#LOOK`/`#FIND`) makes the next room text that arrives without a queued move reload the current room or
+  locate the room; `Options.ParseMode` drops descriptions (brief), or keeps them only from look output (look).
+- `ModeChanged` fires when `Mode` changes (`MapService.Locked` follows it).
 
 **Text capture.** `ParagraphRoomCapture` follows cMUD's parser. Lines are grouped into paragraphs, which end at a prompt
 or a blank line. A paragraph with an exit line (`TextCaptureOptions.ExitLine`, which matches `[Exits: …]`,
 `Obvious exits: …`) is a room. By default the name is the paragraph's first line; set `NameLine` to a regex to choose
 another line, and `VnumInName` to parse a vnum from it. The description is the lines between the name and the exit
 line. Prompts are detected from `isPrompt` (GA/EOR), the `Prompt` regex, or cMUD's heuristic (more digits than
-letters, `[text]`, `<text>`, punctuation-heavy lines). Rooms are only reported while a move is queued. Implement
-`IRoomTextCapture` to plug in a MUD-specific parser.
+letters, `[text]`, `<text>`, punctuation-heavy lines). Rooms are only reported while a move is queued (or a
+`#LOOK`/`#FIND` is pending). `IgnoreLine(text)` (`#NOMAP`, forwarded by `Tracker.IgnoreLine`) removes the line if it was
+the last one captured, otherwise skips it when it arrives. Implement `IRoomTextCapture` to plug in a MUD-specific parser.
 
-**Editing** (`MapEditor`): `AddRoom`, `DeleteRoom`, `MoveRooms`/`MoveRoomTo`, `MoveRoomsToZone`, `LinkRooms`,
+**Editing** (`MapEditor`): `AddRoom`, `DeleteRoom`, `MergeRooms`, `MoveRooms`/`MoveRoomTo`, `MoveRoomsToZone`, `LinkRooms`,
 `AddStub`, `AddExit`, `Unlink`, `MakeOneWay`, `SetDoor`, `SetProperty(record, nameof(Prop), value)`, `SetRoomColor`,
 `SetRoomKind`, `SetRoomNote`/`AddNote`, `AddZone`, `AddLabel`/`DeleteLabel` and `SetPortal`/`RemovePortal` are all
 undoable. `Group("name")` merges several operations into one undo step. `DeleteRoom` behaves like cMUD: links from

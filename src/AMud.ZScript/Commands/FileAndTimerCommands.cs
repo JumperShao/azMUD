@@ -26,7 +26,7 @@ internal static partial class CommandRegistrations
             }
             if (!c.Engine.Files.Open((int)c.Expr(0).AsInteger(), c.Text(1))) c.Warn($"cannot open \"{c.Text(1)}\" (files must be inside the data directory)");
             return Flow.Normal;
-        }, "files are confined to ZScriptOptions.DataDirectory");
+        });
         Reg("WRITE", c =>
         {
             c.Engine.Files.Write((int)c.Expr(0).AsInteger(), c.Text(1), c.HasValue(2) ? (int)c.Expr(2).AsInteger() : 0);
@@ -34,9 +34,20 @@ internal static partial class CommandRegistrations
         });
         Reg("CLOSE", c =>
         {
-            if (c.Expr(0).IsInteger) c.Engine.Files.Close((int)c.Expr(0).AsInteger());
+            // #CLOSE filenum closes a #FILE slot; #CLOSE name closes a window.
+            var target = c.Expr(0);
+            if (target.IsInteger)
+            {
+                c.Engine.Files.Close((int)target.AsInteger());
+                return Flow.Normal;
+            }
+            var window = c.Text(0).Trim();
+            if (window.Length == 0) return Flow.Normal;
+            c.Engine.State.Windows.Remove(window);
+            if (c.Ui is { } ui) ui.CloseWindow(window);
+            else UiEvent(c, "CloseWindow", window);
             return Flow.Normal;
-        }, "window names are ignored (one window per session)");
+        });
         Reg("ERASE", c =>
         {
             c.Engine.Files.Erase((int)c.Expr(0).AsInteger());
@@ -64,12 +75,24 @@ internal static partial class CommandRegistrations
         });
         Reg("TSET", c =>
         {
+            // #TS value sets the interval; #TS alone marks a tick that really arrived: the interval is re-measured from
+            // the previous mark and the countdown restarts now.
             var ticks = c.Engine.Ticks;
-            if (c.HasValue(0)) ticks.SetInterval(TimeSpan.FromSeconds(Math.Max(1, c.Expr(0).AsDouble())));
+            var state = c.Engine.State;
+            var now = c.Engine.Options.Time.GetUtcNow();
+            if (c.HasValue(0))
+            {
+                ticks.SetInterval(TimeSpan.FromSeconds(Math.Max(1, c.Expr(0).AsDouble())));
+                state.LastTickMark = now;
+                return Flow.Normal;
+            }
+            if (state.LastTickMark is { } mark && now - mark >= TimeSpan.FromSeconds(1) && now - mark <= TimeSpan.FromHours(1))
+                ticks.SetInterval(now - mark);
             else if (ticks.Running) ticks.Zero();
             else ticks.Start();
+            state.LastTickMark = now;
             return Flow.Normal;
-        }, "without a value the countdown restarts (the interval is not re-measured)");
+        });
         Reg("TZERO", c =>
         {
             c.Engine.Ticks.Zero();
@@ -142,58 +165,41 @@ internal static partial class CommandRegistrations
         Reg("SHOWARR", c =>
         {
             var list = c.Engine.GetVariable(c.Raw(0).Trim().TrimStart('@')).AsList();
-            c.Echo($"{c.Raw(0).Trim()}: <Array: {string.Join(", ", list.Strings)}>");
+            c.Echo($"{c.Raw(0).Trim()}: {list.ArrayText()}");
             return Flow.Normal;
-        }, "arrays are string lists (0-based in the %arr functions)");
-        Reg("MAPQUERY", c =>
-        {
-            if (c.Host.Map is not { } map)
-            {
-                c.Warn("no map is loaded");
-                return Flow.Normal;
-            }
-            foreach (var id in Functions.MapQuery.Run(map, c.Text(0)))
-                c.Echo($"{id}: {map.GetRoom(id)?.Name}");
-            return Flow.Normal;
-        }, "results are listed in the output (see %mapquery for the supported SQL)");
+        });
         Reg("UPDATE", c =>
         {
             var id = c.Text(0);
             foreach (var item in c.Profile.Root.Descendants().Where(i => string.Equals(i.Name, id, StringComparison.OrdinalIgnoreCase) ||
                                                                           i is ClassFolder cf && string.Equals(cf.Name, id, StringComparison.OrdinalIgnoreCase)).ToList())
-            {
-                if (item is StatusBarItem status) ShowStatus(c, status.Name, c.RenderText(status.Expression));
                 c.Engine.OnSettingsChanged(item);
-            }
+            c.Engine.RefreshStatus();
             return Flow.Normal;
         });
-        Reg("STWIN", c =>
-        {
-            if (c.Count == 0) return Flow.Normal;
-            var raw = c.Raw(0);
-            var cls = TargetClass(c, c.HasValue(1) ? c.Text(1) : null);
-            var item = Upsert<StatusBarItem>(cls, c.Profile, s => s.Name == "stwin");
-            item.Name = "stwin";
-            item.Expression = raw.StartsWith('+') ? item.Expression + "\r" + raw[1..].TrimStart() : raw;
-            c.Engine.OnSettingsChanged(item);
-            ShowStatus(c, item.Name, c.RenderText(item.Expression));
-            return Flow.Normal;
-        }, "stored as the status bar item \"stwin\"; shown with IClientHost.SetStatus and IClientUi.SetStatusItem");
+        Reg("STWIN", StatusWindow);
         Reg("MODULE", c =>
         {
             var name = c.Text(0).Trim();
+            if (c.Count == 0)
+            {
+                var modules = c.Profile.Root.Children.OfType<ClassFolder>().Where(m => m.ObjectType == ClassObjectType.Module).ToList();
+                c.Echo(modules.Count == 0 ? "No modules." : string.Join("\n", modules.Select(m => m.Name + (ReferenceEquals(m, c.Engine.DefaultClass) ? " (current)" : ""))));
+                return Flow.Normal;
+            }
             if (name is "" or "0")
             {
                 c.Engine.DefaultClass = null;
                 return Flow.Normal;
             }
-            var module = c.Profile.Root.FindClass(name) ?? c.Profile.Root.Add(new ClassFolder { Name = name });
+            var module = c.Profile.Root.Children.OfType<ClassFolder>().FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase))
+                         ?? c.Profile.Root.Add(new ClassFolder { Name = name });
             module.ObjectType = ClassObjectType.Module;
             if (c.HasValue(1)) module.Enabled = c.Expr(1).AsBool();
             else c.Engine.DefaultClass = module;
             c.Engine.OnSettingsChanged(module);
             return Flow.Normal;
-        }, "modules are top-level classes of object type Module; without a name the default class is reset (modules are not listed)");
+        });
         Reg("WRITELOG", c =>
         {
             if (c.Ui is { } ui) ui.WriteLog(c.Text(0));
@@ -208,12 +214,47 @@ internal static partial class CommandRegistrations
             else c.Host.RaiseEvent(ZScriptEvents.Save);
             return Flow.Normal;
         });
-        Reg("DEBUG", c =>
+    }
+
+    /// <summary>
+    /// #STWIN {string} [class id]: the status window definition. "on"/"off" show or hide the status window; a leading
+    /// <c>+</c> adds a line to the existing definition. Several definitions (ids) are shown one per line.
+    /// </summary>
+    private static Flow StatusWindow(CommandContext c)
+    {
+        if (c.Count == 0)
         {
-            c.Host.RaiseEvent(ZScriptEvents.Debug, c.Text(0));
+            foreach (var s in c.Profile.All<StatusBarItem>().Where(ZScriptEngine.IsStatusWindow)) c.Echo($"{s.Name}: {s.Expression}");
             return Flow.Normal;
-        }, $"raises the {ZScriptEvents.Debug} event (there is no script debugger)");
-        RestFrom("DEBUG", 0);
+        }
+        var raw = c.Raw(0);
+        var items = c.Profile.All<StatusBarItem>().Where(ZScriptEngine.IsStatusWindow).ToList();
+        if (raw.Trim() is var word && (word.Equals("on", StringComparison.OrdinalIgnoreCase) || word.Equals("off", StringComparison.OrdinalIgnoreCase)))
+        {
+            var on = word.Equals("on", StringComparison.OrdinalIgnoreCase);
+            foreach (var s in items)
+            {
+                s.Enabled = on;
+                c.Engine.OnSettingsChanged(s);
+            }
+            c.Engine.RefreshStatus();
+            return Flow.Normal;
+        }
+        // "#STW + Amazing": the + may be an argument of its own.
+        var shift = 0;
+        if (raw.Trim() == "+" && c.Count > 1)
+        {
+            raw = "+" + c.Raw(1);
+            shift = 1;
+        }
+        var id = c.HasValue(2 + shift) ? c.Text(2 + shift).Trim() : ZScriptEngine.StatusWindowId;
+        var cls = TargetClass(c, c.HasValue(1 + shift) && c.Text(1 + shift).Trim() is not ("" or "./") ? c.Text(1 + shift) : null);
+        var item = items.FirstOrDefault(s => string.Equals(s.Name, id, StringComparison.OrdinalIgnoreCase)) ?? cls.Add(new StatusBarItem { Name = id });
+        if (id != ZScriptEngine.StatusWindowId) item.SetExtension("status.window", "1");
+        item.Expression = raw.StartsWith('+') && item.Expression.Length > 0 ? item.Expression + "%cr" + raw[1..].TrimStart() : raw.TrimStart('+').TrimStart();
+        c.Engine.OnSettingsChanged(item);
+        c.Engine.RefreshStatus();
+        return Flow.Normal;
     }
 
     /// <summary>#LOG [file [new]]: starts logging to a file (appending unless "new"); without a file, toggles logging.</summary>

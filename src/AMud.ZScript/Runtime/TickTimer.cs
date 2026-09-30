@@ -14,7 +14,7 @@ internal sealed class TickTimer
 
     public TickTimer(ZScriptEngine engine) => _engine = engine;
 
-    public TimeSpan Interval { get; private set; } = TimeSpan.FromSeconds(60);
+    public TimeSpan Interval { get; set; } = TimeSpan.FromSeconds(60);
 
     public TimeSpan Margin { get; set; } = TimeSpan.FromSeconds(5);
 

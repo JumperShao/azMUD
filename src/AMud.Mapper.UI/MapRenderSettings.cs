@@ -5,7 +5,7 @@ namespace AMud.Mapper.UI;
 
 /// <summary>
 /// Visual settings for the map, mirroring cMUD's map preferences (<c>*.ini</c> <c>[Colors]</c> and display options).
-/// Build them from a map's ini with <see cref="FromPreferences"/> so a user's cMUD colours carry over.
+/// Build them from a map's ini with <see cref="FromPreferences(MapPreferences, MapTheme?, bool)"/> so a user's cMUD colours carry over.
 /// </summary>
 public sealed class MapRenderSettings
 {
@@ -78,8 +78,46 @@ public sealed class MapRenderSettings
     /// </summary>
     public double ReferenceScale { get; set; } = 0.1;
 
-    /// <summary>Settings from cMUD map preferences.</summary>
-    public static MapRenderSettings FromPreferences(MapPreferences p)
+    /// <summary>
+    /// True when the chrome colours come from the app theme (<see cref="MapTheme"/>) rather than cMUD's colours. Zones
+    /// with their own background colour still use cMUD's colours (<see cref="ForZone"/>).
+    /// </summary>
+    public bool UsesTheme { get; private set; }
+
+    /// <summary>The cMUD-coloured settings used for zones that define their own background colour (theme mode only).</summary>
+    public MapRenderSettings? ZoneColorSettings { get; private set; }
+
+    /// <summary>
+    /// The settings to draw <paramref name="zone"/> with: a zone with its own background colour (<c>ZoneTbl.Color</c>)
+    /// is drawn in cMUD's colours, so labels and links stay legible on it.
+    /// </summary>
+    public MapRenderSettings ForZone(MapZone? zone) =>
+        zone is not null && !zone.Color.IsNone && ZoneColorSettings is { } z ? z : this;
+
+    /// <summary>Settings from cMUD map preferences, in cMUD's colours.</summary>
+    public static MapRenderSettings FromPreferences(MapPreferences p) => FromPreferences(p, null);
+
+    /// <summary>
+    /// Settings from cMUD map preferences. With a <paramref name="theme"/>, the background, grid, labels, links, room
+    /// borders, default room fill and level shadows follow the app theme, except that:
+    /// <list type="bullet">
+    /// <item>a map whose <c>.ini</c> sets a background colour (<c>[Colors] Color</c>) is drawn entirely in its cMUD colours;</item>
+    /// <item>any other <c>.ini</c> colour that differs from cMUD's default (<c>RoomCol</c>, <c>LineCol</c>, <c>GridCol</c>...) is kept;</item>
+    /// <item>zones with their own background colour are drawn in cMUD's colours (<see cref="ForZone"/>).</item>
+    /// </list>
+    /// <paramref name="useCmudColors"/> (the "use cMUD colours" preference) ignores the theme.
+    /// </summary>
+    public static MapRenderSettings FromPreferences(MapPreferences p, MapTheme? theme, bool useCmudColors = false)
+    {
+        var cmud = Create(p, MapTheme.Cmud, keepAll: true);
+        if (theme is null || useCmudColors || !p.Background.IsNone) return cmud;
+        var themed = Create(p, theme, keepAll: false);
+        themed.UsesTheme = true;
+        themed.ZoneColorSettings = cmud;
+        return themed;
+    }
+
+    private static MapRenderSettings Create(MapPreferences p, MapTheme palette, bool keepAll)
     {
         var s = new MapRenderSettings
         {
@@ -91,16 +129,28 @@ public sealed class MapRenderSettings
             ShowRoomNumbers = p.ShowRoomNum,
             UseRoomName = p.UseRoomName,
             FontSize = p.FontSize > 0 ? p.FontSize : 9,
+            Background = palette.Background,
+            GridColor = palette.Grid,
+            TextColor = palette.Text,
+            LineColor = palette.Line,
+            RoomBorderColor = palette.RoomBorder,
+            RoomColor = palette.RoomFill,
+            BelowColor = palette.Shadow,
+            AboveColor = palette.Shadow,
+            PathColor = palette.Path,
         };
         if (!string.IsNullOrWhiteSpace(p.FontName)) s.FontFamily = p.FontName + ", Arial, Helvetica, sans-serif";
-        if (!p.Background.IsNone) s.Background = ToColor(p.Background);
-        if (!p.RoomColor.IsNone) s.RoomColor = ToColor(p.RoomColor);
-        if (!p.LineColor.IsNone) s.LineColor = ToColor(p.LineColor);
-        if (!p.SelectColor.IsNone) s.SelectColor = ToColor(p.SelectColor);
-        if (!p.BelowColor.IsNone) s.BelowColor = ToColor(p.BelowColor);
-        if (!p.AboveColor.IsNone) s.AboveColor = ToColor(p.AboveColor);
-        if (!p.GridColor.IsNone) s.GridColor = ToColor(p.GridColor);
-        if (!p.FontColor.IsNone) s.TextColor = ToColor(p.FontColor);
+        var defaults = new MapPreferences();
+        // cMUD colours: every ini colour. Theme: only the ones the user changed from cMUD's defaults.
+        bool Use(CmudColor value, CmudColor cmudDefault) => !value.IsNone && (keepAll || value.Value != cmudDefault.Value);
+        if (Use(p.Background, defaults.Background)) s.Background = ToColor(p.Background);
+        if (Use(p.RoomColor, defaults.RoomColor)) s.RoomColor = ToColor(p.RoomColor);
+        if (Use(p.LineColor, defaults.LineColor)) s.LineColor = ToColor(p.LineColor);
+        if (Use(p.SelectColor, defaults.SelectColor)) s.SelectColor = ToColor(p.SelectColor);
+        if (Use(p.BelowColor, defaults.BelowColor)) s.BelowColor = ToColor(p.BelowColor);
+        if (Use(p.AboveColor, defaults.AboveColor)) s.AboveColor = ToColor(p.AboveColor);
+        if (Use(p.GridColor, defaults.GridColor)) s.GridColor = ToColor(p.GridColor);
+        if (Use(p.FontColor, defaults.FontColor)) s.TextColor = ToColor(p.FontColor);
         return s;
     }
 

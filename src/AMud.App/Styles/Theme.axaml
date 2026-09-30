@@ -33,6 +33,14 @@
       <SolidColorBrush x:Key="MapBackgroundBrush" Color="#FAFAF7" />
       <SolidColorBrush x:Key="MapGridBrush" Color="#E3E3DE" />
       <SolidColorBrush x:Key="MapForegroundBrush" Color="#707070" />
+      <!-- Map drawing (AMud.Mapper.UI.MapTheme), unless the profile uses cMUD colours or the map defines its own -->
+      <SolidColorBrush x:Key="MapLabelBrush" Color="#2A2A2A" />
+      <SolidColorBrush x:Key="MapLineBrush" Color="#3C3C3C" />
+      <SolidColorBrush x:Key="MapRoomBorderBrush" Color="#4A4A4A" />
+      <SolidColorBrush x:Key="MapRoomFillBrush" Color="#C8C8C4" />
+      <SolidColorBrush x:Key="MapShadowBrush" Color="#C9C9C4" />
+      <SolidColorBrush x:Key="MapPathBrush" Color="#E07A10" />
+      <SolidColorBrush x:Key="MapChipBrush" Color="#E6E8EC" />
 
       <!-- Settings kinds (tree badges) -->
       <SolidColorBrush x:Key="KindClassBrush" Color="#C9A227" />
@@ -75,8 +83,15 @@
       <SolidColorBrush x:Key="PasswordModeBrush" Color="#E3B341" />
 
       <SolidColorBrush x:Key="MapBackgroundBrush" Color="#161616" />
-      <SolidColorBrush x:Key="MapGridBrush" Color="#262626" />
+      <SolidColorBrush x:Key="MapGridBrush" Color="#2A2A2A" />
       <SolidColorBrush x:Key="MapForegroundBrush" Color="#8A8A8A" />
+      <SolidColorBrush x:Key="MapLabelBrush" Color="#D0D0D0" />
+      <SolidColorBrush x:Key="MapLineBrush" Color="#A8A8A8" />
+      <SolidColorBrush x:Key="MapRoomBorderBrush" Color="#0C0C0C" />
+      <SolidColorBrush x:Key="MapRoomFillBrush" Color="#8E8E8A" />
+      <SolidColorBrush x:Key="MapShadowBrush" Color="#444444" />
+      <SolidColorBrush x:Key="MapPathBrush" Color="#FF9A30" />
+      <SolidColorBrush x:Key="MapChipBrush" Color="#33373D" />
 
       <SolidColorBrush x:Key="KindClassBrush" Color="#D4AF37" />
       <SolidColorBrush x:Key="KindAliasBrush" Color="#4A90E2" />

@@ -106,10 +106,22 @@ public static class MainMenu
             if (e.PropertyName == nameof(MainWindowViewModel.IsMapperDocked)) mapperPanel.IsChecked = vm.IsMapperDocked;
         };
 
+        var mapEdit = new NativeMenuItem("Map Edit Mode")
+        {
+            Command = vm.Mapper.ToggleEditModeCommand,
+            ToggleType = MenuItemToggleType.CheckBox,
+            IsChecked = vm.Mapper.EditMode,
+        };
+        vm.Mapper.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MapperViewModel.EditMode)) mapEdit.IsChecked = vm.Mapper.EditMode;
+        };
+
         var view = new NativeMenu
         {
             mapperPanel,
             Item("Mapper Window", vm.ShowMapperCommand, Gesture(Key.M, KeyModifiers.Alt)),
+            mapEdit,
             Item("Settings Editor", vm.ShowSettingsEditorCommand, Gesture(Key.E, KeyModifiers.Shift)),
             new NativeMenuItemSeparator(),
             split,
@@ -122,6 +134,7 @@ public static class MainMenu
         var settings = new NativeMenu
         {
             Item("Settings Editor…", vm.ShowSettingsEditorCommand),
+            Item("Mapper Preferences…", vm.Mapper.ShowPreferencesCommand),
         };
         if (!PlatformInfo.IsMacOS)
             settings.Add(Item("Preferences…", vm.ShowPreferencesCommand, Gesture(Key.OemComma)));

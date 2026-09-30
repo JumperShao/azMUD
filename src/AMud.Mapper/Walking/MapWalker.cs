@@ -1,0 +1,300 @@
+using AMud.Mapper.Pathing;
+using AMud.Mapper.Tracking;
+
+namespace AMud.Mapper.Walking;
+
+/// <summary>cMUD's speedwalk modes (<c>%walkmode</c>, <c>[Options] MapSpeed</c>).</summary>
+public enum WalkMode
+{
+    /// <summary>All steps are sent at once and the location marker jumps to the destination.</summary>
+    Fast = 0,
+
+    /// <summary>All steps are sent at once; the marker moves one room at a time as each step is confirmed.</summary>
+    Safe = 1,
+
+    /// <summary>One step is sent; the next is sent once the MUD confirms it (cMUD's recommended mode, <c>#SLOW</c>).</summary>
+    Slow = 2,
+}
+
+/// <summary>Why a walk ended.</summary>
+public enum WalkEndReason
+{
+    Arrived,
+    /// <summary>Stopped by the user or a script.</summary>
+    Stopped,
+    /// <summary>The location moved to a room that is not on the path.</summary>
+    LeftPath,
+    /// <summary>The location was set by hand (<c>#TELEPORT</c>, Set as Current Room).</summary>
+    Teleported,
+    /// <summary>A step failed (a failure message or <c>#NODIR</c>) during a Safe walk.</summary>
+    Failed,
+}
+
+/// <summary>Event data for <see cref="MapWalker.Ended"/>.</summary>
+public sealed class WalkEndedEventArgs(MapPath path, WalkEndReason reason) : EventArgs
+{
+    public MapPath Path { get; } = path;
+    public WalkEndReason Reason { get; } = reason;
+}
+
+/// <summary>
+/// Walks a <see cref="MapPath"/> the way cMUD's mapper does (help, "Speedwalking with the Map"):
+/// <list type="bullet">
+/// <item><b>Fast</b>: every step is sent at once and the marker jumps to the destination.</item>
+/// <item><b>Safe</b>: every step is sent at once; the tracker moves the marker as the MUD confirms each room.</item>
+/// <item><b>Slow</b>: one step is sent, and the next only when the tracker confirms the room (room data, or <c>#OK</c>).
+/// A failed step (failure message, <c>#NODIR</c>) or a step that is not confirmed within <see cref="SlowTimeout"/>
+/// pauses the walk (cMUD <c>#STOP</c>: the step is repeated by <see cref="Resume"/>, cMUD <c>#STEP</c>); with
+/// <see cref="TimeoutAbortsWalk"/> off, a timed-out step is confirmed instead (<c>#OK</c>).</item>
+/// </list>
+/// Sending is left to the host (<see cref="Start"/>'s callback), which reports each movement to the tracker.
+/// Single-threaded like the tracker: the timeout is marshalled through <c>post</c>.
+/// </summary>
+public sealed class MapWalker : IDisposable
+{
+    private readonly RoomTracker _tracker;
+    private readonly TimeProvider _time;
+    private readonly Action<Action> _post;
+    private Action<IReadOnlyList<PathStep>>? _send;
+    private ITimer? _timer;
+    private int _stepVersion;
+    private bool _teleporting;
+
+    public MapWalker(RoomTracker tracker, TimeProvider? time = null, Action<Action>? post = null)
+    {
+        _tracker = tracker;
+        _time = time ?? TimeProvider.System;
+        _post = post ?? (a => a());
+    }
+
+    /// <summary>The walk in progress, or null.</summary>
+    public MapPath? Path { get; private set; }
+
+    public WalkMode Mode { get; private set; }
+
+    public bool IsWalking => Path is not null;
+
+    /// <summary>A Slow walk waiting for <see cref="Resume"/> (a step failed, timed out, or <see cref="Pause"/>).</summary>
+    public bool IsPaused { get; private set; }
+
+    /// <summary>Why the walk is paused ("timed out", "failed"...), or null.</summary>
+    public string? PauseReason { get; private set; }
+
+    /// <summary>Steps sent to the MUD.</summary>
+    public int StepsSent { get; private set; }
+
+    /// <summary>Steps confirmed (the marker reached the step's room).</summary>
+    public int StepsConfirmed { get; private set; }
+
+    /// <summary>Steps not sent yet (Slow walks).</summary>
+    public IReadOnlyList<PathStep> UnsentSteps => Path is { } p ? p.Steps.Skip(StepsSent).ToList() : [];
+
+    /// <summary>Slow walk: how long to wait for a step to be confirmed.</summary>
+    public TimeSpan SlowTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>Slow walk: a timed-out step pauses the walk (cMUD default); off = it is confirmed.</summary>
+    public bool TimeoutAbortsWalk { get; set; } = true;
+
+    /// <summary>The walk started, advanced, paused or resumed.</summary>
+    public event EventHandler? Changed;
+
+    /// <summary>The marker reached a room of the path other than the destination (<c>onRoomWalk</c>).</summary>
+    public event EventHandler<int>? RoomReached;
+
+    /// <summary>The walk ended (<c>onWalkEnd</c> when it arrived).</summary>
+    public event EventHandler<WalkEndedEventArgs>? Ended;
+
+    /// <summary>
+    /// Starts walking <paramref name="path"/>. <paramref name="send"/> sends steps to the MUD (all of them, or one for
+    /// Slow walks) and reports the movement commands to the tracker. A walk in progress is stopped first.
+    /// </summary>
+    public void Start(MapPath path, WalkMode mode, Action<IReadOnlyList<PathStep>> send)
+    {
+        if (IsWalking) End(WalkEndReason.Stopped);
+        if (path.Steps.Count == 0) return;
+        Path = path;
+        Mode = mode;
+        _send = send;
+        IsPaused = false;
+        PauseReason = null;
+        StepsSent = StepsConfirmed = 0;
+        _tracker.CurrentRoomChanged += OnRoomChanged;
+        _tracker.MovesCancelled += OnMovesCancelled;
+        Changed?.Invoke(this, EventArgs.Empty);
+
+        switch (mode)
+        {
+            case WalkMode.Slow:
+                SendNext();
+                break;
+            case WalkMode.Safe:
+                StepsSent = path.Steps.Count;
+                send(path.Steps);
+                break;
+            case WalkMode.Fast:
+                StepsSent = path.Steps.Count;
+                send(path.Steps);
+                // cMUD: the marker jumps to the destination at once.
+                _teleporting = true;
+                try
+                {
+                    _tracker.SetCurrentRoom(path.Rooms[^1]);
+                }
+                finally
+                {
+                    _teleporting = false;
+                }
+                StepsConfirmed = path.Steps.Count;
+                End(WalkEndReason.Arrived);
+                break;
+        }
+    }
+
+    /// <summary><c>#PAUSE</c>: no further step is sent until <see cref="Resume"/>.</summary>
+    public void Pause(string? reason = null)
+    {
+        if (!IsWalking || IsPaused) return;
+        IsPaused = true;
+        PauseReason = reason;
+        StopTimer();
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary><c>#STEP</c>: resumes a paused Slow walk, sending the step that was not confirmed (or the next one).</summary>
+    public void Resume()
+    {
+        if (!IsWalking || !IsPaused) return;
+        IsPaused = false;
+        PauseReason = null;
+        if (Mode == WalkMode.Slow)
+        {
+            // The step in flight was not confirmed: send it again.
+            if (StepsSent > StepsConfirmed && !_tracker.Queue.Any()) StepsSent = StepsConfirmed;
+            if (StepsSent == StepsConfirmed) SendNext();
+        }
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Stops the walk (the commands already sent are not recalled).</summary>
+    public void Stop() => End(WalkEndReason.Stopped);
+
+    private void SendNext()
+    {
+        var path = Path!;
+        if (StepsSent >= path.Steps.Count) return;
+        var step = path.Steps[StepsSent];
+        StepsSent++;
+        StartTimer();
+        Changed?.Invoke(this, EventArgs.Empty);
+        _send!([step]);
+    }
+
+    private void OnRoomChanged(object? sender, RoomChangedEventArgs e)
+    {
+        if (Path is not { } path || _teleporting) return;
+        if (e.Reason == RoomChangeReason.Teleported)
+        {
+            End(WalkEndReason.Teleported);
+            return;
+        }
+        var index = IndexOnPath(path, e.CurrentRoomId);
+        if (index < 0)
+        {
+            End(WalkEndReason.LeftPath);
+            return;
+        }
+        if (index > StepsConfirmed) StepsConfirmed = Math.Min(index, StepsSent);
+        if (index == path.Rooms.Count - 1)
+        {
+            StepsConfirmed = path.Steps.Count;
+            End(WalkEndReason.Arrived);
+            return;
+        }
+        RoomReached?.Invoke(this, e.CurrentRoomId);
+        if (!IsWalking) return; // a handler stopped the walk
+        if (Mode == WalkMode.Slow && StepsConfirmed == StepsSent)
+        {
+            StopTimer();
+            if (!IsPaused) SendNext();
+        }
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnMovesCancelled(object? sender, IReadOnlyList<PendingMove> moves)
+    {
+        if (!IsWalking) return;
+        if (Mode == WalkMode.Slow)
+        {
+            if (StepsSent > StepsConfirmed)
+            {
+                StepsSent = StepsConfirmed; // the failed step is repeated on Resume
+                Pause("the move failed");
+            }
+        }
+        else End(WalkEndReason.Failed);
+    }
+
+    private int IndexOnPath(MapPath path, int roomId)
+    {
+        // Search from the last confirmed room onwards, so a path that crosses itself keeps its place.
+        for (var i = StepsConfirmed; i < path.Rooms.Count; i++)
+            if (path.Rooms[i] == roomId) return i;
+        return -1;
+    }
+
+    private void StartTimer()
+    {
+        StopTimer();
+        if (SlowTimeout <= TimeSpan.Zero) return;
+        var version = ++_stepVersion;
+        _timer = _time.CreateTimer(_ => _post(() => OnTimeout(version)), null, SlowTimeout, Timeout.InfiniteTimeSpan);
+    }
+
+    private void StopTimer()
+    {
+        _stepVersion++;
+        _timer?.Dispose();
+        _timer = null;
+    }
+
+    private void OnTimeout(int version)
+    {
+        if (version != _stepVersion || !IsWalking || Mode != WalkMode.Slow || StepsSent <= StepsConfirmed) return;
+        if (TimeoutAbortsWalk)
+        {
+            // The move may still arrive: drop it from the queue so it cannot be matched to a later room.
+            _tracker.MovesCancelled -= OnMovesCancelled;
+            try
+            {
+                _tracker.CancelMove(all: true);
+            }
+            finally
+            {
+                _tracker.MovesCancelled += OnMovesCancelled;
+            }
+            StepsSent = StepsConfirmed;
+            Pause("timed out");
+        }
+        else
+        {
+            // cMUD: "If disabled ... the slow walk step is automatically confirmed" (#OK).
+            _tracker.ConfirmMove();
+        }
+    }
+
+    private void End(WalkEndReason reason)
+    {
+        if (Path is not { } path) return;
+        StopTimer();
+        _tracker.CurrentRoomChanged -= OnRoomChanged;
+        _tracker.MovesCancelled -= OnMovesCancelled;
+        Path = null;
+        IsPaused = false;
+        PauseReason = null;
+        _send = null;
+        Ended?.Invoke(this, new WalkEndedEventArgs(path, reason));
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void Dispose() => End(WalkEndReason.Stopped);
+}

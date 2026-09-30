@@ -350,10 +350,10 @@ public sealed class FunctionTests : ScriptTestBase
     }
 
     [Fact]
-    public void UnimplementedFunctionWarns()
+    public void NotApplicableFunctionWarns()
     {
-        Assert.Equal("", EvalText("%clip()"));
-        Assert.Contains(Host.Errors, e => e.Contains("%clip is not implemented yet"));
+        Assert.Equal("", EvalText("%handle(main)"));
+        Assert.Contains(Host.Errors, e => e.Contains("%handle is not supported on this platform: native window handles"));
     }
 
     [Fact]

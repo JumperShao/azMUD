@@ -22,6 +22,36 @@ internal sealed class Interpreter
 
     // ================================================================== blocks
 
+    private int _statementsSinceCheck;
+    private long _lastYield = System.Diagnostics.Stopwatch.GetTimestamp();
+
+    /// <summary>Called when a top-level script starts: its time slice begins now.</summary>
+    public void StartTimeSlice() => _lastYield = System.Diagnostics.Stopwatch.GetTimestamp();
+
+    /// <summary>
+    /// True when the running script has used up its time slice and may yield: not inside a function body or %exec
+    /// (their callers need the result synchronously), and only when the host can schedule the continuation.
+    /// </summary>
+    private bool ShouldYield(ExecutionFrame f)
+    {
+        if (++_statementsSinceCheck < 64) return false;
+        _statementsSinceCheck = 0;
+        if (System.Diagnostics.Stopwatch.GetElapsedTime(_lastYield) < _engine.Options.YieldInterval || _engine.Host is null) return false;
+        for (var x = f; x is not null; x = x.Caller)
+            if (x.IsFunction || x.Capture is not null) return false;
+        return true;
+    }
+
+    /// <summary>Lets the host's thread process pending work (input, ESC), then continues the script there.</summary>
+    private async ValueTask YieldAsync()
+    {
+        var resume = new TaskCompletionSource();
+        _engine.Host!.Schedule(TimeSpan.Zero, () => resume.TrySetResult());
+        using (_engine.AbortToken.Register(() => resume.TrySetResult()))
+            await resume.Task;
+        StartTimeSlice();
+    }
+
     /// <summary>Runs a block in a new local-variable scope.</summary>
     public async ValueTask<Flow> RunBlockAsync(ScriptBlock block, ExecutionFrame f)
     {
@@ -30,6 +60,7 @@ internal sealed class Interpreter
         {
             foreach (var stmt in block.Statements)
             {
+                if (ShouldYield(f)) await YieldAsync();
                 if (f.Thread is { Stopped: true } || f.AbortGeneration != _engine.AbortGeneration) return Flow.AbortAll;
                 var flow = await RunStatementAsync(stmt, f);
                 if (flow != Flow.Normal) return flow;
@@ -159,7 +190,9 @@ internal sealed class Interpreter
         var ctx = new CommandContext(_engine, f, c);
         if (info.AsyncHandler is { } asyncHandler) return asyncHandler(ctx);
         if (info.Handler is { } handler) return new ValueTask<Flow>(handler(ctx));
-        _engine.WarnOnce("cmd:" + info.Name, $"#{info.Name} is not implemented yet");
+        _engine.WarnOnce("cmd:" + info.Name, info.Status == ImplementationStatus.NotApplicable
+            ? $"#{info.Name} is not supported on this platform: {info.Note}"
+            : $"#{info.Name} is not implemented yet");
         return new ValueTask<Flow>(Flow.Normal);
     }
 
@@ -189,20 +222,15 @@ internal sealed class Interpreter
 
     private async ValueTask<Flow> RunTextAsync(TextStatement t, ExecutionFrame f)
     {
-        if (t.FirstWord is { } word && _engine.FindAlias(word) is { } alias && !IsExpanding(alias, f))
+        // As in cMUD, an alias that uses its own name calls itself (#ALIAS kill {kill %1} loops until the nesting
+        // limit reports an error); ~kill sends the word to the MUD. Conditional recursion works.
+        if (t.FirstWord is { } word && _engine.FindAlias(word) is { } alias)
             return await CallAliasAsync(alias, t, f);
 
         var text = Ev.Render(t.Template, f, mud: true);
         if (text.Length == 0) return Flow.Normal;
         _engine.SendCommand(text, f);
         return Flow.Normal;
-    }
-
-    private static bool IsExpanding(Alias alias, ExecutionFrame f)
-    {
-        for (var x = f; x is not null; x = x.Caller)
-            if (ReferenceEquals(x.ExpandingAlias, alias)) return true;
-        return false;
     }
 
     /// <summary>Runs an alias with the arguments of a text statement.</summary>
@@ -340,9 +368,17 @@ internal sealed class Interpreter
 
     // ================================================================== assignment
 
+    /// <summary>
+    /// True for a bare argument that is exactly one of the constant words <c>true yes on false no off</c>. cMUD treats
+    /// such a value of #VAR or an assignment as the word itself (<c>#VAR people john mary joseph</c> stores the word
+    /// john), so <c>#VAR autoloot on</c> stores "on"; in larger expressions and conditions the words are 1 and 0.
+    /// </summary>
+    public static bool IsBareConstantWord(Arg a) =>
+        a.Form == ArgForm.Bare && a.Raw.Trim().ToLowerInvariant() is "true" or "yes" or "on" or "false" or "no" or "off";
+
     private void Assign(AssignmentStatement a, ExecutionFrame f)
     {
-        var value = Ev.ArgExpr(a.Value, f);
+        var value = IsBareConstantWord(a.Value) ? ZValue.FromString(a.Value.Raw.Trim()) : Ev.ArgExpr(a.Value, f);
         VariableType? type = a.Value.Form switch
         {
             ArgForm.Quoted => VariableType.String,
@@ -373,9 +409,14 @@ internal sealed class Interpreter
     /// </summary>
     public void AssignTarget(string target, ZValue value, ExecutionFrame f, VariableType? type = null, string? className = null, bool forceCurrentClass = false)
     {
+        // A property of an object (row.Item("x") = 1, u.PostParams.name = zugg).
+        if (ObjectPaths.TryAssign(_engine, target, value, f)) return;
         var isLocal = target.StartsWith('$');
         var body = isLocal ? target[1..] : target;
         var (baseName, keys) = SplitKeys(body, f);
+        // A record of the database module (20.Hit = 2, #ADDKEY 20eq Name Zugg).
+        if (!isLocal && baseName.Length > 0 && char.IsAsciiDigit(baseName[0]) && _engine.Variables.Find(baseName, f) is null &&
+            ScriptServices.For(_engine).Database.TryAssign(baseName, keys, value)) return;
         if (isLocal)
         {
             if (keys.Count == 0)

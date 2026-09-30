@@ -31,6 +31,12 @@ public sealed record RoomObservation
     /// <summary>Exits; null when unknown (as opposed to empty = no exits).</summary>
     public IReadOnlyList<ObservedExit>? Exits { get; init; }
 
+    /// <summary>
+    /// Room flags text from <c>#TAG flags</c>. In Map mode (and on <c>#LOOK</c>) it is stored as the room's user flags
+    /// (<c>%roomflags</c>).
+    /// </summary>
+    public string? Flags { get; init; }
+
     /// <summary>Terrain / environment (GMCP <c>terrain</c>/<c>environment</c>), informational.</summary>
     public string? Terrain { get; init; }
 
@@ -124,6 +130,7 @@ public sealed class RoomTagAccumulator
     private readonly StringBuilder _desc = new();
     private string? _exits;
     private int? _vnum;
+    private string? _flags;
     private bool _any;
 
     /// <summary>Sets the room name (MXP RoomName / #TAG name). A second name first completes the pending room.</summary>
@@ -158,6 +165,13 @@ public sealed class RoomTagAccumulator
         _any = true;
     }
 
+    /// <summary>Sets the room flags (#TAG flags).</summary>
+    public void Flags(string text)
+    {
+        _flags = text.Trim();
+        _any = true;
+    }
+
     /// <summary>True when some room data is pending.</summary>
     public bool HasData => _any;
 
@@ -168,8 +182,9 @@ public sealed class RoomTagAccumulator
         var obs = new RoomObservation
         {
             Name = _name, Description = _desc.Length > 0 ? _desc.ToString() : null, Vnum = _vnum,
-            Exits = _exits is null ? null : ExitParser.Parse(_exits), Source = "Tags",
+            Exits = _exits is null ? null : ExitParser.Parse(_exits), Flags = _flags, Source = "Tags",
         };
+        _flags = null;
         _name = null;
         _desc.Clear();
         _exits = null;

@@ -68,6 +68,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         {
             OpenMapCommand = OpenMapCommand,
             NewMapCommand = NewMapCommand,
+            Dialogs = windows as IMapperDialogs,
         };
         IsMapperDocked = Preferences.MapperDocked;
         MapperPanelWidth = Preferences.MapperPanelWidth;

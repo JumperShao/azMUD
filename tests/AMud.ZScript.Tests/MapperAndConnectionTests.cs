@@ -35,13 +35,25 @@ public sealed class MapperAndConnectionTests : ScriptTestBase
     [Fact]
     public void Move_Map_NoDir()
     {
+        // #MOVE north "forces the mapper to move one room to the north"; nothing is sent to the MUD.
         var map = CreateMap();
-        Run("#MOVE north;#MARK;#MAP east;#NODIR");
-        Assert.Equal(["north", "east"], map.Moves);
-        Assert.Equal(1, map.Cancels);
+        Run("#MOVE north");
+        Assert.Equal(2, map.CurrentRoomId);
         Assert.Empty(Host.Sent);
+        // #MAP adds the direction to the recorded path and moves on the map (clearing the queue unless noclear).
+        Input("s");
+        Run("#MARK;#MAP north noclear");
+        Assert.Equal(4, map.CurrentRoomId);
+        Assert.Equal(["s"], map.Queue);
+        Run("#NODIR");
+        Assert.Equal(1, map.Cancels);
+        Assert.Empty(map.Queue);
+        Input("e");
+        Run("#MAP south");
+        Assert.Equal(2, map.CurrentRoomId);
+        Assert.Empty(map.Queue);
         Run("#PATH");
-        Assert.Equal("Current path: .e", Host.Echoes.Last());
+        Assert.Equal("Current path: .nes", Host.Echoes.Last()); // #MARK also records the directions sent
     }
 
     [Fact]
@@ -157,8 +169,10 @@ public sealed class MapperAndConnectionTests : ScriptTestBase
     {
         Run("#LUA {a=1;print(\"value is\",a)}");
         Assert.Equal(("a=1;print(\"value is\",a)", ScriptLanguage.Lua), Host.ForeignScripts.Single());
+        // Tells is a named window of this session (no other session of that name): #SAY goes to that window.
         Run("#EXECWIN Tells {#say in window};#ALL {look}");
-        Assert.Equal("in window", Host.Echoes.Single());
+        Assert.Empty(Host.Echoes);
+        Assert.Contains(Host.Events, e => e.Name == ZScriptEvents.WindowText && e.Args is ["Tells", "in window"]);
         Assert.Equal(["look"], Host.Sent);
     }
 

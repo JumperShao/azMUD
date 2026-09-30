@@ -1,3 +1,4 @@
+using AMud.Core.Mapping;
 using AMud.Mapper.Directions;
 using AMud.Mapper.Editing;
 using AMud.Mapper.Model;
@@ -106,6 +107,12 @@ public sealed class TrackerOptions
 
     /// <summary>Record automapping changes on the editor's undo stack.</summary>
     public bool RecordUndo { get; set; } = true;
+
+    /// <summary>
+    /// cMUD's parse mode (<c>%parsemode</c>): 0 full, 1 brief (descriptions are never used), 2 look (descriptions are
+    /// only taken from room text that arrives without a move, i.e. from the look command).
+    /// </summary>
+    public int ParseMode { get; set; }
 }
 
 /// <summary>
@@ -116,7 +123,9 @@ public sealed class TrackerOptions
 public sealed class RoomTracker
 {
     private readonly List<PendingMove> _queue = new();
+    private readonly List<IRoomTextCapture> _captures = new();
     private int _currentRoomId = -1;
+    private MapperMode _mode = MapperMode.Follow;
 
     public RoomTracker(MapDatabase db, DirectionTable? directions = null, MapEditor? editor = null)
     {
@@ -130,7 +139,25 @@ public sealed class RoomTracker
     public MapEditor Editor { get; }
     public TrackerOptions Options { get; } = new();
 
-    public MapperMode Mode { get; set; } = MapperMode.Follow;
+    public MapperMode Mode
+    {
+        get => _mode;
+        set
+        {
+            if (_mode == value) return;
+            _mode = value;
+            ModeChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Raised when <see cref="Mode"/> changes.</summary>
+    public event EventHandler? ModeChanged;
+
+    /// <summary>
+    /// What the next room text without a queued move is for (<c>#LOOK</c> / <c>#FIND</c>), or null. Cleared when that
+    /// text arrives.
+    /// </summary>
+    public MapLookMode? PendingLook { get; set; }
 
     /// <summary>Current room key, or -1.</summary>
     public int CurrentRoomId => _currentRoomId;
@@ -151,6 +178,9 @@ public sealed class RoomTracker
 
     /// <summary>Raised when the direction queue changes.</summary>
     public event EventHandler? QueueChanged;
+
+    /// <summary>Raised when queued moves are cancelled (<c>#NODIR</c>, a failure message, a cleared queue), with the removed moves.</summary>
+    public event EventHandler<IReadOnlyList<PendingMove>>? MovesCancelled;
 
     // ------------------------------------------------------------------ movement queue
 
@@ -216,13 +246,60 @@ public sealed class RoomTracker
     public void CancelMove(bool all = false)
     {
         if (_queue.Count == 0) return;
-        if (all) _queue.Clear();
-        else _queue.RemoveAt(_queue.Count - 1);
+        List<PendingMove> removed;
+        if (all)
+        {
+            removed = _queue.ToList();
+            _queue.Clear();
+        }
+        else
+        {
+            removed = [_queue[^1]];
+            _queue.RemoveAt(_queue.Count - 1);
+        }
         QueueChanged?.Invoke(this, EventArgs.Empty);
+        MovesCancelled?.Invoke(this, removed);
     }
 
     /// <summary>Clears the direction queue.</summary>
     public void ClearQueue() => CancelMove(all: true);
+
+    /// <summary>Removes and returns the oldest queued move (<c>#MAKEROOM</c> without arguments uses it), or null.</summary>
+    public PendingMove? DequeueMove()
+    {
+        if (_queue.Count == 0) return null;
+        var move = _queue[0];
+        _queue.RemoveAt(0);
+        QueueChanged?.Invoke(this, EventArgs.Empty);
+        return move;
+    }
+
+    /// <summary>
+    /// <c>#QUEUE [path]</c>: puts <paramref name="commands"/> in front of the queue, then recomputes every queued move
+    /// (its start room, exit and expected room) from the current room. Commands that are no longer movements are dropped.
+    /// </summary>
+    public void RequeueMoves(IEnumerable<string> commands)
+    {
+        var all = commands.Concat(_queue.Select(m => m.Placement is { } p && m.Exit is null && m.Portal is null
+            ? $"{Options.MapDirChar}{m.Command}{Options.MapDirChar}{p.ShortName()}"
+            : m.Command)).ToList();
+        _queue.Clear();
+        foreach (var c in all) NotifyMove(c);
+        QueueChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Text captures attached with <see cref="RoomTrackerExtensions.Attach"/> (they receive <see cref="IgnoreLine"/>).</summary>
+    public IReadOnlyList<IRoomTextCapture> Captures => _captures;
+
+    internal void AddCapture(IRoomTextCapture capture) => _captures.Add(capture);
+
+    internal void RemoveCapture(IRoomTextCapture capture) => _captures.Remove(capture);
+
+    /// <summary><c>#NOMAP</c>: every attached text capture ignores this line.</summary>
+    public void IgnoreLine(string text)
+    {
+        foreach (var c in _captures) c.IgnoreLine(text);
+    }
 
     /// <summary>The direction at the top of the queue (<c>%lastdir</c>), or null.</summary>
     public PendingMove? NextPendingMove => _queue.Count > 0 ? _queue[0] : null;
@@ -250,15 +327,24 @@ public sealed class RoomTracker
     /// Moves the marker one step along an existing link without sending anything (<c>#MOVE dir</c>). Returns false when
     /// there is no such link.
     /// </summary>
-    public bool Move(string direction)
+    public bool Move(string direction, bool clearQueue = false)
     {
         var from = _currentRoomId;
         if (from < 0) return false;
-        var exit = Database.FindExitByCommand(from, direction);
-        if (exit is null && Directions.TryGetDirection(direction, out var dir)) exit = FindDirectionExit(from, dir);
+        var exit = FindMoveExit(from, direction);
         if (exit is null || exit.IsStub) return false;
+        if (clearQueue) ClearQueue();
         ChangeRoom(exit.ToId, RoomChangeReason.Moved, exit);
         return true;
+    }
+
+    /// <summary>The exit a movement command follows from a room: an exit command first, then a direction (stubs included).</summary>
+    public MapExit? FindMoveExit(int roomId, string direction)
+    {
+        var exit = Database.FindExitByCommand(roomId, direction.Trim());
+        if (exit is null && Directions.TryGetDirection(direction.Trim(), out var dir)) exit = FindDirectionExit(roomId, dir);
+        if (exit is null && MapDirs.TryParse(direction.Trim(), out var md) && md.IsStandard()) exit = FindDirectionExit(roomId, md);
+        return exit;
     }
 
     /// <summary>Confirms the oldest queued move without room data (<c>#OK</c>, dark rooms).</summary>
@@ -273,13 +359,22 @@ public sealed class RoomTracker
     public TrackResult OnRoomInfo(RoomObservation observation)
     {
         if (Mode == MapperMode.Off) return new TrackResult(TrackOutcome.Stayed, CurrentRoom);
-        LastObservation = observation;
         PendingMove? move = null;
         if (_queue.Count > 0)
         {
             move = _queue[0];
             _queue.RemoveAt(0);
             QueueChanged?.Invoke(this, EventArgs.Empty);
+        }
+        // %parsemode: brief never uses descriptions, look only uses them from look output (no move).
+        if (observation.Description is not null && (Options.ParseMode == 1 || Options.ParseMode == 2 && move is not null))
+            observation = observation with { Description = null };
+        LastObservation = observation;
+
+        if (move is null && PendingLook is { } look && observation.Source != "#OK")
+        {
+            PendingLook = null;
+            return look == MapLookMode.Find ? FindFromLook(observation) : ReloadFromLook(observation);
         }
 
         var fromId = _currentRoomId;
@@ -360,6 +455,43 @@ public sealed class RoomTracker
         }
 
         return Finish(result, target, observation, exit is not null && exit.ToId == target.Id ? exit : null, fromId);
+    }
+
+    /// <summary><c>#LOOK</c>: loads the observed name, description and exits into the current room.</summary>
+    private TrackResult ReloadFromLook(RoomObservation obs)
+    {
+        var room = CurrentRoom;
+        if (room is null) return FindFromLook(obs);
+        using (RecordScope())
+        using (Editor.Group("Look"))
+        {
+            if (obs.Name is { Length: > 0 } name && room.Name != name) Editor.SetProperty(room, nameof(MapRoom.Name), name);
+            if (obs.Description is { Length: > 0 } desc && room.Description != desc) Editor.SetProperty(room, nameof(MapRoom.Description), desc);
+            if (obs.Vnum is { } v && room.Vnum != v && !Database.RoomsByVnum(v).Any(r => r.ZoneId == room.ZoneId && r.Id != room.Id))
+            {
+                Editor.SetProperty(room, nameof(MapRoom.Vnum), v);
+                Editor.SetProperty(room, nameof(MapRoom.Flags), room.Flags | RoomFlags.RealVnum);
+            }
+            if (obs.Flags is { } flags && room.UserString != flags) Editor.SetProperty(room, nameof(MapRoom.UserString), flags);
+            if (obs.Exits is not null) AddObservedExits(room, obs);
+            var cleared = room.Flags & ~RoomFlags.ReloadAll;
+            if (cleared != room.Flags) Editor.SetProperty(room, nameof(MapRoom.Flags), cleared);
+        }
+        return new TrackResult(TrackOutcome.Stayed, room);
+    }
+
+    /// <summary><c>#FIND</c>: finds the room matching the observed vnum, or name and description, and moves there.</summary>
+    private TrackResult FindFromLook(RoomObservation obs)
+    {
+        var from = CurrentRoom;
+        MapRoom? found = null;
+        if (obs.Vnum is { } vnum) found = FindByVnum(vnum, obs.Zone, null, from);
+        found ??= LocateByText(obs, force: true);
+        if (found is null) return new TrackResult(TrackOutcome.Lost, from);
+        if (found.Id == _currentRoomId) return new TrackResult(TrackOutcome.Stayed, found);
+        ClearQueue();
+        ChangeRoom(found.Id, RoomChangeReason.Relocated, null);
+        return new TrackResult(TrackOutcome.Relocated, found);
     }
 
     private TrackResult Finish(TrackResult result, MapRoom room, RoomObservation obs, MapExit? via, int previous)
@@ -475,6 +607,7 @@ public sealed class RoomTracker
             Editor.SetProperty(room, nameof(MapRoom.Vnum), v);
             Editor.SetProperty(room, nameof(MapRoom.Flags), room.Flags | RoomFlags.RealVnum);
         }
+        if (obs.Flags is { } flags && room.UserString != flags) Editor.SetProperty(room, nameof(MapRoom.UserString), flags);
     }
 
     private MapZone ChooseZone(MapRoom from, RoomObservation obs)
@@ -578,16 +711,18 @@ public sealed class RoomTracker
         return true;
     }
 
-    private MapRoom? LocateByText(RoomObservation obs)
+    private MapRoom? LocateByText(RoomObservation obs, bool force = false)
     {
-        if (!Options.RelocateByDescription || obs.Name is not { Length: > 0 } name || obs.Description is not { Length: > 0 } desc) return null;
+        if (!Options.RelocateByDescription && !force || obs.Name is not { Length: > 0 } name) return null;
+        var desc = obs.Description;
+        if (desc is not { Length: > 0 } && !force) return null;
         var n = Normalize(name);
-        var d = Normalize(desc);
+        var d = desc is { Length: > 0 } ? Normalize(desc) : null;
         MapRoom? found = null;
         foreach (var r in Database.Rooms)
         {
             if (r.IsDeleted || !Normalize(r.Name).Equals(n, StringComparison.OrdinalIgnoreCase)) continue;
-            if (!Normalize(r.Description).Equals(d, StringComparison.OrdinalIgnoreCase)) continue;
+            if (d is not null && !Normalize(r.Description).Equals(d, StringComparison.OrdinalIgnoreCase)) continue;
             if (found is not null) return null; // ambiguous
             found = r;
         }

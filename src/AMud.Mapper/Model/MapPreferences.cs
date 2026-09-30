@@ -29,7 +29,12 @@ public sealed class MapPreferences
     public bool AutoCenter { get; set; }
     public bool ShowPath { get; set; } = true;
     public string LookCommand { get; set; } = "look";
+
+    /// <summary>Speedwalk mode (<c>MapSpeed</c>, <c>%walkmode</c>): 0 fast, 1 safe (default), 2 slow (INFERRED).</summary>
     public int MapSpeed { get; set; } = 1;
+
+    /// <summary>Parse mode (<c>ParseMode</c>, <c>%parsemode</c>): 0 full, 1 brief, 2 look (INFERRED key name).</summary>
+    public int ParseMode { get; set; }
     public string FontName { get; set; } = "Segoe UI";
     public int FontSize { get; set; } = 9;
     public int FontStyle { get; set; }
@@ -56,7 +61,15 @@ public sealed class MapPreferences
     public int RecallRoom { get; set; }
 
     /// <summary>Raw key/values by "Section.Key", including keys not modelled above.</summary>
-    public Dictionary<string, string> Raw { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> Raw { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A copy of these preferences.</summary>
+    public MapPreferences Clone()
+    {
+        var copy = (MapPreferences)MemberwiseClone();
+        copy.Raw = new Dictionary<string, string>(Raw, StringComparer.OrdinalIgnoreCase);
+        return copy;
+    }
 
     /// <summary>Path options implied by these preferences.</summary>
     public PathOptions ToPathOptions() => new()
@@ -78,17 +91,25 @@ public sealed class MapPreferences
     public static MapPreferences Load(string iniPath) => Parse(File.ReadAllText(iniPath));
 
     /// <summary>Parses cMUD mapper ini text.</summary>
-    public static MapPreferences Parse(string text)
+    public static MapPreferences Parse(string text) => Parse(text, null);
+
+    /// <summary>
+    /// Parses cMUD mapper ini text over <paramref name="baseline"/>: keys that are present override it, the others keep
+    /// the baseline's values. For a mapper configuration file (<paramref name="configFile"/>, <c>#CONFIG</c>), keys
+    /// before any section or in <c>[Config]</c> are read as <c>[Options]</c>.
+    /// </summary>
+    public static MapPreferences Parse(string text, MapPreferences? baseline, bool configFile = false)
     {
-        var p = new MapPreferences();
-        var section = "";
+        var p = baseline?.Clone() ?? new MapPreferences();
+        var section = configFile ? "Options" : "";
         foreach (var raw in text.Split('\n'))
         {
             var line = raw.Trim();
             if (line.Length == 0 || line[0] == ';') continue;
             if (line[0] == '[' && line[^1] == ']')
             {
-                section = line[1..^1];
+                section = line[1..^1].Trim();
+                if (configFile && section.Equals("Config", StringComparison.OrdinalIgnoreCase)) section = "Options";
                 continue;
             }
             var eq = line.IndexOf('=');
@@ -121,6 +142,7 @@ public sealed class MapPreferences
         p.ShowPath = B("Options.ShowPath", p.ShowPath);
         p.LookCommand = S("Options.LookCommand", p.LookCommand);
         p.MapSpeed = I("Options.MapSpeed", p.MapSpeed);
+        p.ParseMode = I("Options.ParseMode", p.ParseMode);
         p.FontName = S("Options.FontName", p.FontName);
         p.FontSize = I("Options.FontSize", p.FontSize);
         p.FontStyle = I("Options.FontStyle", p.FontStyle);

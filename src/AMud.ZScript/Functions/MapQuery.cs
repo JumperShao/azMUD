@@ -5,14 +5,23 @@ using AMud.Core.Mapping;
 namespace AMud.ZScript.Functions;
 
 /// <summary>
-/// Evaluates the SQL WHERE clauses used with <c>%mapquery</c> (e.g. <c>[Name] like 'road%' AND ZoneID = 12</c>)
-/// against <see cref="IMapService"/> rooms. Supported: <c>AND</c>, <c>OR</c>, <c>NOT</c>, parentheses, <c>LIKE</c>
-/// (with <c>%</c> and <c>_</c>) and the comparison operators; columns <c>Name</c>, <c>Desc</c>, <c>ZoneID</c>,
-/// <c>ObjID</c>/<c>RefNum</c> (room id), <c>IDName</c> (short name), <c>Notes</c>, and room properties by name.
+/// Runs the SQL WHERE clauses used with <c>%mapquery</c> and <c>#MAPQUERY</c> (e.g. <c>[Name] like 'road%' AND ZoneID = 12</c>).
+/// The map runs them itself when it can (<see cref="IMapService.QueryRooms"/>: SQLite over the cMUD map file). For
+/// other maps they are evaluated here against <see cref="IMapService"/> rooms. Supported: <c>AND</c>, <c>OR</c>, <c>NOT</c>,
+/// parentheses, <c>LIKE</c> (with <c>%</c> and <c>_</c>) and the comparison operators; columns <c>Name</c>, <c>Desc</c>,
+/// <c>ZoneID</c>, <c>ObjID</c>/<c>RefNum</c> (room id), <c>IDName</c> (short name), <c>Notes</c>, and room properties by name.
 /// </summary>
 internal static class MapQuery
 {
+    /// <summary>The keys of the matching rooms. Throws when the map rejects the SQL.</summary>
     public static List<int> Run(IMapService map, string where)
+    {
+        if (map.QueryRooms(where) is { } keys) return keys.ToList();
+        return Evaluate(map, where);
+    }
+
+    /// <summary>Evaluates the clause against the rooms of <paramref name="map"/> (no SQL engine).</summary>
+    public static List<int> Evaluate(IMapService map, string where)
     {
         var tokens = Tokenize(where);
         var pos = 0;

@@ -8,8 +8,6 @@ namespace AMud.ZScript.Functions;
 /// <summary>Functions about settings, parameters, threads and the session.</summary>
 internal static partial class FunctionRegistrations
 {
-    private static readonly Dictionary<string, string> Globals = new(StringComparer.OrdinalIgnoreCase);
-
     private static void RegisterEnvironment()
     {
         F("class", c => SettingState(c));
@@ -56,15 +54,6 @@ internal static partial class FunctionRegistrations
             return previous;
         });
         F("vartype", VarType);
-        F("line", c =>
-        {
-            var n = c.Int(0);
-            if (n == 0 && c.Frame.Line is { } line) return line.Line.Text;
-            var history = c.Engine.LastLines;
-            var index = c.Frame.Line is null ? n : n;
-            return index >= 0 && index < history.Count ? history[(int)index] : "";
-        }, "only lines seen by triggers are remembered");
-        F("window", c => B(c.Engine.Profile.Name.StartsWith(c.Text(0), StringComparison.OrdinalIgnoreCase)), "aMUD has one window per session");
         F("numparam", c => Math.Max(0, c.Frame.Args.Count - 1));
         F("param", c =>
         {
@@ -85,6 +74,13 @@ internal static partial class FunctionRegistrations
             }
             return Evaluator.ReadParam((int)Math.Max(1, c.Int(0)), true, c.Frame);
         });
+        F("exp", c =>
+        {
+            // %exp(n, level): sub-expression n (0 = the whole expression) of the last expression evaluated.
+            var record = c.Frame.RecordedExpression((int)Math.Max(0, c.Int(1)));
+            var n = (int)c.Int(0);
+            return record is not null && n >= 0 && n < record.Length ? record[n] ?? ZValue.Null : ZValue.Null;
+        });
         F("pat", c =>
         {
             var n = c.Int(0);
@@ -100,28 +96,20 @@ internal static partial class FunctionRegistrations
             if (thread is not null && c.Has(1)) thread.Name = c.Text(1);
             return previous;
         });
-        F("section", c => c.Engine.Sections.GetValueOrDefault(c.Text(0)));
-        F("ref", c => c.Engine.GetVariable(c.Raw(0).TrimStart('@')), "returns a copy of the value, not a live reference");
-        F("pref", c =>
+        F("section", c => c.Engine.State.Sections.TryGetValue(c.Text(0), out var s) ? s.Count : 0);
+        F("ref", c =>
         {
-            var key = "pref." + c.Text(0);
-            var options = c.Engine.Profile.Options;
-            var previous = options.GetValueOrDefault(key) ?? "";
-            if (c.Has(1)) options[key] = c.Text(1);
-            return previous;
-        }, "preferences are stored in the profile options and have no effect");
-        F("getglobal", c => Globals.GetValueOrDefault(c.Text(0)) ?? "", "kept in memory for the application's lifetime (no INI file)");
-        F("setglobal", c =>
-        {
-            Globals[c.Text(0)] = c.Text(1);
-            return c.Text(1);
-        }, "kept in memory for the application's lifetime (no INI file)");
+            // A live reference: assigning it to a variable makes that variable another name for this one.
+            var v = c.Engine.Variables.Find(c.Raw(0).Trim().TrimStart('@'), c.Frame);
+            if (v is null) return ZValue.Null;
+            return ZValue.FromObject(new VariableReference(c.Engine.Variables.ReferenceTarget(v) ?? v));
+        });
         F("charnotes", c =>
         {
             var options = c.Engine.Profile.Options;
             if (c.Has(0)) options["Notes"] = c.Text(0);
             return options.GetValueOrDefault("Notes") ?? "";
-        }, "stored in the profile options");
+        });
         F("charcomment", c =>
         {
             var options = c.Engine.Profile.Options;
@@ -132,7 +120,7 @@ internal static partial class FunctionRegistrations
                 options["Notes"] = text.Length == 0 ? "" : notes.Length == 0 ? text : notes + "\n" + text;
             }
             return options.GetValueOrDefault("Notes") ?? "";
-        }, "stored in the profile options");
+        });
         F("numbuttons", c => c.Engine.Profile.All<Button>().Count());
         F("btnenable", c =>
         {
@@ -157,41 +145,28 @@ internal static partial class FunctionRegistrations
             var regex = c.Engine.Patterns.CompileZMud(c.Text(1), caseSensitive: false);
             return ZValue.FromList(new ZList(c.Engine.Files.AllLines((int)c.Int(0)).Where(l => regex.IsMatch(l)).Select(ZValue.FromString)));
         });
-        F("array", c => ZValue.FromList(new ZList(c.ValuesFrom(0).ToList())), "arrays are string lists");
+        F("array", c => ZValue.FromList(new ZList(c.ValuesFrom(0).ToList()) { IsArray = true }));
         F("arrget", c =>
         {
             var list = c.Engine.GetVariable(c.Raw(0).Trim().TrimStart('@')).AsList();
             var i = c.Int(1);
             return i >= 0 && i < list.Count ? list[(int)i] : ZValue.Empty;
-        }, "arrays are string lists");
-        F("arrhigh", c => c.Engine.GetVariable(c.Raw(0).Trim().TrimStart('@')).AsList().Count - 1, "arrays are string lists");
+        });
+        F("arrhigh", c => c.Engine.GetVariable(c.Raw(0).Trim().TrimStart('@')).AsList().Count - 1);
         F("arrset", c =>
         {
             var name = c.Raw(0).Trim().TrimStart('@');
-            var list = c.Engine.GetVariable(name).AsList().Clone();
+            var list = new ZList(c.Engine.GetVariable(name).AsList()) { IsArray = true };
             var i = (int)Math.Clamp(c.Int(1), 0, 100_000);
             while (list.Count <= i) list.Add(ZValue.Empty);
             list[i] = c.Value(2);
             c.Engine.Interpreter.AssignTarget(name, ZValue.FromList(list), c.Frame);
             return c.Value(2);
-        }, "arrays are string lists");
+        });
         Ext("connected", "", c => B(c.Engine.Host?.IsConnected == true), "aMUD extension: 1 if the session is connected");
 
-        foreach (var (name, why) in new[]
-                 {
-                     ("clip", "needs clipboard access"), ("packages", "packages are managed by the application"),
-                     ("comactive", "COM is Windows-only"), ("comcreate", "COM is Windows-only"), ("comget", "COM is Windows-only"),
-                     ("comset", "COM is Windows-only"), ("dde", "DDE is Windows-only"), ("ddeclose", "DDE is Windows-only"),
-                     ("ddemacro", "DDE is Windows-only"), ("ddeopen", "DDE is Windows-only"), ("ddepoke", "DDE is Windows-only"),
-                     ("mss", "Windows Script Host is not available"), ("handle", "no window handles"), ("autohide", "needs the UI"),
-                     ("iconstate", "needs the UI"), ("btncol", "button colours are drawn by the UI"), ("btnimage", "needs the UI"),
-                     ("colorsyntax", "no colour syntax preference"), ("sql", "SQL connections are not implemented"),
-                     ("sqldb", "SQL connections are not implemented"), ("url", "HTTP objects are not implemented"),
-                     ("exp", "sub-expression history is not kept"), ("gsl", "GSL is not supported"), ("mcp", "MCP is not supported"),
-                 })
-            if (!FunctionTable.Get(name).IsImplemented) Unsupported(name, why);
-        foreach (var db in new[] { "average", "count", "dbget", "dblist", "dbmax", "dbmin", "find", "numrec", "query", "stdev", "viewrec" })
-            Unsupported(db, "the cMUD database module is not implemented");
+        foreach (var dde in new[] { "dde", "ddeclose", "ddemacro", "ddeopen", "ddepoke" })
+            NotApplicable(dde, "DDE (Dynamic Data Exchange) is a Windows-only inter-process protocol");
     }
 
     private static Button? FindButton(FunctionContext c, string id)

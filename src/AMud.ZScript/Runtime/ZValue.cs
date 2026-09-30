@@ -16,6 +16,8 @@ public enum ZValueKind
     List,
     /// <summary>Database variable / table (<c>key=value|key2=value2</c>).</summary>
     Record,
+    /// <summary>A reference to a script object (cMUD's COM objects: SQL connections and queries, URLs).</summary>
+    Object,
 }
 
 /// <summary>
@@ -63,6 +65,12 @@ public readonly struct ZValue : IEquatable<ZValue>
     public static ZValue FromList(ZList list) => new(ZValueKind.List, list, 0, 0);
 
     public static ZValue FromRecord(ZRecord record) => new(ZValueKind.Record, record, 0, 0);
+
+    /// <summary>A reference to a script object (<c>%sql</c>, <c>%sqldb</c>, <c>%url</c>...).</summary>
+    public static ZValue FromObject(ScriptObject obj) => new(ZValueKind.Object, obj, 0, 0);
+
+    /// <summary>The script object this value refers to, or null.</summary>
+    public ScriptObject? AsObject() => Kind == ZValueKind.Object ? (ScriptObject)_ref! : null;
 
     public static implicit operator ZValue(string? s) => FromString(s);
     public static implicit operator ZValue(long i) => FromInteger(i);
@@ -152,6 +160,8 @@ public readonly struct ZValue : IEquatable<ZValue>
             case ZValueKind.List:
             case ZValueKind.Record:
                 return !IsEmpty;
+            case ZValueKind.Object:
+                return true;
             default:
                 var s = (string)_ref!;
                 if (s.Length == 0) return false;
@@ -169,6 +179,7 @@ public readonly struct ZValue : IEquatable<ZValue>
         ZValueKind.Float => ZNumber.FormatFloat(_float),
         ZValueKind.List => ZFormat.FormatList((ZList)_ref!),
         ZValueKind.Record => ZFormat.FormatRecord((ZRecord)_ref!),
+        ZValueKind.Object => ((ScriptObject)_ref!).ToString(),
         _ => "",
     };
 
@@ -206,7 +217,8 @@ public readonly struct ZValue : IEquatable<ZValue>
         _ => false,
     };
 
-    public bool Equals(ZValue other) => Kind == other.Kind && AsString() == other.AsString();
+    public bool Equals(ZValue other) =>
+        Kind == other.Kind && (Kind == ZValueKind.Object ? ReferenceEquals(_ref, other._ref) : AsString() == other.AsString());
 
     public override bool Equals(object? obj) => obj is ZValue v && Equals(v);
 

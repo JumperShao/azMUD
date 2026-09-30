@@ -15,6 +15,8 @@ internal static partial class FunctionRegistrations
         RegisterEnvironment();
         RegisterMap();
         RegisterDialogs();
+        RegisterUi();
+        RegisterDatabase();
     }
 
     private static FunctionInfo F(string name, FunctionHandler handler, string? note = null)
@@ -36,7 +38,17 @@ internal static partial class FunctionRegistrations
         return info;
     }
 
-    private static void Unsupported(string name, string note) => FunctionTable.Get(name).Note = note;
+    /// <summary>
+    /// Marks a documented function as impossible on this platform (COM, DDE...): calling it reports "not supported on
+    /// this platform: <paramref name="reason"/>" and returns null.
+    /// </summary>
+    private static void NotApplicable(string name, string reason)
+    {
+        var info = FunctionTable.Get(name);
+        info.Handler = null;
+        info.Status = ImplementationStatus.NotApplicable;
+        info.Note = reason;
+    }
 
     private static ZValue B(bool b) => ZValue.FromBool(b);
 }

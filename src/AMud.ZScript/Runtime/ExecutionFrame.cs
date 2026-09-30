@@ -85,6 +85,7 @@ internal sealed class ExecutionFrame
         Depth = (caller?.Depth ?? 0) + 1;
         Capture = caller?.Capture;
         Thread = caller?.Thread;
+        OutputWindow = caller?.OutputWindow;
         AbortGeneration = caller?.AbortGeneration ?? 0;
     }
 
@@ -118,7 +119,7 @@ internal sealed class ExecutionFrame
 
     public ScriptThread? Thread { get; set; }
 
-    /// <summary>The alias currently expanding in this frame (recursion guard).</summary>
+    /// <summary>The alias running in this frame.</summary>
     public Alias? ExpandingAlias { get; init; }
 
     public IReadOnlyList<string> Args => Context.Args;
@@ -126,7 +127,16 @@ internal sealed class ExecutionFrame
     /// <summary>For aliases: <c>%-n</c> values (index n = text from argument n on, with original spacing).</summary>
     public IReadOnlyList<string>? RestArgs { get; init; }
 
-    public LineContext? Line => Context.Line;
+    public LineContext? Line => LineOverride ?? Context.Line;
+
+    /// <summary>The line matched by #WAITFOR, used as %line and for #SAY after the wait.</summary>
+    public LineContext? LineOverride { get; set; }
+
+    /// <summary>
+    /// Inside #EXECWIN name / <c>name:command</c> for a named (child) window of this session: #ECHO, #SAY, #SHOW and
+    /// #CLR act on that window.
+    /// </summary>
+    public string? OutputWindow { get; set; }
 
     // ------------------------------------------------------------------ dialog replay (%prompt, %pick, %yesno)
 
@@ -233,6 +243,34 @@ internal sealed class ExecutionFrame
     {
         if (_scopes.Count == 0) Context.Locals[name] = value;
         else _scopes[^1][name] = value;
+    }
+
+    // ------------------------------------------------------------------ %exp
+
+    private List<ZValue?[]>? _expressions;
+
+    /// <summary>Records an evaluated expression (index 0) and its parenthesised sub-expressions (1..n) for %exp.</summary>
+    public void RecordExpression(ZValue?[] values)
+    {
+        _expressions ??= new List<ZValue?[]>();
+        _expressions.Add(values);
+        if (_expressions.Count > 16) _expressions.RemoveAt(0);
+    }
+
+    /// <summary>
+    /// The recorded expression <paramref name="level"/> steps back (0 = the last one evaluated), searching this frame
+    /// and then the frames that called it; null if there is none.
+    /// </summary>
+    public ZValue?[]? RecordedExpression(int level)
+    {
+        for (var f = this; f is not null; f = f.Caller)
+        {
+            var list = f._expressions;
+            if (list is null) continue;
+            if (level < list.Count) return list[^(level + 1)];
+            level -= list.Count;
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------ loops

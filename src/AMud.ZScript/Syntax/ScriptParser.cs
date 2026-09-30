@@ -212,7 +212,14 @@ public sealed class ScriptParser
         var i = start;
         if (_s[i] == '$' || _s[i] == _c.Variable) i++;
         var nameStart = i;
-        while (i < end && (Scan.IsNameChar(_s[i]) || _s[i] is '/' or '.' or '$')) i++;
+        while (i < end)
+        {
+            if (Scan.IsNameChar(_s[i]) || _s[i] is '/' or '.' or '$') i++;
+            // An object property with arguments: row.Item("field") = value.
+            else if (_s[i] == '(' && i > nameStart && _s.AsSpan(nameStart, i - nameStart).Contains('.') &&
+                     Scan.ParenClose(_s, i, end, _c.Escape) is var close and > 0) i = close + 1;
+            else break;
+        }
         if (i == nameStart) return null;
         var target = _s[nameStart..i];
         if (!target.Any(Scan.IsNameChar)) return null;
@@ -305,6 +312,13 @@ public sealed class ScriptParser
                     continue;
                 }
             }
+            else if (c == '&' && ParseDbField(i, end) is { } field)
+            {
+                Flush(i);
+                parts.Add(new ExprPart(field.Expr) { Offset = i, Length = field.Next - i });
+                i = field.Next;
+                continue;
+            }
             else if (c == _c.Variable || c == _c.Param || c == '$')
             {
                 var (expr, next, literal) = ParseReference(i, end);
@@ -367,6 +381,19 @@ public sealed class ScriptParser
         return ParsePercent(i, end);
     }
 
+    /// <summary>
+    /// <c>&amp;Field</c> (the database character followed by a field name), or null. <c>&amp;&amp;</c> is never a field.
+    /// </summary>
+    private (Expr Expr, int Next)? ParseDbField(int i, int end)
+    {
+        if (i + 1 >= end || !Scan.IsNameStart(_s[i + 1]) || i > 0 && _s[i - 1] == '&') return null;
+        var j = i + 1;
+        while (j < end && Scan.IsNameChar(_s[j])) j++;
+        var name = _s[(i + 1)..j];
+        var keys = ParseKeys(ref j, end);
+        return (new DbFieldExpr(name, keys) { Offset = i, Length = j - i }, j);
+    }
+
     private (Expr?, int, string?) ParseLocal(int i, int end)
     {
         if (i + 1 >= end || !Scan.IsNameStart(_s[i + 1])) return (null, i + 1, null);
@@ -399,6 +426,14 @@ public sealed class ScriptParser
         {
             while (j + 1 < end && _s[j] == '.' && _s[j + 1] == '/') j += 2;
             while (j + 2 < end && _s[j] == '.' && _s[j + 1] == '.' && _s[j + 2] == '/') j += 3;
+        }
+        if (j < end && j == pathStart && char.IsAsciiDigit(_s[j]))
+        {
+            // A database record number (@20.Hit, @19eq): the evaluator keeps the text when no database is open.
+            while (j < end && Scan.IsNameChar(_s[j])) j++;
+            var recPath = _s[pathStart..j];
+            var recKeys = ParseKeys(ref j, end);
+            return (new VariableExpr(recPath, recKeys) { Offset = i, Length = j - i }, j, null);
         }
         if (j >= end || !Scan.IsNameStart(_s[j]))
             return (null, i + 1, null);
@@ -518,7 +553,15 @@ public sealed class ScriptParser
             {
                 var ks = k;
                 while (k < end && Scan.IsNameChar(_s[k])) k++;
-                (keys ??= new()).Add(new KeySegment(_s[ks..k], null));
+                var name = _s[ks..k];
+                // Object method call: @row.Item("Title"), @u.Download(file,1).
+                if (k < end && _s[k] == '(' && Scan.ParenClose(_s, k, end, _c.Escape) is var close and > 0)
+                {
+                    (keys ??= new()).Add(new KeySegment(name, null, ParseFuncArgs(k, close, null), _s[(k + 1)..close]));
+                    j = close + 1;
+                    continue;
+                }
+                (keys ??= new()).Add(new KeySegment(name, null));
                 j = k;
                 continue;
             }
@@ -576,6 +619,7 @@ public sealed class ScriptParser
             ep.SkipSpace();
             if (ep.Pos < e) expr = null;
         }
+        if (expr is not null && ep.Subs[0] > 0) expr = new RecordedExpr(expr, ep.Subs[0]) { Offset = expr.Offset, Length = expr.Length };
         if (expr is null && report)
             _diags.Error(ep.ErrorPos, Math.Max(1, e - ep.ErrorPos), ep.ErrorMessage ?? $"Invalid expression \"{_s[s..e]}\"");
         return expr;
@@ -586,6 +630,9 @@ public sealed class ScriptParser
     {
         private readonly string _s = p._s;
         public int Pos = start;
+
+        /// <summary>The number of parenthesised sub-expressions parsed so far (shared with nested parsers, for %exp).</summary>
+        public int[] Subs = [0];
         public int ErrorPos = start;
         public string? ErrorMessage;
 
@@ -785,7 +832,8 @@ public sealed class ScriptParser
             {
                 var close = Scan.ParenClose(_s, Pos, end, p._c.Escape);
                 if (close < 0) return Fail("Missing closing parenthesis ')'");
-                var inner = new ExprParser(p, Pos + 1, close);
+                var index = ++Subs[0];
+                var inner = new ExprParser(p, Pos + 1, close) { Subs = Subs };
                 var e = inner.ParseOr();
                 inner.SkipSpace();
                 if (e is null || inner.Pos < close)
@@ -795,7 +843,7 @@ public sealed class ScriptParser
                     return null;
                 }
                 Pos = close + 1;
-                return e;
+                return new SubExpressionExpr(e, index) { Offset = at, Length = close + 1 - at };
             }
             if (c == '"')
             {
@@ -812,6 +860,11 @@ public sealed class ScriptParser
                 var t = p.ParseTemplate(Pos + 1, b);
                 Pos = b + 1;
                 return new TemplateExpr(t) { Offset = at, Length = Pos - at };
+            }
+            if (c == '&' && p.ParseDbField(Pos, end) is { } field)
+            {
+                Pos = field.Next;
+                return field.Expr;
             }
             if (c == '$' || c == p._c.Variable || c == p._c.Param)
             {
@@ -879,9 +932,9 @@ public sealed class ScriptParser
                 switch (word.ToLowerInvariant())
                 {
                     case "true" or "yes" or "on":
-                        return new LiteralExpr(ZValue.True) { Offset = ws, Length = Pos - ws };
+                        return new ConstantWordExpr(word, true) { Offset = ws, Length = Pos - ws };
                     case "false" or "no" or "off":
-                        return new LiteralExpr(ZValue.False) { Offset = ws, Length = Pos - ws };
+                        return new ConstantWordExpr(word, false) { Offset = ws, Length = Pos - ws };
                 }
             }
             return new WordExpr(word) { Offset = ws, Length = Pos - ws };

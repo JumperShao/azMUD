@@ -13,7 +13,9 @@ internal static partial class CommandRegistrations
         Reg("DEFAULT", c =>
         {
             var syntax = c.Profile.Syntax;
-            c.Engine.SyntaxStack.Push(SyntaxChars.From(syntax));
+            var engine = c.Engine;
+            engine.SyntaxStack.Push(SyntaxChars.From(syntax));
+            engine.ExtraCharStack.Push((engine.HistoryChar, engine.FocusChar, engine.MapDirChar));
             var spec = c.Count > 0 ? c.Raw(0) : "";
             var defaults = SyntaxChars.Default;
             char Pick(int i, char d) => i < spec.Length && spec[i] != 'x' ? spec[i] : d;
@@ -24,12 +26,17 @@ internal static partial class CommandRegistrations
             syntax.SpeedwalkChar = Pick(5, defaults.Speedwalk);
             syntax.EscapeChar = syntax.VerbatimChar = Pick(7, defaults.Escape);
             syntax.DirectChar = Pick(10, defaults.Direct);
+            engine.HistoryChar = Pick(3, '!');
+            engine.FocusChar = Pick(6, ':');
+            engine.MapDirChar = Pick(8, '>');
             return Flow.Normal;
-        }, "the history, focus, map-direction and class characters are not configurable");
+        }, "the class character (position 10) is not configurable: class paths always use /");
         Reg("NODEF", c =>
         {
             if (c.Engine.SyntaxStack.Count == 0) return Flow.Normal;
             var saved = c.Engine.SyntaxStack.Pop();
+            if (c.Engine.ExtraCharStack.TryPop(out var extra))
+                (c.Engine.HistoryChar, c.Engine.FocusChar, c.Engine.MapDirChar) = extra;
             var syntax = c.Profile.Syntax;
             syntax.CommandChar = saved.Command;
             syntax.SeparatorChar = saved.Separator;
@@ -45,13 +52,12 @@ internal static partial class CommandRegistrations
             c.Engine.ParsingEnabled = c.HasValue(0) ? c.Expr(0).AsBool() : !c.Engine.ParsingEnabled;
             return Flow.Normal;
         });
-        RegAsync("READ", ReadFile, "files are confined to ZScriptOptions.DataDirectory");
+        RegAsync("READ", ReadFile);
         Reg("LUA", c =>
         {
             c.Host.RunScript(c.Raw(0), ScriptLanguage.Lua, c.Script);
             return Flow.Normal;
         });
-        RegAsync("EXECWIN", c => c.RunBlockAsync(1), "aMUD has one window per session: the commands run in the current one");
         Reg("IGNORE", c =>
         {
             // #IGNORE [value]: suspends (1) or resumes (0) all trigger processing; toggles without a value.
@@ -59,34 +65,8 @@ internal static partial class CommandRegistrations
             tc.IgnoreTriggers = c.HasValue(0) ? c.Expr(0).AsBool() : !tc.IgnoreTriggers;
             return Flow.Normal;
         });
-        RegAsync("ALL", async c =>
-        {
-            var script = c.Engine.GetScript(c.Text(0));
-            return await c.RunAsync(script.Root);
-        }, "runs the commands in the current session only");
 
-        foreach (var (name, why) in new[]
-                 {
-                     ("SS", "Windows Script Host is not available"), ("MSS", "Windows Script Host is not available"),
-                     ("SCRIPT", "Windows Script Host is not available"), ("COM", "COM is Windows-only"), ("DDE", "DDE is Windows-only"),
-                     ("AFK", "needs a UI dialog"), ("EDITOR", "needs the UI"), ("HISTORY", "command history is in the UI"),
-                     ("H+", "command history is in the UI"), ("H-", "command history is in the UI"),
-                     ("HISTLOAD", "command history is in the UI"), ("HISTSAVE", "command history is in the UI"),
-                     ("MAKEWINDOW", "needs the UI"),
-                     ("NAME", "needs the UI"), ("FREEZE", "needs the UI"), ("SCROLL", "needs the scrollback"),
-                     ("IMAGE", "needs the UI"), ("WRAP", "word wrap is a UI preference"),
-                     ("LOAD", "packages are loaded by the application"), ("UNLOAD", "packages are loaded by the application"),
-                     ("LAUNCH", "launching programs is not allowed from scripts"), ("MEDIA", "no media player"),
-                     ("PLUGIN", "not implemented in cMUD either"), ("FTP", "not implemented in cMUD either"),
-                     ("DEBUGFILE", "no raw debug files"), ("WATCH", "no script debugger"), ("UNWATCH", "no script debugger"),
-                     ("TEST", "internal cMUD command"), ("SQLDB", "SQL connections are not implemented"),
-                     ("SQLCLOSE", "SQL connections are not implemented"),
-                 })
-        {
-            if (!CommandTable.Get(name).IsImplemented) Unsupported(name, why);
-        }
-        foreach (var db in new[] { "DBCLOSE", "DBDELETE", "DBFIRST", "DBGET", "DBLOAD", "DBNEXT", "DBOFFLINE", "DBONLINE", "DBPREV", "DBPUT", "DBRESET", "DBSAVE", "NEW", "QUERY", "VIEW", "LOOPVIEW" })
-            Unsupported(db, "the cMUD database module is not implemented");
+        NotApplicable("DDE", "DDE (Dynamic Data Exchange) is a Windows-only inter-process protocol");
     }
 
     /// <summary>
@@ -110,6 +90,12 @@ internal static partial class CommandRegistrations
             try
             {
                 var path = c.Engine.Files.ResolvePath(name) ?? throw new IOException("the file must be inside the data directory");
+                if (c.HasValue(1) && c.Text(1).Trim().Equals("raw", StringComparison.OrdinalIgnoreCase))
+                {
+                    // #READ file raw: replays a #DEBUGFILE raw file as though received from the MUD.
+                    if (!c.Host.ReplayData(File.ReadAllBytes(path))) c.Error("replaying raw data is not supported by this host");
+                    return Flow.Normal;
+                }
                 lines = File.ReadAllLines(path);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)

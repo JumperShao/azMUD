@@ -56,6 +56,15 @@ public sealed class ClientSessionOptions
     /// <summary>Interpret MSP "!!SOUND(...)" / "!!MUSIC(...)" lines.</summary>
     public bool EnableMsp { get; set; } = true;
 
+    /// <summary>Answer MCP 2.1 (MUD Client Protocol) when the server starts it; its out-of-band lines are not displayed.</summary>
+    public bool EnableMcp { get; set; } = true;
+
+    /// <summary>
+    /// How many displayed lines the session keeps for scripts (<see cref="ClientSession.RecentLines"/>: #CAPTURE n,
+    /// #SCROLL, %line(n)). 0 keeps none.
+    /// </summary>
+    public int RecentLineCount { get; set; } = 1000;
+
     /// <summary>
     /// If nothing handles <see cref="ClientSession.WindowLineAdded"/>, text addressed to another window (MXP &lt;DEST&gt;)
     /// is shown in the main output instead of being lost.

@@ -86,6 +86,28 @@ public sealed class TriggerProcessor : ITriggerControl
     /// <inheritdoc />
     public bool GagBlock { get; set; }
 
+    /// <inheritdoc />
+    public int GagNextLines
+    {
+        get => _gagNextLines;
+        set => _gagNextLines = Math.Max(0, value);
+    }
+
+    private int _gagNextLines;
+
+    /// <inheritdoc />
+    public bool GagBlankLines { get; set; }
+
+    /// <summary>#FIRE: the line runs through the line triggers (multi-state triggers advance); nothing is displayed.</summary>
+    bool ITriggerControl.ProcessLine(LineContext line)
+    {
+        ProcessLine(line);
+        return true;
+    }
+
+    /// <summary>The attributes of the MXP tag being processed (<see cref="ProcessMxp"/>), passed to scripts as zScript's %mxp.</summary>
+    private IReadOnlyDictionary<string, string>? _mxpAttributes;
+
     /// <summary>
     /// Drops cached trigger lists (call after the settings tree changes); with no item, also the compiled
     /// patterns. If <paramref name="item"/> is a trigger, its state machine is reset.
@@ -128,7 +150,16 @@ public sealed class TriggerProcessor : ITriggerControl
     public void ProcessMxp(string name, IReadOnlyDictionary<string, string> attributes, string text, LineContext? line = null)
     {
         var tag = attributes.Count == 0 ? name : name + " " + string.Join(' ', attributes.Values);
-        ProcessEvent(TriggerConditionType.Mxp, tag, text, line, null);
+        var saved = _mxpAttributes;
+        _mxpAttributes = attributes;
+        try
+        {
+            ProcessEvent(TriggerConditionType.Mxp, tag, text, line, null);
+        }
+        finally
+        {
+            _mxpAttributes = saved;
+        }
     }
 
     /// <summary>A GMCP message: the pattern is matched against the package name; <c>%0</c> is the JSON.</summary>
@@ -528,6 +559,8 @@ public sealed class TriggerProcessor : ITriggerControl
             {
                 Args = args, Named = named, Line = ctx, Source = t, StateCaptures = captures.ToArray(),
             };
+            // MXP triggers: the tag's attributes (zScript's %mxp.fore...), under a key that is not a valid local name.
+            if (_mxpAttributes is { } mxp) context.Locals["%mxp"] = mxp;
             if (script.Length > 0) Run(t, flags, script, language, context);
             text?.Invalidate(); // the script may have changed the line
         }

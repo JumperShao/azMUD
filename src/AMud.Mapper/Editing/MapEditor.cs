@@ -145,6 +145,61 @@ public sealed class MapEditor
         Execute(new RemoveRecordEdit<MapRoom>(Database.Rooms, room, "Remove room"));
     }
 
+    /// <summary>
+    /// Merges rooms into <paramref name="intoId"/> (cMUD Edit › Merge, <c>#MERGE</c>): the kept room keeps its own name
+    /// and description; the links and notes of the merged rooms move to it, links into them are retargeted, stubs and
+    /// links duplicated by the kept room are dropped, links between the merged rooms disappear, and the merged rooms are
+    /// deleted. One undo step. Returns the number of rooms merged.
+    /// </summary>
+    public int MergeRooms(int intoId, IEnumerable<int> roomIds)
+    {
+        if (Database.GetRoom(intoId) is null) return 0;
+        var ids = roomIds.Where(id => id != intoId && Database.GetRoom(id) is not null).Distinct().ToList();
+        if (ids.Count == 0) return 0;
+        using var g = Group("Merge rooms");
+        var merged = ids.ToHashSet();
+        foreach (var id in ids)
+        {
+            foreach (var inbound in Database.ExitsTo(id).Where(e => e.FromId != id).ToList())
+                SetProperty(inbound, nameof(MapExit.ToId), intoId);
+            foreach (var exit in Database.ExitsFrom(id).ToList())
+            {
+                var stub = exit.IsStub;
+                var target = exit.ToId == id || merged.Contains(exit.ToId) ? intoId : exit.ToId;
+                var duplicate = Database.ExitsFrom(intoId).FirstOrDefault(x => x.Id != exit.Id && x.Direction == exit.Direction &&
+                                                                              x.Command.Equals(exit.Command, StringComparison.OrdinalIgnoreCase));
+                if (duplicate is not null && (stub || !duplicate.IsStub && duplicate.ToId == target))
+                {
+                    RemoveExitKeepingPartner(exit, duplicate);
+                    continue;
+                }
+                if (duplicate is { IsStub: true }) RemoveExitKeepingPartner(duplicate, exit);
+                SetProperty(exit, nameof(MapExit.FromId), intoId);
+                if (stub) SetProperty(exit, nameof(MapExit.ToId), intoId);
+                else if (exit.ToId != target) SetProperty(exit, nameof(MapExit.ToId), target);
+            }
+            foreach (var note in Database.Notes.Where(n => n.RoomId == id).ToList())
+                SetProperty(note, nameof(MapNote.RoomId), intoId);
+            DeleteRoom(id);
+        }
+        // Links between the stacked rooms became links from the room to itself: drop them (stubs stay).
+        foreach (var loop in Database.ExitsFrom(intoId).Where(e => e.ToId == intoId && !e.IsStub && e.Tested).ToList())
+            if (Database.Exits.Get(loop.Id) is not null && Database.Exits.Get(loop.ReverseId) is { } rev && rev.FromId == intoId && rev.ToId == intoId)
+            {
+                Execute(new RemoveRecordEdit<MapExit>(Database.Exits, rev, "Remove exit"));
+                Execute(new RemoveRecordEdit<MapExit>(Database.Exits, loop, "Remove exit"));
+            }
+        return ids.Count;
+    }
+
+    /// <summary>Removes <paramref name="exit"/>; an exit pointing back at it is re-paired with <paramref name="replacement"/>.</summary>
+    private void RemoveExitKeepingPartner(MapExit exit, MapExit replacement)
+    {
+        foreach (var partner in Database.Exits.Where(e => e.ReverseId == exit.Id).ToList())
+            SetProperty(partner, nameof(MapExit.ReverseId), partner.FromId == replacement.ToId ? replacement.Id : -1);
+        Execute(new RemoveRecordEdit<MapExit>(Database.Exits, exit, "Remove exit"));
+    }
+
     /// <summary>Moves rooms by a delta (map units for X/Y, levels for Z).</summary>
     public void MoveRooms(IEnumerable<int> roomIds, int dx, int dy, int dz = 0)
     {
@@ -320,6 +375,45 @@ public sealed class MapEditor
         using var g = Group("Set door");
         SetProperty(exit, nameof(MapExit.KindId), kindId);
         if (doorName is not null) SetProperty(exit, nameof(MapExit.DoorName), doorName);
+    }
+
+    /// <summary>
+    /// Makes a one-way link two-way again: adds (or pairs) the reverse half, which leaves the destination on the side the
+    /// link arrives at. Returns the reverse half, or null for stubs, self-loops and links without a reverse direction.
+    /// </summary>
+    public MapExit? MakeTwoWay(int exitId)
+    {
+        var exit = Database.Exits.Get(exitId);
+        if (exit is null || exit.IsStub || exit.IsLoop) return null;
+        if (Database.Exits.Get(exit.ReverseId) is { } paired && paired.FromId == exit.ToId) return paired;
+        var backDir = exit.ArrivalDirection.IsStandard() ? exit.ArrivalDirection : exit.Direction.Reverse();
+        if (!backDir.IsStandard()) return null;
+        using var g = Group("Two way");
+        var back = Database.ExitsFrom(exit.ToId).FirstOrDefault(e => e.ToId == exit.FromId && e.ReverseId < 0 && !e.IsStub && e.Id != exit.Id)
+                   ?? ReuseStub(exit.ToId, backDir, "")
+                   ?? CreateExitRecord(exit.ToId, exit.ToId, backDir, MapDir.None, "", exit.Tested);
+        SetProperty(back, nameof(MapExit.ToId), exit.FromId);
+        SetProperty(back, nameof(MapExit.ArrivalDirection), exit.Direction);
+        SetProperty(back, nameof(MapExit.ReverseId), exit.Id);
+        SetProperty(back, nameof(MapExit.Flags), exit.Flags);
+        SetProperty(exit, nameof(MapExit.ReverseId), back.Id);
+        if (!exit.ArrivalDirection.IsStandard()) SetProperty(exit, nameof(MapExit.ArrivalDirection), backDir);
+        return back;
+    }
+
+    /// <summary>Moves rooms and labels by the same delta as one undo step (dragging a selection on the map).</summary>
+    public void MoveObjects(IEnumerable<int> roomIds, IEnumerable<int> labelIds, int dx, int dy, int dz = 0)
+    {
+        if (dx == 0 && dy == 0 && dz == 0) return;
+        using var g = Group("Move");
+        MoveRooms(roomIds, dx, dy, dz);
+        foreach (var id in labelIds)
+        {
+            if (Database.Labels.Get(id) is not { } l) continue;
+            if (dx != 0) SetProperty(l, nameof(MapLabel.X), l.X + dx);
+            if (dy != 0) SetProperty(l, nameof(MapLabel.Y), l.Y + dy);
+            if (dz != 0) SetProperty(l, nameof(MapLabel.Z), l.Z + dz);
+        }
     }
 
     // ------------------------------------------------------------------ zones, labels, portals

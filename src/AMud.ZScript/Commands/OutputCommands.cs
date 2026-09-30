@@ -16,10 +16,6 @@ internal static partial class CommandRegistrations
             Reg(name, c => Echo(c));
             RestFrom(name, 0);
         }
-        Reg("ECHOPROMPT", c => Echo(c), "shown as a complete line (no partial-line output in IClientHost)");
-        Reg("SAYPROMPT", c => Echo(c), "shown as a complete line (no partial-line output in IClientHost)");
-        RestFrom("ECHOPROMPT", 0);
-        RestFrom("SAYPROMPT", 0);
         Reg("SAYADD", c =>
         {
             var text = c.Text(0);
@@ -30,20 +26,15 @@ internal static partial class CommandRegistrations
             return Flow.Normal;
         });
         RestFrom("SAYADD", 0);
-        Reg("FIRE", Fire, "single-state pattern triggers are matched by the engine; multi-state triggers are not advanced");
+        Reg("FIRE", Fire);
         RestFrom("FIRE", 0);
         Reg("SHOW", c =>
         {
-            c.Host.Show(c.Text(0));
+            if (c.Frame.OutputWindow is { } window) c.Engine.WindowLine(window, DisplayText.ToLine(c.Text(0)));
+            else c.Host.Show(c.Text(0));
             return Flow.Normal;
         });
-        Reg("SHOWPROMPT", c =>
-        {
-            c.Host.Show(c.Text(0));
-            return Flow.Normal;
-        }, "processed as a complete line");
         RestFrom("SHOW", 0);
-        RestFrom("SHOWPROMPT", 0);
         Reg("MXP", c =>
         {
             var raw = c.Args.Count > 0 ? c.Args[0].Raw : "";
@@ -72,10 +63,10 @@ internal static partial class CommandRegistrations
         Reg("COLOR", c => Colorize(c, whole: true)).Shape = OptionalPatternShape(ParamKind.Color);
         Reg("CW", c => Colorize(c, whole: false)).Shape = OptionalPatternShape(ParamKind.Color);
         Reg("HIGHLIGHT", Highlight);
-        Reg("PCOL", PartialColor, "only the current line (YStart/YEnd are ignored)");
+        Reg("PCOL", PartialColor);
         Reg("SUBSTITUTE", Substitute).Shape = OptionalPatternShape(ParamKind.StringStore);
-        Reg("PSUB", PartialSubstitute, "only the current line (YStart/YEnd are ignored)");
-        Reg("GAG", Gag, "a line count gags only the current line");
+        Reg("PSUB", PartialSubstitute);
+        Reg("GAG", Gag);
         Reg("UNGAG", c =>
         {
             if (c.Line is { } line) line.Gagged = false;
@@ -83,9 +74,11 @@ internal static partial class CommandRegistrations
         });
         Reg("GAGSPACE", c =>
         {
+            // The current line (unless the value is 0), and the blank lines from the MUD that follow it.
             if (c.Line is { } line && !(c.HasValue(0) && !c.Expr(0).AsBool())) line.Gagged = true;
+            if (TriggerControl(c) is { } tc) tc.GagBlankLines = true;
             return Flow.Normal;
-        }, "the following blank lines are not gagged");
+        });
         Reg("NOINPUT", c =>
         {
             if (c.Line is { } line) line.Gagged = true;
@@ -104,7 +97,12 @@ internal static partial class CommandRegistrations
         });
         Reg("CLR", c =>
         {
-            c.Host.ClearScreen();
+            if (c.Frame.OutputWindow is { } window)
+            {
+                if (c.Ui is { } ui) ui.ClearWindow(window);
+                else UiEvent(c, "ClearWindow", window);
+            }
+            else c.Host.ClearScreen();
             return Flow.Normal;
         });
 
@@ -130,19 +128,10 @@ internal static partial class CommandRegistrations
         Reg("WINDOW", c =>
         {
             var window = c.Text(0);
-            if (c.Ui is { } ui) ui.WindowText(window, c.Has(1) ? DisplayText.ToLine(c.Text(1)) : null);
-            else c.Host.RaiseEvent(ZScriptEvents.WindowText, window, c.Text(1));
+            c.Engine.WindowLine(window, c.Has(1) ? DisplayText.ToLine(c.Text(1)) : null);
             return Flow.Normal;
         });
         RestFrom("WINDOW", 1);
-        Reg("CAPTURE", c =>
-        {
-            // #CAPTURE [number] [window]: a non-numeric first argument is the window.
-            var window = c.HasValue(1) ? c.Text(1) : c.HasValue(0) && !c.Expr(0).IsNumeric ? c.Text(0) : "";
-            if (c.Ui is { } ui) ui.WindowText(window, c.Line?.Line.Clone() ?? DisplayText.ToLine(c.Engine.LastLines.FirstOrDefault() ?? ""));
-            else c.Host.RaiseEvent(ZScriptEvents.WindowText, window, c.Line?.Line.Text ?? c.Engine.LastLines.FirstOrDefault() ?? "");
-            return Flow.Normal;
-        }, "captures the current line only");
         Reg("INPUT", c =>
         {
             var select = c.HasValue(1) && c.Expr(1).AsBool();
@@ -164,11 +153,18 @@ internal static partial class CommandRegistrations
 
         Reg("STYLE", c =>
         {
-            var name = c.Text(0);
-            var spec = ParseStyle(c.Text(1));
-            c.Engine.Styles[name] = spec;
+            var name = c.Text(0).Trim();
+            if (int.TryParse(name, out var system))
+            {
+                // A system style (0 text, 1 information, 2 command echo, 3 timestamp, 4 URL) is drawn by the UI.
+                var definition = StyleDefinition(c.Text(1));
+                if (c.Ui is { } ui) ui.SetSystemStyle(system, definition);
+                else UiEvent(c, "SetSystemStyle", [name, .. definition.Select(d => d.Value.Length == 0 ? d.Key : $"{d.Key}:{d.Value}")]);
+                return Flow.Normal;
+            }
+            c.Engine.Styles[name] = ParseStyle(c.Text(1));
             return Flow.Normal;
-        }, "fore/back/bold/italic/underline; fonts and sizes are ignored; numbered system styles are not supported");
+        }, "font:name and size:n are passed to the UI for system styles only; a text run (StyledLine) has no font, so user styles apply colours and attributes");
         Reg("UNSTYLE", c =>
         {
             c.Engine.Styles.Remove(c.Text(0));
@@ -181,7 +177,6 @@ internal static partial class CommandRegistrations
             c.Echo($"aMUD zScript engine, compatible with cMUD {v / 100}.{v % 100:D2}");
             return Flow.Normal;
         });
-        Reg("HELP", Help, "shows the command syntax from the command table");
         Reg("GAGLOG", c =>
         {
             if (c.Line is { } line) line.ExcludeFromLog = true;
@@ -280,11 +275,45 @@ internal static partial class CommandRegistrations
 
     private static Flow PartialColor(CommandContext c)
     {
-        if (c.Line is not { } line) return Flow.Normal;
-        if (ParseColor(c, c.Text(0)) is not { } spec) return Flow.Normal;
-        var (start, length) = Span(Positions(c, 1), line.Line.Length);
-        line.Line.Restyle(start, length, spec.Apply);
+        if (ParseColor(c, c.Text(0)) is not { } spec)
+        {
+            c.Warn($"unknown color \"{c.Text(0)}\"");
+            return Flow.Normal;
+        }
+        var pos = Positions(c, 1);
+        EditLines(c, pos, line =>
+        {
+            var (start, length) = Span(pos, line.Length);
+            line.Restyle(start, length, spec.Apply);
+        });
         return Flow.Normal;
+    }
+
+    /// <summary>
+    /// Applies an edit to the lines YStart..YEnd (positions 3 and 4 of <paramref name="pos"/>; relative to the current
+    /// line: 0 = the current line, 1 = the previous one...). The triggering line is edited in place; lines already
+    /// shown are edited in <see cref="Core.Scripting.IClientHost.RecentLines"/> copies and replaced through
+    /// <see cref="Core.Scripting.IClientUi.ReplaceLine"/>. Outside a trigger the current line is the last line shown.
+    /// </summary>
+    private static void EditLines(CommandContext c, List<int> pos, Action<StyledLine> edit)
+    {
+        var yStart = pos.Count > 2 ? Math.Max(0, pos[2]) : 0;
+        var yEnd = pos.Count > 3 ? Math.Max(0, pos[3]) : yStart;
+        if (yEnd < yStart) (yStart, yEnd) = (yEnd, yStart);
+        var recent = c.Host.RecentLines;
+        for (var y = yStart; y <= yEnd; y++)
+        {
+            if (y == 0 && c.Line is { } current)
+            {
+                edit(current.Line);
+                continue;
+            }
+            var back = c.Line is null ? y + 1 : y;
+            if (back < 1 || back > recent.Count) continue;
+            var copy = recent[^back].Clone();
+            edit(copy);
+            if (c.Ui is { } ui) ui.ReplaceLine(back, copy);
+        }
     }
 
     private static Flow Substitute(CommandContext c)
@@ -302,9 +331,13 @@ internal static partial class CommandRegistrations
 
     private static Flow PartialSubstitute(CommandContext c)
     {
-        if (c.Line is not { } line) return Flow.Normal;
-        var (start, length) = Span(Positions(c, 1), line.Line.Length);
-        ReplaceRange(line.Line, start, length, c.Text(0));
+        var pos = Positions(c, 1);
+        var text = c.Text(0);
+        EditLines(c, pos, line =>
+        {
+            var (start, length) = Span(pos, line.Length);
+            ReplaceRange(line, start, length, text);
+        });
         return Flow.Normal;
     }
 
@@ -323,18 +356,31 @@ internal static partial class CommandRegistrations
         }
     }
 
+    /// <summary>
+    /// #GAG [pattern|number]: gags the current line; a number n &gt; 1 also gags the next n-1 lines from the MUD, and
+    /// -n removes the n lines shown before the current one (<see cref="Core.Scripting.IClientUi.RemoveLines"/>).
+    /// </summary>
     private static Flow Gag(CommandContext c)
     {
+        var count = 1;
         if (c.Count >= 1)
         {
-            var raw = c.Raw(0);
-            if (!int.TryParse(raw.Trim(), out _) && !raw.StartsWith('@') && !raw.StartsWith('%'))
+            var raw = c.Raw(0).Trim();
+            if (!int.TryParse(raw, out _) && !raw.StartsWith('@') && !raw.StartsWith('%') && !raw.StartsWith('('))
             {
-                CreateTrigger(c, raw, "#GAG");
+                CreateTrigger(c, c.Raw(0), "#GAG");
                 return Flow.Normal;
             }
+            count = (int)c.Expr(0).AsInteger();
+        }
+        if (count < 0)
+        {
+            if (c.Ui is { } ui) ui.RemoveLines(-count);
+            else UiEvent(c, "RemoveLines", (-count).ToString(CultureInfo.InvariantCulture));
+            return Flow.Normal;
         }
         if (c.Line is { } line) line.Gagged = true;
+        if (count > 1 && TriggerControl(c) is { } tc) tc.GagNextLines = Math.Max(tc.GagNextLines, count - 1);
         return Flow.Normal;
     }
 
@@ -371,6 +417,8 @@ internal static partial class CommandRegistrations
     {
         var text = c.Text(0);
         var line = new Core.Scripting.LineContext(new StyledLine(text));
+        // The host's trigger processor also advances multi-state triggers.
+        if (c.Host.TriggerControl?.ProcessLine(line) == true) return Flow.Normal;
         foreach (var t in c.Profile.Active<Trigger>().ToList())
         {
             if (line.StopProcessing) break;
@@ -419,6 +467,22 @@ internal static partial class CommandRegistrations
         return Flow.Normal;
     }
 
+    /// <summary>A #STYLE definition as key/value pairs (flags have the value "1").</summary>
+    private static Dictionary<string, string> StyleDefinition(string definition)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in definition.Split(','))
+        {
+            var part = raw.Trim();
+            if (part.Length == 0) continue;
+            var colon = part.IndexOf(':');
+            var key = (colon > 0 ? part[..colon] : part).Trim().ToLowerInvariant();
+            if (key == "underline") key = "underlined";
+            result[key] = colon > 0 ? part[(colon + 1)..].Trim() : "1";
+        }
+        return result;
+    }
+
     /// <summary>Parses a #STYLE definition: <c>fore:white,back:blue,italic,bold,underlined</c>.</summary>
     private static ColorSpec ParseStyle(string definition)
     {
@@ -450,6 +514,7 @@ internal static partial class CommandRegistrations
 
     private static Flow Help(CommandContext c)
     {
+        if (c.Ui?.ShowHelp(c.Count == 0 ? null : c.Raw(0).Trim()) == true) return Flow.Normal;
         if (c.Count == 0)
         {
             c.Echo("zScript help: type #HELP <command> for its syntax. The full reference is in docs/reference/zscript-commands.md.");
@@ -459,7 +524,7 @@ internal static partial class CommandRegistrations
         if (CommandTable.Resolve(word) is { } cmd)
         {
             var parameters = string.Join(' ', cmd.Parameters.Select(p => p.Optional ? $"[{p.Kind}]" : p.Kind.ToString()));
-            c.Echo($"#{cmd.Name} (#{cmd.MinAbbrev}) {parameters}{(cmd.IsImplemented ? "" : " - not implemented yet")}");
+            c.Echo($"#{cmd.Name} (#{cmd.MinAbbrev}) {parameters}{(cmd.IsImplemented ? "" : cmd.Status == ImplementationStatus.NotApplicable ? " - not supported on this platform: " + cmd.Note : " - not implemented yet")}");
         }
         else if (Functions.FunctionTable.Find(word.TrimStart('%')) is { } f)
             c.Echo($"%{f.Name}({string.Join(", ", f.Parameters.Select(p => p.Optional ? $"[{p.Kind}]" : p.Kind.ToString()))})");

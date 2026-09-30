@@ -23,6 +23,7 @@ internal sealed class VariableStore
 
     private readonly ZScriptEngine _engine;
     private readonly ConditionalWeakTable<Variable, ParsedCache> _parsed = new();
+    private readonly ConditionalWeakTable<Variable, ParsedCache> _objects = new();
     private Dictionary<string, Variable>? _index;
     private Profile? _indexProfile;
     private long _indexBuilt;
@@ -178,6 +179,7 @@ internal sealed class VariableStore
             case VariableType.Float:
                 return ZNumber.TryParse(raw.Trim(), out var f) ? ZValue.FromFloat(f.AsDouble) : ZValue.FromString(raw);
             case VariableType.StringList:
+            case VariableType.Array:
             case VariableType.Record:
             case VariableType.Json:
                 var cache = _parsed.GetOrCreateValue(v);
@@ -188,11 +190,17 @@ internal sealed class VariableStore
                     cache.Value = v.Type switch
                     {
                         VariableType.StringList => ZValue.FromList(ZFormat.ParseList(raw)),
+                        VariableType.Array => ZValue.FromList(new ZList(ZFormat.ParseList(raw)) { IsArray = true }),
                         VariableType.Record => ZValue.FromRecord(ZFormat.ParseRecord(raw)),
                         _ => ZFormat.TryParseJson(raw, out var j) ? j : ZValue.FromString(raw),
                     };
                 }
                 return cache.Value;
+            case VariableType.ComObject:
+                // A script object (%sql, %url...) lives only in memory; after a reload the variable holds its text.
+                if (!_objects.TryGetValue(v, out var held) || !ReferenceEquals(held.Raw, raw)) return ZValue.FromString(raw);
+                // %ref: the variable is another name for the referenced variable.
+                return held.Value.AsObject() is VariableReference reference && ReferenceTarget(v) is { } target ? Read(target) : held.Value;
             default:
                 return ZValue.FromString(raw);
         }
@@ -240,9 +248,29 @@ internal sealed class VariableStore
             _engine.OnVariableCreated(v);
             return v;
         }
+        // Assigning to a %ref variable changes the variable it refers to (unless a new reference is assigned).
+        if (value.AsObject() is not VariableReference && ReferenceTarget(v) is { } referenced) v = referenced;
         Write(v, value, type);
         _engine.OnVariableChanged(v);
         return v;
+    }
+
+    /// <summary>
+    /// The variable a <c>%ref</c> variable refers to (following chains of references), or null when
+    /// <paramref name="v"/> is not a reference (or the chain is a loop or leads to a removed variable).
+    /// </summary>
+    public Variable? ReferenceTarget(Variable v)
+    {
+        Variable? target = null;
+        for (var depth = 0; depth < 32; depth++)
+        {
+            if (v.Type != VariableType.ComObject || !_objects.TryGetValue(v, out var held) || !ReferenceEquals(held.Raw, v.Value) ||
+                held.Value.AsObject() is not VariableReference reference)
+                return target;
+            if (reference.Target.Parent is null) return null;
+            v = target = reference.Target;
+        }
+        return null;
     }
 
     /// <summary>Writes a value into an existing variable, setting its type from the value (or <paramref name="type"/>).</summary>
@@ -251,7 +279,7 @@ internal sealed class VariableStore
         switch (value.Kind)
         {
             case ZValueKind.List:
-                v.Type = type ?? VariableType.StringList;
+                v.Type = type ?? (value.AsList().IsArray ? VariableType.Array : VariableType.StringList);
                 v.Value = value.AsString();
                 _parsed.AddOrUpdate(v, new ParsedCache { Raw = v.Value, Type = v.Type, Value = value });
                 return;
@@ -260,9 +288,14 @@ internal sealed class VariableStore
                 v.Value = value.AsString();
                 _parsed.AddOrUpdate(v, new ParsedCache { Raw = v.Value, Type = v.Type, Value = value });
                 return;
+            case ZValueKind.Object:
+                v.Type = VariableType.ComObject;
+                v.Value = value.AsString();
+                _objects.AddOrUpdate(v, new ParsedCache { Raw = v.Value, Type = v.Type, Value = value });
+                return;
         }
         if (type is { } t) v.Type = t;
-        else if (v.Type is VariableType.StringList or VariableType.Record or VariableType.Json or VariableType.Expression or VariableType.ExpandedString)
+        else if (v.Type is VariableType.StringList or VariableType.Array or VariableType.Record or VariableType.Json or VariableType.Expression or VariableType.ExpandedString or VariableType.ComObject)
             v.Type = VariableType.Auto;
         if (v.Type == VariableType.Integer && value.IsNumeric) v.Value = value.AsInteger().ToString(System.Globalization.CultureInfo.InvariantCulture);
         else v.Value = value.AsString();

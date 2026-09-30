@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using AMud.App.Mapping;
@@ -5,16 +6,19 @@ using AMud.Mapper.Model;
 using AMud.Mapper.Services;
 using AMud.Mapper.Tracking;
 using AMud.Mapper.UI;
+using AMud.Mapper.Walking;
 using Avalonia;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MapWalkMode = AMud.Mapper.Walking.WalkMode;
 
 namespace AMud.App.ViewModels;
 
 /// <summary>
 /// The mapper panel (docked in the main window and/or in the detached mapper window): wraps the Mapper.UI
 /// <see cref="MapViewModel"/> (what is drawn) and the session's <see cref="SessionMapper"/> (the open map, tracking,
-/// walking), and exposes the toolbar, status line and context-menu actions.
+/// walking), and exposes the toolbar, search, zone list, breadcrumb, direction queue, status line, edit mode and
+/// context-menu actions. Every edit goes through the map's <see cref="AMud.Mapper.Editing.MapEditor"/> (undoable).
 /// </summary>
 public sealed partial class MapperViewModel : ViewModelBase
 {
@@ -25,11 +29,15 @@ public sealed partial class MapperViewModel : ViewModelBase
     private SessionMapper? _mapper;
     private MapService? _map;
     private IReadOnlyList<MapZone> _zones = [];
+    private IReadOnlyList<ZoneListItem> _zoneItems = [];
+    private MapTheme _theme = MapTheme.Light;
+    private bool _syncingLock;
 
     public MapperViewModel(Func<RoomPropertiesViewModel, Task<bool>>? editRoom = null)
     {
         _editRoom = editRoom;
         View.PropertyChanged += OnViewPropertyChanged;
+        View.RoomsDeleting += OnRoomsDeleting;
     }
 
     /// <summary>What the map view draws (zone, level, zoom, current room, path highlight).</summary>
@@ -44,6 +52,9 @@ public sealed partial class MapperViewModel : ViewModelBase
     public bool HasMap => _map is not null;
 
     public bool HasNoMap => _map is null;
+
+    /// <summary>Dialogs (label text, zone properties, mapper preferences), supplied by the view layer.</summary>
+    public IMapperDialogs? Dialogs { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EmptyText))]
@@ -62,6 +73,43 @@ public sealed partial class MapperViewModel : ViewModelBase
         ? $"The map file for {ProfileName} was not found:\n{_mapper.Profile.MapFile}"
         : ProfileName is null ? "No map loaded." : $"No map loaded for {ProfileName}.";
 
+    // ------------------------------------------------------------------ theme
+
+    /// <summary>
+    /// The app theme's map palette (set by the view from its resources when the theme changes). The map follows it unless
+    /// the profile uses cMUD's colours or the map's .ini/zone defines its own (see <see cref="MapRenderSettings"/>).
+    /// </summary>
+    public MapTheme Theme
+    {
+        get => _theme;
+        set
+        {
+            if (_theme == value) return;
+            _theme = value;
+            RefreshRenderSettings();
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>The "use cMUD colours" preference (per profile): draw the map in cMUD's own colours whatever the theme.</summary>
+    public bool UseCmudColors
+    {
+        get => _mapper?.Settings.UseCmudColors ?? false;
+        set
+        {
+            if (_mapper is null || _mapper.Settings.UseCmudColors == value) return;
+            var s = _mapper.Settings.Clone();
+            s.UseCmudColors = value;
+            _mapper.Settings = s; // raises SettingsChanged → RefreshRenderSettings
+        }
+    }
+
+    private void RefreshRenderSettings()
+    {
+        var prefs = _map?.Preferences ?? new MapPreferences();
+        View.Settings = MapRenderSettings.FromPreferences(prefs, _theme, UseCmudColors);
+    }
+
     // ------------------------------------------------------------------ toolbar
 
     public IReadOnlyList<MapZone> Zones => _zones;
@@ -71,7 +119,7 @@ public sealed partial class MapperViewModel : ViewModelBase
         get => View.Zone;
         set
         {
-            if (value is not null && value.Id != View.ZoneId) View.ShowZone(value.Id);
+            if (value is not null && value.Id != View.ZoneId) ShowZone(value.Id);
         }
     }
 
@@ -104,6 +152,55 @@ public sealed partial class MapperViewModel : ViewModelBase
         }
     }
 
+    // ------------------------------------------------------------------ zones: list, breadcrumb, overview
+
+    /// <summary>Show the zone list beside the map (cMUD's "nearby panel").</summary>
+    [ObservableProperty] public partial bool ShowZoneList { get; set; }
+
+    /// <summary>The zones with their room counts, by name.</summary>
+    public IReadOnlyList<ZoneListItem> ZoneItems => _zoneItems;
+
+    /// <summary>The zone list entry of the displayed zone.</summary>
+    public ZoneListItem? SelectedZoneItem
+    {
+        get => _zoneItems.FirstOrDefault(z => z.Zone.Id == View.ZoneId);
+        set
+        {
+            if (value is not null && value.Zone.Id != View.ZoneId) ShowZone(value.Zone.Id);
+        }
+    }
+
+    /// <summary>The breadcrumb: the displayed zone's parents, then the zone.</summary>
+    public IReadOnlyList<MapZone> ZonePath => View.ZonePath;
+
+    /// <summary>The breadcrumb's trailing text: level and room count of the displayed zone.</summary>
+    public string ZoneDetail => View.Zone is { } z && _map is not null
+        ? $"level {LevelText} · {_map.Database.RoomsInZone(z.Id).Count} rooms"
+        : "";
+
+    /// <summary>Shows a zone (stops following the location so the view stays there).</summary>
+    [RelayCommand]
+    private void ShowZone(int zoneId)
+    {
+        if (_map?.Database.Zones.Get(zoneId) is null) return;
+        if (View.CurrentRoom()?.ZoneId != zoneId) FollowCurrentRoom = false;
+        View.ShowZone(zoneId);
+    }
+
+    [RelayCommand]
+    private void ShowZoneOf(MapZone? zone)
+    {
+        if (zone is not null) ShowZone(zone.Id);
+    }
+
+    /// <summary>Zone overview: zooms out so the whole zone (every level) fits the view.</summary>
+    [RelayCommand]
+    private void ZoneOverview()
+    {
+        FollowCurrentRoom = false;
+        View.ZoomToZone(ViewportSize);
+    }
+
     // ------------------------------------------------------------------ status line
 
     public MapRoom? CurrentRoom => _map?.Database.GetRoom(View.CurrentRoomId);
@@ -120,14 +217,150 @@ public sealed partial class MapperViewModel : ViewModelBase
         {
             if (_map is null) return EmptyText.Split('\n')[0];
             if (CurrentRoom is not { } r) return "Location unknown";
-            var queue = _map.Tracker.Queue.Count;
-            return $"{RoomName} · vnum {r.Vnum} · {RoomZone}" + (queue > 0 ? $" · {queue} queued" : "");
+            return $"{RoomName} · vnum {r.Vnum} · {RoomZone}";
         }
     }
 
     public string UndoText => _map?.Editor.UndoDescription is { } u ? $"Undo {u}" : "Undo";
 
     public string RedoText => _map?.Editor.RedoDescription is { } r ? $"Redo {r}" : "Redo";
+
+    // ------------------------------------------------------------------ direction queue and walking
+
+    /// <summary>
+    /// The direction queue (cMUD shows it at the lower right of the map window): the moves sent and waiting for the MUD,
+    /// then the steps of a Slow walk that are not sent yet (in parentheses).
+    /// </summary>
+    public IReadOnlyList<string> QueueItems
+    {
+        get
+        {
+            if (_map is null) return [];
+            var items = _map.Tracker.Queue.Select(m => m.Command).ToList();
+            if (_mapper?.Walker is { IsWalking: true, Mode: MapWalkMode.Slow } walker)
+                items.AddRange(walker.UnsentSteps.Select(s => $"({s.MoveText})"));
+            return items;
+        }
+    }
+
+    public bool HasQueue => QueueItems.Count > 0 || IsWalking;
+
+    public string QueueText => string.Join(" ", QueueItems);
+
+    public bool IsWalking => _mapper?.Walker?.IsWalking == true;
+
+    public bool IsWalkPaused => _mapper?.Walker?.IsPaused == true;
+
+    /// <summary>"Walking to X · slow · 2/5", with the pause reason.</summary>
+    public string WalkText
+    {
+        get
+        {
+            if (_mapper?.Walker is not { Path: { } path } walker) return "";
+            var target = _map?.Database.GetRoom(path.Rooms[^1]);
+            var text = $"→ {target?.Name ?? "room " + path.Rooms[^1]} · {walker.Mode.ToString().ToLowerInvariant()} · {walker.StepsConfirmed}/{path.Steps.Count}";
+            return walker.IsPaused ? text + $" · paused ({walker.PauseReason ?? "paused"})" : text;
+        }
+    }
+
+    public static IReadOnlyList<MapWalkMode> WalkModes { get; } = [MapWalkMode.Fast, MapWalkMode.Safe, MapWalkMode.Slow];
+
+    /// <summary>The walk mode of map walks (<c>%walkmode</c>).</summary>
+    public MapWalkMode WalkMode
+    {
+        get => _mapper?.WalkMode ?? MapWalkMode.Safe;
+        set
+        {
+            if (_mapper is null || _mapper.WalkMode == value && _mapper.Settings.WalkMode == value) return;
+            _mapper.WalkMode = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Clears the direction queue and stops the walk (cMUD: double-click the queue).</summary>
+    [RelayCommand]
+    private void ClearQueue() => _mapper?.ClearQueue();
+
+    [RelayCommand]
+    private void PauseWalk() => _mapper?.PauseWalk();
+
+    [RelayCommand]
+    private void ResumeWalk() => _mapper?.ResumeWalk();
+
+    private void RefreshQueue()
+    {
+        OnPropertyChanged(nameof(QueueItems));
+        OnPropertyChanged(nameof(QueueText));
+        OnPropertyChanged(nameof(HasQueue));
+        OnPropertyChanged(nameof(IsWalking));
+        OnPropertyChanged(nameof(IsWalkPaused));
+        OnPropertyChanged(nameof(WalkText));
+    }
+
+    // ------------------------------------------------------------------ search
+
+    /// <summary>The map search: rooms by name, vnum, key or short name (results in <see cref="SearchResults"/>).</summary>
+    [ObservableProperty] public partial string SearchText { get; set; } = "";
+
+    public ObservableCollection<RoomSearchResult> SearchResults { get; } = new();
+
+    public bool HasSearchResults => SearchResults.Count > 0;
+
+    /// <summary>"3 rooms" / "No rooms match".</summary>
+    [ObservableProperty] public partial string SearchSummary { get; set; } = "";
+
+    [ObservableProperty] public partial bool ShowSearch { get; set; }
+
+    partial void OnSearchTextChanged(string value) => Search(value);
+
+    /// <summary>Finds rooms (numbers match the room key, then the vnum; text matches short names and names).</summary>
+    public void Search(string text)
+    {
+        SearchResults.Clear();
+        var q = text.Trim();
+        if (_map is not null && q.Length > 0)
+        {
+            foreach (var r in _map.FindRoomRecords(q, 100))
+            {
+                var zone = r.Zone?.Name ?? "";
+                var detail = $"vnum {r.Vnum}" + (r.ShortName.Length > 0 ? $" · {r.ShortName}" : "") + (zone.Length > 0 ? $" · {zone}" : "");
+                SearchResults.Add(new RoomSearchResult(r, r.Name.Length > 0 ? r.Name : $"(room {r.Id})", detail));
+            }
+        }
+        SearchSummary = q.Length == 0 ? "" : SearchResults.Count switch
+        {
+            0 => "No rooms match",
+            1 => "1 room",
+            100 => "100+ rooms",
+            var n => $"{n} rooms",
+        };
+        ShowSearch = q.Length > 0;
+        OnPropertyChanged(nameof(HasSearchResults));
+    }
+
+    /// <summary>Shows a found room: switches zone and level, centres and selects it (and stops following).</summary>
+    [RelayCommand]
+    private void ShowResult(RoomSearchResult? result)
+    {
+        if (result is null) return;
+        FollowCurrentRoom = false;
+        View.CenterOnRoom(result.Room.Id);
+        View.Select(result.Room.Id);
+    }
+
+    /// <summary>Walks to a found room.</summary>
+    [RelayCommand]
+    private void WalkToResult(RoomSearchResult? result)
+    {
+        if (result is not null) WalkTo(result.Room.Id);
+    }
+
+    [RelayCommand]
+    private void CloseSearch()
+    {
+        SearchText = "";
+        ShowSearch = false;
+    }
 
     // ------------------------------------------------------------------ attach
 
@@ -141,6 +374,7 @@ public sealed partial class MapperViewModel : ViewModelBase
             _mapper.MapChanged -= OnMapChanged;
             _mapper.WalkChanged -= OnWalkChanged;
             _mapper.ModeChanged -= OnModeChanged;
+            _mapper.SettingsChanged -= OnSettingsChanged;
         }
         _mapper = mapper;
         if (mapper is not null)
@@ -148,11 +382,14 @@ public sealed partial class MapperViewModel : ViewModelBase
             mapper.MapChanged += OnMapChanged;
             mapper.WalkChanged += OnWalkChanged;
             mapper.ModeChanged += OnModeChanged;
+            mapper.SettingsChanged += OnSettingsChanged;
             ProfileName = mapper.Profile.Name;
         }
         SetMap(mapper?.Map);
         OnPropertyChanged(nameof(Mapper));
         OnPropertyChanged(nameof(Mode));
+        OnPropertyChanged(nameof(UseCmudColors));
+        OnPropertyChanged(nameof(WalkMode));
     }
 
     private void OnMapChanged(object? sender, EventArgs e)
@@ -164,8 +401,23 @@ public sealed partial class MapperViewModel : ViewModelBase
 
     private void OnModeChanged(object? sender, EventArgs e) => OnPropertyChanged(nameof(Mode));
 
-    private void OnWalkChanged(object? sender, EventArgs e) =>
-        View.PathRoomIds = _mapper?.ActiveWalk is { } walk ? walk.Rooms.ToHashSet() : [];
+    private void OnSettingsChanged(object? sender, EventArgs e)
+    {
+        RefreshRenderSettings();
+        OnPropertyChanged(nameof(UseCmudColors));
+        OnPropertyChanged(nameof(WalkMode));
+    }
+
+    private void OnWalkChanged(object? sender, EventArgs e)
+    {
+        RefreshPath();
+        RefreshQueue();
+    }
+
+    /// <summary>The walk path (while walking), else the rooms highlighted by <c>#PATHHIGH</c>.</summary>
+    private void RefreshPath() =>
+        View.PathRoomIds = _mapper?.ActiveWalk is { } walk ? walk.Rooms.ToHashSet()
+            : _map?.HighlightedRooms is { Count: > 0 } high ? high.ToHashSet() : [];
 
     private void SetMap(MapService? map)
     {
@@ -175,18 +427,25 @@ public sealed partial class MapperViewModel : ViewModelBase
             _map.Database.Changed -= OnDatabaseChanged;
             _map.Editor.UndoStateChanged -= OnUndoStateChanged;
             _map.Tracker.QueueChanged -= OnQueueChanged;
+            _map.PathHighlighted -= OnPathHighlighted;
+            _map.LockedChanged -= OnLockedChanged;
         }
         _map = map;
         View.Attach(null);
         View.PathRoomIds = [];
+        View.EditMode = false;
+        View.Editor = map?.Editor;
         if (map is not null)
         {
-            View.Settings = MapRenderSettings.FromPreferences(map.Preferences);
+            RefreshRenderSettings();
             View.Database = map.Database;
             View.Attach(map.Tracker);
             map.Database.Changed += OnDatabaseChanged;
             map.Editor.UndoStateChanged += OnUndoStateChanged;
             map.Tracker.QueueChanged += OnQueueChanged;
+            map.PathHighlighted += OnPathHighlighted;
+            map.LockedChanged += OnLockedChanged;
+            View.EditMode = !map.Locked;
             RestoreViewState();
         }
         else
@@ -199,17 +458,34 @@ public sealed partial class MapperViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasMap));
         OnPropertyChanged(nameof(HasNoMap));
         OnPropertyChanged(nameof(EmptyText));
+        OnPropertyChanged(nameof(EditMode));
+        OnPropertyChanged(nameof(RoomKinds));
         RefreshStatus();
+        RefreshQueue();
         OnUndoStateChanged(null, EventArgs.Empty);
+        if (SearchText.Length > 0) Search(SearchText);
+    }
+
+    private void OnPathHighlighted(object? sender, EventArgs e) => RefreshPath();
+
+    private void OnLockedChanged(object? sender, EventArgs e)
+    {
+        if (_map is null || _syncingLock) return;
+        View.EditMode = !_map.Locked;
+        OnPropertyChanged(nameof(EditMode));
     }
 
     private void OnDatabaseChanged(object? sender, MapChangedEventArgs e)
     {
         if (e.Kind == MapChangeKind.Reset || e.Record is MapZone) RefreshZones();
+        else if (e.Record is MapRoom && (e.Kind != MapChangeKind.Modified || e.Property == nameof(MapRoom.ZoneId))) _zoneCountsDirty = true;
         if (e.Record is null or MapRoom or MapZone or MapNote) RefreshStatus();
+        if (e.Record is MapRoomKind) OnPropertyChanged(nameof(RoomKinds));
     }
 
-    private void OnQueueChanged(object? sender, EventArgs e) => OnPropertyChanged(nameof(StatusText));
+    private bool _zoneCountsDirty;
+
+    private void OnQueueChanged(object? sender, EventArgs e) => RefreshQueue();
 
     private void OnUndoStateChanged(object? sender, EventArgs e)
     {
@@ -217,6 +493,7 @@ public sealed partial class MapperViewModel : ViewModelBase
         RedoCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(UndoText));
         OnPropertyChanged(nameof(RedoText));
+        if (_zoneCountsDirty) RefreshZones();
     }
 
     private void OnViewPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -228,12 +505,18 @@ public sealed partial class MapperViewModel : ViewModelBase
                 break;
             case nameof(MapViewModel.ZoneId) or nameof(MapViewModel.Zone):
                 OnPropertyChanged(nameof(SelectedZone));
+                OnPropertyChanged(nameof(SelectedZoneItem));
+                OnPropertyChanged(nameof(ZoneDetail));
+                break;
+            case nameof(MapViewModel.ZonePath):
+                OnPropertyChanged(nameof(ZonePath));
                 break;
             case nameof(MapViewModel.Zones):
                 RefreshZones();
                 break;
             case nameof(MapViewModel.Level):
                 OnPropertyChanged(nameof(LevelText));
+                OnPropertyChanged(nameof(ZoneDetail));
                 break;
             case nameof(MapViewModel.Scale):
                 OnPropertyChanged(nameof(ZoomText));
@@ -241,14 +524,33 @@ public sealed partial class MapperViewModel : ViewModelBase
             case nameof(MapViewModel.FollowCurrentRoom):
                 OnPropertyChanged(nameof(FollowCurrentRoom));
                 break;
+            case nameof(MapViewModel.EditMode):
+                OnPropertyChanged(nameof(EditMode));
+                break;
+            case nameof(MapViewModel.Tool):
+                OnPropertyChanged(nameof(Tool));
+                OnPropertyChanged(nameof(IsSelectTool));
+                OnPropertyChanged(nameof(IsAddRoomTool));
+                OnPropertyChanged(nameof(IsAddLabelTool));
+                break;
+            case nameof(MapViewModel.SelectedRoomIds) or nameof(MapViewModel.SelectedExitIds) or nameof(MapViewModel.SelectedLabelIds):
+                DeleteSelectionCommand.NotifyCanExecuteChanged();
+                break;
         }
     }
 
     private void RefreshZones()
     {
+        _zoneCountsDirty = false;
         _zones = View.Zones;
+        var db = _map?.Database;
+        _zoneItems = db is null ? [] : _zones.Select(z => new ZoneListItem(z, db.RoomsInZone(z.Id).Count)).ToList();
         OnPropertyChanged(nameof(Zones));
+        OnPropertyChanged(nameof(ZoneItems));
         OnPropertyChanged(nameof(SelectedZone));
+        OnPropertyChanged(nameof(SelectedZoneItem));
+        OnPropertyChanged(nameof(ZonePath));
+        OnPropertyChanged(nameof(ZoneDetail));
     }
 
     private void RefreshStatus()
@@ -297,7 +599,7 @@ public sealed partial class MapperViewModel : ViewModelBase
         OnPropertyChanged(nameof(FollowCurrentRoom));
     }
 
-    // ------------------------------------------------------------------ commands
+    // ------------------------------------------------------------------ view commands
 
     [RelayCommand]
     private void LevelUp() => View.LevelUp();
@@ -364,4 +666,189 @@ public sealed partial class MapperViewModel : ViewModelBase
         RefreshStatus();
         return true;
     }
+
+    /// <summary>Opens the Mapper Preferences dialog (room capture, failure messages, walking, colours) for the profile.</summary>
+    [RelayCommand]
+    private async Task ShowPreferencesAsync()
+    {
+        if (_mapper is null || Dialogs is null) return;
+        var capture = _mapper.TextCapture;
+        var vm = new MapperPreferencesViewModel(_mapper.Settings,
+            () => capture?.LastNameColor is { } c ? c.ToHex() : null, _mapper.Profile.Name);
+        if (!await Dialogs.ShowMapperPreferencesAsync(vm) || !vm.Accepted) return;
+        _mapper.Settings = vm.Result;
+    }
+
+    // ------------------------------------------------------------------ edit mode
+
+    /// <summary>
+    /// Edit mode (cMUD: the map unlocked, with its drawing tools): drag rooms and labels, draw links from room edges, add
+    /// rooms and labels. It is the inverse of <c>%maplocked</c>, which follows the mapper mode (Map mode unlocks).
+    /// </summary>
+    public bool EditMode
+    {
+        get => View.EditMode;
+        set
+        {
+            if (_map is null || View.EditMode == value) return;
+            View.EditMode = value;
+            _syncingLock = true;
+            try
+            {
+                _map.Locked = !value;
+            }
+            finally
+            {
+                _syncingLock = false;
+            }
+            if (!value) View.Tool = MapEditTool.Select;
+            OnPropertyChanged();
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleEditMode() => EditMode = !EditMode;
+
+    public static IReadOnlyList<MapEditTool> Tools { get; } = [MapEditTool.Select, MapEditTool.AddRoom, MapEditTool.AddLabel];
+
+    public MapEditTool Tool
+    {
+        get => View.Tool;
+        set => View.Tool = value; // notifies through OnViewPropertyChanged
+    }
+
+    public bool IsSelectTool
+    {
+        get => Tool == MapEditTool.Select;
+        set { if (value) Tool = MapEditTool.Select; }
+    }
+
+    public bool IsAddRoomTool
+    {
+        get => Tool == MapEditTool.AddRoom;
+        set { if (value) Tool = MapEditTool.AddRoom; }
+    }
+
+    public bool IsAddLabelTool
+    {
+        get => Tool == MapEditTool.AddLabel;
+        set { if (value) Tool = MapEditTool.AddLabel; }
+    }
+
+    /// <summary>The room kinds of the map (for the kind picker).</summary>
+    public IReadOnlyList<MapRoomKind> RoomKinds => _map?.Database.RoomKinds.OrderBy(k => k.Id).ToList() ?? [];
+
+    /// <summary>The standard room colours (for the colour picker).</summary>
+    public IReadOnlyList<RoomColorChoice> RoomColors => RoomColorChoice.Standard;
+
+    private bool HasSelection() => View.SelectedRoomIds.Count + View.SelectedExitIds.Count + View.SelectedLabelIds.Count > 0;
+
+    /// <summary>Deletes the selected rooms, links and labels (one undo step).</summary>
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void DeleteSelection() => View.DeleteSelection();
+
+    private void OnRoomsDeleting(object? sender, IReadOnlyCollection<int> rooms)
+    {
+        if (_map is not null && rooms.Contains(_map.CurrentRoomId)) _mapper?.Teleport(-1);
+    }
+
+    /// <summary>Adds a room at a map position (snapped to the grid) on the displayed level.</summary>
+    public MapRoom? CreateRoomAt(Point map) => View.CreateRoomAt(map);
+
+    /// <summary>The rooms an action applies to: the selection when it contains <paramref name="roomId"/>, else that room.</summary>
+    public IReadOnlyList<int> TargetRooms(int roomId) =>
+        View.SelectedRoomIds.Contains(roomId) ? View.SelectedRoomIds.ToList() : [roomId];
+
+    public void SetRoomColor(int roomId, CmudColor color) => View.SetRoomColor(TargetRooms(roomId), color);
+
+    public void SetRoomKind(int roomId, int kindId) => View.SetRoomKind(TargetRooms(roomId), kindId);
+
+    /// <summary>Links the single selected room to <paramref name="roomId"/> (context menu), in the directions between them.</summary>
+    public MapExit? LinkSelectedRoomTo(int roomId) =>
+        View.SelectedRoomId is >= 0 and var fromId ? LinkRoomsBetween(fromId, roomId) : null;
+
+    /// <summary>Links two rooms two-way, leaving each towards the other (the compass direction between them on the map).</summary>
+    public MapExit? LinkRoomsBetween(int fromId, int toId)
+    {
+        if (_map is null || fromId == toId) return null;
+        var from = _map.Database.GetRoom(fromId);
+        var to = _map.Database.GetRoom(toId);
+        if (from is null || to is null) return null;
+        var dir = MapViewModel.DirectionBetween(from, to);
+        return View.LinkRooms(fromId, dir, toId, dir.Reverse());
+    }
+
+    public void DeleteLink(int exitId) => View.DeleteLink(exitId);
+
+    public void SetOneWay(int exitId) => View.SetOneWay(exitId);
+
+    public void SetTwoWay(int exitId) => View.SetTwoWay(exitId);
+
+    public void SetDoor(int exitId, DoorKind kind) => View.SetDoor(exitId, kind);
+
+    /// <summary>Asks for the door name of a link and sets it on both halves.</summary>
+    public async Task EditDoorNameAsync(int exitId)
+    {
+        if (_map?.Database.Exits.Get(exitId) is not { } exit || Dialogs is null) return;
+        var name = await Dialogs.PromptTextAsync("Door Name", "Name of the door (used as %1 in the open-door command):", exit.DoorName);
+        if (name is not null) View.SetDoorName(exitId, name);
+    }
+
+    /// <summary>Asks for the text of a new label at a map position.</summary>
+    public async Task<MapLabel?> AddLabelAsync(Point map)
+    {
+        if (Dialogs is null) return null;
+        var text = await Dialogs.PromptTextAsync("Add Label", "Label text:", "");
+        return text is { Length: > 0 } ? View.AddLabel(map, text) : null;
+    }
+
+    /// <summary>Asks for a label's new text (empty deletes it).</summary>
+    public async Task EditLabelAsync(int labelId)
+    {
+        if (_map?.Database.Labels.Get(labelId) is not { } label || Dialogs is null) return;
+        var text = await Dialogs.PromptTextAsync("Edit Label", "Label text (empty deletes the label):", label.Text);
+        if (text is not null) View.SetLabelText(labelId, text);
+    }
+
+    public void DeleteLabel(int labelId) => View.SetLabelText(labelId, "");
+
+    /// <summary>"Move Rooms to Zone": the rooms (the selection, or <paramref name="roomId"/>) move to an existing zone.</summary>
+    public void MoveRoomsToZone(int roomId, int zoneId) => View.MoveRoomsToZone(TargetRooms(roomId), zoneId);
+
+    /// <summary>"Move Rooms to Zone › New Zone…": asks for a name, creates the zone and moves the rooms (one undo step).</summary>
+    public async Task<MapZone?> MoveRoomsToNewZoneAsync(int roomId)
+    {
+        if (_map is null || Dialogs is null) return null;
+        var rooms = TargetRooms(roomId);
+        var name = await Dialogs.PromptTextAsync("New Zone", "Name of the new zone:", "");
+        if (name is not { Length: > 0 } || name.Trim().Length == 0) return null;
+        MapZone zone;
+        using (_map.Editor.Group("Move rooms to new zone"))
+        {
+            zone = _map.Editor.AddZone(name.Trim(), View.Zone?.ParentId ?? -1);
+            _map.Editor.MoveRoomsToZone(rooms, zone.Id);
+        }
+        View.ClearSelection();
+        return zone;
+    }
+
+    /// <summary>Opens Zone Properties for the displayed zone (or <paramref name="zoneId"/>).</summary>
+    public async Task<bool> EditZoneAsync(int? zoneId = null)
+    {
+        if (_map?.Database.Zones.Get(zoneId ?? View.ZoneId) is not { } zone || Dialogs is null) return false;
+        var vm = new ZonePropertiesViewModel(_map, zone);
+        if (!await Dialogs.ShowZonePropertiesAsync(vm)) return false;
+        RefreshZones();
+        View.Invalidate();
+        return true;
+    }
+
+    [RelayCommand]
+    private Task EditZone() => EditZoneAsync();
+}
+
+internal static class MapViewModelExtensions
+{
+    /// <summary>The tracked room record, or null.</summary>
+    public static MapRoom? CurrentRoom(this MapViewModel view) => view.Database?.GetRoom(view.CurrentRoomId);
 }

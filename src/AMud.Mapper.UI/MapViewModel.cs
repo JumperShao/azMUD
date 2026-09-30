@@ -8,9 +8,10 @@ namespace AMud.Mapper.UI;
 
 /// <summary>
 /// View state of a map view: which zone and level are shown, zoom and scroll position, the current (tracked) room,
-/// selection and hover. Bind the App's map window to it; <see cref="MapView"/> renders it.
+/// selection and hover, and (with an <see cref="Editor"/>) the edit mode and its operations (MapViewModel.Editing.cs).
+/// Bind the App's map window to it; <see cref="MapView"/> renders it.
 /// </summary>
-public sealed class MapViewModel : INotifyPropertyChanged
+public sealed partial class MapViewModel : INotifyPropertyChanged
 {
     /// <summary>Smallest and largest zoom (pixels per map unit).</summary>
     public const double MinScale = 0.005, MaxScale = 2.0;
@@ -200,7 +201,7 @@ public sealed class MapViewModel : INotifyPropertyChanged
         {
             if (_database is null || _zoneId < 0) return null;
             if (_geometry is null || _geometry.ZoneId != _zoneId || _geometry.Revision != _database.Revision)
-                _geometry = ZoneGeometry.Build(_database, _zoneId, _settings);
+                _geometry = ZoneGeometry.Build(_database, _zoneId, _settings.ForZone(_database.Zones.Get(_zoneId)));
             return _geometry;
         }
     }
@@ -232,9 +233,11 @@ public sealed class MapViewModel : INotifyPropertyChanged
             var b = g.GetLevel(_level)?.Bounds ?? g.Bounds;
             _center = b.Center;
         }
+        ClearSelection(notify: false);
         OnPropertyChanged(nameof(ZoneId));
         OnPropertyChanged(nameof(Zone));
         OnPropertyChanged(nameof(ZoneName));
+        OnPropertyChanged(nameof(ZonePath));
         OnPropertyChanged(nameof(Level));
         OnPropertyChanged(nameof(Levels));
         OnPropertyChanged(nameof(Center));
@@ -265,6 +268,29 @@ public sealed class MapViewModel : INotifyPropertyChanged
         Center = b.Value.Center;
     }
 
+    /// <summary>
+    /// Zone overview: scales the whole zone (every level) into a viewport and centres it, keeping the displayed level.
+    /// </summary>
+    public void ZoomToZone(Size viewport, double padding = 20)
+    {
+        var b = Geometry?.Bounds;
+        if (b is null || b.Value.Width <= 0) return;
+        Scale = Math.Min((viewport.Width - 2 * padding) / b.Value.Width, (viewport.Height - 2 * padding) / Math.Max(1, b.Value.Height));
+        Center = b.Value.Center;
+    }
+
+    /// <summary>The displayed zone and its parents, outermost first (the breadcrumb).</summary>
+    public IReadOnlyList<MapZone> ZonePath
+    {
+        get
+        {
+            var list = new List<MapZone>();
+            var seen = new HashSet<int>();
+            for (var z = Zone; z is not null && seen.Add(z.Id); z = _database?.Zones.Get(z.ParentId)) list.Insert(0, z);
+            return list;
+        }
+    }
+
     /// <summary>Next level up with rooms (or +1).</summary>
     public void LevelUp() => Level = Levels.Where(l => l > _level).DefaultIfEmpty(_level + 1).Min();
 
@@ -286,12 +312,41 @@ public sealed class MapViewModel : INotifyPropertyChanged
     /// <summary>Selects one room (or clears with -1); <paramref name="toggle"/> adds/removes like shift-click.</summary>
     public void Select(int roomId, bool toggle = false)
     {
-        if (!toggle) _selected.Clear();
+        if (!toggle)
+        {
+            _selected.Clear();
+            _selectedExits.Clear();
+            _selectedLabels.Clear();
+        }
         if (roomId >= 0 && (!toggle || !_selected.Remove(roomId))) _selected.Add(roomId);
+        OnSelectionChanged();
+    }
+
+    /// <summary>Selects several rooms (replacing the selection, or adding to it).</summary>
+    public void SelectRooms(IEnumerable<int> roomIds, bool add = false)
+    {
+        if (!add)
+        {
+            _selected.Clear();
+            _selectedExits.Clear();
+            _selectedLabels.Clear();
+        }
+        foreach (var id in roomIds) _selected.Add(id);
+        OnSelectionChanged();
+    }
+
+    private void OnSelectionChanged()
+    {
         OnPropertyChanged(nameof(SelectedRoomIds));
         OnPropertyChanged(nameof(SelectedRoomId));
+        OnPropertyChanged(nameof(SelectedExitIds));
+        OnPropertyChanged(nameof(SelectedLabelIds));
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
         Invalidate();
     }
+
+    /// <summary>Raised when the selected rooms, links or labels change.</summary>
+    public event EventHandler? SelectionChanged;
 
     /// <summary>The room drawn at a viewport point on the displayed level (topmost), or null.</summary>
     public MapRoom? HitTestRoom(Point viewportPoint, Size viewport, double slopPixels = 2)
@@ -326,16 +381,23 @@ public sealed class MapViewModel : INotifyPropertyChanged
         {
             Geometry = g, Level = _level, Scale = _scale, Center = _center, CurrentRoomId = _currentRoomId,
             SelectedRoomIds = _selected, HoverRoomId = _hoverRoomId, PathRoomIds = _pathRooms, Settings = _settings,
+            EditMode = _editMode, SelectedExitIds = _selectedExits, SelectedLabelIds = _selectedLabels, Interaction = _interaction,
         };
     }
 
     private void OnMapChanged(object? sender, MapChangedEventArgs e)
     {
-        if (e.Kind == MapChangeKind.Reset || e.Record is MapZone) OnPropertyChanged(nameof(Zones));
+        if (e.Kind == MapChangeKind.Reset || e.Record is MapZone)
+        {
+            OnPropertyChanged(nameof(Zones));
+            OnPropertyChanged(nameof(ZonePath));
+            OnPropertyChanged(nameof(ZoneName));
+        }
         Invalidate();
     }
 
-    private void Invalidate() => Invalidated?.Invoke(this, EventArgs.Empty);
+    /// <summary>Asks the view to redraw.</summary>
+    public void Invalidate() => Invalidated?.Invoke(this, EventArgs.Empty);
 
     private void OnPropertyChanged([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

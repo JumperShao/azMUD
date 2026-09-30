@@ -8,7 +8,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace AMud.App.ViewModels;
 
 /// <summary>
-/// The basic Room Properties dialog: name, short name, vnum, colour, cost, notes and Do Not Enter. <see cref="Apply"/>
+/// The basic Room Properties dialog: name, short name, vnum, kind, colour, cost, notes and Do Not Enter. <see cref="Apply"/>
 /// writes the changes through the map editor as one undo step.
 /// </summary>
 public sealed partial class RoomPropertiesViewModel : ViewModelBase
@@ -26,6 +26,23 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
         DoNotEnter = room.DoNotEnter;
         Cost = room.DoNotEnter ? "0" : room.Cost.ToString(CultureInfo.InvariantCulture);
         Notes = room.NoteText.Replace("\r\n", "\n");
+        Kinds = map.Database.RoomKinds.OrderBy(k => k.Id).ToList();
+        Kind = Kinds.FirstOrDefault(k => k.Id == room.KindId);
+    }
+
+    /// <summary>The map's room kinds (the kind picker).</summary>
+    public IReadOnlyList<MapRoomKind> Kinds { get; }
+
+    /// <summary>The room's kind (its default colour comes from the kind).</summary>
+    [ObservableProperty] public partial MapRoomKind? Kind { get; set; }
+
+    /// <summary>The colour picker's swatches (cMUD's standard colours, and "Default").</summary>
+    public IReadOnlyList<RoomColorChoice> Swatches => RoomColorChoice.Standard;
+
+    [RelayCommand]
+    private void PickColor(RoomColorChoice? choice)
+    {
+        if (choice is not null) ColorText = choice.Color.ToHex() ?? "";
     }
 
     public MapRoom Room { get; }
@@ -105,6 +122,7 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
             if (room.Cost != newCost) editor.SetProperty(room, nameof(MapRoom.Cost), newCost);
             var notes = Notes.Replace("\r\n", "\n").Replace("\n", "\r\n");
             if (room.NoteText != notes) editor.SetRoomNote(room.Id, notes);
+            if (Kind is { } kind && room.KindId != kind.Id) editor.SetRoomKind(room.Id, kind.Id);
         }
         return true;
     }

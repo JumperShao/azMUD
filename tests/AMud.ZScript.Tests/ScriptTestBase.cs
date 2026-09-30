@@ -7,7 +7,8 @@ namespace AMud.ZScript.Tests;
 /// <summary>Common setup: an engine attached to a <see cref="FakeClientHost"/>.</summary>
 public abstract class ScriptTestBase
 {
-    protected ScriptTestBase() : this(new ZScriptOptions { Random = new Random(42) }) { }
+    /// <summary>Deterministic defaults: a seeded random source, and no time-based yields (see UiCommandTests for those).</summary>
+    protected ScriptTestBase() : this(new ZScriptOptions { Random = new Random(42), YieldInterval = TimeSpan.FromDays(1) }) { }
 
     protected ScriptTestBase(ZScriptOptions options)
     {

@@ -69,8 +69,9 @@ public sealed class WaitTests : ScriptTestBase
     {
         Run("#WAITFOR {^Password:} 1000 {#say got it} {#say timed out};#say after");
         Assert.Empty(Host.Echoes);
-        Host.ReceiveLine("Password:");
-        Assert.Equal(["got it", "after"], Host.Echoes);
+        // After the match the script runs as the matched line's trigger would: #SAY goes after that line.
+        var line = Host.ReceiveLine("Password:");
+        Assert.Equal(["got it", "after"], line.InsertAfter.Select(l => l.Text));
 
         Host.EchoLines.Clear();
         Run("#WAITFOR {The Temple Square} 3000 {#say arrived} {#say Recall failed!};#say done");

@@ -42,6 +42,16 @@ public static class ZScriptEvents
     /// <summary><c>#DEBUG message</c>: a message for the script debugger. args = message.</summary>
     public const string Debug = "aMUD.Debug";
 
+    /// <summary>
+    /// The other user-interface commands without a UI (else the <c>IClientUi</c> member of the same name): args = the
+    /// <c>IClientUi</c> member (<c>OpenWindow</c>, <c>CloseWindow</c>, <c>ClearWindow</c>, <c>RedirectOutput</c>,
+    /// <c>ExecuteInWindow</c>, <c>ExecuteInAllSessions</c>, <c>OpenSession</c>, <c>RenameWindow</c>, <c>FocusWindow</c>,
+    /// <c>LockAsync</c>, <c>EditSetting</c>, <c>SetFrozen</c>, <c>SetWordWrap</c>, <c>ShowImage</c>, <c>SetIconState</c>,
+    /// <c>LaunchProgram</c>, <c>LoadPackage</c>, <c>UnloadPackage</c>, <c>SetPackages</c>, <c>ShowDebugger</c>,
+    /// <c>ShowHelp</c>, <c>SetSystemStyle</c>, <c>RemoveLines</c>), then its arguments as text.
+    /// </summary>
+    public const string Ui = "aMUD.Ui";
+
     /// <summary><c>#MAP</c>, <c>#MOVE</c> with a non-standard direction, <c>#DOOR</c>, <c>#MAKEROOM</c>... args = command, arguments.</summary>
     public const string MapCommand = "aMUD.MapCommand";
 }

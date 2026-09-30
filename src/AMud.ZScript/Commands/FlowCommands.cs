@@ -56,13 +56,14 @@ internal static partial class CommandRegistrations
             return Flow.Normal;
         });
         RegAsync("EXECUTE", Execute);
-        RegAsync("PRIORITY", c => c.RunBlockAsync(0), "runs its commands; the zMUD 'block incoming text' effect is not needed");
-        RegAsync("SECTION", Section, "scripts run on one thread, so a section never blocks");
-        RegAsync("THREAD", Thread, "threads are cooperative: they run on the script thread and interleave only at waits");
+        // cMUD ignores #PRIORITY's zMUD effect (blocking incoming text) too: it just runs its commands.
+        RegAsync("PRIORITY", c => c.RunBlockAsync(0));
+        RegAsync("SECTION", Section);
+        RegAsync("THREAD", Thread);
         RegAsync("WAIT", Wait);
-        RegAsync("WAITFOR", WaitFor, "implemented with a temporary trigger; captures of the awaited line are not passed to the script");
+        RegAsync("WAITFOR", WaitFor);
         RegAsync("WAITSIGNAL", WaitSignal);
-        RegAsync("WAITTHREAD", WaitThread, "waits for the thread to finish; the 'suspend' flag is not supported");
+        RegAsync("WAITTHREAD", WaitThread);
         Reg("SIGNAL", Signal);
         Reg("SUSPEND", Suspend);
         Reg("RESUME", Resume);
@@ -151,6 +152,7 @@ internal static partial class CommandRegistrations
         while (c.Condition(c.Args[0]))
         {
             CheckIterations(c, ++n);
+            if (Aborted(c)) return Flow.AbortAll;
             if (LoopFlow(await c.RunAsync(c.Block(1))) is { } end) return end;
         }
         return Flow.Normal;
@@ -162,6 +164,7 @@ internal static partial class CommandRegistrations
         do
         {
             CheckIterations(c, ++n);
+            if (Aborted(c)) return Flow.AbortAll;
             if (LoopFlow(await c.RunAsync(c.Block(1))) is { } end) return end;
         } while (!c.Condition(c.Args[0]));
         return Flow.Normal;
@@ -236,7 +239,30 @@ internal static partial class CommandRegistrations
     {
         if (c.Count < 2) return new ValueTask<Flow>(Flow.Normal);
         var list = c.TextValue(0).AsList().ToList();
+        // A list of database records with their database code (%find, %query: "8eq|20eq"): each record is the current
+        // record in turn, so &Field reads it ("#FORALL %find(Blue,Potions) {#SHOW &Name}").
+        var db = ScriptServices.For(c.Engine).Database;
+        if (list.Count > 0 && list.All(v => System.Text.RegularExpressions.Regex.IsMatch(v.AsString(), @"^\s*\d+[A-Za-z]") && db.TryParseRef(v.AsString(), out _, out _)))
+            return ForAllRecords(c, db, list);
         return Iterate(c, list, c.Block(1));
+    }
+
+    private static async ValueTask<Flow> ForAllRecords(CommandContext c, RecordDatabaseModule db, List<ZValue> records)
+    {
+        var previousDb = db.CurrentDb;
+        var previous = previousDb?.Current;
+        try
+        {
+            return await Iterate(c, records, c.Block(1), (loop, value) =>
+            {
+                loop.Value = value;
+                if (db.TryParseRef(value.AsString(), out var rdb, out var num)) db.SetCurrent(rdb, num);
+            });
+        }
+        finally
+        {
+            if (previousDb is not null) db.SetCurrent(previousDb, previous);
+        }
     }
 
     private static ValueTask<Flow> LoopDb(CommandContext c)
@@ -262,18 +288,55 @@ internal static partial class CommandRegistrations
         return await c.RunAsync(script.Root);
     }
 
+    /// <summary>
+    /// #SECTION name {commands}: only one thread at a time runs a section of that name; others wait (in order) until
+    /// it is free. The thread already inside may enter it again (nested sections of the same name).
+    /// </summary>
     private static async ValueTask<Flow> Section(CommandContext c)
     {
         var name = c.Text(0);
-        var sections = c.Engine.Sections;
-        sections[name] = sections.GetValueOrDefault(name) + 1;
+        var sections = c.Engine.State.Sections;
+        var thread = CurrentThread(c);
+        if (!sections.TryGetValue(name, out var section)) sections[name] = section = new SectionState();
+        if ((section.Depth > 0 || section.Reserved) && section.Owner != thread.Id)
+        {
+            var tcs = new TaskCompletionSource<bool>();
+            var entry = (thread.Id, tcs);
+            section.Waiting.Enqueue(entry);
+            c.Engine.ThreadStopHandlers[thread.Id] = () => tcs.TrySetResult(false);
+            bool entered;
+            using (c.Engine.AbortToken.Register(() => tcs.TrySetResult(false)))
+                entered = await tcs.Task;
+            c.Engine.ThreadStopHandlers.Remove(thread.Id);
+            if (!entered)
+            {
+                var rest = section.Waiting.Where(w => w != entry).ToList();
+                section.Waiting.Clear();
+                foreach (var w in rest) section.Waiting.Enqueue(w);
+                return Flow.AbortAll;
+            }
+            section.Reserved = false;
+        }
+        section.Owner = thread.Id;
+        section.Depth++;
         try
         {
             return await c.RunBlockAsync(1);
         }
         finally
         {
-            if (--sections[name] <= 0) sections.Remove(name);
+            if (--section.Depth == 0)
+            {
+                // Hand the section to the next waiting thread, or forget it.
+                while (section.Waiting.TryDequeue(out var next))
+                {
+                    section.Owner = next.Thread;
+                    section.Reserved = true;
+                    if (next.Signal.TrySetResult(true)) break;
+                    section.Reserved = false;
+                }
+                if (section.Depth == 0 && !section.Reserved && section.Waiting.Count == 0) sections.Remove(name);
+            }
         }
     }
 
@@ -368,12 +431,18 @@ internal static partial class CommandRegistrations
         return await Delay(c, TimeSpan.FromMilliseconds(ms)) ? Flow.Normal : Flow.AbortAll;
     }
 
+    /// <summary>
+    /// #WAITFOR {pattern} [timeout] [{match-commands}] [{timeout-commands}]: waits for a line matching the pattern (a
+    /// temporary trigger). After the match, <c>%pat(n)</c> gives the pattern's captures, named groups are <c>$locals</c>,
+    /// <c>&amp;var</c> captures are assigned by the host, and <c>%line</c>/<c>#SAY</c> refer to the matched line.
+    /// </summary>
     private static async ValueTask<Flow> WaitFor(CommandContext c)
     {
         var pattern = c.Engine.SubstituteStored(c.Raw(0), c.Frame);
         var timeout = c.HasValue(1) ? c.Expr(1).AsInteger() : 0;
         var thread = CurrentThread(c);
         var tcs = new TaskCompletionSource<bool>();
+        ScriptContext? match = null;
         var trigger = new Trigger
         {
             Name = $"__waitfor_{thread.Id}",
@@ -382,12 +451,16 @@ internal static partial class CommandRegistrations
             Flags = TriggerFlags.OnLine | TriggerFlags.Temporary,
             Transient = true,
         };
-        c.Engine.Waiters[trigger.Name] = () => tcs.TrySetResult(true);
-        c.Engine.ThreadStopHandlers[thread.Id] = () => tcs.TrySetResult(false);
+        c.Engine.Waiters[trigger.Name] = ctx =>
+        {
+            match = ctx;
+            tcs.TrySetResult(true);
+        };
         using var abort = c.Engine.AbortToken.Register(() => tcs.TrySetResult(false));
         c.Profile.Root.Add(trigger);
         c.Engine.OnSettingsChanged(trigger);
         IDisposable? timer = timeout > 0 ? c.Host.Schedule(TimeSpan.FromMilliseconds(timeout), () => tcs.TrySetResult(false)) : null;
+        c.Engine.ThreadStopHandlers[thread.Id] = () => tcs.TrySetResult(false);
         bool matched;
         try
         {
@@ -405,7 +478,16 @@ internal static partial class CommandRegistrations
             }
         }
         if (thread.Stopped || Aborted(c)) return Flow.AbortAll;
-        if (matched) return c.Count > 2 ? await c.RunBlockAsync(2) : Flow.Normal;
+        if (matched)
+        {
+            if (match is not null)
+            {
+                c.Frame.PatCaptures = match.Args;
+                c.Frame.LineOverride = match.Line;
+                foreach (var (name, value) in match.Named) c.Frame.SetLocal(name, value);
+            }
+            return c.Count > 2 ? await c.RunBlockAsync(2) : Flow.Normal;
+        }
         return c.Count > 3 ? await c.RunBlockAsync(3) : Flow.AbortAll;
     }
 
@@ -459,18 +541,33 @@ internal static partial class CommandRegistrations
         return Flow.Normal;
     }
 
+    /// <summary>
+    /// #WAITTHREAD id [flag] [timeout]: waits until the thread has finished, or with the flag "suspend" until it is
+    /// suspended (#SUSPEND) or waiting. A timeout aborts the rest of the script.
+    /// </summary>
     private static async ValueTask<Flow> WaitThread(CommandContext c)
     {
         var id = c.Text(0);
         var target = c.Engine.FindThread(id);
         if (target is null || target.Stopped) return Flow.Normal;
+        var untilSuspended = c.HasValue(1) && c.Text(1).Trim().Equals("suspend", StringComparison.OrdinalIgnoreCase);
+        if (untilSuspended && c.Engine.IsThreadSuspended(target)) return Flow.Normal;
         var timeout = c.HasValue(2) ? c.Expr(2).AsInteger() : 0;
         var tcs = new TaskCompletionSource<bool>();
         void Done(ScriptThread t)
         {
             if (ReferenceEquals(t, target)) tcs.TrySetResult(true);
         }
+        void Waiting(int threadId)
+        {
+            if (threadId == target.Id) tcs.TrySetResult(true);
+        }
         c.Engine.ThreadFinished += Done;
+        if (untilSuspended)
+        {
+            c.Engine.ThreadSuspended += Done;
+            c.Engine.ThreadStopHandlers.Waiting += Waiting;
+        }
         var timer = timeout > 0 ? c.Host.Schedule(TimeSpan.FromMilliseconds(timeout), () => tcs.TrySetResult(false)) : null;
         var abort = c.Engine.AbortToken.Register(() => tcs.TrySetResult(false));
         try
@@ -482,6 +579,8 @@ internal static partial class CommandRegistrations
             abort.Dispose();
             timer?.Dispose();
             c.Engine.ThreadFinished -= Done;
+            c.Engine.ThreadSuspended -= Done;
+            c.Engine.ThreadStopHandlers.Waiting -= Waiting;
         }
     }
 
@@ -492,6 +591,7 @@ internal static partial class CommandRegistrations
         if (engine.FindThread(id) is { } thread)
         {
             thread.Suspended = true;
+            engine.OnThreadSuspended(thread);
             return Flow.Normal;
         }
         var setting = id.Length == 0 ? (SettingItem?)engine.LastTrigger : FindTimed(c, id);
@@ -521,7 +621,7 @@ internal static partial class CommandRegistrations
         var engine = c.Engine;
         if (engine.Waiters.Remove(id, out var waiter))
         {
-            waiter();
+            waiter(c.Script);
             return Flow.Normal;
         }
         if (engine.FindThread(id) is { } thread)

@@ -303,6 +303,34 @@ public enum BinaryOp
     Or, Xor,
 }
 
+/// <summary>
+/// One of the constant words <c>true yes on</c> (1) or <c>false no off</c> (0). Compared with a text that is not a number,
+/// it equals any word of the same group, so <c>(@autoloot = on)</c> is true when <c>@autoloot</c> holds "on" or "yes".
+/// </summary>
+public sealed class ConstantWordExpr(string word, bool value) : Expr
+{
+    public string Word { get; } = word;
+    public bool Value { get; } = value;
+
+    public static bool IsTrueWord(string s) => s.Trim().ToLowerInvariant() is "true" or "yes" or "on";
+
+    public static bool IsFalseWord(string s) => s.Trim().ToLowerInvariant() is "false" or "no" or "off";
+}
+
+/// <summary>A parenthesised sub-expression; its value is kept for <c>%exp(n)</c> (numbered in order of the parentheses).</summary>
+public sealed class SubExpressionExpr(Expr inner, int index) : Expr
+{
+    public Expr Inner { get; } = inner;
+    public int Index { get; } = index;
+}
+
+/// <summary>An expression containing <paramref name="count"/> sub-expressions: evaluating it records their values for <c>%exp</c>.</summary>
+public sealed class RecordedExpr(Expr inner, int count) : Expr
+{
+    public Expr Inner { get; } = inner;
+    public int Count { get; } = count;
+}
+
 public sealed class BinaryExpr(BinaryOp op, Expr left, Expr right) : Expr
 {
     public BinaryOp Op { get; } = op;
@@ -310,8 +338,22 @@ public sealed class BinaryExpr(BinaryOp op, Expr left, Expr right) : Expr
     public Expr Right { get; } = right;
 }
 
-/// <summary>A <c>.key</c> segment after a reference: literal key, or a <c>$local</c> holding the key.</summary>
-public sealed record KeySegment(string? Literal, Expr? Dynamic);
+/// <summary>
+/// A <c>.key</c> segment after a reference: literal key, or a <c>$local</c> holding the key. <see cref="Args"/> is set
+/// for a method call on an object (<c>@row.Item("Title")</c>); <see cref="ArgsText"/> is the text between the
+/// parentheses, used when the value is not an object and the text is kept literally.
+/// </summary>
+public sealed record KeySegment(string? Literal, Expr? Dynamic, IReadOnlyList<FuncArg>? Args = null, string? ArgsText = null);
+
+/// <summary>
+/// <c>&amp;Field</c>: a field of the current database record (the "database character"), or of the record being
+/// tested by a view query or sort formula.
+/// </summary>
+public sealed class DbFieldExpr(string field, IReadOnlyList<KeySegment> keys) : Expr
+{
+    public string Field { get; } = field;
+    public IReadOnlyList<KeySegment> Keys { get; } = keys;
+}
 
 /// <summary><c>@name</c>, <c>@class/name</c>, <c>@//pkg/cls/name</c>, optionally followed by <c>.key</c> segments.</summary>
 public sealed class VariableExpr(string path, IReadOnlyList<KeySegment> keys) : Expr

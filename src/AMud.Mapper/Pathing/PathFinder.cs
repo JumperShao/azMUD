@@ -97,16 +97,23 @@ public sealed class MapPath
     /// cMUD speedwalk string, e.g. <c>.3n2e(enter portal)w</c>. Door commands are included (as one parenthesised
     /// group per door) only when <see cref="PathOptions.DoorCommandsInSpeedwalk"/> is set.
     /// </summary>
-    public string ToSpeedwalk(DirectionTable dirs, char? leadingChar = '.')
+    public string ToSpeedwalk(DirectionTable dirs, char? leadingChar = '.') => ToSpeedwalk(Steps, Options, dirs, leadingChar);
+
+    /// <summary>The speedwalk string of some steps of a path (e.g. the rest of a walk), formatted like <see cref="ToSpeedwalk(DirectionTable, char?)"/>.</summary>
+    public static string ToSpeedwalk(IEnumerable<PathStep> steps, PathOptions options, DirectionTable dirs, char? leadingChar = '.')
     {
         var items = new List<string>();
-        foreach (var s in Steps)
+        foreach (var s in steps)
         {
-            if (Options.DoorCommandsInSpeedwalk && s.DoorCommands.Count > 0) items.Add(string.Join(";", s.DoorCommands));
+            if (options.DoorCommandsInSpeedwalk && s.DoorCommands.Count > 0) items.Add(string.Join(";", s.DoorCommands));
             items.Add(s.MoveText);
         }
         return Speedwalk.Format(items, dirs, leadingChar);
     }
+
+    /// <summary>The commands of one step: door commands first (when <see cref="PathOptions.SendDoorCommands"/>), then the move.</summary>
+    public IReadOnlyList<string> CommandsFor(PathStep step) =>
+        Options.SendDoorCommands ? [.. step.DoorCommands, .. step.MoveCommands] : step.MoveCommands;
 }
 
 /// <summary>

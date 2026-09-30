@@ -15,6 +15,16 @@ public sealed class ZList : IReadOnlyList<ZValue>
 
     public int Count => _items.Count;
 
+    /// <summary>
+    /// A cMUD array (<c>%array</c>, variable type 6): stored and read like a string list, indexed from 0 by the
+    /// <c>%arr*</c> functions, and shown as <c>&lt;Array: 1, "text"&gt;</c>.
+    /// </summary>
+    public bool IsArray { get; init; }
+
+    /// <summary>The array display form: <c>&lt;Array: 1, "test", "hello"&gt;</c> (numbers bare, strings quoted).</summary>
+    public string ArrayText() =>
+        "<Array: " + string.Join(", ", _items.Select(i => i.IsNumeric ? i.AsString() : "\"" + i.AsString() + "\"")) + ">";
+
     public ZValue this[int index]
     {
         get => _items[index];
@@ -45,7 +55,7 @@ public sealed class ZList : IReadOnlyList<ZValue>
         return 0;
     }
 
-    public ZList Clone() => new(_items);
+    public ZList Clone() => new(_items) { IsArray = IsArray };
 
     public IEnumerable<string> Strings => _items.Select(i => i.AsString());
 

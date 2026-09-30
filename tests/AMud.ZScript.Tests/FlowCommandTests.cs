@@ -290,10 +290,10 @@ public sealed class FlowCommandTests : ScriptTestBase
     }
 
     [Fact]
-    public void UnimplementedCommandWarnsOnce()
+    public void NotApplicableCommandWarnsOnce()
     {
-        Run("#editor a;#editor b");
-        Assert.Single(Host.Errors, e => e.Contains("#EDITOR is not implemented yet"));
+        Run("#mss {x=1};#mss {y=2}");
+        Assert.Single(Host.Errors, e => e.Contains("#MSS is not supported on this platform: the Microsoft Script Control"));
     }
 
     [Fact]

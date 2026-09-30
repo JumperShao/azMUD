@@ -29,11 +29,33 @@ public sealed class ZScriptOptions
     /// <summary>Report syntax errors of scripts through <see cref="IClientHost.Error"/> the first time they run.</summary>
     public bool ReportSyntaxErrors { get; init; } = true;
 
+    /// <summary>
+    /// How long a script may run before it yields to the host's thread (<see cref="IClientHost.Schedule"/> with no
+    /// delay), so that a long loop keeps the user interface responsive and ESC (<see cref="ZScriptEngine.Abort"/>) can
+    /// interrupt it. Function bodies and %exec never yield (their callers need the result at once).
+    /// </summary>
+    public TimeSpan YieldInterval { get; init; } = TimeSpan.FromMilliseconds(50);
+
     /// <summary>Maximum iterations of a #WHILE/#UNTIL loop before it is aborted (cMUD would hang).</summary>
     public int MaxLoopIterations { get; init; } = 1_000_000;
 
     /// <summary>Directory that #FILE, #READ and #SEND files are confined to (cMUD's data directory).</summary>
     public string DataDirectory { get; init; } = Environment.CurrentDirectory;
+
+    /// <summary>
+    /// The file that keeps <c>%setglobal</c> values between runs (cMUD's <c>[User]</c> section of CMUD.INI), shared by
+    /// every engine of the application. Null keeps them in memory for the application's lifetime.
+    /// </summary>
+    public string? GlobalsFile { get; init; }
+
+    /// <summary>
+    /// The HTTP handler used by <c>%url</c> objects (null = a new <see cref="SocketsHttpHandler"/> per request). Tests
+    /// pass a fake so that no request reaches the network. The engine does not dispose it.
+    /// </summary>
+    public HttpMessageHandler? HttpHandler { get; init; }
+
+    /// <summary>Timeout of a <c>%url</c> request (they are synchronous, as in cMUD).</summary>
+    public TimeSpan HttpTimeout { get; init; } = TimeSpan.FromSeconds(30);
 }
 
 /// <summary>
@@ -78,6 +100,20 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         Files = new ScriptFiles(this);
         Ticks = new TickTimer(this);
     }
+
+    /// <summary>The command-line history (#HISTORY, #H-/#H+, <c>!!</c>, <c>!3</c>, <c>!text</c>).</summary>
+    public InputHistory History { get; } = new();
+
+    /// <summary>The history character (<c>!</c>; #DEFAULT position 4). Only used on the command line.</summary>
+    public char HistoryChar { get; set; } = '!';
+
+    /// <summary>The window focus character (<c>:</c> in <c>name:command</c>; #DEFAULT position 7).</summary>
+    public char FocusChar { get; set; } = ':';
+
+    /// <summary>The map direction character (<c>&gt;</c> in <c>&gt;enter</c>; #DEFAULT position 9).</summary>
+    public char MapDirChar { get; set; } = '>';
+
+    internal ClientState State { get; } = new();
 
     public ScriptLanguage Language => ScriptLanguage.ZScript;
 
@@ -143,10 +179,10 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
     internal readonly Dictionary<string, bool> Signals = new(StringComparer.OrdinalIgnoreCase);
     internal readonly Dictionary<string, List<Action>> SignalWaiters = new(StringComparer.OrdinalIgnoreCase);
     internal readonly Dictionary<int, ScriptThread> Threads = new();
-    internal readonly Dictionary<string, int> Sections = new(StringComparer.OrdinalIgnoreCase);
     internal readonly Stack<SyntaxChars> SyntaxStack = new();
-    internal readonly Dictionary<string, Action> Waiters = new(StringComparer.OrdinalIgnoreCase);
-    internal readonly Dictionary<int, Action> ThreadStopHandlers = new();
+    internal readonly Stack<(char History, char Focus, char MapDir)> ExtraCharStack = new();
+    internal readonly Dictionary<string, Action<ScriptContext>> Waiters = new(StringComparer.OrdinalIgnoreCase);
+    internal readonly ThreadStopTable ThreadStopHandlers = new();
     internal List<string>? RecordedCommands;
     internal int RoomMode;
     internal Trigger? LastTrigger;
@@ -157,6 +193,14 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
     internal event Action<ScriptThread>? ThreadFinished;
 
     internal void OnThreadFinished(ScriptThread thread) => ThreadFinished?.Invoke(thread);
+
+    /// <summary>Raised when a thread is suspended (#SUSPEND) or starts waiting (#WAIT, #WAITFOR...): #WAITTHREAD id suspend.</summary>
+    internal event Action<ScriptThread>? ThreadSuspended;
+
+    internal void OnThreadSuspended(ScriptThread thread) => ThreadSuspended?.Invoke(thread);
+
+    /// <summary>True while a thread is suspended (#SUSPEND) or waiting.</summary>
+    internal bool IsThreadSuspended(ScriptThread thread) => thread.Suspended || ThreadStopHandlers.Contains(thread.Id);
 
     /// <summary>Finds a running thread by numeric id or name.</summary>
     internal ScriptThread? FindThread(string id)
@@ -205,6 +249,10 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
             case Variable v:
                 Variables.OnVariableChanged(v);
                 Patterns.OnVariableChanged(VariableStore.BaseName(v.Name));
+                ScheduleStatusRefresh();
+                break;
+            case StatusBarItem:
+                ScheduleStatusRefresh();
                 break;
             case DirectionSetting:
                 _directions = null;
@@ -217,6 +265,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
                 Variables.Invalidate();
                 Patterns.OnVariablesChanged();
                 Patterns.OnDirectionsChanged();
+                ScheduleStatusRefresh();
                 break;
         }
     }
@@ -352,11 +401,94 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
             host.Send(input);
             return Task.CompletedTask;
         }
+        // History: !! (last command), !3 (third entry), !text (last command starting with text).
+        if (input.Length > 1 && input[0] == HistoryChar && !char.IsWhiteSpace(input[1]))
+        {
+            if (History.Resolve(input[1..]) is not { } recalled)
+            {
+                ReportError($"No command in the history matches \"{input}\"");
+                return Task.CompletedTask;
+            }
+            input = recalled;
+        }
+        History.Add(input);
         Push(LastInputs, input);
+        string? window = null;
+        if (TryFocusPrefix(ref input, out var focusWindow, out var focus))
+        {
+            if (focusWindow is null) Host?.Ui?.FocusWindow(null);
+            else if (Host?.Ui?.ExecuteInWindow(focusWindow, input, focus) == true) return Task.CompletedTask;
+            else window = focusWindow;
+            if (input.Trim().Length == 0) return Task.CompletedTask;
+        }
+        // >enter>e: non-standard directions for the mapper.
+        if (input.Length > 1 && input[0] == MapDirChar && char.IsLetter(input[1]))
+        {
+            foreach (var dir in input.Split(MapDirChar, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                Speedwalk.Recording?.Add(dir);
+                SendCommand(dir, null);
+            }
+            return Task.CompletedTask;
+        }
         var script = GetScript(input, chars);
         ReportDiagnostics(script, null);
         var frame = RootFrame(context ?? new ScriptContext());
+        frame.OutputWindow = window;
         return Track(RunRootAsync(script.Root, frame));
+    }
+
+    /// <summary>
+    /// The multiplaying focus prefix (cMUD §14): <c>name:command</c> (with focus), <c>:name:command</c> (without) and
+    /// <c>::command</c> (back to this window, <paramref name="window"/> null). A name is only recognised when a window of
+    /// that name is open, so ordinary text such as <c>say hi:there</c> is left alone. The prefix is removed from
+    /// <paramref name="input"/>. A prefix naming this window itself is removed and runs the command here.
+    /// </summary>
+    private bool TryFocusPrefix(ref string input, out string? window, out bool focus)
+    {
+        window = null;
+        focus = true;
+        var fc = FocusChar;
+        if (input.Length >= 2 && input[0] == fc && input[1] == fc)
+        {
+            input = input[2..];
+            return true;
+        }
+        var start = 0;
+        if (input.Length > 0 && input[0] == fc)
+        {
+            focus = false;
+            start = 1;
+        }
+        var end = start;
+        while (end < input.Length && input[end] != fc && !char.IsWhiteSpace(input[end])) end++;
+        if (end == start || end >= input.Length || input[end] != fc) return false;
+        var name = input[start..end];
+        if (!IsOpenWindow(name, exact: true)) return false;
+        input = input[(end + 1)..];
+        if (!string.Equals(name, State.CurrentWindow(Profile), StringComparison.OrdinalIgnoreCase)) window = name;
+        else focus = false;
+        return true;
+    }
+
+    /// <summary>
+    /// True if a window of that name is open: this session's own window, a named window opened by its scripts, or a
+    /// window the UI reports (<see cref="IClientUi.WindowNames"/>). Without <paramref name="exact"/>, a prefix matches (%window).
+    /// </summary>
+    internal bool IsOpenWindow(string name, bool exact)
+    {
+        bool Matches(string candidate) => exact
+            ? string.Equals(candidate, name, StringComparison.OrdinalIgnoreCase)
+            : candidate.StartsWith(name, StringComparison.OrdinalIgnoreCase);
+        return name.Length > 0 && OpenWindowNames().Any(Matches);
+    }
+
+    /// <summary>This window, the named windows opened by scripts, and the windows the UI reports.</summary>
+    internal IEnumerable<string> OpenWindowNames()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var w in new[] { State.CurrentWindow(Profile) }.Concat(Host?.Ui?.WindowNames ?? []).Concat(State.Windows))
+            if (w.Length > 0 && seen.Add(w)) yield return w;
     }
 
     // ================================================================== IPatternCompiler
@@ -409,7 +541,10 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
     {
         name = name.TrimStart('%');
         var info = FunctionTable.Find(name) ?? throw new ArgumentException($"Unknown function %{name}", nameof(name));
-        if (info.Handler is null) throw new NotSupportedException($"%{info.Name} is not implemented yet");
+        if (info.Handler is null)
+            throw new NotSupportedException(info.Status == Commands.ImplementationStatus.NotApplicable
+                ? $"%{info.Name} is not supported on this platform: {info.Note}"
+                : $"%{info.Name} is not implemented yet");
         var frame = RootFrame(context ?? new ScriptContext());
         frame.PushScope();
         var funcArgs = args.Select(a => new FuncArg(null, Quote(a.AsString()), 0)).ToList();
@@ -499,6 +634,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
 
     private async Task RunRootAsync(ScriptBlock block, ExecutionFrame frame)
     {
+        Interpreter.StartTimeSlice();
         try
         {
             await Interpreter.RunBlockAsync(block, frame);
@@ -652,9 +788,135 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
     {
         foreach (var line in DisplayText.ToLines(text))
         {
-            if (f?.Line is { } ctx) ctx.InsertAfter.Add(line);
+            if (f?.OutputWindow is { } window) WindowLine(window, line);
+            else if (f?.Line is { } ctx) ctx.InsertAfter.Add(line);
             else Host?.Echo(line);
         }
+    }
+
+    /// <summary>Shows a line in a named window (the UI's <see cref="IClientUi.WindowText"/>, else the WindowText event).</summary>
+    internal void WindowLine(string window, StyledLine? line)
+    {
+        State.Windows.Add(window);
+        if (Host?.Ui is { } ui) ui.WindowText(window, line);
+        else Host?.RaiseEvent(ZScriptEvents.WindowText, window, line?.Text ?? "");
+    }
+
+    /// <summary>
+    /// Schedules one refresh of the status bar items and #WATCH expressions after variables changed (coalesced, and
+    /// never inside the host's settings-changed callback).
+    /// </summary>
+    internal void ScheduleStatusRefresh()
+    {
+        if (State.StatusRefreshPending || Host is not { } host) return;
+        if (State.Watches.Count == 0 && !Profile.All<StatusBarItem>().Any()) return;
+        State.StatusRefreshPending = true;
+        var version = State.StatusVersion;
+        host.Schedule(TimeSpan.Zero, () =>
+        {
+            State.StatusRefreshPending = false;
+            if (State.StatusVersion == version) RefreshStatus();
+            RefreshWatches();
+        });
+    }
+
+    /// <summary>
+    /// Redraws the status bar: the status-line items (#STATUS) are expanded and joined with a space
+    /// (<see cref="IClientHost.SetStatus"/>); every item also goes to <see cref="IClientUi.SetStatusItem"/>, and the
+    /// status window items (#STWIN, id "stwin") are joined with new lines ("" while it is turned off).
+    /// </summary>
+    internal void RefreshStatus()
+    {
+        if (Host is not { } host) return;
+        State.StatusVersion++;
+        var items = Profile.All<StatusBarItem>().ToList();
+        if (items.Count == 0) return;
+        var line = new List<string>();
+        var window = new List<string>();
+        var anyWindow = false;
+        foreach (var item in items)
+        {
+            var isWindow = IsStatusWindow(item);
+            anyWindow |= isWindow;
+            if (!item.IsEffectivelyEnabled) continue;
+            var text = ExpandStatus(item.Expression);
+            if (isWindow) window.Add(text);
+            else
+            {
+                line.Add(text);
+                SetStatusItem(item.Name, text);
+            }
+        }
+        var status = string.Join(' ', line);
+        if (!State.StatusShown.TryGetValue("\0line", out var shown) || shown != status)
+        {
+            State.StatusShown["\0line"] = status;
+            host.SetStatus(status);
+        }
+        if (anyWindow) SetStatusItem(StatusWindowId, string.Join("\n", window));
+    }
+
+    /// <summary>Sends a status item to the UI when its text changed.</summary>
+    private void SetStatusItem(string id, string text)
+    {
+        if (Host?.Ui is not { } ui) return;
+        if (State.StatusShown.TryGetValue(id, out var shown) && shown == text) return;
+        State.StatusShown[id] = text;
+        ui.SetStatusItem(id, text);
+    }
+
+    /// <summary>The status item id used for #STWIN (the status window).</summary>
+    internal const string StatusWindowId = "stwin";
+
+    /// <summary>A #STWIN item: named "stwin", or created by #STWIN with an id (extension <c>status.window</c>).</summary>
+    internal static bool IsStatusWindow(StatusBarItem item) =>
+        string.Equals(item.Name, StatusWindowId, StringComparison.OrdinalIgnoreCase) || item.GetExtension("status.window") == "1";
+
+    private string ExpandStatus(string expression)
+    {
+        var frame = RootFrame(new ScriptContext());
+        frame.PushScope();
+        try
+        {
+            return Evaluator.Render(GetTemplate(expression), frame);
+        }
+        catch (ZScriptRuntimeException ex)
+        {
+            WarnOnce("status:" + expression, "Status bar: " + ex.Message);
+            return "";
+        }
+        catch (PendingDialogException)
+        {
+            return "";
+        }
+    }
+
+    /// <summary>#WATCH: shows each watched expression in the debugger when its value changed.</summary>
+    internal void RefreshWatches()
+    {
+        foreach (var (expression, last) in State.Watches.ToList())
+        {
+            string value;
+            try
+            {
+                value = EvaluateExpression(expression).AsString();
+            }
+            catch (PendingDialogException)
+            {
+                continue;
+            }
+            if (value == last) continue;
+            State.Watches[expression] = value;
+            DebugMessage($"{expression} = {value}");
+        }
+    }
+
+    /// <summary>Writes to the script debugger (#DEBUG, #WATCH): the UI's debugger, else the aMUD.Debug event.</summary>
+    internal void DebugMessage(string text)
+    {
+        if (!State.DebugEnabled) return;
+        if (Host?.Ui is { } ui) ui.DebugMessage(text);
+        else Host?.RaiseEvent(ZScriptEvents.Debug, text);
     }
 
     // ================================================================== variables and captures

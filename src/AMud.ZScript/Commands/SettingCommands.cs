@@ -66,7 +66,7 @@ internal static partial class CommandRegistrations
             return Flow.Normal;
         });
 
-        Reg("BUTTON", Button, "the button bar is drawn by the UI: geometry, colours and images are stored in the button's extensions");
+        Reg("BUTTON", Button);
         Reg("UNBUTTON", c =>
         {
             var id = c.Text(0);
@@ -80,17 +80,25 @@ internal static partial class CommandRegistrations
         Reg("PATH", Path);
         Reg("UNPATH", c => RemoveSetting<PathSetting>(c, p => string.Equals(p.Name, c.Text(0), StringComparison.OrdinalIgnoreCase)));
         Reg("GAUGE", Gauge);
-        Reg("STATUS", Status, "stored as a status bar item; shown with IClientHost.SetStatus and IClientUi.SetStatusItem");
+        Reg("STATUS", Status);
 
         Reg("STATE", State);
         Reg("SET", Set);
         Reg("KILLALL", c =>
         {
-            foreach (var child in c.Profile.Root.Children.ToList()) c.Profile.Root.Remove(child);
-            c.Engine.DefaultClass = null;
+            // #KILLALL: the settings of the current module (#MODULE), else of the window (everything but the modules);
+            // #KILLALL all: every setting of every package and module.
+            var all = c.HasValue(0) && c.Text(0).Trim().Equals("all", StringComparison.OrdinalIgnoreCase);
+            ClassFolder scope = !all && c.Engine.DefaultClass is { ObjectType: ClassObjectType.Module } module ? module : c.Profile.Root;
+            foreach (var child in scope.Children.ToList())
+            {
+                if (!all && scope.IsRoot && child is ClassFolder { ObjectType: ClassObjectType.Module }) continue;
+                scope.Remove(child);
+            }
+            if (all || scope.IsRoot) c.Engine.DefaultClass = null;
             c.Engine.OnSettingsChanged(null);
             return Flow.Normal;
-        }, "removes every setting in the profile");
+        });
         Reg("RENAME", Rename);
         Reg("DIRECTION", Direction);
         Reg("UNDIR", UnDirection);
@@ -766,16 +774,12 @@ internal static partial class CommandRegistrations
         item.Name = id;
         item.Expression = definition;
         c.Engine.OnSettingsChanged(item);
-        ShowStatus(c, id, c.RenderText(definition));
+        ShowStatus(c);
         return Flow.Normal;
     }
 
-    /// <summary>Shows a status item: the host's status bar, and the UI's item <paramref name="id"/> when there is a UI.</summary>
-    internal static void ShowStatus(CommandContext c, string id, string text)
-    {
-        c.Host.SetStatus(text);
-        c.Ui?.SetStatusItem(id, text);
-    }
+    /// <summary>Redraws the status bar after an item changed (all items, see <see cref="ZScriptEngine.RefreshStatus"/>).</summary>
+    internal static void ShowStatus(CommandContext c) => c.Engine.RefreshStatus();
 
     // ------------------------------------------------------------------ trigger states
 

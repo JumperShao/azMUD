@@ -95,7 +95,10 @@ internal static partial class CommandRegistrations
         Reg("RESET", Reset);
         Reg("SHOWDB", c =>
         {
-            var rec = c.TextValue(0).AsRecord();
+            var shown = c.TextValue(0);
+            // #SHOWDB 20eq: a record of the database module.
+            if (shown.Kind == ZValueKind.String && ScriptServices.For(c.Engine).Database.TryGetRecord(shown.AsString().Trim(), out var dbRecord)) shown = dbRecord;
+            var rec = shown.AsRecord();
             foreach (var (k, v) in rec) c.Echo($"{k}: {v.AsString()}");
             return Flow.Normal;
         });
@@ -145,7 +148,14 @@ internal static partial class CommandRegistrations
         var (baseName, keys) = c.Interp.SplitKeys(target, c.Frame);
         var v = c.Engine.Variables.Find(baseName, c.Frame);
         var value = v is null ? ZValue.Null : c.Engine.Variables.Read(v);
-        foreach (var k in keys) Evaluator.TryGetMember(value, k, out value);
+        // A database record number (#ADD 20.Hit 2).
+        if (v is null && baseName.Length > 0 && char.IsAsciiDigit(baseName[0]) && ScriptServices.For(c.Engine).Database.TryGetRecord(baseName, out var record))
+            value = record;
+        foreach (var k in keys)
+        {
+            if (value.AsObject() is { } obj) value = obj.Get(k, []);
+            else Evaluator.TryGetMember(value, k, out value);
+        }
         return value;
     }
 
@@ -154,6 +164,8 @@ internal static partial class CommandRegistrations
     {
         type = null;
         if (!c.Has(i)) return ZValue.Empty;
+        // A bare word is a value, not the boolean constant it spells: #VAR autoloot on stores "on".
+        if (Interpreter.IsBareConstantWord(c.Args[i])) return ZValue.FromString(c.Args[i].Raw.Trim());
         var value = c.Expr(i);
         switch (c.Args[i].Form)
         {
@@ -180,7 +192,8 @@ internal static partial class CommandRegistrations
         if (c.Count == 1)
         {
             var value = ReadTarget(c, target);
-            c.Echo(value.Kind is ZValueKind.List or ZValueKind.Record ? $"{target} = {ZFormat.ToJson(value)}" : $"{target} = {value.AsString()}");
+            c.Echo(value.Kind is ZValueKind.List && value.AsList().IsArray ? $"{target} = {value.AsList().ArrayText()}"
+                : value.Kind is ZValueKind.List or ZValueKind.Record ? $"{target} = {ZFormat.ToJson(value)}" : $"{target} = {value.AsString()}");
             return Flow.Normal;
         }
         var val = ValueWithType(c, 1, out var type);

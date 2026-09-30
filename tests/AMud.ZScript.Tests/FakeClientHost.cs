@@ -62,7 +62,10 @@ public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
 
     public FakeUi? FakeUi { get; set; }
 
-    public IClientUi? Ui => FakeUi;
+    public IClientUi? Ui => CustomUi ?? FakeUi;
+
+    /// <summary>Another UI implementation (e.g. one relying on the interface defaults); takes precedence over <see cref="FakeUi"/>.</summary>
+    public IClientUi? CustomUi { get; set; }
 
     /// <summary>Scripts of other languages run by <see cref="IScriptEngine.Run"/> (e.g. Lua function bodies).</summary>
     public FakeEngine? OtherEngine { get; set; }
@@ -154,6 +157,49 @@ public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
     public void Error(string message) => Errors.Add(message);
 
     public void ClearScreen() => Clears++;
+
+    // ------------------------------------------------------------------ members added for zScript
+
+    public List<string> EchoPrompts { get; } = new();
+    public List<string> ShownPrompts { get; } = new();
+    public List<(int Option, string Data)> Subnegotiations { get; } = new();
+    public List<(string? Raw, string? Readable)> DebugFiles { get; } = new();
+    public List<byte[]> Replays { get; } = new();
+    public List<string> MediaCommands { get; } = new();
+
+    /// <summary>What <see cref="IClientHost.RecentLines"/> returns (lines shown, oldest first).</summary>
+    public List<StyledLine> Recent { get; } = new();
+
+    public Dictionary<string, IReadOnlyDictionary<string, string>> McpValues { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> MxpEntityValues { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public DateTimeOffset? ConnectedAtValue { get; set; }
+
+    public void EchoPrompt(StyledLine line) => EchoPrompts.Add(line.Text);
+    public void ShowPrompt(string text) => ShownPrompts.Add(text);
+
+    public bool SendSubnegotiation(int option, string data)
+    {
+        Subnegotiations.Add((option, data));
+        return IsConnected;
+    }
+
+    public bool SetDebugFiles(string? rawPath, string? readablePath)
+    {
+        DebugFiles.Add((rawPath, readablePath));
+        return true;
+    }
+
+    public bool ReplayData(byte[] data)
+    {
+        Replays.Add(data);
+        return true;
+    }
+
+    public void ControlMedia(string command) => MediaCommands.Add(command);
+    public IReadOnlyList<StyledLine> RecentLines => Recent;
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> McpData => McpValues;
+    public IReadOnlyDictionary<string, string> MxpEntities => MxpEntityValues;
+    public DateTimeOffset? ConnectedAt => ConnectedAtValue;
 
     // ------------------------------------------------------------------ scheduling
 
@@ -316,6 +362,20 @@ public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
     public bool IgnoreTriggers { get; set; }
     public int GagLevel { get; set; }
     public bool GagBlock { get; set; }
+    public int GagNextLines { get; set; }
+    public bool GagBlankLines { get; set; }
+
+    /// <summary>When set, #FIRE goes through <see cref="ProcessLine"/> (the host's trigger processor).</summary>
+    public bool HostProcessesFire { get; set; }
+    public List<string> FiredLines { get; } = new();
+
+    public bool ProcessLine(LineContext line)
+    {
+        if (!HostProcessesFire) return false;
+        FiredLines.Add(line.Line.Text);
+        RunTriggers(line, TriggerFlags.OnLine);
+        return true;
+    }
 
     public Dictionary<Alarm, TimeSpan> AlarmRemaining { get; } = new();
     public List<string> AlarmCalls { get; } = new();
@@ -335,6 +395,12 @@ public sealed class FakeMap : IMapService
 
     /// <summary>Every command reported with <see cref="NotifyMove"/>.</summary>
     public List<string> Notified { get; } = new();
+
+    /// <summary>The direction queue: recognised moves not yet confirmed or cancelled.</summary>
+    public List<string> Queue { get; } = new();
+
+    /// <summary>When set, a recognised move is followed at once (as if the MUD answered immediately).</summary>
+    public bool AutoFollow { get; set; }
 
     public int Cancels { get; private set; }
     public int CancelAlls { get; private set; }
@@ -361,8 +427,21 @@ public sealed class FakeMap : IMapService
         return true;
     }
 
+    /// <summary>The clearQueue argument of the last <see cref="SetCurrentRoom(int, bool)"/>.</summary>
+    public bool? LastClearQueue { get; private set; }
+
+    public bool SetCurrentRoom(int id, bool clearQueue)
+    {
+        LastClearQueue = clearQueue;
+        if (!Rooms.ContainsKey(id)) return false;
+        if (clearQueue) Queue.Clear();
+        return SetCurrentRoom(id);
+    }
+
     /// <summary>Breadth-first search over exits.</summary>
-    public IReadOnlyList<string>? FindPath(int fromId, int toId)
+    public IReadOnlyList<string>? FindPath(int fromId, int toId) => Bfs(fromId, toId)?.Select(s => s.Cmd).ToList();
+
+    private List<(int Room, string Cmd)>? Bfs(int fromId, int toId)
     {
         var prev = new Dictionary<int, (int From, string Cmd)>();
         var queue = new Queue<int>([fromId]);
@@ -372,12 +451,12 @@ public sealed class FakeMap : IMapService
             var id = queue.Dequeue();
             if (id == toId)
             {
-                var path = new List<string>();
-                for (var at = toId; at != fromId; at = prev[at].From) path.Insert(0, prev[at].Cmd);
+                var path = new List<(int, string)>();
+                for (var at = toId; at != fromId; at = prev[at].From) path.Insert(0, (at, prev[at].Cmd));
                 return path;
             }
             foreach (var e in Rooms.GetValueOrDefault(id)?.Exits ?? [])
-                if (seen.Add(e.ToRoomId))
+                if (e.ToRoomId >= 0 && seen.Add(e.ToRoomId))
                 {
                     prev[e.ToRoomId] = (id, e.Command);
                     queue.Enqueue(e.ToRoomId);
@@ -394,19 +473,33 @@ public sealed class FakeMap : IMapService
         Notified.Add(command);
         var isMove = DirectionWords.Contains(command) ||
                      GetRoom(CurrentRoomId)?.Exits.Any(e => string.Equals(e.Command, command, StringComparison.OrdinalIgnoreCase)) == true;
-        if (isMove) Moves.Add(command);
-        return isMove;
+        if (!isMove) return false;
+        Moves.Add(command);
+        if (AutoFollow && Follow(CurrentRoomId, command) is >= 0 and var to) SetCurrentRoom(to);
+        else Queue.Add(command);
+        return true;
     }
 
     public void CancelMove(bool all = false)
     {
         if (all) CancelAlls++;
         else Cancels++;
+        if (Queue.Count == 0) return;
+        if (all) Queue.Clear();
+        else Queue.RemoveAt(Queue.Count - 1);
     }
 
-    public void ConfirmMove() => Confirms++;
+    public void ConfirmMove()
+    {
+        Confirms++;
+        if (Queue.Count == 0) return;
+        var move = Queue[0];
+        Queue.RemoveAt(0);
+        if (Follow(CurrentRoomId, move) is >= 0 and var to) SetCurrentRoom(to);
+    }
 
-    public IReadOnlyList<int>? FindPathRooms(int fromId, int toId) => null;
+    public IReadOnlyList<int>? FindPathRooms(int fromId, int toId) =>
+        Bfs(fromId, toId) is { } p ? [fromId, .. p.Select(s => s.Room)] : null;
 
     public string? GetRoomProperty(int id, string key) => Properties.GetValueOrDefault((id, key));
 
@@ -417,6 +510,242 @@ public sealed class FakeMap : IMapService
     public void AddRoom(int id, string name, params (Direction Dir, string Cmd, int To)[] exits) =>
         Rooms[id] = new RoomInfo(id, name, name + " description", 1, "Town", 0, 0, 0, null, null,
             exits.Select(e => new ExitInfo(e.Dir, e.Cmd, e.To, false, false, false)).ToList(), new Dictionary<string, string>());
+
+    // ------------------------------------------------------------------ optional IMapService members
+
+    public bool UseRoomKeys { get; set; }
+
+    /// <summary>Like the real mapper: a key (or vnum), a short name or a name; the zone (name or number) restricts the search.</summary>
+    public int ResolveRoom(string reference, string? zone = null)
+    {
+        var s = reference.Trim();
+        if (s.Length == 0) return CurrentRoomId;
+        var rooms = Rooms.Values.Where(r => zone is null || r.ZoneName.Equals(zone, StringComparison.OrdinalIgnoreCase) ||
+                                            r.ZoneId.ToString(System.Globalization.CultureInfo.InvariantCulture) == zone).ToList();
+        if (int.TryParse(s, out var n)) return rooms.FirstOrDefault(r => (UseRoomKeys ? r.Id : r.Vnum ?? r.Id) == n)?.Id ?? -1;
+        return (rooms.FirstOrDefault(r => string.Equals(r.ShortName, s, StringComparison.OrdinalIgnoreCase))
+                ?? rooms.FirstOrDefault(r => string.Equals(r.Name, s, StringComparison.OrdinalIgnoreCase)))?.Id ?? -1;
+    }
+
+    public int RoomKeyOfVnum(int vnum, string? zone = null) =>
+        Rooms.Values.Where(r => (r.Vnum ?? r.Id) == vnum).Select(r => r.Id).DefaultIfEmpty(-1).First();
+
+    public string MapFilter { get; set; } = "";
+
+    private List<int> Filtered => MapFilter.Length == 0
+        ? Rooms.Keys.Order().ToList()
+        : AMud.ZScript.Functions.MapQuery.Evaluate(this, MapFilter).Order().ToList();
+
+    public int FilteredRoomCount => Filtered.Count;
+
+    public int FilteredRoom(int index) => Filtered is var f && index >= 1 && index <= f.Count ? f[index - 1] : -1;
+
+    private ExitInfo? FindExit(int roomId, string direction)
+    {
+        var room = GetRoom(roomId);
+        if (room is null) return null;
+        var byCommand = room.Exits.FirstOrDefault(e => string.Equals(e.Command, direction, StringComparison.OrdinalIgnoreCase));
+        if (byCommand is not null) return byCommand;
+        var dir = DirectionTable.ParseMapDirection(direction);
+        return dir == Direction.Other ? null : room.Exits.FirstOrDefault(e => e.Direction == dir);
+    }
+
+    private int Follow(int roomId, string direction) => FindExit(roomId, direction) is { ToRoomId: >= 0 } e ? e.ToRoomId : -1;
+
+    private void ReplaceExits(int roomId, Func<List<ExitInfo>, List<ExitInfo>> change)
+    {
+        if (GetRoom(roomId) is { } room) Rooms[roomId] = room with { Exits = change(room.Exits.ToList()) };
+    }
+
+    public int GetRoomLink(int roomId, string direction) => FindExit(roomId, direction) is { } e ? e.ToRoomId < 0 ? -2 : e.ToRoomId : -1;
+
+    public bool SetRoomLink(int roomId, string direction, int toRoomId, string? reverseDirection = null)
+    {
+        if (GetRoom(roomId) is null) return false;
+        var dir = DirectionTable.ParseMapDirection(direction);
+        var old = FindExit(roomId, direction);
+        ReplaceExits(roomId, l => l.Where(e => e != old).ToList());
+        if (toRoomId == -1) return true;
+        var to = toRoomId == -2 ? -1 : toRoomId == -3 ? roomId : toRoomId;
+        ReplaceExits(roomId, l => [.. l, new ExitInfo(dir, direction, to, false, false, false)]);
+        if (to >= 0 && to != roomId && reverseDirection is not "")
+        {
+            var rev = reverseDirection ?? Reverse(direction);
+            var oldBack = FindExit(to, rev);
+            ReplaceExits(to, l => [.. l.Where(e => e != oldBack), new ExitInfo(DirectionTable.ParseMapDirection(rev), rev, roomId, false, false, false)]);
+        }
+        return true;
+    }
+
+    private static string Reverse(string d) => d.ToLowerInvariant() switch
+    {
+        "n" => "s", "s" => "n", "e" => "w", "w" => "e", "ne" => "sw", "sw" => "ne", "nw" => "se", "se" => "nw", "u" => "d", "d" => "u",
+        _ => d,
+    };
+
+    public int GetRoomPortal(int roomId, string exitName) =>
+        GetRoom(roomId)?.Exits.FirstOrDefault(e => e.Direction == Direction.Other && string.Equals(e.Command, exitName, StringComparison.OrdinalIgnoreCase)) is { } e
+            ? e.ToRoomId < 0 ? -2 : e.ToRoomId
+            : -1;
+
+    public bool SetRoomPortal(int roomId, string exitName, int toRoomId)
+    {
+        if (GetRoom(roomId) is null || GetRoom(toRoomId) is null) return false;
+        ReplaceExits(roomId, l => [.. l.Where(e => !string.Equals(e.Command, exitName, StringComparison.OrdinalIgnoreCase)),
+            new ExitInfo(Direction.Other, exitName, toRoomId, false, false, false)]);
+        return true;
+    }
+
+    public Dictionary<(int Room, string Dir), string> Doors { get; } = new();
+
+    public string? DoorName(int roomId, string direction) => Doors.GetValueOrDefault((roomId, direction.ToLowerInvariant())) ?? "";
+
+    public bool SetDoor(int roomId, string direction, string? name = null)
+    {
+        if (GetRoom(roomId) is null || direction.Length == 0) return false;
+        Doors[(roomId, direction.ToLowerInvariant())] = name ?? "";
+        return true;
+    }
+
+    public Dictionary<string, (int To, bool Enabled)> Portals { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public int GetPortal(string name) => Portals.TryGetValue(name, out var p) ? p.To : -1;
+
+    public bool SetPortal(string name, int toRoomId)
+    {
+        if (GetRoom(toRoomId) is null) return false;
+        Portals[name] = (toRoomId, !Portals.TryGetValue(name, out var p) || p.Enabled);
+        return true;
+    }
+
+    public bool RemovePortal(string name) => Portals.Remove(name);
+
+    public bool? PortalEnabled(string name, bool? value = null)
+    {
+        if (!Portals.TryGetValue(name, out var p)) return null;
+        if (value is { } v) Portals[name] = (p.To, v);
+        return p.Enabled;
+    }
+
+    /// <summary>#MAKEROOM calls: (direction, name, description, from).</summary>
+    public List<(string Direction, string? Name, string? Description, int From)> MadeRooms { get; } = new();
+
+    public int MakeRoom(string direction, string? name = null, string? description = null, int fromRoomId = -1)
+    {
+        var from = fromRoomId >= 0 ? fromRoomId : CurrentRoomId;
+        if (GetRoom(from) is null || direction.Length == 0 && Queue.Count == 0) return -1;
+        if (direction.Length == 0)
+        {
+            direction = Queue[0];
+            Queue.RemoveAt(0);
+        }
+        MadeRooms.Add((direction, name, description, fromRoomId));
+        var parts = direction.Split('|');
+        var id = Rooms.Keys.DefaultIfEmpty(0).Max() + 1;
+        Rooms[id] = new RoomInfo(id, name ?? "", description ?? "", GetRoom(from)!.ZoneId, GetRoom(from)!.ZoneName, 0, 0, 0, null, null,
+            [], new Dictionary<string, string>());
+        SetRoomLink(from, parts[0], id, parts.Length >= 3 ? parts[2] : parts.Length == 2 ? parts[0] : null);
+        if (fromRoomId < 0) SetCurrentRoom(id);
+        return id;
+    }
+
+    public List<int> Merged { get; } = new();
+
+    public int MergeRooms(int roomId)
+    {
+        Merged.Add(roomId);
+        return 0;
+    }
+
+    public List<ZoneInfo> ZoneTable { get; } = new();
+
+    public IReadOnlyList<ZoneInfo> Zones => ZoneTable
+        .Concat(Rooms.Values.Select(r => new ZoneInfo(r.ZoneId, r.ZoneName)))
+        .GroupBy(z => z.Id).Select(g => g.First()).OrderBy(z => z.Id).ToList();
+
+    public bool RenameZone(int zoneId, string name)
+    {
+        if (Zones.All(z => z.Id != zoneId)) return false;
+        ZoneTable.RemoveAll(z => z.Id == zoneId);
+        ZoneTable.Add(new ZoneInfo(zoneId, name));
+        foreach (var r in Rooms.Values.Where(r => r.ZoneId == zoneId).ToList()) Rooms[r.Id] = r with { ZoneName = name };
+        return true;
+    }
+
+    public int SwitchZone(string name)
+    {
+        var zone = Zones.FirstOrDefault(z => string.Equals(z.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (zone is null)
+        {
+            zone = new ZoneInfo(Zones.Select(z => z.Id).DefaultIfEmpty(0).Max() + 1, name);
+            ZoneTable.Add(zone);
+        }
+        if (GetRoom(CurrentRoomId) is { } r) Rooms[r.Id] = r with { ZoneId = zone.Id, ZoneName = zone.Name };
+        return zone.Id;
+    }
+
+    public IReadOnlyList<string> PendingMoves => Queue;
+
+    public int NextRoomId => Queue.Count > 0 ? Follow(CurrentRoomId, Queue[0]) : -1;
+
+    public List<IReadOnlyList<string>> Requeued { get; } = new();
+
+    public void RequeueMoves(IReadOnlyList<string> commands)
+    {
+        Requeued.Add(commands);
+        Queue.InsertRange(0, commands);
+    }
+
+    public bool MoveCurrentRoom(string direction, bool clearQueue = false)
+    {
+        var to = Follow(CurrentRoomId, direction);
+        if (to < 0) return false;
+        if (clearQueue) Queue.Clear();
+        return SetCurrentRoom(to);
+    }
+
+    public int RecallRoomId { get; set; } = -1;
+
+    public List<IReadOnlyList<int>> Highlighted { get; } = new();
+
+    public void HighlightPath(IReadOnlyList<int> roomIds) => Highlighted.Add(roomIds);
+
+    public int WalkMode { get; set; }
+
+    public List<(string Kind, string Value)> Tags { get; } = new();
+
+    public void TagRoom(string kind, string value) => Tags.Add((kind, value));
+
+    public List<string> IgnoredLines { get; } = new();
+
+    public void IgnoreLine(string text) => IgnoredLines.Add(text);
+
+    public string LookCommand { get; set; } = "look";
+
+    public List<MapLookMode> Looks { get; } = new();
+
+    public void ExpectLook(MapLookMode mode) => Looks.Add(mode);
+
+    public bool? MapLocked { get; set; } = true;
+
+    public int ParseMode { get; set; }
+
+    public HashSet<string> Configurations { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public List<string> LoadedConfigurations { get; } = new();
+
+    public bool LoadConfiguration(string fileName)
+    {
+        if (!Configurations.Contains(fileName)) return false;
+        LoadedConfigurations.Add(fileName);
+        return true;
+    }
+
+    public Dictionary<string, int> Locations { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public void SetLocation(string name, int roomId) => Locations[name] = roomId;
+
+    public void RemoveLocation(string name) => Locations.Remove(name);
 }
 
 /// <summary>
@@ -516,6 +845,139 @@ public sealed class FakeUi : IClientUi
 
     public void WriteLog(string text) => LogLines.Add(text);
     public void SaveSettings() => Saves++;
+
+    // ------------------------------------------------------------------ members added for zScript
+
+    /// <summary>Every call of the added members, as "Member arg1 arg2".</summary>
+    public List<string> Calls { get; } = new();
+
+    public List<string> OpenWindows { get; } = new();
+    public HashSet<string> OtherSessions { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<(string Window, string Commands, bool Focus)> WindowCommands { get; } = new();
+    public bool MultipleSessions { get; set; }
+    public List<string> AllSessionCommands { get; } = new();
+    public string? Clipboard { get; set; }
+    public List<string> DebugLines { get; } = new();
+    public List<(int Back, string Text)> ReplacedLines { get; } = new();
+    public Dictionary<string, string> Preferences { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<string>? Packages { get; set; }
+    public string? UnlockPassword { get; set; }
+
+    public void OpenWindow(string window, IReadOnlyDictionary<string, string> options)
+    {
+        OpenWindows.Add(window);
+        Calls.Add($"OpenWindow {window} {string.Join("|", options.Select(o => o.Value.Length == 0 ? o.Key : o.Key + "=" + o.Value))}".TrimEnd());
+    }
+
+    public void CloseWindow(string window)
+    {
+        OpenWindows.Remove(window);
+        Calls.Add("CloseWindow " + window);
+    }
+
+    public void ClearWindow(string window) => Calls.Add("ClearWindow " + window);
+    public void RedirectOutput(string? window) => Calls.Add("RedirectOutput " + (window ?? "(main)"));
+    public IReadOnlyList<string> WindowNames => OpenWindows.Concat(OtherSessions).ToList();
+
+    public bool ExecuteInWindow(string window, string commands, bool focus)
+    {
+        if (!OtherSessions.Contains(window)) return false;
+        WindowCommands.Add((window, commands, focus));
+        return true;
+    }
+
+    public bool ExecuteInAllSessions(string commands)
+    {
+        if (!MultipleSessions) return false;
+        AllSessionCommands.Add(commands);
+        return true;
+    }
+
+    public bool OpenSession(string hostOrSession, int? port)
+    {
+        Calls.Add($"OpenSession {hostOrSession} {port}".TrimEnd());
+        return true;
+    }
+
+    public void RenameWindow(string name) => Calls.Add("RenameWindow " + name);
+    public void FocusWindow(string? window) => Calls.Add("FocusWindow " + (window ?? "(main)"));
+
+    public int? AutoHide(string window, int? newState)
+    {
+        Calls.Add($"AutoHide {window} {newState}".TrimEnd());
+        return null;
+    }
+
+    public async Task LockAsync(string password)
+    {
+        Calls.Add("Lock " + password);
+        UnlockPassword = password;
+        await Task.CompletedTask;
+    }
+
+    public bool EditSetting(AMud.Core.Model.SettingItem item)
+    {
+        Calls.Add("EditSetting " + item.Name);
+        return true;
+    }
+
+    public void SetFrozen(bool frozen) => Calls.Add("SetFrozen " + frozen);
+    public void SetWordWrap(bool enabled, int column) => Calls.Add($"SetWordWrap {enabled} {column}");
+    public void ShowImage(string? path) => Calls.Add("ShowImage " + (path is null ? "(close)" : Path.GetFileName(path)));
+    public void SetIconState(int state) => Calls.Add("SetIconState " + state);
+    public string? ClipboardText { get => Clipboard; set => Clipboard = value; }
+
+    public bool LaunchProgram(string commandLine)
+    {
+        Calls.Add("LaunchProgram " + commandLine);
+        return true;
+    }
+
+    public bool ShowHelp(string? topic) => false;
+
+    public void SetSystemStyle(int style, IReadOnlyDictionary<string, string> definition) =>
+        Calls.Add($"SetSystemStyle {style} {string.Join(",", definition.Select(d => d.Key + ":" + d.Value))}");
+
+    public void ReplaceLine(int linesBack, StyledLine line) => ReplacedLines.Add((linesBack, line.Text));
+    public void RemoveLines(int count) => Calls.Add("RemoveLines " + count);
+
+    public string? Preference(string id, string? newValue)
+    {
+        var previous = Preferences.GetValueOrDefault(id);
+        if (newValue is not null) Preferences[id] = newValue;
+        return previous;
+    }
+
+    public bool LoadPackage(string path)
+    {
+        Calls.Add("LoadPackage " + Path.GetFileName(path));
+        return true;
+    }
+
+    public bool UnloadPackage(string name)
+    {
+        Calls.Add("UnloadPackage " + name);
+        return true;
+    }
+
+    public IReadOnlyList<string>? GetPackages(string? window) => Packages;
+
+    public bool SetPackages(string? window, IReadOnlyList<string> packages)
+    {
+        Packages = packages.ToList();
+        return true;
+    }
+
+    public void ShowDebugger(bool? show) => Calls.Add("ShowDebugger " + (show?.ToString() ?? "toggle"));
+    public void DebugMessage(string text) => DebugLines.Add(text);
+
+    public string? ActiveWindow { get; set; }
+    public int SessionNumber { get; set; } = 1;
+    public string SelectedText { get; set; } = "";
+    public string ClickedLine { get; set; } = "";
+    public string ClickedWord { get; set; } = "";
+    public int ClickedColumn { get; set; }
+    public string MenuCaption { get; set; } = "";
 }
 
 /// <summary>A stand-in for another script engine (e.g. Lua) that returns canned results from <see cref="Run"/>.</summary>

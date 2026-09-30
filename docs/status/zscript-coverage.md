@@ -8,67 +8,69 @@ Status:
 
 - **implemented**: behaves as documented.
 - **partial**: works, with the limitation given in the notes (usually a host feature that `IClientHost` does not expose).
+- **n/a**: cannot exist on a cross-platform client (the notes give the reason); parsed normally, running it reports
+  "#XYZ is not supported on this platform: reason" once and does nothing.
 - **missing**: parsed normally; running it reports "#XYZ is not implemented yet" once and does nothing.
 
-| | Implemented | Partial | Missing | Total |
-|---|---:|---:|---:|---:|
-| Commands | 148 | 40 | 62 | 250 |
-| Functions | 137 | 44 | 50 | 231 |
+| | Implemented | Partial | n/a | Missing | Total |
+|---|---:|---:|---:|---:|---:|
+| Commands | 241 | 2 | 7 | 0 | 250 |
+| Functions | 219 | 2 | 10 | 0 | 231 |
 
 Language features (parser and interpreter) are covered by the tests in `tests/AMud.ZScript.Tests`; see
 `src/AMud.ZScript/README.md` for the design and the documented deviations from cMUD.
 
 ## Commands
 
-| Command | Min. abbreviation | Status | Notes |
+| Command | Min. abbreviation | Status | Notes (limitation or n/a reason) |
 |---|---|---|---|
 | #ABORT | #AB | implemented |  |
 | #ACTION | #AC | implemented |  |
 | #ADD | #AD | implemented |  |
 | #ADDITEM | #ADDI | implemented |  |
 | #ADDKEY | #ADDK | implemented |  |
-| #AFK | #AFK | missing | needs a UI dialog |
+| #AFK | #AFK | implemented |  |
 | #ALARM | #ALA | implemented |  |
 | #ALIAS | #AL | implemented |  |
-| #ALL | #ALL | partial | runs the commands in the current session only |
+| #ALL | #ALL | implemented |  |
 | #BACKUP | #BA | implemented |  |
 | #BEEP | #BE | implemented |  |
 | #BREAK | #BR | implemented |  |
-| #BUTTON | #BU | partial | the button bar is drawn by the UI: geometry, colours and images are stored in the button's extensions |
+| #BUTTON | #BU | implemented |  |
 | #C+ | #C+ | implemented |  |
 | #C- | #C- | implemented |  |
 | #CALL | #CALL | implemented |  |
-| #CAPTURE | #CAP | partial | captures the current line only |
+| #CAPTURE | #CAP | implemented |  |
 | #CASE | #CA | implemented |  |
 | #CHARACTER | #CH | implemented |  |
 | #CLASS | #CLA | implemented |  |
-| #CLOSE | #CL | partial | window names are ignored (one window per session) |
+| #CLOSE | #CL | implemented |  |
 | #CLR | #CLR | implemented |  |
 | #CMD | #CMD | implemented |  |
 | #COLOR | #CO | implemented |  |
-| #COM | #COM | missing | COM is Windows-only |
+| #COM | #COM | implemented |  |
 | #CONDITION | #COND | implemented |  |
-| #CONFIGURE | #CONF | missing | no mapper configuration files |
+| #CONFIGURE | #CONF | implemented |  |
 | #CONNECT | #CON | implemented |  |
 | #CONTINUE | #CONT | implemented |  |
 | #CR | #CR | implemented |  |
 | #CW | #CW | implemented |  |
-| #DBCLOSE | #DBC | missing | the cMUD database module is not implemented |
-| #DBDELETE | #DBD | missing | the cMUD database module is not implemented |
-| #DBFIRST | #DBF | missing | the cMUD database module is not implemented |
-| #DBGET | #DBG | missing | the cMUD database module is not implemented |
-| #DBLOAD | #DBL | missing | the cMUD database module is not implemented |
-| #DBNEXT | #DBN | missing | the cMUD database module is not implemented |
-| #DBOFFLINE | #DBOF | missing | the cMUD database module is not implemented |
-| #DBONLINE | #DBON | missing | the cMUD database module is not implemented |
-| #DBPREV | #DBPR | missing | the cMUD database module is not implemented |
-| #DBPUT | #DBP | missing | the cMUD database module is not implemented |
-| #DBRESET | #DBR | missing | the cMUD database module is not implemented |
-| #DBSAVE | #DBS | missing | the cMUD database module is not implemented |
-| #DDE | #DD | missing | DDE is Windows-only |
-| #DEBUG | #DEB | partial | raises the aMUD.Debug event (there is no script debugger) |
-| #DEBUGFILE | #DEBUGFILE | missing | no raw debug files |
-| #DEFAULT | #DEF | partial | the history, focus, map-direction and class characters are not configurable |
+| #DBCLOSE | #DBC | implemented |  |
+| #DBDELETE | #DBD | implemented |  |
+| #DBFIRST | #DBF | implemented |  |
+| #DBGET | #DBG | implemented |  |
+| #DBLOAD | #DBL | implemented |  |
+| #DBNEXT | #DBN | implemented |  |
+| #DBOFFLINE | #DBOF | implemented |  |
+| #DBONLINE | #DBON | implemented |  |
+| #DBPREV | #DBPR | implemented |  |
+| #DBPUT | #DBP | implemented |  |
+| #DBRESET | #DBR | implemented |  |
+| #DBSAVE | #DBS | implemented |  |
+| #DDE | #DD | n/a | DDE (Dynamic Data Exchange) is a Windows-only inter-process protocol |
+| #DEBUG | #DEB | implemented |  |
+| #DEBUGFILE | #DEBUGFILE | implemented |  |
+| #DEFAULT | #DEF | partial | the class character (position 10) is not configurable: class paths always use / |
 | #DELCLASS | #DELC | implemented |  |
 | #DELITEM | #DELI | implemented |  |
 | #DELKEY | #DELK | implemented |  |
@@ -76,102 +78,102 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | #DESCRIBE | #DES | implemented |  |
 | #DIRECTION | #DIR | implemented |  |
 | #DISCONNECT | #DI | implemented |  |
-| #DOOR | #DOOR | missing | IMapService cannot edit exits |
+| #DOOR | #DOOR | implemented |  |
 | #DUMP | #DUMP | implemented |  |
 | #ECHO | #EC | implemented |  |
-| #ECHOPROMPT | #ECHOP | partial | shown as a complete line (no partial-line output in IClientHost) |
-| #EDITOR | #ED | missing | needs the UI |
+| #ECHOPROMPT | #ECHOP | implemented |  |
+| #EDITOR | #ED | implemented |  |
 | #ERASE | #ERA | implemented |  |
 | #EVALUATE | #EVA | implemented |  |
 | #EVENT | #EV | implemented |  |
 | #EXECUTE | #EXE | implemented |  |
-| #EXECWIN | #EXECW | partial | aMUD has one window per session: the commands run in the current one |
+| #EXECWIN | #EXECW | implemented |  |
 | #EXIT | #EXIT | implemented |  |
 | #EXPAND | #EXPAND | implemented |  |
-| #FILE | #FI | partial | files are confined to ZScriptOptions.DataDirectory |
-| #FIND | #FIN | missing | the mapper reads rooms itself; the database module is not implemented |
-| #FIRE | #FIRE | partial | single-state pattern triggers are matched by the engine; multi-state triggers are not advanced |
+| #FILE | #FI | implemented |  |
+| #FIND | #FIN | implemented |  |
+| #FIRE | #FIRE | implemented |  |
 | #FORALL | #FO | implemented |  |
-| #FREEZE | #FR | missing | needs the UI |
-| #FTP | #FTP | missing | not implemented in cMUD either |
+| #FREEZE | #FR | implemented |  |
+| #FTP | #FTP | n/a | not implemented in cMUD 3.34 either (its help says "Not currently implemented in CMUD") |
 | #FUNCTION | #FU | implemented |  |
-| #GAG | #GA | partial | a line count gags only the current line |
+| #GAG | #GA | implemented |  |
 | #GAGBLOCK | #GAGB | implemented |  |
 | #GAGLOG | #GAGLOG | implemented |  |
 | #GAGOFF | #GAGOFF | implemented |  |
 | #GAGON | #GAGON | implemented |  |
-| #GAGSPACE | #GAGS | partial | the following blank lines are not gagged |
+| #GAGSPACE | #GAGS | implemented |  |
 | #GAUGE | #GAU | implemented |  |
-| #H+ | #H+ | missing | command history is in the UI |
-| #H- | #H- | missing | command history is in the UI |
-| #HELP | #HE | partial | shows the command syntax from the command table |
+| #H+ | #H+ | implemented |  |
+| #H- | #H- | implemented |  |
+| #HELP | #HE | implemented |  |
 | #HIGHLIGHT | #HI | implemented |  |
-| #HISTLOAD | #HISTL | missing | command history is in the UI |
-| #HISTORY | #HIS | missing | command history is in the UI |
-| #HISTSAVE | #HISTS | missing | command history is in the UI |
+| #HISTLOAD | #HISTL | implemented |  |
+| #HISTORY | #HIS | implemented |  |
+| #HISTSAVE | #HISTS | implemented |  |
 | #HOST | #HO | implemented |  |
 | #IF | #I | implemented |  |
 | #IGNORE | #IG | implemented |  |
-| #IMAGE | #IM | missing | needs the UI |
+| #IMAGE | #IM | implemented |  |
 | #INPUT | #IN | implemented |  |
 | #KEY | #KE | implemented |  |
-| #KILLALL | #KI | partial | removes every setting in the profile |
-| #LAUNCH | #LAUNCH | missing | launching programs is not allowed from scripts |
+| #KILLALL | #KI | implemented |  |
+| #LAUNCH | #LAUNCH | implemented |  |
 | #LMAP | #LM | implemented |  |
-| #LOAD | #LOA | missing | packages are loaded by the application |
+| #LOAD | #LOA | implemented |  |
 | #LOCAL | #LOCAL | implemented |  |
-| #LOCATION | #LOC | partial | location markers are LocationSetting settings; there is no separate 'current scripting location' |
+| #LOCATION | #LOC | implemented |  |
 | #LOG | #LO | implemented |  |
-| #LOOK | #LOOK | missing | the mapper reads rooms itself |
+| #LOOK | #LOOK | implemented |  |
 | #LOOP | #LOO | implemented |  |
 | #LOOPDB | #LOOPDB | implemented |  |
-| #LOOPVIEW | #LOOPV | missing | the cMUD database module is not implemented |
+| #LOOPVIEW | #LOOPV | implemented |  |
 | #LUA | #LUA | implemented |  |
-| #MAKEROOM | #MAKE | missing | IMapService cannot create rooms |
-| #MAKEWINDOW | #MAKEW | missing | needs the UI |
-| #MAP | #MAP | partial | tells the mapper about the move (IMapService.NotifyMove) and records it in the current path |
-| #MAPQUERY | #MAPQ | partial | results are listed in the output (see %mapquery for the supported SQL) |
+| #MAKEROOM | #MAKE | implemented |  |
+| #MAKEWINDOW | #MAKEW | implemented |  |
+| #MAP | #MAP | implemented |  |
+| #MAPQUERY | #MAPQ | implemented |  |
 | #MARK | #MA | implemented |  |
 | #MATH | #MAT | implemented |  |
-| #MEDIA | #ME | missing | no media player |
+| #MEDIA | #ME | implemented |  |
 | #MENU | #MEN | implemented |  |
-| #MERGE | #MER | missing | IMapService cannot merge rooms |
+| #MERGE | #MER | implemented |  |
 | #MESSAGE | #MES | implemented |  |
-| #MODULE | #MODULE | partial | modules are top-level classes of object type Module; without a name the default class is reset (modules are not listed) |
-| #MOVE | #MO | partial | uses IMapService.NotifyMove |
-| #MSS | #MSS | missing | Windows Script Host is not available |
+| #MODULE | #MODULE | implemented |  |
+| #MOVE | #MO | implemented |  |
+| #MSS | #MSS | n/a | the Microsoft Script Control (Windows Script Host: VBScript, JScript) is a Windows-only ActiveX component; use #LUA or zScript |
 | #MXP | #MXP | implemented |  |
 | #MXPTRIG | #MXPTRIG | implemented |  |
-| #NAME | #NA | missing | needs the UI |
-| #NEW | #NE | missing | the cMUD database module is not implemented |
+| #NAME | #NA | implemented |  |
+| #NEW | #NE | implemented |  |
 | #NEWVAR | #NEWV | implemented |  |
 | #NODEF | #NOD | implemented |  |
 | #NODIR | #NODIR | implemented |  |
 | #NOINPUT | #NOIN | implemented |  |
-| #NOMAP | #NOMAP | partial | raises the aMUD.MapIgnoreLine event for the mapper |
+| #NOMAP | #NOMAP | implemented |  |
 | #NOOP | #NO | implemented |  |
 | #NOSAVE | #NOSAVE | implemented |  |
-| #OK | #OK | partial | confirms the mapper's oldest pending move; slow walks send their next step on #OK (not on the prompt) |
+| #OK | #OK | implemented |  |
 | #ONINPUT | #ONIN | implemented |  |
 | #PATH | #PA | implemented |  |
-| #PATHHIGH | #PATHH | missing | IMapService cannot highlight paths |
+| #PATHHIGH | #PATHH | implemented |  |
 | #PAUSE | #PAU | implemented |  |
-| #PCOL | #PCOL | partial | only the current line (YStart/YEnd are ignored) |
+| #PCOL | #PCOL | implemented |  |
 | #PICK | #PI | implemented |  |
 | #PLAY | #PL | implemented |  |
-| #PLUGIN | #PLU | missing | not implemented in cMUD either |
-| #PORTAL | #POR | missing | IMapService has no portals |
+| #PLUGIN | #PLU | n/a | not implemented in cMUD 3.34 either (its help says "Not currently implemented in CMUD"); zMUD plugins were Windows DLL/COM objects |
+| #PORTAL | #POR | implemented |  |
 | #PRINT | #PRINT | implemented |  |
-| #PRIORITY | #PRI | partial | runs its commands; the zMUD 'block incoming text' effect is not needed |
+| #PRIORITY | #PRI | implemented |  |
 | #PROMPT | #PR | implemented |  |
-| #PSUB | #PS | partial | only the current line (YStart/YEnd are ignored) |
-| #PUEBLO | #PUEBLO | missing | Pueblo is not supported |
+| #PSUB | #PS | implemented |  |
+| #PUEBLO | #PUEBLO | implemented |  |
 | #PW | #PW | implemented |  |
-| #QUERY | #QU | missing | the cMUD database module is not implemented |
-| #QUEUE | #QUE | missing | IMapService has no direction queue access |
+| #QUERY | #QU | implemented |  |
+| #QUEUE | #QUE | implemented |  |
 | #RAISEEVENT | #RAISE | implemented |  |
-| #READ | #REA | partial | files are confined to ZScriptOptions.DataDirectory |
-| #RECALL | #RECALL | missing | IMapService has no recall room |
+| #READ | #REA | implemented |  |
+| #RECALL | #RECALL | implemented |  |
 | #RECORD | #REC | implemented |  |
 | #REGEX | #REG | implemented |  |
 | #RENAME | #REN | implemented |  |
@@ -184,35 +186,35 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | #SAVE | #SAV | implemented |  |
 | #SAY | #SA | implemented |  |
 | #SAYADD | #SAYA | implemented |  |
-| #SAYPROMPT | #SAYP | partial | shown as a complete line (no partial-line output in IClientHost) |
-| #SCRIPT | #SCR | missing | Windows Script Host is not available |
-| #SCROLL | #SC | missing | needs the scrollback |
-| #SECTION | #SECT | partial | scripts run on one thread, so a section never blocks |
+| #SAYPROMPT | #SAYP | implemented |  |
+| #SCRIPT | #SCR | n/a | the Microsoft Script Control (Windows Script Host: VBScript, JScript) is a Windows-only ActiveX component; use #LUA or zScript |
+| #SCROLL | #SC | implemented |  |
+| #SECTION | #SECT | implemented |  |
 | #SEND | #SE | implemented |  |
 | #SENDGMCP | #SENDGMCP | implemented |  |
 | #SENDPROMPT | #SENDP | implemented |  |
 | #SENDRAW | #SENDRAW | implemented |  |
-| #SENDSB | #SENDSB | missing | IClientHost has no telnet subnegotiation API |
-| #SESSION | #SES | partial | connects the current session to a host and port; new windows are not opened |
+| #SENDSB | #SENDSB | implemented |  |
+| #SESSION | #SES | implemented |  |
 | #SET | #SET | implemented |  |
 | #SETPROMPT | #SETP | implemented |  |
 | #SHOW | #SH | implemented |  |
-| #SHOWARR | #SHOWARR | partial | arrays are string lists (0-based in the %arr functions) |
+| #SHOWARR | #SHOWARR | implemented |  |
 | #SHOWDB | #SHOWDB | implemented |  |
-| #SHOWPROMPT | #SHOWP | partial | processed as a complete line |
+| #SHOWPROMPT | #SHOWP | implemented |  |
 | #SHOWTABLE | #SHOWT | implemented |  |
 | #SIGNAL | #SIG | implemented |  |
 | #SLOW | #SL | implemented |  |
 | #SORT | #SOR | implemented |  |
-| #SQLCLOSE | #SQLCLOSE | missing | SQL connections are not implemented |
-| #SQLDB | #SQLDB | missing | SQL connections are not implemented |
-| #SS | #SS | missing | Windows Script Host is not available |
+| #SQLCLOSE | #SQLCLOSE | implemented |  |
+| #SQLDB | #SQLDB | implemented |  |
+| #SS | #SS | n/a | the Microsoft Script Control (Windows Script Host: VBScript, JScript) is a Windows-only ActiveX component; use #LUA or zScript |
 | #STATE | #STA | implemented |  |
-| #STATUS | #ST | partial | stored as a status bar item; shown with IClientHost.SetStatus and IClientUi.SetStatusItem |
+| #STATUS | #ST | implemented |  |
 | #STEP | #STE | implemented |  |
 | #STOP | #STO | implemented |  |
-| #STWIN | #STW | partial | stored as the status bar item "stwin"; shown with IClientHost.SetStatus and IClientUi.SetStatusItem |
-| #STYLE | #STY | partial | fore/back/bold/italic/underline; fonts and sizes are ignored; numbered system styles are not supported |
+| #STWIN | #STW | implemented |  |
+| #STYLE | #STY | partial | font:name and size:n are passed to the UI for system styles only; a text run (StyledLine) has no font, so user styles apply colours and attributes |
 | #SUBSTITUTE | #SU | implemented |  |
 | #SUSPEND | #SUS | implemented |  |
 | #SWITCH | #SW | implemented |  |
@@ -220,16 +222,16 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | #T- | #T- | implemented |  |
 | #T? | #T? | implemented |  |
 | #TAB | #TA | implemented |  |
-| #TAG | #TAG | partial | raises the aMUD.MapTag event for the mapper |
-| #TELEPORT | #TE | partial | zones are not used to disambiguate rooms |
+| #TAG | #TAG | implemented |  |
+| #TELEPORT | #TE | implemented |  |
 | #TEMP | #TEMP | implemented |  |
 | #TEMPVAR | #TEMPV | implemented |  |
-| #TEST | #TEST | missing | internal cMUD command |
-| #THREAD | #TH | partial | threads are cooperative: they run on the script thread and interleave only at waits |
+| #TEST | #TEST | n/a | an undocumented internal cMUD developer command (no help article, no documented behaviour) |
+| #THREAD | #TH | implemented |  |
 | #TIMER | #TI | implemented |  |
-| #TRACK | #TRA | missing | the map window's tracking is not exposed to scripts |
+| #TRACK | #TRA | implemented |  |
 | #TRIGGER | #TR | implemented |  |
-| #TSET | #TS | partial | without a value the countdown restarts (the interval is not re-measured) |
+| #TSET | #TS | implemented |  |
 | #TYPE | #TY | implemented |  |
 | #TZERO | #TZ | implemented |  |
 | #UNALIAS | #UNA | implemented |  |
@@ -239,39 +241,39 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | #UNEVENT | #UNE | implemented |  |
 | #UNGAG | #UNG | implemented |  |
 | #UNKEY | #UNK | implemented |  |
-| #UNLOAD | #UNLOAD | missing | packages are loaded by the application |
+| #UNLOAD | #UNLOAD | implemented |  |
 | #UNLOC | #UNLOC | implemented |  |
 | #UNMENU | #UNM | implemented |  |
 | #UNPATH | #UNPA | implemented |  |
-| #UNPORTAL | #UNP | missing | IMapService has no portals |
+| #UNPORTAL | #UNP | implemented |  |
 | #UNSTYLE | #UNSTY | implemented |  |
 | #UNTAB | #UNTA | implemented |  |
 | #UNTIL | #UN | implemented |  |
 | #UNTRIGGER | #UNT | implemented |  |
 | #UNVAR | #UNV | implemented |  |
-| #UNWATCH | #UNW | missing | no script debugger |
+| #UNWATCH | #UNW | implemented |  |
 | #UPDATE | #UP | implemented |  |
 | #URL | #URL | implemented |  |
 | #VARFUNC | #VARF | implemented |  |
 | #VARIABLE | #VA | implemented |  |
 | #VERBATIM | #VERB | implemented |  |
 | #VERSION | #VE | implemented |  |
-| #VIEW | #VI | missing | the cMUD database module is not implemented |
+| #VIEW | #VI | implemented |  |
 | #WAIT | #WA | implemented |  |
-| #WAITFOR | #WAITFOR | partial | implemented with a temporary trigger; captures of the awaited line are not passed to the script |
+| #WAITFOR | #WAITFOR | implemented |  |
 | #WAITSIGNAL | #WAITSIG | implemented |  |
-| #WAITTHREAD | #WAITTH | partial | waits for the thread to finish; the 'suspend' flag is not supported |
-| #WALK | #WAL | partial | fast walk only; zones are not used to disambiguate rooms |
-| #WATCH | #WAT | missing | no script debugger |
+| #WAITTHREAD | #WAITTH | implemented |  |
+| #WALK | #WAL | implemented |  |
+| #WATCH | #WAT | implemented |  |
 | #WHILE | #WH | implemented |  |
 | #WINDOW | #WIN | implemented |  |
-| #WITHLOC | #WITHLOC | missing | there is no separate scripting location |
+| #WITHLOC | #WITHLOC | implemented |  |
 | #WIZLIST | #WI | implemented |  |
-| #WRAP | #WR | missing | word wrap is a UI preference |
+| #WRAP | #WR | implemented |  |
 | #WRITE | #WRI | implemented |  |
 | #WRITELOG | #WRITELOG | implemented |  |
 | #YESNO | #YE | implemented |  |
-| #ZONE | #ZONE | missing | IMapService has no zones API |
+| #ZONE | #ZONE | implemented |  |
 
 ### aMUD command extensions
 
@@ -284,7 +286,7 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 
 ## Functions
 
-| Function | Status | Notes |
+| Function | Status | Notes (limitation or n/a reason) |
 |---|---|---|
 | %abs | implemented |  |
 | %additem | implemented |  |
@@ -292,13 +294,13 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | %alarm | implemented |  |
 | %alias | implemented |  |
 | %ansi | implemented |  |
-| %array | partial | arrays are string lists |
-| %arrget | partial | arrays are string lists |
-| %arrhigh | partial | arrays are string lists |
-| %arrset | partial | arrays are string lists |
+| %array | implemented |  |
+| %arrget | implemented |  |
+| %arrhigh | implemented |  |
+| %arrset | implemented |  |
 | %ascii | implemented |  |
-| %autohide | missing | needs the UI |
-| %average | missing | the cMUD database module is not implemented |
+| %autohide | implemented |  |
+| %average | implemented |  |
 | %begins | implemented |  |
 | %bitand | implemented |  |
 | %bitnot | implemented |  |
@@ -307,79 +309,79 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | %bitshift | implemented |  |
 | %bittest | implemented |  |
 | %bitxor | implemented |  |
-| %btncol | missing | button colours are drawn by the UI |
+| %btncol | implemented |  |
 | %btnenable | implemented |  |
-| %btnimage | missing | needs the UI |
+| %btnimage | implemented |  |
 | %case | implemented |  |
 | %char | implemented |  |
-| %charcomment | partial | stored in the profile options |
-| %charnotes | partial | stored in the profile options |
+| %charcomment | implemented |  |
+| %charnotes | implemented |  |
 | %class | implemented |  |
-| %clip | missing | needs clipboard access |
+| %clip | implemented |  |
 | %color | implemented |  |
 | %colorname | implemented |  |
-| %colorsyntax | missing | no colour syntax preference |
-| %comactive | missing | COM is Windows-only |
-| %comcreate | missing | COM is Windows-only |
-| %comget | missing | COM is Windows-only |
-| %comset | missing | COM is Windows-only |
+| %colorsyntax | implemented |  |
+| %comactive | n/a | COM (OLE Automation) objects exist only on Windows |
+| %comcreate | n/a | COM (OLE Automation) objects exist only on Windows |
+| %comget | implemented |  |
+| %comset | implemented |  |
 | %concat | implemented |  |
 | %copy | implemented |  |
-| %count | missing | the cMUD database module is not implemented |
+| %count | implemented |  |
 | %countlist | implemented |  |
 | %crtonl | implemented |  |
 | %db | implemented |  |
-| %dbget | missing | the cMUD database module is not implemented |
+| %dbget | implemented |  |
 | %dbitems | implemented |  |
 | %dbkey | implemented |  |
 | %dbkeys | implemented |  |
-| %dblist | missing | the cMUD database module is not implemented |
-| %dbmax | missing | the cMUD database module is not implemented |
-| %dbmin | missing | the cMUD database module is not implemented |
+| %dblist | implemented |  |
+| %dbmax | implemented |  |
+| %dbmin | implemented |  |
 | %dbvalues | implemented |  |
-| %dde | missing | DDE is Windows-only |
-| %ddeclose | missing | DDE is Windows-only |
-| %ddemacro | missing | DDE is Windows-only |
-| %ddeopen | missing | DDE is Windows-only |
-| %ddepoke | missing | DDE is Windows-only |
+| %dde | n/a | DDE (Dynamic Data Exchange) is a Windows-only inter-process protocol |
+| %ddeclose | n/a | DDE (Dynamic Data Exchange) is a Windows-only inter-process protocol |
+| %ddemacro | n/a | DDE (Dynamic Data Exchange) is a Windows-only inter-process protocol |
+| %ddeopen | n/a | DDE (Dynamic Data Exchange) is a Windows-only inter-process protocol |
+| %ddepoke | n/a | DDE (Dynamic Data Exchange) is a Windows-only inter-process protocol |
 | %defined | implemented |  |
 | %delete | implemented |  |
 | %delitem | implemented |  |
 | %delkey | implemented |  |
 | %delnitem | implemented |  |
-| %destroom | missing | not available through IMapService |
+| %destroom | implemented |  |
 | %dice | implemented |  |
 | %diceavg | implemented |  |
 | %dicedev | implemented |  |
 | %dicemax | implemented |  |
 | %dicemin | implemented |  |
-| %doorname | partial | door names are not stored by IMapService; the exit command is returned for doors |
+| %doorname | implemented |  |
 | %dups | implemented |  |
 | %ends | implemented |  |
 | %eval | implemented |  |
 | %exec | implemented |  |
-| %exp | missing | sub-expression history is not kept |
-| %expand | partial | the level argument is ignored (always one full expansion) |
+| %exp | implemented |  |
+| %expand | implemented |  |
 | %expanddb | implemented |  |
 | %expandlist | implemented |  |
 | %filesize | implemented |  |
-| %find | missing | the cMUD database module is not implemented |
+| %find | implemented |  |
 | %float | implemented |  |
 | %format | implemented |  |
-| %getglobal | partial | kept in memory for the application's lifetime (no INI file) |
+| %getglobal | implemented |  |
 | %grep | implemented |  |
-| %gsl | missing | GSL is not supported |
-| %handle | missing | no window handles |
+| %gsl | n/a | GSL is Simutronics' retired proprietary protocol (current Simutronics games use their XML protocol); it is not documented, so no client can decode it |
+| %handle | n/a | native window handles (HWND) only exist on Windows; zMUD plugins used them and aMUD has no plugin API |
 | %hexcolor | implemented |  |
 | %hexnum | implemented |  |
 | %hexstr | implemented |  |
 | %htmldecode | implemented |  |
 | %htmlencode | implemented |  |
-| %iconstate | missing | needs the UI |
+| %iconstate | implemented |  |
 | %if | implemented |  |
 | %insert | implemented |  |
 | %int | implemented |  |
-| %inwalk | partial | slow walks only |
+| %inwalk | implemented |  |
 | %isfloat | implemented |  |
 | %iskey | implemented |  |
 | %ismember | implemented |  |
@@ -387,27 +389,27 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | %isvalue | implemented |  |
 | %item | implemented |  |
 | %json | implemented |  |
-| %lastdir | missing | not available through IMapService |
+| %lastdir | implemented |  |
 | %left | implemented |  |
 | %leftback | implemented |  |
 | %len | implemented |  |
-| %line | partial | only lines seen by triggers are remembered |
+| %line | implemented |  |
 | %list | implemented |  |
 | %literal | implemented |  |
-| %look | missing | not available through IMapService |
+| %look | implemented |  |
 | %lower | implemented |  |
-| %mapfilter | missing | not available through IMapService |
-| %maplocked | missing | not available through IMapService |
-| %mapquery | partial | a subset of SQL (AND/OR/NOT, LIKE, comparisons on Name, Desc, ZoneID, room id, IDName, Notes and room properties) |
-| %mapvnum | partial | room keys and vnums are the same number in IMapService |
+| %mapfilter | implemented |  |
+| %maplocked | implemented |  |
+| %mapquery | implemented |  |
+| %mapvnum | implemented |  |
 | %match | implemented |  |
 | %max | implemented |  |
-| %mcp | missing | MCP is not supported |
+| %mcp | implemented |  |
 | %min | implemented |  |
 | %mod | implemented |  |
-| %mss | missing | Windows Script Host is not available |
-| %nextdir | partial | slow walks only |
-| %nextroom | missing | not available through IMapService |
+| %mss | n/a | the Microsoft Script Control (VBScript, JScript) is a Windows-only ActiveX component; use #LUA or zScript |
+| %nextdir | implemented |  |
+| %nextroom | implemented |  |
 | %nltocr | implemented |  |
 | %norm | implemented |  |
 | %null | implemented |  |
@@ -416,14 +418,14 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | %numitems | implemented |  |
 | %numkeys | implemented |  |
 | %numparam | implemented |  |
-| %numrec | missing | the cMUD database module is not implemented |
-| %numrooms | partial | counts IMapService.FindRooms("") |
+| %numrec | implemented |  |
+| %numrooms | implemented |  |
 | %numwords | implemented |  |
-| %numzones | missing | not available through IMapService |
-| %packages | missing | packages are managed by the application |
+| %numzones | implemented |  |
+| %packages | implemented |  |
 | %param | implemented |  |
 | %params | implemented |  |
-| %parsemode | missing | not available through IMapService |
+| %parsemode | implemented |  |
 | %parsenumbers | implemented |  |
 | %pat | implemented |  |
 | %pathcompress | implemented |  |
@@ -432,21 +434,21 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | %pathreverse | implemented |  |
 | %pick | implemented |  |
 | %pop | implemented |  |
-| %portal | missing | not available through IMapService |
-| %portalenable | missing | not available through IMapService |
-| %portalenabled | missing | not available through IMapService |
+| %portal | implemented |  |
+| %portalenable | implemented |  |
+| %portalenabled | implemented |  |
 | %pos | implemented |  |
-| %pref | partial | preferences are stored in the profile options and have no effect |
+| %pref | implemented |  |
 | %priority | implemented |  |
 | %prompt | implemented |  |
 | %proper | implemented |  |
 | %push | implemented |  |
-| %query | missing | the cMUD database module is not implemented |
+| %query | implemented |  |
 | %quote | implemented |  |
 | %quoteregex | implemented |  |
 | %random | implemented |  |
 | %read | implemented |  |
-| %ref | partial | returns a copy of the value, not a live reference |
+| %ref | implemented |  |
 | %regex | implemented |  |
 | %remove | implemented |  |
 | %repeat | implemented |  |
@@ -456,43 +458,43 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | %rgb | implemented |  |
 | %right | implemented |  |
 | %rightback | implemented |  |
-| %roomcol | partial | stored as a room property through IMapService |
-| %roomcom | partial | stored as a room property through IMapService |
-| %roomcontents | partial | stored as a room property through IMapService |
-| %roomcost | partial | stored as a room property through IMapService |
-| %roomdesc | partial | reads RoomInfo; setting stores a room property through IMapService.SetRoomProperty |
+| %roomcol | implemented |  |
+| %roomcom | implemented |  |
+| %roomcontents | implemented |  |
+| %roomcost | implemented |  |
+| %roomdesc | implemented |  |
 | %roomexit | implemented |  |
-| %roomflags | partial | stored as a room property through IMapService |
-| %roomid | partial | reads RoomInfo; setting stores a room property through IMapService.SetRoomProperty |
-| %roomint | partial | stored as a room property through IMapService |
-| %roomkey | partial | room keys and vnums are the same number in IMapService |
-| %roomkind | partial | stored as a room property through IMapService |
-| %roomlink | missing | not available through IMapService |
-| %roomload | partial | stored as a room property through IMapService |
-| %roommob | partial | stored as a room property through IMapService |
-| %roommode | partial | room keys and vnums are the same number in IMapService, so the mode has no effect |
-| %roomname | partial | reads RoomInfo; setting stores a room property through IMapService.SetRoomProperty |
-| %roomnote | partial | reads RoomInfo; setting stores a room property through IMapService.SetRoomProperty |
-| %roomnum | partial | room keys and vnums are the same number in IMapService |
-| %roomobj | partial | stored as a room property through IMapService |
-| %roomportal | missing | not available through IMapService |
-| %roomvnum | partial | room keys and vnums are the same number in IMapService |
+| %roomflags | implemented |  |
+| %roomid | implemented |  |
+| %roomint | implemented |  |
+| %roomkey | implemented |  |
+| %roomkind | implemented |  |
+| %roomlink | implemented |  |
+| %roomload | implemented |  |
+| %roommob | partial | kept in memory for the session: the cMUD 3 map database has no column for it (zMUD maps only) |
+| %roommode | implemented |  |
+| %roomname | implemented |  |
+| %roomnote | implemented |  |
+| %roomnum | implemented |  |
+| %roomobj | partial | kept in memory for the session: the cMUD 3 map database has no column for it (zMUD maps only) |
+| %roomportal | implemented |  |
+| %roomvnum | implemented |  |
 | %roomzone | implemented |  |
 | %round | implemented |  |
 | %section | implemented |  |
-| %setglobal | partial | kept in memory for the application's lifetime (no INI file) |
+| %setglobal | implemented |  |
 | %sort | implemented |  |
-| %sql | missing | SQL connections are not implemented |
-| %sqldb | missing | SQL connections are not implemented |
+| %sql | implemented |  |
+| %sqldb | implemented |  |
 | %sqrt | implemented |  |
 | %state | implemented |  |
-| %stdev | missing | the cMUD database module is not implemented |
+| %stdev | implemented |  |
 | %string | implemented |  |
 | %stripansi | implemented |  |
 | %stripq | implemented |  |
 | %subchar | implemented |  |
-| %subregex | partial | the advanced (?MEMBER)/(?LIST)/(?INSTANCE) substitutions are not supported |
-| %sum | partial | sums the items of a string list (the database-column form is not supported) |
+| %subregex | implemented |  |
+| %sum | implemented |  |
 | %switch | implemented |  |
 | %threadid | implemented |  |
 | %threadname | implemented |  |
@@ -502,21 +504,21 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | %trimleft | implemented |  |
 | %trimright | implemented |  |
 | %upper | implemented |  |
-| %url | missing | HTTP objects are not implemented |
+| %url | implemented |  |
 | %vartype | implemented |  |
-| %viewrec | missing | the cMUD database module is not implemented |
+| %viewrec | implemented |  |
 | %walk | implemented |  |
-| %walkactive | partial | slow walks only |
-| %walkconfirm | partial | slow walks only |
-| %walkmode | partial | reports slow (2) while #SLOW is active, else fast (0) |
-| %walkroom | missing | not available through IMapService |
-| %window | partial | aMUD has one window per session |
+| %walkactive | implemented |  |
+| %walkconfirm | implemented |  |
+| %walkmode | implemented |  |
+| %walkroom | implemented |  |
+| %window | implemented |  |
 | %word | implemented |  |
 | %write | implemented |  |
 | %yesno | implemented |  |
-| %zonename | partial | only the current room's zone is known |
-| %zonenum | partial | only the current room's zone is known |
-| %zonevnum | missing | not available through IMapService |
+| %zonename | implemented |  |
+| %zonenum | implemented |  |
+| %zonevnum | implemented |  |
 
 ### aMUD function extensions
 
@@ -542,19 +544,28 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | %class | implemented | the default class set by #CLASS |
 | %context, %module | implemented | class / top-level class of the running setting |
 | %line, %trigger | implemented | the triggering line |
-| %line2, %line3 | partial | only lines that reached a trigger script are remembered |
+| %line2, %line3 | implemented | the lines received before the current one (IClientHost.RecentLines, local echoes skipped) |
 | %lastcom, %lastcom2, %lastcom3 | implemented | commands sent to the MUD |
 | %lastinput, %lastin2 | implemented | command lines processed |
 | %secs | implemented | millisecond timer (since the engine started) |
-| %ctime | partial | seconds since the engine first saw the session connected |
+| %ctime | implemented | seconds since the connection opened (IClientHost.ConnectedAt) |
 | %version | implemented | 334 |
 | %gmcp | implemented | `%gmcp.Package.Message.key` from IClientHost.GmcpData |
-| %param1..%param99, %t1..%t99 | partial | the current state's captures (no access to other trigger states) |
-| %x1..%x99 | partial | positions found by searching the capture text in the line |
-| %linecol | partial | colour of the first character when it is one of the 16 colours |
-| %window, %curwin, %title, %names | partial | the profile name (one window per session) |
-| %windowid, %curwinid, %sessionnum | partial | always 1 |
+| %gmcp_errors | implemented | the raw text of GMCP messages that are not valid JSON, by package path |
+| %param1..%param99, %t1..%t99 | implemented | the trigger's captures; %t numbers the captures of every state of a multi-state trigger (ScriptContext.StateCaptures) |
+| %x1..%x99 | implemented | "XStart XEnd" of the captures (LineContext.GroupSpans) |
+| %linecol | implemented | attribute of the first character (true colours are mapped to the nearest of the 16) |
+| %window, %title, %names | implemented | the window name (#NAME, else the profile name); %names lists the open windows |
+| %curwin | implemented | the window with the keyboard focus (IClientUi.ActiveWindow) |
+| %windowid, %curwinid, %sessionnum | implemented | IClientUi.SessionNumber (1 without a UI) |
 | %def | implemented | special characters |
 | %null | implemented |  |
-| %mxp, %mud, %rec, %gmcp_errors | partial | empty tables (no MXP entities or database module) |
-| %selected, %selline, %selpos, %selword, %caption, %action, %ip, %tick, %zmap, %cmud, %session, %ioresult | partial | empty or 0 (UI/COM features) |
+| %rec | implemented | the current record of the database module (with its Num field, e.g. 20eq); an empty record when there is none |
+| %mxp | implemented | the attributes of the MXP tag of the running MXP trigger |
+| %mud | implemented | the MXP entities defined by the MUD (IClientHost.MxpEntities) |
+| %selected, %selline, %selpos, %selword, %caption | implemented | from the IClientUi selection and menu state |
+| %action | implemented | the script of the last trigger |
+| %ip | implemented | the first IPv4 address of a network interface that is up |
+| %tick, %ioresult | implemented | tick timer seconds left; result of the last file command |
+| %zmap | implemented | always 0: the external zMapper plugin (legacy) is never loaded |
+| %cmud, %session | n/a | the CMUDApplication/CMUDSession COM automation objects exist only on Windows |

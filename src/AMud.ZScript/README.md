@@ -30,8 +30,8 @@ text ──Lexer──► statements ──ScriptParser──► AST (ScriptBloc
   offset/line/column). `ParsedScript` is cached by text and special characters. Argument sub-trees (blocks,
   expressions, templates) are parsed lazily, depending on the command's parameter kinds.
 - **Commands/**: `CommandTable.Data.cs` is the full cMUD table (250 commands), with minimum abbreviations and
-  parameter kinds, generated from the documentation. The handlers are registered in `*Commands.cs`. Unknown or
-  unsupported commands report an error and never reach the MUD.
+  parameter kinds, generated from the documentation. The handlers are registered in `*Commands.cs`. Unknown commands and
+  the n/a ones (`NotApplicable`: "not supported on this platform" plus the reason) report an error and never reach the MUD.
 - **Functions/**: `FunctionTable.Data.cs` (231 functions) and the handlers. `%if`, `%case` and `%switch` are lazy.
 - **Runtime/**:
   - Values and variables: `ZValue` (string/integer/float/list/record), `ZList`/`ZRecord`, and `ZFormat` (list,
@@ -42,7 +42,10 @@ text ──Lexer──► statements ──ScriptParser──► AST (ScriptBloc
     started before it (an abort generation and a cancellation token the waits register on).
   - Services: `Evaluator`, `Speedwalker`, `Directions` (the `DirectionTable` built from `DirectionSetting`s),
     `Dialogs` (pick-list and button parsing), `DisplayText` (ANSI and MXP-lite to `StyledLine`), `Colors`,
-    `ScriptFiles` (the `#FILE` slots), `TickTimer`, `PatternService` (the cache of `CompiledPattern`s).
+    `ScriptFiles` (the `#FILE` slots), `TickTimer`, `PatternService` (the cache of `CompiledPattern`s), `ClientState`
+    (the command history, named windows, debugger watches, display toggles, sections), `GlobalStore` (`%setglobal`),
+    `MapperState` (scripting location and walks), `ScriptObjects`/`SqlObjects`/`UrlObject`/`VariableReference`
+    (script objects) and `RecordDatabase` (the database module).
 - **Patterns/**: `PatternCompiler`, which covers the complete zMUD pattern syntax (`*`, `%d %w %a %s %x %y %p %q %e %t %*`,
   `[range]`, `{a|b}`, `{^x}`, `($name:...)`, `&var`, `&nn`, `@var`, `%/regex/%`, `%%func()`, `^`, `$`, `~` escapes) and
   normalises PCRE for .NET. Groups are numbered explicitly, so `%1..%99` always follow cMUD's numbering.
@@ -70,7 +73,9 @@ current line and the running setting.
 | `ParsedScript Parse(string code, bool commandLine = false)` | Parses and returns the AST and diagnostics, for syntax checking in the editor. |
 | `static CommandNames` / `static FunctionNames` | For completion. |
 | `event Action<string> Diagnostic` | Syntax and runtime errors (these are also shown through the host). |
-| `int PendingScripts` | The number of suspended scripts (`#WAIT`, threads, dialogs). |
+| `int PendingScripts` | The number of suspended scripts (`#WAIT`, threads, dialogs, long scripts that yielded). |
+| `InputHistory History` | The command-line history (`#HISTORY`, `#H-`/`#H+`, `#HISTLOAD`/`#HISTSAVE`, `!!`): every line given to `ProcessInput`, oldest first. |
+| `char HistoryChar`, `FocusChar`, `MapDirChar` | The command-line history (`!`), window focus (`:`) and map direction (`>`) characters (`#DEFAULT` positions 4, 7 and 9, `%pref(iHistChar)`...). |
 
 `ZValue` converts implicitly from `string`, `long`, `int`, `double` and `bool`. `AsString()`, `AsInteger()`,
 `AsDouble()`, `AsBool()`, `AsList()` and `AsRecord()` convert it back. A Lua bridge should map a `ZList` to an
@@ -85,36 +90,68 @@ array-style table (1-based) and a `ZRecord` to a key/value table.
 | `CompatibleVersion` | Value of `%version`. |
 | `ReportSyntaxErrors` | Whether syntax errors are reported. |
 | `MaxLoopIterations` | Runaway-loop guard. |
-| `DataDirectory` | The only directory `#FILE`, `#READ`, `#SEND file` and `%read` can reach. |
+| `DataDirectory` | The only directory `#FILE`, `#READ`, `#SEND file`, `%read`, `#HISTLOAD`/`#HISTSAVE`, `#DEBUGFILE`, `#IMAGE`, `#LOAD`, SQL and record databases and `%url` downloads can reach. |
+| `GlobalsFile` | The INI file (`[User]` section, as cMUD's CMUD.INI) that keeps `%setglobal` values; null keeps them in memory. Shared by every engine of the application. |
+| `HttpHandler`, `HttpTimeout` | The HTTP handler of `%url` objects (null = a new `SocketsHttpHandler`; tests pass a fake) and the request timeout (30 s). |
+| `YieldInterval` | How long a script runs before it yields to the host's thread (50 ms), so long loops keep the UI responsive and ESC interrupts them. |
 
 ### The user interface (`IClientHost.Ui`) and the host events (`ZScriptEvents`)
 
-When the host has a user interface (`IClientHost.Ui`, an `IClientUi`), commands use it directly:
+When the host has a user interface (`IClientHost.Ui`, an `IClientUi`), commands use it directly. Every `IClientUi`
+member has a harmless default, so a UI can implement them one at a time.
 
-| Command | `IClientUi` member |
+| Command or function | `IClientUi` member |
 |---|---|
-| `#WINDOW`, `#CAPTURE`, `#C+` | `WindowText` (a `StyledLine` built with `DisplayText`; `#CAPTURE` and `#C+` pass the captured line with its colours) |
+| `#WINDOW`, `#CAPTURE`, `#C+`, output inside `#EXECWIN child` | `WindowText` (a `StyledLine` built with `DisplayText`; `#CAPTURE` and `#C+` pass the captured lines with their colours) |
+| `#MAKEWINDOW name open [options]`, `... close`, `... redirect` | `OpenWindow` (options as a key/value map), `CloseWindow`, `RedirectOutput` (null = back to the session window for `_top`/`_previous`) |
+| `#CLOSE name`, `#CLR` inside `#EXECWIN child` | `CloseWindow`, `ClearWindow` |
+| `#EXECWIN name {cmds}`, `name:cmd`, `:name:cmd`, `::cmd` | `ExecuteInWindow` (another session's window; false = a named window of this session, whose output the commands then go to), `FocusWindow` |
+| `#ALL {cmds}`, `#SESSION host port` / `#SESSION id`, `#NAME name` | `ExecuteInAllSessions`, `OpenSession`, `RenameWindow` |
+| `%window(name)`, `%names`, `%curwin`, `%windowid`/`%sessionnum`, `%autohide` | `WindowNames`, `ActiveWindow`, `SessionNumber`, `AutoHide` |
 | `#MESSAGE` | `ShowMessage` |
-| `#INPUT` | `SetCommandLine` |
+| `#INPUT`, `#H-`, `#H+`, `#CAPTURE` without a window | `SetCommandLine` |
 | `#URL` | `OpenUrl` |
-| `#CMD`, `#MENU command` (one argument) | `ExecuteCommand` (an unknown command is reported) |
+| `#CMD`, `#MENU command` (one argument), `#HISTORY 1` | `ExecuteCommand` (an unknown command is reported) |
 | `#LOG [file [new]]` | `StartLog` (`new` = do not append) or, without a file while `IsLogging`, `StopLog` |
 | `#WRITELOG`, `#SAVE` | `WriteLog`, `SaveSettings` |
-| `#STATUS`, `#STWIN`, `#UPDATE` | `SetStatusItem` (in addition to `IClientHost.SetStatus`) |
+| `#STATUS`, `#STWIN`, `#UPDATE` | `SetStatusItem` (each status-line item by id, and the status window as "stwin"; only changed texts) |
 | `#PROMPT`, `#PICK`, `#YESNO`, `%prompt`, `%pick`, `%yesno` | `PromptAsync`, `PickAsync`, `YesNoAsync` |
+| `#AFK [password]` | `LockAsync` (the default asks with `PromptAsync` until the password matches) |
+| `#EDITOR name [kind]`, `#HELP [topic]` | `EditSetting`, `ShowHelp` (without help the command syntax is shown) |
+| `#FREEZE`, `#WRAP [col]`, `#IMAGE [file]`, `%iconstate` | `SetFrozen`, `SetWordWrap`, `ShowImage`, `SetIconState` (the engine keeps the toggle states) |
+| `%clip`, `#LAUNCH` | `ClipboardText`, `LaunchProgram` (the UI decides whether scripts may start programs) |
+| `#LOAD file`, `#UNLOAD name`, `%packages` | `LoadPackage` (a data-directory path), `UnloadPackage`, `GetPackages`/`SetPackages` |
+| `#DEBUG`, `#WATCH`/`#UNWATCH` | `ShowDebugger`, `DebugMessage` |
+| `#STYLE n definition` | `SetSystemStyle` (0 text, 1 information, 2 command echo, 3 timestamp, 4 URL) |
+| `#PCOL`/`#PSUB` with YStart/YEnd, `#GAG -n` | `ReplaceLine`, `RemoveLines` (lines already shown) |
+| `%pref(id[, value])` | `Preference` (the preferences the engine owns take effect in the engine) |
+| `%selected`, `%selline`, `%selword`, `%selpos`, `%caption` | `SelectedText`, `ClickedLine`, `ClickedWord`, `ClickedColumn`, `MenuCaption` |
 
-Without a UI (tests, headless sessions) the same commands raise these `IClientHost.RaiseEvent` events instead, as
-before. The mapper events and `#DEBUG` have no Core API and are always raised. Dialogs need a UI: without one they
-report an error and do nothing.
+Host services used (`IClientHost`, implemented by `ClientSession`):
+
+| Command or function | `IClientHost` member |
+|---|---|
+| `#ECHOPROMPT`, `#SAYPROMPT`, `#SHOWPROMPT` | `EchoPrompt` (the next line shown continues it), `ShowPrompt` (prompt triggers fire) |
+| `#SENDSB n text` | `SendSubnegotiation` |
+| `#DEBUGFILE raw readable`, `#READ file raw` | `SetDebugFiles`, `ReplayData` |
+| `#MEDIA cmd` | `ControlMedia` |
+| `#CAPTURE n`, `#SCROLL`, `%line(n)`, `%line2`, `%line3`, `#PCOL`/`#PSUB` Y positions | `RecentLines` (the lines shown, oldest first) |
+| `%mcp`, `%mud`, `%ctime` | `McpData` (the Client answers MCP 2.1), `MxpEntities`, `ConnectedAt` |
+| `#GAG n`, `#GAGSPACE`, `#FIRE` | `ITriggerControl.GagNextLines`, `GagBlankLines`, `ProcessLine` (multi-state triggers advance) |
+| `%mxp` | the host passes an MXP trigger's tag attributes as `ScriptContext.Locals["%mxp"]` |
+
+Without a UI (tests, headless sessions) the UI commands raise these `IClientHost.RaiseEvent` events instead. The mapper
+events have no Core API and are always raised. Dialogs need a UI: without one they report an error and do nothing.
 
 | Event | Raised by |
 |---|---|
-| `aMUD.WindowText` | `#WINDOW`, `#CAPTURE`, `#C+` (fallback) |
+| `aMUD.WindowText` | `#WINDOW`, `#CAPTURE`, `#C+`, output inside `#EXECWIN child` (fallback) |
 | `aMUD.Message` | `#MESSAGE` (fallback) |
-| `aMUD.CommandLine`, `aMUD.OpenUrl`, `aMUD.UiCommand` | `#INPUT`, `#URL`, `#CMD` / `#MENU command` (fallback) |
+| `aMUD.CommandLine`, `aMUD.OpenUrl`, `aMUD.UiCommand` | `#INPUT`/`#H-`/`#H+`, `#URL`, `#CMD` / `#MENU command` (fallback) |
 | `aMUD.WriteLog`, `aMUD.Log`, `aMUD.Save` | `#WRITELOG`, `#LOG`, `#SAVE` (fallback) |
+| `aMUD.Ui` | every other UI command (fallback): args = the `IClientUi` member name, then its arguments |
+| `aMUD.Debug` | `#DEBUG message`, `#WATCH` changes (fallback) |
 | `aMUD.MapTag`, `aMUD.MapIgnoreLine`, `aMUD.MapCommand` | `#TAG`, `#NOMAP`, other mapper commands (always) |
-| `aMUD.Debug` | `#DEBUG` (always) |
 
 ### Dialogs
 
@@ -130,6 +167,18 @@ completed, its result is used. Otherwise the function throws an internal "pendin
 running catches it, waits for the dialog, and then runs again, with the dialog results replayed in order (a
 statement with two dialogs shows each once). Statements inside `#FUNCTION` bodies defer to the statement that called
 the function. `%yesno` returns 1/0 with two buttons and the button number with more; Escape gives 0.
+
+### Command-line syntax
+
+Only on the command line (`ProcessInput`), as in cMUD:
+
+- **History** (`!`): `!!` runs the last command again, `!3` the third entry of `#HISTORY`, `!k` the last command
+  starting with `k`. No match is reported and nothing is sent. The engine keeps the history (`History`, 200 entries,
+  `%pref(HistoryNum)`).
+- **Window focus** (`:`, §14 of the language reference): `name:cmd` runs the rest of the line in window `name` and
+  focuses it, `:name:cmd` without the focus, `::cmd` returns the focus. `name` must be an open window (this session,
+  its named windows or `IClientUi.WindowNames`), so text such as `ooc:hello` is sent as it is.
+- **Map direction** (`>`): `>enter>e` sends each step and records it in the path being recorded (#MARK).
 
 ## Conventions (Core model mapping)
 
@@ -201,11 +250,104 @@ The commands create and use the Core settings model directly:
   contribute nothing), falling back to `%1..` outside multi-state triggers. `%x1..%x99` are "XStart XEnd" (1-based)
   from `LineContext.GroupSpans`; only when the host reports no spans is the capture text searched for in the line.
   `#PCOL` and `#PSUB` take these positions.
-- **Mapper**: every command sent to the MUD is reported with `IMapService.NotifyMove` (the mapper decides what is a
-  movement); `#NODIR [1]` calls `CancelMove(all)`, `#OK` calls `ConfirmMove` (and confirms a slow-walk step).
-- **Internal triggers**: `#C+` and `#SETPROMPT` create root triggers named `__capture` and `__setprompt`, and
-  `#WAITFOR` creates temporary triggers named `__waitfor_<id>`. All of them are `Transient`.
+- **Mapper**: every command sent to the MUD is reported with `IMapService.NotifyMove`; the mapper decides what counts
+  as a movement. The mapper commands and functions use only `IMapService`, whose optional members all have harmless
+  defaults.
+  - **Room arguments**: empty or -1 means the scripting location's room; `:name` means a location marker. Anything
+    else goes to `IMapService.ResolveRoom(ref, zone)`: a key or vnum depending on `%roommode` (`UseRoomKeys`), then a
+    short name, then a room name. Rooms in the zone argument come first, and -1 means the current zone only. Room
+    numbers are returned through `FormatRoom`. `%roomkey`, `%roomnum`, `%destroom` and `%mapquery` always return keys
+    or vnums as documented.
+  - **Scripting location** (`Runtime/MapperState`): `#LOCATION name …` makes the marker the scripting location. A new
+    marker starts on the mapper's current room; an existing one keeps its room. `#LOC 123` moves the scripting
+    location's marker. `#WITHLOC loc {…}` switches the scripting location only for the block. `#TRACK name` makes the
+    marker follow the character: the mapper's current room jumps to it, it then reads live, and the previously tracked
+    marker keeps its last room. Until #TRACK is used, the mapper's own marker is both tracked and scripting. `%room*`,
+    #TELEPORT, #MOVE, #MAP, #DOOR, #PORTAL, #MAKEROOM, #MERGE, #RECALL, #PATHHIGH, #LMAP, %walk and %pathfrom all act
+    on the scripting location. #WALK always starts from the tracked location, because it moves the character.
+  - **#WALK** uses `%walkmode` (the map's `MapSpeed`: 0 fast, 1 safe, 2 slow). Fast sends everything and moves the map
+    straight to the destination. Safe sends everything and lets the mapper follow the MUD's room output. Slow sends one
+    step at a time. `onRoomWalk` and `onWalkEnd` fire as the mapper reaches path rooms and the destination;
+    `%destroom`, `%walkroom` and `%nextroom` report on the walk.
+  - **#OK** calls `ConfirmMove` and confirms the slow-walk step. With a map loaded, the next step is sent on the MUD
+    prompt (a transient prompt trigger named `__slowwalk`); `#OK 1` steps at once. With no map it steps at once.
+  - #MOVE and #MAP move the map one step along an existing link without sending anything; #MAP also records the step
+    and clears the queue unless `noclear`. #NODIR [1] calls `CancelMove(all)`. #TAG calls `TagRoom` for each kind (the
+    `aMUD.MapTag` event is still raised); #NOMAP calls `IgnoreLine` (the event is still raised). #LOOK calls
+    `ExpectLook(Reload)` and then sends `%look` (`LookCommand`); #FIND without arguments does the same with
+    `ExpectLook(Find)` (the room text that comes back is located on the map). #MAPQUERY lists "key: name" and raises
+    `aMUD.MapCommand` with "MAPQUERY", the where clause and the keys joined with `|`.
+- **Internal triggers**: `#C+` and `#SETPROMPT` create root triggers named `__capture` and `__setprompt`,
+  `#WAITFOR` creates temporary triggers named `__waitfor_<id>`, and slow walks a prompt trigger named `__slowwalk`.
+  All of them are `Transient`.
+- **#WAITFOR** captures: after the match, `%pat(n)` gives the pattern's groups, named groups are `$locals`, `&var`
+  captures are assigned by the host, and `%line`/`#SAY` refer to the matched line (the rest of the script runs as that
+  line's trigger would).
+- **Threads and long scripts**: `#SECTION name` lets one thread at a time in (others wait in order; `%section` counts
+  them). `#WAITTHREAD id suspend` also ends when the thread is suspended or waiting. A script that runs longer than
+  `YieldInterval` (50 ms) yields to the host's thread (`Schedule` with no delay) and continues there, so the UI stays
+  responsive and ESC (`Abort`) stops it; function bodies and `%exec` never yield.
+- **Status bar**: the `#STATUS` items are expanded and joined with a space into the status line
+  (`IClientHost.SetStatus`); every item also goes to `IClientUi.SetStatusItem` by id. The `#STWIN` items (id "stwin", or
+  created by #STWIN with an id) form the status window, one per line; `#STW on|off` enables them, `#STW + text` adds a
+  line. Both are redrawn after variable changes (also those reported by the host), once per batch.
+- **Windows**: `#EXECWIN name` with another session's name goes to `IClientUi.ExecuteInWindow`; otherwise `name` is a
+  named window of this session and `#ECHO`, `#SAY`, `#SHOW`, `#CLR` inside the block act on it. The engine remembers
+  the named windows its scripts opened (for `%window` and `%names`) and the `#NAME` of the session window.
+- **Constant words**: `true yes on` (1) and `false no off` (0) are constants in expressions. A bare word as the whole
+  value of #VAR or an assignment is the word itself (`#VAR autoloot on` stores "on", as `#VA people john` stores
+  john), and a constant word compared with a text equals any word of its group (`(@autoloot = on)` is true).
+- **Arrays**: `%array` makes a list flagged as an array: variables of type Array (`%vartype` 6), 0-based in `%arrget`,
+  `%arrset` (which grows the array) and `%arrhigh`, shown as `<Array: 1, "test", "hello">` by #VAR and #SHOWARR.
+- **`%ref(var)`** returns a reference object; a variable holding it is another name for `var` (reading and assigning go
+  to `var`; `#VAR` lists it as `<ref @var>`). **`%exp(n, level)`** returns parenthesised sub-expression `n` (0 = the
+  whole) of the last expression with sub-expressions or of the last `(expr)` argument; `level` goes further back.
+- **Preferences and globals**: `%pref` preferences the engine owns take effect (the special characters, `HistoryNum`,
+  `DoParse`, the tick timer's `TickOn`/`TickTime`/`TickMargin`/`TickCommand`/`TickMess`, `WordWrap`/`WrapCol`); the
+  others go to `IClientUi.Preference`; all are kept in `Profile.Options["pref.id"]`. `%getglobal`/`%setglobal` use
+  `ZScriptOptions.GlobalsFile`. `%charnotes`/`%charcomment` use `Profile.Options["Notes"]` (the session's Notes).
+- **`%colorsyntax`** converts ANSI colours to the MUD's colour codes: the `colstxFore0..15`/`colstxBack0..7` and
+  `colsyxFore`/`colsyxBack`/`colsyxReset` preferences (F and B stand for the code), else the profile's MUD colour codes
+  (`Profile.ColorCodes`, e.g. Aardwolf `@R`).
+- **`%subregex`** supports the "Advanced substitutions" help: `(?MEMBER:ref)`, `(?LIST:ref)`, `(?INSTANCE)`,
+  `(?ERROR)`, `(?DEBUG)`, conditionals `(?(ref)yes|no)`, `(?(>7)...)`, `(?(^)...)`, `(?($)...)`, and instances
+  (`\'1:7'`, `:-1`, `:+1`, `:$`) on every reference.
+- **`%expand(s, level)`**: 0/omitted expands until nothing changes, N expands N times, -1 expands zMUD's `<...>` and
+  `[...]`, -3 only `<...>`, -2 once (as a trigger pattern).
+
 - `#SAY` or `#ECHO` inside a trigger inserts the line after the triggering line (`LineContext.InsertAfter`).
+
+## Database, SQL and objects
+
+- **Objects** (cMUD's COM objects): `ScriptObject` values are held by reference in variables (`%vartype` 8, not saved
+  between sessions: after a reload the variable holds the object's text) and locals. Syntax: `@obj.Prop`,
+  `@obj.Method(args)`, `@obj.Method` (a method may be called without parentheses), nested `@a.B.C`, `#CALL @obj.Method`,
+  `obj.Prop = value`, `#VAR obj.Prop value`, `row.Item("f") = x`, `u.PostParams.name = zugg` (a record property is
+  changed and written back), `%comget(obj,"Prop",args)`, `%comset(obj,"Prop",value,args)`, `#COM var method args`.
+  Member names are case-insensitive. aMUD's objects are the SQL connection, the SQL query, the URL object and `%ref`
+  references; Windows COM (`%comcreate`, `%comactive`) is n/a.
+- **SQL** (`#SQLDB`, `#SQLCLOSE`, `%sqldb`, `%sql`): SQLite files in the data directory (`.db` is added when there is no
+  extension); ATTACH is disabled. Other protocols (CMUDPro's remote drivers: mysql, ado, ...) report "not supported".
+  `%sql` reads all rows of the query; the query object follows Delphi dataset semantics (`Eof` becomes true on `Next`
+  from the last row, `Last` sets `Eof`). `Item()`, `List`, `Edit/Post/Cancel`, `Insert` and `Delete` change the table
+  for a simple `SELECT` from one table (by rowid); `Item()` set outside Edit mode edits and posts at once. `Filter` is an
+  SQL condition applied while `Filtered` is 1. `Data` is the row as JSON.
+- **`%url`**: synchronous requests through `ZScriptOptions.HttpHandler` (timeout `HttpTimeout`); redirects are followed;
+  `Username`/`Password` send Basic authentication; a failed request is reported and returns "". `Params`/`PostParams`
+  are records (`name=zugg&key=value`). `Browse` uses `IClientUi.OpenUrl`, else the `aMUD.OpenUrl` event. `Download`
+  writes only inside the data directory.
+- **Database module**: a database is an aMUD SQLite file (`name.db`) in the data directory, named in scripts by the
+  first two characters of its file name (`equip.db` → `eq`, records `20eq`). `#DBLOAD` selects an open database, loads a
+  file (`#DBLOAD eq` finds `equip.db`) or creates a new one. cMUD designed fields and views in the database window:
+  here fields are created when a record first uses them, and views with `#VIEW name sort columns [pivot] [filter]` (the
+  fifth argument, the view's record filter such as `{&Kind="Weapon"}`, is an aMUD extension; `#NEW` presets the fields
+  the filter tests for equality). Changes are kept in memory and saved by `#DBSAVE`, `#DBCLOSE` (unless NoSave) and
+  every five minutes. `%rec` is the current record (with `Num`); `&Field` reads the record a query/sort formula is
+  testing, else the current record. Record numbers work as variables (`@20.Hit`, `20.Hit = 2`, `#ADD 20.Hit 2`,
+  `#SHOWDB 20eq`, `%db(20eq,Hit)`) only while a database is open; otherwise `@20` and `&name` are text, and outside a
+  formula `&name` is text unless it is a field of the current database. `#FORALL` over record numbers with their
+  database code (`%find`, `%query`) makes each record current in turn. `#DBONLINE`/`#DBOFFLINE` keep the mode, which
+  has no effect without a database window.
 
 ## Deliberate deviations
 
@@ -214,10 +356,25 @@ The commands create and use the Core settings model directly:
 | `*` in zMUD patterns is greedy. | This is the documented behaviour. |
 | String comparisons (`=`, `<>`, `<`, ...) are case-insensitive. | This is the documented behaviour. |
 | Nothing expands inside `"quotes"`. | This is the documented behaviour, and differs from older zMUD. |
-| An alias that expands to its own name sends the text instead of recursing. | |
-| Loops stop after `MaxLoopIterations` iterations, with an error. | |
+| Recursion (an alias calling itself, as `#ALIAS kill {kill %1}` does, or a function) stops after 200 levels with a "nesting too deep" error. | cMUD's help says such an alias "causes an infinite alias loop"; aMUD recurses like cMUD (use `~kill` to send the word) but stops instead of hanging. Earlier aMUD versions sent the text to the MUD instead, which broke conditional recursion. |
+| Loops stop after `MaxLoopIterations` iterations, with an error. | cMUD would hang until ESC; long scripts also yield every `YieldInterval` so ESC works. |
+| Threads are cooperative: they run on the script thread and interleave at waits and when a long script yields. | Scripts share the UI thread, as cMUD runs triggers in sequence; `#SECTION` still serialises threads that wait inside it. |
 | A `.NET` regex needs balanced groups. | Invalid regexes are reported, not auto-closed. |
-| Unsupported commands (COM, DDE, database module, ...) give an error. | The script continues. |
+| n/a commands and functions (DDE, Windows COM, the Windows Script Host, plugins, #FTP, #TEST) report "not supported on this platform". | They cannot exist on a cross-platform client (or cMUD did not implement them either); the script continues. |
+| Files are confined to `ZScriptOptions.DataDirectory` (`#FILE`, `#READ`, `#SEND file`, `#HISTSAVE`, `#DEBUGFILE`, `#IMAGE`, `#LOAD`, SQL, record databases, `%url` downloads). | cMUD accepted any path; imported packages should not reach the rest of the disk. |
+| A bare `true`/`yes`/`on`/`false`/`no`/`off` as the whole value of #VAR or an assignment is stored as the word. | The help lists them as expression constants and also stores bare words as text (`#VA people john`); storing "on" keeps `#SAY @autoloot` readable, and comparisons with the constants still work. |
+| After #WAITFOR, the pattern's captures are `%pat(n)` (not `%1`). | `%1..` of the running alias or trigger keep their values; the help does not say. |
 | A statement that waits for a dialog function (`%prompt`...) runs again when the dialog is answered. | Side effects earlier in the same statement (e.g. `%pop` before the `%prompt`) happen twice. |
 | Dialog functions cannot wait in host evaluations (`Evaluate`: gauges, expression triggers) or in `Run`. | An open dialog gives an empty result and a warning there. |
 | Trigger patterns using `%t` that the host has already compiled are not recompiled when the directions change. | `CompiledPattern` can only report variable dependencies; the engine's own pattern cache does follow direction changes. |
+| `#PUEBLO` sends the Pueblo acknowledgement only. | The client has no Pueblo HTML mode; MXP covers the same tags when the MUD offers it. |
+| MCP (`%mcp`) negotiates only the `mcp-negotiate` package. | Other packages' messages are still received and kept for `%mcp`; scripts answer them with #SEND. |
+| `#STYLE` fonts and sizes only reach the UI for system styles (0-4). | A `StyledLine` run has no font; user styles apply colours and attributes. |
+| `#DEFAULT` cannot change the class character (position 10). | Class paths always use `/` (the Core settings model has no class character). |
+| Record databases are aMUD SQLite files; cMUD's .db/.dbd files are not read. | Fields have no types, number formats or formulas, so the "format" argument of %dbget/%viewrec returns the raw values. |
+| `#DBLOAD` of a database that does not exist creates it. | cMUD created databases only in the database window. |
+| Only SQLite SQL connections. | The other #SQLDB protocols were CMUDPro's remote database drivers. |
+| `%roommob` and `%roomobj` are kept in memory only. | The cMUD 3 map database has no column for them. |
+| `#CONFIG name` reads `name.zfg` from the map's folder as mapper ini keys (`[Options]`, `[Config]` or no section). | The .zfg format is undocumented; only the file name is used, so scripts cannot reach other folders. |
+| `%maplocked` only locks editing in the map view. | Scripts can still edit the map; the lock follows the mode (locked in Follow mode) until set. |
+| With a map loaded, slow walks (#SLOW and slow #WALK) send the next step on the MUD prompt. | This follows the cMUD help; a MUD that never sends a GA/EOR prompt needs `#OK 1`. |

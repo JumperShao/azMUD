@@ -24,14 +24,20 @@ internal sealed class ScriptFiles
     }
 
     /// <summary>Resolves a file name inside the data directory, or null if it is not allowed.</summary>
-    public string? ResolvePath(string name)
+    public string? ResolvePath(string name) => ResolvePath(name, anyExtension: false);
+
+    /// <summary>
+    /// Resolves a file name inside the data directory, or null if it is outside. With <paramref name="anyExtension"/>
+    /// package and program files are allowed too (#LOAD reads packages; the host decides what to do with them).
+    /// </summary>
+    public string? ResolvePath(string name, bool anyExtension)
     {
         name = name.Trim().Trim('"');
         if (name.Length == 0) return null;
         var root = Path.GetFullPath(_engine.Options.DataDirectory);
         var full = Path.GetFullPath(Path.Combine(root, name));
         if (!full.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.Ordinal) && full != root) return null;
-        if (ForbiddenExtensions.Contains(Path.GetExtension(full).ToLowerInvariant())) return null;
+        if (!anyExtension && ForbiddenExtensions.Contains(Path.GetExtension(full).ToLowerInvariant())) return null;
         return full;
     }
 

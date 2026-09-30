@@ -101,7 +101,7 @@ internal static partial class FunctionRegistrations
             }
             return sb.ToString();
         });
-        F("subregex", SubRegex, "the advanced (?MEMBER)/(?LIST)/(?INSTANCE) substitutions are not supported");
+        F("subregex", SubRegex);
         F("regex", c => MatchInto(c, c.Engine.Patterns.CompileRegex(c.Raw(1), caseSensitive: false)));
         F("match", c => MatchInto(c, c.Engine.Patterns.CompileZMud(c.Raw(1), caseSensitive: false)));
         F("format", Format);
@@ -144,7 +144,6 @@ internal static partial class FunctionRegistrations
             if (c.Args[0].IsQuoted && c.Engine.GetExpression(v.AsString()) is { } e) return c.Evaluator.Eval(e, c.Frame);
             return v;
         });
-        F("expand", c => c.Evaluator.Render(c.Engine.GetTemplate(c.Raw(0)), c.Frame), "the level argument is ignored (always one full expansion)");
         F("isnumber", c => B(c.Value(0).IsNumeric));
         F("isfloat", c => B(c.Value(0).IsFloat));
         F("number", c => ZNumber.TryParse(c.Text(0).Trim(), out var n) ? n.ToValue() : 0);
@@ -272,98 +271,24 @@ internal static partial class FunctionRegistrations
     private static ZValue SubRegex(FunctionContext c)
     {
         var input = c.Text(0);
-        var regex = c.Engine.Patterns.CompileRegex(c.Raw(1), caseSensitive: false);
         var replacementArg = c.Count > 2 ? c.Args[2] : null;
         var quoted = replacementArg?.IsQuoted == true;
         var replacement = c.Text(2);
-        return regex.Replace(input, m =>
+        System.Text.RegularExpressions.Regex regex;
+        try
         {
-            var text = SubstituteGroups(replacement, m);
-            return quoted && (text.Contains('%') || text.Contains('@') || text.Contains('$'))
-                ? c.Evaluator.Render(c.Engine.GetTemplate(text), c.Frame)
-                : text;
-        });
-    }
-
-    /// <summary>Replaces <c>\1</c>, <c>\'1'</c>, <c>\{1}</c>, <c>\&lt;1&gt;</c>, <c>\g{1}</c>, <c>\k'name'</c>, <c>(?P=name)</c> with group values.</summary>
-    internal static string SubstituteGroups(string replacement, Match m)
-    {
-        var sb = new StringBuilder();
-        for (var i = 0; i < replacement.Length; i++)
-        {
-            var ch = replacement[i];
-            if (ch == '(' && replacement.AsSpan(i).StartsWith("(?P="))
-            {
-                var close = replacement.IndexOf(')', i);
-                if (close > 0)
-                {
-                    sb.Append(m.Groups[replacement[(i + 4)..close]].Value);
-                    i = close;
-                    continue;
-                }
-            }
-            if (ch != '\\' || i + 1 >= replacement.Length)
-            {
-                sb.Append(ch);
-                continue;
-            }
-            var next = replacement[i + 1];
-            if (char.IsAsciiDigit(next))
-            {
-                // \ooo: three octal digits; otherwise \n or \nn is a group reference.
-                if (i + 4 <= replacement.Length && next <= '3' && IsOctal(replacement[i + 2]) && IsOctal(replacement[i + 3]))
-                {
-                    sb.Append((char)Convert.ToInt32(replacement.Substring(i + 1, 3), 8));
-                    i += 3;
-                    continue;
-                }
-                var j = i + 1;
-                while (j < replacement.Length && j - i <= 2 && char.IsAsciiDigit(replacement[j])) j++;
-                sb.Append(m.Groups[replacement[(i + 1)..j]].Value);
-                i = j - 1;
-                continue;
-            }
-            if (next is '\'' or '{' or '<')
-            {
-                var closeChar = next switch { '{' => '}', '<' => '>', _ => '\'' };
-                var close = replacement.IndexOf(closeChar, i + 2);
-                if (close > 0)
-                {
-                    sb.Append(m.Groups[replacement[(i + 2)..close]].Value);
-                    i = close;
-                    continue;
-                }
-            }
-            if (next is 'g' or 'k' && i + 2 < replacement.Length && replacement[i + 2] is '{' or '\'' or '<')
-            {
-                var open = replacement[i + 2];
-                var closeChar = open switch { '{' => '}', '<' => '>', _ => '\'' };
-                var close = replacement.IndexOf(closeChar, i + 3);
-                if (close > 0)
-                {
-                    sb.Append(m.Groups[replacement[(i + 3)..close]].Value);
-                    i = close;
-                    continue;
-                }
-            }
-            if (next == 'x' && i + 3 < replacement.Length && int.TryParse(replacement.AsSpan(i + 2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var hex))
-            {
-                sb.Append((char)hex);
-                i += 3;
-                continue;
-            }
-            if (next == '\\')
-            {
-                sb.Append('\\');
-                i++;
-                continue;
-            }
-            sb.Append(ch);
+            regex = c.Engine.Patterns.CompileRegex(c.Raw(1), caseSensitive: false);
         }
-        return sb.ToString();
+        catch (ArgumentException ex) when (replacement.Contains("(?ERROR)", StringComparison.Ordinal))
+        {
+            // (?ERROR): the pattern error is put at the start of the (unchanged) string.
+            return $"(?ERROR: {ex.Message}){input}";
+        }
+        return Functions.SubRegex.Replace(input, regex, replacement, text =>
+            quoted && (text.Contains('%') || text.Contains('@') || text.Contains('$'))
+                ? c.Evaluator.Render(c.Engine.GetTemplate(text), c.Frame)
+                : text);
     }
-
-    private static bool IsOctal(char c) => c is >= '0' and <= '7';
 
     /// <summary>%format with <c>&amp;w.dx</c> specifiers (d, e, f, g, m, n, s), or <c>%format(n,x)</c> = x with n decimals.</summary>
     private static ZValue Format(FunctionContext c)

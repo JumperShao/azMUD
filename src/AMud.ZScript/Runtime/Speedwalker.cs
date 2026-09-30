@@ -20,7 +20,7 @@ internal sealed class Speedwalker
     /// <summary>The step sent by the slow walk and not yet confirmed with #OK.</summary>
     public string? PendingStep { get; private set; }
 
-    public bool SlowWalking => _slowQueue.Count > 0 || PendingStep is not null;
+    public bool SlowWalking => _slowQueue.Count > 0 || PendingStep is not null || WaitingForPrompt;
 
     public bool Paused { get; private set; }
 
@@ -88,22 +88,39 @@ internal sealed class Speedwalker
 
     // ------------------------------------------------------------------ slow walk
 
-    public void StartSlow(string path, ExecutionFrame f)
+    /// <summary>The internal prompt trigger that sends the next slow-walk step when the mapper is used.</summary>
+    internal const string PromptTrigger = "__slowwalk";
+
+    /// <summary>True while a confirmed step waits for the MUD prompt before the next step is sent.</summary>
+    public bool WaitingForPrompt { get; private set; }
+
+    /// <summary>The walk is driven by the mapper (<c>#WALK</c> in slow mode): the mapper raises onWalkEnd.</summary>
+    private bool _mapperWalk;
+
+    public void StartSlow(string path, ExecutionFrame? f) => StartSlow(_engine.Directions.Expand(Resolve(path)), f);
+
+    /// <summary>Starts a slow walk over the given commands (#SLOW, or <c>#WALK</c> in slow walk mode).</summary>
+    public void StartSlow(IEnumerable<string> commands, ExecutionFrame? f, bool mapperWalk = false)
     {
+        CancelPromptWait();
         _slowQueue.Clear();
-        _slowQueue.AddRange(_engine.Directions.Expand(Resolve(path)));
+        _slowQueue.AddRange(commands);
+        _mapperWalk = mapperWalk;
         PendingStep = null;
         Paused = false;
         SendNext(f);
     }
 
-    private void SendNext(ExecutionFrame f)
+    private void SendNext(ExecutionFrame? f)
     {
+        CancelPromptWait();
         if (_slowQueue.Count == 0)
         {
             PendingStep = null;
             Confirmed = true;
-            _engine.Host?.RaiseEvent("onWalkEnd");
+            if (_mapperWalk) MapperState.For(_engine).EndWalk(raise: true);
+            else _engine.Host?.RaiseEvent("onWalkEnd");
+            _mapperWalk = false;
             return;
         }
         PendingStep = _slowQueue[0];
@@ -112,40 +129,123 @@ internal sealed class Speedwalker
         _engine.SendCommand(PendingStep, f);
     }
 
-    /// <summary>#OK: confirms the pending step and (unless paused) sends the next one.</summary>
-    public void Ok(bool resume, ExecutionFrame f)
+    /// <summary>
+    /// #OK: confirms the pending step. Without the mapper the next step is sent at once; with a map loaded it is sent
+    /// when the MUD prompt arrives, unless <paramref name="now"/> (<c>#OK 1</c>, which also resumes a paused or stopped
+    /// walk).
+    /// </summary>
+    public void Ok(bool now, ExecutionFrame? f)
     {
-        if (PendingStep is null && _slowQueue.Count == 0) return;
+        if (PendingStep is null && _slowQueue.Count == 0 && !WaitingForPrompt) return;
         Confirmed = true;
         PendingStep = null;
-        if (resume) Paused = false;
-        if (!Paused) SendNext(f);
+        if (now) Paused = false;
+        if (Paused) return;
+        if (now || _engine.Host?.Map is null)
+        {
+            SendNext(f);
+            return;
+        }
+        WaitForPrompt();
+    }
+
+    /// <summary>The mapper saw the room the pending step leads to (a slow <c>#WALK</c>): confirms it like #OK.</summary>
+    public void ConfirmFromMapper()
+    {
+        if (PendingStep is not null) Ok(now: false, null);
+    }
+
+    /// <summary>The walk reached its destination on the map: nothing more to send.</summary>
+    public void Finish()
+    {
+        CancelPromptWait();
+        _slowQueue.Clear();
+        PendingStep = null;
+        Confirmed = true;
+        _mapperWalk = false;
+    }
+
+    private void WaitForPrompt()
+    {
+        if (WaitingForPrompt) return;
+        WaitingForPrompt = true;
+        var root = _engine.Profile.Root;
+        var trigger = root.Children.OfType<Trigger>().FirstOrDefault(t => t.Name == PromptTrigger) ?? root.Add(new Trigger { Name = PromptTrigger });
+        trigger.Transient = true;
+        trigger.Pattern = "*";
+        trigger.PatternType = TriggerPatternType.ZMud;
+        trigger.Script = "#RESUME " + PromptTrigger;
+        trigger.Flags = TriggerFlags.OnPrompt;
+        trigger.Priority = int.MinValue / 2;
+        _engine.Waiters[PromptTrigger] = _ => OnPrompt();
+        _engine.OnSettingsChanged(trigger);
+    }
+
+    private void CancelPromptWait()
+    {
+        if (!WaitingForPrompt) return;
+        WaitingForPrompt = false;
+        _engine.Waiters.Remove(PromptTrigger);
+        var root = _engine.Profile.Root;
+        foreach (var t in root.Children.OfType<Trigger>().Where(t => t.Name == PromptTrigger).ToList())
+        {
+            root.Remove(t);
+            _engine.OnSettingsChanged(t);
+        }
+    }
+
+    /// <summary>The MUD prompt arrived after a confirmed step: the next step is sent.</summary>
+    private void OnPrompt()
+    {
+        CancelPromptWait();
+        if (!Paused) SendNext(null);
     }
 
     /// <summary>#PAUSE: confirms the step but stops walking until #STEP.</summary>
     public void Pause()
     {
+        CancelPromptWait();
         Confirmed = true;
         PendingStep = null;
         Paused = true;
     }
 
+    /// <summary><c>%walkactive(0)</c> pauses the walk, <c>%walkactive(1)</c> lets it continue.</summary>
+    public void SetActive(bool active, ExecutionFrame? f)
+    {
+        if (!active)
+        {
+            CancelPromptWait();
+            Paused = true;
+            return;
+        }
+        if (!Paused) return;
+        Paused = false;
+        if (PendingStep is null && _slowQueue.Count > 0 && Confirmed) SendNext(f);
+    }
+
+    /// <summary><c>%walkconfirm(value)</c>: sets whether the pending step is confirmed (without sending anything).</summary>
+    public void SetConfirmed(bool confirmed) => Confirmed = confirmed;
+
     /// <summary>#STOP (no thread id): stops without confirming; #STEP repeats the step.</summary>
     public void Stop()
     {
+        CancelPromptWait();
         if (PendingStep is not null) _slowQueue.Insert(0, PendingStep);
         PendingStep = null;
         Paused = true;
     }
 
     /// <summary>#STEP [path]: resumes (or starts) the slow walk with the next step.</summary>
-    public void Step(string? path, ExecutionFrame f)
+    public void Step(string? path, ExecutionFrame? f)
     {
+        CancelPromptWait();
         if (!string.IsNullOrWhiteSpace(path))
         {
             _slowQueue.Clear();
             _slowQueue.AddRange(_engine.Directions.Expand(Resolve(path)));
             PendingStep = null;
+            _mapperWalk = false;
         }
         Paused = false;
         if (PendingStep is not null)

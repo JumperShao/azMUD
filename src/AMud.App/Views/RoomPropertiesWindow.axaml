@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:AMud.App.ViewModels"
+        xmlns:mm="using:AMud.Mapper.Model"
         x:Class="AMud.App.Views.RoomPropertiesWindow"
         x:DataType="vm:RoomPropertiesViewModel"
         Title="{Binding Title}"
@@ -8,7 +9,7 @@
         WindowStartupLocation="CenterOwner">
   <StackPanel Margin="20" Spacing="12">
     <TextBlock Classes="detail" Text="{Binding KeyText}" />
-    <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+    <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
       <TextBlock Classes="fieldLabel" Text="Name" />
       <TextBox Grid.Column="1" x:Name="NameBox" Text="{Binding Name}" />
 
@@ -18,11 +19,24 @@
       <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Vnum" />
       <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Vnum}" Width="140" HorizontalAlignment="Left" />
 
-      <TextBlock Grid.Row="3" Classes="fieldLabel" Text="Colour" />
-      <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="8">
-        <TextBox Text="{Binding ColorText}" Width="140" PlaceholderText="#RRGGBB or name" />
-        <Border Width="22" Height="22" CornerRadius="3" BorderThickness="1" BorderBrush="{DynamicResource ChromeBorderBrush}"
-                Background="{Binding ColorPreview}" VerticalAlignment="Center" />
+      <TextBlock Grid.Row="3" Classes="fieldLabel" Text="Colour" VerticalAlignment="Top" Margin="0,6,10,0" />
+      <StackPanel Grid.Row="3" Grid.Column="1" Spacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBox Text="{Binding ColorText}" Width="140" PlaceholderText="#RRGGBB or name" />
+          <Border Width="22" Height="22" CornerRadius="3" BorderThickness="1" BorderBrush="{DynamicResource ChromeBorderBrush}"
+                  Background="{Binding ColorPreview}" VerticalAlignment="Center" />
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding Swatches}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:RoomColorChoice">
+              <Button Classes="swatch" Background="{Binding Brush}" ToolTip.Tip="{Binding Name}"
+                      Command="{Binding $parent[Window].((vm:RoomPropertiesViewModel)DataContext).PickColorCommand}" CommandParameter="{Binding}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
       </StackPanel>
 
       <TextBlock Grid.Row="4" Classes="fieldLabel" Text="Cost" />
@@ -35,8 +49,17 @@
       <TextBlock Grid.Row="5" Classes="fieldLabel" Text="Notes" VerticalAlignment="Top" Margin="0,6,10,0" />
       <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" Height="90" />
 
-      <TextBlock Grid.Row="6" Classes="fieldLabel" Text="Zone" />
-      <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding ZoneText}" VerticalAlignment="Center" />
+      <TextBlock Grid.Row="6" Classes="fieldLabel" Text="Kind" />
+      <ComboBox Grid.Row="6" Grid.Column="1" ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" MinWidth="180">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="mm:MapRoomKind">
+            <TextBlock Text="{Binding Name}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+
+      <TextBlock Grid.Row="7" Classes="fieldLabel" Text="Zone" />
+      <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding ZoneText}" VerticalAlignment="Center" />
     </Grid>
     <TextBlock Text="{Binding Error}" Foreground="#D9534F" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">

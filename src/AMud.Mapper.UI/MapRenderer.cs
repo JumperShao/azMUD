@@ -26,6 +26,15 @@ public sealed class MapRenderState
     public IReadOnlyCollection<int> PathRoomIds { get; init; } = [];
 
     public required MapRenderSettings Settings { get; init; }
+
+    /// <summary>Edit mode: the grid is always drawn (rooms snap to it).</summary>
+    public bool EditMode { get; init; }
+
+    public IReadOnlyCollection<int> SelectedExitIds { get; init; } = [];
+    public IReadOnlyCollection<int> SelectedLabelIds { get; init; } = [];
+
+    /// <summary>A drag in progress (moved rooms, a link being drawn, a selection box).</summary>
+    public MapInteraction? Interaction { get; init; }
 }
 
 /// <summary>
@@ -48,8 +57,8 @@ public sealed class MapRenderer
     /// <summary>Renders the state into a viewport of the given size.</summary>
     public void Render(DrawingContext ctx, MapRenderState s, Size viewport)
     {
-        var settings = s.Settings;
         var zone = s.Geometry.Zone;
+        var settings = s.Settings.ForZone(zone);
         var bg = zone is not null && !zone.Color.IsNone ? MapRenderSettings.ToColor(zone.Color) : settings.Background;
         ctx.FillRectangle(Brush(bg), new Rect(viewport));
 
@@ -57,7 +66,7 @@ public sealed class MapRenderer
         var margin = 200 / Math.Max(s.Scale, 0.0001) * 0.1;
         var cull = visible.Inflate(Math.Max(margin, 240));
 
-        if (settings.ShowGrid) DrawGrid(ctx, s, viewport, visible, zone);
+        if (settings.ShowGrid || s.EditMode) DrawGrid(ctx, s, viewport, visible, zone, settings);
 
         // Shadows of adjacent levels (cMUD FillBelow / FillAbove).
         if (settings.FillBelow && s.Geometry.GetLevel(s.Level - 1) is { } below) DrawShadow(ctx, s, viewport, below, cull, settings.BelowColor);
@@ -82,6 +91,8 @@ public sealed class MapRenderer
             if (pathSet is not null && pathSet.Contains(link.Exit.FromId) && pathSet.Contains(link.Exit.ToId))
                 pen = new Pen(Brush(settings.PathColor), linePx * 2);
             var pts = link.Points;
+            if (s.SelectedExitIds.Count > 0 && (s.SelectedExitIds.Contains(link.Exit.Id) || link.Exit.ReverseId >= 0 && s.SelectedExitIds.Contains(link.Exit.ReverseId)))
+                pen = new Pen(Brush(settings.SelectColor), linePx * 2.5);
             for (var i = 0; i + 1 < pts.Length; i++)
                 ctx.DrawLine(pen, ToScreen(pts[i], s, viewport), ToScreen(pts[i + 1], s, viewport));
             if (link.OneWay && pts.Length >= 2) DrawArrow(ctx, pen, ToScreen(pts[^2], s, viewport), ToScreen(pts[^1], s, viewport), s.Scale);
@@ -138,7 +149,11 @@ public sealed class MapRenderer
             if (st is not null && !st.Color2.IsNone)
                 ctx.FillRectangle(Brush(MapRenderSettings.ToColor(st.Color2)), new Rect(p, new Size(text.Width, text.Height)));
             ctx.DrawText(text, p);
+            if (s.SelectedLabelIds.Contains(label.Label.Id))
+                ctx.DrawRectangle(null, selectPen, new Rect(p, new Size(text.Width, text.Height)).Inflate(2));
         }
+
+        if (s.Interaction is { } interaction) DrawInteraction(ctx, s, viewport, level, interaction, settings);
 
         // Location marker last so it is never hidden.
         if (current is not null)
@@ -147,6 +162,45 @@ public sealed class MapRenderer
             ctx.DrawRectangle(null, currentPen, r.Inflate(currentPen.Thickness / 2 + 1));
             var dot = Math.Max(3, Math.Min(r.Width, r.Height) * 0.28);
             ctx.DrawEllipse(Brush(settings.CurrentRoomColor), null, r.Center, dot, dot);
+        }
+    }
+
+    /// <summary>Drag previews: moved rooms and labels as outlines at their new place, a link being drawn, a selection box.</summary>
+    private void DrawInteraction(DrawingContext ctx, MapRenderState s, Size viewport, LevelGeometry level, MapInteraction i, MapRenderSettings settings)
+    {
+        var select = settings.SelectColor;
+        var ghostPen = new Pen(Brush(select), 1.5) { DashStyle = new DashStyle([3, 2], 0) };
+        var ghostFill = Brush(Color.FromArgb(70, select.R, select.G, select.B));
+        if (i.DraggedRoomIds.Count > 0)
+        {
+            var ids = i.DraggedRoomIds as ISet<int> ?? i.DraggedRoomIds.ToHashSet();
+            foreach (var room in level.Rooms)
+            {
+                if (!ids.Contains(room.Room.Id)) continue;
+                var moved = new Rect(room.Bounds.X + i.DragOffset.X, room.Bounds.Y + i.DragOffset.Y, room.Bounds.Width, room.Bounds.Height);
+                ctx.DrawRectangle(ghostFill, ghostPen, ToScreen(moved, s, viewport));
+            }
+        }
+        if (i.DraggedLabelIds.Count > 0)
+        {
+            foreach (var label in level.Labels)
+            {
+                if (!i.DraggedLabelIds.Contains(label.Label.Id)) continue;
+                var p = ToScreen(new Point(label.Position.X + i.DragOffset.X, label.Position.Y + i.DragOffset.Y), s, viewport);
+                var text = Text(label.Label.Text, settings.FontFamily, FontSizePx(label.Style?.FontSize > 0 ? label.Style.FontSize : settings.FontSize, s),
+                    FontStyle.Normal, FontWeight.Normal, select);
+                ctx.DrawText(text, p);
+            }
+        }
+        if (i.LinkPreview is { } link)
+        {
+            var pen = new Pen(Brush(select), 2) { DashStyle = new DashStyle([4, 3], 0) };
+            ctx.DrawLine(pen, ToScreen(link.From, s, viewport), ToScreen(link.To, s, viewport));
+        }
+        if (i.SelectionBox is { } box)
+        {
+            var r = new Rect(ToScreen(box.TopLeft, s, viewport), ToScreen(box.BottomRight, s, viewport)).Normalize();
+            ctx.DrawRectangle(Brush(Color.FromArgb(40, select.R, select.G, select.B)), new Pen(Brush(select), 1), r);
         }
     }
 
@@ -159,13 +213,16 @@ public sealed class MapRenderer
     private double FontSizePx(double points, MapRenderState s) =>
         Math.Max(1, points * 96.0 / 72.0 * s.Scale / s.Settings.ReferenceScale);
 
-    private void DrawGrid(DrawingContext ctx, MapRenderState s, Size viewport, Rect visible, MapZone? zone)
+    private void DrawGrid(DrawingContext ctx, MapRenderState s, Size viewport, Rect visible, MapZone? zone, MapRenderSettings settings)
     {
         double incX = zone?.GridXInc > 0 ? zone.GridXInc : 120, incY = zone?.GridYInc > 0 ? zone.GridYInc : 120;
         double offX = (zone?.GridXOff ?? 0) + incX / 2, offY = (zone?.GridYOff ?? 0) + incY / 2;
         if (incX * s.Scale < 4) incX *= Math.Ceiling(4 / (incX * s.Scale));
         if (incY * s.Scale < 4) incY *= Math.Ceiling(4 / (incY * s.Scale));
-        var pen = new Pen(Brush(s.Settings.GridColor), 0.5);
+        var gridColor = zone is not null && !zone.GridColor.IsNone && zone.GridColor.Value != 0
+            ? MapRenderSettings.ToColor(zone.GridColor)
+            : settings.GridColor;
+        var pen = new Pen(Brush(gridColor), s.EditMode ? 1 : 0.5);
         for (var x = Math.Floor((visible.Left - offX) / incX) * incX + offX; x <= visible.Right; x += incX)
         {
             var sx = ToScreen(new Point(x, 0), s, viewport).X;

@@ -1,84 +1,211 @@
+using System.Globalization;
 using AMud.Core.Mapping;
 using AMud.ZScript.Commands;
 using AMud.ZScript.Runtime;
 
 namespace AMud.ZScript.Functions;
 
-/// <summary>Mapper and path functions (via <see cref="IMapService"/>).</summary>
+/// <summary>
+/// Mapper and path functions (via <see cref="IMapService"/>). A room argument is a room key or vnum (per
+/// <c>%roommode</c>), a short name, a room name or a <c>:location</c>; a missing one is the scripting location's room
+/// (<see cref="MapperState"/>). Room numbers are returned as keys or vnums per <c>%roommode</c>.
+/// </summary>
 internal static partial class FunctionRegistrations
 {
-    private const string RoomNote = "reads RoomInfo; setting stores a room property through IMapService.SetRoomProperty";
+    private static readonly HashSet<string> NumericRoomProperties = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "cost", "kind", "color", "userint", "load", "mobs", "objects", "vnum", "zone",
+    };
 
     private static void RegisterMap()
     {
-        RoomText("roomname", r => r.Name, "name");
-        RoomText("roomdesc", r => r.Description, "desc");
-        RoomText("roomnote", r => r.Notes ?? "", "notes");
-        RoomText("roomid", r => r.ShortName ?? "", "shortname");
+        RoomProperty("roomname", "name", r => r.Name);
+        RoomProperty("roomdesc", "desc", r => r.Description);
+        RoomProperty("roomnote", "notes", r => r.Notes ?? "");
+        RoomProperty("roomid", "shortname", r => r.ShortName ?? "");
         RoomProperty("roomcost", "cost");
         RoomProperty("roomkind", "kind");
         RoomProperty("roomcol", "color");
-        RoomProperty("roomflags", "flags");
-        RoomProperty("roomint", "int");
+        RoomProperty("roomflags", "roomflags");
+        RoomProperty("roomint", "userint");
         RoomProperty("roomload", "load");
-        RoomProperty("roommob", "mobs");
-        RoomProperty("roomobj", "objects");
+        RoomProperty("roommob", "mobs", note: "kept in memory for the session: the cMUD 3 map database has no column for it (zMUD maps only)");
+        RoomProperty("roomobj", "objects", note: "kept in memory for the session: the cMUD 3 map database has no column for it (zMUD maps only)");
         RoomProperty("roomcom", "script");
         RoomProperty("roomcontents", "contents");
-        F("roomnum", c => RoomRef(c, 0) is { } id ? id : -1, "room keys and vnums are the same number in IMapService");
-        F("roomkey", c => RoomRef(c, 0) is { } id ? id : -1, "room keys and vnums are the same number in IMapService");
-        F("roomvnum", c => c.Int(0), "room keys and vnums are the same number in IMapService");
-        F("mapvnum", c => c.Int(0), "room keys and vnums are the same number in IMapService");
+        RoomProperty("roomzone", "zone", r => r.ZoneId.ToString(CultureInfo.InvariantCulture));
+        F("roomnum", c =>
+        {
+            // The vnum, whatever %roommode says; a second argument sets it.
+            if (Map(c) is not { } map || RoomRef(c, 0) is not { } id) return -1;
+            if (c.Count >= 2 && c.Has(1))
+            {
+                map.SetRoomProperty(id, "vnum", c.Int(1).ToString(CultureInfo.InvariantCulture));
+                return c.Int(1);
+            }
+            return Number(map.GetRoomProperty(id, "vnum")) ?? map.GetRoom(id)?.Vnum ?? id;
+        });
+        F("roomkey", c =>
+        {
+            if (Map(c) is not { } map) return -1;
+            var zone = c.Has(1) ? c.Text(1).Trim() : null;
+            if (!c.Has(0) || c.Text(0).Trim() == "-1") return State(c).CurrentRoom(map);
+            var text = c.Text(0).Trim();
+            if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var vnum))
+            {
+                if (vnum == -1) return State(c).CurrentRoom(map);
+                var key = map.RoomKeyOfVnum(vnum, zone);
+                // Maps without a vnum lookup: a room whose vnum is its key.
+                return key >= 0 ? key : RoomKeyFallback(map, vnum);
+            }
+            return State(c).Resolve(map, text, zone);
+        });
+        F("roomvnum", MapVnum);
+        F("mapvnum", MapVnum);
         F("roomexit", c =>
         {
-            if (Room(c, 0) is not { } room) return ZValue.Empty;
-            var chars = room.Exits.Where(e => !e.IsHidden).Select(e => ExitChar(c, e)).Where(s => s.Length > 0);
+            if (Map(c) is not { } map || RoomRef(c, 0) is not { } id) return ZValue.Empty;
+            if (c.Count >= 2)
+            {
+                map.SetRoomProperty(id, "exits", c.Text(1));
+                return c.Text(1);
+            }
+            if (map.GetRoom(id) is not { } room) return ZValue.Empty;
+            var chars = room.Exits.Where(e => !e.IsHidden).Select(e => ExitChar(c, e)).Where(s => s.Length > 0).Distinct();
             return ZValue.FromList(new ZList(chars.Select(ZValue.FromString)));
         });
-        F("roomzone", c => Room(c, 0)?.ZoneId ?? -1);
-        F("zonename", c =>
+        F("roomlink", c =>
         {
-            var map = c.Engine.Host?.Map;
-            var room = map?.GetRoom(map.CurrentRoomId);
-            if (room is null) return ZValue.Empty;
-            return !c.Has(0) || c.Int(0) == room.ZoneId ? room.ZoneName : ZValue.Empty;
-        }, "only the current room's zone is known");
-        F("zonenum", c =>
+            if (Map(c) is not { } map || RoomRef(c, 0) is not { } id) return -1;
+            var dir = c.Text(1).Trim();
+            if (c.Count >= 3 && c.Has(2))
+            {
+                var value = c.Value(2);
+                var to = value.AsString().Trim() is "-1" or "-2" or "-3" ? (int)value.AsInteger() : State(c).Resolve(map, value.AsString());
+                if (to == -1 && value.AsString().Trim() != "-1") return -1;
+                map.SetRoomLink(id, dir, to, c.Count >= 4 && c.Has(3) ? c.Text(3).Trim() : null);
+            }
+            var dest = map.GetRoomLink(id, dir);
+            return dest < 0 ? dest : MapperState.Format(map, dest);
+        });
+        F("roomportal", c =>
         {
-            var map = c.Engine.Host?.Map;
-            var room = map?.GetRoom(map.CurrentRoomId);
-            if (room is null) return -1;
-            return !c.Has(0) || string.Equals(c.Text(0), room.ZoneName, StringComparison.OrdinalIgnoreCase) ? room.ZoneId : -1;
-        }, "only the current room's zone is known");
-        F("numrooms", c => c.Engine.Host?.Map?.FindRooms("").Count ?? 0, "counts IMapService.FindRooms(\"\")");
+            if (Map(c) is not { } map || RoomRef(c, 0) is not { } id) return ZValue.Empty;
+            var name = c.Text(1).Trim();
+            if (c.Count >= 3 && c.Has(2))
+            {
+                var zone = c.Count >= 4 && c.Has(3) ? c.Text(3).Trim() : null;
+                var to = State(c).Resolve(map, c.Text(2), zone);
+                if (to < 0 || !map.SetRoomPortal(id, name, to)) return ZValue.Empty;
+            }
+            var dest = map.GetRoomPortal(id, name);
+            return dest == -1 ? ZValue.Empty : ZValue.FromList(new ZList([name, MapperState.Format(map, dest)]));
+        });
         F("doorname", c =>
         {
-            if (Room(c, 0) is not { } room) return ZValue.Empty;
-            var dir = DirectionTable.ParseMapDirection(c.Text(1));
-            var exit = room.Exits.FirstOrDefault(e => e.Direction == dir || string.Equals(e.Command, c.Text(1), StringComparison.OrdinalIgnoreCase));
-            return exit is { IsDoor: true } ? exit.Command : ZValue.Empty;
-        }, "door names are not stored by IMapService; the exit command is returned for doors");
-        F("walk", c =>
-        {
-            var map = c.Engine.Host?.Map;
-            if (map is null) return ZValue.Empty;
-            var target = CommandRegistrations.ResolveRoom(map, c.Text(0), c.Engine.Profile);
-            return target is null ? ZValue.Empty : map.GetSpeedwalk(map.CurrentRoomId, target.Value) ?? "";
+            // %doorname(room, dir); the reference page also shows %doorname(dir) for the current room.
+            if (Map(c) is not { } map) return ZValue.Empty;
+            var (roomArg, dirArg) = c.Count >= 2 ? (0, 1) : (-1, 0);
+            var id = roomArg < 0 ? State(c).CurrentRoom(map) : RoomRef(c, roomArg) ?? -1;
+            if (id < 0) return ZValue.Empty;
+            var dir = c.Text(dirArg).Trim();
+            if (map.DoorName(id, dir) is { } name) return name;
+            return ZValue.Empty;
         });
-        F("pathfrom", c =>
+
+        F("numrooms", c => Map(c)?.FilteredRoomCount ?? 0);
+        F("mapfilter", c =>
         {
-            var map = c.Engine.Host?.Map;
-            if (map is null) return ZValue.Empty;
-            var from = c.Count >= 2 && c.Has(0) ? CommandRegistrations.ResolveRoom(map, c.Text(0), c.Engine.Profile) : map.CurrentRoomId;
-            var to = CommandRegistrations.ResolveRoom(map, c.Text(c.Count >= 2 ? 1 : 0), c.Engine.Profile);
-            return from is null || to is null ? ZValue.Empty : map.GetSpeedwalk(from.Value, to.Value) ?? "";
+            if (Map(c) is not { } map) return ZValue.Empty;
+            if (c.Count > 0 && c.Args[0].Raw.Length > 0) map.MapFilter = c.Text(0);
+            return map.MapFilter;
         });
         F("mapquery", c =>
         {
-            var map = c.Engine.Host?.Map;
-            if (map is null) return ZValue.Empty;
-            return ZValue.FromList(new ZList(MapQuery.Run(map, c.Text(0)).Select(id => ZValue.FromInteger(id))));
-        }, "a subset of SQL (AND/OR/NOT, LIKE, comparisons on Name, Desc, ZoneID, room id, IDName, Notes and room properties)");
+            if (Map(c) is not { } map) return ZValue.Empty;
+            List<int> rooms;
+            try
+            {
+                rooms = MapQuery.Run(map, c.Text(0));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                c.Engine.WarnOnce("mapquery:" + c.Text(0), $"%mapquery: invalid query: {ex.Message}");
+                return ZValue.Empty;
+            }
+            return ZValue.FromList(new ZList(rooms.Select(id => ZValue.FromInteger(id))));
+        });
+        F("roommode", c =>
+        {
+            var map = Map(c);
+            var previous = map is null ? c.Engine.RoomMode : map.UseRoomKeys ? 1 : 0;
+            if (c.Has(0))
+            {
+                var keys = c.Bool(0);
+                c.Engine.RoomMode = keys ? 1 : 0;
+                if (map is not null) map.UseRoomKeys = keys;
+            }
+            return previous;
+        });
+
+        // ------------------------------------------------------------------ zones
+        F("numzones", c => Map(c)?.Zones.Count ?? 0);
+        F("zonevnum", c =>
+        {
+            var zones = Map(c)?.Zones;
+            var i = (int)c.Int(0);
+            return zones is not null && i >= 1 && i <= zones.Count ? zones[i - 1].Id : -1;
+        });
+        F("zonename", c =>
+        {
+            if (Map(c) is not { } map) return ZValue.Empty;
+            var id = !c.Has(0) || c.Text(0).Trim() == "-1" ? State(c).CurrentZone(map) : ZoneId(map, c.Text(0));
+            if (id < 0) return ZValue.Empty;
+            if (c.Count >= 2 && c.Has(1))
+            {
+                map.RenameZone(id, c.Text(1).Trim());
+                return c.Text(1).Trim();
+            }
+            return ZoneName(c, map, id);
+        });
+        F("zonenum", c =>
+        {
+            if (Map(c) is not { } map) return -1;
+            return !c.Has(0) || c.Text(0).Trim() == "-1" ? State(c).CurrentZone(map) : ZoneId(map, c.Text(0));
+        });
+
+        // ------------------------------------------------------------------ portals
+        F("portal", c =>
+        {
+            if (Map(c) is not { } map) return -1;
+            var name = c.Text(0).Trim();
+            if (c.Count >= 2 && c.Has(1))
+            {
+                var to = State(c).Resolve(map, c.Text(1));
+                if (to >= 0) map.SetPortal(name, to);
+            }
+            return map.GetPortal(name);
+        });
+        F("portalenabled", PortalEnabled);
+        F("portalenable", PortalEnabled);
+
+        // ------------------------------------------------------------------ paths and walking
+        F("walk", c =>
+        {
+            if (Map(c) is not { } map) return ZValue.Empty;
+            var state = State(c);
+            var target = state.Resolve(map, c.Text(0), c.Count >= 2 && c.Has(1) ? c.Text(1) : null);
+            var from = state.CurrentRoom(map);
+            return target < 0 || from < 0 ? ZValue.Empty : map.GetSpeedwalk(from, target) ?? "";
+        });
+        F("pathfrom", c =>
+        {
+            if (Map(c) is not { } map) return ZValue.Empty;
+            var state = State(c);
+            var from = c.Count >= 2 && c.Has(0) ? state.Resolve(map, c.Text(0)) : state.CurrentRoom(map);
+            var to = state.Resolve(map, c.Text(c.Count >= 2 ? 1 : 0));
+            return from < 0 || to < 0 ? ZValue.Empty : map.GetSpeedwalk(from, to) ?? "";
+        });
         F("pathexpand", c => ZValue.FromList(new ZList(c.Engine.Directions.Expand(c.Text(0).TrimStart('.')).Select(ZValue.FromString))));
         F("pathcompress", c => c.Engine.Directions.Compress(c.Value(0).AsList().Strings));
         F("pathreverse", c => c.Engine.Directions.Reverse(c.Text(0).TrimStart('.')));
@@ -91,34 +218,124 @@ internal static partial class FunctionRegistrations
             var full = c.Has(1) && c.Bool(1);
             return full ? reverse.Commands.LastOrDefault() ?? rev.ToString() : reverse.Char.ToString();
         });
-        F("roommode", c =>
+        F("lastdir", c => Map(c)?.PendingMoves.FirstOrDefault() ?? "");
+        F("nextdir", c => c.Engine.Speedwalk.NextStep ?? Map(c)?.PendingMoves.FirstOrDefault() ?? "");
+        F("nextroom", c =>
         {
-            var previous = c.Engine.RoomMode;
-            if (c.Has(0)) c.Engine.RoomMode = c.Bool(0) ? 1 : 0;
-            return previous;
-        }, "room keys and vnums are the same number in IMapService, so the mode has no effect");
-        F("nextdir", c => c.Engine.Speedwalk.NextStep ?? "", "slow walks only");
-        F("walkconfirm", c => B(c.Engine.Speedwalk.Confirmed), "slow walks only");
-        F("walkactive", c => B(c.Engine.Speedwalk.SlowWalking && !c.Engine.Speedwalk.Paused), "slow walks only");
-        F("inwalk", c => B(c.Engine.Speedwalk.SlowWalking), "slow walks only");
-        F("walkmode", c => c.Engine.Speedwalk.SlowWalking ? 2 : 0, "reports slow (2) while #SLOW is active, else fast (0)");
+            if (Map(c) is not { } map) return -1;
+            var next = map.NextRoomId;
+            if (next < 0) next = State(c).NextWalkRoom(map.CurrentRoomId);
+            return next < 0 ? -1 : MapperState.Format(map, next);
+        });
+        F("destroom", c => State(c).Destination);
+        F("walkroom", c =>
+        {
+            var room = State(c).WalkRoom;
+            return room >= 0 && Map(c) is { } map ? MapperState.Format(map, room) : -1;
+        });
+        F("inwalk", c =>
+        {
+            var walking = c.Engine.Speedwalk.SlowWalking || State(c).Destination >= 0;
+            return B(walking || Map(c) is { PendingMoves.Count: > 0 });
+        });
+        F("walkconfirm", c =>
+        {
+            if (c.Has(0)) c.Engine.Speedwalk.SetConfirmed(c.Bool(0));
+            return B(c.Engine.Speedwalk.Confirmed);
+        });
+        F("walkactive", c =>
+        {
+            if (c.Has(0)) c.Engine.Speedwalk.SetActive(c.Bool(0), c.Frame);
+            return B(!c.Engine.Speedwalk.Paused);
+        });
+        F("walkmode", c =>
+        {
+            var map = Map(c);
+            if (c.Has(0))
+            {
+                var text = c.Text(0).Trim().ToLowerInvariant();
+                var mode = text switch
+                {
+                    "fast" => 0,
+                    "safe" => 1,
+                    "slow" => 2,
+                    _ => (int)Math.Clamp(c.Int(0), 0, 2),
+                };
+                if (map is not null) map.WalkMode = mode;
+                else State(c).WalkModeWithoutMap = mode;
+            }
+            return map?.WalkMode ?? State(c).WalkModeWithoutMap;
+        });
 
-        foreach (var name in new[] { "lastdir", "destroom", "nextroom", "walkroom", "look", "mapfilter", "maplocked", "parsemode",
-                     "portal", "portalenable", "portalenabled", "roomlink", "roomportal", "numzones", "zonevnum" })
-            Unsupported(name, "not available through IMapService");
+        // ------------------------------------------------------------------ mapper settings
+        F("look", c =>
+        {
+            if (Map(c) is not { } map) return ZValue.Empty;
+            if (c.Has(0)) map.LookCommand = c.Text(0).Trim();
+            return map.LookCommand;
+        });
+        F("maplocked", c =>
+        {
+            if (Map(c) is not { } map) return ZValue.Null;
+            if (c.Has(0)) map.MapLocked = c.Bool(0);
+            return map.MapLocked is { } locked ? B(locked) : ZValue.Null;
+        });
+        F("parsemode", c =>
+        {
+            if (Map(c) is not { } map) return 0;
+            if (c.Has(0)) map.ParseMode = (int)Math.Clamp(c.Int(0), 0, 2);
+            return map.ParseMode;
+        });
     }
+
+    private static IMapService? Map(FunctionContext c) => c.Engine.Host?.Map;
+
+    private static MapperState State(FunctionContext c) => MapperState.For(c.Engine);
 
     private static int? RoomRef(FunctionContext c, int i)
     {
-        var map = c.Engine.Host?.Map;
-        if (map is null) return null;
-        return c.Has(i) ? CommandRegistrations.ResolveRoom(map, c.Text(i), c.Engine.Profile) : map.CurrentRoomId >= 0 ? map.CurrentRoomId : null;
+        if (Map(c) is not { } map) return null;
+        var id = c.Has(i) ? State(c).Resolve(map, c.Text(i)) : State(c).CurrentRoom(map);
+        return id >= 0 ? id : null;
     }
 
-    private static RoomInfo? Room(FunctionContext c, int i)
+    private static int RoomKeyFallback(IMapService map, int vnum) => map.GetRoom(vnum) is { } r && (r.Vnum ?? r.Id) == vnum ? r.Id : -1;
+
+    private static long? Number(string? text) =>
+        long.TryParse(text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
+
+    /// <summary>%mapvnum(n) / %roomvnum(n): the n-th room of the current map filter (a short name is resolved instead).</summary>
+    private static ZValue MapVnum(FunctionContext c)
     {
-        var map = c.Engine.Host?.Map;
-        return map is not null && RoomRef(c, i) is { } id ? map.GetRoom(id) : null;
+        if (Map(c) is not { } map) return -1;
+        var text = c.Text(0).Trim();
+        var key = int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var index)
+            ? map.FilteredRoom(index)
+            : State(c).Resolve(map, text);
+        return key < 0 ? -1 : MapperState.Format(map, key);
+    }
+
+    private static ZValue PortalEnabled(FunctionContext c)
+    {
+        if (Map(c) is not { } map) return ZValue.Empty;
+        bool? value = c.Count >= 2 && c.Has(1) ? c.Bool(1) : null;
+        return map.PortalEnabled(c.Text(0).Trim(), value) is { } state ? B(state) : ZValue.Empty;
+    }
+
+    private static int ZoneId(IMapService map, string text)
+    {
+        var t = text.Trim();
+        var zones = map.Zones;
+        if (int.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id))
+            return zones.Count == 0 || zones.Any(z => z.Id == id) ? id : -1;
+        return zones.FirstOrDefault(z => string.Equals(z.Name, t, StringComparison.OrdinalIgnoreCase))?.Id ?? -1;
+    }
+
+    private static string ZoneName(FunctionContext c, IMapService map, int zoneId)
+    {
+        if (map.Zones.FirstOrDefault(z => z.Id == zoneId) is { } zone) return zone.Name;
+        var room = map.GetRoom(State(c).CurrentRoom(map));
+        return room is not null && room.ZoneId == zoneId ? room.ZoneName : "";
     }
 
     private static string ExitChar(FunctionContext c, ExitInfo exit)
@@ -127,33 +344,23 @@ internal static partial class FunctionRegistrations
         return def?.Char.ToString() ?? exit.Command;
     }
 
-    /// <summary>A room function that reads a RoomInfo field, or sets it as a room property when a value is given.</summary>
-    private static void RoomText(string name, Func<RoomInfo, string> get, string property) =>
+    /// <summary>
+    /// A <c>%room*(room, value)</c> function: reads the room property (falling back to <paramref name="info"/> or the
+    /// <see cref="RoomInfo.Properties"/> for maps that do not have it), or sets it when a value is given.
+    /// </summary>
+    private static void RoomProperty(string name, string property, Func<RoomInfo, string>? info = null, string? note = null) =>
         F(name, c =>
         {
-            var map = c.Engine.Host?.Map;
-            if (map is null || RoomRef(c, 0) is not { } id) return ZValue.Empty;
+            if (Map(c) is not { } map || RoomRef(c, 0) is not { } id) return ZValue.Empty;
             if (c.Count >= 2)
             {
                 map.SetRoomProperty(id, property, c.Text(1));
-                return c.Text(1);
+                return c.Value(1);
             }
-            return map.GetRoom(id) is { } room ? get(room) : ZValue.Empty;
-        }, RoomNote);
-
-    /// <summary>A room function backed by a room property.</summary>
-    private static void RoomProperty(string name, string property) =>
-        F(name, c =>
-        {
-            var map = c.Engine.Host?.Map;
-            if (map is null || RoomRef(c, 0) is not { } id) return ZValue.Empty;
-            if (c.Count >= 2)
-            {
-                map.SetRoomProperty(id, property, c.Text(1));
-                return c.Text(1);
-            }
-            var room = map.GetRoom(id);
-            if (room is not null && room.Properties.TryGetValue(property, out var p)) return p;
-            return map.GetRoomProperty(id, property) ?? "";
-        }, "stored as a room property through IMapService");
+            var value = map.GetRoomProperty(id, property);
+            if (value is null && map.GetRoom(id) is { } room)
+                value = info is not null ? info(room) : room.Properties.TryGetValue(property, out var p) ? p : null;
+            value ??= "";
+            return NumericRoomProperties.Contains(property) && Number(value) is { } n ? n : value;
+        }, note);
 }

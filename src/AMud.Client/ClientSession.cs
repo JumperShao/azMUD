@@ -2,6 +2,7 @@ using System.Text;
 using AMud.Client.Alarms;
 using AMud.Client.Ansi;
 using AMud.Client.Logging;
+using AMud.Client.Mcp;
 using AMud.Client.Mxp;
 using AMud.Client.Net;
 using AMud.Client.Telnet;
@@ -46,6 +47,12 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
     private readonly Dictionary<string, MsdpValue> _msdp = new(StringComparer.OrdinalIgnoreCase);
     private readonly AnsiParser _parser;
     private readonly List<string?> _deferredPromptEchoes = new();
+    private readonly List<StyledLine> _recent = new();
+    private StyledLine? _localPrompt;       // #ECHOPROMPT text waiting for the rest of its line
+    private McpSession _mcp;
+    private DateTimeOffset? _connectedAt;
+    private FileStream? _debugRaw;
+    private StreamWriter? _debugReadable;
 
     private volatile Connection? _connection; // most recently requested connection
     private Connection? _active;               // connection whose Connected event has been processed (script thread)
@@ -103,6 +110,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         _parser.LineCompleted += OnLineCompleted;
         _parser.Bell += () => Bell?.Invoke(this, EventArgs.Empty);
         _telnet = CreateTelnet(secure: false);
+        _mcp = new McpSession(line => SendRaw(line + "\r\n"));
 
         Triggers = new TriggerProcessor(this, _time, new AnsiEncoder(Options.Ansi.Palette, Options.Ansi.BoldAsBright));
         Alarms = new AlarmScheduler(this, _time);
@@ -357,6 +365,8 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         _msdp.Clear();
         _colorCodes = ColorCodeTranslator.For(Profile);
         ResetPromptState();
+        _mcp = new McpSession(line => SendRaw(line + "\r\n"));
+        _connectedAt = _time.GetUtcNow();
 
         ApplyConnectClassFlags();
         Alarms.SetConnected(_time.GetLocalNow());
@@ -398,6 +408,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         ResetPromptState();
 
         _active = null;
+        _connectedAt = null;
         Alarms.SetConnected(null);
         if (IsPasswordMode)
         {
@@ -441,7 +452,11 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         t.MsdpReceived += OnMsdp;
         t.MsspReceived += OnMssp;
         t.CharsetNegotiated += name => SetEncoding(TextEncodings.Resolve(name));
-        t.Output += bytes => _active?.Send(bytes);
+        t.Output += bytes =>
+        {
+            if (_debugReadable is not null) WriteDebug(bytes, incoming: false);
+            _active?.Send(bytes);
+        };
         t.ProtocolError += message => Diagnostic?.Invoke(this, message);
         t.OptionChanged += (option, _, enabled) =>
         {
@@ -471,6 +486,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
     /// </summary>
     public void ReceiveData(ReadOnlySpan<byte> data)
     {
+        if (_debugRaw is not null || _debugReadable is not null) WriteDebug(data, incoming: true);
         CancelPromptTimer();
         _telnet.Receive(data);
         if (Options.PromptTimeout > TimeSpan.Zero && _parser.HasPartialLine && _parser.PartialLineVersion != _promptVersion)
@@ -630,10 +646,33 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
 
     private void ProcessIncomingLine(StyledLine line, bool excludePromptTriggers, bool gagged)
     {
+        if (Options.EnableMcp && line.Text.StartsWith("#$", StringComparison.Ordinal))
+        {
+            switch (_mcp.Process(line.Text))
+            {
+                case McpLineResult.Consumed:
+                    return; // an out-of-band MCP message
+                case McpLineResult.Quoted:
+                    line.Replace(0, 3, "", line.StyleAt(0));
+                    break;
+            }
+        }
         if (Options.EnableMsp && ExtractMsp(line)) gagged = true;
         var ctx = new LineContext(line) { Gagged = gagged };
         var inGagBlock = Triggers.GagBlock; // #GAGBLOCK gags the lines after the one that started it
+        var gagNext = Triggers.GagNextLines > 0; // #GAG n: the lines after the one that set it
+        var gagBlank = Triggers.GagBlankLines; // #GAGSPACE: the blank lines that follow
         RunTriggers(ctx, excludePromptTriggers);
+        if (gagNext)
+        {
+            ctx.Gagged = true;
+            Triggers.GagNextLines--;
+        }
+        if (gagBlank)
+        {
+            if (line.Text.Trim().Length == 0) ctx.Gagged = true;
+            else Triggers.GagBlankLines = false;
+        }
         if (Triggers.GagLevel > 0) ctx.Gagged = true; // #GAGON
         if (inGagBlock)
         {
@@ -682,8 +721,138 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
 
     private void Display(StyledLine line, bool log = true)
     {
+        if (_localPrompt is { } prefix)
+        {
+            // #ECHOPROMPT text continues with the next line shown.
+            _localPrompt = null;
+            var joined = new StyledLine { IsLocal = line.IsLocal, Timestamp = line.Timestamp };
+            foreach (var run in prefix.Runs.Concat(line.Runs)) joined.Append(run.Text, run.Style);
+            line = joined;
+            if (!_promptShown) PromptUpdated?.Invoke(this, null);
+        }
         if (log) WriteLog(line);
+        if (Options.RecentLineCount > 0)
+        {
+            _recent.Add(line);
+            if (_recent.Count > Options.RecentLineCount + 64) _recent.RemoveRange(0, _recent.Count - Options.RecentLineCount);
+        }
         LineAdded?.Invoke(this, line);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StyledLine> RecentLines =>
+        _recent.Count > Options.RecentLineCount ? _recent.GetRange(_recent.Count - Options.RecentLineCount, Options.RecentLineCount) : _recent;
+
+    /// <summary>
+    /// #ECHOPROMPT/#SAYPROMPT: shows local text as a prompt (<see cref="PromptUpdated"/>) without ending the line; the
+    /// next line shown starts with it. Consecutive calls add to it.
+    /// </summary>
+    public void EchoPrompt(StyledLine line)
+    {
+        _localPrompt ??= new StyledLine { IsLocal = true, Timestamp = _time.GetLocalNow().DateTime };
+        foreach (var run in line.Runs) _localPrompt.Append(run.Text, run.Style);
+        if (!_promptShown) PromptUpdated?.Invoke(this, _localPrompt);
+    }
+
+    /// <summary>
+    /// #SHOWPROMPT: processes text as a prompt from the MUD: prompt triggers fire on its last line, which is then shown
+    /// as a prompt (<see cref="EchoPrompt"/>); earlier lines are processed as lines.
+    /// </summary>
+    public void ShowPrompt(string text)
+    {
+        var lines = ParseLocal(text, local: false, secureMxp: false);
+        for (var i = 0; i < lines.Count - 1; i++) ProcessIncomingLine(lines[i], excludePromptTriggers: false, gagged: false);
+        if (lines.Count == 0) return;
+        var ctx = new LineContext(lines[^1], isPrompt: true);
+        RunTriggers(ctx, excludePromptTriggers: false);
+        if (!ctx.Gagged && Triggers.GagLevel == 0) EchoPrompt(ctx.Line);
+        foreach (var extra in ctx.InsertAfter) Display(extra);
+    }
+
+    /// <inheritdoc />
+    public bool SendSubnegotiation(int option, string data)
+    {
+        if (!IsConnected || option is < 0 or > 255) return false;
+        _telnet.SendSubnegotiation((byte)option, System.Text.Encoding.Latin1.GetBytes(data));
+        return true;
+    }
+
+    /// <inheritdoc />
+    public bool ReplayData(byte[] data)
+    {
+        ReceiveData(data);
+        return true;
+    }
+
+    /// <summary>Raised for #MEDIA commands (play, pause, resume, stop, close, next, prev, rewind...).</summary>
+    public event EventHandler<string>? MediaCommand;
+
+    /// <inheritdoc />
+    public void ControlMedia(string command) => MediaCommand?.Invoke(this, command);
+
+    /// <inheritdoc />
+    public IReadOnlyDictionary<string, string> MxpEntities => _mxp?.Entities ?? new Dictionary<string, string>();
+
+    /// <inheritdoc />
+    public DateTimeOffset? ConnectedAt => _connectedAt;
+
+    /// <inheritdoc />
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> McpData => _mcp.Data;
+
+    /// <summary>
+    /// #DEBUGFILE: logs incoming data as received to <paramref name="rawPath"/> (replay it with <see cref="ReplayData"/>)
+    /// and a readable record of incoming and outgoing packets to <paramref name="readablePath"/>. Both null stops.
+    /// </summary>
+    public bool SetDebugFiles(string? rawPath, string? readablePath)
+    {
+        _debugRaw?.Dispose();
+        _debugReadable?.Dispose();
+        _debugRaw = null;
+        _debugReadable = null;
+        try
+        {
+            if (rawPath is not null) _debugRaw = new FileStream(rawPath, FileMode.Create, FileAccess.Write, FileShare.Read);
+            if (readablePath is not null) _debugReadable = new StreamWriter(readablePath, append: false) { AutoFlush = true };
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _debugRaw?.Dispose();
+            _debugRaw = null;
+            Error($"Cannot open the debug file: {ex.Message}");
+            return false;
+        }
+    }
+
+    private void WriteDebug(ReadOnlySpan<byte> data, bool incoming)
+    {
+        try
+        {
+            if (incoming) _debugRaw?.Write(data);
+            _debugRaw?.Flush();
+            _debugReadable?.WriteLine((incoming ? "<- " : "-> ") + DebugText(data));
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            SetDebugFiles(null, null);
+        }
+    }
+
+    /// <summary>Bytes as readable text: telnet commands and control characters as &lt;IAC&gt;, &lt;SB&gt;, &lt;ESC&gt;, &lt;13&gt;...</summary>
+    internal static string DebugText(ReadOnlySpan<byte> data)
+    {
+        var sb = new StringBuilder(data.Length);
+        foreach (var b in data)
+        {
+            sb.Append(b switch
+            {
+                255 => "<IAC>", 254 => "<DONT>", 253 => "<DO>", 252 => "<WONT>", 251 => "<WILL>", 250 => "<SB>", 249 => "<GA>",
+                240 => "<SE>", 239 => "<EOR>", 27 => "<ESC>", 10 => "<LF>\n", 13 => "<CR>",
+                < 32 or >= 127 => $"<{b}>",
+                _ => ((char)b).ToString(),
+            });
+        }
+        return sb.ToString().TrimEnd('\n');
     }
 
     private void WriteLog(StyledLine line)
@@ -1139,6 +1308,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
             Alarms.Stop();
             Triggers.ResetAll();
             StopLog();
+            SetDebugFiles(null, null);
             _telnet.Dispose();
             _disposed = true;
         }

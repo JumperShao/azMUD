@@ -11,6 +11,11 @@ public enum ImplementationStatus
     /// <summary>Implemented with documented limitations.</summary>
     Partial,
     Implemented,
+    /// <summary>
+    /// Cannot exist on a cross-platform client (COM, DDE, Windows Script Host...). Parsed; running it reports
+    /// "not supported on this platform" with the reason in <c>Note</c>, once, and does nothing.
+    /// </summary>
+    NotApplicable,
 }
 
 /// <summary>A synchronous command implementation.</summary>

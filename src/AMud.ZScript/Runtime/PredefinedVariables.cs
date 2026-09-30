@@ -21,8 +21,11 @@ internal sealed class PredefinedVariables
             case "pass": return _e.Profile.Password ?? "";
             case "host": return _e.Profile.Host;
             case "port": return _e.Profile.Port;
-            case "title" or "window" or "curwin" or "names": return _e.Profile.Name;
-            case "windowid" or "curwinid" or "sessionnum": return 1;
+            case "title": return _e.Profile.Name;
+            case "window": return _e.State.CurrentWindow(_e.Profile);
+            case "curwin": return _e.Host?.Ui?.ActiveWindow ?? _e.State.CurrentWindow(_e.Profile);
+            case "names": return ZValue.FromList(new ZList(_e.OpenWindowNames()));
+            case "windowid" or "curwinid" or "sessionnum": return _e.Host?.Ui?.SessionNumber ?? 1;
             case "class": return _e.DefaultClass?.FullPath ?? "";
             case "context": return f.Source?.Parent?.Name ?? "";
             case "module": return ModuleOf(f.Source);
@@ -32,8 +35,8 @@ internal sealed class PredefinedVariables
             case "key": return f.CurrentDbLoop()?.Key ?? ZValue.Null;
             case "val": return f.CurrentDbLoop()?.Val ?? ZValue.Null;
             case "line" or "trigger": return f.Line?.Line.Text ?? History(_e.LastLines, 0);
-            case "line2": return History(_e.LastLines, f.Line is null ? 1 : 1);
-            case "line3": return History(_e.LastLines, 2);
+            case "line2": return ReceivedLine(f, 1);
+            case "line3": return ReceivedLine(f, 2);
             case "lastcom": return History(_e.LastCommands, 0);
             case "lastcom2": return History(_e.LastCommands, 1);
             case "lastcom3": return History(_e.LastCommands, 2);
@@ -44,13 +47,22 @@ internal sealed class PredefinedVariables
             case "def": return DefString();
             case "ioresult": return _e.Files.IoResult;
             case "tick": return _e.Ticks.SecondsLeft;
-            case "zmap" or "selpos": return 0;
+            case "zmap": return 0;
+            case "selpos": return _e.Host?.Ui?.ClickedColumn ?? 0;
+            case "selected": return _e.Host?.Ui?.SelectedText ?? "";
+            case "selline": return _e.Host?.Ui?.ClickedLine ?? "";
+            case "selword": return _e.Host?.Ui?.ClickedWord ?? "";
+            case "caption": return _e.Host?.Ui?.MenuCaption ?? "";
+            case "action": return _e.LastTrigger?.Script ?? "";
+            case "ip": return LocalAddress();
             case "linecol": return LineColor(f);
             case "gmcp": return Gmcp();
-            case "action" or "caption" or "selected" or "selline" or "selword" or "ip" or "cmud" or "zmud" or "session":
+            case "gmcp_errors": return GmcpErrors();
+            case "mud": return Table(_e.Host?.MxpEntities);
+            case "mxp": return Table(MxpAttributes(f));
+            case "cmud" or "zmud" or "session":
                 return ZValue.Empty;
-            case "mxp" or "mud" or "rec" or "gmcp_errors":
-                return ZValue.FromRecord(new ZRecord());
+            case "rec": return ScriptServices.For(_e).Database.CurrentRecordValue;
         }
         if (Predefined.IsIndexed(name, "param", out var p)) return p < f.Args.Count ? f.Args[p] : "";
         if (Predefined.IsIndexed(name, "t", out var t)) return StateCapture(f, t);
@@ -79,6 +91,7 @@ internal sealed class PredefinedVariables
             return 0;
         }
         var now = _e.Options.Time.GetUtcNow();
+        if (host.ConnectedAt is { } at) return Math.Max(0, (long)(now - at).TotalSeconds);
         _e.ConnectedSince ??= now;
         return (long)(now - _e.ConnectedSince.Value).TotalSeconds;
     }
@@ -89,13 +102,89 @@ internal sealed class PredefinedVariables
         return string.Concat(s.CommandChar, s.SeparatorChar, s.VariableChar, '!', s.ParamChar, s.SpeedwalkChar, ':', s.EscapeChar, '>', '/', s.DirectChar);
     }
 
+    /// <summary>
+    /// <c>%linecol</c>: the colour attribute (foreground + 16 × background, DOS numbering) of the line's first
+    /// character; true colours are mapped to the nearest of the 16 colours, the terminal default to 7 on 0.
+    /// </summary>
     private static ZValue LineColor(ExecutionFrame f)
     {
         if (f.Line?.Line is not { Length: > 0 } line) return 0;
         var style = line.StyleAt(0);
-        var fg = Array.IndexOf(Colors.Dos, style.Foreground);
-        var bg = Array.IndexOf(Colors.Dos, style.Background);
-        return Math.Max(0, fg) + 16 * Math.Max(0, bg & 7);
+        var fg = style.Foreground.IsDefault ? 7 : Nearest(style.Foreground, 16);
+        var bg = style.Background.IsDefault ? 0 : Nearest(style.Background, 8);
+        if ((style.Attributes & Core.Text.TextAttributes.Bold) != 0 && fg < 8) fg += 8;
+        return fg + 16 * bg;
+    }
+
+    private static int Nearest(Core.Text.RgbColor c, int count)
+    {
+        var best = 0;
+        var bestDistance = int.MaxValue;
+        for (var i = 0; i < count; i++)
+        {
+            var d = Colors.Dos[i];
+            var distance = (d.R - c.R) * (d.R - c.R) + (d.G - c.G) * (d.G - c.G) + (d.B - c.B) * (d.B - c.B);
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// <c>%line2</c>/<c>%line3</c>: the lines received from the MUD before the current (triggering or last) line, from
+    /// the host's <see cref="Core.Scripting.IClientHost.RecentLines"/> (local echoes skipped); the engine's own history of
+    /// triggering lines when the host keeps none.
+    /// </summary>
+    private ZValue ReceivedLine(ExecutionFrame f, int back)
+    {
+        var recent = _e.Host?.RecentLines;
+        if (recent is null || recent.Count == 0) return History(_e.LastLines, back);
+        var skip = f.Line is null ? back : back - 1;
+        for (var i = recent.Count - 1; i >= 0; i--)
+        {
+            if (recent[i].IsLocal) continue;
+            if (skip-- == 0) return recent[i].Text;
+        }
+        return "";
+    }
+
+    private static ZValue Table(IReadOnlyDictionary<string, string>? values)
+    {
+        var record = new ZRecord();
+        if (values is not null)
+            foreach (var (k, v) in values) record[k] = v;
+        return ZValue.FromRecord(record);
+    }
+
+    /// <summary><c>%mxp</c>: the attributes of the MXP tag that fired the running MXP trigger (the host passes them as the "%mxp" local).</summary>
+    private static IReadOnlyDictionary<string, string>? MxpAttributes(ExecutionFrame f)
+    {
+        for (var x = f; x is not null; x = x.Caller)
+            if (x.Context.Locals.TryGetValue("%mxp", out var o) && o is IReadOnlyDictionary<string, string> attributes) return attributes;
+        return null;
+    }
+
+    /// <summary><c>%ip</c>: the first IPv4 address of a network interface that is up (not the loopback).</summary>
+    private static string LocalAddress()
+    {
+        try
+        {
+            foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up ||
+                    ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback) continue;
+                foreach (var address in ni.GetIPProperties().UnicastAddresses)
+                    if (address.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork) return address.Address.ToString();
+            }
+        }
+        catch (System.Net.NetworkInformation.NetworkInformationException)
+        {
+            // No interface information on this platform.
+        }
+        return "127.0.0.1";
     }
 
     /// <summary>
@@ -150,12 +239,19 @@ internal sealed class PredefinedVariables
     }
 
     /// <summary><c>%gmcp</c>: all received GMCP data as nested tables (<c>%gmcp.Room.Info.name</c>).</summary>
-    private ZValue Gmcp()
+    private ZValue Gmcp() => GmcpTable(errors: false);
+
+    /// <summary><c>%gmcp_errors</c>: the raw text of the GMCP messages whose data is not valid JSON, by package path.</summary>
+    private ZValue GmcpErrors() => GmcpTable(errors: true);
+
+    private ZValue GmcpTable(bool errors)
     {
         var root = new ZRecord();
         if (_e.Host is null) return ZValue.FromRecord(root);
         foreach (var (package, json) in _e.Host.GmcpData)
         {
+            var valid = json.Trim().Length == 0 || ZFormat.TryParseJson(json, out _);
+            if (errors == valid) continue;
             var parts = package.Split('.');
             var node = root;
             for (var i = 0; i < parts.Length - 1; i++)
@@ -169,7 +265,7 @@ internal sealed class PredefinedVariables
                 }
                 else node = next.AsRecord();
             }
-            node[parts[^1]] = ZFormat.TryParseJson(json, out var value) ? value : ZValue.FromString(json);
+            node[parts[^1]] = !errors && ZFormat.TryParseJson(json, out var value) ? value : ZValue.FromString(json);
         }
         return ZValue.FromRecord(root);
     }

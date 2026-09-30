@@ -88,11 +88,27 @@ public sealed class CommandProcessorTests : ScriptTestBase
     }
 
     [Fact]
-    public void AliasCallingItselfSendsToMud()
+    public void AliasCallingItselfRecursesAsInCmud()
     {
-        Run("#alias north {north;look}");
+        // cMUD help (#ALIAS): "#ALIAS kill {kill %1} actually causes an infinite alias loop"; ~kill sends the word.
+        Run("#alias north {~north;look}");
         Input("north");
         Assert.Equal(["north", "look"], Host.Sent);
+
+        Host.Sent.Clear();
+        Run("#alias kill {kill %1}");
+        Input("kill rabbit");
+        Assert.True(Host.Sent.Count == 0, "Sent: " + string.Join(" | ", Host.Sent));
+        Assert.True(Host.Errors.Any(e => e.Contains("nesting too deep")), "Errors: " + string.Join(" | ", Host.Errors));
+    }
+
+    [Fact]
+    public void AliasCanRecurseConditionally()
+    {
+        Run("#alias countdown {#if (%1 > 0) {#say %1;countdown %eval(%1-1)} {#say liftoff}}");
+        Input("countdown 3");
+        Assert.Equal(["3", "2", "1", "liftoff"], Host.Echoes);
+        AssertNoErrors();
     }
 
     [Fact]

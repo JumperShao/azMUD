@@ -473,8 +473,10 @@ public class ScriptingTests
         Assert.Equal(3, queue.Count);
         h.ViewModel.Input.Submit("say hello;look");
         Assert.Equal(3, queue.Count); // not movements
-        h.ViewModel.Input.Submit("#MOVE w"); // zScript's own NotifyMove reaches the mapper
-        Assert.Equal(4, queue.Count);
+        // cMUD #MOVE moves the marker along the map link without sending anything or queuing a move.
+        h.ViewModel.Input.Submit("#MOVE w");
+        Assert.Equal(3, queue.Count);
+        Assert.Equal(h.Key(1010), h.Mapper.Map.CurrentRoomId);
         // The mapper's fallback (typed lines) is off: the engine is the command processor.
         Assert.NotNull(h.Client.CommandProcessor);
     }

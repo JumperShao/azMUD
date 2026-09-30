@@ -11,7 +11,7 @@ using AvaloniaApplication = Avalonia.Application;
 namespace AMud.App.Views;
 
 /// <summary><see cref="IWindowService"/> and the script dialogs for the desktop: dialogs are owned by the main window.</summary>
-public sealed class WindowService(Window owner, ProfileLibrary library) : IWindowService, IScriptDialogService
+public sealed partial class WindowService(Window owner, ProfileLibrary library) : IWindowService, IScriptDialogService
 {
     private readonly Dictionary<object, Window> _open = new();
 

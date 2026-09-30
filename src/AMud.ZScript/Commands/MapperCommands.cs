@@ -1,26 +1,32 @@
+using System.Globalization;
 using AMud.Core.Mapping;
 using AMud.Core.Model;
 using AMud.ZScript.Runtime;
 
 namespace AMud.ZScript.Commands;
 
-/// <summary>Mapper, speedwalking and slow walking commands (via <see cref="IMapService"/>).</summary>
+/// <summary>
+/// Mapper, speedwalking and slow walking commands (via <see cref="IMapService"/>). Room arguments and "the current room"
+/// follow the scripting location (<see cref="MapperState"/>: <c>#LOCATION</c>, <c>#WITHLOC</c>, <c>#TRACK</c>).
+/// </summary>
 internal static partial class CommandRegistrations
 {
     private static void RegisterMapper()
     {
         Reg("MAP", c =>
         {
+            // #MAP dir [noclear]: records the step in the path being recorded and moves on the map.
             var dir = c.Text(0).Trim();
+            var noclear = HasNoClear(c, 1);
             c.Engine.Speedwalk.Recording?.Add(dir);
-            c.Host.Map?.NotifyMove(dir);
+            if (c.Host.Map is { } map) MoveOnMap(c, map, dir, clearQueue: !noclear);
             return Flow.Normal;
-        }, "tells the mapper about the move (IMapService.NotifyMove) and records it in the current path");
+        });
         Reg("MOVE", c =>
         {
-            c.Host.Map?.NotifyMove(c.Text(0).Trim());
+            if (c.Host.Map is { } map) MoveOnMap(c, map, c.Text(0).Trim(), clearQueue: false);
             return Flow.Normal;
-        }, "uses IMapService.NotifyMove");
+        });
         Reg("NODIR", c =>
         {
             // #NODIR [1]: cancels the last queued move, or (1) the whole queue.
@@ -30,50 +36,44 @@ internal static partial class CommandRegistrations
         Reg("TELEPORT", c =>
         {
             if (RequireMap(c) is not { } map) return Flow.Normal;
-            if (ResolveRoom(map, c.Text(0), c.Profile) is { } room) map.SetCurrentRoom(room);
-            else c.Warn($"room \"{c.Text(0)}\" not found");
+            var noclear = HasNoClear(c, 1) || HasNoClear(c, 2);
+            var zone = c.HasValue(1) && !HasNoClear(c, 1) ? c.Text(1) : null;
+            var state = MapperState.For(c.Engine);
+            var room = state.Resolve(map, c.Text(0), zone);
+            if (room < 0 || !state.MoveScriptingLocation(map, room, clearQueue: !noclear)) c.Warn($"room \"{c.Text(0)}\" not found");
             return Flow.Normal;
-        }, "zones are not used to disambiguate rooms");
-        Reg("WALK", c =>
-        {
-            if (RequireMap(c) is not { } map) return Flow.Normal;
-            var target = ResolveRoom(map, c.Text(0), c.Profile);
-            if (target is null)
-            {
-                c.Warn($"room \"{c.Text(0)}\" not found");
-                return Flow.Normal;
-            }
-            var path = map.FindPath(map.CurrentRoomId, target.Value);
-            if (path is null)
-            {
-                c.Warn($"no path to room \"{c.Text(0)}\"");
-                return Flow.Normal;
-            }
-            foreach (var step in path) c.Engine.SendCommand(step, c.Frame);
-            c.Host.RaiseEvent("onWalkEnd");
-            return Flow.Normal;
-        }, "fast walk only; zones are not used to disambiguate rooms");
+        });
+        Reg("WALK", Walk);
         Reg("TAG", c =>
         {
             var kinds = c.Raw(0).Trim();
             var line = c.Line?.Line.Text ?? "";
-            var count = kinds.Split(',').Length;
+            var names = kinds.Split(',', StringSplitOptions.TrimEntries);
             var values = new List<string> { kinds };
-            for (var i = 1; i <= count; i++) values.Add(c.Has(i) ? TagValue(c, i) : line);
+            for (var i = 1; i <= names.Length; i++) values.Add(c.Has(i) ? TagValue(c, i) : line);
+            if (c.Host.Map is { } map)
+                for (var i = 0; i < names.Length; i++)
+                    map.TagRoom(names[i], values[i + 1]);
             c.Host.RaiseEvent(ZScriptEvents.MapTag, values.ToArray());
             return Flow.Normal;
-        }, $"raises the {ZScriptEvents.MapTag} event for the mapper");
+        });
         Reg("NOMAP", c =>
         {
-            if (c.Count > 0) CreateTrigger(c, c.Raw(0), "#NOMAP");
-            else c.Host.RaiseEvent(ZScriptEvents.MapIgnoreLine, c.Line?.Line.Text ?? "");
+            if (c.Count > 0)
+            {
+                CreateTrigger(c, c.Raw(0), "#NOMAP");
+                return Flow.Normal;
+            }
+            var line = c.Line?.Line.Text ?? "";
+            c.Host.Map?.IgnoreLine(line);
+            c.Host.RaiseEvent(ZScriptEvents.MapIgnoreLine, line);
             return Flow.Normal;
-        }, $"raises the {ZScriptEvents.MapIgnoreLine} event for the mapper");
+        });
         Reg("DESCRIBE", c =>
         {
             if (RequireMap(c) is not { } map) return Flow.Normal;
-            var id = c.HasValue(0) ? ResolveRoom(map, c.Text(0), c.Profile) : map.CurrentRoomId;
-            if (id is null || map.GetRoom(id.Value) is not { } room)
+            var id = MapperState.For(c.Engine).Resolve(map, c.Text(0), c.HasValue(1) ? c.Text(1) : null);
+            if (map.GetRoom(id) is not { } room)
             {
                 c.Warn("room not found");
                 return Flow.Normal;
@@ -84,15 +84,138 @@ internal static partial class CommandRegistrations
             return Flow.Normal;
         });
         RegAsync("LMAP", LMap);
+        Reg("MAPQUERY", c =>
+        {
+            if (RequireMap(c) is not { } map) return Flow.Normal;
+            List<int> rooms;
+            try
+            {
+                rooms = Functions.MapQuery.Run(map, c.Text(0));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                c.Warn($"invalid query: {ex.Message}");
+                return Flow.Normal;
+            }
+            // The Find Room results: listed in the output; a map window can show them from the event.
+            foreach (var id in rooms) c.Echo($"{id}: {map.GetRoom(id)?.Name}");
+            c.Host.RaiseEvent(ZScriptEvents.MapCommand, "MAPQUERY", c.Text(0), string.Join('|', rooms));
+            return Flow.Normal;
+        });
 
         Reg("OK", c =>
         {
             c.Host.Map?.ConfirmMove();
             c.Engine.Speedwalk.Ok(c.HasValue(0) && c.Expr(0).AsBool(), c.Frame);
             return Flow.Normal;
-        }, "confirms the mapper's oldest pending move; slow walks send their next step on #OK (not on the prompt)");
-        Reg("LOCATION", Location, "location markers are LocationSetting settings; there is no separate 'current scripting location'");
-        Reg("UNLOC", c => RemoveSetting<LocationSetting>(c, l => string.Equals(l.Name, c.Text(0).Trim(), StringComparison.OrdinalIgnoreCase)));
+        });
+        Reg("LOCATION", Location);
+        Reg("UNLOC", c =>
+        {
+            var name = c.Text(0).Trim();
+            MapperState.For(c.Engine).Forget(name);
+            c.Host.Map?.RemoveLocation(name);
+            return RemoveSetting<LocationSetting>(c, l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
+        });
+        RegAsync("WITHLOC", WithLoc);
+        Reg("TRACK", c =>
+        {
+            if (RequireMap(c) is not { } map) return Flow.Normal;
+            var name = c.Text(0).Trim().TrimStart(':');
+            var state = MapperState.For(c.Engine);
+            var location = state.FindLocation(name);
+            if (location is null)
+            {
+                // Tracking a new marker starts it on the current room.
+                if (name.Length == 0) return Flow.Normal;
+                location = Upsert<LocationSetting>(TargetClass(c, null), c.Profile, l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
+                location.Name = name;
+                location.RoomId = map.CurrentRoomId >= 0 ? map.CurrentRoomId : null;
+                c.Engine.OnSettingsChanged(location);
+            }
+            state.Track(map, location);
+            return Flow.Normal;
+        });
+
+        Reg("DOOR", c =>
+        {
+            if (RequireMap(c) is not { } map) return Flow.Normal;
+            var room = MapperState.For(c.Engine).CurrentRoom(map);
+            if (!map.SetDoor(room, c.Text(0).Trim(), c.HasValue(1) ? c.Text(1).Trim() : null))
+                c.Warn($"cannot put a door in direction \"{c.Text(0)}\"");
+            return Flow.Normal;
+        });
+        Reg("MAKEROOM", c =>
+        {
+            if (RequireMap(c) is not { } map) return Flow.Normal;
+            var state = MapperState.For(c.Engine);
+            var tracked = state.ScriptingIsTracked;
+            var from = tracked ? -1 : state.CurrentRoom(map);
+            var room = map.MakeRoom(c.Text(0).Trim(), c.HasValue(1) ? c.Text(1) : null, c.HasValue(2) ? c.Text(2) : null, from);
+            if (room < 0) c.Warn(c.HasValue(0) ? $"cannot create a room in direction \"{c.Text(0)}\"" : "no direction is queued");
+            else if (!tracked) state.MoveScriptingLocation(map, room);
+            return Flow.Normal;
+        });
+        Reg("MERGE", c =>
+        {
+            if (RequireMap(c) is { } map) map.MergeRooms(MapperState.For(c.Engine).CurrentRoom(map));
+            return Flow.Normal;
+        });
+        Reg("PORTAL", c =>
+        {
+            if (RequireMap(c) is not { } map) return Flow.Normal;
+            var state = MapperState.For(c.Engine);
+            var room = c.HasValue(1) ? state.Resolve(map, c.Text(1)) : state.CurrentRoom(map);
+            if (room < 0 || !map.SetPortal(c.Text(0).Trim(), room)) c.Warn(room < 0 ? "room not found" : $"cannot create portal \"{c.Text(0)}\"");
+            return Flow.Normal;
+        });
+        Reg("UNPORTAL", c =>
+        {
+            if (RequireMap(c) is { } map && !map.RemovePortal(c.Text(0).Trim())) c.Warn($"portal \"{c.Text(0)}\" not found");
+            return Flow.Normal;
+        });
+        Reg("ZONE", c =>
+        {
+            if (RequireMap(c) is { } map && map.SwitchZone(c.Text(0).Trim()) < 0) c.Warn($"cannot switch to zone \"{c.Text(0)}\"");
+            return Flow.Normal;
+        });
+        Reg("QUEUE", c =>
+        {
+            if (RequireMap(c) is not { } map) return Flow.Normal;
+            var path = c.HasValue(0) ? c.Engine.Speedwalk.Resolve(c.Text(0).Trim().TrimStart(c.Profile.Syntax.SpeedwalkChar)) : "";
+            map.RequeueMoves(path.Length > 0 ? c.Engine.Directions.Expand(path) : []);
+            return Flow.Normal;
+        });
+        Reg("RECALL", c =>
+        {
+            if (RequireMap(c) is not { } map) return Flow.Normal;
+            var room = map.RecallRoomId;
+            if (room < 0 || !MapperState.For(c.Engine).MoveScriptingLocation(map, room)) c.Warn("the map has no start (recall) location");
+            return Flow.Normal;
+        });
+        Reg("PATHHIGH", c =>
+        {
+            if (RequireMap(c) is not { } map) return Flow.Normal;
+            var state = MapperState.For(c.Engine);
+            var from = c.HasValue(1) ? state.Resolve(map, c.Text(1)) : state.CurrentRoom(map);
+            var path = c.Engine.Speedwalk.Resolve(c.Text(0).Trim().TrimStart(c.Profile.Syntax.SpeedwalkChar));
+            map.HighlightPath(from < 0 ? [] : RoomsAlongPath(c.Engine, map, from, path));
+            return Flow.Normal;
+        });
+        Reg("CONFIGURE", c =>
+        {
+            if (RequireMap(c) is { } map && !map.LoadConfiguration(c.Text(0).Trim()))
+                c.Warn($"mapper configuration \"{c.Text(0)}\" not found next to the map");
+            return Flow.Normal;
+        });
+        Reg("LOOK", c =>
+        {
+            if (RequireMap(c) is not { } map) return Flow.Normal;
+            map.ExpectLook(MapLookMode.Reload);
+            c.Engine.SendCommand(c.HasValue(0) ? c.Text(0) : map.LookCommand, c.Frame);
+            return Flow.Normal;
+        });
+
         Reg("STEP", c =>
         {
             c.Engine.Speedwalk.Step(c.HasValue(0) ? c.Text(0) : null, c.Frame);
@@ -133,55 +256,143 @@ internal static partial class CommandRegistrations
             c.Engine.Speedwalk.Run(path, reverse: true, c.Frame);
             return Flow.Normal;
         });
+    }
 
-        foreach (var (name, why) in new[]
-                 {
-                     ("DOOR", "IMapService cannot edit exits"), ("MAKEROOM", "IMapService cannot create rooms"),
-                     ("MERGE", "IMapService cannot merge rooms"), ("PORTAL", "IMapService has no portals"),
-                     ("UNPORTAL", "IMapService has no portals"), ("ZONE", "IMapService has no zones API"),
-                     ("WITHLOC", "there is no separate scripting location"), ("TRACK", "the map window's tracking is not exposed to scripts"),
-                     ("QUEUE", "IMapService has no direction queue access"), ("PATHHIGH", "IMapService cannot highlight paths"),
-                     ("CONFIGURE", "no mapper configuration files"),
-                     ("RECALL", "IMapService has no recall room"), ("LOOK", "the mapper reads rooms itself"),
-                     ("FIND", "the mapper reads rooms itself; the database module is not implemented"),
-                 })
-            Unsupported(name, why);
+    private static bool HasNoClear(CommandContext c, int i) =>
+        c.HasValue(i) && string.Equals(c.Text(i).Trim(), "noclear", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>#MOVE / #MAP: moves the scripting location one step along the map link, without sending anything.</summary>
+    private static void MoveOnMap(CommandContext c, IMapService map, string direction, bool clearQueue)
+    {
+        var state = MapperState.For(c.Engine);
+        if (state.ScriptingIsTracked)
+        {
+            map.MoveCurrentRoom(direction, clearQueue);
+            return;
+        }
+        var to = StepRoom(c.Engine, map, state.CurrentRoom(map), direction);
+        if (to >= 0) state.MoveScriptingLocation(map, to);
+    }
+
+    /// <summary>#WALK room [zone]: speedwalks along the map path in the mapper's walk mode (fast, safe or slow).</summary>
+    private static Flow Walk(CommandContext c)
+    {
+        if (RequireMap(c) is not { } map) return Flow.Normal;
+        var state = MapperState.For(c.Engine);
+        var target = state.Resolve(map, c.Text(0), c.HasValue(1) ? c.Text(1) : null);
+        if (target < 0)
+        {
+            c.Warn($"room \"{c.Text(0)}\" not found");
+            return Flow.Normal;
+        }
+        // The walk moves the character: it starts from the tracked location (the mapper's current room).
+        var from = map.CurrentRoomId;
+        if (from == target) return Flow.Normal;
+        var path = from < 0 ? null : map.FindPath(from, target);
+        if (path is null)
+        {
+            c.Warn($"no path to room \"{c.Text(0)}\"");
+            return Flow.Normal;
+        }
+        var mode = map.WalkMode;
+        state.BeginWalk(map, target, map.FindPathRooms(from, target), slow: mode == 2);
+        if (mode == 2)
+        {
+            c.Engine.Speedwalk.StartSlow(path, c.Frame, mapperWalk: true);
+            return Flow.Normal;
+        }
+        foreach (var step in path) c.Engine.SendCommand(step, c.Frame);
+        // Fast: the map moves to the destination at once; safe: the mapper follows the MUD's room output.
+        if (mode == 0) map.SetCurrentRoom(target, clearQueue: true);
+        return Flow.Normal;
     }
 
     /// <summary>
-    /// #LOCATION [name [roomkey] [color]]: creates or moves a map location marker (a <see cref="LocationSetting"/>).
-    /// Without a room the marker goes to the mapper's current room. With no arguments the markers are listed.
+    /// #LOCATION [name [roomkey] [color]]: creates or moves a map location marker (a <see cref="LocationSetting"/>) and
+    /// makes it the scripting location. A new marker without a room starts on the mapper's current room.
+    /// <c>#LOC 123</c> moves the scripting location to room 123. With no arguments the markers are listed.
     /// </summary>
     private static Flow Location(CommandContext c)
     {
+        var map = c.Host.Map;
+        var state = MapperState.For(c.Engine);
         if (c.Count == 0 || !c.HasValue(0))
         {
-            List<LocationSetting>(c, l => $"{l.Name}: {(l.RoomId is { } id ? id.ToString(System.Globalization.CultureInfo.InvariantCulture) : "?")}");
+            List<LocationSetting>(c, l =>
+            {
+                var room = map is not null ? state.LocationRoom(map, l.Name) : l.RoomId ?? -1;
+                return $"{l.Name}: {(room >= 0 ? room.ToString(CultureInfo.InvariantCulture) : "?")}";
+            });
             return Flow.Normal;
         }
-        var name = c.Text(0).Trim();
-        var map = c.Host.Map;
+        var name = c.Text(0).Trim().TrimStart(':');
+        if (map is not null && !c.HasValue(1) && int.TryParse(name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var key) && state.FindLocation(name) is null)
+        {
+            // #LOC 123: moves the current (scripting) location marker to room key 123.
+            if (!state.MoveScriptingLocation(map, key)) c.Warn($"room \"{name}\" not found");
+            return Flow.Normal;
+        }
         int? room = null;
         string? color = null;
         if (c.HasValue(1))
         {
-            // The second argument is the room, unless it is not a room number: then it is the colour.
+            // The second argument is the room key, unless it is not a number: then it is the colour.
             var second = c.Text(1).Trim();
-            if (int.TryParse(second, out var id)) room = id;
+            if (int.TryParse(second, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)) room = n;
+            else if (second.Length > 1 && second[0] == ':' && map is not null) room = state.Resolve(map, second);
             else color = second;
+            if (room is { } r0 && map is not null && map.GetRoom(r0) is null)
+            {
+                c.Warn($"room \"{second}\" not found");
+                room = null;
+            }
         }
         if (c.HasValue(2)) color = c.Text(2).Trim();
-        room ??= map is { CurrentRoomId: >= 0 } m ? m.CurrentRoomId : null;
-        var location = Upsert<LocationSetting>(TargetClass(c, null), c.Profile, l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
+        var existing = state.FindLocation(name);
+        room ??= existing?.RoomId is null && map is { CurrentRoomId: >= 0 } m ? m.CurrentRoomId : null;
+        var location = existing ?? Upsert<LocationSetting>(TargetClass(c, null), c.Profile, l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
         location.Name = name;
-        if (room is not null || location.RoomId is null) location.RoomId = room;
+        if (room is >= 0) location.RoomId = room;
         if (color is not null)
         {
             if (Colors.TryParse(color, out var spec) && spec.Foreground is { } rgb) location.Color = rgb;
             else c.Warn($"unknown color \"{color}\"");
         }
         c.Engine.OnSettingsChanged(location);
+        state.ScriptLocation = location.Name;
+        if (map is not null && location.RoomId is { } r)
+        {
+            map.SetLocation(location.Name, r);
+            if (state.ScriptingIsTracked && room is >= 0 && r != map.CurrentRoomId) map.SetCurrentRoom(r);
+        }
         return Flow.Normal;
+    }
+
+    /// <summary>#WITHLOC location {commands}: runs the commands with the marker as the scripting location.</summary>
+    private static async ValueTask<Flow> WithLoc(CommandContext c)
+    {
+        var state = MapperState.For(c.Engine);
+        var name = c.Text(0).Trim().TrimStart(':');
+        if (state.FindLocation(name) is not { } location)
+        {
+            c.Warn($"location \"{name}\" not found");
+            return Flow.Normal;
+        }
+        if (c.Count < 2)
+        {
+            state.ScriptLocation = location.Name;
+            return Flow.Normal;
+        }
+        var previous = state.ScriptLocation;
+        state.ScriptLocation = location.Name;
+        try
+        {
+            return await c.RunBlockAsync(1);
+        }
+        finally
+        {
+            state.ScriptLocation = previous;
+        }
     }
 
     private static IMapService? RequireMap(CommandContext c)
@@ -191,21 +402,6 @@ internal static partial class CommandRegistrations
         return null;
     }
 
-    /// <summary>Resolves a room reference: a room id, a <c>:location</c> marker, or a name / short name.</summary>
-    internal static int? ResolveRoom(IMapService map, string reference, Profile? profile = null)
-    {
-        reference = reference.Trim();
-        if (reference.Length == 0) return map.CurrentRoomId >= 0 ? map.CurrentRoomId : null;
-        if (reference.Length > 1 && reference[0] == ':' && profile is not null)
-        {
-            var name = reference[1..];
-            return profile.Active<LocationSetting>().FirstOrDefault(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase))?.RoomId;
-        }
-        if (int.TryParse(reference, out var id)) return map.GetRoom(id) is null ? null : id;
-        var rooms = map.FindRooms(reference);
-        return rooms.Count > 0 ? rooms[0].Id : null;
-    }
-
     /// <summary>#TAG values are literal, except that a single variable reference is expanded.</summary>
     private static string TagValue(CommandContext c, int i)
     {
@@ -213,21 +409,40 @@ internal static partial class CommandRegistrations
         return raw.StartsWith('@') || raw.StartsWith('%') || raw.StartsWith('$') ? c.Text(i) : raw;
     }
 
+    /// <summary>The room one step from <paramref name="room"/> (an exit command or direction), or -1.</summary>
+    internal static int StepRoom(ZScriptEngine engine, IMapService map, int room, string step)
+    {
+        var to = map.GetRoomLink(room, step);
+        if (to >= 0) return to;
+        if (to == -2) return -1;
+        // Hosts without GetRoomLink: follow the RoomInfo exits.
+        var info = map.GetRoom(room);
+        var dir = engine.Directions.FindByCommand(step)?.MapDirection;
+        var exit = info?.Exits.FirstOrDefault(e => string.Equals(e.Command, step, StringComparison.OrdinalIgnoreCase))
+                   ?? info?.Exits.FirstOrDefault(e => dir is { } d && e.Direction == d);
+        return exit is null || exit.ToRoomId < 0 ? -1 : exit.ToRoomId;
+    }
+
+    /// <summary>The rooms visited walking <paramref name="path"/> from <paramref name="from"/> (included); stops at a missing link.</summary>
+    internal static List<int> RoomsAlongPath(ZScriptEngine engine, IMapService map, int from, string path)
+    {
+        var rooms = new List<int> { from };
+        var current = from;
+        foreach (var step in engine.Directions.Expand(path))
+        {
+            var next = StepRoom(engine, map, current, step);
+            if (next < 0) break;
+            rooms.Add(current = next);
+        }
+        return rooms;
+    }
+
     private static ValueTask<Flow> LMap(CommandContext c)
     {
-        if (c.Host.Map is not { } map || map.CurrentRoomId < 0) return new ValueTask<Flow>(Flow.Normal);
-        var rooms = new List<ZValue> { map.CurrentRoomId };
-        var current = map.CurrentRoomId;
-        foreach (var step in c.Engine.Directions.Expand(c.Text(0)))
-        {
-            var room = map.GetRoom(current);
-            var dir = c.Engine.Directions.FindByCommand(step)?.MapDirection;
-            var exit = room?.Exits.FirstOrDefault(e => string.Equals(e.Command, step, StringComparison.OrdinalIgnoreCase))
-                       ?? room?.Exits.FirstOrDefault(e => dir is { } d && e.Direction == d);
-            if (exit is null || exit.ToRoomId < 0) break;
-            current = exit.ToRoomId;
-            rooms.Add(current);
-        }
-        return Iterate(c, rooms, c.Block(1));
+        if (c.Host.Map is not { } map) return new ValueTask<Flow>(Flow.Normal);
+        var from = MapperState.For(c.Engine).CurrentRoom(map);
+        if (from < 0) return new ValueTask<Flow>(Flow.Normal);
+        var rooms = RoomsAlongPath(c.Engine, map, from, c.Text(0).Trim().TrimStart(c.Profile.Syntax.SpeedwalkChar));
+        return Iterate(c, rooms.Select(r => (ZValue)MapperState.Format(map, r)), c.Block(1));
     }
 }

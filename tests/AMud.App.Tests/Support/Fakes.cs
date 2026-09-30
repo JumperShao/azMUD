@@ -28,8 +28,40 @@ public sealed class MemoryPreferencesStore : IPreferencesStore
     public void Save(AppPreferences preferences) => Current = preferences.Clone();
 }
 
-public sealed class FakeWindowService : IWindowService, IScriptDialogService
+public sealed class FakeWindowService : IWindowService, IScriptDialogService, IMapperDialogs
 {
+    /// <summary>Answers for the mapper's text prompts (label text, door name, zone name), in order; empty = cancel.</summary>
+    public Queue<string?> TextAnswers { get; } = new();
+
+    /// <summary>The mapper's text prompts: (title, caption, initial text).</summary>
+    public List<(string Title, string Caption, string? Initial)> TextPrompts { get; } = new();
+
+    /// <summary>Fills in the Zone Properties dialog before OK ("the user types").</summary>
+    public Action<ZonePropertiesViewModel>? EditZoneDialog { get; set; }
+
+    /// <summary>Fills in the Mapper Preferences dialog before OK.</summary>
+    public Action<MapperPreferencesViewModel>? EditMapperPreferences { get; set; }
+
+    public Task<string?> PromptTextAsync(string title, string caption, string? initial)
+    {
+        TextPrompts.Add((title, caption, initial));
+        return Task.FromResult(TextAnswers.Count > 0 ? TextAnswers.Dequeue() : null);
+    }
+
+    public Task<bool> ShowZonePropertiesAsync(ZonePropertiesViewModel zone)
+    {
+        EditZoneDialog?.Invoke(zone);
+        zone.OkCommand.Execute(null);
+        return Task.FromResult(zone.Accepted);
+    }
+
+    public Task<bool> ShowMapperPreferencesAsync(MapperPreferencesViewModel preferences)
+    {
+        EditMapperPreferences?.Invoke(preferences);
+        preferences.OkCommand.Execute(null);
+        return Task.FromResult(preferences.Accepted);
+    }
+
     /// <summary>Answers for script dialogs, in order (a string, a list of indexes, an int, or null = cancel).</summary>
     public Queue<object?> DialogAnswers { get; } = new();
 

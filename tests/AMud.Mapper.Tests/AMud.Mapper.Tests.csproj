@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\AMud.Mapper\AMud.Mapper.csproj" />
     <ProjectReference Include="..\..\src\AMud.Mapper.UI\AMud.Mapper.UI.csproj" />
+    <ProjectReference Include="..\..\src\AMud.ZScript\AMud.ZScript.csproj" />
   </ItemGroup>
 
 </Project>

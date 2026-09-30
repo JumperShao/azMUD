@@ -18,6 +18,9 @@ namespace AMud.Mapper.Services;
 public sealed class MapService : IMapService
 {
     private readonly Dictionary<string, int> _locations = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(int Room, string Key), int> _roomCounts = new();
+    private readonly RoomTagAccumulator _tags = new();
+    private bool _locked;
 
     public MapService(MapDatabase database, DirectionTable? directions = null)
     {
@@ -27,6 +30,9 @@ public sealed class MapService : IMapService
         Tracker = new RoomTracker(database, Directions, Editor);
         PathFinder = new PathFinder(database, Directions);
         Tracker.CurrentRoomChanged += (_, e) => CurrentRoomChanged?.Invoke(this, e.CurrentRoomId);
+        _locked = Tracker.Mode != MapperMode.Map;
+        // cMUD: "This state is automatically changed when switching to and from MapMode".
+        Tracker.ModeChanged += (_, _) => Locked = Tracker.Mode != MapperMode.Map;
     }
 
     /// <summary>Opens a cMUD map file (and applies the map's <c>.ini</c> preferences when one sits next to it).</summary>
@@ -51,6 +57,7 @@ public sealed class MapService : IMapService
         };
         Tracker.Options.ConnectStub = preferences.ConnectStub;
         Tracker.Options.AlwaysConnect = preferences.AlwaysConnect;
+        Tracker.Options.ParseMode = preferences.ParseMode is >= 0 and <= 2 ? preferences.ParseMode : 0;
     }
 
     public MapDatabase Database { get; }
@@ -195,7 +202,12 @@ public sealed class MapService : IMapService
     /// A command is being sent: queues a move when it is a movement (a direction command, an exit command of the expected
     /// room, a portal command, <c>&gt;cmd</c>). Returns true if it was queued.
     /// </summary>
-    public bool NotifyMove(string command) => Tracker.NotifyMove(command);
+    public bool NotifyMove(string command)
+    {
+        // A new command ends the room text tagged so far (#TAG without a prompt tag).
+        CompleteTaggedRoom();
+        return Tracker.NotifyMove(command);
+    }
 
     // =================================================================== session inputs
 
@@ -236,7 +248,9 @@ public sealed class MapService : IMapService
             "desc" or "description" => r.Description,
             "shortname" or "id" or "idname" or "short" => r.ShortName,
             "note" or "notes" => r.NoteText,
-            "kind" or "kindid" or "type" => r.KindId.ToString(CultureInfo.InvariantCulture),
+            "kind" or "kindid" or "type" => (r.KindId | (r.DoNotEnter ? 128 : 0)).ToString(CultureInfo.InvariantCulture),
+            "mobs" or "mob" or "roommob" => _roomCounts.GetValueOrDefault((r.Id, "mobs")).ToString(CultureInfo.InvariantCulture),
+            "objects" or "obj" or "roomobj" => _roomCounts.GetValueOrDefault((r.Id, "objects")).ToString(CultureInfo.InvariantCulture),
             "kindname" => Database.RoomKinds.Get(r.KindId)?.Name ?? "",
             "color" or "col" => r.Color.Value.ToString(CultureInfo.InvariantCulture),
             "cost" => r.Cost.ToString(CultureInfo.InvariantCulture),
@@ -298,6 +312,8 @@ public sealed class MapService : IMapService
             case "load" or "reload": SetReloadBits(r, Int()); break;
             case "flags" or "rawflags": Editor.SetProperty(r, nameof(MapRoom.Flags), (RoomFlags)Int()); break;
             case "labeldir": Editor.SetProperty(r, nameof(MapRoom.LabelDir), MapDirs.FromCode(Int())); break;
+            case "mobs" or "mob" or "roommob": _roomCounts[(id, "mobs")] = Int(); break;
+            case "objects" or "obj" or "roomobj": _roomCounts[(id, "objects")] = Int(); break;
         }
     }
 
@@ -509,9 +525,18 @@ public sealed class MapService : IMapService
     /// <summary><c>#DOOR dir [name]</c>: marks the link in <paramref name="direction"/> as a door.</summary>
     public bool SetDoor(string direction, string? name = null, int? roomId = null)
     {
-        var e = FindExit(roomId ?? CurrentRoomId, direction);
-        if (e is null) return false;
-        Editor.SetDoor(e.Id, 1, name);
+        var room = roomId ?? CurrentRoomId;
+        if (Database.GetRoom(room) is null) return false;
+        var e = FindExit(room, direction);
+        using var g = Editor.Group("Set door");
+        if (e is null)
+        {
+            // "The door is closed": the room behind is not mapped yet, so the door goes on a new unexplored stub.
+            if (TryDirection(direction, out var d) && d.IsStandard()) e = Editor.AddStub(room, d);
+            else if (direction.Trim().Length > 0) e = Editor.AddStub(room, MapDir.Other, direction.Trim());
+            else return false;
+        }
+        Editor.SetDoor(e.Id, e.KindId == 2 ? 2 : 1, string.IsNullOrWhiteSpace(name) ? null : name.Trim());
         return true;
     }
 
@@ -602,14 +627,31 @@ public sealed class MapService : IMapService
     /// <summary><c>#MOVE dir</c>: moves the marker without sending.</summary>
     public bool Move(string direction) => Tracker.Move(direction);
 
+    /// <summary><c>#MOVE</c>/<c>#MAP</c>: <see cref="RoomTracker.Move"/>, optionally clearing the queue.</summary>
+    public bool MoveCurrentRoom(string direction, bool clearQueue = false) => Tracker.Move(direction, clearQueue);
+
     /// <summary>
     /// <c>#MAKEROOM direction [name] [desc]</c>. <paramref name="direction"/> may be <c>"cmd|mapdir|returncmd"</c>.
     /// Creates the room next to the current one, links it and moves there.
     /// </summary>
-    public MapRoom? MakeRoom(string direction, string? name = null, string? description = null)
+    public MapRoom? MakeRoom(string direction, string? name = null, string? description = null, int fromRoomId = -1)
     {
-        var from = Tracker.CurrentRoom;
+        var from = fromRoomId >= 0 ? Database.GetRoom(fromRoomId) : Tracker.CurrentRoom;
         if (from is null) return null;
+        var fromCurrent = from.Id == Tracker.CurrentRoomId;
+        RoomObservation? captured = null;
+        if (direction.Trim().Length == 0)
+        {
+            // No arguments: the direction at the top of the queue, with the room text captured so far.
+            if (!fromCurrent || Tracker.NextPendingMove is not { } move) return null;
+            Tracker.DequeueMove();
+            captured = _tags.Complete() ?? new RoomObservation();
+            direction = move.Direction.IsStandard() && move.Exit?.Command is not { Length: > 0 }
+                ? move.Direction.ShortName()
+                : $"{move.Command}|{(move.Placement ?? move.Direction).ShortName()}";
+            name ??= captured.Name;
+            description ??= captured.Description;
+        }
         var parts = direction.Split('|', StringSplitOptions.TrimEntries);
         var command = parts[0];
         MapDir dir;
@@ -618,20 +660,42 @@ public sealed class MapService : IMapService
         {
             if (!TryDirection(parts[1], out dir)) dir = MapDir.Other;
             exitCommand = command;
-            returnCommand = parts.Length >= 3 ? parts[2] : command;
+            returnCommand = parts.Length >= 3 && parts[2].Length > 0 ? parts[2] : command;
         }
         else if (!TryDirection(command, out dir)) return null;
 
         var zone = from.Zone ?? Database.Zones.FirstOrDefault();
         if (zone is null) return null;
-        using var g = Editor.Group("Make room");
-        var (x, y, z) = Tracker.PlaceNear(from, zone, dir.IsStandard() ? dir : null);
-        var room = Editor.AddRoom(zone.Id, x, y, z, name ?? "", description ?? "");
-        var reverse = dir.Reverse();
-        Editor.LinkRooms(from.Id, dir, room.Id, reverse == MapDir.None ? MapDir.Other : reverse, twoWay: true, exitCommand, returnCommand);
-        g.Dispose();
-        Tracker.SetCurrentRoom(room.Id, clearQueue: false);
+        var g = Editor.Group("Make room");
+        MapRoom room;
+        try
+        {
+            var (x, y, z) = Tracker.PlaceNear(from, zone, dir.IsStandard() ? dir : null);
+            room = Editor.AddRoom(zone.Id, x, y, z, name ?? "", description ?? "", captured?.Vnum);
+            var reverse = dir.Reverse();
+            Editor.LinkRooms(from.Id, dir, room.Id, reverse == MapDir.None ? MapDir.Other : reverse, twoWay: true, exitCommand, returnCommand);
+            if (captured?.Exits is { } exits)
+                foreach (var oe in exits)
+                    if (Directions.TryGetDirection(oe.Direction, out var od) && od != dir.Reverse() && Database.FindExit(room.Id, od) is null)
+                        Editor.AddStub(room.Id, od);
+        }
+        finally
+        {
+            g.Dispose();
+        }
+        if (fromCurrent) Tracker.SetCurrentRoom(room.Id, clearQueue: false);
         return room;
+    }
+
+    int IMapService.MakeRoom(string direction, string? name, string? description, int fromRoomId) =>
+        MakeRoom(direction, name, description, fromRoomId)?.Id ?? -1;
+
+    /// <summary><c>#MERGE</c>: merges the rooms stacked on <paramref name="roomId"/>'s position into it (see <see cref="MapEditor.MergeRooms"/>).</summary>
+    public int MergeRooms(int roomId)
+    {
+        if (Database.GetRoom(roomId) is not { } room) return 0;
+        var stacked = Database.RoomsAt(room.ZoneId, room.X, room.Y, room.Z).Where(r => r.Id != roomId).Select(r => r.Id).ToList();
+        return Editor.MergeRooms(roomId, stacked);
     }
 
     // =================================================================== zones & counts
@@ -662,12 +726,29 @@ public sealed class MapService : IMapService
         return index >= 1 && index <= zones.Count ? zones[index - 1].Id : -1;
     }
 
-    /// <summary><c>#ZONE name</c>: switches to (or creates) the named zone and moves the current room into it.</summary>
+    /// <summary>
+    /// <c>#ZONE name</c>: switches to (or creates) the named zone. In Map mode the current room moves into it, so that the
+    /// rooms mapped from here on are created in that zone.
+    /// </summary>
     public MapZone SwitchZone(string name)
     {
-        var zone = Database.FindZone(name) ?? Editor.AddZone(name);
-        if (Tracker.CurrentRoom is { } r && r.ZoneId != zone.Id) Editor.MoveRoomsToZone([r.Id], zone.Id);
+        using var g = Editor.Group("Switch zone");
+        var zone = Database.FindZone(name) ?? Editor.AddZone(name.Trim());
+        if (Tracker.Mode == MapperMode.Map && Tracker.CurrentRoom is { } r && r.ZoneId != zone.Id) Editor.MoveRoomsToZone([r.Id], zone.Id);
         return zone;
+    }
+
+    int IMapService.SwitchZone(string name) => name.Trim().Length == 0 ? -1 : SwitchZone(name).Id;
+
+    /// <summary>The zones, by key.</summary>
+    public IReadOnlyList<ZoneInfo> Zones => Database.Zones.OrderBy(z => z.Id).Select(z => new ZoneInfo(z.Id, z.Name, z.ParentId)).ToList();
+
+    /// <summary>Sets a zone's name (<c>%zonename(num, name)</c>).</summary>
+    public bool RenameZone(int zoneId, string name)
+    {
+        if (Database.Zones.Get(zoneId) is null) return false;
+        SetZoneName(zoneId, name);
+        return true;
     }
 
     // =================================================================== portals
@@ -683,6 +764,13 @@ public sealed class MapService : IMapService
         return to < 0 ? null : Editor.SetPortal(name.Trim(), to);
     }
 
+    int IMapService.GetPortal(string name) => Portal(name);
+
+    bool IMapService.SetPortal(string name, int toRoomId) => Database.GetRoom(toRoomId) is not null && SetPortal(name, toRoomId) is not null;
+
+    /// <summary><c>#UNPORTAL name</c>.</summary>
+    public bool RemovePortal(string name) => Editor.RemovePortal(name.Trim());
+
     /// <summary><c>%portalenabled(name[, value])</c>: returns the previous state (null if no such portal).</summary>
     public bool? PortalEnabled(string name, bool? value = null)
     {
@@ -692,6 +780,208 @@ public sealed class MapService : IMapService
         if (value is { } v) Editor.SetProperty(p, nameof(MapPortal.Enabled), v);
         return old;
     }
+
+    // =================================================================== IMapService optional members
+
+    int IMapService.RoomKeyOfVnum(int vnum, string? zone) => RoomKey(vnum, zone);
+
+    public bool SetCurrentRoom(int id, bool clearQueue) => Tracker.SetCurrentRoom(id, clearQueue);
+
+    int IMapService.GetRoomLink(int roomId, string direction)
+    {
+        var exit = Database.GetRoom(roomId) is null ? null : FindExit(roomId, direction);
+        return exit is null ? -1 : exit.IsStub ? -2 : exit.ToId;
+    }
+
+    bool IMapService.SetRoomLink(int roomId, string direction, int toRoomId, string? reverseDirection)
+    {
+        if (Database.GetRoom(roomId) is null || !TryDirection(direction, out _)) return false;
+        if (toRoomId >= 0 && Database.GetRoom(toRoomId) is null) return false;
+        SetRoomLink(roomId, direction, toRoomId, reverseDirection);
+        return true;
+    }
+
+    int IMapService.GetRoomPortal(int roomId, string exitName)
+    {
+        var e = Database.FindExitByCommand(roomId, exitName);
+        return e is null ? -1 : e.IsStub ? -2 : e.ToId;
+    }
+
+    bool IMapService.SetRoomPortal(int roomId, string exitName, int toRoomId)
+    {
+        if (Database.GetRoom(roomId) is null || Database.GetRoom(toRoomId) is null || exitName.Trim().Length == 0) return false;
+        SetRoomPortal(roomId, exitName.Trim(), toRoomId);
+        return true;
+    }
+
+    string? IMapService.DoorName(int roomId, string direction) => Database.GetRoom(roomId) is null ? null : DoorName(direction, roomId);
+
+    bool IMapService.SetDoor(int roomId, string direction, string? name) => SetDoor(direction, name, roomId);
+
+    // ------------------------------------------------------------------ filter
+
+    private string _filter = "";
+    private List<int>? _filtered;
+    private long _filteredRevision = -1;
+
+    /// <summary><c>%mapfilter</c>: an SQL WHERE clause over ObjectTbl limiting <see cref="FilteredRoomCount"/>/<see cref="FilteredRoom"/>.</summary>
+    public string MapFilter
+    {
+        get => _filter;
+        set
+        {
+            _filter = value?.Trim() ?? "";
+            _filtered = null;
+        }
+    }
+
+    /// <summary>The rooms of the current filter, by key (every room without a filter).</summary>
+    public IReadOnlyList<int> FilteredRooms
+    {
+        get
+        {
+            if (_filtered is null || _filteredRevision != Database.Revision)
+            {
+                _filtered = _filter.Length == 0
+                    ? Database.Rooms.Where(r => !r.IsDeleted).Select(r => r.Id).Order().ToList()
+                    : (QueryRooms(_filter) ?? []).Order().ToList();
+                _filteredRevision = Database.Revision;
+            }
+            return _filtered;
+        }
+    }
+
+    /// <summary><c>%numrooms</c>.</summary>
+    public int FilteredRoomCount => FilteredRooms.Count;
+
+    /// <summary><c>%mapvnum(n)</c>: the key of the n-th room (1-based) of the filter, or -1.</summary>
+    public int FilteredRoom(int index) => index >= 1 && index <= FilteredRooms.Count ? FilteredRooms[index - 1] : -1;
+
+    /// <summary><c>%mapquery</c>: <see cref="MapQuery"/>, or null for a map that has no file yet (SQL needs the file).</summary>
+    public IReadOnlyList<int>? QueryRooms(string whereClause) => Database.FilePath is null ? null : MapQuery(whereClause);
+
+    // ------------------------------------------------------------------ queue, walking, highlighting
+
+    /// <summary>The commands of the queued moves, oldest first.</summary>
+    public IReadOnlyList<string> PendingMoves => Tracker.Queue.Select(m => m.Command).ToList();
+
+    /// <summary><c>%nextroom</c>: the room the oldest queued move should reach, or -1.</summary>
+    public int NextRoomId => Tracker.NextPendingMove?.ExpectedRoomId ?? -1;
+
+    /// <summary><c>#QUEUE</c>: <see cref="RoomTracker.RequeueMoves"/>.</summary>
+    public void RequeueMoves(IReadOnlyList<string> commands) => Tracker.RequeueMoves(commands);
+
+    /// <summary><c>#RECALL</c>: the map's recall room (<c>[Startup] RecallRoom</c>, else <c>StartRoom</c>), or -1.</summary>
+    public int RecallRoomId
+    {
+        get
+        {
+            if (Preferences.RecallRoom > 0 && Database.GetRoom(Preferences.RecallRoom) is not null) return Preferences.RecallRoom;
+            if (Preferences.StartRoom > 0 && Database.GetRoom(Preferences.StartRoom) is not null) return Preferences.StartRoom;
+            return -1;
+        }
+    }
+
+    /// <summary>The rooms highlighted by <c>#PATHHIGH</c> (empty when nothing is highlighted).</summary>
+    public IReadOnlyList<int> HighlightedRooms { get; private set; } = [];
+
+    /// <summary>Raised when <see cref="HighlightedRooms"/> changes; the map view draws them like a walk path.</summary>
+    public event EventHandler? PathHighlighted;
+
+    /// <summary><c>#PATHHIGH</c>: highlights rooms on the map.</summary>
+    public void HighlightPath(IReadOnlyList<int> roomIds)
+    {
+        HighlightedRooms = roomIds.Where(id => Database.GetRoom(id) is not null).ToList();
+        PathHighlighted?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary><c>%walkmode</c>: 0 fast, 1 safe, 2 slow (the map's <c>MapSpeed</c> preference).</summary>
+    public int WalkMode
+    {
+        get => Preferences.MapSpeed is >= 0 and <= 2 ? Preferences.MapSpeed : 1;
+        set => Preferences.MapSpeed = Math.Clamp(value, 0, 2);
+    }
+
+    // ------------------------------------------------------------------ room text, modes, configuration
+
+    /// <summary>
+    /// <c>#TAG kind value</c>: accumulates room data from scripts; the room is sent to the tracker on a prompt tag, a new
+    /// name tag, the next command sent (<see cref="NotifyMove"/>) or <see cref="CompleteTaggedRoom"/>.
+    /// </summary>
+    public void TagRoom(string kind, string value)
+    {
+        switch (kind.Trim().ToLowerInvariant())
+        {
+            case "name":
+                if (_tags.Name(value) is { } previous) Tracker.OnRoomInfo(previous);
+                break;
+            case "desc" or "descpara": _tags.Description(value); break;
+            case "exit" or "exits" or "exitpara": _tags.Exits(value); break;
+            case "vnum" or "num": _tags.Vnum(value); break;
+            case "flags" or "flag": _tags.Flags(value); break;
+            case "prompt": CompleteTaggedRoom(); break;
+        }
+    }
+
+    /// <summary>Sends the room data tagged so far (<see cref="TagRoom"/>) to the tracker. Hosts call it on the MUD prompt.</summary>
+    public TrackResult? CompleteTaggedRoom() => _tags.Complete() is { } obs ? Tracker.OnRoomInfo(obs) : null;
+
+    /// <summary><c>#NOMAP</c>: attached text captures ignore the line.</summary>
+    public void IgnoreLine(string text) => Tracker.IgnoreLine(text);
+
+    /// <summary><c>%look</c>: the look command (map preference <c>LookCommand</c>).</summary>
+    public string LookCommand
+    {
+        get => Preferences.LookCommand is { Length: > 0 } c ? c : "look";
+        set => Preferences.LookCommand = value?.Trim() is { Length: > 0 } v ? v : "look";
+    }
+
+    /// <summary><c>#LOOK</c> / <c>#FIND</c>: sets <see cref="RoomTracker.PendingLook"/>.</summary>
+    public void ExpectLook(MapLookMode mode) => Tracker.PendingLook = mode;
+
+    /// <summary>
+    /// <c>%maplocked</c>: the map is locked against editing in the map view (scripts can still edit). It follows the
+    /// mode: locked in Follow mode, unlocked in Map mode, until set.
+    /// </summary>
+    public bool Locked
+    {
+        get => _locked;
+        set
+        {
+            if (_locked == value) return;
+            _locked = value;
+            LockedChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Raised when <see cref="Locked"/> changes.</summary>
+    public event EventHandler? LockedChanged;
+
+    bool? IMapService.MapLocked { get => Locked; set { if (value is { } v) Locked = v; } }
+
+    /// <summary><c>%parsemode</c>: 0 full, 1 brief, 2 look (see <see cref="TrackerOptions.ParseMode"/>).</summary>
+    public int ParseMode
+    {
+        get => Tracker.Options.ParseMode;
+        set => Tracker.Options.ParseMode = Math.Clamp(value, 0, 2);
+    }
+
+    /// <summary>
+    /// <c>#CONFIG name</c>: reads a mapper configuration file from the map's folder (<c>.zfg</c> assumed; the file name
+    /// only, so scripts cannot reach other folders) and applies its <c>[Options]</c> keys over the current preferences.
+    /// </summary>
+    public bool LoadConfiguration(string fileName)
+    {
+        if (Database.FilePath is not { } mapFile || Path.GetFileName(fileName.Trim()) is not { Length: > 0 } name) return false;
+        if (Path.GetExtension(name).Length == 0) name += ".zfg";
+        var path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(mapFile)) ?? ".", name);
+        if (!File.Exists(path)) return false;
+        ApplyPreferences(MapPreferences.Parse(File.ReadAllText(path), Preferences, configFile: true));
+        return true;
+    }
+
+    /// <summary>Removes a location marker.</summary>
+    public void RemoveLocation(string name) => _locations.Remove(name.TrimStart(':'));
 
     // =================================================================== queries & persistence
 

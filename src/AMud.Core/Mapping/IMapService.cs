@@ -50,10 +50,32 @@ public sealed record RoomInfo(
     IReadOnlyDictionary<string, string> Properties,
     int? Vnum = null);
 
+/// <summary>A map zone (area) as scripts see it (<c>%zonename</c>, <c>%zonevnum</c>, <c>#ZONE</c>).</summary>
+/// <param name="Id">The zone key (cMUD's zone "vnum", <c>ZoneTbl.ZoneId</c>).</param>
+/// <param name="Name">The zone name.</param>
+/// <param name="ParentId">The parent zone in the zone tree, or -1.</param>
+public sealed record ZoneInfo(int Id, string Name, int ParentId = -1);
+
+/// <summary>What the mapper does with the room text that answers the next look command (<see cref="IMapService.ExpectLook"/>).</summary>
+public enum MapLookMode
+{
+    /// <summary><c>#LOOK</c>: reload the name, description and exits of the current room from the MUD's output.</summary>
+    Reload,
+
+    /// <summary><c>#FIND</c> (no arguments): find the room whose name and description match, and make it the current room.</summary>
+    Find,
+}
+
 /// <summary>
 /// Map operations exposed to scripts (zScript %roomname/%roomnum/#TELEPORT/#WALK/#MOVE..., Lua map API).
 /// Implemented by AMud.Mapper.
 /// </summary>
+/// <remarks>
+/// The members after <see cref="CurrentRoomChanged"/> are optional (default interface members): the defaults do nothing
+/// and report "not available" (-1, null, false or an empty list), so simple hosts only implement the core members.
+/// Room ids are always room keys; <see cref="ResolveRoom"/> and <see cref="FormatRoom"/> convert to and from what
+/// scripts write (a key or a vnum per <see cref="UseRoomKeys"/>, a short name, a room name).
+/// </remarks>
 public interface IMapService
 {
     /// <summary>Current room id, or -1 if unknown.</summary>
@@ -95,4 +117,185 @@ public interface IMapService
     void SetRoomProperty(int id, string key, string value);
 
     event EventHandler<int>? CurrentRoomChanged;
+
+    // ================================================================== optional members (zScript mapper commands)
+
+    // ------------------------------------------------------------------ room references
+
+    /// <summary>
+    /// <c>%roommode</c>: true when room numbers in scripts are room keys (mode 1), false when they are vnums (mode 0).
+    /// </summary>
+    bool UseRoomKeys { get => true; set { } }
+
+    /// <summary>
+    /// Resolves a room reference as cMUD's map functions do: empty = the current room; a number = a room key or a vnum
+    /// (per <see cref="UseRoomKeys"/>, rooms of the current zone first); otherwise a short name (<c>IDName</c>), then a
+    /// room name. <paramref name="zone"/> (a zone name or number, "-1" = the current zone only) restricts the search.
+    /// Location markers (<c>:name</c>) are resolved by the caller. Returns the room key, or -1.
+    /// </summary>
+    int ResolveRoom(string reference, string? zone = null)
+    {
+        var s = reference.Trim();
+        if (s.Length == 0) return CurrentRoomId;
+        if (int.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var id))
+            return GetRoom(id) is null ? -1 : id;
+        var rooms = FindRooms(s);
+        return rooms.Count > 0 ? rooms[0].Id : -1;
+    }
+
+    /// <summary>A room key as scripts see it: the key (<see cref="UseRoomKeys"/>) or the room's vnum; "-1" for none.</summary>
+    string FormatRoom(int roomId) => roomId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// <c>%roomkey(vnum, zone)</c>: the key of the room with that vnum, whatever the room mode. <paramref name="zone"/>:
+    /// null or "-1" = any zone (the current zone first), "0" = the current zone, else a zone name or number. -1 if none.
+    /// </summary>
+    int RoomKeyOfVnum(int vnum, string? zone = null) => -1;
+
+    /// <summary>Sets the current location; <paramref name="clearQueue"/> false keeps the direction queue (<c>#TELEPORT room noclear</c>).</summary>
+    bool SetCurrentRoom(int id, bool clearQueue) => SetCurrentRoom(id);
+
+    // ------------------------------------------------------------------ filters and queries
+
+    /// <summary>
+    /// <c>%mapfilter</c>: an SQL/ADO filter expression (<c>ZoneID = 3</c>) limiting the rooms seen by
+    /// <see cref="FilteredRoomCount"/> and <see cref="FilteredRoom"/>; empty = every room.
+    /// </summary>
+    string MapFilter { get => ""; set { } }
+
+    /// <summary><c>%numrooms</c>: the number of rooms in the current <see cref="MapFilter"/>.</summary>
+    int FilteredRoomCount => FindRooms("").Count;
+
+    /// <summary><c>%mapvnum(n)</c>: the key of the n-th room (1-based, by key) of the current filter, or -1.</summary>
+    int FilteredRoom(int index) => -1;
+
+    /// <summary>
+    /// <c>%mapquery(where)</c>: runs an SQL WHERE clause over the map's rooms and returns the matching room keys, or null
+    /// when the map cannot run SQL (the caller then evaluates the clause itself).
+    /// </summary>
+    IReadOnlyList<int>? QueryRooms(string whereClause) => null;
+
+    // ------------------------------------------------------------------ exits, doors, portals
+
+    /// <summary><c>%roomlink(room, dir)</c>: the key the link in that direction (or exit command) leads to; -2 for an unexplored stub, -1 for none.</summary>
+    int GetRoomLink(int roomId, string direction) => -1;
+
+    /// <summary>
+    /// Sets <c>%roomlink(room, dir, value, revdir)</c>: <paramref name="toRoomId"/> -1 deletes the link, -2 makes an unknown
+    /// stub, -3 links the room to itself; otherwise a two-way link to that room (the far end leaves in
+    /// <paramref name="reverseDirection"/>, default the opposite direction).
+    /// </summary>
+    bool SetRoomLink(int roomId, string direction, int toRoomId, string? reverseDirection = null) => false;
+
+    /// <summary><c>%roomportal(room, exitname)</c>: the destination of the room's non-standard exit; -2 for a stub, -1 when there is no such exit.</summary>
+    int GetRoomPortal(int roomId, string exitName) => -1;
+
+    /// <summary>Sets <c>%roomportal(room, exitname, dest)</c>: creates or retargets a one-way non-standard exit.</summary>
+    bool SetRoomPortal(int roomId, string exitName, int toRoomId) => false;
+
+    /// <summary><c>%doorname(room, dir)</c>: the door name of the link in that direction ("" for an unnamed door or no door), or null when unsupported.</summary>
+    string? DoorName(int roomId, string direction) => null;
+
+    /// <summary><c>#DOOR dir [name]</c>: makes the room's link (or a new stub) in that direction a door with the optional name.</summary>
+    bool SetDoor(int roomId, string direction, string? name = null) => false;
+
+    /// <summary><c>%portal(name)</c>: the destination room key of a mapper portal, or -1.</summary>
+    int GetPortal(string name) => -1;
+
+    /// <summary><c>#PORTAL name room</c>, <c>%portal(name, room)</c>: creates or retargets a portal.</summary>
+    bool SetPortal(string name, int toRoomId) => false;
+
+    /// <summary><c>#UNPORTAL name</c>: removes a portal. Returns false when there is none.</summary>
+    bool RemovePortal(string name) => false;
+
+    /// <summary><c>%portalenabled(name[, value])</c>: the state before the call (null when the portal does not exist); a value sets it.</summary>
+    bool? PortalEnabled(string name, bool? value = null) => null;
+
+    // ------------------------------------------------------------------ editing
+
+    /// <summary>
+    /// <c>#MAKEROOM dir [name] [desc]</c>: creates a room next to <paramref name="fromRoomId"/> (-1 = the current room),
+    /// links it and, from the current room, moves there. <paramref name="direction"/> may be <c>"cmd|mapdir|returncmd"</c>;
+    /// empty = the direction at the top of the queue, filled with the room text captured so far. Returns the new key or -1.
+    /// </summary>
+    int MakeRoom(string direction, string? name = null, string? description = null, int fromRoomId = -1) => -1;
+
+    /// <summary><c>#MERGE</c>: merges the rooms stacked on <paramref name="roomId"/>'s position into it. Returns the number merged.</summary>
+    int MergeRooms(int roomId) => 0;
+
+    /// <summary>The map's zones, by key.</summary>
+    IReadOnlyList<ZoneInfo> Zones => [];
+
+    /// <summary>Sets <c>%zonename(num, name)</c>.</summary>
+    bool RenameZone(int zoneId, string name) => false;
+
+    /// <summary>
+    /// <c>#ZONE name</c>: switches to the named zone, creating it when it does not exist; while mapping, the current room
+    /// moves into it so that new rooms are created there. Returns the zone key, or -1.
+    /// </summary>
+    int SwitchZone(string name) => -1;
+
+    // ------------------------------------------------------------------ queue, walking, highlighting
+
+    /// <summary>The direction queue (<c>%lastdir</c>, <c>%inwalk</c>): the commands of the moves waiting for the MUD, oldest first.</summary>
+    IReadOnlyList<string> PendingMoves => [];
+
+    /// <summary><c>%nextroom</c>: the room the oldest queued move is expected to reach, or -1.</summary>
+    int NextRoomId => -1;
+
+    /// <summary>
+    /// <c>#QUEUE [path]</c>: puts <paramref name="commands"/> in front of the direction queue and recomputes every queued
+    /// move from the current room (after <c>#TELEPORT room noclear</c>).
+    /// </summary>
+    void RequeueMoves(IReadOnlyList<string> commands) { }
+
+    /// <summary><c>#MOVE dir</c>, <c>#MAP dir</c>: moves the current room one step along the link, without sending anything.</summary>
+    bool MoveCurrentRoom(string direction, bool clearQueue = false) => false;
+
+    /// <summary><c>#RECALL</c>: the map's start (recall) room, or -1.</summary>
+    int RecallRoomId => -1;
+
+    /// <summary><c>#PATHHIGH</c>: highlights these rooms on the map (an empty list clears the highlight).</summary>
+    void HighlightPath(IReadOnlyList<int> roomIds) { }
+
+    /// <summary><c>%walkmode</c>: the mapper's speedwalk mode, 0 fast, 1 safe, 2 slow.</summary>
+    int WalkMode { get => 0; set { } }
+
+    // ------------------------------------------------------------------ room text, modes, configuration
+
+    /// <summary>
+    /// <c>#TAG kind value</c>: room data from a script. <paramref name="kind"/> is name, desc, exit, vnum, flags, prompt,
+    /// descpara or exitpara; the room is complete on a prompt tag, a new name tag or the next movement.
+    /// </summary>
+    void TagRoom(string kind, string value) { }
+
+    /// <summary><c>#NOMAP</c>: the mapper's text capture ignores this line.</summary>
+    void IgnoreLine(string text) { }
+
+    /// <summary><c>%look</c>: the command that shows the current room (cMUD default "look").</summary>
+    string LookCommand { get => "look"; set { } }
+
+    /// <summary>
+    /// The next room text that arrives without a queued move answers a look command: <see cref="MapLookMode.Reload"/>
+    /// reloads the current room (<c>#LOOK</c>), <see cref="MapLookMode.Find"/> locates the room on the map (<c>#FIND</c>).
+    /// The caller sends <see cref="LookCommand"/> afterwards.
+    /// </summary>
+    void ExpectLook(MapLookMode mode) { }
+
+    /// <summary><c>%maplocked</c>: whether the map is locked against editing (null when the mapper is not available).</summary>
+    bool? MapLocked { get => null; set { } }
+
+    /// <summary><c>%parsemode</c>: 0 full (name, description and exits), 1 brief (no description), 2 look (descriptions only from look).</summary>
+    int ParseMode { get => 0; set { } }
+
+    /// <summary><c>#CONFIG file</c>: loads a mapper configuration file (<c>.zfg</c> assumed) next to the map. Returns false if not found.</summary>
+    bool LoadConfiguration(string fileName) => false;
+
+    // ------------------------------------------------------------------ location markers
+
+    /// <summary>Defines or moves a location marker (<c>#LOCATION</c>), so that the map can show it.</summary>
+    void SetLocation(string name, int roomId) { }
+
+    /// <summary>Removes a location marker (<c>#UNLOC</c>).</summary>
+    void RemoveLocation(string name) { }
 }
