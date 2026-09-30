@@ -365,7 +365,12 @@ mode in `amud.mapper.mode`.
 
 The panel is the Map tool of the tab's dock layout (see *Dock layout*): docked at the right of the output by default
 (Tools › AutoMapper, ⇧⌘M, the Map toggle in the title bar open and close it), floated into its own window with Tools › AutoMapper
-Window (⌥⌘M) or its header's ▾ › Float, and docked anywhere else by dragging its header. File menu: Open Map…, New Map…, Save Map, and Import Map…, which
+Window (⌥⌘M) or its header's ▾ › Float, and docked anywhere else by dragging its header (or with ▾ › Dock At › Top,
+Right or Bottom; Tools › Map › Dock at Top docks it above the output). **Stay on Top** (cMUD's window Stay on Top) keeps
+the floating map above aMUD's other windows while you play (not above other applications): the pin in the floating window's header,
+the map's View › Stay on Top or Tools › Map › Stay on Top; on a docked map the menu items float it first, on top. It is
+kept with the window's bounds, so the map floats on top again after it was docked, closed or the session reconnected
+(see *Dock layout*). File menu: Open Map…, New Map…, Save Map, and Import Map…, which
 attaches the map to the profile and opens it right away for the running session. With no session, a map opens
 standalone (viewing and editing only).
 
@@ -541,7 +546,7 @@ Parse (Ctrl+R), Lua Command Line, Enable Triggers (#IGNORE), Session Properties�
 Auto-Login…, MSP Sounds…); Actions (Make Alias…, Record Alias (#RECORD), Record Path, Speedwalk to Path…, Simple Trigger
 Wizard…, Make Trigger…, Define Macro Key…, Make Button…, Add Tab Word…, Define Status Bar…, Tick Timer… (its
 preferences), Sync Timer (#TS), Send File To Server… (the lines sent as they are), Execute Script… (a zScript or `.lua`
-file run in the session)); Tools (AutoMapper, Map ▸ (Mapper Window, Map Edit Mode, Open/New/Save/Import Map, Export Map
+file run in the session)); Tools (AutoMapper, Map ▸ (Mapper Window, Stay on Top, Dock at Top, Map Edit Mode, Open/New/Save/Import Map, Export Map
 Image), Room Properties…, Command History…, Script Debugger, Status Window, Statistics… (`SessionStatistics`:
 bytes over the wire and as text, the MCCP saving, lines, gags, commands, connections, the scrollback and the settings
 by kind), Check Scripts…); Layout (Auto-save Layout, Lock Layout (`SessionLayout.IsLocked`: no dragging, floating or
@@ -1124,18 +1129,52 @@ from Layout › Panels ▸ — where it was: a tool closed while floating opens 
 document next to the output shows the document tabs; otherwise they are hidden. Layout › Reset Layout puts the open tools
 back at their homes.
 
+The header's ▾ menu also has **Dock At ▸ Top / Right / Bottom** (`SessionLayout.DockAt(tool, dockId)`): the tool goes to
+that home dock of the main window (`dock.top` above the output, `dock.right`, `dock.bottom`) from wherever it is; a
+floating tool's window bounds are kept for when it floats again.
+
 **Floating windows** (`Views/ToolHostWindow`, Dock's `HostWindow`) are OS windows owned by the main window, so they stay
-in front of it and close with it. They keep the platform title bar and are titled after the tool and the session ("Map —
-Aardwolf"), have the app's menu (macOS shows the key window's menu), and a saved position that is on no screen any more
-moves onto the main window's screen. A tab's floating windows hide while another tab is active and come back with it.
+in front of it and close with it. They are titled after the tool and the session ("Map — Aardwolf"), have the app's menu
+(macOS shows the key window's menu), and a saved position that is on no screen any more moves onto the main window's
+screen. A tab's floating windows hide while another tab is active and come back with it. On macOS, as the main window's
+unified title bar, the client area extends under the title bar (`ExtendClientAreaToDecorationsHint`, a 28-point title
+bar) and the tool's header *is* the title bar: the traffic lights sit at its left (`ToolHostWindow.MarkTitleBars` marks
+the headers along the window's top edge, `windowTitleBar` and `trafficLights` in `Styles/Dock.axaml`), dragging it moves
+the window (Dock's `HostWindow` begins the move drag and docks the window when it is dropped on a dock target), and a
+double-click on it zooms the window; so a floated panel looks like the docked one lifted out. Windows and Linux keep the
+system title bar (the platform's move, resize and double-click behaviour), with the same header under it.
+
+**Stay on Top** (cMUD's window Stay on Top, and #MAKEWINDOW's `floating`): the pin before the ▾ in a floating window's
+header (`Views/StayOnTopButton`, added to every tool header and shown only while it floats; leaning while off, upright in
+the accent colour while on) keeps the window above aMUD's own windows — the main window, the package editor,
+Preferences, other floating panels — but not above other applications': the window is pinned
+(`ToolHostWindow.IsStayOnTop`, following the layout's `IDockWindow.Topmost`; `SessionLayout.SetStayOnTop`) and is
+`Window.Topmost` only while aMUD is the active application (`Views/AppActivation`: one of its windows is active; a
+deactivation counts after 200 ms without another aMUD window becoming active, so moving between aMUD's windows does not
+drop it). While aMUD is in the background other applications cover it as usual; when aMUD comes back it is above aMUD's
+windows again. It works for any floating tool (the map, named windows, the status
+window, the debugger); the map also has it in its View menu and in Tools › Map, where choosing it on a docked map floats
+the map first, on top (the check mark shows only while the map floats on top). It is stored with the window's bounds
+(`WindowBounds.StayOnTop`, `"stayOnTop": true` in the layout file, left out while off), so a pinned tool floats on top
+again when it is floated after docking, reopened after it was closed while floating, or restored with the layout.
+Checked on macOS against Avalonia 12.1.3's native windows (a throwaway probe reading the `NSWindow` levels and occlusion
+with a second process in front): an owned window is not an AppKit child window (Avalonia keeps it in front of its owner
+itself); Topmost puts it at the floating window level (`NSFloatingWindowLevel`), and a window owned by it (a mapper
+dialog, `WindowService.MapperOwner`) at the same level, so the map's dialogs stay above it; left topmost it would stay
+above other applications too, which is why it is turned off while aMUD is in the background (then it is at the normal
+level, behind the application in front). Windows and Linux follow the same rule but were not checked: Win32's "not
+topmost" may leave the window above the application that was just activated until that application's window is
+clicked. Windows aMUD opens that are not owned by the pinned window (Preferences, the package editor, a dialog of the
+main window) open under it where they overlap. (Dock's own pin button in a docked header is Auto Hide, which is
+different: the tool collapses to a tab at its edge.)
 
 **Saving.** A session's layout is saved to its layout file (`AppPaths.SessionLayoutFile`, `sessions/<session>/layout.json`)
 when the tab closes, when another session is opened in it and when the main window closes (before the floating windows
 close), and restored when the session connects; the welcome tab and sessions not in the sessions list are not saved.
 The file (`LayoutState`, source-generated JSON) names tools and docks by id (`map`, `status`, `statuswindow`, `buttons`, `buttons2`–`buttons4`, `debugger`,
-`window:<name>`; `dock.right`, `dock.bottom`, `dock.status`, `dock.statuswindow`, `dock.buttons`, `dock.buttons2`–`dock.buttons4`), so it does not depend on Dock's types:
+`window:<name>`; `dock.right`, `dock.bottom`, `dock.top`, `dock.status`, `dock.statuswindow`, `dock.buttons`, `dock.buttons2`–`dock.buttons4`), so it does not depend on Dock's types:
 the main dock tree (splits with orientation and proportions, tool docks with their edge, tabs, selected tab and pinned
-tools, the document dock), the floating windows (position in screen pixels, size, maximized, their own tree), the
+tools, the document dock), the floating windows (position in screen pixels, size, Stay on Top, maximized, their own tree), the
 strips closed on purpose and where closed floating tools were. Named windows in a saved layout are created (empty) on
 connect, in their places, as cMUD does. An unreadable or foreign file is ignored (the default layout is used).
 
@@ -1150,7 +1189,8 @@ layout (its named windows are created, empty, in their places, as a saved layout
 in the tab at the edge `align` names (`right`, and `left`, which cMUD's help says "functions the same as Right"; `top`
 docks it above the output in `dock.top`; `bottom`, the default), ignoring the position and size; `left`, `top`, `width`
 and `height` (pixels, `xx%` of the screen's working area, or `xxC` characters of the output font) or `floating` float it
-in its own window there (floating windows always stay in front of the main window, cMUD's "stay on top"); `title` names
+in its own window there (floating windows always stay in front of the main window; `floating` also turns on the
+window's Stay on Top, cMUD's "floating sets the window to be stay on top"); `title` names
 its tab and window; `scrolling=no` hides its scroll bar; `persistant` keeps the place the window had, from the saved
 layout or where it was when it closed (a script's #CLOSE remembers a floating window's place too), unless `force` is
 given. A window opened without options goes to its home, as #WIN's do.

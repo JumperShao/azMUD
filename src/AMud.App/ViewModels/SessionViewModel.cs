@@ -84,7 +84,12 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         Find = new FindViewModel(Output);
         Debugger = new DebuggerViewModel(this);
         Layout = new SessionLayout(this);
-        Layout.Changed += (_, _) => OnPropertyChanged(nameof(IsMapperVisible));
+        Layout.Changed += (_, _) =>
+        {
+            OnPropertyChanged(nameof(IsMapperVisible));
+            Mapper.IsStayOnTop = Layout.IsStayOnTop(Layout.Map);
+        };
+        Mapper.StayOnTopToggled = ToggleMapStayOnTop;
         LocalStyle = DefaultLocalStyle;
         SubscribeDisplay();
         Input.PropertyChanged += (_, e) =>
@@ -355,6 +360,17 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     /// <summary>Tools › Map › Mapper Window: the map in its own window (it can be docked again).</summary>
     [RelayCommand]
     private void FloatMapper() => Layout.Float(Layout.Map);
+
+    /// <summary>
+    /// Tools › Map › Stay on Top, the map's View › Stay on Top: the map's window stays above aMUD's other windows (a docked map
+    /// floats first), or stops.
+    /// </summary>
+    [RelayCommand]
+    private void ToggleMapStayOnTop() => Layout.ToggleStayOnTop(Layout.Map);
+
+    /// <summary>Tools › Map › Dock at Top: the map docked above the output.</summary>
+    [RelayCommand]
+    private void DockMapAtTop() => Layout.DockAt(Layout.Map, DockIds.Top);
 
     /// <summary>Layout › Reset Layout.</summary>
     [RelayCommand]

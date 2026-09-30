@@ -1,7 +1,10 @@
+using System.ComponentModel;
+using AMud.App.Docking;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Recycling;
 using Avalonia.Controls.Recycling.Model;
+using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Dock.Model.Core;
 
@@ -10,18 +13,59 @@ namespace AMud.App.Views;
 /// <summary>
 /// The OS window of a floating dock tool (a Dock <see cref="HostWindow"/>): owned by the main window (so it stays in
 /// front of it and closes with it), titled after its tool ("Map — Aardwolf"), with the app's menu, sharing its
-/// session's view cache, and kept on a screen when a saved position is no longer on one.
+/// session's view cache, and kept on a screen when a saved position is no longer on one. Its tool headers get a Stay on
+/// Top pin (<see cref="StayOnTopButton"/>): <see cref="IsStayOnTop"/> follows the layout's window
+/// (<see cref="IDockWindow.Topmost"/>, saved with its bounds).
 /// </summary>
+/// <remarks>
+/// <para>
+/// Stay on Top keeps the window above aMUD's own windows (the main window, the package editor, Preferences, other
+/// floating panels), not above other applications': <see cref="Window.Topmost"/> is on while the window is pinned and
+/// aMUD is the active application (<see cref="AppActivation"/>), and off while aMUD is in the background, where other
+/// applications cover it as usual. An owned window is in front of the main window anyway.
+/// </para>
+/// <para>
+/// Checked on macOS against Avalonia 12.1.3's native windows: an owned window is not an AppKit child window (Avalonia
+/// keeps it in front of its owner itself); Topmost puts it at the floating window level (<c>NSFloatingWindowLevel</c>) and
+/// a window owned by it (a mapper dialog) at the same level, so dialogs of the map stay above it; turning Topmost off
+/// while another application is in front puts it back at the normal level behind that application's window, and turning
+/// it on again when aMUD comes back puts it above aMUD's windows. On Windows and Linux the same rule applies (not checked
+/// there: Win32's "not topmost" may place the window above the application just activated until that one is clicked).
+/// </para>
+/// On macOS the tool header is the window's title bar (the client area extends under it, the traffic lights at its left;
+/// see <c>Styles/Dock.axaml</c>): Dock's <see cref="HostWindow"/> moves the window when the header is dragged (and docks
+/// it when it is dropped on a dock target), and a double-click on the header zooms it. Windows and Linux keep the system
+/// title bar.
+/// </remarks>
 public class ToolHostWindow : HostWindow, IHostWindow
 {
+    private IDockWindow? _model;
+
+    /// <summary>The window is pinned (Stay on Top); it is topmost while aMUD is the active application.</summary>
+    public static readonly StyledProperty<bool> IsStayOnTopProperty = AvaloniaProperty.Register<ToolHostWindow, bool>(nameof(IsStayOnTop));
+
+    static ToolHostWindow()
+    {
+        // Every tool header gets the pin; it shows in floating windows only (ToolChromeControl.IsFloating).
+        TemplateAppliedEvent.AddClassHandler<ToolChromeControl>((chrome, e) => StayOnTopButton.AddTo(chrome, e.NameScope));
+    }
+
     public ToolHostWindow(Window owner, IControlRecycling recycling)
     {
+        AppActivation.Ensure();
         MainOwner = owner;
         Icon = owner.Icon;
         MinWidth = 160;
         MinHeight = 60;
         ControlRecyclingDataTemplate.SetControlRecycling(this, recycling);
-        if (Services.PlatformInfo.IsMacOS) Classes.Add("mac");
+        if (Services.PlatformInfo.IsMacOS)
+        {
+            // The tool header is the title bar (Styles/Dock.axaml): mark the headers along the top edge as it changes,
+            // and a double-click on one zooms the window, as a title bar's does.
+            Classes.Add("mac");
+            LayoutUpdated += (_, _) => MarkTitleBars();
+            AddHandler(DoubleTappedEvent, OnHeaderDoubleTapped);
+        }
         // Keys typed here reach the macros and the command line as in the main window (tunnelling, so macros come first).
         AddHandler(KeyDownEvent, (_, e) => (MainOwner as MainWindow)?.RouteFloatingKey(e, this), Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddHandler(TextInputEvent, (_, e) => (MainOwner as MainWindow)?.RouteFloatingText(e, this), Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -35,13 +79,92 @@ public class ToolHostWindow : HostWindow, IHostWindow
     /// <summary>Shows the window owned by the main window (Dock would pick the owner, and copy its title).</summary>
     void IHostWindow.Present(bool isDialog)
     {
-        if (IsVisible) return;
         if (Window is { } model)
         {
-            model.Factory?.OnWindowOpened(model);
-            if (model.Title is { Length: > 0 } title) Title = title;
+            Track(model);
+            IsStayOnTop = model.Topmost;
+        }
+        if (IsVisible) return;
+        if (Window is { } shown)
+        {
+            shown.Factory?.OnWindowOpened(shown);
+            if (shown.Title is { Length: > 0 } title) Title = title;
         }
         Show(MainOwner);
+    }
+
+    /// <inheritdoc cref="IsStayOnTopProperty"/>
+    public bool IsStayOnTop
+    {
+        get => GetValue(IsStayOnTopProperty);
+        set => SetValue(IsStayOnTopProperty, value);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsStayOnTopProperty) ApplyTopmost();
+    }
+
+    /// <summary>Topmost while pinned and aMUD is in front.</summary>
+    private void ApplyTopmost() => Topmost = IsStayOnTop && AppActivation.IsActive;
+
+    private void OnAppActivationChanged(object? sender, EventArgs e) => ApplyTopmost();
+
+    /// <summary>The pin: turns Stay on Top on or off through the layout (which remembers it), or on this window alone.</summary>
+    public void SetStayOnTop(bool value)
+    {
+        if (Window is not { } model)
+        {
+            IsStayOnTop = value;
+            return;
+        }
+        Track(model);
+        if (model.Factory is SessionDockFactory { SetStayOnTop: { } set }) set(model, value);
+        else model.Topmost = value;
+    }
+
+    /// <summary>Follows the layout's window: its Topmost is this window's.</summary>
+    private void Track(IDockWindow? model)
+    {
+        if (ReferenceEquals(model, _model)) return;
+        if (_model is INotifyPropertyChanged old) old.PropertyChanged -= OnModelPropertyChanged;
+        if (_model is not null) AppActivation.Changed -= OnAppActivationChanged;
+        _model = model;
+        if (model is INotifyPropertyChanged observable) observable.PropertyChanged += OnModelPropertyChanged;
+        if (model is not null) AppActivation.Changed += OnAppActivationChanged;
+    }
+
+    private void OnModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(IDockWindow.Topmost) && ReferenceEquals(sender, _model) && _model is { } model) IsStayOnTop = model.Topmost;
+    }
+
+    /// <summary>
+    /// macOS: the tool headers along the window's top edge are its title bar (28 high, as the traffic lights need), the
+    /// one at the left leaves room for the traffic lights.
+    /// </summary>
+    internal void MarkTitleBars()
+    {
+        foreach (var chrome in this.GetVisualDescendants().OfType<ToolChromeControl>())
+        {
+            var at = chrome.TranslatePoint(default, this);
+            var top = at is { } p && Math.Abs(p.Y) < 1;
+            var left = top && Math.Abs(at!.Value.X) < 1;
+            if (chrome.Classes.Contains("windowTitleBar") != top) chrome.Classes.Set("windowTitleBar", top);
+            if (chrome.Classes.Contains("trafficLights") != left) chrome.Classes.Set("trafficLights", left);
+        }
+    }
+
+    /// <summary>A double-click on a header's empty part (not its buttons) zooms the window (macOS's title bar action).</summary>
+    private void OnHeaderDoubleTapped(object? sender, Avalonia.Input.TappedEventArgs e)
+    {
+        if (e.Source is not Visual source || source.FindAncestorOfType<Button>(includeSelf: true) is not null) return;
+        if (source.FindAncestorOfType<ToolChromeControl>(includeSelf: true) is not { } chrome || !chrome.Classes.Contains("windowTitleBar")) return;
+        // Only the header, not the tool's own content (the map handles its own double-clicks).
+        if (!source.GetSelfAndVisualAncestors().OfType<Border>().Any(b => b.Name == "PART_Border" && ReferenceEquals(b.TemplatedParent, chrome))) return;
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        e.Handled = true;
     }
 
     /// <summary>A window without a saved position opens centred on the main window.</summary>
@@ -65,12 +188,14 @@ public class ToolHostWindow : HostWindow, IHostWindow
     protected override void OnClosed(EventArgs e)
     {
         // The layout it showed lives on (its tools moved or closed): stop binding to it before Dock takes it apart.
+        Track(null);
         DataContext = null;
         base.OnClosed(e);
     }
 
     void IHostWindow.Exit()
     {
+        Track(null);
         Exit();
         DataContext = null;
     }

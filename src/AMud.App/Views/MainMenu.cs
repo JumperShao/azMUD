@@ -213,6 +213,9 @@ public static class MainMenu
         // ---------------------------------------------------------------- Tools
         var map = Menu(
             Item("Mapper Window", vm.FloatMapperCommand, Gesture(Key.M, KeyModifiers.Alt)),
+            // cMUD's Stay on Top for the mapper window (a docked map floats first); and the map docked above the output.
+            Check("Stay on Top", vm.ToggleMapStayOnTopCommand, nameof(MainWindowViewModel.IsMapStayOnTop), () => vm.IsMapStayOnTop),
+            Item("Dock at Top", vm.DockMapAtTopCommand),
             Check("Map Edit Mode", vm.ToggleMapEditModeCommand, nameof(MainWindowViewModel.MapEditMode), () => vm.MapEditMode),
             Separator(),
             Item("Open Map…", vm.OpenMapCommand),
