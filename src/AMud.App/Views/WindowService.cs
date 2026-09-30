@@ -134,6 +134,12 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
         await dialog.ShowDialog(owner);
     }
 
+    public async Task ShowCommandEditorAsync(CommandEditorViewModel editor)
+    {
+        var dialog = new CommandEditorWindow { DataContext = editor };
+        await dialog.ShowDialog(owner);
+    }
+
     public async Task ShowExportSettingsAsync(ExportSettingsViewModel export)
     {
         var dialog = new ExportSettingsWindow { DataContext = export };

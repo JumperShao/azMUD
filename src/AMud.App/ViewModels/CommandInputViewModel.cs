@@ -31,6 +31,12 @@ public sealed partial class CommandInputViewModel(Action<string> submit, int his
     /// <summary>Tab also completes words from the MUD output after the tab words (the <c>TabOutputWords</c> preference; Shift+Tab always does).</summary>
     public bool CompleteFromOutput { get; set; } = true;
 
+    /// <summary>
+    /// Tab on a command line that is just an alias's name replaces it with the alias's script (cMUD's "Expand Aliases with
+    /// tab completion", off by default: "feature is now OFF by default").
+    /// </summary>
+    public bool ExpandAliases { get; set; }
+
     /// <summary>Words completed from the MUD output with Shift+Tab are lower-cased (cMUD's <c>ForceLower</c>).</summary>
     public bool LowerCaseOutputCompletions { get; set; }
 
@@ -190,8 +196,8 @@ public sealed partial class CommandInputViewModel(Action<string> submit, int his
     /// word before the caret from the tab-completion words (#TAB) first, then from the words of the MUD output (most
     /// recent first); Shift-Tab (<paramref name="outputOnly"/>) uses the MUD output only. Pressing it again cycles to the
     /// next candidate. A whole tab word with a Value expands to that value ("zugg" → "tell zugg", also as the second Tab
-    /// after "z" → "Zugg"); a command line that is just an alias name expands to the alias's script, unless a tab word has
-    /// that name.
+    /// after "z" → "Zugg"); with <see cref="ExpandAliases"/>, a command line that is just an alias name expands to the alias's
+    /// script, unless a tab word has that name.
     /// </summary>
     public CommandLineEdit? Complete(string text, int caret, bool outputOnly)
     {
@@ -219,7 +225,7 @@ public sealed partial class CommandInputViewModel(Action<string> submit, int his
                     _candidates = null;
                     return Replace(text[..start], value, text[caret..]);
                 }
-                if (tabWord is null && start == 0 && text[caret..].Trim().Length == 0 &&
+                if (ExpandAliases && tabWord is null && start == 0 && text[caret..].Trim().Length == 0 &&
                     profile.Active<Alias>().FirstOrDefault(a => string.Equals(a.Name, prefix, StringComparison.OrdinalIgnoreCase)) is { Script.Length: > 0 } alias)
                 {
                     _candidates = null;
@@ -293,6 +299,18 @@ public sealed partial class CommandInputViewModel(Action<string> submit, int his
     {
         _lastCompletion = null;
         return new CommandLineEdit(before + word + after, before.Length + word.Length);
+    }
+
+    /// <summary>Opens the command editor on the text (the session shows it); null: there is none.</summary>
+    public Action<string>? ShowEditor { get; set; }
+
+    /// <summary>Ctrl+Shift+Enter: cMUD's command editor on the command line's text (not for a password).</summary>
+    public bool OpenEditor(string text)
+    {
+        if (ShowEditor is not { } show || IsPasswordMode) return false;
+        _candidates = null;
+        show(text);
+        return true;
     }
 
     public void TextEdited()

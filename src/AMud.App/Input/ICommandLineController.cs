@@ -39,6 +39,12 @@ public interface ICommandLineController
 
     /// <summary>The caret moved (the status bar's column number, F1's word).</summary>
     void CaretMoved(int caret) { }
+
+    /// <summary>
+    /// Ctrl+Shift+Enter (⌘⇧↩ on macOS): opens cMUD's command editor on <paramref name="text"/>. False when there is no
+    /// editor (the key then does what Shift+Enter does).
+    /// </summary>
+    bool OpenEditor(string text) => false;
 }
 
 /// <summary>A request from the controller to replace the command-line text (#INPUT, macros).</summary>

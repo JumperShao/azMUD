@@ -78,7 +78,12 @@ public sealed partial class PreferenceCatalog
     /// </summary>
     private static Dictionary<string, string[]> PageOrder => new(StringComparer.OrdinalIgnoreCase)
     {
-        ["User Interface/Command line"] = ["AutoClear", "MacroOverride", "Clock", "TwentyFourhr", "ShowTickTimer", "TabOutputWords", "ForceLower", "HistoryNum", "HistoryMinLength", "BellColumn", "ColumnNum"],
+        ["User Interface/Command line"] =
+        [
+            "AutoClear", "WrapCommand", "MacroOverride", "CtrlAlt", "Clock", "TwentyFourhr", "ShowTickTimer", "AnyMacro", "CharMacros",
+            "TabExpandAliases", "TabOutputWords", "ForceLower", "HistoryNum", "HistoryMinLength", "BellColumn", "ColumnNum",
+        ],
+        ["Session/Keyboard"] = ["CharMode", "LocalEcho"],
         ["User Interface/Window options"] = ["AutoCopySelection"],
         ["User Interface/Buttons"] = ["Toolbar1", "Toolbar2", "Toolbar3", "Toolbar4", "DefButtonWidth", "DefButtonHeight"],
         ["User Interface/Spelling"] =["SpellCheck", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst"],
@@ -110,7 +115,8 @@ public sealed partial class PreferenceCatalog
     public static IReadOnlyDictionary<string, (string FirstId, string? Title)[]> PageGroups { get; } =
         new Dictionary<string, (string, string?)[]>(StringComparer.OrdinalIgnoreCase)
         {
-            ["User Interface/Command line"] = [("TabOutputWords", null), ("HistoryNum", null), ("ScrollOnInput", null)],
+            ["User Interface/Command line"] = [("AnyMacro", null), ("HistoryNum", null), ("ScrollOnInput", null)],
+            ["Session/Keyboard"] = [("KeypadNav", null)],
             ["User Interface/Spelling"] = [("SpellCommands", null), ("SpellCheckEditor", null)],
             ["User Interface/Window options"] = [("ThemeName", null), ("ShowSessionsOnStartup", null), ("AutoSaveLayout", null)],
             ["User Interface/Buttons"] = [("DefButtonWidth", null), ("ButtonBarStyle", null)],
@@ -859,6 +865,80 @@ public sealed partial class PreferenceCatalog
             AppStorage = AppSlot.Value("ForceLower"),
             Target = PreferenceTarget.CommandLine,
             Keywords = "tab completion",
+        });
+        l.Add(new("WrapCommand", "User Interface", "Command line", "Word-wrap command line", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            AppStorage = AppSlot.Value("WrapCommand"),
+            Target = PreferenceTarget.CommandLine,
+            Help = "A long command wraps at a word and the command line grows to show it. Off: it stays on one line and scrolls sideways.",
+            Keywords = "wrap command line",
+        });
+        l.Add(new("CtrlAlt", "User Interface", "Command line", "Ctrl-Alt-key sends Ctrl-key", PreferenceKind.Bool, "0")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("CtrlAlt"),
+            ProfileStorage = ProfileSlot.Option(Pref("CtrlAlt")),
+            Target = PreferenceTarget.CommandLine,
+            Help = "Ctrl+Alt+key sends the control code of Ctrl+key to the MUD at once (Ctrl+Alt+C sends ^C). On a Mac it is ⌃⌥+key " +
+                   "(Control and Option). A macro on the key wins. Off by default: on some keyboards Ctrl+Alt (AltGr) types characters.",
+            Keywords = "control code ctrl key send",
+        });
+        l.Add(new("AnyMacro", "User Interface", "Command line", "Allow any key to be a macro", PreferenceKind.Bool, "0")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("AnyMacro"),
+            ProfileStorage = ProfileSlot.Option(Pref("AnyMacro")),
+            Target = PreferenceTarget.CommandLine,
+            Help = "Macros on the keys that type text (letters, digits, punctuation, space; with or without Shift) run. Off: those keys " +
+                   "always type, whatever macros they have.",
+            Keywords = "macro key letter",
+        });
+        l.Add(new("CharMacros", "User Interface", "Command line", "Enable Macros in Character Mode", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("CharMacros"),
+            ProfileStorage = ProfileSlot.Option(Pref("CharMacros")),
+            Target = PreferenceTarget.CommandLine,
+            Help = "In character mode, a macro on a Ctrl-key runs instead of the key's control code going to the MUD. Off: Ctrl-keys " +
+                   "always go to the MUD there.",
+            Keywords = "character mode macro ctrl",
+        });
+        l.Add(new("TabExpandAliases", "User Interface", "Command line", "Expand Aliases with tab completion", PreferenceKind.Bool, "0")
+        {
+            Aliases = ["ExpandAliases"],
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("TabExpandAliases"),
+            ProfileStorage = ProfileSlot.Option(Pref("TabExpandAliases")),
+            Target = PreferenceTarget.CommandLine,
+            Help = "cMUD's option (no %pref ID; off by default, as in cMUD): Tab on a command line that is just an alias's name replaces it " +
+                   "with the alias's script. A tab word of the same name wins.",
+            Keywords = "tab completion alias expand",
+        });
+        l.Add(new("CharMode", "Session", "Keyboard", "Character mode", PreferenceKind.Bool, "0")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("CharMode"),
+            ProfileStorage = ProfileSlot.Option(Pref("CharMode")),
+            Target = PreferenceTarget.CommandLine,
+            Help = "Click the output and type: each key goes to the MUD as you press it, control keys too (Enter, Backspace, Esc, Tab, " +
+                   "the arrows, Home, End, F1–F12, Ctrl+letters). PageUp and PageDown still scroll, ⌘ keys stay shortcuts, and Shift+Tab " +
+                   "moves between the output and the command line, which still sends a line at a time.",
+            Keywords = "character mode telnet raw keys",
+        });
+        l.Add(new("LocalEcho", "Session", "Keyboard", "Local echo", PreferenceKind.Bool, "0")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("LocalEcho"),
+            ProfileStorage = ProfileSlot.Option(Pref("LocalEcho")),
+            Target = PreferenceTarget.CommandLine,
+            Help = "In character mode, the keys typed are shown in the output at once. Off: only what the MUD echoes back is shown.",
+            Keywords = "character mode echo",
         });
         l.Add(new("KeypadNav", "Session", "Keyboard", "The numeric keypad walks (8 north, 2 south, …)", PreferenceKind.Bool, "1")
         {

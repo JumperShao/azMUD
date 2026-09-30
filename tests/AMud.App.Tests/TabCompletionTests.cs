@@ -75,6 +75,10 @@ public class TabCompletionTests
         profile.Root.Add(new Alias { Name = "hh", Script = "cast heal" });
         profile.Root.Add(new TabWord { Name = "hh", Value = "hello there" });
 
+        // Only with "Expand Aliases with tab completion" (cMUD's change log: "an option to the User Interface preferences for
+        // expanding aliases using tab completion (feature is now OFF by default)").
+        Assert.Null(input.Complete("kk", 2, outputOnly: false));
+        input.ExpandAliases = true;
         Assert.Equal("kill %1;kick %1", input.Complete("kk", 2, outputOnly: false)?.Text);
         Assert.Equal("hello there", input.Complete("hh", 2, outputOnly: false)?.Text);
         // Only a whole command line is an alias.

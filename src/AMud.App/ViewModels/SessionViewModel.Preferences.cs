@@ -101,6 +101,10 @@ public sealed partial class SessionViewModel
             Input.LowerCaseOutputCompletions = p.GetBool("ForceLower", null);
             Input.PrefixRecall = p.GetBool("HistoryPrefix", null);
             Input.BellColumn = p.GetInt("BellColumn", profile);
+            Input.ExpandAliases = p.GetBool("TabExpandAliases", profile);
+            MacroHandler.AllowAnyKey = p.GetBool("AnyMacro", profile);
+            CommandLineWrapping = p.GetBool("WrapCommand", null) ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            ApplyKeyboardPreferences(p, profile); // SessionViewModel.CharMode.cs
         }
 
         if ((targets & PreferenceTarget.Scripting) != 0)

@@ -83,6 +83,8 @@ public sealed class ClientMudSession : IMudSession
         _session.SubmitInput(text);
     }
 
+    public void SendKeys(string keys, bool localEcho) => _session.SendKeys(keys, localEcho);
+
     public void RunScript(string code, ScriptLanguage language) =>
         _session.Post(() => _session.RunScript(code, language, new ScriptContext()));
 

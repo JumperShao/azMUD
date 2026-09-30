@@ -50,6 +50,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         var preferences = shell.Preferences;
         Output = new OutputBuffer(preferences.ScrollbackLines);
         Input = new CommandInputViewModel(SubmitInput, preferences.HistorySize) { ProfileSource = () => _session?.Profile };
+        Input.ShowEditor = text => _ = OpenCommandEditorAsync(text); // Ctrl+Shift+Enter
         MacroHandler = new ProfileKeyMacroHandler(() => _session, () => Shell.Preferences.KeypadNavigation, Input);
         NamedWindows.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNamedWindows));
         StatusStrip.PropertyChanged += (_, e) =>

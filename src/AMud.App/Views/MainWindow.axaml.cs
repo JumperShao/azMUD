@@ -33,8 +33,10 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
 
         // Tunnel so macros see keys before the command line does (zMUD semantics).
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
-        Opened += (_, _) => FocusCommandLine();
-        Activated += (_, _) => FocusCommandLine();
+        // Character mode: what is typed in the output goes to the MUD as it is typed.
+        AddHandler(TextInputEvent, OnPreviewTextInput, RoutingStrategies.Tunnel);
+        Opened += (_, _) => FocusTypingTarget();
+        Activated += (_, _) => FocusTypingTarget();
         _baseIcon = Icon;
         SessionsFlyout.Opening += (_, _) => FillSessionsFlyout();
         // macOS: the client area covers the title bar, so the toolbar and the tab strip's empty space move the window.
@@ -99,11 +101,14 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         vm.Clipboard = this;
     }
 
-    private void OnActiveSessionChanged(object? sender, EventArgs e) => FocusCommandLine();
+    private void OnActiveSessionChanged(object? sender, EventArgs e) => FocusTypingTarget();
 
     private void OnInputFocusRequested(object? sender, EventArgs e) => FocusCommandLine();
 
     private void FocusCommandLine() => Dispatcher.UIThread.Post(() => ActiveView?.Document?.CommandInput.Focus(), DispatcherPriority.Input);
+
+    /// <summary>The command line, or in character mode the output when it had the keyboard last.</summary>
+    private void FocusTypingTarget() => Dispatcher.UIThread.Post(() => ActiveView?.Document?.FocusTypingTarget(), DispatcherPriority.Input);
 
     /// <summary>The active tab's view, or null before it is realized.</summary>
     public SessionView? ActiveView
@@ -177,6 +182,15 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e) => RouteKey(e, this);
 
+    /// <summary>Character mode: text typed while the output has the keyboard goes to the MUD at once (control characters are sent by their keys).</summary>
+    private void OnPreviewTextInput(object? sender, TextInputEventArgs e)
+    {
+        if (e.Handled || ViewModel is not { } vm || ActiveView is not { Document: { IsCharTyping: true } }) return;
+        var text = new string((e.Text ?? "").Where(c => !char.IsControl(c)).ToArray());
+        if (text.Length > 0) vm.Active.SendKeys(text);
+        e.Handled = true;
+    }
+
     /// <summary>
     /// A key typed in a floating dock window (a floating map or capture window): it reaches the macros and the command
     /// line as in the main window, unless a text box or a tool with its own keys (the map) has the focus there. Typing
@@ -207,6 +221,29 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         var floating = !ReferenceEquals(source, this);
         // A floating window's own text boxes (the map's search) keep their keys.
         if (floating && IsTextBoxFocused(source)) return;
+
+        // cMUD's character mode: Shift+Tab moves between the output and the command line; while the output has the
+        // keyboard, keys go to the MUD as they are pressed.
+        if (!floating && session.CharMode)
+        {
+            if (e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.Shift && IsCommandLineOrOutputFocused(view))
+            {
+                view.Document.ToggleCharTyping();
+                e.Handled = true;
+                return;
+            }
+            if (view.Document.IsCharTyping)
+            {
+                switch (session.RouteCharacterKey(e.Key, e.KeyModifiers, KeyNames.FromKeyEvent(e)))
+                {
+                    case CharacterKeyRoute.Handled:
+                        e.Handled = true;
+                        return;
+                    case CharacterKeyRoute.Text:
+                        return; // its text follows as text input (OnPreviewTextInput)
+                }
+            }
+        }
 
         if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
         {
@@ -252,6 +289,13 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         }
 
         if (KeyNames.FromKeyEvent(e) is { } keyName && session.MacroHandler.HandleKey(keyName))
+        {
+            e.Handled = true;
+            return;
+        }
+
+        // cMUD's "Ctrl-Alt-key sends Ctrl-key" (CtrlAlt; ⌃⌥ on a Mac): the control code goes to the MUD at once.
+        if (session.SendCtrlAltKey(e.Key, e.KeyModifiers))
         {
             e.Handled = true;
             return;
@@ -347,8 +391,27 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
     public void Paste()
     {
         if (ActiveView is not { Document: not null } view) return;
+        // Character mode (cMUD: "added a Paste option"): the clipboard's text goes to the MUD as if typed.
+        if (view.Document.IsCharTyping && ViewModel is { } vm)
+        {
+            _ = PasteKeysAsync(vm.Active);
+            return;
+        }
         view.CommandInput.Focus();
         view.CommandInput.Paste();
+    }
+
+    private async Task PasteKeysAsync(SessionViewModel session)
+    {
+        if (Clipboard is not { } clipboard) return;
+        try
+        {
+            if (await clipboard.TryGetTextAsync() is { Length: > 0 } text) session.SendPastedKeys(text);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException)
+        {
+            session.StatusText = "Could not read the clipboard.";
+        }
     }
 
     public void SelectAll()

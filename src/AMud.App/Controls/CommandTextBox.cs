@@ -7,7 +7,8 @@ namespace AMud.App.Controls;
 
 /// <summary>
 /// The command line. A TextBox that forwards Enter / Up / Down / Alt+Down / Tab / Esc and the caret position to an
-/// <see cref="ICommandLineController"/>; Shift+Enter inserts a newline (the box grows up to <see cref="TextBox.MaxLines"/>).
+/// <see cref="ICommandLineController"/>; Shift+Enter inserts a newline (the box grows up to <see cref="TextBox.MaxLines"/>),
+/// Ctrl+Shift+Enter (⌘⇧↩) opens the command editor and Ctrl+Backspace clears the line (cMUD's "clear command").
 /// </summary>
 public sealed partial class CommandTextBox : TextBox
 {
@@ -75,6 +76,11 @@ public sealed partial class CommandTextBox : TextBox
         var searchModifier = mods.HasFlag(KeyModifiers.Control) || mods.HasFlag(KeyModifiers.Meta);
         switch (e.Key)
         {
+            // cMUD's "Shift-Ctrl-Enter open text editor window"; on macOS ⌘⇧↩ as well as ⌃⇧↩.
+            case Key.Enter when mods.HasFlag(KeyModifiers.Shift) && (mods.HasFlag(KeyModifiers.Control) || mods.HasFlag(KeyModifiers.Meta))
+                                && !mods.HasFlag(KeyModifiers.Alt):
+                return controller.OpenEditor(text);
+
             case Key.Enter when !mods.HasFlag(KeyModifiers.Shift):
                 var result = controller.Submit(text);
                 SetText(result.Text, result.Text.Length);
@@ -98,6 +104,7 @@ public sealed partial class CommandTextBox : TextBox
                 return true; // never move focus away from the command line
 
             case Key.Escape when text.Length > 0:
+            case Key.Back when mods == KeyModifiers.Control: // cMUD's "Ctrl-Backspace clear command"
                 SetText("", 0);
                 controller.TextEdited();
                 return true;

@@ -400,8 +400,10 @@ public class PreferencesTests
             Assert.True(prefs.ShowPage(page), page);
             return prefs.VisibleItems.Select(i => i.Definition.Id).ToList();
         }
-        Assert.Equal(["AutoClear", "MacroOverride", "Clock", "TwentyFourhr", "ShowTickTimer", "TabOutputWords", "ForceLower", "HistoryNum", "HistoryMinLength", "BellColumn", "ColumnNum",
+        Assert.Equal(["AutoClear", "WrapCommand", "MacroOverride", "CtrlAlt", "Clock", "TwentyFourhr", "ShowTickTimer", "AnyMacro", "CharMacros",
+            "TabExpandAliases", "TabOutputWords", "ForceLower", "HistoryNum", "HistoryMinLength", "BellColumn", "ColumnNum",
             "ScrollOnInput", "HistoryPrefix"], Ids("User Interface/Command line"));
+        Assert.Equal(["CharMode", "LocalEcho", "KeypadNav"], Ids("Session/Keyboard"));
         Assert.Equal(["SpellCheck", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst", "SpellCheckEditor"], Ids("User Interface/Spelling"));
         Assert.Equal(["Toolbar1", "Toolbar2", "Toolbar3", "Toolbar4", "DefButtonWidth", "DefButtonHeight", "ButtonBarStyle"], Ids("User Interface/Buttons"));
         Assert.Equal(["LogCommands", "LogAfterTrig", "LogANSI", "LogTimestamps", "SaveScrollback", "LogGagged"], Ids("Session/Logging"));
@@ -714,6 +716,9 @@ public class PreferencesTests
             prefs.ShowPage("Sounds");
             Ui.Drain();
             Shot(window, "08-sounds.png");
+            prefs.ShowPage("Session/Keyboard");
+            Ui.Drain();
+            Shot(window, "10-keyboard.png");
             prefs.ShowPage("Styles/Session");
             Ui.Drain();
             Shot(window, "09-styles.png");

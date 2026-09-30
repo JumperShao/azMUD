@@ -525,12 +525,29 @@ caret goes to it. cMUD's **clock** is at the right of the command line (`Clock`,
 and **`BellColumn`** beeps once when typing reaches that column (-1, the default, is off). Tab completion as in cMUD (help, "Tab Completion" and "Tab completion changes"): Tab completes the word before the
 caret from the profile's tab words (#TAB, `TabWord`) first, then from words seen in recent MUD output; Shift+Tab uses the
 MUD output only; repeated presses cycle forwards. A whole tab word expands to its Value (`z` → `Zugg` → `tell zugg`), and
-a command line that is just an alias name expands to the alias's script unless a tab word has that name
+with cMUD's "Expand Aliases with tab completion" (aMUD's `TabExpandAliases`, off by default as in cMUD) a command line
+that is just an alias name expands to the alias's script unless a tab word has that name
 (`CommandInputViewModel.Complete`, the profile from `ProfileSource`). `!k` + Tab puts the last command starting with k
 on the line for editing (`!3` the third, `!!` the last; the engine's `!` history), and `name:` + Tab (the focus
 character) focuses the session called name and clears the line (cMUD: "Typing zugg: and pressing TAB will give the zugg
 window focus"). Esc clears (and aborts running scripts, see
-below), password masking + no history while the server has echo off, optional zMUD "keep text selected after send".
+below), Ctrl+Backspace clears (cMUD's "clear command"), password masking + no history while the server has echo off,
+optional zMUD "keep text selected after send". `WrapCommand` (on) wraps long lines; off, the line scrolls sideways.
+**Ctrl+Shift+Enter** (⌘⇧↩ too on macOS) opens cMUD's **command editor** on the line (`CommandEditorViewModel`,
+`CommandEditorWindow`): Enter makes lines, Send or Ctrl+Shift+Enter / ⌘⇧↩ sends them through the command line (a line
+per command, into the history) and closes, Cancel or Esc keeps the command line as it was.
+
+**Keyboard (`SessionViewModel.CharMode.cs`, `CharacterModeKeys`)** — cMUD's **character mode** (`CharMode`, Preferences ›
+Session › Keyboard, off): a click on the output makes it the typing target ("Char mode" badge); each key goes to the MUD
+as it is pressed (`IMudSession.SendKeys`, `ClientSession.SendKeys`: nothing added, not reported as a command). Typed
+text as typed, Enter CR LF, Backspace DEL, Esc, Tab, the arrows ESC[A–D, Home ESC[1~, End ESC[4~, Ins ESC[2~, Del ESC[3~,
+F1–F12 ESC[nn~, Ctrl+letters (and Ctrl+[ \ ] ^ _) their control codes. PageUp/PageDown still scroll (cMUD's
+Keyboard page ticks them as keys that do not send), ⌘ keys stay shortcuts, Ctrl+Tab switches windows, Shift+Tab moves
+between the output and the command line, and Paste sends the clipboard. `LocalEcho` shows the typed line; `CharMacros`
+(on) lets macros on Ctrl-keys run instead of their codes. **`CtrlAlt`** (off): Ctrl+Alt+key — ⌃⌥+key on a Mac, where
+Control is cMUD's Ctrl and plain ⌃-keys stay macros — sends Ctrl+key's control code at once from anywhere. **`AnyMacro`**
+(off): macros on typing keys (letters, digits, punctuation, Space) run only when it is on
+(`ProfileKeyMacroHandler.AllowAnyKey`).
 Typed text expands `@variables` as in cMUD, also inside words: `someone@example.com` sends `amud.com` when there is no
 `@example` (the cMUD help's `%expand` example does the same to `zugg@zuggsoft`), and `~@` sends a literal `@`. The
 preference "Warn when typed text expands an undefined @variable" (off by default) shows a one-line hint with the

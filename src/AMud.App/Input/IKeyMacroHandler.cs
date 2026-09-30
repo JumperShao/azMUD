@@ -52,9 +52,28 @@ public sealed class ProfileKeyMacroHandler(Func<IMudSession?> session, Func<bool
     /// <summary>Drops the macro lookup cache; call when settings change.</summary>
     public void Invalidate() => _macros = null;
 
+    /// <summary>
+    /// cMUD's "Allow any key to be a macro" (<c>AnyMacro</c>, off by default): macros on the keys that type text run too.
+    /// Off, those keys always type (help, "Macros": "You can also actually assign macros to normal text characters by
+    /// enabling the 'allow any key' option").
+    /// </summary>
+    public bool AllowAnyKey { get; set; }
+
+    /// <summary>
+    /// A key that types text: a letter, digit, punctuation or Space, alone or with Shift (not the keypad, which has its
+    /// own names, nor Enter, Tab, the arrows and the other editing keys).
+    /// </summary>
+    internal static bool IsTypingKey(string keyName)
+    {
+        var key = CanonicalKey(keyName);
+        if (key.StartsWith("SHIFT-", StringComparison.Ordinal)) key = key[6..];
+        return key == "SPACE" || (key.Length == 1 && !char.IsControl(key[0]));
+    }
+
     public bool HandleKey(string keyName)
     {
         if (session() is not { } s) return false;
+        if (!AllowAnyKey && IsTypingKey(keyName)) return false; // keypad navigation has no typing keys either
 
         if (_macros is null || !ReferenceEquals(_cachedFor, s.Profile))
         {

@@ -19,6 +19,11 @@
                 ToolTip.Tip="Parsing is off: the command line is sent as typed (Ctrl+R turns it on)">
           <TextBlock Text="No parse" />
         </Border>
+        <!-- cMUD's character mode (Preferences › Session › Keyboard): the output has the keyboard, keys go to the MUD. -->
+        <Border DockPanel.Dock="Left" Classes="verbatimBadge" x:Name="CharModeBadge" IsVisible="{Binding IsCharTyping}"
+                ToolTip.Tip="{Binding CharTypingTip}">
+          <TextBlock Text="Char mode" />
+        </Border>
         <!-- cMUD's clock on the command line (Preferences › Command line). -->
         <TextBlock DockPanel.Dock="Right" Classes="commandClock" x:Name="CommandClock" Text="{Binding Shell.Clock.Text}"
                    IsVisible="{Binding Shell.Clock.IsVisible}" ToolTip.Tip="{Binding Shell.Clock.Date}" />
@@ -26,6 +31,7 @@
                           Controller="{Binding Input}"
                           Classes.lua="{Binding IsLuaMode}"
                           Classes.verbatim="{Binding IsVerbatim}"
+                          TextWrapping="{Binding CommandLineWrapping}"
                           PasswordChar="{Binding Input.PasswordChar}"
                           PlaceholderText="{Binding InputWatermark}"
                           FontFamily="{Binding InputFont}"
