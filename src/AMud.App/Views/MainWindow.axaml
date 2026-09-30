@@ -79,7 +79,7 @@
                      IsVisible="{Binding Active.IsRecordingPath}"
                      ToolTip.Tip="Actions › Record Path (#MARK): choose Record Path again to save the directions as a path" />
           <TextBlock x:Name="ColumnNumber" Margin="12,0,0,0" Text="{Binding Input.CaretColumn, StringFormat='Col {0}'}" IsVisible="{Binding Clock.ShowColumn}"
-                     ToolTip.Tip="The command line's caret column (Preferences › Command line)" />
+                     ToolTip.Tip="The command line's caret column (Preferences › User Interface › Command line)" />
         </StackPanel>
         <TextBlock Grid.Column="5" Classes="passwordMode" Margin="12,0" Text="PASSWORD MODE"
                    IsVisible="{Binding Input.IsPasswordMode}" />
@@ -88,7 +88,7 @@
           <TextBlock x:Name="TickTimer" Text="{Binding Active.TickTimerText}" IsVisible="{Binding Active.HasTickTimer}"
                      ToolTip.Tip="Seconds to the next tick (#TSET, Preferences › Scripting › Tick timer)" />
           <TextBlock x:Name="ConnectionTimer" Text="{Binding Active.ConnectionTimerText}" IsVisible="{Binding Active.HasConnectionTimer}"
-                     ToolTip.Tip="Time connected (Preferences › Session › Connection)" />
+                     ToolTip.Tip="Time connected (Preferences › Network › Connection)" />
           <TextBlock Text="{Binding TerminalSizeText}" ToolTip.Tip="Window size reported to the MUD (NAWS)" />
         </StackPanel>
       </Grid>

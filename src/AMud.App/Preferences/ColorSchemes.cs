@@ -22,7 +22,7 @@ public sealed record ColorScheme(string Name, IReadOnlyDictionary<string, string
 }
 
 /// <summary>
-/// The colour schemes a user can pick in Preferences › Colours › Schemes (or with <c>%pref(Scheme, name)</c>): the
+/// The colour schemes a user can pick in Preferences › Styles › Schemes (or with <c>%pref(Scheme, name)</c>): the
 /// built-in ones (<see cref="BuiltIn"/>) and the ones saved under a name, which are application-wide and kept in the
 /// preferences file (<c>Values["ColorScheme:&lt;name&gt;"]</c>).
 /// </summary>

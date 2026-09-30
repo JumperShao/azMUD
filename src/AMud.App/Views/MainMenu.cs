@@ -170,10 +170,11 @@ public static class MainMenu
             Check("Light", vm.SetThemeCommand, nameof(MainWindowViewModel.ThemeName), () => vm.ThemeName == "Light", parameter: "Light", radio: true),
             Check("Follow the System", vm.SetThemeCommand, nameof(MainWindowViewModel.ThemeName), () => vm.ThemeName == "System", parameter: "System", radio: true));
         var options = Menu(
-            // On macOS ⌘, is Preferences… in the application menu.
-            Page("General…", "General", PlatformInfo.IsMacOS ? null : Gesture(Key.OemComma)),
-            Page("Colours…", "Colours"),
-            Page("Fonts…", "Display/Fonts"),
+            // cMUD's Preferences window at a category or tab, for the session (PreferenceCatalog.Layout). On macOS ⌘, is
+            // Preferences… in the application menu.
+            Page("General…", "User Interface", PlatformInfo.IsMacOS ? null : Gesture(Key.OemComma)),
+            Page("Colours…", "ANSI Colors"),
+            Page("Fonts…", "Styles/Session"),
             Page("Sounds…", "Sounds"),
             Submenu("Theme", theme),
             Separator(),

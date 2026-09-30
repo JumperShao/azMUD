@@ -7,7 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace AMud.App.ViewModels;
 
 /// <summary>
-/// cMUD's auto-reconnect for a session tab (Preferences › Session › Connection: <c>AutoConnect</c>, <c>ConnTime</c>,
+/// cMUD's auto-reconnect for a session tab (Preferences › Network › Connection: <c>AutoConnect</c>, <c>ConnTime</c>,
 /// <c>ConnTime2</c>, aMUD's <c>ConnRetries</c> and <c>QuitCommands</c>): after the MUD closed the connection or the
 /// network failed, the output counts down to the next try, with Cancel and Reconnect Now links; up to 20 tries. It
 /// never starts after Disconnect, #DISCONNECT (both close the connection locally) or a quit command. A session that

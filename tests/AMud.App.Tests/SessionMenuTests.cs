@@ -65,6 +65,34 @@ public class SessionMenuTests
     }
 
     [AvaloniaFact]
+    public async Task Options_General_Colours_Fonts_and_Sounds_open_their_Preferences_tab_for_the_session()
+    {
+        await using var h = TransportHarness.Create();
+        await h.ConnectAsync("Prefs");
+        var window = Show(h.ViewModel);
+        var options = Submenu(NativeMenu.GetMenu(window)!, "Options");
+        NativeMenuItem Item(string header) => options.Items.OfType<NativeMenuItem>().Single(i => i.Header == header);
+        foreach (var (header, page) in new[]
+                 {
+                     ("General…", "User Interface/Command line"), ("Colours…", "ANSI Colors/Attributes"), ("Fonts…", "Styles/Session"),
+                     ("Sounds…", "Sounds/Sounds"),
+                 })
+        {
+            Item(header).Command!.Execute(Item(header).CommandParameter);
+            Ui.Drain();
+            var prefs = h.Windows.PreferencesShown[^1];
+            Assert.Equal(page, prefs.SelectedNode!.Path);
+            // cMUD's "Preferences for Module: name": the session's own values.
+            Assert.True(prefs.IsSessionScope, header);
+            Assert.Equal("Preferences for Prefs", prefs.WindowTitle);
+        }
+        // The fonts tab has the output font; the sounds page has cMUD's Sounds options.
+        Assert.Contains(h.Windows.PreferencesShown[2].VisibleItems, i => i.Definition.Id == "OutputFontName");
+        Assert.Contains(h.Windows.PreferencesShown[3].VisibleItems, i => i.Definition.Id == "BeepSound");
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task The_Window_menu_lists_the_sessions_numbered_with_the_active_one_checked()
     {
         await using var h = TransportHarness.Create();

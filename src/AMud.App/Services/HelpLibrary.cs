@@ -40,6 +40,10 @@ public sealed partial class HelpLibrary
 
     public IReadOnlyList<HelpTopic> Topics { get; }
 
+    /// <summary>A page of cMUD's knowledge base by its topic id (the <c>[k]</c> of the help's headings: 2791 is Preferences).</summary>
+    public static Uri KnowledgeBaseUri(int topic) =>
+        new($"https://forums.zuggsoft.com/modules/mx_kb/kb.php?page=3&mode=doc&k={topic}");
+
     /// <summary>The URL of the online help for <paramref name="topic"/> (the knowledge base's cMUD pages).</summary>
     public static Uri OnlineUri(string? topic) =>
         new(string.IsNullOrWhiteSpace(topic) ? OnlineUrl : OnlineUrl + "?search=" + Uri.EscapeDataString(topic.Trim()));

@@ -4,7 +4,7 @@
              x:Class="AMud.App.App"
              Name="aMUD"
              RequestedThemeVariant="Dark">
-  <!-- Dark by default (most MUDs assume a black background); Preferences › Theme can pick Light or follow the OS. -->
+  <!-- Dark by default (most MUDs assume a black background); Preferences › User Interface › Window options (Theme) can pick Light or follow the OS. -->
 
   <Application.Resources>
     <ResourceDictionary>

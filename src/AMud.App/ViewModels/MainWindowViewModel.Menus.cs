@@ -110,13 +110,17 @@ public sealed partial class MainWindowViewModel
 
     // ------------------------------------------------------------------ Options
 
-    /// <summary>Options › General, Colours, Fonts, Sounds...: the Preferences window at a page ("Category" or "Category/Page").</summary>
+    /// <summary>
+    /// Options › General, Colours, Fonts, Sounds...: the Preferences window at a category or tab ("Category" or
+    /// "Category/Page"), with the active session's own values, as cMUD's "Preferences for Module: name" edits the
+    /// current module (All sessions when no session is open).
+    /// </summary>
     [RelayCommand]
-    private Task ShowPreferencesPage(string? page) => ShowPreferencesAsync(page, sessionScope: false);
+    private Task ShowPreferencesPage(string? page) => ShowPreferencesAsync(page, sessionScope: true);
 
-    /// <summary>Options › Session Properties: the Preferences window with the active session's own values (its Session page).</summary>
+    /// <summary>Options › Session Properties: the Preferences window with the active session's own values, at Network › Connection.</summary>
     [RelayCommand]
-    private Task ShowSessionProperties() => ShowPreferencesAsync("Session", sessionScope: true);
+    private Task ShowSessionProperties() => ShowPreferencesAsync("Network/Connection", sessionScope: true);
 
     /// <summary>Options › Theme: Dark, Light or System (aMUD's themes stand in for cMUD's Windows ones).</summary>
     [RelayCommand]

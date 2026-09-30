@@ -95,7 +95,7 @@ public class ColourSchemeTests
         Assert.Null(p.ColorSchemes.Save("VT100", _ => "")); // built-in names are taken
 
         // The editor renders (a screenshot of the Schemes page).
-        var window = new PreferencesWindow { DataContext = vm.CreatePreferencesViewModel("Colours/Schemes"), Width = 960, Height = 720 };
+        var window = new PreferencesWindow { DataContext = vm.CreatePreferencesViewModel("Styles/Schemes"), Width = 960, Height = 720 };
         window.Show();
         Ui.Drain();
         Assert.Contains(window.GetVisualDescendants().OfType<Avalonia.Controls.ComboBox>(), c => c.SelectedItem is ColorScheme { Name: "Mine" });

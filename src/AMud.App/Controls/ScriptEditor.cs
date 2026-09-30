@@ -214,7 +214,7 @@ public sealed class ScriptEditor : UserControl
         _editor.SyntaxHighlighting = HighlightingName is { Length: > 0 } name
             ? HighlightingManager.Instance.GetDefinition(name)
             : ScriptHighlighting.For(Language);
-        // cMUD's stxBackground and stxText (Preferences › General › Editor colours); the theme's without them.
+        // cMUD's stxBackground and stxText (Preferences › Styles › Syntax Editor); the theme's without them.
         if (HighlightingName is not { Length: > 0 } && ScriptHighlighting.Background is { } back) _editor.Background = back;
         else _editor.ClearValue(TextEditor.BackgroundProperty);
         if (HighlightingName is not { Length: > 0 } && ScriptHighlighting.Foreground is { } fore) _editor.Foreground = fore;
@@ -454,7 +454,7 @@ public sealed class ScriptEditor : UserControl
 
 /// <summary>
 /// Loads the bundled .xshd highlighting definitions (Assets/Highlighting) once per language, with the editor colours of
-/// the preferences (cMUD's <c>stx…</c> IDs, Preferences › General › Editor colours) in place of the built-in ones.
+/// the preferences (cMUD's <c>stx…</c> IDs, Preferences › Styles › Syntax Editor) in place of the built-in ones.
 /// </summary>
 public static class ScriptHighlighting
 {

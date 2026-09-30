@@ -744,6 +744,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         {
             Suggestions = tab.PreferenceSuggestions(),
             FontFamilies = () => FontManager.Current.SystemFonts.Select(f => f.Name).Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList(),
+            OpenUri = Windows.OpenUri,
         };
         return new PreferencesViewModel(context, page, sessionScope && profile is not null);
     }
