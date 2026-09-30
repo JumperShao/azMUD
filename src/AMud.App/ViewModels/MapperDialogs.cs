@@ -272,6 +272,7 @@ public sealed partial class MapperPreferencesViewModel : ViewModelBase
         SlowWalkTimeout = current.SlowWalkTimeoutMs;
         TimeoutAbortsWalk = current.TimeoutAbortsWalk;
         UseCmudColors = current.UseCmudColors;
+        GmcpRoomRequest = current.GmcpRoomRequest;
         Result = current.Clone();
     }
 
@@ -313,6 +314,10 @@ public sealed partial class MapperPreferencesViewModel : ViewModelBase
     [ObservableProperty] public partial decimal? SlowWalkTimeout { get; set; }
     [ObservableProperty] public partial bool TimeoutAbortsWalk { get; set; }
     [ObservableProperty] public partial bool UseCmudColors { get; set; }
+
+    /// <summary>The GMCP room request after login: empty = automatic (Aardwolf), "off" = never.</summary>
+    [ObservableProperty] public partial string GmcpRoomRequest { get; set; }
+
     [ObservableProperty] public partial string? Error { get; set; }
 
     public IBrush NameColorPreview => NameColor.Trim().Length > 0 && MapperSettings.ParseHex(NameColor) is { } c
@@ -396,6 +401,7 @@ public sealed partial class MapperPreferencesViewModel : ViewModelBase
             SlowWalkTimeoutMs = (int)Math.Clamp(SlowWalkTimeout ?? 5000, 100, 600_000),
             TimeoutAbortsWalk = TimeoutAbortsWalk,
             UseCmudColors = UseCmudColors,
+            GmcpRoomRequest = GmcpRoomRequest.Trim(),
         };
         return true;
     }

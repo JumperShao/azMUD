@@ -44,6 +44,13 @@ speedwalks) → `Send` → OnInput triggers (these can gag or rewrite the comman
 - **Events are raised on the script thread.** The UI must marshal them to its own thread.
 - Exceptions are isolated: a failing script, trigger, alarm or posted action is reported through
   `Error()` (a red "Error: ..." line), and processing continues.
+- **Runaway nesting is stopped, not overflowed.** A stack overflow cannot be caught in .NET and ends the whole
+  application. So every script the session starts (`RunScript`: triggers, events, class and alarm scripts) counts its
+  nesting. A script that keeps starting itself through the session (`#RAISE` in its own event handler, `#FIRE` in its
+  own trigger, a prompt trigger calling `#SHOWPROMPT`, `#EXEC {#RAISE ...}`) is stopped at `Options.MaxScriptNesting`
+  (200), or earlier when the stack runs low (`RuntimeHelpers.TryEnsureSufficientExecutionStack`), with "Script nesting
+  too deep in event "x"". Legitimate recursion below the limit runs as before. `ScriptThreadDispatcher` gives its thread
+  8 MB of stack, as much as a macOS UI thread has.
 
 ## Lines and prompts (zMUD behaviour)
 
@@ -99,7 +106,7 @@ speedwalks) → `Send` → OnInput triggers (these can gag or rewrite the comman
   |---|---|
   | Pattern | Matching lines and prompts (per the OnLine/OnPrompt flags) or sent commands (OnInput). |
   | CommandInput | Sent commands only (#ONINPUT). |
-  | Expression | Variable changes: fires when the expression becomes true (false → true), tested on `NotifySettingsChanged(variable)`. Not re-tested while the trigger's own script runs. |
+  | Expression | Variable changes: fires when the expression becomes true (false → true), tested on `NotifySettingsChanged(variable)`. Not re-tested while the trigger's own script runs, or while its own expression is being evaluated (an expression calling a function that runs `#VAR` would otherwise re-test itself until the stack overflowed). |
   | Mxp | Closed MXP elements (#MXPTRIG): the pattern matches the tag name followed by its attribute values (`send look`); `%0` is the element text. |
   | Gmcp | GMCP messages: the pattern matches the package name; `%0` is the JSON. |
   | Telnet | Telnet subnegotiations of option `Param`: the pattern matches the data. |
@@ -220,6 +227,35 @@ cMUD `#ALARM` time patterns:
   variables (and reported with `NotifySettingsChanged(variable)`).
 - Closed elements feed MXP triggers (`TriggerConditionType.Mxp`).
 
+## GMCP requests after login (`GmcpLoginRequests`)
+
+Some servers do not resend GMCP data after a (re)login. Aardwolf sends `room.info` when the character moves, but not
+when a link-dead character reconnects, so the map shows no location until the first move. The session therefore sends
+the profile's **room request** on the first prompt after the character is logged in. "Logged in" means the server has
+sent `Char.*` data, or has ended password mode (echo back on after the password). The request is not sent while the
+server has already sent `room.*` data on this connection, and at most three times per connection (one per login signal).
+It is never sent in password mode or without GMCP.
+
+| `Profile.Options` key | Meaning |
+| --- | --- |
+| `amud.gmcp.roomRequest` | The GMCP message to send (`request room`). Not set: Aardwolf hosts (`aardmud.org`, `*.aardmud.org`, `*aardwolf*`) get `request room`, other servers nothing. `off` (or empty): never. |
+| `amud.gmcp.reannounce` | `1` also repeats `Core.Supports.Set` at that moment (off by default; the list replaces the server's, so repeating it is harmless). |
+
+The app sets the first in Mapper Preferences ("GMCP room request"). `TelnetSession.ReannounceGmcpSupports()` sends the
+supports list again on demand.
+
+## Network robustness
+
+- **SIGPIPE** cannot end the process. The .NET runtime ignores SIGPIPE, and a write to a closed or reset socket fails
+  with an ordinary `IOException` (EPIPE, connection reset). The write loop turns that into a `Disconnected` with
+  `DisconnectReason.Error` ("Connection lost: ..."). `TcpSessionTests` checks this against a real socket reset.
+- `Connection` raises its events from its loops through a guard: a handler that throws (during shutdown, what it posts
+  to may already be gone) is traced and never faults a loop or leaves a connection half closed. `Disconnected` is still
+  raised exactly once. Closing a connection while the read loop is in `ReadAsync` ends that read with a cancellation or
+  `ObjectDisposedException`, which counts as the local disconnect.
+- A connection that fails to open reports `ConnectFailed` and an "Could not connect to ..." error; nothing is thrown to
+  the caller of `Connect`.
+
 ## Built-in script events
 
 `RaiseEvent` runs every enabled `EventSetting` whose `EventName` matches (case-insensitive) and then
@@ -240,3 +276,9 @@ individual arguments, and `$params` are bound by position. The built-in events a
 `tests/AMud.Client.Tests/Support/SessionHarness` sets up a `ClientSession` with a `ManualDispatcher`,
 a `ManualTimeProvider`, an `InMemoryTransport` and a recording `FakeScriptEngine`.
 `harness.Receive(...)` feeds server bytes synchronously, and `harness.Advance(...)` moves time forward.
+
+`Net/TcpSessionTests` uses real TCP instead: a local `TcpListener` that offers GMCP and sends GA prompts. It covers a
+local disconnect (the server sees the socket close, and `Disconnected` is raised once), the server closing the
+connection, a reset (RST) while the client keeps writing (EPIPE without SIGPIPE), a refused connection, and disposing a
+session while data streams in (12 rounds, no unobserved task exceptions, no hang). `Session/ScriptNestingTests` covers
+the nesting limit and the expression re-test guard. `Session/GmcpLoginRequestTests` covers the room request.

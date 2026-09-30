@@ -10,6 +10,7 @@ dotnet run --project src/AMud.App -- --connect "Profile name"
 dotnet run --project src/AMud.App -- --loopback   # real client session + mapper against an in-process GMCP test MUD
 AMUD_SCREENSHOT_DIR=/tmp/shots dotnet run --project src/AMud.App -- --demo   # renders each screen to PNG and exits
 AMUD_LOG=1 dotnet run --project src/AMud.App -- --loopback   # Avalonia warnings (binding errors) on stderr
+AMUD_DEVCONTROL_DIR=/tmp/demo dotnet run --project src/AMud.App   # scripted, recorded demo (see DevControl below)
 dotnet test tests/AMud.App.Tests                  # headless (Avalonia.Headless.XUnit, xunit v3)
 ```
 
@@ -29,7 +30,7 @@ client session gets both script engines (see *Scripting* below).
 | `Controls/` | `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper), `KeyCaptureBox` (the map control is `AMud.Mapper.UI.MapView`) |
 | `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`, `SessionViewModel.AutoLog.cs`: one tab), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `AutoLogWizardViewModel` (+ `IAutoLogDialogs`), `SettingsEditorViewModel` + `SettingNodes.cs` (one node VM per `SettingKind`), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MoveRoomsViewModel`, `MapperPreferencesViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `PreferencesViewModel`, `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`) |
 | `Views/` | `SessionView` (one tab's content), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `DebuggerWindow`, `HelpWindow`, `SettingsEditorWindow`, `MapperWindow`, `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `MapperPreferencesWindow`, `PreferencesWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked and detached), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
-| `Services/` | `IProfileStore` + `NativeProfileStore` (AMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles` |
+| `Services/` | `IProfileStore` + `NativeProfileStore` (AMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles`, `CrashReporter` (crash and error logs, the abnormal-exit notice), `BackgroundActivity` (no App Nap while connected) |
 | `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark); `Controls.axaml` — control styles referencing those resources |
 | `Assets/` | `Highlighting/ZScript.xshd`, `Highlighting/Lua.xshd` for the script editor; `aMUD.png` (a copy of `build/icon/png/aMUD-256.png`), the window icon |
 
@@ -234,6 +235,12 @@ east/south in map units; the view then shows that level. Links to rooms left beh
 edit goes through the map's `MapEditor` as one undo step (a whole drag, a whole move), so scripts and the UI share one
 undo stack; Cmd+Z / Shift+Cmd+Z in the map view (and the toolbar and menu) undo and redo.
 
+**GMCP room request.** Aardwolf does not resend `room.info` when a link-dead character reconnects, so the map showed
+"Location unknown" until the first move. The session now sends GMCP `request room` on the first prompt after logging in
+(`GmcpLoginRequests` in AMud.Client) when the server has sent no room data yet; Mapper Preferences › Room capture ›
+"GMCP room request" sets it per profile (`amud.gmcp.roomRequest`): empty = automatic (Aardwolf hosts only), `off` =
+never, anything else is the GMCP message to send.
+
 **Mapper Preferences** (⚙, Settings › Mapper Preferences…; per profile, in `Profile.Options` as `amud.mapper.*`): the
 room capture method and cMUD's text-capture configuration, the failure messages (one pattern per line), the walk mode
 and slow-walk timeout, and **use cMUD colours**. **Zone Properties** edit the name, parent zone (the breadcrumb and
@@ -294,6 +301,10 @@ to zScript.
 to 8 lines), Up/Down history (deduplicated, configurable size, draft restored), ⌘/Ctrl+Up/Down prefix search,
 Tab/Shift+Tab completion from words seen in recent MUD output (cycles), Esc clears (and aborts running scripts, see
 below), password masking + no history while the server has echo off, optional zMUD "keep text selected after send".
+Typed text expands `@variables` as in cMUD, also inside words: `someone@example.com` sends `amud.com` when there is no
+`@example` (the cMUD help's `%expand` example does the same to `zugg@zuggsoft`), and `~@` sends a literal `@`. The
+preference "Warn when typed text expands an undefined @variable" (off by default) shows a one-line hint with the
+escaped line (`ZScriptEngine.WarnUndefinedVariables`; aliases and scripts are not checked, only the typed line).
 Typing anywhere in the window focuses it. The view model tracks the text (`Text`) and can replace it (`SetText`, #INPUT).
 
 **Key macros** — `MainWindow` tunnels every KeyDown through `KeyNames` (`F1`, `CTRL-A`, `ALT-F2`, `SHIFT-F5`,
@@ -446,6 +457,97 @@ and call `IMudSession.NotifySettingsChanged`; Save (⌘S) persists, and the edit
 **Theming** — `RequestedThemeVariant="Default"` follows the OS. All colours are resources in `Styles/Theme.axaml`
 under `ThemeDictionaries`; a macOS-look or classic-zMUD theme is a new dictionary, no code changes.
 
+## Crash reports and abnormal exits
+
+`CrashReporter` (`Services/`) is installed first thing in `Program.Main`, before Avalonia starts. It writes to
+`<ApplicationData>/aMUD/crashes/` (`~/Library/Application Support/aMUD/crashes` on macOS; the 20 newest logs are kept):
+
+* **Unhandled exceptions** (`AppDomain.UnhandledException`) write `crash-<time>.log`: the exception with its stack, the
+  version, OS, runtime, thread and memory use.
+* **Exceptions nothing handled on the UI thread** (`Dispatcher.UIThread.UnhandledException`) would end the app. They
+  are appended to this run's `errors-<time>.log` and marked handled, so aMUD keeps running. The active tab shows a red
+  line with the log's path. `TaskScheduler.UnobservedTaskException` goes to the same log without the line. The log is
+  capped at 200 entries per run, and `CrashReporter.Report` is there for `async void` handlers, which must catch
+  everything: an exception escaping one would end the app.
+* **Exits that leave no exception behind**: a stack overflow, a native crash, the process being killed (`kill -9`, out
+  of memory, a tool that launched it timing out). Each run keeps `running-<pid>.txt` with its start time. Every 30 s a
+  heartbeat records the last time it was seen running and its memory use, and a received SIGTERM, SIGHUP, SIGINT or
+  SIGQUIT is noted (the signal still ends the process). A normal quit deletes the file. At the next launch a file left
+  by a process that no longer runs is reported in the active tab, and as a popup, as "aMUD did not shut down normally
+  the last time it ran…". The notice gives what is known: the crash log's path, the signal, or when the run was last
+  seen and how much memory it used. Another aMUD that is still running is left alone.
+
+The session engine protects itself as well (see the Client README): scripts that keep starting themselves stop with
+"Script nesting too deep", zScript checks the remaining stack before recursing, and network event handlers can never
+fault the connection loops.
+
+## App Nap (macOS)
+
+macOS throttles a background app ("App Nap"): its timers and dispatcher work are delayed by seconds, so triggers,
+alarms, `#WAIT`, prompt timeouts and the mapper fall behind while aMUD is not in front. `BackgroundActivity` holds an
+`NSProcessInfo` activity (`NSActivityUserInitiatedAllowingIdleSystemSleep`, through `objc_msgSend`) while at least one
+session is connected. `SessionViewModel.IsConnected` reports to `MainWindowViewModel.Activity`, and closing a tab
+releases its share. `pmset -g assertions` lists it as "aMUD: a MUD session is connected". The bundle's `Info.plist`
+also sets `NSAppSleepDisabled`. Other platforms have nothing to hold.
+
+## DevControl (recorded demos)
+
+`AMUD_DEVCONTROL_DIR=/dir` makes the app scriptable from outside, for recorded demos and manual checks
+(`Views/DevControl.cs`). It creates:
+
+| Path | What |
+| --- | --- |
+| `inbox/*.cmd` | command files, executed one at a time in name order and then moved to `done/` (write a `.tmp` and rename it, so a half-written file is never read) |
+| `transcript.log` | one line per event: `HH:mm:ss.fff kind text`. `C` is a DevControl command (`> text` for typed text), `L` a line from the MUD, `P` a prompt, `D` a disconnect, `E` an error in a command file or password mode, `X` an exception or process event |
+| `frames/<unix-ms>.png` | the window recording (`@record on`) |
+| `shots/<name>.png` | `@shot` screenshots at the screen's scale |
+
+Each line of a command file is one of these:
+
+| Line | Effect |
+| --- | --- |
+| any text | typed into the command line a character at a time (so the recording shows it), then sent |
+| `@enter` | a bare Enter (an empty line is ignored, so "press return" prompts need this) |
+| `@@text` | types `@text`, a line that starts with `@` (a variable) |
+| `@password` | types dots and sends `AMUD_DEV_PASSWORD` (never logged) |
+| `@connect name host port [mapfile]` | opens a session |
+| `@mapper on\|off` | the docked mapper panel |
+| `@record on [fps]\|off` | window recording, 4 frames per second by default |
+| `@shot name` | a screenshot |
+| `@wait ms`, `@size w h`, `@log text` | a pause, the window size, a note in the transcript |
+| `@quit` | finishes writing the frames and quits |
+| `// comment` | ignored |
+
+A line that fails (an unknown directive, a missing argument) is logged as `E` and the rest of the file still runs. The
+loop itself never ends silently. DevControl holds the App Nap activity while it runs, so a window that is not in front
+keeps its pace.
+
+**Recording.** The window renders itself (`RenderTargetBitmap`), so no screen-recording permission is needed. A frame
+identical to the previous one is not saved, so an idle window costs nothing. The carets of the text boxes do not blink
+while recording, so an idle window really is identical from frame to frame. Frames are encoded to PNG on a worker
+thread. If the encoder falls behind, frames are dropped rather than slowing the UI. Frame names are the capture time in
+Unix milliseconds, so each frame lasts until the next one. To make a video with ffmpeg's concat demuxer:
+
+```sh
+cd /dir/frames
+python3 -c 'import glob; f=sorted(glob.glob("*.png"))
+for a, b in zip(f, f[1:]): print(f"file {a!r}\nduration {(int(b[:-4]) - int(a[:-4])) / 1000}")
+print(f"file {f[-1]!r}")' > frames.txt
+ffmpeg -f concat -safe 0 -i frames.txt -fps_mode vfr -pix_fmt yuv420p -vf "pad=ceil(iw/2)*2:ceil(ih/2)*2" demo.mp4
+```
+
+A driver script only has to write a file and wait for it to reach `done/`:
+
+```sh
+send() { f=$(date +%s%N); printf '%s\n' "$@" > "$DIR/inbox/$f.tmp"; mv "$DIR/inbox/$f.tmp" "$DIR/inbox/$f.cmd"
+         while [ -e "$DIR/inbox/$f.cmd" ]; do sleep 0.2; done; }
+send '@size 1280 800' '@mapper on' '@record on' '@connect Demo loopback.amud.invalid 4000'
+send 'look' '@wait 2000' '@enter' '@record off' '@quit'
+```
+
+Use the in-process loopback MUD (`loopback.amud.invalid`) or a local test server for anything automated. The
+transcript is how you check what happened.
+
 ## Tests
 
 `tests/AMud.App.Tests` (xunit v3 + Avalonia.Headless.XUnit, which runs the real `App` styles headless with Skia):
@@ -519,7 +621,25 @@ under `ThemeDictionaries`; a macOS-look or classic-zMUD theme is a new dictionar
   package written by `CmudPackageWriter`, multi-state/toggle buttons and caption expansion, gauge captions, and the main
   window (two tabs, find, named windows, the mapper), the sessions dialog, debugger and help windows with no binding errors;
 * `ScriptingUiTests`: the named-window tabs and status strip rendered in `MainWindow`, ESC through the window, the real
-  dialogs of `WindowService`, hidden classes in the editor tree, and the button bar's separator/menu/multi-state buttons.
+  dialogs of `WindowService`, hidden classes in the editor tree, and the button bar's separator/menu/multi-state buttons;
+* `SoakTests`: ten minutes of an Aardwolf-like session in about 15 s. It runs the real `MainWindow` with the docked
+  mapper and both engines against `LoopbackMud` with Aardwolf prompts (GA, GMCP `char.vitals`), channel, info and
+  Global Quest lines, moves with `room.info`, and `look` through an alias. It sets up the recorded session's prompt
+  trigger and three `#GAUGE`s defined before their variables exist, plus a `#CAPTURE` trigger. Frames are rendered
+  through DevControl's recorder while the window resizes. It asserts no dispatcher, unobserved or script errors, the
+  variables and gauges (with the low colour), the captured window and the mapper following, and that managed memory
+  stays flat once the 2 000-line scrollback is full;
+* `RobustnessTests`:
+  * `CrashReporter`: an abnormal exit with its last heartbeat, a signal, a crash log named at the next launch, another
+    running instance left alone, the bounded error log, and UI-thread exceptions logged while the app keeps running;
+  * the App Nap activity with a fake host (one for all sessions, released by the last disconnect, a remote close, a
+    reconnect, closing the tab), and the real macOS call;
+  * DevControl's `@enter`, `@@`, bad directives and `@quit`, and the recorder (identical frames skipped, a steady caret
+    that is restored);
+  * the GMCP room request locating the player after a reconnect without room data, and nothing sent elsewhere;
+  * "GMCP room request" in Mapper Preferences;
+  * real TCP sessions against a local `TcpListener`: quitting with three tabs connected, then disconnecting, the server
+    closing and reconnecting, all with no exceptions.
 
 Set `AMUD_TEST_SHOTS=/dir` to choose where the headless renders go (the mapper renders default to
 `<temp>/amud-mapper-shots`). The AardMap integration test skips when

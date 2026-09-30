@@ -74,6 +74,7 @@ current line and the running setting.
 | `static CommandNames` / `static FunctionNames` | For completion. |
 | `event Action<string> Diagnostic` | Syntax and runtime errors (these are also shown through the host). |
 | `int PendingScripts` | The number of suspended scripts (`#WAIT`, threads, dialogs, long scripts that yielded). |
+| `bool WarnUndefinedVariables` | Off by default, as in cMUD. When on, text typed on the command line that expands an `@variable` that does not exist echoes one line: `@example is not a variable, so it expanded to nothing. To send a literal @, type ~@: someone~@example.com`. The expansion itself does not change (cMUD expands `@name` even inside an e-mail address; see the `%expand` example in its help). Only the typed line is checked, not the aliases or functions it runs. |
 | `InputHistory History` | The command-line history (`#HISTORY`, `#H-`/`#H+`, `#HISTLOAD`/`#HISTSAVE`, `!!`): every line given to `ProcessInput`, oldest first. |
 | `char HistoryChar`, `FocusChar`, `MapDirChar` | The command-line history (`!`), window focus (`:`) and map direction (`>`) characters (`#DEFAULT` positions 4, 7 and 9, `%pref(iHistChar)`...). |
 
@@ -356,7 +357,7 @@ The commands create and use the Core settings model directly:
 | `*` in zMUD patterns is greedy. | This is the documented behaviour. |
 | String comparisons (`=`, `<>`, `<`, ...) are case-insensitive. | This is the documented behaviour. |
 | Nothing expands inside `"quotes"`. | This is the documented behaviour, and differs from older zMUD. |
-| Recursion (an alias calling itself, as `#ALIAS kill {kill %1}` does, or a function) stops after 200 levels with a "nesting too deep" error. | cMUD's help says such an alias "causes an infinite alias loop"; aMUD recurses like cMUD (use `~kill` to send the word) but stops instead of hanging. Earlier aMUD versions sent the text to the MUD instead, which broke conditional recursion. |
+| Recursion (an alias calling itself, as `#ALIAS kill {kill %1}` does, or a function) stops after 200 levels with a "nesting too deep" error. Scripts nested so deeply that the parser, evaluator or interpreter would run out of stack (20 000 nested braces, parentheses or function calls) stop with "Script nesting too deep" too (`StackGuard`, `RuntimeHelpers.TryEnsureSufficientExecutionStack`). | cMUD's help says such an alias "causes an infinite alias loop"; aMUD recurses like cMUD (use `~kill` to send the word) but stops instead of hanging. Earlier aMUD versions sent the text to the MUD instead, which broke conditional recursion. |
 | Loops stop after `MaxLoopIterations` iterations, with an error. | cMUD would hang until ESC; long scripts also yield every `YieldInterval` so ESC works. |
 | Threads are cooperative: they run on the script thread and interleave at waits and when a long script yields. | Scripts share the UI thread, as cMUD runs triggers in sequence; `#SECTION` still serialises threads that wait inside it. |
 | A `.NET` regex needs balanced groups. | Invalid regexes are reported, not auto-closed. |

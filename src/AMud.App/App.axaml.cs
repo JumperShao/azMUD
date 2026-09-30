@@ -61,8 +61,9 @@ public partial class App : Application
                         _ = DevScreenshotTour.RunAsync(desktop, window, vm, dir);
                     if (Environment.GetEnvironmentVariable(DevControl.EnvironmentVariable) is { Length: > 0 } control)
                         _ = DevControl.RunAsync(desktop, window, vm, control);
-                    await vm.StartupAsync(args);
+                    // Before startup: it may wait for the sessions list, and the notice should not wait for that.
                     if (CrashReporter.Current?.PreviousRunNotice is { } notice) ShowPreviousRunNotice(vm, notice);
+                    await vm.StartupAsync(args);
                 }
                 catch (Exception ex)
                 {
@@ -78,7 +79,7 @@ public partial class App : Application
     internal static void ShowPreviousRunNotice(MainWindowViewModel vm, string notice)
     {
         vm.Active.LocalLine(notice, error: true);
-        vm.Active.ShowMessage(notice, TimeSpan.FromSeconds(15));
+        vm.Active.ShowMessage("aMUD did not shut down normally last time; the details are in the output.", TimeSpan.FromSeconds(15));
     }
 
     /// <summary>An exception nothing handled was logged (<see cref="CrashReporter.NonFatalError"/>); aMUD keeps running.</summary>

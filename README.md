@@ -21,6 +21,10 @@ AMUD_LOG=1 dotnet run --project src/AMud.App -- --loopback   # also print Avalon
 dotnet test AMud.slnx                             # all tests
 ```
 
+Crash and error logs go to `<ApplicationData>/aMUD/crashes` (`~/Library/Application Support/aMUD/crashes` on macOS),
+and the next launch says when the previous run ended abnormally. See *Crash reports and abnormal exits* in the
+[App README](src/AMud.App/README.md), which also describes DevControl for scripted, recorded demos.
+
 ## Building and packaging
 
 The version is set once, as `<Version>` in [`Directory.Build.props`](Directory.Build.props). It ends up in the

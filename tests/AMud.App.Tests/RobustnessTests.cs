@@ -9,6 +9,7 @@ using AMud.App.Tests.Support;
 using AMud.App.Views;
 using AMud.Client.Telnet;
 using AMud.Core.Model;
+using AMud.Core.Scripting;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
@@ -87,6 +88,7 @@ public class RobustnessTests
     [Fact]
     public void Another_running_instance_is_not_reported()
     {
+        if (OperatingSystem.IsWindows()) return; // uses /bin/sleep as the other instance
         using var dir = new TempDir();
         using var other = Process.Start(new ProcessStartInfo("/bin/sleep", "30") { UseShellExecute = false })!;
         try
@@ -141,6 +143,25 @@ public class RobustnessTests
         }
         Assert.Equal(["Unhandled exception on the UI thread: thrown by a UI job"], raised);
         Assert.Contains("thrown by a UI job", File.ReadAllText(Assert.Single(Directory.GetFiles(dir.Path, "errors-*.log"))));
+    }
+
+    [AvaloniaFact]
+    public async Task Recursion_across_the_script_engines_is_an_error_not_a_crash()
+    {
+        // A Lua #FUNCTION calling itself through zs.execfunc goes zScript → Lua → zScript... without the session's
+        // RunScript in between; each engine's own limits must stop it.
+        await using var h = await LoopbackHarness.StartAsync(withMap: false, configure: p =>
+        {
+            p.Root.Add(new FunctionSetting { Name = "lf", Language = ScriptLanguage.Lua, Script = "return zs.execfunc('lf') + 1" });
+            p.Root.Add(new EventSetting { EventName = "zloop", Script = "#RAISE zloop" });
+        });
+        h.Session.SubmitInput("#SHOW result @lf()");
+        h.Session.SubmitInput("#RAISE zloop");
+        h.Session.SubmitInput("#SHOW still alive");
+        await Ui.WaitUntil(() => TransportHarness.Lines(h.ViewModel.Active).Contains("still alive"), what: "the session to keep going");
+        var lines = TransportHarness.Lines(h.ViewModel.Active);
+        Assert.Contains(lines, l => l.Contains("Script nesting too deep in event \"zloop\"", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.StartsWith("Error:", StringComparison.Ordinal) && !l.Contains("zloop", StringComparison.Ordinal));
     }
 
     // ------------------------------------------------------------------ App Nap
@@ -219,8 +240,10 @@ public class RobustnessTests
             await h.WaitSent(tab, "\r\n");
             Assert.Equal("\r\n", h.Sent(tab));
 
-            Assert.False(await DevControl.ExecuteAsync("@@who", null, window, h.ViewModel, recorder, dir.Path)); // @@ = a line starting with @
-            await h.WaitSent(tab, "@who\r\n");
+            // @@ types a line that starts with @ (here the variable @who) instead of reading it as a directive.
+            Assert.False(await DevControl.ExecuteAsync("#VAR who Bob", null, window, h.ViewModel, recorder, dir.Path));
+            Assert.False(await DevControl.ExecuteAsync("@@who", null, window, h.ViewModel, recorder, dir.Path));
+            await h.WaitSent(tab, "Bob\r\n");
             await Assert.ThrowsAsync<ArgumentException>(() => DevControl.ExecuteAsync("@nosuch 1", null, window, h.ViewModel, recorder, dir.Path));
             await Assert.ThrowsAsync<ArgumentException>(() => DevControl.ExecuteAsync("@wait", null, window, h.ViewModel, recorder, dir.Path));
             Assert.True(await DevControl.ExecuteAsync("@quit", null, window, h.ViewModel, recorder, dir.Path));
@@ -287,11 +310,27 @@ public class RobustnessTests
     {
         var mud = new LoopbackMud { SendRoomOnConnect = false, Vitals = () => "{\"hp\":160}" };
         await using var h = await LoopbackHarness.StartAsync(mud: mud, withMap: false); // loopback.amud.invalid: not Aardwolf, so off
-        var dir = new TempDir();
-        await Task.Delay(300);
-        Ui.Drain();
+        h.Session.SubmitInput("look"); // a round trip: everything the client would have sent after the prompt has gone out
+        await Ui.WaitUntil(() => mud.Received.Contains("look"), what: "look");
         Assert.DoesNotContain(mud.GmcpReceived, m => m.StartsWith("request", StringComparison.Ordinal));
-        dir.Dispose();
+        Assert.Contains(mud.GmcpReceived, m => m.StartsWith("Core.Supports.Set", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("", "aardmud.org", "request room")] // automatic: Aardwolf only
+    [InlineData("", "mud.example", null)]
+    [InlineData("off", "aardmud.org", null)]
+    [InlineData("Room.Get", "mud.example", "Room.Get")]
+    public void The_room_request_is_set_in_mapper_preferences(string entered, string host, string? sent)
+    {
+        var profile = new Profile { Name = "P", Host = host };
+        var dialog = new ViewModels.MapperPreferencesViewModel(AMud.Mapper.Services.MapperSettings.Load(profile.Options)) { GmcpRoomRequest = entered };
+        dialog.OkCommand.Execute(null);
+        Assert.True(dialog.Accepted);
+        dialog.Result.Save(profile.Options);
+        Assert.Equal(sent, GmcpLoginRequests.RoomRequestFor(profile, host));
+        // ...and it reads back into the dialog the same way.
+        Assert.Equal(entered, AMud.Mapper.Services.MapperSettings.Load(profile.Options).GmcpRoomRequest);
     }
 
     // ------------------------------------------------------------------ real TCP: disconnect and quit
