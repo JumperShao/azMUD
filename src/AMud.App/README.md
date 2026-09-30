@@ -599,8 +599,8 @@ window menus (`MainMenu.BuildWindowMenu`; commands in `MainWindowViewModel.Menus
 menu (About, Preferences… ⌘,); File (New Connection…, Open Session…, Save Session As…, Reconnect, Disconnect, Close
 Window, Close All, Import from zMUD or cMUD…, Import from PuTTY… (`PuttySessions`: the registry on Windows,
 `~/.putty/sessions` elsewhere; telnet and raw sessions only), Import cMUD Layout…, Export Settings…, New Log…, Append
-Log…, Log (the default log, on or off), Close Log, Save Buffer…, View Log…, and Exit on Windows/Linux — on macOS Quit is in
-the app menu); Edit (Cut, Copy, Paste, Copy Special ▸, Select All, Clear, Spell Check (each misspelt word of the command
+Log…, Log (the default log, on or off), Close Log, Save Buffer…, View Log…, Print ▸ (Screen…, Selection…, Scrollback…,
+Colour; see *Printing*), and Exit on Windows/Linux — on macOS Quit is in the app menu); Edit (Cut, Copy, Paste, Copy Special ▸, Select All, Clear, Spell Check (each misspelt word of the command
 line with the dictionary's suggestions), Find…, Find Next/Previous); View (All Settings, Library (disabled, as on the toolbar), then the package editor
 filtered to Classes, Aliases, Variables, Paths, Triggers, Macro Keys, Buttons, Menus, Status Bars, Tab Completion,
 Directions or Locations (`SettingsEditorViewModel.ShowOnly`), Timestamps, Freeze Output, Sounds, text size); Options
@@ -615,11 +615,12 @@ bytes over the wire and as text, the MCCP saving, lines, gags, commands, connect
 by kind), Check Scripts…); Layout (Auto-save Layout, Lock Layout (`SessionLayout.IsLocked`: no dragging, floating or
 pinning), Panels ▸, Float Panel ▸, Dock Floating Panels, Split Window, Clear Window (a blank screen; the scrollback
 stays), Empty Scrollback, Save Session Layout, Save Layout As…, Load Layout…, Save Layout as Default, Reset Layout);
-Window (Minimize and Zoom on macOS, Next/Previous Window, Status Window, Reference, Script Debugger, Mapper
-Window, then the sessions numbered, the active one checked); Help (Contents, Search…, Language Reference, Mapper
+Window (Minimize and Zoom on macOS, Stay on Top and Transparency ▸ (cMUD's system menu, for the main window; see
+*Stay on Top and Transparency*), Next/Previous Window, Status Window, Reference, Script Debugger, Mapper Window, then the
+sessions numbered, the active one checked); Help (Contents, Search…, Language Reference, Mapper
 Reference, Commands and Functions (F1), cMUD Online Help). cMUD items aMUD does not have are left out rather than shown
-disabled (printing, the thesaurus, the database, FTP, the Editor (cMUD's plain file editor), the colour picker, the message log, Windows themes, the licence
-and update items). Check marks are refreshed as a menu opens. On Windows and Linux, where the menu shortcuts use Ctrl,
+disabled (Print Setup, the thesaurus, the database, FTP, the Editor (cMUD's plain file editor), the colour picker, the
+message log, Windows themes, the licence and update items). Check marks are refreshed as a menu opens. On Windows and Linux, where the menu shortcuts use Ctrl,
 cMUD's Ctrl+R and Ctrl+K belong to the command line, so Reconnect is Ctrl+Shift+R and Empty Scrollback is Ctrl+J (cMUD's
 "clear window"). The window icon is
 `Assets/aMUD.png` (Windows and Linux; macOS uses the bundle's icon).
@@ -647,6 +648,18 @@ absolute or in the session's folder, 32×32; Browse… picks one; cMUD's built-i
 session's initial, `SessionIcons`) and has **notes** (cMUD's Notes tab: `amud.notes`, an imported session folder's
 description until edited, `SessionNotes`), edited in the details and shown under the list when it is selected (a
 double-click there edits them); both are part of the draft. **Open Offline** is next to Connect.
+
+**Lookup and Ping** (cMUD's Edit Session buttons, `SessionsViewModel.Network.cs`, `Services/NetworkProbe.cs`) sit beside
+the host and run only when clicked, against the host and port in the fields (the draft's, saved or not): Lookup lists the
+host's addresses (the system resolver; an address is its own answer), Ping times a TCP connection to the host and port
+and closes it at once ("mud.example.org:4000 (192.0.2.7) answered in 23 ms"). cMUD's Ping is ICMP, which needs
+privileges on macOS and which its help says many MUDs and ISPs block, so aMUD's measures what connecting depends on; the
+MUD sees a connection that closes straight away. Failures say why (unknown host, refused, timed out after 10 s). The
+window's status bar shows cMUD's **Last Connected** and **Total Time** for the selected session (`SessionPlayTime`:
+`amud.lastConnected`, UTC, and `amud.totalSeconds` in the profile): the session tab records the time its connection
+opens and, when it ends or the tab closes, adds its length (`SessionViewModel.PlayTime.cs`, on `Shell.Time`); offline
+time does not count, and a connection still open is counted when it ends. Importing cMUD's `sessions.db` brings each
+session's `LastTime` (cMUD's local time) and `Secs` over.
 
 **Auto-reconnect** (cMUD's, `SessionViewModel.Reconnect.cs` over AMud.Client's `AutoReconnect`; Preferences › Network ›
 Connection: `AutoConnect`, on by default, `ConnTime`, `ConnTime2`, and aMUD's `ConnRetries` and `QuitCommands`, per session
@@ -1271,6 +1284,38 @@ topmost" may leave the window above the application that was just activated unti
 clicked. Windows aMUD opens that are not owned by the pinned window (Preferences, the package editor, a dialog of the
 main window) open under it where they overlap. (Dock's own pin button in a docked header is Auto Hide, which is
 different: the tool collapses to a tab at its edge.)
+
+**Stay on Top and Transparency** for the main window and each floating window (cMUD's system menu). The main window's
+are in the Window menu: **Stay on Top** (aMUD's `StayOnTop` preference) makes it topmost while aMUD is the active
+application, as a pinned floating panel is, so it stays above aMUD's windows it does not own (the reference, the log
+viewers); the windows it owns (floating panels, dialogs) are in front of it anyway, and other applications cover it as
+usual. **Transparency ▸ Opaque, 10 %…50 %** sets `%pref(Alpha)` (0–255 as Delphi's AlphaBlendValue, 255 opaque; cMUD's
+help gives no range; at least 51, so the window cannot vanish), which Preferences › User Interface › Window options has
+too. A floating panel's header ▾ › Transparency sets that window's own (`SessionDockWindow.Opacity`, saved with its
+bounds as `"opacity"`, left out while opaque; on a docked panel it floats it first). On macOS it is the window's
+`alphaValue` (`Views/MacWindows`, `Views/WindowOpacity`), title bar included (checked on a live window: 180 gives an
+alpha of 0.706); on Windows and Linux the window's content is drawn at that opacity over a transparent window (not
+checked there). cMUD's **Rollup** (collapse to the caption) and **Minimize to Tray** are not provided: macOS has no
+system tray for applications (the menu bar extras are a different thing) and its windows have no rollup; the Dock's
+minimise is the platform's equivalent. cMUD's **Task bar icon** toggle is the Dock's on macOS.
+
+**AutoFront** (Preferences › User Interface › Window options, "Automatically bring to front window with activity", off
+by default as in cMUD): a named window (#WIN, #CAPTURE, MXP `<DEST>`) that receives text comes to the front without
+taking the keyboard (`SessionLayout.BringToFront`): a tab behind another in its dock is selected, an Auto Hide tool flies
+out (cMUD: "Autohide windows are also made visible"), and a floating window is raised (`ToolHostWindow.RaiseWithoutFocus`,
+macOS's `orderFront:`, at most every quarter second), so the command line keeps the keyboard. A window closed, or hidden
+by %autohide, stays so; the session tabs themselves are not switched (that would take the command line away).
+
+**Printing** (File › Print ▸, cMUD's #CMD Print/PrintScreen, PrintSelected, PrintBuffer/PrintScrollback and PrintColor;
+`SessionViewModel.Print.cs`, `Output/OutputPrinter.cs`): Screen prints the lines the output shows (both panes when the
+scrollback is split), Selection the selected text, Scrollback the whole buffer and the prompt; Colour (on by default)
+prints the output's colours and background, off black text on white. The page is the HTML export (File › Save Buffer's)
+in a 9-point monospaced font. On macOS it goes to the system print dialog, a sheet on the main window (`NSPrintOperation`
+over a text view AppKit lays the HTML out in, the width of the paper's printable area; `MacWindows.PrintHtml`), with
+the dialog's own preview, page setup and Save as PDF (checked on a live window: the sheet opens; its preview was not
+inspected). Elsewhere, or when AppKit cannot lay the page out, the page is written to a temporary file and opened in the
+default browser, which prints it (Avalonia has no printing). cMUD's PrintBuffer is taken as the scrollback; Print Setup
+is in the print dialog, so it is not a menu item.
 
 **Saving.** A session's layout is saved to its layout file (`AppPaths.SessionLayoutFile`, `sessions/<session>/layout.json`)
 when the tab closes, when another session is opened in it and when the main window closes (before the floating windows
