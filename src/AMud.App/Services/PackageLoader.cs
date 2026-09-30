@@ -24,6 +24,13 @@ public static class PackageLoader
     /// <summary>The extension that marks a module loaded from a package (its value is the file).</summary>
     public const string PackageExtension = "amud.package";
 
+    /// <summary>
+    /// Set on a loaded package's module when that module is the file's own single module or window (a cMUD export is
+    /// <c>&lt;cmud&gt;&lt;module name="Spellup"&gt;…</c>): the module is the package, not wrapped in another one, so its
+    /// class paths (<c>Spellup|Triggers</c>) stay what the package's scripts use. Exports write it back as that module.
+    /// </summary>
+    public const string OwnModuleExtension = "amud.package.ownmodule";
+
     private static readonly string[] FileExtensions = [".pkg", ".xml", ".txt", ".json", ".zsc", ".cmd", ".set", ".mud", ".cmud", ".zmud"];
 
     /// <summary>The package entries of the profile's list (library names and files).</summary>
@@ -102,14 +109,26 @@ public static class PackageLoader
         }
         foreach (var old in Loaded(profile).Where(c => string.Equals(c.GetExtension(PackageExtension), full, StringComparison.OrdinalIgnoreCase)).ToList())
             profile.Root.Remove(old);
-        var module = new ClassFolder
+        ClassFolder module;
+        if (result.Profile.Root.Children is [ClassFolder { ObjectType: ClassObjectType.Module or ClassObjectType.Window } own])
         {
-            Name = IsLibraryReference(path) ? path.Trim() : NameOf(full),
-            ObjectType = ClassObjectType.Module,
-            Transient = true,
-        };
+            // The file is one module (or window): that is the package. Wrapping it again would nest it twice.
+            result.Profile.Root.Remove(own);
+            module = own;
+            module.Transient = true;
+            module.SetExtension(OwnModuleExtension, "1");
+        }
+        else
+        {
+            module = new ClassFolder
+            {
+                Name = IsLibraryReference(path) ? path.Trim() : NameOf(full),
+                ObjectType = ClassObjectType.Module,
+                Transient = true,
+            };
+            foreach (var item in result.Profile.Root.Children.ToList()) module.Add(item);
+        }
         module.SetExtension(PackageExtension, full);
-        foreach (var item in result.Profile.Root.Children.ToList()) module.Add(item);
         PackageExport.RememberSource(module, result.Profile); // its cMUD rows and metadata, for exports
         profile.Root.Add(module);
         return module;

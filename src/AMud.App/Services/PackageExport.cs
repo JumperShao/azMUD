@@ -48,7 +48,9 @@ public static class PackageExport
     public static Profile PackageProfile(ClassFolder module)
     {
         var source = SourceOf(module);
-        var profile = ProfileOf(source?.Name is { Length: > 0 } n ? n : module.Name, module.Children);
+        var name = source?.Name is { Length: > 0 } n ? n : module.Name;
+        // A package that is its file's own module is written back as that module (see PackageLoader.OwnModuleExtension).
+        var profile = IsOwnModule(module) ? ProfileOf(name, [AsModule(module)]) : ProfileOf(name, module.Children);
         if (source is null) return profile;
         CopyHeader(source, profile);
         profile.Root.Id = source.Root.Id;
@@ -86,6 +88,12 @@ public static class PackageExport
         foreach (var module in packages)
         {
             var source = SourceOf(module);
+            if (IsOwnModule(module))
+            {
+                profile.Root.Add(AsModule(module));
+                AddPackageData(source, null);
+                continue;
+            }
             var folder = new ClassFolder();
             if (source is not null)
             {
@@ -105,14 +113,19 @@ public static class PackageExport
                 folder.Add(copy);
             }
             profile.Root.Add(folder);
-            if (source?.TryGetCmudData() is not { } packageData) continue;
+            AddPackageData(source, folder.Id);
+        }
+
+        void AddPackageData(Profile? source, string? moduleId)
+        {
+            if (source?.TryGetCmudData() is not { } packageData) return;
             data ??= new CmudProfileData();
             foreach (var (id, extras) in packageData.Items)
                 data.Items.TryAdd(id, extras.Clone());
             foreach (var row in packageData.Unsupported)
             {
                 var copy = row.Clone();
-                copy.ParentId ??= folder.Id; // at the top of the package = inside its module
+                copy.ParentId ??= moduleId; // at the top of the package = inside its module
                 data.Unsupported.Add(copy);
             }
         }
@@ -122,6 +135,19 @@ public static class PackageExport
             profile.SetCmudData(data);
         }
         return profile;
+    }
+
+    /// <summary>The loaded package is its file's own module (<see cref="PackageLoader.OwnModuleExtension"/>).</summary>
+    public static bool IsOwnModule(ClassFolder module) => module.GetExtension(PackageLoader.OwnModuleExtension) is not null;
+
+    /// <summary>A copy of a loaded package's own module as it goes into a file: not transient, without aMUD's package marks.</summary>
+    private static ClassFolder AsModule(ClassFolder module)
+    {
+        var copy = (ClassFolder)module.Clone(newIds: false);
+        copy.Transient = false;
+        copy.SetExtension(PackageLoader.PackageExtension, null);
+        copy.SetExtension(PackageLoader.OwnModuleExtension, null);
+        return copy;
     }
 
     /// <summary>A loaded package's module (not part of the session's own settings).</summary>
