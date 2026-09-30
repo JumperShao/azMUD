@@ -31,9 +31,12 @@ public class PreferencesTests
         var catalog = PreferenceCatalog.Default;
         Assert.True(catalog.Definitions.Count > 100);
         var pages = PreferenceCatalog.Layout.SelectMany(c => c.Pages.Select(p => (c.Category, p))).ToHashSet();
+        var mapPages = MapPreferenceCatalog.Layout.SelectMany(c => c.Pages.Select(p => (c.Category, p))).ToHashSet();
         foreach (var d in catalog.Definitions)
         {
-            Assert.True(pages.Contains((d.Category, d.Page)), $"{d.Id}: {d.Category} › {d.Page} is not a page of the window");
+            // The mapper's are on a tab of Map Preferences (and listed there), the others on a page of the Preferences window.
+            Assert.True((d.MapPreference ? mapPages : pages).Contains((d.Category, d.Page)), $"{d.Id}: {d.Category} › {d.Page} is not a page of its window");
+            if (d.MapPreference) Assert.NotNull(MapPreferenceCatalog.TabOf(d.Id));
             Assert.True(d.Label.Length > 0, d.Id);
             // The default is a valid, canonical value.
             Assert.Equal(d.Default, d.Normalize(d.Default));
@@ -301,12 +304,22 @@ public class PreferencesTests
         Assert.Single(prefs.Groups); // one page at a time, as cMUD's tabs
 
         // A page of another category selects that category.
+        var protocols = prefs.Nodes.Single(n => n.Category == "Protocols");
+        prefs.SelectedNode = protocols.Children.Single(c => c.Page == "GMCP");
+        Assert.Same(protocols, prefs.SelectedCategory);
+        Assert.Equal("Protocols › GMCP", prefs.Heading);
+
+        // The Mapper category (and GMCP room data) moved to Map Preferences: one page with a link to it, no options.
         var mapper = prefs.Nodes.Single(n => n.Category == "Mapper");
-        prefs.SelectedNode = mapper.Children.Single(c => c.Page == "Failed moves");
-        Assert.Same(mapper, prefs.SelectedCategory);
-        Assert.Equal("Mapper › Failed moves", prefs.Heading);
-        Assert.Equal(["MapFailures"], prefs.VisibleItems.Select(i => i.Definition.Id));
-        Assert.True(prefs.SelectedNode.IsAmud);
+        prefs.SelectedCategory = mapper;
+        Assert.Equal(["Map Preferences"], mapper.Children.Select(c => c.Page));
+        Assert.False(prefs.ShowTabs);
+        Assert.Empty(prefs.VisibleItems);
+        Assert.True(prefs.HasLink);
+        Assert.True(prefs.SelectedNode!.IsAmud);
+        prefs.ShowPage("Protocols/GMCP room data");
+        Assert.Empty(prefs.VisibleItems);
+        Assert.Equal(MapPreferenceCatalog.RoomDataPath, prefs.Link!.Target);
 
         // Sounds has one page, so no tabs (cMUD's has none).
         prefs.SelectedCategory = prefs.Nodes.Single(n => n.Category == "Sounds");
@@ -315,7 +328,8 @@ public class PreferencesTests
 
         // Opened at a page (the mapper toolbar's ⚙ opens "Mapper").
         Assert.True(vm.CreatePreferencesViewModel("Protocols/GMCP").SelectedNode is { Page: "GMCP" });
-        Assert.Equal("Room capture", vm.CreatePreferencesViewModel("mapper").SelectedNode!.Title);
+        Assert.Equal("Map Preferences", vm.CreatePreferencesViewModel("mapper").SelectedNode!.Title);
+        Assert.Equal("Map Preferences", vm.CreatePreferencesViewModel("Mapper/Room capture").SelectedNode!.Title); // the page before
     }
 
     /// <summary>cMUD 3.34's categories and tabs, as docs/reference/cmud-preferences-ui.md transcribes them.</summary>
@@ -373,9 +387,12 @@ public class PreferencesTests
         }
         // Each visible preference on one page, and none left out (the hidden ones are only for scripts).
         Assert.Equal(shown.Count, shown.Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        Assert.Equal(PreferenceCatalog.Default.Definitions.Where(d => !d.Hidden).Select(d => d.Id).Order(), shown.Order());
+        Assert.Equal(PreferenceCatalog.Default.Definitions.Where(d => !d.Hidden && !d.MapPreference).Select(d => d.Id).Order(), shown.Order());
         // The catalog lists them in the window's order.
-        Assert.Equal(PreferenceCatalog.Default.Definitions.Where(d => !d.Hidden).Select(d => d.Id), shown);
+        Assert.Equal(PreferenceCatalog.Default.Definitions.Where(d => !d.Hidden && !d.MapPreference).Select(d => d.Id), shown);
+        Assert.DoesNotContain("MapCapture", shown); // the mapper's are in Map Preferences
+        Assert.DoesNotContain("GmcpRoomPackage", shown);
+        Assert.Contains("WalkTimeout", shown); // cMUD's Slow walking stays where cMUD has it (and is in Map Preferences too)
 
         // cMUD's order of the options on a tab, aMUD's own after them.
         List<string> Ids(string page)
@@ -416,7 +433,7 @@ public class PreferencesTests
                      ("Keyboard", "Session/Keyboard"), ("Session/Proxy", "Network/Proxy server"), ("Session/Connection", "Network/Connection"),
                      ("Session/Anti-spam", "Session/Anti spam"), ("Telnet and protocols/GMCP", "Protocols/GMCP"), ("Telnet and protocols/MXP", "MXP/MXP/HTML Options"),
                      ("Logging", "Session/Logging"), ("Sounds/Downloads", "MSP/Sound Protocol (MSP) Options"), ("scripting/special characters", "Scripting/Special Characters"),
-                     ("Scripting/Tick timer", "Scripting/Tick timer"), ("Display/No such page", "Styles/Session"), ("Mapper/Walking and display", "Mapper/Walking and display"),
+                     ("Scripting/Tick timer", "Scripting/Tick timer"), ("Display/No such page", "Styles/Session"), ("Mapper/Walking and display", "Mapper/Map Preferences"),
                  })
             Assert.Equal(now, vm.CreatePreferencesViewModel(old).SelectedNode!.Path);
         Assert.Equal("Network/Proxy server", PreferenceCatalog.ResolvePage("Session / Proxy"));
@@ -638,11 +655,12 @@ public class PreferencesTests
     {
         var (vm, _, _) = Shell(connect: false);
         using var _ = vm;
-        var prefs = vm.CreatePreferencesViewModel("Mapper", sessionScope: true);
+        var prefs = vm.CreatePreferencesViewModel("Scripting/Special Characters", sessionScope: true);
         Assert.False(prefs.HasSession);
         Assert.False(prefs.IsSessionScope);
         prefs.IsSessionScope = true;
         Assert.False(prefs.IsSessionScope);
+        Assert.NotEmpty(prefs.VisibleItems);
         Assert.All(prefs.VisibleItems, i => Assert.True(i.IsReadOnly));
     }
 
@@ -666,7 +684,8 @@ public class PreferencesTests
             {
                 prefs.SelectedNode = node;
                 Ui.Drain();
-                Assert.Contains(window.GetVisualDescendants().OfType<ContentControl>(), c => c.Content is PreferenceItemViewModel);
+                if (prefs.HasLink) Assert.True(window.FindControl<Avalonia.Controls.Button>("LinkButton")!.IsEffectivelyVisible, node.Path);
+                else Assert.Contains(window.GetVisualDescendants().OfType<ContentControl>(), c => c.Content is PreferenceItemViewModel);
             }
             // Screenshots of a few pages, the search, and both scopes.
             prefs.ShowPage("ANSI Colors/Foreground Colors");
@@ -676,7 +695,7 @@ public class PreferencesTests
             prefs.ShowPage("Protocols/GMCP");
             Ui.Drain();
             Shot(window, "03-gmcp.png");
-            prefs.ShowPage("Mapper/Room capture");
+            prefs.ShowPage("Mapper");
             Ui.Drain();
             Shot(window, "04-mapper.png");
             prefs.IsAllSessionsScope = true;
@@ -743,7 +762,7 @@ public class PreferencesTests
         {
             Ui.Drain();
             var labels = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("prefLabel")).ToList();
-            Assert.NotEmpty(labels);
+            if (!prefs.HasLink) Assert.NotEmpty(labels);
             Assert.All(labels, t => Assert.Equal(((PreferenceItemViewModel)t.DataContext!).LabelWeight, t.FontWeight));
             Shot(window, file);
         }
@@ -764,7 +783,7 @@ public class PreferencesTests
                     Look($"look-{name}-{width}-proxy.png");
                     prefs.ShowPage("Styles/Session");
                     Look($"look-{name}-{width}-styles.png");
-                    prefs.ShowPage("Mapper/Room capture");
+                    prefs.ShowPage("Mapper");
                     Look($"look-{name}-{width}-mapper.png");
                     prefs.ShowPage("Scripting/Special Characters");
                     Look($"look-{name}-{width}-special-characters.png");

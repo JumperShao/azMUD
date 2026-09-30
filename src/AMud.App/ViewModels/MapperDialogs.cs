@@ -20,8 +20,8 @@ public interface IMapperDialogs
     /// <summary>Shows the Move dialog (rooms to another level, optionally shifted); true if the rooms were moved.</summary>
     Task<bool> ShowMoveRoomsAsync(MoveRoomsViewModel move);
 
-    /// <summary>Shows Map Properties; true if the changes were saved.</summary>
-    Task<bool> ShowMapPropertiesAsync(MapPropertiesViewModel properties);
+    /// <summary>Shows Map Preferences (Edit › Map Properties, Config › Configuration Settings); true if closed with OK.</summary>
+    Task<bool> ShowMapPreferencesAsync(MapPreferencesViewModel preferences);
 
     /// <summary>Shows the Portals dialog; true if the changes were applied.</summary>
     Task<bool> ShowPortalsAsync(PortalsViewModel portals);

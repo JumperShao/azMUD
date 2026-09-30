@@ -65,7 +65,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             NewMapCommand = NewMapCommand,
             Dialogs = shell.Windows as IMapperDialogs,
         };
-        Mapper.OpenPreferences = () => Shell.ShowPreferencesAsync("Mapper", sessionScope: true, this);
+        Mapper.SessionPreferences = () => Shell.CreatePreferencesContext(this); // Map Preferences edits this session's mapper options
         Mapper.EditSetting = EditSetting; // Edit Room Script, Zone Script
         Mapper.PickSaveFile = shell.Windows.PickSaveFileAsync;
         // The map panel's menu bar (File › Exit, Help, Config's files and clipboard, Save config).

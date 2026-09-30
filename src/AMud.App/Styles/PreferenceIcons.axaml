@@ -42,6 +42,22 @@
   <!-- Mapper: rooms and their exits. -->
   <StreamGeometry x:Key="PrefIconMapper">M4,2.5 H8.5 A1,1 0 0 1 9.5,3.5 V8 A1,1 0 0 1 8.5,9 H4 A1,1 0 0 1 3,8 V3.5 A1,1 0 0 1 4,2.5 Z M15.5,2.5 H20 A1,1 0 0 1 21,3.5 V8 A1,1 0 0 1 20,9 H15.5 A1,1 0 0 1 14.5,8 V3.5 A1,1 0 0 1 15.5,2.5 Z M15.5,15 H20 A1,1 0 0 1 21,16 V20.5 A1,1 0 0 1 20,21.5 H15.5 A1,1 0 0 1 14.5,20.5 V16 A1,1 0 0 1 15.5,15 Z M4,15 H8.5 A1,1 0 0 1 9.5,16 V20.5 A1,1 0 0 1 8.5,21.5 H4 A1,1 0 0 1 3,20.5 V16 A1,1 0 0 1 4,15 Z M9.5,5 H14.5 V6.5 H9.5 Z M17,9 H18.5 V15 H17 Z M9.5,17.5 H14.5 V19 H9.5 Z</StreamGeometry>
 
+  <!-- Map Preferences' categories (cMUD's mapper window) -->
+  <!-- Appearance: an eye. -->
+  <StreamGeometry x:Key="PrefIconAppearance">F0 M12,5 C6.6,5 2.8,8.8 1.5,12 C2.8,15.2 6.6,19 12,19 C17.4,19 21.2,15.2 22.5,12 C21.2,8.8 17.4,5 12,5 Z M7.8,12 A4.2,4.2 0 1 0 16.2,12 A4.2,4.2 0 1 0 7.8,12 Z M10.2,12 A1.8,1.8 0 1 0 13.8,12 A1.8,1.8 0 1 0 10.2,12 Z</StreamGeometry>
+
+  <!-- Configuration (how rooms are read from the MUD's text): a room's text, its name line bold. -->
+  <StreamGeometry x:Key="PrefIconConfiguration">M3,3.5 H16 V7.3 H3 Z M3,10.2 H21 V12 H3 Z M3,14.2 H21 V16 H3 Z M3,18.2 H13 V20 H3 Z M15.5,17.2 L19.5,17.2 L19.5,15.6 L22,19.1 L19.5,22.6 L19.5,21 L15.5,21 Z</StreamGeometry>
+
+  <!-- Interface: a pointer. -->
+  <StreamGeometry x:Key="PrefIconInterface">M5,2.5 L5,19.8 L9.3,15.8 L12.1,21.8 L15,20.5 L12.2,14.6 L18,14.3 Z</StreamGeometry>
+
+  <!-- Strings and Doors: a door on its step, the knob cut out. -->
+  <StreamGeometry x:Key="PrefIconStringsandDoors">F0 M6.5,2 H17.5 A1.5,1.5 0 0 1 19,3.5 V19.5 H21 V21.5 H3 V19.5 H5 V3.5 A1.5,1.5 0 0 1 6.5,2 Z M13.9,11.5 A1.4,1.4 0 1 0 16.7,11.5 A1.4,1.4 0 1 0 13.9,11.5 Z</StreamGeometry>
+
+  <!-- Speedwalking: footprints. -->
+  <StreamGeometry x:Key="PrefIconSpeedwalking">M4.8,8.3 A3,4.3 0 1 1 10.8,8.3 A3,4.3 0 1 1 4.8,8.3 Z M5.8,15.4 A2,2 0 1 1 9.8,15.4 A2,2 0 1 1 5.8,15.4 Z M13.2,11.3 A3,4.3 0 1 1 19.2,11.3 A3,4.3 0 1 1 13.2,11.3 Z M14.2,18.4 A2,2 0 1 1 18.2,18.4 A2,2 0 1 1 14.2,18.4 Z</StreamGeometry>
+
   <!-- Any other category: sliders. -->
   <StreamGeometry x:Key="PrefIconDefault">M3,5.2 H21 V6.8 H3 Z M3,11.2 H21 V12.8 H3 Z M3,17.2 H21 V18.8 H3 Z M5.6,6 A2.4,2.4 0 1 0 10.4,6 A2.4,2.4 0 1 0 5.6,6 Z M13.6,12 A2.4,2.4 0 1 0 18.4,12 A2.4,2.4 0 1 0 13.6,12 Z M8.6,18 A2.4,2.4 0 1 0 13.4,18 A2.4,2.4 0 1 0 8.6,18 Z</StreamGeometry>
 
@@ -53,6 +69,9 @@
 
   <!-- A row that applies to all sessions (shown in a session's scope): a globe. -->
   <StreamGeometry x:Key="PrefIconAllSessions">F1 M3,12 A9,9 0 1 1 21,12 A9,9 0 1 1 3,12 Z M4.6,12 A7.4,7.4 0 1 0 19.4,12 A7.4,7.4 0 1 0 4.6,12 Z M8.4,12 A3.6,9 0 1 1 15.6,12 A3.6,9 0 1 1 8.4,12 Z M10,12 A2,7.4 0 1 0 14,12 A2,7.4 0 1 0 10,12 Z M3.5,11.2 H20.5 V12.8 H3.5 Z</StreamGeometry>
+
+  <!-- Where a Map Preferences tab is saved (its scope line): a disk. -->
+  <StreamGeometry x:Key="PrefIconSave">F0 M4,3 H16.5 L21,7.5 V20 A1,1 0 0 1 20,21 H4 A1,1 0 0 1 3,20 V4 A1,1 0 0 1 4,3 Z M7,5 V9.5 H15 V5 Z M7,13.5 V19 H17 V13.5 Z</StreamGeometry>
 
   <!-- A row whose change is seen later (new text, the next connection): a clock. -->
   <StreamGeometry x:Key="PrefIconTiming">F1 M3.5,12 A8.5,8.5 0 1 1 20.5,12 A8.5,8.5 0 1 1 3.5,12 Z M5.1,12 A6.9,6.9 0 1 0 18.9,12 A6.9,6.9 0 1 0 5.1,12 Z M11.2,7 H12.8 V12.8 H11.2 Z M11.2,11.2 H16 V12.8 H11.2 Z</StreamGeometry>

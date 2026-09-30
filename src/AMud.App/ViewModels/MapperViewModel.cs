@@ -716,17 +716,11 @@ public sealed partial class MapperViewModel : ViewModelBase
         EditRoomAsync(View.SelectedRoomId >= 0 ? View.SelectedRoomId : View.CurrentRoomId);
 
     /// <summary>
-    /// The toolbar's ⚙: the Preferences window at its Mapper page (room capture, failure messages, walking, colours),
-    /// for this session (<see cref="OpenPreferences"/>, set by the session tab).
+    /// The ⋯ menu's (and Options ›) Map Preferences: the map's and this session's mapper preferences, at their first page
+    /// (<see cref="ShowMapPreferencesAsync"/>).
     /// </summary>
     [RelayCommand]
-    private async Task ShowPreferencesAsync()
-    {
-        if (OpenPreferences is { } open) await open();
-    }
-
-    /// <summary>Opens the Preferences window at the Mapper page for this map's session (set by the session tab).</summary>
-    public Func<Task>? OpenPreferences { get; set; }
+    private Task ShowPreferencesAsync() => ShowMapPreferencesAsync(null);
 
     // ------------------------------------------------------------------ edit mode
 

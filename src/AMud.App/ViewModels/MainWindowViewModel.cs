@@ -688,9 +688,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void ToggleMapEditMode() => _active.Mapper.ToggleEditModeCommand.Execute(null);
 
-    /// <summary>Options › Mapper Preferences…: the Preferences window at the Mapper page, for the active session.</summary>
+    /// <summary>Options › Map Preferences…: the active session's Map Preferences (its map's and its own mapper preferences).</summary>
     [RelayCommand]
-    private Task ShowMapperPreferences() => ShowPreferencesAsync("Mapper", sessionScope: true);
+    private Task ShowMapperPreferences() => _active.Mapper.ShowMapPreferencesAsync(null);
 
     /// <summary>Quit: unsaved package-editor edits are asked about first (Cancel keeps aMUD running).</summary>
     [RelayCommand]
@@ -749,15 +749,24 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// </summary>
     public PreferencesViewModel CreatePreferencesViewModel(string? page = null, bool sessionScope = false, SessionViewModel? tab = null)
     {
-        tab ??= _active;
+        var context = CreatePreferencesContext(tab ?? _active);
+        return new PreferencesViewModel(context, page, sessionScope && context.Session is not null);
+    }
+
+    /// <summary>
+    /// What the Preferences window and Map Preferences edit for a tab: the registry, and the tab's session (if one is
+    /// open), with its suggestions; the Preferences window's Mapper page opens the tab's Map Preferences.
+    /// </summary>
+    public PreferencesContext CreatePreferencesContext(SessionViewModel tab)
+    {
         var profile = tab.Session?.Profile;
-        var context = new PreferencesContext(Prefs, profile, profile is null ? null : tab.WindowName is { Length: > 0 } w ? w : profile.Name)
+        return new PreferencesContext(Prefs, profile, profile is null ? null : tab.WindowName is { Length: > 0 } w ? w : profile.Name)
         {
             Suggestions = tab.PreferenceSuggestions(),
             FontFamilies = () => FontManager.Current.SystemFonts.Select(f => f.Name).Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList(),
             OpenUri = Windows.OpenUri,
+            OpenMapPreferences = page => tab.Mapper.ShowMapPreferencesAsync(page),
         };
-        return new PreferencesViewModel(context, page, sessionScope && profile is not null);
     }
 
     [RelayCommand]

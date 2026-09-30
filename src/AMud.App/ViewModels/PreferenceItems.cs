@@ -8,7 +8,46 @@ using CommunityToolkit.Mvvm.Input;
 namespace AMud.App.ViewModels;
 
 /// <summary>
-/// One preference in the Preferences window: its editor's value for the scope shown (the draft when it was edited,
+/// The window a preference row is in (the Preferences window, Map Preferences): where the row's values come from, whether
+/// it can be edited, and what its edits change. The window stores the drafts on OK or Apply.
+/// </summary>
+public interface IPreferenceItemHost
+{
+    /// <summary>The window edits the session's own values (else the "All sessions" values).</summary>
+    bool IsSessionScope { get; }
+
+    /// <summary>The stored value a row shows when it has no draft.</summary>
+    string Current(PreferenceDefinition d, bool session);
+
+    bool HasSessionValue(PreferenceDefinition d);
+
+    string? StoredSession(PreferenceDefinition d);
+
+    string? StoredApp(PreferenceDefinition d);
+
+    /// <summary>What a session inherits, counting an unapplied "All sessions" edit.</summary>
+    string InheritedValue(PreferenceDefinition d);
+
+    /// <summary>The value a suggestion button proposes, or null.</summary>
+    string? Suggest(PreferenceDefinition d);
+
+    IReadOnlyList<string> FontFamilies { get; }
+
+    /// <summary>Why the preference cannot be edited now (the line under it), or null when it can.</summary>
+    string? ReadOnlyReason(PreferenceDefinition d);
+
+    /// <summary>The name after the label: the <c>%pref</c> ID, or where the value is kept; marked when it is aMUD's own.</summary>
+    string IdText(PreferenceDefinition d);
+
+    /// <summary>A line under the row's help (where it is saved, when that is not what its page says), or "".</summary>
+    string Note(PreferenceDefinition d);
+
+    /// <summary>A row was edited: the window's state (changes, errors) follows.</summary>
+    void OnItemEdited();
+}
+
+/// <summary>
+/// One preference in the Preferences window (or Map Preferences, <see cref="IPreferenceItemHost"/>): its editor's value for the scope shown (the draft when it was edited,
 /// else the stored value), where the value comes from, and "reset to default". Edits stay drafts until the window's
 /// OK or Apply; each scope ("All sessions", the session) has its own draft.
 /// </summary>
@@ -17,13 +56,13 @@ public abstract partial class PreferenceItemViewModel : ViewModelBase
     private readonly Dictionary<bool, string?> _drafts = new(); // key: the session's value (true) or the app's (false); null = reset
     private bool _refreshing;
 
-    protected PreferenceItemViewModel(PreferencesViewModel owner, PreferenceDefinition definition)
+    protected PreferenceItemViewModel(IPreferenceItemHost owner, PreferenceDefinition definition)
     {
         Owner = owner;
         Definition = definition;
     }
 
-    public PreferencesViewModel Owner { get; }
+    public IPreferenceItemHost Owner { get; }
 
     public PreferenceDefinition Definition { get; }
 
@@ -34,7 +73,7 @@ public abstract partial class PreferenceItemViewModel : ViewModelBase
     public bool HasHelp => Definition.Help.Length > 0;
 
     /// <summary>The name scripts use, and where the name comes from.</summary>
-    public string IdText => Definition.IsCmud ? $"%pref({Definition.Id})" : $"%pref({Definition.Id}) · aMUD";
+    public string IdText => Owner.IdText(Definition);
 
     /// <summary>The group the item is listed in while searching.</summary>
     public string Location => $"{Definition.Category} › {Definition.Page}";
@@ -58,7 +97,7 @@ public abstract partial class PreferenceItemViewModel : ViewModelBase
     public bool IsDirty => _drafts.Count > 0;
 
     /// <summary>The preference cannot be edited in the scope shown (a per-session one under "All sessions", or no session).</summary>
-    public bool IsReadOnly => Definition.Scope == PreferenceScope.Profile && !Owner.IsSessionScope;
+    public bool IsReadOnly => Owner.ReadOnlyReason(Definition) is not null;
 
     public bool IsEditable => !IsReadOnly;
 
@@ -79,7 +118,7 @@ public abstract partial class PreferenceItemViewModel : ViewModelBase
     {
         get
         {
-            if (IsReadOnly) return "Set per session: pick the session at the top to change it.";
+            if (Owner.ReadOnlyReason(Definition) is { } reason) return reason;
             if (Definition.Scope == PreferenceScope.App)
                 return Owner.IsSessionScope ? "Applies to all sessions." : IsChanged ? "Changed from the default." : "Default.";
             if (Definition.Scope == PreferenceScope.Profile) return IsChanged ? "Set for this session." : "Default.";
@@ -101,6 +140,7 @@ public abstract partial class PreferenceItemViewModel : ViewModelBase
         get
         {
             if (IsReadOnly) return SourceText;
+            if (Owner.Note(Definition) is { Length: > 0 } note) return note;
             if (!EditsSession || Definition.Scope != PreferenceScope.ProfileWithAppDefault || SessionHasOwnValue) return "";
             return string.Equals(Owner.InheritedValue(Definition), Definition.Default, StringComparison.Ordinal) ? "" : SourceText;
         }
@@ -273,7 +313,7 @@ public abstract partial class PreferenceItemViewModel : ViewModelBase
     }
 
     /// <summary>The editor for a definition.</summary>
-    public static PreferenceItemViewModel Create(PreferencesViewModel owner, PreferenceDefinition d) => d.Kind switch
+    public static PreferenceItemViewModel Create(IPreferenceItemHost owner, PreferenceDefinition d) => d.Kind switch
     {
         PreferenceKind.Bool => new BoolPreferenceItem(owner, d),
         PreferenceKind.Integer => new IntegerPreferenceItem(owner, d),
@@ -281,13 +321,13 @@ public abstract partial class PreferenceItemViewModel : ViewModelBase
         PreferenceKind.Color => new ColorPreferenceItem(owner, d),
         PreferenceKind.Font => new FontPreferenceItem(owner, d),
         PreferenceKind.MultilineText => new MultilinePreferenceItem(owner, d),
-        PreferenceKind.Scheme => new SchemePreferenceItem(owner, d),
+        PreferenceKind.Scheme => new SchemePreferenceItem((PreferencesViewModel)owner, d), // only the Preferences window has schemes
         _ => new TextPreferenceItem(owner, d),
     };
 }
 
 /// <summary>An on/off preference (a check box).</summary>
-public sealed class BoolPreferenceItem(PreferencesViewModel owner, PreferenceDefinition definition) : PreferenceItemViewModel(owner, definition)
+public sealed class BoolPreferenceItem(IPreferenceItemHost owner, PreferenceDefinition definition) : PreferenceItemViewModel(owner, definition)
 {
     public bool IsChecked
     {
@@ -301,7 +341,7 @@ public sealed class BoolPreferenceItem(PreferencesViewModel owner, PreferenceDef
 }
 
 /// <summary>A whole number in a range (a spin box).</summary>
-public sealed class IntegerPreferenceItem(PreferencesViewModel owner, PreferenceDefinition definition) : PreferenceItemViewModel(owner, definition)
+public sealed class IntegerPreferenceItem(IPreferenceItemHost owner, PreferenceDefinition definition) : PreferenceItemViewModel(owner, definition)
 {
     public decimal? Number
     {
@@ -321,7 +361,7 @@ public sealed class IntegerPreferenceItem(PreferencesViewModel owner, Preference
 }
 
 /// <summary>One of a list of choices (a drop-down).</summary>
-public sealed class ChoicePreferenceItem(PreferencesViewModel owner, PreferenceDefinition definition) : PreferenceItemViewModel(owner, definition)
+public sealed class ChoicePreferenceItem(IPreferenceItemHost owner, PreferenceDefinition definition) : PreferenceItemViewModel(owner, definition)
 {
     public IReadOnlyList<PreferenceChoice> Choices => Definition.Choices;
 
@@ -346,16 +386,18 @@ public sealed class ChoicePreferenceItem(PreferencesViewModel owner, PreferenceD
 /// </summary>
 public sealed partial class SchemePreferenceItem(PreferencesViewModel owner, PreferenceDefinition definition) : PreferenceItemViewModel(owner, definition)
 {
-    public IReadOnlyList<ColorScheme> Schemes => Owner.Service.ColorSchemes.All;
+    private PreferencesViewModel Window => owner;
+
+    public IReadOnlyList<ColorScheme> Schemes => Window.Service.ColorSchemes.All;
 
     public ColorScheme? Selected
     {
-        get => Owner.Service.ColorSchemes.Find(Value);
+        get => Window.Service.ColorSchemes.Find(Value);
         set
         {
             if (value is null || !IsEditable || string.Equals(value.Name, Value, StringComparison.OrdinalIgnoreCase)) return;
             SetValue(value.Name);
-            Owner.ApplySchemeDrafts(value);
+            Window.ApplySchemeDrafts(value);
         }
     }
 
@@ -374,7 +416,7 @@ public sealed partial class SchemePreferenceItem(PreferencesViewModel owner, Pre
     [RelayCommand(CanExecute = nameof(CanSaveAs))]
     private void SaveAs()
     {
-        if (Owner.SaveScheme(NewName) is not { } saved) return;
+        if (Window.SaveScheme(NewName) is not { } saved) return;
         NewName = "";
         OnPropertyChanged(nameof(Schemes));
         SetValue(saved.Name);
@@ -384,7 +426,7 @@ public sealed partial class SchemePreferenceItem(PreferencesViewModel owner, Pre
     private void Delete()
     {
         if (Selected is not { IsBuiltIn: false } scheme) return;
-        Owner.DeleteScheme(scheme.Name);
+        Window.DeleteScheme(scheme.Name);
         OnPropertyChanged(nameof(Schemes));
         SetValue(ColorSchemeLibrary.DefaultName);
     }
@@ -400,7 +442,7 @@ public sealed partial class SchemePreferenceItem(PreferencesViewModel owner, Pre
 }
 
 /// <summary>A line of text (or one character).</summary>
-public class TextPreferenceItem(PreferencesViewModel owner, PreferenceDefinition definition) : PreferenceItemViewModel(owner, definition)
+public class TextPreferenceItem(IPreferenceItemHost owner, PreferenceDefinition definition) : PreferenceItemViewModel(owner, definition)
 {
     public string Text
     {
@@ -425,10 +467,10 @@ public class TextPreferenceItem(PreferencesViewModel owner, PreferenceDefinition
 }
 
 /// <summary>Several lines of text (one entry per line).</summary>
-public sealed class MultilinePreferenceItem(PreferencesViewModel owner, PreferenceDefinition definition) : TextPreferenceItem(owner, definition);
+public sealed class MultilinePreferenceItem(IPreferenceItemHost owner, PreferenceDefinition definition) : TextPreferenceItem(owner, definition);
 
 /// <summary>A font family (a box that completes the installed fonts).</summary>
-public sealed class FontPreferenceItem(PreferencesViewModel owner, PreferenceDefinition definition) : PreferenceItemViewModel(owner, definition)
+public sealed class FontPreferenceItem(IPreferenceItemHost owner, PreferenceDefinition definition) : PreferenceItemViewModel(owner, definition)
 {
     public string Text
     {
@@ -450,7 +492,7 @@ public sealed class FontPreferenceItem(PreferencesViewModel owner, PreferenceDef
 }
 
 /// <summary>A colour: a swatch, the <c>#RRGGBB</c> text and a palette to pick from.</summary>
-public sealed partial class ColorPreferenceItem(PreferencesViewModel owner, PreferenceDefinition definition) : PreferenceItemViewModel(owner, definition)
+public sealed partial class ColorPreferenceItem(IPreferenceItemHost owner, PreferenceDefinition definition) : PreferenceItemViewModel(owner, definition)
 {
     /// <summary>The swatches offered: the 16 standard ANSI colours, plus "the theme's" for colours that may be empty.</summary>
     public IReadOnlyList<ColorSwatch> Swatches { get; } = BuildSwatches(definition.AllowEmpty);
@@ -512,11 +554,15 @@ public sealed record PreferenceGroupViewModel(string Title, IReadOnlyList<Prefer
 /// <summary>A category of the window (the list on the left, with its pages) or one of its pages (a tab).</summary>
 public sealed class PreferencePageNode : ViewModelBase
 {
-    public PreferencePageNode(string category, string? page, IReadOnlyList<PreferencePageNode>? children = null)
+    private readonly bool? _isAmud;
+
+    /// <param name="isAmud">aMUD's own page (null: as <see cref="PreferenceCatalog.AmudPages"/> says).</param>
+    public PreferencePageNode(string category, string? page, IReadOnlyList<PreferencePageNode>? children = null, bool? isAmud = null)
     {
         Category = category;
         Page = page;
         Children = children ?? [];
+        _isAmud = isAmud;
     }
 
     public string Category { get; }
@@ -529,7 +575,7 @@ public sealed class PreferencePageNode : ViewModelBase
     public IReadOnlyList<PreferencePageNode> Children { get; }
 
     /// <summary>aMUD's own page or category (cMUD has no such tab).</summary>
-    public bool IsAmud => PreferenceCatalog.AmudPages.Contains(Path);
+    public bool IsAmud => _isAmud ?? PreferenceCatalog.AmudPages.Contains(Path);
 
     /// <summary>The tab's or category's hint: aMUD's own pages say so.</summary>
     public string? Tip => IsAmud ? "aMUD's own page (cMUD has no such tab)" : null;

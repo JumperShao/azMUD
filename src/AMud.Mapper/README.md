@@ -265,7 +265,7 @@ raises `MovesCancelled` with the removed moves.
 - **Safe** (the default): the steps are sent in bursts of `SafeBurst`, the next burst once the MUD has confirmed the
   last room of the previous one; the tracker moves the marker only as each room is confirmed. The burst is cMUD's
   "Maximum steps in Safe mode", the map `.ini`'s `MaxSteps` (`MapPreferences.MaxSteps`; 0 sends every step at once),
-  unless the session sets its own (Preferences › Mapper › Walking and display, `walk.burst`, `MapperSettings.SafeWalkBurst`).
+  unless the session sets its own (Map Preferences › Speedwalking, `walk.burst`, `MapperSettings.SafeWalkBurst`).
   A single cancelled move (failure message, `#NODIR`) ends the walk as *Failed* (the map stops updating); a cleared
   queue (teleport, `#NODIR 1`) stops it.
 - **Slow**: one step (with its door commands) is sent, and the next only when the tracker confirms the room (room data

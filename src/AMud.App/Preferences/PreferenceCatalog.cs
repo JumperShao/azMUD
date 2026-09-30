@@ -27,7 +27,8 @@ public sealed partial class PreferenceCatalog
     /// The categories of the Preferences window (the list on the left), in order, each with its pages (the tabs across
     /// the top) in order: cMUD 3.34's, as <c>docs/reference/cmud-preferences-ui.md</c> transcribes them, with aMUD's own
     /// pages (<see cref="AmudPages"/>) after cMUD's in their category and aMUD's Mapper category last. A page or category
-    /// without a preference aMUD implements is not shown (Backups, Packages, DNS Lookup, the GSL tabs, SSH...).
+    /// without a preference aMUD implements is not shown (Backups, Packages, DNS Lookup, the GSL tabs, SSH...). The
+    /// Mapper category and GMCP room data only open Map Preferences, where their options are (<see cref="LinkPages"/>).
     /// </summary>
     public static IReadOnlyList<(string Category, string[] Pages)> Layout { get; } =
     [
@@ -43,14 +44,32 @@ public sealed partial class PreferenceCatalog
         ("MXP", ["MXP/HTML Options", "MXP Elements", "MXP Entities", "MXP Tags"]),
         ("Protocols", ["GMCP", "General GSL", "GSL Colors", "GSL Variables", "GSL Values", "GMCP room data"]),
         ("SSH", ["General", "Algorithms", "Terminal", "Environment"]),
-        ("Mapper", ["Room capture", "Failed moves", "Walking and display"]),
+        ("Mapper", ["Map Preferences"]),
     ];
 
     /// <summary>The pages ("Category/Page") and categories of <see cref="Layout"/> that are aMUD's own, not cMUD's.</summary>
     public static IReadOnlySet<string> AmudPages { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "User Interface/Package editor", "Scripting/Tick timer", "Styles/Schemes", "Protocols/GMCP room data",
-        "Mapper", "Mapper/Room capture", "Mapper/Failed moves", "Mapper/Walking and display",
+        "Mapper", "Mapper/Map Preferences",
+    };
+
+    /// <summary>
+    /// The pages whose options moved to Map Preferences (<see cref="MapPreferenceCatalog"/>, cMUD's mapper window, with
+    /// the map's own options): the page says so and its button opens Map Preferences where they are. Their
+    /// <c>%pref</c> IDs are unchanged.
+    /// </summary>
+    public static IReadOnlyDictionary<string, PreferenceLink> LinkPages { get; } = new Dictionary<string, PreferenceLink>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Mapper/Map Preferences"] = new(
+            "The mapper's preferences are in Map Preferences, as in cMUD: the map's own (saved in the map's .ini, for every " +
+            "session that uses the map) and this session's (the room capture, failed moves and walking). The map panel's " +
+            "Edit › Map Properties and Config › Configuration Settings open it too.",
+            "Open Map Preferences…", null),
+        ["Protocols/GMCP room data"] = new(
+            "Where the mapper finds the room in GMCP (the message and the paths of its fields) is set in Map Preferences › " +
+            "Configuration › Room data, with the other ways the mapper reads rooms.",
+            "Open Room data…", MapPreferenceCatalog.RoomDataPath),
     };
 
     /// <summary>
@@ -108,8 +127,6 @@ public sealed partial class PreferenceCatalog
             ["Sounds/Sounds"] = [("BeepSound", null), ("SoundDir", null)],
             ["MSP/Sound Protocol (MSP) Options"] = [("DownloadSound", null)],
             ["Protocols/GMCP"] = [("GmcpModulesAdd", null), ("GmcpMerge", null), ("GmcpVitalsGauges", null), ("GmcpMedia", null)],
-            ["Protocols/GMCP room data"] = [("GmcpRoomMaxNum", null)],
-            ["Mapper/Room capture"] = [("MapCaptureName", null), ("MapVnumPattern", null), ("MapCaptureDesc", null), ("MapAutoPrompt", null)],
         };
 
     /// <summary>
@@ -1186,10 +1203,12 @@ public sealed partial class PreferenceCatalog
         l.Add(Gmcp("GmcpMedia", "media", "Play Client.Media sounds and music", PreferenceKind.Bool, "1", "The standard Client.Media package, through the session's sounds."));
         l.Add(Gmcp("GmcpPing", "ping", "Core.Ping every", PreferenceKind.Integer, "0", "Measures the round trip. 0: never.") with { Min = 0, Max = 3600, Unit = "s" });
 
+        // GMCP room data: in Map Preferences › Configuration › Room data, with the other ways the mapper reads rooms.
         var room = GmcpRoomMapping.Default;
         PreferenceDefinition Room(string id, string key, string label, string def, string help) =>
-            new(id, "Protocols", "GMCP room data", label, PreferenceKind.Text, def)
+            new(id, "Configuration", MapPreferenceCatalog.RoomDataPage, label, PreferenceKind.Text, def)
             {
+                MapPreference = true,
                 Scope = PreferenceScope.Profile,
                 ProfileStorage = ProfileSlot.Option(GmcpRoomMapping.KeyPrefix + key),
                 AllowEmpty = true,
@@ -1312,72 +1331,101 @@ public sealed partial class PreferenceCatalog
 
     // ------------------------------------------------------------------ Mapper
 
+    /// <summary>
+    /// The mapper's per-session preferences (<c>amud.mapper.*</c>), edited in Map Preferences: each is on its tab there
+    /// (<see cref="MapPreferenceCatalog.Tabs"/>), with cMUD's label where cMUD's window has the same option (the label
+    /// aMUD had before is in the keywords, for the search). WalkTimeout and AbortWalk are cMUD's Scripting › Slow
+    /// walking, and on Map Preferences' Speedwalking too.
+    /// </summary>
     private static void Mapper(List<PreferenceDefinition> l)
     {
         var defaults = new MapperSettings();
-        PreferenceDefinition M(string id, string page, string key, string label, PreferenceKind kind, string def, string help = "", string category = "Mapper") =>
+        PreferenceDefinition M(string id, string page, string key, string label, PreferenceKind kind, string def, string help = "", string category = "Configuration",
+            string formerly = "") =>
             new(id, category, page, label, kind, def)
             {
+                MapPreference = category != "Scripting",
                 AllowEmpty = kind is PreferenceKind.Text or PreferenceKind.MultilineText,
                 Scope = PreferenceScope.Profile,
                 ProfileStorage = ProfileSlot.Option(MapperSettings.KeyPrefix + key),
                 Target = PreferenceTarget.Mapper,
                 Help = help,
-                Keywords = "map " + MapperSettings.KeyPrefix + key,
+                Keywords = "map mapper " + MapperSettings.KeyPrefix + key + " " + formerly,
             };
-        const string capture = "Room capture";
-        l.Add(M("MapCapture", capture, "capture", "Room data from", PreferenceKind.Choice, "Auto",
-            "Auto: GMCP Room.Info when the MUD sends it, else MXP room tags, else the text capture below.") with { Choices = [new("Auto", "Automatic"), new("Gmcp", "GMCP"), new("Mxp", "MXP room tags"), new("Text", "Text capture"), new("Scripts", "Scripts (#TAG)")] });
-        l.Add(M("MapCaptureName", capture, "capture.name", "The MUD shows room names", PreferenceKind.Bool, Bool(defaults.CaptureName)));
-        l.Add(M("MapNameColor", capture, "capture.name.color", "Room name colour", PreferenceKind.Text, "",
-            "#RRGGBB or a cMUD colour name (bold yellow, high cyan, 14). Empty: any colour.") with { Suggestion = new PreferenceSuggestion("Use the last room's colour") } with { Placeholder = "any" });
-        l.Add(M("MapNameLine", capture, "capture.name.line", "Name line in the paragraph", PreferenceKind.Integer, "0",
-            "0 = the first line. Used without a colour or pattern.") with { Min = 0, Max = 50 });
-        l.Add(M("MapNamePattern", capture, "capture.name.pattern", "Room name pattern", PreferenceKind.Text, "",
-            "A regular expression; group 1 is the name.") with { Validate = ValidRegex });
-        l.Add(M("MapNameAfterPrompt", capture, "capture.name.afterprompt", "Match room names at the end of the line (after a prompt)", PreferenceKind.Bool, Bool(defaults.NameAfterPrompt)));
-        l.Add(M("MapNamePeriod", capture, "capture.name.period", "Room names end with a period", PreferenceKind.Bool, Bool(defaults.NameEndsWithPeriod)));
-        l.Add(M("MapNameProperCase", capture, "capture.name.propercase", "Room names are in proper case", PreferenceKind.Bool, Bool(defaults.NameProperCase)));
-        l.Add(M("MapVnumPattern", capture, "capture.vnum.pattern", "Room number pattern (Parse vNUM)", PreferenceKind.Text, "",
-            "A regular expression on the name line; group 1 is the number.") with { Validate = ValidRegex });
-        l.Add(M("MapCaptureDesc", capture, "capture.desc", "Capture the room description", PreferenceKind.Bool, Bool(defaults.CaptureDescription)));
-        l.Add(M("MapExitPattern", capture, "capture.exits.pattern", "Exit line pattern", PreferenceKind.Text, TextCaptureOptions.DefaultExitPattern,
-            "A regular expression; group 1 is the exit list. The mapper finds rooms by their exit line.") with { Validate = ValidRegex, AllowEmpty = false });
-        l.Add(M("MapExitsFirst", capture, "capture.exits.first", "Exits come before the description", PreferenceKind.Bool, Bool(defaults.ExitsBeforeDescription)));
-        l.Add(M("MapAutoPrompt", capture, "capture.prompt.auto", "Detect the prompt automatically", PreferenceKind.Bool, Bool(defaults.AutoPromptDetect)));
-        l.Add(M("MapBlankLineEnds", capture, "capture.prompt.blank", "A blank line ends the room", PreferenceKind.Bool, Bool(defaults.BlankLineEndsParagraph)));
-        l.Add(M("MapPromptPattern", capture, "capture.prompt.pattern", "Prompt pattern", PreferenceKind.Text, "",
-            "A regular expression (or #TAG prompt in a trigger).") with { Validate = ValidRegex });
-        l.Add(M("MapPromptChar", capture, "capture.prompt.char", "Prompt character", PreferenceKind.Char, "", "A line starting with it is a prompt.") with { AllowEmpty = true });
+        l.Add(M("MapCapture", MapPreferenceCatalog.RoomDataPage, "capture", "Room data from", PreferenceKind.Choice, "Auto",
+            "Auto: GMCP Room.Info when the MUD sends it, else MXP room tags, else the text capture (the Room Name, Room Description, Room Exits " +
+            "and MUD Prompt tabs).") with { Choices = [new("Auto", "Automatic"), new("Gmcp", "GMCP"), new("Mxp", "MXP room tags"), new("Text", "Text capture"), new("Scripts", "Scripts (#TAG)")] });
 
-        l.Add(M("MapFailures", "Failed moves", "failures", "Messages that cancel a move", PreferenceKind.MultilineText,
+        // Configuration › Room Name (cMUD's "Manual Mapper configuration", page 1).
+        const string name = "Room Name";
+        l.Add(M("MapCaptureName", name, "capture.name", "Room Name", PreferenceKind.Bool, Bool(defaults.CaptureName),
+            "The MUD shows room names. Off: rooms are told apart without them.", formerly: "The MUD shows room names"));
+        l.Add(M("MapNameLine", name, "capture.name.line", "Name Start Line", PreferenceKind.Integer, "0",
+            "The name's line in the paragraph; 0 = the first line. Used without a colour or pattern.", formerly: "Name line in the paragraph") with { Min = 0, Max = 50 });
+        l.Add(M("MapVnumPattern", name, "capture.vnum.pattern", "Parse vNum in Name", PreferenceKind.Text, "",
+            "A regular expression on the name line; group 1 is the room number (cMUD's switch looks for it itself). Empty: no number.",
+            formerly: "Room number pattern (Parse vNUM)") with { Validate = ValidRegex, Placeholder = "none" });
+        l.Add(M("MapNameAfterPrompt", name, "capture.name.afterprompt", "Match Room Name at End of line", PreferenceKind.Bool, Bool(defaults.NameAfterPrompt),
+            "The name may follow a prompt on its line (many MUDs show the prompt before the room name).",
+            formerly: "Match room names at the end of the line (after a prompt)"));
+        l.Add(M("MapNamePeriod", name, "capture.name.period", "Name ends with period", PreferenceKind.Bool, Bool(defaults.NameEndsWithPeriod),
+            formerly: "Room names end with a period"));
+        l.Add(M("MapNameProperCase", name, "capture.name.propercase", "Room Name uses Proper-case", PreferenceKind.Bool, Bool(defaults.NameProperCase),
+            formerly: "Room names are in proper case"));
+        l.Add(M("MapNameColor", name, "capture.name.color", "Room name colour", PreferenceKind.Text, "",
+            "#RRGGBB or a cMUD colour name (bold yellow, high cyan, 14). Empty: any colour.") with { Suggestion = new PreferenceSuggestion("Use the last room's colour") } with { Placeholder = "any" });
+        l.Add(M("MapNamePattern", name, "capture.name.pattern", "Room name pattern", PreferenceKind.Text, "",
+            "A regular expression; group 1 is the name.") with { Validate = ValidRegex });
+
+        // Room Description, Room Exits, MUD Prompt.
+        l.Add(M("MapCaptureDesc", "Room Description", "capture.desc", "Room Description", PreferenceKind.Bool, Bool(defaults.CaptureDescription),
+            "Capture the room description: every line between the name and the exits.", formerly: "Capture the room description"));
+        l.Add(M("MapExitPattern", "Room Exits", "capture.exits.pattern", "Exit line keyword (a pattern)", PreferenceKind.Text, TextCaptureOptions.DefaultExitPattern,
+            "A regular expression for the exit line, keyword included; group 1 is the exit list. The mapper finds rooms by their exit line.",
+            formerly: "Exit line pattern") with { Validate = ValidRegex, AllowEmpty = false });
+        l.Add(M("MapExitsFirst", "Room Exits", "capture.exits.first", "Exits come before the description", PreferenceKind.Bool, Bool(defaults.ExitsBeforeDescription)));
+        const string prompt = "MUD Prompt";
+        l.Add(M("MapAutoPrompt", prompt, "capture.prompt.auto", "Auto Prompt detect", PreferenceKind.Bool, Bool(defaults.AutoPromptDetect),
+            "Lines such as text>, [text] or mostly numbers are taken for prompts.", formerly: "Detect the prompt automatically"));
+        l.Add(M("MapPromptChar", prompt, "capture.prompt.char", "Prompt char", PreferenceKind.Char, "", "A line starting with it is a prompt.",
+            formerly: "Prompt character") with { AllowEmpty = true });
+        l.Add(M("MapPromptPattern", prompt, "capture.prompt.pattern", "Prompt trigger pattern", PreferenceKind.Text, "",
+            "Always a regular expression (cMUD's PERL Regular Expression). A trigger's #TAG prompt works too.", formerly: "Prompt pattern") with { Validate = ValidRegex });
+        l.Add(M("MapBlankLineEnds", prompt, "capture.prompt.blank", "A blank line ends the room", PreferenceKind.Bool, Bool(defaults.BlankLineEndsParagraph),
+            "cMUD's \"Allow blank line to trigger speedwalking as prompt\" (BlankPrompt): here a blank line ends the room's paragraph for the capture; it does not step a walk."));
+
+        l.Add(M("MapFailures", MapPreferenceCatalog.FailedMovesPage, "failures", "Messages that cancel a move", PreferenceKind.MultilineText,
             string.Join("\n", MoveFailureDetector.DefaultPatterns),
             "One regular expression per line (plain text matches literally). A match cancels the last queued move, like a #NODIR trigger; a Slow walk pauses.")
             with { AllowEmpty = true });
 
-        const string walking = "Walking and display";
-        l.Add(M("MapWalkMode", walking, "walk", "Walk mode", PreferenceKind.Choice, "",
+        // Speedwalking.
+        const string walking = "Speedwalking";
+        l.Add(M("MapWalkMode", walking, "walk", "Speedwalking Mode", PreferenceKind.Choice, "",
             "Fast: every step is sent at once, the map jumps to the destination and the MUD's output is ignored (a locked door or lag desyncs it); " +
             "in Follow mode the directions you type move the map as they are sent, too, without room matching (GMCP included). " +
             "Safe: the steps are sent in bursts, and the map moves only as the MUD confirms each room; a blocked step stops it. " +
-            "Slow: one step at a time, the next only when the MUD has confirmed the last.") with { Choices = [new("", "The map's default (MapSpeed)"), new("Fast", "Fast"), new("Safe", "Safe"), new("Slow", "Slow")] });
+            "Slow: one step at a time, the next only when the MUD has confirmed the last.", category: walking, formerly: "Walk mode")
+            with { Choices = [new("", "The map's default (MapSpeed)"), new("Fast", "Fast"), new("Safe", "Safe"), new("Slow", "Slow")] });
         l.Add(M("MapUseVnum", walking, "vnummatch", "Use vNum to match rooms", PreferenceKind.Bool, "1",
-            "cMUD's Speedwalking option: the MUD's room numbers (GMCP, a vnum pattern) identify the room you are in; only numbers the MUD " +
-            "gave are trusted outright. Off: the mapper follows the links you walk and the room names."));
+            "The MUD's room numbers (GMCP, a vnum pattern) identify the room you are in; only numbers the MUD " +
+            "gave are trusted outright. Off: the mapper follows the links you walk and the room names.", category: walking));
+        l.Add(M("MapSafeBurst", walking, "walk.burst", "Maximum steps in Safe mode", PreferenceKind.Integer, "",
+            "A Safe walk sends this many steps, then the next ones once the MUD has confirmed them. 0: every step at once. " +
+            "Empty: the map's own setting (MaxSteps in the map's .ini).", category: walking, formerly: "Safe mode: steps sent before waiting")
+            with { Min = 0, Max = 1000, Unit = "steps", AllowEmpty = true, Placeholder = "the map's setting" });
         l.Add(M("MapRecordVnums", walking, "vnumrecord", "Record the MUD's room numbers while walking in Follow mode", PreferenceKind.Bool, "0",
             "cMUD v3 fills in the MUD's numbers on an old map's rooms as you walk (Safe and Slow; Fast one step at a time), so the map " +
-            "gets more reliable. Off (the default): in Follow mode the map is written only when you ask (#LOOK, an edit)."));
-        l.Add(M("MapSafeBurst", walking, "walk.burst", "Safe mode: steps sent before waiting", PreferenceKind.Integer, "",
-            "A Safe walk sends this many steps, then the next ones once the MUD has confirmed them. 0: every step at once. " +
-            "Empty: the map's own setting (cMUD's \"Maximum steps in Safe mode\", MaxSteps in the map's .ini).")
-            with { Min = 0, Max = 1000, Unit = "steps", AllowEmpty = true, Placeholder = "the map's setting" });
-        // cMUD's Scripting › Slow walking tab.
+            "gets more reliable. Off (the default): in Follow mode the map is written only when you ask (#LOOK, an edit).", category: walking));
+        // cMUD's Scripting › Slow walking tab (also on Map Preferences › Speedwalking).
         l.Add(M("WalkTimeout", "Slow walking", "walk.timeout", "Timeout value (1000 = 1 sec)", PreferenceKind.Integer, Int(defaults.SlowWalkTimeoutMs),
             "How long a Slow walk (#SLOW, the mapper's Slow mode) waits for each step to be confirmed.", "Scripting")
             with { IsCmud = true } with { Min = 100, Max = 600_000, Unit = "ms" } with { Step = 500 });
         l.Add(M("AbortWalk", "Slow walking", "walk.timeoutaborts", "Timeout aborts walk", PreferenceKind.Bool,
             Bool(defaults.TimeoutAbortsWalk), "Off: a step without an answer in time is confirmed and the walk goes on.", "Scripting") with { IsCmud = true });
-        l.Add(M("MapCmudColors", walking, "cmudcolors", "Use cMUD's colours (a white map) instead of the app theme", PreferenceKind.Bool, Bool(defaults.UseCmudColors),
-            "Maps whose .ini sets a background colour, and zones with their own colour, always use cMUD's colours."));
+
+        // Appearance › Colors.
+        l.Add(M("MapCmudColors", "Colors", "cmudcolors", "Use cMUD's colours (a white map) instead of the app theme", PreferenceKind.Bool, Bool(defaults.UseCmudColors),
+            "Maps whose .ini sets a background colour, and zones with their own colour, always use cMUD's colours.", category: "Appearance"));
     }
 }
