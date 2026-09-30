@@ -786,6 +786,30 @@ public sealed partial class MapperViewModel : ViewModelBase
 
     public void SetDoor(int exitId, DoorKind kind) => View.SetDoor(exitId, kind);
 
+    /// <summary>"Add Bend Here" (link menu, or double-click a link): a bend at the map position, snapped.</summary>
+    public int AddBendAt(int exitId, Point map) => View.AddBendAt(exitId, map);
+
+    /// <summary>"Remove Bend" (bend handle menu, or Delete with the bend selected).</summary>
+    public bool RemoveBend(int exitId, int index) => View.RemoveBend(exitId, index);
+
+    /// <summary>"Straighten Link": removes every bend of the link.</summary>
+    public bool StraightenLink(int exitId) => View.StraightenLink(exitId);
+
+    /// <summary>
+    /// "Move…" (room menu): the Move dialog for the room, or the selection with its labels; the rooms go to another
+    /// level (optionally shifted) as one undo step, and the view shows that level with them still selected.
+    /// </summary>
+    public async Task<bool> MoveRoomsAsync(int roomId)
+    {
+        if (_map is null || Dialogs is null) return false;
+        var rooms = TargetRooms(roomId);
+        IReadOnlyList<int> labels = View.SelectedRoomIds.Contains(roomId) ? View.SelectedLabelIds.ToList() : [];
+        var vm = new MoveRoomsViewModel(_map, rooms, labels, View.ZoneId, View.Level);
+        if (!await Dialogs.ShowMoveRoomsAsync(vm) || !vm.Accepted || vm.Level is not { } level) return false;
+        View.Level = (int)level;
+        return true;
+    }
+
     /// <summary>Asks for the door name of a link and sets it on both halves.</summary>
     public async Task EditDoorNameAsync(int exitId)
     {

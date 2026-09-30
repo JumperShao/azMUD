@@ -40,7 +40,19 @@ public sealed class AvaloniaScriptDispatcher : IScriptDispatcher
     /// <summary>Longest single posted action so far, in milliseconds (diagnostics for the flood measurements).</summary>
     internal static double LongestActionMs { get; set; }
 
-    public void Post(Action action) => Target.Post(() =>
+    public void Post(Action action)
+    {
+        try
+        {
+            Target.Post(() => RunGuarded(action), Priority);
+        }
+        catch (InvalidOperationException)
+        {
+            // The dispatcher has shut down (the app is quitting): network events that arrive now are dropped.
+        }
+    }
+
+    private void RunGuarded(Action action)
     {
         var start = System.Diagnostics.Stopwatch.GetTimestamp();
         try
@@ -54,7 +66,7 @@ public sealed class AvaloniaScriptDispatcher : IScriptDispatcher
             if (UnhandledException is { } handler) handler(this, ex);
             else System.Diagnostics.Trace.WriteLine($"aMUD: unhandled script-thread exception: {ex}");
         }
-    }, Priority);
+    }
 
     public bool CheckAccess() => Target.CheckAccess();
 }

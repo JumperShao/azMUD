@@ -10,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Logging;
 using MenuItem = Avalonia.Controls.MenuItem;
 using Profile = AMud.Core.Model.Profile;
 
@@ -187,6 +188,118 @@ public class MapperEditingTests
     }
 
     [AvaloniaFact]
+    public async Task EditMode_LinkBends_DragLinkEnd_And_MoveToLevel()
+    {
+        using var f = new Fixture();
+        var (window, panel) = await f.OpenAsync(1004); // Market Street in the middle, Spice Market 24 px east
+        var mapper = f.Mapper;
+        var market = f.Room(1004);
+        var spice = f.Room(1005);
+        var docks = f.Room(1007);
+        mapper.EditMode = true;
+        Ui.Drain();
+        var link = f.Db.FindExit(market.Id, MapDir.East)!;
+        var back = f.Db.Exits.Get(link.ReverseId)!;
+
+        void CloseMenu()
+        {
+            panel.MapView.ContextMenu?.Close();
+            Ui.Drain();
+        }
+
+        // The link's menu: Add Bend Here puts a bend where the menu was opened (snapped to half the grid).
+        var items = RightClick(window, panel, At(window, panel, 12, 4));
+        Assert.False(Find(items, "Straighten Link").IsEnabled);
+        MapPanel.Click(Find(items, "Add Bend Here"));
+        Assert.Equal([(840, 540)], link.Bends);
+        Assert.True(link.MetaId > 0);
+        Assert.Equal(link.MetaId, back.MetaId); // one MetaTbl row for both halves, as cMUD stores it
+        CloseMenu();
+
+        // Drag the bend's handle one cell down.
+        Drag(window, At(window, panel, 12, 6), At(window, panel, 12, 12));
+        Assert.Equal([(840, 600)], link.Bends);
+        Assert.Equal("Undo Move bend", mapper.UndoText);
+
+        // The bend's menu: Straighten Link (undo), Remove Bend (undo).
+        items = RightClick(window, panel, At(window, panel, 12, 12));
+        MapPanel.Click(Find(items, "Straighten Link"));
+        Assert.Empty(link.Bends);
+        Assert.Equal((-1, -1), (link.MetaId, back.MetaId));
+        mapper.UndoCommand.Execute(null);
+        Assert.Equal([(840, 600)], link.Bends);
+        items = RightClick(window, panel, At(window, panel, 12, 12));
+        Assert.DoesNotContain(items, i => i.Header as string == "Add Bend Here");
+        MapPanel.Click(Find(items, "Remove Bend"));
+        Assert.Empty(link.Bends);
+        mapper.UndoCommand.Execute(null);
+        CloseMenu();
+
+        // Drag the link's end from Spice Market's west edge to the west edge of The Docks: both halves move.
+        Drag(window, At(window, panel, 18, 0), At(window, panel, 43, 24));
+        Assert.Equal((docks.Id, MapDir.West), (link.ToId, link.ArrivalDirection));
+        Assert.Equal((docks.Id, market.Id, MapDir.West), (back.FromId, back.ToId, back.Direction));
+        Assert.Null(f.Db.FindExit(spice.Id, MapDir.West));
+        Assert.Equal([(840, 600)], link.Bends);
+        Assert.Equal("Undo Move link end", mapper.UndoText);
+
+        // Dropped on empty space, nothing changes; Cmd+Z puts the end back.
+        Drag(window, At(window, panel, 42, 24), At(window, panel, 60, -40));
+        Assert.Equal(docks.Id, link.ToId);
+        Assert.Equal("Undo Move link end", mapper.UndoText);
+        window.KeyPress(Key.Z, RawInputModifiers.Meta, PhysicalKey.Z, "z");
+        Assert.Equal((spice.Id, spice.Id), (link.ToId, back.FromId));
+
+        // The bend is saved in cMUD's schema.
+        f.Db.Save();
+        var saved = MapDatabase.Load(f.Profile.MapFile!);
+        Assert.Equal([(840, 600)], saved.FindExit(market.Id, MapDir.East)!.Bends);
+
+        // Move… (room menu): the Move dialog sends the room to another level (shifted east) and the view follows.
+        mapper.View.Select(market.Id);
+        f.Windows.EditMoveRooms = m =>
+        {
+            m.Level = 1;
+            m.OffsetX = 240;
+        };
+        MapPanel.Click(Find(RightClick(window, panel, At(window, panel, 0, 0)), "Move…"));
+        await Ui.WaitUntil(() => market.Z == 1, what: "room moved to level 1");
+        Assert.Equal((960, 480), (market.X, market.Y));
+        Assert.Equal(1, mapper.View.Level);
+        Assert.Equal("+1", mapper.LevelText);
+        var dialog = f.Windows.MoveDialogs[^1];
+        Assert.Equal("Move Room", dialog.Title);
+        Assert.Contains("Market Street", dialog.Summary);
+        Assert.Equal("Undo Move to level", mapper.UndoText);
+        mapper.UndoCommand.Execute(null);
+        Assert.Equal((720, 480, 0), (market.X, market.Y, market.Z));
+
+        // The selection (two rooms) goes in one step; cancelling moves nothing.
+        mapper.View.Level = 0;
+        Ui.Drain();
+        mapper.View.SelectRooms([market.Id, spice.Id]);
+        f.Windows.EditMoveRooms = m => m.Level = -1;
+        MapPanel.Click(Find(RightClick(window, panel, At(window, panel, 0, 0)), "Move 2 Rooms…"));
+        await Ui.WaitUntil(() => spice.Z == -1, what: "selection moved to level -1");
+        Assert.Equal((-1, -1), (market.Z, spice.Z));
+        Assert.Equal("Move 2 Rooms", f.Windows.MoveDialogs[^1].Title);
+        mapper.UndoCommand.Execute(null);
+        Assert.Equal((0, 0), (market.Z, spice.Z));
+        mapper.View.Level = 0;
+        Ui.Drain();
+        f.Windows.EditMoveRooms = null;
+        Assert.False(await mapper.MoveRoomsAsync(market.Id));
+        Assert.Equal(0, market.Z);
+
+        // Invalid input keeps the dialog open.
+        var invalid = new MoveRoomsViewModel(mapper.Map!, [market.Id], [], mapper.View.ZoneId, 0) { Level = 1.5m };
+        invalid.OkCommand.Execute(null);
+        Assert.False(invalid.Accepted);
+        Assert.NotNull(invalid.Error);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task EditMode_AddRooms_And_Labels_With_The_Tools()
     {
         using var f = new Fixture();
@@ -359,10 +472,46 @@ public class MapperEditingTests
         using (var frame = zone.CaptureRenderedFrame()!) MapperRenderTests.Save(frame, "mapper-zone-properties.png");
         zone.Close();
 
+        var rooms = new[] { f.Room(1004).Id, f.Room(1005).Id };
+        var sink = new BindingErrorSink();
+        var previous = Logger.Sink;
+        Logger.Sink = sink;
+        try
+        {
+            var move = new MoveRoomsWindow { DataContext = new MoveRoomsViewModel(f.Mapper.Map!, rooms, [], f.Mapper.View.ZoneId, 0) };
+            move.Show();
+            Ui.Drain();
+            Assert.Equal("Move 2 Rooms", move.Title);
+            using (var frame = move.CaptureRenderedFrame()!) MapperRenderTests.Save(frame, "mapper-move-rooms.png");
+            move.Close();
+        }
+        finally
+        {
+            Logger.Sink = previous;
+        }
+        Assert.Empty(sink.Errors);
+
         var room = new RoomPropertiesWindow { DataContext = new RoomPropertiesViewModel(f.Mapper.Map!, f.Room(1004)) };
         room.Show();
         Ui.Drain();
         using (var frame = room.CaptureRenderedFrame()!) MapperRenderTests.Save(frame, "mapper-room-properties.png");
         room.Close();
+    }
+
+    private sealed class BindingErrorSink : ILogSink
+    {
+        public List<string> Errors { get; } = [];
+
+        public bool IsEnabled(LogEventLevel level, string area) =>
+            level >= LogEventLevel.Warning && area is LogArea.Binding or LogArea.Property;
+
+        public void Log(LogEventLevel level, string area, object? source, string messageTemplate) =>
+            Log(level, area, source, messageTemplate, []);
+
+        public void Log(LogEventLevel level, string area, object? source, string messageTemplate, params object?[] propertyValues)
+        {
+            if (IsEnabled(level, area))
+                lock (Errors) Errors.Add($"[{area}] {messageTemplate} ({string.Join(", ", propertyValues)}) on {source}");
+        }
     }
 }

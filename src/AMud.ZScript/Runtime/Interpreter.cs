@@ -88,6 +88,7 @@ internal sealed class Interpreter
     public ValueTask<Flow> RunStatementAsync(Statement stmt, ExecutionFrame f)
     {
         if (f.Depth > MaxDepth) throw new ZScriptRuntimeException("Script nesting too deep (recursive alias or function?)");
+        StackGuard.Ensure();
         if (f.IsFunction) return RunStatementCore(stmt, f);
         var depth = f.EnterStatement();
         ValueTask<Flow> run;

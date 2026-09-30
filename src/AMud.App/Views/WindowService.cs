@@ -30,8 +30,16 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
             });
             return files.Count > 0 ? files[0].TryGetLocalPath() : null;
         };
+        vm.Ask = (question, buttons) =>
+            ScriptDialogs.CreateYesNo(question, buttons.Select((b, i) => new DialogButton(b, IsDefault: i == 0)).ToList()).ShowDialog<int?>(dialog);
         vm.CloseRequested += profile => dialog.Close(profile);
-        dialog.Closing += (_, _) => vm.SaveChanges();
+        dialog.Closing += (_, e) =>
+        {
+            // The window's close button with unsaved edits: ask Save / Discard / Cancel first.
+            if (vm.CanCloseNow) return;
+            e.Cancel = true;
+            vm.CloseCommand.Execute(null);
+        };
         return await dialog.ShowDialog<Profile?>(owner);
     }
 

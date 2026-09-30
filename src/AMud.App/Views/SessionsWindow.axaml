@@ -26,7 +26,11 @@
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:ProfileItemViewModel">
               <StackPanel Margin="2,2">
-                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                  <TextBlock Classes="detail" Text="● unsaved" IsVisible="{Binding HasChanges}" VerticalAlignment="Center"
+                             ToolTip.Tip="This session has changes that are not saved (Save or Revert)" />
+                </StackPanel>
                 <TextBlock Classes="detail" Text="{Binding Address}" />
               </StackPanel>
             </DataTemplate>
@@ -56,7 +60,7 @@
                     SelectedItem="{Binding Encoding}" Width="160" />
 
           <TextBlock Grid.Row="4" Classes="fieldLabel" Text="Character" />
-          <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Character}" PlaceholderText="(optional, for auto-login)" />
+          <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Character}" PlaceholderText="(blank: detected at your second login)" />
 
           <TextBlock Grid.Row="5" Classes="fieldLabel" Text="Password" />
           <TextBox Grid.Row="5" Grid.Column="1" x:Name="PasswordBox" Text="{Binding Password}" PasswordChar="•" RevealPassword="False"
@@ -65,8 +69,14 @@
           <CheckBox Grid.Row="6" Grid.Column="1" IsChecked="{Binding SavePassword}" IsEnabled="{Binding CanSavePassword}"
                     Content="{Binding SavePasswordText}" />
 
-          <CheckBox Grid.Row="7" Grid.Column="1" IsChecked="{Binding AutoLogin}"
-                    Content="Log in automatically (send the character and password when the MUD asks)" />
+          <StackPanel Grid.Row="7" Grid.Column="1" Spacing="4">
+            <CheckBox x:Name="AutoLoginBox" IsChecked="{Binding AutoLogin}"
+                      Content="Log in automatically (the AutoLog class sends the character and password when the MUD asks)" />
+            <TextBlock Classes="detail" Text="{Binding AutoLogStatus}" TextWrapping="Wrap" Margin="28,0,0,0" />
+            <Button Content="Detect My Next Login" Command="{Binding DetectLoginCommand}" IsVisible="{Binding CanDetectLogin}"
+                    Margin="28,2,0,0" HorizontalAlignment="Left"
+                    ToolTip.Tip="Watch the next login (even the first connection) and offer to create the AutoLog triggers" />
+          </StackPanel>
 
           <TextBlock Grid.Row="8" Classes="fieldLabel" Text="Map file" />
           <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding MapFile}" PlaceholderText="(none)" />
@@ -98,10 +108,18 @@
     </ScrollViewer>
 
     <Border Grid.Row="1" Grid.ColumnSpan="2" Classes="panel" BorderThickness="0,1,0,0" Padding="12,10">
-      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-        <Button Content="Close" Command="{Binding CloseCommand}" IsCancel="True" />
-        <Button Content="Connect" Command="{Binding ConnectCommand}" IsDefault="True" Classes="accent" />
-      </StackPanel>
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8">
+          <Button x:Name="RevertButton" Content="Revert" Command="{Binding RevertCommand}"
+                  ToolTip.Tip="Throw away the changes to this session (a new session is removed)" />
+          <Button x:Name="SaveButton" Content="Save" Command="{Binding SaveCommand}"
+                  ToolTip.Tip="Save the changes to this session (⌘S / Ctrl+S)" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+          <Button Content="Close" Command="{Binding CloseCommand}" IsCancel="True" />
+          <Button Content="Connect" Command="{Binding ConnectCommand}" IsDefault="True" Classes="accent" />
+        </StackPanel>
+      </DockPanel>
     </Border>
   </Grid>
 </Window>

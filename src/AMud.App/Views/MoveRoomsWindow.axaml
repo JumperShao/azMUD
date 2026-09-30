@@ -1,0 +1,35 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AMud.App.ViewModels"
+        x:Class="AMud.App.Views.MoveRoomsWindow"
+        x:DataType="vm:MoveRoomsViewModel"
+        Title="{Binding Title}"
+        Width="420" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <!-- Move rooms to another level (Z), optionally shifted east/south. One undo step. -->
+  <StackPanel Margin="20" Spacing="12">
+    <TextBlock Classes="detail" Text="{Binding Summary}" />
+    <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
+      <TextBlock Classes="fieldLabel" Text="Level" />
+      <StackPanel Grid.Column="1" Spacing="4">
+        <NumericUpDown x:Name="LevelBox" Value="{Binding Level}" Minimum="-1000" Maximum="1000" Increment="1" FormatString="0"
+                       Width="120" HorizontalAlignment="Left" ToolTip.Tip="The level (Z) the rooms go to: up is +1, down is -1" />
+        <TextBlock Classes="detail" Text="{Binding LevelsText}" TextWrapping="Wrap" />
+      </StackPanel>
+
+      <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Shift east" />
+      <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding OffsetX}" Increment="{Binding GridX}" Minimum="-1000000" Maximum="1000000"
+                     FormatString="0" Width="120" HorizontalAlignment="Left" ToolTip.Tip="Map units (negative: west); rooms are usually 240 apart" />
+
+      <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Shift south" />
+      <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding OffsetY}" Increment="{Binding GridY}" Minimum="-1000000" Maximum="1000000"
+                     FormatString="0" Width="120" HorizontalAlignment="Left" ToolTip.Tip="Map units (negative: north)" />
+    </Grid>
+    <TextBlock Text="{Binding Error}" Foreground="{DynamicResource ErrorForegroundBrush}" TextWrapping="Wrap"
+               IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
+      <Button Content="Move" Command="{Binding OkCommand}" IsDefault="True" Classes="accent" />
+    </StackPanel>
+  </StackPanel>
+</Window>

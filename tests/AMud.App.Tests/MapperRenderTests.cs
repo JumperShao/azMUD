@@ -59,8 +59,8 @@ public class MapperRenderTests
     {
         var app = Application.Current!;
         var previous = app.RequestedThemeVariant;
-        app.RequestedThemeVariant = variant == "dark" ? ThemeVariant.Dark : ThemeVariant.Light;
         var (vm, dir) = ViewModelWithMap("Theme");
+        app.RequestedThemeVariant = variant == "dark" ? ThemeVariant.Dark : ThemeVariant.Light; // after the view model, which applies the Theme preference
         try
         {
             await Ui.WaitUntil(() => vm.Mapper.HasMap, what: "map opened");
@@ -105,8 +105,8 @@ public class MapperRenderTests
     {
         var app = Application.Current!;
         var previous = app.RequestedThemeVariant;
-        app.RequestedThemeVariant = variant == "dark" ? ThemeVariant.Dark : ThemeVariant.Light;
         var (vm, dir) = ViewModelWithMap("Edit");
+        app.RequestedThemeVariant = variant == "dark" ? ThemeVariant.Dark : ThemeVariant.Light; // after the view model, which applies the Theme preference
         try
         {
             await Ui.WaitUntil(() => vm.Mapper.HasMap, what: "map opened");

@@ -46,6 +46,7 @@ public sealed class TriggerProcessor : ITriggerControl
     private readonly Dictionary<string, HashSet<PatternKey>> _dependents = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<Trigger, StateInfo> _states = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<Trigger> _running = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<Trigger> _evaluating = new(ReferenceEqualityComparer.Instance);
     private IPatternCompiler _compiler;
     private List<Trigger>? _triggers;
     private int _gagLevel;
@@ -180,7 +181,9 @@ public sealed class TriggerProcessor : ITriggerControl
         if (IgnoreTriggers || _noTriggerDepth > 0) return;
         foreach (var t in Triggers)
         {
-            if (t.Parent is null || !t.IsEffectivelyEnabled || _running.Contains(t)) continue;
+            // _evaluating: an expression whose evaluation changes a variable (a function with #VAR) would otherwise
+            // re-test itself from inside its own evaluation, recursing until the stack overflows.
+            if (t.Parent is null || !t.IsEffectivelyEnabled || _running.Contains(t) || _evaluating.Contains(t)) continue;
             var st = _states.GetValueOrDefault(t);
             var index = st?.Index ?? 0;
             var (type, _) = StateType(t, index);
@@ -188,7 +191,16 @@ public sealed class TriggerProcessor : ITriggerControl
             Guard(t, () =>
             {
                 st ??= GetOrCreateState(t);
-                var value = EvaluateExpression(StatePattern(t, index), StateLanguage(t, index), null);
+                bool value;
+                _evaluating.Add(t);
+                try
+                {
+                    value = EvaluateExpression(StatePattern(t, index), StateLanguage(t, index), null);
+                }
+                finally
+                {
+                    _evaluating.Remove(t);
+                }
                 if (index == 0)
                 {
                     // #TRIGGER (expr): fires when the expression becomes true.

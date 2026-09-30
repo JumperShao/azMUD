@@ -210,6 +210,11 @@ public sealed class SoundManager : IDisposable
                 handle.Dispose();
             }
         }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+        {
+            // The player process went away underneath us (typically while the session closes); nothing to report.
+            if (!_disposed) Problem?.Invoke($"Cannot play {Path.GetFileName(playing.File)}: {ex.Message}");
+        }
         finally
         {
             lock (_gate)

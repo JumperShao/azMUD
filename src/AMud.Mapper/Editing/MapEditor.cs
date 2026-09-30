@@ -349,12 +349,24 @@ public sealed class MapEditor
         if (exit is null) return;
         using var g = Group("Delete link");
         var reverse = Database.Exits.Get(exit.ReverseId);
+        var metas = new[] { exit.MetaId, reverse?.MetaId ?? -1 };
         if (reverse is not null)
         {
             if (bothHalves) Execute(new RemoveRecordEdit<MapExit>(Database.Exits, reverse, "Remove exit"));
-            else SetProperty(reverse, nameof(MapExit.ReverseId), -1);
+            else
+            {
+                // The bends stay with the remaining half (both halves share one MetaTbl row).
+                var bends = reverse.FromId == exit.ToId ? reverse.Bends : [];
+                if (reverse.MetaId <= 0 && exit.MetaId > 0 && bends.Count > 0) SetProperty(reverse, nameof(MapExit.MetaId), exit.MetaId);
+                SetProperty(reverse, nameof(MapExit.ReverseId), -1);
+                Execute(new RemoveRecordEdit<MapExit>(Database.Exits, exit, "Remove exit"));
+                KeepBends(reverse, bends);
+                RemoveUnreferencedMetas(metas);
+                return;
+            }
         }
         Execute(new RemoveRecordEdit<MapExit>(Database.Exits, exit, "Remove exit"));
+        RemoveUnreferencedMetas(metas);
     }
 
     /// <summary>Makes a link one-way from this half: the reverse half is removed.</summary>
@@ -363,9 +375,16 @@ public sealed class MapEditor
         var exit = Database.Exits.Get(exitId);
         if (exit is null) return;
         using var g = Group("One way");
+        var bends = exit.Bends;
         if (Database.Exits.Get(exit.ReverseId) is { } rev && rev.FromId == exit.ToId)
+        {
+            // The bends stay with the remaining half (both halves share one MetaTbl row).
+            if (exit.MetaId <= 0 && rev.MetaId > 0 && bends.Count > 0) SetProperty(exit, nameof(MapExit.MetaId), rev.MetaId);
             Execute(new RemoveRecordEdit<MapExit>(Database.Exits, rev, "Remove exit"));
+            RemoveUnreferencedMetas([rev.MetaId]);
+        }
         SetProperty(exit, nameof(MapExit.ReverseId), -1);
+        KeepBends(exit, bends);
     }
 
     /// <summary>Marks a link half as a door (kind 1) or locked door (kind 2), optionally naming the door (<c>#DOOR</c>).</summary>
@@ -400,6 +419,200 @@ public sealed class MapEditor
         SetProperty(exit, nameof(MapExit.ReverseId), back.Id);
         if (!exit.ArrivalDirection.IsStandard()) SetProperty(exit, nameof(MapExit.ArrivalDirection), backDir);
         return back;
+    }
+
+    // ------------------------------------------------------------------ link bends and ends
+
+    /// <summary>The bend points of a link (<c>MetaTbl</c>), in order from the exit's <c>FromID</c>; empty when straight.</summary>
+    public IReadOnlyList<(int X, int Y)> GetBends(int exitId) => Database.Exits.Get(exitId)?.Bends ?? [];
+
+    /// <summary>
+    /// Replaces the bend points of a link (both halves of a two-way link), given in order from the exit's
+    /// <c>FromID</c>, as cMUD stores them: one <c>MetaTbl</c> row (<c>DrawData</c> = <see cref="MapMeta.EncodePoints"/>,
+    /// <c>HasData = 'Y'</c>) whose id is the <c>MetaID</c> of both halves, ordered from the <c>FromID</c> of the lower
+    /// half. No points straightens the link: <c>MetaID = -1</c> and the row is deleted. One undo step; false when
+    /// nothing changed.
+    /// </summary>
+    public bool SetBends(int exitId, IReadOnlyList<(int X, int Y)> points)
+    {
+        if (Database.Exits.Get(exitId) is not { } exit || exit.Bends.SequenceEqual(points)) return false;
+        using var g = Group(points.Count == 0 ? "Straighten link" : "Set bends");
+        SetBendsCore(exit, points);
+        return true;
+    }
+
+    /// <summary>Inserts a bend at <paramref name="index"/> (0 = next to the exit's <c>FromID</c>). Returns the index used, or -1.</summary>
+    public int AddBend(int exitId, int index, int x, int y)
+    {
+        if (Database.Exits.Get(exitId) is not { } exit) return -1;
+        var bends = exit.Bends.ToList();
+        index = Math.Clamp(index, 0, bends.Count);
+        bends.Insert(index, (x, y));
+        using var g = Group("Add bend");
+        SetBendsCore(exit, bends);
+        return index;
+    }
+
+    /// <summary>Moves bend <paramref name="index"/> of a link (a drag: one undo step). False when out of range or unchanged.</summary>
+    public bool MoveBend(int exitId, int index, int x, int y)
+    {
+        if (Database.Exits.Get(exitId) is not { } exit) return false;
+        var bends = exit.Bends.ToList();
+        if (index < 0 || index >= bends.Count || bends[index] == (x, y)) return false;
+        bends[index] = (x, y);
+        using var g = Group("Move bend");
+        SetBendsCore(exit, bends);
+        return true;
+    }
+
+    /// <summary>Removes bend <paramref name="index"/> of a link (the last one straightens it). False when out of range.</summary>
+    public bool RemoveBend(int exitId, int index)
+    {
+        if (Database.Exits.Get(exitId) is not { } exit) return false;
+        var bends = exit.Bends.ToList();
+        if (index < 0 || index >= bends.Count) return false;
+        bends.RemoveAt(index);
+        using var g = Group("Remove bend");
+        SetBendsCore(exit, bends);
+        return true;
+    }
+
+    /// <summary>Removes every bend of a link ("Straighten Link"). False when it had none.</summary>
+    public bool StraightenLink(int exitId) => SetBends(exitId, []);
+
+    private void SetBendsCore(MapExit exit, IReadOnlyList<(int X, int Y)> points)
+    {
+        var reverse = exit.Reverse;
+        var halves = reverse is null ? new[] { exit } : [exit, reverse];
+        var old = halves.Select(h => h.MetaId).Where(id => id > 0).Distinct().ToList();
+        var (meta, _) = exit.BendSource;
+        // A row that other links use too (never seen in cMUD maps) is left to them: this link gets its own.
+        if (meta is not null && Database.Exits.Any(e => e.MetaId == meta.Id && !halves.Contains(e))) meta = null;
+        if (points.Count == 0)
+        {
+            foreach (var h in halves)
+                if (h.MetaId > 0) SetProperty(h, nameof(MapExit.MetaId), -1);
+            RemoveUnreferencedMetas(old);
+            return;
+        }
+        var owner = reverse is not null && reverse.Id < exit.Id ? reverse : exit;
+        var stored = ReferenceEquals(owner, exit) ? points : points.Reverse().ToList();
+        if (meta is null)
+        {
+            meta = new MapMeta
+            {
+                Id = Database.AllocateId("MetaTbl"), DrawData = MapMeta.EncodePoints(stored), HasData = true,
+                Modified = MapDatabase.Timestamp(),
+            };
+            Execute(new AddRecordEdit<MapMeta>(Database.Metas, meta, "Add bends"));
+        }
+        else
+        {
+            SetProperty(meta, nameof(MapMeta.DrawData), MapMeta.EncodePoints(stored, meta.DrawData?.StoredAsText ?? true));
+            SetProperty(meta, nameof(MapMeta.HasData), true);
+        }
+        foreach (var h in halves) SetProperty(h, nameof(MapExit.MetaId), meta.Id);
+        RemoveUnreferencedMetas(old);
+    }
+
+    /// <summary>After the other half of a link was removed, keeps the bends of <paramref name="exit"/> in the same order.</summary>
+    private void KeepBends(MapExit exit, IReadOnlyList<(int X, int Y)> bends)
+    {
+        if (bends.Count > 0 && !exit.Bends.SequenceEqual(bends)) SetBendsCore(exit, bends);
+    }
+
+    /// <summary>Deletes the MetaTbl rows among <paramref name="metaIds"/> that no exit references any more.</summary>
+    private void RemoveUnreferencedMetas(IEnumerable<int> metaIds)
+    {
+        foreach (var id in metaIds.Where(id => id > 0).Distinct().ToList())
+            if (Database.Metas.Get(id) is { } meta && !Database.Exits.Any(e => e.MetaId == id))
+                Execute(new RemoveRecordEdit<MapMeta>(Database.Metas, meta, "Remove bends"));
+    }
+
+    /// <summary>
+    /// Moves the end of a link that is at room <paramref name="atRoomId"/> to room <paramref name="toRoomId"/> (dragging
+    /// a link's end in the map). The link keeps its kind, door, command, tested flag and bends. For a two-way link the
+    /// reverse half moves with it (it leaves, or arrives at, the new room), so the pair stays consistent. The end
+    /// attaches on <paramref name="side"/>, or on the side it used before when null; an unexplored stub of the new room on
+    /// that side is removed (the link replaces it). A link cannot be moved onto the room at its other end. One undo step.
+    /// </summary>
+    public bool MoveLinkEnd(int exitId, int atRoomId, int toRoomId, MapDir? side = null)
+    {
+        if (Database.Exits.Get(exitId) is not { } exit || exit.IsStub || exit.FromId == exit.ToId) return false;
+        if (Database.GetRoom(toRoomId) is null) return false;
+        var moveTo = atRoomId == exit.ToId;
+        if (!moveTo && atRoomId != exit.FromId) return false;
+        if (toRoomId == (moveTo ? exit.FromId : exit.ToId)) return false;
+        var reverse = exit.Reverse;
+        var oldSide = moveTo ? exit.ArrivalDirection : exit.Direction;
+        if (toRoomId == atRoomId && (side is null || side == oldSide)) return false;
+        using var g = Group("Move link end");
+        if (moveTo)
+        {
+            SetProperty(exit, nameof(MapExit.ToId), toRoomId);
+            if (side is { } arrive) SetProperty(exit, nameof(MapExit.ArrivalDirection), arrive);
+            if (reverse is not null)
+            {
+                SetProperty(reverse, nameof(MapExit.FromId), toRoomId);
+                if (side is { } leave) SetProperty(reverse, nameof(MapExit.Direction), leave);
+                RemoveReplacedStub(toRoomId, reverse);
+            }
+        }
+        else
+        {
+            SetProperty(exit, nameof(MapExit.FromId), toRoomId);
+            if (side is { } leave) SetProperty(exit, nameof(MapExit.Direction), leave);
+            if (reverse is not null)
+            {
+                SetProperty(reverse, nameof(MapExit.ToId), toRoomId);
+                if (side is { } arrive) SetProperty(reverse, nameof(MapExit.ArrivalDirection), arrive);
+            }
+            RemoveReplacedStub(toRoomId, exit);
+        }
+        UpdateZoneLinkFlag(exit);
+        if (reverse is not null) UpdateZoneLinkFlag(reverse);
+        return true;
+    }
+
+    /// <summary>Removes an unexplored stub of <paramref name="roomId"/> in the direction (and command) of <paramref name="link"/>.</summary>
+    private void RemoveReplacedStub(int roomId, MapExit link)
+    {
+        var stub = Database.ExitsFrom(roomId).FirstOrDefault(e => e.Id != link.Id && e.ToId == e.FromId && e.IsStub &&
+                                                                  e.Direction == link.Direction &&
+                                                                  e.Command.Equals(link.Command, StringComparison.OrdinalIgnoreCase));
+        if (stub is not null) Execute(new RemoveRecordEdit<MapExit>(Database.Exits, stub, "Remove exit"));
+    }
+
+    /// <summary>Sets or clears the zone-link flag of a link half from the zones of its rooms.</summary>
+    private void UpdateZoneLinkFlag(MapExit e)
+    {
+        if (e.IsStub || Database.GetRoom(e.FromId) is not { } from || Database.GetRoom(e.ToId) is not { } to) return;
+        SetProperty(e, nameof(MapExit.Flags), from.ZoneId != to.ZoneId ? e.Flags | ExitFlags.ZoneStub : e.Flags & ~ExitFlags.ZoneStub);
+    }
+
+    // ------------------------------------------------------------------ levels
+
+    /// <summary>
+    /// Moves rooms (and labels) to level <paramref name="level"/> (Z), shifted by <paramref name="dx"/>/<paramref name="dy"/>
+    /// map units: the mapper's Move dialog. Links to rooms left on the old level become cross-level links. One undo step.
+    /// </summary>
+    public void MoveObjectsToLevel(IEnumerable<int> roomIds, IEnumerable<int> labelIds, int level, int dx = 0, int dy = 0)
+    {
+        using var g = Group("Move to level");
+        foreach (var id in roomIds.Distinct().ToList())
+        {
+            if (Database.Rooms.Get(id) is not { } r) continue;
+            if (dx != 0) SetProperty(r, nameof(MapRoom.X), r.X + dx);
+            if (dy != 0) SetProperty(r, nameof(MapRoom.Y), r.Y + dy);
+            SetProperty(r, nameof(MapRoom.Z), level);
+        }
+        foreach (var id in labelIds.Distinct().ToList())
+        {
+            if (Database.Labels.Get(id) is not { } l) continue;
+            if (dx != 0) SetProperty(l, nameof(MapLabel.X), l.X + dx);
+            if (dy != 0) SetProperty(l, nameof(MapLabel.Y), l.Y + dy);
+            SetProperty(l, nameof(MapLabel.Z), level);
+        }
     }
 
     /// <summary>Moves rooms and labels by the same delta as one undo step (dragging a selection on the map).</summary>

@@ -1,0 +1,47 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AMud.App.ViewModels"
+        x:Class="AMud.App.Views.AutoLogWindow"
+        x:DataType="vm:AutoLogWizardViewModel"
+        Title="{Binding Title}"
+        Width="560" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <!-- cMUD's AutoLog popup: what the login looked like, editable, before the AutoLog triggers are created. -->
+  <StackPanel Margin="20" Spacing="12">
+    <TextBlock Classes="sectionHeader" Text="{Binding Title}" TextWrapping="Wrap" />
+    <TextBlock TextWrapping="Wrap"
+               Text="aMUD watched you log in. It can create an AutoLog class with a trigger for each prompt (#CH sends the character name, #PW the password) so the next connection logs in by itself. It switches itself off after five commands." />
+    <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+      <TextBlock Grid.Row="0" Classes="fieldLabel" Text="Name prompt" />
+      <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
+        <TextBox x:Name="NamePatternBox" Classes="mono" Text="{Binding NamePattern}"
+                 ToolTip.Tip="The trigger pattern (zMUD syntax: ^ anchors it, ~ escapes special characters)" />
+        <TextBlock Classes="detail" Text="{Binding NamePrompt, StringFormat='The MUD asked: {0}'}" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+
+      <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Character" />
+      <TextBox Grid.Row="1" Grid.Column="1" x:Name="CharacterBox" Text="{Binding Character}" />
+
+      <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Password prompt" />
+      <StackPanel Grid.Row="2" Grid.Column="1" Spacing="2">
+        <TextBox Classes="mono" Text="{Binding PasswordPattern}" />
+        <TextBlock Classes="detail" Text="{Binding PasswordPrompt, StringFormat='The MUD asked: {0}'}" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+
+      <TextBlock Grid.Row="3" Classes="fieldLabel" Text="Password" />
+      <DockPanel Grid.Row="3" Grid.Column="1">
+        <ToggleButton DockPanel.Dock="Right" Margin="6,0,0,0" Content="Show" IsChecked="{Binding RevealPassword}"
+                      ToolTip.Tip="Show the password" />
+        <TextBox x:Name="PasswordBox" Text="{Binding Password}" PasswordChar="•" RevealPassword="{Binding RevealPassword}" />
+      </DockPanel>
+
+      <TextBlock Grid.Row="4" Grid.Column="1" Classes="detail" Text="{Binding PasswordNote}" TextWrapping="Wrap" />
+    </Grid>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,6,0,0">
+      <Button Content="Never for this session" Command="{Binding NeverCommand}"
+              ToolTip.Tip="Don't offer this again (the sessions list can turn detection back on)" />
+      <Button Content="Not now" Command="{Binding NotNowCommand}" IsCancel="True" ToolTip.Tip="Ask again at the next login" />
+      <Button Content="Create" Command="{Binding CreateCommand}" IsDefault="True" Classes="accent" />
+    </StackPanel>
+  </StackPanel>
+</Window>

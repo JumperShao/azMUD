@@ -105,6 +105,12 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
     public InputHistory History { get; } = new();
 
     /// <summary>The history character (<c>!</c>; #DEFAULT position 4). Only used on the command line.</summary>
+    /// <summary>
+    /// Show a one-line hint when text typed on the command line expands an <c>@variable</c> that does not exist
+    /// (<c>someone@example.com</c> sends <c>amud.com</c>, as in cMUD). Off by default: cMUD says nothing.
+    /// </summary>
+    public bool WarnUndefinedVariables { get; set; }
+
     public char HistoryChar { get; set; } = '!';
 
     /// <summary>The window focus character (<c>:</c> in <c>name:command</c>; #DEFAULT position 7).</summary>
@@ -435,7 +441,10 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         ReportDiagnostics(script, null);
         var frame = RootFrame(context ?? new ScriptContext());
         frame.OutputWindow = window;
-        return Track(RunRootAsync(script.Root, frame));
+        if (WarnUndefinedVariables) frame.UndefinedVariables = [];
+        var run = Track(RunRootAsync(script.Root, frame));
+        if (frame.UndefinedVariables is { Count: > 0 } undefined) HintUndefinedVariables(input, undefined, chars.Escape);
+        return run;
     }
 
     /// <summary>
@@ -781,6 +790,23 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
             start = i + 1;
         }
         if (start < text.Length) yield return text[start..];
+    }
+
+    /// <summary>
+    /// The hint for <see cref="WarnUndefinedVariables"/>: which <c>@names</c> expanded to nothing, and the line with them
+    /// escaped (<c>someone~@example.com</c>).
+    /// </summary>
+    private void HintUndefinedVariables(string input, List<string> names, char escape)
+    {
+        var escaped = input;
+        foreach (var name in names)
+            escaped = System.Text.RegularExpressions.Regex.Replace(escaped,
+                "(?<!" + System.Text.RegularExpressions.Regex.Escape(escape.ToString()) + ")@" + System.Text.RegularExpressions.Regex.Escape(name) + "(?![A-Za-z0-9_])",
+                escape + "@" + name.Replace("$", "$$", StringComparison.Ordinal), System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var list = string.Join(", ", names.Select(n => "@" + n));
+        var verb = names.Count == 1 ? "is not a variable, so it" : "are not variables, so they";
+        var text = $"{list} {verb} expanded to nothing. To send a literal @, type {escape}@: {escaped}";
+        Host?.Echo(new StyledLine(text, new TextStyle(RgbColor.FromHex("#8FA8C8"), RgbColor.Default, TextAttributes.Italic)));
     }
 
     /// <summary>Displays local text (#SAY/#ECHO): after the triggering line inside a trigger, else immediately.</summary>

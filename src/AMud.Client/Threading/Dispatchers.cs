@@ -75,7 +75,9 @@ public sealed class ScriptThreadDispatcher : IScriptDispatcher, IDisposable
 
     public ScriptThreadDispatcher(string name = "aMUD script thread")
     {
-        _thread = new Thread(Run) { IsBackground = true, Name = name };
+        // As much stack as a UI thread has (8 MB on macOS), rather than the smaller default of secondary threads: scripts
+        // nest (aliases, functions, events), and the engines stop runaway nesting before the stack runs out.
+        _thread = new Thread(Run, maxStackSize: 8 * 1024 * 1024) { IsBackground = true, Name = name };
         _thread.Start();
     }
 

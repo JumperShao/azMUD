@@ -20,15 +20,15 @@ client session gets both script engines (see *Scripting* below).
 
 | Folder | Contents |
 | --- | --- |
-| `Session/` | `IMudSession` (UI-facing session adapter), `ISessionFactory`, `ClientMudSession` + `ClientSessionFactory` (real AMud.Client sessions), `AutoLogin`, `AvaloniaScriptDispatcher` (UI thread = script thread), `LoopbackMud` (in-process scripted GMCP MUD + matching map, for `--loopback`, tests and the tour), `DemoSession` (fake MUD) + `DemoAnsi` |
+| `Session/` | `IMudSession` (UI-facing session adapter), `ISessionFactory`, `ClientMudSession` + `ClientSessionFactory` (real AMud.Client sessions), `AutoLog` + `AutoLogDetector` (cMUD's AutoLog class and login detection), `AvaloniaScriptDispatcher` (UI thread = script thread), `LoopbackMud` (in-process scripted GMCP MUD + matching map, for `--loopback`, tests and the tour), `DemoSession` (fake MUD) + `DemoAnsi` |
 | `Sound/` | `ISoundPlayer` / `ISoundPlayback` with `MacSoundPlayer` (`afplay`, `NSBeep`), `WindowsSoundPlayer` (winmm MCI, `MessageBeep`), `LinuxSoundPlayer` (`ffplay`/`paplay`/`pw-play`/`aplay`) and `NullSoundPlayer`; `SoundManager` (MSP/MXP rules, #PLAY, #BEEP, #MEDIA, downloads) |
 | `Scripting/` | `SessionScripting` (a session's zScript + Lua engines, per-profile folders), `ZScriptBridge` (Lua's `IZScriptBridge` over `ZScriptEngine`) |
 | `Mapping/` | `SessionMapper`: one session ↔ its map (open/create/save, GMCP/MXP/text room data, failure messages, movement, mapper events, Fast/Safe/Slow walking, per-profile `MapperSettings`) |
 | `Output/` | `OutputBuffer` — ring-buffer scrollback addressed by absolute line index, plus the prompt/partial line (lines already shown can be replaced and removed); `OutputFormatter` (text, ANSI and HTML for copying and saving) |
 | `Input/` | `KeyNames` (Avalonia key → zMUD notation), `IKeyMacroHandler` + `ProfileKeyMacroHandler` (macro Send/Append/Daisy chain), `CommandHistory`, `WordCompletionIndex`, `ICommandLineController` / `ICommandLineEditor` / `ICommandLineText` |
 | `Controls/` | `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper), `KeyCaptureBox` (the map control is `AMud.Mapper.UI.MapView`) |
-| `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`: one tab), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `SettingsEditorViewModel` + `SettingNodes.cs` (one node VM per `SettingKind`), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MapperPreferencesViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `PreferencesViewModel`, `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`) |
-| `Views/` | `SessionView` (one tab's content), windows (`MainWindow`, `SessionsWindow`, `DebuggerWindow`, `HelpWindow`, `SettingsEditorWindow`, `MapperWindow`, `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MapperPreferencesWindow`, `PreferencesWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked and detached), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs`, `IMapperDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
+| `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`, `SessionViewModel.AutoLog.cs`: one tab), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `AutoLogWizardViewModel` (+ `IAutoLogDialogs`), `SettingsEditorViewModel` + `SettingNodes.cs` (one node VM per `SettingKind`), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MoveRoomsViewModel`, `MapperPreferencesViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `PreferencesViewModel`, `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`) |
+| `Views/` | `SessionView` (one tab's content), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `DebuggerWindow`, `HelpWindow`, `SettingsEditorWindow`, `MapperWindow`, `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `MapperPreferencesWindow`, `PreferencesWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked and detached), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
 | `Services/` | `IProfileStore` + `NativeProfileStore` (AMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles` |
 | `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark); `Controls.axaml` — control styles referencing those resources |
 | `Assets/` | `Highlighting/ZScript.xshd`, `Highlighting/Lua.xshd` for the script editor; `aMUD.png` (a copy of `build/icon/png/aMUD-256.png`), the window icon |
@@ -213,22 +213,33 @@ which is already a real dialog here.
   button (clears the queue and stops the walk);
 * a right-click menu: Walk Here, Set as Current Room (teleport), Room Properties…, Delete Room, Undo/Redo (MapEditor),
   Centre, Zoom to Fit, Zone Overview, Edit Mode. In edit mode it depends on what is under the pointer: for a room (or the
-  selection) Colour ▸, Kind ▸, Link from *the selected room*, Unlink ▸, Move to Zone ▸ (existing zones or New Zone…) and
-  Delete; for a link One Way (either direction), Two Way, Door ▸ (No Door / Door / Locked Door), Door Name… and Delete
-  Link; for a label Edit Text… and Delete Label; for empty space Add Room Here, Add Label Here… and Zone Properties….
+  selection) Colour ▸, Kind ▸, Link from *the selected room*, Unlink ▸, Move to Zone ▸ (existing zones or New Zone…),
+  Move… (the Move dialog) and Delete; for a link One Way (either direction), Two Way, Door ▸ (No Door / Door / Locked
+  Door), Door Name…, Add Bend Here (Remove Bend on a bend handle), Straighten Link and Delete Link; for a label Edit
+  Text… and Delete Label; for empty space Add Room Here, Add Label Here… and Zone Properties….
 
 **Edit mode** is cMUD's unlocked map: it is `!%maplocked`, so switching the mapper to Map mode unlocks it and Follow mode
 locks it, as in cMUD, and the Edit toggle (or View › Map Edit Mode) sets it. Drag rooms (snapped to the zone grid; the
 whole selection moves), drag from a room's edge to another room to link them, drag labels, drag on empty space to
-select, use the Room and Text tools, double-click a room or label to edit it, Delete to delete. Every edit goes through
-the map's `MapEditor`, so scripts and the UI share one undo stack; Cmd+Z / Shift+Cmd+Z in the map view (and the toolbar
-and menu) undo and redo.
+select, use the Room and Text tools, double-click a room or label to edit it, Delete to delete. A selected link shows
+handles: double-click a link (or Add Bend Here) to add a bend, drag a bend to move it (snapped to half the grid), click
+a bend and press Delete (or Remove Bend) to remove it, Straighten Link to remove them all. Bends are stored as cMUD
+stores them, one `MetaTbl` row shared by both halves of the link (see the Mapper README). Drag the square at an end of a
+selected link onto another room to move that end there: the link keeps its direction at the other end, its kind and
+door, and the reverse half of a two-way link moves with it; it attaches on the edge it is dropped on, or keeps its side
+when dropped inside the room. Dropped on empty space (or on the room at its other end) nothing changes: cMUD's docs do
+not describe turning it into a stub, so aMUD does not. **Move…** in a room's menu opens the Move dialog for the room or
+the selection (with its selected labels): the level to move to (the zone's levels are listed) and an optional shift
+east/south in map units; the view then shows that level. Links to rooms left behind become cross-level stubs. Every
+edit goes through the map's `MapEditor` as one undo step (a whole drag, a whole move), so scripts and the UI share one
+undo stack; Cmd+Z / Shift+Cmd+Z in the map view (and the toolbar and menu) undo and redo.
 
 **Mapper Preferences** (⚙, Settings › Mapper Preferences…; per profile, in `Profile.Options` as `amud.mapper.*`): the
 room capture method and cMUD's text-capture configuration, the failure messages (one pattern per line), the walk mode
 and slow-walk timeout, and **use cMUD colours**. **Zone Properties** edit the name, parent zone (the breadcrumb and
 cMUD's zone tree), background colour and grid spacing/colour as one undo step. `RoomPropertiesWindow` edits the name,
 short name, vnum, kind, colour (with cMUD's standard swatches), cost, notes and Do Not Enter as one undo step.
+`MoveRoomsWindow` (Move…) takes the level and the shift and moves the rooms as one undo step.
 
 **Colours.** The map follows the app theme (light or dark): `MapPanel` reads the `Map*Brush` resources of
 `Styles/Theme.axaml` into a `MapTheme` when the theme changes. cMUD's own colours are used instead when the profile's
@@ -249,7 +260,11 @@ standalone (viewing and editing only).
 history), named windows, status strip, button bar, mapper, find bar and debugger. The tab strip under the title bar
 shows each session's connection dot, %iconstate and window name; × closes the tab, which disconnects the session
 (the last tab leaves an empty one). File › Connect… opens the sessions list and connects in a new tab (the welcome
-tab is reused for the first session); File › Close Session (⌘W); Window › Next/Previous Session and Ctrl+Tab /
+tab is reused for the first session); connecting from the list closes it. When no session is left open after a tab is
+closed, the list opens again, as at startup (Preferences › "Show the sessions list on startup and when the last session is
+closed"; `MainWindowViewModel.ShowSessionsAsync` never opens it twice). A session the MUD disconnected keeps its tab, so
+the output can still be read and the session reconnected: that does not open the list, and while such a tab is open
+closing the others does not either. File › Close Session (⌘W); Window › Next/Previous Session and Ctrl+Tab /
 Ctrl+Shift+Tab switch tabs. Menu commands act on the active tab. Each tab keeps its own view (scroll position, command
 line text); only the active one is shown. `MainWindowViewModel` forwards the active tab's members (`Output`, `Input`,
 `Mapper`...) and raises their change notifications when the tab changes. The display settings (fonts, split scrollback,
@@ -303,12 +318,21 @@ on macOS). Native menu (macOS global menu bar; rendered in-window via `NativeMen
 Import Map…, Open Map…, New Map…, Save Map, Log…, Save Scrollback…, Quit on Windows/Linux — on macOS Quit is in the app
 menu), Edit (Copy, Copy as HTML, Copy with ANSI Colours, Find…, Find Next/Previous, Clear Output), View (Mapper Panel,
 Mapper Window, Map Edit Mode, Settings Editor, split scrollback, Freeze Output, Lua Command Line, Sounds, text size),
-Settings, Window (Next/Previous Session, Script Debugger), Help (Command Reference). The window icon is
+Settings (Settings Editor, Mapper Preferences, Set Up Auto-Login…), Window (Next/Previous Session, Script Debugger), Help (Command Reference). The window icon is
 `Assets/aMUD.png` (Windows and Linux; macOS uses the bundle's icon).
 
 **Sessions dialog** — profile list with name/address, New/Duplicate/Delete, editable name/host/port/encoding/
 character/password/map file, "Save the password in the macOS Keychain" (or the platform's store), "Log in
-automatically", the session's packages (Add Package…, ×), Connect (double-click works too). **Import cMUD
+automatically" (with what AutoLog will do for the session and, while the character and password are blank, Detect My
+Next Login, which also undoes "Never"; see *AutoLog*), the session's packages (Add Package…, ×), Connect (double-click works
+too). The details are a **draft** (`ProfileItemViewModel`): nothing changes until **Save** (⌘S / Ctrl+S; enabled once
+something differs from the saved values, so changing a field back leaves nothing to save; the list marks the session
+"● unsaved"), and **Revert** throws the edits away. Selecting another session, Close (or the window's close button) and
+Connect with unsaved edits ask Save / Discard / Cancel in an in-app dialog (`ScriptDialogs.CreateYesNo`, owned by the
+sessions window); Cancel keeps the edited session selected. New and Duplicate create a draft that joins the list of
+saved sessions only when saved (Revert or Discard drops it; connecting to it asks to save it first); Delete asks for
+confirmation (a never-saved draft is just dropped). Only the fields that were edited are written on Save, so changes a
+running session made meanwhile (AutoLog filling in the character) are kept. **Import cMUD
 Sessions…** reads cMUD's global session list (`sessions.db`, `CmudSessionList`): the schema is undocumented, so as in
 AMud.Import's session-folder importer every table with a host column is read, with the name, port, character,
 password and folder from the columns whose names suggest them; sessions whose name is already in the list are
@@ -324,10 +348,39 @@ command line), the Windows Credential Manager (`advapi32` Cred*), and on Linux `
 stdin); without one, passwords are kept only while aMUD runs. A password found in an older profile file is moved to
 the store and the file rewritten without it.
 
-**Auto-login** (`Session/AutoLogin`) — with "Log in automatically" and a character name, the first name prompt after
-connecting ("By what name…", "Login:", "Name:"…) gets the character and the first password prompt, or the server
-turning echo off, gets the password, sent raw (not echoed). As with cMUD's AutoLog class, it stops after five typed
-commands, two minutes or 200 lines. MXP `<USER>`/`<PASSWORD>` are answered by the Client and count as sent.
+**AutoLog** (`Session/AutoLog`, `Session/AutoLogDetector`) — cMUD's auto-login: triggers in a class folder called
+`AutoLog` (any folder, any case: cMUD packages have `autolog`), typically a name prompt pattern running `#CH` and a
+password prompt pattern running `#PW`. #CH sends `Profile.Character`, #PW sends `Profile.Password` raw (not echoed,
+not logged). The character and password are kept with the session (the password in the credential store, see
+*Passwords*), never in the settings, packages or profile file.
+
+* **Running.** On connect the class is enabled when the session's "Log in automatically" is on
+  (`Profile.Options["amud.autoLogin"]`: `"0"` off, `"1"` or missing on, as in cMUD, so an imported package with an
+  AutoLog class logs in without further setup), and disabled once five command lines have been typed, so the password
+  is never sent into the game; the next connect enables it again. Turning the option off disables the class at once;
+  turning it on enables it at the next connect. While the character and password are both blank, a class whose triggers
+  use them stays off (they would send empty lines).
+* **Detection** (cMUD's first-run wizard). While the character and password are blank, `AutoLogDetector` watches the
+  prompts and the typed commands. A line typed at a prompt-like line (a GA/EOR or timed-out prompt, or a line ending
+  with `:` or `?`) is a name candidate; the line typed next at a password prompt (the server turned echo off with
+  IAC WILL ECHO, or the prompt says "pass") is the password. The login counts as done after five more lines from the MUD
+  or at a prompt that is not a question (the game prompt, a MOTD "[ Press Return to continue ]"); a "Reconnect?" question
+  or Enter at the MOTD in between is fine, and another password prompt first (retyped or wrong password) replaces the
+  password. Detection offers the result from the **second** connection on (the first is usually character creation;
+  `amud.autolog.connections` counts them). On the first one the output says "aMUD saw you log in as Zugg… or *set it up
+  now*": the link, Settings › Set Up Auto-Login… and the sessions dialog's Detect My Next Login detect on the first
+  connection too.
+* **The wizard** (`AutoLogWizardViewModel`, `AutoLogWindow`): the name prompt pattern, character, password prompt pattern
+  and password (masked, with Show), each editable, and Create / Not now / Never for this session. The patterns are the
+  prompt text as a zMUD pattern, anchored and escaped (`What be thy name, adventurer? ` → `^What be thy name,
+  adventurer~?`, `Password: ` → `^Password:`), firing on prompts and lines. **Create** fills in the character and password
+  (saved in the credential store), creates (or updates) the AutoLog class with the two triggers, disabled until the next
+  connect since this login is done, and saves the profile. **Not now** asks again at the next login; **Never** stores
+  `amud.autolog.never`.
+* **Migration.** A profile with a character and password but no AutoLog class (the old heuristic auto-login's
+  profiles, credentials typed into the dialog, sessions imported from cMUD's `sessions.db`) gets a default class on
+  connect: regex triggers for the usual name prompts ("By what name…", "What be thy name…", "Login:", "Name:"…) and
+  password prompts. MXP `<USER>`/`<PASSWORD>` are still answered by the Client.
 
 **Sounds** (`Sound/`) — `SoundManager` plays a session's MSP `!!SOUND`/`!!MUSIC`, MXP `<SOUND>`/`<MUSIC>`, #PLAY,
 #BEEP, #MEDIA and the telnet bell through an `ISoundPlayer` (per OS, see *Layout*; process-based players are started
@@ -406,13 +459,16 @@ under `ThemeDictionaries`; a macOS-look or classic-zMUD theme is a new dictionar
 * Room Properties;
 * the mapper UI (`MapperEditingTests`, `MapperCaptureWalkTests`, `MapperRenderTests`): edit mode in the mapper window
   (drag a room and a multi-selection, Cmd+Z/Shift+Cmd+Z, link by dragging from a room edge, the link menu's one way / two
-  way / locked door / door name / delete, the room menu's colour and kind pickers, delete and undo), the Room and Text
-  tools, label drag and edit, zone properties, Move to New Zone, the breadcrumb, zone list and zone overview, the
+  way / locked door / door name / delete, the room menu's colour and kind pickers, delete and undo), link bends (Add
+  Bend Here, dragging a bend, Straighten Link, Remove Bend, the bend saved to the `.dbm`), dragging a link's end to
+  another room and dropping it on empty space, the Move dialog (one room, the selection, cancel, invalid input), the
+  Room and Text tools, label drag and edit, zone properties, Move to New Zone, the breadcrumb, zone list and zone overview, the
   Mapper Preferences dialog (applied, stored per profile, validated); the plain-text capture on the loopback MUD without
   GMCP (name colour, `look`, "Alas, you cannot go that way." cancelling a move in Map mode, a `#NOMAP` trigger), Slow walks
   (one step in flight, queue indicator, pause on a failed step, resume, clear), Safe and Fast walks, the search (by name
   and vnum, Show, Walk) and the theme / cMUD colour selection; headless renders of the mapper in the light and dark
-  themes, with cMUD colours, in edit mode, with search results, the zone list and a slow walk, and the mapper dialogs;
+  themes, with cMUD colours, in edit mode, with search results, the zone list and a slow walk, and the mapper dialogs
+  (the Move dialog without binding errors);
 * the import merge;
 * `NativeProfileStore`;
 * `CommandHistory`, `WordCompletionIndex` and `KeyNames`;
@@ -427,6 +483,23 @@ under `ThemeDictionaries`; a macOS-look or classic-zMUD theme is a new dictionar
   Send/Append/Daisy chain, keypad walking, one `NotifyMove` per sent command, ESC aborting a `#WHILE` loop (with waits,
   and a busy loop from another thread), engine disposal, and `references/Packages/Mapper.pkg` and
   `references/aardwolf/aardwolf.pkg` imported, connected and exercised without script errors (skipped when absent);
+* `SessionsPaneTests`: the sessions list at startup (not with `--demo` or the preference off), closed by connecting,
+  opened when the last session tab is closed (⌘W, ×) but not while others remain, not on a remote disconnect (the tab
+  stays), the real `SessionsWindow` through `WindowService` (closes on Connect, reopens after the tab's ×, not twice), the
+  real `AutoLogWindow` (fields, masked password and Show, Create, closing = Not now) and the dialog's AutoLog section,
+  without binding errors;
+* `SessionsDialogTests`: the draft (nothing saved until Save, Save enabled only with changes, changing back, Revert),
+  Save / Discard / Cancel when switching sessions, closing and connecting, New and Duplicate as drafts until saved,
+  Delete's confirmation, and the real window (Save enabled by an edit, the list keeping the edited session on Cancel, the
+  close button's question, Discard);
+* `AutoLogTests` (real sessions against `Support/LoginMud`, an Aardwolf-style login: "What be thy name, adventurer? " and
+  IAC WILL ECHO + "Password: " as GA prompts, MOTD, game prompt): nothing offered on the first connection (only the
+  "set it up now" link), the wizard on the second with the detected patterns, Create filling in the credentials and the
+  class, the third connection logged in by the triggers, the class off after five commands, Not now / Never, detect now
+  (the link, the menu), a wrong password, the password never in the output, history, log, debugger or profile JSON, the
+  old option's migration, "Log in automatically" off, an imported cMUD package with an `autolog` class, the real
+  `aardwolf.pkg`'s class (skipped when absent), blank credentials, `ToPattern` against the zMUD pattern compiler, the
+  default patterns and the detector's state machine;
 * `MultiSessionTests`: tabs (the welcome tab reused, closing disconnects, the last tab), #ALL, `name:cmd`/`:name:cmd`/`::cmd`,
   #EXECWIN, #NAME, %sessionnum/%curwin/%window, #SESSION, and the tab strip and per-tab views in `MainWindow` (Ctrl+Tab);
   `TransportHarness` runs real sessions on `InMemoryTransport`s;
@@ -438,8 +511,7 @@ under `ThemeDictionaries`; a macOS-look or classic-zMUD theme is a new dictionar
   repeats and loops, Off, music continue, downloads and the cache, path escapes, #PLAY, #MEDIA, mute), MSP/#PLAY/#BEEP
   through a session, and the real macOS player on `/System/Library/Sounds/Ping.aiff` (skipped elsewhere);
 * `CredentialTests`: `CredentialProfileStore` (no password in the file, load, delete, legacy migration, no store), a real
-  Keychain round trip on macOS that deletes its item (skipped elsewhere), auto-login (name, password on echo-off, not
-  twice, off unless configured, stops after five commands), the sessions dialog fields, and `sessions.db` import from a
+  Keychain round trip on macOS that deletes its item (skipped elsewhere), the sessions dialog fields, and `sessions.db` import from a
   synthetic SQLite file;
 * `ScriptUiFeatureTests`: the Lua command line (Ctrl+`), the debugger (#DEBUG, #WATCH, errors, trigger trace, window),
   #HELP and the help window, %clip, #LAUNCH (documents yes, programs no), %selline/%selword/%selpos/%selected/%caption,
@@ -475,9 +547,8 @@ and appends the flood measurements to `flood-timing.txt`.
   at the next start. `sessions.db` is read heuristically (its schema is not documented); the Windows and Linux sound
   players and credential stores are written against the platform APIs but only the macOS ones were run.
 * Mapper:
-  * edit mode has no link bends (MetaTbl points are drawn but not edited), no drag of an existing link's end to another
-    room, no Move dialog for levels (a room changes level only from scripts, room property `z`), no keyboard creation
-    and no favourites; the zone list is flat (no drag-and-drop zone tree);
+  * edit mode has no keyboard creation and no favourites; bends do not move with rooms that are dragged; the zone list
+    is flat (no drag-and-drop zone tree);
   * the text capture has no cMUD configuration wizard (set the name colour with "Use last room's colour" after a
     room was captured) and no multi-line exits, exits in the prompt or exits in the name line;
   * slow walks send the next step on the room confirmation, not on the following prompt (`PromptStepSlow`).

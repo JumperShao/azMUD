@@ -71,6 +71,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>Plays the sessions' sounds (the platform's player by default; tests use a fake).</summary>
     public ISoundPlayer SoundPlayer { get; set; } = App.SoundPlayer;
 
+    /// <summary>Keeps macOS from napping the app while a session is connected (tests pass a fake).</summary>
+    public BackgroundActivity Activity { get; set; } = BackgroundActivity.Shared;
+
     /// <summary>The clipboard for %clip (set by the main window).</summary>
     public IClipboardService? Clipboard { get; set; }
 
@@ -140,7 +143,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         Activate(Sessions[index]);
     }
 
-    /// <summary>Closes a tab (the active one when null), disconnecting its session.</summary>
+    /// <summary>
+    /// Closes a tab (the active one when null), disconnecting its session. When no session is left open, the sessions list
+    /// opens (as at startup, unless the preferences turn that off). A session the MUD disconnected keeps its tab, so it
+    /// still counts as open.
+    /// </summary>
     [RelayCommand]
     private void CloseSession(SessionViewModel? session)
     {
@@ -158,6 +165,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             Activate(Sessions[index + 1 < Sessions.Count ? index + 1 : index - 1]);
         Sessions.Remove(session);
         session.Dispose();
+        if (!_disposed && Preferences.ShowSessionsOnStartup && !Sessions.Any(s => s.HasSession)) _ = ShowSessionsAsync();
     }
 
     /// <summary>The session tab whose window name (or profile name) is <paramref name="name"/>, or null.</summary>
@@ -347,11 +355,23 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         return true;
     }
 
+    /// <summary>The sessions list is open.</summary>
+    public bool IsSessionsListOpen { get; private set; }
+
+    /// <summary>Shows the sessions list (once: it is not opened a second time); connecting from it closes it.</summary>
     public async Task ShowSessionsAsync()
     {
-        var profile = await Windows.ShowSessionsAsync();
-        if (profile is not null) ConnectTo(profile);
+        if (IsSessionsListOpen) return;
+        IsSessionsListOpen = true;
+        Profile? profile;
+        try { profile = await Windows.ShowSessionsAsync(); }
+        finally { IsSessionsListOpen = false; }
+        if (profile is not null && !_disposed) ConnectTo(profile);
     }
+
+    /// <summary>Settings › Set Up Auto-Login: detects the active session's login now (see <see cref="AutoLog"/>).</summary>
+    [RelayCommand]
+    private void DetectLogin() => _active.DetectLoginNow();
 
     [RelayCommand]
     private Task NewSession() => ShowSessionsAsync();
@@ -568,6 +588,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     private void ApplyDisplayPreferences()
     {
+        if (Avalonia.Application.Current is { } app)
+            app.RequestedThemeVariant = Preferences.Theme switch
+            {
+                "Light" => Avalonia.Styling.ThemeVariant.Light,
+                "System" => Avalonia.Styling.ThemeVariant.Default,
+                _ => Avalonia.Styling.ThemeVariant.Dark,
+            };
         Display.OutputFont = new FontFamily(Preferences.FontFamily);
         Display.OutputFontSize = Preferences.FontSize;
         Display.SplitScrollback = Preferences.SplitScrollback;

@@ -141,6 +141,7 @@ public partial class MapPanel : UserControl
             zones.Insert(0, Item("New Zone…", () => _ = vm.MoveRoomsToNewZoneAsync(id)));
             if (zones.Count > 1) zones.Insert(1, new Separator());
             items.Add(Submenu("Move to Zone", zones));
+            items.Add(Item(targets.Count > 1 ? $"Move {targets.Count} Rooms…" : "Move…", () => _ = vm.MoveRoomsAsync(id)));
             items.Add(new Separator());
             items.Add(Item(targets.Count > 1 ? $"Delete {targets.Count} Rooms" : "Delete Room", () => vm.DeleteSelectionCommand.Execute(null)));
             return items;
@@ -148,7 +149,8 @@ public partial class MapPanel : UserControl
 
         if (e.Exit is { } exit)
         {
-            view.SelectExit(exit.Id);
+            if (e.BendIndex is { } bend) view.SelectBend(exit.Id, bend);
+            else view.SelectExit(exit.Id);
             var reverse = db.Exits.Get(exit.ReverseId) is { } r && r.FromId == exit.ToId ? r : null;
             var fromName = RoomTitle(db.GetRoom(exit.FromId));
             var toName = exit.IsStub ? "(unexplored)" : RoomTitle(db.GetRoom(exit.ToId));
@@ -168,6 +170,16 @@ public partial class MapPanel : UserControl
                 Check("Locked Door", kind == DoorKind.Locked, () => vm.SetDoor(exit.Id, DoorKind.Locked)),
             ]));
             items.Add(Item(exit.DoorName.Length > 0 ? $"Door Name ({exit.DoorName})…" : "Door Name…", () => _ = vm.EditDoorNameAsync(exit.Id)));
+            if (view.LinkVisualOf(exit.Id) is not null)
+            {
+                // Bends (MetaTbl) of a link drawn as a line: add one where the menu was opened, remove the one under
+                // the pointer, or all of them.
+                items.Add(new Separator());
+                var bendAt = e.MapPosition;
+                if (e.BendIndex is { } index) items.Add(Item("Remove Bend", () => vm.RemoveBend(exit.Id, index)));
+                else items.Add(Item("Add Bend Here", () => vm.AddBendAt(exit.Id, bendAt)));
+                items.Add(Item("Straighten Link", () => vm.StraightenLink(exit.Id), exit.Bends.Count > 0));
+            }
             items.Add(new Separator());
             items.Add(Item("Delete Link", () => vm.DeleteLink(exit.Id)));
             return items;

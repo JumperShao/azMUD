@@ -257,16 +257,10 @@ public sealed class ZoneGeometry
             : reverse is not null && reverse.Direction.IsCompass() ? reverse.Direction
             : dir.Reverse();
         var endPoint = Edge(target!.Bounds, arrival);
+        // Bends are stored once for the pair (MetaTbl); MapExit.Bends orders them from this end. The editor relies on
+        // Points[1..^1] being exactly exit.Bends.
         var points = new List<Point> { start };
-        var meta = exit.MetaId > 0 ? db.Metas.Get(exit.MetaId) : null;
-        if (meta is null && reverse is not null && reverse.MetaId > 0) meta = db.Metas.Get(reverse.MetaId);
-        if (meta is not null)
-        {
-            var bends = meta.Points.Select(p => new Point(p.X, p.Y)).ToList();
-            // Bends are stored once for the pair; order them from this end.
-            if (bends.Count > 1 && Distance(bends[^1], start) < Distance(bends[0], start)) bends.Reverse();
-            points.AddRange(bends);
-        }
+        foreach (var (bx, by) in exit.Bends) points.Add(new Point(bx, by));
         points.Add(endPoint);
         var link = new LinkVisual
         {

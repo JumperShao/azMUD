@@ -49,6 +49,29 @@ public sealed class LoopbackMud
     /// <summary>Send GMCP Room.Info (default on).</summary>
     public bool UseGmcp { get; init; } = true;
 
+    /// <summary>
+    /// Send the room (text and GMCP) when a client connects (default on). Off behaves like Aardwolf when a link-dead
+    /// character reconnects: no room.info until the character moves or the client sends GMCP <c>request room</c>.
+    /// </summary>
+    public bool SendRoomOnConnect { get; init; } = true;
+
+    /// <summary>The prompt text (default <c>&lt;100hp 80m 120mv&gt; </c>); it is sent with IAC GA after it.</summary>
+    public Func<string>? Prompt { get; set; }
+
+    /// <summary>JSON for a GMCP <c>char.vitals</c> message sent before each prompt (Aardwolf shape), or null for none.</summary>
+    public Func<string>? Vitals { get; set; }
+
+    /// <summary>GMCP messages received from the client (package and data as sent), in order.</summary>
+    public IReadOnlyList<string> GmcpReceived
+    {
+        get
+        {
+            lock (_gate) return _gmcpReceived.ToList();
+        }
+    }
+
+    private readonly List<string> _gmcpReceived = new();
+
     /// <summary>Delay before each command is answered (to watch a walk in progress).</summary>
     public TimeSpan ResponseDelay { get; set; }
 
@@ -96,11 +119,14 @@ public sealed class LoopbackMud
         // Queued until the client connects and starts reading.
         if (UseGmcp) t.ServerSend([Iac, Will, Gmcp]);
         SendText(t, "\e[1;36mWelcome to Loopback Town\e[0m, a test world inside aMUD.\r\n");
-        SendRoom(t);
+        if (SendRoomOnConnect) SendRoom(t);
+        else SendPrompt(t);
 
         var consumed = 0;
         var line = new List<byte>();
-        var state = 0; // 0 data, 1 after IAC, 2 option byte, 3 in SB, 4 SB after IAC
+        var sub = new List<byte>();
+        var subOption = 0;
+        var state = 0; // 0 data, 1 after IAC, 2 option byte, 3 SB option, 4 SB data after IAC, 5 SB data
         while (!t.IsDisposed)
         {
             var written = t.Written;
@@ -133,10 +159,25 @@ public sealed class LoopbackMud
                         state = 0;
                         break;
                     case 3:
+                        subOption = b;
+                        sub.Clear();
+                        state = 5;
+                        break;
+                    case 5:
                         if (b == Iac) state = 4;
+                        else sub.Add(b);
                         break;
                     case 4:
-                        state = b == Se ? 0 : 3;
+                        if (b == Se)
+                        {
+                            state = 0;
+                            if (subOption == Gmcp) HandleGmcp(t, Encoding.UTF8.GetString(sub.ToArray()));
+                        }
+                        else
+                        {
+                            if (b == Iac) sub.Add(b);
+                            state = 5;
+                        }
                         break;
                 }
             }
@@ -185,11 +226,36 @@ public sealed class LoopbackMud
         CommandHandled?.Invoke(command);
     }
 
+    /// <summary>A GMCP message from the client: Aardwolf's <c>request room</c> sends the current room's room.info.</summary>
+    private void HandleGmcp(InMemoryTransport t, string message)
+    {
+        lock (_gate) _gmcpReceived.Add(message);
+        if (UseGmcp && message.Trim().Equals("request room", StringComparison.OrdinalIgnoreCase)) SendRoomInfo(t);
+    }
+
+    /// <summary>
+    /// Sends text as the MUD does between prompts (a channel message, an info line): it starts on a new line and is
+    /// followed by the prompt again. Safe from any thread.
+    /// </summary>
+    public void Broadcast(string text)
+    {
+        if (Transport is not { IsDisposed: false } t) return;
+        SendText(t, "\r\n" + text.Replace("\n", "\r\n", StringComparison.Ordinal) + "\r\n");
+        SendPrompt(t);
+    }
+
     private void SendRoom(InMemoryTransport t)
     {
         var room = Rooms[CurrentVnum];
         var exits = string.Join(" ", room.Exits.Keys.Select(LongName));
         SendText(t, $"\e[1;33m{room.Name}\e[0m\r\n{room.Description}\r\n\e[32m[Exits: {exits}]\e[0m\r\n");
+        SendRoomInfo(t);
+        SendPrompt(t);
+    }
+
+    private void SendRoomInfo(InMemoryTransport t)
+    {
+        var room = Rooms[CurrentVnum];
         if (UseGmcp)
         {
             var json = new JsonObject
@@ -197,19 +263,24 @@ public sealed class LoopbackMud
                 ["num"] = room.Vnum, ["name"] = room.Name, ["zone"] = ZoneName, ["terrain"] = "city",
                 ["exits"] = new JsonObject(room.Exits.Select(e => KeyValuePair.Create(e.Key, (JsonNode?)e.Value))),
             }.ToJsonString();
-            var payload = Encoding.UTF8.GetBytes("Room.Info " + json);
-            var bytes = new byte[payload.Length + 5];
-            bytes[0] = Iac; bytes[1] = Sb; bytes[2] = Gmcp;
-            payload.CopyTo(bytes, 3);
-            bytes[^2] = Iac; bytes[^1] = Se;
-            t.ServerSend(bytes);
+            SendGmcp(t, "Room.Info " + json);
         }
-        SendPrompt(t);
     }
 
-    private static void SendPrompt(InMemoryTransport t)
+    private static void SendGmcp(InMemoryTransport t, string message)
     {
-        SendText(t, "\e[35m<100hp 80m 120mv>\e[0m ");
+        var payload = Encoding.UTF8.GetBytes(message);
+        var bytes = new byte[payload.Length + 5];
+        bytes[0] = Iac; bytes[1] = Sb; bytes[2] = Gmcp;
+        payload.CopyTo(bytes, 3);
+        bytes[^2] = Iac; bytes[^1] = Se;
+        t.ServerSend(bytes);
+    }
+
+    private void SendPrompt(InMemoryTransport t)
+    {
+        if (UseGmcp && Vitals?.Invoke() is { } vitals) SendGmcp(t, "char.vitals " + vitals);
+        SendText(t, Prompt?.Invoke() ?? "\e[35m<100hp 80m 120mv>\e[0m ");
         t.ServerSend([Iac, Ga]);
     }
 

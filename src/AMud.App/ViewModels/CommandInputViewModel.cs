@@ -18,7 +18,7 @@ public sealed partial class CommandInputViewModel(Action<string> submit, int his
     public WordCompletionIndex Words { get; } = new();
 
     /// <summary>zMUD behaviour: keep the sent command in the box, selected.</summary>
-    public bool KeepSelected { get; set; } = true;
+    public bool KeepSelected { get; set; }
 
     /// <summary>Server turned echo off (password prompt): mask the text and keep it out of history.</summary>
     [ObservableProperty]

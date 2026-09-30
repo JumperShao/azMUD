@@ -337,6 +337,7 @@ public sealed partial class MapViewModel : INotifyPropertyChanged
 
     private void OnSelectionChanged()
     {
+        _selectedBend = null;
         OnPropertyChanged(nameof(SelectedRoomIds));
         OnPropertyChanged(nameof(SelectedRoomId));
         OnPropertyChanged(nameof(SelectedExitIds));
@@ -382,6 +383,7 @@ public sealed partial class MapViewModel : INotifyPropertyChanged
             Geometry = g, Level = _level, Scale = _scale, Center = _center, CurrentRoomId = _currentRoomId,
             SelectedRoomIds = _selected, HoverRoomId = _hoverRoomId, PathRoomIds = _pathRooms, Settings = _settings,
             EditMode = _editMode, SelectedExitIds = _selectedExits, SelectedLabelIds = _selectedLabels, Interaction = _interaction,
+            HoverExitId = _editMode ? _hoverExitId : -1, SelectedBend = SelectedBend,
         };
     }
 

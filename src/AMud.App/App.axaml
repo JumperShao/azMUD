@@ -2,8 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="AMud.App.App"
              Name="aMUD"
-             RequestedThemeVariant="Default">
-  <!-- ThemeVariant "Default" follows the OS light/dark setting. -->
+             RequestedThemeVariant="Dark">
+  <!-- Dark by default (most MUDs assume a black background); Preferences › Theme can pick Light or follow the OS. -->
 
   <Application.Resources>
     <ResourceDictionary>

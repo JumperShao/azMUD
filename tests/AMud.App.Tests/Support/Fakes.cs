@@ -28,8 +28,37 @@ public sealed class MemoryPreferencesStore : IPreferencesStore
     public void Save(AppPreferences preferences) => Current = preferences.Clone();
 }
 
-public sealed class FakeWindowService : IWindowService, IScriptDialogService, IMapperDialogs
+public sealed class FakeWindowService : IWindowService, IScriptDialogService, IMapperDialogs, IAutoLogDialogs
 {
+    /// <summary>How often the sessions list was shown.</summary>
+    public int SessionsShown { get; private set; }
+
+    /// <summary>What the sessions list answers, in order (the profile to connect to); empty = closed without connecting.</summary>
+    public Queue<Profile?> SessionsAnswers { get; } = new();
+
+    /// <summary>The AutoLog wizards shown.</summary>
+    public List<AutoLogWizardViewModel> AutoLogWizards { get; } = new();
+
+    /// <summary>What the AutoLog wizard answers, in order (after <see cref="EditAutoLogWizard"/>); empty = Not now.</summary>
+    public Queue<AutoLogChoice> AutoLogAnswers { get; } = new();
+
+    /// <summary>Edits the wizard's fields before it is answered ("the user types").</summary>
+    public Action<AutoLogWizardViewModel>? EditAutoLogWizard { get; set; }
+
+    public Task<AutoLogChoice> ShowAutoLogWizardAsync(AutoLogWizardViewModel wizard)
+    {
+        AutoLogWizards.Add(wizard);
+        EditAutoLogWizard?.Invoke(wizard);
+        var choice = AutoLogAnswers.Count > 0 ? AutoLogAnswers.Dequeue() : AutoLogChoice.NotNow;
+        switch (choice)
+        {
+            case AutoLogChoice.Create: wizard.CreateCommand.Execute(null); break;
+            case AutoLogChoice.Never: wizard.NeverCommand.Execute(null); break;
+            default: wizard.NotNowCommand.Execute(null); break;
+        }
+        return Task.FromResult(wizard.Choice);
+    }
+
     /// <summary>Answers for the mapper's text prompts (label text, door name, zone name), in order; empty = cancel.</summary>
     public Queue<string?> TextAnswers { get; } = new();
 
@@ -60,6 +89,25 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
         EditMapperPreferences?.Invoke(preferences);
         preferences.OkCommand.Execute(null);
         return Task.FromResult(preferences.Accepted);
+    }
+
+    /// <summary>Fills in the Move dialog before OK; null = Cancel.</summary>
+    public Action<MoveRoomsViewModel>? EditMoveRooms { get; set; }
+
+    /// <summary>The Move dialogs shown.</summary>
+    public List<MoveRoomsViewModel> MoveDialogs { get; } = new();
+
+    public Task<bool> ShowMoveRoomsAsync(MoveRoomsViewModel move)
+    {
+        MoveDialogs.Add(move);
+        if (EditMoveRooms is null)
+        {
+            move.CancelCommand.Execute(null);
+            return Task.FromResult(false);
+        }
+        EditMoveRooms(move);
+        move.OkCommand.Execute(null);
+        return Task.FromResult(move.Accepted);
     }
 
     /// <summary>Answers for script dialogs, in order (a string, a list of indexes, an int, or null = cancel).</summary>
@@ -101,7 +149,11 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
     /// <summary>Fills in the room dialog before it is applied ("the user types").</summary>
     public Action<RoomPropertiesViewModel>? EditRoomDialog { get; set; }
 
-    public Task<Profile?> ShowSessionsAsync() => Task.FromResult<Profile?>(null);
+    public Task<Profile?> ShowSessionsAsync()
+    {
+        SessionsShown++;
+        return Task.FromResult(SessionsAnswers.Count > 0 ? SessionsAnswers.Dequeue() : null);
+    }
     public void ShowMapper(MapperViewModel mapper) => MapperShown++;
     public Task ShowPreferencesAsync(PreferencesViewModel preferences) => Task.CompletedTask;
     public Task<string?> PickFileAsync(string title, IReadOnlyList<FileFilter> filters) => Task.FromResult(PickResult);

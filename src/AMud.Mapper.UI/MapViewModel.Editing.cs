@@ -39,6 +39,9 @@ public sealed record MapInteraction
 
     /// <summary>A rubber-band selection box, in map units.</summary>
     public Rect? SelectionBox { get; init; }
+
+    /// <summary>A link being reshaped (a bend or an end dragged): its new polyline, in map units.</summary>
+    public IReadOnlyList<Point>? LinkPath { get; init; }
 }
 
 public sealed partial class MapViewModel
@@ -49,6 +52,8 @@ public sealed partial class MapViewModel
     private readonly HashSet<int> _selectedExits = new();
     private readonly HashSet<int> _selectedLabels = new();
     private MapInteraction? _interaction;
+    private int _hoverExitId = -1;
+    private (int ExitId, int Index)? _selectedBend;
 
     /// <summary>The editor used by the edit operations (the map service's, so edits share the undo stack).</summary>
     public MapEditor? Editor
@@ -109,6 +114,25 @@ public sealed partial class MapViewModel
         }
     }
 
+    /// <summary>The link under the mouse in edit mode (its bend handles are drawn), or -1.</summary>
+    public int HoverExitId
+    {
+        get => _hoverExitId;
+        set
+        {
+            if (_hoverExitId == value) return;
+            _hoverExitId = value;
+            OnPropertyChanged();
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// The selected bend: the drawn exit of the link (<see cref="LinkVisual.Exit"/>) and the bend's index in
+    /// <see cref="MapExit.Bends"/> of that exit. Delete removes it. Null when no bend is selected.
+    /// </summary>
+    public (int ExitId, int Index)? SelectedBend => _selectedBend is { } b && _database?.Exits.Get(b.ExitId)?.Bends.Count > b.Index ? b : null;
+
     /// <summary>Raised before rooms are deleted from the map view (the App moves the location marker off them).</summary>
     public event EventHandler<IReadOnlyCollection<int>>? RoomsDeleting;
 
@@ -120,6 +144,14 @@ public sealed partial class MapViewModel
         if (!toggle) ClearSelection(notify: false);
         if (!toggle || !_selectedExits.Remove(exitId)) _selectedExits.Add(exitId);
         OnSelectionChanged();
+    }
+
+    /// <summary>Selects a link and one of its bends (<see cref="SelectedBend"/>).</summary>
+    public void SelectBend(int exitId, int index)
+    {
+        SelectExit(exitId);
+        _selectedBend = (exitId, index);
+        Invalidate();
     }
 
     /// <summary>Selects a label (clearing other selections unless <paramref name="toggle"/>).</summary>
@@ -216,6 +248,73 @@ public sealed partial class MapViewModel
         return null;
     }
 
+    /// <summary>True when the link (either half) is selected.</summary>
+    public bool IsLinkSelected(LinkVisual link) =>
+        _selectedExits.Contains(link.Exit.Id) || link.Exit.ReverseId >= 0 && _selectedExits.Contains(link.Exit.ReverseId);
+
+    /// <summary>The full link (not a stub) drawn for an exit, either half, on the displayed level; null when none is.</summary>
+    public LinkVisual? LinkVisualOf(int exitId)
+    {
+        var level = Geometry?.GetLevel(_level);
+        if (level is null) return null;
+        var reverse = _database?.Exits.Get(exitId)?.ReverseId ?? -1;
+        return level.Links.FirstOrDefault(l => !l.IsStub && (l.Exit.Id == exitId || l.Exit.Id == reverse && l.Exit.ReverseId == exitId));
+    }
+
+    /// <summary>
+    /// The bend handle at a viewport point (edit mode): the bends of selected links and of the hovered link. Returns the
+    /// link and the bend's index in <see cref="MapExit.Bends"/> of <see cref="LinkVisual.Exit"/>.
+    /// </summary>
+    public (LinkVisual Link, int Index)? HitTestBend(Point viewportPoint, Size viewport, double radiusPixels = 6)
+    {
+        var s = State(viewport);
+        var level = s?.Geometry.GetLevel(_level);
+        if (s is null || level is null || !_editMode) return null;
+        var p = MapRenderer.ToMap(viewportPoint, s, viewport);
+        var best = radiusPixels / _scale;
+        (LinkVisual, int)? found = null;
+        foreach (var link in level.Links)
+        {
+            if (link.IsStub || link.Points.Length < 3 || !(IsLinkSelected(link) || link.Exit.Id == _hoverExitId)) continue;
+            for (var i = 1; i < link.Points.Length - 1; i++)
+            {
+                var d = Distance(p, link.Points[i]);
+                if (d > best) continue;
+                best = d;
+                found = (link, i - 1);
+            }
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// The end handle of a selected link at a viewport point (edit mode): where the link attaches to a room edge.
+    /// <c>AtTarget</c> is true for the end at <see cref="LinkVisual.Exit"/>'s <c>ToID</c>.
+    /// </summary>
+    public (LinkVisual Link, bool AtTarget)? HitTestLinkEnd(Point viewportPoint, Size viewport, double radiusPixels = 4)
+    {
+        var s = State(viewport);
+        var level = s?.Geometry.GetLevel(_level);
+        if (s is null || level is null || !_editMode || _selectedExits.Count == 0) return null;
+        var p = MapRenderer.ToMap(viewportPoint, s, viewport);
+        var best = radiusPixels / _scale;
+        (LinkVisual, bool)? found = null;
+        foreach (var link in level.Links)
+        {
+            if (link.IsStub || !IsLinkSelected(link)) continue;
+            foreach (var atTarget in new[] { false, true })
+            {
+                var d = Distance(p, atTarget ? link.Points[^1] : link.Points[0]);
+                if (d > best) continue;
+                best = d;
+                found = (link, atTarget);
+            }
+        }
+        return found;
+    }
+
+    private static double Distance(Point a, Point b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
     /// <summary>The estimated box of a label in map units (text width × font height at the map's font size).</summary>
     public Rect LabelBounds(LabelVisual label)
     {
@@ -275,6 +374,20 @@ public sealed partial class MapViewModel
         var ox = zone?.GridXOff ?? 0;
         var oy = zone?.GridYOff ?? 0;
         return ((int)(Math.Round((map.X - ox) / gx) * gx + ox), (int)(Math.Round((map.Y - oy) / gy) * gy + oy));
+    }
+
+    /// <summary>
+    /// Snaps a bend point to half the zone's grid: room centres and the grid lines between them (the bends of the
+    /// cMUD 3 sample map all sit on that 60-unit raster of the 120 grid).
+    /// </summary>
+    public (int X, int Y) SnapBend(Point map)
+    {
+        var zone = Zone;
+        var gx = (zone?.GridXInc > 0 ? zone.GridXInc : MapZone.DefaultRoomSize) / 2.0;
+        var gy = (zone?.GridYInc > 0 ? zone.GridYInc : MapZone.DefaultRoomSize) / 2.0;
+        var ox = zone?.GridXOff ?? 0;
+        var oy = zone?.GridYOff ?? 0;
+        return ((int)Math.Round(Math.Round((map.X - ox) / gx) * gx + ox), (int)Math.Round(Math.Round((map.Y - oy) / gy) * gy + oy));
     }
 
     /// <summary>The snapped offset that moves <paramref name="anchor"/>'s centre to (near) <paramref name="target"/>.</summary>
@@ -430,9 +543,13 @@ public sealed partial class MapViewModel
         MoveBy([], [labelId], (int)Math.Round(map.X) - label.X, (int)Math.Round(map.Y) - label.Y);
     }
 
-    /// <summary>Deletes the selected rooms, links and labels (one undo step). Returns false when nothing was selected.</summary>
+    /// <summary>
+    /// Deletes the selected rooms, links and labels (one undo step); with a bend selected, only that bend is removed.
+    /// Returns false when nothing was selected.
+    /// </summary>
     public bool DeleteSelection()
     {
+        if (CanEdit && SelectedBend is { } bend) return RemoveBend(bend.ExitId, bend.Index);
         if (!CanEdit || _selected.Count + _selectedExits.Count + _selectedLabels.Count == 0) return false;
         var rooms = _selected.ToList();
         var exits = _selectedExits.ToList();
@@ -471,6 +588,84 @@ public sealed partial class MapViewModel
         if (!CanEdit || _database!.Zones.Get(zoneId) is null) return;
         _editor!.MoveRoomsToZone(roomIds.ToList(), zoneId);
         ClearSelection();
+    }
+
+    // ------------------------------------------------------------------ bends, link ends, levels
+
+    /// <summary>
+    /// Adds a bend to a link at <paramref name="map"/> (snapped, see <see cref="SnapBend"/>), in the segment nearest to it,
+    /// and selects it. Returns the bend's index in the drawn exit's <see cref="MapExit.Bends"/>, or -1.
+    /// </summary>
+    public int AddBendAt(int exitId, Point map)
+    {
+        if (!CanEdit || LinkVisualOf(exitId) is not { } link) return -1;
+        var segment = 0;
+        var best = double.MaxValue;
+        for (var i = 0; i + 1 < link.Points.Length; i++)
+        {
+            var d = DistanceToSegment(map, link.Points[i], link.Points[i + 1]);
+            if (d >= best) continue;
+            best = d;
+            segment = i;
+        }
+        var (x, y) = SnapBend(map);
+        var drawn = link.Exit.Id;
+        var index = _editor!.AddBend(drawn, segment, x, y);
+        if (index >= 0) SelectBend(drawn, index);
+        return index;
+    }
+
+    /// <summary>Moves a bend (index in <paramref name="exitId"/>'s <see cref="MapExit.Bends"/>) to <paramref name="map"/>, snapped.</summary>
+    public bool MoveBend(int exitId, int index, Point map)
+    {
+        if (!CanEdit) return false;
+        var (x, y) = SnapBend(map);
+        var moved = _editor!.MoveBend(exitId, index, x, y);
+        if (moved && _selectedExits.Contains(exitId)) _selectedBend = (exitId, index);
+        return moved;
+    }
+
+    /// <summary>Removes a bend (index in <paramref name="exitId"/>'s <see cref="MapExit.Bends"/>).</summary>
+    public bool RemoveBend(int exitId, int index)
+    {
+        if (!CanEdit) return false;
+        _selectedBend = null;
+        return _editor!.RemoveBend(exitId, index);
+    }
+
+    /// <summary>Removes every bend of a link ("Straighten Link").</summary>
+    public bool StraightenLink(int exitId)
+    {
+        if (!CanEdit) return false;
+        _selectedBend = null;
+        return _editor!.StraightenLink(exitId);
+    }
+
+    /// <summary>
+    /// Drops an end of a link on a room (dragging the end handle of a selected link): the end at the drawn exit's
+    /// <c>ToID</c> when <paramref name="atTarget"/>, else at its <c>FromID</c>, moves to <paramref name="roomId"/>. It
+    /// attaches on the edge under <paramref name="map"/>, or keeps its side when dropped inside the room. False (nothing
+    /// changes) when dropped on the room at the link's other end or where it already is.
+    /// </summary>
+    public bool MoveLinkEndTo(int exitId, bool atTarget, int roomId, Point map)
+    {
+        if (!CanEdit || _database!.Exits.Get(exitId) is not { } exit || Geometry?.GetRoom(roomId) is not { } room) return false;
+        var inset = Math.Min(room.Bounds.Width, room.Bounds.Height) * 0.25;
+        MapDir? side = room.Bounds.Deflate(inset).Contains(map) ? null : DirectionAt(room, map);
+        if (!_editor!.MoveLinkEnd(exitId, atTarget ? exit.ToId : exit.FromId, roomId, side)) return false;
+        SelectExit(exitId);
+        return true;
+    }
+
+    /// <summary>
+    /// Moves rooms and labels to another level, shifted by <paramref name="dx"/>/<paramref name="dy"/> map units (the
+    /// Move dialog; one undo step), and shows that level with them still selected.
+    /// </summary>
+    public void MoveToLevel(IEnumerable<int> roomIds, IEnumerable<int> labelIds, int level, int dx = 0, int dy = 0)
+    {
+        if (!CanEdit) return;
+        _editor!.MoveObjectsToLevel(roomIds.ToList(), labelIds.ToList(), level, dx, dy);
+        Level = level;
     }
 
     /// <summary>Undoes the last map edit (Cmd+Z).</summary>

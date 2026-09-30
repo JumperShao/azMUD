@@ -11,6 +11,7 @@ public sealed partial class PreferencesViewModel : ViewModelBase
     public PreferencesViewModel(AppPreferences current)
     {
         Result = current.Clone();
+        Theme = Themes.Contains(Result.Theme) ? Result.Theme : "Dark";
         FontFamilyName = Result.FontFamily;
         FontSize = (decimal)Result.FontSize;
         ScrollbackLines = Result.ScrollbackLines;
@@ -19,6 +20,7 @@ public sealed partial class PreferencesViewModel : ViewModelBase
         KeepInputSelected = Result.KeepInputSelected;
         SplitScrollback = Result.SplitScrollback;
         ScrollToEndOnInput = Result.ScrollToEndOnInput;
+        WarnUndefinedVariables = Result.WarnUndefinedVariables;
         KeypadNavigation = Result.KeypadNavigation;
         ShowSessionsOnStartup = Result.ShowSessionsOnStartup;
     }
@@ -31,6 +33,10 @@ public sealed partial class PreferencesViewModel : ViewModelBase
     public IReadOnlyList<string> FontFamilies { get; } =
         FontManager.Current.SystemFonts.Select(f => f.Name).Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList();
 
+    /// <summary>Theme choices, as stored in <see cref="AppPreferences.Theme"/>.</summary>
+    public static IReadOnlyList<string> Themes { get; } = ["Dark", "Light", "System"];
+
+    [ObservableProperty] public partial string Theme { get; set; }
     [ObservableProperty] public partial string FontFamilyName { get; set; }
     [ObservableProperty] public partial decimal? FontSize { get; set; }
     [ObservableProperty] public partial decimal? ScrollbackLines { get; set; }
@@ -39,6 +45,7 @@ public sealed partial class PreferencesViewModel : ViewModelBase
     [ObservableProperty] public partial bool KeepInputSelected { get; set; }
     [ObservableProperty] public partial bool SplitScrollback { get; set; }
     [ObservableProperty] public partial bool ScrollToEndOnInput { get; set; }
+    [ObservableProperty] public partial bool WarnUndefinedVariables { get; set; }
     [ObservableProperty] public partial bool KeypadNavigation { get; set; }
     [ObservableProperty] public partial bool ShowSessionsOnStartup { get; set; }
 
@@ -47,6 +54,7 @@ public sealed partial class PreferencesViewModel : ViewModelBase
     [RelayCommand]
     private void Ok()
     {
+        Result.Theme = Theme;
         Result.FontFamily = string.IsNullOrWhiteSpace(FontFamilyName) ? PlatformInfo.DefaultMonospaceFont : FontFamilyName;
         Result.FontSize = (double)Math.Clamp(FontSize ?? 13, 6, 48);
         Result.ScrollbackLines = (int)Math.Clamp(ScrollbackLines ?? 20_000, 500, 1_000_000);
@@ -55,6 +63,7 @@ public sealed partial class PreferencesViewModel : ViewModelBase
         Result.KeepInputSelected = KeepInputSelected;
         Result.SplitScrollback = SplitScrollback;
         Result.ScrollToEndOnInput = ScrollToEndOnInput;
+        Result.WarnUndefinedVariables = WarnUndefinedVariables;
         Result.KeypadNavigation = KeypadNavigation;
         Result.ShowSessionsOnStartup = ShowSessionsOnStartup;
         Accepted = true;

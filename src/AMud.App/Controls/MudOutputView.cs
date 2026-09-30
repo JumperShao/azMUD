@@ -190,6 +190,16 @@ public sealed class MudOutputView : UserControl
         return true;
     }
 
+    /// <summary>
+    /// Runs a clipboard copy from an event handler: a failing clipboard (the platform refused it) is logged instead of
+    /// escaping an async void handler, which would end the app.
+    /// </summary>
+    private static async void CopyInBackground(Task<bool> copy)
+    {
+        try { await copy; }
+        catch (Exception ex) { Services.CrashReporter.Report("copy to the clipboard", ex); }
+    }
+
     public void SelectAll() => Main.SelectAll();
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -267,11 +277,11 @@ public sealed class MudOutputView : UserControl
     private ContextMenu BuildContextMenu()
     {
         var copy = new MenuItem { Header = "Copy" };
-        copy.Click += async (_, _) => await CopySelectionAsync();
+        copy.Click += (_, _) => CopyInBackground(CopySelectionAsync());
         var copyHtml = new MenuItem { Header = "Copy as HTML" };
-        copyHtml.Click += async (_, _) => await CopySelectionAsync(OutputCopyFormat.Html);
+        copyHtml.Click += (_, _) => CopyInBackground(CopySelectionAsync(OutputCopyFormat.Html));
         var copyAnsi = new MenuItem { Header = "Copy with ANSI Colours" };
-        copyAnsi.Click += async (_, _) => await CopySelectionAsync(OutputCopyFormat.Ansi);
+        copyAnsi.Click += (_, _) => CopyInBackground(CopySelectionAsync(OutputCopyFormat.Ansi));
         var selectAll = new MenuItem { Header = "Select All" };
         selectAll.Click += (_, _) => SelectAll();
         var find = new MenuItem { Header = "Find…" };

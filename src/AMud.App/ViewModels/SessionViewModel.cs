@@ -283,6 +283,8 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         if (_session?.Profile is not { } profile) return null;
         if (_editor?.Profile != profile)
             _editor = new SettingsEditorViewModel(profile, OnSettingsChanged, () => Shell.Library.Save(profile));
+        else
+            _editor.Sync();
         Shell.Windows.ShowSettingsEditor(_editor);
         return _editor;
     }
@@ -310,6 +312,11 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     private void OpenLink(string? link)
     {
         if (string.IsNullOrWhiteSpace(link)) return;
+        if (link == AutoLog.DetectNowLink)
+        {
+            DetectLoginNow();
+            return;
+        }
         if (Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto")
             Shell.Windows.OpenUri(uri);
         else if (_session is ClientMudSession client)
@@ -592,7 +599,9 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         if (session is not ClientMudSession client) return;
         client.Client.Ui = new SessionUi(this, client);
         AttachFeatures(client);
+        AttachAutoLog(client);
         if (client.Scripting is null) return;
+        client.Scripting.ZScript.WarnUndefinedVariables = Shell.Preferences.WarnUndefinedVariables;
         _scriptedClient = client.Client;
         _scriptedClient.SettingsChanged += OnClientSettingsChanged;
         _scriptedClient.Disconnected += OnClientDisconnected;
@@ -600,10 +609,25 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         _statusTimer.Start();
     }
 
+    private bool _editorSyncPending;
+
+    /// <summary>Keeps an open settings editor in step with changes made by scripts (at most once per UI cycle).</summary>
+    private void ScheduleEditorSync()
+    {
+        if (_editor is null || _editorSyncPending) return;
+        _editorSyncPending = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _editorSyncPending = false;
+            _editor?.Sync();
+        }, DispatcherPriority.Background);
+    }
+
     private void DetachScripting()
     {
         _statusTimer.Stop();
         DetachFeatures();
+        DetachAutoLog();
         if (_scriptedClient is { } client)
         {
             client.SettingsChanged -= OnClientSettingsChanged;
@@ -616,6 +640,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     private void OnClientSettingsChanged(object? sender, SettingItem? item)
     {
         ScheduleStatusRefresh();
+        ScheduleEditorSync();
         if (item is null or Button or ClassFolder or MenuItem)
             Dispatcher.UIThread.Post(() =>
             {
@@ -696,14 +721,22 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     /// <summary>#MESSAGE: a popup over the output that hides itself after <paramref name="duration"/> (or a click).</summary>
     public async void ShowMessage(string text, TimeSpan duration)
     {
-        _messageHide?.Cancel();
-        var cts = _messageHide = new CancellationTokenSource();
-        MessageText = text;
-        IsMessageVisible = true;
-        if (duration <= TimeSpan.Zero) duration = TimeSpan.FromSeconds(5);
-        try { await Task.Delay(duration, cts.Token); }
-        catch (TaskCanceledException) { return; }
-        IsMessageVisible = false;
+        // async void: an exception here would end the app, so nothing may escape.
+        try
+        {
+            _messageHide?.Cancel();
+            var cts = _messageHide = new CancellationTokenSource();
+            MessageText = text;
+            IsMessageVisible = true;
+            if (duration <= TimeSpan.Zero) duration = TimeSpan.FromSeconds(5);
+            try { await Task.Delay(duration, cts.Token); }
+            catch (TaskCanceledException) { return; }
+            IsMessageVisible = false;
+        }
+        catch (Exception ex)
+        {
+            CrashReporter.Report("#MESSAGE popup", ex);
+        }
     }
 
     /// <summary>#URL: opens a web or mail link in the browser.</summary>
@@ -863,16 +896,26 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         return true;
     }
 
+    partial void OnIsConnectedChanged(bool value) => Shell.Activity.SetConnected(this, value);
+
     partial void OnTerminalColumnsChanged(int value) => ScheduleNaws();
     partial void OnTerminalRowsChanged(int value) => ScheduleNaws();
 
     private async void ScheduleNaws()
     {
-        _nawsDebounce?.Cancel();
-        var cts = _nawsDebounce = new CancellationTokenSource();
-        try { await Task.Delay(250, cts.Token); }
-        catch (TaskCanceledException) { return; }
-        if (TerminalColumns > 0 && TerminalRows > 0) _session?.SetWindowSize(TerminalColumns, TerminalRows);
+        // async void: an exception here would end the app, so nothing may escape.
+        try
+        {
+            _nawsDebounce?.Cancel();
+            var cts = _nawsDebounce = new CancellationTokenSource();
+            try { await Task.Delay(250, cts.Token); }
+            catch (TaskCanceledException) { return; }
+            if (!_disposed && TerminalColumns > 0 && TerminalRows > 0) _session?.SetWindowSize(TerminalColumns, TerminalRows);
+        }
+        catch (Exception ex)
+        {
+            CrashReporter.Report("window size (NAWS)", ex);
+        }
     }
 
     // ------------------------------------------------------------------ preferences
@@ -885,6 +928,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         Output.Capacity = preferences.ScrollbackLines;
         Input.History.Capacity = preferences.HistorySize;
         Input.KeepSelected = preferences.KeepInputSelected;
+        if ((_session as ClientMudSession)?.Scripting is { } scripting) scripting.ZScript.WarnUndefinedVariables = preferences.WarnUndefinedVariables;
     }
 
     // ------------------------------------------------------------------ local output
@@ -906,6 +950,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         if (_disposed) return;
         _disposed = true;
         _statusTimer.Stop();
+        Shell.Activity.SetConnected(this, false);
         CloseSession();
         _session = null;
         if (_editor is { IsDirty: true }) Shell.Library.Save(_editor.Profile);

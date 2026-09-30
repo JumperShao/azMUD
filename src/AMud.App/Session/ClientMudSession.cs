@@ -38,8 +38,8 @@ public sealed class ClientMudSession : IMudSession
     /// <summary>The session's mapper (map file, room tracking, walking).</summary>
     public SessionMapper? Mapper { get; }
 
-    /// <summary>Automatic login (the profile's "Log in automatically"), when the factory attached it.</summary>
-    public AutoLogin? AutoLogin { get; init; }
+    /// <summary>Automatic login through the profile's AutoLog class (and its detection), when the factory attached it.</summary>
+    public AutoLog? AutoLog { get; init; }
 
     /// <summary>The session's script engines (zScript, Lua), when the factory attached them.</summary>
     public SessionScripting? Scripting => SessionScripting.For(_session);
@@ -73,7 +73,7 @@ public sealed class ClientMudSession : IMudSession
     {
         // Until a command processor reports moves itself, tell the mapper about typed movement commands.
         if (Mapper is { } mapper) _session.Dispatcher.Run(() => mapper.OnInputSubmitted(text));
-        if (AutoLogin is { } autoLogin) _session.Dispatcher.Run(autoLogin.OnUserInput);
+        if (AutoLog is { } autoLog) _session.Dispatcher.Run(() => autoLog.OnUserInput(text));
         _session.SubmitInput(text);
     }
 
@@ -160,6 +160,6 @@ public sealed class ClientSessionFactory : ISessionFactory
         var session = new ClientSession(profile, dispatcher: Dispatcher, transportFactory: transport);
         var mapper = new SessionMapper(profile, session);
         foreach (var configure in Configure) configure(session);
-        return new ClientMudSession(session, mapper) { AutoLogin = new AutoLogin(session) };
+        return new ClientMudSession(session, mapper) { AutoLog = new AutoLog(session) };
     }
 }

@@ -25,6 +25,40 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         Selected = Nodes.FirstOrDefault(n => n.IsShownInTree);
     }
 
+    /// <summary>
+    /// Brings the tree up to date with the profile after changes made outside the editor (#ALIAS, #TRIGGER, #VAR, Lua,
+    /// imports): adds, removes and reorders nodes, keeping existing nodes (and so selection and expansion).
+    /// </summary>
+    public void Sync()
+    {
+        Reconcile(Nodes, Profile.Root.Children, null);
+        if (Selected is { } selected && FindNode(Nodes, selected.Model) is null)
+            Selected = Nodes.FirstOrDefault(n => n.IsShownInTree);
+    }
+
+    private void Reconcile(ObservableCollection<SettingNodeViewModel> nodes, IReadOnlyList<SettingItem> items, ClassNodeViewModel? parent)
+    {
+        var existing = new Dictionary<object, SettingNodeViewModel>(ReferenceEqualityComparer.Instance);
+        foreach (var node in nodes) existing[node.Model] = node;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            if (!existing.TryGetValue(item, out var node))
+            {
+                node = SettingNodeViewModel.Create(item, this);
+                node.Parent = parent;
+                nodes.Insert(Math.Min(i, nodes.Count), node);
+                continue;
+            }
+            var index = nodes.IndexOf(node);
+            if (index != i) nodes.Move(index, i);
+            node.RefreshFromModel(all: !ReferenceEquals(node, Selected));
+            if (node is ClassNodeViewModel folder) Reconcile(folder.Children, folder.Folder.Children, folder);
+        }
+        while (nodes.Count > items.Count) nodes.RemoveAt(nodes.Count - 1);
+        parent?.RefreshFromModel(all: false);
+    }
+
     /// <summary>Show classes with the cMUD <c>hidden</c> option (and their contents) in the tree.</summary>
     [ObservableProperty] public partial bool ShowHidden { get; set; }
 

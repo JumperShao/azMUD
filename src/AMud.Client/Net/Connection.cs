@@ -89,7 +89,7 @@ public sealed class Connection : IAsyncDisposable
         var link = new Link(transport);
         _link = link;
         _connecting = false;
-        Connected?.Invoke(this, EventArgs.Empty);
+        Raise(() => Connected?.Invoke(this, EventArgs.Empty), nameof(Connected));
         link.ReadLoop = Task.Run(() => ReadLoopAsync(link));
         link.WriteLoop = Task.Run(() => WriteLoopAsync(link));
     }
@@ -165,16 +165,32 @@ public sealed class Connection : IAsyncDisposable
     {
         if (Interlocked.Exchange(ref link.Closed, 1) == 1) return;
         link.Outgoing.Writer.TryComplete();
-        await link.Cancellation.CancelAsync().ConfigureAwait(false);
         try
         {
+            await link.Cancellation.CancelAsync().ConfigureAwait(false);
             await link.Transport.DisposeAsync().ConfigureAwait(false);
         }
         catch
         {
-            // best effort
+            // best effort: the socket may already be gone
         }
-        Disconnected?.Invoke(this, new DisconnectedEventArgs(reason, error));
+        Raise(() => Disconnected?.Invoke(this, new DisconnectedEventArgs(reason, error)), nameof(Disconnected));
+    }
+
+    /// <summary>
+    /// Raises an event from a background loop. A throwing handler must not fault the loop (an unobserved task) or leave
+    /// the connection half closed; during shutdown handlers can fail because what they post to is already gone.
+    /// </summary>
+    private static void Raise(Action raise, string name)
+    {
+        try
+        {
+            raise();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.WriteLine($"aMUD: a {name} handler failed: {ex}");
+        }
     }
 
     public async ValueTask DisposeAsync() => await DisconnectAsync().ConfigureAwait(false);

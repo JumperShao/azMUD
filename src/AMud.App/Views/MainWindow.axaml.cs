@@ -1,3 +1,4 @@
+using Avalonia.VisualTree;
 using AMud.App.Input;
 using AMud.App.Output;
 using AMud.App.Services;
@@ -93,13 +94,33 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
     /// <summary>The session tab strip.</summary>
     public ItemsControl SessionTabStrip => SessionTabs;
 
+    /// <summary>Focus is in the command line or the output (not the find box, a named window or the map).</summary>
+    private bool IsCommandLineOrOutputFocused(SessionView view)
+    {
+        var focused = FocusManager?.GetFocusedElement() as Avalonia.Visual;
+        if (focused is null) return true;
+        return ReferenceEquals(focused, view.CommandInput) || view.CommandInput.IsVisualAncestorOf(focused)
+               || ReferenceEquals(focused, view.Output) || view.Output.IsVisualAncestorOf(focused);
+    }
+
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
         if (ViewModel is not { } vm || ActiveView is not { } view) return;
         var session = vm.Active;
 
-        // ESC aborts running scripts (cMUD); the key still reaches the command line (which clears its text).
-        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None) vm.AbortScripts();
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
+        {
+            // zMUD/cMUD: while scrolled back, ESC first returns to the latest output (closing the split view) and
+            // does nothing else.
+            if (view.Output.Main.IsScrolledBack && IsCommandLineOrOutputFocused(view))
+            {
+                view.Output.ScrollToEnd();
+                e.Handled = true;
+                return;
+            }
+            // Otherwise it aborts running scripts (cMUD); the key still reaches the command line, which clears its text.
+            vm.AbortScripts();
+        }
 
         // Ctrl+` switches the command line between zScript and Lua (cMUD).
         if (e.Key is Key.OemTilde or Key.Oem8 && e.KeyModifiers == KeyModifiers.Control)

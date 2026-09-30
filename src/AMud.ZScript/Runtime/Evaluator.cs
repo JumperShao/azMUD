@@ -30,6 +30,7 @@ internal sealed class Evaluator
     /// <summary>Evaluates an expression. In a text context, inline functions (#VARFUNC) return their expanded text.</summary>
     public ZValue Eval(Expr expr, ExecutionFrame f, bool textContext)
     {
+        StackGuard.Ensure();
         switch (expr)
         {
             case LiteralExpr l:
@@ -99,7 +100,14 @@ internal sealed class Evaluator
     private ZValue ReadVariable(string path, ExecutionFrame f, bool textContext)
     {
         var v = _engine.Variables.Find(path, f);
-        if (v is null) return ZValue.Null;
+        if (v is null)
+        {
+            // Only text typed on the command line itself (the root frame), not the aliases and functions it runs.
+            if (f.UndefinedVariables is { } undefined && !undefined.Contains(path, StringComparer.OrdinalIgnoreCase)
+                && _engine.FindFunction(path, f) is null)
+                undefined.Add(path);
+            return ZValue.Null;
+        }
         return v.Type switch
         {
             // aMUD expression variable: evaluated on each read.

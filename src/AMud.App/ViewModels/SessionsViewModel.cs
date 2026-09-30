@@ -2,31 +2,57 @@ using System.Collections.ObjectModel;
 using AMud.App.Services;
 using AMud.App.Session;
 using AMud.Core.Model;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace AMud.App.ViewModels;
 
-/// <summary>The zMUD-style character / session list: pick, add, edit, delete and connect profiles.</summary>
+/// <summary>
+/// The zMUD-style character / session list: pick, add, edit, delete and connect profiles. The details are a draft of
+/// the selected session (<see cref="ProfileItemViewModel"/>): nothing changes until Save, Revert throws the edits away,
+/// and switching to another session, closing or connecting with unsaved edits asks Save / Discard / Cancel. New and
+/// Duplicate make a draft that exists only once saved; Delete asks first.
+/// </summary>
 public sealed partial class SessionsViewModel : ViewModelBase
 {
     private readonly ProfileLibrary _library;
+    private ProfileItemViewModel? _selected;
+    private bool _closing;
 
     public SessionsViewModel(ProfileLibrary library, Profile? current = null)
     {
         _library = library;
         Profiles = new ObservableCollection<ProfileItemViewModel>(library.Profiles.Select(p => new ProfileItemViewModel(p, library.Credentials, this)));
-        SelectedProfile = Profiles.FirstOrDefault(p => ReferenceEquals(p.Profile, current)) ?? Profiles.FirstOrDefault();
+        Select(Profiles.FirstOrDefault(p => ReferenceEquals(p.Profile, current)) ?? Profiles.FirstOrDefault());
     }
 
     public ObservableCollection<ProfileItemViewModel> Profiles { get; }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection))]
-    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DeleteCommand), nameof(DuplicateCommand))]
-    public partial ProfileItemViewModel? SelectedProfile { get; set; }
+    /// <summary>
+    /// The session shown in the details. Selecting another one while the draft has unsaved edits asks first (the list keeps
+    /// the edited session selected until the question is answered).
+    /// </summary>
+    public ProfileItemViewModel? SelectedProfile
+    {
+        get => _selected;
+        set
+        {
+            if (ReferenceEquals(value, _selected)) return;
+            if (_selected is { HasChanges: true } && Profiles.Contains(_selected))
+            {
+                Dispatcher.UIThread.Post(() => OnPropertyChanged(nameof(SelectedProfile)));
+                _ = SelectAfterAskingAsync(value);
+                return;
+            }
+            Select(value);
+        }
+    }
 
     public bool HasSelection => SelectedProfile is not null;
+
+    /// <summary>The selected session's draft has edits that are not saved.</summary>
+    public bool HasUnsavedChanges => _selected is { HasChanges: true } && Profiles.Contains(_selected);
 
     /// <summary>Raised when the dialog should close; the argument is the profile to connect to (or null).</summary>
     public event Action<Profile?>? CloseRequested;
@@ -34,12 +60,62 @@ public sealed partial class SessionsViewModel : ViewModelBase
     /// <summary>Asks for a file to open (title, filters); set by the view.</summary>
     public Func<string, IReadOnlyList<FileFilter>, Task<string?>>? PickFile { get; set; }
 
-    /// <summary>What the last import did (shown under the list).</summary>
+    /// <summary>
+    /// Asks a question with buttons and returns the index of the button pressed (null: closed); set by the view. Without it,
+    /// unsaved edits are saved and deletions go ahead.
+    /// </summary>
+    public Func<string, IReadOnlyList<string>, Task<int?>>? Ask { get; set; }
+
+    /// <summary>The window may close without asking (nothing unsaved, or Close/Connect already asked).</summary>
+    public bool CanCloseNow => _closing || !HasUnsavedChanges;
+
+    /// <summary>What the last import or save did (shown under the list).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasStatus))]
     public partial string StatusText { get; set; } = "";
 
     public bool HasStatus => StatusText.Length > 0;
+
+    private void Select(ProfileItemViewModel? item)
+    {
+        if (_selected is not null) _selected.PropertyChanged -= OnItemChanged;
+        _selected = item;
+        if (item is not null) item.PropertyChanged += OnItemChanged;
+        OnPropertyChanged(nameof(SelectedProfile));
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(HasUnsavedChanges));
+        NotifyCommands();
+    }
+
+    private async Task SelectAfterAskingAsync(ProfileItemViewModel? target)
+    {
+        if (!await ResolveChangesAsync()) return;
+        Select(target is null || Profiles.Contains(target) ? target : _selected);
+    }
+
+    /// <summary>
+    /// Settles the selected draft's unsaved edits: asks Save / Discard / Cancel and does it. True when the caller may go on
+    /// (nothing was unsaved, or it was saved or discarded).
+    /// </summary>
+    public async Task<bool> ResolveChangesAsync()
+    {
+        if (_selected is not { } item || !HasUnsavedChanges) return true;
+        var question = item.IsNew
+            ? $"Save the new session “{item.Name}”?"
+            : $"Save the changes to “{item.Profile.Name}”?";
+        var answer = Ask is null ? 0 : await Ask(question, ["Save", "Discard", "Cancel"]);
+        switch (answer)
+        {
+            case 0:
+                SaveItem(item);
+                return true;
+            case 1:
+                DiscardItem(item);
+                return true;
+            default:
+                return false;
+        }
+    }
 
     /// <summary>
     /// Import cMUD Sessions…: reads cMUD's global session list (<c>sessions.db</c>) and adds a session for every entry
@@ -72,18 +148,19 @@ public sealed partial class SessionsViewModel : ViewModelBase
         return added.Count;
     }
 
+    /// <summary>New: a draft session, added to the list when it is saved.</summary>
     [RelayCommand]
-    private void Add()
+    private async Task Add()
     {
-        var item = new ProfileItemViewModel(_library.Add(new Profile { Name = "New Session", Host = "", Port = 23 }), _library.Credentials, this);
-        Profiles.Add(item);
-        SelectedProfile = item;
+        if (!await ResolveChangesAsync()) return;
+        AddDraft(new Profile { Name = "New Session", Host = "", Port = 23 });
     }
 
+    /// <summary>Duplicate: a draft copy of the selected session's connection details (not its settings), saved on Save.</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private void Duplicate()
+    private async Task Duplicate()
     {
-        if (SelectedProfile is not { } source) return;
+        if (!await ResolveChangesAsync() || _selected is not { } source) return;
         var src = source.Profile;
         var copy = new Profile
         {
@@ -94,104 +171,351 @@ public sealed partial class SessionsViewModel : ViewModelBase
             Character = src.Character,
             MapFile = src.MapFile,
         };
-        foreach (var key in new[] { PackageLoader.OptionKey, AutoLogin.OptionKey })
+        foreach (var key in new[] { PackageLoader.OptionKey, AutoLog.OptionKey })
             if (src.Options.TryGetValue(key, out var value)) copy.Options[key] = value;
-        var item = new ProfileItemViewModel(_library.Add(copy), _library.Credentials, this);
-        Profiles.Add(item);
-        SelectedProfile = item;
+        AddDraft(copy);
     }
 
-    [RelayCommand(CanExecute = nameof(HasSelection))]
-    private void Delete()
+    private void AddDraft(Profile profile)
     {
-        if (SelectedProfile is not { } item) return;
+        var item = new ProfileItemViewModel(profile, _library.Credentials, this, isNew: true);
+        Profiles.Add(item);
+        Select(item);
+    }
+
+    /// <summary>Delete: asks, then deletes the session and its settings. A draft that was never saved is just dropped.</summary>
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private async Task Delete()
+    {
+        if (_selected is not { } item) return;
+        if (!item.IsNew)
+        {
+            var answer = Ask is null ? 0
+                : await Ask($"Delete the session “{item.Profile.Name}”? Its settings (aliases, triggers, variables…) are deleted too.", ["Delete", "Cancel"]);
+            if (answer != 0 || !Profiles.Contains(item)) return;
+            _library.Delete(item.Profile);
+            StatusText = $"Deleted {item.Profile.Name}.";
+        }
+        Remove(item);
+    }
+
+    private void Remove(ProfileItemViewModel item)
+    {
         var index = Profiles.IndexOf(item);
-        _library.Delete(item.Profile);
         Profiles.Remove(item);
-        SelectedProfile = Profiles.Count == 0 ? null : Profiles[Math.Min(index, Profiles.Count - 1)];
+        if (ReferenceEquals(item, _selected))
+            Select(Profiles.Count == 0 ? null : Profiles[Math.Clamp(index, 0, Profiles.Count - 1)]);
+    }
+
+    private bool CanSave() => HasUnsavedChanges;
+
+    /// <summary>Save: writes the draft to the session (a new one joins the list) and saves it.</summary>
+    [RelayCommand(CanExecute = nameof(CanSave))]
+    private void Save()
+    {
+        if (_selected is { } item) SaveItem(item);
+    }
+
+    /// <summary>Revert: throws the draft's edits away (a new session that was never saved is dropped).</summary>
+    [RelayCommand(CanExecute = nameof(CanSave))]
+    private void Revert()
+    {
+        if (_selected is { } item) DiscardItem(item);
+    }
+
+    private void SaveItem(ProfileItemViewModel item)
+    {
+        var isNew = item.IsNew;
+        item.Commit();
+        if (isNew) _library.Add(item.Profile);
+        else _library.Save(item.Profile);
+        StatusText = $"Saved {item.Profile.Name}.";
+        NotifyCommands();
+    }
+
+    private void DiscardItem(ProfileItemViewModel item)
+    {
+        if (item.IsNew) Remove(item);
+        else item.Reload();
+        NotifyCommands();
     }
 
     private bool CanConnect() => SelectedProfile is { Host.Length: > 0 };
 
+    /// <summary>Connect (double-click too): settles unsaved edits first, then closes the dialog and opens the session.</summary>
     [RelayCommand(CanExecute = nameof(CanConnect))]
-    private void Connect()
+    private async Task Connect()
     {
-        SaveChanges();
-        CloseRequested?.Invoke(SelectedProfile?.Profile);
+        if (!await ResolveChangesAsync() || _selected is not { IsNew: false, Profile.Host.Length: > 0 } item) return;
+        _closing = true;
+        CloseRequested?.Invoke(item.Profile);
     }
 
+    /// <summary>Close (and the window's close button): settles unsaved edits first.</summary>
     [RelayCommand]
-    private void Close()
+    private async Task Close()
     {
-        SaveChanges();
+        if (!await ResolveChangesAsync()) return;
+        _closing = true;
         CloseRequested?.Invoke(null);
     }
 
-    /// <summary>Persists every profile edited in the dialog.</summary>
+    /// <summary>Saves every draft with unsaved edits (no questions).</summary>
     public void SaveChanges()
     {
-        foreach (var item in Profiles.Where(p => p.IsDirty))
-        {
-            _library.Save(item.Profile);
-            item.IsDirty = false;
-        }
-    }
-
-    partial void OnSelectedProfileChanged(ProfileItemViewModel? oldValue, ProfileItemViewModel? newValue)
-    {
-        if (oldValue is not null) oldValue.PropertyChanged -= OnItemChanged;
-        if (newValue is not null) newValue.PropertyChanged += OnItemChanged;
+        foreach (var item in Profiles.Where(p => p.HasChanges).ToList()) SaveItem(item);
     }
 
     private void OnItemChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ProfileItemViewModel.Host)) ConnectCommand.NotifyCanExecuteChanged();
+        if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName is nameof(ProfileItemViewModel.HasChanges) or nameof(ProfileItemViewModel.Host))
+        {
+            OnPropertyChanged(nameof(HasUnsavedChanges));
+            NotifyCommands();
+        }
+    }
+
+    private void NotifyCommands()
+    {
+        ConnectCommand.NotifyCanExecuteChanged();
+        DeleteCommand.NotifyCanExecuteChanged();
+        DuplicateCommand.NotifyCanExecuteChanged();
+        SaveCommand.NotifyCanExecuteChanged();
+        RevertCommand.NotifyCanExecuteChanged();
     }
 }
 
-/// <summary>Editable wrapper around a <see cref="Profile"/>'s connection details (writes through).</summary>
-public sealed partial class ProfileItemViewModel(Profile profile, ICredentialStore? credentials = null, SessionsViewModel? owner = null) : ViewModelBase
+/// <summary>
+/// A draft of a <see cref="Profile"/>'s connection details for the sessions dialog: edits stay in the draft until
+/// <see cref="Commit"/> (Save) and <see cref="Reload"/> (Revert) throws them away. <see cref="HasChanges"/> compares the
+/// draft with the values it was loaded with, so changing a field back leaves nothing to save.
+/// </summary>
+public sealed partial class ProfileItemViewModel : ViewModelBase
 {
-    public Profile Profile { get; } = profile;
+    private readonly ICredentialStore? _credentials;
+    private readonly SessionsViewModel? _owner;
+    private Fields _loaded;
+    private string _name = "", _host = "", _encoding = "utf-8";
+    private int _port;
+    private string? _character, _password, _mapFile;
+    private bool _savePassword, _autoLogin, _detectLogin;
+
+    public ProfileItemViewModel(Profile profile, ICredentialStore? credentials = null, SessionsViewModel? owner = null, bool isNew = false)
+    {
+        Profile = profile;
+        _credentials = credentials;
+        _owner = owner;
+        IsNew = isNew;
+        Packages = new ObservableCollection<PackageItemViewModel>();
+        Load();
+    }
+
+    public Profile Profile { get; }
+
+    /// <summary>A New or Duplicate draft: it joins the list of saved sessions on Save.</summary>
+    public bool IsNew { get; private set; }
+
+    /// <summary>The values a draft compares with (what was loaded or last saved). Packages are joined with newlines.</summary>
+    private readonly record struct Fields(string Name, string Host, int Port, string Encoding, string? Character, string? Password,
+        bool SavePassword, bool AutoLogin, bool DetectLogin, string? MapFile, string Packages);
+
+    private Fields Current => new(_name, _host, _port, _encoding, _character, _password, _savePassword, _autoLogin, _detectLogin, _mapFile,
+        string.Join('\n', Packages.Select(p => p.Path)));
+
+    /// <summary>Something differs from the saved session (always true for a draft that was never saved).</summary>
+    public bool HasChanges => IsNew || Current != _loaded;
+
+    private void Load()
+    {
+        var p = Profile;
+        _name = p.Name;
+        _host = p.Host;
+        _port = p.Port;
+        _encoding = p.Encoding;
+        _character = p.Character;
+        _password = p.Password;
+        _savePassword = p.SavePassword;
+        _autoLogin = AutoLog.IsEnabled(p);
+        _detectLogin = false;
+        _mapFile = p.MapFile;
+        Packages.Clear();
+        foreach (var path in PackageLoader.GetPaths(p)) Packages.Add(new PackageItemViewModel(path, RemovePackage));
+        _loaded = Current;
+    }
+
+    /// <summary>Revert: the draft shows the saved session again.</summary>
+    public void Reload()
+    {
+        Load();
+        OnPropertyChanged(string.Empty); // every property
+    }
+
+    /// <summary>Save: writes the edited fields to <see cref="Profile"/> (the caller persists it).</summary>
+    public void Commit()
+    {
+        var now = Current;
+        var was = IsNew ? default : _loaded;
+        var p = Profile;
+        if (IsNew || now.Name != was.Name) p.Name = now.Name;
+        if (IsNew || now.Host != was.Host) p.Host = now.Host;
+        if (IsNew || now.Port != was.Port) p.Port = now.Port;
+        if (IsNew || now.Encoding != was.Encoding) p.Encoding = now.Encoding;
+        if (IsNew || now.Character != was.Character) p.Character = now.Character;
+        if (IsNew || now.Password != was.Password) p.Password = now.Password;
+        if (IsNew || now.SavePassword != was.SavePassword) p.SavePassword = now.SavePassword;
+        if (IsNew || now.MapFile != was.MapFile) p.MapFile = now.MapFile;
+        if (IsNew || now.Packages != was.Packages) PackageLoader.SetPaths(p, Packages.Select(x => x.Path));
+        if (now.AutoLogin != (IsNew ? AutoLog.IsEnabled(p) : was.AutoLogin)) AutoLog.SetEnabled(p, now.AutoLogin);
+        if (now.DetectLogin) AutoLog.DetectOnNextConnection(p);
+        IsNew = false;
+        _detectLogin = false;
+        _loaded = Current;
+        OnPropertyChanged(string.Empty);
+    }
+
+    private bool Set<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
+        field = value;
+        OnPropertyChanged(name);
+        OnPropertyChanged(nameof(HasChanges));
+        return true;
+    }
+
+    public string Name
+    {
+        get => _name;
+        set => Set(ref _name, value ?? "");
+    }
+
+    public string Host
+    {
+        get => _host;
+        set
+        {
+            if (Set(ref _host, (value ?? "").Trim())) OnPropertyChanged(nameof(Address));
+        }
+    }
+
+    public decimal? Port
+    {
+        get => _port;
+        set
+        {
+            if (Set(ref _port, (int)Math.Clamp(value ?? 23, 1, 65535))) OnPropertyChanged(nameof(Address));
+        }
+    }
+
+    public string Encoding
+    {
+        get => _encoding;
+        set => Set(ref _encoding, value ?? "utf-8");
+    }
+
+    public string? Character
+    {
+        get => _character;
+        set
+        {
+            if (Set(ref _character, string.IsNullOrEmpty(value) ? null : value)) OnAutoLogChanged();
+        }
+    }
 
     /// <summary>The character's password (kept in the credential store when <see cref="SavePassword"/> is on).</summary>
     public string? Password
     {
-        get => Profile.Password;
-        set { if (SetProperty(Profile.Password, string.IsNullOrEmpty(value) ? null : value, Profile, (p, v) => p.Password = v)) IsDirty = true; }
+        get => _password;
+        set
+        {
+            if (Set(ref _password, string.IsNullOrEmpty(value) ? null : value)) OnAutoLogChanged();
+        }
     }
 
     /// <summary>Save the password (in the macOS Keychain, the Windows Credential Manager or the Secret Service).</summary>
     public bool SavePassword
     {
-        get => Profile.SavePassword && CanSavePassword;
-        set { if (SetProperty(Profile.SavePassword, value, Profile, (p, v) => p.SavePassword = v)) IsDirty = true; }
+        get => _savePassword && CanSavePassword;
+        set => Set(ref _savePassword, value);
     }
 
     /// <summary>The platform has a credential store; otherwise passwords are only kept while aMUD runs.</summary>
-    public bool CanSavePassword => credentials?.IsAvailable == true;
+    public bool CanSavePassword => _credentials?.IsAvailable == true;
 
-    public string SavePasswordText => CanSavePassword ? $"Save the password in the {credentials!.Name}" : "Passwords cannot be saved (no password store on this system)";
+    public string SavePasswordText => CanSavePassword ? $"Save the password in the {_credentials!.Name}" : "Passwords cannot be saved (no password store on this system)";
 
-    /// <summary>Send the character name and password when the MUD asks for them after connecting.</summary>
+    public string? MapFile
+    {
+        get => _mapFile;
+        set => Set(ref _mapFile, string.IsNullOrEmpty(value) ? null : value);
+    }
+
+    public string Address => _host.Length == 0 ? "(no host)" : $"{_host}:{_port}";
+
+    public int SettingCount => Profile.Root.Descendants().Count();
+
+    public static IReadOnlyList<string> Encodings { get; } = ["utf-8", "iso-8859-1", "windows-1252", "ascii", "cp437"];
+
+    // ------------------------------------------------------------------ AutoLog
+
+    /// <summary>
+    /// "Log in automatically": enables the session's AutoLog class (its triggers send the character and password when the
+    /// MUD asks) and, while both are blank, the detection of the login that creates it. On unless turned off, as in cMUD.
+    /// </summary>
     public bool AutoLogin
     {
-        get => Profile.Options.TryGetValue(Session.AutoLogin.OptionKey, out var v) && v is "1" or "true";
+        get => _autoLogin;
         set
         {
-            if (value == AutoLogin) return;
-            if (value) Profile.Options[Session.AutoLogin.OptionKey] = "1";
-            else Profile.Options.Remove(Session.AutoLogin.OptionKey);
-            IsDirty = true;
-            OnPropertyChanged();
+            if (Set(ref _autoLogin, value)) OnAutoLogChanged();
         }
     }
 
-    private ObservableCollection<PackageItemViewModel>? _packages;
+    private bool BlankCredentials => string.IsNullOrEmpty(_character) && string.IsNullOrEmpty(_password);
+
+    /// <summary>What auto-login will do for this session (under the checkbox).</summary>
+    public string AutoLogStatus
+    {
+        get
+        {
+            if (!AutoLogin) return "Off: the AutoLog class is disabled and logins are not detected.";
+            var cls = AutoLog.FindClass(Profile);
+            var triggers = cls?.Descendants().OfType<Trigger>().ToList() ?? [];
+            if (triggers.Count > 0)
+            {
+                var shown = string.Join(", ", triggers.Take(3).Select(t => $"{t.Pattern} → {t.Script}"));
+                return $"AutoLog class: {shown}{(triggers.Count > 3 ? ", …" : "")}. It turns itself off after {AutoLog.MaxCommands} commands.";
+            }
+            if (!BlankCredentials) return "An AutoLog class for the usual name and password prompts is created when you connect.";
+            if (_detectLogin || Profile.Options.ContainsKey(AutoLog.DetectKey) && !AutoLog.IsNever(Profile))
+                return "aMUD will watch your next login and offer to create the AutoLog triggers.";
+            if (AutoLog.IsNever(Profile)) return "Login detection is off for this session.";
+            return "Leave the character and password blank and aMUD watches your second login (the first is usually character "
+                   + "creation), then offers to create the AutoLog triggers.";
+        }
+    }
+
+    /// <summary>Detection can be (re)started: auto-login is on and the character and password are blank.</summary>
+    public bool CanDetectLogin => AutoLogin && BlankCredentials && !_detectLogin
+                                  && (AutoLog.IsNever(Profile) || !Profile.Options.ContainsKey(AutoLog.DetectKey));
+
+    /// <summary>"Detect My Next Login" (saved with Save): clears "Never" and watches the next login, even the first one.</summary>
+    [RelayCommand(CanExecute = nameof(CanDetectLogin))]
+    private void DetectLogin()
+    {
+        if (Set(ref _detectLogin, true)) OnAutoLogChanged();
+    }
+
+    private void OnAutoLogChanged()
+    {
+        OnPropertyChanged(nameof(AutoLogStatus));
+        OnPropertyChanged(nameof(CanDetectLogin));
+        DetectLoginCommand.NotifyCanExecuteChanged();
+    }
+
+    // ------------------------------------------------------------------ packages
 
     /// <summary>The extra package files the session loads (#LOAD, cMUD's package list).</summary>
-    public ObservableCollection<PackageItemViewModel> Packages =>
-        _packages ??= new(PackageLoader.GetPaths(Profile).Select(p => new PackageItemViewModel(p, RemovePackage)));
+    public ObservableCollection<PackageItemViewModel> Packages { get; }
 
     public bool HasPackages => Packages.Count > 0;
 
@@ -199,7 +523,7 @@ public sealed partial class ProfileItemViewModel(Profile profile, ICredentialSto
     [RelayCommand]
     private async Task AddPackageFile()
     {
-        if (owner?.PickFile is not { } pick) return;
+        if (_owner?.PickFile is not { } pick) return;
         var path = await pick("Add a package", [new FileFilter("cMUD packages", "*.pkg", "*.xml"), new FileFilter("All files", "*")]);
         if (path is not null) AddPackage(path);
     }
@@ -209,69 +533,18 @@ public sealed partial class ProfileItemViewModel(Profile profile, ICredentialSto
         var full = System.IO.Path.GetFullPath(path);
         if (Packages.Any(p => string.Equals(p.Path, full, StringComparison.OrdinalIgnoreCase))) return;
         Packages.Add(new PackageItemViewModel(full, RemovePackage));
-        SyncPackages();
+        OnPackagesChanged();
     }
 
     public void RemovePackage(string path)
     {
-        if (Packages.FirstOrDefault(p => p.Path == path) is { } item && Packages.Remove(item)) SyncPackages();
+        if (Packages.FirstOrDefault(p => p.Path == path) is { } item && Packages.Remove(item)) OnPackagesChanged();
     }
 
-    private void SyncPackages()
+    private void OnPackagesChanged()
     {
-        PackageLoader.SetPaths(Profile, Packages.Select(p => p.Path));
-        IsDirty = true;
         OnPropertyChanged(nameof(HasPackages));
-    }
-
-    public bool IsDirty { get; set; }
-
-    public string Name
-    {
-        get => Profile.Name;
-        set { if (SetProperty(Profile.Name, value, Profile, (p, v) => p.Name = v)) IsDirty = true; }
-    }
-
-    public string Host
-    {
-        get => Profile.Host;
-        set { if (SetProperty(Profile.Host, value.Trim(), Profile, (p, v) => p.Host = v)) Touch(); }
-    }
-
-    public decimal? Port
-    {
-        get => Profile.Port;
-        set { if (SetProperty(Profile.Port, (int)Math.Clamp(value ?? 23, 1, 65535), Profile, (p, v) => p.Port = v)) Touch(); }
-    }
-
-    public string Encoding
-    {
-        get => Profile.Encoding;
-        set { if (SetProperty(Profile.Encoding, value, Profile, (p, v) => p.Encoding = v)) IsDirty = true; }
-    }
-
-    public string? Character
-    {
-        get => Profile.Character;
-        set { if (SetProperty(Profile.Character, value, Profile, (p, v) => p.Character = v)) IsDirty = true; }
-    }
-
-    public string? MapFile
-    {
-        get => Profile.MapFile;
-        set { if (SetProperty(Profile.MapFile, value, Profile, (p, v) => p.MapFile = v)) IsDirty = true; }
-    }
-
-    public string Address => Profile.Host.Length == 0 ? "(no host)" : $"{Profile.Host}:{Profile.Port}";
-
-    public int SettingCount => Profile.Root.Descendants().Count();
-
-    public static IReadOnlyList<string> Encodings { get; } = ["utf-8", "iso-8859-1", "windows-1252", "ascii", "cp437"];
-
-    private void Touch()
-    {
-        IsDirty = true;
-        OnPropertyChanged(nameof(Address));
+        OnPropertyChanged(nameof(HasChanges));
     }
 }
 

@@ -50,6 +50,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
     private readonly List<StyledLine> _recent = new();
     private StyledLine? _localPrompt;       // #ECHOPROMPT text waiting for the rest of its line
     private McpSession _mcp;
+    private readonly GmcpLoginRequests _gmcpLogin = new();
     private DateTimeOffset? _connectedAt;
     private FileStream? _debugRaw;
     private StreamWriter? _debugReadable;
@@ -80,6 +81,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
     // Re-entrancy
     private LineContext? _currentContext;
     private int _showDepth;
+    private int _scriptNesting;
     private int _inputTriggerDepth;
     private bool _disposed;
 
@@ -276,6 +278,14 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
             Error($"No {language} script engine is available{DescribeSource(context.Source)}.");
             return;
         }
+        // A stack overflow cannot be caught and ends the application, so a script that keeps starting itself through
+        // the session (#RAISE in its own event, #FIRE in its own trigger...) is stopped here instead.
+        if (_scriptNesting >= Options.MaxScriptNesting || !System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        {
+            Error($"Script nesting too deep{DescribeSource(context.Source)}: a trigger, event or class script keeps starting itself; it was stopped.");
+            return;
+        }
+        _scriptNesting++;
         try
         {
             engine.Execute(code, context);
@@ -284,6 +294,10 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         {
             Error($"Script error{DescribeSource(context.Source)}: {ex.Message}");
         }
+        finally
+        {
+            _scriptNesting--;
+        }
     }
 
     private static string DescribeSource(SettingItem? source) => source switch
@@ -291,6 +305,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         null => "",
         Trigger t => $" in trigger \"{(t.Name.Length > 0 ? t.Name : t.Pattern)}\"",
         Alarm a => $" in alarm \"{(a.Name.Length > 0 ? a.Name : a.TimeSpec)}\"",
+        EventSetting e => $" in event \"{(e.EventName.Length > 0 ? e.EventName : e.Name)}\"",
         _ => $" in {source.Kind.ToString().ToLowerInvariant()} \"{source.Name}\"",
     };
 
@@ -367,6 +382,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         ResetPromptState();
         _mcp = new McpSession(line => SendRaw(line + "\r\n"));
         _connectedAt = _time.GetUtcNow();
+        _gmcpLogin.Reset(Profile, connection.Endpoint?.Host);
 
         ApplyConnectClassFlags();
         Alarms.SetConnected(_time.GetLocalNow());
@@ -446,6 +462,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         {
             if (IsPasswordMode == serverEchoes) return;
             IsPasswordMode = serverEchoes;
+            _gmcpLogin.PasswordModeChanged(serverEchoes);
             EchoModeChanged?.Invoke(this, serverEchoes);
         };
         t.GmcpReceived += OnGmcp;
@@ -458,8 +475,9 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
             _active?.Send(bytes);
         };
         t.ProtocolError += message => Diagnostic?.Invoke(this, message);
-        t.OptionChanged += (option, _, enabled) =>
+        t.OptionChanged += (option, side, enabled) =>
         {
+            if (option == TelnetOption.Gmcp && side == OptionSide.Remote && enabled) _gmcpLogin.GmcpEnabled();
             if (option != TelnetOption.Mxp) return;
             if (enabled) ActivateMxp();
             else if (!t.IsEnabled(TelnetOption.Mxp, OptionSide.Local) && !t.IsEnabled(TelnetOption.Mxp, OptionSide.Remote)) DeactivateMxp();
@@ -517,6 +535,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
     private void OnGmcp(GmcpMessage message)
     {
         _gmcp[message.Package] = message.Json ?? "";
+        _gmcpLogin.Received(message.Package);
         GmcpReceived?.Invoke(this, message);
         RaiseEvent("onGMCP", message.Package, message.Json ?? "");
         RaiseEvent("gmcp." + message.Package, message.Package, message.Json ?? "");
@@ -876,6 +895,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
     {
         if (!_parser.HasPartialLine) return;
         if (_parser.PartialLineVersion != _promptVersion) ProcessPrompt();
+        SendLoginRequests();
         if (!_parser.HasPartialLine || _promptLine is null) return; // committed by a trigger's command
 
         if (marker && Options.PromptMarkerEndsLine)
@@ -904,6 +924,20 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         }
         _promptShown = true;
         PromptUpdated?.Invoke(this, _promptLine);
+    }
+
+    /// <summary>After a (re)login, asks for the GMCP data the server does not resend by itself (see <see cref="GmcpLoginRequests"/>).</summary>
+    private void SendLoginRequests()
+    {
+        foreach (var message in _gmcpLogin.OnPrompt())
+        {
+            if (message == GmcpLoginRequests.ReannounceMarker) _telnet.ReannounceGmcpSupports();
+            else
+            {
+                var gmcp = GmcpMessage.Parse(message);
+                _telnet.SendGmcp(gmcp.Package, gmcp.Json);
+            }
+        }
     }
 
     /// <summary>Runs prompt triggers on the current partial line and records the result.</summary>

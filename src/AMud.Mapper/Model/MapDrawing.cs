@@ -81,7 +81,8 @@ public sealed class MapMeta : MapRecord
     public string? Modified { get => _modified; set => Set(ref _modified, value); }
 
     /// <summary>
-    /// Bend points decoded from <see cref="DrawData"/>: little-endian int32s <c>[a][b] (X,Y)*</c> (docs §9).
+    /// Bend points decoded from <see cref="DrawData"/>: little-endian int32s <c>[a][b] (X,Y)*</c> (docs §9), in order
+    /// from the <c>FromID</c> room of the link that owns the row (see <see cref="MapExit.Bends"/>).
     /// </summary>
     public IReadOnlyList<(int X, int Y)> Points
     {
@@ -96,18 +97,28 @@ public sealed class MapMeta : MapRecord
         }
     }
 
-    /// <summary>Replaces <see cref="DrawData"/> with the given bend points (header <c>[0][32*(n-1)/2]</c> as observed).</summary>
+    /// <summary>Replaces <see cref="DrawData"/> with the given bend points (see <see cref="EncodePoints"/>) and sets <see cref="HasData"/>.</summary>
     public void SetPoints(IReadOnlyList<(int X, int Y)> points)
     {
+        DrawData = EncodePoints(points, _drawData?.StoredAsText ?? true);
+        HasData = true;
+    }
+
+    /// <summary>
+    /// Encodes bend points the way cMUD 3 writes <c>DrawData</c>: int32 <c>0</c>, int32 byte length of the whole blob
+    /// (<c>8 + 8n</c>: 16 for one point, 32 for three, as in the 2011 map), then the points as int32 pairs. Stored as
+    /// ZeosLib-escaped TEXT unless <paramref name="storedAsText"/> is false.
+    /// </summary>
+    public static MapBlob EncodePoints(IReadOnlyList<(int X, int Y)> points, bool storedAsText = true)
+    {
         var data = new byte[8 + points.Count * 8];
-        BitConverter.TryWriteBytes(data.AsSpan(4), points.Count > 1 ? 16 * (points.Count - 1) : 0);
+        BitConverter.TryWriteBytes(data.AsSpan(4), data.Length);
         for (var i = 0; i < points.Count; i++)
         {
             BitConverter.TryWriteBytes(data.AsSpan(8 + i * 8), points[i].X);
             BitConverter.TryWriteBytes(data.AsSpan(12 + i * 8), points[i].Y);
         }
-        DrawData = new MapBlob(data, _drawData?.StoredAsText ?? true);
-        HasData = true;
+        return new MapBlob(data, storedAsText);
     }
 }
 

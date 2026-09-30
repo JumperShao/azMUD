@@ -59,6 +59,22 @@ internal sealed class DiagnosticBag
     }
 }
 
+/// <summary>
+/// Stops runaway nesting before it overflows the stack: a stack overflow cannot be caught in .NET and ends the whole
+/// application, so the recursive parts of the parser, the evaluator and the interpreter check the remaining stack first.
+/// </summary>
+internal static class StackGuard
+{
+    public const string Message = "Script nesting too deep (recursive or very deeply nested script?)";
+
+    /// <summary>Throws a <see cref="ZScriptRuntimeException"/> when the thread is close to the end of its stack.</summary>
+    public static void Ensure()
+    {
+        if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw new ZScriptRuntimeException(Message);
+    }
+}
+
 /// <summary>Thrown for errors detected while running a script (reported to the host, aborting the script).</summary>
 public sealed class ZScriptRuntimeException : Exception
 {

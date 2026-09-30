@@ -27,6 +27,13 @@ public sealed partial class WindowService : IMapperDialogs
         return await dialog.ShowDialog<bool>(MapperOwner());
     }
 
+    public async Task<bool> ShowMoveRoomsAsync(MoveRoomsViewModel move)
+    {
+        var dialog = new MoveRoomsWindow { DataContext = move };
+        move.CloseRequested += accepted => dialog.Close(accepted);
+        return await dialog.ShowDialog<bool>(MapperOwner());
+    }
+
     /// <summary>The detached mapper window when it is the active one, else the main window.</summary>
     private Window MapperOwner() =>
         owner.DataContext is MainWindowViewModel vm && _open.TryGetValue(vm.Mapper, out var mapper) && mapper.IsActive ? mapper : owner;

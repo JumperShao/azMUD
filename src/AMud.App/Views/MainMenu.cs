@@ -114,6 +114,7 @@ public static class MainMenu
         {
             Item("Settings Editor…", vm.ShowSettingsEditorCommand),
             Item("Mapper Preferences…", vm.ShowMapperPreferencesCommand),
+            Item("Set Up Auto-Login…", vm.DetectLoginCommand),
         };
         if (!PlatformInfo.IsMacOS)
             settings.Add(Item("Preferences…", vm.ShowPreferencesCommand, Gesture(Key.OemComma)));

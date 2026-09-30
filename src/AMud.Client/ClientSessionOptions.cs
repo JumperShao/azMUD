@@ -47,6 +47,13 @@ public sealed class ClientSessionOptions
     /// <summary>Write gagged lines to the session log.</summary>
     public bool LogGaggedLines { get; set; }
 
+    /// <summary>
+    /// Maximum nesting of scripts started by the session itself: a trigger, event, class or alarm script whose script
+    /// starts another one (#RAISE, #FIRE, #SHOWPROMPT, a variable change firing an expression trigger...). Deeper
+    /// scripts are not run and an error is shown, so a script that keeps re-running itself cannot overflow the stack.
+    /// </summary>
+    public int MaxScriptNesting { get; set; } = 200;
+
     /// <summary>Maximum nesting of <see cref="ClientSession.Show"/> calls made from triggers (loop protection).</summary>
     public int MaxShowDepth { get; set; } = 16;
 

@@ -19,6 +19,99 @@ public interface IMapperDialogs
 
     /// <summary>Shows the Mapper Preferences dialog; true if it was confirmed (the result is in <see cref="MapperPreferencesViewModel.Result"/>).</summary>
     Task<bool> ShowMapperPreferencesAsync(MapperPreferencesViewModel preferences);
+
+    /// <summary>Shows the Move dialog (rooms to another level, optionally shifted); true if the rooms were moved.</summary>
+    Task<bool> ShowMoveRoomsAsync(MoveRoomsViewModel move);
+}
+
+/// <summary>
+/// The Move dialog: moves rooms (the selection, with its selected labels) to another level and optionally shifts them
+/// east/south, as one undo step. Links to rooms left on the old level become cross-level links.
+/// </summary>
+public sealed partial class MoveRoomsViewModel : ViewModelBase
+{
+    private readonly MapService _map;
+
+    public MoveRoomsViewModel(MapService map, IReadOnlyList<int> roomIds, IReadOnlyList<int> labelIds, int zoneId, int currentLevel)
+    {
+        _map = map;
+        RoomIds = roomIds.Where(id => map.Database.GetRoom(id) is not null).ToList();
+        LabelIds = labelIds;
+        var levels = RoomIds.Select(id => map.Database.GetRoom(id)!.Z).Distinct().Order().ToList();
+        Level = levels.Count == 1 ? levels[0] : currentLevel;
+        var zone = map.Database.Zones.Get(zoneId);
+        GridX = zone?.GridXInc > 0 ? zone.GridXInc : MapZone.DefaultRoomSize;
+        GridY = zone?.GridYInc > 0 ? zone.GridYInc : MapZone.DefaultRoomSize;
+        var zoneLevels = map.Database.RoomsInZone(zoneId).Select(r => r.Z).Distinct().Order();
+        LevelsText = "Levels in this zone: " + string.Join(", ", zoneLevels.Select(z => z.ToString("+0;-0;0", CultureInfo.InvariantCulture)));
+        var from = levels.Count == 1 ? $"level {levels[0].ToString("+0;-0;0", CultureInfo.InvariantCulture)}" : $"{levels.Count} levels";
+        Summary = RoomIds.Count == 1
+            ? $"{RoomName(map.Database.GetRoom(RoomIds[0])!)} · on {from}"
+            : $"{RoomIds.Count} rooms{(LabelIds.Count > 0 ? $" and {LabelIds.Count} labels" : "")} · on {from}";
+    }
+
+    public IReadOnlyList<int> RoomIds { get; }
+
+    public IReadOnlyList<int> LabelIds { get; }
+
+    public string Title => RoomIds.Count == 1 ? "Move Room" : $"Move {RoomIds.Count} Rooms";
+
+    public string Summary { get; }
+
+    public string LevelsText { get; }
+
+    /// <summary>The zone's grid spacing (the offsets' step).</summary>
+    public decimal GridX { get; }
+
+    public decimal GridY { get; }
+
+    /// <summary>The level (Z) the rooms go to.</summary>
+    [ObservableProperty] public partial decimal? Level { get; set; }
+
+    /// <summary>Shift east (negative: west), in map units.</summary>
+    [ObservableProperty] public partial decimal? OffsetX { get; set; } = 0;
+
+    /// <summary>Shift south (negative: north), in map units.</summary>
+    [ObservableProperty] public partial decimal? OffsetY { get; set; } = 0;
+
+    [ObservableProperty] public partial string? Error { get; set; }
+
+    public bool Accepted { get; private set; }
+
+    public event Action<bool>? CloseRequested;
+
+    [RelayCommand]
+    private void Ok()
+    {
+        if (!Apply()) return;
+        Accepted = true;
+        CloseRequested?.Invoke(true);
+    }
+
+    [RelayCommand]
+    private void Cancel() => CloseRequested?.Invoke(false);
+
+    /// <summary>Validates and moves the rooms (one undo step). Returns false and sets <see cref="Error"/> on invalid input.</summary>
+    public bool Apply()
+    {
+        Error = null;
+        if (RoomIds.Count == 0)
+        {
+            Error = "There are no rooms to move.";
+            return false;
+        }
+        if (Level is not { } level || level != Math.Round(level) || Math.Abs(level) > 1000)
+        {
+            Error = "The level must be a whole number between -1000 and 1000.";
+            return false;
+        }
+        var dx = (int)Math.Round(OffsetX ?? 0);
+        var dy = (int)Math.Round(OffsetY ?? 0);
+        _map.Editor.MoveObjectsToLevel(RoomIds, LabelIds, (int)level, dx, dy);
+        return true;
+    }
+
+    private static string RoomName(MapRoom room) => room.Name.Length > 0 ? room.Name : "Room " + room.Id;
 }
 
 /// <summary>

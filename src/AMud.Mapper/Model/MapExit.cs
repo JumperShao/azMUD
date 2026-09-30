@@ -135,6 +135,41 @@ public sealed class MapExit : MapRecord
         }
     }
 
+    /// <summary>
+    /// The MetaTbl row holding this link's bend points (this half's <c>MetaID</c>, else the reverse half's), and whether
+    /// its points run from the other end: a row is ordered from the <c>FromID</c> room of the half that owns it, which
+    /// for a pair sharing one row (as cMUD stores them) is the half with the lower id. The one-way links with several
+    /// bends in the 2011 sample map are ordered from their <c>FromID</c>.
+    /// </summary>
+    public (MapMeta? Meta, bool Reversed) BendSource
+    {
+        get
+        {
+            var db = Database;
+            if (db is null) return (null, false);
+            var reverse = Reverse;
+            var meta = _metaId > 0 ? db.Metas.Get(_metaId) : null;
+            if (meta is null)
+                return reverse is { MetaId: > 0 } && db.Metas.Get(reverse.MetaId) is { } shared ? (shared, true) : (null, false);
+            return (meta, reverse is not null && reverse.MetaId == _metaId && reverse.Id < Id);
+        }
+    }
+
+    /// <summary>The link's bend points (<c>MetaTbl</c>), in order from <see cref="FromId"/> to <see cref="ToId"/>.</summary>
+    public IReadOnlyList<(int X, int Y)> Bends
+    {
+        get
+        {
+            var (meta, reversed) = BendSource;
+            if (meta is null) return [];
+            var points = meta.Points;
+            if (!reversed || points.Count < 2) return points;
+            var list = points.ToList();
+            list.Reverse();
+            return list;
+        }
+    }
+
     /// <summary>The link kind record, if present.</summary>
     public MapExitKind? Kind => Database?.ExitKinds.Get(_exitKindId);
 

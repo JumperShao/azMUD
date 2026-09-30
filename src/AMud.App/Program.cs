@@ -1,3 +1,4 @@
+using AMud.App.Services;
 using Avalonia;
 
 namespace AMud.App;
@@ -7,7 +8,15 @@ internal static class Program
     // Don't use any Avalonia, third-party APIs or any SynchronizationContext-reliant code before AppMain is
     // called: things aren't initialized yet and stuff might break.
     [STAThread]
-    public static void Main(string[] args) => BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    public static int Main(string[] args)
+    {
+        // First: crash logs for exceptions nothing else caught, and a marker that tells the next launch when this run
+        // ended abnormally (see CrashReporter). Plain .NET code, so it is safe before Avalonia starts.
+        var crashes = CrashReporter.Install();
+        var code = BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        crashes.Stop(); // a normal exit only: after a crash the marker must stay for the next launch
+        return code;
+    }
 
     // Avalonia configuration, don't remove; also used by visual designer.
     public static AppBuilder BuildAvaloniaApp()

@@ -35,6 +35,12 @@ public sealed class MapRenderState
 
     /// <summary>A drag in progress (moved rooms, a link being drawn, a selection box).</summary>
     public MapInteraction? Interaction { get; init; }
+
+    /// <summary>The link under the mouse in edit mode (its bend handles are drawn), or -1.</summary>
+    public int HoverExitId { get; init; } = -1;
+
+    /// <summary>The selected bend (drawn exit id, index), drawn filled.</summary>
+    public (int ExitId, int Index)? SelectedBend { get; init; }
 }
 
 /// <summary>
@@ -200,6 +206,7 @@ public sealed class MapRenderer
                 ctx.DrawRectangle(null, selectPen, new Rect(p, new Size(text.Width, text.Height)).Inflate(2));
         }
 
+        if (s.EditMode) DrawLinkHandles(ctx, s, viewport, level, cull, settings, bg);
         if (s.Interaction is { } interaction) DrawInteraction(ctx, s, viewport, level, interaction, settings);
 
         // Location marker last so it is never hidden.
@@ -211,6 +218,39 @@ public sealed class MapRenderer
             ctx.DrawEllipse(Brush(settings.CurrentRoomColor), null, r.Center, dot, dot);
         }
     }
+
+    /// <summary>
+    /// Edit-mode handles: the bends (circles) and ends (squares) of selected links, and the bends of the hovered link.
+    /// The selected bend is filled.
+    /// </summary>
+    private void DrawLinkHandles(DrawingContext ctx, MapRenderState s, Size viewport, LevelGeometry level, Rect cull, MapRenderSettings settings, Color bg)
+    {
+        if (s.SelectedExitIds.Count == 0 && s.HoverExitId < 0) return;
+        var select = Brush(settings.SelectColor);
+        var background = Brush(bg);
+        var pen = new Pen(select, 1.5);
+        foreach (var link in level.Links)
+        {
+            if (link.IsStub || !link.Bounds.Intersects(cull)) continue;
+            var selected = s.SelectedExitIds.Contains(link.Exit.Id) || link.Exit.ReverseId >= 0 && s.SelectedExitIds.Contains(link.Exit.ReverseId);
+            if (!selected && link.Exit.Id != s.HoverExitId) continue;
+            var pts = link.Points;
+            for (var i = 1; i < pts.Length - 1; i++)
+            {
+                var filled = selected && s.SelectedBend is { } b && b.ExitId == link.Exit.Id && b.Index == i - 1;
+                ctx.DrawEllipse(filled ? select : background, pen, ToScreen(pts[i], s, viewport), BendHandleRadius, BendHandleRadius);
+            }
+            if (!selected) continue;
+            foreach (var end in new[] { pts[0], pts[^1] })
+            {
+                var c = ToScreen(end, s, viewport);
+                ctx.DrawRectangle(select, null, new Rect(c.X - EndHandleSize / 2, c.Y - EndHandleSize / 2, EndHandleSize, EndHandleSize));
+            }
+        }
+    }
+
+    /// <summary>Radius of a bend handle, and size of a link-end handle, in pixels.</summary>
+    public const double BendHandleRadius = 3.5, EndHandleSize = 5;
 
     /// <summary>Drag previews: moved rooms and labels as outlines at their new place, a link being drawn, a selection box.</summary>
     private void DrawInteraction(DrawingContext ctx, MapRenderState s, Size viewport, LevelGeometry level, MapInteraction i, MapRenderSettings settings)
@@ -243,6 +283,12 @@ public sealed class MapRenderer
         {
             var pen = new Pen(Brush(select), 2) { DashStyle = new DashStyle([4, 3], 0) };
             ctx.DrawLine(pen, ToScreen(link.From, s, viewport), ToScreen(link.To, s, viewport));
+        }
+        if (i.LinkPath is { Count: >= 2 } path)
+        {
+            var pen = new Pen(Brush(select), 2) { DashStyle = new DashStyle([4, 3], 0) };
+            for (var k = 0; k + 1 < path.Count; k++) ctx.DrawLine(pen, ToScreen(path[k], s, viewport), ToScreen(path[k + 1], s, viewport));
+            for (var k = 1; k < path.Count - 1; k++) ctx.DrawEllipse(null, pen, ToScreen(path[k], s, viewport), BendHandleRadius, BendHandleRadius);
         }
         if (i.SelectionBox is { } box)
         {

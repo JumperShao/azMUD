@@ -78,6 +78,20 @@ public abstract class SettingNodeViewModel(SettingItem model, SettingsEditorView
     /// </summary>
     public bool IsShownInTree => Owner.ShowHidden || Model is not ClassFolder { } c || !c.Has(ClassFlags.Hidden);
 
+    /// <summary>
+    /// The model changed outside the editor (a script, the command line, an import): re-read it. The label and detail
+    /// always refresh; with <paramref name="all"/> every bound property does (skipped for the node being edited).
+    /// </summary>
+    internal void RefreshFromModel(bool all)
+    {
+        if (all) OnPropertyChanged(string.Empty);
+        else
+        {
+            OnPropertyChanged(nameof(Label));
+            OnPropertyChanged(nameof(Detail));
+        }
+    }
+
     internal void RefreshShown()
     {
         OnPropertyChanged(nameof(IsShownInTree));

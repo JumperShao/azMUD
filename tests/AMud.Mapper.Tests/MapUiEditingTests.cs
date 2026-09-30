@@ -305,6 +305,164 @@ public sealed class MapUiEditingTests(ITestOutputHelper output)
         window.Close();
     });
 
+    // ------------------------------------------------------------------ bends, link ends, levels
+
+    [Fact]
+    public Task Bends_link_ends_and_levels_through_the_view_model() => Ui(() =>
+    {
+        var (db, editor, vm) = Grid();
+        vm.Scale = 0.1;
+        vm.Center = new Point(240, 240);
+        var viewport = new Size(200, 200);
+        var link = db.Exits.Get(7)!; // room 5 east ↔ room 6 west (exit 8 back)
+
+        // Add a bend near the link: snapped to the half grid (60 units), selected, drawn between the room edges.
+        Assert.Equal(0, vm.AddBendAt(8, new Point(365, 290))); // either half: the bend goes to the drawn link (exit 7)
+        Assert.Equal([(360, 300)], link.Bends);
+        Assert.Equal((7, 0), vm.SelectedBend);
+        Assert.Equal([new Point(300, 240), new Point(360, 300), new Point(420, 240)], vm.LinkVisualOf(7)!.Points);
+        Assert.Same(vm.LinkVisualOf(7), vm.LinkVisualOf(8));
+
+        // Handles: the bend at (112, 106) on screen, the ends on the room edges.
+        Assert.Equal((7, 0), vm.HitTestBend(new Point(112, 106), viewport) is { } b ? (b.Link.Exit.Id, b.Index) : default);
+        Assert.True(vm.HitTestLinkEnd(new Point(118, 100), viewport)?.AtTarget);
+        Assert.False(vm.HitTestLinkEnd(new Point(106, 100), viewport)?.AtTarget);
+        Assert.Null(vm.HitTestLinkEnd(new Point(112, 90), viewport));
+
+        // The selected bend is drawn filled with the selection colour.
+        vm.Scale = 0.2;
+        using (var bmp = MapImageExporter.Render(vm, new PixelSize(400, 400)))
+        {
+            Directory.CreateDirectory(OutputDir);
+            bmp.Save(Path.Combine(OutputDir, "grid-bend-handles.png"), PngBitmapEncoderOptions.Default);
+            Assert.Equal(vm.Settings.SelectColor, Pixel(bmp, 200 + 24, 200 + 12));
+        }
+        vm.Scale = 0.1;
+
+        // Move it (snapped), remove it with Delete (the link stays), undo.
+        Assert.True(vm.MoveBend(7, 0, new Point(350, 410)));
+        Assert.Equal([(360, 420)], link.Bends);
+        Assert.True(vm.DeleteSelection());
+        Assert.NotNull(db.Exits.Get(7));
+        Assert.Empty(link.Bends);
+        vm.Undo();
+        Assert.Equal([(360, 420)], link.Bends);
+        Assert.True(vm.StraightenLink(7));
+        Assert.Equal(-1, link.MetaId);
+        vm.Undo();
+
+        // Drop the end at room 6 on room 9's north edge: the link now arrives there, both halves.
+        Assert.True(vm.MoveLinkEndTo(7, atTarget: true, 9, new Point(480, 425)));
+        Assert.Equal((9, MapDir.North), (link.ToId, link.ArrivalDirection));
+        Assert.Equal((9, MapDir.North), (db.Exits.Get(8)!.FromId, db.Exits.Get(8)!.Direction));
+        Assert.Equal([(360, 420)], link.Bends); // the bends stay
+        // Dropped inside a room, the end keeps its side; on the room at the other end nothing happens.
+        Assert.True(vm.MoveLinkEndTo(7, atTarget: true, 6, new Point(480, 240)));
+        Assert.Equal((6, MapDir.North), (link.ToId, link.ArrivalDirection));
+        Assert.False(vm.MoveLinkEndTo(7, atTarget: true, 5, new Point(240, 240)));
+        vm.Undo();
+        vm.Undo();
+        Assert.Equal((6, MapDir.West), (link.ToId, link.ArrivalDirection));
+        Assert.Equal((6, MapDir.West), (db.Exits.Get(8)!.FromId, db.Exits.Get(8)!.Direction));
+
+        // Move rooms 1 and 2 up a level: the view follows, the link from room 3 becomes a cross-level stub.
+        vm.SelectRooms([1, 2]);
+        vm.MoveToLevel(vm.SelectedRoomIds, [], 1);
+        Assert.Equal(1, vm.Level);
+        Assert.Equal((1, 1), (db.GetRoom(1)!.Z, db.GetRoom(2)!.Z));
+        Assert.Equal([1, 2], vm.SelectedRoomIds.Order());
+        Assert.Contains(vm.Geometry!.GetLevel(0)!.Links, l => l.Exit.Id == 4 && l.IsStub);
+        Assert.Equal("Move to level", editor.UndoDescription);
+        vm.Undo();
+        Assert.Equal((0, 0), (db.GetRoom(1)!.Z, db.GetRoom(2)!.Z));
+    });
+
+    [Fact]
+    public Task Map_view_edit_mode_bend_handles_and_dragging_a_links_end() => Ui(() =>
+    {
+        var (db, _, vm) = Grid();
+        vm.Scale = 0.1;
+        vm.Center = new Point(240, 240);
+        var view = new MapView { ViewModel = vm };
+        var window = new Window { Width = 200, Height = 200, Content = view };
+        window.Show();
+        MapContextEventArgs? context = null;
+        view.MapContextRequested += (_, e) => context = e;
+        var link = db.Exits.Get(7)!; // room 5 (100, 100 on screen) east ↔ room 6 (124, 100)
+
+        void ResetClicks()
+        {
+            window.MouseDown(new Point(2, 198), MouseButton.Middle);
+            window.MouseUp(new Point(2, 198), MouseButton.Middle);
+        }
+
+        // Hovering a link in edit mode marks it (its bend handles are drawn).
+        window.MouseMove(new Point(112, 100));
+        Assert.Equal(7, vm.HoverExitId);
+
+        // Double-click the link: a bend where the click was (snapped), selected.
+        window.MouseDown(new Point(112, 104), MouseButton.Left);
+        window.MouseUp(new Point(112, 104), MouseButton.Left);
+        window.MouseDown(new Point(112, 104), MouseButton.Left);
+        window.MouseUp(new Point(112, 104), MouseButton.Left);
+        Assert.Equal([(360, 300)], link.Bends);
+        Assert.Equal((7, 0), vm.SelectedBend);
+
+        // Drag the bend's handle two cells down: snapped, one undo step, Cmd+Z / Shift+Cmd+Z.
+        ResetClicks();
+        window.MouseDown(new Point(112, 106), MouseButton.Left);
+        window.MouseMove(new Point(112, 109));
+        window.MouseMove(new Point(113, 112));
+        Assert.NotNull(vm.Interaction?.LinkPath);
+        window.MouseUp(new Point(113, 112), MouseButton.Left);
+        Assert.Null(vm.Interaction);
+        Assert.Equal([(360, 360)], link.Bends);
+        window.KeyPress(Key.Z, RawInputModifiers.Meta, PhysicalKey.Z, "z");
+        Assert.Equal([(360, 300)], link.Bends);
+        window.KeyPress(Key.Z, RawInputModifiers.Meta | RawInputModifiers.Shift, PhysicalKey.Z, "Z");
+        Assert.Equal([(360, 360)], link.Bends);
+
+        // Right-click on the bend handle: the context event names the link and the bend.
+        ResetClicks();
+        window.MouseDown(new Point(112, 112), MouseButton.Right);
+        window.MouseUp(new Point(112, 112), MouseButton.Right);
+        Assert.Equal((7, 0), (context!.Exit!.Id, context.BendIndex));
+
+        // Drag the link's end from room 6's west edge onto room 9's north edge: both halves follow.
+        ResetClicks();
+        window.MouseDown(new Point(118, 100), MouseButton.Left);
+        window.MouseMove(new Point(121, 110));
+        Assert.NotNull(vm.Interaction?.LinkPath);
+        window.MouseMove(new Point(124, 119));
+        window.MouseUp(new Point(124, 119), MouseButton.Left);
+        Assert.Equal((5, 9, MapDir.North), (link.FromId, link.ToId, link.ArrivalDirection));
+        var back = db.Exits.Get(8)!;
+        Assert.Equal((9, 5, MapDir.North), (back.FromId, back.ToId, back.Direction));
+
+        // Dropping an end on empty space changes nothing.
+        ResetClicks();
+        window.MouseDown(new Point(124, 118), MouseButton.Left);
+        window.MouseMove(new Point(140, 140));
+        window.MouseMove(new Point(160, 160));
+        window.MouseUp(new Point(160, 160), MouseButton.Left);
+        Assert.Equal((9, MapDir.North), (link.ToId, link.ArrivalDirection));
+        Assert.Null(vm.Interaction);
+
+        // Click the bend handle to select it; Delete removes the bend, not the link.
+        ResetClicks();
+        window.MouseDown(new Point(112, 112), MouseButton.Left);
+        window.MouseUp(new Point(112, 112), MouseButton.Left);
+        Assert.Equal((7, 0), vm.SelectedBend);
+        window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
+        Assert.Empty(link.Bends);
+        Assert.NotNull(db.Exits.Get(7));
+        window.KeyPress(Key.Z, RawInputModifiers.Meta, PhysicalKey.Z, "z");
+        Assert.Equal([(360, 360)], link.Bends);
+        window.KeyPress(Key.Z, RawInputModifiers.Meta, PhysicalKey.Z, "z");
+        Assert.Equal((6, MapDir.West), (link.ToId, link.ArrivalDirection));
+        window.Close();
+    });
+
     private static int UndoDepth(MapEditor editor)
     {
         var n = 0;

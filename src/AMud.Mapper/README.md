@@ -205,13 +205,28 @@ name such as `bold yellow` into RGB with the session's palette), the failure pat
 (null = the map's `MapSpeed`), the slow-walk timeout and whether it aborts, and `UseCmudColors`.
 
 **Editing** (`MapEditor`): `AddRoom`, `DeleteRoom`, `MergeRooms`, `MoveRooms`/`MoveRoomTo`, `MoveRoomsToZone`, `LinkRooms`, `MakeTwoWay`, `MoveObjects` (rooms and labels together),
-`AddStub`, `AddExit`, `Unlink`, `MakeOneWay`, `SetDoor`, `SetProperty(record, nameof(Prop), value)`, `SetRoomColor`,
-`SetRoomKind`, `SetRoomNote`/`AddNote`, `AddZone`, `AddLabel`/`DeleteLabel` and `SetPortal`/`RemovePortal` are all
-undoable. `Group("name")` merges several operations into one undo step. `DeleteRoom` behaves like cMUD: links from
+`MoveObjectsToLevel` (rooms and labels to another Z, optionally shifted), `AddStub`, `AddExit`, `Unlink`, `MakeOneWay`,
+`SetDoor`, `SetBends`/`AddBend`/`MoveBend`/`RemoveBend`/`StraightenLink`, `MoveLinkEnd`,
+`SetProperty(record, nameof(Prop), value)`, `SetRoomColor`, `SetRoomKind`, `SetRoomNote`/`AddNote`, `AddZone`,
+`AddLabel`/`DeleteLabel` and `SetPortal`/`RemovePortal` are all undoable. `Group("name")` merges several operations into one undo step. `DeleteRoom` behaves like cMUD: links from
 other rooms become unattached stubs (self-loop, no reverse, arrival none, untested). `SetProperty` (a `PropertyEdit`)
 finds the property in `MapRecordProperties`, a table of getter/setter delegates for every public settable property of
 every record type, so undo works without reflection in the trimmed app. A test compares the table with the record
 types, so a new record property must be added there.
+
+- **Bends** are stored as cMUD stores them: one `MetaTbl` row per link, whose id is the `MetaID` of both halves of a
+  two-way link, with `HasData = 'Y'` and `DrawData` = int32 `0`, int32 byte length of the blob (`8 + 8n`), then the
+  points as int32 X,Y pairs, written as ZeosLib-escaped TEXT (`MapMeta.EncodePoints`; the header is what the 2011 sample
+  map has, the 2009 map's converted one-point rows have `0, 0` and still load). The points run from the `FromID` of the
+  half that owns the row, the lower id of a pair (the 2011 map's one-way links with several bends run from their
+  `FromID`). `MapExit.Bends` returns them in order from that exit's `FromID`, and the bend methods take indexes in that
+  order, from either half. `StraightenLink` (or removing the last bend) sets `MetaID = -1` on both halves and deletes
+  the row; `MakeOneWay` and `Unlink(bothHalves: false)` keep the bends on the remaining half, `Unlink` deletes the row.
+- `MoveLinkEnd(exitId, atRoom, toRoom, side)` moves the end of a link at one room to another room (dragging a link's end
+  in the map): kind, door, command, tested flag and bends stay; the reverse half of a two-way link moves with it
+  (`FromID`/`DirType` or `ToID`/`DirToType`), so the pair stays consistent; the end attaches on `side`, or keeps its side
+  when null; an unexplored stub of the new room on that side is removed, the zone-link flag follows the rooms' zones, and
+  moving onto the room at the other end is refused.
 
 ## Storage fidelity
 
@@ -226,7 +241,8 @@ types, so a new record property must be added there.
   `ExitKindTbl.DrawDef` as integers, and those stay integers. **NULL** values stay NULL when a row is rewritten and the
   value did not change.
 - **Blobs** (`MetaTbl.DrawData`, `IconTbl.Bitmap`) are decoded from ZeosLib's `%0` escaping and written back as
-  escaped TEXT. `MapMeta.Points` gives the bend points.
+  escaped TEXT. `MapMeta.Points` gives the bend points, `MapExit.Bends` the bends of a link in its direction, and new
+  bends are written in cMUD 3's layout (see *Editing*).
 - **Ids** come from the `VersTbl` counters, which are bumped on allocation: next id = `max(counter, max(id)+1)`.
   `Modified` is refreshed on rewritten rows, and `DateAdded` is set on new rooms. The cached zone bounds (`MinX..MaxZ`)
   are recomputed for zones whose rooms or labels changed.
@@ -253,17 +269,26 @@ types, so a new record property must be added there.
   room; snapped), `MoveBy`, `LinkRooms`/`LinkRoomsAt` (directions from the edges under the drag's ends),
   `SetOneWay`/`SetTwoWay`, `SetDoor(DoorKind.None/Door/Locked)` and `SetDoorName` on both halves, `DeleteLink`,
   `AddLabel`/`SetLabelText` (empty deletes)/`MoveLabelTo`, `DeleteSelection`, `SetRoomColor`/`SetRoomKind` on several
-  rooms, `MoveRoomsToZone`, `Undo`/`Redo`. `Tool` is cMUD's drawing tool: `Select`, `AddRoom`, `AddLabel`.
-  `Interaction` is the drag preview the renderer draws (moved rooms and labels, a link being drawn, a selection box).
+  rooms, `MoveRoomsToZone`, `MoveToLevel` (rooms and labels to another level, which the view then shows),
+  `AddBendAt` (in the segment nearest the point), `MoveBend`, `RemoveBend`, `StraightenLink`, `MoveLinkEndTo` (an end of
+  the link onto a room: on the edge under the point, or keeping its side when dropped inside), `Undo`/`Redo`. Bends snap
+  to half the zone grid (`SnapBend`: room centres and the grid lines between them, where every bend of the 2011 sample
+  map sits). `SelectedBend` is the selected bend (Delete removes it instead of the selection), `HoverExitId` the link
+  under the mouse, and `HitTestBend`/`HitTestLinkEnd` find the handles; `LinkVisualOf` is the drawn link of an exit,
+  whose `Points[1..^1]` are exactly `Exit.Bends`. `Tool` is cMUD's drawing tool: `Select`, `AddRoom`, `AddLabel`.
+  `Interaction` is the drag preview the renderer draws (moved rooms and labels, a link being drawn or reshaped, a
+  selection box).
 - `MapView` is the control that draws the view model. It handles drag to pan, wheel/pinch/trackpad zoom, PageUp/PageDown
   for levels, Home to centre, hover tooltips, Cmd+Z / Shift+Cmd+Z (Ctrl+Z / Ctrl+Y) for undo and redo, and Escape. In
   edit mode, as in cMUD's map mode: drag a room to move it (or the selection), drag from a room's edge (the outer band of
   the box; top = north, corners = diagonals) to another room to link them, drag labels, drag on empty space for a
   rubber-band selection (Shift adds), click empty grid with the Room tool to add a room (or double-click with the Select
   tool), click with the Text tool to add a label, double-click a room or label to edit it, Delete to delete the
-  selection. Its events are `RoomClicked`, `WalkToRequested` (double-click outside edit mode), `RoomEditRequested` and
+  selection. A selected link shows its handles (bends as circles, ends as squares; the hovered link shows its bends):
+  double-click a link to add a bend (cMUD's Add Bend), drag a bend to move it (snapped), click one and press Delete to
+  remove it, and drag an end onto another room to reconnect that end (dropped on empty space, nothing changes). Its events are `RoomClicked`, `WalkToRequested` (double-click outside edit mode), `RoomEditRequested` and
   `LabelEditRequested` (edit mode), `MapContextRequested` (right-click, with the room, link or label under the pointer
-  and the map position), `ZoneLinkActivated` and `RoomDragged`.
+  and the map position, and `BendIndex` for a bend handle), `ZoneLinkActivated` and `RoomDragged`.
 - **Colours** (`MapTheme`, `MapRenderSettings.FromPreferences(prefs, theme, useCmudColors)`): with a theme, the
   background, grid, labels, links, room borders, default room fill and level shadows follow the app theme
   (`MapTheme.Light`/`Dark`, or `FromResources` reading the App's `Map*Brush` resources). cMUD's colours win when the
@@ -283,7 +308,8 @@ types, so a new record property must be added there.
 - Drawing follows cMUD:
   - Rooms are boxes at their centre coordinates, `DefSize` wide, filled with room colour, then kind colour, then
     `RoomCol`.
-  - Links run between room edges, with MetaTbl bends. Two-way pairs are drawn once. One-way links get an arrowhead.
+  - Links run between room edges, with MetaTbl bends (`MapExit.Bends` of the drawn half). Two-way pairs are drawn once
+    (by the lower exit id). One-way links get an arrowhead.
   - Doors are square markers: white for doors, black for locked doors.
   - Up/down exits are triangles (in the room-border ink). Other exits are a solid dot at the lower right. Self-loops are
     small circles.
@@ -291,4 +317,5 @@ types, so a new record property must be added there.
     name, and overlapping labels are skipped.
   - DrawTbl labels use their StyleTbl font and colour. Room labels (`LabelDir`) use the short name.
   - Do Not Enter rooms get a red cross, and the level below is shaded (`FillBelow`). The current room gets the blue
-    location marker. In edit mode the grid is always drawn, and selected links and labels are outlined.
+    location marker. In edit mode the grid is always drawn, selected links and labels are outlined, and selected links
+    show their bend and end handles (in the selection colour; the selected bend filled).

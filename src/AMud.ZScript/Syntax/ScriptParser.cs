@@ -64,7 +64,17 @@ public sealed class ScriptParser
     public static ParsedScript Parse(string text, SyntaxChars? chars = null, bool zmudLogicalOperators = false)
     {
         var p = new ScriptParser(text, chars) { ZMudLogicalOperators = zmudLogicalOperators };
-        var root = p.ParseBlock(0, text.Length);
+        ScriptBlock root;
+        try
+        {
+            root = p.ParseBlock(0, text.Length);
+        }
+        catch (ZScriptRuntimeException ex) when (ex.Message == StackGuard.Message)
+        {
+            // Nested so deeply that parsing it would overflow the stack: reported like any other syntax error.
+            p._diags.Error(0, text.Length, StackGuard.Message);
+            root = new ScriptBlock([]) { Offset = 0, Length = text.Length };
+        }
         return new ParsedScript(text, root, p._diags.Items.ToList());
     }
 
@@ -72,7 +82,16 @@ public sealed class ScriptParser
     public static (Expr? Expression, IReadOnlyList<ScriptDiagnostic> Diagnostics) ParseExpressionText(string text, SyntaxChars? chars = null, bool zmudLogicalOperators = false)
     {
         var p = new ScriptParser(text, chars) { ZMudLogicalOperators = zmudLogicalOperators };
-        var e = p.TryParseExpression(0, text.Length, report: true);
+        Expr? e;
+        try
+        {
+            e = p.TryParseExpression(0, text.Length, report: true);
+        }
+        catch (ZScriptRuntimeException ex) when (ex.Message == StackGuard.Message)
+        {
+            p._diags.Error(0, text.Length, StackGuard.Message);
+            e = null;
+        }
         return (e, p._diags.Items.ToList());
     }
 
@@ -86,6 +105,7 @@ public sealed class ScriptParser
 
     internal ScriptBlock ParseBlock(int start, int end)
     {
+        StackGuard.Ensure();
         var statements = new List<Statement>();
         foreach (var (s, e) in Lexer.SplitStatements(_s, start, end, _c, _diags))
         {
@@ -268,6 +288,7 @@ public sealed class ScriptParser
     /// <summary>Parses <c>s[start..end)</c> as expandable text.</summary>
     internal TextTemplate ParseTemplate(int start, int end)
     {
+        StackGuard.Ensure();
         var parts = new List<TextPart>();
         var sb = new StringBuilder();
         var litStart = start;
@@ -606,6 +627,7 @@ public sealed class ScriptParser
     /// <summary>Parses <c>s[start..end)</c> as an expression. Returns null on a syntax error (reported if <paramref name="report"/>).</summary>
     internal Expr? TryParseExpression(int start, int end, bool report)
     {
+        StackGuard.Ensure();
         var (s, e) = Scan.Trim(_s, start, end);
         if (e <= s)
         {
@@ -764,6 +786,7 @@ public sealed class ScriptParser
 
         private Expr? ParseUnary()
         {
+            StackGuard.Ensure();
             SkipSpace();
             if (Pos < end && _s[Pos] == '!' && (Pos + 1 >= end || _s[Pos + 1] is not ('=' or '~')))
             {
@@ -824,6 +847,7 @@ public sealed class ScriptParser
 
         private Expr? ParsePrimary()
         {
+            StackGuard.Ensure();
             SkipSpace();
             if (Pos >= end) return Fail("Missing operand");
             var c = _s[Pos];

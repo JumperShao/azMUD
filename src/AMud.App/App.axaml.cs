@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace AMud.App;
 
@@ -35,6 +36,8 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            // Exceptions nothing handled on the UI thread would end the app: log them and keep running.
+            CrashReporter.Current?.AttachDispatcher(Dispatcher.UIThread);
             SoundPlayer = SoundPlayers.CreateDefault();
             // Passwords go to the Keychain / Credential Manager / Secret Service, never into the profile files.
             var library = new ProfileLibrary(new CredentialProfileStore(new NativeProfileStore(), CredentialStores.CreateDefault()));
@@ -47,16 +50,42 @@ public partial class App : Application
             desktop.MainWindow = window;
             desktop.ShutdownRequested += (_, _) => vm.Dispose();
             var args = desktop.Args ?? [];
+            if (CrashReporter.Current is { } crashes)
+                crashes.NonFatalError += (message, log) => Dispatcher.UIThread.Post(() => ShowInternalError(vm, message, log));
             window.Opened += async (_, _) =>
             {
-                if (Environment.GetEnvironmentVariable(DevScreenshotTour.EnvironmentVariable) is { Length: > 0 } dir)
-                    _ = DevScreenshotTour.RunAsync(desktop, window, vm, dir);
-                if (Environment.GetEnvironmentVariable(DevControl.EnvironmentVariable) is { Length: > 0 } control)
-                    _ = DevControl.RunAsync(desktop, window, vm, control);
-                await vm.StartupAsync(args);
+                // async void: nothing may escape (it would end the app).
+                try
+                {
+                    if (Environment.GetEnvironmentVariable(DevScreenshotTour.EnvironmentVariable) is { Length: > 0 } dir)
+                        _ = DevScreenshotTour.RunAsync(desktop, window, vm, dir);
+                    if (Environment.GetEnvironmentVariable(DevControl.EnvironmentVariable) is { Length: > 0 } control)
+                        _ = DevControl.RunAsync(desktop, window, vm, control);
+                    await vm.StartupAsync(args);
+                    if (CrashReporter.Current?.PreviousRunNotice is { } notice) ShowPreviousRunNotice(vm, notice);
+                }
+                catch (Exception ex)
+                {
+                    CrashReporter.Report("startup", ex);
+                }
             };
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>The previous run ended abnormally (<see cref="CrashReporter.PreviousRunNotice"/>): say so in the active tab.</summary>
+    internal static void ShowPreviousRunNotice(MainWindowViewModel vm, string notice)
+    {
+        vm.Active.LocalLine(notice, error: true);
+        vm.Active.ShowMessage(notice, TimeSpan.FromSeconds(15));
+    }
+
+    /// <summary>An exception nothing handled was logged (<see cref="CrashReporter.NonFatalError"/>); aMUD keeps running.</summary>
+    private static void ShowInternalError(MainWindowViewModel vm, string message, string log)
+    {
+        var line = $"aMUD internal error: {message}. It was logged to {log}";
+        vm.Active.LocalLine(line, error: true);
+        vm.Active.StatusText = "Internal error (see the log)";
     }
 }

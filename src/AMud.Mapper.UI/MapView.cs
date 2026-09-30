@@ -32,6 +32,9 @@ public sealed class MapContextEventArgs(MapRoom? room, Point position, Point map
 
     /// <summary>The label under the pointer (when no room is), or null.</summary>
     public MapLabel? Label { get; init; }
+
+    /// <summary>The bend handle under the pointer: its index in <see cref="Exit"/>'s <see cref="MapExit.Bends"/>, or null.</summary>
+    public int? BendIndex { get; init; }
 }
 
 /// <summary>A label should be edited (double-click in edit mode) or added (the text tool): the App asks for the text.</summary>
@@ -49,7 +52,8 @@ public sealed class MapLabelEventArgs(MapLabel? label, Point mapPosition) : Even
 /// selection, double-click to walk and right-click for a context menu. In edit mode (<see cref="MapViewModel.EditMode"/>)
 /// it edits like cMUD's map mode: drag rooms (snapped to the grid, the whole selection moves), drag from a room edge to
 /// another room to link them, drag labels, rubber-band selection on empty space, the Add Room / Text tools, Delete to
-/// delete the selection and Cmd+Z / Shift+Cmd+Z (Ctrl+Z / Ctrl+Y) to undo and redo.
+/// delete the selection and Cmd+Z / Shift+Cmd+Z (Ctrl+Z / Ctrl+Y) to undo and redo. Selected links show handles: drag
+/// a bend to move it, double-click a link to add a bend, drag an end of the link onto another room to reconnect it.
 /// </summary>
 public sealed class MapView : Control
 {
@@ -69,6 +73,8 @@ public sealed class MapView : Control
         Link,
         Select,
         Click,
+        MoveBend,
+        MoveLinkEnd,
     }
 
     private readonly MapRenderer _renderer = new();
@@ -79,6 +85,9 @@ public sealed class MapView : Control
     private Drag _drag;
     private MapRoom? _pressRoom;
     private MapLabel? _pressLabel;
+    private LinkVisual? _pressLink;
+    private int _pressBend;
+    private bool _pressAtTarget;
     private MapDir _linkDir;
     private Vector _anchorOffset;
     private bool _toggleOnRelease;
@@ -175,9 +184,10 @@ public sealed class MapView : Control
 
         if (point.Properties.IsRightButtonPressed)
         {
-            var exit = room is null ? vm.HitTestLink(p, size)?.Exit : null;
+            var bend = room is null && Editing ? vm.HitTestBend(p, size) : null;
+            var exit = bend?.Link.Exit ?? (room is null ? vm.HitTestLink(p, size)?.Exit : null);
             var label = room is null && exit is null ? vm.HitTestLabel(p, size) : null;
-            MapContextRequested?.Invoke(this, new MapContextEventArgs(room, p, ToMap(p)) { Exit = exit, Label = label });
+            MapContextRequested?.Invoke(this, new MapContextEventArgs(room, p, ToMap(p)) { Exit = exit, Label = label, BendIndex = bend?.Index });
             e.Handled = true;
             return;
         }
@@ -189,9 +199,11 @@ public sealed class MapView : Control
             if (Editing)
             {
                 var label = room is null ? vm.HitTestLabel(p, size) : null;
+                var link = room is null && label is null ? vm.HitTestLink(p, size) : null;
                 if (room is not null) RoomEditRequested?.Invoke(this, new MapRoomEventArgs(room, p, e.KeyModifiers));
                 else if (label is not null) LabelEditRequested?.Invoke(this, new MapLabelEventArgs(label, ToMap(p)));
-                else if (vm.Tool != MapEditTool.AddLabel && vm.HitTestLink(p, size) is null) vm.CreateRoomAt(ToMap(p));
+                else if (link is { IsStub: false } && vm.HitTestBend(p, size) is null) vm.AddBendAt(link.Exit.Id, ToMap(p)); // cMUD: Add Bend
+                else if (vm.Tool != MapEditTool.AddLabel && link is null) vm.CreateRoomAt(ToMap(p));
             }
             else if (room is not null) WalkToRequested?.Invoke(this, new MapRoomEventArgs(room, p, e.KeyModifiers));
             else if (vm.HitTestZoneLink(p, size) is { TargetZoneId: { } zone })
@@ -210,13 +222,27 @@ public sealed class MapView : Control
         _dragging = false;
         _pressRoom = null;
         _pressLabel = null;
+        _pressLink = null;
         _toggleOnRelease = false;
         _pressModifiers = e.KeyModifiers;
         _drag = Drag.Pan;
 
         if (left && Editing)
         {
-            if (vm.HitTestRoomEdge(p, size) is { } edge)
+            if (vm.HitTestBend(p, size) is { } bend)
+            {
+                _drag = Drag.MoveBend;
+                _pressLink = bend.Link;
+                _pressBend = bend.Index;
+                vm.SelectBend(bend.Link.Exit.Id, bend.Index);
+            }
+            else if (vm.HitTestLinkEnd(p, size) is { } end)
+            {
+                _drag = Drag.MoveLinkEnd;
+                _pressLink = end.Link;
+                _pressAtTarget = end.AtTarget;
+            }
+            else if (vm.HitTestRoomEdge(p, size) is { } edge)
             {
                 _drag = Drag.Link;
                 _pressRoom = edge.Room;
@@ -274,6 +300,7 @@ public sealed class MapView : Control
             vm.HoverRoomId = id;
             ToolTip.SetTip(this, room is null ? null : Describe(room, vm.Database));
         }
+        vm.HoverExitId = Editing && room is null ? vm.HitTestLink(p, Bounds.Size)?.Exit.Id ?? -1 : -1;
     }
 
     private void DragTo(MapViewModel vm, Point p)
@@ -307,6 +334,22 @@ public sealed class MapView : Control
             case Drag.Select:
                 vm.Interaction = new MapInteraction { SelectionBox = new Rect(_pressMap, map).Normalize() };
                 break;
+            case Drag.MoveBend when _pressLink is { } link && _pressBend + 1 < link.Points.Length - 1:
+            {
+                var (x, y) = vm.SnapBend(map);
+                var path = link.Points.ToArray();
+                path[_pressBend + 1] = new Point(x, y);
+                vm.Interaction = new MapInteraction { LinkPath = path };
+                break;
+            }
+            case Drag.MoveLinkEnd when _pressLink is { } link:
+            {
+                var path = link.Points.ToArray();
+                path[_pressAtTarget ? ^1 : 0] = map;
+                vm.Interaction = new MapInteraction { LinkPath = path };
+                vm.HoverRoomId = vm.HitTestRoom(p, Bounds.Size)?.Id ?? -1;
+                break;
+            }
         }
     }
 
@@ -383,6 +426,13 @@ public sealed class MapView : Control
             case Drag.Select:
                 vm.SelectInRect(new Rect(_pressMap, map).Normalize(), add: (_pressModifiers & KeyModifiers.Shift) != 0);
                 break;
+            case Drag.MoveBend when _pressLink is { } link:
+                vm.MoveBend(link.Exit.Id, _pressBend, map);
+                break;
+            case Drag.MoveLinkEnd when _pressLink is { } link:
+                // Dropped on a room: that end of the link moves there. Dropped on empty space: nothing changes.
+                if (vm.HitTestRoom(p, Bounds.Size) is { } target) vm.MoveLinkEndTo(link.Exit.Id, _pressAtTarget, target.Id, map);
+                break;
         }
     }
 
@@ -393,6 +443,7 @@ public sealed class MapView : Control
         _drag = Drag.None;
         _pressRoom = null;
         _pressLabel = null;
+        _pressLink = null;
         if (ViewModel is { Interaction: not null } vm) vm.Interaction = null;
     }
 
@@ -405,7 +456,11 @@ public sealed class MapView : Control
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
-        if (ViewModel is { } vm && _pressAt is null) vm.HoverRoomId = -1;
+        if (ViewModel is { } vm && _pressAt is null)
+        {
+            vm.HoverRoomId = -1;
+            vm.HoverExitId = -1;
+        }
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)

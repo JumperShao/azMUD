@@ -8,7 +8,7 @@ using Microsoft.Data.Sqlite;
 
 namespace AMud.App.Tests;
 
-/// <summary>Saved passwords (credential stores, never in the profile files), auto-login, and cMUD's sessions.db import.</summary>
+/// <summary>Saved passwords (credential stores, never in the profile files), the sessions dialog, and cMUD's sessions.db import (auto-login: <see cref="AutoLogTests"/>).</summary>
 public class CredentialTests
 {
     [Fact]
@@ -81,54 +81,6 @@ public class CredentialTests
     }
 
     [AvaloniaFact]
-    public async Task AutoLogin_SendsTheCharacterAndPassword_WhenAsked()
-    {
-        await using var h = TransportHarness.Create();
-        var s = await h.ConnectAsync("Auto", p =>
-        {
-            p.Character = "Frodo";
-            p.Password = "ring";
-            p.Options[AutoLogin.OptionKey] = "1";
-        });
-        var login = s.Client!.AutoLogin!;
-        h.ServerSend(s, "Welcome to the test MUD!\r\nBy what name do you wish to be known? ");
-        await h.WaitSent(s, "Frodo\r\n");
-        Assert.True(login.NameSent);
-        Assert.DoesNotContain("ring", h.Sent(s));
-        // IAC WILL ECHO (password mode) then the prompt.
-        h.ServerSend(s, [255, 251, 1, .. "Password: "u8.ToArray()]);
-        await h.WaitSent(s, "ring\r\n");
-        Assert.True(login.PasswordSent);
-        // Nothing is sent a second time.
-        h.ServerSend(s, [255, 252, 1, .. "\r\nName: "u8.ToArray()]);
-        await Task.Delay(400);
-        Ui.Drain();
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(h.Sent(s), "Frodo"));
-    }
-
-    [AvaloniaFact]
-    public async Task AutoLogin_IsOffUnlessConfigured_AndStopsAfterFiveCommands()
-    {
-        await using var h = TransportHarness.Create();
-        var off = await h.ConnectAsync("Manual", p => p.Character = "Sam");
-        h.ServerSend(off, "Login: ");
-        await Task.Delay(400);
-        Ui.Drain();
-        Assert.DoesNotContain("Sam", h.Sent(off));
-
-        var on = await h.ConnectAsync("Late", p =>
-        {
-            p.Character = "Pippin";
-            p.Options[AutoLogin.OptionKey] = "1";
-        });
-        for (var i = 0; i < 5; i++) on.Input.Submit($"cmd{i}");
-        h.ServerSend(on, "Name: ");
-        await Task.Delay(400);
-        Ui.Drain();
-        Assert.DoesNotContain("Pippin", h.Sent(on));
-    }
-
-    [AvaloniaFact]
     public void SessionsDialog_EditsPasswordAutoLoginAndPackages()
     {
         var credentials = new MemoryCredentialStore();
@@ -138,14 +90,21 @@ public class CredentialTests
         Assert.True(item.CanSavePassword);
         item.Password = "pw";
         item.SavePassword = true;
-        item.AutoLogin = true;
+        Assert.True(item.AutoLogin); // on unless turned off, as in cMUD
+        item.AutoLogin = false;
         item.AddPackage("/tmp/extra.pkg");
+        Assert.Null(item.Profile.Password); // a draft until Save
+        vm.SaveCommand.Execute(null);
+        Assert.Equal("0", item.Profile.Options[AutoLog.OptionKey]);
+        item.AutoLogin = true;
         vm.SaveChanges();
         Assert.True(item.Profile.SavePassword);
-        Assert.Equal("1", item.Profile.Options[AutoLogin.OptionKey]);
+        Assert.Equal("1", item.Profile.Options[AutoLog.OptionKey]);
         Assert.Equal(Path.GetFullPath("/tmp/extra.pkg"), Assert.Single(PackageLoader.GetPaths(item.Profile)));
         Assert.Equal("pw", Assert.Single(credentials.Secrets).Value);
         item.RemovePackage(item.Packages[0].Path);
+        Assert.Single(PackageLoader.GetPaths(item.Profile));
+        vm.SaveCommand.Execute(null);
         Assert.Empty(PackageLoader.GetPaths(item.Profile));
 
         var noStore = new SessionsViewModel(new ProfileLibrary(new CredentialProfileStore(new MemoryProfileStore(), new UnavailableCredentialStore())));
