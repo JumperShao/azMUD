@@ -29,6 +29,9 @@ public sealed partial class SessionsViewModel : ViewModelBase
 
     public ObservableCollection<ProfileItemViewModel> Profiles { get; }
 
+    /// <summary>cMUD's default packages (<c>%pref(DefPackages)</c>): a new session starts with them.</summary>
+    public IReadOnlyList<string> DefaultPackages { get; set; } = [];
+
     /// <summary>
     /// The session shown in the details. Selecting another one while the draft has unsaved edits asks first (the list keeps
     /// the edited session selected until the question is answered).
@@ -164,7 +167,9 @@ public sealed partial class SessionsViewModel : ViewModelBase
     private async Task Add()
     {
         if (!await ResolveChangesAsync()) return;
-        AddDraft(new Profile { Name = "New Session", Host = "", Port = 23 });
+        var profile = new Profile { Name = "New Session", Host = "", Port = 23 };
+        PackageLoader.SetPaths(profile, DefaultPackages);
+        AddDraft(profile);
     }
 
     /// <summary>Duplicate: a draft copy of the selected session's connection details (not its settings), saved on Save.</summary>

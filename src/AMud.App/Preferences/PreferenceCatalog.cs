@@ -1025,6 +1025,16 @@ public sealed partial class PreferenceCatalog
             Help = "cMUD always tries 20 times and never more, so a session left unattended does not flood the MUD with connection attempts.",
             Keywords = "auto reconnect retry count",
         });
+        l.Add(new("DefPackages", "Scripting", "Packages", "List of default packages loaded for new session", PreferenceKind.MultilineText, "")
+        {
+            IsCmud = true,
+            AllowEmpty = true,
+            AppStorage = AppSlot.Value("DefPackages"),
+            Target = PreferenceTarget.App,
+            Help = "One per line: a package in the shared library (by name, as in the package editor) or a package file. Sessions made " +
+                   "with New in the sessions list start with them. cMUD's defaults (English directions, the keypad, clickable URLs) are built in.",
+            Keywords = "package library default new session",
+        });
         l.Add(new("QuitCommands", "Network", "Connection", "Commands after which the MUD closing the connection is expected", PreferenceKind.MultilineText, "quit\nlogout\nlogoff")
         {
             AllowEmpty = true,

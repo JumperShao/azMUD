@@ -334,8 +334,10 @@ Two columns, each a text box of one character and an **Enabled** check box. The 
   remove (−), move up, move down.
 - `%pref` ID `DefPackages`.
 
-**Not implemented in aMUD**: the whole tab (aMUD's equivalents of those three packages are built in: `KeypadNav`,
-the English directions, `UrlLinks`). aMUD hides the tab.
+aMUD: `DefPackages`, a list with one package per line (a shared-library name or a package file); New in the sessions
+list starts a session with them. aMUD's equivalents of cMUD's three defaults are built in (`KeypadNav`, the English
+directions, `UrlLinks`), so the list starts empty. **Not implemented in aMUD**: the list's buttons (edit in the
+library, add a file, reorder): the list is typed.
 
 aMUD adds a **Tick timer** tab at the end of Scripting (`TickTime`, `TickMargin`, `TickMess`, `TickCommand`: cMUD edits
 them in its Tick Timer window).

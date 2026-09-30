@@ -185,6 +185,16 @@ public class SessionsDialogTests
     }
 
     [AvaloniaFact]
+    public async Task New_starts_with_the_default_packages()
+    {
+        var rig = new Rig();
+        rig.Vm.DefaultPackages = ["combat", "/Users/me/walks.pkg"];
+        await rig.Vm.AddCommand.ExecuteAsync(null);
+        Assert.Equal(["combat", "/Users/me/walks.pkg"], PackageLoader.GetPaths(rig.Selected.Profile));
+        Assert.Empty(PackageLoader.GetPaths(rig.A)); // existing sessions are left alone
+    }
+
+    [AvaloniaFact]
     public async Task New_IsADraft_UntilSaved()
     {
         var rig = new Rig();

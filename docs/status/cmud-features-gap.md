@@ -30,9 +30,9 @@ Features (§1–§18, one row per feature):
 
 | Status | Rows | of which planned or in progress |
 |---|---:|---:|
-| Implemented | 151 | 2 |
+| Implemented | 152 | 2 |
 | Partial | 41 | 1 |
-| Missing | 32 | 12 |
+| Missing | 31 | 12 |
 | N/A | 15 | – |
 | In progress (new code, no cMUD equivalent) | 2 | 2 |
 | **Total** | **241** | **17** |
@@ -41,9 +41,9 @@ Preferences (§19, one row per cMUD `%pref` ID; details and scopes in §19):
 
 | Status | IDs |
 |---|---:|
-| Implemented | 204 |
+| Implemented | 205 |
 | Partial | 28 |
-| Missing | 42 |
+| Missing | 41 |
 | N/A | 51 |
 | **Total** | **325** |
 
@@ -306,7 +306,7 @@ Reset Layout restores the default, and cMUD's `.xly` layouts are imported (App R
 | Session folder import | – | **Implemented** | `src/AMud.Import/Session/CmudSessionImporter.cs` | – |
 | Export to `.pkg`/XML | Save Package, XML export | **Implemented** (September 2026): File › Export Settings… (see §5); a loaded package's Save writes it back with its original rows too | `PackageExport.cs`, `ExportSettingsViewModel.cs`, `CmudPackageWriter.cs`, `CmudXmlWriter.cs` | – |
 | Several packages per session | A package list in load order, with Up/Down | **Implemented**: the package editor loads, creates, unloads and exports packages and writes edits back to them; its ▲/▼ move a package in the session's list (the load order, also the order between settings of the same name; September 2026) | `SettingsEditorViewModel.Panels.cs` (`MovePackage`), `PackageLoader.OrderPaths`; `ExportSettingsTests` | – |
-| Default packages | Packages added to every new session (Package preferences) | **Missing** | – | (S) |
+| Default packages | Packages added to every new session (Package preferences) | **Implemented** | `DefPackages` (Preferences › Scripting › Packages); `SessionsViewModel.Add` | A list editor with add/reorder buttons (S) |
 | `#LOAD`, `#UNLOAD`, `%packages` | – | **Implemented** | `PackageLoader.cs` | – |
 | Shared package library | Zuggsoft's online library: browse, download, rate, upload | **N/A**: a Zuggsoft service tied to its forum accounts | – | Optional "Install package from URL" (S) |
 
@@ -480,9 +480,9 @@ aMUD's own (`RestoreWindow`, `RestoreSessions`, `WindowMaximized`, `MXPTags`, `M
 
 | aMUD status | IDs |
 |---|---:|
-| Implemented | 204 |
+| Implemented | 205 |
 | Partial | 28 |
-| Missing | 42 |
+| Missing | 41 |
 | N/A | 51 |
 
 A further 49 options have no `%pref` ID (17 implemented, 8 partial, 18 missing, 6 N/A): 18 from the help pages, and 31
@@ -539,7 +539,7 @@ take the option names of the 3.34 window where they differ.
 | `taskMUD`, `taskChild`, `taskMapper`, `taskSettings`, `taskEditor`, `taskDB` | Taskbar icon per window type | Listed | G → – | **N/A**: the Windows taskbar; macOS lists windows in the Window menu (6 IDs) |
 | `DefButtonWidth`, `DefButtonHeight` | Default size of auto-sized buttons | Page (Buttons) | L → Profile | **Implemented**: Preferences › User Interface › Buttons, per session with an All sessions default; 0 (the default) sizes a button to its caption (2 IDs) |
 | `Toolbar1`, `Toolbar2`, `Toolbar3`, `Toolbar4` | Where each of the four button bars goes: top, bottom, left, right or none | Page (Buttons) | L → Profile | **Implemented**: Preferences › User Interface › Buttons (defaults top, bottom, left, right: cMUD's are not documented), per session with an All sessions default; a bar moves when its edge changes. aMUD's `ButtonBarStyle` chooses dock strips or fixed bars (4 IDs) |
-| `DefPackages` | Packages added to every new session | Page (Packages) | G → App | **Missing** |
+| `DefPackages` | Packages added to every new session | Page (Packages) | G → App | **Implemented**: one package per line (library name or file); New in the sessions list adds them |
 | `zMUDCompat` | zMUD compatibility for scripts | Listed | L → Profile | **Implemented**: Preferences › Scripting › General Scripting (per session), `%pref(zMUDCompat)`; stored in `Profile.Options["pref.zMUDCompat"]`, which the engine reads (zMUD's single `\|`/`&` operators; `ZScriptEngine.ZMudCompatOption`) |
 | `SmartCom` | Smart command line | Page (Command line) | L → Profile | **Partial**: only the window-focus rule (§3); always on |
 | `SyntaxCheck` | Checks script syntax as you type | Listed (editor option) | G → App | **Partial**: always on (the script editor underlines syntax errors as you type; Ctrl-K checks and moves to the error); there is no switch |

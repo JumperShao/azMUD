@@ -22,7 +22,11 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
     public async Task<SessionChoice?> ChooseSessionAsync()
     {
         var current = (owner.DataContext as MainWindowViewModel)?.Session?.Profile;
-        var vm = new SessionsViewModel(library, current);
+        var shell = owner.DataContext as MainWindowViewModel;
+        var vm = new SessionsViewModel(library, current)
+        {
+            DefaultPackages = shell?.Prefs.Get("DefPackages", null).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [],
+        };
         var dialog = new SessionsWindow { DataContext = vm };
         vm.PickFile = async (title, filters) =>
         {
