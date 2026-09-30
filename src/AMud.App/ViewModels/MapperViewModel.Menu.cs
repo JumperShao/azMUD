@@ -1,0 +1,735 @@
+using System.Globalization;
+using AMud.App.Mapping;
+using AMud.App.Services;
+using AMud.Core.Mapping;
+using AMud.Mapper.Model;
+using AMud.Mapper.Services;
+using AMud.Mapper.Tracking;
+using AMud.Mapper.UI;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using MapWalkMode = AMud.Mapper.Walking.WalkMode;
+
+namespace AMud.App.ViewModels;
+
+/// <summary>
+/// The commands of the map panel's menu bar, laid out as cMUD's AutoMapper window menus (File, Edit, View, Zone, Actions,
+/// Config, Help; <c>Views/MapPanel.axaml</c>). Most reuse the toolbar and context-menu features; the rest are here: Save
+/// As, Exit, the toolbars, grid, snap and drag-select options, Normal Size, Centre on selected room, the spreadsheet
+/// view, Map Properties, Portals, zone New/Rename/Delete/Refresh, Keyboard Creation, the speedwalk mode, recall and start
+/// locations, Look and Find, the mapper configuration's import and export, and the help topics.
+/// </summary>
+/// <remarks>
+/// Nothing here sends a MUD-specific command: Look and Find send the map's look command (cMUD's generic <c>look</c>
+/// default, <c>%look</c> changes it), and Recall only moves the map marker (cMUD's <c>#RECALL</c>); the MUD's own recall
+/// command is the user's (an alias, or a portal the pathfinder uses).
+/// </remarks>
+public sealed partial class MapperViewModel
+{
+    /// <summary><see cref="AMud.Core.Model.Profile.Options"/> key of the hidden toolbars (View › Toolbars), comma-separated.</summary>
+    public const string ToolbarsOptionKey = "amud.mapper.toolbars";
+
+    private static readonly IReadOnlyList<FileFilter> MapFileFilters = [new("cMUD map", "*.dbm"), new("All files", "*")];
+    private static readonly IReadOnlyList<FileFilter> ConfigTextFilters = [new("Text", "*.txt"), new("All files", "*")];
+    private static readonly IReadOnlyList<FileFilter> ZfgFilters = [new("cMUD mapper configuration", "*.zfg"), new("All files", "*")];
+
+    /// <summary>Closes the map panel (File › Exit; set by the session tab).</summary>
+    public Action? CloseWindow { get; set; }
+
+    /// <summary>Opens a help topic (Help menu; set by the session tab).</summary>
+    public Func<string, bool>? ShowHelp { get; set; }
+
+    /// <summary>Asks for a file to open (title, filters); set by the session tab.</summary>
+    public Func<string, IReadOnlyList<FileFilter>, Task<string?>>? PickFile { get; set; }
+
+    /// <summary>The clipboard (Config › Import/Export from and to the clipboard); set by the session tab.</summary>
+    public Func<IClipboardService?>? Clipboard { get; set; }
+
+    /// <summary>Saves the session's profile now (Config › Save config, after Save As and imports); set by the session tab.</summary>
+    public Action? SaveProfile { get; set; }
+
+    /// <summary>Edit › Find Room: the view focuses the search box.</summary>
+    public event EventHandler? FindRoomRequested;
+
+    /// <summary>The room a menu command applies to: the selected room (the first of a selection), else the current room; -1 = none.</summary>
+    public int TargetRoomId =>
+        View.SelectedRoomId >= 0 ? View.SelectedRoomId
+        : View.SelectedRoomIds.Count > 0 ? View.SelectedRoomIds.First()
+        : _map?.Database.GetRoom(View.CurrentRoomId) is not null ? View.CurrentRoomId : -1;
+
+    private bool RequireMap()
+    {
+        if (_map is not null) return true;
+        ActionText = "Open a map first (File › Open or New).";
+        return false;
+    }
+
+    private void RefreshMenuState()
+    {
+        OnPropertyChanged(nameof(IsModeOff));
+        OnPropertyChanged(nameof(IsModeFollow));
+        OnPropertyChanged(nameof(IsModeMap));
+        OnPropertyChanged(nameof(IsWalkFast));
+        OnPropertyChanged(nameof(IsWalkSafe));
+        OnPropertyChanged(nameof(IsWalkSlow));
+        OnPropertyChanged(nameof(ShowGrid));
+        OnPropertyChanged(nameof(SnapToGrid));
+        OnPropertyChanged(nameof(DragSelect));
+        OnPropertyChanged(nameof(HasStartLocation));
+    }
+
+    // ================================================================== File
+
+    /// <summary>
+    /// File › Save As: the map (with its <c>.ini</c>) copied to a new file, which this session then uses; other sessions
+    /// sharing the old file keep it.
+    /// </summary>
+    [RelayCommand]
+    public async Task<bool> SaveMapAsAsync()
+    {
+        if (!RequireMap() || _mapper is null || PickSaveFile is null) return false;
+        var name = Path.GetFileName(_map!.Database.FilePath) is { Length: > 0 } file ? file : "map.dbm";
+        var path = await PickSaveFile("Save Map As", name, MapFileFilters);
+        if (path is null) return false;
+        if (!path.EndsWith(".dbm", StringComparison.OrdinalIgnoreCase)) path += ".dbm";
+        if (!await _mapper.SaveAsAsync(path)) return false;
+        SaveProfile?.Invoke(); // the profile's map file changed
+        ActionText = $"Map saved as {path}.";
+        return true;
+    }
+
+    public bool IsModeOff => Mode == MapperMode.Off;
+
+    public bool IsModeFollow => Mode == MapperMode.Follow;
+
+    public bool IsModeMap => Mode == MapperMode.Map;
+
+    /// <summary>File › Off / Follow / Map: the mapper mode.</summary>
+    [RelayCommand]
+    private void SetMode(string? mode)
+    {
+        if (Enum.TryParse<MapperMode>(mode, true, out var m)) Mode = m;
+        RefreshMenuState();
+    }
+
+    /// <summary>File › Exit: closes the map panel (the map stays open for the session).</summary>
+    [RelayCommand]
+    private void Exit() => CloseWindow?.Invoke();
+
+    // ================================================================== Edit
+
+    /// <summary>Edit › Move (Ctrl-M): the Move dialog for the selection.</summary>
+    [RelayCommand]
+    private async Task MoveSelectionAsync()
+    {
+        if (!RequireMap()) return;
+        if (View.SelectedRoomIds.Count == 0)
+        {
+            ActionText = "Select the rooms to move first.";
+            return;
+        }
+        await MoveRoomsAsync(View.SelectedRoomIds.First());
+    }
+
+    /// <summary>
+    /// Edit › Move Rooms to Zone (cMUD's Ctrl-Z; aMUD keeps Ctrl/Cmd-Z for Undo): the selected rooms go to the zone picked
+    /// from the list, or to a new zone (the list's first entry), as one undo step.
+    /// </summary>
+    [RelayCommand]
+    public async Task<bool> MoveSelectionToZoneAsync()
+    {
+        if (!RequireMap() || Dialogs is null) return false;
+        if (View.SelectedRoomIds.Count == 0)
+        {
+            ActionText = "Select the rooms to move to another zone first.";
+            return false;
+        }
+        var rooms = View.SelectedRoomIds.ToList();
+        var zones = _zones.Where(z => rooms.Any(r => _map!.Database.GetRoom(r)?.ZoneId != z.Id)).ToList();
+        var choices = new List<string> { "New Zone…" };
+        choices.AddRange(zones.Select(z => z.Name.Length > 0 ? z.Name : $"Zone {z.Id}"));
+        var picked = await Dialogs.PickAsync("Move Rooms to Zone", $"Move {(rooms.Count == 1 ? "the room" : $"{rooms.Count} rooms")} to:", choices);
+        if (picked is not { } index || index < 0 || index >= choices.Count) return false;
+        if (index == 0) return await MoveRoomsToNewZoneAsync(rooms[0]) is not null;
+        MoveRoomsToZone(rooms[0], zones[index - 1].Id);
+        return true;
+    }
+
+    /// <summary>Edit › Merge Rooms (Ctrl-G): the selection merged into its first room, or the rooms stacked on the selected (or current) room.</summary>
+    [RelayCommand]
+    private void MergeSelection()
+    {
+        if (!RequireMap()) return;
+        if (TargetRoomId is var room and >= 0) MergeRooms(room);
+        else ActionText = "Select the rooms to merge first.";
+    }
+
+    /// <summary>
+    /// Edit › Add Link: links the two selected rooms both ways, in the compass directions between them (cMUD's link tool;
+    /// in aMUD a link is also drawn by dragging from a room's edge in edit mode).
+    /// </summary>
+    [RelayCommand]
+    private void AddLink()
+    {
+        if (!RequireMap()) return;
+        if (View.SelectedRoomIds.Count != 2)
+        {
+            ActionText = "Select two rooms to link (Shift-click the second), or drag from a room's edge to another room in edit mode.";
+            return;
+        }
+        var ids = View.SelectedRoomIds.ToList();
+        if (!EditMode) EditMode = true;
+        ActionText = LinkRoomsBetween(ids[0], ids[1]) is not null ? "Rooms linked." : "The rooms could not be linked.";
+    }
+
+    /// <summary>Edit › Add Room: edit mode with the Room tool (click empty grid to add a room), cMUD's rectangle tool.</summary>
+    [RelayCommand]
+    private void AddRoomTool()
+    {
+        if (!RequireMap()) return;
+        EditMode = true;
+        Tool = MapEditTool.AddRoom;
+        ActionText = "Click on the map where the new room goes.";
+    }
+
+    /// <summary>Edit › Find Room (Ctrl-F): the search box.</summary>
+    [RelayCommand]
+    private void FindRoom() => FindRoomRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Edit › Room Properties (Ctrl-P): the selected room's, else the current room's.</summary>
+    [RelayCommand]
+    private async Task RoomPropertiesAsync()
+    {
+        if (!RequireMap()) return;
+        if (!await EditSelectedOrCurrentRoomAsync() && TargetRoomId < 0) ActionText = "Select a room first.";
+    }
+
+    /// <summary>Edit › Portals: the map's portals.</summary>
+    [RelayCommand]
+    public async Task<bool> ShowPortalsAsync()
+    {
+        if (!RequireMap() || Dialogs is null) return false;
+        var portals = new PortalsViewModel(_map!, TargetRoomId);
+        return await Dialogs.ShowPortalsAsync(portals);
+    }
+
+    /// <summary>Edit › Map Properties (Ctrl-O): the map file's preferences, saved to its <c>.ini</c>.</summary>
+    [RelayCommand]
+    public async Task<bool> ShowMapPropertiesAsync()
+    {
+        if (!RequireMap() || Dialogs is null) return false;
+        var properties = new MapPropertiesViewModel(_map!, View.Zone);
+        if (!await Dialogs.ShowMapPropertiesAsync(properties)) return false;
+        RefreshRenderSettings();
+        View.Invalidate();
+        RefreshMenuState();
+        ActionText = "Map properties saved.";
+        return true;
+    }
+
+    // ================================================================== View
+
+    /// <summary>View › Toolbars › Main Toolbar: level, zoom, search, zone list, favourites and preferences.</summary>
+    [ObservableProperty] public partial bool ShowMainToolbar { get; set; } = true;
+
+    /// <summary>View › Toolbars › Draw: the Edit toggle and the drawing tools.</summary>
+    [ObservableProperty] public partial bool ShowDrawToolbar { get; set; } = true;
+
+    /// <summary>View › Toolbars › Tracking: centre, Follow, the mapper mode and the walk mode.</summary>
+    [ObservableProperty] public partial bool ShowTrackingToolbar { get; set; } = true;
+
+    /// <summary>View › Toolbars › Room Name: the current room's name in the status line.</summary>
+    [ObservableProperty] public partial bool ShowRoomNameBar { get; set; } = true;
+
+    /// <summary>View › Toolbars › Zone: the zone picker and the breadcrumb.</summary>
+    [ObservableProperty] public partial bool ShowZoneToolbar { get; set; } = true;
+
+    /// <summary>Some toolbar is shown (the toolbar strip is hidden without one).</summary>
+    public bool HasToolbar => ShowMainToolbar || ShowDrawToolbar || ShowTrackingToolbar || ShowZoneToolbar;
+
+    partial void OnShowMainToolbarChanged(bool value) => OnToolbarsChanged();
+    partial void OnShowDrawToolbarChanged(bool value) => OnToolbarsChanged();
+    partial void OnShowTrackingToolbarChanged(bool value) => OnToolbarsChanged();
+    partial void OnShowRoomNameBarChanged(bool value) => OnToolbarsChanged();
+    partial void OnShowZoneToolbarChanged(bool value) => OnToolbarsChanged();
+
+    private bool _loadingToolbars;
+
+    private void OnToolbarsChanged()
+    {
+        OnPropertyChanged(nameof(HasToolbar));
+        if (_loadingToolbars || _mapper is null) return;
+        var hidden = new List<string>();
+        if (!ShowMainToolbar) hidden.Add("Main");
+        if (!ShowDrawToolbar) hidden.Add("Draw");
+        if (!ShowTrackingToolbar) hidden.Add("Tracking");
+        if (!ShowRoomNameBar) hidden.Add("RoomName");
+        if (!ShowZoneToolbar) hidden.Add("Zone");
+        if (hidden.Count == 0) _mapper.Profile.Options.Remove(ToolbarsOptionKey);
+        else _mapper.Profile.Options[ToolbarsOptionKey] = string.Join(",", hidden);
+    }
+
+    /// <summary>Reads the hidden toolbars of the session's profile.</summary>
+    private void LoadToolbars()
+    {
+        var hidden = _mapper?.Profile.Options.GetValueOrDefault(ToolbarsOptionKey) is { } text
+            ? text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : [];
+        _loadingToolbars = true;
+        try
+        {
+            ShowMainToolbar = !hidden.Contains("Main");
+            ShowDrawToolbar = !hidden.Contains("Draw");
+            ShowTrackingToolbar = !hidden.Contains("Tracking");
+            ShowRoomNameBar = !hidden.Contains("RoomName");
+            ShowZoneToolbar = !hidden.Contains("Zone");
+        }
+        finally
+        {
+            _loadingToolbars = false;
+        }
+    }
+
+    /// <summary>View › Toolbars › (Main Toolbar, Draw, Tracking, Room Name, Zone): shows or hides one (kept per session).</summary>
+    [RelayCommand]
+    private void ToggleToolbar(string? name)
+    {
+        switch (name)
+        {
+            case "Main": ShowMainToolbar = !ShowMainToolbar; break;
+            case "Draw": ShowDrawToolbar = !ShowDrawToolbar; break;
+            case "Tracking": ShowTrackingToolbar = !ShowTrackingToolbar; break;
+            case "RoomName": ShowRoomNameBar = !ShowRoomNameBar; break;
+            case "Zone": ShowZoneToolbar = !ShowZoneToolbar; break;
+        }
+    }
+
+    /// <summary>View › Grid › Grid: the background grid (the map's <c>ShowGrid</c>; edit mode always shows it).</summary>
+    public bool ShowGrid => _map?.Preferences.ShowGrid ?? false;
+
+    /// <summary>View › Grid › Snap to Grid (the map's <c>Snap</c>).</summary>
+    public bool SnapToGrid => _map?.Preferences.Snap ?? true;
+
+    /// <summary>View › Drag to Select rooms (the map's <c>DragSelect</c>).</summary>
+    public bool DragSelect => _map?.Preferences.DragSelect ?? true;
+
+    [RelayCommand]
+    private void ToggleGrid() => UpdatePreferences(p => p.ShowGrid = !p.ShowGrid);
+
+    [RelayCommand]
+    private void ToggleSnapToGrid() => UpdatePreferences(p => p.Snap = !p.Snap);
+
+    [RelayCommand]
+    private void ToggleDragSelect() => UpdatePreferences(p => p.DragSelect = !p.DragSelect);
+
+    /// <summary>Changes the map's preferences and saves them to its <c>.ini</c> (what changed only).</summary>
+    private bool UpdatePreferences(Action<MapPreferences> change)
+    {
+        if (!RequireMap()) return false;
+        var p = _map!.Preferences.Clone();
+        change(p);
+        try
+        {
+            _map.SavePreferences(p);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ActionText = "The map properties could not be saved: " + ex.Message;
+            return false;
+        }
+        RefreshRenderSettings();
+        RefreshMenuState();
+        return true;
+    }
+
+    /// <summary>View › Show Panels: the zone list beside the map (cMUD's nearby panel).</summary>
+    [RelayCommand]
+    private void ToggleZoneList() => ShowZoneList = !ShowZoneList;
+
+    /// <summary>View › Normal Size: 100% zoom.</summary>
+    [RelayCommand]
+    private void NormalSize() => View.Scale = View.Settings.ReferenceScale;
+
+    /// <summary>View › Center on selected room (Ctrl-Q): switches zone and level to it and stops following.</summary>
+    [RelayCommand]
+    private void CenterOnSelected()
+    {
+        if (!RequireMap()) return;
+        var room = View.SelectedRoomId >= 0 ? View.SelectedRoomId : View.SelectedRoomIds.FirstOrDefault(-1);
+        if (room < 0)
+        {
+            ActionText = "Select a room first.";
+            return;
+        }
+        FollowCurrentRoom = false;
+        View.CenterOnRoom(room);
+    }
+
+    /// <summary>View › Spreadsheet view: the rooms as a sortable table; double-click one for its properties.</summary>
+    [RelayCommand]
+    public async Task<RoomListViewModel?> ShowSpreadsheetAsync()
+    {
+        if (!RequireMap() || Dialogs is null) return null;
+        var list = new RoomListViewModel(_map!, View.ZoneId)
+        {
+            EditRoom = EditRoomAsync,
+            ShowRoom = id =>
+            {
+                FollowCurrentRoom = false;
+                View.CenterOnRoom(id);
+                View.Select(id);
+            },
+        };
+        await Dialogs.ShowRoomListAsync(list);
+        return list;
+    }
+
+    // ================================================================== Zone
+
+    /// <summary>Zone › New Zone: asks for a name, adds the zone (beside the displayed one) and shows it.</summary>
+    [RelayCommand]
+    public async Task<MapZone?> NewZoneAsync()
+    {
+        if (!RequireMap() || Dialogs is null) return null;
+        var name = await Dialogs.PromptTextAsync("New Zone", "Name of the new zone:", "");
+        if (name is null || name.Trim().Length == 0) return null;
+        var zone = _map!.Editor.AddZone(name.Trim(), View.Zone?.ParentId ?? -1);
+        ShowZone(zone.Id);
+        ActionText = $"Zone {zone.Name} added.";
+        return zone;
+    }
+
+    /// <summary>Zone › Rename: the displayed zone's name (one undo step).</summary>
+    [RelayCommand]
+    public async Task<bool> RenameZoneAsync()
+    {
+        if (!RequireMap() || View.Zone is not { } zone || Dialogs is null) return false;
+        var name = await Dialogs.PromptTextAsync("Rename Zone", "New name of the zone:", zone.Name);
+        if (name is null || name.Trim().Length == 0 || name.Trim() == zone.Name) return false;
+        _map!.Editor.SetProperty(zone, nameof(MapZone.Name), name.Trim());
+        RefreshZones();
+        return true;
+    }
+
+    /// <summary>Zone › Delete Zone: after asking, the displayed zone with its rooms and labels (one undo step).</summary>
+    [RelayCommand]
+    public async Task<bool> DeleteZoneAsync()
+    {
+        if (!RequireMap() || View.Zone is not { } zone || Dialogs is null) return false;
+        var rooms = _map!.Database.RoomsInZone(zone.Id).Count;
+        var question = $"Delete the zone {zone.Name} and its {(rooms == 1 ? "room" : $"{rooms} rooms")}? Links into it from other " +
+                       "zones become unexplored exits. Edit › Undo brings it back.";
+        if (!await Dialogs.ConfirmAsync("Delete Zone", question, "Delete Zone")) return false;
+        if (_map.Database.GetRoom(_map.CurrentRoomId)?.ZoneId == zone.Id) _mapper?.Teleport(-1);
+        View.ClearSelection();
+        if (!_map.Editor.DeleteZone(zone.Id)) return false;
+        var next = _map.Database.Zones.Get(zone.ParentId) ?? _map.Database.Zones.OrderBy(z => z.Name, StringComparer.CurrentCultureIgnoreCase).FirstOrDefault();
+        if (next is not null) View.ShowZone(next.Id);
+        RefreshZones();
+        ActionText = $"Zone {zone.Name} deleted.";
+        return true;
+    }
+
+    /// <summary>
+    /// Zone › Keyboard Creation (cMUD: "the map will be put into Map mode. Now the keys on the keypad can be used to move
+    /// around and create rooms as you go"): the keypad's eight compass keys move the current room along an existing link,
+    /// or create a room linked in that direction (see <see cref="KeyboardMove"/>).
+    /// </summary>
+    [ObservableProperty] public partial bool KeyboardCreation { get; set; }
+
+    partial void OnKeyboardCreationChanged(bool value)
+    {
+        if (value && _map is not null) Mode = MapperMode.Map;
+        RefreshMenuState();
+        ActionText = value ? "Keyboard creation: the keypad's direction keys move and create rooms (with the map focused)." : "";
+    }
+
+    [RelayCommand]
+    private void ToggleKeyboardCreation()
+    {
+        if (!KeyboardCreation && !RequireMap()) return;
+        KeyboardCreation = !KeyboardCreation;
+    }
+
+    /// <summary>
+    /// A keypad direction while <see cref="KeyboardCreation"/> is on: the current room moves along the link in
+    /// <paramref name="dir"/>, or a new room is made there (linked both ways, placed as Map mode places rooms) and becomes
+    /// the current room. Nothing is sent to the MUD. False when there is no current room.
+    /// </summary>
+    public bool KeyboardMove(MapDir dir)
+    {
+        if (!KeyboardCreation || _map is null) return false;
+        if (_map.Database.GetRoom(_map.CurrentRoomId) is not { } from)
+        {
+            ActionText = "Keyboard creation needs a current room: right-click a room › Set as Current Room, or add one.";
+            return false;
+        }
+        var exit = _map.Database.FindExit(from.Id, dir);
+        if (exit is { IsStub: false } && _map.Database.GetRoom(exit.ToId) is { } to)
+        {
+            _mapper?.Teleport(to.Id);
+            return true;
+        }
+        MapRoom? room;
+        using (_map.Editor.Group("Keyboard creation"))
+        {
+            if (exit is { IsStub: true }) _map.Editor.Unlink(exit.Id);
+            room = _map.MakeRoom(dir.ShortName());
+        }
+        if (room is null) return false;
+        View.CenterOnCurrentRoom();
+        return true;
+    }
+
+    /// <summary>Zone › Refresh: reads the zones again and redraws the map.</summary>
+    [RelayCommand]
+    private void Refresh()
+    {
+        RefreshZones();
+        RefreshFavorites();
+        RefreshLocations();
+        RefreshRenderSettings();
+        View.Invalidate();
+    }
+
+    // ================================================================== Actions
+
+    public bool IsWalkFast => WalkMode == MapWalkMode.Fast;
+
+    public bool IsWalkSafe => WalkMode == MapWalkMode.Safe;
+
+    public bool IsWalkSlow => WalkMode == MapWalkMode.Slow;
+
+    /// <summary>Actions › Speedwalk Mode › Fast / Safe / Slow (per session, as the toolbar's walk mode).</summary>
+    [RelayCommand]
+    private void SetWalkMode(string? mode)
+    {
+        if (Enum.TryParse<MapWalkMode>(mode, true, out var m)) WalkMode = m;
+        RefreshMenuState();
+    }
+
+    /// <summary>
+    /// Actions › Recall (cMUD's <c>#RECALL</c>): the map marker goes to the recall location (else the start location).
+    /// Nothing is sent to the MUD: send the MUD's recall command yourself (or make it a portal).
+    /// </summary>
+    [RelayCommand]
+    private void Recall()
+    {
+        if (!RequireMap()) return;
+        var room = _map!.RecallRoomId;
+        if (room < 0)
+        {
+            ActionText = "The map has no recall location: select a room and choose Actions › Set recall location.";
+            return;
+        }
+        Teleport(room);
+        View.CenterOnCurrentRoom();
+    }
+
+    /// <summary>Actions › Set current position: the selected room becomes the current room (#TELEPORT).</summary>
+    [RelayCommand]
+    private void SetCurrentPosition()
+    {
+        if (!RequireMap()) return;
+        var room = View.SelectedRoomId >= 0 ? View.SelectedRoomId : View.SelectedRoomIds.FirstOrDefault(-1);
+        if (room < 0) ActionText = "Select the room you are in first.";
+        else Teleport(room);
+    }
+
+    /// <summary>The map has a start location (Actions › Clear start location is enabled).</summary>
+    public bool HasStartLocation => _map?.StartRoomId >= 0;
+
+    /// <summary>Actions › Set recall location: the selected (or current) room is where Recall goes (the map's <c>RecallRoom</c>).</summary>
+    [RelayCommand]
+    private void SetRecallLocation()
+    {
+        if (!RequireMap()) return;
+        if (TargetRoomId is var room and >= 0)
+        {
+            if (UpdatePreferences(p => p.RecallRoom = room)) ActionText = $"Recall location set to {RoomTitle(room)}.";
+        }
+        else ActionText = "Select a room first.";
+    }
+
+    /// <summary>
+    /// Actions › Set start location: sessions opening the map start in the selected (or current) room (the map's
+    /// <c>StartRoom</c> and <c>DoStart</c>) instead of where they last were.
+    /// </summary>
+    [RelayCommand]
+    private void SetStartLocation()
+    {
+        if (!RequireMap()) return;
+        if (TargetRoomId is var room and >= 0)
+        {
+            if (UpdatePreferences(p =>
+                {
+                    p.StartRoom = room;
+                    p.DoStart = true;
+                }))
+                ActionText = $"Start location set to {RoomTitle(room)}.";
+        }
+        else ActionText = "Select a room first.";
+    }
+
+    /// <summary>Actions › Clear start location: sessions start where they last were again.</summary>
+    [RelayCommand]
+    private void ClearStartLocation()
+    {
+        if (!RequireMap()) return;
+        if (UpdatePreferences(p =>
+            {
+                p.StartRoom = 0;
+                p.DoStart = false;
+            }))
+            ActionText = "Start location cleared.";
+    }
+
+    /// <summary>Actions › Look (reload room info), cMUD's <c>#LOOK</c>: sends the look command and re-reads the current room.</summary>
+    [RelayCommand]
+    private void LookRoom()
+    {
+        if (RequireMap() && _mapper?.Look(MapLookMode.Reload) == true) ActionText = "Looking: the current room is read again from the MUD's answer.";
+    }
+
+    /// <summary>Actions › Find location on MUD, cMUD's <c>#FIND</c>: sends the look command and locates the room on the map.</summary>
+    [RelayCommand]
+    private void FindLocation()
+    {
+        if (RequireMap() && _mapper?.Look(MapLookMode.Find) == true) ActionText = "Finding your location from the MUD's room description.";
+    }
+
+    private string RoomTitle(int roomId) =>
+        _map?.Database.GetRoom(roomId) is { } r ? (r.Name.Length > 0 ? r.Name : "room " + r.Id) : "room " + roomId;
+
+    // ================================================================== Config
+
+    /// <summary>
+    /// Config › Import config › From zfg file / from txt file / from clipboard: reads a mapper configuration (the room
+    /// capture, failure messages and walking of <see cref="MapperSettings"/>, in aMUD's text form, see
+    /// <see cref="MapperSettings.ToConfigText"/>) into the session's settings. cMUD's own <c>.zfg</c> files are binary and
+    /// undocumented (docs/formats/cmud-other-files.md §1), so a binary one is refused; a text <c>.zfg</c> is read as aMUD's
+    /// text, and its <c>[Options]</c> keys are applied to the open map as <c>#CONFIG</c> does.
+    /// </summary>
+    [RelayCommand]
+    public async Task<bool> ImportConfigAsync(string? source)
+    {
+        if (_mapper is null)
+        {
+            ActionText = "Open a session or map first.";
+            return false;
+        }
+        string? text;
+        var zfg = string.Equals(source, "zfg", StringComparison.OrdinalIgnoreCase);
+        if (string.Equals(source, "clipboard", StringComparison.OrdinalIgnoreCase)) text = Clipboard?.Invoke()?.GetText();
+        else
+        {
+            if (PickFile is null) return false;
+            var path = await PickFile(zfg ? "Import Mapper Configuration (.zfg)" : "Import Mapper Configuration", zfg ? ZfgFilters : ConfigTextFilters);
+            if (path is null) return false;
+            try
+            {
+                var bytes = await File.ReadAllBytesAsync(path);
+                if (Array.IndexOf(bytes, (byte)0) >= 0)
+                {
+                    ActionText = $"{Path.GetFileName(path)} is a binary cMUD configuration, which aMUD cannot read (its format is not documented). Nothing was imported.";
+                    return false;
+                }
+                text = System.Text.Encoding.UTF8.GetString(bytes);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                ActionText = "The configuration could not be read: " + ex.Message;
+                return false;
+            }
+        }
+        if (text is null || text.Trim().Length == 0)
+        {
+            ActionText = "There is no mapper configuration to import.";
+            return false;
+        }
+        var settings = MapperSettings.FromConfigText(text, _mapper.Settings);
+        var mapOptions = zfg && _map is not null && HasOptionKeys(text);
+        if (settings is null && !mapOptions)
+        {
+            ActionText = "No mapper configuration was found in the text (an aMUD export has a [Mapper] section).";
+            return false;
+        }
+        if (settings is not null) _mapper.Settings = settings; // stored in the profile and applied
+        if (mapOptions) _map!.ApplyPreferences(MapPreferences.Parse(text, _map.Preferences, configFile: true));
+        if (mapOptions) RefreshRenderSettings();
+        SaveProfile?.Invoke();
+        RefreshMenuState();
+        ActionText = "Mapper configuration imported.";
+        return true;
+    }
+
+    private static bool HasOptionKeys(string text)
+    {
+        var section = "";
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line[0] == ';') continue;
+            if (line[0] == '[' && line[^1] == ']') section = line[1..^1].Trim();
+            else if (line.IndexOf('=') > 0 && (section.Length == 0 || section.Equals("Options", StringComparison.OrdinalIgnoreCase) ||
+                                               section.Equals("Config", StringComparison.OrdinalIgnoreCase)))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Config › Export config › To txt file / To clipboard: the session's mapper configuration as text.</summary>
+    [RelayCommand]
+    public async Task<bool> ExportConfigAsync(string? target)
+    {
+        if (_mapper is null)
+        {
+            ActionText = "Open a session or map first.";
+            return false;
+        }
+        var text = _mapper.Settings.ToConfigText();
+        if (string.Equals(target, "clipboard", StringComparison.OrdinalIgnoreCase))
+        {
+            if (Clipboard?.Invoke() is not { } clipboard) return false;
+            clipboard.SetText(text);
+            ActionText = "Mapper configuration copied to the clipboard.";
+            return true;
+        }
+        if (PickSaveFile is null) return false;
+        var name = string.Join("_", _mapper.Profile.Name.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
+        var path = await PickSaveFile("Export Mapper Configuration", (name.Length > 0 ? name : "mapper") + " mapper.txt", ConfigTextFilters);
+        if (path is null) return false;
+        try
+        {
+            await File.WriteAllTextAsync(path, text);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ActionText = "The configuration could not be saved: " + ex.Message;
+            return false;
+        }
+        ActionText = $"Mapper configuration saved to {path}.";
+        return true;
+    }
+
+    /// <summary>
+    /// Config › Save config: the mapper configuration lives in the session's profile (cMUD writes a <c>.zfg</c>), so this
+    /// saves the profile now.
+    /// </summary>
+    [RelayCommand]
+    private void SaveConfig()
+    {
+        if (_mapper is null) return;
+        SaveProfile?.Invoke();
+        ActionText = "Mapper configuration saved with the session.";
+    }
+
+    // ================================================================== Help
+
+    /// <summary>Help › (Getting started, Editing the map, …): the mapper reference's topic.</summary>
+    [RelayCommand]
+    private void ShowHelpTopic(string? topic)
+    {
+        if (topic is { Length: > 0 }) ShowHelp?.Invoke(topic);
+    }
+}

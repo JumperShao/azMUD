@@ -268,7 +268,8 @@ public sealed class MapView : Control
                 vm.SelectExit(link.Exit.Id, toggle: shift);
                 _drag = Drag.Click;
             }
-            else _drag = vm.Tool == MapEditTool.Select ? Drag.Select : Drag.Click;
+            // Empty space: a selection box, or (Drag to Select rooms off, cMUD's DragSelect) the map scrolls.
+            else _drag = vm.Tool != MapEditTool.Select ? Drag.Click : vm.DragSelect ? Drag.Select : Drag.Pan;
         }
         else if (left && AllowRoomDrag && vm.Editor is not null && room is not null)
         {
@@ -391,7 +392,7 @@ public sealed class MapView : Control
             case Drag.Click when vm.Tool == MapEditTool.AddLabel:
                 LabelEditRequested?.Invoke(this, new MapLabelEventArgs(null, ToMap(p)));
                 break;
-            case Drag.Select:
+            case Drag.Select or Drag.Pan:
                 if (!shift) vm.ClearSelection();
                 break;
         }

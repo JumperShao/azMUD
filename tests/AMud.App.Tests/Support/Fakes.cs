@@ -100,6 +100,75 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
         return Task.FromResult(move.Accepted);
     }
 
+    /// <summary>The Map Properties dialogs shown; <see cref="EditMapProperties"/> "types" before OK (null = Cancel).</summary>
+    public List<MapPropertiesViewModel> MapPropertiesDialogs { get; } = new();
+
+    public Action<MapPropertiesViewModel>? EditMapProperties { get; set; }
+
+    public Task<bool> ShowMapPropertiesAsync(MapPropertiesViewModel properties)
+    {
+        MapPropertiesDialogs.Add(properties);
+        if (EditMapProperties is null)
+        {
+            properties.CancelCommand.Execute(null);
+            return Task.FromResult(false);
+        }
+        EditMapProperties(properties);
+        properties.OkCommand.Execute(null);
+        return Task.FromResult(properties.Accepted);
+    }
+
+    /// <summary>The Portals dialogs shown; <see cref="EditPortals"/> edits before OK (null = Cancel).</summary>
+    public List<PortalsViewModel> PortalDialogs { get; } = new();
+
+    public Action<PortalsViewModel>? EditPortals { get; set; }
+
+    public Task<bool> ShowPortalsAsync(PortalsViewModel portals)
+    {
+        PortalDialogs.Add(portals);
+        if (EditPortals is null)
+        {
+            portals.CancelCommand.Execute(null);
+            return Task.FromResult(false);
+        }
+        EditPortals(portals);
+        portals.OkCommand.Execute(null);
+        return Task.FromResult(portals.Accepted);
+    }
+
+    /// <summary>The spreadsheet views shown; <see cref="UseRoomList"/> works with one before it closes.</summary>
+    public List<RoomListViewModel> RoomLists { get; } = new();
+
+    public Func<RoomListViewModel, Task>? UseRoomList { get; set; }
+
+    public async Task ShowRoomListAsync(RoomListViewModel rooms)
+    {
+        RoomLists.Add(rooms);
+        if (UseRoomList is { } use) await use(rooms);
+    }
+
+    /// <summary>Answers for the mapper's pick lists (an index), in order; empty = cancel. <see cref="Picks"/> records them.</summary>
+    public Queue<int?> PickAnswers { get; } = new();
+
+    public List<(string Title, IReadOnlyList<string> Choices)> Picks { get; } = new();
+
+    public Task<int?> PickAsync(string title, string caption, IReadOnlyList<string> choices)
+    {
+        Picks.Add((title, choices));
+        return Task.FromResult(PickAnswers.Count > 0 ? PickAnswers.Dequeue() : null);
+    }
+
+    /// <summary>Answers for the mapper's confirmations, in order; empty = cancel. <see cref="Confirmations"/> records the questions.</summary>
+    public Queue<bool> ConfirmAnswers { get; } = new();
+
+    public List<string> Confirmations { get; } = new();
+
+    public Task<bool> ConfirmAsync(string title, string question, string confirm)
+    {
+        Confirmations.Add(question);
+        return Task.FromResult(ConfirmAnswers.Count > 0 && ConfirmAnswers.Dequeue());
+    }
+
     /// <summary>Answers for script dialogs, in order (a string, a list of indexes, an int, or null = cancel).</summary>
     public Queue<object?> DialogAnswers { get; } = new();
 

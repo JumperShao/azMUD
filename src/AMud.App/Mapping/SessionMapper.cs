@@ -6,6 +6,7 @@ using AMud.Client.Ansi;
 using AMud.Client.Mxp;
 using AMud.Client.Telnet;
 using AMud.Client.Threading;
+using AMud.Core.Mapping;
 using AMud.Core.Model;
 using AMud.Core.Text;
 using AMud.Import.Cmud;
@@ -454,6 +455,9 @@ public sealed class SessionMapper : IDisposable
     /// </summary>
     private int RestoreRoom(MapService map, int markers)
     {
+        // cMUD's [Startup] DoStart: a map with a start location (Actions › Set start location) starts there, where cMUD
+        // would otherwise use the previous room (here: the session's own remembered location, below).
+        if (map.StartRoomId >= 0) return map.StartRoomId;
         var identity = MapIdentity(map);
         var location = SessionLocation;
         var sameMap = location?.MapGuid is not { Length: > 0 } guid || identity is null || string.Equals(guid, identity, AppPaths.PathComparison);
@@ -508,6 +512,67 @@ public sealed class SessionMapper : IDisposable
             Status($"Could not save the map: {ex.Message}");
             return false;
         }
+    }
+
+    /// <summary>
+    /// File › Save As: saves the map's pending changes, copies it (with its <c>.ini</c>) to <paramref name="path"/> and
+    /// switches this session to the copy (other sessions sharing the old map keep it). Returns false, with the reason in
+    /// the status, when the copy could not be made: no map, the target is open in a session, or the changes could not be
+    /// saved first (a map another aMUD holds is read-only here).
+    /// </summary>
+    public async Task<bool> SaveAsAsync(string path)
+    {
+        if (Map is not { Database.FilePath: { } source } map)
+        {
+            Status("No map is open.");
+            return false;
+        }
+        var target = Path.GetFullPath(path);
+        var from = Path.GetFullPath(source);
+        if (string.Equals(from, target, AppPaths.PathComparison)) return Save();
+        if (Registry.IsOpen(target))
+        {
+            Status($"Could not save the map as {Path.GetFileName(target)}: that map is open in a session.");
+            return false;
+        }
+        if (!Save() || map.Database.HasChanges)
+        {
+            Status("Could not save the map as a new file: its changes could not be saved first.");
+            return false;
+        }
+        try
+        {
+            File.Copy(from, target, overwrite: true);
+            var ini = Path.ChangeExtension(from, ".ini");
+            var iniTarget = Path.ChangeExtension(target, ".ini");
+            if (File.Exists(ini)) File.Copy(ini, iniTarget, overwrite: true);
+            else if (File.Exists(iniTarget)) File.Delete(iniTarget);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Status($"Could not save the map as {Path.GetFileName(target)}: {ex.Message}");
+            return false;
+        }
+        if (!await OpenAsync(target)) return false;
+        Status($"Map saved as {target}.");
+        return true;
+    }
+
+    /// <summary>
+    /// Actions › Look (<see cref="MapLookMode.Reload"/>: re-read the current room, cMUD's <c>#LOOK</c>) and Find location on
+    /// MUD (<see cref="MapLookMode.Find"/>: locate the room on the map, <c>#FIND</c>): sends the map's look command
+    /// (<c>%look</c>, <c>look</c> by default) and handles the room text that answers it. False when not connected.
+    /// </summary>
+    public bool Look(MapLookMode mode)
+    {
+        if (Map is not { } map || Client is not { IsConnected: true } client)
+        {
+            Status(Map is null ? "No map is open." : "Not connected.");
+            return false;
+        }
+        map.ExpectLook(mode);
+        client.SubmitInput(map.LookCommand);
+        return true;
     }
 
     /// <summary>Saves (unless <paramref name="save"/> is false) and detaches the map.</summary>

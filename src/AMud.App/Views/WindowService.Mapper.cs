@@ -1,4 +1,6 @@
+using System.Globalization;
 using AMud.App.ViewModels;
+using AMud.Core.Scripting;
 using Avalonia.Controls;
 
 namespace AMud.App.Views;
@@ -25,6 +27,46 @@ public sealed partial class WindowService : IMapperDialogs
         var dialog = new MoveRoomsWindow { DataContext = move };
         move.CloseRequested += accepted => dialog.Close(accepted);
         return await dialog.ShowDialog<bool>(MapperOwner());
+    }
+
+    public async Task<bool> ShowMapPropertiesAsync(MapPropertiesViewModel properties)
+    {
+        var dialog = new MapPropertiesWindow { DataContext = properties };
+        properties.CloseRequested += accepted => dialog.Close(accepted);
+        return await dialog.ShowDialog<bool>(MapperOwner());
+    }
+
+    public async Task<bool> ShowPortalsAsync(PortalsViewModel portals)
+    {
+        var dialog = new PortalsWindow { DataContext = portals };
+        portals.CloseRequested += accepted => dialog.Close(accepted);
+        return await dialog.ShowDialog<bool>(MapperOwner());
+    }
+
+    /// <summary>The spreadsheet view, modeless (Room Properties opens over it); the task ends when it closes.</summary>
+    public Task ShowRoomListAsync(RoomListViewModel rooms)
+    {
+        var window = new RoomListWindow { DataContext = rooms };
+        var closed = new TaskCompletionSource();
+        rooms.CloseRequested += window.Close;
+        window.Closed += (_, _) => closed.TrySetResult();
+        window.Show(MapperOwner());
+        return closed.Task;
+    }
+
+    public async Task<int?> PickAsync(string title, string caption, IReadOnlyList<string> choices)
+    {
+        var dialog = ScriptDialogs.CreatePick(caption, choices.Select((c, i) => new PickItem(c, i.ToString(CultureInfo.InvariantCulture))).ToList(), multiple: false);
+        dialog.Title = title;
+        var picked = await dialog.ShowDialog<IReadOnlyList<int>?>(MapperOwner());
+        return picked is [var index, ..] ? index : null;
+    }
+
+    public async Task<bool> ConfirmAsync(string title, string question, string confirm)
+    {
+        var dialog = ScriptDialogs.CreateYesNo(question, [new DialogButton(confirm), new DialogButton("Cancel", IsDefault: true)]);
+        dialog.Title = title;
+        return await dialog.ShowDialog<int?>(MapperOwner()) == 0;
     }
 
     /// <summary>The active floating tool window (the floating map) when there is one, else the main window.</summary>

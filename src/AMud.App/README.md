@@ -30,9 +30,9 @@ client session gets both script engines (see *Scripting* below).
 | `Output/` | `OutputBuffer` — ring-buffer scrollback addressed by absolute line index, plus the prompt/partial line (lines already shown can be replaced and removed); `OutputFormatter` (text, ANSI and HTML for copying and saving); `OutputTimestamps` (the timestamp column's text: `%time` format or delta); `OutputUrls` (web addresses in plain text, link segments, link tooltips) |
 | `Input/` | `KeyNames` (Avalonia key → zMUD notation), `IKeyMacroHandler` + `ProfileKeyMacroHandler` (macro Send/Append/Daisy chain), `CommandHistory`, `WordCompletionIndex`, `ICommandLineController` / `ICommandLineEditor` / `ICommandLineText` |
 | `Controls/` | `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper: highlighting with the editor colour preferences, error underlines, caret, completion, the hint line, folding, brace matching, F1), `StyledTextBlock` (a `StyledLine` in a `TextBlock` with clickable MXP links: status items, the status window), `KeyCaptureBox` (the map control is `AMud.Mapper.UI.MapView`) |
-| `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`, `SessionViewModel.AutoLog.cs`, `SessionViewModel.Preferences.cs`, `SessionViewModel.Reconnect.cs` (auto-reconnect), `SessionViewModel.Output.cs` (timestamps, links, the output's right-click menu), `SessionViewModel.CommandLine.cs` (the parse toggle, F1, Ctrl+K, the history and window Tab expansions), `SessionViewModel.Debugger.cs` (the debugger's sources), `SessionViewModel.Layouts.cs` (Load/Save Layout), `SessionViewModel.Windows.cs` (#MAKEWINDOW, a capture window's command line and status bar), `SessionViewModel.QuickCreate.cs` (a trigger or alias from the selection, Define Macro, Record Path): one tab), `DefineMacroViewModel`, `CommandLineClock` (the command line's clock and the column number), `ExportSettingsViewModel` (File › Export Settings), `ScriptCheck` + `ScriptCheckViewModel` (the syntax check and the Syntax and Compatibility Report; + `SettingsEditorViewModel.SyntaxCheck.cs`: Ctrl-K in the editor), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `AutoLogWizardViewModel` (+ `IAutoLogDialogs`), `SettingsEditorViewModel` (+ `.Panels.cs`: tabs, filters, packages, XML) + `SettingNodes.cs` (one node VM per `SettingKind`, drafts) + `SettingEditorSupport.cs` (`SettingFactory`, `SettingSnapshot`), `CompiledCode.cs` (`ScriptAnalysis`, `LuaSyntax`, `AstPrinter`), `PatternWizardViewModel`, `ScriptWizardViewModel` (+ the step view models), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`; + `.Features.cs`: location markers, Merge Rooms, favourites, room and zone scripts, image export), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MoveRoomsViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `ReportViewModel` (a text report to copy or save: the Compatibility Report), `PreferencesViewModel` (+ `PreferenceItems.cs`: one editor view model per kind of value, the category nodes), `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`, `ButtonStateViewModel`), `ButtonBarViewModel` (one of the four bars; + `ButtonStackViewModel`, `ButtonBarGaugeViewModel`, `ButtonAppearance`: cMUD's button options), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`, `StatusWindowViewModel`), `SessionViewModel.StatusBar.cs` (MXP gauges and stats, the timers, the button bars, the named windows' display) |
+| `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`, `SessionViewModel.AutoLog.cs`, `SessionViewModel.Preferences.cs`, `SessionViewModel.Reconnect.cs` (auto-reconnect), `SessionViewModel.Output.cs` (timestamps, links, the output's right-click menu), `SessionViewModel.CommandLine.cs` (the parse toggle, F1, Ctrl+K, the history and window Tab expansions), `SessionViewModel.Debugger.cs` (the debugger's sources), `SessionViewModel.Layouts.cs` (Load/Save Layout), `SessionViewModel.Windows.cs` (#MAKEWINDOW, a capture window's command line and status bar), `SessionViewModel.QuickCreate.cs` (a trigger or alias from the selection, Define Macro, Record Path): one tab), `DefineMacroViewModel`, `CommandLineClock` (the command line's clock and the column number), `ExportSettingsViewModel` (File › Export Settings), `ScriptCheck` + `ScriptCheckViewModel` (the syntax check and the Syntax and Compatibility Report; + `SettingsEditorViewModel.SyntaxCheck.cs`: Ctrl-K in the editor), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `AutoLogWizardViewModel` (+ `IAutoLogDialogs`), `SettingsEditorViewModel` (+ `.Panels.cs`: tabs, filters, packages, XML) + `SettingNodes.cs` (one node VM per `SettingKind`, drafts) + `SettingEditorSupport.cs` (`SettingFactory`, `SettingSnapshot`), `CompiledCode.cs` (`ScriptAnalysis`, `LuaSyntax`, `AstPrinter`), `PatternWizardViewModel`, `ScriptWizardViewModel` (+ the step view models), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`; + `.Features.cs`: location markers, Merge Rooms, favourites, room and zone scripts, image export; + `.Menu.cs`: the map panel's cMUD menus), `MapperWindows.cs` (`MapPropertiesViewModel`, `PortalsViewModel`, `RoomListViewModel`: Map Properties, Portals, the spreadsheet view), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MoveRoomsViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `ReportViewModel` (a text report to copy or save: the Compatibility Report), `PreferencesViewModel` (+ `PreferenceItems.cs`: one editor view model per kind of value, the category nodes), `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`, `ButtonStateViewModel`), `ButtonBarViewModel` (one of the four bars; + `ButtonStackViewModel`, `ButtonBarGaugeViewModel`, `ButtonAppearance`: cMUD's button options), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`, `StatusWindowViewModel`), `SessionViewModel.StatusBar.cs` (MXP gauges and stats, the timers, the button bars, the named windows' display) |
 | `Docking/` | `SessionLayout` (a tab's dock layout: the output document and the tools around it), `SessionTools` (the dockables: `OutputDocument`, `MapTool`, `NamedWindowTool`, `StatusStripTool`, `StatusWindowTool`, four `ButtonBarTool`s, `DebuggerTool`; tool and dock ids), `SessionDockFactory` (Dock's factory per tab), `LayoutState` (the saved layout, `ILayoutStore`, `FileLayoutStore`, `MemoryLayoutStore`, source-generated JSON; named layouts and the default layout), `MakeWindowOptions` (#MAKEWINDOW's options and coordinates), `CmudLayoutImport` (cMUD `.xly` files), `DockSetup` (app-wide Dock settings) |
-| `Views/` | `SessionView` (one tab's content: a `DockControl`), `OutputDocumentView` (find bar, output, #MESSAGE, #IMAGE, command line), the tool views (`NamedWindowView`, `StatusStripView`, `StatusWindowView`, `ButtonBarView`, `DebuggerView`; the map is `MapPanel`), `DockViewLocator` (builds them), `ToolHostWindow` (a floating tool's window), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `HelpWindow`, `SettingsEditorWindow` (+ `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `ScriptWizardView`), `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `PreferencesWindow`, `ReportWindow`, `ExportSettingsWindow`, `ScriptCheckWindow`, `DefineMacroWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked or floating), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
+| `Views/` | `SessionView` (one tab's content: a `DockControl`), `OutputDocumentView` (find bar, output, #MESSAGE, #IMAGE, command line), the tool views (`NamedWindowView`, `StatusStripView`, `StatusWindowView`, `ButtonBarView`, `DebuggerView`; the map is `MapPanel`), `DockViewLocator` (builds them), `ToolHostWindow` (a floating tool's window), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `HelpWindow`, `SettingsEditorWindow` (+ `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `ScriptWizardView`), `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `MapPropertiesWindow`, `PortalsWindow`, `RoomListWindow`, `PreferencesWindow`, `ReportWindow`, `ExportSettingsWindow`, `ScriptCheckWindow`, `DefineMacroWindow`), `MapPanel` (mapper menu bar, toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked or floating), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
 | `Services/` | `IProfileStore` + `NativeProfileStore` (session folders, AMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`SessionPaths`/`SessionFolders` (where data lives), `AppDataMigration` (the old app-data folder), `PackageLibrary` (shared packages), `PackageExport` (writing a package back, exports), `PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles`, `CrashReporter` (crash and error logs, the abnormal-exit notice), `BackgroundActivity` (no App Nap while connected), `CmudConfigColors` (an imported package's window colours from its `config` rows) |
 | `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark), the dock chrome's `Dock*` tokens included; `Controls.axaml` — control styles referencing those resources; `Dock.axaml` — the dock chrome (tool menu, document tabs, floating windows, splitters) |
 | `Assets/` | `Highlighting/ZScript.xshd`, `Highlighting/Lua.xshd` for the script editor; `aMUD.png` (a copy of `build/icon/png/aMUD-256.png`), the window icon |
@@ -232,6 +232,57 @@ which is already a real dialog here.
 
 `MapperViewModel` wraps Mapper.UI's `MapViewModel`. `MapPanel` hosts the Mapper.UI `MapView` with:
 
+* a **menu bar** laid out as cMUD's AutoMapper window menus (`MapperViewModel.Menu.cs`). It is an Avalonia `Menu` inside
+  the panel, not the OS menu bar, so it is there whether the map is docked, tabbed or floating. Toggles are check items
+  and choices radio items, their marks following the view model:
+  * **File**: New, Open…, Save As… (saves the map, copies it with its `.ini` and switches this session to the copy;
+    sessions sharing the old file keep it), Off / Follow / Map (the mapper mode), Exit (closes the panel; the map stays
+    open for the session);
+  * **Edit**: Move… (the Move dialog for the selection), Move Rooms to Zone… (a list of the zones, New Zone… first),
+    Merge Rooms, Delete, Add Link (links the two selected rooms both ways), Add Room (edit mode with the Room tool), Find
+    Room (the search box), Portals… (the map's `PortalTbl`: rename, cost, on/off for pathing, remove, add one to the
+    selected or current room; OK applies it as one undo step), Room Properties…, Map Properties… (the map file's
+    preferences aMUD uses: room names and numbers, tested links, Do Not Enter marks, level shading, the grid and the
+    displayed zone's X and Y spacing, Snap, Drag to Select, ConnectStub, AlwaysConnect, AutoDoor, SaveDoorPath and the
+    look command; OK writes only the changed keys to `<map>.ini`, `MapPreferences.SaveChanges`, and the spacing to the
+    zone as one undo step);
+  * **View**: Toolbars ▸ (Main Toolbar: level, zoom, search, zone list, favourites and ⚙; Draw: Edit and its tools;
+    Tracking: centre, Follow, mode and walk mode; Room Name: the room in the status line; Zone: the zone picker and the
+    breadcrumb; hidden ones are kept per session in `amud.mapper.toolbars`), Grid ▸ (Grid, Snap to Grid: the map's
+    `ShowGrid` and `Snap`), Show Panels (the zone list), Drag to Select Rooms (`DragSelect`: off, a drag on empty space
+    in edit mode scrolls the map), Zoom In, Zoom Out, Normal Size (100%), Center on Selected Room, Center on Current
+    Room, Spreadsheet View… (the rooms of the zone, or of every zone, sorted by any column and filtered; double-click a
+    room for Room Properties, Show on Map centres it). cMUD's X spacing and Y spacing are text boxes inside its Grid
+    menu; here they are in Map Properties, and they set the displayed zone's grid (cMUD 3 keeps the grid per zone);
+  * **Zone**: New Zone…, Rename…, Delete Zone… (asks first; the zone's rooms and labels go, child zones move up, links
+    from other zones become unexplored exits; one undo step), Zone Script…, Keyboard Creation (Map mode, then the keypad's
+    eight compass keys, with the map focused, follow a link or make a linked room in that direction; nothing is sent to
+    the MUD), Refresh;
+  * **Actions**: Speedwalk Mode ▸ Fast / Safe / Slow (the walk mode, per session), Recall (the marker goes to the recall
+    location, else the start location, as `#RECALL` does; nothing is sent, the MUD's recall command is the user's alias
+    or portal), Set Current Position (the selected room), Set Recall Location and Set Start Location (the selected room,
+    else the current one: the map's `[Startup] RecallRoom`, and `StartRoom` with `DoStart`), Clear Start Location, Look
+    (Reload Room Info) and Find Location on MUD (send the map's look command, `look` unless `%look` or Map Properties
+    change it, and re-read the room or locate it on the map, as `#LOOK` and `#FIND`);
+  * **Config**: Import Config ▸ (From zfg File…, From txt File…, From Clipboard), Export Config ▸ (To txt File…, To
+    Clipboard), Save Config (saves the session's profile, where the configuration lives) and Configuration Settings…
+    (Preferences › Mapper for the session). The configuration is the session's `MapperSettings` (room capture, failure
+    messages, walking) as text: a `[Mapper]` section with the `amud.mapper.*` keys without the prefix, one `failure=`
+    line per message (`MapperSettings.ToConfigText`/`FromConfigText`; cMUD's own export format is not documented). cMUD's
+    `.zfg` files are binary and undocumented, so a binary `.zfg` is refused; a text one is read as above, and its
+    `[Options]` keys are applied to the open map as `#CONFIG` does;
+  * **Help**: Getting Started with the Mapper, Editing the Map, Configuring the Mapper, Using Zones and Speedwalking with
+    the Map open topics of the mapper reference (`docs/reference/zmud-mapper.md`) in the help window;
+  * cMUD's mapper keys work with the map focused, with Ctrl on every platform (as in cMUD, so they do not clash with
+    Cmd on macOS): Ctrl-F find, Ctrl-G merge, Ctrl-M move, Ctrl-O map properties, Ctrl-P room properties, Ctrl-Q centre
+    on the selected room, Ctrl-W centre on the current room. Ctrl-Z stays Undo (Move Rooms to Zone has no key).
+
+  Left out rather than shown disabled: File › Print (the map cannot be printed; Tools › Map › Export Map Image… writes a
+  PNG), View › Toolbars › Customize and View › Lock Toolbars (the toolbars are fixed), Edit › Relink Link (cMUD's help
+  names it, Ctrl-R, but does not say what it does; a link's end is moved by dragging it), and Config › New configuration
+  and Reconfigure (the configuration wizard is not written yet; the capture is configured in Configuration Settings).
+  Keyboard Creation has no keys for up and down (cMUD's help does not say which it uses). Other sessions sharing a map
+  read its changed Map Properties, recall and start locations when they open it again;
 * a toolbar: zone picker, level ▲/▼, zoom −/+/Fit/**Zone** (zone overview: the whole zone, every level, fits the view),
   centre on me, Follow toggle, mapper mode (Follow / Map / Off), walk mode (Fast / Safe / Slow), **Edit** (with the
   Select / Room / Text tools, undo, redo and delete while it is on), the **search box**, **Zones** (the zone list) and ⚙
@@ -1146,6 +1197,17 @@ transcript is how you check what happened.
   and vnum, Show, Walk) and the theme / cMUD colour selection; headless renders of the mapper in the light and dark
   themes, with cMUD colours, in edit mode, with search results, the zone list and a slow walk, and the mapper dialogs
   (the Move dialog without binding errors);
+* the map panel's menu bar (`MapperMenuTests`): cMUD's seven menus and their items in order, every item with a command
+  or a submenu, the Help topics present in the reference, the menu in the docked panel of the main window, the check and
+  radio marks following the view model (mode, speedwalk mode, toolbars, grid, Show Panels); Save As, Exit, Move Rooms to
+  Zone (a listed zone and New Zone), Merge, Add Link, Add Room, Move, Room Properties, Find Room (the search box),
+  Portals (rename, disable, remove, add, one undo step, invalid input, Cancel), Map Properties (the changed keys in the
+  `.ini`, the zone's grid spacing, invalid input, Cancel), the toolbars kept per session, Grid, Snap to Grid, Drag to
+  Select, Normal Size, Centre on Selected Room, the spreadsheet view (sort, filter, all zones, Show, Room Properties),
+  New/Rename/Delete Zone (asked, undoable), Keyboard Creation (a new linked room, following links, the keypad, nothing
+  sent), Recall and the recall and start locations (a session opening the map starts there until it is cleared), Look
+  and Find (the map's look command sent, the location corrected), the configuration exported and imported through a text
+  file and the clipboard, a binary `.zfg` refused and a text one applied, Configuration Settings and Help;
 * the preferences (`PreferencesTests`, `PreferenceConsumerTests`): the registry (every definition placed, typed,
   stored, its default canonical; cMUD's IDs and the older aliases), normalisation (cMUD's `-1`, Delphi `TColor`
   numbers, choice indexes, ranges), the session → All sessions → default fallback, change notification per level and
@@ -1387,13 +1449,17 @@ and appends the flood measurements to `flood-timing.txt`.
   suggestions. MXP `<FRAME>`'s Left/Top/Width/Height and Scrolling are not used; Pueblo is not supported. `sessions.db` is read heuristically (its schema is not documented); the Windows and Linux sound
   players and credential stores are written against the platform APIs but only the macOS ones were run.
 * Mapper:
-  * edit mode has no keyboard creation; bends do not move with rooms that are dragged; the zone list and the favourites
+  * bends do not move with rooms that are dragged; the zone list and the favourites
     are menus, not cMUD's drag-and-drop trees (favourites can be moved between folders by scripts only,
     `MapEditor.MoveFavorite`); there is no picker for the tracked location marker (`#TRACK` chooses it); Room
     Properties' Exits page edits a link's command and door name (its directions, one-way and door kind are in the link's
     menu); the map cannot be printed (Export Map Image… writes a PNG);
   * the text capture has no cMUD configuration wizard (set the name colour with "Use last room's colour" after a
-    room was captured) and no multi-line exits, exits in the prompt or exits in the name line;
+    room was captured; the map menu's Config › New configuration and Reconfigure are left out) and no multi-line exits,
+    exits in the prompt or exits in the name line; cMUD's binary `.zfg` configuration files cannot be read;
+  * the map menu has no Print, Relink Link (undocumented in cMUD), Customize or Lock Toolbars; Keyboard Creation has no
+    up/down keys; Map Properties, the recall and start locations reach other sessions sharing the map when they open it
+    again;
   * slow walks send the next step on the room confirmation, not on the following prompt (`PromptStepSlow`).
 * Network backpressure: a server that sends faster than the UI thread can parse builds up a queue (memory, output
   latency). The UI stays responsive, but the queue is unbounded.
