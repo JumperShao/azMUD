@@ -12,7 +12,7 @@ namespace AMud.App.Services;
 public sealed class AppPreferences
 {
     /// <summary>Preferences file format version; <see cref="JsonPreferencesStore"/> migrates older files.</summary>
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     private Dictionary<string, string> _values = new(StringComparer.OrdinalIgnoreCase);
 
@@ -27,10 +27,10 @@ public sealed class AppPreferences
     public int HistorySize { get; set; } = 500;
 
     /// <summary>
-    /// zMUD behaviour: after Enter the command stays in the box, selected, so typing replaces it. Off by default:
-    /// Enter clears the command line.
+    /// cMUD's behaviour (<c>AutoClear</c> off, the default): after Enter the command stays in the box, selected, so Enter
+    /// sends it again and typing replaces it. Off: Enter clears the command line.
     /// </summary>
-    public bool KeepInputSelected { get; set; }
+    public bool KeepInputSelected { get; set; } = true;
 
     /// <summary>Show the live bottom of the output in a pane while scrolled back.</summary>
     public bool SplitScrollback { get; set; } = true;
@@ -134,6 +134,9 @@ public sealed class JsonPreferencesStore(string path) : IPreferencesStore
             preferences.Values.TryAdd("AutoWrap", "0");
             preferences.Values.TryAdd("WrapCol", preferences.WrapColumn.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
+        // v4: the user asked for cMUD's behaviour, the command kept and selected after Enter, as the default. Files wrote
+        // every value, so the old default (cleared) is in them: switch it once.
+        if (preferences.Version < 4) preferences.KeepInputSelected = true;
         preferences.Version = AppPreferences.CurrentVersion;
         return preferences;
     }

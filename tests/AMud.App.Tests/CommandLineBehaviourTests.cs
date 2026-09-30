@@ -157,28 +157,30 @@ public class CommandLineBehaviourTests
     }
 
     [Fact]
-    public void Preferences_DefaultToDarkAndClearingTheCommandLine()
+    public void Preferences_DefaultToDarkAndKeepingTheCommandSelected()
     {
+        // cMUD's default (AutoClear off): the command stays, selected, so Enter repeats it and typing replaces it.
         var prefs = new AppPreferences();
         Assert.Equal("Dark", prefs.Theme);
-        Assert.False(prefs.KeepInputSelected);
+        Assert.True(prefs.KeepInputSelected);
     }
 
     [Fact]
-    public void Preferences_FromBeforeVersion2_StopKeepingTheCommandSelected()
+    public void Preferences_FromBeforeVersion4_KeepTheCommandSelected()
     {
         using var dir = new TempDir();
         var path = dir.File("preferences.json");
-        File.WriteAllText(path, """{ "KeepInputSelected": true, "HistorySize": 99 }""");
+        // Older files wrote every value, the old default (cleared) included.
+        File.WriteAllText(path, """{ "Version": 3, "KeepInputSelected": false, "HistorySize": 99 }""");
         var loaded = new JsonPreferencesStore(path).Load();
-        Assert.False(loaded.KeepInputSelected);
+        Assert.True(loaded.KeepInputSelected);
         Assert.Equal(99, loaded.HistorySize);
         Assert.Equal(AppPreferences.CurrentVersion, loaded.Version);
 
         // A current file keeps the user's explicit choice.
-        loaded.KeepInputSelected = true;
+        loaded.KeepInputSelected = false;
         new JsonPreferencesStore(path).Save(loaded);
-        Assert.True(new JsonPreferencesStore(path).Load().KeepInputSelected);
+        Assert.False(new JsonPreferencesStore(path).Load().KeepInputSelected);
     }
 
     [AvaloniaFact]

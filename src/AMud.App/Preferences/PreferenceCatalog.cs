@@ -740,18 +740,18 @@ public sealed partial class PreferenceCatalog
             Target = PreferenceTarget.CommandLine | PreferenceTarget.Scripting,
             Help = "Up and Down recall them; the history is saved with each session. Also the size of the ! history.",
         });
-        l.Add(new("AutoClear", "User Interface", "Command line", "Auto-clear command line", PreferenceKind.Bool, "1")
+        l.Add(new("AutoClear", "User Interface", "Command line", "Auto-clear command line", PreferenceKind.Bool, "0")
         {
             IsCmud = true,
             AppStorage = new(p => Bool(!p.KeepInputSelected), (p, v) => p.KeepInputSelected = v == "0"),
             Target = PreferenceTarget.CommandLine,
-            Help = "The command line is cleared after sending. Off (zMUD style): the command stays, selected, so Enter sends it again and typing replaces it.",
+            Help = "On: the command line is cleared after sending. Off (cMUD's default): the command stays, selected, so Enter sends it again and typing replaces it.",
         });
-        l.Add(new("KeepSelected", "User Interface", "Command line", "Keep the command after sending, selected", PreferenceKind.Bool, "0")
+        l.Add(new("KeepSelected", "User Interface", "Command line", "Keep the command after sending, selected", PreferenceKind.Bool, "1")
         {
             Aliases = ["KeepInput"],
             Hidden = true, // AutoClear's inverse, kept for older scripts
-            AppStorage = AppBool(p => p.KeepInputSelected, (p, v) => p.KeepInputSelected = v, false),
+            AppStorage = AppBool(p => p.KeepInputSelected, (p, v) => p.KeepInputSelected = v, true),
             Target = PreferenceTarget.CommandLine,
         });
         l.Add(new("ScrollOnInput", "User Interface", "Command line", "Scroll to the end when sending a command", PreferenceKind.Bool, "1")

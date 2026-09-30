@@ -131,10 +131,11 @@ public class PreferenceConsumerTests
         Assert.Equal(33, s.Input.History.Capacity);
         Assert.Equal(33, engine.History.Capacity);
 
-        Assert.Equal("", s.Input.Submit("north").Text);
-        p.Set("AutoClear", null, "0"); // zMUD: the command stays, selected
-        Assert.Equal(new AMud.App.Input.SubmitResult("south", true), s.Input.Submit("south"));
-        Assert.True(h.ViewModel.Preferences.KeepInputSelected);
+        // cMUD's default: the command stays, selected.
+        Assert.Equal(new AMud.App.Input.SubmitResult("north", true), s.Input.Submit("north"));
+        p.Set("AutoClear", null, "1"); // cleared after sending
+        Assert.Equal("", s.Input.Submit("south").Text);
+        Assert.False(h.ViewModel.Preferences.KeepInputSelected);
 
         s.Input.Words.AddText("Zugg arrives from the north.");
         Assert.Equal("Zugg ", s.Input.Complete("Zu ", 2, outputOnly: false)?.Text);

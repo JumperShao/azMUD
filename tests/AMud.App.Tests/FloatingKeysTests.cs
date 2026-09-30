@@ -44,7 +44,9 @@ public class FloatingKeysTests
         host.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
         Ui.Drain();
         await h.WaitSent(tab, "look\r\n");
-        Assert.Equal("", window.ActiveView.CommandInput.Text);
+        // The command stays, selected (cMUD's default): typing replaces it.
+        Assert.Equal("look", window.ActiveView.CommandInput.Text);
+        Assert.Equal("look", window.ActiveView.CommandInput.SelectedText);
         window.Close();
     }
 
