@@ -753,8 +753,15 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         if (item is null or Gauge or StatusBarItem or ClassFolder) ScheduleStatusRefresh();
     }
 
-    /// <summary>Rebuilds the button bars from the profile's buttons (and the gauges placed on a bar): see <see cref="BuildButtonBars"/>.</summary>
-    private void RebuildButtons() => BuildButtonBars();
+    /// <summary>
+    /// Rebuilds the button bars from the profile's buttons (and the gauges placed on a bar): see <see cref="BuildButtonBars"/>;
+    /// and the menu bar's Scripts menu.
+    /// </summary>
+    private void RebuildButtons()
+    {
+        BuildButtonBars();
+        Shell.OnScriptMenusChanged(this); // the menu bar's Scripts menu follows the same settings
+    }
 
     /// <summary>Expands a caption (buttons, menus, gauges: <c>HP @hp</c>) with zScript; unchanged without scripting.</summary>
     internal string ExpandCaption(string caption)

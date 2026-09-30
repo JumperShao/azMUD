@@ -168,6 +168,10 @@ public static class PackageEditorMenu
         var viewMenu = Menu(
             Item("Find", new RelayCommand(view.FocusSearch), Gesture(Key.F)),
             Separator(),
+            // Through the settings reached by ⌘-clicking names in scripts (aMUD's; cMUD's editor has the links, not the menu items).
+            Item("Back", vm.GoBackCommand, Gesture(Key.OemOpenBrackets)),
+            Item("Forward", vm.GoForwardCommand, Gesture(Key.OemCloseBrackets)),
+            Separator(),
             // cMUD's Group by class: the settings in their class folders (off: a flat list), the filter bar's top button.
             Check("Group by class", vm.ToggleClassFoldersCommand, () => vm.ShowClassFolders),
             Submenu("Toolbars", toolbars),
