@@ -404,6 +404,7 @@ public class PreferencesTests
             "TabExpandAliases", "TabOutputWords", "ForceLower", "HistoryNum", "HistoryMinLength", "BellColumn", "ColumnNum",
             "ScrollOnInput", "HistoryPrefix", "CommandLinePosition"], Ids("User Interface/Command line"));
         Assert.Equal(["CharMode", "LocalEcho", "KeypadNav"], Ids("Session/Keyboard"));
+        Assert.Equal(["DoVT100", "DoMCP", "TelnetOptions", "DoMXP", "DoMCCP", "DoNAWS", "DoEOR", "TermType"], Ids("Session/Emulation").Take(8));
         Assert.Equal(["SpellCheck", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst", "SpellCheckEditor"], Ids("User Interface/Spelling"));
         Assert.Equal(["Toolbar1", "Toolbar2", "Toolbar3", "Toolbar4", "DefButtonWidth", "DefButtonHeight", "ButtonBarStyle"], Ids("User Interface/Buttons"));
         Assert.Equal(["LogCommands", "LogAfterTrig", "LogANSI", "LogTimestamps", "SaveScrollback", "LogGagged"], Ids("Session/Logging"));
@@ -420,6 +421,7 @@ public class PreferencesTests
         Assert.Equal("Auto-clear command line", prefs.Item("AutoClear")!.Label);
         Assert.Equal("Maximum lines to save in scrollback window", prefs.Item("MemMain")!.Label);
         Assert.Equal("Enable Sound Protocol (MSP)", prefs.Item("DoMSP")!.Label);
+        Assert.Equal("VT102 emulation", prefs.Item("DoVT100")!.Label);
     }
 
     [AvaloniaFact]

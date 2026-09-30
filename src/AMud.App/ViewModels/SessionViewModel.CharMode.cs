@@ -83,7 +83,9 @@ public sealed partial class SessionViewModel
 
     /// <summary>
     /// A key pressed while the output has the keyboard in character mode. ⌘ shortcuts, Ctrl+Tab (the next window) and
-    /// PageUp/PageDown (they scroll: cMUD's Keyboard page ticks them as keys that do not send) are the window's; a macro on
+    /// PageUp/PageDown (they scroll: cMUD's Keyboard page ticks them as keys that do not send; in the VT100 keypad mode,
+    /// where its list ticks nothing, they send ESC[5~ and ESC[6~) are the window's; in that mode the numeric keypad sends
+    /// its application codes; a macro on
     /// the key runs (on a Ctrl-key only with <see cref="CharMacros"/>); Ctrl+Alt+key sends Ctrl+key with
     /// <see cref="CtrlAltSendsCtrl"/> and otherwise types (AltGr); the other keys send their codes
     /// (<see cref="CharacterModeKeys"/>), and keys that type send their text as it arrives.
@@ -92,12 +94,24 @@ public sealed partial class SessionViewModel
     {
         if (modifiers.HasFlag(KeyModifiers.Meta)) return CharacterKeyRoute.Normal;
         if (key == Key.Tab && modifiers.HasFlag(KeyModifiers.Control)) return CharacterKeyRoute.Normal;
-        if (key is Key.PageUp or Key.PageDown) return CharacterKeyRoute.Normal;
+        if (key is Key.PageUp or Key.PageDown)
+        {
+            // cMUD's Keyboard page: PageUp and PageDn are ticked (they scroll) in normal mode, but nothing is in VT100 keypad mode.
+            if (!VtKeypadApplication || modifiers != KeyModifiers.None) return CharacterKeyRoute.Normal;
+            SendKeys(key == Key.PageUp ? "\u001b[5~" : "\u001b[6~");
+            return CharacterKeyRoute.Handled;
+        }
+        // The VT100's application keypad (DECKPAM): the program asked for the keypad's own codes, before the keypad's walks.
+        if (VtKeypadApplication && CharacterModeKeys.KeypadApplicationCode(keyName) is { } keypad)
+        {
+            SendKeys(keypad);
+            return CharacterKeyRoute.Handled;
+        }
         var ctrlKey = modifiers.HasFlag(KeyModifiers.Control) && !modifiers.HasFlag(KeyModifiers.Alt);
         if (keyName is not null && (!ctrlKey || CharMacros) && MacroHandler.HandleKey(keyName)) return CharacterKeyRoute.Handled;
         if (CharacterModeKeys.IsCtrlAlt(modifiers))
             return CtrlAltSendsCtrl && CharacterModeKeys.ControlCode(key) is { } code && SendKeys(code) ? CharacterKeyRoute.Handled : CharacterKeyRoute.Text;
-        if (CharacterModeKeys.Translate(key, modifiers) is { } data)
+        if (CharacterModeKeys.Translate(key, modifiers, VtCursorKeysApplication) is { } data)
         {
             SendKeys(data);
             return CharacterKeyRoute.Handled;

@@ -430,6 +430,7 @@ public sealed partial class SessionViewModel
         }
         AttachCommandLine(client.Scripting);
         AttachDebugger(client);
+        AttachScreen(client); // SessionViewModel.Vt100.cs
         foreach (var problem in PackageLoader.LoadAll(client.Profile, ProfileDirectory)) LocalLine(problem, error: true);
         if (PackageLoader.Loaded(client.Profile).Any()) client.NotifySettingsChanged();
         Shell.OnMacrosChanged(this);
@@ -461,6 +462,7 @@ public sealed partial class SessionViewModel
         _featureScripting = null;
         DetachCommandLine();
         DetachDebugger();
+        DetachScreen();
         if (_sound is { } sound)
         {
             sound.Problem -= OnSoundProblem;

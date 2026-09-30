@@ -14,7 +14,8 @@ ITransport (TcpTransport [→ proxy handshake] [→ TLS] / InMemoryTransport)
           TelnetSession    sans-IO: IAC, RFC 1143 negotiation, MCCP1/2 inflate, MCCP3, GMCP/MSDP/MSSP,
                            NAWS, TTYPE/MTTS, CHARSET, ECHO, EOR/GA → prompt markers
             └─ IncrementalTextDecoder   bytes → text (split multi-byte chars; invalid UTF-8 → Latin-1)
-               └─ AnsiParser            escape sequences, SGR (16/256/truecolor), OSC 8, control chars
+               └─ AnsiParser            escape sequences, SGR (16/256/truecolor), OSC 8, control chars,
+                  │                     VT100 (VtScreen: cursor, erase, scroll region → the status rows)
                   └─ MxpProcessor       (only while MXP is active) tags, entities, line modes
                      └─ LineAssembler   StyledLine runs → LineCompleted / partial (prompt) line
                         └─ ClientSession
@@ -180,6 +181,34 @@ text is translated before the ANSI parser (`ColorCodeTranslator`): with the esca
 `Prefix`), `@<letter>` selects one of the 15 colours of `ColorCodes.EffectiveCodes` (Aardwolf: `b g c r m y w D B G C R M
 Y W` for DOS colours 1-15), `@x<nnn>` an xterm 256-colour index, and `@@` is a literal `@`. A code split across network
 chunks is completed with the next chunk.
+
+## VT100 emulation (`Ansi/VtScreen.cs`)
+
+cMUD's "VT102 emulation" (`DoVT100`, on by default; `AnsiParserOptions.Vt100`). The parser drives a `VtScreen` of the
+window's size (`SetWindowSize`, the NAWS size) with every character and sequence: cursor positioning (CUP, HVP, CUU,
+CUD, CUF, CUB, CNL, CPL, CHA, HPA, VPA, CR, BS, tabs, HTS, TBC, CBT), save and restore (DECSC/DECRC, `CSI s`/`u`, with
+the colours), erase (ED, EL, ECH, the erased cells taking the background colour as xterm does), insert and delete
+(ICH, DCH, IL, DL, IRM), the scroll region (DECSTBM) and scrolling (IND, RI, NEL, SU, SD), deferred wrap at the right
+margin (DECAWM), origin mode, LNM, the DEC line-drawing and UK character sets (`ESC ( 0`, SO/SI), the alternate screen
+(`?47`, `?1047`, `?1049`), the cursor keys and keypad modes (DECCKM, DECKPAM/DECKPNM), and the reports (DSR 5 and 6,
+DA). Replies go straight to the server.
+
+The scrollback stays line based:
+
+- Text that lands **in the scroll region** (the whole screen when no region is set) goes on to MXP and line assembly as
+  before, so triggers, logs and the scrollback see it. Text written on another row than the line being assembled starts
+  a new line; a move to the right pads the line with spaces (tables laid out with CHA or CUF); a move to the left, CR
+  and the erase sequences do not change text already in the line.
+- Text on a row **outside the region** (a MUD's status bar under `ESC [ 1;22 r`) stays on the screen, as does
+  everything on the **alternate screen** (a full-screen program). `ClientSession.ScreenChanged` then reports a
+  `VtDisplay`: the rows above and below the region (the blank rows at the screen's edges left out), the whole
+  alternate screen with its cursor in reverse video, and the keyboard modes. It is raised after the data that changed
+  it, once per chunk, and not for text that only scrolls the region.
+- On the main screen a line feed also returns to the first column (`LineFeedIsNewLine`: MUDs send bare LFs); the
+  alternate screen gets the VT100's line feed. A new connection resets the screen.
+- Not emulated: double-width and double-height lines, East Asian wide characters (each UTF-16 character is one cell),
+  the VT52 mode, printing, soft reset (DECSTR), left and right margins, the mouse modes and answerback. Local text
+  (`#ECHO`, `ParseLocal`) and logs being read are not a terminal's (`AnsiParser.EmulateVt100 = false`).
 
 ## Script engines and the UI
 
@@ -417,3 +446,12 @@ the nesting limit and the expression re-test guard. `Gmcp/GmcpStoreTests` covers
 the module lists, the settings and `Client.Media`; `Session/GmcpSessionTests` the handshake (profile modules, refusing
 GMCP, the `core.hello` override and after-handshake triggers), trigger phases and variables, runtime Core.Supports,
 Core.Ping, Core.Goodbye, Client.Media, channel routing and gauges.
+
+`Ansi/VtScreenTests` drives the VT100 screen through the parser: cursor positioning and its limits, tabs, save and
+restore with the colours, erase (and the erased cells' background), insert and delete, deferred wrap and DECAWM, the
+scroll region, origin mode, the reports, the alternate screen, resizing and the DEC line-drawing set.
+`Ansi/VtLineFlowTests` covers what reaches the lines: a status bar outside the region (painted with save and restore, or
+with absolute moves), a prompt kept while it is painted, a top status bar, rows and padding, erase and the alternate
+screen kept out of the scrollback, `Vt100` off and switched off, the change reports and split sequences.
+`Session/VtSessionTests` runs a fake MUD with a status bar through a `ClientSession`: triggers see the room text and
+not the status, the screen follows `SetWindowSize`, a new connection resets it, and DSR 6 is answered.

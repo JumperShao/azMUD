@@ -137,7 +137,10 @@
                        SaveCommand="{Binding SaveScrollbackCommand}"
                        ClearCommand="{Binding ClearOutputCommand}"
                        TerminalColumns="{Binding TerminalColumns}"
-                       TerminalRows="{Binding TerminalRows}" />
+                       TerminalRows="{Binding TerminalRows}"
+                       StatusTopRows="{Binding VtTopRows}"
+                       StatusBottomRows="{Binding VtBottomRows}"
+                       ScreenRows="{Binding VtScreenRows}" />
       <!-- cMUD's free-floating buttons (Toolbar 0) over the text; between them the output takes the mouse. Always there
            (without a background), so an unlocked button can be dropped over the text. -->
       <v:ButtonBarView DataContext="{Binding FloatingButtons}" />

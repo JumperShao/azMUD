@@ -113,7 +113,17 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         _parser = new AnsiParser(Options.Ansi, localLines: false, _time);
         _parser.LineCompleted += OnLineCompleted;
         _parser.Bell += () => Bell?.Invoke(this, EventArgs.Empty);
+        _parser.ScreenChanged += () =>
+        {
+            ScreenDisplay = _parser.Screen.Snapshot();
+            ScreenChanged?.Invoke(this, ScreenDisplay);
+        };
         _telnet = CreateTelnet(secure: false);
+        // VT100 reports (the cursor position, device attributes) go straight back, as a terminal answers.
+        _parser.Reply += reply =>
+        {
+            if (IsConnected) _telnet.SendData(Encoding.GetBytes(reply));
+        };
         _mcp = new McpSession(line => SendRaw(line + "\r\n"));
 
         Triggers = new TriggerProcessor(this, _time, new AnsiEncoder(Options.Ansi.Palette, Options.Ansi.BoldAsBright));
@@ -150,6 +160,19 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     public event EventHandler<bool>? EchoModeChanged;
 
     public event System.EventHandler? Bell;
+
+    /// <summary>
+    /// cMUD's VT102 emulation (<see cref="AnsiParserOptions.Vt100"/>): what the output shows of the VT100 screen changed —
+    /// the rows outside the MUD's scroll region (its status bar), the alternate screen of a full-screen program, or the
+    /// keyboard modes (<see cref="VtDisplay"/>). Raised after the data that changed it, in order with the lines.
+    /// </summary>
+    public event EventHandler<VtDisplay>? ScreenChanged;
+
+    /// <summary>The VT100 screen as last reported by <see cref="ScreenChanged"/>.</summary>
+    public VtDisplay ScreenDisplay { get; private set; } = VtDisplay.Empty;
+
+    /// <summary>The VT100 screen (its size follows <see cref="SetWindowSize"/>). Script thread only.</summary>
+    public VtScreen Screen => _parser.Screen;
 
     /// <summary>A sound was requested by a script (#PLAY / #BEEP; null path = beep).</summary>
     public event EventHandler<string?>? SoundRequested;
@@ -383,6 +406,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         _decoder = new IncrementalTextDecoder(Encoding = TextEncodings.Resolve(Profile.Encoding), Options.Latin1Fallback);
         DeactivateMxp();
         _parser.ResetStyle();
+        _parser.ResetScreen(); // a new terminal: no scroll region, the main screen
         ResetGmcp();
         _msdp.Clear();
         _colorCodes = ColorCodeTranslator.For(Profile);
@@ -560,12 +584,16 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         _decoder.Encoding = encoding;
     }
 
-    /// <summary>Updates the window size reported via NAWS. Safe from any thread.</summary>
+    /// <summary>Updates the window size reported via NAWS, and the VT100 screen's size. Safe from any thread.</summary>
     public void SetWindowSize(int columns, int rows)
     {
         _cols = columns;
         _rows = rows;
-        _dispatcher.Run(() => _telnet.SetWindowSize(columns, rows));
+        _dispatcher.Run(() =>
+        {
+            _parser.ResizeScreen(columns, rows);
+            _telnet.SetWindowSize(columns, rows);
+        });
     }
 
 
@@ -1281,7 +1309,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     /// <summary>Parses locally generated text (ANSI, plus MXP unless disabled) into complete lines.</summary>
     private List<StyledLine> ParseLocal(string text, bool local, bool secureMxp)
     {
-        var parser = new AnsiParser(Options.Ansi, local, _time);
+        var parser = new AnsiParser(Options.Ansi, local, _time) { EmulateVt100 = false }; // not a terminal's text
         var lines = new List<StyledLine>();
         parser.LineCompleted += lines.Add;
         if (Options.EnableMxp && (secureMxp || text.Contains('<') || text.Contains('&')))
