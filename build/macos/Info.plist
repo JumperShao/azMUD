@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template: build/package-macos.sh replaces the @TOKENS@. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleDisplayName</key>
+  <string>aMUD</string>
+  <key>CFBundleName</key>
+  <string>aMUD</string>
+  <key>CFBundleExecutable</key>
+  <string>aMUD</string>
+  <key>CFBundleIdentifier</key>
+  <string>@BUNDLE_ID@</string>
+  <key>CFBundleIconFile</key>
+  <string>aMUD</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleSignature</key>
+  <string>????</string>
+  <key>CFBundleShortVersionString</key>
+  <string>@SHORT_VERSION@</string>
+  <key>CFBundleVersion</key>
+  <string>@BUNDLE_VERSION@</string>
+  <key>CFBundleGetInfoString</key>
+  <string>aMUD @VERSION@</string>
+  <key>NSHumanReadableCopyright</key>
+  <string>@COPYRIGHT@</string>
+  <!-- KeraLua 1.4.9's liblua54.dylib is built for macOS 15 (see src/AMud.Lua/README.md). -->
+  <key>LSMinimumSystemVersion</key>
+  <string>15.0</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.role-playing-games</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key>
+  <true/>
+  <key>NSRequiresAquaSystemAppearance</key>
+  <false/>
+  <key>NSPrincipalClass</key>
+  <string>NSApplication</string>
+</dict>
+</plist>

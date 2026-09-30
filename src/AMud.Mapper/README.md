@@ -12,9 +12,10 @@ Format references: `docs/formats/cmud-map-dbm.md`, `docs/reference/zmud-mapper.m
 | `AMud.Mapper.Storage` | `CmudMapStore` (load / incremental save / save-as / create), `MapBlob`, `MapTextEncoding` |
 | `AMud.Mapper.Directions` | `DirectionTable`, `DirectionDefinition`, `Speedwalk` |
 | `AMud.Mapper.Pathing` | `PathFinder`, `PathOptions`, `MapPath`, `PathStep` |
-| `AMud.Mapper.Tracking` | `RoomTracker`, `RoomObservation`, `ObservedExit`, `RoomTagAccumulator`, `ExitParser`, `IRoomTextCapture`, `ParagraphRoomCapture` |
+| `AMud.Mapper.Tracking` | `RoomTracker`, `RoomObservation`, `ObservedExit`, `RoomTagAccumulator`, `ExitParser`, `IRoomTextCapture`, `ParagraphRoomCapture`, `TextCaptureOptions`, `MoveFailureDetector` |
 | `AMud.Mapper.Editing` | `MapEditor` (undo/redo), `IMapEdit` and the edit classes |
-| `AMud.Mapper.Services` | `MapService`: implements `AMud.Core.Mapping.IMapService` (rooms with their `Vnum`, `NotifyMove` → bool, `CancelMove(all)`, `ConfirmMove`, `FindPathRooms` for walk highlighting, and every optional scripting member: room references, filters, exits/doors/portals, editing, zones, the direction queue, `#TAG`/`#NOMAP`/`#LOOK`/`#FIND`, modes, `#CONFIG`, location markers) plus the script helpers |
+| `AMud.Mapper.Walking` | `MapWalker`, `WalkMode` (Fast / Safe / Slow), `WalkEndReason` |
+| `AMud.Mapper.Services` | `MapService`: implements `AMud.Core.Mapping.IMapService` (rooms with their `Vnum`, `NotifyMove` → bool, `CancelMove(all)`, `ConfirmMove`, `FindPathRooms` for walk highlighting, and every optional scripting member: room references, filters, exits/doors/portals, editing, zones, the direction queue, `#TAG`/`#NOMAP`/`#LOOK`/`#FIND`, modes, `#CONFIG`, location markers) plus the script helpers; `MapperSettings` (per-profile mapper settings) |
 
 ## Wiring it into a session
 
@@ -36,16 +37,21 @@ map.OnGmcp(package, json);                            // "Room.Info" (IRE and Aa
 var tags = new RoomTagAccumulator();                  // MXP <RoomName>/<RoomDesc>/<RoomExit>/<RoomNum>, or #TAG
 tags.Name(text); tags.Description(text); tags.Exits(text); tags.Vnum(text);
 if (tags.Complete() is { } obs) map.OnRoomInfo(obs);  // call Complete() on the prompt
-var capture = new ParagraphRoomCapture();             // plain-text MUDs (see "Text capture")
-map.Tracker.Attach(capture);
-capture.ProcessLine(line.Text, isPrompt);             // skip lines hidden by #NOMAP
+var settings = MapperSettings.Load(profile.Options);  // per-profile capture, failure, walk and colour settings
+var capture = new ParagraphRoomCapture(settings.ToTextCaptureOptions(resolveColor)); // plain-text MUDs ("Text capture")
+map.Tracker.Attach(capture);                          // #NOMAP lines (map.IgnoreLine) reach it too
+capture.ProcessLine(styledLine, isPrompt);            // every displayed line; StyledLine so the name colour is seen
+var failures = settings.ToFailureDetector();
+failures.Process(line.Text, map.Tracker);             // "You can't go that way": cancels the move like #NODIR
+var walker = new MapWalker(map.Tracker, timeProvider, post);   // Fast / Safe / Slow walks (see "Walking")
+walker.Start(map.WalkPath("temple")!, WalkMode.Slow, steps => /* send each step and map.NotifyMove it */ { });
 
 // Script commands:
 map.CancelMove(all: false);                           // #NODIR / #NODIR 1
 map.ConfirmMove();                                    // #OK
 map.CompleteTaggedRoom();                             // on the MUD prompt: sends the room data of #TAG to the tracker
 map.PathHighlighted += (_, _) => view.PathRoomIds = map.HighlightedRooms;   // #PATHHIGH
-map.LockedChanged += (_, _) => view.AllowRoomDrag = !map.Locked;           // %maplocked
+map.LockedChanged += (_, _) => view.EditMode = !map.Locked;               // %maplocked = the map view's edit mode
 map.CurrentRoomChanged += (_, roomKey) => ...;        // raise onRoomEnter etc.
 map.Tracker.RoomCreated += (_, room) => ...;          // onRoomCreate
 map.Save();                                           // writes only changed rows
@@ -157,16 +163,48 @@ counts, `(...)`/`{...}` groups and unknown letters (sent as-is, like zMUD).
   locate the room; `Options.ParseMode` drops descriptions (brief), or keeps them only from look output (look).
 - `ModeChanged` fires when `Mode` changes (`MapService.Locked` follows it).
 
-**Text capture.** `ParagraphRoomCapture` follows cMUD's parser. Lines are grouped into paragraphs, which end at a prompt
-or a blank line. A paragraph with an exit line (`TextCaptureOptions.ExitLine`, which matches `[Exits: …]`,
-`Obvious exits: …`) is a room. By default the name is the paragraph's first line; set `NameLine` to a regex to choose
-another line, and `VnumInName` to parse a vnum from it. The description is the lines between the name and the exit
-line. Prompts are detected from `isPrompt` (GA/EOR), the `Prompt` regex, or cMUD's heuristic (more digits than
-letters, `[text]`, `<text>`, punctuation-heavy lines). Rooms are only reported while a move is queued (or a
-`#LOOK`/`#FIND` is pending). `IgnoreLine(text)` (`#NOMAP`, forwarded by `Tracker.IgnoreLine`) removes the line if it was
-the last one captured, otherwise skips it when it arrives. Implement `IRoomTextCapture` to plug in a MUD-specific parser.
+**Text capture.** `ParagraphRoomCapture` follows cMUD's parser and its configuration pages ("Manual Mapper
+configuration"). Lines are grouped into paragraphs, which end at a prompt or a blank line. A paragraph with an exit line
+(`TextCaptureOptions.ExitLine`, cMUD's exit keyword; the default matches `[Exits: …]`, `Obvious exits: …`) is a room.
+The room name is, in order of preference, the line matching `NameLine` (a regex, group 1 = name), the first line whose
+first visible character has `NameColor` (the bold-yellow room names of many Diku MUDs; feed `ProcessLine(StyledLine)` so
+colours are seen), or line `NameLineIndex` of the paragraph (cMUD's line number, 0 = first). `NameAfterPrompt` (cMUD
+"match at end of line") drops a prompt printed in front of the name; `NameEndsWithPeriod` and `NameProperCase` reject
+other lines; `CaptureName = false` is for MUDs without room names. `VnumInName` parses a vnum from the name line
+("Parse vNUM"). The description is the lines between the name and the exit line (`ExitsBeforeDescription` for MUDs that
+list exits first). Prompts are detected from `isPrompt` (GA/EOR), `PromptChar`, the `Prompt` regex, or cMUD's heuristic
+(more digits than letters, `[text]`, `<text>`, punctuation-heavy lines); `IsPromptLine` exposes the test. Attached
+through `Tracker.Attach`, rooms are only reported while a move is queued (or a `#LOOK`/`#FIND` is pending) unless
+`IsExpectingRoom` says otherwise. `IgnoreLine(text)` (`#NOMAP`, forwarded by `Tracker.IgnoreLine`) removes the line if it
+was the last one captured, otherwise skips it when it arrives. `LastNameColor` is the colour of the last room name found
+(for "use the last room's colour"). Implement `IRoomTextCapture` to plug in a MUD-specific parser.
 
-**Editing** (`MapEditor`): `AddRoom`, `DeleteRoom`, `MergeRooms`, `MoveRooms`/`MoveRoomTo`, `MoveRoomsToZone`, `LinkRooms`,
+**Failed moves.** cMUD users write `#TRIGGER {You can't go that direction} {#NODIR}`; `MoveFailureDetector` builds it in:
+a line matching one of its patterns (case-insensitive regexes; invalid ones are matched literally) while moves are queued
+cancels the last queued move, as `#NODIR` does. The defaults cover the common codebases ("Alas, you cannot go that
+way", "You can't go that direction", "There is no exit in that direction", "The door is closed"). `RoomTracker`
+raises `MovesCancelled` with the removed moves.
+
+**Walking** (`AMud.Mapper.Walking.MapWalker`), cMUD's three speedwalk modes ("Speedwalking with the Map", `%walkmode`,
+`MapSpeed`):
+- **Fast**: every step is sent at once and the marker jumps to the destination (room data then relocates it by vnum).
+- **Safe** (the default): every step is sent at once; the tracker moves the marker as each room is confirmed. A single
+  cancelled move (failure message, `#NODIR`) ends the walk as *Failed*; a cleared queue (teleport, `#NODIR 1`) stops it.
+- **Slow**: one step (with its door commands) is sent, and the next only when the tracker confirms the room (room data
+  or `#OK`). A failed step pauses the walk and `Resume` sends it again (cMUD `#STOP`/`#STEP`); `Pause` is `#PAUSE`.
+  A step not confirmed within `SlowTimeout` pauses the walk and drops the queued move, or, with `TimeoutAbortsWalk` off,
+  is confirmed (`#OK`), as cMUD's Slow Walking preferences describe.
+The host sends the steps (`Start(path, mode, send)`) and reports them to the tracker; `RoomReached` is `onRoomWalk`,
+`Ended` (reason `Arrived`) is `onWalkEnd`. `MapPath.CommandsFor(step)` and `MapPath.ToSpeedwalk(steps, …)` format parts of
+a path.
+
+**Settings** (`AMud.Mapper.Services.MapperSettings`): a profile's mapper settings, stored in its options as
+`amud.mapper.*` keys (`Load`/`Save`): the room capture method (`Auto`: GMCP, else MXP tags, else text; or `Gmcp`, `Mxp`,
+`Text`, `Scripts` for `#TAG` only), the text-capture options above (`ToTextCaptureOptions(resolveColor)` turns a colour
+name such as `bold yellow` into RGB with the session's palette), the failure patterns (`ToFailureDetector`), the walk mode
+(null = the map's `MapSpeed`), the slow-walk timeout and whether it aborts, and `UseCmudColors`.
+
+**Editing** (`MapEditor`): `AddRoom`, `DeleteRoom`, `MergeRooms`, `MoveRooms`/`MoveRoomTo`, `MoveRoomsToZone`, `LinkRooms`, `MakeTwoWay`, `MoveObjects` (rooms and labels together),
 `AddStub`, `AddExit`, `Unlink`, `MakeOneWay`, `SetDoor`, `SetProperty(record, nameof(Prop), value)`, `SetRoomColor`,
 `SetRoomKind`, `SetRoomNote`/`AddNote`, `AddZone`, `AddLabel`/`DeleteLabel` and `SetPortal`/`RemovePortal` are all
 undoable. `Group("name")` merges several operations into one undo step. `DeleteRoom` behaves like cMUD: links from
@@ -200,25 +238,54 @@ other rooms become unattached stubs (self-loop, no reverse, arrival none, untest
 
 ## AMud.Mapper.UI
 
-- `MapViewModel` is the bindable view state. It holds `Database`, `ZoneId`/`ShowZone`, `Level`/`LevelUp`/`LevelDown`,
-  `Scale` (pixels per map unit; 0.1 draws 12-pixel rooms), `Center`, `CurrentRoomId` (with `FollowCurrentRoom`, it
-  switches zone and level and centres), selection, `HoverRoomId`, `PathRoomIds` (walk highlight), `Settings`,
-  `ZoomAt`/`PanBy`/`ZoomToFit`/`CenterOnRoom` and hit testing. `Attach(tracker)` follows a tracker.
+- `MapViewModel` is the bindable view state. It holds `Database`, `ZoneId`/`ShowZone`, `ZonePath` (the zone and its
+  parents, for a breadcrumb), `Level`/`LevelUp`/`LevelDown`, `Scale` (pixels per map unit; 0.1 draws 12-pixel rooms),
+  `Center`, `CurrentRoomId` (with `FollowCurrentRoom`, it switches zone and level and centres), the selection (rooms,
+  links and labels), `HoverRoomId`, `PathRoomIds` (walk highlight), `Settings`,
+  `ZoomAt`/`PanBy`/`ZoomToFit`/`ZoomToZone` (zone overview: every level fits)/`CenterOnRoom` and hit testing (rooms, room
+  edges with their direction, links, labels). `Attach(tracker)` follows a tracker.
+- **Editing** (`MapViewModel.Editing.cs`): with an `Editor` (the map service's `MapEditor`, so scripts and the UI share
+  one undo stack) and `EditMode` on, the view model edits the displayed zone, every operation one undo step:
+  `CreateRoomAt` (snapped to the zone grid), `DragRoom` (the whole selection, rooms and labels, moves with a selected
+  room; snapped), `MoveBy`, `LinkRooms`/`LinkRoomsAt` (directions from the edges under the drag's ends),
+  `SetOneWay`/`SetTwoWay`, `SetDoor(DoorKind.None/Door/Locked)` and `SetDoorName` on both halves, `DeleteLink`,
+  `AddLabel`/`SetLabelText` (empty deletes)/`MoveLabelTo`, `DeleteSelection`, `SetRoomColor`/`SetRoomKind` on several
+  rooms, `MoveRoomsToZone`, `Undo`/`Redo`. `Tool` is cMUD's drawing tool: `Select`, `AddRoom`, `AddLabel`.
+  `Interaction` is the drag preview the renderer draws (moved rooms and labels, a link being drawn, a selection box).
 - `MapView` is the control that draws the view model. It handles drag to pan, wheel/pinch/trackpad zoom, PageUp/PageDown
-  for levels, Home to centre, and hover tooltips. Its events are `RoomClicked`, `WalkToRequested` (double-click),
-  `MapContextRequested` (right-click, with the room or empty map position), `ZoneLinkActivated` and `RoomDragged` (when
-  `AllowRoomDrag` is set; the event carries a grid-snapped position to apply through `MapEditor.MoveRoomTo`).
-- `MapRenderSettings.FromPreferences(MapPreferences.ForMap(path))` uses the user's cMUD colours and options.
-- `ZoneGeometry` precomputes a zone's geometry per level, and `MapRenderer` draws only the visible items.
-  `MapImageExporter.RenderZoneToPng` renders a zone without a window, through a `RenderTargetBitmap`.
+  for levels, Home to centre, hover tooltips, Cmd+Z / Shift+Cmd+Z (Ctrl+Z / Ctrl+Y) for undo and redo, and Escape. In
+  edit mode, as in cMUD's map mode: drag a room to move it (or the selection), drag from a room's edge (the outer band of
+  the box; top = north, corners = diagonals) to another room to link them, drag labels, drag on empty space for a
+  rubber-band selection (Shift adds), click empty grid with the Room tool to add a room (or double-click with the Select
+  tool), click with the Text tool to add a label, double-click a room or label to edit it, Delete to delete the
+  selection. Its events are `RoomClicked`, `WalkToRequested` (double-click outside edit mode), `RoomEditRequested` and
+  `LabelEditRequested` (edit mode), `MapContextRequested` (right-click, with the room, link or label under the pointer
+  and the map position), `ZoneLinkActivated` and `RoomDragged`.
+- **Colours** (`MapTheme`, `MapRenderSettings.FromPreferences(prefs, theme, useCmudColors)`): with a theme, the
+  background, grid, labels, links, room borders, default room fill and level shadows follow the app theme
+  (`MapTheme.Light`/`Dark`, or `FromResources` reading the App's `Map*Brush` resources). cMUD's colours win when the
+  user chooses them (`useCmudColors`), when the map's `.ini` sets a background colour (the whole scheme is then the
+  user's), for any other `.ini` colour that differs from cMUD's default, for zones with their own background colour
+  (`ForZone`), and for label styles other than the map's default style 0. Without a theme, cMUD's colours are used.
+- `ZoneGeometry` precomputes a zone's geometry per level, and `MapRenderer` draws only the visible items. When much of a
+  large level (300+ rooms) is on screen it draws rooms and links from cached paths (one per colour, in map units, built
+  once per geometry) under the view transform, batches arrowheads and door markers per frame, and skips link and room
+  labels smaller than 6 pixels. `MapImageExporter.RenderZoneToPng` renders a zone without a window, through a
+  `RenderTargetBitmap`.
+- Performance (`tests/AMud.Mapper.Tests/MapPerformanceTests`, headless Skia, 1200×900, drawing plus rasterising, on the
+  largest zone of the 28.9k-room AardMap sample: 3,297 rooms, 6,671 links; means over 60–120 frames, p95 in brackets):
+  panning the zone overview 8.6 ms (12.4; it was 33.4 ms before batching), panning at 100% 3.6 ms (9.5), at 300% 3.9 ms
+  (7.4), a continuous zoom from the overview to 300% and back 13.6 ms (26.7), edit mode with a 20-room drag preview
+  7.3 ms (10.1). The zone's geometry builds in about 35 ms (after each edit).
 - Drawing follows cMUD:
   - Rooms are boxes at their centre coordinates, `DefSize` wide, filled with room colour, then kind colour, then
     `RoomCol`.
   - Links run between room edges, with MetaTbl bends. Two-way pairs are drawn once. One-way links get an arrowhead.
   - Doors are square markers: white for doors, black for locked doors.
-  - Up/down exits are triangles. Other exits are a solid dot at the lower right. Self-loops are small circles.
+  - Up/down exits are triangles (in the room-border ink). Other exits are a solid dot at the lower right. Self-loops are
+    small circles.
   - Unexplored, broken, cross-level and zone links are drawn as stubs. A zone-link stub carries the destination zone
     name, and overlapping labels are skipped.
   - DrawTbl labels use their StyleTbl font and colour. Room labels (`LabelDir`) use the short name.
   - Do Not Enter rooms get a red cross, and the level below is shaded (`FillBelow`). The current room gets the blue
-    location marker.
+    location marker. In edit mode the grid is always drawn, and selected links and labels are outlined.

@@ -10,6 +10,7 @@ namespace AMud.Mapper.Tests;
 /// Integration tests against the real cMUD maps in <c>references/</c> (local only, never committed). They return early
 /// (reported as passed with a note) when the files are not present.
 /// </summary>
+[Collection(ReferenceMapCollection.Name)]
 public sealed class ReferenceMapTests(ITestOutputHelper output)
 {
     [Fact]

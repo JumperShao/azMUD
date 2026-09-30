@@ -69,11 +69,16 @@ public sealed class MapRenderer
         if (settings.ShowGrid || s.EditMode) DrawGrid(ctx, s, viewport, visible, zone, settings);
 
         // Shadows of adjacent levels (cMUD FillBelow / FillAbove).
-        if (settings.FillBelow && s.Geometry.GetLevel(s.Level - 1) is { } below) DrawShadow(ctx, s, viewport, below, cull, settings.BelowColor);
-        if (settings.FillAbove && s.Geometry.GetLevel(s.Level + 1) is { } above) DrawShadow(ctx, s, viewport, above, cull, settings.AboveColor);
+        if (settings.FillBelow && s.Geometry.GetLevel(s.Level - 1) is { } below) DrawShadow(ctx, s, viewport, below, cull, visible, settings.BelowColor);
+        if (settings.FillAbove && s.Geometry.GetLevel(s.Level + 1) is { } above) DrawShadow(ctx, s, viewport, above, cull, visible, settings.AboveColor);
 
         var level = s.Geometry.GetLevel(s.Level);
         if (level is null) return;
+
+        // Large parts of big levels on screen (zone overview): rooms and links are drawn from cached geometry, one
+        // path per colour, under the view transform, instead of one draw call per item.
+        var batch = UseBatch(level, visible, s.Scale);
+        var cache = batch ? CacheFor(level) : null;
 
         var linePx = Math.Clamp(s.Scale * 10, 1, 2.5);
         var defaultLinePen = new Pen(Brush(settings.LineColor), linePx);
@@ -81,51 +86,93 @@ public sealed class MapRenderer
         var pathSet = s.PathRoomIds.Count > 0 ? s.PathRoomIds as ISet<int> ?? s.PathRoomIds.ToHashSet() : null;
 
         // Links first, rooms on top. Link labels that would overlap an earlier one are skipped (zone edges of
-        // continuous maps otherwise print the neighbour zone's name on every room).
-        var labelRects = new List<Rect>();
+        // continuous maps otherwise print the neighbour zone's name on every room). Arrowheads and door markers are
+        // collected into one path per colour and drawn after the lines.
+        var labelGrid = new LabelGrid();
+        var linkLabels = new List<(FormattedText Text, Point At)>();
+        var linkLabelPx = FontSizePx(settings.FontSize * 0.85, s);
+        var arrows = new Dictionary<IBrush, (StreamGeometry G, StreamGeometryContext C)>();
+        var doors = new Dictionary<uint, (StreamGeometry G, StreamGeometryContext C)>();
+        if (cache is not null)
+        {
+            using (ctx.PushTransform(MapToScreen(s, viewport)))
+                foreach (var ((color, untested), geometry) in cache.Links)
+                {
+                    var pen = new Pen(Brush(color is { } c ? Color.FromUInt32(c) : settings.LineColor), linePx / s.Scale);
+                    if (untested && settings.ShowTested) pen.DashStyle = new DashStyle([3, 3], 0);
+                    ctx.DrawGeometry(null, pen, geometry);
+                }
+        }
         foreach (var link in level.Links)
         {
             if (!link.Bounds.Intersects(cull)) continue;
             var pen = link.Untested && settings.ShowTested ? dashedPen
                 : link.Color is { } c ? new Pen(Brush(c), linePx) : defaultLinePen;
+            var highlighted = false;
             if (pathSet is not null && pathSet.Contains(link.Exit.FromId) && pathSet.Contains(link.Exit.ToId))
+            {
                 pen = new Pen(Brush(settings.PathColor), linePx * 2);
+                highlighted = true;
+            }
             var pts = link.Points;
             if (s.SelectedExitIds.Count > 0 && (s.SelectedExitIds.Contains(link.Exit.Id) || link.Exit.ReverseId >= 0 && s.SelectedExitIds.Contains(link.Exit.ReverseId)))
+            {
                 pen = new Pen(Brush(settings.SelectColor), linePx * 2.5);
-            for (var i = 0; i + 1 < pts.Length; i++)
-                ctx.DrawLine(pen, ToScreen(pts[i], s, viewport), ToScreen(pts[i + 1], s, viewport));
-            if (link.OneWay && pts.Length >= 2) DrawArrow(ctx, pen, ToScreen(pts[^2], s, viewport), ToScreen(pts[^1], s, viewport), s.Scale);
-            foreach (var (at, fill, _) in link.Doors) DrawDoor(ctx, defaultLinePen, ToScreen(at, s, viewport), fill, s.Scale);
-            if (link.Label is { Length: > 0 } label && (link.TargetZoneId is null || settings.ShowZoneLinkLabels))
+                highlighted = true;
+            }
+            if (cache is null || highlighted)
+                for (var i = 0; i + 1 < pts.Length; i++)
+                    ctx.DrawLine(pen, ToScreen(pts[i], s, viewport), ToScreen(pts[i + 1], s, viewport));
+            if (link.OneWay && pts.Length >= 2 && pen.Brush is { } arrowBrush)
+                AddArrow(Batch(arrows, arrowBrush), ToScreen(pts[^2], s, viewport), ToScreen(pts[^1], s, viewport), s.Scale);
+            foreach (var (at, fill, _) in link.Doors) AddDoor(Batch(doors, fill.ToUInt32()), ToScreen(at, s, viewport), s.Scale);
+            if (link.Label is { Length: > 0 } label && (link.TargetZoneId is null || settings.ShowZoneLinkLabels) && linkLabelPx >= MinTextPixels)
             {
                 var end = ToScreen(pts[^1], s, viewport);
-                var text = Text(label, settings.FontFamily, FontSizePx(settings.FontSize * 0.85, s), FontStyle.Normal, FontWeight.Normal, settings.TextColor);
+                if (end.X < -200 || end.Y < -50 || end.X > viewport.Width + 200 || end.Y > viewport.Height + 50) continue;
+                var text = Text(label, settings.FontFamily, linkLabelPx, FontStyle.Normal, FontWeight.Normal, settings.TextColor);
                 var dir = link.Exit.Direction.Delta();
                 var pos = new Point(end.X + (dir.Dx < 0 ? -text.Width - 2 : dir.Dx > 0 ? 2 : -text.Width / 2),
                                     end.Y + (dir.Dy < 0 ? -text.Height : dir.Dy > 0 ? 0 : -text.Height / 2));
-                var rect = new Rect(pos, new Size(text.Width, text.Height));
-                if (labelRects.Any(r => r.Intersects(rect))) continue;
-                labelRects.Add(rect);
-                ctx.DrawText(text, pos);
+                if (labelGrid.TryAdd(new Rect(pos, new Size(text.Width, text.Height)))) linkLabels.Add((text, pos));
             }
         }
+        foreach (var (brush, (g, gc)) in arrows)
+        {
+            gc.Dispose();
+            ctx.DrawGeometry(brush, null, g);
+        }
+        foreach (var (fill, (g, gc)) in doors)
+        {
+            gc.Dispose();
+            ctx.DrawGeometry(Brush(Color.FromUInt32(fill)), defaultLinePen, g);
+        }
+        foreach (var (text, at) in linkLabels) ctx.DrawText(text, at);
 
         var borderPen = new Pen(Brush(settings.RoomBorderColor), Math.Clamp(s.Scale * 8, 0.75, 2));
         var currentPen = new Pen(Brush(settings.CurrentRoomColor), Math.Clamp(s.Scale * 30, 2, 5));
         var selectPen = new Pen(Brush(settings.SelectColor), Math.Clamp(s.Scale * 20, 1.5, 4));
         var hoverPen = new Pen(Brush(Color.FromArgb(160, settings.SelectColor.R, settings.SelectColor.G, settings.SelectColor.B)), 1);
+        var roomLabelPx = FontSizePx(settings.FontSize, s);
         RoomVisual? current = null;
+        if (cache is not null)
+        {
+            using (ctx.PushTransform(MapToScreen(s, viewport)))
+            {
+                var pen = new Pen(Brush(settings.RoomBorderColor), borderPen.Thickness / s.Scale);
+                foreach (var (fill, geometry) in cache.Rooms) ctx.DrawGeometry(Brush(Color.FromUInt32(fill)), pen, geometry);
+            }
+        }
         foreach (var room in level.Rooms)
         {
             if (!room.Bounds.Intersects(cull)) continue;
             var r = ToScreen(room.Bounds, s, viewport);
-            ctx.DrawRectangle(Brush(room.Fill), borderPen, r);
+            if (cache is null) ctx.DrawRectangle(Brush(room.Fill), borderPen, r);
             if (pathSet is not null && pathSet.Contains(room.Room.Id))
                 ctx.DrawRectangle(null, new Pen(Brush(settings.PathColor), 2), r.Inflate(1));
             DrawMarkers(ctx, room, r, s, settings);
             foreach (var loop in room.Loops) DrawLoop(ctx, defaultLinePen, r, loop);
-            if (room.Label is { Length: > 0 }) DrawRoomLabel(ctx, room, r, s, settings);
+            if (room.Label is { Length: > 0 } && roomLabelPx >= MinTextPixels) DrawRoomLabel(ctx, room, r, s, settings);
             if (settings.ShowRoomNumbers && r.Width > 18)
             {
                 var num = Text(room.Room.Vnum.ToString(CultureInfo.InvariantCulture), settings.FontFamily, Math.Max(6, r.Height * 0.35), FontStyle.Normal, FontWeight.Normal, settings.TextColor);
@@ -141,7 +188,7 @@ public sealed class MapRenderer
             var p = ToScreen(label.Position, s, viewport);
             if (p.X > viewport.Width + 50 || p.Y > viewport.Height + 50) continue;
             var st = label.Style;
-            var color = st is not null && !st.Color.IsNone ? MapRenderSettings.ToColor(st.Color) : settings.TextColor;
+            var color = LabelColor(st, settings);
             var family = st is not null && st.FontName.Length > 0 ? st.FontName + ", " + settings.FontFamily : settings.FontFamily;
             var text = Text(label.Label.Text, family, FontSizePx(st?.FontSize > 0 ? st.FontSize : settings.FontSize, s),
                 st?.IsItalic == true ? FontStyle.Italic : FontStyle.Normal, st?.IsBold == true ? FontWeight.Bold : FontWeight.Normal, color);
@@ -235,18 +282,115 @@ public sealed class MapRenderer
         }
     }
 
-    private void DrawShadow(DrawingContext ctx, MapRenderState s, Size viewport, LevelGeometry level, Rect cull, Color color)
+    private void DrawShadow(DrawingContext ctx, MapRenderState s, Size viewport, LevelGeometry level, Rect cull, Rect visible, Color color)
     {
         var brush = Brush(Color.FromArgb(110, color.R, color.G, color.B));
+        if (UseBatch(level, visible, s.Scale))
+        {
+            using (ctx.PushTransform(MapToScreen(s, viewport)))
+                ctx.DrawGeometry(brush, null, CacheFor(level).AllRooms);
+            return;
+        }
         foreach (var room in level.Rooms)
             if (room.Bounds.Intersects(cull)) ctx.FillRectangle(brush, ToScreen(room.Bounds, s, viewport));
+    }
+
+    // ------------------------------------------------------------------ batched drawing (large levels)
+
+    /// <summary>Levels with at least this many rooms are drawn in batches when much of them is on screen.</summary>
+    public const int BatchThreshold = 300;
+
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<LevelGeometry, LevelCache> _caches = new();
+
+    /// <summary>Rooms and link lines of a level as paths in map units, one per colour (built once per geometry).</summary>
+    private sealed class LevelCache
+    {
+        public readonly List<((uint? Color, bool Untested) Key, StreamGeometry Geometry)> Links = new();
+        public readonly List<(uint Fill, StreamGeometry Geometry)> Rooms = new();
+        public StreamGeometry AllRooms = new();
+    }
+
+    /// <summary>The transform from map units to viewport pixels.</summary>
+    private static Matrix MapToScreen(MapRenderState s, Size viewport) =>
+        Matrix.CreateTranslation(-s.Center.X, -s.Center.Y) * Matrix.CreateScale(s.Scale, s.Scale) *
+        Matrix.CreateTranslation(viewport.Width / 2, viewport.Height / 2);
+
+    private static bool UseBatch(LevelGeometry level, Rect visible, double scale)
+    {
+        if (level.Rooms.Count < BatchThreshold || scale * MapZone.DefaultRoomSize < 2) return false;
+        var b = level.Bounds;
+        if (b.Width <= 0 || b.Height <= 0) return false;
+        var shown = visible.Intersect(b);
+        return shown.Width * shown.Height >= 0.15 * b.Width * b.Height;
+    }
+
+    private LevelCache CacheFor(LevelGeometry level)
+    {
+        if (_caches.TryGetValue(level, out var cache)) return cache;
+        cache = new LevelCache();
+        var links = new Dictionary<(uint?, bool), StreamGeometryContext>();
+        var linkGeometries = new Dictionary<(uint?, bool), StreamGeometry>();
+        foreach (var link in level.Links)
+        {
+            var key = (link.Color?.ToUInt32(), link.Untested);
+            if (!links.TryGetValue(key, out var gc))
+            {
+                var g = new StreamGeometry();
+                linkGeometries[key] = g;
+                links[key] = gc = g.Open();
+            }
+            var pts = link.Points;
+            gc.BeginFigure(pts[0], false);
+            for (var i = 1; i < pts.Length; i++) gc.LineTo(pts[i]);
+            gc.EndFigure(false);
+        }
+        foreach (var (key, gc) in links)
+        {
+            gc.Dispose();
+            cache.Links.Add((key, linkGeometries[key]));
+        }
+
+        var rooms = new Dictionary<uint, (StreamGeometry G, StreamGeometryContext C)>();
+        using (var all = cache.AllRooms.Open())
+        {
+            foreach (var room in level.Rooms)
+            {
+                var fill = room.Fill.ToUInt32();
+                if (!rooms.TryGetValue(fill, out var entry))
+                {
+                    var g = new StreamGeometry();
+                    rooms[fill] = entry = (g, g.Open());
+                }
+                AddRect(entry.C, room.Bounds);
+                AddRect(all, room.Bounds);
+            }
+        }
+        foreach (var (fill, (g, c)) in rooms)
+        {
+            c.Dispose();
+            cache.Rooms.Add((fill, g));
+        }
+        _caches.AddOrUpdate(level, cache);
+        return cache;
+    }
+
+    private static void AddRect(StreamGeometryContext gc, Rect r)
+    {
+        gc.BeginFigure(r.TopLeft, true);
+        gc.LineTo(r.TopRight);
+        gc.LineTo(r.BottomRight);
+        gc.LineTo(r.BottomLeft);
+        gc.EndFigure(true);
     }
 
     private void DrawMarkers(DrawingContext ctx, RoomVisual room, Rect r, MapRenderState s, MapRenderSettings settings)
     {
         var m = room.Markers;
         if (m == RoomMarkers.None) return;
-        var ink = Brush(settings.LineColor);
+        // Up/down triangles sit inside the room: draw them in the room-border ink so they contrast with the room fill
+        // in every theme (cMUD: black on silver). The "other" dot sits on the map background: link colour.
+        var ink = Brush(settings.RoomBorderColor);
+        var lineInk = Brush(settings.LineColor);
         var size = Math.Max(2.5, Math.Min(r.Width, r.Height) * 0.22);
         var cx = r.Center.X;
         if ((m & (RoomMarkers.Up | RoomMarkers.UpStub)) != 0)
@@ -264,7 +408,7 @@ public sealed class MapRenderer
         if ((m & RoomMarkers.Other) != 0)
         {
             var rad = Math.Max(1.5, size * 0.6);
-            ctx.DrawEllipse(ink, null, new Point(r.Right + rad * 0.2, r.Bottom + rad * 0.2), rad, rad);
+            ctx.DrawEllipse(lineInk, null, new Point(r.Right + rad * 0.2, r.Bottom + rad * 0.2), rad, rad);
         }
         if ((m & RoomMarkers.DoNotEnter) != 0 && settings.DrawDoNotEnter)
         {
@@ -294,7 +438,26 @@ public sealed class MapRenderer
         ctx.DrawEllipse(null, pen, new Point(e.X + dx * rad, e.Y + dy * rad), rad, rad);
     }
 
-    private static void DrawArrow(DrawingContext ctx, IPen pen, Point from, Point to, double scale)
+    /// <summary>
+    /// A label's text colour: its style's colour, except that with the app theme the map's default style (StyleTbl 0,
+    /// the map-wide default rather than a choice for one label) uses the theme's text colour.
+    /// </summary>
+    private static Color LabelColor(MapStyle? style, MapRenderSettings settings) =>
+        style is null || style.Color.IsNone || settings.UsesTheme && style.Id == 0 ? settings.TextColor : MapRenderSettings.ToColor(style.Color);
+
+    /// <summary>Link and room labels smaller than this (pixels) are not drawn: unreadable, and costly on zone overviews.</summary>
+    public const double MinTextPixels = 6;
+
+    private static StreamGeometryContext Batch<TKey>(Dictionary<TKey, (StreamGeometry G, StreamGeometryContext C)> batches, TKey key) where TKey : notnull
+    {
+        if (batches.TryGetValue(key, out var entry)) return entry.C;
+        var g = new StreamGeometry();
+        entry = (g, g.Open());
+        batches[key] = entry;
+        return entry.C;
+    }
+
+    private static void AddArrow(StreamGeometryContext gc, Point from, Point to, double scale)
     {
         var len = Math.Clamp(scale * 45, 4, 12);
         var dx = to.X - from.X;
@@ -304,21 +467,46 @@ public sealed class MapRenderer
         dx /= d;
         dy /= d;
         var back = new Point(to.X - dx * len, to.Y - dy * len);
-        var left = new Point(back.X - dy * len * 0.5, back.Y + dx * len * 0.5);
-        var right = new Point(back.X + dy * len * 0.5, back.Y - dx * len * 0.5);
-        ctx.DrawGeometry(pen.Brush, null, Triangle(to, left, right));
+        gc.BeginFigure(to, true);
+        gc.LineTo(new Point(back.X - dy * len * 0.5, back.Y + dx * len * 0.5));
+        gc.LineTo(new Point(back.X + dy * len * 0.5, back.Y - dx * len * 0.5));
+        gc.EndFigure(true);
     }
 
-    private void DrawDoor(DrawingContext ctx, IPen pen, Point at, Color fill, double scale)
+    private static void AddDoor(StreamGeometryContext gc, Point at, double scale)
     {
         var half = Math.Clamp(scale * 18, 2, 6);
-        ctx.DrawRectangle(Brush(fill), pen, new Rect(at.X - half, at.Y - half, half * 2, half * 2));
+        AddRect(gc, new Rect(at.X - half, at.Y - half, half * 2, half * 2));
+    }
+
+    /// <summary>Screen rectangles of the labels drawn so far, bucketed so that overlap checks stay cheap.</summary>
+    private sealed class LabelGrid
+    {
+        private const double Cell = 64;
+        private readonly Dictionary<(int, int), List<Rect>> _cells = new();
+
+        /// <summary>Adds <paramref name="r"/> unless it overlaps a label already added.</summary>
+        public bool TryAdd(Rect r)
+        {
+            int x0 = (int)Math.Floor(r.Left / Cell), x1 = (int)Math.Floor(r.Right / Cell);
+            int y0 = (int)Math.Floor(r.Top / Cell), y1 = (int)Math.Floor(r.Bottom / Cell);
+            for (var x = x0; x <= x1; x++)
+                for (var y = y0; y <= y1; y++)
+                    if (_cells.TryGetValue((x, y), out var list) && list.Any(o => o.Intersects(r))) return false;
+            for (var x = x0; x <= x1; x++)
+                for (var y = y0; y <= y1; y++)
+                {
+                    if (!_cells.TryGetValue((x, y), out var list)) _cells[(x, y)] = list = new List<Rect>();
+                    list.Add(r);
+                }
+            return true;
+        }
     }
 
     private void DrawRoomLabel(DrawingContext ctx, RoomVisual room, Rect r, MapRenderState s, MapRenderSettings settings)
     {
         var st = room.LabelStyle;
-        var color = st is not null && !st.Color.IsNone ? MapRenderSettings.ToColor(st.Color) : settings.TextColor;
+        var color = LabelColor(st, settings);
         var text = Text(room.Label!, settings.FontFamily, FontSizePx(settings.FontSize, s),
             st?.IsItalic == true ? FontStyle.Italic : FontStyle.Normal, st?.IsBold == true ? FontWeight.Bold : FontWeight.Normal, color);
         var (dx, dy, _) = room.LabelDir.Delta();

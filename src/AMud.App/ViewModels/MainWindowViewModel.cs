@@ -374,7 +374,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     [RelayCommand]
     private Task About() => _windows.ShowMessageAsync("About aMUD",
-        "aMUD — a modern, cross-platform successor to zMUD and cMUD.\n\nPreview build. Built with .NET and Avalonia.");
+        $"aMUD {AppInfo.DisplayVersion}\n\nA modern, cross-platform successor to zMUD and cMUD.\n\n"
+        + $"Preview build. Built with .NET {Environment.Version.ToString(3)} and Avalonia.");
 
     [RelayCommand]
     private void OpenHelp() => _windows.OpenUri(new Uri("https://github.com/"));

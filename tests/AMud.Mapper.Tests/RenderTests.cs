@@ -25,6 +25,7 @@ public sealed class HeadlessRenderApp : Application
     public static HeadlessUnitTestSession Session => LazySession.Value;
 }
 
+[Collection(ReferenceMapCollection.Name)]
 public sealed class RenderTests(ITestOutputHelper output)
 {
     /// <summary>Where rendered PNGs go: $AMUD_MAP_RENDER_DIR, or a temp folder.</summary>
@@ -182,6 +183,11 @@ public sealed class RenderTests(ITestOutputHelper output)
             output.WriteLine($"{file} ({db.Zones.Get(zone)?.Name}, {db.RoomsInZone(zone).Count} rooms) in {sw.ElapsedMilliseconds} ms");
             Assert.True(File.Exists(file));
         }
+        // The same zone in the app's dark theme (no .ini colours).
+        var dark = Path.Combine(OutputDir, "aardmap-traveller-crescent-dark.png");
+        MapImageExporter.RenderZoneToPng(db, home, null, dark, scale: 0.1, maxSize: 3000,
+            settings: MapRenderSettings.FromPreferences(new MapPreferences(), MapTheme.Dark), currentRoomId: 3156);
+        output.WriteLine(dark);
         // The same zone with the user's own cMUD colours (AardMap.ini).
         var custom = Path.Combine(OutputDir, $"aardmap-traveller-crescent-ini-colours.png");
         MapImageExporter.RenderZoneToPng(db, home, null, custom, scale: 0.1, maxSize: 3000,

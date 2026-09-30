@@ -1,0 +1,130 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 'true'
+  NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+
+jobs:
+  build-test:
+    name: Build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore AMud.slnx
+
+      # Warnings are errors in CI only (Directory.Build.props keeps them as warnings for local work).
+      - name: Build
+        run: dotnet build AMud.slnx -c Release --no-restore -warnaserror
+
+      # The Avalonia tests run headless (Avalonia.Headless + Skia): no display and no xvfb. libSkiaSharp.so only
+      # needs fontconfig, which ubuntu-latest already has; installing it keeps other images (containers) working.
+      - name: Linux test dependencies
+        if: runner.os == 'Linux'
+        run: dpkg -s libfontconfig1 >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y libfontconfig1)
+
+      # Tests that need the git-ignored references/ folder skip themselves.
+      - name: Test
+        run: >
+          dotnet test AMud.slnx -c Release --no-build
+          --logger trx --results-directory TestResults
+          --blame-hang-timeout 10m
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.os }}
+          path: TestResults/**/*.trx
+          if-no-files-found: warn
+
+  package:
+    name: Package (${{ matrix.name }})
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-test
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos
+            os: macos-latest
+          - name: windows
+            os: windows-latest
+          - name: linux
+            os: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # Tag v1.2.3 -> version 1.2.3 (overrides <Version> in Directory.Build.props).
+      - name: Version from tag
+        shell: bash
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Package macOS (universal .dmg and .zip, plus per-architecture .dmg)
+        if: matrix.name == 'macos'
+        run: |
+          build/package-macos.sh --version "$VERSION" --zip
+          build/package-macos.sh --version "$VERSION" --per-arch
+
+      - name: Package Windows (x64, arm64 .zip)
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: ./build/package-windows.ps1 -Version $env:VERSION
+
+      - name: Package Linux (x64, arm64 .tar.gz)
+        if: matrix.name == 'linux'
+        run: build/package-linux.sh --version "$VERSION"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aMUD-${{ env.VERSION }}-${{ matrix.name }}
+          path: |
+            artifacts/macos/*.dmg
+            artifacts/macos/*.zip
+            artifacts/windows/*.zip
+            artifacts/linux/*.tar.gz
+            artifacts/linux/*.AppImage
+          if-no-files-found: error
+          compression-level: 0

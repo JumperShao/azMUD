@@ -222,7 +222,7 @@ public sealed class MapWalker : IDisposable
 
     private void OnMovesCancelled(object? sender, IReadOnlyList<PendingMove> moves)
     {
-        if (!IsWalking) return;
+        if (!IsWalking || _teleporting) return; // a Fast walk's own jump clears the queue
         if (Mode == WalkMode.Slow)
         {
             if (StepsSent > StepsConfirmed)
@@ -231,7 +231,9 @@ public sealed class MapWalker : IDisposable
                 Pause("the move failed");
             }
         }
-        else End(WalkEndReason.Failed);
+        // Safe walk: one cancelled move is a failed step (#NODIR, a failure message); a cleared queue (#NODIR 1, a
+        // teleport, the queue's clear button) stops the walk.
+        else End(moves.Count == 1 ? WalkEndReason.Failed : WalkEndReason.Stopped);
     }
 
     private int IndexOnPath(MapPath path, int roomId)

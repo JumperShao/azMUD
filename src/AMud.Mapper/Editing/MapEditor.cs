@@ -72,7 +72,8 @@ public sealed class MapEditor
             var edits = editor._groups.Pop();
             var name = editor._groupNames.Pop();
             batch.Dispose();
-            if (edits.Count > 0) editor.Record(edits.Count == 1 ? edits[0] : new CompositeEdit(name, edits));
+            // The outermost group keeps its name even for a single edit, so undo reads "Undo Move", not "Undo Set Y".
+            if (edits.Count > 0) editor.Record(edits.Count == 1 && editor._groups.Count > 0 ? edits[0] : new CompositeEdit(name, edits));
         }
     }
 

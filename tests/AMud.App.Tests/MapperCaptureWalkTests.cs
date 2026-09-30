@@ -1,0 +1,224 @@
+using AMud.App.Mapping;
+using AMud.App.Session;
+using AMud.App.Tests.Support;
+using AMud.App.Views;
+using AMud.Mapper.Model;
+using AMud.Mapper.Services;
+using AMud.Mapper.Tracking;
+using AMud.Mapper.UI;
+using AMud.Mapper.Walking;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+
+namespace AMud.App.Tests;
+
+/// <summary>
+/// The mapper against the in-process loopback MUD: plain-text room capture (no GMCP), failure messages, Fast/Safe/Slow
+/// walks with the direction-queue indicator, the map search and the theme.
+/// </summary>
+public class MapperCaptureWalkTests
+{
+    private static int Moves(LoopbackHarness h, string command) => h.Mud.Received.Count(c => c == command);
+
+    [AvaloniaFact]
+    public async Task TextCapture_WithoutGmcp_TracksRooms_AndFailureMessagesCancelMoves()
+    {
+        var mud = new LoopbackMud { UseGmcp = false };
+        await using var h = await LoopbackHarness.StartAsync(mud: mud, configure: p =>
+        {
+            // cMUD configuration for the loopback MUD: rooms are the paragraphs whose name is in bold yellow.
+            new MapperSettings { CaptureMethod = RoomCaptureMethod.Text, NameColor = "bold yellow" }.Save(p.Options);
+            // The text starts before the map is loaded: start from the last known room, as a returning player does.
+            p.Options[SessionMapper.RoomOptionKey] = MapDatabase.Load(p.MapFile!).RoomsByVnum(1001).Single().Id.ToString();
+        });
+        var map = h.Mapper.Map!;
+        Assert.True(h.Mapper.TextCaptureActive);
+        Assert.Equal(1001, h.CurrentVnum);
+
+        h.ViewModel.Input.Submit("east");
+        await Ui.WaitUntil(() => h.CurrentVnum == 1004, what: "text room east");
+        Assert.Equal("Market Street", map.Tracker.LastObservation!.Name);
+        Assert.Equal("Colourful stalls line both sides of the street.", map.Tracker.LastObservation.Description);
+        Assert.Equal("Text", map.Tracker.LastObservation.Source);
+        h.ViewModel.Input.Submit("north");
+        await Ui.WaitUntil(() => h.CurrentVnum == 1012, what: "text room north");
+
+        // "look" (no move) keeps the location; the room paragraph is recognised again.
+        h.ViewModel.Input.Submit("look");
+        await Ui.WaitUntil(() => Moves(h, "look") == 1);
+        await Task.Delay(100);
+        Ui.Drain();
+        Assert.Equal(1012, h.CurrentVnum);
+
+        // The Library has no exit north: "Alas, you cannot go that way." cancels the move, even in Map mode.
+        h.MapperView.Mode = MapperMode.Map;
+        var rooms = map.NumRooms;
+        h.ViewModel.Input.Submit("north");
+        await Ui.WaitUntil(() => Moves(h, "north") == 2 && map.Tracker.Queue.Count == 0, what: "failed move cancelled");
+        await Task.Delay(100);
+        Ui.Drain();
+        Assert.Equal(1012, h.CurrentVnum);
+        Assert.Equal(rooms, map.NumRooms); // no room was created to the north
+
+        // Tracking carries on in sync: south goes back to Market Street.
+        h.ViewModel.Input.Submit("south");
+        await Ui.WaitUntil(() => h.CurrentVnum == 1004, what: "back south");
+        Assert.Equal(rooms, map.NumRooms);
+
+        // #NOMAP: a trigger on the room name hides the line from the mapper; the capture then finds no room name.
+        h.MapperView.Mode = MapperMode.Follow;
+        h.ViewModel.Input.Submit("#TRIGGER {^Town Square} {#NOMAP}");
+        h.ViewModel.Input.Submit("west");
+        await Ui.WaitUntil(() => Moves(h, "west") == 1);
+        await Task.Delay(200);
+        Ui.Drain();
+        Assert.Equal(1004, h.CurrentVnum); // not confirmed: the name line was ignored
+        Assert.Single(map.Tracker.Queue);
+    }
+
+    [AvaloniaFact]
+    public async Task SlowWalk_SendsOneStepAtATime_WithQueueIndicator()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        h.Mud.ResponseDelay = TimeSpan.FromMilliseconds(40);
+        var map = h.Mapper.Map!;
+        h.MapperView.WalkMode = WalkMode.Slow;
+        Assert.Equal(2, map.WalkMode); // %walkmode
+        Assert.Equal("Slow", h.Profile.Options["amud.mapper.walk"]);
+        var maxQueue = 0;
+        map.Tracker.QueueChanged += (_, _) => maxQueue = Math.Max(maxQueue, map.Tracker.Queue.Count);
+        var events = new List<string>();
+        h.Client.EventRaised += (_, e) => events.Add(e.Name);
+        var lighthouse = h.Key(1015);
+
+        Assert.Equal(WalkResult.Started, h.MapperView.WalkTo(lighthouse));
+        Assert.True(h.MapperView.IsWalking);
+        Assert.Equal(["e", "(e)", "(e)", "(n)"], h.MapperView.QueueItems);
+        Assert.True(h.MapperView.HasQueue);
+        Assert.Contains("slow · 0/4", h.MapperView.WalkText);
+        Assert.Equal(5, h.MapperView.View.PathRoomIds.Count); // the walk path is highlighted
+        var window = new MapperWindow { DataContext = h.MapperView, Width = 700, Height = 520 };
+        window.Show();
+        Ui.Drain();
+        Assert.True(window.FindControl<MapPanel>("Panel")!.FindControl<StackPanel>("QueuePanel")!.IsVisible);
+        using (var frame = window.CaptureRenderedFrame()!) MapperRenderTests.Save(frame, "mapper-slow-walk-queue.png");
+        window.Close();
+
+        await Ui.WaitUntil(() => h.CurrentVnum == 1015, what: "slow walk arrival");
+        Assert.Equal(1, maxQueue); // never more than one step in flight
+        Assert.Equal(["e", "e", "e", "n"], h.Mud.Received.Where(c => c is "e" or "n").ToList());
+        Assert.Equal(3, events.Count(e => e == "onRoomWalk"));
+        Assert.Contains("onWalkEnd", events);
+        Assert.False(h.MapperView.IsWalking);
+        Assert.Empty(h.MapperView.View.PathRoomIds);
+        Assert.False(h.MapperView.HasQueue);
+    }
+
+    [AvaloniaFact]
+    public async Task SlowWalk_PausesOnAFailedStep_ResumeRepeatsIt_ClearStops()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        var map = h.Mapper.Map!;
+        // The map has a link the MUD does not: north-east from the Town Square straight to the Library.
+        map.Editor.LinkRooms(h.Key(1001), MapDir.NorthEast, h.Key(1012));
+        h.MapperView.WalkMode = WalkMode.Slow;
+        Assert.Equal(WalkResult.Started, h.MapperView.WalkTo(h.Key(1012)));
+        await Ui.WaitUntil(() => h.MapperView.IsWalkPaused, what: "walk paused by the failure message");
+        Assert.Contains("paused (the move failed)", h.MapperView.WalkText);
+        Assert.Equal(["(ne)"], h.MapperView.QueueItems);
+        Assert.Equal(1001, h.CurrentVnum);
+
+        h.MapperView.ResumeWalkCommand.Execute(null); // #STEP: the failed step is sent again
+        await Ui.WaitUntil(() => Moves(h, "ne") == 2 && h.MapperView.IsWalkPaused, what: "second attempt");
+
+        h.MapperView.ClearQueueCommand.Execute(null);
+        Assert.False(h.MapperView.IsWalking);
+        Assert.False(h.MapperView.HasQueue);
+        Assert.Empty(h.MapperView.View.PathRoomIds);
+    }
+
+    [AvaloniaFact]
+    public async Task SafeAndFastWalks_QueueIndicator_AndClear()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        h.Mud.ResponseDelay = TimeSpan.FromMilliseconds(80);
+        var map = h.Mapper.Map!;
+
+        // Safe (the map default): every step is sent and queued; the clear button empties the queue and stops the walk.
+        Assert.Equal(WalkMode.Safe, h.MapperView.WalkMode);
+        Assert.Equal(WalkResult.Started, h.MapperView.WalkTo(h.Key(1015)));
+        Assert.Equal(["e", "e", "e", "n"], h.MapperView.QueueItems);
+        Assert.Equal("e e e n", h.MapperView.QueueText);
+        h.MapperView.ClearQueueCommand.Execute(null);
+        Assert.Empty(map.Tracker.Queue);
+        Assert.False(h.MapperView.IsWalking);
+        await Ui.WaitUntil(() => Moves(h, "n") == 1 && h.Mud.CurrentVnum == 1015, what: "the MUD finishes the sent steps");
+        h.Mud.ResponseDelay = TimeSpan.Zero;
+        h.ViewModel.Input.Submit("look");
+        await Ui.WaitUntil(() => h.CurrentVnum == 1015, what: "relocated by vnum");
+
+        // Fast: the marker jumps to the destination at once.
+        h.MapperView.WalkMode = WalkMode.Fast;
+        Assert.Equal(WalkResult.Started, h.MapperView.WalkTo(h.Key(1001)));
+        Assert.Equal(h.Key(1001), map.CurrentRoomId);
+        Assert.False(h.MapperView.IsWalking);
+        await Ui.WaitUntil(() => h.Mud.CurrentVnum == 1001 && h.CurrentVnum == 1001, what: "fast walk done");
+    }
+
+    [AvaloniaFact]
+    public async Task Search_FindsRooms_ShowsAndWalks()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        var vm = h.MapperView;
+        vm.SearchText = "market";
+        Assert.True(vm.ShowSearch);
+        Assert.Equal(["Market Street", "Spice Market"], vm.SearchResults.Select(r => r.Name).Order());
+        Assert.Equal("2 rooms", vm.SearchSummary);
+        Assert.Contains("vnum 1004", vm.SearchResults.Single(r => r.Name == "Market Street").Detail);
+
+        vm.SearchText = "1015"; // a vnum
+        var lighthouse = Assert.Single(vm.SearchResults, r => r.Room.Vnum == 1015);
+        vm.ShowResultCommand.Execute(lighthouse);
+        Assert.False(vm.FollowCurrentRoom);
+        Assert.Equal(lighthouse.Room.Id, vm.View.SelectedRoomId);
+        Assert.Equal(new Avalonia.Point(lighthouse.Room.X, lighthouse.Room.Y), vm.View.Center);
+
+        vm.SearchText = "nowhere at all";
+        Assert.Equal("No rooms match", vm.SearchSummary);
+        vm.SearchText = "Lighthouse";
+        vm.WalkToResultCommand.Execute(vm.SearchResults.Single());
+        await Ui.WaitUntil(() => h.CurrentVnum == 1015, what: "walk to the search result");
+
+        // The results panel in the window, with Show/Walk buttons per room.
+        var window = new MapperWindow { DataContext = vm, Width = 700, Height = 520 };
+        window.Show();
+        vm.SearchText = "road";
+        Ui.Drain();
+        var panel = window.FindControl<MapPanel>("Panel")!;
+        Assert.True(panel.FindControl<Border>("SearchResultsPanel")!.IsVisible);
+        using var frame = window.CaptureRenderedFrame()!;
+        MapperRenderTests.Save(frame, "mapper-search.png");
+        vm.CloseSearchCommand.Execute(null);
+        Assert.False(vm.ShowSearch);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Theme_And_CmudColours_Select_The_Map_Palette()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        var vm = h.MapperView;
+        vm.Theme = MapTheme.Dark;
+        Assert.True(vm.View.Settings.UsesTheme);
+        Assert.Equal(MapTheme.Dark.Background, vm.View.Settings.Background);
+        vm.Theme = MapTheme.Light;
+        Assert.Equal(MapTheme.Light.Background, vm.View.Settings.Background);
+        vm.UseCmudColors = true;
+        Assert.False(vm.View.Settings.UsesTheme);
+        Assert.Equal(Avalonia.Media.Colors.White, vm.View.Settings.Background);
+        Assert.Equal("1", h.Profile.Options["amud.mapper.cmudcolors"]);
+        vm.UseCmudColors = false;
+        Assert.Equal(MapTheme.Light.Background, vm.View.Settings.Background);
+    }
+}

@@ -21,13 +21,13 @@ client session gets both script engines (see *Scripting* below).
 | --- | --- |
 | `Session/` | `IMudSession` (UI-facing session adapter), `ISessionFactory`, `ClientMudSession` + `ClientSessionFactory` (real AMud.Client sessions), `AvaloniaScriptDispatcher` (UI thread = script thread), `LoopbackMud` (in-process scripted GMCP MUD + matching map, for `--loopback`, tests and the tour), `DemoSession` (fake MUD) + `DemoAnsi` |
 | `Scripting/` | `SessionScripting` (a session's zScript + Lua engines, per-profile folders), `ZScriptBridge` (Lua's `IZScriptBridge` over `ZScriptEngine`) |
-| `Mapping/` | `SessionMapper`: one session ↔ its map (open/create/save, GMCP/MXP room data, movement, mapper events, walking) |
+| `Mapping/` | `SessionMapper`: one session ↔ its map (open/create/save, GMCP/MXP/text room data, failure messages, movement, mapper events, Fast/Safe/Slow walking, per-profile `MapperSettings`) |
 | `Output/` | `OutputBuffer` — ring-buffer scrollback addressed by absolute line index, plus the prompt/partial line |
 | `Input/` | `KeyNames` (Avalonia key → zMUD notation), `IKeyMacroHandler` + `ProfileKeyMacroHandler` (macro Send/Append/Daisy chain), `CommandHistory`, `WordCompletionIndex`, `ICommandLineController` / `ICommandLineEditor` / `ICommandLineText` |
 | `Controls/` | `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper), `KeyCaptureBox` (the map control is `AMud.Mapper.UI.MapView`) |
-| `ViewModels/` | `MainWindowViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `SettingsEditorViewModel` + `SettingNodes.cs` (one node VM per `SettingKind`), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`), `RoomPropertiesViewModel`, `PreferencesViewModel`, `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`) |
-| `Views/` | Windows (`MainWindow`, `SessionsWindow`, `SettingsEditorWindow`, `MapperWindow`, `RoomPropertiesWindow`, `PreferencesWindow`), `MapPanel` (mapper toolbar + map + status; docked and detached), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService` and `IScriptDialogService`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
-| `Services/` | `IProfileStore` + `NativeProfileStore` (AMud.Import native JSON), `ProfileLibrary` (the single in-memory set of profiles), `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`PlatformInfo`, `SampleProfiles` |
+| `ViewModels/` | `MainWindowViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `SettingsEditorViewModel` + `SettingNodes.cs` (one node VM per `SettingKind`), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MapperPreferencesViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `PreferencesViewModel`, `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`) |
+| `Views/` | Windows (`MainWindow`, `SessionsWindow`, `SettingsEditorWindow`, `MapperWindow`, `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MapperPreferencesWindow`, `PreferencesWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked and detached), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs`, `IMapperDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
+| `Services/` | `IProfileStore` + `NativeProfileStore` (AMud.Import native JSON), `ProfileLibrary` (the single in-memory set of profiles), `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles` |
 | `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark); `Controls.axaml` — control styles referencing those resources |
 | `Assets/Highlighting/` | `ZScript.xshd`, `Lua.xshd` for the script editor |
 
@@ -142,35 +142,78 @@ member:
   `Profile.Syntax`. The position is restored from the last known room (`amud.mapper.room`), or from the room of the
   first location marker (cMUD keeps the character's marker on the current room), or from the session's cached GMCP
   `Room.Info` when the map finishes loading after the MUD has already sent it. A missing file is reported, and the panel offers Open Map… / New Map….
-* **Room data.** GMCP `Room.Info` → `MapService.OnGmcp` path (tracker). MXP room tags (`<RName>`/`<RDesc>`/`<RExits>`/
-  `<RNum>`, and elements with `FLAG="RoomName"`…) are accumulated with `RoomTagAccumulator` and completed on the prompt
-  (or when the next room name starts). Once a connection has sent GMCP room data, MXP tags are ignored.
-* **Movement.** zScript (the command processor of every client session) reports each command it sends with
-  `NotifyMove`. Only without one (`ClientSessionFactory(scripting: false)`), every typed line is reported with `NotifyMove`
-  (`ClientMudSession.SubmitInput` → `SessionMapper.OnInputSubmitted`), which returns true when the line was a movement. When the engine registers as command
-  processor, this stops automatically, because the engine reports moves itself. `AutoNotifyMoves = false` switches it
-  off entirely.
+* **Room data.** Where rooms come from is the profile's capture method (Mapper Preferences, `MapperSettings`): **Auto**
+  (the default) uses GMCP `Room.Info` when the MUD sends it, else MXP room tags, else the plain-text capture; **Gmcp**,
+  **Mxp**, **Text** and **Scripts** (`#TAG` only) force one. GMCP `Room.Info` → `MapService.OnGmcp` path (tracker). MXP
+  room tags (`<RName>`/`<RDesc>`/`<RExits>`/`<RNum>`, and elements with `FLAG="RoomName"`…) are accumulated with
+  `RoomTagAccumulator` and completed on the prompt (or when the next room name starts). Once a connection has sent GMCP
+  room data, MXP tags and text are ignored; once it has sent MXP room tags, text is. The **text capture**
+  (`ParagraphRoomCapture`, attached to the tracker so `#NOMAP` lines reach it) reads every displayed line with its colours
+  and the prompts, configured as cMUD's mapper is: room-name colour (`bold yellow`, `#RRGGBB`, a zMUD colour number,
+  resolved with the session's ANSI palette), line in the paragraph or pattern, match after a prompt, Parse vNUM,
+  description on/off, exit-line pattern, exits first, prompt pattern/char/auto-detect, blank lines. It reports rooms
+  without a queued move too, so `look` and the first room after connecting locate the player (the tracker only
+  relocates on a unique name and description). `#TAG` (`IMapService.TagRoom`) rooms are completed on the prompt
+  (`MapService.CompleteTaggedRoom`).
+* **Failed moves.** Every line from the MUD is checked against the profile's failure patterns ("Alas, you cannot go that
+  way", "You can't go that direction", "There is no exit in that direction", "The door is closed" by default): a match
+  while moves are queued cancels the last one, like a `#NODIR` trigger, so Map mode does not create a room and tracking
+  stays in sync.
 * **Events.** `onRoomEnter` (after the legacy room entry script, when a zScript engine is registered), `onRoomCreate`,
   `onRoomWalk` (walking through a room on the path) and `onWalkEnd`. `%1` is the room (key or vnum per room mode).
   cMUD passes no arguments, so this is an addition.
 * **Map mode** creates rooms through the tracker. In an empty map, the first observed room is created at 0,0.
 * **Saving.** The map is saved on disconnect, when the session closes, and every minute when it has changes
   (`AutoSaveInterval`). File › Save Map saves it on demand.
-* **Walking** (double-click, or "Walk Here"): computes the path (door commands included per AutoDoor). With a command
-  processor, the speedwalk string (`.3en`) goes through the session input, so aliases and speedwalk processing apply.
-  Without one, each command is reported to the tracker and sent in turn. The path is highlighted until you arrive,
-  teleport or leave the path.
+* **Walking** (double-click, "Walk Here", the search results): computes the path (door commands included per
+  AutoDoor) and walks it with a `MapWalker` in the walk mode (toolbar or Mapper Preferences; stored per profile and
+  mirrored to `%walkmode`, else the map's `MapSpeed`, Safe by default). **Fast** and **Safe** send every step at once: with a
+  command processor as one speedwalk string (`.3en`) through the session input, so aliases and speedwalk processing
+  apply; without one each command is reported to the tracker and sent. Fast then jumps the marker to the destination;
+  Safe lets the MUD's room data move it. **Slow** sends one step and waits for the room to be confirmed (room data or
+  `#OK`) before the next; a failure message pauses the walk (▶ resends the step, cMUD `#STEP`), as does a step not
+  confirmed within the slow-walk timeout (or the step is confirmed, per the preferences). The path is highlighted until
+  you arrive, teleport or leave it; `#PATHHIGH` highlights are shown when no walk is running.
 
 `MapperViewModel` wraps Mapper.UI's `MapViewModel`. `MapPanel` hosts the Mapper.UI `MapView` with:
 
-* a toolbar: zone picker, level ▲/▼, zoom −/+/Fit, centre on me, Follow toggle, mapper mode (Follow / Map / Off);
-* a status line: room name · vnum · zone · queued moves;
+* a toolbar: zone picker, level ▲/▼, zoom −/+/Fit/**Zone** (zone overview: the whole zone, every level, fits the view),
+  centre on me, Follow toggle, mapper mode (Follow / Map / Off), walk mode (Fast / Safe / Slow), **Edit** (with the
+  Select / Room / Text tools, undo, redo and delete while it is on), the **search box**, **Zones** (the zone list) and ⚙
+  (Mapper Preferences);
+* a **breadcrumb** under the toolbar: the zone's parents and the zone (click to show one), level and room count, and
+  Properties… in edit mode;
+* the **zone list** (by name, with room counts; selecting one shows it);
+* **search results** over the map: rooms by name, vnum, key or short name, each with Show (switch zone and level,
+  centre, select) and Walk; Enter shows the first, Escape closes;
+* a status line: room name · vnum · zone, and the **direction queue**: the moves waiting for the MUD (and the steps of a
+  Slow walk not sent yet, in parentheses), the walk (target, mode, progress, pause reason), pause/resume and a clear
+  button (clears the queue and stops the walk);
 * a right-click menu: Walk Here, Set as Current Room (teleport), Room Properties…, Delete Room, Undo/Redo (MapEditor),
-  Centre, Zoom to Fit.
+  Centre, Zoom to Fit, Zone Overview, Edit Mode. In edit mode it depends on what is under the pointer: for a room (or the
+  selection) Colour ▸, Kind ▸, Link from *the selected room*, Unlink ▸, Move to Zone ▸ (existing zones or New Zone…) and
+  Delete; for a link One Way (either direction), Two Way, Door ▸ (No Door / Door / Locked Door), Door Name… and Delete
+  Link; for a label Edit Text… and Delete Label; for empty space Add Room Here, Add Label Here… and Zone Properties….
 
-`RoomPropertiesWindow` edits the name, short name, vnum, colour, cost, notes and Do Not Enter as one undo step.
-Colours come from the map's `.ini` (`MapRenderSettings.FromPreferences`). The view state (zone, level, zoom, scroll,
-follow) is stored per profile in `Profile.Options["amud.mapper.view"]`, and the mapper mode in `amud.mapper.mode`.
+**Edit mode** is cMUD's unlocked map: it is `!%maplocked`, so switching the mapper to Map mode unlocks it and Follow mode
+locks it, as in cMUD, and the Edit toggle (or View › Map Edit Mode) sets it. Drag rooms (snapped to the zone grid; the
+whole selection moves), drag from a room's edge to another room to link them, drag labels, drag on empty space to
+select, use the Room and Text tools, double-click a room or label to edit it, Delete to delete. Every edit goes through
+the map's `MapEditor`, so scripts and the UI share one undo stack; Cmd+Z / Shift+Cmd+Z in the map view (and the toolbar
+and menu) undo and redo.
+
+**Mapper Preferences** (⚙, Settings › Mapper Preferences…; per profile, in `Profile.Options` as `amud.mapper.*`): the
+room capture method and cMUD's text-capture configuration, the failure messages (one pattern per line), the walk mode
+and slow-walk timeout, and **use cMUD colours**. **Zone Properties** edit the name, parent zone (the breadcrumb and
+cMUD's zone tree), background colour and grid spacing/colour as one undo step. `RoomPropertiesWindow` edits the name,
+short name, vnum, kind, colour (with cMUD's standard swatches), cost, notes and Do Not Enter as one undo step.
+
+**Colours.** The map follows the app theme (light or dark): `MapPanel` reads the `Map*Brush` resources of
+`Styles/Theme.axaml` into a `MapTheme` when the theme changes. cMUD's own colours are used instead when the profile's
+"use cMUD colours" is on, when the map's `.ini` sets a background colour (the user's whole cMUD scheme), for other
+`.ini` colours changed from cMUD's defaults, and for zones with their own background (see the Mapper README). The view
+state (zone, level, zoom, scroll, follow) is stored per profile in `Profile.Options["amud.mapper.view"]`, and the mapper
+mode in `amud.mapper.mode`.
 
 The panel is docked at the right of the output (View › Mapper Panel, ⇧⌘M, the Map toggle in the title bar; resizable
 with a GridSplitter, width and visibility kept in the preferences) and/or shown in the detached `MapperWindow`
@@ -265,6 +308,15 @@ under `ThemeDictionaries`; a macOS-look or classic-zMUD theme is a new dictionar
   saving, directions and locations;
 * walking: double-click on the `MapView`, the context menu, speedwalk with a command processor;
 * Room Properties;
+* the mapper UI (`MapperEditingTests`, `MapperCaptureWalkTests`, `MapperRenderTests`): edit mode in the mapper window
+  (drag a room and a multi-selection, Cmd+Z/Shift+Cmd+Z, link by dragging from a room edge, the link menu's one way / two
+  way / locked door / door name / delete, the room menu's colour and kind pickers, delete and undo), the Room and Text
+  tools, label drag and edit, zone properties, Move to New Zone, the breadcrumb, zone list and zone overview, the
+  Mapper Preferences dialog (applied, stored per profile, validated); the plain-text capture on the loopback MUD without
+  GMCP (name colour, `look`, "Alas, you cannot go that way." cancelling a move in Map mode, a `#NOMAP` trigger), Slow walks
+  (one step in flight, queue indicator, pause on a failed step, resume, clear), Safe and Fast walks, the search (by name
+  and vnum, Show, Walk) and the theme / cMUD colour selection; headless renders of the mapper in the light and dark
+  themes, with cMUD colours, in edit mode, with search results, the zone list and a slow walk, and the mapper dialogs;
 * the import merge;
 * `NativeProfileStore`;
 * `CommandHistory`, `WordCompletionIndex` and `KeyNames`;
@@ -282,7 +334,8 @@ under `ThemeDictionaries`; a macOS-look or classic-zMUD theme is a new dictionar
 * `ScriptingUiTests`: the named-window tabs and status strip rendered in `MainWindow`, ESC through the window, the real
   dialogs of `WindowService`, hidden classes in the editor tree, and the button bar's separator/menu/multi-state buttons.
 
-Set `AMUD_TEST_SHOTS=/dir` to keep the headless renders. The AardMap integration test skips when
+Set `AMUD_TEST_SHOTS=/dir` to choose where the headless renders go (the mapper renders default to
+`<temp>/amud-mapper-shots`). The AardMap integration test skips when
 `references/AardMap.dbm` is absent. The screenshot tour also connects to the loopback MUD. It writes
 `06-main-docked-mapper.png` (the docked map during a walk), `07-mapper-window.png`, `08-room-properties.png`,
 `11-named-windows-gauges.png` (#WIN tabs and the gauge/status strip, fed by zScript and Lua) and `12-script-prompt.png`
@@ -304,11 +357,12 @@ Set `AMUD_TEST_SHOTS=/dir` to keep the headless renders. The AardMap integration
   count as one).
 * Only one session per window; multi-session tabs/windows and window layout persistence later.
 * Mapper:
-  * no plain-text room capture (`ParagraphRoomCapture`) wiring yet: it needs cMUD's configuration wizard settings;
-  * no walk modes (Slow/Safe, `#PAUSE`/`#STOP`): walks behave like Safe mode;
-  * no direction-queue display;
-  * no room dragging (`MapView.AllowRoomDrag` is not enabled), linking, zone or label editing in the UI;
-  * the map background follows cMUD's colours (white by default), not the app theme.
+  * edit mode has no link bends (MetaTbl points are drawn but not edited), no drag of an existing link's end to another
+    room, no Move dialog for levels (a room changes level only from scripts, room property `z`), no keyboard creation
+    and no favourites; the zone list is flat (no drag-and-drop zone tree);
+  * the text capture has no cMUD configuration wizard (set the name colour with "Use last room's colour" after a
+    room was captured) and no multi-line exits, exits in the prompt or exits in the name line;
+  * slow walks send the next step on the room confirmation, not on the following prompt (`PromptStepSlow`).
 * Network backpressure: a server that sends faster than the UI thread can parse builds up a queue (memory, output
   latency). The UI stays responsive, but the queue is unbounded.
 * Preferences are app-wide; per-profile display options (`Profile.Options`) are not surfaced yet.

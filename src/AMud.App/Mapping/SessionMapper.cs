@@ -140,7 +140,8 @@ public sealed class SessionMapper : IDisposable
     /// </summary>
     public WalkMode WalkMode
     {
-        get => _settings.WalkMode ?? (Map is { } map ? (WalkMode)Math.Clamp(map.WalkMode, 0, 2) : WalkMode.Safe);
+        // The map holds the mode in effect (scripts change it with %walkmode); the profile's setting is applied to it.
+        get => Map is { } map ? (WalkMode)Math.Clamp(map.WalkMode, 0, 2) : _settings.WalkMode ?? WalkMode.Safe;
         set
         {
             if (Map is { } map) map.WalkMode = (int)value;
@@ -277,7 +278,6 @@ public sealed class SessionMapper : IDisposable
 
         map.Tracker.CurrentRoomChanged += OnRoomChanged;
         map.Tracker.RoomCreated += OnRoomCreated;
-        if (_settings.WalkMode is { } walkMode) map.WalkMode = (int)walkMode;
         _walker = new MapWalker(map.Tracker, _time, _dispatcher.Post);
         _walker.Changed += OnWalkerChanged;
         _walker.RoomReached += OnWalkRoomReached;
@@ -344,6 +344,7 @@ public sealed class SessionMapper : IDisposable
         _failures = _settings.ToFailureDetector();
         DetachCapture();
         if (Map is not { } map) return;
+        if (_settings.WalkMode is { } walkMode) map.WalkMode = (int)walkMode;
         var options = _settings.ToTextCaptureOptions(ResolveColor);
         // Report rooms even without a queued move: "look" and the first room after connecting locate the player
         // (the tracker only relocates on an exact name and description match, and never creates rooms without a move).

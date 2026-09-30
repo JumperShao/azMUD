@@ -6,4 +6,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
+
+  <!--
+    The single version source. The About dialog, the macOS Info.plist, the Windows file version and the package
+    names all come from it. Release builds from a tag override it: dotnet publish -p:Version=1.2.3 (see build/).
+  -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Product>aMUD</Product>
+    <Company>aMUD</Company>
+    <Copyright>Copyright © aMUD contributors</Copyright>
+  </PropertyGroup>
 </Project>

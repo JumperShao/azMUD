@@ -5,6 +5,23 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
 
+  <!--
+    Packaging (see build/ and the "Building and packaging" section of the top-level README). The version comes from
+    Directory.Build.props. RuntimeIdentifiers is deliberately not set: it would make every restore download the
+    runtime packs of every platform; the package scripts pass -r instead.
+  -->
+  <PropertyGroup Label="Packaging">
+    <AssemblyTitle>aMUD</AssemblyTitle>
+    <ApplicationIcon>..\..\build\icon\aMUD.ico</ApplicationIcon>
+    <!-- ReadyToRun (precompiled) code: startup 2.6 s -> 1.5 s on Apple Silicon, about +20% size. Only affects dotnet publish -r. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <!-- Trimming stays off: reflection-based System.Text.Json crashes a trimmed build at startup (see README). -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <!-- The libraries' XML documentation is not needed at run time. -->
+    <PublishDocumentationFile>false</PublishDocumentationFile>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+  </PropertyGroup>
+
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
   </ItemGroup>

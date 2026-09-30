@@ -1,0 +1,368 @@
+using AMud.App.Session;
+using AMud.App.Tests.Support;
+using AMud.App.ViewModels;
+using AMud.App.Views;
+using AMud.Mapper.Model;
+using AMud.Mapper.Services;
+using AMud.Mapper.UI;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using MenuItem = Avalonia.Controls.MenuItem;
+using Profile = AMud.Core.Model.Profile;
+
+namespace AMud.App.Tests;
+
+/// <summary>Map editing in the mapper window: edit mode, mouse gestures, context menus, dialogs, zones and undo.</summary>
+public class MapperEditingTests
+{
+    private sealed class Fixture : IDisposable
+    {
+        public Fixture()
+        {
+            Windows = new FakeWindowService();
+            Vm = Ui.CreateMainViewModel(new FakeSessionFactory(p => new FakeMudSession(p)), Windows);
+            var map = Dir.File("edit.dbm");
+            LoopbackMud.CreateMap(map);
+            Profile = new Profile { Name = "Editor", Host = "edit.invalid", MapFile = map };
+            Vm.ConnectTo(Profile);
+        }
+
+        public TempDir Dir { get; } = new();
+        public FakeWindowService Windows { get; }
+        public MainWindowViewModel Vm { get; }
+        public Profile Profile { get; }
+        public MapperViewModel Mapper => Vm.Mapper;
+        public MapDatabase Db => Mapper.Map!.Database;
+        public MapRoom Room(int vnum) => Db.RoomsByVnum(vnum).Single();
+
+        public async Task<(MapperWindow Window, MapPanel Panel)> OpenAsync(int centreVnum)
+        {
+            await Ui.WaitUntil(() => Mapper.HasMap, what: "map opened");
+            Vm.SessionMapper!.Teleport(Room(1001).Id);
+            var window = new MapperWindow { DataContext = Mapper, Width = 700, Height = 520 };
+            window.Show();
+            Ui.Drain();
+            Mapper.FollowCurrentRoom = false;
+            Mapper.View.Scale = 0.1;
+            var centre = Room(centreVnum);
+            Mapper.View.Center = new Point(centre.X, centre.Y);
+            Ui.Drain();
+            return (window, window.FindControl<MapPanel>("Panel")!);
+        }
+
+        public void Dispose()
+        {
+            Vm.Dispose();
+            Dir.Dispose();
+        }
+    }
+
+    /// <summary>A point of the map view (relative to its centre, in pixels) in window coordinates.</summary>
+    private static Point At(Window window, MapPanel panel, double dx, double dy)
+    {
+        var v = panel.MapView;
+        return v.TranslatePoint(new Point(v.Bounds.Width / 2 + dx, v.Bounds.Height / 2 + dy), window)!.Value;
+    }
+
+    /// <summary>A press far away, so that the next press is not taken as the second click of a double-click.</summary>
+    private static void ResetClicks(Window window)
+    {
+        window.MouseDown(new Point(2, window.Bounds.Height - 2), MouseButton.Middle);
+        window.MouseUp(new Point(2, window.Bounds.Height - 2), MouseButton.Middle);
+    }
+
+    private static void Drag(Window window, Point from, Point to)
+    {
+        ResetClicks(window);
+        window.MouseDown(from, MouseButton.Left);
+        window.MouseMove(new Point((from.X + to.X) / 2, (from.Y + to.Y) / 2));
+        window.MouseMove(to);
+        window.MouseUp(to, MouseButton.Left);
+        Ui.Drain();
+    }
+
+    private static List<MenuItem> RightClick(Window window, MapPanel panel, Point at)
+    {
+        panel.MapView.ContextMenu?.Close(); // choosing an item closes the menu in the app
+        Ui.Drain();
+        ResetClicks(window);
+        window.MouseDown(at, MouseButton.Right);
+        window.MouseUp(at, MouseButton.Right);
+        Ui.Drain();
+        return panel.ContextMenuItems.ToList();
+    }
+
+    private static MenuItem Find(IEnumerable<MenuItem> items, string header) =>
+        items.FirstOrDefault(i => i.Header as string == header || (i.Header as string)?.StartsWith(header, StringComparison.Ordinal) == true)
+        ?? throw new Xunit.Sdk.XunitException($"No menu item '{header}' in: {string.Join(" / ", items.Select(i => i.Header))}");
+
+    private static IEnumerable<MenuItem> Children(MenuItem item) => item.ItemsSource?.OfType<MenuItem>() ?? [];
+
+    [AvaloniaFact]
+    public async Task EditMode_DragRooms_LinkFromEdge_OneWay_Door_Delete_Undo()
+    {
+        using var f = new Fixture();
+        var (window, panel) = await f.OpenAsync(1004); // Market Street in the middle
+        var mapper = f.Mapper;
+        var market = f.Room(1004);
+        var library = f.Room(1012);
+        var spice = f.Room(1005);
+
+        // Follow mode: the map is locked (%maplocked); the Edit toggle unlocks it.
+        Assert.False(mapper.EditMode);
+        Assert.True(mapper.Map!.Locked);
+        Drag(window, At(window, panel, 0, 0), At(window, panel, 0, 12)); // not in edit mode: pans
+        Assert.Equal(480, market.Y);
+        mapper.View.Center = new Point(market.X, market.Y);
+        mapper.EditMode = true;
+        Ui.Drain(); // the edit tools appear in the toolbar: let the layout settle
+        Assert.False(mapper.Map.Locked);
+
+        // Drag Market Street down one grid cell (12 px = 120 units at 10%).
+        Drag(window, At(window, panel, 0, 0), At(window, panel, 1, 12));
+        Assert.Equal((720, 600), (market.X, market.Y));
+        Assert.Equal("Undo Move", mapper.UndoText);
+
+        // Cmd+Z in the map view undoes, Shift+Cmd+Z redoes.
+        window.KeyPress(Key.Z, RawInputModifiers.Meta, PhysicalKey.Z, "z");
+        Assert.Equal(480, market.Y);
+        window.KeyPress(Key.Z, RawInputModifiers.Meta | RawInputModifiers.Shift, PhysicalKey.Z, "Z");
+        Assert.Equal(600, market.Y);
+        window.KeyPress(Key.Z, RawInputModifiers.Meta, PhysicalKey.Z, "z");
+
+        // Multi-select drag: shift-click Spice Market, drag Market Street: both move.
+        ResetClicks(window);
+        window.MouseDown(At(window, panel, 24, 0), MouseButton.Left, RawInputModifiers.Shift);
+        window.MouseUp(At(window, panel, 24, 0), MouseButton.Left, RawInputModifiers.Shift);
+        Assert.Equal([market.Id, spice.Id], mapper.View.SelectedRoomIds.Order());
+        Drag(window, At(window, panel, 0, 0), At(window, panel, 0, 24));
+        Assert.Equal((720, 720, 960, 720), (market.X, market.Y, spice.X, spice.Y));
+        mapper.UndoCommand.Execute(null);
+        Assert.Equal((480, 480), (market.Y, spice.Y));
+
+        // Drag from the Library's south-east corner to Spice Market's north-west corner: a diagonal two-way link.
+        Drag(window, At(window, panel, 6, -18), At(window, panel, 18, -6));
+        var link = f.Db.FindExit(library.Id, MapDir.SouthEast)!;
+        Assert.Equal(spice.Id, link.ToId);
+        Assert.Equal(MapDir.NorthWest, f.Db.Exits.Get(link.ReverseId)!.Direction);
+
+        // The link's context menu: one way, then two way again, a locked door with a name, delete.
+        var items = RightClick(window, panel, At(window, panel, 12, -12));
+        Assert.Contains(items, i => i.Header as string == "Delete Link");
+        MapPanel.Click(Find(items, "One Way: Library → Spice Market"));
+        Assert.Equal(-1, link.ReverseId);
+        items = RightClick(window, panel, At(window, panel, 12, -12));
+        MapPanel.Click(Find(items, "Two Way"));
+        Assert.NotEqual(-1, link.ReverseId);
+        items = RightClick(window, panel, At(window, panel, 12, -12));
+        MapPanel.Click(Children(Find(items, "Door")).Single(i => i.Header as string == "Locked Door"));
+        Assert.Equal(2, link.KindId);
+        Assert.Equal(2, f.Db.Exits.Get(link.ReverseId)!.KindId);
+        f.Windows.TextAnswers.Enqueue("hatch");
+        MapPanel.Click(Find(RightClick(window, panel, At(window, panel, 12, -12)), "Door Name"));
+        await Ui.WaitUntil(() => link.DoorName == "hatch", what: "door name");
+        MapPanel.Click(Find(RightClick(window, panel, At(window, panel, 12, -12)), "Delete Link"));
+        Assert.Null(f.Db.FindExit(library.Id, MapDir.SouthEast));
+        mapper.UndoCommand.Execute(null);
+        Assert.NotNull(f.Db.FindExit(library.Id, MapDir.SouthEast));
+
+        // Room context menu: colour and kind pickers, link from the selected room, delete.
+        mapper.View.Select(library.Id);
+        items = RightClick(window, panel, At(window, panel, 0, 0));
+        MapPanel.Click(Children(Find(items, "Colour")).Single(i => i.Header as string == "Red"));
+        Assert.Equal((255, 0, 0), (market.Color.R, market.Color.G, market.Color.B));
+        Assert.Contains(Children(Find(items, "Kind")), i => i.IsChecked);
+        Assert.Contains(items, i => i.Header as string == "Link from Library");
+        Assert.Contains(Children(Find(items, "Unlink")), i => (i.Header as string)!.StartsWith("east → Spice Market"));
+        MapPanel.Click(Find(items, "Delete Room"));
+        Assert.Null(f.Db.GetRoom(market.Id));
+        mapper.UndoCommand.Execute(null);
+        mapper.UndoCommand.Execute(null);
+        Assert.NotNull(f.Db.GetRoom(market.Id));
+        Assert.True(market.Color.IsNone);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task EditMode_AddRooms_And_Labels_With_The_Tools()
+    {
+        using var f = new Fixture();
+        var (window, panel) = await f.OpenAsync(1004);
+        var mapper = f.Mapper;
+        mapper.EditMode = true;
+        Ui.Drain();
+        var rooms = f.Db.Rooms.Count;
+
+        // Room tool: a click on empty grid adds a room there (snapped); double-click on empty grid does too.
+        mapper.IsAddRoomTool = true;
+        Assert.Equal(MapEditTool.AddRoom, mapper.View.Tool);
+        window.MouseDown(At(window, panel, 11, 13), MouseButton.Left);
+        window.MouseUp(At(window, panel, 11, 13), MouseButton.Left);
+        Assert.Equal(rooms + 1, f.Db.Rooms.Count);
+        var added = f.Db.Rooms.OrderBy(r => r.Id).Last();
+        Assert.Equal((840, 600, 0), (added.X, added.Y, added.Z));
+        Assert.Equal(added.Id, mapper.View.SelectedRoomId);
+
+        // Text tool: the label text is asked for, the label goes where the click was.
+        mapper.IsAddLabelTool = true;
+        f.Windows.TextAnswers.Enqueue("Harbour District");
+        window.MouseDown(At(window, panel, 30, 30), MouseButton.Left);
+        window.MouseUp(At(window, panel, 30, 30), MouseButton.Left);
+        await Ui.WaitUntil(() => f.Db.Labels.Any(l => l.Text == "Harbour District"), what: "label added");
+        var label = f.Db.Labels.Single(l => l.Text == "Harbour District");
+        Assert.Equal((1020, 780), (label.X, label.Y));
+        Assert.Equal("Add Label", f.Windows.TextPrompts[^1].Title);
+
+        // Drag the label with the select tool; double-click it to edit its text; undo both.
+        mapper.IsSelectTool = true;
+        Drag(window, At(window, panel, 32, 32), At(window, panel, 22, 42));
+        Assert.Equal((920, 880), (label.X, label.Y));
+        f.Windows.TextAnswers.Enqueue("The Docks");
+        ResetClicks(window);
+        window.MouseDown(At(window, panel, 24, 44), MouseButton.Left);
+        window.MouseUp(At(window, panel, 24, 44), MouseButton.Left);
+        window.MouseDown(At(window, panel, 24, 44), MouseButton.Left);
+        window.MouseUp(At(window, panel, 24, 44), MouseButton.Left);
+        await Ui.WaitUntil(() => label.Text == "The Docks", what: "label edited");
+        Assert.Equal("Edit Label", f.Windows.TextPrompts[^1].Title);
+        mapper.UndoCommand.Execute(null);
+        Assert.Equal("Harbour District", label.Text);
+        mapper.UndoCommand.Execute(null);
+        Assert.Equal((1020, 780), (label.X, label.Y));
+
+        // Empty-space context menu: Add Room Here, Add Label Here…, Zone Properties….
+        var items = RightClick(window, panel, At(window, panel, -60, 60));
+        Assert.Contains(items, i => i.Header as string == "Add Label Here…");
+        MapPanel.Click(Find(items, "Add Room Here"));
+        Assert.Equal(rooms + 2, f.Db.Rooms.Count);
+
+        // Edit mode off: the map is locked again, clicks select instead of adding.
+        mapper.EditMode = false;
+        Ui.Drain();
+        Assert.True(mapper.Map!.Locked);
+        window.MouseDown(At(window, panel, -24, 24), MouseButton.Left);
+        window.MouseUp(At(window, panel, -24, 24), MouseButton.Left);
+        Assert.Equal(rooms + 2, f.Db.Rooms.Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Zones_Properties_MoveToNewZone_Breadcrumb_List_And_Overview()
+    {
+        using var f = new Fixture();
+        var (window, _) = await f.OpenAsync(1001);
+        var mapper = f.Mapper;
+        var town = mapper.View.Zone!;
+
+        // Zone Properties: name, background, grid, one undo step.
+        f.Windows.EditZoneDialog = z =>
+        {
+            z.Name = "Old Town";
+            z.BackgroundText = "#203040";
+            z.GridX = 60;
+            z.GridY = 60;
+        };
+        Assert.True(await mapper.EditZoneAsync());
+        Assert.Equal(("Old Town", 60, 60), (town.Name, town.GridXInc, town.GridYInc));
+        Assert.Equal((0x20, 0x30, 0x40), (town.Color.R, town.Color.G, town.Color.B));
+        Assert.Equal("Old Town", mapper.ZonePath.Single().Name);
+        // A zone with its own background is drawn in cMUD colours even with a theme.
+        Assert.NotSame(mapper.View.Settings, mapper.View.Settings.ForZone(town));
+        mapper.UndoCommand.Execute(null);
+        Assert.Equal((LoopbackMud.ZoneName, 120), (town.Name, town.GridXInc));
+        Assert.True(town.Color.IsNone);
+
+        // Move the harbour rooms to a new zone (asked for by name), in the old zone's tree.
+        var harbour = new[] { 1006, 1007, 1015 }.Select(v => f.Room(v).Id).ToList();
+        mapper.View.SelectRooms(harbour);
+        f.Windows.TextAnswers.Enqueue("Harbour");
+        var zone = (await mapper.MoveRoomsToNewZoneAsync(harbour[0]))!;
+        Assert.All(harbour, id => Assert.Equal(zone.Id, f.Db.GetRoom(id)!.ZoneId));
+        Assert.Contains(mapper.ZoneItems, z => z.Name == "Harbour" && z.RoomCount == 3);
+        Assert.Equal(12, mapper.ZoneItems.Single(z => z.Zone.Id == town.Id).RoomCount);
+        // The link left behind (Spice Market - Harbour Walk) is a zone link now.
+        Assert.True((f.Db.FindExit(f.Room(1005).Id, MapDir.East)!.Flags & ExitFlags.ZoneStub) != 0);
+
+        // Parent zone → breadcrumb.
+        f.Windows.EditZoneDialog = z => z.Parent = z.Parents.Single(p => p.Zone?.Id == town.Id);
+        Assert.True(await mapper.EditZoneAsync(zone.Id));
+        mapper.ShowZoneCommand.Execute(zone.Id);
+        Assert.Equal([LoopbackMud.ZoneName, "Harbour"], mapper.ZonePath.Select(z => z.Name));
+        Assert.Contains("3 rooms", mapper.ZoneDetail);
+        Assert.False(mapper.FollowCurrentRoom);
+        mapper.ShowZoneOfCommand.Execute(mapper.ZonePath[0]);
+        Assert.Equal(town.Id, mapper.View.ZoneId);
+
+        // Zone list selection and the zone overview (every level of the zone fits the view).
+        mapper.ShowZoneList = true;
+        mapper.SelectedZoneItem = mapper.ZoneItems.Single(z => z.Zone.Id == zone.Id);
+        Assert.Equal(zone.Id, mapper.View.ZoneId);
+        mapper.SelectedZoneItem = mapper.ZoneItems.Single(z => z.Zone.Id == town.Id);
+        mapper.ZoneOverviewCommand.Execute(null);
+        var bounds = mapper.View.Geometry!.Bounds;
+        var viewport = mapper.ViewportSize;
+        Assert.True(bounds.Width * mapper.View.Scale <= viewport.Width && bounds.Height * mapper.View.Scale <= viewport.Height);
+        Assert.Equal(bounds.Center, mapper.View.Center);
+        Ui.Drain();
+        using var frame = window.CaptureRenderedFrame()!;
+        MapperRenderTests.Save(frame, "mapper-zone-list.png");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task MapperPreferences_ApplyAndPersistPerProfile_AndValidate()
+    {
+        using var f = new Fixture();
+        await Ui.WaitUntil(() => f.Mapper.HasMap, what: "map opened");
+        f.Windows.EditMapperPreferences = p =>
+        {
+            p.CaptureMethod = RoomCaptureMethod.Text;
+            p.NameColor = "bold yellow";
+            p.FailurePatterns = "^Nope\n^Ouch";
+            p.WalkMode = MapperPreferencesViewModel.WalkModes.Single(w => w.Mode == AMud.Mapper.Walking.WalkMode.Slow);
+            p.UseCmudColors = true;
+        };
+        await f.Mapper.ShowPreferencesCommand.ExecuteAsync(null);
+        var settings = f.Vm.SessionMapper!.Settings;
+        Assert.Equal(RoomCaptureMethod.Text, settings.CaptureMethod);
+        Assert.Equal(["^Nope", "^Ouch"], settings.FailurePatterns);
+        Assert.Equal(AMud.Mapper.Walking.WalkMode.Slow, f.Mapper.WalkMode);
+        Assert.Equal("Text", f.Profile.Options["amud.mapper.capture"]);
+        Assert.Equal("1", f.Profile.Options["amud.mapper.cmudcolors"]);
+        Assert.False(f.Mapper.View.Settings.UsesTheme); // cMUD colours
+
+        // An invalid pattern keeps the dialog open with an error.
+        var vm = new MapperPreferencesViewModel(settings) { ExitPattern = "(unclosed" };
+        vm.OkCommand.Execute(null);
+        Assert.False(vm.Accepted);
+        Assert.Contains("exit pattern", vm.Error);
+    }
+
+    [AvaloniaFact]
+    public async Task MapperDialogs_Render()
+    {
+        using var f = new Fixture();
+        await Ui.WaitUntil(() => f.Mapper.HasMap, what: "map opened");
+        var prefs = new MapperPreferencesWindow { DataContext = new MapperPreferencesViewModel(new MapperSettings(), () => "#FFFF55", "Editor") };
+        prefs.Show();
+        Ui.Drain();
+        using (var frame = prefs.CaptureRenderedFrame()!) MapperRenderTests.Save(frame, "mapper-preferences.png");
+        prefs.Close();
+
+        var zone = new ZonePropertiesWindow { DataContext = new ZonePropertiesViewModel(f.Mapper.Map!, f.Mapper.View.Zone!) };
+        zone.Show();
+        Ui.Drain();
+        Assert.StartsWith("Zone ", zone.Title);
+        using (var frame = zone.CaptureRenderedFrame()!) MapperRenderTests.Save(frame, "mapper-zone-properties.png");
+        zone.Close();
+
+        var room = new RoomPropertiesWindow { DataContext = new RoomPropertiesViewModel(f.Mapper.Map!, f.Room(1004)) };
+        room.Show();
+        Ui.Drain();
+        using (var frame = room.CaptureRenderedFrame()!) MapperRenderTests.Save(frame, "mapper-room-properties.png");
+        room.Close();
+    }
+}
