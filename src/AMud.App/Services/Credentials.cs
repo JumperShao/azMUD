@@ -330,6 +330,9 @@ public sealed class CredentialProfileStore(IProfileStore inner, ICredentialStore
 
     public ICredentialStore Credentials { get; } = credentials;
 
+    /// <summary>The store the profile files are written to.</summary>
+    public IProfileStore Inner => inner;
+
     public IReadOnlyList<Profile> LoadAll()
     {
         var profiles = inner.LoadAll();
@@ -348,7 +351,10 @@ public sealed class CredentialProfileStore(IProfileStore inner, ICredentialStore
         return profiles;
     }
 
-    public void Save(Profile profile)
+    public void Save(Profile profile) => PrepareSave(profile)();
+
+    /// <summary>Saves the password in the credential store now; the returned write never contains it.</summary>
+    public Action PrepareSave(Profile profile)
     {
         var password = profile.Password;
         if (profile.SavePassword && Credentials.IsAvailable && password is { Length: > 0 })
@@ -360,9 +366,9 @@ public sealed class CredentialProfileStore(IProfileStore inner, ICredentialStore
         else if (profile.Options.TryGetValue(CredentialIdKey, out var id) && (!profile.SavePassword || string.IsNullOrEmpty(password)))
             Credentials.Delete(id);
 
-        // The file never holds the password; the in-memory profile keeps it for this run.
+        // The file never holds the password (the snapshot is taken now); the in-memory profile keeps it for this run.
         profile.Password = null;
-        try { inner.Save(profile); }
+        try { return inner.PrepareSave(profile); }
         finally { profile.Password = password; }
     }
 

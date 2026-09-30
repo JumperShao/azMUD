@@ -250,8 +250,9 @@ public class ScriptUiFeatureTests
         var cls = source.Root.Add(new ClassFolder { Name = "Combat" });
         cls.Add(new Alias { Name = "kk", Script = "kill %1" });
         var s = await h.ConnectAsync("Pkg");
-        Directory.CreateDirectory(s.ProfileDirectory);
-        var pkg = Path.Combine(s.ProfileDirectory, "combat.pkg");
+        var data = s.Client!.Scripting!.DataDirectory; // #LOAD reads zScript's data folder
+        Directory.CreateDirectory(data);
+        var pkg = Path.Combine(data, "combat.pkg");
         CmudPackageWriter.Write(source, pkg);
 
         s.Input.Submit("#LOAD combat.pkg");

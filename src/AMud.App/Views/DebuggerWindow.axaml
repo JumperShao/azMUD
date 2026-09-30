@@ -7,35 +7,68 @@
         Width="760" Height="460" MinWidth="420" MinHeight="220">
   <!-- cMUD's Script Debugger (#DEBUG, Window › Script Debugger): #DEBUG messages, #WATCH values, script errors and, while
        enabled, the triggers that fire (with their captures) and optionally the session text. -->
-  <DockPanel>
-    <Border DockPanel.Dock="Top" Classes="mapToolbar">
-      <WrapPanel>
-        <CheckBox Content="Enabled" IsChecked="{Binding IsEnabled}" ToolTip.Tip="Record trigger traces and session text" Margin="0,0,12,0" />
-        <TextBlock Text="Show:" />
-        <CheckBox Content="#DEBUG" IsChecked="{Binding ShowMessages}" Margin="0,0,8,0" />
-        <CheckBox Content="#WATCH" IsChecked="{Binding ShowWatches}" Margin="0,0,8,0" />
-        <CheckBox Content="Errors" IsChecked="{Binding ShowErrors}" Margin="0,0,8,0" />
-        <CheckBox Content="Triggers" IsChecked="{Binding ShowTriggers}" Margin="0,0,8,0" />
-        <CheckBox Content="Session text" IsChecked="{Binding ShowSessionText}" Margin="0,0,12,0" />
-        <Button Content="Add Separator" Command="{Binding AddSeparatorCommand}" />
-        <Button Content="Clear" Command="{Binding ClearCommand}" />
-        <Button Content="Save…" Command="{Binding SaveCommand}" />
-      </WrapPanel>
-    </Border>
-    <ListBox x:Name="EntryList" ItemsSource="{Binding Entries}" Classes="debugger">
-      <ListBox.ItemTemplate>
-        <DataTemplate x:DataType="vm:DebugEntry">
-          <Panel>
-            <Border Classes="debugSeparator" IsVisible="{Binding IsSeparator}" />
-            <DockPanel IsVisible="{Binding !IsSeparator}">
-              <TextBlock DockPanel.Dock="Left" Classes="debugTime" Text="{Binding TimeText}" />
-              <TextBlock DockPanel.Dock="Left" Classes="debugKind" Classes.error="{Binding IsError}"
-                         Text="{Binding KindText}" />
-              <SelectableTextBlock Classes="debugText" Text="{Binding Text}" TextWrapping="Wrap" />
-            </DockPanel>
-          </Panel>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
-  </DockPanel>
+  <TabControl>
+    <TabItem Header="Script">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Classes="mapToolbar">
+            <WrapPanel>
+              <CheckBox Content="Enabled" IsChecked="{Binding IsEnabled}" ToolTip.Tip="Record trigger traces and session text" Margin="0,0,12,0" />
+              <TextBlock Text="Show:" />
+              <CheckBox Content="#DEBUG" IsChecked="{Binding ShowMessages}" Margin="0,0,8,0" />
+              <CheckBox Content="#WATCH" IsChecked="{Binding ShowWatches}" Margin="0,0,8,0" />
+              <CheckBox Content="Errors" IsChecked="{Binding ShowErrors}" Margin="0,0,8,0" />
+              <CheckBox Content="Triggers" IsChecked="{Binding ShowTriggers}" Margin="0,0,8,0" />
+              <CheckBox Content="Session text" IsChecked="{Binding ShowSessionText}" Margin="0,0,12,0" />
+              <Button Content="Add Separator" Command="{Binding AddSeparatorCommand}" />
+              <Button Content="Clear" Command="{Binding ClearCommand}" />
+              <Button Content="Save…" Command="{Binding SaveCommand}" />
+            </WrapPanel>
+          </Border>
+          <ListBox x:Name="EntryList" ItemsSource="{Binding Entries}" Classes="debugger">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:DebugEntry">
+                <Panel>
+                  <Border Classes="debugSeparator" IsVisible="{Binding IsSeparator}" />
+                  <DockPanel IsVisible="{Binding !IsSeparator}">
+                    <TextBlock DockPanel.Dock="Left" Classes="debugTime" Text="{Binding TimeText}" />
+                    <TextBlock DockPanel.Dock="Left" Classes="debugKind" Classes.error="{Binding IsError}"
+                               Text="{Binding KindText}" />
+                    <SelectableTextBlock Classes="debugText" Text="{Binding Text}" TextWrapping="Wrap" />
+                  </DockPanel>
+                </Panel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+    </TabItem>
+    <!-- GMCP inspector: the packages received on this connection and the stored (merged) data of the selected one. -->
+    <TabItem Header="GMCP" IsSelected="{Binding IsGmcpTabSelected}">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" Classes="mapToolbar">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshGmcpCommand}" />
+            <TextBlock Text="{Binding GmcpSummary}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </DockPanel>
+        </Border>
+        <Grid ColumnDefinitions="260,4,*">
+          <ListBox Grid.Column="0" ItemsSource="{Binding GmcpPackages}" SelectedItem="{Binding SelectedGmcpPackage}" Classes="debugger">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:GmcpPackageRow">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Classes="debugTime" Text="{Binding LastReceived}" />
+                  <StackPanel>
+                    <TextBlock Classes="debugText" Classes.error="{Binding IsError}" Text="{Binding Package}" />
+                    <TextBlock Classes="debugKind" Text="{Binding CountText}" />
+                  </StackPanel>
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+          <TextBox Grid.Column="2" Text="{Binding GmcpDetail}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                   FontFamily="{DynamicResource MonospaceFontFamily}" />
+        </Grid>
+      </DockPanel>
+    </TabItem>
+  </TabControl>
 </Window>

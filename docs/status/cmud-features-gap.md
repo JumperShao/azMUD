@@ -4,7 +4,9 @@ This compares cMUD 3.34's features with aMUD as it is in the code today (Septemb
 cMUD's official [feature list](https://www.zuggsoft.com/page.php?p=cmud&file=cmud/features.htm) and
 [product comparison](https://www.zuggsoft.com/page.php?p=cmud&file=cmud/compare.htm). The details come from the
 cMUD 3.34 help in `references/extracted/cmud-help/` (the package editor, wizards, sessions, docking, preferences,
-mapper, database, debugger and protocol pages).
+mapper, database, debugger and protocol pages). In September 2026 the list was checked against every topic of the
+online knowledge base's [Feature Reference](https://forums.zuggsoft.com/modules/mx_kb/kb.php?page=3&mode=doc&k=2639);
+the rows found missing are marked "added from the online KB", and the appendix maps each topic to its rows.
 
 Each status was checked in the source, not taken from the READMEs. Paths are relative to the repository root. The
 scripting commands and functions themselves are covered in [`zscript-coverage.md`](zscript-coverage.md) (241 of 250
@@ -28,12 +30,12 @@ Features (§1–§18, one row per feature):
 
 | Status | Rows | of which planned or in progress |
 |---|---:|---:|
-| Implemented | 90 | 2 |
-| Partial | 48 | 4 |
-| Missing | 69 | 15 |
+| Implemented | 92 | 2 |
+| Partial | 50 | 4 |
+| Missing | 70 | 16 |
 | N/A | 15 | – |
 | In progress (new code, no cMUD equivalent) | 2 | 2 |
-| **Total** | **224** | **23** |
+| **Total** | **229** | **24** |
 
 Preferences (§19, one row per cMUD `%pref` ID; details and scopes in §19):
 
@@ -90,6 +92,7 @@ timestamps are the most noticeable missing everyday features.
 | Persistent variables | Saved with the session; auto-typed or one of the explicit types | **Implemented** | `Variable` with all nine `VariableType`s in `Settings.cs`; saved in the profile JSON (`src/AMud.Import/Native/NativeProfileSerializer.cs`) | – |
 | Non-persistent variables | `#NOSAVE`, or a default value | **Implemented** | `SettingItem.Transient`, `Variable.DefaultValue`; `#NOSAVE` in the coverage table | – |
 | Local variables | `#LOCAL`, `$x`, stored on the runtime stack | **Implemented** | `src/AMud.ZScript/Runtime/ExecutionFrame.cs` | – |
+| Indirect variables (added from the online KB) | `@{@b}` and nested `@{a@i}`: the variable name is computed at run time | **Implemented** | `IndirectVariableExpr` in `src/AMud.ZScript/Syntax/Ast.cs`, `Runtime/Evaluator.cs`; `ExpansionTests` | – |
 | String lists | Indexed lists, `%additem`…, usable in trigger patterns | **Implemented** | `src/AMud.ZScript/Functions/ListFunctions.cs`, `Runtime/ZCollections.cs`; `{@list}` in `PatternCompiler.cs` | – |
 | Record (database) variables | `key=value` tables, `@var.key`, `%db` | **Implemented** | `ZCollections.cs`, `Runtime/VariableStore.cs` | – |
 | Arrays | Numeric arrays (cMUD's COM arrays) | **Implemented** (the data type; COM itself is N/A) | `VariableType.Array` | – |
@@ -105,6 +108,7 @@ timestamps are the most noticeable missing everyday features.
 | Compiled-code view | "Compiled Code" tab in the editor (for debugging) | **Missing** | – | Optional "Parsed" tab that shows the syntax tree (S, low priority) |
 | Sequential scripting | `#WAIT`, `#WAITFOR`, `#WAITSTATE`… inside a script | **Implemented** | Coverage table; asynchronous commands in `src/AMud.ZScript/Commands/FlowCommands.cs` | – |
 | Threads | `#THREAD`, `#SECTION`, `#SIGNAL`, a thread per script | **Implemented**, cooperatively on the script thread (a documented deviation) | Deviations table in `src/AMud.ZScript/README.md`; `Runtime/ThreadStopTable.cs` | – |
+| zMUD compatibility (added from the online KB) | Fixed cMUD rules, with a few switches for old scripts: per-alias Auto Append (on for imported `.MUD` aliases), the `zMUDCompat` preference, the Compatibility Report | **Partial**: Auto Append works; `ZScriptOptions.ZMudLogicalOperators` has no UI; `#GAG` in `#ONINPUT` and `@var = value` follow zMUD, not cMUD | [`zmud-to-cmud-changes.md`](../reference/zmud-to-cmud-changes.md) lists each change and aMUD's behaviour | See the recommendations in that document (S–M) |
 | Syntax errors at run time | Errors are reported | **Implemented**: reported once per script | `ReportDiagnostics` in `ZScriptEngine.cs`; `src/AMud.ZScript/Syntax/ScriptDiagnostic.cs` | – |
 | Compatibility Report | Checks every script for syntax errors and zMUD-to-cMUD problems, with links to each setting | **Missing**: the parser already produces diagnostics with line and column | `ParsedScript.Diagnostics` in `src/AMud.ZScript/Syntax/ScriptParser.cs` | A report window: parse every setting and list its errors and warnings, with click-through to the editor (M) |
 | Special characters | Command, separator, variable, parameter, focus, class, movement, history, quote, MapDir, database and line-quote characters | **Partial**: set in `Profile.Syntax` (imported from packages, or with `#DEFAULT`); there is no preferences page, and the class character is fixed as `/` | `src/AMud.ZScript/Syntax/SyntaxChars.cs`; `#DEFAULT` partial in the coverage table | Special Characters page in the preferences (S) |
@@ -141,6 +145,7 @@ The planned **cMUD-style package editor redesign** covers most of the rows marke
 | Copy and paste as XML | Copy settings to the clipboard as XML and paste them back | **Missing · Planned**: the XML reader and writer exist | `src/AMud.Import/Xml/CmudXmlReader.cs`, `CmudXmlWriter.cs` | Redesign (S) |
 | XML tab | View and edit a setting's XML | **Missing · Planned** | – | Redesign (S) |
 | Undo, delete confirmation | – | **Missing** | Known gaps in the App README | Undo stack for editor edits (M) |
+| New and opened packages (added from the online KB) | File › New Package creates a package whose first module (same name, published) is added to the session's package list; File › Open loads a `.pkg` into its own tab and adds it to the list (a zMUD `.MUD` is converted first) | **Missing · Planned**: packages can only be added in the sessions dialog, and they are read-only copies | `AddPackage` in `src/AMud.App/ViewModels/SessionsViewModel.cs`, `src/AMud.App/Services/PackageLoader.cs` | Redesign (S) |
 | Package properties | Name, version, description; Save Package As | **Missing · Planned** | – | Redesign (S) |
 | Export from the UI | Export to `.pkg` or XML | **Missing**: the writers are complete (lossless round trip) but nothing in `AMud.App` calls them | `src/AMud.Import/Package/CmudPackageWriter.cs`, `CmudXmlWriter.cs` | File › Export Settings… (`.pkg`, `.xml`) (S) |
 | Syntax highlighting | Colours for commands, functions and variables; brace matching; colours set in the preferences | **Partial**: zScript and Lua highlighting; no brace matching, no XML highlighting, colours not configurable | `src/AMud.App/Controls/ScriptEditor.cs`, `src/AMud.App/Assets/Highlighting/*.xshd` | Brace matching and editor colour preferences (S) |
@@ -186,6 +191,7 @@ The planned **cMUD-style package editor redesign** covers most of the rows marke
 | Numeric keypad | The "English Keypad" package: keypad keys walk | **Implemented** (built in; macros override it) | `AppPreferences.KeypadNavigation`, `ProfileKeyMacroHandler` | NumLock activation is N/A on macOS |
 | Clock, column and bell column | Clock on the command line, column number, beep at a column | **Missing** | – | (S) |
 | Quick-create shortcuts | Ctrl-A make alias, Ctrl-K define macro, Ctrl-Y make trigger, Ctrl-T trigger wizard, Ctrl-W tab word, Ctrl-D record alias, Ctrl-E record path, Ctrl-I colour picker, Ctrl-Z split screen | **Missing** | Only the File/Edit/View shortcuts in `src/AMud.App/Views/MainMenu.cs` | "New Alias/Trigger from the selection", "Define Macro (press a key)", "Record Path". Keep them off plain Ctrl-letters on macOS, because those belong to macros (M) |
+| Other keyboard shortcuts (added from the online KB) | cMUD's list: Ctrl-B make button, Ctrl-G settings editor, Ctrl-H history, Ctrl-J clear window, Ctrl-L toggle logging, Ctrl-N next window, Ctrl-S speedwalk to a path, Ctrl-Up/Down scroll one line, Ctrl-Backspace clear the line, ESC clears the line and aborts scripts; mapper Ctrl-G merge, Ctrl-R relink, Ctrl-Q/Ctrl-W centre view, Ctrl-Z move to zone | **Partial**: menu equivalents on the platform's modifier (Find, Clear Output, Settings Editor, Log, Next Session, Mapper); ESC clears the line and aborts scripts. No make-button, history, speedwalk-to-path or scroll-one-line keys, and no mapper keys except Delete | `src/AMud.App/Views/MainMenu.cs`, `src/AMud.App/Controls/CommandTextBox.cs`, `MainWindow.axaml.cs` (`AbortScripts`), `src/AMud.Mapper.UI/MapView.cs` | Add the missing ones as menu items (S) |
 | Command line as a toolbar | Dockable, with its own buttons | **Missing · Planned** (docking) | – | Docking plan |
 
 ## 8. Output window and display
@@ -290,6 +296,7 @@ The planned **dockable/floating panes with saved layouts** covers the docking ro
 | MXP room tags | – | **Implemented** | `RoomTagAccumulator` in `src/AMud.App/Mapping/SessionMapper.cs` | – |
 | ATCP mapping | IRE's room data | **N/A**: IRE games moved to GMCP | – | – |
 | Mapper overrides | `#TAG`, `#NOMAP`, `#NODIR`, `#OK` | **Implemented** | `src/AMud.ZScript/Commands/MapperCommands.cs` | – |
+| Non-standard exits while mapping (added from the online KB) | `>enter` creates a room linked by the "enter" exit; `>enter>e` places it to the east | **Implemented** | MapDir handling in `ProcessInputAsync` (`src/AMud.ZScript/ZScriptEngine.cs`); `UiCommandTests`, `TrackingTests` in `tests/AMud.Mapper.Tests` | – |
 | Direction queue | Shown in the map window; double-click clears it | **Implemented** | `src/AMud.App/Views/MapPanel.axaml` | – |
 | Dockable map window | Docks with the other windows; reopens where it was | **Partial · Planned**: a docked side panel and a detached window; the panel's width and visibility are saved | `AppPreferences.MapperDocked`, `MapperWindow.axaml` | Docking plan |
 | Levels above and below | The current level with the levels above and below shaded; mouse wheel on the level indicator | **Implemented** (shading, ▲/▼); no wheel on the indicator | `src/AMud.Mapper.UI/MapRenderer.cs` (FillBelow/FillAbove) | Wheel over the level label (S) |
@@ -784,3 +791,37 @@ the section of this page it comes from.
 - Quick-create shortcuts (make alias or trigger from the selection, define macro, record path) (M, §7).
 - VT100 cursor and scroll regions, and character mode (L, §17, §19.4): only needed for shells and a few MUDs.
 - MCP simpleedit, Pueblo, a portal list UI, a spreadsheet view, room shapes and icons (M, low priority).
+
+---
+
+## Appendix: online Feature Reference coverage (added from the online KB)
+
+Every topic of the online [Feature Reference](https://forums.zuggsoft.com/modules/mx_kb/kb.php?page=3&mode=doc&k=2639)
+(208 topics under the index page, KB ids in brackets) and the row or section of this page that covers it. The language topics are
+described in [`zscript-language.md`](../reference/zscript-language.md), and the zMUD changes in
+[`zmud-to-cmud-changes.md`](../reference/zmud-to-cmud-changes.md).
+
+| Feature Reference topic | Covered by |
+|---|---|
+| Aliases [2693], Macros [2694], Functions [2893], Classes [2695], Events [2737], Menus [2701] | §1 (Aliases, Macros, Functions, Classes, Events, menu rows) |
+| Variables [2691]: Local Variables [2646], Variable Types [2692], Indirect Variables [2696] | §2 |
+| Triggers [2697]: Pattern Matching [2684], Auto Login [2676], Trigger Types [2891], Trigger Tester [2895], Multistate triggers [2993] | §1 (trigger rows), §6 (tester, AutoLog), §10 (Auto-login) |
+| Buttons [2698], Gauges [2783], Status items [2788] | §9 |
+| Paths [2699], Directions [2703] | §1 (Paths, Path editor) |
+| Modules [2668], Windows [2669] | §1 (Modules and windows), §9 (Capture windows, Window with its own connection) |
+| Packages [2640]: Editing [2663], Copy [2664], Create [2665], Loading [2666], Sharing [2667]; Shared Package Library [2641] | §5 (Package tabs, New and opened packages, Package properties, Saving edits), §11 |
+| Package Editor [2642] and its 13 sub-pages (Editing Aliases … Editing Status items [2789], Terminology [2995]) | §5 (settings tree, panel per kind, XML tab, Compiled-code view in §3) |
+| Docked Windows [2643], Customizeable Toolbars [2644] | §9 |
+| Sessions [2674]: Edit Session [2838] (Session [2839], Character [2840], Files [2841]), MUD Connector [2675] | §10; the `.XLY` layout file of the Files page is part of "Docking and layouts" (§9) |
+| Expressions [2683] | §3 (zScript v2); `zscript-language.md` §5 |
+| Automapper Module [2763]: Configuration [2765] (Automatic [2772], Wizard offline [2773], Manual [2774], Overriding the Mapper [2775]), Creating and Editing [2766] (Editing your Map [2777], Map Object Properties [2778], Room Scripts [2779]), Using Zones [2767], Speedwalking with the Map [2769], Advanced Mapping [2770] (Improving Room Detection [2780], Shortcuts and Tricks [2781]) | §6 (mapper wizard), §13 |
+| Database Module [2745] and its 16 sub-pages (views, quick filters, programming, column calculations, advanced usage) | §14; the column functions (`%sum`, `%stdev`, `%dblist`…) are in `zscript-coverage.md` |
+| Syntax Checking [2785], Compatibility Report [2786] | §3, §5 |
+| Tab Completion [2787] | §7 |
+| Preferences [2791] and its 44 sub-pages | §18, §19 |
+| Simutronics Support [2835], Pueblo Emulation [2836], MXP [2860], ATCP [2898] | §17 |
+| Keyboard shortcuts [2857] | §5, §7 (Quick-create shortcuts, Other keyboard shortcuts) |
+| Threads [2892] | §3 |
+| Script Debugger [2918] | §15 |
+| Timestamps [2919] | §8 |
+| Lua Scripting [2920] and its 66 sub-pages (Lua command line, `echo`, `print`, `send`, `sendraw`, the `windows` table, the `zs` object and its zScript objects) | §4, §7 (Lua mode) |

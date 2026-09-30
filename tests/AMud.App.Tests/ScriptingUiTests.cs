@@ -134,6 +134,7 @@ public class ScriptingUiTests
         var node = (ClassNodeViewModel)editor.Nodes.Single(n => n.Model == visible);
         node.Hidden = true; // ticking Hidden hides it (and the tree follows)
         Assert.False(node.IsShownInTree);
+        editor.Save();
         Assert.True(visible.Has(ClassFlags.Hidden));
 
         // The tree renders the hidden class's item invisible.

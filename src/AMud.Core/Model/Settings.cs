@@ -112,6 +112,30 @@ public abstract class SettingItem
     /// <summary>Copies the mutable members of a derived class into <paramref name="copy"/> (a memberwise clone).</summary>
     protected virtual void CloneMembers(SettingItem copy, bool newIds) { }
 
+    /// <summary>
+    /// Copies every property of <paramref name="source"/> (same type) into this setting, keeping this setting's
+    /// <see cref="Id"/>, <see cref="Parent"/> and, for classes, children. The settings editor uses it to apply a draft
+    /// to the live setting without replacing the object the engines hold.
+    /// </summary>
+    /// <exception cref="ArgumentException">The source is a different type.</exception>
+    public void CopyFrom(SettingItem source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (source.GetType() != GetType())
+            throw new ArgumentException($"Cannot copy a {source.GetType().Name} into a {GetType().Name}.", nameof(source));
+        if (ReferenceEquals(source, this)) return;
+        Name = source.Name;
+        Enabled = source.Enabled;
+        Priority = source.Priority;
+        Comment = source.Comment;
+        Transient = source.Transient;
+        Extensions = new Dictionary<string, string>(source.Extensions, StringComparer.OrdinalIgnoreCase);
+        CopyMembers(source);
+    }
+
+    /// <summary>Copies the members of a derived class from <paramref name="source"/> (see <see cref="CopyFrom"/>).</summary>
+    protected virtual void CopyMembers(SettingItem source) { }
+
     private static string NewId() => Guid.NewGuid().ToString("N");
 
     private static Dictionary<string, string> NewExtensions() => new(StringComparer.OrdinalIgnoreCase);
@@ -121,6 +145,17 @@ public abstract class ScriptedSetting : SettingItem
 {
     public string Script { get; set; } = "";
     public ScriptLanguage Language { get; set; } = ScriptLanguage.ZScript;
+
+    protected override void CopyMembers(SettingItem source)
+    {
+        var s = (ScriptedSetting)source;
+        Script = s.Script;
+        Language = s.Language;
+        CopyScriptedMembers(s);
+    }
+
+    /// <summary>Copies the members of a derived scripted setting (see <see cref="SettingItem.CopyFrom"/>).</summary>
+    protected virtual void CopyScriptedMembers(ScriptedSetting source) { }
 }
 
 /// <summary>What a class folder represents. cMUD packages have windows, modules and map objects at the top level.</summary>
@@ -227,6 +262,17 @@ public sealed class ClassFolder : SettingItem
         return node;
     }
 
+    protected override void CopyMembers(SettingItem source)
+    {
+        var f = (ClassFolder)source;
+        Flags = f.Flags;
+        ObjectType = f.ObjectType;
+        Guid = f.Guid;
+        OnEnableScript = f.OnEnableScript;
+        OnDisableScript = f.OnDisableScript;
+        ScriptLanguage = f.ScriptLanguage;
+    }
+
     protected override void CloneMembers(SettingItem copy, bool newIds)
     {
         var folder = (ClassFolder)copy;
@@ -277,6 +323,15 @@ public sealed class Alias : ScriptedSetting
 
     /// <summary>cMUD "parse arguments" (Lua <c>parsearg</c>). When false the arguments are passed as one unparsed string.</summary>
     public bool ParseArguments { get; set; } = true;
+
+    protected override void CopyScriptedMembers(ScriptedSetting source)
+    {
+        var a = (Alias)source;
+        IsRegex = a.IsRegex;
+        Parameters = new List<string>(a.Parameters);
+        AutoAppend = a.AutoAppend;
+        ParseArguments = a.ParseArguments;
+    }
 
     protected override void CloneMembers(SettingItem copy, bool newIds) => ((Alias)copy).Parameters = new List<string>(Parameters);
 }
@@ -413,6 +468,18 @@ public sealed class Trigger : ScriptedSetting
     /// <summary>True if state 0 fires on commands being sent (#ONINPUT).</summary>
     public bool IsInputTrigger => TriggerType == TriggerConditionType.CommandInput || Has(TriggerFlags.OnInput);
 
+    protected override void CopyScriptedMembers(ScriptedSetting source)
+    {
+        var t = (Trigger)source;
+        Pattern = t.Pattern;
+        PatternType = t.PatternType;
+        Flags = t.Flags;
+        TriggerType = t.TriggerType;
+        Param = t.Param;
+        LineColor = t.LineColor;
+        Conditions = t.Conditions.Select(c => c.Clone()).ToList();
+    }
+
     protected override void CloneMembers(SettingItem copy, bool newIds) =>
         ((Trigger)copy).Conditions = Conditions.Select(c => c.Clone()).ToList();
 }
@@ -465,6 +532,17 @@ public sealed class Variable : SettingItem
     /// <summary>Named parameters of a <c>#VARFUNC</c> inline function (package <c>&lt;arglist&gt;</c>), as declared.</summary>
     public List<string> Parameters { get; private set; } = new();
 
+    protected override void CopyMembers(SettingItem source)
+    {
+        var v = (Variable)source;
+        Value = v.Value;
+        Type = v.Type;
+        DefaultValue = v.DefaultValue;
+        UseDefault = v.UseDefault;
+        Sorted = v.Sorted;
+        Parameters = new List<string>(v.Parameters);
+    }
+
     protected override void CloneMembers(SettingItem copy, bool newIds) => ((Variable)copy).Parameters = new List<string>(Parameters);
 }
 
@@ -476,6 +554,9 @@ public sealed class FunctionSetting : ScriptedSetting
 
     /// <summary>Named parameters as declared (usually <c>$a</c>); bound to <c>%1..</c> as locals.</summary>
     public List<string> Parameters { get; private set; } = new();
+
+    protected override void CopyScriptedMembers(ScriptedSetting source) =>
+        Parameters = new List<string>(((FunctionSetting)source).Parameters);
 
     protected override void CloneMembers(SettingItem copy, bool newIds) =>
         ((FunctionSetting)copy).Parameters = new List<string>(Parameters);
@@ -493,6 +574,13 @@ public sealed class MenuItem : ScriptedSetting
     public string? SubMenuClass { get; set; }
 
     public bool IsSeparator => Caption == "-";
+
+    protected override void CopyScriptedMembers(ScriptedSetting source)
+    {
+        var m = (MenuItem)source;
+        Caption = m.Caption;
+        SubMenuClass = m.SubMenuClass;
+    }
 }
 
 /// <summary>A tab-completion word (<c>#TAB word [value]</c>). <see cref="SettingItem.Name"/> is the word.</summary>
@@ -502,6 +590,8 @@ public sealed class TabWord : SettingItem
 
     /// <summary>Optional value substituted when the whole word is typed and Tab is pressed.</summary>
     public string? Value { get; set; }
+
+    protected override void CopyMembers(SettingItem source) => Value = ((TabWord)source).Value;
 }
 
 /// <summary>
@@ -528,6 +618,14 @@ public sealed class DirectionSetting : SettingItem
     /// <summary>The command speedwalking sends (the first command, or the character itself).</summary>
     public string Command => Commands.Count > 0 ? Commands[0] : Character;
 
+    protected override void CopyMembers(SettingItem source)
+    {
+        var d = (DirectionSetting)source;
+        ReverseCharacter = d.ReverseCharacter;
+        MapDirection = d.MapDirection;
+        Commands = new List<string>(d.Commands);
+    }
+
     protected override void CloneMembers(SettingItem copy, bool newIds) => ((DirectionSetting)copy).Commands = new List<string>(Commands);
 
     public override string ToString() => $"#DIR {Character}{ReverseCharacter} {string.Join('|', Commands)} {MapDirection}";
@@ -549,6 +647,14 @@ public sealed class LocationSetting : SettingItem
 
     /// <summary>GUID of the map object (<see cref="ClassObjectType.Map"/> folder) the location belongs to, if any.</summary>
     public string? MapGuid { get; set; }
+
+    protected override void CopyMembers(SettingItem source)
+    {
+        var l = (LocationSetting)source;
+        RoomId = l.RoomId;
+        Color = l.Color;
+        MapGuid = l.MapGuid;
+    }
 }
 
 public sealed class Alarm : ScriptedSetting
@@ -563,6 +669,13 @@ public sealed class Alarm : ScriptedSetting
     public string TimeSpec { get; set; } = "";
 
     public bool Temporary { get; set; }
+
+    protected override void CopyScriptedMembers(ScriptedSetting source)
+    {
+        var a = (Alarm)source;
+        TimeSpec = a.TimeSpec;
+        Temporary = a.Temporary;
+    }
 }
 
 /// <summary>Macro options (cMUD "Editing Macros").</summary>
@@ -590,6 +703,8 @@ public sealed class Macro : ScriptedSetting
     public MacroOptions Options { get; set; } = MacroOptions.Default;
 
     public bool Has(MacroOptions o) => (Options & o) == o;
+
+    protected override void CopyScriptedMembers(ScriptedSetting source) => Options = ((Macro)source).Options;
 }
 
 /// <summary>cMUD button types (COM <c>cButtonType</c>).</summary>
@@ -634,6 +749,17 @@ public sealed class Button : ScriptedSetting
 
     /// <summary>Tooltip text.</summary>
     public string? ToolTip { get; set; }
+
+    protected override void CopyScriptedMembers(ScriptedSetting source)
+    {
+        var b = (Button)source;
+        Type = b.Type;
+        Caption = b.Caption;
+        OffCaption = b.OffCaption;
+        OffScript = b.OffScript;
+        Variable = b.Variable;
+        ToolTip = b.ToolTip;
+    }
 }
 
 /// <summary>
@@ -651,6 +777,13 @@ public sealed class EventSetting : ScriptedSetting
     /// <summary>Parameter names as declared (cMUD "$param1,$param2"), bound to the event arguments by position.</summary>
     public List<string> Parameters { get; private set; } = new();
 
+    protected override void CopyScriptedMembers(ScriptedSetting source)
+    {
+        var e = (EventSetting)source;
+        EventName = e.EventName;
+        Parameters = new List<string>(e.Parameters);
+    }
+
     protected override void CloneMembers(SettingItem copy, bool newIds) => ((EventSetting)copy).Parameters = new List<string>(Parameters);
 }
 
@@ -660,6 +793,8 @@ public sealed class PathSetting : SettingItem
     public override SettingKind Kind => SettingKind.Path;
 
     public string Speedwalk { get; set; } = "";
+
+    protected override void CopyMembers(SettingItem source) => Speedwalk = ((PathSetting)source).Speedwalk;
 }
 
 /// <summary>
@@ -678,6 +813,16 @@ public sealed class Gauge : SettingItem
     public string? LowExpression { get; set; }
 
     public string? Color { get; set; }
+
+    protected override void CopyMembers(SettingItem source)
+    {
+        var g = (Gauge)source;
+        Caption = g.Caption;
+        ValueExpression = g.ValueExpression;
+        MaxExpression = g.MaxExpression;
+        LowExpression = g.LowExpression;
+        Color = g.Color;
+    }
 }
 
 public sealed class StatusBarItem : SettingItem
@@ -685,4 +830,6 @@ public sealed class StatusBarItem : SettingItem
     public override SettingKind Kind => SettingKind.StatusBar;
 
     public string Expression { get; set; } = "";
+
+    protected override void CopyMembers(SettingItem source) => Expression = ((StatusBarItem)source).Expression;
 }

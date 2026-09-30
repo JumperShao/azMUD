@@ -74,4 +74,31 @@ public sealed class GmcpTests : LuaTestBase
         Assert.Equal(77L, Run("return hp"));
         Assert.Equal(77L, Run("return amud.gmcp.get('Char.Vitals').hp"));
     }
+
+    [Fact]
+    public void Package_names_are_case_insensitive_in_the_gmcp_table()
+    {
+        Host.Gmcp["char.vitals"] = "{\"hp\": 90}";            // Aardwolf's lowercase
+        Host.Gmcp["Room.Info"] = "{\"num\": 5, \"exits\": {\"n\": 6}}"; // IRE's capitals
+        Assert.Equal(90L, Run("return gmcp.Char.Vitals.hp"));
+        Assert.Equal(90L, Run("return gmcp.char.vitals.hp"));
+        Assert.Equal(90L, Run("return gmcp.CHAR.VITALS.hp"));
+        Assert.Equal(6L, Run("return gmcp.room.info.exits.n"));
+        Assert.Equal(5L, Run("return amud.gmcp.get('ROOM.INFO').num"));
+        // The table keeps the server's casing, so pairs() shows one entry.
+        Assert.Equal("char", Run("for k in pairs(gmcp) do if k:lower() == 'char' then return k end end"));
+        Host.Gmcp["Char.Status"] = "{\"level\": 3}";          // a later message in the other casing joins the same table
+        Assert.Equal(3L, Run("return gmcp.char.Status.level"));
+        Assert.Equal(1L, Run("local n = 0 for k in pairs(gmcp) do if k:lower() == 'char' then n = n + 1 end end return n"));
+    }
+
+    [Fact]
+    public void Supports_can_be_listed_and_changed()
+    {
+        Assert.Equal("Char 1,Room 1", Run("return table.concat(amud.gmcp.supports(), ',')"));
+        Run("amud.gmcp.add('IRE.Rift 1', {'External.Discord 1'})");
+        Assert.Equal(("Core.Supports.Add", "[\"IRE.Rift 1\",\"External.Discord 1\"]"), Host.GmcpSent[^1]);
+        Run("amud.gmcp.remove('Group')");
+        Assert.Equal(("Core.Supports.Remove", "[\"Group\"]"), Host.GmcpSent[^1]);
+    }
 }

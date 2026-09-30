@@ -32,14 +32,19 @@ public class SettingsEditorTests
 
         public T Node<T>(int index = 0) where T : SettingNodeViewModel => (T)Editor.Nodes[index];
 
-        /// <summary>Asserts that exactly one edit of <paramref name="item"/> was reported since the last call, and resets.</summary>
+        /// <summary>
+        /// Asserts that there are unsaved edits of <paramref name="item"/> only, saves them, and checks that Save reported
+        /// exactly that setting to the session.
+        /// </summary>
         public void AssertEdited(SettingItem item)
         {
             Assert.True(Editor.IsDirty);
+            Assert.Empty(Changes);
+            Editor.Save();
+            Assert.False(Editor.IsDirty);
             Assert.NotEmpty(Changes);
             Assert.All(Changes, c => Assert.Same(item, c));
             Changes.Clear();
-            Editor.IsDirty = false;
         }
 
         public void AssertNotEdited()
@@ -67,18 +72,23 @@ public class SettingsEditorTests
         h.Editor.AddCommand.Execute(kind);
 
         var folder = (ClassFolder)h.Profile.Root.Children[0];
-        var item = Assert.Single(folder.Children);
-        Assert.IsType(modelType, item);
-        Assert.Equal(kind, item.Kind);
+        Assert.Empty(folder.Children); // a draft until Save
         var node = h.Editor.Selected;
         Assert.NotNull(node);
         Assert.IsType(nodeType, node);
-        Assert.Same(item, node!.Model);
+        Assert.True(node!.IsNew);
         Assert.Same(h.Editor.Nodes[0], node.Parent);
         Assert.NotEqual("", node.Label);
         Assert.NotEqual("", node.Badge);
         Assert.True(h.Editor.IsDirty);
-        Assert.Same(item, h.Changes.Last());
+
+        h.Editor.Save();
+        var item = Assert.Single(folder.Children);
+        Assert.IsType(modelType, item);
+        Assert.Equal(kind, item.Kind);
+        Assert.Same(item, node.Model);
+        Assert.False(node.IsNew);
+        Assert.Null(h.Changes.Last()); // a structural change
         Assert.Equal("1 settings in 1 classes", h.Editor.Summary);
     }
 
@@ -99,18 +109,19 @@ public class SettingsEditorTests
         Assert.Equal("add", node.Label);
 
         node.ParametersText = "$a,  $b ,";
-        Assert.Equal(["$a", "$b"], f.Parameters);
+        Assert.Empty(f.Parameters); // not yet
         Assert.Equal("$a, $b", node.ParametersText);
         h.AssertEdited(f);
+        Assert.Equal(["$a", "$b"], f.Parameters);
 
         node.ParametersText = "$a, $b";
         h.AssertNotEdited();
 
         node.Script = "#RETURN %1+%2";
         node.Language = ScriptLanguage.Lua;
+        h.AssertEdited(f);
         Assert.Equal("#RETURN %1+%2", f.Script);
         Assert.Equal(ScriptLanguage.Lua, f.Language);
-        h.AssertEdited(f);
 
         node.Name = "";
         Assert.Equal("(unnamed function)", node.Label);
@@ -127,20 +138,20 @@ public class SettingsEditorTests
         var labels = 0;
         node.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(node.Label)) labels++; };
         node.Caption = "-";
-        Assert.Equal("-", m.Caption);
         Assert.Equal("──── (separator)", node.Label);
         Assert.Equal(1, labels);
         h.AssertEdited(m);
+        Assert.Equal("-", m.Caption);
 
         node.SubMenuClass = "  Spells ";
-        Assert.Equal("Spells", m.SubMenuClass);
+        Assert.Equal("Spells", node.SubMenuClass);
         node.SubMenuClass = "";
-        Assert.Null(m.SubMenuClass);
         node.Name = "kickid";
         node.Script = "kick %selword";
+        h.AssertEdited(m);
+        Assert.Null(m.SubMenuClass);
         Assert.Equal("kickid", m.Name);
         Assert.Equal("kick %selword", m.Script);
-        h.AssertEdited(m);
 
         node.Caption = "";
         Assert.Equal("kickid", node.Label);
@@ -155,13 +166,13 @@ public class SettingsEditorTests
         Assert.Equal("fireball", node.Label);
 
         node.Value = "cast 'fireball'";
-        Assert.Equal("cast 'fireball'", t.Value);
         Assert.Equal("cast 'fireball'", node.Detail);
         h.AssertEdited(t);
+        Assert.Equal("cast 'fireball'", t.Value);
 
         node.Value = "";
-        Assert.Null(t.Value);
         h.AssertEdited(t);
+        Assert.Null(t.Value);
 
         node.Name = "";
         Assert.Equal("(no word)", node.Label);
@@ -179,28 +190,28 @@ public class SettingsEditorTests
         var names = 0;
         node.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(node.Name)) names++; };
         node.Character = "y";
-        Assert.Equal("y", d.Name);
         Assert.Equal(1, names);
         node.ReverseCharacter = "n";
-        Assert.Equal("n", d.ReverseCharacter);
         Assert.Equal("y ⇄ n", node.Label);
         h.AssertEdited(d);
+        Assert.Equal("y", d.Name);
+        Assert.Equal("n", d.ReverseCharacter);
 
         node.CommandsText = "northwest | nw";
-        Assert.Equal(["northwest", "nw"], d.Commands);
         Assert.Equal("northwest|nw", node.CommandsText);
-        Assert.Equal("northwest", d.Command);
-        Assert.Equal("northwest|nw · NorthWest", node.Detail);
+        Assert.Equal("northwest | nw · NorthWest", node.Detail);
         h.AssertEdited(d);
+        Assert.Equal(["northwest", "nw"], d.Commands);
+        Assert.Equal("northwest", d.Command);
 
         node.MapDirection = DirectionChoice.None;
-        Assert.Null(d.MapDirection);
         Assert.Same(DirectionChoice.None, node.MapDirection);
         h.AssertEdited(d);
+        Assert.Null(d.MapDirection);
 
         node.MapDirection = EnumLists.MapDirections.Single(c => c.Value == Direction.Up);
-        Assert.Equal(Direction.Up, d.MapDirection);
         h.AssertEdited(d);
+        Assert.Equal(Direction.Up, d.MapDirection);
 
         Assert.Equal("none", EnumLists.MapDirections[0].ToString());
         Assert.Equal(Enum.GetValues<Direction>().Length + 1, EnumLists.MapDirections.Count);
@@ -217,18 +228,18 @@ public class SettingsEditorTests
         Assert.Equal("#0000FF", node.ColorText);
 
         node.RoomId = 42;
-        Assert.Equal(42, l.RoomId);
         Assert.Equal("room 42", node.Detail);
         h.AssertEdited(l);
+        Assert.Equal(42, l.RoomId);
 
         node.RoomId = null;
-        Assert.Null(l.RoomId);
         h.AssertEdited(l);
+        Assert.Null(l.RoomId);
 
         node.ColorText = "#ff8000";
-        Assert.Equal(new RgbColor(255, 128, 0), l.Color);
         Assert.Equal("#FF8000", node.ColorText);
         h.AssertEdited(l);
+        Assert.Equal(new RgbColor(255, 128, 0), l.Color);
 
         node.ColorText = "orange";
         node.ColorText = "#12345";
@@ -236,10 +247,12 @@ public class SettingsEditorTests
         h.AssertNotEdited();
 
         node.MapGuid = " {ABC} ";
+        Assert.Equal("{ABC}", node.MapGuid);
+        h.AssertEdited(l);
         Assert.Equal("{ABC}", l.MapGuid);
         node.MapGuid = "";
-        Assert.Null(l.MapGuid);
         h.AssertEdited(l);
+        Assert.Null(l.MapGuid);
     }
 
     [Fact]
@@ -251,14 +264,14 @@ public class SettingsEditorTests
         Assert.True(node.ParseArguments);
 
         node.ParametersText = "$target, $n";
-        Assert.Equal(["$target", "$n"], a.Parameters);
         h.AssertEdited(a);
+        Assert.Equal(["$target", "$n"], a.Parameters);
 
         node.AutoAppend = true;
         node.ParseArguments = false;
+        h.AssertEdited(a);
         Assert.True(a.AutoAppend);
         Assert.False(a.ParseArguments);
-        h.AssertEdited(a);
     }
 
     [Fact]
@@ -271,35 +284,35 @@ public class SettingsEditorTests
         Assert.False(node.Verbatim);
 
         node.Verbatim = true;
-        Assert.True(t.Has(TriggerFlags.Verbatim));
         h.AssertEdited(t);
+        Assert.True(t.Has(TriggerFlags.Verbatim));
 
         node.TriggerOnTrigger = false;
-        Assert.True(t.Has(TriggerFlags.NoTriggerOnTrigger));
+        Assert.False(node.TriggerOnTrigger);
         node.TriggerOnTrigger = true;
+        h.AssertNotEdited(); // changed back: nothing to save
         Assert.False(t.Has(TriggerFlags.NoTriggerOnTrigger));
-        h.AssertEdited(t);
 
         node.LineColor = " red ";
-        Assert.Equal("red", t.LineColor);
+        Assert.Equal("red", node.LineColor);
         node.LineColor = "";
-        Assert.Null(t.LineColor);
         node.Param = 3;
-        Assert.Equal(3, t.Param);
         h.AssertEdited(t);
+        Assert.Null(t.LineColor);
+        Assert.Equal(3, t.Param);
 
         node.TriggerType = TriggerConditionType.Expression;
+        h.AssertEdited(t);
         Assert.Equal(TriggerConditionType.Expression, t.TriggerType);
         Assert.False(t.Has(TriggerFlags.OnInput));
-        h.AssertEdited(t);
 
         var onInput = 0;
         node.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(node.OnInput)) onInput++; };
         node.TriggerType = TriggerConditionType.CommandInput;
-        Assert.True(t.Has(TriggerFlags.OnInput));
-        Assert.True(t.IsInputTrigger);
         Assert.Equal(1, onInput);
         h.AssertEdited(t);
+        Assert.True(t.Has(TriggerFlags.OnInput));
+        Assert.True(t.IsInputTrigger);
     }
 
     [Fact]
@@ -309,12 +322,15 @@ public class SettingsEditorTests
         var h = new Harness(t);
         var node = h.Node<TriggerNodeViewModel>();
         node.AddConditionCommand.Execute(null);
+        Assert.Empty(t.Conditions);
         h.AssertEdited(t);
+        Assert.Single(t.Conditions);
 
         var state = node.SelectedCondition!;
         state.LineColor = "#00ff00";
-        Assert.Equal("#00ff00", t.Conditions[0].LineColor);
+        Assert.Null(t.Conditions[0].LineColor);
         h.AssertEdited(t);
+        Assert.Equal("#00ff00", t.Conditions[0].LineColor);
     }
 
     [Fact]
@@ -328,13 +344,13 @@ public class SettingsEditorTests
         Assert.False(node.DaisyChain);
 
         node.Send = false;
-        Assert.Equal(MacroOptions.None, m.Options);
         h.AssertEdited(m);
+        Assert.Equal(MacroOptions.None, m.Options);
 
         node.Append = true;
         node.DaisyChain = true;
-        Assert.Equal(MacroOptions.Append | MacroOptions.DaisyChain, m.Options);
         h.AssertEdited(m);
+        Assert.Equal(MacroOptions.Append | MacroOptions.DaisyChain, m.Options);
     }
 
     [Fact]
@@ -348,38 +364,38 @@ public class SettingsEditorTests
         var changed = new List<string?>();
         node.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
         node.ObjectType = ClassObjectType.Module;
-        Assert.Equal(ClassObjectType.Module, c.ObjectType);
         Assert.True(node.IsModule);
         Assert.Equal("Module", node.KindName);
         Assert.Contains(nameof(node.IsModule), changed);
         Assert.Contains(nameof(node.KindName), changed);
         h.AssertEdited(c);
+        Assert.Equal(ClassObjectType.Module, c.ObjectType);
 
         node.IsModule = false;
-        Assert.Equal(ClassObjectType.Class, c.ObjectType);
         node.ObjectType = ClassObjectType.Map;
         node.IsModule = false; // not a module: unchanged
-        Assert.Equal(ClassObjectType.Map, c.ObjectType);
         Assert.Equal("Map object", node.KindName);
         h.AssertEdited(c);
+        Assert.Equal(ClassObjectType.Map, c.ObjectType);
 
         node.Remove = true;
         node.Hidden = true;
         node.SubMenu = true;
         node.SetDefault = true;
         node.EnableOnConnect = true;
+        h.AssertEdited(c);
         Assert.Equal(ClassFlags.Remove | ClassFlags.Hidden | ClassFlags.SubMenu | ClassFlags.SetDefault | ClassFlags.EnableOnConnect, c.Flags);
         node.Hidden = false;
-        Assert.False(c.Has(ClassFlags.Hidden));
         h.AssertEdited(c);
+        Assert.False(c.Has(ClassFlags.Hidden));
 
         node.OnEnableScript = "#echo on";
         node.OnDisableScript = "#echo off";
         node.ScriptLanguage = ScriptLanguage.Lua;
+        h.AssertEdited(c);
         Assert.Equal("#echo on", c.OnEnableScript);
         Assert.Equal("#echo off", c.OnDisableScript);
         Assert.Equal(ScriptLanguage.Lua, c.ScriptLanguage);
-        h.AssertEdited(c);
     }
 
     [Fact]
@@ -393,14 +409,14 @@ public class SettingsEditorTests
         var h = new Harness(v);
         var node = h.Node<VariableNodeViewModel>();
         node.Sorted = true;
-        Assert.True(v.Sorted);
         h.AssertEdited(v);
+        Assert.True(v.Sorted);
 
         node.Type = VariableType.ExpandedString;
         node.ParametersText = "$who";
+        h.AssertEdited(v);
         Assert.Equal(VariableType.ExpandedString, v.Type);
         Assert.Equal(["$who"], v.Parameters);
-        h.AssertEdited(v);
     }
 
     [Fact]
@@ -413,21 +429,21 @@ public class SettingsEditorTests
 
         node.Name = "greet";
         Assert.Equal("onConnect (greet)", node.Label);
-        Assert.Equal("onConnect", e.EventName);
         h.AssertEdited(e);
+        Assert.Equal("onConnect", e.EventName);
 
         var labels = 0;
         node.PropertyChanged += (_, a) => { if (a.PropertyName == nameof(node.Label)) labels++; };
         node.EventName = "onRoomEnter";
-        Assert.Equal("onRoomEnter", e.EventName);
-        Assert.Equal("greet", e.Name);
         Assert.Equal("onRoomEnter (greet)", node.Label);
         Assert.Equal(1, labels);
         h.AssertEdited(e);
+        Assert.Equal("onRoomEnter", e.EventName);
+        Assert.Equal("greet", e.Name);
 
         node.ParametersText = "$room";
-        Assert.Equal(["$room"], e.Parameters);
         h.AssertEdited(e);
+        Assert.Equal(["$room"], e.Parameters);
 
         node.EventName = "";
         node.Name = "";
@@ -445,25 +461,27 @@ public class SettingsEditorTests
         var changed = new List<string?>();
         node.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
         node.Type = ButtonType.Toggle;
-        Assert.True(b.IsToggle);
         Assert.True(node.IsToggle);
         Assert.Contains(nameof(node.IsToggle), changed);
         h.AssertEdited(b);
+        Assert.True(b.IsToggle);
 
         node.IsToggle = false;
-        Assert.Equal(ButtonType.Push, b.Type);
         Assert.Contains(nameof(node.Type), changed);
+        Assert.Equal(ButtonType.Push, node.Type);
         node.Type = ButtonType.Menu;
         Assert.False(node.IsToggle);
         h.AssertEdited(b);
+        Assert.Equal(ButtonType.Menu, b.Type);
 
         node.Variable = "afk";
         node.ToolTip = "Go away";
+        h.AssertEdited(b);
         Assert.Equal("afk", b.Variable);
         Assert.Equal("Go away", b.ToolTip);
         node.Variable = "";
-        Assert.Null(b.Variable);
         h.AssertEdited(b);
+        Assert.Null(b.Variable);
 
         Assert.Equal("Go away", new ButtonBarItemViewModel(b, (_, _) => { }).ToolTip);
     }
@@ -475,11 +493,11 @@ public class SettingsEditorTests
         var h = new Harness(g);
         var node = h.Node<GaugeNodeViewModel>();
         node.LowExpression = "@maxhp/4";
+        h.AssertEdited(g);
         Assert.Equal("@maxhp/4", g.LowExpression);
-        h.AssertEdited(g);
         node.LowExpression = "";
-        Assert.Null(g.LowExpression);
         h.AssertEdited(g);
+        Assert.Null(g.LowExpression);
     }
 
     [Fact]
@@ -490,9 +508,10 @@ public class SettingsEditorTests
         var node = h.Node<TabWordNodeViewModel>();
         Assert.False(node.Transient);
         node.Transient = true;
+        Assert.False(t.Transient);
+        h.AssertEdited(t);
         Assert.True(t.Transient);
         Assert.True(t.IsEffectivelyTransient);
-        h.AssertEdited(t);
     }
 
     /// <summary>Every panel (old and new kinds) is found by its DataTemplate and binds without errors.</summary>
@@ -529,15 +548,21 @@ public class SettingsEditorTests
             Ui.Drain();
 
             var kinds = new HashSet<SettingKind>();
+            h.Editor.SelectedPackage = h.Editor.Packages[0]; // All
             foreach (var node in h.Editor.Nodes)
             {
                 h.Editor.Selected = node;
                 if (node is TriggerNodeViewModel t) t.SelectedCondition = t.Conditions[0];
-                Ui.Drain();
-                // The panel's header shows the kind name: its DataTemplate was applied (not the ToString fallback).
-                var panel = window.GetVisualDescendants().OfType<ContentControl>()
-                    .Single(c => ReferenceEquals(c.Content, node) && c.ContentTemplate is null && c.Parent is ScrollViewer);
-                Assert.Contains(panel.GetVisualDescendants().OfType<TextBlock>(), tb => tb.Text == node.KindName);
+                foreach (var tab in h.Editor.AvailableTabs)
+                {
+                    h.Editor.ActiveTab = tab;
+                    Ui.Drain();
+                    // The header shows "Kind: label", and the kind's Name/Language row template was applied.
+                    Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), tb => tb.Text == node.HeaderTitle && tb.IsEffectivelyVisible);
+                    var primary = window.GetVisualDescendants().OfType<ContentControl>()
+                        .Single(c => ReferenceEquals(c.Content, node) && c.Parent is Avalonia.Controls.Border { Classes: var cls } && cls.Contains("primaryRow"));
+                    Assert.NotEmpty(primary.GetVisualDescendants().OfType<TextBlock>());
+                }
                 kinds.Add(node.Kind);
             }
             Assert.Equal(Enum.GetValues<SettingKind>().Length, kinds.Count);

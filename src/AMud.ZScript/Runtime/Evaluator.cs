@@ -86,6 +86,11 @@ internal sealed class Evaluator
                 return ApplyKeys(ReadLocal(lo.Name, f), lo.Keys, f);
             case ParamExpr p:
                 return ReadParam(p.Index, p.Rest, f);
+            case PredefinedExpr { Name: "gmcp" } gm:
+                // %gmcp.char.vitals.hp: only the packages on the literal path are decoded; a missing key is empty.
+                return ApplyTableKeys(_engine.Predefined.Gmcp(f, LiteralPath(gm.Keys)), gm.Keys, f);
+            case PredefinedExpr { Name: "gmcp_errors" } ge:
+                return ApplyTableKeys(_engine.Predefined.Get(ge.Name, f), ge.Keys, f);
             case PredefinedExpr pd:
                 return ApplyKeys(_engine.Predefined.Get(pd.Name, f), pd.Keys, f);
             case FunctionCallExpr fc:
@@ -95,6 +100,32 @@ internal sealed class Evaluator
             default:
                 throw new ZScriptRuntimeException($"Cannot evaluate {expr.GetType().Name}");
         }
+    }
+
+    /// <summary>
+    /// Keys into a data table (<c>%gmcp</c>): as <see cref="ApplyKeys"/>, but a key that is not there gives an empty
+    /// value rather than the text of the rest of the chain.
+    /// </summary>
+    private ZValue ApplyTableKeys(ZValue value, IReadOnlyList<KeySegment> keys, ExecutionFrame f)
+    {
+        for (var i = 0; i < keys.Count; i++)
+        {
+            if (value.Kind == ZValueKind.Null) return ZValue.Null;
+            value = ApplyKeys(value, [keys[i]], f);
+        }
+        return value;
+    }
+
+    /// <summary>The leading literal keys of a key chain (<c>.char.vitals.hp</c>), or null when it starts with a dynamic key.</summary>
+    private static List<string>? LiteralPath(IReadOnlyList<KeySegment> keys)
+    {
+        List<string>? path = null;
+        foreach (var k in keys)
+        {
+            if (k.Literal is null || k.Args is not null) break;
+            (path ??= new()).Add(k.Literal);
+        }
+        return path;
     }
 
     private ZValue ReadVariable(string path, ExecutionFrame f, bool textContext)

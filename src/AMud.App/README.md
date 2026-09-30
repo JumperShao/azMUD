@@ -27,10 +27,10 @@ client session gets both script engines (see *Scripting* below).
 | `Mapping/` | `SessionMapper`: one session ↔ its map (open/create/save, GMCP/MXP/text room data, failure messages, movement, mapper events, Fast/Safe/Slow walking, per-profile `MapperSettings`) |
 | `Output/` | `OutputBuffer` — ring-buffer scrollback addressed by absolute line index, plus the prompt/partial line (lines already shown can be replaced and removed); `OutputFormatter` (text, ANSI and HTML for copying and saving) |
 | `Input/` | `KeyNames` (Avalonia key → zMUD notation), `IKeyMacroHandler` + `ProfileKeyMacroHandler` (macro Send/Append/Daisy chain), `CommandHistory`, `WordCompletionIndex`, `ICommandLineController` / `ICommandLineEditor` / `ICommandLineText` |
-| `Controls/` | `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper), `KeyCaptureBox` (the map control is `AMud.Mapper.UI.MapView`) |
-| `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`, `SessionViewModel.AutoLog.cs`: one tab), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `AutoLogWizardViewModel` (+ `IAutoLogDialogs`), `SettingsEditorViewModel` + `SettingNodes.cs` (one node VM per `SettingKind`), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MoveRoomsViewModel`, `MapperPreferencesViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `PreferencesViewModel`, `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`) |
-| `Views/` | `SessionView` (one tab's content), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `DebuggerWindow`, `HelpWindow`, `SettingsEditorWindow`, `MapperWindow`, `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `MapperPreferencesWindow`, `PreferencesWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked and detached), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
-| `Services/` | `IProfileStore` + `NativeProfileStore` (AMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles`, `CrashReporter` (crash and error logs, the abnormal-exit notice), `BackgroundActivity` (no App Nap while connected) |
+| `Controls/` | `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper: highlighting, error underlines, caret), `KeyCaptureBox` (the map control is `AMud.Mapper.UI.MapView`) |
+| `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`, `SessionViewModel.AutoLog.cs`: one tab), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `AutoLogWizardViewModel` (+ `IAutoLogDialogs`), `SettingsEditorViewModel` (+ `.Panels.cs`: tabs, filters, packages, XML) + `SettingNodes.cs` (one node VM per `SettingKind`, drafts) + `SettingEditorSupport.cs` (`SettingFactory`, `SettingSnapshot`), `CompiledCode.cs` (`ScriptAnalysis`, `LuaSyntax`, `AstPrinter`), `PatternWizardViewModel`, `ScriptWizardViewModel` (+ the step view models), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MoveRoomsViewModel`, `MapperPreferencesViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `PreferencesViewModel`, `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`) |
+| `Views/` | `SessionView` (one tab's content), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `DebuggerWindow`, `HelpWindow`, `SettingsEditorWindow` (+ `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `ScriptWizardView`), `MapperWindow`, `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `MapperPreferencesWindow`, `PreferencesWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked and detached), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
+| `Services/` | `IProfileStore` + `NativeProfileStore` (session folders, AMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`SessionPaths`/`SessionFolders` (where data lives), `AppDataMigration` (the old app-data folder), `PackageLibrary` (shared packages), `PackageExport` (writing a package back, exports), `PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles`, `CrashReporter` (crash and error logs, the abnormal-exit notice), `BackgroundActivity` (no App Nap while connected) |
 | `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark); `Controls.axaml` — control styles referencing those resources |
 | `Assets/` | `Highlighting/ZScript.xshd`, `Highlighting/Lua.xshd` for the script editor; `aMUD.png` (a copy of `build/icon/png/aMUD-256.png`), the window icon |
 
@@ -106,9 +106,11 @@ our own jobs stay at about 10–25 ms.
   names and abbreviations resolved through `Parse`; setting commands return the created/changed setting),
   `zs.func.*` (`CallFunction`), `zs.sys.*` (`GetPredefined`), `zs.execfunc` (`CallUserFunction`) and
   `zs.eval`/`amud.eval` (`EvaluateExpression`). Lists and records cross as .NET lists and dictionaries.
-* Per-profile folders: `<ApplicationData>/aMUD/sessions/<profile>/` is zScript's `DataDirectory` (`#FILE`, `#READ`),
-  `scripts/` in it is Lua's `ScriptsDirectory` (`require`, `dofile`), and `logs/` holds logs (`ClientSessionFactory.DataDirectory`
-  changes the root; the tests use a temp folder).
+* Session folders: `~/.aMUD/sessions/<session>/` (see *Where aMUD keeps your data*). `data/` in it is zScript's
+  `DataDirectory` (`#FILE`, `#READ`, `#SQLDB`, record databases, `%getglobal`, `#LOAD`, `#IMAGE`), `scripts/` is Lua's
+  `ScriptsDirectory` (`require`, `dofile`), `logs/` holds logs and `sounds/` sounds. `SessionScripting.Attach` creates
+  them and marks the folder in use (`SessionFolders.Use`), so renaming the session does not move it under the engines.
+  `ClientSessionFactory.DataDirectory` changes the root (the tests use a temp folder).
 * Events: `onLoad` is raised once before the first connect, `onConnect`/`onDisconnect` by the client session and
   `onExit` when the session closes; handlers in either language run. Settings-editor edits call
   `NotifySettingsChanged`, which drops the engines' caches (`IScriptEngine.SettingsChanged`).
@@ -158,13 +160,35 @@ which is already a real dialog here.
 
 `SessionMapper` (`Mapping/`) connects a session to its map:
 
-* **Opening.** When a session starts and `Profile.MapFile` exists, the map is loaded on a worker thread
-  (`MapService.Open`, which also reads the map's `.ini`) and attached on the UI thread: `ClientSession.Map` is set and
-  `MapService.ApplyProfile(Profile)` merges the profile's enabled direction settings (`Profile.Active<DirectionSetting>()`)
-  over the map's DirTbl and loads the enabled location markers (`LocationSetting`s); the speedwalk character comes from
-  `Profile.Syntax`. The position is restored from the last known room (`amud.mapper.room`), or from the room of the
-  first location marker (cMUD keeps the character's marker on the current room), or from the session's cached GMCP
-  `Room.Info` when the map finishes loading after the MUD has already sent it. A missing file is reported, and the panel offers Open Map… / New Map….
+* **Opening.** When a session starts and `Profile.MapFile` exists, the map is loaded on a worker thread and attached
+  on the UI thread: `ClientSession.Map` is set and `MapService.ApplyProfile(Profile)` merges the profile's enabled
+  direction settings (`Profile.Active<DirectionSetting>()`) over the map's DirTbl and loads the enabled location markers
+  (`LocationSetting`s); the map's `.ini` preferences are applied; the speedwalk character comes from `Profile.Syntax`.
+  A missing file is reported, and the panel offers Open Map… / New Map….
+* **Where maps live.** New Map creates `map.dbm` (then `map (2).dbm`…) in the session folder, without a file dialog.
+  Open Map uses the chosen file **in place**, because several sessions may deliberately share one map. Import Map asks:
+  **Copy into Session** (the default, also when the dialog is dismissed) copies the map and its `.ini` into the session
+  folder (`SessionMaps.CopyIntoSession`: a copy with the same contents is reused, an edited one is never overwritten)
+  and opens the copy, so the original cMUD file is never written; **Use Original File** opens it in place. Importing a
+  cMUD session folder copies its map the same way. `Profile.MapFile` is saved relative when the map is inside the
+  session folder and absolute otherwise.
+* **Remembered location.** Each session keeps its last known room in its own profile, not in the map: a location
+  marker (`LocationSetting`, cMUD's kind 14) named `lastroom` with the room key in `RoomId` and the map's identity in
+  `MapGuid` (a `.dbm` has no GUID, so it is the map's canonical path), plus the room's vnum (`amud.mapper.roomVnum`).
+  It is updated on every room change, on disconnect and when the map closes, and the profile is saved in the
+  background a few seconds later (`ProfileLibrary.MarkDirty`). When the map opens, the room is restored before any
+  room data arrives, so a MUD that sends no GMCP or MXP still shows the character where they were: the marker's room
+  when it belongs to this map and still exists, else the room with the remembered vnum (a rebuilt or different map of
+  the same MUD), else the room key of older versions (`amud.mapper.room`), else the profile's first other location
+  marker. GMCP `Room.Info` or MXP room tags, when they arrive, override it (also the cached GMCP `Room.Info` when the map
+  finishes loading after the MUD has already sent it).
+* **Shared maps.** Sessions of one process that open the same `.dbm` share one in-memory `MapDatabase`
+  (`SharedMapRegistry`, keyed by the canonical path, reference counted): an edit or an automapped room made by one shows
+  at once in the other's view. Each session still has its own `MapService` on it, so its own tracker (current room),
+  walker, undo history and view state. Saves go through the registry one at a time and only write when there are
+  changes; the map is saved and dropped when the last session closes it. While a map is open, `<map>.amud-lock` next
+  to it names the process. When another running aMUD holds the map, it opens read-only with a warning in the status
+  bar instead of two processes overwriting each other; a lock left by a process that no longer runs is taken over.
 * **Room data.** Where rooms come from is the profile's capture method (Mapper Preferences, `MapperSettings`): **Auto**
   (the default) uses GMCP `Room.Info` when the MUD sends it, else MXP room tags, else the plain-text capture; **Gmcp**,
   **Mxp**, **Text** and **Scripts** (`#TAG` only) force one. GMCP `Room.Info` → `MapService.OnGmcp` path (tracker). MXP
@@ -186,8 +210,8 @@ which is already a real dialog here.
   `onRoomWalk` (walking through a room on the path) and `onWalkEnd`. `%1` is the room (key or vnum per room mode).
   cMUD passes no arguments, so this is an addition.
 * **Map mode** creates rooms through the tracker. In an empty map, the first observed room is created at 0,0.
-* **Saving.** The map is saved on disconnect, when the session closes, and every minute when it has changes
-  (`AutoSaveInterval`). File › Save Map saves it on demand.
+* **Saving.** The map is saved on disconnect, when the last session using it closes, and every minute when it has
+  changes (`AutoSaveInterval`). File › Save Map saves it on demand.
 * **Walking** (double-click, "Walk Here", the search results): computes the path (door commands included per
   AutoDoor) and walks it with a `MapWalker` in the walk mode (toolbar or Mapper Preferences; stored per profile and
   mirrored to `%walkmode`, else the map's `MapSpeed`, Safe by default). **Fast** and **Safe** send every step at once: with a
@@ -333,7 +357,7 @@ Settings (Settings Editor, Mapper Preferences, Set Up Auto-Login…), Window (Ne
 **Sessions dialog** — profile list with name/address, New/Duplicate/Delete, editable name/host/port/encoding/
 character/password/map file, "Save the password in the macOS Keychain" (or the platform's store), "Log in
 automatically" (with what AutoLog will do for the session and, while the character and password are blank, Detect My
-Next Login, which also undoes "Never"; see *AutoLog*), the session's packages (Add Package…, ×), Connect (double-click works
+Next Login, which also undoes "Never"; see *AutoLog*), the packages the session loads (a summary: they are managed in the package editor), Connect (double-click works
 too). The details are a **draft** (`ProfileItemViewModel`): nothing changes until **Save** (⌘S / Ctrl+S; enabled once
 something differs from the saved values, so changing a field back leaves nothing to save; the list marks the session
 "● unsaved"), and **Revert** throws the edits away. Selecting another session, Close (or the window's close button) and
@@ -345,9 +369,17 @@ running session made meanwhile (AutoLog filling in the character) are kept. **Im
 Sessions…** reads cMUD's global session list (`sessions.db`, `CmudSessionList`): the schema is undocumented, so as in
 AMud.Import's session-folder importer every table with a host column is read, with the name, port, character,
 password and folder from the columns whose names suggest them; sessions whose name is already in the list are
-skipped, passwords go to the credential store. Persisted via `IProfileStore` → `NativeProfileStore`
-(`<ApplicationData>/aMUD/profiles/<id>.json`: `~/Library/Application Support/aMUD` on macOS). A "Demo World" profile
+skipped, passwords go to the credential store. Persisted via `IProfileStore` → `NativeProfileStore`, one session folder
+per profile (`~/.aMUD/sessions/<session>/session.amud.json`, see *Where aMUD keeps your data*). A "Demo World" profile
 is created on first run.
+
+**Background saving** — scripts change the profile all the time (variables, `#ALIAS`/`#TRIGGER` at run time, the
+mapper's location marker). A session's `ClientSession.SettingsChanged` and the mapper's `LocationChanged` call
+`ProfileLibrary.MarkDirty`: the profile is saved 2 s after the last change, and at most 10 s after the first unsaved one
+while changes keep coming, so a crash loses a few seconds at most. The JSON snapshot is taken on the UI thread
+(`IProfileStore.PrepareSave`); the file is written on a worker thread, one write at a time, atomically (temp file,
+flush, rename). A disconnect saves what is pending, and quitting (`MainWindowViewModel.Dispose` → `ProfileLibrary.Flush`)
+saves it and waits. Transient settings (loaded packages) are never written; passwords never are.
 
 **Passwords** — `Profile.Password` never reaches a profile file. `CredentialProfileStore` wraps the profile store:
 with "save password" on, the password goes to the platform's `ICredentialStore` under a stable id
@@ -401,8 +433,8 @@ U (or the default URL set by `Off U=`) + T + name into that folder, so it is cac
 outside the folder). #PLAY files play alongside; `#PLAY off` stops them. View › Sounds mutes a session (kept in the
 profile, `amud.sounds`). The desktop app uses `SoundPlayers.CreateDefault()`; tests and headless use a null player.
 
-**Packages** (`PackageLoader`) — a profile can list extra `.pkg` (or XML/text export) files
-(`Profile.Options["amud.packages"]`, the sessions dialog's Packages): each is read with AMud.Import when the session
+**Packages** (`PackageLoader`) — a profile can list extra `.pkg` (or XML/text export) files or library packages
+(`Profile.Options["amud.packages"]`, managed in the package editor; the sessions dialog only lists them): each is read with AMud.Import when the session
 opens and added as a module class named after the file, marked not-saved (so it never goes into the profile file,
 and edits to it are not written back to the package). #LOAD loads one and adds it to the list, #UNLOAD removes it,
 %packages lists the enabled package modules and %packages(window, list) enables exactly the listed ones.
@@ -420,45 +452,152 @@ search box, the topic list and the topic rendered from its Markdown (headings, l
 "Search the online cMUD help" opens zuggsoft's knowledge base (`https://www.zuggsoft.com/kb/cmud?search=…`), which is
 also used when the reference is missing.
 
-**Settings editor** — tree of `Profile.Root` (classes as folders, kind badges, enable checkboxes, detail preview; classes
-with the cMUD `hidden` option are left out unless **Show hidden** is ticked),
-New (any kind) / Delete / Move up / Move down, and a panel per kind (`ViewModels/SettingNodes.cs` has one node view
-model per kind, `Views/SettingsEditorWindow.axaml` one `DataTemplate` per node type; badge brushes are
-`Kind{Kind}Brush` in `Styles/Theme.axaml`, mapped by `KindBrushConverter`):
+**Package editor** (`SettingsEditorWindow`, `SettingsEditorViewModel`; Settings › Settings Editor, ⇧⌘E, #EDITOR) —
+modelled on cMUD's Package Editor (its layout and workflow, restyled to the aMUD theme, dark or light):
 
-* **Class** — name, type (Class / Window / Module / Map object; the panel header shows it), options (enable/disable on
-  connect, remove, hidden, sub-menu class, set default class) and the OnEnable/OnDisable scripts with their language.
-* **Alias** — name, parameters (comma-separated: `$target, $n`), regex name, Parse arguments, Auto append.
-* **Trigger** — pattern, pattern type, ID, state-0 type (`TriggerConditionType`: Pattern, Expression, CommandInput,
-  Mxp, Gmcp, Telnet, loops; choosing CommandInput also ticks On input) with its parameter, line colour, the flags
-  (incl. Verbatim and cMUD's "Trigger on trigger", which is the inverse of `NoTriggerOnTrigger`) and the multi-state
-  condition list (each state has its own type, parameter, pattern, line colour and script).
-* **Variable** — name, type (every `VariableType`, incl. ExpandedString, Array, ComObject), Sorted, value,
-  #VARFUNC parameters, default value.
-* **Alarm** — time pattern, name, temporary. **Path** — speedwalk. **Status bar item** — expression. **Macro** — key
-  capture and the Send / Append / Daisy chain options.
-* **Button** — caption, type (`ButtonType`; the "caption when on" and off script apply to Toggle), state variable,
-  tooltip (the button bar shows it instead of the script when set). **Event** — event name, optional handler ID (the
-  tree shows `event (id)`), parameters. **Gauge** — caption, value, maximum, low value, colour.
-* **Function** (#FUNCTION) — name, parameters, script. **Menu item** (#MENU) — caption (`-` = separator), ID,
-  sub-menu class, script. **Tab word** (#TAB) — word, value. **Direction** (#DIR) — character, reverse character, map
-  direction (a `Direction` or "none"), commands (`|`-separated, the first is sent when speedwalking). **Location
-  marker** — name, room id (empty = unknown), colour (`#rrggbb`; other text is ignored), map GUID.
-* Every panel ends with Enabled, **Not saved** (`SettingItem.Transient`), Priority and Comment.
+* **Toolbar**: New ▾ (⌘N; every kind), **Save changes** (⌘S), Revert, Delete (Delete / ⌘⌫, asks first), move up/down
+  (⌘↑/⌘↓), the search box (⌘F; Esc clears it; name, pattern, script and value, any case), Show hidden and the
+  Package selector.
+* **Package tabs**: All, the session's own settings, and one tab per package — each loaded package (#LOAD, the session's
+  package list) and each top-level window, module or map object. Beside them the package management that used to be in
+  the sessions dialog: **Load Package…** (copies the file into the shared library, `PackageLibrary`, loads it and adds it
+  to the session's list), **New Package…** (an empty library package, loaded), **Library ▾** (the library's packages,
+  Load), **Unload** (#UNLOAD, off the list) and **Export…** (the selected class, or the tab's settings, as a cMUD
+  `.pkg`, cMUD XML or native `.json`; `PackageExport`). A loaded package's tab and settings say that it is shared: Save
+  writes an edited package back to the library (`PackageLibrary.Save`, native format) or to the file it was loaded
+  from, and other sessions get the change when they load it again.
+* **Kind filter bar** (the icons on the left): show class folders (off: a flat list of the settings), All, and one
+  button per kind; a click shows that kind only, ⌘-click combines kinds. Above the tree the class selector
+  ("(root)") roots the tree at a class.
+* **Tree**: classes as folders, kind badges, enable checkboxes, a detail (script preview, variable value), ● for unsaved
+  edits, disabled settings and the contents of disabled classes greyed; hidden classes only with Show hidden. Drag a
+  setting onto a class (or next to a setting) to move it there; the context menu has Delete and the moves.
+* **Editor panel**: the header (`Alias: eb`, the class path, ● Modified, Enabled), a "changed outside the editor"
+  notice with **Reload** / **Keep mine**, the kind's Name/Language row, the bottom tabs and the **More/Less** options
+  panel (it stays open while other settings are selected; on the wizard tabs it is closed until More is pressed, as
+  cMUD warns the wizard may not fit). The status bar shows the summary, messages and the script editor's Line/Col.
+  Per kind (`Views/SettingEditorTemplates.axaml`: `NodeTemplateSelector`s pick a template per node type for the Name
+  row, the Script Text tab and the options):
+  * **Alias** — name, language; params, Auto append, Parse arguments, regex name.
+  * **Trigger** — pattern, language; pattern type, state-0 type (`TriggerConditionType`; CommandInput also ticks On
+    input) and parameter, ID, line colour, the options (newline, prompt, input, case, ANSI colour, repeat, stop,
+    temporary, verbatim, trigger on trigger) and the multi-state list (each state with its type, parameter, pattern
+    type, language, line colour, pattern and script).
+  * **Variable** — name, type (every `VariableType`); the value, with the items of a string list or the keys of a
+    record listed beside it; default, use default, sorted, #VARFUNC params.
+  * **Macro** — key capture (`KeyCaptureBox`), language; Send / Append / Daisy chain. **Alarm** — time pattern; ID,
+    temporary. **Button** — caption; type, caption when on, state variable, tooltip, off script. **Event** — event
+    name; handler ID, params. **Function** — name; params. **Menu item** — caption; ID, sub-menu class. **Class** —
+    name, type (class/window/module/map); the OnEnable/OnDisable scripts; the class options. **Path**, **Gauge**,
+    **Status bar item**, **Tab word**, **Direction** (character, reverse, map direction, commands) and **Location
+    marker** have their fields on the main tab.
+  * Every kind: Notes, Priority and **Not saved** in the options panel.
+* **Bottom tabs**: **Script Text** (`ScriptEditor`: AvaloniaEdit with zScript/Lua highlighting, line numbers and wavy
+  underlines under syntax errors), **Pattern** (triggers), **Wizard** (scripted kinds), **Compiled Code** and **XML**;
+  ⌘1–⌘5 switch them.
+  * **Compiled Code** (`ScriptAnalysis`, `AstPrinter`): AMud.ZScript's `ScriptParser.Parse` — a summary, every error and
+    warning with its line and column, and the syntax tree as an outline (commands with their arguments and parsed
+    expressions, nested blocks, assignments, sends); Lua is checked by loading the chunk into a bare Lua state; a
+    trigger also shows its pattern compiled to the .NET regex by the `PatternCompiler`.
+  * **XML**: the setting as cMUD XML (`CmudXmlWriter`, XML highlighting). Edit it and **Apply XML**: it is read back with
+    `CmudXmlReader` into the draft (one setting of the same kind; errors are shown). A class shows its contents too
+    and is read-only.
+  * **Pattern wizard** (`PatternWizardViewModel`, cMUD's help topic "Pattern Wizard"): a Text field (typed, or a recent
+    line from the MUD) — Enter or ↑ makes it the pattern; highlight a part that changes, choose the match (exact text,
+    `%d`, `%n`, `%w`, `%a`, `%x`, `*`, a `{a|b}` list), optionally *Save captured subpattern* (`(...)`) with a Name
+    (`($name:%d)` as cMUD's wizard writes it, or `&%d{name}` into a variable), and **Merge**. Merge without a highlight
+    merges another sample line into the pattern with the least greedy wildcards (`You get 120 coins` + `You get 9999
+    gold` → `You get %d %w`). Undo/Redo, force match at the start/end (`^`/`$`), coloured wildcard chips, a live
+    **PATTERN MATCHES!** / does not match banner, the **captured subpatterns** (`%1: 120`, `%1 ($coins): 120`), the regex
+    (Copy), tips for regex and alarm patterns, and **Next: Add Actions →**. Matching uses AMud.ZScript's
+    `PatternCompiler`, as the trigger processor does.
+  * **Script wizard** (`ScriptWizardViewModel`, cMUD's "Script Wizard"): Overview and the numbered steps, "Select an
+    action from this list" + **Add new step**, Delete, ↑/↓, a small form per step (colour the line or the matched words,
+    capture the line to a window, run an alias/command, send, print or #SAY, gag, set a variable to a captured value,
+    play a sound or beep, highlight, substitute, raise an event, custom script), an optional `// description` per step,
+    the **Current script summary**, and **Hide wizard by default** (`AppPreferences.HideScriptWizard`: new triggers then
+    open on Script Text rather than the Pattern wizard). The generated zScript is the setting's script; the script is
+    parsed back into steps with the zScript parser (abbreviations such as `#co` work); anything else becomes Custom
+    script steps and the wizard says the script was edited by hand.
 
-Scripts use `ScriptEditor` (AvaloniaEdit 12 with zScript/Lua highlighting) — the seam for richer editing. List fields
-are edited as delimited text and trimmed; empty optional text fields store null. Edits write through to the live model
-and call `IMudSession.NotifySettingsChanged`; Save (⌘S) persists, and the editor autosaves on close.
+**Drafts and Save.** Nothing an edit does reaches the live settings until Save: a node's first edit makes a draft (a
+shallow copy, `SettingFactory.ShallowCopy`), every field reads the draft, and a draft changed back to what it started
+from goes away (`SettingSnapshot` compares the settings' native JSON). New, deleted and moved settings are kept in the
+tree only. **Save** first takes in anything scripts changed meanwhile, copies each draft into its live setting with
+Core's `SettingItem.CopyFrom` (the engines keep their objects), applies the added, deleted and moved settings, calls
+`IMudSession.NotifySettingsChanged` (per setting, or once with null for structural changes), saves the profile and
+writes back edited packages. **Revert** throws everything away. The title and the status bar show the unsaved changes;
+closing the window with unsaved changes asks Save / Discard / Cancel (it no longer saves silently).
+
+**Live changes.** The editor follows changes made outside it: `ClientSession.SettingsChanged` goes to
+`QueueExternalChange`, which coalesces them and applies them at most every 50 ms. A changed setting refreshes only its
+node (so a variable set by every prompt stays cheap with thousands of settings): without a draft every field and the
+tree's label and detail follow the live value (the Value box of the selected variable updates as a prompt trigger sets
+`@hp`); with a draft the edits stay and, when the live setting really changed, the notice offers Reload or Keep mine
+(Save then overwrites the outside change). A new, deleted or moved setting, or a null change, reconciles the tree
+(`Sync`), keeping expansion, selection, drafts and the editor's own added, deleted and moved settings; a setting deleted
+outside while it has a draft is kept and added again on Save.
 
 **Mapper** — see *Mapper* above.
 
 **Theming** — `RequestedThemeVariant="Default"` follows the OS. All colours are resources in `Styles/Theme.axaml`
 under `ThemeDictionaries`; a macOS-look or classic-zMUD theme is a new dictionary, no code changes.
 
+## Where aMUD keeps your data
+
+Everything is in one folder, `~/.aMUD` (`%USERPROFILE%\.aMUD` on Windows). The `AMUD_HOME` environment variable moves
+it elsewhere (tests, portable installs). `AppPaths` is the single source of truth for these paths:
+
+```
+~/.aMUD/
+  aMUD.json                    app preferences
+  sessions/<session>/          one folder per session
+    session.amud.json          the profile: connection and settings (native format), never a password
+    map.dbm                    the session's map (New Map), or an imported copy under its own name
+    scripts/                   Lua modules (require, dofile)
+    logs/                      session logs
+    sounds/                    sounds (#PLAY, MSP)
+    data/                      zScript's files: #FILE, #SQLDB and record databases, %getglobal, #LOAD packages
+    layout.json                the docking layout (AppPaths.SessionLayoutFile)
+    history.txt                the command history, when saved (AppPaths.SessionHistoryFile)
+  packages/<package>/          the shared package library
+    package.pkg | package.amud.json, plus any assets
+  crash/                       crash and error logs
+```
+
+* **Session folders** are named after the session (`AppPaths.SafeName`: characters that are invalid on any platform
+  become `_`, Windows device names get a suffix). When two names map to the same folder, the second gets `Name (2)`.
+  Renaming a session renames its folder on the next save, unless the session is open (`SessionFolders.InUse`): then
+  the folder moves after it closes. `SessionFolders` records which folder each profile uses, so the store, the script
+  engines, the mapper and the importers always agree. Paths inside the folder are saved relative to it, so a session
+  folder can be copied or moved as a unit. Deleting a session deletes `session.amud.json`, `layout.json` and
+  `history.txt`; its maps, logs and data files are kept.
+* **Maps**: see *Mapper* (New Map in the session folder, Open Map in place, imports copied by default).
+* **Package library** (`PackageLibrary`, for the package editor): `List()`, `Find(name)`, `Import(source, name?)` (a
+  `.pkg` is copied as `package.pkg`, a native `.amud.json` as `package.amud.json`, XML/text exports converted to
+  native with the original kept, a folder copied with its assets; importing again updates the package and keeps its
+  assets), `Load(name)` (a `SettingsImportResult`), `Save(name, profile)` (writes `package.amud.json`, which then wins
+  over an imported `package.pkg`), `Rename`, `Delete`, `DirectoryFor(name)`; `LibraryPackage` has `Name`, `Directory`,
+  `File`, `IsNative`, `Modified`, `Size`, `Assets`. A session lists a library package by name in its package list
+  (`PackageLoader.AddLibraryPackage`/`RemoveLibraryPackage`/`GetLibraryPackages`; an entry without a folder or package
+  extension is a library name), and it is loaded as a module when the session opens. `#LOAD name` loads a library
+  package when there is no such file in `data/`. `CmudImportService.ImportLibraryPackageAsync` imports and references
+  one in a step.
+* **Passwords** stay in the macOS Keychain, the Windows Credential Manager or the Secret Service.
+* **Migration.** Versions before this layout kept their data in `ApplicationData/aMUD`
+  (`~/Library/Application Support/aMUD` on macOS). On the first launch, `AppDataMigration` copies it into `~/.aMUD`:
+  `preferences.json` → `aMUD.json`, `profiles/<name>.amud.json` → `sessions/<name>/session.amud.json` with the old
+  `sessions/<name>/` data folder (loose zScript files into `data/`), maps that were in the old folder (the `--loopback`
+  map) into the session folder with the profile pointing at the copy (maps elsewhere keep their path), crash logs into
+  `crash/`, anything else into `legacy/`. Every copy is verified (length and SHA-256), nothing in the new folder is
+  overwritten, and a profile already migrated is skipped. When everything verified, `README-MOVED.txt` is written into
+  the old folder, which is otherwise left as it was (delete it yourself once your sessions work); until then each launch
+  tries again. Passwords found in old files go to the credential store. The migration is skipped when `AMUD_HOME` is set.
+
 ## Crash reports and abnormal exits
 
 `CrashReporter` (`Services/`) is installed first thing in `Program.Main`, before Avalonia starts. It writes to
-`<ApplicationData>/aMUD/crashes/` (`~/Library/Application Support/aMUD/crashes` on macOS; the 20 newest logs are kept):
+`AppPaths.CrashDirectory`, `~/.aMUD/crash/` (the 20 newest logs are kept):
 
 * **Unhandled exceptions** (`AppDomain.UnhandledException`) write `crash-<time>.log`: the exception with its stack, the
   version, OS, runtime, thread and memory use.
@@ -571,9 +710,36 @@ transcript is how you check what happened.
   (the Move dialog without binding errors);
 * the import merge;
 * `NativeProfileStore`;
+* where data lives (`StorageLayoutTests`, `PackageLibraryTests`, `MapStorageTests`, `ProfilePersistenceTests`; the
+  test assembly sets `AMUD_HOME` to a temp folder before any test runs, `Support/TestHome`, so no test touches the real
+  `~/.aMUD` or the old app-data folder): `AppPaths` and `AMUD_HOME`, session folders (layout, rename and case-only
+  rename, collisions, rename while open, delete, relative paths when the folder is copied elsewhere), credentials never
+  in any file, the package library (import, list, load, save, rename, delete, folders with assets, sessions referring to
+  library packages by name), maps (copy on import by default and in place on request, a cMUD session folder's map
+  copied and the original untouched, Open Map in place, New Map in the session folder, two sessions on one map sharing
+  it with their own rooms, edits visible in both, saved once by the last close, read-only when another aMUD holds it),
+  the remembered location across reconnects and restarts with a MUD that sends no room data, GMCP overriding it, and
+  its fallbacks, background saving (debounce, the 10 s ceiling, atomic writes without transient settings, flush on
+  quit, a trigger's variable surviving a "crash"), and the migration of a synthetic old layout (idempotent, a second
+  and an interrupted run);
 * `CommandHistory`, `WordCompletionIndex` and `KeyNames`;
-* the settings editor: every node view model's fields write through and report the edit, labels, the New command for
-  the new kinds, and a headless render of `SettingsEditorWindow` with a panel for every kind and no binding errors;
+* the package editor (`SettingsEditorTests`, `SettingsEditorWorkflowTests`, `EditorWizardTests`,
+  `SettingsEditorRenderTests`, `SettingsEditorSamplePackagesTests`): every node view model's fields as drafts that Save
+  applies and reports; Save, Revert, changing a field back, add/delete (with its question)/move applied on Save, the
+  Save / Discard / Cancel question (the command and the window's close button); `Sync` with outside changes (added,
+  changed, deleted while edited) without clobbering drafts, Reload and Keep mine; the live queue (one node refreshed,
+  1 000 changes a second coalesced into a bounded number of refreshes, a new setting reconciling once); a prompt
+  trigger updating the selected variable's Value box and a draft getting the notice instead, an alarm updating the
+  tree; the kind filter, ⌘-combining, search by pattern/script/speedwalk and the flat list; package tabs, the class
+  selector and adding into a package; creating, editing (written back to the library), exporting (.xml, .pkg),
+  unloading and loading library packages; Compiled Code (tree, errors, Lua errors, the pattern's regex, underlines);
+  the XML tab's round trip for each kind and its errors; ⌘S, ⌘F, Esc, ⌘N and Delete in the window; moving a setting
+  with its draft; the Pattern wizard (`You get 120 coins` → `You get (%d) coins` with `%1: 120`, anchors, word, list,
+  named captures, merging sample lines, escaping, regex triggers, Next) and the Script wizard (generating, reordering,
+  parsing back incl. abbreviations, hand-edited scripts, the preference); headless renders in both themes (an alias,
+  the Pattern wizard, the Script wizard, Compiled Code, XML, a filtered tree) with no binding errors; and cMUD's
+  sample packages from `references/` (skipped when absent) imported through `CmudImportService` and opened in the
+  editor: every panel renders, every script compiles without errors, and renders of each kind are written;
 * smoke tests of `MainWindow` with the docked mapper, `MapperWindow` and `RoomPropertiesWindow`;
 * scripting (`ScriptingTests`, real engines on a real `ClientSession` against `LoopbackMud`): aliases, #commands,
   speedwalks, zScript triggers (gag, #SUB, #ECHO, captures), Lua triggers, the zs bridge (`zs.cmd`/`func`/`sys`/
@@ -657,7 +823,9 @@ and appends the flood measurements to `flood-timing.txt`.
   available with Windows MIDI.
 * A busy script loop (no `#WAIT`) blocks the UI thread until zScript's iteration guard stops it, so ESC cannot interrupt
   it; the interpreter would need to yield periodically.
-* Settings editor: no drag & drop between classes, no search/filter, no undo; deleting has no confirmation.
+* Package editor: no undo beyond Revert (the Pattern wizard has its own Undo/Redo); cMUD's "Convert step" and dragging
+  wizard steps are not there (Move up/down are); the Compiled Code tab shows the parsed tree, not cMUD's byte code;
+  drag and drop works within the tree only (not between editor windows).
 * Output: no timestamps column; logs are plain/ANSI/HTML with no format or timestamp options; selection highlight covers
   text runs only (not the trailing end-of-line area); blink is not animated. Scroll bar is in logical-line units
   (wrapped lines count as one). With word wrap off, long lines are cut (no horizontal scrolling).

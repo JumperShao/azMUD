@@ -140,8 +140,11 @@ public sealed class ClientSessionFactory : ISessionFactory
     /// <summary>Called for every new session, in order, before it is handed to the UI.</summary>
     public List<Action<ClientSession>> Configure { get; } = new();
 
-    /// <summary>Root of the per-profile data folders (Lua scripts, zScript files, logs): the app data directory by default.</summary>
-    public string DataDirectory { get; set; } = AppPaths.DataDirectory;
+    /// <summary>
+    /// The data root whose <c>sessions/</c> folder holds the session folders (Lua scripts, zScript files, logs, new maps):
+    /// <see cref="AppPaths.Home"/> by default. A profile saved by the profile store keeps the folder the store gave it.
+    /// </summary>
+    public string DataDirectory { get; set; } = AppPaths.Home;
 
     /// <summary>The script thread of new sessions: the UI thread by default (cMUD's model).</summary>
     public IScriptDispatcher Dispatcher { get; init; } = AvaloniaScriptDispatcher.Shared;
@@ -158,7 +161,7 @@ public sealed class ClientSessionFactory : ISessionFactory
         var transport = TransportFactory
                         ?? (string.Equals(profile.Host, LoopbackMud.Host, StringComparison.OrdinalIgnoreCase) ? Loopback.CreateTransport : null);
         var session = new ClientSession(profile, dispatcher: Dispatcher, transportFactory: transport);
-        var mapper = new SessionMapper(profile, session);
+        var mapper = new SessionMapper(profile, session) { SessionDirectory = SessionScripting.ProfileDirectoryFor(DataDirectory, profile) };
         foreach (var configure in Configure) configure(session);
         return new ClientMudSession(session, mapper) { AutoLog = new AutoLog(session) };
     }

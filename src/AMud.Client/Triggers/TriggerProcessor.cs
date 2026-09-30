@@ -29,7 +29,7 @@ namespace AMud.Client.Triggers;
 /// change. <b>LoopExpression(N)</b> fires once per line while its expression is true, up to N times, and advances
 /// when it is false. <b>Manual</b> only fires via <see cref="SetCondition"/> / <see cref="Fire"/>. <b>Alarm</b> states
 /// fire when their time pattern is next due. <b>CommandInput</b> matches commands being sent, <b>Mxp</b> closed MXP
-/// elements (<see cref="ProcessMxp"/>), <b>Gmcp</b> GMCP packages (<see cref="ProcessGmcp"/>) and <b>Telnet</b>
+/// elements (<see cref="ProcessMxp"/>), <b>Gmcp</b> GMCP packages (<see cref="ProcessGmcp(string, string)"/>) and <b>Telnet</b>
 /// subnegotiations of option <c>Param</c> (<see cref="ProcessTelnet"/>). When a state resets, the same line is
 /// re-tested against state 0.</para>
 /// <para>Patterns are compiled with <see cref="IPatternCompiler.CompilePattern"/>. Patterns embedding <c>@var</c> are
@@ -114,6 +114,8 @@ public sealed class TriggerProcessor : ITriggerControl
 
     /// <summary>The attributes of the MXP tag being processed (<see cref="ProcessMxp"/>), passed to scripts as zScript's %mxp.</summary>
     private IReadOnlyDictionary<string, string>? _mxpAttributes;
+    private IReadOnlyDictionary<string, string>? _gmcpInfo;
+    private GmcpTriggerPhase _gmcpPhase;
 
     /// <summary>
     /// Drops cached trigger lists (call after the settings tree changes); with no item, also the compiled
@@ -169,8 +171,32 @@ public sealed class TriggerProcessor : ITriggerControl
         }
     }
 
-    /// <summary>A GMCP message: the pattern is matched against the package name; <c>%0</c> is the JSON.</summary>
-    public void ProcessGmcp(string package, string json) => ProcessEvent(TriggerConditionType.Gmcp, package, json, null, null);
+    /// <summary>A GMCP message: the pattern is matched against the package name; <c>%0</c> is the JSON. Every GMCP trigger may fire.</summary>
+    /// <returns>True when a trigger fired.</returns>
+    public bool ProcessGmcp(string package, string json) => ProcessGmcp(package, json, GmcpTriggerPhase.Any, null);
+
+    /// <summary>
+    /// A GMCP message in one of cMUD's two phases: <see cref="GmcpTriggerPhase.BeforeClient"/> fires the triggers with
+    /// "Trigger on Prompt" (before the client acts on the message: the mapper, the handshake), and
+    /// <see cref="GmcpTriggerPhase.AfterClient"/> the others ("Trigger on Newline"). <paramref name="info"/> is what the
+    /// script sees as cMUD's trigger variables (zScript <c>%gmcp.module</c>, <c>.package</c>, <c>.message</c>,
+    /// <c>.data</c>, <c>.olddata</c>): it is put in <see cref="ScriptContext.Locals"/> under <c>"%gmcp"</c>.
+    /// </summary>
+    /// <returns>True when a trigger fired.</returns>
+    public bool ProcessGmcp(string package, string json, GmcpTriggerPhase phase, IReadOnlyDictionary<string, string>? info)
+    {
+        var saved = (_gmcpInfo, _gmcpPhase);
+        _gmcpInfo = info;
+        _gmcpPhase = phase;
+        try
+        {
+            return ProcessEvent(TriggerConditionType.Gmcp, package, json, null, null);
+        }
+        finally
+        {
+            (_gmcpInfo, _gmcpPhase) = saved;
+        }
+    }
 
     /// <summary>A telnet subnegotiation of option <paramref name="option"/> (Telnet triggers with that Param); <c>%0</c> is the data.</summary>
     public void ProcessTelnet(int option, string data) => ProcessEvent(TriggerConditionType.Telnet, data, data, null, option);
@@ -361,9 +387,10 @@ public sealed class TriggerProcessor : ITriggerControl
     }
 
     /// <summary>Protocol triggers (MXP, GMCP, telnet): the current state must be of <paramref name="type"/>.</summary>
-    private void ProcessEvent(TriggerConditionType type, string subject, string whole, LineContext? line, int? option)
+    private bool ProcessEvent(TriggerConditionType type, string subject, string whole, LineContext? line, int? option)
     {
-        if (IgnoreTriggers || _noTriggerDepth > 0) return;
+        if (IgnoreTriggers || _noTriggerDepth > 0) return false;
+        var fired = false;
         foreach (var trigger in Triggers)
         {
             if (trigger.Parent is null || !trigger.IsEffectivelyEnabled) continue;
@@ -376,6 +403,7 @@ public sealed class TriggerProcessor : ITriggerControl
                 var pattern = StatePattern(trigger, st.Index);
                 var cond = st.Index == 0 ? null : trigger.Conditions[st.Index - 1];
                 var flags = cond?.Flags ?? trigger.Flags;
+                if (type == TriggerConditionType.Gmcp && !InGmcpPhase(flags)) return;
                 Match? match = null;
                 CompiledPattern? compiled = null;
                 if (pattern.Length > 0)
@@ -386,10 +414,20 @@ public sealed class TriggerProcessor : ITriggerControl
                     match = compiled.Regex.Match(subject);
                     if (!match.Success) return;
                 }
+                fired = true;
                 FireState(trigger, st, line, match is null ? null : new MatchSet([match], compiled!), advance: true, null, whole);
             });
         }
+        return fired;
     }
+
+    /// <summary>cMUD: a GMCP trigger with "Trigger on Prompt" fires before the client acts, any other one after.</summary>
+    private bool InGmcpPhase(TriggerFlags flags) => _gmcpPhase switch
+    {
+        GmcpTriggerPhase.BeforeClient => (flags & TriggerFlags.OnPrompt) != 0,
+        GmcpTriggerPhase.AfterClient => (flags & TriggerFlags.OnPrompt) == 0,
+        _ => true,
+    };
 
     private void Guard(Trigger trigger, Action action)
     {
@@ -580,6 +618,8 @@ public sealed class TriggerProcessor : ITriggerControl
             };
             // MXP triggers: the tag's attributes (zScript's %mxp.fore...), under a key that is not a valid local name.
             if (_mxpAttributes is { } mxp) context.Locals["%mxp"] = mxp;
+            // GMCP triggers: cMUD's %gmcp.module/package/message/data/olddata.
+            if (_gmcpInfo is { } gmcp) context.Locals["%gmcp"] = gmcp;
             if (script.Length > 0) Run(t, flags, script, language, context);
             text?.Invalidate(); // the script may have changed the line
         }

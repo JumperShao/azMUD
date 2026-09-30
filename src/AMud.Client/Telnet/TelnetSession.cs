@@ -46,7 +46,25 @@ public sealed class TelnetSession : IDisposable
         Negotiator = new TelnetOptionNegotiator(Accept, SendNegotiation, OnOptionChanged);
         Negotiator.ProtocolError += m => ProtocolError?.Invoke(m);
         _parseDecompressed = span => Parse(span, fromCompressedStream: true);
+        GmcpSupports = [.. _options.GmcpSupports];
     }
+
+    /// <summary>
+    /// The GMCP packages announced by the handshake (<c>"Package version"</c>, Core.Supports.Set). After the handshake
+    /// it follows what was sent: <see cref="SendGmcp"/> of <c>Core.Supports.Set</c>, <c>.Add</c> or <c>.Remove</c>
+    /// updates it, so it always lists what the server was told.
+    /// </summary>
+    public List<string> GmcpSupports { get; set; }
+
+    /// <summary>
+    /// Called when the server enables GMCP, before the default handshake (Core.Hello, Core.Supports.Set). Returning true
+    /// means the handshake was done by someone else (cMUD: a "Trigger on Prompt" GMCP trigger on <c>core.hello</c>)
+    /// and the default one is not sent.
+    /// </summary>
+    public Func<bool>? OverrideGmcpHandshake { get; set; }
+
+    /// <summary>The default GMCP handshake (Core.Hello, Core.Supports.Set) was sent.</summary>
+    public event Action? GmcpHandshakeSent;
 
     /// <summary>Application data (already unescaped and decompressed). The span is only valid during the call.</summary>
     public event ByteSpanHandler? DataReceived;
@@ -420,7 +438,7 @@ public sealed class TelnetSession : IDisposable
     {
         var name = Math.Min(_ttypeIndex, 2) switch
         {
-            0 => _options.ClientName,
+            0 => _options.ClientName.ToUpperInvariant(), // MTTS: the client name in upper case
             1 => _options.TerminalType,
             _ => $"MTTS {MttsValue}",
         };
@@ -432,24 +450,54 @@ public sealed class TelnetSession : IDisposable
         SendSubnegotiation(TelnetOption.TerminalType, payload);
     }
 
-    private void SendGmcpSupports() =>
-        SendGmcp("Core.Supports.Set", Json(w =>
-        {
-            w.WriteStartArray();
-            foreach (var s in _options.GmcpSupports) w.WriteStringValue(s);
-            w.WriteEndArray();
-        }));
+    /// <summary>The Core.Hello payload: <c>{"client":"aMUD","version":"0.1.0"}</c>.</summary>
+    public string GmcpHelloJson => Json(w =>
+    {
+        w.WriteStartObject();
+        w.WriteString("client", _options.ClientName);
+        w.WriteString("version", _options.ClientVersion);
+        w.WriteEndObject();
+    });
+
+    /// <summary>A JSON array of strings (the payload of Core.Supports.Set/Add/Remove).</summary>
+    public static string JsonArray(IEnumerable<string> items) => Json(w =>
+    {
+        w.WriteStartArray();
+        foreach (var s in items) w.WriteStringValue(s);
+        w.WriteEndArray();
+    });
 
     private void SendGmcpHandshake()
     {
-        SendGmcp("Core.Hello", Json(w =>
+        var supports = GmcpSupports.ToList();
+        GmcpSupports = []; // from now on: what the server was told (an override's own Core.Supports.Set, say)
+        if (OverrideGmcpHandshake?.Invoke() == true) return;
+        SendGmcp("Core.Hello", GmcpHelloJson);
+        if (supports.Count > 0) SendGmcp("Core.Supports.Set", JsonArray(supports));
+        GmcpHandshakeSent?.Invoke();
+    }
+
+    /// <summary>Keeps <see cref="GmcpSupports"/> in step with a Core.Supports message being sent.</summary>
+    private void TrackGmcpSupports(string package, string? json)
+    {
+        var verb = package.Trim();
+        if (!verb.StartsWith("Core.Supports.", StringComparison.OrdinalIgnoreCase)) return;
+        verb = verb["Core.Supports.".Length..];
+        var items = new List<string>();
+        try
         {
-            w.WriteStartObject();
-            w.WriteString("client", _options.ClientName);
-            w.WriteString("version", _options.ClientVersion);
-            w.WriteEndObject();
-        }));
-        if (_options.GmcpSupports.Count > 0) SendGmcpSupports();
+            using var doc = JsonDocument.Parse(json ?? "[]");
+            if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                foreach (var e in doc.RootElement.EnumerateArray())
+                    if (e.ValueKind == JsonValueKind.String && e.GetString()?.Trim() is { Length: > 0 } item) items.Add(item);
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+        if (verb.Equals("Set", StringComparison.OrdinalIgnoreCase)) GmcpSupports = AMud.Client.Gmcp.GmcpModules.Merge([], items, []);
+        else if (verb.Equals("Add", StringComparison.OrdinalIgnoreCase)) GmcpSupports = AMud.Client.Gmcp.GmcpModules.Merge(GmcpSupports, items, []);
+        else if (verb.Equals("Remove", StringComparison.OrdinalIgnoreCase)) GmcpSupports = AMud.Client.Gmcp.GmcpModules.Merge(GmcpSupports, [], items);
     }
 
     private static string Json(Action<Utf8JsonWriter> write)
@@ -506,6 +554,7 @@ public sealed class TelnetSession : IDisposable
     {
         if (!IsEnabled(TelnetOption.Gmcp, OptionSide.Remote)) return false;
         SendSubnegotiation(TelnetOption.Gmcp, new GmcpMessage(package, json).ToBytes());
+        TrackGmcpSupports(package, json);
         return true;
     }
 

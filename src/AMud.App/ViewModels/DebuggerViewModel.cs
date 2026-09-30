@@ -118,5 +118,99 @@ public sealed partial class DebuggerViewModel(SessionViewModel session) : ViewMo
         await File.WriteAllLinesAsync(path, Entries.Select(e => e.IsSeparator ? new string('-', 60) : $"{e.TimeText} {e.KindText,-7} {e.Text}"));
     }
 
-    public void Dispose() => Entries.Clear();
+    // ------------------------------------------------------------------ GMCP inspector
+
+    /// <summary>The GMCP packages received on the connection (the GMCP tab), newest data last refreshed.</summary>
+    public ObservableCollection<GmcpPackageRow> GmcpPackages { get; } = [];
+
+    [ObservableProperty] public partial GmcpPackageRow? SelectedGmcpPackage { get; set; }
+
+    /// <summary>The selected package's stored (merged) data, indented.</summary>
+    [ObservableProperty] public partial string GmcpDetail { get; set; } = "";
+
+    /// <summary>What the server was told (Core.Supports) and the last Core.Ping round trip.</summary>
+    [ObservableProperty] public partial string GmcpSummary { get; set; } = "";
+
+    /// <summary>The GMCP tab is showing: it follows new messages.</summary>
+    [ObservableProperty] public partial bool IsGmcpTabSelected { get; set; }
+
+    private AMud.Client.ClientSession? _gmcpClient;
+    private bool _gmcpRefreshQueued;
+
+    private AMud.Client.ClientSession? GmcpClient => Session.Client?.Client;
+
+    partial void OnIsVisibleChanged(bool value) => FollowGmcp(value && IsGmcpTabSelected);
+
+    partial void OnIsGmcpTabSelectedChanged(bool value)
+    {
+        FollowGmcp(value && IsVisible);
+        if (value) RefreshGmcp();
+    }
+
+    partial void OnSelectedGmcpPackageChanged(GmcpPackageRow? value) => GmcpDetail = value is null ? "" : DetailOf(value.Package);
+
+    private void FollowGmcp(bool follow)
+    {
+        if (_gmcpClient is { } old) old.GmcpUpdated -= OnGmcpUpdated;
+        _gmcpClient = follow ? GmcpClient : null;
+        if (_gmcpClient is { } c) c.GmcpUpdated += OnGmcpUpdated;
+    }
+
+    private void OnGmcpUpdated(object? sender, AMud.Client.Gmcp.GmcpUpdate update)
+    {
+        if (_gmcpRefreshQueued) return;
+        _gmcpRefreshQueued = true;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            _gmcpRefreshQueued = false;
+            RefreshGmcp();
+        }, Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    /// <summary>Re-reads the packages (and the selected one's data) from the session.</summary>
+    [RelayCommand]
+    public void RefreshGmcp()
+    {
+        var client = GmcpClient;
+        var selected = SelectedGmcpPackage?.Package;
+        var rows = client?.Gmcp.Packages.Select(p => new GmcpPackageRow(p.Package, p.Count, p.LastReceived.ToLocalTime().ToString("HH:mm:ss"), p.IsError)).ToList() ?? [];
+        // Update in place so the selection survives a refresh.
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (i < GmcpPackages.Count) { if (GmcpPackages[i] != rows[i]) GmcpPackages[i] = rows[i]; }
+            else GmcpPackages.Add(rows[i]);
+        }
+        while (GmcpPackages.Count > rows.Count) GmcpPackages.RemoveAt(GmcpPackages.Count - 1);
+        SelectedGmcpPackage = selected is null ? null : GmcpPackages.FirstOrDefault(r => r.Package == selected);
+        GmcpDetail = SelectedGmcpPackage is { } row ? DetailOf(row.Package) : "";
+        GmcpSummary = client is null
+            ? "Not a client session."
+            : !client.IsGmcpActive
+                ? "GMCP is not active on this connection."
+                : $"Supports: {string.Join(", ", client.GmcpSupports)}" + (client.GmcpPingMs is { } ping ? $"   Ping: {ping:0} ms" : "");
+    }
+
+    private string DetailOf(string package)
+    {
+        if (GmcpClient is not { } client) return "";
+        if (client.Gmcp.Errors.TryGetValue(package, out var raw)) return "Not valid JSON:\n" + raw;
+        if (client.Gmcp.Get(package) is not { } node) return client.Gmcp.Data.TryGetValue(package, out var text) ? text : "";
+        using var ms = new MemoryStream();
+        using (var w = new System.Text.Json.Utf8JsonWriter(ms, new System.Text.Json.JsonWriterOptions
+               { Indented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+            node.WriteTo(w);
+        return System.Text.Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    public void Dispose()
+    {
+        FollowGmcp(false);
+        Entries.Clear();
+    }
+}
+
+/// <summary>One GMCP package in the debugger's GMCP tab.</summary>
+public sealed record GmcpPackageRow(string Package, int Count, string LastReceived, bool IsError)
+{
+    public string CountText => Count == 1 ? "1 message" : $"{Count} messages";
 }

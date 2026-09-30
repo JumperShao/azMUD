@@ -13,10 +13,13 @@ internal static class Predefined
         "gmcp_errors",
     };
 
-    /// <summary>Predefined variables whose value is a record, so that <c>%name.key</c> reads a field.</summary>
+    /// <summary>
+    /// Predefined variables whose value can be a record, so that <c>%name.key</c> reads a field. <c>%i</c>/<c>%j</c>:
+    /// cMUD 3.x "%i.key still performs a key lookup" (<c>#forall %gmcp.char.items.list.items {#print {%i.id}}</c>).
+    /// </summary>
     private static readonly HashSet<string> Records = new(StringComparer.OrdinalIgnoreCase)
     {
-        "gmcp", "gmcp_errors", "mxp", "mud", "rec",
+        "gmcp", "gmcp_errors", "mxp", "mud", "rec", "i", "j",
     };
 
     /// <summary>True if <paramref name="name"/> is a predefined variable (including <c>%param1</c>, <c>%t1</c>, <c>%x1</c>).</summary>

@@ -57,7 +57,7 @@ public sealed partial class LuaScriptEngine : IScriptEngine, IDisposable
 
     // Registry references to prelude values.
     private int _spawnRef, _waitRef, _handleKeyRef, _objMetaRef, _objCacheRef;
-    private int _jsonNullRef, _jsonArrayRef, _jsonObjectRef, _gmcpRef, _fireTimerRef, _fireRoomRef;
+    private int _jsonNullRef, _jsonArrayRef, _jsonObjectRef, _gmcpRef, _gmcpMetaRef, _fireTimerRef, _fireRoomRef;
 
     /// <summary>Creates an engine. Call <see cref="Initialize"/> (normally done by the session) before use.</summary>
     public LuaScriptEngine(LuaEngineOptions? options = null)
@@ -145,6 +145,7 @@ public sealed partial class LuaScriptEngine : IScriptEngine, IDisposable
         _jsonArrayRef = Ref("jsonarray");
         _jsonObjectRef = Ref("jsonobject");
         _gmcpRef = Ref("gmcp");
+        _gmcpMetaRef = Ref("gmcpmeta");
         _fireTimerRef = Ref("firetimer");
         _fireRoomRef = Ref("fireroom");
         L.SetTop(0);

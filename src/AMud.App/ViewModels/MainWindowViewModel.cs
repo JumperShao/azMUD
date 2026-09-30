@@ -3,6 +3,7 @@ using System.ComponentModel;
 using AMud.App.Input;
 using AMud.App.Mapping;
 using AMud.App.Output;
+using AMud.App.Scripting;
 using AMud.App.Services;
 using AMud.App.Session;
 using AMud.App.Sound;
@@ -299,7 +300,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         var connectIndex = args.ToList().FindIndex(a => a is "--connect" or "-c");
         if (args.Contains("--loopback"))
         {
-            ConnectTo(LoopbackMud.CreateProfileWithMap(Path.Combine(AppPaths.DataDirectory, "loopback")));
+            // The loopback world's session folder, with its map: ~/.aMUD/sessions/Loopback Town/.
+            var loopback = LoopbackMud.CreateProfile();
+            ConnectTo(LoopbackMud.CreateProfileWithMap(SessionScripting.ProfileDirectoryFor(
+                (SessionFactory as ClientSessionFactory)?.DataDirectory ?? AppPaths.Home, loopback)));
             return;
         }
         if (args.Contains("--demo"))
@@ -614,7 +618,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         ApplyPreferences();
     }
 
-    private void SavePreferences()
+    internal void SavePreferences()
     {
         try { _preferencesStore.Save(Preferences); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { StatusText = $"Could not save preferences: {ex.Message}"; }
@@ -625,5 +629,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         if (_disposed) return;
         _disposed = true;
         foreach (var session in Sessions.ToList()) session.Dispose();
+        Library.Flush(); // what scripts changed since the last background save
     }
 }

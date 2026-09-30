@@ -37,6 +37,9 @@ public sealed class AppPreferences
     /// </summary>
     public bool WarnUndefinedVariables { get; set; }
 
+    /// <summary>The package editor's "Hide wizard by default": the Script Text tab comes first, not the Pattern Wizard.</summary>
+    public bool HideScriptWizard { get; set; }
+
     /// <summary>Numeric keypad walks (KEY_PAD8 = north...) unless a macro overrides the key.</summary>
     public bool KeypadNavigation { get; set; } = true;
 

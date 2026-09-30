@@ -306,7 +306,6 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
         _credentials = credentials;
         _owner = owner;
         IsNew = isNew;
-        Packages = new ObservableCollection<PackageItemViewModel>();
         Load();
     }
 
@@ -315,12 +314,11 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
     /// <summary>A New or Duplicate draft: it joins the list of saved sessions on Save.</summary>
     public bool IsNew { get; private set; }
 
-    /// <summary>The values a draft compares with (what was loaded or last saved). Packages are joined with newlines.</summary>
+    /// <summary>The values a draft compares with (what was loaded or last saved).</summary>
     private readonly record struct Fields(string Name, string Host, int Port, string Encoding, string? Character, string? Password,
-        bool SavePassword, bool AutoLogin, bool DetectLogin, string? MapFile, string Packages);
+        bool SavePassword, bool AutoLogin, bool DetectLogin, string? MapFile);
 
-    private Fields Current => new(_name, _host, _port, _encoding, _character, _password, _savePassword, _autoLogin, _detectLogin, _mapFile,
-        string.Join('\n', Packages.Select(p => p.Path)));
+    private Fields Current => new(_name, _host, _port, _encoding, _character, _password, _savePassword, _autoLogin, _detectLogin, _mapFile);
 
     /// <summary>Something differs from the saved session (always true for a draft that was never saved).</summary>
     public bool HasChanges => IsNew || Current != _loaded;
@@ -338,8 +336,6 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
         _autoLogin = AutoLog.IsEnabled(p);
         _detectLogin = false;
         _mapFile = p.MapFile;
-        Packages.Clear();
-        foreach (var path in PackageLoader.GetPaths(p)) Packages.Add(new PackageItemViewModel(path, RemovePackage));
         _loaded = Current;
     }
 
@@ -364,7 +360,6 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
         if (IsNew || now.Password != was.Password) p.Password = now.Password;
         if (IsNew || now.SavePassword != was.SavePassword) p.SavePassword = now.SavePassword;
         if (IsNew || now.MapFile != was.MapFile) p.MapFile = now.MapFile;
-        if (IsNew || now.Packages != was.Packages) PackageLoader.SetPaths(p, Packages.Select(x => x.Path));
         if (now.AutoLogin != (IsNew ? AutoLog.IsEnabled(p) : was.AutoLogin)) AutoLog.SetEnabled(p, now.AutoLogin);
         if (now.DetectLogin) AutoLog.DetectOnNextConnection(p);
         IsNew = false;
@@ -514,47 +509,11 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
 
     // ------------------------------------------------------------------ packages
 
-    /// <summary>The extra package files the session loads (#LOAD, cMUD's package list).</summary>
-    public ObservableCollection<PackageItemViewModel> Packages { get; }
-
-    public bool HasPackages => Packages.Count > 0;
-
-    /// <summary>Packages › Add…: asks for another package file.</summary>
-    [RelayCommand]
-    private async Task AddPackageFile()
-    {
-        if (_owner?.PickFile is not { } pick) return;
-        var path = await pick("Add a package", [new FileFilter("cMUD packages", "*.pkg", "*.xml"), new FileFilter("All files", "*")]);
-        if (path is not null) AddPackage(path);
-    }
-
-    public void AddPackage(string path)
-    {
-        var full = System.IO.Path.GetFullPath(path);
-        if (Packages.Any(p => string.Equals(p.Path, full, StringComparison.OrdinalIgnoreCase))) return;
-        Packages.Add(new PackageItemViewModel(full, RemovePackage));
-        OnPackagesChanged();
-    }
-
-    public void RemovePackage(string path)
-    {
-        if (Packages.FirstOrDefault(p => p.Path == path) is { } item && Packages.Remove(item)) OnPackagesChanged();
-    }
-
-    private void OnPackagesChanged()
-    {
-        OnPropertyChanged(nameof(HasPackages));
-        OnPropertyChanged(nameof(HasChanges));
-    }
-}
-
-/// <summary>A package file of a session (the sessions dialog's Packages list).</summary>
-public sealed partial class PackageItemViewModel(string path, Action<string> remove) : ViewModelBase
-{
-    public string Path { get; } = path;
-
-    public string Name => System.IO.Path.GetFileName(Path);
-
-    [RelayCommand]
-    private void Remove() => remove(Path);
+    /// <summary>
+    /// The packages the session loads (<see cref="PackageLoader"/>, kept in the profile). They are managed in the package
+    /// editor (Load / New / Unload / Library); the sessions dialog only says which they are.
+    /// </summary>
+    public string PackagesSummary => PackageLoader.GetPaths(Profile) is { Count: > 0 } paths
+        ? string.Join(", ", paths.Select(PackageLoader.NameOf)) + " — manage them in the Package Editor"
+        : "None. Load, create and share packages in the Package Editor.";
 }

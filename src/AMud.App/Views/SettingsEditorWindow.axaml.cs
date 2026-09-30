@@ -1,26 +1,235 @@
+using System.Globalization;
+using AMud.App.Controls;
 using AMud.App.Services;
 using AMud.App.ViewModels;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 
 namespace AMud.App.Views;
 
+/// <summary>
+/// The package editor window (<see cref="SettingsEditorViewModel"/>). Code-behind is view glue: keyboard shortcuts
+/// (⌘S save, ⌘F search, ⌘N new, Delete, ⌘↑/⌘↓ move, ⌘1–⌘5 tabs, Esc clears the search), the kind filter's ⌘-click,
+/// dragging settings between classes, and the script editor's caret for the status bar.
+/// </summary>
 public partial class SettingsEditorWindow : Window
 {
+    private static readonly DataFormat<string> SettingFormat = DataFormat.CreateInProcessFormat<string>("amud-setting-node");
+
+    private SettingNodeViewModel? _dragNode;
+    private PointerPressedEventArgs? _dragPress;
+    private Point _dragStart;
+    private bool _dragging;
+
+    static SettingsEditorWindow()
+    {
+        ScriptEditor.CaretLineProperty.Changed.AddClassHandler<ScriptEditor>((editor, _) => ReportCaret(editor));
+        ScriptEditor.CaretColumnProperty.Changed.AddClassHandler<ScriptEditor>((editor, _) => ReportCaret(editor));
+    }
+
     public SettingsEditorWindow()
     {
         InitializeComponent();
+        AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, (_, e) => LastModifiers = e.KeyModifiers, RoutingStrategies.Tunnel, handledEventsToo: true);
+        Tree.AddHandler(KeyDownEvent, OnTreeKeyDown, RoutingStrategies.Tunnel);
+        Tree.AddHandler(PointerPressedEvent, OnTreePointerPressed, RoutingStrategies.Tunnel);
+        Tree.AddHandler(PointerMovedEvent, OnTreePointerMoved, RoutingStrategies.Tunnel);
+        Tree.AddHandler(PointerReleasedEvent, (_, _) => ResetDrag(), RoutingStrategies.Tunnel);
+        DragDrop.SetAllowDrop(Tree, true);
+        Tree.AddHandler(DragDrop.DragOverEvent, OnTreeDragOver);
+        Tree.AddHandler(DragDrop.DropEvent, OnTreeDrop);
+        SearchBox.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.Escape && DataContext is SettingsEditorViewModel vm && vm.SearchText.Length > 0)
+            {
+                vm.SearchText = "";
+                e.Handled = true;
+            }
+        }, RoutingStrategies.Tunnel);
+        Opened += (_, _) =>
+        {
+            (DataContext as SettingsEditorViewModel)?.OnOpened();
+            (DataContext as SettingsEditorViewModel)?.RefreshLibrary();
+        };
+    }
+
+    private SettingsEditorViewModel? ViewModel => DataContext as SettingsEditorViewModel;
+
+    private static KeyModifiers CommandModifier => PlatformInfo.IsMacOS ? KeyModifiers.Meta : KeyModifiers.Control;
+
+    private static void ReportCaret(ScriptEditor editor)
+    {
+        if (TopLevel.GetTopLevel(editor) is SettingsEditorWindow { DataContext: SettingsEditorViewModel vm })
+        {
+            vm.CaretLine = editor.CaretLine;
+            vm.CaretColumn = editor.CaretColumn;
+        }
+    }
+
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (ViewModel is not { } vm) return;
+        var command = e.KeyModifiers == CommandModifier;
+        if (command && e.Key == Key.S)
+        {
+            if (vm.SaveCommand.CanExecute(null)) vm.SaveCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (command && e.Key == Key.F)
+        {
+            FocusSearch();
+            e.Handled = true;
+        }
+        else if (command && e.Key == Key.N)
+        {
+            OpenNewMenu();
+            e.Handled = true;
+        }
+        else if (command && e.Key is Key.Up or Key.Down && FocusManager?.GetFocusedElement() is not TextBox)
+        {
+            var cmd = e.Key == Key.Up ? vm.MoveUpCommand : vm.MoveDownCommand;
+            if (cmd.CanExecute(null)) cmd.Execute(null);
+            e.Handled = true;
+        }
+        else if (command && e.Key is >= Key.D1 and <= Key.D5)
+        {
+            var index = e.Key - Key.D1;
+            if (index < vm.AvailableTabs.Count) vm.ActiveTab = vm.AvailableTabs[index];
+            e.Handled = true;
+        }
+    }
+
+    private void OnTreeKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (ViewModel is not { } vm || e.Source is TextBox) return;
+        var delete = e.Key == Key.Delete || (e.Key == Key.Back && (e.KeyModifiers == CommandModifier || e.KeyModifiers == KeyModifiers.None));
+        if (delete && vm.DeleteCommand.CanExecute(null))
+        {
+            vm.DeleteCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>⌘F: focus the search box.</summary>
+    public void FocusSearch()
+    {
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+    }
+
+    /// <summary>⌘N: open the New ▾ menu.</summary>
+    public void OpenNewMenu() => NewButton.Flyout?.ShowAt(NewButton);
+
+    private void OnKindFilterClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not ToggleButton { Tag: KindFilterViewModel filter } button) return;
+        var additive = (LastModifiers & (KeyModifiers.Meta | KeyModifiers.Control)) != 0;
+        filter.Toggle(additive);
+        button.SetCurrentValue(ToggleButton.IsCheckedProperty, filter.IsChecked);
+    }
+
+    private KeyModifiers LastModifiers { get; set; }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        LastModifiers = e.KeyModifiers;
+        base.OnKeyDown(e);
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        LastModifiers = e.KeyModifiers;
+        base.OnKeyUp(e);
     }
 
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        KeyBindings.Clear();
-        if (DataContext is SettingsEditorViewModel vm)
-            KeyBindings.Add(new KeyBinding
-            {
-                Gesture = new KeyGesture(Key.S, PlatformInfo.IsMacOS ? KeyModifiers.Meta : KeyModifiers.Control),
-                Command = vm.SaveCommand,
-            });
+        if (ViewModel is { } vm) vm.CloseRequested += (_, _) => Close();
     }
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        // The close button with unsaved edits: ask Save / Discard / Cancel first.
+        if (ViewModel is { CanCloseNow: false } vm)
+        {
+            e.Cancel = true;
+            _ = vm.CloseCommand.ExecuteAsync(null);
+        }
+    }
+
+    // ------------------------------------------------------------------ drag and drop
+
+    private void OnTreePointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        LastModifiers = e.KeyModifiers;
+        ResetDrag();
+        if (!e.GetCurrentPoint(Tree).Properties.IsLeftButtonPressed || e.Source is not Visual source) return;
+        if (source.FindAncestorOfType<CheckBox>(includeSelf: true) is not null) return;
+        if (source.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext is not SettingNodeViewModel node) return;
+        _dragNode = node;
+        _dragPress = e;
+        _dragStart = e.GetPosition(Tree);
+    }
+
+    private async void OnTreePointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_dragNode is null || _dragPress is null || _dragging) return;
+        var delta = e.GetPosition(Tree) - _dragStart;
+        if (Math.Abs(delta.X) < 6 && Math.Abs(delta.Y) < 6) return;
+        _dragging = true;
+        var data = new DataTransfer();
+        data.Add(DataTransferItem.Create(SettingFormat, _dragNode.Model.Id));
+        try { await DragDrop.DoDragDropAsync(_dragPress, data, DragDropEffects.Move); }
+        finally { ResetDrag(); }
+    }
+
+    private void ResetDrag()
+    {
+        _dragNode = null;
+        _dragPress = null;
+        _dragging = false;
+    }
+
+    private (SettingNodeViewModel Dragged, SettingNodeViewModel? Target)? DropInfo(DragEventArgs e)
+    {
+        if (ViewModel is not { } vm || e.DataTransfer.TryGetValue(SettingFormat) is not { } id) return null;
+        var dragged = vm.AllNodes().FirstOrDefault(n => n.Model.Id == id);
+        if (dragged is null) return null;
+        var target = (e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext as SettingNodeViewModel;
+        return (dragged, target);
+    }
+
+    private void OnTreeDragOver(object? sender, DragEventArgs e) =>
+        e.DragEffects = DropInfo(e) is { } info && !ReferenceEquals(info.Dragged, info.Target) ? DragDropEffects.Move : DragDropEffects.None;
+
+    private void OnTreeDrop(object? sender, DragEventArgs e)
+    {
+        if (ViewModel is not { } vm || DropInfo(e) is not { } info || ReferenceEquals(info.Dragged, info.Target)) return;
+        if (info.Target is ClassNodeViewModel folder) vm.MoveTo(info.Dragged, folder);
+        else if (info.Target is { } leaf)
+        {
+            var siblings = leaf.Parent?.Children ?? vm.Nodes;
+            vm.MoveTo(info.Dragged, leaf.Parent, siblings.IndexOf(leaf) + 1);
+        }
+        else vm.MoveTo(info.Dragged, null);
+        e.Handled = true;
+    }
+}
+
+/// <summary>Disabled settings (and the contents of disabled classes) are drawn at half opacity.</summary>
+public sealed class GreyedOpacityConverter : IValueConverter
+{
+    public static GreyedOpacityConverter Instance { get; } = new();
+
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is true ? 0.45 : 1.0;
+
+    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }

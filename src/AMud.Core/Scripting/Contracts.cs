@@ -215,8 +215,14 @@ public interface IClientHost
     /// <summary>Sends an out-of-band GMCP message ("Package.Message", JSON payload).</summary>
     void SendGmcp(string package, string? json = null);
 
-    /// <summary>Latest GMCP data received, by package name (e.g. "Char.Vitals" → JSON).</summary>
+    /// <summary>
+    /// GMCP data received, by package name (case-insensitive; e.g. "Char.Vitals" → JSON). The session merges each
+    /// message into the package's earlier data, as cMUD does.
+    /// </summary>
     IReadOnlyDictionary<string, string> GmcpData { get; }
+
+    /// <summary>The GMCP packages the server was told about on this connection (<c>"Char 1"</c>; Core.Supports).</summary>
+    IReadOnlyList<string> GmcpSupports => [];
 
     /// <summary>The map, if one is loaded.</summary>
     IMapService? Map { get; }

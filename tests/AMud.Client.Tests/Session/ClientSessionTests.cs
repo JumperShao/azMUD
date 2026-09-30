@@ -531,7 +531,7 @@ public class ClientSessionTests
         h.Receive("<b>bold</b>\r\n\x1B[1z<VERSION>\r\n");
         Assert.Equal("bold", h.Texts[^1]); // the markup-only VERSION line leaves no blank line
         Assert.True(h.Lines[^1].Runs[0].Style.Has(TextAttributes.Bold));
-        await h.WaitForSentAsync("\x1B[1z<VERSION MXP=1.0 CLIENT=aMUD VERSION=0.1>\r\n");
+        await h.WaitForSentAsync($"\x1B[1z<VERSION MXP=1.0 CLIENT=aMUD VERSION={TelnetSessionOptions.DefaultClientVersion}>\r\n");
 
         h.Receive("\x1B[1z<MXP OFF>\r\n");
         Assert.Equal([true, false], states);

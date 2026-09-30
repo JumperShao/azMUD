@@ -26,6 +26,26 @@ public sealed partial class LuaScriptEngine
             return 0;
         });
 
+        Add(L, t, "gmcpsupports", l =>
+        {
+            PushValue(l, Host.GmcpSupports.ToList());
+            return 1;
+        });
+        Add(L, t, "gmcpsupport", l =>
+        {
+            var verb = Str(l, 1, "amud.gmcp.add");
+            var modules = new List<string>();
+            for (var i = 2; i <= l.GetTop(); i++)
+            {
+                if (l.Type(i) == LuaType.Table && ToObject(l, i) is IEnumerable<object?> items)
+                    modules.AddRange(items.Select(o => o?.ToString() ?? "").Where(s => s.Length > 0));
+                else if (l.Type(i) is LuaType.String or LuaType.Number) modules.Add(l.ToString(i, false));
+            }
+            if (modules.Count > 0)
+                Host.SendGmcp(verb == "remove" ? "Core.Supports.Remove" : "Core.Supports.Add", EncodeStrings(modules));
+            return 0;
+        });
+
         // timers
         Add(L, t, "schedule", NSchedule);
         Add(L, t, "cancel", l =>
@@ -224,11 +244,11 @@ public sealed partial class LuaScriptEngine
         L.RawGetInteger(LuaRegistry.Index, _gmcpRef);
         for (var i = 0; i < segments.Length - 1; i++)
         {
-            L.PushString(segments[i]);
-            if (L.RawGet(-2) != LuaType.Table)
+            if (!GetGmcpChild(L, -1, segments[i]))
             {
                 L.Pop(1);
                 L.NewTable();
+                SetGmcpMeta(L, -1);
                 L.PushString(segments[i]);
                 L.PushCopy(-2);
                 L.RawSet(-4);
@@ -236,7 +256,7 @@ public sealed partial class LuaScriptEngine
             L.Remove(-2);
         }
         var parent = L.GetTop();
-        var last = segments[^1];
+        var last = ExistingGmcpKey(L, parent, segments[^1]);
         L.PushString(last);
         L.RawGet(parent);
         var old = L.GetTop();
@@ -257,6 +277,8 @@ public sealed partial class LuaScriptEngine
             L.PushString(json);
         }
         var fresh = L.GetTop();
+        if (L.Type(fresh) == LuaType.Table && !L.GetMetaTable(fresh)) SetGmcpMeta(L, fresh);
+        else if (L.Type(fresh) == LuaType.Table) L.Pop(1); // GetMetaTable pushed it
         // Keep sub-package tables (e.g. gmcp.Char.Vitals when Char itself is replaced).
         if (L.Type(old) == LuaType.Table && L.Type(fresh) == LuaType.Table)
         {
@@ -277,6 +299,54 @@ public sealed partial class LuaScriptEngine
         L.PushString(last);
         L.PushCopy(fresh);
         L.RawSet(parent);
+    }
+
+    private static string EncodeStrings(IEnumerable<string> items)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            w.WriteStartArray();
+            foreach (var item in items) w.WriteStringValue(item);
+            w.WriteEndArray();
+        }
+        return System.Text.Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    /// <summary>Pushes the child table <paramref name="name"/> (any case) of the table at <paramref name="index"/>; false (nil pushed) when there is none.</summary>
+    private static bool GetGmcpChild(LuaState L, int index, string name)
+    {
+        index = L.AbsIndex(index);
+        L.PushString(ExistingGmcpKey(L, index, name));
+        return L.RawGet(index) == LuaType.Table;
+    }
+
+    /// <summary>The key of the table at <paramref name="index"/> that equals <paramref name="name"/> ignoring case, else <paramref name="name"/>.</summary>
+    private static string ExistingGmcpKey(LuaState L, int index, string name)
+    {
+        index = L.AbsIndex(index);
+        L.PushString(name);
+        var exact = L.RawGet(index) != LuaType.Nil;
+        L.Pop(1);
+        if (exact) return name;
+        L.PushNil();
+        while (L.Next(index))
+        {
+            if (L.Type(-2) == LuaType.String && L.ToString(-2, false) is { } key && key.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                L.Pop(2);
+                return key;
+            }
+            L.Pop(1);
+        }
+        return name;
+    }
+
+    private void SetGmcpMeta(LuaState L, int index)
+    {
+        index = L.AbsIndex(index);
+        L.RawGetInteger(LuaRegistry.Index, _gmcpMetaRef);
+        L.SetMetaTable(index);
     }
 
     // ================================================================== transient timers

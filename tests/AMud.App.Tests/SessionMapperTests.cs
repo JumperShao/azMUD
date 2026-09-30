@@ -94,10 +94,9 @@ public class SessionMapperTests
     {
         await using var h = await LoopbackHarness.StartAsync(withMap: false);
         Assert.Null(h.Mapper.Map);
-        h.Windows.SaveResult = h.Dir.File("fresh.dbm");
         await h.ViewModel.NewMapCommand.ExecuteAsync(null);
         var map = h.Mapper.Map!;
-        Assert.Equal(h.Dir.File("fresh.dbm"), h.Profile.MapFile);
+        Assert.Equal(Path.Combine(h.Scripting!.ProfileDirectory, "map.dbm"), h.Profile.MapFile); // in the session folder
         Assert.Equal(0, map.NumRooms);
         h.MapperView.Mode = MapperMode.Map;
 
@@ -105,7 +104,8 @@ public class SessionMapperTests
         await Ui.WaitUntil(() => map.NumRooms == 1, what: "first room");
         h.ViewModel.Input.Submit("n");
         await Ui.WaitUntil(() => map.NumRooms == 2, what: "second room");
-        Assert.Equal("North Road", map.Database.GetRoom(map.CurrentRoomId)!.Name);
+        // The room is created before the tracker moves onto it: wait for the move too.
+        await Ui.WaitUntil(() => map.Database.GetRoom(map.CurrentRoomId)?.Name == "North Road", what: "moved into the new room");
         Assert.True(h.MapperView.HasMap);
     }
 

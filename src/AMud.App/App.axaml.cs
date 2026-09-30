@@ -40,7 +40,11 @@ public partial class App : Application
             CrashReporter.Current?.AttachDispatcher(Dispatcher.UIThread);
             SoundPlayer = SoundPlayers.CreateDefault();
             // Passwords go to the Keychain / Credential Manager / Secret Service, never into the profile files.
-            var library = new ProfileLibrary(new CredentialProfileStore(new NativeProfileStore(), CredentialStores.CreateDefault()));
+            var credentials = CredentialStores.CreateDefault();
+            // ~/.aMUD (or $AMUD_HOME), and on first run the data of older versions moved into it (see AppDataMigration).
+            AppPaths.EnsureHome();
+            AppDataMigration.RunDefault(credentials);
+            var library = new ProfileLibrary(new CredentialProfileStore(new NativeProfileStore(), credentials));
             var window = new MainWindow();
             var windows = new WindowService(window, library);
             var vm = new MainWindowViewModel(library, SessionFactory, windows, ImportService, new JsonPreferencesStore());

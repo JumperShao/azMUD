@@ -1917,6 +1917,8 @@ Return or set "the user-defined integer value for the room". **[v3]**
 
 **Returns:** "the database key for specified room. If no parameter is supplied it returns the key for the currently selected room. The first parameter is vNum irregardless of roomode."
 
+Online KB revision (added from the online KB, k=2368, Dec 2010): with no parameter it returns the key for "the current location marker", not the selected room. aMUD already does this (an empty or -1 room means the scripting location's room).
+
 DB details:
 - p1: "(-1 or missing for current room) (can also be the short name of a room)".
 - p2: "Zone number of the room (-1 or missing for any zone, 0 for current zone) (can also be the name of a zone)".
@@ -2282,7 +2284,14 @@ Properties:
 - Proxy: `ProxyHost`, `ProxyPort`, `ProxyUsername`, `ProxyPassword`.
 
 Methods: `Get` (returns the body), `Post` (sends PostParams and returns the body), `Header` (HEAD), `Browse` (opens an external browser), `Download(Filename_, method_)` (method true = POST).
-Example: `u = %url("www.server.com")`, `@u.PostParams.name = zugg`, `@u.PostParams.key = value`, `s = @u.Post` posts `name=zugg&key=value`. Note that the help assigns sub-properties with a leading `@`, which contradicts the general rule that `@Var = value` is invalid. UNVERIFIED: which form is required.
+Example: `u = %url("www.server.com")`, `@u.PostParams.name = zugg`, `@u.PostParams.key = value`, `s = @u.Post` posts `name=zugg&key=value`. Note that the help assigns sub-properties with a leading `@`, which contradicts the general rule that `@Var = value` is invalid.
+
+Online KB revision (added from the online KB, k=3039, Apr 2011): the online article settles the form. `Params` and `PostParams` are indexed with parentheses, without `@` on assignment:
+
+- `u.PostParams("name") = zugg` and `u.PostParams("key") = value`, then `s = @u.Post`
+- `u = %url("http://www.whatever.com/script.php?arg=value")`, then `#SHOW @u.Params("arg")` displays `value`
+
+aMUD status: `UrlObject` ignores the arguments of `Params`/`PostParams`, so `@u.Params("arg")` returns the whole record and `u.PostParams("name") = zugg` replaces the whole record. Only the `@u.PostParams.name = zugg` form works today.
 
 ### %vartype
 **Syntax:** `%vartype(varname_,type_)`
@@ -2382,6 +2391,8 @@ Example: `a=1`, then `#CALL %vartype(a,7)` makes `@a` floating point, so `(@a/2)
 
 This is the documented way to use local variables with a yes/no prompt, because `#YESNO` cannot use them. UNVERIFIED: the result on Cancel/Escape.
 
+Online KB revision (added from the online KB, k=2408, Feb 2011): the offline help says you "can not" use local variables in the branches of `#if (%yesno(...)) {$tmp = 1} {$tmp = 2}`. The online article corrects this to "you can now use them as follows", so the example is supported in cMUD 3.34 and later.
+
 ### %zonename
 **Syntax:** `%zonename(ZoneNumber_,name_)`
 
@@ -2445,7 +2456,7 @@ The most consequential open questions for an implementer, collected from the ent
   - `%match` return value (position versus 1).
   - `%ddepoke` arity.
   - Extra DB-only parameters: `%numitems`/`%numwords` delimiter and compress, `%round` decimals, `%hexstr` digits, `%quote` extra characters, `%db` format flag, `%window(number)`, `%handle(number)`, `%iconstate` 5.
-- **Help-internal inconsistencies**: the `%arrget` example (zero-based index versus shown result), the `%right` wording versus its example, the `%dicedev` value, the `%subregex` escaped-backslash example, the `%norm` single-precision output, the `%sql` `Eof` wording, and the `%url` `@u.PostParams.name = ...` assignment form.
+- **Help-internal inconsistencies**: the `%arrget` example (zero-based index versus shown result), the `%right` wording versus its example, the `%dicedev` value, the `%subregex` escaped-backslash example, the `%norm` single-precision output, the `%sql` `Eof` wording, and the `%url` `@u.PostParams.name = ...` assignment form (the online KB replaces it with `u.PostParams("name") = ...`; see `%url`).
 - **Key order of tables** (`%json` output sorted versus insertion order elsewhere).
 - **Undocumented functions**: `%autohide`, `%nextroom`, `%portalenable`, `%quoteregex`, `%roommob`, `%roomobj`. Only their DB descriptions are available.
 - **Setter return values** for most "return or set" functions (`%room*`, `%arrset`, `%comset`, `%setglobal`, `%pref`, `%walk*`). Exceptions where the help states it: `%priority`, `%portalenabled` and `%threadname` return the previous value, and `%write` returns the string.

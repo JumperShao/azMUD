@@ -49,7 +49,7 @@ public sealed class MxpOptions
     /// <summary>Reported in the &lt;VERSION&gt; reply.</summary>
     public string ClientName { get; set; } = "aMUD";
 
-    public string ClientVersion { get; set; } = "0.1";
+    public string ClientVersion { get; set; } = AMud.Client.Telnet.TelnetSessionOptions.DefaultClientVersion;
 
     /// <summary>Used by &lt;H&gt;/&lt;HIGH&gt; to brighten colours.</summary>
     public AnsiPalette Palette { get; set; } = AnsiPalette.ZMud;

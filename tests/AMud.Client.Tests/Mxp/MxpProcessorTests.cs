@@ -477,7 +477,7 @@ public class MxpProcessorTests
     public void Version_reply_and_style_version()
     {
         var p = new Probe().Feed(Secure + "<VERSION>\n" + Secure + "<VERSION 1.2>\n");
-        Assert.Equal(["\x1B[1z<VERSION MXP=1.0 CLIENT=aMUD VERSION=0.1>"], p.Replies);
+        Assert.Equal([$"\x1B[1z<VERSION MXP=1.0 CLIENT=aMUD VERSION={AMud.Client.Telnet.TelnetSessionOptions.DefaultClientVersion}>"], p.Replies);
         Assert.Equal("1.2", p.Mxp.StyleVersion);
         Assert.Empty(p.Lines);
     }

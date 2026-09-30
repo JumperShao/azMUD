@@ -7,7 +7,7 @@ namespace AMud.App.Services;
 
 /// <summary>
 /// Last-resort error reporting. Exceptions that nothing else caught are written to logs in <see cref="Directory"/>
-/// (<c>&lt;data&gt;/crashes</c>), and the next launch tells the user where to find them. The handlers are
+/// (<see cref="AppPaths.CrashDirectory"/>, <c>~/.aMUD/crash</c>), and the next launch tells the user where to find them. The handlers are
 /// <see cref="AppDomain.UnhandledException"/> (fatal: a crash log), <see cref="TaskScheduler.UnobservedTaskException"/>
 /// and the UI dispatcher's unhandled exceptions (<see cref="AttachDispatcher"/>; logged, and the app keeps running).
 /// </summary>
@@ -64,7 +64,7 @@ public sealed class CrashReporter : IDisposable
     /// <summary>Creates the app's reporter in the data directory and hooks the process-wide handlers.</summary>
     public static CrashReporter Install(string? directory = null)
     {
-        var reporter = new CrashReporter(directory ?? Path.Combine(AppPaths.DataDirectory, "crashes"));
+        var reporter = new CrashReporter(directory ?? AppPaths.CrashDirectory);
         reporter.Start();
         reporter.HookProcess();
         Current = reporter;

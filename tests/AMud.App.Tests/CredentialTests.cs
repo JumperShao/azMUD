@@ -22,7 +22,7 @@ public class CredentialTests
         Assert.Equal("s3cret!", profile.Password); // kept in memory
         var id = profile.Options[CredentialProfileStore.CredentialIdKey];
         Assert.Equal("s3cret!", credentials.Secrets[id]);
-        var json = File.ReadAllText(Directory.GetFiles(dir.Path).Single());
+        var json = File.ReadAllText(Directory.GetFiles(dir.Path, "*", SearchOption.AllDirectories).Single());
         Assert.DoesNotContain("s3cret!", json);
 
         var loaded = new CredentialProfileStore(new NativeProfileStore(dir.Path), credentials).LoadAll().Single();
@@ -42,19 +42,19 @@ public class CredentialTests
         using var dir = new TempDir();
         // An older aMUD wrote the password into the file.
         new NativeProfileStore(dir.Path).Save(new Profile { Name = "Old", Host = "h", Password = "legacy", SavePassword = true });
-        Assert.Contains("legacy", File.ReadAllText(Directory.GetFiles(dir.Path).Single()));
+        Assert.Contains("legacy", File.ReadAllText(Directory.GetFiles(dir.Path, "*", SearchOption.AllDirectories).Single()));
 
         var credentials = new MemoryCredentialStore();
         var profile = new CredentialProfileStore(new NativeProfileStore(dir.Path), credentials).LoadAll().Single();
         Assert.Equal("legacy", profile.Password);
         Assert.Equal("legacy", Assert.Single(credentials.Secrets).Value);
-        Assert.DoesNotContain("legacy", File.ReadAllText(Directory.GetFiles(dir.Path).Single()));
+        Assert.DoesNotContain("legacy", File.ReadAllText(Directory.GetFiles(dir.Path, "*", SearchOption.AllDirectories).Single()));
 
         // Without a credential store the password is not saved anywhere.
         using var dir2 = new TempDir();
         var none = new CredentialProfileStore(new NativeProfileStore(dir2.Path), new UnavailableCredentialStore());
         none.Save(new Profile { Name = "NoStore", Host = "h", Password = "pw", SavePassword = true });
-        Assert.DoesNotContain("pw\"", File.ReadAllText(Directory.GetFiles(dir2.Path).Single()));
+        Assert.DoesNotContain("pw\"", File.ReadAllText(Directory.GetFiles(dir2.Path, "*", SearchOption.AllDirectories).Single()));
         Assert.Null(none.LoadAll().Single().Password);
     }
 
@@ -81,7 +81,7 @@ public class CredentialTests
     }
 
     [AvaloniaFact]
-    public void SessionsDialog_EditsPasswordAutoLoginAndPackages()
+    public void SessionsDialog_EditsPasswordAndAutoLogin_AndShowsThePackages()
     {
         var credentials = new MemoryCredentialStore();
         var library = new ProfileLibrary(new CredentialProfileStore(new MemoryProfileStore(), credentials));
@@ -92,7 +92,7 @@ public class CredentialTests
         item.SavePassword = true;
         Assert.True(item.AutoLogin); // on unless turned off, as in cMUD
         item.AutoLogin = false;
-        item.AddPackage("/tmp/extra.pkg");
+        PackageLoader.SetPaths(item.Profile, ["combat"]); // packages are managed in the package editor
         Assert.Null(item.Profile.Password); // a draft until Save
         vm.SaveCommand.Execute(null);
         Assert.Equal("0", item.Profile.Options[AutoLog.OptionKey]);
@@ -100,12 +100,9 @@ public class CredentialTests
         vm.SaveChanges();
         Assert.True(item.Profile.SavePassword);
         Assert.Equal("1", item.Profile.Options[AutoLog.OptionKey]);
-        Assert.Equal(Path.GetFullPath("/tmp/extra.pkg"), Assert.Single(PackageLoader.GetPaths(item.Profile)));
+        Assert.Equal("combat", Assert.Single(PackageLoader.GetPaths(item.Profile))); // saving the session keeps the list
+        Assert.Contains("combat", item.PackagesSummary);
         Assert.Equal("pw", Assert.Single(credentials.Secrets).Value);
-        item.RemovePackage(item.Packages[0].Path);
-        Assert.Single(PackageLoader.GetPaths(item.Profile));
-        vm.SaveCommand.Execute(null);
-        Assert.Empty(PackageLoader.GetPaths(item.Profile));
 
         var noStore = new SessionsViewModel(new ProfileLibrary(new CredentialProfileStore(new MemoryProfileStore(), new UnavailableCredentialStore())));
         Assert.False(noStore.SelectedProfile!.CanSavePassword);

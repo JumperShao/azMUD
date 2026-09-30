@@ -121,9 +121,9 @@ CREATE TABLE ObjectTbl ([ObjId] INTEGER PRIMARY KEY,[Name] VARCHAR(255),[IDName]
 | `LabelDir` | Label position, direction code (§3). `11` = no label. | VERIFIED |
 | `Enabled` | `'Y'`/`'N'`. All `Y`. | VERIFIED |
 | `Script` | **Legacy room script** (zMUD / cMUD 2). In cMUD 3 room scripts moved into the session package as a class folder per room inside the map object, run as OnEnable (help, "New Mapper"). Format: see §4.2. | VERIFIED |
-| `Param` | Always empty. It is probably room-level other data, or the room-name matching override (UNVERIFIED). | UNVERIFIED |
-| `UserStr`, `UserInt` | User-defined values (`%roomuser`-style access). 1 value (`ImmortalHomes`). | INFERRED |
-| `Content` | "Contents" page: cross-link to the Database module (help). Empty strings or NULL here. | INFERRED |
+| `Param` | Empty in the older samples. A CMUD 3.34 map uses it for room border settings (`LineCol=255\|W=2`); see §14.5. | partly VERIFIED |
+| `UserStr`, `UserInt` | User-defined values. `UserInt` is `%roomint` (version history: "Added %roomint function to set/retrieve the UserInt field of a room"). 1 `UserStr` value here (`ImmortalHomes`). | `UserInt` VERIFIED, `UserStr` INFERRED |
+| `Content` | "Contents" page: the room's cross-links to Database module records, as a string list such as `2sa\|6sa`. Empty strings or NULL here. See §14. | VERIFIED |
 | `Flags` | Room flag bits (§4.1) | partly INFERRED |
 | `Deleted` | Soft-delete flag `'Y'`/`'N'`. All `N`. **Importers must skip `Deleted='Y'` rows.** | INFERRED from the name and index (`IObjectTbl_Deleted`) |
 | `UserID` | 0 or -1 (the multi-user mapping owner?). Ignore. | UNVERIFIED |
@@ -377,3 +377,83 @@ These were confirmed against both sample maps while building `AMud.Mapper`. Wher
 - **`%walk` output format** is `.3n2e(enter portal)w`: a leading `.`, runs of direction characters with counts, and other commands in parentheses. The Aardwolf `rrun` alias in `Mapper.pkg` confirms it. (Core's `IMapService.GetSpeedwalk` doc comment had this wrong.)
 - **`MetaTbl.DrawData` header and point order.** The second header int is the byte length of the whole blob (`8 + 8n`): the 2011 map (`Aardwolf.dbm`, 9 exits with bends) has 16 for one point, 24 for two and 32 for three, and AardMap's unreferenced Meta 9 has 32 for three. Only the one-point rows converted from zMUD-era maps (AardMap Meta 1–7, 10) have 0. The 2011 map's three one-way links with two or three bends list their points from `FromID` towards `ToID`. The pairs there share one row (both halves carry its `MetaID`) and have one point each, so the order for a pair is not observable; aMUD writes it from the `FromID` of the lower `ExitId`. The bends sit on a 60-unit raster (half the 120 grid).
 - **`Direction.In`/`Out`:** cMUD has no codes for these. DirType 10 means "other" and 11 means "none". aMUD maps "other" exits named in/enter/out/leave onto In/Out.
+
+## 14. Room contents: objects and mobs
+
+**Short answer.** No cMUD or zMUD map has a table for room objects or mobs, and there is no evidence that cMUD ever creates one on demand. Room contents are one column, `ObjectTbl.Content`, which holds references to records in the separate Database module. The object and mob **counts** (`%roomobj`, `%roommob`) have no storage in any `.mdb` or `.dbm` map. They came from the zMUD 4.x-6.x binary per-zone map files, and zMUD 7 made the functions no-ops.
+
+### 14.1 Evidence
+
+Five maps from five eras, written by four different programs, all contain the same 14 tables and nothing else: no extra tables, views, triggers or `sqlite_sequence`. Each has 34 indexes.
+
+| Map | Written by | Rooms | Tables | `Content` non-empty |
+|---|---|---|---|---|
+| zMUD 7.21 `Sample\Sample.mdb` (Jet 4, from the official `zmud721.exe` installer) | zMUD 7.x | 96 | the same 14 (read from the Jet table definitions) | **1** (`2sa\|6sa`) |
+| `references/AardMap.dbm` | cMUD 3.1x, 2009 | 28,882 | 14 | 0 |
+| `references/Aardwolf.dbm` | cMUD 3.x, 2011 | 7,875 | 14 | 0 |
+| `references/downloads/discworld/Discworld.dbm` | cMUD 3.x, zMUD-converted (rooms dated 2004 to 2016) | 53,572 | 14 | 0 |
+| `references/downloads/dune/Dune.dbm` | CMUD 3.34, 2019-2020 (different index names: `OName`, `ExitFrom`, ...) | 28,557 | 14 | 0 |
+
+Other evidence:
+
+- **`VersTbl`** has a next-id counter for every table in the base schema (`IconID, MetaID, DrawID, KindID, FavID, ZoneID, ObjID, ExitKindID, NoteID, StyleID, ExitID, PortalID, DirID`) and for no other table. The same row exists in the zMUD 7.21 `.mdb`. Any cMUD-managed on-demand table would need a counter here. (`VersNum=42` in every sample.)
+- **The cMUD 3.34 COM type library** (`cMUDRoom`, in `cMUD.exe`) lists the room properties `Desc, vNum, Script, Cost, Color, LabelDir, Contents, X, Y, Z, Dx, Dy, ZoneID, KindID, MetaID, IconID, UserStr, UserInt, StyleID, IDName`. It has `Contents` but no object-count or mob-count property.
+- **zMUD 6 help** ("Editing your Map", zuggsoft.com/zmud/help6/Editing_.htm): "The number of mobs in the room and the number of objects in the room are left for compatibility with the old v4.x mapper and currently have no function in the new mapper. However, the values are saved…". zMUD 6 still used the binary per-zone `*.map`/`*.zzz` files. zMUD 7.0 converted those to `*.mdb`.
+- **zMUD 7 help** (zuggsoft.com/zmud/help7/roomobj.htm and roommob.htm): "Return or set the number of objects [mobs] in the room to i. If vNum is omitted, the current room is used. **THIS FUNCTION IS OBSOLETE AND NO LONGER DOES ANYTHING.**"
+- **cMUD 3.34**: `%roomobj`/`%roommob` exist only as entries in the function table ("Retrieve/change number of objects in a room on the map"). The help has no article for either. What cMUD 3.34 actually returns is UNVERIFIED; given the above, probably 0 or empty, with writes discarded.
+- **Forums** (forums.zuggsoft.com): t=37705 (2012, "[3.34 BUG] CMUD map link with object database for rooms") and t=39465 (2019): users could not get records into the cMUD 3.34 Room Contents tab. Rahab: "There isn't any way to have an external database interact with the mapper the way the old internal database does with the room contents field." p=134559 (2008, zMUD 7.21): `%roomcontents(room,list)` only set the value "when I have both the map window and the database window open".
+- The Armadillo-protected `cMUD.exe` (sections `.text1/.adata/.data1/.pdata`, linker bytes `SR`) could not be unpacked, so no `CREATE TABLE` strings were checked. The absence of on-demand tables therefore rests on the data and documentation above, not on the code.
+
+### 14.2 The Contents cross-link (`ObjectTbl.Content`, `%roomcontents`)
+
+```sql
+-- part of the base ObjectTbl in every cMUD .dbm
+[Content] TEXT
+-- zMUD 7 .mdb: Content MEMO, in the same position (between UserInt and Flags)
+```
+
+- **Value format** (VERIFIED: help and the zMUD sample map): a string list of Database-module record references separated by `|`. Each reference is `<record number><two-character database code>`. Help, `%roomcontents`: "The _stringlist_ is a list of record numbers that reference the database module. For example: 1eq\|3mo gives a contents of record 1 from the eq database, and record 3 from the mo database (object 1, mob 3)". The zMUD sample room "Darkhaven Square" (ObjId 5, vnum 4) has `Content = '2sa|6sa'`: records 2 and 6 of `sample.db`, whose code is `sa`.
+- **Record specifier** (help, "Accessing Database Records" / "Database Names"): the record number with the optional two-character database name appended. The code is the first two characters of the database's file name (`equip.db` → `eq`). With no code, the current database is meant. `%db(rec,Num)` returns this form (`20eq`).
+- **Where the records live**: not in the map. A Database module database is two files in the session directory: a definition file `*.dbd` (fields) and a data file `*.db` (records). The zMUD 7.21 installer ships `Sample\DB\sample.dbd` and `sample.db` ("Equipment", 177 records) plus the templates `eq.dbt`, `mob.dbt`, `char.dbt` and `templates.dbd`. This is the legacy flat format, not SQLite. Rahab (2012): "more like a limited spreadsheet".
+- **Reverse link** (help, "The Database and the Mapper"): records point back at the map through a field of type **Zone** and a field of type **Room** ("There should only be one zone and room field per record"). Both are stored as numbers. The database's Set Object Location, Find Object Location and Walk to Object actions use them. The two directions are **independent**: in the zMUD sample, records 2 and 6 have `Zone=-1`, `Room=0`, even though room 5 lists them. Whether the Room field holds the vnum or the room key is UNVERIFIED (sample values `5` and `14` exist as both).
+- **UI**: Room Properties has a Contents page ("This page crosslinks rooms to the Database module"). The Database window has Actions → "Add to Room" (forum t=39465). It is reported broken in cMUD 3.34.
+- **Other fields**: a Database field of type **Record** ("pointers to other database records", for example the Mob that carries an Object) uses the same `<num><code>` specifier (VERIFIED in `sample.db`: `Mob` values `33`, `35`).
+
+### 14.3 zMUD `.mdb` equivalent
+
+zMUD 7.x maps are Jet 4.0 (Access 2000) databases with **the same 14 tables and the same columns** as the cMUD `.dbm`. The types are Jet types: TEXT(n), MEMO, LONG, BOOL, DATETIME, OLE. Column list of the zMUD 7.21 sample's `ObjectTbl`, in order:
+
+`ObjId, Name, IDName, Hint, Desc, KindID, IconID, RefNum, fKey, X, Y, Z, Dx, Dy, ExitX, ExitY, ExitZ, Cost, Color, MetaID, StyleID, LabelDir, Enabled, Script, Param, UserStr, UserInt, Content, Flags, Deleted, UserID, Modified, DateAdded, ZoneID, ServerId`
+
+There is no object-count or mob-count column here either. The counts existed only in the pre-7.0 binary `*.map` zone files (format not documented; UNVERIFIED whether zMUD 7's `.map` → `.mdb` conversion kept them anywhere). A 2010 MUSHclient converter (gammon.com.au forum, subject 10621) reads a zMUD `.mdb` through ODBC with `ZoneTbl`, `ObjectTbl` and `ExitTbl` and puts the area at column 32. That points to an older zMUD 7 column order with fewer trailing columns (UNVERIFIED). Read columns by name. `references/downloads/zmud721/jet4cols.py` dumps Jet 4 table definitions without mdbtools.
+
+### 14.4 Other on-demand tables or columns (question c)
+
+None found. The features that might have suggested them all use base tables:
+
+| Feature | Storage |
+|---|---|
+| Room notes (`%roomnote`) | `NoteTbl` (base; several notes per room possible) |
+| Favourites | `FavTbl` (base). In `Discworld.dbm` a favourite row can also be a folder: rows with `ParentID=2` sit under row 2 `[Ankh-Morpork]`, which itself points at room 10684. |
+| User values | `ObjectTbl.UserStr` / `UserInt` (`%roomint`); `%roomflags` is probably `UserStr` (UNVERIFIED) |
+| Room contents | `ObjectTbl.Content` |
+| Room scripts | cMUD 3: the session package (`ObjectTbl.Script` is legacy) |
+| Database module | external `*.dbd` + `*.db` files |
+| Portals, icons, kinds, styles | `PortalTbl`, `IconTbl`, `KindTbl`, `StyleTbl` (base, often empty) |
+
+The ObjectTbl column **order** and the index **names** differ between cMUD builds (§1). The table set does not.
+
+### 14.5 Side finding: `ObjectTbl.Param` in CMUD 3.34
+
+`Dune.dbm` has 121 rooms with `Param` values such as `LineCol=0|W=3`, `LineCol=16711935|W=2` and `W=2`. This is a `key=value|...` record holding the room **border colour** (TColor) and **border width**. It matches the v3 feature "room border colour and width" (§7). The key names are VERIFIED from data. The UI mapping is INFERRED.
+
+### 14.6 How aMUD should implement this
+
+1. **`%roomcontents` and the Contents page**: read and write `ObjectTbl.Content` directly. The column is in the base schema, so nothing needs creating. Store the string list verbatim, `|`-separated, and do not validate or reorder it. For display, parse each item as `^(\d+)([A-Za-z]{2})?$`. If aMUD gains a Database module, resolve items against it, taking an empty code to mean the current database. Otherwise show the raw references. Do not write `''` over NULL unless the value actually changed.
+2. **`%roomobj` / `%roommob`**: **do not create map tables.** cMUD compatibility means there is nothing on disk: zMUD 7 made these no-ops and neither format has a column. aMUD's current behaviour (kept in memory for the session) is a harmless superset. The alternative is to match zMUD 7 exactly: return 0 and ignore writes. Update the coverage note: the reason is "obsolete since zMUD 7; no storage in .mdb or .dbm", not "zMUD maps only".
+3. **If persistence is wanted anyway (aMUD extension, not cMUD-compatible)**: create an aMUD-private table lazily, on the first write only, and never touch `VersTbl`:
+   ```sql
+   CREATE TABLE IF NOT EXISTS [aMUD_RoomCounts] ([ObjID] INTEGER PRIMARY KEY, [Mobs] INTEGER DEFAULT 0, [Objs] INTEGER DEFAULT 0);
+   ```
+   cMUD addresses tables by name, so it should ignore an extra table. That is UNVERIFIED, and so is whether cMUD's compact or convert keeps it. Delete the row when its room is deleted.
+4. Keep the reverse link (a record's Zone/Room fields) in the Database-module data, not in the map. The two directions are not kept in sync (§14.2).

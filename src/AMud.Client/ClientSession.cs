@@ -36,14 +36,13 @@ namespace AMud.Client;
 /// <c>onDisconnect</c> (reason); <c>onGMCP</c> (package, json) and
 /// <c>gmcp.&lt;Package&gt;</c> (package, json); <c>onMSDP</c> (variable, json); <c>onMSSP</c>.</para>
 /// </remarks>
-public sealed class ClientSession : IClientHost, IAsyncDisposable
+public sealed partial class ClientSession : IClientHost, IAsyncDisposable
 {
     private readonly IScriptDispatcher _dispatcher;
     private readonly bool _ownsDispatcher;
     private readonly TimeProvider _time;
     private readonly Func<ITransport> _transportFactory;
     private readonly Dictionary<ScriptLanguage, IScriptEngine> _engines = new();
-    private readonly Dictionary<string, string> _gmcp = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, MsdpValue> _msdp = new(StringComparer.OrdinalIgnoreCase);
     private readonly AnsiParser _parser;
     private readonly List<string?> _deferredPromptEchoes = new();
@@ -242,7 +241,11 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
     /// <summary>Optional session log. The caller owns the writer (see <see cref="StartLog"/> for an owned one).</summary>
     public LogWriter? Log { get; set; }
 
-    public IReadOnlyDictionary<string, string> GmcpData => _gmcp;
+    /// <summary>
+    /// The stored GMCP data by package name (case-insensitive): each package's messages merged, as JSON (see
+    /// <see cref="Gmcp"/>).
+    /// </summary>
+    public IReadOnlyDictionary<string, string> GmcpData => _gmcpStore.Data;
 
     public IReadOnlyDictionary<string, MsdpValue> MsdpData => _msdp;
 
@@ -375,7 +378,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         _decoder = new IncrementalTextDecoder(Encoding = TextEncodings.Resolve(Profile.Encoding), Options.Latin1Fallback);
         DeactivateMxp();
         _parser.ResetStyle();
-        _gmcp.Clear();
+        ResetGmcp();
         _msdp.Clear();
         _colorCodes = ColorCodeTranslator.For(Profile);
         ResetPromptState();
@@ -423,6 +426,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
 
         _active = null;
         _connectedAt = null;
+        StopGmcpPing();
         Alarms.SetConnected(null);
         if (IsPasswordMode)
         {
@@ -453,7 +457,7 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
 
     private TelnetSession CreateTelnet(bool secure)
     {
-        var t = new TelnetSession(Options.Telnet, secure);
+        var t = new TelnetSession(TelnetOptionsFor(Profile), secure);
         t.DataReceived += OnTelnetData;
         t.PromptMarkerReceived += _ => HandlePrompt(marker: true);
         t.EchoChanged += serverEchoes =>
@@ -463,6 +467,9 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
             EchoModeChanged?.Invoke(this, serverEchoes);
         };
         t.GmcpReceived += OnGmcp;
+        t.OverrideGmcpHandshake = OverrideGmcpHandshake;
+        t.GmcpHandshakeSent += OnGmcpHandshakeSent;
+        t.GmcpSupports = GmcpModulesFor(Profile);
         t.MsdpReceived += OnMsdp;
         t.MsspReceived += OnMssp;
         t.CharsetNegotiated += name => SetEncoding(TextEncodings.Resolve(name));
@@ -528,14 +535,6 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         _dispatcher.Run(() => _telnet.SetWindowSize(columns, rows));
     }
 
-    private void OnGmcp(GmcpMessage message)
-    {
-        _gmcp[message.Package] = message.Json ?? "";
-        GmcpReceived?.Invoke(this, message);
-        RaiseEvent("onGMCP", message.Package, message.Json ?? "");
-        RaiseEvent("gmcp." + message.Package, message.Package, message.Json ?? "");
-        Triggers.ProcessGmcp(message.Package, message.Json ?? "");
-    }
 
     private void OnMsdp(string variable, MsdpValue value)
     {
@@ -551,7 +550,6 @@ public sealed class ClientSession : IClientHost, IAsyncDisposable
         RaiseEvent("onMSSP");
     }
 
-    public void SendGmcp(string package, string? json = null) => _telnet.SendGmcp(package, json);
 
     /// <summary>Sends an MSDP command, e.g. ("REPORT", "HEALTH").</summary>
     public bool SendMsdp(string variable, params string[] values) => _telnet.SendMsdp(variable, values);

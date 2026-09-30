@@ -42,6 +42,10 @@ public sealed class FakeClientHost : IClientHost
 
     public IReadOnlyDictionary<string, string> GmcpData => Gmcp;
 
+    public List<string> Supports { get; } = ["Char 1", "Room 1"];
+
+    public IReadOnlyList<string> GmcpSupports => Supports;
+
     public void RegisterEngine(IScriptEngine engine)
     {
         _engines[engine.Language] = engine;

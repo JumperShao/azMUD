@@ -5,9 +5,10 @@ This document describes the language that cMUD's interpreter implements. It is w
 - `zscript-commands.md`: every `#COMMAND`, with its argument kinds
 - `zscript-functions.md`: every `%function`, every predefined `%variable`, and the argument pre-processing rules
 - `zmud-mapper.md`: the mapper
+- `zmud-to-cmud-changes.md`: every zMUD → cMUD behaviour change, and which one aMUD follows
 - `../formats/cmud-package-pkg.md`: how settings are stored
 
-The main source is the cMUD 3.34 offline help (798 articles, extracted from the installer). Some facts are observed in real package scripts; those are marked (observed). Items the help does not settle are marked **UNVERIFIED**. zMUD behaviour is described only where cMUD keeps compatibility with it or deliberately differs from it (§17).
+The main source is the cMUD 3.34 offline help (798 articles, extracted from the installer). It was checked against the online knowledge base in September 2026: the online text matches except for the revisions noted as "added from the online KB". Some facts are observed in real package scripts; those are marked (observed). Items the help does not settle are marked **UNVERIFIED**. zMUD behaviour is described only where cMUD keeps compatibility with it or deliberately differs from it (§17).
 
 ---
 
@@ -218,7 +219,7 @@ cMUD compiles zScript patterns to PCRE internally ("CMUD Patterns are compiled i
 | `(pattern)` | capture into `%1..%99`, numbered by counting `(` from the left. Nesting is allowed. |
 | `($name:pattern)` | **named capture** into local `$name`. There must be no space between `(` and `$`. |
 | `~c` | literal character `c` (`~[`, `~(`, `~*`, `~@`). `~~` matches `~`. |
-| `{val1\|val2\|...}` | one of the listed literal strings. Wildcards are not allowed inside. |
+| `{val1\|val2\|...}` | one of the listed strings. The offline help says wildcards cannot be used inside. The online article (added from the online KB, k=2684, Oct 2011) says instead that "a preference controls the use of wildcards here". Which `%pref` ID that is is UNVERIFIED; treat the values as literal by default. |
 | `{^string}` | NOT the given string (negative match) |
 | `@variable` | any item of a string list, or any key of a record. `{@var}` is used in practice (observed in forum XML: `^({@SpellStartedMessages})`). |
 | `&nn` | exactly `nn` characters (fixed width) |
@@ -368,7 +369,7 @@ A trigger is a sequence of **states**. `#TRIGGER` creates state 0 and `#COND[ITI
 
 ## 17. zMUD compatibility: differences an importer must handle
 
-cMUD accepts most zMUD syntax. These are the deliberate differences (help, "Changes for zMUD users"):
+cMUD accepts most zMUD syntax. These are the deliberate differences (help, "Changes for zMUD users"). `zmud-to-cmud-changes.md` covers each one in detail and records which behaviour aMUD follows today.
 
 | Area | zMUD | cMUD |
 |---|---|---|

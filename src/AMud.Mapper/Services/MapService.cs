@@ -223,13 +223,22 @@ public sealed class MapService : IMapService
     public TrackResult OnRoomInfo(RoomObservation observation) => Tracker.OnRoomInfo(observation);
 
     /// <summary>
-    /// Feeds a GMCP message. <c>Room.Info</c> is parsed (<see cref="RoomObservation.FromGmcpRoomInfo"/>) and sent to the
-    /// tracker; other packages are ignored. Returns the tracking result, or null when the message was not room data.
+    /// Feeds a GMCP message. The room message (<c>Room.Info</c>, or the package of <paramref name="mapping"/>) is parsed
+    /// with the mapping (<see cref="GmcpRoomMapping.Default"/> when null) and sent to the tracker. The standard
+    /// <c>Room.WrongDir</c> ("that direction does not lead anywhere") cancels the pending move as a failure message
+    /// ("Alas, you cannot go that way") does (cMUD 3.26 supports it too).
+    /// Other packages are ignored. Returns the tracking result, or null when the message was not room data.
     /// </summary>
-    public TrackResult? OnGmcp(string package, string json)
+    public TrackResult? OnGmcp(string package, string json, GmcpRoomMapping? mapping = null)
     {
-        if (!package.Trim().Equals("Room.Info", StringComparison.OrdinalIgnoreCase)) return null;
-        var obs = RoomObservation.FromGmcpRoomInfo(json);
+        mapping ??= GmcpRoomMapping.Default;
+        if (package.Trim().Equals("Room.WrongDir", StringComparison.OrdinalIgnoreCase))
+        {
+            CancelMove();
+            return null;
+        }
+        if (!mapping.Matches(package)) return null;
+        var obs = mapping.Parse(json);
         return obs is null ? null : Tracker.OnRoomInfo(obs);
     }
 

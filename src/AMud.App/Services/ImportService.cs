@@ -4,9 +4,24 @@ using AMud.Import.Cmud;
 
 namespace AMud.App.Services;
 
-/// <summary>Imports cMUD packages, XML/text exports and session folders into an existing profile.</summary>
-public sealed class CmudImportService : IImportService
+/// <summary>
+/// Imports cMUD packages, XML/text exports and session folders into an existing profile, maps into its session folder,
+/// and packages into the shared <see cref="PackageLibrary"/>.
+/// </summary>
+/// <remarks>
+/// A map that comes with an import (a session folder's <c>.dbm</c>, or Import Map) is copied into the session folder
+/// by default, and the profile points at the copy, so aMUD never writes to the original cMUD file. Import Map can use
+/// the original in place instead (<see cref="ImportMapAsync(string, Profile, bool)"/>). The session picture
+/// (<c>cmud.icon</c>) is copied too; cMUD's session and map <c>.ini</c> preferences are kept in the profile's options
+/// (and the map's <c>.ini</c> is copied beside the map copy).
+/// </remarks>
+public sealed class CmudImportService(Func<Profile, string>? sessionFolder = null, PackageLibrary? library = null) : IImportService
 {
+    private readonly Func<Profile, string> _sessionFolder = sessionFolder ?? (p => SessionFolders.For(p));
+
+    /// <summary>The package library that <see cref="ImportLibraryPackageAsync"/> imports into.</summary>
+    public PackageLibrary Library { get; } = library ?? PackageLibrary.Default;
+
     public bool CanImportSettings => true;
 
     public bool CanImportMaps => true;
@@ -23,15 +38,88 @@ public sealed class CmudImportService : IImportService
             return $"Import failed: {ex.Message}";
         }
 
+        var hadMap = target.MapFile is { Length: > 0 };
         var count = Merge(result, target);
         var warnings = result.WarningsAtLeast(ImportWarningSeverity.Warning).Count();
-        return $"Imported {count} settings from {Path.GetFileName(path)}" + (warnings > 0 ? $" ({warnings} warnings)" : "");
+        var summary = $"Imported {count} settings from {Path.GetFileName(path)}" + (warnings > 0 ? $" ({warnings} warnings)" : "");
+        var folder = _sessionFolder(target);
+        if (!hadMap && target.MapFile is { Length: > 0 } map && Path.IsPathRooted(map) && File.Exists(map) && !AppPaths.IsInside(map, folder))
+        {
+            try
+            {
+                target.MapFile = AMud.App.Mapping.SessionMaps.CopyIntoSession(map, folder);
+                summary += $"; the map {Path.GetFileName(map)} was copied into the session folder (the original is not changed; " +
+                           "use File › Open Map to use the original instead)";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                summary += $"; the map {Path.GetFileName(map)} could not be copied ({ex.Message}) and is used in place";
+            }
+        }
+        CopyIcon(target, folder);
+        return summary + ".";
     });
 
-    public Task<string> ImportMapAsync(string path, Profile target)
+    /// <summary>Import Map: copies the map into the session folder (the default) and points the profile at the copy.</summary>
+    public Task<string> ImportMapAsync(string path, Profile target) => ImportMapAsync(path, target, inPlace: false);
+
+    /// <summary>
+    /// Import Map: copies the map into the session folder and points the profile at the copy, or with
+    /// <paramref name="inPlace"/> uses the original file (the profile keeps its absolute path).
+    /// </summary>
+    public Task<string> ImportMapAsync(string path, Profile target, bool inPlace) => Task.Run(() =>
     {
-        target.MapFile = Path.GetFullPath(path);
-        return Task.FromResult($"Map {Path.GetFileName(path)} attached to {target.Name}.");
+        var full = Path.GetFullPath(path);
+        var folder = _sessionFolder(target);
+        if (inPlace || AppPaths.IsInside(full, folder))
+        {
+            target.MapFile = full;
+            return $"Map {Path.GetFileName(full)} attached to {target.Name} (the original file is used in place).";
+        }
+        try
+        {
+            target.MapFile = AMud.App.Mapping.SessionMaps.CopyIntoSession(full, folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"Map import failed: could not copy {Path.GetFileName(full)} into the session folder: {ex.Message}";
+        }
+        return $"Map {Path.GetFileName(full)} copied into {target.Name}'s session folder ({target.MapFile}); the original is not changed.";
+    });
+
+    /// <summary>
+    /// Copies a package into the shared library (<c>~/.aMUD/packages/&lt;name&gt;/</c>) and adds it to
+    /// <paramref name="target"/>'s package list by name, so it is loaded when the session opens.
+    /// </summary>
+    public Task<string> ImportLibraryPackageAsync(string path, Profile target) => Task.Run(() =>
+    {
+        try
+        {
+            var package = Library.Import(path);
+            PackageLoader.AddLibraryPackage(target, package.Name);
+            return $"Package {package.Name} added to the package library ({package.Directory}) and to {target.Name}.";
+        }
+        catch (Exception ex) when (ex is SettingsImportException or IOException or UnauthorizedAccessException)
+        {
+            return $"Package import failed: {ex.Message}";
+        }
+    });
+
+    /// <summary>The session picture from a cMUD session folder, copied into the session folder.</summary>
+    private static void CopyIcon(Profile target, string folder)
+    {
+        if (!target.Options.TryGetValue("cmud.icon", out var icon) || !Path.IsPathRooted(icon) || !File.Exists(icon) || AppPaths.IsInside(icon, folder)) return;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var copy = Path.Combine(folder, Path.GetFileName(icon));
+            if (!File.Exists(copy)) File.Copy(icon, copy);
+            target.Options["cmud.icon"] = copy;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.WriteLine($"aMUD: could not copy the session picture {icon}: {ex.Message}");
+        }
     }
 
     /// <summary>Moves the imported settings and cMUD data into <paramref name="target"/>; returns the number of settings added.</summary>

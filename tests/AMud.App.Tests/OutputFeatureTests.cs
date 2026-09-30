@@ -295,8 +295,9 @@ public class OutputFeatureTests
     {
         await using var h = TransportHarness.Create();
         var s = await h.ConnectAsync("Pics");
-        Directory.CreateDirectory(s.ProfileDirectory);
-        WritePng(Path.Combine(s.ProfileDirectory, "castle.png"), 64, 48);
+        var data = s.Client!.Scripting!.DataDirectory; // #IMAGE reads zScript's data folder (data/ in the session folder)
+        Directory.CreateDirectory(data);
+        WritePng(Path.Combine(data, "castle.png"), 64, 48);
         s.Input.Submit("#IMAGE castle.png");
         await Ui.WaitUntil(() => s.IsImageVisible, what: "the image shown");
         Assert.Equal(new PixelSize(64, 48), s.Image!.PixelSize);

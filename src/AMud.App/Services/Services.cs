@@ -67,8 +67,21 @@ public interface IImportService
     /// <summary>Imports settings from <paramref name="path"/> into <paramref name="target"/>; returns a summary for the status bar.</summary>
     Task<string> ImportSettingsAsync(string path, Profile target);
 
-    /// <summary>Imports / attaches a map database for <paramref name="target"/>; returns a summary.</summary>
+    /// <summary>Imports a map database for <paramref name="target"/> (copied into the session folder); returns a summary.</summary>
     Task<string> ImportMapAsync(string path, Profile target);
+
+    /// <summary>
+    /// Imports a map for <paramref name="target"/>: copied into the session folder, or with <paramref name="inPlace"/>
+    /// the original file is used. Returns a summary.
+    /// </summary>
+    Task<string> ImportMapAsync(string path, Profile target, bool inPlace) => ImportMapAsync(path, target);
+
+    /// <summary>
+    /// Copies a package into the shared package library and adds it to <paramref name="target"/>'s packages by name;
+    /// returns a summary.
+    /// </summary>
+    Task<string> ImportLibraryPackageAsync(string path, Profile target) =>
+        Task.FromResult($"Package import is not available in this build ({Path.GetFileName(path)}).");
 }
 
 public sealed class UnavailableImportService : IImportService

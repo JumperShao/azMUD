@@ -21,9 +21,31 @@ AMUD_LOG=1 dotnet run --project src/AMud.App -- --loopback   # also print Avalon
 dotnet test AMud.slnx                             # all tests
 ```
 
-Crash and error logs go to `<ApplicationData>/aMUD/crashes` (`~/Library/Application Support/aMUD/crashes` on macOS),
-and the next launch says when the previous run ended abnormally. See *Crash reports and abnormal exits* in the
-[App README](src/AMud.App/README.md), which also describes DevControl for scripted, recorded demos.
+Crash and error logs go to `~/.aMUD/crash`, and the next launch says when the previous run ended abnormally. See
+*Crash reports and abnormal exits* in the [App README](src/AMud.App/README.md), which also describes DevControl for
+scripted, recorded demos.
+
+## Where aMUD keeps your data
+
+Everything aMUD saves is in `~/.aMUD` (`%USERPROFILE%\.aMUD` on Windows); set `AMUD_HOME` to use another folder (a
+portable install, tests):
+
+| Path | What |
+|------|------|
+| `aMUD.json` | app preferences |
+| `sessions/<session>/session.amud.json` | the session: connection and settings |
+| `sessions/<session>/map.dbm` | the session's map (New Map), or an imported copy |
+| `sessions/<session>/scripts/`, `logs/`, `sounds/`, `data/` | Lua modules, logs, sounds, zScript's files and databases |
+| `sessions/<session>/layout.json`, `history.txt` | window layout, command history |
+| `packages/<package>/` | shared packages any session can use |
+| `crash/` | crash and error logs |
+
+Passwords are never in these files: they are in the macOS Keychain, the Windows Credential Manager or the Secret
+Service. A session folder is self-contained (paths inside it are relative), so it can be backed up, copied or moved as
+a unit. Imported cMUD maps are copied into the session folder by default, so aMUD never writes to your cMUD files;
+File › Open Map uses a map in place, for example one map shared by several sessions. The first launch of this version
+copies the data of older versions from `~/Library/Application Support/aMUD` (`%APPDATA%\aMUD`, `~/.config/aMUD`) and
+leaves a `README-MOVED.txt` there. Details: *Where aMUD keeps your data* in the [App README](src/AMud.App/README.md).
 
 ## Building and packaging
 

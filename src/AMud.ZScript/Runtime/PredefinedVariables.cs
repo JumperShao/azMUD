@@ -56,7 +56,7 @@ internal sealed class PredefinedVariables
             case "action": return _e.LastTrigger?.Script ?? "";
             case "ip": return LocalAddress();
             case "linecol": return LineColor(f);
-            case "gmcp": return Gmcp();
+            case "gmcp": return Gmcp(f);
             case "gmcp_errors": return GmcpErrors();
             case "mud": return Table(_e.Host?.MxpEntities);
             case "mxp": return Table(MxpAttributes(f));
@@ -238,21 +238,52 @@ internal sealed class PredefinedVariables
         return $"{pos + 1} {pos + capture.Length}";
     }
 
-    /// <summary><c>%gmcp</c>: all received GMCP data as nested tables (<c>%gmcp.Room.Info.name</c>).</summary>
-    private ZValue Gmcp() => GmcpTable(errors: false);
+    /// <summary>
+    /// <c>%gmcp</c>: the received GMCP data (merged by the host, as in cMUD) as nested tables: <c>%gmcp.Room.Info.name</c>.
+    /// Package names and keys are case-insensitive (<c>%gmcp.char.vitals.hp</c> reads IRE's <c>Char.Vitals</c> too).
+    /// Inside a GMCP trigger it also has cMUD's trigger variables: <c>module</c>, <c>package</c> (the sub-package),
+    /// <c>message</c>, <c>data</c> (the data received) and <c>olddata</c> (the data stored before it).
+    /// </summary>
+    /// <param name="f">The frame (for the trigger variables).</param>
+    /// <param name="path">The literal keys that follow (<c>char</c>, <c>vitals</c>, <c>hp</c>), when known: only the
+    /// packages on that path are decoded.</param>
+    public ZValue Gmcp(ExecutionFrame f, IReadOnlyList<string>? path = null)
+    {
+        var root = GmcpTable(errors: false, path);
+        if (GmcpTriggerInfo(f) is { } info)
+        {
+            foreach (var key in (string[])["module", "package", "message"])
+                if (info.TryGetValue(key, out var text)) root[key] = text;
+            foreach (var key in (string[])["data", "olddata"])
+                if (info.TryGetValue(key, out var json)) root[key] = Decode(json);
+        }
+        return ZValue.FromRecord(root);
+    }
 
     /// <summary><c>%gmcp_errors</c>: the raw text of the GMCP messages whose data is not valid JSON, by package path.</summary>
-    private ZValue GmcpErrors() => GmcpTable(errors: true);
+    private ZValue GmcpErrors() => ZValue.FromRecord(GmcpTable(errors: true, null));
 
-    private ZValue GmcpTable(bool errors)
+    /// <summary>The GMCP trigger variables the host passes as the "%gmcp" local (module, package, message, data, olddata).</summary>
+    private static IReadOnlyDictionary<string, string>? GmcpTriggerInfo(ExecutionFrame f)
+    {
+        for (var x = f; x is not null; x = x.Caller)
+            if (x.Context.Locals.TryGetValue("%gmcp", out var o) && o is IReadOnlyDictionary<string, string> info) return info;
+        return null;
+    }
+
+    private static ZValue Decode(string json) =>
+        json.Trim().Length == 0 ? ZValue.Empty : ZFormat.TryParseJson(json, out var value) ? value : ZValue.FromString(json);
+
+    private ZRecord GmcpTable(bool errors, IReadOnlyList<string>? path)
     {
         var root = new ZRecord();
-        if (_e.Host is null) return ZValue.FromRecord(root);
+        if (_e.Host is null) return root;
         foreach (var (package, json) in _e.Host.GmcpData)
         {
+            var parts = package.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length == 0 || path is not null && !OnPath(parts, path)) continue;
             var valid = json.Trim().Length == 0 || ZFormat.TryParseJson(json, out _);
             if (errors == valid) continue;
-            var parts = package.Split('.');
             var node = root;
             for (var i = 0; i < parts.Length - 1; i++)
             {
@@ -265,8 +296,22 @@ internal sealed class PredefinedVariables
                 }
                 else node = next.AsRecord();
             }
-            node[parts[^1]] = !errors && ZFormat.TryParseJson(json, out var value) ? value : ZValue.FromString(json);
+            var value = !errors && ZFormat.TryParseJson(json, out var parsed) ? parsed : ZValue.FromString(json);
+            // A sub-package already stored under this name (Char.Vitals before Char): keep it inside the new table.
+            if (node[parts[^1]] is { Kind: ZValueKind.Record } existing && value.Kind == ZValueKind.Record)
+                foreach (var (k, v) in existing.AsRecord())
+                    if (value.AsRecord()[k].Kind == ZValueKind.Null) value.AsRecord()[k] = v;
+            node[parts[^1]] = value;
         }
-        return ZValue.FromRecord(root);
+        return root;
+    }
+
+    /// <summary>True when one of the two paths is a prefix of the other (case-insensitive).</summary>
+    private static bool OnPath(string[] package, IReadOnlyList<string> path)
+    {
+        var n = Math.Min(package.Length, path.Count);
+        for (var i = 0; i < n; i++)
+            if (!package[i].Equals(path[i], StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
     }
 }

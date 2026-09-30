@@ -212,7 +212,21 @@ amud.color = {
 ------------------------------------------------------------------------------------------------------------------
 -- GMCP: the `gmcp` table is refreshed from the host before every script execution.
 ------------------------------------------------------------------------------------------------------------------
-local gmcproot = {}
+-- Package names are case-insensitive (Aardwolf sends char.vitals, IRE Char.Vitals): the package tables find a key
+-- written in any case; the table keeps the casing the server first used.
+local gmcpmeta = {
+  __index = function(t, k)
+    if type(k) ~= "string" then return nil end
+    local lk = k:lower()
+    for key, v in next, t do
+      if type(key) == "string" and key:lower() == lk then return v end
+    end
+    return nil
+  end,
+}
+I.plainmeta[gmcpmeta] = true
+I.gmcpmeta = gmcpmeta
+local gmcproot = setmetatable({}, gmcpmeta)
 gmcp = gmcproot
 I.gmcp = gmcproot
 
@@ -236,7 +250,13 @@ function amud.ongmcp(package, fn)
       if l == lp or l:sub(1, #lp + 1) == lp .. "." then return fn(gmcpnode(pkg), pkg, json) end
     end })
 end
-amud.gmcp = { send = amud.sendgmcp, on = amud.ongmcp, get = gmcpnode }
+amud.gmcp = {
+  send = amud.sendgmcp, on = amud.ongmcp, get = gmcpnode,
+  -- The packages the server was told about (Core.Supports), and changing them on this connection.
+  supports = function() return W.gmcpsupports() end,
+  add = function(...) return W.gmcpsupport("add", ...) end,
+  remove = function(...) return W.gmcpsupport("remove", ...) end,
+}
 
 ------------------------------------------------------------------------------------------------------------------
 -- Map (IMapService)

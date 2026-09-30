@@ -99,11 +99,9 @@ public class SessionsDialogTests
         item.Encoding = "cp437";
         item.MapFile = "/maps/alpha.dbm";
         item.AutoLogin = false;
-        item.AddPackage("/tmp/alpha.pkg");
         Assert.True(rig.Vm.RevertCommand.CanExecute(null));
         rig.Vm.RevertCommand.Execute(null);
         Assert.Equal(("utf-8", null, true), (item.Encoding, item.MapFile, item.AutoLogin));
-        Assert.Empty(item.Packages);
         Assert.False(item.HasChanges);
         Assert.Empty(rig.Store.Saved);
         Assert.Empty(rig.A.Options);

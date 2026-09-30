@@ -46,10 +46,31 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
     public void ShowSettingsEditor(SettingsEditorViewModel editor) =>
         ShowTool(editor, () =>
         {
+            // Unsaved edits are not saved on close: the window asks Save / Discard / Cancel (SettingsEditorWindow.OnClosing).
             var w = new SettingsEditorWindow { DataContext = editor };
-            w.Closed += (_, _) =>
+            editor.Ask = (question, buttons) =>
+                ScriptDialogs.CreateYesNo(question, buttons.Select((b, i) => new DialogButton(b, IsDefault: i == 0)).ToList()).ShowDialog<int?>(w);
+            editor.Prompt = (caption, initial) => ScriptDialogs.CreatePrompt(caption, initial, password: false).ShowDialog<string?>(w);
+            editor.PickFile = async (title, filters) =>
             {
-                if (editor.IsDirty) editor.SaveCommand.Execute(null); // autosave, like cMUD
+                var files = await w.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                {
+                    Title = title,
+                    AllowMultiple = false,
+                    FileTypeFilter = filters.Select(f => new FilePickerFileType(f.Name) { Patterns = f.Patterns }).ToList(),
+                });
+                return files.Count > 0 ? files[0].TryGetLocalPath() : null;
+            };
+            editor.PickSaveFile = async (title, suggested, filters) =>
+            {
+                var file = await w.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+                {
+                    Title = title,
+                    SuggestedFileName = suggested,
+                    ShowOverwritePrompt = true,
+                    FileTypeChoices = filters.Select(f => new FilePickerFileType(f.Name) { Patterns = f.Patterns }).ToList(),
+                });
+                return file?.TryGetLocalPath();
             };
             return w;
         });

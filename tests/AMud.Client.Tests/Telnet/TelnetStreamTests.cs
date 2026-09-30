@@ -1,3 +1,4 @@
+using AMud.Client.Gmcp;
 using System.Text;
 using AMud.Client.Telnet;
 using static AMud.Client.Tests.Telnet.TelnetProbe;
@@ -112,8 +113,12 @@ public class TelnetStreamTests
         var raw = p.TakeOutput();
         Assert.Equal(new byte[] { IAC, DO, TelnetOption.Gmcp }, raw[..3]);
         var output = Encoding.UTF8.GetString(raw);
-        Assert.Contains("Core.Hello {\"client\":\"AMUD\",\"version\":\"0.1\"}", output);
-        Assert.Contains("Core.Supports.Set [\"Char 1\",\"Char.Skills 1\"", output);
+        // The standard's lowercase keys; the client name as written, the version of this build.
+        Assert.Contains($"Core.Hello {{\"client\":\"aMUD\",\"version\":\"{TelnetSessionOptions.DefaultClientVersion}\"}}", output);
+        Assert.Matches(@"^\d+\.\d+\.\d+", TelnetSessionOptions.DefaultClientVersion);
+        Assert.Contains("Core.Supports.Set [\"Char 1\",\"Char.Items 1\",\"Char.Skills 1\",\"Comm 1\",\"Comm.Channel 1\",\"Room 1\",\"Group 1\",\"Client.Media 1\"]", output);
+        Assert.True(output.IndexOf("Core.Hello", StringComparison.Ordinal) < output.IndexOf("Core.Supports.Set", StringComparison.Ordinal));
+        Assert.Equal(GmcpModules.Standard, p.Session.GmcpSupports);
     }
 
     [Fact]

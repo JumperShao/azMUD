@@ -1,4 +1,5 @@
 using System.Globalization;
+using AMud.App.Services;
 using AMud.App.Session;
 using AMud.Client;
 using AMud.Client.Ansi;
@@ -9,6 +10,7 @@ using AMud.Core.Model;
 using AMud.Core.Text;
 using AMud.Import.Cmud;
 using AMud.Mapper.Directions;
+using AMud.Mapper.Editing;
 using AMud.Mapper.Model;
 using AMud.Mapper.Pathing;
 using AMud.Mapper.Services;
@@ -55,6 +57,16 @@ public sealed class SessionMapper : IDisposable
     /// <summary><see cref="Profile.Options"/> key holding the mapper mode (Follow / Map / Off).</summary>
     public const string ModeOptionKey = "amud.mapper.mode";
 
+    /// <summary><see cref="Profile.Options"/> key holding the vnum of the last known room (a fallback when its key is gone).</summary>
+    public const string RoomVnumOptionKey = "amud.mapper.roomVnum";
+
+    /// <summary>
+    /// Name of the session's location marker (<see cref="LocationSetting"/>, cMUD's kind 14): the last known room of
+    /// this session, with the map it belongs to in <see cref="LocationSetting.MapGuid"/> (see <see cref="MapIdentity"/>).
+    /// It lives in the profile, not in the map, so sessions sharing one map each keep their own position.
+    /// </summary>
+    public const string LocationName = "lastroom";
+
     private readonly IScriptDispatcher _dispatcher;
     private readonly TimeProvider _time;
     private readonly RoomTagAccumulator _tags = new();
@@ -69,6 +81,8 @@ public sealed class SessionMapper : IDisposable
     private IDisposable? _captureLink;
     private MapWalker? _walker;
     private string? _lastPrompt;
+    private MapLease? _lease;
+    private IDisposable? _folderUse;
 
     public SessionMapper(Profile profile, ClientSession? client = null, TimeProvider? timeProvider = null, IScriptDispatcher? dispatcher = null)
     {
@@ -96,6 +110,24 @@ public sealed class SessionMapper : IDisposable
 
     /// <summary>The open map, or null.</summary>
     public MapService? Map { get; private set; }
+
+    /// <summary>The maps shared between sessions of this process (<see cref="SharedMapRegistry.Shared"/> by default).</summary>
+    public SharedMapRegistry Registry { get; init; } = SharedMapRegistry.Shared;
+
+    /// <summary>The open map's lease in <see cref="Registry"/>, or null for a map attached directly (<see cref="Attach"/>).</summary>
+    public MapLease? Lease => _lease;
+
+    /// <summary>
+    /// The session folder: New Map creates the map here, and imported maps are copied here
+    /// (<see cref="ImportAsync"/>). Null for a map shown without a session (maps are then used in place).
+    /// </summary>
+    public string? SessionDirectory { get; set; }
+
+    /// <summary>
+    /// The session's location marker changed (a room change, a disconnect, the map closing): the profile has unsaved
+    /// changes. The App saves it in the background (<see cref="AMud.App.Services.ProfileLibrary.MarkDirty"/>).
+    /// </summary>
+    public event EventHandler? LocationChanged;
 
     /// <summary>True when the profile names a map file that does not exist (offer File › Open Map / New Map).</summary>
     public bool MapFileMissing => Map is null && Profile.MapFile is { Length: > 0 } f && !File.Exists(f);
@@ -200,31 +232,41 @@ public sealed class SessionMapper : IDisposable
         return await OpenAsync(path);
     }
 
-    /// <summary>Loads a map on a worker thread and attaches it (closing and saving the current one).</summary>
+    /// <summary>
+    /// Opens the map file <paramref name="path"/> in place (File › Open Map: several sessions may deliberately share one
+    /// map) and attaches it, closing the current one. A map another session of this process has open is shared
+    /// (<see cref="Registry"/>); otherwise it is loaded on a worker thread.
+    /// </summary>
     public async Task<bool> OpenAsync(string path)
     {
-        MapService map;
+        MapLease lease;
         try
         {
-            map = await Task.Run(() => MapService.Open(path));
+            lease = await Registry.AcquireAsync(path);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Status($"Could not open map {Path.GetFileName(path)}: {ex.Message}");
             return false;
         }
-        if (_disposed) return false;
-        Attach(map);
-        Status($"Map {Path.GetFileName(path)} opened: {map.NumRooms} rooms, {map.NumZones} zones.");
+        if (_disposed)
+        {
+            lease.Release(save: false);
+            return false;
+        }
+        var map = Attach(lease);
+        Status(lease.Warning ?? $"Map {Path.GetFileName(path)} opened: {map.NumRooms} rooms, {map.NumZones} zones.");
         return true;
     }
 
-    /// <summary>Loads and attaches a map synchronously (tests, small maps).</summary>
+    /// <summary>Opens and attaches a map synchronously, in place (tests, small maps).</summary>
     public bool Open(string path)
     {
         try
         {
-            Attach(MapService.Open(path));
+            var lease = Registry.Acquire(path);
+            Attach(lease);
+            if (lease.Warning is { } warning) Status(warning);
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -234,17 +276,42 @@ public sealed class SessionMapper : IDisposable
         }
     }
 
+    /// <summary>
+    /// Imports a map for the session: copies it into <see cref="SessionDirectory"/> (unless <paramref name="inPlace"/>, or
+    /// the map is already there, or there is no session folder) and opens the copy, so saves never touch the original
+    /// (a cMUD map). Returns the file opened, or null.
+    /// </summary>
+    public async Task<string?> ImportAsync(string path, bool inPlace = false)
+    {
+        var source = Path.GetFullPath(path);
+        var target = source;
+        if (!inPlace && SessionDirectory is { } dir && !AppPaths.IsInside(source, dir))
+        {
+            try { target = SessionMaps.CopyIntoSession(source, dir); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Status($"Could not copy {Path.GetFileName(source)} into the session folder: {ex.Message}");
+                return null;
+            }
+        }
+        if (!await OpenAsync(target)) return null;
+        if (!string.Equals(source, target, StringComparison.Ordinal) && Lease?.Warning is null)
+            Status($"Map {Path.GetFileName(source)} copied into the session folder ({target}) and opened: {Map!.NumRooms} rooms. " +
+                   $"The original is not changed.");
+        return target;
+    }
+
     /// <summary>Creates an empty cMUD map at <paramref name="path"/> with one zone, and attaches it.</summary>
     public bool CreateNew(string path, string? zoneName = null)
     {
         try
         {
+            if (Registry.IsOpen(path)) throw new IOException("the map is open in another session");
             var db = CmudMapStore.CreateFile(path);
-            var map = new MapService(db);
-            map.Editor.AddZone(zoneName is { Length: > 0 } ? zoneName : Profile.Name);
-            map.Editor.ClearHistory();
+            var editor = new MapEditor(db);
+            editor.AddZone(zoneName is { Length: > 0 } ? zoneName : Profile.Name);
             db.Save();
-            Attach(map);
+            Attach(Registry.Adopt(path, db));
             Status($"New map {Path.GetFileName(path)} created. Switch the mapper to Map mode to record rooms.");
             return true;
         }
@@ -256,24 +323,80 @@ public sealed class SessionMapper : IDisposable
     }
 
     /// <summary>
+    /// New Map: creates the map in the session folder (<c>map.dbm</c>, or <c>map (2).dbm</c>... when taken) and attaches
+    /// it. Returns the file, or null. Without a session folder there is nowhere to put it: null.
+    /// </summary>
+    public string? CreateNewInSession(string? zoneName = null)
+    {
+        if (SessionDirectory is not { } dir) return null;
+        string path;
+        try
+        {
+            Directory.CreateDirectory(dir);
+            path = SessionMaps.NewMapPath(dir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Status($"Could not create the session folder {dir}: {ex.Message}");
+            return null;
+        }
+        return CreateNew(path, zoneName) ? path : null;
+    }
+
+    /// <summary>
+    /// The identity of the map a location belongs to (<see cref="LocationSetting.MapGuid"/>): cMUD <c>.dbm</c> files have
+    /// no GUID, so it is the map's canonical full path.
+    /// </summary>
+    public static string? MapIdentity(MapService map) =>
+        map.Database.FilePath is { } file ? SharedMapRegistry.KeyOf(file) : null;
+
+    /// <summary>The session's location marker (<see cref="LocationName"/>), or null.</summary>
+    public LocationSetting? SessionLocation =>
+        Profile.Root.Children.OfType<LocationSetting>().FirstOrDefault(l => string.Equals(l.Name, LocationName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
     /// Makes <paramref name="map"/> the session's map: sets <see cref="ClientSession.Map"/>, merges the profile's
     /// direction settings over the map's DirTbl, loads the location markers and restores the last known room.
     /// </summary>
-    public void Attach(MapService map)
+    public void Attach(MapService map) => Attach(map, null);
+
+    /// <summary>Attaches a map shared through <see cref="Registry"/>: a map service of this session's own on the shared database.</summary>
+    private MapService Attach(MapLease lease)
+    {
+        MapService map;
+        try
+        {
+            map = new MapService(lease.Database);
+            map.ApplyPreferences(MapPreferences.ForMap(lease.Path));
+        }
+        catch
+        {
+            lease.Release(save: false);
+            throw;
+        }
+        Attach(map, lease);
+        return map;
+    }
+
+    private void Attach(MapService map, MapLease? lease)
     {
         Close();
         Map = map;
+        _lease = lease;
         if (Client is not null) Client.Map = map;
-        if (map.Database.FilePath is { } file) Profile.MapFile = file;
+        if (map.Database.FilePath is { } file)
+        {
+            Profile.MapFile = file;
+            _folderUse = SessionFolders.Use(Path.GetDirectoryName(Path.GetFullPath(file))!);
+        }
 
         // Direction settings (Profile.Active<DirectionSetting>) over the map's DirTbl, and the location markers; cMUD keeps
         // the character's location marker on the current room.
-        var start = map.ApplyProfile(Profile);
+        var markers = map.ApplyProfile(Profile);
+        map.RemoveLocation(LocationName); // the session's own marker is the current room, not a marker
         map.Tracker.Mode = _mode;
 
-        if (Profile.Options.TryGetValue(RoomOptionKey, out var saved) &&
-            int.TryParse(saved, NumberStyles.Integer, CultureInfo.InvariantCulture, out var last) && map.Database.GetRoom(last) is not null)
-            start = last;
+        var start = RestoreRoom(map, markers);
         if (start >= 0) map.Tracker.SetCurrentRoom(start);
 
         map.Tracker.CurrentRoomChanged += OnRoomChanged;
@@ -285,8 +408,9 @@ public sealed class SessionMapper : IDisposable
         ApplySettings();
         // Opened mid-session (maps load in the background while the MUD is already talking): locate the player from
         // the last GMCP Room.Info the session received.
-        if (Client is { IsConnected: true } client && client.GmcpData.TryGetValue("Room.Info", out var roomInfo) &&
-            roomInfo.Length > 0 && RoomObservation.FromGmcpRoomInfo(roomInfo) is { } obs)
+        var roomMapping = GmcpRoomMapping.Load(Profile.Options);
+        if (Client is { IsConnected: true } client && client.GmcpData.TryGetValue(roomMapping.Package, out var roomInfo) &&
+            roomInfo.Length > 0 && roomMapping.Parse(roomInfo) is { } obs)
         {
             _gmcpRooms = true;
             map.OnRoomInfo(obs);
@@ -295,14 +419,60 @@ public sealed class SessionMapper : IDisposable
         MapChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Saves pending changes. Returns false (and reports why) if saving failed.</summary>
+    /// <summary>
+    /// The room this session was last in on <paramref name="map"/>: its location marker when it belongs to this map and
+    /// the room still exists, else the room with the remembered vnum, else the room key saved by older versions, else
+    /// the first location marker of the profile (<paramref name="markers"/>). -1 when none fits.
+    /// </summary>
+    private int RestoreRoom(MapService map, int markers)
+    {
+        var identity = MapIdentity(map);
+        var location = SessionLocation;
+        var sameMap = location?.MapGuid is not { Length: > 0 } guid || identity is null || string.Equals(guid, identity, AppPaths.PathComparison);
+        if (location?.RoomId is { } id && sameMap && map.Database.GetRoom(id) is { IsDeleted: false }) return id;
+        if (Profile.Options.TryGetValue(RoomVnumOptionKey, out var v) && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var vnum) &&
+            map.Database.RoomsByVnum(vnum).Where(r => !r.IsDeleted).ToList() is [var byVnum])
+            return byVnum.Id;
+        if (sameMap && Profile.Options.TryGetValue(RoomOptionKey, out var saved) &&
+            int.TryParse(saved, NumberStyles.Integer, CultureInfo.InvariantCulture, out var last) && map.Database.GetRoom(last) is { IsDeleted: false })
+            return last;
+        if (location is not null && markers >= 0 && ReferenceEquals(Profile.Active<LocationSetting>().FirstOrDefault(), location))
+        {
+            // The first marker is the session's own, for another map: use the next one that fits.
+            foreach (var l in Profile.Active<LocationSetting>().Skip(1))
+                if (l.RoomId is { } r && map.Database.GetRoom(r) is not null) return r;
+            return -1;
+        }
+        return markers;
+    }
+
+    /// <summary>Stores the current room in the session's location marker and options, and raises <see cref="LocationChanged"/>.</summary>
+    private void RememberLocation(MapService map, int roomId)
+    {
+        if (roomId < 0) return;
+        Profile.Options[RoomOptionKey] = roomId.ToString(CultureInfo.InvariantCulture);
+        if (map.Database.GetRoom(roomId) is { Vnum: > 0 and var vnum }) Profile.Options[RoomVnumOptionKey] = vnum.ToString(CultureInfo.InvariantCulture);
+        else Profile.Options.Remove(RoomVnumOptionKey);
+        var location = SessionLocation;
+        if (location is null)
+        {
+            location = new LocationSetting { Name = LocationName };
+            Profile.Root.Add(location);
+        }
+        location.RoomId = roomId;
+        location.MapGuid = MapIdentity(map);
+        LocationChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Saves pending changes (of every session sharing the map). Returns false (and reports why) if saving failed.</summary>
     public bool Save()
     {
         var map = Map;
         if (map is null || !map.Database.HasChanges) return true;
         try
         {
-            map.Save();
+            if (_lease is { } lease) lease.Save();
+            else map.Save();
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -318,10 +488,10 @@ public sealed class SessionMapper : IDisposable
         var map = Map;
         if (map is null) return;
         StopAutoSave();
-        if (save) Save();
+        if (save && _lease is null) Save();
         map.Tracker.CurrentRoomChanged -= OnRoomChanged;
         map.Tracker.RoomCreated -= OnRoomCreated;
-        if (map.CurrentRoomId >= 0) Profile.Options[RoomOptionKey] = map.CurrentRoomId.ToString(CultureInfo.InvariantCulture);
+        RememberLocation(map, map.CurrentRoomId);
         if (Client is not null && ReferenceEquals(Client.Map, map)) Client.Map = null;
         if (_walker is { } walker)
         {
@@ -334,6 +504,19 @@ public sealed class SessionMapper : IDisposable
         }
         DetachCapture();
         Map = null;
+        // A shared map is saved when the last session sharing it lets go.
+        var lease = _lease;
+        _lease = null;
+        try
+        {
+            lease?.Release(save);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Status($"Could not save the map: {ex.Message}");
+        }
+        _folderUse?.Dispose();
+        _folderUse = null;
         _tags.Complete();
         MapChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -412,15 +595,23 @@ public sealed class SessionMapper : IDisposable
         Map?.Tracker.ClearQueue();
         EndWalk();
         Save();
+        if (Map is { } map) RememberLocation(map, map.CurrentRoomId);
     }
 
     private void OnGmcp(object? sender, GmcpMessage message)
     {
-        if (!message.Package.Trim().Equals("Room.Info", StringComparison.OrdinalIgnoreCase)) return;
         if (_settings.CaptureMethod is not (RoomCaptureMethod.Auto or RoomCaptureMethod.Gmcp)) return;
+        // Standard Room.WrongDir: the direction leads nowhere, like a failure message.
+        if (message.Package.Trim().Equals("Room.WrongDir", StringComparison.OrdinalIgnoreCase))
+        {
+            Map?.CancelMove();
+            return;
+        }
+        var mapping = GmcpRoomMapping.Load(Profile.Options); // the profile's Room.Info field names (standard by default)
+        if (!mapping.Matches(message.Package)) return;
         _gmcpRooms = true; // GMCP room data supersedes MXP tags and text for this connection
         if (Map is null || message.Json is null) return;
-        var obs = RoomObservation.FromGmcpRoomInfo(message.Json);
+        var obs = mapping.Parse(message.Json);
         if (obs is not null) Track(obs);
     }
 
@@ -511,7 +702,7 @@ public sealed class SessionMapper : IDisposable
     {
         var map = Map;
         if (map is null) return;
-        if (e.CurrentRoomId >= 0) Profile.Options[RoomOptionKey] = e.CurrentRoomId.ToString(CultureInfo.InvariantCulture);
+        RememberLocation(map, e.CurrentRoomId);
         if (e.CurrentRoomId < 0 || Client is not { } client) return;
 
         var room = map.Database.GetRoom(e.CurrentRoomId);

@@ -48,7 +48,8 @@ public class ScriptingTests
         Assert.IsType<SessionUi>(h.Client.Ui);
         Assert.Equal(Path.Combine(h.Dir.Path, "sessions", "Loopback Town"), scripting.ProfileDirectory);
         Assert.Equal(Path.Combine(scripting.ProfileDirectory, "scripts"), scripting.Lua.Options.ScriptsDirectory);
-        Assert.Equal(scripting.ProfileDirectory, scripting.ZScript.Options.DataDirectory);
+        Assert.Equal(Path.Combine(scripting.ProfileDirectory, "data"), scripting.ZScript.Options.DataDirectory);
+        Assert.All(new[] { "scripts", "logs", "sounds", "data" }, d => Assert.True(Directory.Exists(Path.Combine(scripting.ProfileDirectory, d))));
     }
 
     [AvaloniaFact]
@@ -243,6 +244,7 @@ public class ScriptingTests
         var node = Assert.IsType<AliasNodeViewModel>(editor.Nodes.Single(n => n.Model is Alias));
         node.Name = "renamed";
         node.Script = "#ECHO renamed alias";
+        editor.Save(); // edits are drafts until Save
         Ui.Drain(); // NotifySettingsChanged is posted to the script thread
         h.ViewModel.Input.Submit("renamed");
         await WaitForLine(h.ViewModel, "renamed alias");

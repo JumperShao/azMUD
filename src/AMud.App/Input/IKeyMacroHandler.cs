@@ -61,10 +61,10 @@ public sealed class ProfileKeyMacroHandler(Func<IMudSession?> session, Func<bool
             _cachedFor = s.Profile;
             _macros = new Dictionary<string, Macro>(StringComparer.OrdinalIgnoreCase);
             foreach (var m in s.Profile.Active<Macro>())
-                _macros.TryAdd(m.Key, m); // first by priority wins
+                _macros.TryAdd(CanonicalKey(m.Key), m); // first by priority wins
         }
 
-        if (_macros.TryGetValue(keyName, out var macro))
+        if (_macros.TryGetValue(CanonicalKey(keyName), out var macro))
         {
             RunMacro(s, macro);
             return true;
@@ -76,6 +76,30 @@ public sealed class ProfileKeyMacroHandler(Func<IMudSession?> session, Func<bool
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// The key name macros are matched by. cMUD packages name the keypad keys <c>KEY0</c>..<c>KEY9</c>, <c>ADD</c>,
+    /// <c>SUB</c>, <c>MUL</c>, <c>DIV</c> and <c>DEC</c> (AMud.Import keeps them); the key capture writes
+    /// <c>KEY_PAD8</c>, <c>KEY_PAD+</c>... Both mean the same key, with any modifiers in front.
+    /// </summary>
+    internal static string CanonicalKey(string name)
+    {
+        if (name.Length < 2) return name.ToUpperInvariant();
+        var at = name.LastIndexOf('-', name.Length - 2 < 0 ? 0 : name.Length - 2);
+        var prefix = at >= 0 && name.Length > at + 1 ? name[..(at + 1)] : "";
+        var key = name[prefix.Length..].ToUpperInvariant();
+        key = key switch
+        {
+            ['K', 'E', 'Y', var d] when char.IsAsciiDigit(d) => "KEY_PAD" + d,
+            "ADD" => "KEY_PAD+",
+            "SUB" => "KEY_PAD-",
+            "MUL" => "KEY_PAD*",
+            "DIV" => "KEY_PAD/",
+            "DEC" => "KEY_PAD.",
+            _ => key,
+        };
+        return prefix.ToUpperInvariant() + key;
     }
 
     private void RunMacro(IMudSession s, Macro macro)

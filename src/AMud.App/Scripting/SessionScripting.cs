@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using AMud.Client;
 using AMud.Core.Model;
 using AMud.Core.Scripting;
-using AMud.Import.Native;
+using AMud.App.Services;
 using AMud.Lua;
 using AMud.ZScript;
 
@@ -17,22 +17,28 @@ namespace AMud.App.Scripting;
 /// </summary>
 /// <remarks>
 /// Created by <see cref="Session.ClientSessionFactory"/> for every client session (see <see cref="Attach"/>) and disposed
-/// with it (<see cref="Session.ClientMudSession.Dispose"/>). Per-profile files live under
-/// <c>&lt;data&gt;/sessions/&lt;profile&gt;/</c>: Lua modules in <c>scripts/</c> (<c>require</c>, <c>dofile</c>),
-/// zScript <c>#FILE</c>/<c>#READ</c> files in the folder itself, and logs in <c>logs/</c>.
+/// with it (<see cref="Session.ClientMudSession.Dispose"/>). Per-session files live in the session folder,
+/// <c>~/.aMUD/sessions/&lt;session&gt;/</c> (<see cref="SessionPaths"/>): Lua modules in <c>scripts/</c> (<c>require</c>,
+/// <c>dofile</c>), zScript's data directory in <c>data/</c> (<c>#FILE</c>/<c>#READ</c>, <c>#SQLDB</c>, record databases,
+/// <c>%getglobal</c>, <c>#LOAD</c>), logs in <c>logs/</c> and sounds in <c>sounds/</c>. The folder is marked in use
+/// (<see cref="SessionFolders.Use"/>) while the engines live, so renaming the session does not move it under them.
 /// </remarks>
 public sealed class SessionScripting : IDisposable
 {
     private static readonly ConditionalWeakTable<ClientSession, SessionScripting> Attached = new();
+    private readonly IDisposable _folderUse;
     private bool _disposed;
 
     private SessionScripting(ClientSession session, string dataRoot)
     {
         Session = session;
         ProfileDirectory = ProfileDirectoryFor(dataRoot, session.Profile);
-        ZScript = new ZScriptEngine(new ZScriptOptions { DataDirectory = ProfileDirectory });
+        SessionFolders.Register(session.Profile, ProfileDirectory);
+        _folderUse = SessionFolders.Use(ProfileDirectory);
+        Paths = new SessionPaths(ProfileDirectory).Ensure();
+        ZScript = new ZScriptEngine(new ZScriptOptions { DataDirectory = Paths.Data });
         Bridge = new ZScriptBridge(ZScript);
-        Lua = new LuaScriptEngine(new LuaEngineOptions { ScriptsDirectory = Path.Combine(ProfileDirectory, "scripts") })
+        Lua = new LuaScriptEngine(new LuaEngineOptions { ScriptsDirectory = Paths.Scripts })
         {
             Bridge = Bridge,
         };
@@ -50,15 +56,24 @@ public sealed class SessionScripting : IDisposable
 
     public ZScriptBridge Bridge { get; }
 
-    /// <summary>The profile's folder under the data directory (zScript data files; Lua modules in <c>scripts/</c>).</summary>
+    /// <summary>The session folder (<c>~/.aMUD/sessions/&lt;session&gt;/</c>).</summary>
     public string ProfileDirectory { get; }
 
-    /// <summary>Where the profile's logs go by default.</summary>
-    public string LogDirectory => Path.Combine(ProfileDirectory, "logs");
+    /// <summary>The files and folders of the session folder.</summary>
+    public SessionPaths Paths { get; }
 
-    /// <summary>The per-profile folder of <paramref name="profile"/> under <paramref name="dataRoot"/>.</summary>
+    /// <summary>zScript's data directory (<c>data/</c> in the session folder).</summary>
+    public string DataDirectory => Paths.Data;
+
+    /// <summary>Where the profile's logs go by default.</summary>
+    public string LogDirectory => Paths.Logs;
+
+    /// <summary>
+    /// The session folder of <paramref name="profile"/>: the one the profile store uses for it (a name collision gives
+    /// <c>Name (2)</c>), else <c>&lt;dataRoot&gt;/sessions/&lt;safe name&gt;</c>.
+    /// </summary>
     public static string ProfileDirectoryFor(string dataRoot, Profile profile) =>
-        Path.Combine(dataRoot, "sessions", ProfileStore.ToFileStem(profile.Name.Length > 0 ? profile.Name : "session"));
+        SessionFolders.For(profile, Path.Combine(dataRoot, AppPaths.SessionsFolderName));
 
     /// <summary>Creates the engines for <paramref name="session"/> and registers them (a Configure hook).</summary>
     public static SessionScripting Attach(ClientSession session, string dataRoot)
@@ -118,5 +133,6 @@ public sealed class SessionScripting : IDisposable
         Session.AbortScripts();
         Lua.Dispose();
         Attached.Remove(Session);
+        _folderUse.Dispose();
     }
 }

@@ -207,6 +207,10 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         new FileFilter("All files", "*"),
     ];
 
+    /// <summary>
+    /// File › Import Map: asks whether to copy the map into the session folder (the default, so the original cMUD map is
+    /// never written) or to use the original file in place, then opens it for the session.
+    /// </summary>
     [RelayCommand]
     private async Task ImportMap()
     {
@@ -217,11 +221,33 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             StatusText = "Open a session before importing a map.";
             return;
         }
-        StatusText = await Shell.Importer.ImportMapAsync(path, profile);
+        if (await AskMapPlacementAsync(path) is not { } inPlace) return;
+        if (_sessionMapper is { } mapper && ReferenceEquals(mapper.Profile, profile))
+        {
+            if (await mapper.ImportAsync(path, inPlace) is null) return;
+            SaveMapperProfile(mapper);
+            if (!Display.IsMapperDocked) ShowMapper();
+            return;
+        }
+        StatusText = await Shell.Importer.ImportMapAsync(path, profile, inPlace);
         Shell.Library.Save(profile);
-        // Open it right away for the running session.
-        if (profile.MapFile is { Length: > 0 } file && _sessionMapper is { } mapper && ReferenceEquals(mapper.Profile, profile))
-            await OpenMapFileAsync(file);
+    }
+
+    /// <summary>Import Map's question: false = copy into the session folder (the default), true = in place, null = cancel.</summary>
+    internal async Task<bool?> AskMapPlacementAsync(string path)
+    {
+        if (Dialogs is not { } dialogs) return false;
+        var answer = await dialogs.YesNoAsync(
+            $"Copy {Path.GetFileName(path)} into this session's folder? aMUD then saves its changes to the copy, and the original " +
+            "(for example cMUD's own map) is not changed. Use the original file only if you want aMUD to write to it, for " +
+            "example to share one map between sessions.",
+            [new AMud.Core.Scripting.DialogButton("Copy into Session", IsDefault: true), new AMud.Core.Scripting.DialogButton("Use Original File"), new AMud.Core.Scripting.DialogButton("Cancel")]);
+        return answer switch
+        {
+            1 => true,
+            2 => null,
+            _ => false, // the default, also when the dialog is dismissed
+        };
     }
 
     [RelayCommand]
@@ -241,10 +267,18 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         return true;
     }
 
+    /// <summary>File › New Map: a new map in the session folder (<c>map.dbm</c>); without a session, asks where to save it.</summary>
     [RelayCommand]
     private async Task NewMap()
     {
         var mapper = EnsureSessionMapper();
+        if (mapper.SessionDirectory is not null)
+        {
+            if (mapper.CreateNewInSession() is null) return;
+            SaveMapperProfile(mapper);
+            if (!Display.IsMapperDocked) ShowMapper();
+            return;
+        }
         var name = string.Join("_", mapper.Profile.Name.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
         var path = await Shell.Windows.PickSaveFileAsync("New map", (name.Length > 0 ? name : "map") + ".dbm", MapFilters);
         if (path is null) return;
@@ -282,7 +316,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     {
         if (_session?.Profile is not { } profile) return null;
         if (_editor?.Profile != profile)
-            _editor = new SettingsEditorViewModel(profile, OnSettingsChanged, () => Shell.Library.Save(profile));
+            _editor = new SettingsEditorViewModel(profile, OnSettingsChanged, () => Shell.Library.Save(profile), EditorOptions());
         else
             _editor.Sync();
         Shell.Windows.ShowSettingsEditor(_editor);
@@ -374,7 +408,11 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         DetachScripting();
         Mapper.Attach(null);
         var mapper = _sessionMapper;
-        if (mapper is not null) mapper.StatusChanged -= OnMapperStatus;
+        if (mapper is not null)
+        {
+            mapper.StatusChanged -= OnMapperStatus;
+            mapper.LocationChanged -= OnMapperLocationChanged;
+        }
         if (_ownsSessionMapper) mapper?.Dispose();
         _sessionMapper = null;
         _ownsSessionMapper = false;
@@ -392,7 +430,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     {
         var mapper = (session as ClientMudSession)?.Mapper;
         _ownsSessionMapper = mapper is null;
-        mapper ??= new SessionMapper(session.Profile);
+        mapper ??= new SessionMapper(session.Profile) { SessionDirectory = ProfileDirectory };
         SetSessionMapper(mapper);
         if (mapper.Profile.MapFile is { Length: > 0 }) _ = OpenProfileMapAsync(mapper);
     }
@@ -401,6 +439,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     {
         _sessionMapper = mapper;
         mapper.StatusChanged += OnMapperStatus;
+        mapper.LocationChanged += OnMapperLocationChanged;
         mapper.MapChanged += (_, _) => SaveMapCommand.NotifyCanExecuteChanged();
         Mapper.Attach(mapper);
         SaveMapCommand.NotifyCanExecuteChanged();
@@ -429,6 +468,12 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     }
 
     private void OnMapperStatus(object? sender, string message) => StatusText = message;
+
+    /// <summary>The session's location marker moved: save the profile in the background (debounced by the library).</summary>
+    private void OnMapperLocationChanged(object? sender, EventArgs e)
+    {
+        if (sender is SessionMapper mapper) Shell.Library.MarkDirty(mapper.Profile);
+    }
 
     private void Attach(IMudSession s)
     {
@@ -609,19 +654,27 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         _statusTimer.Start();
     }
 
-    private bool _editorSyncPending;
+    /// <summary>Keeps an open settings editor in step with changes made by scripts (coalesced by the editor).</summary>
+    private void ScheduleEditorSync(SettingItem? item) => _editor?.QueueExternalChange(item);
 
-    /// <summary>Keeps an open settings editor in step with changes made by scripts (at most once per UI cycle).</summary>
-    private void ScheduleEditorSync()
+    /// <summary>What the settings editor gets from the session: recent MUD lines and the wizard preference.</summary>
+    private SettingsEditorOptions EditorOptions() => new()
     {
-        if (_editor is null || _editorSyncPending) return;
-        _editorSyncPending = true;
-        Dispatcher.UIThread.Post(() =>
+        RecentLines = () =>
         {
-            _editorSyncPending = false;
-            _editor?.Sync();
-        }, DispatcherPriority.Background);
-    }
+            var lines = new List<string>();
+            for (var i = Math.Max(Output.FirstIndex, Output.EndIndex - 40); i < Output.EndIndex; i++)
+                if (Output[i].Text is { Length: > 0 } text) lines.Add(text);
+            lines.Reverse();
+            return lines.Distinct().Take(25).ToList();
+        },
+        GetHideWizard = () => Shell.Preferences.HideScriptWizard,
+        SetHideWizard = hide =>
+        {
+            Shell.Preferences.HideScriptWizard = hide;
+            Shell.SavePreferences();
+        },
+    };
 
     private void DetachScripting()
     {
@@ -639,8 +692,10 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
 
     private void OnClientSettingsChanged(object? sender, SettingItem? item)
     {
+        // Scripts change the profile (variables, #ALIAS...): save it in the background, a few seconds later.
+        if (sender is AMud.Client.ClientSession { Profile: var changed }) Shell.Library.MarkDirty(changed);
         ScheduleStatusRefresh();
-        ScheduleEditorSync();
+        ScheduleEditorSync(item);
         if (item is null or Button or ClassFolder or MenuItem)
             Dispatcher.UIThread.Post(() =>
             {
@@ -656,7 +711,11 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     }
 
     private void OnClientDisconnected(object? sender, AMud.Client.Net.DisconnectedEventArgs e) =>
-        Dispatcher.UIThread.Post(() => IsLogging = _scriptedClient?.Log is not null);
+        Dispatcher.UIThread.Post(() =>
+        {
+            IsLogging = _scriptedClient?.Log is not null;
+            Shell.Library.SaveDirty(); // what scripts changed, and the location marker
+        });
 
     /// <summary>Coalesces refreshes: a flood of variable changes costs one evaluation per UI cycle.</summary>
     private void ScheduleStatusRefresh()
@@ -832,7 +891,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     public bool StartLog(string? path, bool append = true)
     {
         if (_session is not ClientMudSession client) return false;
-        var folder = client.Scripting?.LogDirectory ?? Path.Combine(AppPaths.DataDirectory, "logs");
+        var folder = client.Scripting?.LogDirectory ?? new SessionPaths(ProfileDirectory).Logs;
         path = string.IsNullOrWhiteSpace(path) ? Path.Combine(folder, DefaultLogName()) : path.Trim();
         if (!Path.IsPathRooted(path)) path = Path.Combine(folder, path);
         var format = Path.GetExtension(path).ToLowerInvariant() switch

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using System.Text.Json;
 
 namespace AMud.Mapper.Tracking;
 
@@ -47,76 +46,13 @@ public sealed record RoomObservation
     public string Source { get; init; } = "";
 
     /// <summary>
-    /// Parses a GMCP <c>Room.Info</c> payload. Handles the IRE form (<c>num, name, area, environment, exits{dir:num}</c>)
-    /// and the Aardwolf form (<c>num, name, zone, terrain, details, exits{dir:num}, coord{x,y}</c>). Returns null for
-    /// unparsable JSON.
+    /// Parses a GMCP room message with <paramref name="mapping"/> (default <see cref="GmcpRoomMapping.Default"/>: the
+    /// standard <c>Room.Info</c> names, which also cover the IRE form <c>num, name, area, environment, exits{dir:num},
+    /// coords</c> and the Aardwolf form <c>num, name, zone, terrain, details, exits{dir:num}, coord{x,y}</c>). Returns
+    /// null for JSON that is not an object.
     /// </summary>
-    public static RoomObservation? FromGmcpRoomInfo(string json)
-    {
-        try
-        {
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return null;
-            int? vnum = null;
-            if (TryGet(root, "num", out var num) || TryGet(root, "vnum", out num) || TryGet(root, "id", out num))
-                vnum = AsInt(num);
-            string? name = TryGet(root, "name", out var n) ? AsString(n) : null;
-            string? zone = TryGet(root, "zone", out var z) ? AsString(z) : TryGet(root, "area", out z) ? AsString(z) : null;
-            string? terrain = TryGet(root, "terrain", out var t) ? AsString(t) : TryGet(root, "environment", out t) ? AsString(t) : null;
-            string? desc = TryGet(root, "desc", out var d) ? AsString(d) : TryGet(root, "description", out d) ? AsString(d) : null;
-            List<ObservedExit>? exits = null;
-            if (TryGet(root, "exits", out var ex))
-            {
-                exits = new List<ObservedExit>();
-                if (ex.ValueKind == JsonValueKind.Object)
-                    foreach (var p in ex.EnumerateObject()) exits.Add(new ObservedExit(p.Name, AsInt(p.Value)));
-                else if (ex.ValueKind == JsonValueKind.Array)
-                    foreach (var item in ex.EnumerateArray())
-                        if (AsString(item) is { Length: > 0 } s) exits.Add(new ObservedExit(s));
-            }
-            (int, int)? coords = null;
-            if (TryGet(root, "coord", out var c) && c.ValueKind == JsonValueKind.Object &&
-                TryGet(c, "x", out var cx) && TryGet(c, "y", out var cy) && AsInt(cx) is { } x && AsInt(cy) is { } y)
-                coords = (x, y);
-            return new RoomObservation
-            {
-                Vnum = vnum, Name = name, Zone = zone, Terrain = terrain, Description = desc?.Replace("\r\n", "\n").Replace("\n", "\r\n"),
-                Exits = exits, Coordinates = coords, Source = "GMCP",
-            };
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    private static bool TryGet(JsonElement obj, string name, out JsonElement value)
-    {
-        foreach (var p in obj.EnumerateObject())
-            if (p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-            {
-                value = p.Value;
-                return true;
-            }
-        value = default;
-        return false;
-    }
-
-    private static int? AsInt(JsonElement e) => e.ValueKind switch
-    {
-        JsonValueKind.Number when e.TryGetInt64(out var l) => (int)Math.Clamp(l, int.MinValue, int.MaxValue),
-        JsonValueKind.Number => (int)e.GetDouble(),
-        JsonValueKind.String when int.TryParse(e.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) => i,
-        _ => null,
-    };
-
-    private static string? AsString(JsonElement e) => e.ValueKind switch
-    {
-        JsonValueKind.String => e.GetString(),
-        JsonValueKind.Number => e.GetRawText(),
-        _ => null,
-    };
+    public static RoomObservation? FromGmcpRoomInfo(string json, GmcpRoomMapping? mapping = null) =>
+        (mapping ?? GmcpRoomMapping.Default).Parse(json);
 }
 
 /// <summary>

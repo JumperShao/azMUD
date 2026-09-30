@@ -175,7 +175,7 @@ public class AutoLogTests
         Assert.DoesNotContain(Password, File.ReadAllText(Path.Combine(rig.Dir.Path, "session.log")));
         Assert.DoesNotContain(tab.Debugger.Entries, e => e.Text.Contains(Password));
         rig.Library.Save(rig.Profile);
-        var json = string.Concat(Directory.GetFiles(rig.ProfilesDir).Select(File.ReadAllText));
+        var json = string.Concat(Directory.GetFiles(rig.ProfilesDir, "*", SearchOption.AllDirectories).Select(File.ReadAllText));
         Assert.Contains("#PW", json);
         Assert.Contains("Zugg", json);
         Assert.DoesNotContain(Password, json);

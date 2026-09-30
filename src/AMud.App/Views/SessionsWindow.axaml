@@ -81,22 +81,9 @@
           <TextBlock Grid.Row="8" Classes="fieldLabel" Text="Map file" />
           <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding MapFile}" PlaceholderText="(none)" />
 
-          <TextBlock Grid.Row="9" Classes="fieldLabel" Text="Packages" VerticalAlignment="Top" Margin="0,4,10,0" />
-          <StackPanel Grid.Row="9" Grid.Column="1" Spacing="4">
-            <ItemsControl ItemsSource="{Binding Packages}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:PackageItemViewModel">
-                  <DockPanel>
-                    <Button DockPanel.Dock="Right" Classes="tabClose" Content="×" ToolTip.Tip="Remove this package" Command="{Binding RemoveCommand}" />
-                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Path}" />
-                  </DockPanel>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock Classes="detail" Text="Extra .pkg files loaded into the session as modules (#LOAD, %packages)."
-                       IsVisible="{Binding !HasPackages}" />
-            <Button Content="Add Package…" HorizontalAlignment="Left" Command="{Binding AddPackageFileCommand}" />
-          </StackPanel>
+          <TextBlock Grid.Row="9" Classes="fieldLabel" Text="Packages" />
+          <TextBlock Grid.Row="9" Grid.Column="1" Classes="detail" VerticalAlignment="Center" TextWrapping="Wrap" TextTrimming="None"
+                     Text="{Binding PackagesSummary}" ToolTip.Tip="Load, unload and create packages in the Package Editor" />
 
           <TextBlock Grid.Row="10" Classes="fieldLabel" Text="Settings" />
           <TextBlock Grid.Row="10" Grid.Column="1" VerticalAlignment="Center">

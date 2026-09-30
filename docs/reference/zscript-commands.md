@@ -248,6 +248,12 @@ The categories come from the help's Scripting Reference pages (`cmud_ref_*`) and
 
 The help's "Changes for zMUD users > New Commands" list names **#WAITHREAD**, a typo for `#WAITTHREAD`.
 
+Checked against the online knowledge base (added from the online KB, September 2026). All 244 online command pages are in §3, and nothing in the online Scripting Reference category pages is missing. Differences from the offline help:
+
+- The offline help lacks the "Create/Modify Settings" category page (k=2711; its index name `cmud_ref_settings` clashes with the "Settings" page, so the extraction kept only one). Its list is the row above. It writes `#EDIT name kind` ("Edit the specified setting"), an abbreviation of `#EDITOR`. The online page has no `#FUNCTION`, `#NOSAVE`, `#STYLE` or `#UPDATE`.
+- The online "Miscellaneous" page (k=2723) also lists `#DEBUG`, `#FTP`, `#MSS`, `#SCRIPT` and `#SS`. This table puts them under Debugger, Files and Other script languages.
+- The online "Files" page (k=2718, revised 2016) adds `#WRITELOG text`: "Writes a line of text to the currently active log".
+
 ---
 
 ## 3. Command entries (alphabetical)

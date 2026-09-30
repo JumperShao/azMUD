@@ -82,7 +82,7 @@ public class ImportMergeTests
     public async Task ImportMapAsync_AttachesTheMap()
     {
         var target = new Profile { Name = "t" };
-        var summary = await new CmudImportService().ImportMapAsync("some/map.dbm", target);
+        var summary = await new CmudImportService().ImportMapAsync("some/map.dbm", target, inPlace: true);
         Assert.Equal(Path.GetFullPath("some/map.dbm"), target.MapFile);
         Assert.Contains("map.dbm", summary);
     }
@@ -115,15 +115,15 @@ public class NativeProfileStoreTests
         var store = new NativeProfileStore(dir.Path);
         var p = new Profile { Name = "Old Name" };
         store.Save(p);
-        Assert.Single(Directory.GetFiles(dir.Path, "*.amud.json"));
+        Assert.Single(Directory.GetFiles(dir.Path, "*.amud.json", SearchOption.AllDirectories));
         p.Name = "New Name";
         store.Save(p);
-        var file = Assert.Single(Directory.GetFiles(dir.Path, "*.amud.json"));
-        Assert.Contains("New Name", Path.GetFileName(file));
+        var file = Assert.Single(Directory.GetFiles(dir.Path, "*.amud.json", SearchOption.AllDirectories));
+        Assert.Equal("New Name", Path.GetFileName(Path.GetDirectoryName(file)));
         Assert.Equal("New Name", Assert.Single(new NativeProfileStore(dir.Path).LoadAll()).Name);
 
         store.Delete(p);
-        Assert.Empty(Directory.GetFiles(dir.Path, "*.amud.json"));
+        Assert.Empty(Directory.GetFiles(dir.Path, "*.amud.json", SearchOption.AllDirectories));
     }
 
     [Fact]
@@ -133,7 +133,8 @@ public class NativeProfileStoreTests
         var store = new NativeProfileStore(dir.Path);
         store.Save(new Profile { Name = "zeta" });
         store.Save(new Profile { Name = "Alpha" });
-        File.WriteAllText(Path.Combine(dir.Path, "broken.amud.json"), "{ not json");
+        Directory.CreateDirectory(Path.Combine(dir.Path, "broken"));
+        File.WriteAllText(Path.Combine(dir.Path, "broken", "session.amud.json"), "{ not json");
         var all = new NativeProfileStore(dir.Path).LoadAll();
         Assert.Equal(["Alpha", "zeta"], all.Select(p => p.Name));
     }

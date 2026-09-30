@@ -1,0 +1,170 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AMud.App.ViewModels"
+             x:Class="AMud.App.Views.ScriptWizardView"
+             x:DataType="vm:ScriptWizardViewModel">
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="vm:ColorStep">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="detail" Text="Colour the text the trigger matched (the whole line, or only the matching words)." TextWrapping="Wrap" />
+        <WrapPanel>
+          <TextBlock Classes="fieldLabel" Text="Colour:" />
+          <ComboBox ItemsSource="{x:Static vm:ColorStep.ColorNames}" SelectedItem="{Binding Foreground}" Width="130" Margin="0,0,14,4" />
+          <TextBlock Classes="fieldLabel" Text="Background:" />
+          <ComboBox ItemsSource="{x:Static vm:ColorStep.BackgroundNames}" SelectedItem="{Binding Background}" Width="120" Margin="0,0,14,4" />
+          <CheckBox Content="Bold" IsChecked="{Binding Bold}" Margin="0,0,14,4" />
+        </WrapPanel>
+        <StackPanel Orientation="Horizontal" Spacing="14">
+          <RadioButton Content="Whole line (#COLOR)" IsChecked="{Binding !WordsOnly}" GroupName="colorScope" />
+          <RadioButton Content="Matching words only (#CW)" IsChecked="{Binding WordsOnly}" GroupName="colorScope" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate DataType="vm:CaptureStep">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="detail" Text="Copy the matched line to another window (it is created if needed)." TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="fieldLabel" Text="Window:" />
+          <TextBox Text="{Binding Window}" Width="200" PlaceholderText="log, chat, tells…" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate DataType="vm:CommandStep">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="detail" Text="Run an alias or send a command to the MUD. %1, %2… are the captured subpatterns." TextWrapping="Wrap" />
+        <TextBox Classes="mono" Text="{Binding Command}" PlaceholderText="split %1" />
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate DataType="vm:SendStep">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="detail" Text="Send text to the MUD (#SEND), without alias expansion." TextWrapping="Wrap" />
+        <TextBox Classes="mono" Text="{Binding Text}" />
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate DataType="vm:PrintStep">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="detail" Text="Show text on the screen (#PRINT)." TextWrapping="Wrap" />
+        <TextBox Classes="mono" Text="{Binding Text}" />
+        <CheckBox Content="Allow triggers to fire on the printed text (#SAY)" IsChecked="{Binding TriggersFire}" />
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate DataType="vm:GagStep">
+      <TextBlock Classes="detail" Text="Remove the matching line from the screen (#GAG). No options." TextWrapping="Wrap" />
+    </DataTemplate>
+    <DataTemplate DataType="vm:SetVariableStep">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="detail" Text="Store a value in a variable; %1 is the first captured subpattern." TextWrapping="Wrap" />
+        <WrapPanel>
+          <TextBlock Classes="fieldLabel" Text="Variable:" />
+          <TextBox Classes="mono" Text="{Binding Variable}" Width="160" PlaceholderText="gold" Margin="0,0,14,4" />
+          <TextBlock Classes="fieldLabel" Text="Value:" />
+          <TextBox Classes="mono" Text="{Binding Value}" Width="200" />
+        </WrapPanel>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate DataType="vm:PlaySoundStep">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="detail" Text="Play a sound file (#PLAY), or beep when no file is given (#BEEP)." TextWrapping="Wrap" />
+        <TextBox Classes="mono" Text="{Binding File}" PlaceholderText="(beep) or a file, e.g. alert.wav" />
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate DataType="vm:HighlightStep">
+      <TextBlock Classes="detail" Text="Highlight the matching line (#HIGHLIGHT). No options." TextWrapping="Wrap" />
+    </DataTemplate>
+    <DataTemplate DataType="vm:SubstituteStep">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="detail" Text="Replace the text the trigger matched (#SUB)." TextWrapping="Wrap" />
+        <TextBox Classes="mono" Text="{Binding Text}" />
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate DataType="vm:RaiseEventStep">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="detail" Text="Raise an event (#RAISE); its event handlers run with the arguments." TextWrapping="Wrap" />
+        <WrapPanel>
+          <TextBlock Classes="fieldLabel" Text="Event:" />
+          <TextBox Classes="mono" Text="{Binding EventName}" Width="180" Margin="0,0,14,4" />
+          <TextBlock Classes="fieldLabel" Text="Arguments:" />
+          <TextBox Classes="mono" Text="{Binding Arguments}" Width="200" PlaceholderText="%1 %2" />
+        </WrapPanel>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate DataType="vm:CustomStep">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="detail" Text="Any zScript. Use the Script Text tab for longer scripts." TextWrapping="Wrap" />
+        <TextBox Classes="mono" Text="{Binding Code}" AcceptsReturn="True" MinHeight="90" TextWrapping="NoWrap" />
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <Grid ColumnDefinitions="210,*" Margin="10,8">
+    <!-- Steps -->
+    <DockPanel Margin="0,0,10,0">
+      <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="4" Margin="0,6,0,0">
+        <Button Content="↑" Command="{Binding MoveStepUpCommand}" Padding="8,2" ToolTip.Tip="Move the step up" />
+        <Button Content="↓" Command="{Binding MoveStepDownCommand}" Padding="8,2" ToolTip.Tip="Move the step down" />
+        <Button Content="Delete" Command="{Binding DeleteStepCommand}" Padding="8,2" />
+      </StackPanel>
+      <Button DockPanel.Dock="Top" Content="Overview" Command="{Binding ShowOverviewCommand}" HorizontalAlignment="Stretch"
+              HorizontalContentAlignment="Left" Margin="0,0,0,4" FontWeight="SemiBold" />
+      <ListBox ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:WizardStepViewModel">
+            <TextBlock Text="{Binding ListLabel}" TextTrimming="CharacterEllipsis" FontSize="12" />
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+
+    <DockPanel Grid.Column="1">
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+        <CheckBox DockPanel.Dock="Right" Content="Hide wizard by default" IsChecked="{Binding HideByDefault}"
+                  ToolTip.Tip="Show the Script Text tab first" />
+        <TextBlock Classes="sectionHeader" Margin="0" Text="Script Wizard" VerticalAlignment="Center" />
+      </DockPanel>
+      <Border DockPanel.Dock="Top" Classes="notice" CornerRadius="4" Margin="0,0,0,8" IsVisible="{Binding EditedByHand}">
+        <TextBlock Text="This script was edited by hand: the parts the wizard does not recognise are shown as Custom script steps." />
+      </Border>
+
+      <!-- Add a step, and the generated script -->
+      <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+          <TextBlock Classes="fieldLabel" Text="Select an action from this list:" />
+          <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableActions}" SelectedItem="{Binding SelectedAction}" HorizontalAlignment="Stretch" />
+          <Button Grid.Column="2" Content="Add new step" Command="{Binding AddStepCommand}" Classes="accent" />
+        </Grid>
+        <TextBlock Classes="fieldLabel" Text="Current script summary" />
+        <Border Classes="codeBox" MinHeight="54">
+          <SelectableTextBlock Classes="code" Text="{Binding ScriptSummary}" TextWrapping="Wrap" />
+        </Border>
+      </StackPanel>
+
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+      <Panel>
+        <!-- Overview -->
+        <StackPanel Spacing="4" IsVisible="{Binding IsOverview}">
+          <TextBlock Classes="fieldLabel" Text="Overview" />
+          <TextBlock Classes="detail" Text="No steps yet: select an action below and press Add new step." IsVisible="{Binding !HasSteps}" TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{Binding Steps}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:WizardStepViewModel">
+                <TextBlock Text="{Binding OverviewLine}" TextWrapping="Wrap" Margin="0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+        <!-- The selected step -->
+        <Panel IsVisible="{Binding !IsOverview}">
+          <StackPanel Spacing="8" DataContext="{Binding SelectedStep}" x:DataType="vm:WizardStepViewModel">
+            <TextBlock Classes="sectionHeader" Margin="0" FontSize="13" Text="{Binding Title}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Classes="fieldLabel" Text="Description:" />
+              <TextBox Text="{Binding Description}" Width="260" PlaceholderText="(optional // comment)" />
+            </StackPanel>
+            <ContentControl Content="{Binding}" />
+          </StackPanel>
+        </Panel>
+      </Panel>
+      </ScrollViewer>
+    </DockPanel>
+  </Grid>
+</UserControl>

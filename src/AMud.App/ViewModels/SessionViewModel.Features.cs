@@ -355,17 +355,23 @@ public sealed partial class SessionViewModel
 
     // ------------------------------------------------------------------ packages (#LOAD, #UNLOAD, %packages)
 
-    /// <summary>#LOAD: loads a package file into the session as a module and adds it to the profile's package list.</summary>
+    /// <summary>
+    /// #LOAD: loads a package into the session as a module and adds it to the profile's package list. zScript resolves
+    /// the name in its data folder; when there is no such file, a library package of that name
+    /// (<c>~/.aMUD/packages/&lt;name&gt;/</c>) is loaded instead and listed by name.
+    /// </summary>
     public bool LoadPackage(string path)
     {
         if (_session?.Profile is not { } profile) return false;
-        try { PackageLoader.Load(profile, path); }
+        var entry = Path.GetFullPath(path, ProfileDirectory);
+        if (!File.Exists(entry) && PackageLibrary.Default.Find(PackageLoader.NameOf(entry)) is { } library) entry = library.Name;
+        try { PackageLoader.Load(profile, entry, ProfileDirectory); }
         catch (SettingsImportException ex)
         {
             StatusText = $"Package not loaded: {ex.Message}";
             return false;
         }
-        PackageLoader.SetPaths(profile, [.. PackageLoader.GetPaths(profile), Path.GetFullPath(path)]);
+        PackageLoader.SetPaths(profile, [.. PackageLoader.GetPaths(profile), entry]);
         OnSettingsChanged(null);
         return true;
     }
@@ -433,10 +439,10 @@ public sealed partial class SessionViewModel
 
     // ------------------------------------------------------------------ attach / detach
 
-    /// <summary>The profile's data folder (sounds, images, packages relative to it).</summary>
+    /// <summary>The session folder (sounds, images, maps and package files relative to it; see <see cref="SessionPaths"/>).</summary>
     internal string ProfileDirectory =>
         Client?.Scripting?.ProfileDirectory
-        ?? SessionScripting.ProfileDirectoryFor((Shell.SessionFactory as ClientSessionFactory)?.DataDirectory ?? AppPaths.DataDirectory,
+        ?? SessionScripting.ProfileDirectoryFor((Shell.SessionFactory as ClientSessionFactory)?.DataDirectory ?? AppPaths.Home,
             _session?.Profile ?? new Profile());
 
     private void AttachFeatures(ClientMudSession client)
@@ -444,7 +450,7 @@ public sealed partial class SessionViewModel
         SubscribeDisplay();
         var c = client.Client;
         _featureClient = c;
-        _sound = new SoundManager(Shell.SoundPlayer, Path.Combine(ProfileDirectory, "sounds"))
+        _sound = new SoundManager(Shell.SoundPlayer, new SessionPaths(ProfileDirectory).Sounds)
         {
             Muted = client.Profile.Options.TryGetValue(SoundOptionKey, out var sound) && sound is "0" or "off",
         };
@@ -462,7 +468,7 @@ public sealed partial class SessionViewModel
             scripting.ZScript.Diagnostic += OnZScriptDiagnostic;
             scripting.Lua.ScriptError += OnLuaError;
         }
-        foreach (var problem in PackageLoader.LoadAll(client.Profile)) LocalLine(problem, error: true);
+        foreach (var problem in PackageLoader.LoadAll(client.Profile, ProfileDirectory)) LocalLine(problem, error: true);
         if (PackageLoader.Loaded(client.Profile).Any()) client.NotifySettingsChanged();
     }
 

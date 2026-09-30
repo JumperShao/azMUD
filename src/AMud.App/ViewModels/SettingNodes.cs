@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
+using AMud.App.Controls;
 using AMud.Core.Mapping;
 using AMud.Core.Model;
 using AMud.Core.Text;
@@ -39,10 +40,14 @@ internal static class ListText
     public static string Join(IEnumerable<string> list, char separator) =>
         string.Join(separator == ',' ? ", " : separator.ToString(), list);
 
+    /// <summary>The trimmed, non-empty entries of <paramref name="text"/>.</summary>
+    public static string[] Parse(string? text, char separator) =>
+        (text ?? "").Split(separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
     /// <summary>Replaces <paramref name="list"/> with the trimmed, non-empty entries of <paramref name="text"/>; false if unchanged.</summary>
     public static bool Set(List<string> list, string? text, char separator)
     {
-        var items = (text ?? "").Split(separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var items = Parse(text, separator);
         if (items.SequenceEqual(list)) return false;
         list.Clear();
         list.AddRange(items);
@@ -51,15 +56,49 @@ internal static class ListText
 }
 
 /// <summary>
-/// A node in the settings tree. Properties write straight through to the Core model and report the edit to the
-/// owning <see cref="SettingsEditorViewModel"/>, which notifies the session.
+/// A node in the settings tree. <see cref="Model"/> is the live setting (or, for a node added in the editor, the new
+/// setting that joins the tree on Save). The editor never writes to it directly: the first edit makes a
+/// <see cref="Draft"/> (a shallow copy), every property reads <see cref="Current"/> (the draft if there is one), and
+/// <see cref="SettingsEditorViewModel.Save"/> copies the draft into the live setting. While there is no draft the node
+/// follows the live setting, so changes made by scripts show up at once.
 /// </summary>
-public abstract class SettingNodeViewModel(SettingItem model, SettingsEditorViewModel owner) : ViewModelBase
+public abstract partial class SettingNodeViewModel : ViewModelBase
 {
     private bool _isExpanded;
+    private bool _isFilteredIn = true;
+    private string? _baseFingerprint;
 
-    public SettingItem Model { get; } = model;
-    protected SettingsEditorViewModel Owner { get; } = owner;
+    protected SettingNodeViewModel(SettingItem model, SettingsEditorViewModel owner)
+    {
+        Model = model;
+        Owner = owner;
+    }
+
+    /// <summary>The live setting (or the new setting, for <see cref="IsNew"/>).</summary>
+    public SettingItem Model { get; }
+
+    protected SettingsEditorViewModel Owner { get; }
+
+    /// <summary>Unsaved edits: a copy of the setting's own properties, or null.</summary>
+    public SettingItem? Draft { get; private set; }
+
+    /// <summary>What the editor shows: the draft, or the live setting.</summary>
+    public SettingItem Current => Draft ?? Model;
+
+    /// <summary>The node has unsaved edits of its own properties.</summary>
+    public bool IsModified => Draft is not null;
+
+    /// <summary>Added in the editor; joins the live tree on Save.</summary>
+    public bool IsNew { get; internal set; }
+
+    /// <summary>Moved to another class in the editor (drag and drop); the live setting moves on Save.</summary>
+    public bool IsMoved { get; internal set; }
+
+    /// <summary>The live setting changed (a script, the command line) while this node had unsaved edits.</summary>
+    [ObservableProperty] public partial bool HasExternalChange { get; internal set; }
+
+    /// <summary>What <see cref="HasExternalChange"/> says.</summary>
+    [ObservableProperty] public partial string ExternalChangeText { get; internal set; } = "";
 
     public ClassNodeViewModel? Parent { get; internal set; }
 
@@ -70,64 +109,212 @@ public abstract class SettingNodeViewModel(SettingItem model, SettingsEditorView
     /// <summary>Child nodes (classes only).</summary>
     public virtual ObservableCollection<SettingNodeViewModel>? Children => null;
 
+    /// <summary>The children the tree shows: none while the editor lists settings without class folders.</summary>
+    public ObservableCollection<SettingNodeViewModel>? TreeChildren => Owner.ShowClassFolders ? Children : null;
+
     public bool IsExpanded { get => _isExpanded; set => SetProperty(ref _isExpanded, value); }
 
     /// <summary>
     /// Shown in the tree: false for a class with the cMUD <c>hidden</c> option (<see cref="ClassFlags.Hidden"/>), unless
     /// the editor's "Show hidden" is on. Its contents are hidden with it.
     /// </summary>
-    public bool IsShownInTree => Owner.ShowHidden || Model is not ClassFolder { } c || !c.Has(ClassFlags.Hidden);
+    public bool IsShownInTree => Owner.ShowHidden || Current is not ClassFolder { } c || !c.Has(ClassFlags.Hidden);
 
-    /// <summary>
-    /// The model changed outside the editor (a script, the command line, an import): re-read it. The label and detail
-    /// always refresh; with <paramref name="all"/> every bound property does (skipped for the node being edited).
-    /// </summary>
-    internal void RefreshFromModel(bool all)
+    /// <summary>Passes the kind filter, the search and the package tab (a class passes when something inside it does).</summary>
+    public bool IsFilteredIn
     {
-        if (all) OnPropertyChanged(string.Empty);
-        else
+        get => _isFilteredIn;
+        internal set
         {
-            OnPropertyChanged(nameof(Label));
-            OnPropertyChanged(nameof(Detail));
+            if (SetProperty(ref _isFilteredIn, value)) OnPropertyChanged(nameof(IsVisibleInTree));
         }
     }
+
+    /// <summary>The tree item is visible: <see cref="IsShownInTree"/> and <see cref="IsFilteredIn"/>.</summary>
+    public bool IsVisibleInTree => IsShownInTree && IsFilteredIn;
+
+    /// <summary>Disabled, or inside a disabled class: drawn greyed, as cMUD does.</summary>
+    public bool IsGreyed => !Current.Enabled || (Parent?.IsGreyed ?? false);
+
+    // ------------------------------------------------------------------ drafts
+
+    /// <summary>The draft, created on the first edit.</summary>
+    protected SettingItem Edit()
+    {
+        if (Draft is not null) return Draft;
+        _baseFingerprint = SettingSnapshot.Fingerprint(Model);
+        Draft = SettingFactory.ShallowCopy(Model);
+        OnDraftChanged();
+        return Draft;
+    }
+
+    /// <summary>Sets a property of the draft; false (and no draft) when the value is unchanged.</summary>
+    protected bool Set<TItem, T>(Func<TItem, T> get, Action<TItem, T> set, T value, [CallerMemberName] string? property = null)
+        where TItem : SettingItem
+    {
+        if (EqualityComparer<T>.Default.Equals(get((TItem)Current), value)) return false;
+        set((TItem)Edit(), value);
+        OnPropertyChanged(property);
+        Edited();
+        return true;
+    }
+
+    /// <summary>Replaces a string list of the draft with the entries of <paramref name="text"/>; false when unchanged.</summary>
+    protected bool SetList<TItem>(Func<TItem, List<string>> list, string? text, char separator, [CallerMemberName] string? property = null)
+        where TItem : SettingItem
+    {
+        var items = ListText.Parse(text, separator);
+        if (items.SequenceEqual(list((TItem)Current))) return false;
+        var target = list((TItem)Edit());
+        target.Clear();
+        target.AddRange(items);
+        OnPropertyChanged(property);
+        Edited();
+        return true;
+    }
+
+    /// <summary>
+    /// Replaces the draft's properties with <paramref name="source"/>'s (the XML tab, the wizards). The id, parent and
+    /// children stay.
+    /// </summary>
+    public void ApplyContent(SettingItem source)
+    {
+        Edit().CopyFrom(source);
+        AfterContentReplaced();
+        Edited();
+    }
+
+    /// <summary>Called after the whole content changed (revert, reload, XML); re-reads every property.</summary>
+    protected virtual void AfterContentReplaced() => OnPropertyChanged(string.Empty);
+
+    /// <summary>Save: copies the draft into the live setting. Returns true when there was one.</summary>
+    internal bool Commit()
+    {
+        if (Draft is null) return false;
+        Model.CopyFrom(Draft);
+        Draft = null;
+        _baseFingerprint = null;
+        HasExternalChange = false;
+        OnDraftChanged();
+        return true;
+    }
+
+    /// <summary>Throws the unsaved edits of this node away (Revert, Reload).</summary>
+    public void DiscardDraft()
+    {
+        var had = Draft is not null;
+        Draft = null;
+        _baseFingerprint = null;
+        HasExternalChange = false;
+        if (had) OnDraftChanged();
+        AfterContentReplaced();
+    }
+
+    /// <summary>"Keep mine": the unsaved edits stay and will overwrite the outside change on Save.</summary>
+    internal void AcceptExternalChange()
+    {
+        if (Draft is not null) _baseFingerprint = SettingSnapshot.Fingerprint(Model);
+        HasExternalChange = false;
+    }
+
+    private void OnDraftChanged()
+    {
+        OnPropertyChanged(nameof(IsModified));
+        OnPropertyChanged(nameof(Draft));
+        Owner.OnNodeModifiedChanged(this);
+    }
+
+    /// <summary>
+    /// The live setting changed outside the editor (a script, the command line, an import). Without a draft every
+    /// bound property is re-read, so the panel follows it; with a draft the edits are kept and, when the live setting
+    /// really differs from what the draft started from, <see cref="HasExternalChange"/> is set.
+    /// </summary>
+    internal void RefreshFromModel()
+    {
+        if (Draft is null)
+        {
+            OnPropertyChanged(string.Empty);
+            OnRefreshed();
+            return;
+        }
+        if (_baseFingerprint is not null && SettingSnapshot.Fingerprint(Model) != _baseFingerprint)
+        {
+            ExternalChangeText = Model.Parent is null && !IsNew
+                ? "Deleted outside the editor. Save adds it again."
+                : "Changed outside the editor since you started editing it.";
+            HasExternalChange = true;
+        }
+    }
+
+    /// <summary>The live setting was deleted outside the editor while this node had a draft: it is kept (Save adds it again).</summary>
+    internal void MarkDeletedOutside()
+    {
+        IsNew = true;
+        ExternalChangeText = "Deleted outside the editor. Save adds it again.";
+        HasExternalChange = true;
+    }
+
+    /// <summary>Re-read derived state after the live setting changed (e.g. the trigger states).</summary>
+    protected virtual void OnRefreshed() { }
 
     internal void RefreshShown()
     {
         OnPropertyChanged(nameof(IsShownInTree));
+        OnPropertyChanged(nameof(IsVisibleInTree));
         if (Children is { } children)
             foreach (var child in children) child.RefreshShown();
     }
 
+    internal void RefreshTreeChildren()
+    {
+        OnPropertyChanged(nameof(TreeChildren));
+        if (Children is { } children)
+            foreach (var child in children) child.RefreshTreeChildren();
+    }
+
+    internal void NotifyClassPath() => OnPropertyChanged(nameof(ClassPath));
+
+    internal void RefreshGreyed()
+    {
+        OnPropertyChanged(nameof(IsGreyed));
+        if (Children is { } children)
+            foreach (var child in children) child.RefreshGreyed();
+    }
+
+    // ------------------------------------------------------------------ common properties
+
     public string Name
     {
-        get => Model.Name;
-        set { if (SetProperty(Model.Name, value, Model, (m, v) => m.Name = v)) Edited(); }
+        get => Current.Name;
+        set => Set<SettingItem, string>(m => m.Name, (m, v) => m.Name = v, value ?? "");
     }
 
     public bool Enabled
     {
-        get => Model.Enabled;
-        set { if (SetProperty(Model.Enabled, value, Model, (m, v) => m.Enabled = v)) Edited(); }
+        get => Current.Enabled;
+        set
+        {
+            if (Set<SettingItem, bool>(m => m.Enabled, (m, v) => m.Enabled = v, value)) RefreshGreyed();
+        }
     }
 
     public decimal? Priority
     {
-        get => Model.Priority;
-        set { if (SetProperty(Model.Priority, (int)(value ?? 0), Model, (m, v) => m.Priority = v)) Edited(); }
+        get => Current.Priority;
+        set => Set<SettingItem, int>(m => m.Priority, (m, v) => m.Priority = v, (int)(value ?? 0));
     }
 
     public string? Comment
     {
-        get => Model.Comment;
-        set { if (SetProperty(Model.Comment, string.IsNullOrEmpty(value) ? null : value, Model, (m, v) => m.Comment = v)) Edited(); }
+        get => Current.Comment;
+        set => Set<SettingItem, string?>(m => m.Comment, (m, v) => m.Comment = v, string.IsNullOrEmpty(value) ? null : value);
     }
 
     /// <summary>cMUD "Not saved": the setting works for the session but is not persisted.</summary>
     public bool Transient
     {
-        get => Model.Transient;
-        set { if (SetProperty(Model.Transient, value, Model, (m, v) => m.Transient = v)) Edited(); }
+        get => Current.Transient;
+        set => Set<SettingItem, bool>(m => m.Transient, (m, v) => m.Transient = v, value);
     }
 
     /// <summary>Main text shown in the tree.</summary>
@@ -136,8 +323,22 @@ public abstract class SettingNodeViewModel(SettingItem model, SettingsEditorView
     /// <summary>Secondary, dimmed text shown in the tree (script preview, value...).</summary>
     public virtual string Detail => "";
 
+    /// <summary>The editor header: <c>Alias: eb</c>.</summary>
+    public string HeaderTitle => $"{KindName}: {Label}";
+
+    /// <summary>Text the search box looks in: the label, name, pattern, script, value...</summary>
+    public virtual string SearchText => Label + "\n" + Name;
+
+    /// <summary>The script shown on the Compiled Code tab (null: the kind has none).</summary>
+    public virtual string? CompiledSource => null;
+
+    /// <summary>The language of <see cref="CompiledSource"/>.</summary>
+    public virtual ScriptLanguage CompiledLanguage => ScriptLanguage.ZScript;
+
     /// <summary>Short badge text identifying the kind.</summary>
-    public string Badge => Kind switch
+    public string Badge => BadgeFor(Kind);
+
+    public static string BadgeFor(SettingKind kind) => kind switch
     {
         SettingKind.Alias => "A",
         SettingKind.Trigger => "T",
@@ -157,7 +358,9 @@ public abstract class SettingNodeViewModel(SettingItem model, SettingsEditorView
         _ => "",
     };
 
-    public virtual string KindName => Kind switch
+    public virtual string KindName => KindNameFor(Kind);
+
+    public static string KindNameFor(SettingKind kind) => kind switch
     {
         SettingKind.Class => "Class folder",
         SettingKind.Macro => "Macro (key)",
@@ -169,14 +372,35 @@ public abstract class SettingNodeViewModel(SettingItem model, SettingsEditorView
         var k => k.ToString(),
     };
 
-    public string ClassPath => Model.ClassPath.Length == 0 ? "(root)" : Model.ClassPath;
+    public string ClassPath
+    {
+        get
+        {
+            var names = new List<string>();
+            for (var p = Parent; p is not null; p = p.Parent) names.Insert(0, p.Name);
+            return names.Count == 0 ? "(root)" : string.Join('/', names);
+        }
+    }
 
     protected void Edited()
     {
+        // A draft changed back to what it started from is no draft.
+        if (Draft is not null && _baseFingerprint is not null && !HasExternalChange && SettingSnapshot.Fingerprint(Draft) == _baseFingerprint)
+        {
+            Draft = null;
+            _baseFingerprint = null;
+            OnDraftChanged();
+        }
         OnPropertyChanged(nameof(Label));
         OnPropertyChanged(nameof(Detail));
+        OnPropertyChanged(nameof(HeaderTitle));
+        OnPropertyChanged(nameof(IsGreyed));
+        OnEdited();
         Owner.OnItemEdited(this);
     }
+
+    /// <summary>A property changed in the editor (derived state such as script markers is recomputed).</summary>
+    protected virtual void OnEdited() { }
 
     protected static string Preview(string? script)
     {
@@ -215,27 +439,38 @@ public sealed class ClassNodeViewModel : SettingNodeViewModel
         Children = [];
         foreach (var child in folder.Children)
         {
-            var node = Create(child, owner);
+            var node = owner.CreateNode(child);
             node.Parent = this;
             Children.Add(node);
         }
     }
 
+    /// <summary>The live class.</summary>
     public ClassFolder Folder { get; }
+
+    private ClassFolder M => (ClassFolder)Current;
 
     public override ObservableCollection<SettingNodeViewModel> Children { get; }
 
     public override string Label => Name.Length == 0 ? "(unnamed class)" : Name;
 
-    public override string Detail => Children.Count == 0 ? "" : $"{Children.Count}";
+    public override string Detail =>
+        (M.ObjectType == ClassObjectType.Class ? "" : KindName.ToLowerInvariant() + (Children.Count > 0 ? " · " : ""))
+        + (Children.Count == 0 ? "" : $"{Children.Count}");
 
-    public override string KindName => Folder.ObjectType switch
+    public override string KindName => M.ObjectType switch
     {
         ClassObjectType.Window => "Window",
         ClassObjectType.Module => "Module",
         ClassObjectType.Map => "Map object",
         _ => "Class folder",
     };
+
+    public override string? CompiledSource => M.OnEnableScript.Length > 0 || M.OnDisableScript.Length > 0
+        ? M.OnEnableScript + (M.OnDisableScript.Length > 0 ? "\n" + M.OnDisableScript : "")
+        : "";
+
+    public override ScriptLanguage CompiledLanguage => M.ScriptLanguage;
 
     public bool EnableOnConnect { get => Has(ClassFlags.EnableOnConnect); set => SetFlag(ClassFlags.EnableOnConnect, value); }
     public bool DisableOnConnect { get => Has(ClassFlags.DisableOnConnect); set => SetFlag(ClassFlags.DisableOnConnect, value); }
@@ -247,6 +482,7 @@ public sealed class ClassNodeViewModel : SettingNodeViewModel
         {
             SetFlag(ClassFlags.Hidden, value);
             OnPropertyChanged(nameof(IsShownInTree));
+            OnPropertyChanged(nameof(IsVisibleInTree));
         }
     }
     public bool SubMenu { get => Has(ClassFlags.SubMenu); set => SetFlag(ClassFlags.SubMenu, value); }
@@ -255,153 +491,203 @@ public sealed class ClassNodeViewModel : SettingNodeViewModel
     /// <summary>Class folder, window, module or map object.</summary>
     public ClassObjectType ObjectType
     {
-        get => Folder.ObjectType;
+        get => M.ObjectType;
         set
         {
-            if (!SetProperty(Folder.ObjectType, value, Folder, (m, v) => m.ObjectType = v)) return;
+            if (!Set<ClassFolder, ClassObjectType>(m => m.ObjectType, (m, v) => m.ObjectType = v, value)) return;
             OnPropertyChanged(nameof(IsModule));
             OnPropertyChanged(nameof(KindName));
-            Edited();
         }
     }
 
     /// <summary>Shortcut for <see cref="ObjectType"/> == <see cref="ClassObjectType.Module"/>.</summary>
     public bool IsModule
     {
-        get => Folder.ObjectType == ClassObjectType.Module;
-        set => ObjectType = value ? ClassObjectType.Module : Folder.ObjectType == ClassObjectType.Module ? ClassObjectType.Class : Folder.ObjectType;
+        get => M.ObjectType == ClassObjectType.Module;
+        set => ObjectType = value ? ClassObjectType.Module : M.ObjectType == ClassObjectType.Module ? ClassObjectType.Class : M.ObjectType;
     }
 
     public string OnEnableScript
     {
-        get => Folder.OnEnableScript;
-        set { if (SetProperty(Folder.OnEnableScript, value ?? "", Folder, (m, v) => m.OnEnableScript = v)) Edited(); }
+        get => M.OnEnableScript;
+        set => Set<ClassFolder, string>(m => m.OnEnableScript, (m, v) => m.OnEnableScript = v, value ?? "");
     }
 
     public string OnDisableScript
     {
-        get => Folder.OnDisableScript;
-        set { if (SetProperty(Folder.OnDisableScript, value ?? "", Folder, (m, v) => m.OnDisableScript = v)) Edited(); }
+        get => M.OnDisableScript;
+        set => Set<ClassFolder, string>(m => m.OnDisableScript, (m, v) => m.OnDisableScript = v, value ?? "");
     }
 
     /// <summary>Language of the OnEnable/OnDisable scripts.</summary>
     public ScriptLanguage ScriptLanguage
     {
-        get => Folder.ScriptLanguage;
-        set { if (SetProperty(Folder.ScriptLanguage, value, Folder, (m, v) => m.ScriptLanguage = v)) Edited(); }
+        get => M.ScriptLanguage;
+        set => Set<ClassFolder, ScriptLanguage>(m => m.ScriptLanguage, (m, v) => m.ScriptLanguage = v, value);
     }
+
+    /// <summary>A package loaded with #LOAD (or the session's package list): edits are saved back to its file.</summary>
+    public bool IsLoadedPackage => Folder.GetExtension(Services.PackageLoader.PackageExtension) is not null;
 
     internal void ChildrenChanged() => OnPropertyChanged(nameof(Detail));
 
-    private bool Has(ClassFlags f) => (Folder.Flags & f) == f;
+    private bool Has(ClassFlags f) => (M.Flags & f) == f;
 
     private void SetFlag(ClassFlags f, bool on, [CallerMemberName] string? property = null)
     {
-        var flags = on ? Folder.Flags | f : Folder.Flags & ~f;
-        if (SetProperty(Folder.Flags, flags, Folder, (m, v) => m.Flags = v, property)) Edited();
+        var flags = on ? M.Flags | f : M.Flags & ~f;
+        Set<ClassFolder, ClassFlags>(m => m.Flags, (m, v) => m.Flags = v, flags, property);
     }
 }
 
+/// <summary>A setting with a script: the Script Text, Wizard and Compiled Code tabs apply.</summary>
 public abstract class ScriptedNodeViewModel(ScriptedSetting model, SettingsEditorViewModel owner) : SettingNodeViewModel(model, owner)
 {
-    private readonly ScriptedSetting _model = model;
+    private string? _markersFor;
+    private ScriptLanguage _markersLanguage;
+    private IReadOnlyList<EditorMarker> _markers = [];
+
+    private ScriptedSetting S => (ScriptedSetting)Current;
 
     public string Script
     {
-        get => _model.Script;
-        set { if (SetProperty(_model.Script, value, _model, (m, v) => m.Script = v)) Edited(); }
+        get => S.Script;
+        set => Set<ScriptedSetting, string>(m => m.Script, (m, v) => m.Script = v, value ?? "");
     }
 
     public ScriptLanguage Language
     {
-        get => _model.Language;
-        set { if (SetProperty(_model.Language, value, _model, (m, v) => m.Language = v)) Edited(); }
+        get => S.Language;
+        set
+        {
+            if (Set<ScriptedSetting, ScriptLanguage>(m => m.Language, (m, v) => m.Language = v, value)) OnPropertyChanged(nameof(ScriptMarkers));
+        }
     }
 
     public override string Detail => Preview(Script);
+
+    public override string SearchText => base.SearchText + "\n" + Script;
+
+    public override string? CompiledSource => Script;
+
+    public override ScriptLanguage CompiledLanguage => Language;
+
+    /// <summary>Syntax errors (and warnings) of the script, underlined in the script editor.</summary>
+    public IReadOnlyList<EditorMarker> ScriptMarkers
+    {
+        get
+        {
+            if (_markersFor != Script || _markersLanguage != Language)
+            {
+                _markersFor = Script;
+                _markersLanguage = Language;
+                _markers = ScriptAnalysis.Markers(Script, Language);
+            }
+            return _markers;
+        }
+    }
+
+    protected override void OnEdited() => OnPropertyChanged(nameof(ScriptMarkers));
 }
 
 public sealed class AliasNodeViewModel(Alias model, SettingsEditorViewModel owner) : ScriptedNodeViewModel(model, owner)
 {
+    private Alias M => (Alias)Current;
+
     public override string Label => Name.Length == 0 ? "(unnamed alias)" : Name;
 
     public bool IsRegex
     {
-        get => model.IsRegex;
-        set { if (SetProperty(model.IsRegex, value, model, (m, v) => m.IsRegex = v)) Edited(); }
+        get => M.IsRegex;
+        set => Set<Alias, bool>(m => m.IsRegex, (m, v) => m.IsRegex = v, value);
     }
 
     /// <summary>Comma-separated named parameters ($target, $n).</summary>
     public string ParametersText
     {
-        get => ListText.Join(model.Parameters, ',');
-        set { if (ListText.Set(model.Parameters, value, ',')) { OnPropertyChanged(); Edited(); } }
+        get => ListText.Join(M.Parameters, ',');
+        set => SetList<Alias>(m => m.Parameters, value, ',');
     }
 
     /// <summary>zMUD "Auto append": unused arguments are appended to the expansion.</summary>
     public bool AutoAppend
     {
-        get => model.AutoAppend;
-        set { if (SetProperty(model.AutoAppend, value, model, (m, v) => m.AutoAppend = v)) Edited(); }
+        get => M.AutoAppend;
+        set => Set<Alias, bool>(m => m.AutoAppend, (m, v) => m.AutoAppend = v, value);
     }
 
     /// <summary>cMUD "Parse arguments"; off passes the arguments as one unparsed string.</summary>
     public bool ParseArguments
     {
-        get => model.ParseArguments;
-        set { if (SetProperty(model.ParseArguments, value, model, (m, v) => m.ParseArguments = v)) Edited(); }
+        get => M.ParseArguments;
+        set => Set<Alias, bool>(m => m.ParseArguments, (m, v) => m.ParseArguments = v, value);
     }
 }
 
 public sealed partial class TriggerNodeViewModel : ScriptedNodeViewModel
 {
-    private readonly Trigger _model;
-
     public TriggerNodeViewModel(Trigger model, SettingsEditorViewModel owner) : base(model, owner)
     {
-        _model = model;
-        Conditions = new ObservableCollection<TriggerConditionViewModel>(
-            model.Conditions.Select((c, i) => new TriggerConditionViewModel(c, i + 1, Edited)));
+        Conditions = [];
+        RebuildConditions();
     }
 
-    public override string Label => _model.Pattern.Length > 0 ? _model.Pattern : Name.Length > 0 ? Name : "(empty pattern)";
+    internal Trigger CurrentTrigger => (Trigger)Current;
+
+    internal Trigger EditTrigger() => (Trigger)Edit();
+
+    private Trigger M => CurrentTrigger;
+
+    public override string Label => M.Pattern.Length > 0 ? M.Pattern : Name.Length > 0 ? Name : "(empty pattern)";
+
+    public override string SearchText => base.SearchText + "\n" + M.Pattern + string.Concat(M.Conditions.Select(c => "\n" + c.Pattern + "\n" + c.Script));
 
     public string Pattern
     {
-        get => _model.Pattern;
-        set { if (SetProperty(_model.Pattern, value, _model, (m, v) => m.Pattern = v)) Edited(); }
+        get => M.Pattern;
+        set => Set<Trigger, string>(m => m.Pattern, (m, v) => m.Pattern = v, value ?? "");
     }
 
     public TriggerPatternType PatternType
     {
-        get => _model.PatternType;
-        set { if (SetProperty(_model.PatternType, value, _model, (m, v) => m.PatternType = v)) Edited(); }
+        get => M.PatternType;
+        set
+        {
+            if (Set<Trigger, TriggerPatternType>(m => m.PatternType, (m, v) => m.PatternType = v, value)) OnPropertyChanged(nameof(IsRegex));
+        }
+    }
+
+    /// <summary>The pattern is a regular expression.</summary>
+    public bool IsRegex
+    {
+        get => M.PatternType == TriggerPatternType.Regex;
+        set => PatternType = value ? TriggerPatternType.Regex : TriggerPatternType.ZMud;
     }
 
     /// <summary>Type of state 0. Choosing <see cref="TriggerConditionType.CommandInput"/> also sets the On input flag.</summary>
     public TriggerConditionType TriggerType
     {
-        get => _model.TriggerType;
+        get => M.TriggerType;
         set
         {
-            if (!SetProperty(_model.TriggerType, value, _model, (m, v) => m.TriggerType = v)) return;
+            if (EqualityComparer<TriggerConditionType>.Default.Equals(M.TriggerType, value)) return;
             if (value == TriggerConditionType.CommandInput && !Has(TriggerFlags.OnInput)) OnInput = true;
-            Edited();
+            Set<Trigger, TriggerConditionType>(m => m.TriggerType, (m, v) => m.TriggerType = v, value);
         }
     }
 
     /// <summary>State-0 parameter (loop count, telnet option...), depending on <see cref="TriggerType"/>.</summary>
     public decimal? Param
     {
-        get => _model.Param;
-        set { if (SetProperty(_model.Param, (int)(value ?? 0), _model, (m, v) => m.Param = v)) Edited(); }
+        get => M.Param;
+        set => Set<Trigger, int>(m => m.Param, (m, v) => m.Param = v, (int)(value ?? 0));
     }
 
     /// <summary>cMUD "Line Color": the line must start in this colour (name, number or #rrggbb). Empty = any.</summary>
     public string? LineColor
     {
-        get => _model.LineColor;
-        set { if (SetProperty(_model.LineColor, string.IsNullOrWhiteSpace(value) ? null : value.Trim(), _model, (m, v) => m.LineColor = v)) Edited(); }
+        get => M.LineColor;
+        set => Set<Trigger, string?>(m => m.LineColor, (m, v) => m.LineColor = v, string.IsNullOrWhiteSpace(value) ? null : value.Trim());
     }
 
     public bool OnLine { get => Has(TriggerFlags.OnLine); set => SetFlag(TriggerFlags.OnLine, value); }
@@ -420,6 +706,8 @@ public sealed partial class TriggerNodeViewModel : ScriptedNodeViewModel
     /// <summary>Additional states (cMUD multi-state triggers); state 0 is the trigger itself.</summary>
     public ObservableCollection<TriggerConditionViewModel> Conditions { get; }
 
+    public bool HasConditions => Conditions.Count > 0;
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RemoveConditionCommand))]
     public partial TriggerConditionViewModel? SelectedCondition { get; set; }
@@ -427,11 +715,9 @@ public sealed partial class TriggerNodeViewModel : ScriptedNodeViewModel
     [RelayCommand]
     private void AddCondition()
     {
-        var condition = new TriggerCondition();
-        _model.Conditions.Add(condition);
-        var vm = new TriggerConditionViewModel(condition, Conditions.Count + 1, Edited);
-        Conditions.Add(vm);
-        SelectedCondition = vm;
+        EditTrigger().Conditions.Add(new TriggerCondition());
+        RebuildConditions();
+        SelectedCondition = Conditions.LastOrDefault();
         Edited();
     }
 
@@ -441,434 +727,521 @@ public sealed partial class TriggerNodeViewModel : ScriptedNodeViewModel
     private void RemoveCondition()
     {
         if (SelectedCondition is not { } vm) return;
-        _model.Conditions.Remove(vm.Model);
-        Conditions.Remove(vm);
-        for (var i = 0; i < Conditions.Count; i++) Conditions[i].State = i + 1;
+        EditTrigger().Conditions.RemoveAt(vm.Index);
+        RebuildConditions();
         SelectedCondition = Conditions.LastOrDefault();
         Edited();
     }
 
-    private bool Has(TriggerFlags f) => (_model.Flags & f) == f;
+    internal void ConditionEdited() => Edited();
+
+    private void RebuildConditions()
+    {
+        var selected = SelectedCondition?.Index;
+        Conditions.Clear();
+        for (var i = 0; i < M.Conditions.Count; i++) Conditions.Add(new TriggerConditionViewModel(this, i));
+        OnPropertyChanged(nameof(HasConditions));
+        SelectedCondition = selected is { } s && s < Conditions.Count ? Conditions[s] : null;
+    }
+
+    protected override void AfterContentReplaced()
+    {
+        base.AfterContentReplaced();
+        RebuildConditions();
+    }
+
+    protected override void OnRefreshed()
+    {
+        if (Conditions.Count != M.Conditions.Count) RebuildConditions();
+        else
+            foreach (var c in Conditions) c.Refresh();
+    }
+
+    private bool Has(TriggerFlags f) => (M.Flags & f) == f;
 
     private void SetFlag(TriggerFlags f, bool on, [CallerMemberName] string? property = null)
     {
-        var flags = on ? _model.Flags | f : _model.Flags & ~f;
-        if (SetProperty(_model.Flags, flags, _model, (m, v) => m.Flags = v, property)) Edited();
+        var flags = on ? M.Flags | f : M.Flags & ~f;
+        Set<Trigger, TriggerFlags>(m => m.Flags, (m, v) => m.Flags = v, flags, property);
     }
 }
 
-public sealed class TriggerConditionViewModel(TriggerCondition model, int state, Action edited) : ViewModelBase
+/// <summary>One additional state of a trigger; reads and edits the state of the trigger's draft by position.</summary>
+public sealed class TriggerConditionViewModel(TriggerNodeViewModel owner, int index) : ViewModelBase
 {
-    private int _state = state;
+    internal int Index { get; } = index;
 
-    public TriggerCondition Model { get; } = model;
+    public TriggerCondition Model => owner.CurrentTrigger.Conditions[Index];
 
-    public int State
-    {
-        get => _state;
-        set { if (SetProperty(ref _state, value)) OnPropertyChanged(nameof(Summary)); }
-    }
+    private TriggerCondition EditModel() => owner.EditTrigger().Conditions[Index];
+
+    public int State => Index + 1;
 
     public string Summary => $"State {State}: {Model.ConditionType}" + (Model.Pattern.Length > 0 ? $" — {Model.Pattern}" : "");
 
     public string Pattern
     {
         get => Model.Pattern;
-        set { if (SetProperty(Model.Pattern, value, Model, (m, v) => m.Pattern = v)) Changed(); }
+        set => Set(c => c.Pattern, (c, v) => c.Pattern = v, value ?? "");
     }
 
     public TriggerPatternType PatternType
     {
         get => Model.PatternType;
-        set { if (SetProperty(Model.PatternType, value, Model, (m, v) => m.PatternType = v)) Changed(); }
+        set => Set(c => c.PatternType, (c, v) => c.PatternType = v, value);
     }
 
     public TriggerConditionType ConditionType
     {
         get => Model.ConditionType;
-        set { if (SetProperty(Model.ConditionType, value, Model, (m, v) => m.ConditionType = v)) Changed(); }
+        set => Set(c => c.ConditionType, (c, v) => c.ConditionType = v, value);
     }
 
     public decimal? Param
     {
         get => Model.Param;
-        set { if (SetProperty(Model.Param, (int)(value ?? 0), Model, (m, v) => m.Param = v)) Changed(); }
+        set => Set(c => c.Param, (c, v) => c.Param = v, (int)(value ?? 0));
     }
 
     /// <summary>cMUD "Line Color" of this state. Empty = any.</summary>
     public string? LineColor
     {
         get => Model.LineColor;
-        set { if (SetProperty(Model.LineColor, string.IsNullOrWhiteSpace(value) ? null : value.Trim(), Model, (m, v) => m.LineColor = v)) Changed(); }
+        set => Set(c => c.LineColor, (c, v) => c.LineColor = v, string.IsNullOrWhiteSpace(value) ? null : value.Trim());
     }
 
     public string Script
     {
         get => Model.Script;
-        set { if (SetProperty(Model.Script, value, Model, (m, v) => m.Script = v)) Changed(); }
+        set => Set(c => c.Script, (c, v) => c.Script = v, value ?? "");
     }
 
     public ScriptLanguage Language
     {
         get => Model.Language;
-        set { if (SetProperty(Model.Language, value, Model, (m, v) => m.Language = v)) Changed(); }
+        set => Set(c => c.Language, (c, v) => c.Language = v, value);
     }
 
-    private void Changed()
+    internal void Refresh() => OnPropertyChanged(string.Empty);
+
+    private void Set<T>(Func<TriggerCondition, T> get, Action<TriggerCondition, T> set, T value, [CallerMemberName] string? property = null)
     {
+        if (EqualityComparer<T>.Default.Equals(get(Model), value)) return;
+        set(EditModel(), value);
+        OnPropertyChanged(property);
         OnPropertyChanged(nameof(Summary));
-        edited();
+        owner.ConditionEdited();
     }
 }
 
 public sealed class VariableNodeViewModel(Variable model, SettingsEditorViewModel owner) : SettingNodeViewModel(model, owner)
 {
+    private Variable M => (Variable)Current;
+
     public override string Label => Name.Length == 0 ? "(unnamed variable)" : Name;
-    public override string Detail => Preview(model.Value);
+    public override string Detail => Preview(M.Value);
+    public override string SearchText => base.SearchText + "\n" + M.Value;
 
     public string Value
     {
-        get => model.Value;
-        set { if (SetProperty(model.Value, value, model, (m, v) => m.Value = v)) Edited(); }
+        get => M.Value;
+        set => Set<Variable, string>(m => m.Value, (m, v) => m.Value = v, value ?? "");
     }
 
     public VariableType Type
     {
-        get => model.Type;
-        set { if (SetProperty(model.Type, value, model, (m, v) => m.Type = v)) Edited(); }
+        get => M.Type;
+        set
+        {
+            if (Set<Variable, VariableType>(m => m.Type, (m, v) => m.Type = v, value)) OnPropertyChanged(nameof(ValueItems));
+        }
+    }
+
+    /// <summary>The items of a string list, or the keys and values of a record (database variable), for the value view.</summary>
+    public IReadOnlyList<string> ValueItems
+    {
+        get
+        {
+            try
+            {
+                return M.Type switch
+                {
+                    VariableType.StringList => AMud.ZScript.Runtime.ZFormat.ParseList(M.Value).Select(v => v.ToString() ?? "").ToList(),
+                    VariableType.Record => AMud.ZScript.Runtime.ZFormat.ParseRecord(M.Value).Select(p => $"{p.Key} = {p.Value}").ToList(),
+                    _ => [],
+                };
+            }
+            catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException)
+            {
+                return [];
+            }
+        }
+    }
+
+    public bool HasValueItems => ValueItems.Count > 0;
+
+    public string ValueItemsHeader => M.Type == VariableType.Record ? $"{ValueItems.Count} keys" : $"{ValueItems.Count} items";
+
+    protected override void OnEdited()
+    {
+        OnPropertyChanged(nameof(ValueItems));
+        OnPropertyChanged(nameof(HasValueItems));
+        OnPropertyChanged(nameof(ValueItemsHeader));
     }
 
     public string? DefaultValue
     {
-        get => model.DefaultValue;
-        set { if (SetProperty(model.DefaultValue, value, model, (m, v) => m.DefaultValue = v)) Edited(); }
+        get => M.DefaultValue;
+        set => Set<Variable, string?>(m => m.DefaultValue, (m, v) => m.DefaultValue = v, value);
     }
 
     public bool UseDefault
     {
-        get => model.UseDefault;
-        set { if (SetProperty(model.UseDefault, value, model, (m, v) => m.UseDefault = v)) Edited(); }
+        get => M.UseDefault;
+        set => Set<Variable, bool>(m => m.UseDefault, (m, v) => m.UseDefault = v, value);
     }
 
     /// <summary>A string list kept sorted.</summary>
     public bool Sorted
     {
-        get => model.Sorted;
-        set { if (SetProperty(model.Sorted, value, model, (m, v) => m.Sorted = v)) Edited(); }
+        get => M.Sorted;
+        set => Set<Variable, bool>(m => m.Sorted, (m, v) => m.Sorted = v, value);
     }
 
     /// <summary>Comma-separated parameters of a #VARFUNC inline function ($a, $b).</summary>
     public string ParametersText
     {
-        get => ListText.Join(model.Parameters, ',');
-        set { if (ListText.Set(model.Parameters, value, ',')) { OnPropertyChanged(); Edited(); } }
+        get => ListText.Join(M.Parameters, ',');
+        set => SetList<Variable>(m => m.Parameters, value, ',');
     }
 }
 
 public sealed class AlarmNodeViewModel(Alarm model, SettingsEditorViewModel owner) : ScriptedNodeViewModel(model, owner)
 {
-    public override string Label => model.TimeSpec.Length > 0 ? model.TimeSpec + (Name.Length > 0 ? $" ({Name})" : "") : Name;
+    private Alarm M => (Alarm)Current;
+
+    public override string Label => M.TimeSpec.Length > 0 ? M.TimeSpec + (Name.Length > 0 ? $" ({Name})" : "") : Name;
 
     public string TimeSpec
     {
-        get => model.TimeSpec;
-        set { if (SetProperty(model.TimeSpec, value, model, (m, v) => m.TimeSpec = v)) Edited(); }
+        get => M.TimeSpec;
+        set => Set<Alarm, string>(m => m.TimeSpec, (m, v) => m.TimeSpec = v, value ?? "");
     }
 
     public bool Temporary
     {
-        get => model.Temporary;
-        set { if (SetProperty(model.Temporary, value, model, (m, v) => m.Temporary = v)) Edited(); }
+        get => M.Temporary;
+        set => Set<Alarm, bool>(m => m.Temporary, (m, v) => m.Temporary = v, value);
     }
 }
 
 public sealed class MacroNodeViewModel(Macro model, SettingsEditorViewModel owner) : ScriptedNodeViewModel(model, owner)
 {
-    public override string Label => model.Key.Length == 0 ? "(no key)" : model.Key;
+    private Macro M => (Macro)Current;
+
+    public override string Label => M.Key.Length == 0 ? "(no key)" : M.Key;
 
     /// <summary>Key in zMUD notation; <see cref="SettingItem.Name"/> is the key for macros.</summary>
     public string Key
     {
-        get => model.Key;
+        get => M.Key;
         set
         {
-            if (!SetProperty(model.Key, value, model, (m, v) => m.Key = v)) return;
-            OnPropertyChanged(nameof(Name));
-            Edited();
+            if (Set<Macro, string>(m => m.Key, (m, v) => m.Key = v, value ?? "")) OnPropertyChanged(nameof(Name));
         }
     }
 
     /// <summary>Send the commands to the MUD (cleared = cMUD <c>nosend</c>).</summary>
-    public bool Send { get => model.Has(MacroOptions.Send); set => SetOption(MacroOptions.Send, value); }
+    public bool Send { get => M.Has(MacroOptions.Send); set => SetOption(MacroOptions.Send, value); }
 
     /// <summary>Append the commands to the command line instead of executing them.</summary>
-    public bool Append { get => model.Has(MacroOptions.Append); set => SetOption(MacroOptions.Append, value); }
+    public bool Append { get => M.Has(MacroOptions.Append); set => SetOption(MacroOptions.Append, value); }
 
     /// <summary>Daisy chain: when the command line is not empty the key is typed into it instead.</summary>
-    public bool DaisyChain { get => model.Has(MacroOptions.DaisyChain); set => SetOption(MacroOptions.DaisyChain, value); }
+    public bool DaisyChain { get => M.Has(MacroOptions.DaisyChain); set => SetOption(MacroOptions.DaisyChain, value); }
 
     private void SetOption(MacroOptions o, bool on, [CallerMemberName] string? property = null)
     {
-        var options = on ? model.Options | o : model.Options & ~o;
-        if (SetProperty(model.Options, options, model, (m, v) => m.Options = v, property)) Edited();
+        var options = on ? M.Options | o : M.Options & ~o;
+        Set<Macro, MacroOptions>(m => m.Options, (m, v) => m.Options = v, options, property);
     }
 }
 
 public sealed class ButtonNodeViewModel(Button model, SettingsEditorViewModel owner) : ScriptedNodeViewModel(model, owner)
 {
-    public override string Label => model.Caption.Length > 0 ? model.Caption : Name.Length > 0 ? Name : "(no caption)";
+    private Button M => (Button)Current;
+
+    public override string Label => M.Caption.Length > 0 ? M.Caption : Name.Length > 0 ? Name : "(no caption)";
 
     public string Caption
     {
-        get => model.Caption;
-        set { if (SetProperty(model.Caption, value, model, (m, v) => m.Caption = v)) Edited(); }
+        get => M.Caption;
+        set => Set<Button, string>(m => m.Caption, (m, v) => m.Caption = v, value ?? "");
     }
 
     public ButtonType Type
     {
-        get => model.Type;
+        get => M.Type;
         set
         {
-            if (!SetProperty(model.Type, value, model, (m, v) => m.Type = v)) return;
-            OnPropertyChanged(nameof(IsToggle));
-            Edited();
+            if (Set<Button, ButtonType>(m => m.Type, (m, v) => m.Type = v, value)) OnPropertyChanged(nameof(IsToggle));
         }
     }
 
     /// <summary>Derived from <see cref="Type"/>.</summary>
     public bool IsToggle
     {
-        get => model.IsToggle;
+        get => M.IsToggle;
         set
         {
-            if (!SetProperty(model.IsToggle, value, model, (m, v) => m.IsToggle = v)) return;
-            OnPropertyChanged(nameof(Type));
-            Edited();
+            if (Set<Button, bool>(m => m.IsToggle, (m, v) => m.IsToggle = v, value)) OnPropertyChanged(nameof(Type));
         }
     }
 
     /// <summary>Variable holding the button state (toggle on/off, multi-state index).</summary>
     public string? Variable
     {
-        get => model.Variable;
-        set { if (SetProperty(model.Variable, string.IsNullOrEmpty(value) ? null : value, model, (m, v) => m.Variable = v)) Edited(); }
+        get => M.Variable;
+        set => Set<Button, string?>(m => m.Variable, (m, v) => m.Variable = v, string.IsNullOrEmpty(value) ? null : value);
     }
 
     public string? ToolTip
     {
-        get => model.ToolTip;
-        set { if (SetProperty(model.ToolTip, string.IsNullOrEmpty(value) ? null : value, model, (m, v) => m.ToolTip = v)) Edited(); }
+        get => M.ToolTip;
+        set => Set<Button, string?>(m => m.ToolTip, (m, v) => m.ToolTip = v, string.IsNullOrEmpty(value) ? null : value);
     }
 
     public string? OffCaption
     {
-        get => model.OffCaption;
-        set { if (SetProperty(model.OffCaption, value, model, (m, v) => m.OffCaption = v)) Edited(); }
+        get => M.OffCaption;
+        set => Set<Button, string?>(m => m.OffCaption, (m, v) => m.OffCaption = v, value);
     }
 
     public string? OffScript
     {
-        get => model.OffScript;
-        set { if (SetProperty(model.OffScript, value, model, (m, v) => m.OffScript = v)) Edited(); }
+        get => M.OffScript;
+        set => Set<Button, string?>(m => m.OffScript, (m, v) => m.OffScript = v, value);
     }
 }
 
 public sealed class EventNodeViewModel(EventSetting model, SettingsEditorViewModel owner) : ScriptedNodeViewModel(model, owner)
 {
+    private EventSetting M => (EventSetting)Current;
+
     /// <summary>The event name, followed by the handler ID when there is one.</summary>
     public override string Label =>
-        (model.EventName.Length == 0 ? "(no event)" : model.EventName) + (Name.Length > 0 ? $" ({Name})" : "");
+        (M.EventName.Length == 0 ? "(no event)" : M.EventName) + (Name.Length > 0 ? $" ({Name})" : "");
 
     /// <summary>The event handled; <see cref="SettingNodeViewModel.Name"/> is the handler's optional ID.</summary>
     public string EventName
     {
-        get => model.EventName;
-        set { if (SetProperty(model.EventName, value ?? "", model, (m, v) => m.EventName = v)) Edited(); }
+        get => M.EventName;
+        set => Set<EventSetting, string>(m => m.EventName, (m, v) => m.EventName = v, value ?? "");
     }
 
     /// <summary>Comma-separated parameter names ($param1,$param2).</summary>
     public string ParametersText
     {
-        get => ListText.Join(model.Parameters, ',');
-        set { if (ListText.Set(model.Parameters, value, ',')) { OnPropertyChanged(); Edited(); } }
+        get => ListText.Join(M.Parameters, ',');
+        set => SetList<EventSetting>(m => m.Parameters, value, ',');
     }
 }
 
 public sealed class PathNodeViewModel(PathSetting model, SettingsEditorViewModel owner) : SettingNodeViewModel(model, owner)
 {
+    private PathSetting M => (PathSetting)Current;
+
     public override string Label => Name.Length == 0 ? "(unnamed path)" : Name;
-    public override string Detail => Preview(model.Speedwalk);
+    public override string Detail => Preview(M.Speedwalk);
+    public override string SearchText => base.SearchText + "\n" + M.Speedwalk;
 
     public string Speedwalk
     {
-        get => model.Speedwalk;
-        set { if (SetProperty(model.Speedwalk, value, model, (m, v) => m.Speedwalk = v)) Edited(); }
+        get => M.Speedwalk;
+        set => Set<PathSetting, string>(m => m.Speedwalk, (m, v) => m.Speedwalk = v, value ?? "");
     }
 }
 
 public sealed class GaugeNodeViewModel(Gauge model, SettingsEditorViewModel owner) : SettingNodeViewModel(model, owner)
 {
-    public override string Label => model.Caption.Length > 0 ? model.Caption : Name;
+    private Gauge M => (Gauge)Current;
+
+    public override string Label => M.Caption.Length > 0 ? M.Caption : Name;
+    public override string SearchText => base.SearchText + "\n" + M.ValueExpression + "\n" + M.MaxExpression;
 
     public string Caption
     {
-        get => model.Caption;
-        set { if (SetProperty(model.Caption, value, model, (m, v) => m.Caption = v)) Edited(); }
+        get => M.Caption;
+        set => Set<Gauge, string>(m => m.Caption, (m, v) => m.Caption = v, value ?? "");
     }
 
     public string ValueExpression
     {
-        get => model.ValueExpression;
-        set { if (SetProperty(model.ValueExpression, value, model, (m, v) => m.ValueExpression = v)) Edited(); }
+        get => M.ValueExpression;
+        set => Set<Gauge, string>(m => m.ValueExpression, (m, v) => m.ValueExpression = v, value ?? "");
     }
 
     public string MaxExpression
     {
-        get => model.MaxExpression;
-        set { if (SetProperty(model.MaxExpression, value, model, (m, v) => m.MaxExpression = v)) Edited(); }
+        get => M.MaxExpression;
+        set => Set<Gauge, string>(m => m.MaxExpression, (m, v) => m.MaxExpression = v, value ?? "");
     }
 
     /// <summary>Value at or below which the gauge shows its low colour.</summary>
     public string? LowExpression
     {
-        get => model.LowExpression;
-        set { if (SetProperty(model.LowExpression, string.IsNullOrEmpty(value) ? null : value, model, (m, v) => m.LowExpression = v)) Edited(); }
+        get => M.LowExpression;
+        set => Set<Gauge, string?>(m => m.LowExpression, (m, v) => m.LowExpression = v, string.IsNullOrEmpty(value) ? null : value);
     }
 
     public string? Color
     {
-        get => model.Color;
-        set { if (SetProperty(model.Color, value, model, (m, v) => m.Color = v)) Edited(); }
+        get => M.Color;
+        set => Set<Gauge, string?>(m => m.Color, (m, v) => m.Color = v, string.IsNullOrEmpty(value) ? null : value);
     }
 }
 
 public sealed class StatusBarNodeViewModel(StatusBarItem model, SettingsEditorViewModel owner) : SettingNodeViewModel(model, owner)
 {
+    private StatusBarItem M => (StatusBarItem)Current;
+
     public override string Label => Name.Length == 0 ? "(status item)" : Name;
-    public override string Detail => Preview(model.Expression);
+    public override string Detail => Preview(M.Expression);
+    public override string SearchText => base.SearchText + "\n" + M.Expression;
 
     public string Expression
     {
-        get => model.Expression;
-        set { if (SetProperty(model.Expression, value, model, (m, v) => m.Expression = v)) Edited(); }
+        get => M.Expression;
+        set => Set<StatusBarItem, string>(m => m.Expression, (m, v) => m.Expression = v, value ?? "");
     }
 }
 
 public sealed class FunctionNodeViewModel(FunctionSetting model, SettingsEditorViewModel owner) : ScriptedNodeViewModel(model, owner)
 {
+    private FunctionSetting M => (FunctionSetting)Current;
+
     public override string Label => Name.Length == 0 ? "(unnamed function)" : Name;
 
     /// <summary>Comma-separated named parameters ($a, $b).</summary>
     public string ParametersText
     {
-        get => ListText.Join(model.Parameters, ',');
-        set { if (ListText.Set(model.Parameters, value, ',')) { OnPropertyChanged(); Edited(); } }
+        get => ListText.Join(M.Parameters, ',');
+        set => SetList<FunctionSetting>(m => m.Parameters, value, ',');
     }
 }
 
 public sealed class MenuItemNodeViewModel(MenuItem model, SettingsEditorViewModel owner) : ScriptedNodeViewModel(model, owner)
 {
+    private MenuItem M => (MenuItem)Current;
+
     public override string Label =>
-        model.IsSeparator ? "──── (separator)" : model.Caption.Length > 0 ? model.Caption : Name.Length > 0 ? Name : "(no caption)";
+        M.IsSeparator ? "──── (separator)" : M.Caption.Length > 0 ? M.Caption : Name.Length > 0 ? Name : "(no caption)";
 
     /// <summary>Displayed text (expanded when the menu is shown); "-" is a separator.</summary>
     public string Caption
     {
-        get => model.Caption;
-        set { if (SetProperty(model.Caption, value ?? "", model, (m, v) => m.Caption = v)) Edited(); }
+        get => M.Caption;
+        set => Set<MenuItem, string>(m => m.Caption, (m, v) => m.Caption = v, value ?? "");
     }
 
     /// <summary>Name of the menu class whose items form this item's submenu.</summary>
     public string? SubMenuClass
     {
-        get => model.SubMenuClass;
-        set { if (SetProperty(model.SubMenuClass, string.IsNullOrWhiteSpace(value) ? null : value.Trim(), model, (m, v) => m.SubMenuClass = v)) Edited(); }
+        get => M.SubMenuClass;
+        set => Set<MenuItem, string?>(m => m.SubMenuClass, (m, v) => m.SubMenuClass = v, string.IsNullOrWhiteSpace(value) ? null : value.Trim());
     }
 }
 
 public sealed class TabWordNodeViewModel(TabWord model, SettingsEditorViewModel owner) : SettingNodeViewModel(model, owner)
 {
+    private TabWord M => (TabWord)Current;
+
     public override string Label => Name.Length == 0 ? "(no word)" : Name;
-    public override string Detail => Preview(model.Value);
+    public override string Detail => Preview(M.Value);
+    public override string SearchText => base.SearchText + "\n" + M.Value;
 
     /// <summary>Optional value substituted when the whole word is typed and Tab is pressed.</summary>
     public string? Value
     {
-        get => model.Value;
-        set { if (SetProperty(model.Value, string.IsNullOrEmpty(value) ? null : value, model, (m, v) => m.Value = v)) Edited(); }
+        get => M.Value;
+        set => Set<TabWord, string?>(m => m.Value, (m, v) => m.Value = v, string.IsNullOrEmpty(value) ? null : value);
     }
 }
 
 public sealed class DirectionNodeViewModel(DirectionSetting model, SettingsEditorViewModel owner) : SettingNodeViewModel(model, owner)
 {
+    private DirectionSetting M => (DirectionSetting)Current;
+
     public override string Label =>
-        (model.Character.Length == 0 ? "(no character)" : model.Character) +
-        (string.IsNullOrEmpty(model.ReverseCharacter) ? "" : " ⇄ " + model.ReverseCharacter);
+        (M.Character.Length == 0 ? "(no character)" : M.Character) +
+        (string.IsNullOrEmpty(M.ReverseCharacter) ? "" : " ⇄ " + M.ReverseCharacter);
 
     public override string Detail =>
-        Preview(ListText.Join(model.Commands, '|') + (model.MapDirection is { } d ? $" · {d}" : ""));
+        Preview(string.Join(" | ", M.Commands) + (M.MapDirection is { } d ? $" · {d}" : ""));
+
+    public override string SearchText => base.SearchText + "\n" + ListText.Join(M.Commands, '|');
 
     /// <summary>The speedwalk character; <see cref="SettingItem.Name"/> is the character for directions.</summary>
     public string Character
     {
-        get => model.Character;
+        get => M.Character;
         set
         {
-            if (!SetProperty(model.Character, value ?? "", model, (m, v) => m.Character = v)) return;
-            OnPropertyChanged(nameof(Name));
-            Edited();
+            if (Set<DirectionSetting, string>(m => m.Character, (m, v) => m.Character = v, value ?? "")) OnPropertyChanged(nameof(Name));
         }
     }
 
     public string? ReverseCharacter
     {
-        get => model.ReverseCharacter;
-        set { if (SetProperty(model.ReverseCharacter, string.IsNullOrWhiteSpace(value) ? null : value.Trim(), model, (m, v) => m.ReverseCharacter = v)) Edited(); }
+        get => M.ReverseCharacter;
+        set => Set<DirectionSetting, string?>(m => m.ReverseCharacter, (m, v) => m.ReverseCharacter = v, string.IsNullOrWhiteSpace(value) ? null : value.Trim());
     }
 
     /// <summary>The mapper direction; <see cref="DirectionChoice.None"/> when it is not a map direction.</summary>
     public DirectionChoice MapDirection
     {
-        get => DirectionChoice.For(model.MapDirection);
-        set { if (SetProperty(model.MapDirection, value?.Value, model, (m, v) => m.MapDirection = v)) Edited(); }
+        get => DirectionChoice.For(M.MapDirection);
+        set => Set<DirectionSetting, Direction?>(m => m.MapDirection, (m, v) => m.MapDirection = v, value?.Value);
     }
 
     /// <summary>'|'-separated MUD commands; the first is what speedwalking sends.</summary>
     public string CommandsText
     {
-        get => ListText.Join(model.Commands, '|');
-        set { if (ListText.Set(model.Commands, value, '|')) { OnPropertyChanged(); Edited(); } }
+        get => ListText.Join(M.Commands, '|');
+        set => SetList<DirectionSetting>(m => m.Commands, value, '|');
     }
 }
 
 public sealed class LocationNodeViewModel(LocationSetting model, SettingsEditorViewModel owner) : SettingNodeViewModel(model, owner)
 {
+    private LocationSetting M => (LocationSetting)Current;
+
     public override string Label => Name.Length == 0 ? "(unnamed location)" : Name;
-    public override string Detail => model.RoomId is { } id ? $"room {id}" : "";
+    public override string Detail => M.RoomId is { } id ? $"room {id}" : "";
 
     /// <summary>Map room key; empty = unknown.</summary>
     public decimal? RoomId
     {
-        get => model.RoomId;
-        set { if (SetProperty(model.RoomId, value is { } id ? (int)id : null, model, (m, v) => m.RoomId = v)) Edited(); }
+        get => M.RoomId;
+        set => Set<LocationSetting, int?>(m => m.RoomId, (m, v) => m.RoomId = v, value is { } id ? (int)id : null);
     }
 
     /// <summary>Marker colour as #rrggbb. Text that is not a colour is ignored.</summary>
     public string ColorText
     {
-        get => model.Color.ToHex();
+        get => M.Color.ToHex();
         set
         {
             if (!TryParseColor(value, out var color)) return;
-            if (SetProperty(model.Color, color, model, (m, v) => m.Color = v)) Edited();
+            Set<LocationSetting, RgbColor>(m => m.Color, (m, v) => m.Color = v, color);
         }
     }
 
     /// <summary>GUID of the map object the location belongs to; empty = none.</summary>
     public string? MapGuid
     {
-        get => model.MapGuid;
-        set { if (SetProperty(model.MapGuid, string.IsNullOrWhiteSpace(value) ? null : value.Trim(), model, (m, v) => m.MapGuid = v)) Edited(); }
+        get => M.MapGuid;
+        set => Set<LocationSetting, string?>(m => m.MapGuid, (m, v) => m.MapGuid = v, string.IsNullOrWhiteSpace(value) ? null : value.Trim());
     }
 
     internal static bool TryParseColor(string? text, out RgbColor color)
