@@ -1,15 +1,15 @@
 using System.Collections.ObjectModel;
 using System.Text;
-using System.Text.RegularExpressions;
+using AMud.Client.Triggers;
 using AMud.Core.Model;
-using AMud.ZScript.Patterns;
+using AMud.Core.Scripting;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace AMud.App.ViewModels;
 
 /// <summary>What a highlighted part of the sample text is replaced with in the pattern.</summary>
-public enum PatternMatchKind { Literal, Digits, Number, Word, Alphanumeric, NonSpace, AnyText, List }
+public enum PatternMatchKind { Literal, Digits, Number, Word, Alphanumeric, Spaces, Punctuation, NonSpace, AnyText, List }
 
 /// <summary>An entry of the wizard's "select the type of match" list.</summary>
 public sealed record PatternMatchChoice(PatternMatchKind Kind, string Label)
@@ -17,19 +17,30 @@ public sealed record PatternMatchChoice(PatternMatchKind Kind, string Label)
     public override string ToString() => Label;
 }
 
-/// <summary>A part of the pattern shown under the sample text: literal text, or a wildcard with the text it stands for.</summary>
-public sealed record PatternPartViewModel(string Text, string? Sample, bool IsWildcard, int ColorIndex)
+/// <summary>
+/// A part of the pattern shown under the sample text: literal text, or a wildcard with the text it stands for (at
+/// <see cref="SampleStart"/> in the sample line), in the colour of its highlight.
+/// </summary>
+public sealed record PatternPartViewModel(string Text, string? Sample, bool IsWildcard, int ColorIndex, int SampleStart = 0, int SampleLength = 0)
 {
-    public string Tip => IsWildcard ? $"{Text} matches “{Sample}”" : "literal text";
+    public string Tip => IsWildcard ? $"{Text} matches “{Sample}”: click to change it" : "literal text";
+
+    /// <summary>Highlights the part again (the wizard's <see cref="PatternWizardViewModel.SelectPartCommand"/>).</summary>
+    public System.Windows.Input.ICommand? Select { get; init; }
 }
 
 /// <summary>
 /// cMUD's trigger Pattern Wizard (help topic "Pattern Wizard"): a sample line from the MUD, parts of it highlighted and
-/// replaced with wildcards (<c>%d</c>, <c>%w</c>, <c>*</c>, <c>{a|b}</c>), optional captures (<c>(...)</c>, named
-/// <c>($name:...)</c> or <c>&amp;...{var}</c>), start/end anchors, Merge (the selection, or another sample line: the
-/// least greedy wildcards that match both), Undo/Redo, and a live tester that compiles the pattern with AMud.ZScript's
-/// <see cref="PatternCompiler"/> and lists the captured subpatterns.
+/// replaced with wildcards (<c>%d</c>, <c>%w</c>, <c>%s</c>, <c>*</c>, <c>{a|b}</c>...), optional captures (<c>(...)</c>,
+/// named <c>($name:...)</c> or <c>&amp;...{var}</c>), start/end anchors, Merge (the selection, or another sample line:
+/// the least greedy wildcards that match both), Undo/Redo, and a live tester (<see cref="TriggerTester"/>: the session's
+/// own pattern compiler, as the trigger processor uses it) on the sample and on the recent lines from the MUD.
 /// </summary>
+/// <remarks>
+/// As in cMUD, the Match list, Save captured subpattern and Name apply to the highlighted text at once when the wizard
+/// made the pattern (all the changes to one highlight are one Undo step); clicking a coloured part highlights it again
+/// to change it. A pattern typed by hand changes only on Merge.
+/// </remarks>
 public sealed partial class PatternWizardViewModel : ViewModelBase
 {
     private sealed class Segment
@@ -54,6 +65,7 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
 
     private readonly TriggerNodeViewModel _trigger;
     private readonly Func<IReadOnlyList<string>> _recentLines;
+    private readonly Func<IPatternCompiler> _compiler;
     private readonly Stack<Snapshot> _undo = new();
     private readonly Stack<Snapshot> _redo = new();
     private List<Segment> _segments = [];
@@ -61,16 +73,19 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
     private string? _lastBuilt;
     private bool _building;
 
-    public PatternWizardViewModel(TriggerNodeViewModel trigger, Func<IReadOnlyList<string>>? recentLines = null)
+    public PatternWizardViewModel(TriggerNodeViewModel trigger, Func<IReadOnlyList<string>>? recentLines = null,
+        Func<IPatternCompiler>? compiler = null)
     {
         _trigger = trigger;
         _recentLines = recentLines ?? (() => []);
+        _compiler = compiler ?? PatternTesting.StandaloneCompiler;
         SelectedChoice = Choices[1];
         ReadAnchors();
         trigger.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(TriggerNodeViewModel.Pattern) or nameof(TriggerNodeViewModel.PatternType)
-                or nameof(TriggerNodeViewModel.CaseSensitive) or "")
+                or nameof(TriggerNodeViewModel.CaseSensitive) or nameof(TriggerNodeViewModel.Verbatim)
+                or nameof(TriggerNodeViewModel.RepeatMatches) or "")
             {
                 OnPropertyChanged(nameof(Pattern));
                 OnPropertyChanged(nameof(IsRegex));
@@ -90,6 +105,8 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
         new(PatternMatchKind.Number, "Match a number, with a sign (%n)"),
         new(PatternMatchKind.Word, "Match any word (%w)"),
         new(PatternMatchKind.Alphanumeric, "Match letters and digits (%a)"),
+        new(PatternMatchKind.Spaces, "Match any spaces (%s)"),
+        new(PatternMatchKind.Punctuation, "Match any punctuation (%p)"),
         new(PatternMatchKind.NonSpace, "Match any text without spaces (%x)"),
         new(PatternMatchKind.AnyText, "Match any text (*)"),
         new(PatternMatchKind.List, "Match one of a list ({a|b})"),
@@ -111,7 +128,7 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
         ? "Regular expression tips: \\d+ digits, \\w+ a word, .* any text, (…) captures %1, (?<name>…) captures $name, ^ and $ anchor the line. Wildcards and Merge are not available for regular expressions; the tester still works."
         : _trigger.TriggerType == TriggerConditionType.Alarm
             ? "Alarm patterns: *5 = every 5 seconds, 30 = at :30 of every minute, 10:30 = minute 10 second 30 of every hour, +5 = once after 5 seconds."
-            : "Type or pick a line from the MUD and press Enter. Then highlight a part that changes, choose what it should match, and press Merge. Merge without a highlight merges another sample line into the pattern.";
+            : "Type or pick a line from the MUD and press Enter. Then highlight a part that changes and choose what it should match; click a coloured part to change it. Merge without a highlight merges another sample line into the pattern.";
 
     /// <summary>The sample line from the MUD (the Text field).</summary>
     [ObservableProperty] public partial string SampleText { get; set; } = "";
@@ -119,6 +136,7 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
     partial void OnSampleTextChanged(string value)
     {
         _selLength = 0;
+        _session = false;
         SelectedText = "";
         Test();
     }
@@ -137,6 +155,12 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
 
     private int _selStart, _selLength;
 
+    /// <summary>The highlight has been applied to the pattern: later changes to the controls edit it (one Undo step).</summary>
+    private bool _session;
+
+    /// <summary>The controls are being set from a part of the pattern (not a change to apply).</summary>
+    private bool _loadingControls;
+
     partial void OnSelectionStartChanged(int value) => CaptureSelection();
 
     partial void OnSelectionEndChanged(int value) => CaptureSelection();
@@ -148,10 +172,41 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
         start = Math.Clamp(start, 0, SampleText.Length);
         end = Math.Clamp(end, 0, SampleText.Length);
         if (end <= start) return; // a caret (or the focus leaving the box) keeps the last highlight
+        if (_selLength > 0 && start == _selStart && end - start == _selLength) return;
         _selStart = start;
         _selLength = end - start;
+        _session = false;
         SelectedText = SampleText.Substring(start, end - start);
-        if (SelectedChoice?.Kind == PatternMatchKind.List && string.IsNullOrEmpty(ListItems)) ListItems = SelectedText;
+        LoadControls();
+    }
+
+    /// <summary>
+    /// A highlight that is a wildcard of the pattern shows its match type and capture (so they can be changed); any
+    /// other highlight starts without a capture, keeping the match type chosen last.
+    /// </summary>
+    private void LoadControls()
+    {
+        _loadingControls = true;
+        try
+        {
+            var segment = IsBuilt && SampleText == _base ? _segments.FirstOrDefault(s => s.Start == _selStart && s.Length == _selLength) : null;
+            if (segment is not null)
+            {
+                SelectedChoice = Choices.First(c => c.Kind == segment.Kind);
+                SaveCapture = segment.Capture && segment.Name is null;
+                CaptureName = segment.Name ?? "";
+                CaptureIntoVariable = segment.AsVariable;
+                ListItems = segment.ListItems ?? "";
+            }
+            else
+            {
+                SaveCapture = false;
+                CaptureName = "";
+                CaptureIntoVariable = false;
+                ListItems = SelectedChoice?.Kind == PatternMatchKind.List ? SelectedText : "";
+            }
+        }
+        finally { _loadingControls = false; }
     }
 
     /// <summary>Highlights a part of the sample text (as the mouse would).</summary>
@@ -162,6 +217,14 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
         CaptureSelection();
     }
 
+    /// <summary>Clicking a coloured part: its text in the sample is highlighted again, with its match type and capture.</summary>
+    [RelayCommand]
+    public void SelectPart(PatternPartViewModel? part)
+    {
+        if (part is not { IsWildcard: true } || part.SampleStart + part.SampleLength > SampleText.Length) return;
+        Select(part.SampleStart, part.SampleLength);
+    }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsListChoice))]
     public partial PatternMatchChoice? SelectedChoice { get; set; }
@@ -170,20 +233,47 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
 
     partial void OnSelectedChoiceChanged(PatternMatchChoice? value)
     {
-        if (value?.Kind == PatternMatchKind.List && ListItems.Length == 0) ListItems = SelectedText;
+        if (_loadingControls) return;
+        if (value?.Kind == PatternMatchKind.List && ListItems.Length == 0)
+        {
+            _loadingControls = true;
+            try { ListItems = SelectedText; }
+            finally { _loadingControls = false; }
+        }
+        ApplyLive();
     }
 
     /// <summary>The items of a list match, '|'-separated (the highlighted text by default).</summary>
     [ObservableProperty] public partial string ListItems { get; set; } = "";
 
+    partial void OnListItemsChanged(string value)
+    {
+        if (!_loadingControls && IsListChoice) ApplyLive();
+    }
+
     /// <summary>"Save captured subpattern": the match is captured (%1...).</summary>
     [ObservableProperty] public partial bool SaveCapture { get; set; }
+
+    partial void OnSaveCaptureChanged(bool value)
+    {
+        if (!_loadingControls) ApplyLive();
+    }
 
     /// <summary>Optional capture name: <c>($name:%d)</c>, or <c>&amp;%d{name}</c> with <see cref="CaptureIntoVariable"/>.</summary>
     [ObservableProperty] public partial string CaptureName { get; set; } = "";
 
+    partial void OnCaptureNameChanged(string value)
+    {
+        if (!_loadingControls) ApplyLive();
+    }
+
     /// <summary>Capture straight into the variable @name (<c>&amp;%d{name}</c>) instead of the local $name.</summary>
     [ObservableProperty] public partial bool CaptureIntoVariable { get; set; }
+
+    partial void OnCaptureIntoVariableChanged(bool value)
+    {
+        if (!_loadingControls && CaptureName.Trim().Length > 0) ApplyLive();
+    }
 
     [ObservableProperty] public partial bool AnchorStart { get; set; }
 
@@ -210,6 +300,7 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
     private void ApplyAnchor()
     {
         if (_readingAnchors || IsRegex) return;
+        _session = false;
         Remember();
         if (IsBuilt) Rebuild();
         else
@@ -230,6 +321,12 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
     [ObservableProperty] public partial string? PatternError { get; private set; }
 
     public ObservableCollection<string> Captures { get; } = [];
+
+    /// <summary>The recent lines from the MUD the pattern matches, with their captures (the tester on the recent lines).</summary>
+    public ObservableCollection<RecentLineMatch> RecentMatches { get; } = [];
+
+    /// <summary>"3 of 25 recent lines match".</summary>
+    [ObservableProperty] public partial string RecentMatchStatus { get; private set; } = "";
 
     public ObservableCollection<PatternPartViewModel> Parts { get; } = [];
 
@@ -260,6 +357,7 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
     public void UseText()
     {
         if (IsRegex) return;
+        _session = false;
         Remember();
         _base = SampleText;
         _segments = [];
@@ -294,10 +392,47 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
         if (SampleText != _base) MergeLine(SampleText);
     }
 
+    /// <summary>
+    /// A change to the Match list or the capture controls with text highlighted: applied at once when the wizard owns
+    /// the pattern (it made it from this sample, or the pattern is empty); a hand-typed pattern waits for Merge.
+    /// </summary>
+    private void ApplyLive()
+    {
+        if (IsRegex || _selLength == 0 || _selStart + _selLength > SampleText.Length) return;
+        var owned = IsBuilt && SampleText == _base;
+        if (!owned && _trigger.Pattern.Length > 0) return;
+        if (!_session) Remember();
+        _session = true;
+        if (!owned)
+        {
+            _base = SampleText;
+            _segments = [];
+        }
+        ApplySegment();
+    }
+
+    /// <summary>Replaces the highlighted part of the sample with the chosen match (a plain Literal removes the wildcard).</summary>
+    private void ApplySegment()
+    {
+        var segment = NewSegment(_selStart, _selLength);
+        if (_segments.FirstOrDefault(s => s.Start == segment.Start && s.Length == segment.Length) is { } same)
+            segment.Samples = [.. same.Samples]; // keep the merged lines it stands for
+        _segments.RemoveAll(s => s.Start < segment.End && segment.Start < s.End);
+        if (segment.Kind != PatternMatchKind.Literal || segment.Capture) _segments.Add(segment);
+        _segments.Sort((a, b) => a.Start.CompareTo(b.Start));
+        Rebuild();
+    }
+
     private void MergeSelection()
     {
         var start = _selStart;
         var length = _selLength;
+        if (_session && IsBuilt && SampleText == _base)
+        {
+            ApplySegment(); // already applied as it was chosen
+            ClearSelection();
+            return;
+        }
         Remember();
         if (!IsBuilt || SampleText != _base)
         {
@@ -314,11 +449,7 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
             _base = SampleText;
             _segments = [];
         }
-        var segment = NewSegment(start, length);
-        _segments.RemoveAll(s => s.Start < segment.End && segment.Start < s.End);
-        if (segment.Kind != PatternMatchKind.Literal || segment.Capture) _segments.Add(segment);
-        _segments.Sort((a, b) => a.Start.CompareTo(b.Start));
-        Rebuild();
+        ApplySegment();
         ClearSelection();
     }
 
@@ -342,10 +473,17 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
     private void ClearSelection()
     {
         _selLength = 0;
-        SelectedText = "";
-        CaptureName = "";
-        SaveCapture = false;
-        ListItems = "";
+        _session = false;
+        _loadingControls = true;
+        try
+        {
+            SelectedText = "";
+            CaptureName = "";
+            SaveCapture = false;
+            CaptureIntoVariable = false;
+            ListItems = "";
+        }
+        finally { _loadingControls = false; }
     }
 
     private void MergeLine(string line)
@@ -424,6 +562,8 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
         if (all.All(s => s.All(char.IsAsciiLetter))) return PatternMatchKind.Word;
         if (all.All(s => (s[0] is '+' or '-' ? s[1..] : s) is { Length: > 0 } d && d.All(char.IsAsciiDigit))) return PatternMatchKind.Number;
         if (all.All(s => s.All(char.IsAsciiLetterOrDigit))) return PatternMatchKind.Alphanumeric;
+        if (all.All(s => s.All(char.IsWhiteSpace))) return PatternMatchKind.Spaces;
+        if (all.All(s => s.All(c => char.IsPunctuation(c) || char.IsSymbol(c)))) return PatternMatchKind.Punctuation;
         if (all.All(s => !s.Any(char.IsWhiteSpace))) return PatternMatchKind.NonSpace;
         return PatternMatchKind.AnyText;
     }
@@ -450,6 +590,7 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
     [RelayCommand]
     private void Undo()
     {
+        _session = false;
         if (_undo.Count == 0) return;
         _redo.Push(Take());
         Restore(_undo.Pop());
@@ -458,6 +599,7 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
     [RelayCommand]
     private void Redo()
     {
+        _session = false;
         if (_redo.Count == 0) return;
         _undo.Push(Take());
         Restore(_redo.Pop());
@@ -536,6 +678,8 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
         PatternMatchKind.Number => "%n",
         PatternMatchKind.Word => "%w",
         PatternMatchKind.Alphanumeric => "%a",
+        PatternMatchKind.Spaces => "%s",
+        PatternMatchKind.Punctuation => "%p",
         PatternMatchKind.NonSpace => "%x",
         PatternMatchKind.List => "{" + string.Join('|', (s.ListItems ?? "").Split('|').Select(i => i.Trim()).Where(i => i.Length > 0)) + "}",
         _ => "*",
@@ -576,7 +720,7 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
         foreach (var s in _segments)
         {
             if (s.Start > pos) Parts.Add(new PatternPartViewModel(_base[pos..s.Start], null, false, 0));
-            Parts.Add(new PatternPartViewModel(Token(s), _base[s.Start..s.End], true, color++ % 6));
+            Parts.Add(new PatternPartViewModel(Token(s), _base[s.Start..s.End], true, color++ % 6, s.Start, s.Length) { Select = SelectPartCommand });
             pos = s.End;
         }
         if (pos < _base.Length) Parts.Add(new PatternPartViewModel(_base[pos..], null, false, 0));
@@ -587,10 +731,13 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
     private void Test()
     {
         Captures.Clear();
-        var (regex, error) = ScriptAnalysis.CompilePattern(_trigger.Pattern, IsRegex, _trigger.Verbatim);
-        RegexPreview = regex ?? "";
-        PatternError = error;
-        if (regex is null)
+        var compiler = _compiler();
+        var flags = _trigger.Flags;
+        var result = TriggerTester.Test(compiler, _trigger.Pattern, _trigger.PatternType, flags, SampleText);
+        RegexPreview = result.Regex ?? "";
+        PatternError = result.Error;
+        TestRecentLines(compiler, flags, result.Regex is not null);
+        if (result.Regex is null || result.Error is not null)
         {
             IsMatch = false;
             MatchStatus = "Pattern error";
@@ -602,34 +749,27 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
             MatchStatus = "Enter a line from the MUD to test the pattern.";
             return;
         }
-        Match match;
-        try
-        {
-            var options = RegexOptions.CultureInvariant | (_trigger.CaseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase);
-            match = new Regex(regex, options, PatternCompiler.MatchTimeout).Match(SampleText);
-        }
-        catch (Exception ex) when (ex is ArgumentException or RegexMatchTimeoutException)
-        {
-            IsMatch = false;
-            MatchStatus = "Pattern error";
-            PatternError = ex.Message;
-            return;
-        }
-        IsMatch = match.Success;
-        MatchStatus = match.Success ? "PATTERN MATCHES!" : "Pattern does not match";
-        if (!match.Success) return;
-        var named = match.Groups.Values.Where(g => g.Success && !int.TryParse(g.Name, out _)).ToList();
-        foreach (var g in match.Groups.Values)
-        {
-            if (!g.Success || !int.TryParse(g.Name, out var number) || number == 0) continue;
-            var alias = named.FirstOrDefault(x => x.Index == g.Index && x.Length == g.Length);
-            var label = alias is null ? $"%{number}" : $"%{number} ({NameOf(alias.Name)})";
-            Captures.Add($"{label}: {g.Value}");
-        }
-        foreach (var g in named.Where(x => !match.Groups.Values.Any(n => int.TryParse(n.Name, out var k) && k > 0 && n.Index == x.Index && n.Length == x.Length)))
-            Captures.Add($"{NameOf(g.Name)}: {g.Value}");
+        IsMatch = result.IsMatch;
+        MatchStatus = result.IsMatch ? "PATTERN MATCHES!" : "Pattern does not match";
+        foreach (var line in PatternTesting.CaptureLines(result)) Captures.Add(line);
     }
 
-    private static string NameOf(string group) =>
-        PatternCompiler.DecodeCaptureVariable(group) is { } variable ? "@" + variable : "$" + group;
+    private void TestRecentLines(IPatternCompiler compiler, TriggerFlags flags, bool compiles)
+    {
+        RecentMatches.Clear();
+        var lines = compiles && _trigger.Pattern.Length > 0 ? _recentLines() : [];
+        foreach (var line in lines)
+        {
+            var result = TriggerTester.Test(compiler, _trigger.Pattern, _trigger.PatternType, flags, line);
+            if (result.IsMatch) RecentMatches.Add(new RecentLineMatch(line, true, PatternTesting.Summary(result)) { Use = UseRecentMatchCommand });
+        }
+        RecentMatchStatus = lines.Count == 0 ? "" : $"{RecentMatches.Count} of {lines.Count} recent line{(lines.Count == 1 ? "" : "s")} match";
+    }
+
+    /// <summary>A matching recent line clicked: it becomes the sample text (the pattern is kept).</summary>
+    [RelayCommand]
+    private void UseRecentMatch(RecentLineMatch? match)
+    {
+        if (match is not null) SampleText = match.Text;
+    }
 }

@@ -760,6 +760,21 @@ public sealed partial class TriggerNodeViewModel : ScriptedNodeViewModel
             foreach (var c in Conditions) c.Refresh();
     }
 
+    /// <summary>The trigger's options as edited (the tester matches with them, as the trigger processor does).</summary>
+    internal TriggerFlags Flags => M.Flags;
+
+    /// <summary>The Pattern box's wizard button: the Pattern Wizard tab (cMUD's Pattern tab).</summary>
+    [RelayCommand]
+    private void ShowPatternWizard() => Owner.ShowTab(this, EditorTab.Pattern);
+
+    /// <summary>The Pattern box's tester button: the Test Pattern tab (cMUD's Trigger Tester).</summary>
+    [RelayCommand]
+    private void ShowTester() => Owner.ShowTab(this, EditorTab.Test);
+
+    /// <summary>The script box's wizard button: the Script Wizard (cMUD's Wizard tab).</summary>
+    [RelayCommand]
+    private void ShowScriptWizard() => Owner.ShowTab(this, EditorTab.Wizard);
+
     private bool Has(TriggerFlags f) => (M.Flags & f) == f;
 
     private void SetFlag(TriggerFlags f, bool on, [CallerMemberName] string? property = null)

@@ -10,7 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace AMud.App.ViewModels;
 
 /// <summary>The tabs at the bottom of the editor panel.</summary>
-public enum EditorTab { Script, Pattern, Wizard, Compiled, Xml }
+public enum EditorTab { Script, Pattern, Wizard, Compiled, Xml, Test }
 
 public sealed record EditorTabItem(EditorTab Tab, string Header)
 {
@@ -91,6 +91,7 @@ public sealed partial class SettingsEditorViewModel
 {
     private readonly ConditionalWeakTable<TriggerNodeViewModel, PatternWizardViewModel> _patternWizards = new();
     private readonly ConditionalWeakTable<ScriptedNodeViewModel, ScriptWizardViewModel> _scriptWizards = new();
+    private readonly ConditionalWeakTable<TriggerNodeViewModel, TriggerTesterViewModel> _triggerTesters = new();
     private bool _xmlEdited;
     private bool _settingXml;
 
@@ -544,6 +545,7 @@ public sealed partial class SettingsEditorViewModel
         RebuildTabs();
         OnPropertyChanged(nameof(PatternWizard));
         OnPropertyChanged(nameof(ScriptWizard));
+        OnPropertyChanged(nameof(TriggerTester));
         OnPropertyChanged(nameof(HasSelectionValue));
         OnPropertyChanged(nameof(IsSelectionInSharedPackage));
         NotifySelectionCommands();
@@ -568,10 +570,12 @@ public sealed partial class SettingsEditorViewModel
             if (newValue is ScriptedNodeViewModel) tabs.Add(new EditorTabItem(EditorTab.Wizard, "Wizard"));
             if (ShowAdvancedTabs && newValue.CompiledSource is not null) tabs.Add(new EditorTabItem(EditorTab.Compiled, "Compiled Code"));
             if (ShowAdvancedTabs) tabs.Add(new EditorTabItem(EditorTab.Xml, "XML"));
+            // cMUD's Test Pattern tab (the Trigger Tester).
+            if (newValue is TriggerNodeViewModel) tabs.Add(new EditorTabItem(EditorTab.Test, "Test Pattern"));
         }
         var previous = ActiveTab?.Tab;
         AvailableTabs = tabs;
-        ActiveTab = tabs.FirstOrDefault(t => t.Tab == previous && t.Tab is EditorTab.Compiled or EditorTab.Xml) ?? tabs.FirstOrDefault();
+        ActiveTab = tabs.FirstOrDefault(t => t.Tab == previous && t.Tab is EditorTab.Compiled or EditorTab.Xml or EditorTab.Test) ?? tabs.FirstOrDefault();
     }
 
     public bool HasSelectionValue => Selected is not null;
@@ -604,7 +608,7 @@ public sealed partial class SettingsEditorViewModel
     [ObservableProperty] public partial IReadOnlyList<EditorTabItem> AvailableTabs { get; private set; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsScriptTab), nameof(IsPatternTab), nameof(IsWizardTab), nameof(IsCompiledTab), nameof(IsXmlTab))]
+    [NotifyPropertyChangedFor(nameof(IsScriptTab), nameof(IsPatternTab), nameof(IsWizardTab), nameof(IsCompiledTab), nameof(IsXmlTab), nameof(IsTestTab))]
     public partial EditorTabItem? ActiveTab { get; set; }
 
     partial void OnActiveTabChanged(EditorTabItem? value)
@@ -620,11 +624,19 @@ public sealed partial class SettingsEditorViewModel
     public bool IsWizardTab => ActiveTab?.Tab == EditorTab.Wizard;
     public bool IsCompiledTab => ActiveTab?.Tab == EditorTab.Compiled;
     public bool IsXmlTab => ActiveTab?.Tab == EditorTab.Xml;
+    public bool IsTestTab => ActiveTab?.Tab == EditorTab.Test;
 
     /// <summary>Shows a tab of the selected setting (if it has it).</summary>
     public void SelectTab(EditorTab tab)
     {
         if (AvailableTabs.FirstOrDefault(t => t.Tab == tab) is { } item) ActiveTab = item;
+    }
+
+    /// <summary>A setting's own button for one of its tabs (the wizard and tester buttons of the trigger panel).</summary>
+    internal void ShowTab(SettingNodeViewModel node, EditorTab tab)
+    {
+        if (!ReferenceEquals(Selected, node)) Selected = node;
+        SelectTab(tab);
     }
 
     /// <summary>cMUD's More/Less options panel; stays open while other settings are selected.</summary>
@@ -671,11 +683,19 @@ public sealed partial class SettingsEditorViewModel
     public PatternWizardViewModel? PatternWizard => Selected is TriggerNodeViewModel t
         ? _patternWizards.GetValue(t, node =>
         {
-            var w = new PatternWizardViewModel(node, Options.RecentLines);
+            var w = new PatternWizardViewModel(node, Options.RecentLines, TestCompiler);
             w.NextRequested += (_, _) => SelectTab(EditorTab.Wizard);
             return w;
         })
         : null;
+
+    /// <summary>The Trigger Tester (Test Pattern tab) of the selected trigger.</summary>
+    public TriggerTesterViewModel? TriggerTester => Selected is TriggerNodeViewModel t
+        ? _triggerTesters.GetValue(t, node => new TriggerTesterViewModel(node, Options.RecentLines, TestCompiler))
+        : null;
+
+    /// <summary>The session's pattern compiler (the trigger processor's), else one without a session.</summary>
+    private AMud.Core.Scripting.IPatternCompiler TestCompiler() => Options.PatternCompiler?.Invoke() ?? PatternTesting.StandaloneCompiler();
 
     /// <summary>The Script Wizard of the selected scripted setting.</summary>
     public ScriptWizardViewModel? ScriptWizard => Selected is ScriptedNodeViewModel s

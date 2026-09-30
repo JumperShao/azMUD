@@ -20,11 +20,22 @@
       </Grid>
     </DataTemplate>
     <DataTemplate x:Key="TriggerNodeViewModel" x:DataType="vm:TriggerNodeViewModel">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
         <TextBlock Classes="fieldLabel" Text="Pattern:" />
         <TextBox Grid.Column="1" Classes="mono" Text="{Binding Pattern}" PlaceholderText="^You are hungry" />
-        <TextBlock Grid.Column="2" Classes="fieldLabel" Text="Language:" Margin="8,0,0,0" />
-        <ComboBox Grid.Column="3" ItemsSource="{x:Static vm:EnumLists.ScriptLanguages}" SelectedItem="{Binding Language}" Width="120" />
+        <!-- cMUD's Pattern Wizard and Trigger Tester for the pattern box. -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
+          <Button Name="PatternWizardButton" Classes="fieldIcon" Command="{Binding ShowPatternWizardCommand}"
+                  ToolTip.Tip="Pattern Wizard: make the pattern from a line from the MUD, marking the parts that change">
+            <PathIcon Data="{StaticResource EditorIconWizard}" />
+          </Button>
+          <Button Name="TestPatternButton" Classes="fieldIcon" Command="{Binding ShowTesterCommand}"
+                  ToolTip.Tip="Test Pattern: test the pattern on sample text and the recent lines, and see %1…">
+            <PathIcon Data="{StaticResource EditorIconTest}" />
+          </Button>
+        </StackPanel>
+        <TextBlock Grid.Column="3" Classes="fieldLabel" Text="Language:" Margin="8,0,0,0" />
+        <ComboBox Grid.Column="4" ItemsSource="{x:Static vm:EnumLists.ScriptLanguages}" SelectedItem="{Binding Language}" Width="120" />
       </Grid>
     </DataTemplate>
     <DataTemplate x:Key="VariableNodeViewModel" x:DataType="vm:VariableNodeViewModel">
@@ -140,6 +151,17 @@
 
   <!-- ================================================================== Script Text tab -->
   <v:NodeTemplateSelector x:Key="MainSelector">
+    <!-- A trigger's script, with the Script Wizard's button (cMUD's Wizard tab) in its corner. -->
+    <DataTemplate x:Key="TriggerNodeViewModel" x:DataType="vm:TriggerNodeViewModel">
+      <Panel>
+        <c:ScriptEditor Text="{Binding Script}" Language="{Binding Language}" Markers="{Binding ScriptMarkers}" />
+        <Button Name="ScriptWizardButton" Classes="fieldIcon overlay" Command="{Binding ShowScriptWizardCommand}"
+                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,22,0"
+                ToolTip.Tip="Script Wizard: add steps to the script (colour, gag, substitute, capture, send, print, play a sound)">
+          <PathIcon Data="{StaticResource EditorIconWizard}" />
+        </Button>
+      </Panel>
+    </DataTemplate>
     <DataTemplate x:Key="ScriptedNodeViewModel" x:DataType="vm:ScriptedNodeViewModel">
       <c:ScriptEditor Text="{Binding Script}" Language="{Binding Language}" Markers="{Binding ScriptMarkers}" />
     </DataTemplate>
