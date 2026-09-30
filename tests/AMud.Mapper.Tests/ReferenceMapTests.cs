@@ -18,8 +18,8 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
     {
         // The user's report: from "The Entrance to a Large Forest" (40919), w then e in Follow mode left the map somewhere
         // unexpected. This map's RefNums are zMUD-era numbers (40919 has none; zone 285 numbers its rooms 18301, 18302…),
-        // so the room number Aardwolf's GMCP sends for the entrance can be another room's: here 18301, "Great Andolor
-        // Highway". The link walked must win.
+        // so the room number Aardwolf's GMCP sends for the entrance is another room's: 27994 (its vnum in the user's 2021
+        // map) is room 33501, "Uncharted Oceans", here. The link walked must win.
         var path = TestMaps.Reference("AardMap.dbm");
         if (path is null)
         {
@@ -33,7 +33,7 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         tracker.OnRoomInfo(new AMud.Mapper.Tracking.RoomObservation { Name = "Within the Dragon's Eye Forest", Vnum = 28972 });
         Assert.Equal(28972, tracker.CurrentRoomId);
         tracker.NotifyMove("e");
-        tracker.OnRoomInfo(new AMud.Mapper.Tracking.RoomObservation { Name = "The Entrance to a Large Forest", Vnum = 18301 });
+        tracker.OnRoomInfo(new AMud.Mapper.Tracking.RoomObservation { Name = "The Entrance to a Large Forest", Vnum = 27994 });
         Assert.Equal(40919, tracker.CurrentRoomId);
     }
 
