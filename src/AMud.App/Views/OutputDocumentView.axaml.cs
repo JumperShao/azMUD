@@ -10,8 +10,8 @@ using Avalonia.VisualTree;
 namespace AMud.App.Views;
 
 /// <summary>
-/// View glue of a session's output document: the find bar's keys, the #STYLE colours on the output, and the output's
-/// mouse state for scripts (%selline, %selected). It registers with its <see cref="SessionView"/> when shown.
+/// View glue of a session's output document: the find bar's keys, the #STYLE colours on the output, the output's
+/// mouse state for scripts (%selline, %selected), and character mode's typing target (the output or the command line). It registers with its <see cref="SessionView"/> when shown.
 /// </summary>
 public partial class OutputDocumentView : UserControl
 {
@@ -20,7 +20,22 @@ public partial class OutputDocumentView : UserControl
     public OutputDocumentView()
     {
         InitializeComponent();
-        OutputView.SelectionCompleted += (_, _) => CommandLine.Focus();
+        // After a click or a selection the command line has the keyboard again; in character mode the output keeps it.
+        OutputView.SelectionCompleted += (_, _) =>
+        {
+            if (ViewModel is { CharMode: true }) OutputView.Focus();
+            else CommandLine.Focus();
+        };
+        // Character mode: a click on the output (text or not) makes it the typing target.
+        OutputView.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (ViewModel is { CharMode: true } && e.GetCurrentPoint(OutputView).Properties.IsLeftButtonPressed) OutputView.Focus();
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel | Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+        OutputView.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsKeyboardFocusWithinProperty) UpdateCharTyping();
+        };
+        CommandLine.GotFocus += (_, _) => _typingInOutput = false;
         OutputView.Clicked += (_, click) =>
         {
             if (ViewModel is { } vm) vm.LastClick = click;
@@ -38,6 +53,48 @@ public partial class OutputDocumentView : UserControl
 
     /// <summary>The find bar's text box.</summary>
     public TextBox FindTextBox => FindBox;
+
+    private bool _typingInOutput;
+
+    /// <summary>Character mode, and the output has the keyboard: keys go to the MUD as they are pressed.</summary>
+    public bool IsCharTyping => ViewModel is { CharMode: true } && OutputView.IsKeyboardFocusWithin;
+
+    /// <summary>Shift+Tab in character mode (TeSSH: "toggle between main session window and command line").</summary>
+    public void ToggleCharTyping()
+    {
+        if (IsCharTyping) CommandLine.Focus();
+        else if (ViewModel is { CharMode: true }) OutputView.Focus();
+    }
+
+    /// <summary>
+    /// Focuses where typing went last: the command line, or in character mode the output when it had the keyboard last
+    /// (cMUD "remembers if the command line last had focus or if the main window last had focus").
+    /// </summary>
+    public void FocusTypingTarget()
+    {
+        if (ViewModel is { CharMode: true } && _typingInOutput) OutputView.Focus();
+        else CommandLine.Focus();
+    }
+
+    private void UpdateCharTyping()
+    {
+        if (ViewModel is not { } vm) return;
+        var typing = IsCharTyping;
+        if (typing) _typingInOutput = true;
+        vm.IsCharTyping = typing;
+    }
+
+    private void ApplyCharMode()
+    {
+        if (ViewModel is not { } vm) return;
+        OutputView.Focusable = vm.CharMode;
+        if (!vm.CharMode)
+        {
+            _typingInOutput = false;
+            if (OutputView.IsKeyboardFocusWithin) CommandLine.Focus();
+        }
+        UpdateCharTyping();
+    }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -64,6 +121,7 @@ public partial class OutputDocumentView : UserControl
         vm.SelectedTextProvider = () => !string.IsNullOrEmpty(CommandLine.SelectedText) ? CommandLine.SelectedText : OutputView.SelectedText;
         vm.OutputSelectionProvider = () => OutputView.SelectedText;
         ApplyStyles();
+        ApplyCharMode();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -74,7 +132,10 @@ public partial class OutputDocumentView : UserControl
                 ApplyStyles();
                 break;
             case nameof(SessionViewModel.IsActive) when ViewModel?.IsActive == true:
-                Dispatcher.UIThread.Post(() => CommandLine.Focus(), DispatcherPriority.Input);
+                Dispatcher.UIThread.Post(FocusTypingTarget, DispatcherPriority.Input);
+                break;
+            case nameof(SessionViewModel.CharMode):
+                ApplyCharMode();
                 break;
         }
     }

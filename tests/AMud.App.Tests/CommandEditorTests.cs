@@ -46,7 +46,7 @@ public class CommandEditorTests
         window.KeyPress(Key.Enter, RawInputModifiers.Shift, PhysicalKey.Enter, null);
         Ui.Drain();
         Assert.Equal(2, opened.Count);
-        Assert.Contains('\n', box.Text);
+        Assert.Contains("\n", box.Text ?? "");
         window.Close();
     }
 

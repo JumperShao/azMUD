@@ -1206,6 +1206,45 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         if (CommandSent is not null) ReportSent(text.TrimEnd('\r', '\n'), secret);
     }
 
+    /// <summary>
+    /// Character mode (cMUD's <c>CharMode</c>, and its "Ctrl-Alt-key sends Ctrl-key"): sends keys to the MUD as they are
+    /// pressed, IAC escaped and nothing added (no newline, no command processing, not reported as commands). With
+    /// <paramref name="localEcho"/> (cMUD's <c>LocalEcho</c>) the characters typed are shown at once, as a line that
+    /// Enter (CR LF) completes; Backspace (DEL or BS) takes back the last one. Control codes and escape sequences are
+    /// not shown.
+    /// </summary>
+    public void SendKeys(string keys, bool localEcho = false)
+    {
+        if (!IsConnected || keys.Length == 0) return;
+        _telnet.SendData(Encoding.GetBytes(keys));
+        if (localEcho) EchoKeys(keys);
+    }
+
+    private int _echoedKeys; // the characters of _localPrompt that character mode's local echo put there
+
+    private void EchoKeys(string keys)
+    {
+        switch (keys)
+        {
+            case "\r\n" or "\r" or "\n":
+                _echoedKeys = 0;
+                Display(new StyledLine { IsLocal = true, Timestamp = _time.GetLocalNow().DateTime });
+                return;
+            case "\x7f" or "\b":
+                if (_echoedKeys == 0 || _localPrompt is not { Length: > 0 } typed) return;
+                typed.Replace(typed.Length - 1, 1, "");
+                _echoedKeys--;
+                if (typed.Length == 0) _localPrompt = null;
+                if (!_promptShown) PromptUpdated?.Invoke(this, _localPrompt);
+                return;
+        }
+        if (keys[0] == '\x1b') return; // an escape sequence (arrows, F-keys)
+        var text = new string(keys.Where(c => !char.IsControl(c)).ToArray());
+        if (text.Length == 0) return;
+        _echoedKeys += text.Length;
+        EchoPrompt(new StyledLine(text, Options.LocalEchoStyle));
+    }
+
     /// <summary>Displays local text. ANSI codes and open MXP tags (e.g. &lt;color red&gt;) are interpreted, as in cMUD's #ECHO.</summary>
     public void Echo(string text)
     {

@@ -63,6 +63,12 @@ public interface IMudSession : IDisposable
     /// </summary>
     void SubmitInput(string text);
 
+    /// <summary>
+    /// Character mode (cMUD's <c>CharMode</c>) and Ctrl-Alt-key: sends keys to the MUD as they are pressed, with nothing
+    /// added; <paramref name="localEcho"/> shows the typed characters at once (cMUD's <c>LocalEcho</c>).
+    /// </summary>
+    void SendKeys(string keys, bool localEcho) { }
+
     /// <summary>Runs a script body (macro, button, menu action) in the given language.</summary>
     void RunScript(string code, ScriptLanguage language);
 
