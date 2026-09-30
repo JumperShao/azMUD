@@ -82,6 +82,37 @@ public sealed partial class PreferenceCatalog
     };
 
     /// <summary>
+    /// How a page's options fall into groups (the window shows each group as a block of its own): the id that starts each
+    /// group after the first, with the group's title if it has one. They follow cMUD's gaps between options and its group
+    /// boxes (Proxy server's SOCKS and Telnet; <c>docs/reference/cmud-preferences-ui.md</c>), with aMUD's own options in
+    /// a group after cMUD's. A page not listed is one group.
+    /// </summary>
+    public static IReadOnlyDictionary<string, (string FirstId, string? Title)[]> PageGroups { get; } =
+        new Dictionary<string, (string, string?)[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["User Interface/Command line"] = [("TabOutputWords", null), ("HistoryNum", null), ("ScrollOnInput", null)],
+            ["User Interface/Spelling"] = [("SpellCommands", null), ("SpellCheckEditor", null)],
+            ["User Interface/Window options"] = [("ShowSessionsOnStartup", null), ("AutoSaveLayout", null)],
+            ["User Interface/Buttons"] = [("DefButtonWidth", null), ("ButtonBarStyle", null)],
+            ["Session/Emulation"] = [("TelnetOptions", null), ("DoCharset", null)],
+            ["Session/Scrollback"] = [("SplitScroll", null), ("ShowTime", null)],
+            ["Session/Logging"] = [("LogGagged", null)],
+            ["Session/Word wrap"] = [("WrapCol", null)],
+            ["Scripting/Tick timer"] = [("TickMargin", null)],
+            ["Network/Proxy server"] = [("ProxyHost", "SOCKS"), ("TelnetHost", "Telnet")],
+            ["Network/Connection"] = [("ConnTimeout", null), ("UseTls", null)],
+            ["Styles/General"] = [("StatusFontName", null)],
+            ["Styles/Session"] = [("MessageColor", null)],
+            ["ANSI Colors/Background Colors"] = [("LockBack", null)],
+            ["ANSI Colors/Color Syntax"] = [("colsyxFore", null), ("colstxFore0", null), ("colstxBack0", null)],
+            ["Sounds/Sounds"] = [("BeepSound", null), ("SoundDir", null)],
+            ["MSP/Sound Protocol (MSP) Options"] = [("DownloadSound", null)],
+            ["Protocols/GMCP"] = [("GmcpModulesAdd", null), ("GmcpMerge", null), ("GmcpVitalsGauges", null), ("GmcpMedia", null)],
+            ["Protocols/GMCP room data"] = [("GmcpRoomMaxNum", null)],
+            ["Mapper/Room capture"] = [("MapCaptureName", null), ("MapVnumPattern", null), ("MapCaptureDesc", null), ("MapAutoPrompt", null)],
+        };
+
+    /// <summary>
     /// The pages of the window before it followed cMUD's layout, and cMUD 2's names, mapped to where they are now, so a
     /// "Category/Page" saved or typed with the older names still opens the right tab (<see cref="ResolvePage"/>).
     /// </summary>

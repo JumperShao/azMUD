@@ -92,6 +92,25 @@ public abstract partial class PreferenceItemViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// The line the row shows under the help, when where the value comes from says more than the row's marks (bold, the
+    /// dot) do: an inherited value other than the default, or why the row cannot be edited; else empty.
+    /// </summary>
+    public string SourceNote
+    {
+        get
+        {
+            if (IsReadOnly) return SourceText;
+            if (!EditsSession || Definition.Scope != PreferenceScope.ProfileWithAppDefault || SessionHasOwnValue) return "";
+            return string.Equals(Owner.InheritedValue(Definition), Definition.Default, StringComparison.Ordinal) ? "" : SourceText;
+        }
+    }
+
+    public bool HasSourceNote => SourceNote.Length > 0;
+
+    /// <summary>In a session's scope, the preference is application-wide (the row's globe: editing it changes every session).</summary>
+    public bool AppliesToAllSessions => Owner.IsSessionScope && Definition.Scope == PreferenceScope.App;
+
     public string TimingText => Definition.Timing switch
     {
         PreferenceTiming.NewText => "Applies to text received from now on.",
@@ -101,6 +120,9 @@ public abstract partial class PreferenceItemViewModel : ViewModelBase
     };
 
     public bool HasTiming => TimingText.Length > 0;
+
+    /// <summary>The editor is small (a switch, one character): it stays beside the label in a narrow window.</summary>
+    public bool HasSmallEditor => Definition.Kind is PreferenceKind.Bool or PreferenceKind.Char;
 
     /// <summary>"Reset to default" (or, for a session's value, back to the inherited one).</summary>
     public bool CanReset => IsEditable && IsChanged;
@@ -216,6 +238,9 @@ public abstract partial class PreferenceItemViewModel : ViewModelBase
             OnPropertyChanged(nameof(IsChanged));
             OnPropertyChanged(nameof(LabelWeight));
             OnPropertyChanged(nameof(SourceText));
+            OnPropertyChanged(nameof(SourceNote));
+            OnPropertyChanged(nameof(HasSourceNote));
+            OnPropertyChanged(nameof(AppliesToAllSessions));
             OnPropertyChanged(nameof(CanReset));
             OnPropertyChanged(nameof(ResetTip));
             OnPropertyChanged(nameof(IsReadOnly));
@@ -390,11 +415,8 @@ public class TextPreferenceItem(PreferencesViewModel owner, PreferenceDefinition
 
     public int MaxLength => Definition.Kind == PreferenceKind.Char ? 1 : 0;
 
-    public double EditorWidth => Definition.Kind == PreferenceKind.Char ? 60 : double.NaN;
-
-    /// <summary>A one-character editor stays small; the others take the row's width.</summary>
-    public Avalonia.Layout.HorizontalAlignment EditorAlignment =>
-        Definition.Kind == PreferenceKind.Char ? Avalonia.Layout.HorizontalAlignment.Left : Avalonia.Layout.HorizontalAlignment.Stretch;
+    /// <summary>A one-character editor stays small; the others have the window's width for text (its editor column).</summary>
+    public bool IsChar => Definition.Kind == PreferenceKind.Char;
 
     /// <summary>Patterns and GMCP paths are code: shown in the monospaced font.</summary>
     public bool IsCode => Definition.Validate is not null || Definition.Keywords.Contains("amud.gmcp", StringComparison.Ordinal);

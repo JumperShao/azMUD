@@ -726,6 +726,123 @@ public class PreferencesTests
         Assert.Empty(sink.Errors);
     }
 
+    [AvaloniaFact]
+    public void Window_Renders_InBothThemes_WideAndNarrow_WithoutBindingErrors()
+    {
+        var (vm, _, _) = Shell();
+        using var _ = vm;
+        using var errors = new BindingErrors();
+        var prefs = vm.CreatePreferencesViewModel(sessionScope: true);
+        var window = new PreferencesWindow { DataContext = prefs, Width = 1000, Height = 680 };
+        window.Show();
+        // On macOS there is no separate title bar (the header is it, as in the main window); elsewhere the system's.
+        Assert.Equal(PlatformInfo.IsMacOS, window.ExtendClientAreaToDecorationsHint);
+        Assert.Equal(PlatformInfo.IsMacOS, window.Classes.Contains("mac"));
+        // Renders the page shown; bold labels are the changed rows' (cMUD's "bold changed options"), also in reused rows.
+        void Look(string file)
+        {
+            Ui.Drain();
+            var labels = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("prefLabel")).ToList();
+            Assert.NotEmpty(labels);
+            Assert.All(labels, t => Assert.Equal(((PreferenceItemViewModel)t.DataContext!).LabelWeight, t.FontWeight));
+            Shot(window, file);
+        }
+        try
+        {
+            foreach (var (theme, name) in new[] { (Avalonia.Styling.ThemeVariant.Dark, "dark"), (Avalonia.Styling.ThemeVariant.Light, "light") })
+            {
+                window.RequestedThemeVariant = theme;
+                foreach (var width in new[] { 1000, 760 })
+                {
+                    window.Width = width;
+                    prefs.IsSessionScope = true;
+                    prefs.ShowPage("User Interface/Command line");
+                    ((BoolPreferenceItem)prefs.Item("TabOutputWords")!).IsChecked = false; // a session's own value (bold, marked)
+                    Look($"look-{name}-{width}-command-line.png");
+                    Assert.Equal(width < PreferencesWindow.NarrowWidth, window.Classes.Contains("narrow")); // larger editors under their label
+                    prefs.ShowPage("Network/Proxy server");
+                    Look($"look-{name}-{width}-proxy.png");
+                    prefs.ShowPage("Styles/Session");
+                    Look($"look-{name}-{width}-styles.png");
+                    prefs.ShowPage("Mapper/Room capture");
+                    Look($"look-{name}-{width}-mapper.png");
+                    prefs.ShowPage("Scripting/Special Characters");
+                    Look($"look-{name}-{width}-special-characters.png");
+                    ((BoolPreferenceItem)prefs.Item("TabOutputWords")!).ResetCommand.Execute(null);
+                    prefs.IsAllSessionsScope = true;
+                    prefs.ShowPage("Session/Scrollback");
+                    Look($"look-{name}-{width}-scrollback-all.png");
+                    prefs.SearchText = "echo";
+                    Look($"look-{name}-{width}-search.png");
+                    prefs.SearchText = "";
+                }
+            }
+            Ui.Drain();
+
+            // The categories have icons of their own (the default one only for a category without one).
+            var icons = prefs.Nodes.Select(n => AMud.App.Styles.PreferenceIcons.ForCategory(n.Category)).ToList();
+            Assert.All(icons, Assert.NotNull);
+            Assert.DoesNotContain(AMud.App.Styles.PreferenceIcons.ForCategory("No such category"), icons);
+            Assert.Equal(icons.Count, icons.Distinct().Count());
+            // The rows keep the changed mark and the scope switch is a pair of segments.
+            Assert.Equal(2, window.GetVisualDescendants().OfType<RadioButton>().Count(r => r.Classes.Contains("segment")));
+            Assert.Contains(window.GetVisualDescendants().OfType<ToggleSwitch>(), t => t.DataContext is BoolPreferenceItem);
+        }
+        finally
+        {
+            window.Close();
+        }
+        Assert.Empty(errors.Errors);
+
+        // A sheet of the icons, large, to look at.
+        var sheet = new WrapPanel { Margin = new Avalonia.Thickness(12) };
+        foreach (var node in prefs.Nodes)
+            sheet.Children.Add(new StackPanel
+            {
+                Width = 110, Margin = new Avalonia.Thickness(6), Spacing = 6,
+                Children =
+                {
+                    new PathIcon { Data = AMud.App.Styles.PreferenceIcons.ForCategory(node.Category), Width = 64, Height = 64 },
+                    new TextBlock { Text = node.Category, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center },
+                },
+            });
+        var icons2 = new AMud.App.Styles.PreferenceIcons();
+        foreach (var key in new[] { "PrefIconSearch", "PrefIconReset", "PrefIconAllSessions", "PrefIconTiming" })
+            sheet.Children.Add(new StackPanel
+            {
+                Width = 110, Margin = new Avalonia.Thickness(6), Spacing = 6,
+                Children =
+                {
+                    new PathIcon { Data = (Avalonia.Media.Geometry)icons2[key]!, Width = 64, Height = 64 },
+                    new TextBlock { Text = key[8..], HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center },
+                },
+            });
+        var iconWindow = new Window { Content = sheet, Width = 760, Height = 420 };
+        iconWindow.Show();
+        Ui.Drain();
+        Shot(iconWindow, "look-icons.png");
+        iconWindow.Close();
+    }
+
+    [AvaloniaFact]
+    public void Pages_FallIntoCmudsGroups()
+    {
+        using var vm = Shell().Vm;
+        var prefs = vm.CreatePreferencesViewModel("Network/Proxy server");
+        Assert.Equal(["", "SOCKS", "Telnet"], prefs.Groups.Select(g => g.Title));
+        Assert.Equal(["ProxyType"], prefs.Groups[0].Items.Select(i => i.Definition.Id));
+        Assert.Equal("TelnetHost", prefs.Groups[2].Items[0].Definition.Id);
+        // Every group start names an option of its page, and a page's groups hold all of its options in order.
+        foreach (var (path, starts) in PreferenceCatalog.PageGroups)
+        {
+            Assert.True(prefs.ShowPage(path), path);
+            Assert.All(starts, s => Assert.Contains(prefs.Groups.Skip(1), g => g.Items[0].Definition.Id == s.FirstId));
+            Assert.Equal(starts.Length + 1, prefs.Groups.Count);
+            Assert.Equal(prefs.Items.Where(i => $"{i.Definition.Category}/{i.Definition.Page}" == path).Select(i => i.Definition.Id),
+                prefs.VisibleItems.Select(i => i.Definition.Id));
+        }
+    }
+
     /// <summary>Saves a render when AMUD_PREFS_SHOTS (a folder) or AMUD_TEST_SHOTS is set.</summary>
     private static void Shot(Window window, string name)
     {
