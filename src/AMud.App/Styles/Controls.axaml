@@ -460,6 +460,53 @@
     <Setter Property="BorderThickness" Value="0,1,0,0" />
     <Setter Property="Padding" Value="6" />
   </Style>
+  <!-- The command line docked at the top of the window (CommandLinePosition): its border is below it. -->
+  <Style Selector="Border.inputArea.top">
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <!-- The command line's toolbar buttons (cMUD's: history, parse, triggers) and its grip. -->
+  <Style Selector="Border.inputArea Button.commandLineTool">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="4,2" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.inputArea Button.commandLineTool PathIcon">
+    <Setter Property="Width" Value="15" />
+    <Setter Property="Height" Value="15" />
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+  </Style>
+  <Style Selector="Border.inputArea Button.commandLineTool:pointerover PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}" />
+  </Style>
+  <!-- Off (no parsing, triggers disabled): dimmed, as cMUD crosses its icon out. -->
+  <Style Selector="Border.inputArea Button.commandLineTool.off PathIcon">
+    <Setter Property="Opacity" Value="0.35" />
+  </Style>
+  <Style Selector="Border.inputArea Button.commandLineTool TextBlock">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+  </Style>
+  <!-- In the Lua command line the parse button reads Lua (cMUD swaps its computer icon for a Lua one). -->
+  <Style Selector="Border.inputArea Button.commandLineTool TextBlock.lua">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource LuaAccentBrush}" />
+  </Style>
+  <Style Selector="Border.commandLineGrip">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Cursor" Value="SizeAll" />
+    <Setter Property="Padding" Value="0,0,4,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.commandLineGrip PathIcon">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+  </Style>
   <Style Selector="c|CommandTextBox">
     <Setter Property="MinHeight" Value="30" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -862,6 +909,27 @@
   <Style Selector="Button.sessionTab.active">
     <Setter Property="Background" Value="{DynamicResource SessionTabActiveBackgroundBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <!-- A session in a window of its own: its caption bar (the title bar on macOS, beside the traffic lights). -->
+  <Style Selector="Border.sessionWindowBar">
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Padding" Value="6,5,6,0" />
+  </Style>
+  <Style Selector="Window.mac Border.sessionWindowBar">
+    <Setter Property="Padding" Value="78,5,6,0" />
+  </Style>
+  <Style Selector="PathIcon.captionIcon">
+    <Setter Property="Width" Value="11" />
+    <Setter Property="Height" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+  </Style>
+  <!-- The main window's tab strip while a session window's caption is dragged over it: dropping merges it. -->
+  <Style Selector="Border.sessionTabs.dropTarget">
+    <Setter Property="BorderBrush" Value="{DynamicResource ToolbarActiveBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,2" />
+  </Style>
+  <Style Selector="Button.sessionTab.dragging">
+    <Setter Property="Opacity" Value="0.5" />
   </Style>
   <Style Selector="Ellipse.iconState">
     <Setter Property="Width" Value="8" />

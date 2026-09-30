@@ -5,7 +5,6 @@ using AMud.App.Services;
 using AMud.App.ViewModels;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
@@ -36,7 +35,8 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         // Character mode: what is typed in the output goes to the MUD as it is typed.
         AddHandler(TextInputEvent, OnPreviewTextInput, RoutingStrategies.Tunnel);
         Opened += (_, _) => FocusTypingTarget();
-        Activated += (_, _) => FocusTypingTarget();
+        Activated += (_, _) => OnMainActivated(); // MainWindow.SessionWindows.cs
+        AttachTabDragging();
         _baseIcon = Icon;
         SessionsFlyout.Opening += (_, _) => FillSessionsFlyout();
         // macOS: the client area covers the title bar, so the toolbar and the tab strip's empty space move the window.
@@ -94,6 +94,7 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
             if (ReferenceEquals(old.Clipboard, this)) old.Clipboard = null;
         }
         _subscribed = ViewModel;
+        AttachViews(ViewModel); // MainWindow.SessionWindows.cs
         if (ViewModel is not { } vm) return;
         NativeMenu.SetMenu(this, MainMenu.BuildWindowMenu(vm, this));
         vm.ActiveSessionChanged += OnActiveSessionChanged;
@@ -136,10 +137,15 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
     protected override void OnClosed(EventArgs e)
     {
         AppActivation.Changed -= OnAppActivationChanged;
+        CloseSessionWindows(); // they are not owned by this window: the app quits with it
         base.OnClosed(e);
     }
 
-    private void OnActiveSessionChanged(object? sender, EventArgs e) => FocusTypingTarget();
+    private void OnActiveSessionChanged(object? sender, EventArgs e)
+    {
+        BringActiveSessionForward(); // MainWindow.SessionWindows.cs
+        FocusTypingTarget();
+    }
 
     private void OnInputFocusRequested(object? sender, EventArgs e) => FocusCommandLine();
 
@@ -148,33 +154,29 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
     /// <summary>The command line, or in character mode the output when it had the keyboard last.</summary>
     private void FocusTypingTarget() => Dispatcher.UIThread.Post(() => ActiveView?.Document?.FocusTypingTarget(), DispatcherPriority.Input);
 
-    /// <summary>The active tab's view, or null before it is realized.</summary>
-    public SessionView? ActiveView
-    {
-        get
-        {
-            if (ViewModel is not { } vm) return null;
-            var index = vm.Sessions.IndexOf(vm.Active);
-            return index >= 0 && SessionsHost.ContainerFromIndex(index) is ContentPresenter { Child: SessionView view } ? view : null;
-        }
-    }
+    /// <summary>The active session's view (in this window or in the session's own), or null before it is made.</summary>
+    public SessionView? ActiveView => ViewOf(ViewModel?.Active);
 
-    /// <summary>The views of all tabs (tests, screenshot tour).</summary>
-    public IEnumerable<SessionView> SessionViews =>
-        Enumerable.Range(0, ViewModel?.Sessions.Count ?? 0)
-            .Select(i => SessionsHost.ContainerFromIndex(i) is ContentPresenter { Child: SessionView v } ? v : null)
-            .OfType<SessionView>();
+    /// <summary>The views of all sessions, in tab order (tests, screenshot tour).</summary>
+    public IEnumerable<SessionView> SessionViews => (ViewModel?.Sessions ?? []).Select(ViewOf).OfType<SessionView>();
+
+    /// <summary>Focuses <paramref name="session"/>'s typing target (its window was activated).</summary>
+    internal void FocusSessionTypingTarget(SessionViewModel session) =>
+        Dispatcher.UIThread.Post(() => ViewOf(session)?.Document?.FocusTypingTarget(), DispatcherPriority.Input);
 
     /// <summary>The active tab's map panel when it is shown, docked or floating (tests, screenshot tour).</summary>
     public MapPanel? MapPanel => ActiveView?.MapPanel;
+
+    /// <summary>The status bar (of the tab this window shows).</summary>
+    public SessionStatusBar WindowStatusBar => StatusBar;
 
     /// <summary>The session tab strip.</summary>
     public ItemsControl SessionTabStrip => SessionTabs;
 
     /// <summary>Focus is in the command line or the output (not the find box, a named window or the map).</summary>
-    private bool IsCommandLineOrOutputFocused(SessionView view)
+    private static bool IsCommandLineOrOutputFocused(SessionView view)
     {
-        var focused = FocusManager?.GetFocusedElement() as Avalonia.Visual;
+        var focused = TopLevel.GetTopLevel(view)?.FocusManager?.GetFocusedElement() as Avalonia.Visual;
         if (focused is null) return true;
         return ReferenceEquals(focused, view.CommandInput) || view.CommandInput.IsVisualAncestorOf(focused)
                || ReferenceEquals(focused, view.Output) || view.Output.IsVisualAncestorOf(focused);
@@ -218,7 +220,27 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         }
     }
 
-    private void OnPreviewKeyDown(object? sender, KeyEventArgs e) => RouteKey(e, this);
+    private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
+    {
+        // Keys typed here go to the tab this window shows.
+        if (ViewModel is { } vm && !ReferenceEquals(vm.Active, vm.MainTab)) vm.Activate(vm.MainTab);
+        RouteKey(e, this, floating: false);
+    }
+
+    /// <summary>A key typed in a session's own window: it reaches that session's macros and command line.</summary>
+    internal void RouteSessionKey(KeyEventArgs e, SessionWindow window)
+    {
+        if (ViewModel is not { } vm) return;
+        if (!ReferenceEquals(vm.Active, window.Session)) vm.Activate(window.Session);
+        RouteKey(e, window, floating: false);
+    }
+
+    /// <summary>Text typed in a session's own window (character mode sends it to the MUD at once).</summary>
+    internal void RouteSessionText(TextInputEventArgs e, SessionWindow window)
+    {
+        if (ViewModel is { } vm && !ReferenceEquals(vm.Active, window.Session)) vm.Activate(window.Session);
+        OnPreviewTextInput(window, e);
+    }
 
     /// <summary>Character mode: text typed while the output has the keyboard goes to the MUD at once (control characters are sent by their keys).</summary>
     private void OnPreviewTextInput(object? sender, TextInputEventArgs e)
@@ -234,7 +256,7 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
     /// line as in the main window, unless a text box or a tool with its own keys (the map) has the focus there. Typing
     /// moves the focus to the main window's command line and the key goes on to it.
     /// </summary>
-    internal void RouteFloatingKey(KeyEventArgs e, TopLevel floating) => RouteKey(e, floating);
+    internal void RouteFloatingKey(KeyEventArgs e, TopLevel floating) => RouteKey(e, floating, floating: true);
 
     /// <summary>Text typed in a floating dock window outside its own text boxes goes to the command line.</summary>
     internal void RouteFloatingText(TextInputEventArgs e, TopLevel floating)
@@ -244,19 +266,18 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         e.Handled = true;
     }
 
-    /// <summary>Activates the main window, focuses the command line and gives it the event (a key or typed text).</summary>
-    private void ForwardToCommandLine(SessionView view, RoutedEventArgs e)
+    /// <summary>Activates the session's window (this one or its own), focuses the command line and gives it the event (a key or typed text).</summary>
+    private static void ForwardToCommandLine(SessionView view, RoutedEventArgs e)
     {
-        if (!IsActive) Activate();
+        if (TopLevel.GetTopLevel(view) is Window { IsActive: false } window) window.Activate();
         view.CommandInput.Focus();
         view.CommandInput.RaiseEvent(e);
     }
 
-    private void RouteKey(KeyEventArgs e, TopLevel source)
+    private void RouteKey(KeyEventArgs e, TopLevel source, bool floating)
     {
         if (ViewModel is not { } vm || ActiveView is not { Document: not null } view) return;
         var session = vm.Active;
-        var floating = !ReferenceEquals(source, this);
         // A floating window's own text boxes (the map's search) keep their keys.
         if (floating && IsTextBoxFocused(source)) return;
 
@@ -402,7 +423,7 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
             e.Handled = true;
         }
         // A capture window's own command line keeps what is typed in it.
-        else if (!view.CommandInput.IsFocused && FocusManager?.GetFocusedElement() is not AMud.App.Controls.CommandTextBox) view.CommandInput.Focus();
+        else if (!view.CommandInput.IsFocused && source.FocusManager?.GetFocusedElement() is not AMud.App.Controls.CommandTextBox) view.CommandInput.Focus();
     }
 
     // ------------------------------------------------------------------ edit actions

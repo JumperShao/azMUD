@@ -535,6 +535,7 @@ public sealed class SessionLayout : ObservableObject
             Root = Root.VisibleDockables?.FirstOrDefault(d => d is IDock) is { } top ? CaptureNode(top, extras) : null,
             Closed = _userClosed.Order(StringComparer.Ordinal).ToList(),
             FloatingWhenClosed = new Dictionary<string, WindowBounds>(_floatingWhenClosed),
+            SessionWindow = _session.CaptureOwnWindow(),
         };
         foreach (var window in Root.Windows ?? [])
         {

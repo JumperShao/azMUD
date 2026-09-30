@@ -16,6 +16,12 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
 {
     private readonly Dictionary<object, Window> _open = new();
 
+    /// <summary>
+    /// The owner of dialogs and pickers: the active session's own window while it is torn off (the dialog belongs to that
+    /// session and opens over it), else the main window. Windows that stay open (the package editor) are the main window's.
+    /// </summary>
+    private Window Owner => (owner as MainWindow)?.ActiveSessionWindow ?? owner;
+
     public async Task<Profile?> ShowSessionsAsync() => (await ChooseSessionAsync())?.Profile;
 
     /// <summary>The sessions list: the session to open (connected or offline), or null.</summary>
@@ -48,7 +54,7 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
             e.Cancel = true;
             vm.CloseCommand.Execute(null);
         };
-        var chosen = await dialog.ShowDialog<Profile?>(owner);
+        var chosen = await dialog.ShowDialog<Profile?>(Owner);
         return chosen is null ? null : vm.Choice ?? new SessionChoice(chosen);
     }
 
@@ -106,7 +112,7 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
             return file?.TryGetLocalPath();
         };
         report.CloseRequested += (_, _) => dialog.Close();
-        await dialog.ShowDialog(owner);
+        await dialog.ShowDialog(Owner);
     }
 
     public void ShowScriptCheck(ScriptCheckViewModel report) =>
@@ -131,13 +137,13 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
     public async Task ShowDefineMacroAsync(DefineMacroViewModel macro)
     {
         var dialog = new DefineMacroWindow { DataContext = macro };
-        await dialog.ShowDialog(owner);
+        await dialog.ShowDialog(Owner);
     }
 
     public async Task ShowCommandEditorAsync(CommandEditorViewModel editor)
     {
         var dialog = new CommandEditorWindow { DataContext = editor };
-        await dialog.ShowDialog(owner);
+        await dialog.ShowDialog(Owner);
     }
 
     public async Task ShowExportSettingsAsync(ExportSettingsViewModel export)
@@ -155,19 +161,19 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
             return file?.TryGetLocalPath();
         };
         export.CloseRequested += (_, _) => dialog.Close();
-        await dialog.ShowDialog(owner);
+        await dialog.ShowDialog(Owner);
     }
 
     public async Task ShowPreferencesAsync(PreferencesViewModel preferences)
     {
         var dialog = new PreferencesWindow { DataContext = preferences };
         preferences.CloseRequested += _ => dialog.Close();
-        await dialog.ShowDialog(owner);
+        await dialog.ShowDialog(Owner);
     }
 
     public async Task<string?> PickFileAsync(string title, IReadOnlyList<FileFilter> filters)
     {
-        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        var files = await Owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = title,
             AllowMultiple = false,
@@ -178,7 +184,7 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
 
     public async Task<string?> PickSaveFileAsync(string title, string suggestedName, IReadOnlyList<FileFilter> filters)
     {
-        var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        var file = await Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = title,
             SuggestedFileName = suggestedName,
@@ -218,7 +224,7 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
             },
         };
         ok.Click += (_, _) => dialog.Close();
-        await dialog.ShowDialog(owner);
+        await dialog.ShowDialog(Owner);
     }
 
     public Task<string?> PromptAsync(string caption, string? defaultValue, bool password) =>
@@ -231,9 +237,9 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
         ScriptDialog<int?>(ScriptDialogs.CreateYesNo(question, buttons));
 
     /// <summary>Shows a script dialog, modal to the main window; the script awaits the answer.</summary>
-    private Task<T> ScriptDialog<T>(Window dialog) => dialog.ShowDialog<T>(owner);
+    private Task<T> ScriptDialog<T>(Window dialog) => dialog.ShowDialog<T>(Owner);
 
-    public void OpenUri(Uri uri) => _ = owner.Launcher.LaunchUriAsync(uri);
+    public void OpenUri(Uri uri) => _ = Owner.Launcher.LaunchUriAsync(uri);
 
     /// <summary>
     /// File › Print. macOS: the system print dialog, a sheet on the main window (<see cref="MacWindows.PrintHtml"/>).
@@ -243,14 +249,14 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
     public async Task<string> PrintHtmlAsync(string html, string title, AMud.Core.Text.RgbColor? pageBackground)
     {
         var background = pageBackground is { } bg ? (bg.R / 255.0, bg.G / 255.0, bg.B / 255.0) : ((double, double, double)?)null;
-        if (MacWindows.PrintHtml(owner, html, title, background)) return "The print dialog is open.";
+        if (MacWindows.PrintHtml(Owner, html, title, background)) return "The print dialog is open.";
         try
         {
             var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "aMUD-print")).FullName;
             var name = string.Concat(title.Select(c => Path.GetInvalidFileNameChars().Contains(c) || c is ' ' ? '-' : c));
             var path = Path.Combine(folder, $"{name}-{DateTime.Now:yyyyMMdd-HHmmss}.html");
             await File.WriteAllTextAsync(path, html, new System.Text.UTF8Encoding(false));
-            if (!await owner.Launcher.LaunchUriAsync(new Uri(path))) return $"Could not open {path} to print it.";
+            if (!await Owner.Launcher.LaunchUriAsync(new Uri(path))) return $"Could not open {path} to print it.";
             return "Opened in the browser: print it from there.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -276,7 +282,7 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
     {
         var dialog = new SoundListWindow { DataContext = sounds };
         sounds.CloseRequested += () => dialog.Close();
-        await dialog.ShowDialog(owner);
+        await dialog.ShowDialog(Owner);
     }
 
     private void ShowTool(object key, Func<Window> create)

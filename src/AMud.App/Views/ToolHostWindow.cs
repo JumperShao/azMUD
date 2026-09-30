@@ -68,14 +68,26 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
             AddHandler(DoubleTappedEvent, OnHeaderDoubleTapped);
         }
         // Keys typed here reach the macros and the command line as in the main window (tunnelling, so macros come first).
-        AddHandler(KeyDownEvent, (_, e) => (MainOwner as MainWindow)?.RouteFloatingKey(e, this), Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        AddHandler(TextInputEvent, (_, e) => (MainOwner as MainWindow)?.RouteFloatingText(e, this), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, (_, e) => MainWindow.Of(MainOwner)?.RouteFloatingKey(e, this), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(TextInputEvent, (_, e) => MainWindow.Of(MainOwner)?.RouteFloatingText(e, this), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        // A floating panel activated: its session is the one the menus and the keys act on (not while its window is being
+        // shown for a tab the main window does not show: it hides again at once).
+        Activated += (_, _) =>
+        {
+            if (Session is { IsShown: true } session) session.Shell.Activate(session);
+        };
     }
 
     protected override Type StyleKeyOverride => typeof(HostWindow);
 
-    /// <summary>The main window (the owner).</summary>
-    public Window MainOwner { get; }
+    /// <summary>
+    /// The owner: the main window, or the session's own window (<see cref="SessionWindow"/>) while the session is in one;
+    /// changed while the window is hidden, as its session moves between them.
+    /// </summary>
+    public Window MainOwner { get; internal set; }
+
+    /// <summary>The session whose panel this window shows.</summary>
+    public AMud.App.ViewModels.SessionViewModel? Session { get; init; }
 
     /// <summary>Shows the window owned by the main window (Dock would pick the owner, and copy its title).</summary>
     void IHostWindow.Present(bool isDialog)

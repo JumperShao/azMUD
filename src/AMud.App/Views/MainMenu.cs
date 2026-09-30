@@ -280,6 +280,8 @@ public static class MainMenu
             Check("Auto-save Layout", vm.ToggleAutoSaveLayoutCommand, nameof(MainWindowViewModel.AutoSaveLayout), () => vm.AutoSaveLayout),
             Check("Lock Layout", vm.ToggleLockLayoutCommand, nameof(MainWindowViewModel.IsLayoutLocked), () => vm.IsLayoutLocked),
             Check("Main Toolbar", vm.ToggleToolbarCommand, nameof(MainWindowViewModel.ShowToolbar), () => vm.ShowToolbar),
+            // cMUD's command line is a toolbar docked at the bottom of the window, or moved to the top.
+            Check("Command Line at Top", vm.ToggleCommandLinePositionCommand, nameof(MainWindowViewModel.IsCommandLineAtTop), () => vm.IsCommandLineAtTop),
             Separator(),
             Submenu("Panels", panels),
             Submenu("Float Panel", floating),
@@ -323,6 +325,10 @@ public static class MainMenu
             window.Items.Add(Separator());
             window.Items.Add(Item("Next Window", vm.NextSessionCommand, Gesture(Key.OemCloseBrackets, KeyModifiers.Shift)));
             window.Items.Add(Item("Previous Window", vm.PreviousSessionCommand, Gesture(Key.OemOpenBrackets, KeyModifiers.Shift)));
+            // cMUD's session windows float and dock: a tab torn off into a window of its own, and back.
+            window.Items.Add(vm.IsActiveDetached
+                ? new NativeMenuItem("Merge into Main Window") { Command = vm.MergeIntoMainCommand }
+                : new NativeMenuItem("Move to New Window") { Command = vm.MoveToNewWindowCommand, IsEnabled = vm.CanMoveToNewWindow(vm.Active) });
             window.Items.Add(Separator());
             window.Items.Add(Item("Status Window", vm.ShowStatusWindowCommand));
             window.Items.Add(Help("Reference", null));
@@ -387,7 +393,8 @@ public static class MainMenu
             if (e.PropertyName == nameof(MainWindowViewModel.Active)) ApplyShortcuts();
             foreach (var (item, property, value) in checks)
                 if (e.PropertyName == property || e.PropertyName == nameof(MainWindowViewModel.Active)) item.IsChecked = value();
-            if (e.PropertyName is nameof(MainWindowViewModel.Active) or nameof(MainWindowViewModel.SessionName)) RebuildWindow();
+            if (e.PropertyName is nameof(MainWindowViewModel.Active) or nameof(MainWindowViewModel.SessionName)
+                or nameof(MainWindowViewModel.IsActiveDetached)) RebuildWindow();
         }
         void OnPanelsChanged(object? sender, EventArgs e)
         {

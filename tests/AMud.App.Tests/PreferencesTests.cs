@@ -402,7 +402,7 @@ public class PreferencesTests
         }
         Assert.Equal(["AutoClear", "WrapCommand", "MacroOverride", "CtrlAlt", "Clock", "TwentyFourhr", "ShowTickTimer", "AnyMacro", "CharMacros",
             "TabExpandAliases", "TabOutputWords", "ForceLower", "HistoryNum", "HistoryMinLength", "BellColumn", "ColumnNum",
-            "ScrollOnInput", "HistoryPrefix"], Ids("User Interface/Command line"));
+            "ScrollOnInput", "HistoryPrefix", "CommandLinePosition"], Ids("User Interface/Command line"));
         Assert.Equal(["CharMode", "LocalEcho", "KeypadNav"], Ids("Session/Keyboard"));
         Assert.Equal(["SpellCheck", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst", "SpellCheckEditor"], Ids("User Interface/Spelling"));
         Assert.Equal(["Toolbar1", "Toolbar2", "Toolbar3", "Toolbar4", "DefButtonWidth", "DefButtonHeight", "ButtonBarStyle"], Ids("User Interface/Buttons"));

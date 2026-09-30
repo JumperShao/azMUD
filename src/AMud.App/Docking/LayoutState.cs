@@ -31,6 +31,23 @@ public sealed class LayoutState
 
     /// <summary>The name a layout was saved under (Layout › Save Layout As…); null for a session's own layout.</summary>
     public string? Name { get; set; }
+
+    /// <summary>
+    /// The session was in a window of its own (torn off the main window's tabs), there; null when it was a tab of the main
+    /// window. It opens in that window again when it is opened.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SessionWindowState? SessionWindow { get; set; }
+}
+
+/// <summary>A session's own window: its bounds (screen pixels for the position, DIPs for the size) and whether it was maximised.</summary>
+public sealed class SessionWindowState
+{
+    public WindowBounds Bounds { get; set; } = new();
+
+    /// <summary>"normal" (null) or "maximized".</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? State { get; set; }
 }
 
 /// <summary>A dock of the tree: a split (<see cref="Children"/>), a tool dock or the document dock (<see cref="Items"/>).</summary>

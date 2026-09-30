@@ -1212,6 +1212,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     {
         var saved = StartingLayout(profile);
         Layout.Restore(saved, mapOpen: profile.MapFile is { Length: > 0 } || Shell.Preferences.MapperDocked);
+        RestoreOwnWindow(saved); // SessionViewModel.SessionWindow.cs
     }
 
     /// <summary>Saves the layout to the session's layout file (saved sessions only).</summary>

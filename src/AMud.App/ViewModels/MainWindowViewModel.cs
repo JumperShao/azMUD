@@ -57,11 +57,18 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         ApplyClockPreferences();
         _active = NewTab();
         Sessions.Add(_active);
+        MainTabs.Add(_active);
+        _mainTab = _active;
         _active.IsActive = true;
+        _active.IsShown = true;
         _active.PropertyChanged += OnActivePropertyChanged;
         _active.Mapper.PropertyChanged += OnActiveMapperPropertyChanged;
         _active.Layout.Changed += OnActiveLayoutChanged;
-        Sessions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSeveralSessions));
+        Sessions.CollectionChanged += (_, _) =>
+        {
+            SyncMainTabs(); // MainWindowViewModel.SessionWindows.cs
+            OnPropertyChanged(nameof(HasSeveralSessions));
+        };
     }
 
     // ------------------------------------------------------------------ services
@@ -138,10 +145,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         old.IsActive = false;
         _active = session;
         session.IsActive = true;
+        if (!session.IsDetached) SetMainTab(session); // the main window shows it (a torn-off session has its own window)
         session.PropertyChanged += OnActivePropertyChanged;
         session.Mapper.PropertyChanged += OnActiveMapperPropertyChanged;
         session.Layout.Changed += OnActiveLayoutChanged;
         OnPropertyChanged(nameof(Active));
+        OnPropertyChanged(nameof(IsActiveDetached));
         foreach (var name in ForwardedProperties) OnPropertyChanged(name);
         NotifyCommands();
         ActiveSessionChanged?.Invoke(this, EventArgs.Empty);
@@ -185,18 +194,25 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         session ??= _active;
         if (!Sessions.Contains(session)) return;
         if (session.HasUnsavedEdits && !await session.ResolveUnsavedEditsAsync()) return;
-        var index = Sessions.IndexOf(session);
-        if (index < 0) return;
+        if (!Sessions.Contains(session)) return;
         session.SaveAndFreezeLayout(); // before its view (and its floating windows) go
-        if (Sessions.Count == 1)
+        var index = MainTabs.IndexOf(session); // -1: it is in a window of its own
+        if (index >= 0 && MainTabs.Count == 1)
         {
-            // The last tab: close its session and leave an empty tab.
+            // The main window's last tab: close its session and leave an empty tab.
             var fresh = NewTab();
             Sessions.Add(fresh);
-            Activate(fresh);
+            if (ReferenceEquals(session, _active)) Activate(fresh);
+            else SetMainTab(fresh);
         }
-        else if (ReferenceEquals(session, _active))
-            Activate(Sessions[index + 1 < Sessions.Count ? index + 1 : index - 1]);
+        else if (index >= 0)
+        {
+            // Its neighbour in the main window takes its place there.
+            var next = MainTabs[index + 1 < MainTabs.Count ? index + 1 : index - 1];
+            if (ReferenceEquals(session, _active)) Activate(next);
+            else if (ReferenceEquals(session, _mainTab)) SetMainTab(next);
+        }
+        else if (ReferenceEquals(session, _active)) Activate(_mainTab); // its window closes: the main window's tab
         Sessions.Remove(session);
         session.Dispose();
         if (!_disposed && Preferences.ShowSessionsOnStartup && !Sessions.Any(s => s.HasSession)) _ = ShowSessionsAsync();

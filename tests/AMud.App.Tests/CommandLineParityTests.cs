@@ -243,8 +243,8 @@ public class CommandLineParityTests
         window.KeyTextInput("say hello");
         Ui.Drain();
         Assert.Equal(10, vm.Input.CaretColumn);
-        Assert.Equal("Col 10", window.FindControl<TextBlock>("ColumnNumber")!.Text);
-        Assert.True(window.FindControl<TextBlock>("ColumnNumber")!.IsVisible);
+        Assert.Equal("Col 10", window.WindowStatusBar.ColumnNumberText.Text);
+        Assert.True(window.WindowStatusBar.ColumnNumberText.IsVisible);
         Assert.False(view.Document!.FindControl<TextBlock>("CommandClock")!.IsVisible);
         vm.Prefs.Set("Clock", null, "1");
         Ui.Drain();

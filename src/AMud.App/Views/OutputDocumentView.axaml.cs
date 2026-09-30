@@ -41,6 +41,77 @@ public partial class OutputDocumentView : UserControl
             if (ViewModel is { } vm) vm.LastClick = click;
         };
         FindBox.KeyDown += OnFindKeyDown;
+        HistoryFlyout.Opening += (_, _) => FillHistory();
+        CommandLineGrip.PointerPressed += OnGripPressed;
+        CommandLineGrip.PointerReleased += OnGripReleased;
+        CommandLineGrip.PointerCaptureLost += (_, _) => _gripFrom = null;
+    }
+
+    // ------------------------------------------------------------------ the command line's toolbar
+
+    /// <summary>The command line's toolbar (its border; tests).</summary>
+    public Border InputAreaBorder => InputArea;
+
+    /// <summary>The toolbar's history button (▾).</summary>
+    public Button CommandHistoryButton => HistoryButton;
+
+    private MenuFlyout HistoryFlyout => (MenuFlyout)HistoryButton.Flyout!;
+
+    /// <summary>The ▾'s menu: the last commands sent (the latest first); one picked goes on the command line.</summary>
+    internal void FillHistory()
+    {
+        HistoryFlyout.Items.Clear();
+        if (ViewModel is not { } vm) return;
+        var items = vm.Input.History.Items.Reverse().Distinct(StringComparer.Ordinal).Take(20).ToList();
+        if (items.Count == 0)
+        {
+            HistoryFlyout.Items.Add(new MenuItem { Header = "No commands sent yet", IsEnabled = false });
+            return;
+        }
+        foreach (var command in items)
+        {
+            var item = new MenuItem { Header = command.Length > 80 ? command[..80] + "…" : command };
+            item.Click += (_, _) =>
+            {
+                vm.Input.SetText(command);
+                CommandLine.Focus();
+                CommandLine.CaretIndex = command.Length;
+            };
+            HistoryFlyout.Items.Add(item);
+        }
+        HistoryFlyout.Items.Add(new Separator());
+        HistoryFlyout.Items.Add(new MenuItem { Header = "Command History…", Command = vm.ShowCommandHistoryCommand });
+    }
+
+    private Point? _gripFrom;
+
+    private void OnGripPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        _gripFrom = e.GetPosition(this);
+        e.Pointer.Capture(CommandLineGrip);
+        e.Handled = true;
+    }
+
+    /// <summary>The grip dropped: the command line docks at the top or the bottom, whichever half of the output it is in.</summary>
+    private void OnGripReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_gripFrom is not { } from) return;
+        _gripFrom = null;
+        e.Pointer.Capture(null);
+        var at = e.GetPosition(this);
+        if (Math.Abs(at.Y - from.Y) < 8) return; // a click, not a drag
+        DropCommandLineAt(at.Y);
+        e.Handled = true;
+    }
+
+    /// <summary>Docks the command line at the edge nearest <paramref name="y"/> (in this view's coordinates).</summary>
+    internal void DropCommandLineAt(double y)
+    {
+        if (ViewModel is not { } vm) return;
+        var top = y < Bounds.Height / 2;
+        if (top != vm.IsCommandLineAtTop) vm.SetCommandLinePosition(top);
+        Dispatcher.UIThread.Post(() => CommandLine.Focus(), DispatcherPriority.Input);
     }
 
     private SessionViewModel? ViewModel => DataContext as SessionViewModel;
@@ -102,6 +173,29 @@ public partial class OutputDocumentView : UserControl
         if (this.FindAncestorOfType<SessionView>() is { } host) host.Document = this;
     }
 
+    private Func<string>? _selectedText;
+    private Func<string>? _outputSelection;
+    private Func<AMud.App.Output.PrintScope, IReadOnlyList<AMud.Core.Text.StyledLine>>? _printLines;
+
+    /// <summary>
+    /// This view replaces <paramref name="old"/>: the session's view moved into another window, and Dock built its document
+    /// again there. The command line's text, caret and selection and the typing target carry over, and the old view lets
+    /// the session go.
+    /// </summary>
+    internal void TakeOver(OutputDocumentView old)
+    {
+        var text = old.CommandLine.Text ?? "";
+        if (text.Length > 0 && (CommandLine.Text ?? "").Length == 0)
+        {
+            CommandLine.Text = text;
+            CommandLine.SelectionStart = Math.Clamp(old.CommandLine.SelectionStart, 0, text.Length);
+            CommandLine.SelectionEnd = Math.Clamp(old.CommandLine.SelectionEnd, 0, text.Length);
+            CommandLine.CaretIndex = Math.Clamp(old.CommandLine.CaretIndex, 0, text.Length);
+        }
+        _typingInOutput = old._typingInOutput;
+        old.DataContext = null;
+    }
+
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
@@ -110,18 +204,19 @@ public partial class OutputDocumentView : UserControl
             old.PropertyChanged -= OnViewModelPropertyChanged;
             old.Find.RevealRequested -= OnRevealRequested;
             old.Find.FocusRequested -= OnFindFocusRequested;
-            old.SelectedTextProvider = null;
-            old.OutputSelectionProvider = null;
-            old.PrintLinesProvider = null;
+            // Only this view's: a view built since (the session's view moved to another window) has set its own.
+            if (old.SelectedTextProvider == _selectedText) old.SelectedTextProvider = null;
+            if (old.OutputSelectionProvider == _outputSelection) old.OutputSelectionProvider = null;
+            if (old.PrintLinesProvider == _printLines) old.PrintLinesProvider = null;
         }
         _subscribed = ViewModel;
         if (ViewModel is not { } vm) return;
         vm.PropertyChanged += OnViewModelPropertyChanged;
         vm.Find.RevealRequested += OnRevealRequested;
         vm.Find.FocusRequested += OnFindFocusRequested;
-        vm.SelectedTextProvider = () => !string.IsNullOrEmpty(CommandLine.SelectedText) ? CommandLine.SelectedText : OutputView.SelectedText;
-        vm.OutputSelectionProvider = () => OutputView.SelectedText;
-        vm.PrintLinesProvider = scope => scope == AMud.App.Output.PrintScope.Selection ? OutputView.GetSelectedLines() : OutputView.GetScreenLines();
+        vm.SelectedTextProvider = _selectedText ??= () => !string.IsNullOrEmpty(CommandLine.SelectedText) ? CommandLine.SelectedText : OutputView.SelectedText;
+        vm.OutputSelectionProvider = _outputSelection ??= () => OutputView.SelectedText;
+        vm.PrintLinesProvider = _printLines ??= scope => scope == AMud.App.Output.PrintScope.Selection ? OutputView.GetSelectedLines() : OutputView.GetScreenLines();
         ApplyStyles();
         ApplyCharMode();
     }

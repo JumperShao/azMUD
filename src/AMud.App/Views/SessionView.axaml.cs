@@ -13,8 +13,9 @@ namespace AMud.App.Views;
 
 /// <summary>
 /// View glue of one session tab: shows the tab's <see cref="SessionLayout"/> in a <c>DockControl</c>, creates the
-/// floating windows (<see cref="ToolHostWindow"/>, owned by the main window), hides them while another tab is active
-/// and shows them again when this one is, and keeps each dockable's view while it moves (one view cache per tab).
+/// floating windows (<see cref="ToolHostWindow"/>, owned by the window the view is in: the main window, or the session's
+/// own <see cref="SessionWindow"/>), hides them while the main window shows another tab and shows them again when it shows
+/// this one, and keeps each dockable's view while it moves (one view cache per tab).
 /// </summary>
 public partial class SessionView : UserControl
 {
@@ -41,8 +42,23 @@ public partial class SessionView : UserControl
         return (area.X, area.Y, area.Width / scaling, area.Height / scaling, scaling);
     }
 
-    /// <summary>The output document, once the dock has shown it.</summary>
-    public OutputDocumentView? Document { get; internal set; }
+    /// <summary>
+    /// The output document, once the dock has shown it. When the view moves to another window (a tab torn off or merged
+    /// back), Dock builds the document again there: the new one takes the old one's command line over.
+    /// </summary>
+    public OutputDocumentView? Document
+    {
+        get => _document;
+        internal set
+        {
+            if (ReferenceEquals(value, _document)) return;
+            var old = _document;
+            _document = value;
+            if (old is not null && value is not null) value.TakeOver(old);
+        }
+    }
+
+    private OutputDocumentView? _document;
 
     /// <summary>The dock control.</summary>
     public DockControl Dock => DockHost;
@@ -87,6 +103,7 @@ public partial class SessionView : UserControl
         vm.Layout.PropertyChanged += OnLayoutPropertyChanged;
         vm.Layout.ToolRemoved += OnToolRemoved;
         vm.Layout.ScreenArea = ScreenArea;
+        IsVisible = vm.IsShown;
         DockHost.Layout = vm.Layout.Root;
         vm.Layout.Factory.WindowOpened += OnWindowOpened;
         AttachWindows();
@@ -116,22 +133,35 @@ public partial class SessionView : UserControl
         _owner = null;
     }
 
-    /// <summary>Lets the layout create floating windows owned by the main window, and shows the ones it has.</summary>
+    /// <summary>
+    /// Lets the layout create floating windows owned by the window this view is in (the main window, or the session's own
+    /// window), and shows the ones it has. The view moves between those windows as the session is torn off or merged back:
+    /// its floating windows (hidden while it moves) are then owned by the new one.
+    /// </summary>
     private void AttachWindows()
     {
         if (ViewModel is not { } vm || TopLevel.GetTopLevel(this) is not Window owner) return;
         _owner = owner;
         vm.Layout.Factory.HostWindowFactory = () => CreateHostWindow(owner);
-        if (vm.IsActive) ShowWindows(vm);
+        foreach (var window in vm.Layout.Windows)
+            if (window.Host is ToolHostWindow { IsVisible: false } host && !ReferenceEquals(host.MainOwner, owner))
+            {
+                host.MainOwner = owner;
+                NativeMenu.SetMenu(host, BuildMenu(owner, host));
+            }
+        if (vm.IsShown) ShowWindows(vm);
     }
 
     private ToolHostWindow CreateHostWindow(Window owner)
     {
-        var host = new ToolHostWindow(owner, _recycling);
-        if (owner.DataContext is MainWindowViewModel shell && owner is IEditActions edit)
-            NativeMenu.SetMenu(host, MainMenu.BuildWindowMenu(shell, edit, host));
+        var host = new ToolHostWindow(owner, _recycling) { Session = ViewModel };
+        NativeMenu.SetMenu(host, BuildMenu(owner, host));
         return host;
     }
+
+    /// <summary>The menu bar of a floating window (macOS shows the key window's): the app's, acting on its session.</summary>
+    private NativeMenu? BuildMenu(Window owner, ToolHostWindow host) =>
+        ViewModel?.Shell is { } shell && owner is IEditActions edit ? MainMenu.BuildWindowMenu(shell, edit, host) : null;
 
     private void OnLayoutPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -140,18 +170,19 @@ public partial class SessionView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(SessionViewModel.IsActive) || ViewModel is not { } vm) return;
-        if (vm.IsActive) ShowWindows(vm);
+        if (e.PropertyName != nameof(SessionViewModel.IsShown) || ViewModel is not { } vm) return;
+        IsVisible = vm.IsShown; // the main window shows one tab's view; a session window its own
+        if (vm.IsShown) ShowWindows(vm);
         else HideWindows(vm);
     }
 
-    /// <summary>A floating window of an inactive tab stays hidden until its tab is shown.</summary>
+    /// <summary>A floating window of a tab the main window does not show stays hidden until the tab is shown.</summary>
     private void OnWindowOpened(object? sender, Dock.Model.Core.Events.WindowOpenedEventArgs e)
     {
-        if (ViewModel is { IsActive: false } && e.Window?.Host is Window window)
+        if (ViewModel is { IsShown: false } && e.Window?.Host is Window window)
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
-                if (ViewModel is { IsActive: false }) window.Hide();
+                if (ViewModel is { IsShown: false }) window.Hide();
             });
     }
 
