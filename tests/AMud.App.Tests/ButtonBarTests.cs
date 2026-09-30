@@ -224,4 +224,31 @@ public class ButtonBarTests
         }
         return null;
     }
+
+    [AvaloniaFact]
+    public void A_button_without_colours_of_its_own_has_the_themes_and_one_with_colours_keeps_them()
+    {
+        var profile = new Profile { Name = "Colours" };
+        profile.Root.Add(new Button { Caption = "Plain", Script = "look" });
+        var red = profile.Root.Add(new Button { Caption = "Red", Script = "flee" });
+        red.SetExtension("button.offColor", "red");
+        var vm = Ui.CreateMainViewModel(new FakeSessionFactory(p => new FakeMudSession(p)));
+        var tab = vm.ConnectTo(profile);
+        var window = new MainWindow { DataContext = vm, Width = 1000, Height = 600 };
+        window.Show();
+        Ui.Drain();
+        var bar = window.ActiveView!.ToolView(tab.Layout.ButtonBars[0])!;
+        Avalonia.Controls.Button Rendered(string caption) => bar.GetVisualDescendants().OfType<Avalonia.Controls.Button>()
+            .Single(b => b.IsVisible && b.GetVisualDescendants().OfType<Avalonia.Controls.TextBlock>().Any(t => t.Text == caption));
+
+        // No colour: the theme's brushes (a bound null used to leave the button transparent with black text).
+        var plain = Rendered("Plain");
+        Assert.NotNull(plain.Background);
+        var text = Assert.IsAssignableFrom<ISolidColorBrush>(plain.Foreground).Color;
+        Assert.True(text.A > 0 && (text.R + text.G + text.B) / 3 > 128, $"caption colour {text} on the dark theme");
+
+        Assert.Equal(Colors.Red, ((ISolidColorBrush)Rendered("Red").Background!).Color);
+
+        window.Close();
+    }
 }

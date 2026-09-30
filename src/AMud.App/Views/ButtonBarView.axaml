@@ -27,7 +27,7 @@
           <Border Background="{Binding Gauge.Back}" CornerRadius="3" />
           <Border Background="{Binding Gauge.Fill}" CornerRadius="3" HorizontalAlignment="Left" Width="{Binding Gauge.FillWidth}" />
           <TextBlock Text="{Binding Gauge.Text}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                     Foreground="{Binding Gauge.CaptionBrush, Converter={x:Static v:ValueConverters.NullIsUnset}}" />
+                     v:OptionalBrush.Foreground="{Binding Gauge.CaptionBrush}" />
         </Panel>
       </DataTemplate>
       <DataTemplate DataType="vm:ButtonBarItemViewModel">
@@ -35,8 +35,8 @@
           <Border Classes="buttonSeparator" IsVisible="{Binding IsSeparator}" />
           <Button Command="{Binding ClickCommand}" ToolTip.Tip="{Binding ToolTip}" IsVisible="{Binding IsPlainButton}"
                   Classes.on="{Binding IsOn}" Classes.toolStyle="{Binding IsToolStyle}" Classes.inset="{Binding IsInset}"
-                  Background="{Binding Background, Converter={x:Static v:ValueConverters.NullIsUnset}}"
-                  Foreground="{Binding Foreground, Converter={x:Static v:ValueConverters.NullIsUnset}}"
+                  v:OptionalBrush.Background="{Binding Background}"
+                  v:OptionalBrush.Foreground="{Binding Foreground}"
                   Width="{Binding Width, Converter={x:Static v:ValueConverters.NaNIsUnset}}"
                   Height="{Binding Height, Converter={x:Static v:ValueConverters.NaNIsUnset}}">
             <StackPanel Orientation="{Binding ImageOrientation}" Spacing="{Binding ImageSpacing}" HorizontalAlignment="Center">
@@ -47,8 +47,8 @@
           <!-- A multi-state button: the current state's caption and colour; its menu picks a state. -->
           <DropDownButton ToolTip.Tip="{Binding ToolTip}" IsVisible="{Binding IsMultiState}" Classes="multiState"
                           Classes.toolStyle="{Binding IsToolStyle}"
-                          Background="{Binding Background, Converter={x:Static v:ValueConverters.NullIsUnset}}"
-                          Foreground="{Binding Foreground, Converter={x:Static v:ValueConverters.NullIsUnset}}"
+                          v:OptionalBrush.Background="{Binding Background}"
+                          v:OptionalBrush.Foreground="{Binding Foreground}"
                           Width="{Binding Width, Converter={x:Static v:ValueConverters.NaNIsUnset}}"
                           Height="{Binding Height, Converter={x:Static v:ValueConverters.NaNIsUnset}}"
                           Content="{Binding Caption}">
@@ -66,8 +66,8 @@
             </DropDownButton.Flyout>
           </DropDownButton>
           <DropDownButton Content="{Binding Caption}" ToolTip.Tip="{Binding ToolTip}" IsVisible="{Binding IsMenu}"
-                          Background="{Binding Background, Converter={x:Static v:ValueConverters.NullIsUnset}}"
-                          Foreground="{Binding Foreground, Converter={x:Static v:ValueConverters.NullIsUnset}}"
+                          v:OptionalBrush.Background="{Binding Background}"
+                          v:OptionalBrush.Foreground="{Binding Foreground}"
                           Width="{Binding Width, Converter={x:Static v:ValueConverters.NaNIsUnset}}"
                           Height="{Binding Height, Converter={x:Static v:ValueConverters.NaNIsUnset}}">
             <DropDownButton.Flyout>

@@ -22,7 +22,7 @@
               <Border Background="{Binding Back}" CornerRadius="3" />
               <Border Background="{Binding Fill}" CornerRadius="3" HorizontalAlignment="Left" Width="{Binding FillWidth}" />
               <TextBlock Text="{Binding Text}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                         Foreground="{Binding CaptionBrush, Converter={x:Static v:ValueConverters.NullIsUnset}}" />
+                         v:OptionalBrush.Foreground="{Binding CaptionBrush}" />
             </Panel>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
