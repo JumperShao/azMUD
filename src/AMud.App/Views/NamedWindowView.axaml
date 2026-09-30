@@ -1,20 +1,40 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AMud.App.ViewModels"
+             xmlns:v="using:AMud.App.Views"
              xmlns:c="using:AMud.App.Controls"
              x:Class="AMud.App.Views.NamedWindowView"
              x:DataType="vm:NamedWindowViewModel">
-  <!-- A named window (#WIN, #CAPTURE, MXP <DEST>): a dock tool showing its own output buffer. -->
-  <c:MudOutputView x:Name="OutputView"
-                   Buffer="{Binding Output}"
-                   FontFamily="{Binding Display.OutputFont}"
-                   FontSize="{Binding Display.OutputFontSize}"
-                   SplitScrollback="False"
-                   ShowTimestamps="{Binding ShowTimestamps}"
-                   DeltaTimestamps="{Binding DeltaTimestamps}"
-                   TimestampFormat="{Binding TimestampFormat}"
-                   TimestampForeground="{Binding TimestampForeground}"
-                   SelectionBrush="{Binding SelectionBrush}"
-                   DetectUrls="{Binding DetectUrls}"
-                   LinkCommand="{Binding LinkCommand}" />
+  <!-- A named window (#WIN, #CAPTURE, MXP <DEST>): a dock tool showing its own output buffer, with cMUD's optional command
+       line and status bar of its own (the window's right-click menu turns them on). -->
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Classes="inputArea" x:Name="CommandArea" IsVisible="{Binding HasCommandLine}">
+      <c:CommandTextBox x:Name="CommandLine"
+                        Controller="{Binding Input}"
+                        PasswordChar="{Binding Input.PasswordChar}"
+                        PlaceholderText="{Binding Name, StringFormat='Commands for {0}'}"
+                        FontFamily="{Binding Display.OutputFont}"
+                        FontSize="{Binding Display.OutputFontSize}" />
+    </Border>
+    <Panel DockPanel.Dock="Bottom" x:Name="StatusArea" IsVisible="{Binding HasStatusBar}">
+      <v:StatusStripView DataContext="{Binding Status}" />
+    </Panel>
+    <c:MudOutputView x:Name="OutputView"
+                     Classes.noScroll="{Binding !IsScrolling}"
+                     Buffer="{Binding Output}"
+                     FontFamily="{Binding Display.OutputFont}"
+                     FontSize="{Binding Display.OutputFontSize}"
+                     SplitScrollback="False"
+                     ShowTimestamps="{Binding ShowTimestamps}"
+                     DeltaTimestamps="{Binding DeltaTimestamps}"
+                     TimestampFormat="{Binding TimestampFormat}"
+                     TimestampForeground="{Binding TimestampForeground}"
+                     SelectionBrush="{Binding SelectionBrush}"
+                     DetectUrls="{Binding DetectUrls}"
+                     LineSpacing="{Binding Display.LineSpacing}"
+                     WrapIndent="{Binding Display.WrapIndent}"
+                     UnderlineLinks="{Binding Display.UnderlineLinks}"
+                     MenuProvider="{Binding}"
+                     LinkCommand="{Binding LinkCommand}" />
+  </DockPanel>
 </UserControl>

@@ -343,7 +343,7 @@ internal static partial class CommandRegistrations
     private static ScriptThread CurrentThread(CommandContext c)
     {
         if (c.Frame.Thread is { } t) return t;
-        t = new ScriptThread("");
+        t = new ScriptThread("") { Origin = ZScriptEngine.Origin(c.Frame.Source) };
         for (var f = c.Frame; f is not null; f = f.Caller) f.Thread ??= t;
         c.Engine.Threads[t.Id] = t;
         return t;
@@ -363,7 +363,7 @@ internal static partial class CommandRegistrations
             CurrentThread(c).Name = name;
             return new ValueTask<Flow>(Flow.Normal);
         }
-        var thread = new ScriptThread(name);
+        var thread = new ScriptThread(name) { Origin = ZScriptEngine.Origin(c.Frame.Source) };
         c.Engine.Threads[thread.Id] = thread;
         var frame = new ExecutionFrame(c.Script, c.Frame) { Hold = new IncomingHold() };
         frame.Thread = thread;
@@ -374,6 +374,7 @@ internal static partial class CommandRegistrations
 
     private static async Task RunThread(ZScriptEngine engine, ScriptBlock block, ExecutionFrame frame, ScriptThread thread)
     {
+        engine.TraceThread(ScriptTraceKind.ThreadStart, thread, "started");
         try
         {
             await engine.Interpreter.RunNestedAsync(block, frame);
@@ -388,6 +389,7 @@ internal static partial class CommandRegistrations
             thread.Stopped = true;
             engine.Threads.Remove(thread.Id);
             engine.OnThreadFinished(thread);
+            engine.TraceThread(ScriptTraceKind.ThreadEnd, thread, "ended");
         }
     }
 
@@ -593,6 +595,7 @@ internal static partial class CommandRegistrations
         {
             thread.Suspended = true;
             engine.OnThreadSuspended(thread);
+            engine.TraceThread(ScriptTraceKind.ThreadEnd, thread, "suspended");
             return Flow.Normal;
         }
         var setting = id.Length == 0 ? (SettingItem?)engine.LastTrigger : FindTimed(c, id);
@@ -628,6 +631,7 @@ internal static partial class CommandRegistrations
         if (engine.FindThread(id) is { } thread)
         {
             thread.Suspended = false;
+            engine.TraceThread(ScriptTraceKind.ThreadResume, thread, "resumed");
             thread.ResumeAction?.Invoke();
             return Flow.Normal;
         }

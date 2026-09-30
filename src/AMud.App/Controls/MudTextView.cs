@@ -116,6 +116,18 @@ public sealed class MudTextView : Control
     public static readonly StyledProperty<bool> DetectUrlsProperty =
         AvaloniaProperty.Register<MudTextView, bool>(nameof(DetectUrls), true);
 
+    /// <summary>cMUD's Vertical Space adjust (<c>VerticalAdjust</c>): pixels added to (or, below 0, taken from) each row.</summary>
+    public static readonly StyledProperty<double> LineSpacingProperty =
+        AvaloniaProperty.Register<MudTextView, double>(nameof(LineSpacing));
+
+    /// <summary>cMUD's <c>WrapIndent</c>: the wrapped part of a word-wrapped line starts this many columns in.</summary>
+    public static readonly StyledProperty<int> WrapIndentProperty =
+        AvaloniaProperty.Register<MudTextView, int>(nameof(WrapIndent));
+
+    /// <summary>Links are underlined (MXP's own underline, cMUD's <c>MXPUnderline</c>, comes with the text).</summary>
+    public static readonly StyledProperty<bool> UnderlineLinksProperty =
+        AvaloniaProperty.Register<MudTextView, bool>(nameof(UnderlineLinks), true);
+
     public static readonly DirectProperty<MudTextView, bool> IsScrolledBackProperty =
         AvaloniaProperty.RegisterDirect<MudTextView, bool>(nameof(IsScrolledBack), o => o.IsScrolledBack);
 
@@ -185,6 +197,9 @@ public sealed class MudTextView : Control
     public string TimestampFormat { get => GetValue(TimestampFormatProperty); set => SetValue(TimestampFormatProperty, value); }
     public IBrush? TimestampForeground { get => GetValue(TimestampForegroundProperty); set => SetValue(TimestampForegroundProperty, value); }
     public bool DetectUrls { get => GetValue(DetectUrlsProperty); set => SetValue(DetectUrlsProperty, value); }
+    public double LineSpacing { get => GetValue(LineSpacingProperty); set => SetValue(LineSpacingProperty, value); }
+    public int WrapIndent { get => GetValue(WrapIndentProperty); set => SetValue(WrapIndentProperty, value); }
+    public bool UnderlineLinks { get => GetValue(UnderlineLinksProperty); set => SetValue(UnderlineLinksProperty, value); }
     public OutputMatch? CurrentMatch { get => GetValue(CurrentMatchProperty); set => SetValue(CurrentMatchProperty, value); }
     public IBrush? SearchHighlightBrush { get => GetValue(SearchHighlightBrushProperty); set => SetValue(SearchHighlightBrushProperty, value); }
     public IBrush? CurrentMatchBrush { get => GetValue(CurrentMatchBrushProperty); set => SetValue(CurrentMatchBrushProperty, value); }
@@ -409,6 +424,8 @@ public sealed class MudTextView : Control
         var text = GetSelectedText(timestamps);
         if (text.Length == 0 || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return false;
         await clipboard.SetTextAsync(text);
+        // Its colours, for pasting into the command line with the MUD's colour codes (cMUD's colour syntax).
+        if (!timestamps) OutputClipboard.Remember(text, GetSelectedLines());
         return true;
     }
 
@@ -422,7 +439,7 @@ public sealed class MudTextView : Control
             Subscribe(VisualRoot is not null ? Buffer : null);
             ResetView();
         }
-        else if (change.Property == FontFamilyProperty || change.Property == FontSizeProperty)
+        else if (change.Property == FontFamilyProperty || change.Property == FontSizeProperty || change.Property == LineSpacingProperty)
         {
             _charWidth = 0;
             ClearLayouts();
@@ -433,7 +450,7 @@ public sealed class MudTextView : Control
                  change.Property == WrapColumnProperty || change.Property == WordWrapProperty ||
                  change.Property == ShowTimestampsProperty || change.Property == DeltaTimestampsProperty ||
                  change.Property == TimestampFormatProperty || change.Property == TimestampForegroundProperty ||
-                 change.Property == DetectUrlsProperty)
+                 change.Property == DetectUrlsProperty || change.Property == WrapIndentProperty || change.Property == UnderlineLinksProperty)
         {
             _gutter = -1;
             ClearLayouts();
@@ -598,7 +615,7 @@ public sealed class MudTextView : Control
             TextWrapping.NoWrap, TextTrimming.None, null, FlowDirection.LeftToRight, double.PositiveInfinity,
             double.PositiveInfinity, double.NaN, 0, 0, null, null);
         _charWidth = Math.Max(1, probe.WidthIncludingTrailingWhitespace / 10);
-        _rowHeight = Math.Max(1, probe.Height);
+        _rowHeight = Math.Max(1, probe.Height + LineSpacing);
     }
 
     private void ClearLayouts()
@@ -613,6 +630,12 @@ public sealed class MudTextView : Control
     }
 
     private int RowsOf(long index) => GetItem(index) is { } line ? GetLayout(line).Rows : 1;
+
+    /// <summary>Where the character <paramref name="column"/> of <paramref name="line"/> is drawn, from the line's text origin (tests).</summary>
+    internal Rect CharacterBounds(StyledLine line, int column) => GetLayout(line).Layout.HitTestTextRange(column, 1).FirstOrDefault();
+
+    /// <summary>The rows <paramref name="line"/> takes (tests).</summary>
+    internal int RowsOfLine(StyledLine line) => GetLayout(line).Rows;
 
     private LineLayout GetLayout(StyledLine line)
     {
@@ -656,10 +679,7 @@ public sealed class MudTextView : Control
             pos += len;
         }
 
-        var layout = new TextLayout(text, _typefaces[0], FontSize, Foreground, TextAlignment.Left,
-            WordWrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
-            TextTrimming.None, null, FlowDirection.LeftToRight, WordWrap ? width : double.PositiveInfinity, double.PositiveInfinity, double.NaN, 0, 0,
-            null, overrides.Count > 0 ? overrides : null);
+        var layout = WrappedText.Build(this, text, overrides, width);
 
         List<(Rect, IBrush)>? rects = null;
         if (backgrounds is not null)
@@ -670,6 +690,27 @@ public sealed class MudTextView : Control
                     rects.Add((r, brush));
         }
         return new LineLayout(layout, rects?.ToArray(), links?.ToArray());
+    }
+
+    /// <summary>A TextLayout of <paramref name="text"/> (with the run overrides that fall in it, moved to its start).</summary>
+    private TextLayout MakeLayout(string text, int offset, List<ValueSpan<TextRunProperties>> overrides, double width, bool wrap)
+    {
+        List<ValueSpan<TextRunProperties>>? spans = null;
+        if (overrides.Count > 0)
+        {
+            spans = new List<ValueSpan<TextRunProperties>>(overrides.Count);
+            foreach (var o in overrides)
+            {
+                var start = Math.Max(o.Start, offset);
+                var end = Math.Min(o.Start + o.Length, offset + text.Length);
+                if (end > start) spans.Add(new ValueSpan<TextRunProperties>(start - offset, end - start, o.Value));
+            }
+        }
+        var lineHeight = LineSpacing != 0 ? _rowHeight : double.NaN;
+        return new TextLayout(text, _typefaces[0], FontSize, Foreground, TextAlignment.Left,
+            wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            TextTrimming.None, null, FlowDirection.LeftToRight, wrap ? width : double.PositiveInfinity, double.PositiveInfinity, lineHeight, 0, 0,
+            null, spans is { Count: > 0 } ? spans : null);
     }
 
     private static string Sanitize(string text)
@@ -713,7 +754,7 @@ public sealed class MudTextView : Control
 
     private TextDecorationCollection? Decorations(TextStyle s)
     {
-        var underline = s.Has(TextAttributes.Underline) || s.Link is not null;
+        var underline = s.Has(TextAttributes.Underline) || s.Link is not null && UnderlineLinks;
         var strike = s.Has(TextAttributes.Strikethrough);
         if (underline && strike)
             return _underlineStrike ??= new TextDecorationCollection(TextDecorations.Underline.Concat(TextDecorations.Strikethrough));
@@ -775,8 +816,8 @@ public sealed class MudTextView : Control
             var hidden = 0.0;
             if (skipRows > 0)
             {
-                var lines = layout.Layout.TextLines;
-                for (var r = 0; r < skipRows && r < lines.Count; r++) hidden += lines[lines.Count - 1 - r].Height;
+                var rows = layout.Layout.RowHeights;
+                for (var r = 0; r < skipRows && r < rows.Count; r++) hidden += rows[rows.Count - 1 - r];
                 skipRows = 0;
             }
             var top = y - layout.Height + hidden;
@@ -992,7 +1033,7 @@ public sealed class MudTextView : Control
                 foreach (var l in links)
                     if (hit.TextPosition >= l.Start && hit.TextPosition < l.Start + l.Length)
                         link = l.Link;
-            var col = hit.CharacterHit.FirstCharacterIndex + hit.CharacterHit.TrailingLength;
+            var col = hit.Column;
             return new OutputPosition(v.Index, Math.Clamp(col, 0, GetItem(v.Index)?.Length ?? 0));
         }
         var top = _visible[^1];
@@ -1018,16 +1059,99 @@ public sealed class MudTextView : Control
 
     private readonly record struct VisibleLine(long Index, LineLayout Layout, double Top);
 
-    private sealed class LineLayout(TextLayout layout, (Rect Rect, IBrush Brush)[]? backgrounds, LinkSpan[]? links)
+    private sealed class LineLayout(WrappedText layout, (Rect Rect, IBrush Brush)[]? backgrounds, LinkSpan[]? links)
     {
-        public TextLayout Layout { get; } = layout;
+        public WrappedText Layout { get; } = layout;
         public (Rect Rect, IBrush Brush)[]? Backgrounds { get; } = backgrounds;
         public LinkSpan[]? Links { get; } = links;
         public double Height { get; } = layout.Height;
-        public int Rows { get; } = Math.Max(1, layout.TextLines.Count);
+        public int Rows { get; } = Math.Max(1, layout.RowHeights.Count);
         public int LastUsed { get; set; }
 
         /// <summary>The timestamp's layout, made when first drawn.</summary>
         public TextLayout? Stamp { get; set; }
     }
+
+    /// <summary>
+    /// One output line laid out: a single TextLayout, or, with a wrap indent (cMUD's <c>WrapIndent</c>), its first row
+    /// and the rest of the line wrapped <see cref="Indent"/> pixels further in. Text positions are the whole line's.
+    /// </summary>
+    private sealed class WrappedText : IDisposable
+    {
+        private readonly TextLayout _first;
+        private readonly TextLayout? _rest;
+        private readonly int _split;
+
+        private WrappedText(TextLayout first, TextLayout? rest, int split, double indent)
+        {
+            _first = first;
+            _rest = rest;
+            _split = split;
+            Indent = indent;
+            var rows = first.TextLines.Select(l => l.Height).ToList();
+            if (rest is not null) rows.AddRange(rest.TextLines.Select(l => l.Height));
+            RowHeights = rows;
+            Height = first.Height + (rest?.Height ?? 0);
+        }
+
+        /// <summary>How far the wrapped rows are indented (0 without a wrap indent).</summary>
+        public double Indent { get; }
+
+        public double Height { get; }
+
+        /// <summary>The height of each row, top to bottom.</summary>
+        public IReadOnlyList<double> RowHeights { get; }
+
+        public static WrappedText Build(MudTextView view, string text, List<ValueSpan<TextRunProperties>> overrides, double width)
+        {
+            var full = view.MakeLayout(text, 0, overrides, width, view.WordWrap);
+            var indentColumns = view.WrapIndent;
+            if (!view.WordWrap || indentColumns <= 0 || full.TextLines.Count < 2) return new WrappedText(full, null, text.Length, 0);
+            var indent = Math.Min(indentColumns * view._charWidth, Math.Max(0, width - view._charWidth * 10));
+            var split = full.TextLines[0].Length;
+            if (split <= 0 || split >= text.Length || indent <= 0) return new WrappedText(full, null, text.Length, 0);
+            full.Dispose();
+            var first = view.MakeLayout(text[..split], 0, overrides, width, wrap: false);
+            var rest = view.MakeLayout(text[split..], split, overrides, Math.Max(view._charWidth, width - indent), wrap: true);
+            return new WrappedText(first, rest, split, indent);
+        }
+
+        public IEnumerable<Rect> HitTestTextRange(int start, int length)
+        {
+            var end = start + length;
+            if (start < _split)
+                foreach (var r in _first.HitTestTextRange(start, Math.Min(end, _split) - start))
+                    yield return r;
+            if (_rest is null || end <= _split) yield break;
+            var s = Math.Max(start, _split) - _split;
+            foreach (var r in _rest.HitTestTextRange(s, end - _split - s))
+                yield return r.Translate(new Vector(Indent, _first.Height));
+        }
+
+        /// <summary>The text position under <paramref name="point"/>: inside the text or not, the character, the caret column.</summary>
+        public (bool IsInside, int TextPosition, int Column) HitTestPoint(Point point)
+        {
+            if (_rest is null || point.Y < _first.Height)
+            {
+                var hit = _first.HitTestPoint(point);
+                return (hit.IsInside, hit.TextPosition, hit.CharacterHit.FirstCharacterIndex + hit.CharacterHit.TrailingLength);
+            }
+            var inner = _rest.HitTestPoint(new Point(Math.Max(0, point.X - Indent), point.Y - _first.Height));
+            return (inner.IsInside && point.X >= Indent, inner.TextPosition + _split,
+                inner.CharacterHit.FirstCharacterIndex + inner.CharacterHit.TrailingLength + _split);
+        }
+
+        public void Draw(DrawingContext context, Point origin)
+        {
+            _first.Draw(context, origin);
+            _rest?.Draw(context, origin + new Vector(Indent, _first.Height));
+        }
+
+        public void Dispose()
+        {
+            _first.Dispose();
+            _rest?.Dispose();
+        }
+    }
+
 }

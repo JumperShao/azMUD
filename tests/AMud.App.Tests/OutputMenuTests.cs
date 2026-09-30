@@ -32,7 +32,8 @@ public class OutputMenuTests
         s.LastClick = new OutputClick("You see a goblin here.", "goblin", 11);
         var menu = s.MenuFor(s.LastClick);
         Assert.False(menu.ReplaceStandard);
-        Assert.Equal(["kill", "-", "Look at Zugg"], menu.Entries.Select(e => e.Caption)); // captions expanded
+        Assert.Equal(["kill", "-", "Look at Zugg"], OwnCaptions(menu)); // captions expanded
+        Assert.Equal("Create Trigger from This Line…", menu.Entries[^1].Caption); // cMUD's make trigger, after them
         menu.Entries[0].Run!();
         await h.WaitSent(s, "kill goblin\r\n");
         Assert.Equal("kill", s.MenuCaption); // %caption while it runs
@@ -52,13 +53,26 @@ public class OutputMenuTests
         s.Session.NotifySettingsChanged(null);
         Ui.Drain();
         s.LastClick = new OutputClick("Bob is here.", "Bob", 1);
-        var entries = s.MenuFor(s.LastClick).Entries;
+        var entries = OwnEntries(s.MenuFor(s.LastClick));
         var cast = Assert.Single(entries);
         Assert.Equal("Cast", cast.Caption);
         Assert.Equal(["Heal", "Bless"], cast.Children!.Select(c => c.Caption));
         cast.Children![0].Run!();
         await h.WaitSent(s, "cast heal Bob\r\n");
     }
+
+    /// <summary>The quick-create entries (Create Trigger from…) the session adds after the menu's own.</summary>
+    private static bool IsQuickCreate(OutputMenuEntry e) => e.Caption.StartsWith("Create ", StringComparison.Ordinal);
+
+    /// <summary>The entries without the quick-create entries and the separator before them.</summary>
+    private static List<OutputMenuEntry> OwnEntries(OutputMenuContent menu)
+    {
+        var entries = menu.Entries.Where(e => !IsQuickCreate(e)).ToList();
+        while (entries.Count > 0 && entries[^1].IsSeparator) entries.RemoveAt(entries.Count - 1);
+        return entries;
+    }
+
+    private static List<string> OwnCaptions(OutputMenuContent menu) => OwnEntries(menu).Select(e => e.Caption).ToList();
 
     [AvaloniaFact]
     public async Task An_mxp_send_link_menu_replaces_the_standard_menu()
@@ -79,7 +93,7 @@ public class OutputMenuTests
 
         // A web link offers Open and Copy above the #MENU items.
         var web = s.MenuFor(new OutputClick("see www.aardwolf.com", "www", 5, "http://www.aardwolf.com"));
-        Assert.Equal(["Open Link", "Copy Link Address"], web.Entries.Select(e => e.Caption));
+        Assert.Equal(["Open Link", "Copy Link Address"], OwnCaptions(web));
         web.Entries[0].Run!();
         Assert.Equal(new Uri("http://www.aardwolf.com"), h.Windows.OpenedUris.Last());
     }

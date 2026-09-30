@@ -19,6 +19,9 @@ public partial class NamedWindowView : UserControl
 
     public MudOutputView Output => OutputView;
 
+    /// <summary>The window's own command line (shown with Window Options › Show Command Line).</summary>
+    public CommandTextBox CommandInput => CommandLine;
+
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);

@@ -57,6 +57,12 @@ public sealed partial class SessionsViewModel : ViewModelBase
     /// <summary>Raised when the dialog should close; the argument is the profile to connect to (or null).</summary>
     public event Action<Profile?>? CloseRequested;
 
+    /// <summary>The session chosen is to be opened offline (cMUD's "Open session offline"), not connected.</summary>
+    public bool OpenOfflineRequested { get; private set; }
+
+    /// <summary>What the dialog chose, once it closed: the session and how to open it, or null.</summary>
+    public SessionChoice? Choice { get; private set; }
+
     /// <summary>Asks for a file to open (title, filters); set by the view.</summary>
     public Func<string, IReadOnlyList<FileFilter>, Task<string?>>? PickFile { get; set; }
 
@@ -240,16 +246,50 @@ public sealed partial class SessionsViewModel : ViewModelBase
         NotifyCommands();
     }
 
-    private bool CanConnect() => SelectedProfile is { Host.Length: > 0 };
+    private bool CanConnect() => SelectedProfile is { Host.Length: > 0 } or { IsComposite: true };
 
     /// <summary>Connect (double-click too): settles unsaved edits first, then closes the dialog and opens the session.</summary>
     [RelayCommand(CanExecute = nameof(CanConnect))]
     private async Task Connect()
     {
-        if (!await ResolveChangesAsync() || _selected is not { IsNew: false, Profile.Host.Length: > 0 } item) return;
-        _closing = true;
-        CloseRequested?.Invoke(item.Profile);
+        if (!await ResolveChangesAsync() || _selected is not { IsNew: false } item || item.Profile.Host.Length == 0 && !item.IsComposite) return;
+        Finish(item.Profile, offline: false);
     }
+
+    private bool CanOpenOffline() => HasSelection;
+
+    /// <summary>
+    /// Open Offline (cMUD's "Open session offline"): opens the session without connecting, to edit its scripts, look at
+    /// its map or read its logs. Settles unsaved edits first.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanOpenOffline))]
+    private async Task OpenOffline()
+    {
+        if (!await ResolveChangesAsync() || _selected is not { IsNew: false } item) return;
+        Finish(item.Profile, offline: true);
+    }
+
+    private void Finish(Profile profile, bool offline)
+    {
+        _closing = true;
+        OpenOfflineRequested = offline;
+        Choice = new SessionChoice(profile, offline);
+        CloseRequested?.Invoke(profile);
+    }
+
+    /// <summary>Edit › Notes (a double-click on the notes under the list): the selected session's notes in the details.</summary>
+    public event Action? EditNotesRequested;
+
+    [RelayCommand]
+    private void EditNotes()
+    {
+        if (_selected is not null) EditNotesRequested?.Invoke();
+    }
+
+    /// <summary>Asks for the session's icon (an image file; cMUD's Image file); null when cancelled.</summary>
+    internal Task<string?> PickIconAsync() =>
+        PickFile?.Invoke("Session icon", [new FileFilter("Images", "*.png", "*.gif", "*.jpg", "*.jpeg", "*.bmp"), new FileFilter("All files", "*")])
+        ?? Task.FromResult<string?>(null);
 
     /// <summary>Close (and the window's close button): settles unsaved edits first.</summary>
     [RelayCommand]
@@ -278,6 +318,7 @@ public sealed partial class SessionsViewModel : ViewModelBase
     private void NotifyCommands()
     {
         ConnectCommand.NotifyCanExecuteChanged();
+        OpenOfflineCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
         DuplicateCommand.NotifyCanExecuteChanged();
         SaveCommand.NotifyCanExecuteChanged();
@@ -297,7 +338,8 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
     private Fields _loaded;
     private string _name = "", _host = "", _encoding = "utf-8";
     private int _port;
-    private string? _character, _password, _mapFile;
+    private string? _character, _password, _mapFile, _icon;
+    private string _notes = "";
     private bool _savePassword, _autoLogin, _detectLogin;
 
     public ProfileItemViewModel(Profile profile, ICredentialStore? credentials = null, SessionsViewModel? owner = null, bool isNew = false)
@@ -316,9 +358,10 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
 
     /// <summary>The values a draft compares with (what was loaded or last saved).</summary>
     private readonly record struct Fields(string Name, string Host, int Port, string Encoding, string? Character, string? Password,
-        bool SavePassword, bool AutoLogin, bool DetectLogin, string? MapFile);
+        bool SavePassword, bool AutoLogin, bool DetectLogin, string? MapFile, string? Icon, string Notes);
 
-    private Fields Current => new(_name, _host, _port, _encoding, _character, _password, _savePassword, _autoLogin, _detectLogin, _mapFile);
+    private Fields Current => new(_name, _host, _port, _encoding, _character, _password, _savePassword, _autoLogin, _detectLogin, _mapFile,
+        _icon, _notes);
 
     /// <summary>Something differs from the saved session (always true for a draft that was never saved).</summary>
     public bool HasChanges => IsNew || Current != _loaded;
@@ -336,6 +379,10 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
         _autoLogin = AutoLog.IsEnabled(p);
         _detectLogin = false;
         _mapFile = p.MapFile;
+        _icon = p.SessionIcon;
+        _notes = SessionNotes.Get(p);
+        _iconImage = null;
+        _iconLoadedFor = null;
         _loaded = Current;
     }
 
@@ -360,6 +407,8 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
         if (IsNew || now.Password != was.Password) p.Password = now.Password;
         if (IsNew || now.SavePassword != was.SavePassword) p.SavePassword = now.SavePassword;
         if (IsNew || now.MapFile != was.MapFile) p.MapFile = now.MapFile;
+        if (IsNew || now.Icon != was.Icon) p.SessionIcon = now.Icon;
+        if (IsNew || now.Notes != was.Notes) SessionNotes.Set(p, now.Notes);
         if (now.AutoLogin != (IsNew ? AutoLog.IsEnabled(p) : was.AutoLogin)) AutoLog.SetEnabled(p, now.AutoLogin);
         if (now.DetectLogin) AutoLog.DetectOnNextConnection(p);
         IsNew = false;
@@ -380,7 +429,10 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
     public string Name
     {
         get => _name;
-        set => Set(ref _name, value ?? "");
+        set
+        {
+            if (Set(ref _name, value ?? "")) OnPropertyChanged(nameof(Initial));
+        }
     }
 
     public string Host
@@ -444,7 +496,75 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
         set => Set(ref _mapFile, string.IsNullOrEmpty(value) ? null : value);
     }
 
-    public string Address => _host.Length == 0 ? "(no host)" : $"{_host}:{_port}";
+    public string Address => IsComposite ? CompositeSummary : _host.Length == 0 ? "(no host)" : $"{_host}:{_port}";
+
+    // ------------------------------------------------------------------ icon, notes, composite
+
+    /// <summary>
+    /// The session's icon (cMUD's Image file, <see cref="Profile.SessionIcon"/>): an image file, absolute or in the session's
+    /// folder. A cMUD built-in image name (<c>cmudicon</c>) or a missing file shows the session's initial instead.
+    /// </summary>
+    public string? SessionIcon
+    {
+        get => _icon;
+        set
+        {
+            if (Set(ref _icon, string.IsNullOrWhiteSpace(value) ? null : value.Trim()))
+            {
+                OnPropertyChanged(nameof(IconImage));
+                OnPropertyChanged(nameof(HasIconImage));
+            }
+        }
+    }
+
+    private Avalonia.Media.Imaging.Bitmap? _iconImage;
+    private string? _iconLoadedFor;
+
+    /// <summary>The icon's image (32×32 in the list), or null.</summary>
+    public Avalonia.Media.Imaging.Bitmap? IconImage
+    {
+        get
+        {
+            var path = SessionIcons.Resolve(Profile, _icon);
+            if (path == _iconLoadedFor) return _iconImage;
+            _iconLoadedFor = path;
+            _iconImage = path is null ? null : SessionIcons.Load(path);
+            return _iconImage;
+        }
+    }
+
+    public bool HasIconImage => IconImage is not null;
+
+    /// <summary>Browse… for the icon (an image file).</summary>
+    [RelayCommand]
+    private async Task BrowseIcon()
+    {
+        if (_owner is null) return;
+        if (await _owner.PickIconAsync() is { } path) SessionIcon = path;
+    }
+
+    /// <summary>The first letter of the name, shown when there is no icon image.</summary>
+    public string Initial => _name.Trim() is { Length: > 0 } n ? n[..1].ToUpperInvariant() : "?";
+
+    /// <summary>The session's notes (cMUD's Notes tab), shown under the list when it is selected.</summary>
+    public string Notes
+    {
+        get => _notes;
+        set
+        {
+            if (Set(ref _notes, (value ?? "").ReplaceLineEndings("\n"))) OnPropertyChanged(nameof(HasNotes));
+        }
+    }
+
+    public bool HasNotes => _notes.Trim().Length > 0;
+
+    /// <summary>A composite session (File › Save Session As…): it opens several sessions together.</summary>
+    public bool IsComposite => MainWindowViewModel.IsComposite(Profile);
+
+    /// <summary>What a composite session opens.</summary>
+    public string CompositeSummary => IsComposite
+        ? "Opens " + string.Join(", ", MainWindowViewModel.CompositeMembers(Profile).Select(m => m.Offline ? m.Name + " (offline)" : m.Name))
+        : "";
 
     public int SettingCount => Profile.Root.Descendants().Count();
 

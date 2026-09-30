@@ -10,7 +10,7 @@ namespace AMud.App.ViewModels;
 /// <c>#WIN</c> creates it again, empty).
 /// </summary>
 public sealed partial class NamedWindowViewModel(string name, int capacity, Action<NamedWindowViewModel> close,
-    DisplaySettings? display = null, System.Windows.Input.ICommand? linkCommand = null) : ViewModelBase
+    DisplaySettings? display = null, System.Windows.Input.ICommand? linkCommand = null) : ViewModelBase, AMud.App.Controls.IOutputMenuProvider
 {
     /// <summary>The fonts it is shown with (the session's display settings).</summary>
     public DisplaySettings Display { get; } = display ?? new DisplaySettings();
@@ -49,6 +49,62 @@ public sealed partial class NamedWindowViewModel(string name, int capacity, Acti
 
     /// <summary>Hidden by %autohide (its tab is not shown until it is shown again).</summary>
     [ObservableProperty] public partial bool IsHidden { get; set; }
+
+    /// <summary>
+    /// The window's text scrolls (cMUD's #MAKEWINDOW <c>scrolling</c>, yes by default); with <c>scrolling=no</c> it has no
+    /// scroll bar and shows the newest lines.
+    /// </summary>
+    [ObservableProperty] public partial bool IsScrolling { get; set; } = true;
+
+    // ------------------------------------------------------------------ cMUD's child-window command line and status bar
+
+    /// <summary>
+    /// The window has a command line of its own (cMUD: a capture window has none "by default ... You can change these
+    /// options ... by right-clicking the window and selecting Window Options"). Its commands run in the session.
+    /// </summary>
+    [ObservableProperty] public partial bool HasCommandLine { get; set; }
+
+    /// <summary>The window has a status bar of its own: the session's status bar items and gauges.</summary>
+    [ObservableProperty] public partial bool HasStatusBar { get; set; }
+
+    /// <summary>Raised when <see cref="HasCommandLine"/> or <see cref="HasStatusBar"/> is changed from the window's menu.</summary>
+    public event Action<NamedWindowViewModel>? OptionsChanged;
+
+    /// <summary>What the window's command line sends to (the session's command processor).</summary>
+    public Action<NamedWindowViewModel, string>? Submit { get; set; }
+
+    private CommandInputViewModel? _input;
+
+    /// <summary>The window's own command line, with its own history.</summary>
+    public CommandInputViewModel Input => _input ??= new CommandInputViewModel(text => Submit?.Invoke(this, text));
+
+    /// <summary>What the window's status bar shows (the session's status bar), or null.</summary>
+    public StatusStripViewModel? Status { get; set; }
+
+    /// <summary>Window Options: shows or hides the command line.</summary>
+    [RelayCommand]
+    public void ToggleCommandLine()
+    {
+        HasCommandLine = !HasCommandLine;
+        OptionsChanged?.Invoke(this);
+    }
+
+    /// <summary>Window Options: shows or hides the status bar.</summary>
+    [RelayCommand]
+    public void ToggleStatusBar()
+    {
+        HasStatusBar = !HasStatusBar;
+        OptionsChanged?.Invoke(this);
+    }
+
+    /// <summary>The window's right-click menu adds its Window Options (the command line and the status bar).</summary>
+    public AMud.App.Controls.OutputMenuContent MenuFor(AMud.App.Controls.OutputClick? click) => new(
+    [
+        new AMud.App.Controls.OutputMenuEntry(HasCommandLine ? "Hide Command Line" : "Show Command Line", ToggleCommandLine,
+            ToolTip: "Window Options: a command line of this window's own"),
+        new AMud.App.Controls.OutputMenuEntry(HasStatusBar ? "Hide Status Bar" : "Show Status Bar", ToggleStatusBar,
+            ToolTip: "Window Options: the status bar under this window"),
+    ]);
 
     [RelayCommand]
     private void Close() => close(this);

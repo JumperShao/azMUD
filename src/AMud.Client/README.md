@@ -148,6 +148,12 @@ stops the send, and `LineContext.Gagged` (#GAG) only hides the echo, KB 2739) â†
     the block.
 - `LineContext.ExcludeFromLog` (#GAGLOG) keeps a displayed line out of the session log; `Options.LogCommands` off
   keeps the command echo out of it (a prompt with the command appended is logged without the command).
+  `Options.LogAfterTriggers` off (cMUD's `LogAfterTrig`) logs each line as it was received, before the triggers change
+  it (a prompt as received, with the command if commands are logged); a trigger's #GAG then does not keep the line out,
+  #GAGLOG does. `Logging.LogReader` reads a log back into coloured lines (ANSI, plain text, or HTML: `LogWriter`'s own
+  and `<font color>` logs) for the app's log viewer.
+- Anti-spam (cMUD's `SpamLimit`, `SpamLen`, `SpamCommand`: `Options.SpamLimit`, `SpamMinLength`, `SpamCommand`): when the
+  same command would be sent more than the limit in a row, the spam command is sent (and echoed) first.
 - Colours are resolved when text arrives, with `Options.Ansi` (`AnsiParserOptions`): the palette, `BoldAsBright`, a
   separate `BackgroundPalette` for SGR 40â€“47, `IgnoreBackground` (cMUD's Lock Background) and `AttributeMap`
   (`AnsiAttributeMap`: cMUD's `ANSIBold`, `ANSIUnderline`, `ANSIBlink`, `ANSIReverse`, `ANSIStrike`, each disabled,
@@ -188,6 +194,14 @@ chunks is completed with the next chunk.
 | `ShowPrompt(text)` | #SHOWPROMPT: earlier lines are processed as lines; the last one runs the prompt triggers and is shown as a prompt. |
 | `SendSubnegotiation(option, data)` | #SENDSB: `IAC SB option data IAC SE` (data as Latin-1, IAC doubled); false when not connected. |
 | `SetDebugFiles(raw, readable)` | #DEBUGFILE: the raw file gets every byte received; the readable file gets `<-`/`->` lines with `<IAC>`, `<SB>`, `<ESC>`, `<CR><LF>`... Both null stops. |
+
+For the script debugger (`ClientSession.Debug.cs`; nothing is formatted while an event has no handler): `RawData`
+(every chunk received and sent, as `TelnetText` shows it: `<IAC><WILL><GMCP>`, `<ESC>[1m`, `<CR><LF>`; outgoing bytes that
+carry a password, typed while the MUD's echo is off or sent by #PW or MXP `<PASSWORD>`, are reported as
+`HiddenPassword` without their data), `TelnetNegotiation` (an option switched on or off, by which side), `CommandSent`
+(each command line sent, after the command-input triggers, and #SENDRAW text; a password as `HiddenPassword`) and
+`LineChanged` (a line's text before its triggers and the line after them, when they changed its text or colours or
+gagged it).
 | `ReplayData(bytes)` | #READ file raw: the bytes go through `ReceiveData`. |
 | `ControlMedia(command)` | #MEDIA: raises `MediaCommand`. |
 | `RecentLines` | The last `Options.RecentLineCount` (1000) lines displayed, oldest first (#CAPTURE n, #SCROLL, %line). |
@@ -241,6 +255,16 @@ cMUD `#ALARM` time patterns:
 - Entities marked `PUBLISH`, `<VAR>`, and elements with `FLAG="set x"` are stored as profile
   variables (and reported with `NotifySettingsChanged(variable)`).
 - Closed elements feed MXP triggers (`TriggerConditionType.Mxp`).
+- `<FRAME name Action=REDIRECT>` sends the text that follows to that window (through `WindowLine`, as `<DEST>`) until a
+  redirect to `_top` (the main output) or `_previous` (the frame before), or until the frame is closed
+  (`MxpProcessor.RedirectFrame`); every FRAME is also passed on (`MxpTagReceived`) for the UI to open or close the window.
+- `Options.Mxp` (`MxpDisplayOptions`) is the user's MXP preferences, shared by the session's interpreters and read as
+  text arrives: `UnderlineLinks` (cMUD's `MXPUnderline`), `ShowTags` (`MXPDebug`: each tag is also shown, in
+  `DebugStyle`), the elements switched off (their tags are ignored, their text shown plainly) and the line tags' properties
+  (cMUD's Tags page, `MxpLineTagOptions`: gag, colours, a window, or off, which also skips the MUD's element for the tag).
+- `DescribeMxpElements` and `DescribeMxpEntities` are cMUD's Elements and Entities pages: the MUD's, the ones #MXP
+  defined (User: `ShowMxp` keeps one interpreter, so its `<!ELEMENT>` and `<!ENTITY>` definitions last) and the built-in
+  ones; a PRIVATE entity's value is not given.
 
 ## Network robustness
 

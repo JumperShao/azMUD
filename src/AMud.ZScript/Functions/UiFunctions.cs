@@ -244,51 +244,8 @@ internal static partial class FunctionRegistrations
     /// (<see cref="Profile.ColorCodes"/>); the commands are the <c>colsyxFore</c> (F = the code), <c>colsyxBack</c>
     /// (B = the code) and <c>colsyxReset</c> preferences, else the colour-code escape character followed by the code.
     /// </summary>
-    private static ZValue ColorSyntax(FunctionContext c)
-    {
-        var profile = c.Engine.Profile;
-        string? Pref(string id) => profile.Options.GetValueOrDefault("pref." + id) is { Length: > 0 } v ? v : null;
-        var codes = profile.ColorCodes;
-        var escape = codes.EscapeChar?.ToString() ?? "@";
-        var foreCommand = Pref("colsyxFore") ?? escape + "F";
-        var backCommand = Pref("colsyxBack");
-        var reset = Pref("colsyxReset");
-        string? ForeCode(int dos) => Pref("colstxFore" + dos) ?? (dos >= 1 && dos <= codes.EffectiveCodes.Count ? codes.EffectiveCodes[dos - 1] : null);
-        string? BackCode(int dos) => Pref("colstxBack" + dos);
-
-        var line = DisplayText.ToLine(c.Text(0));
-        var sb = new StringBuilder();
-        TextStyle? previous = null;
-        foreach (var run in line.Runs)
-        {
-            var style = run.Style;
-            if (previous is null || style.Foreground != previous.Value.Foreground || style.Background != previous.Value.Background)
-            {
-                if (style.Foreground.IsDefault && style.Background.IsDefault)
-                {
-                    if (previous is not null && reset is not null) sb.Append(reset);
-                }
-                else
-                {
-                    var fg = Array.IndexOf(Colors.Dos, style.Foreground);
-                    if (fg >= 0 && (style.Attributes & TextAttributes.Bold) != 0 && fg < 8) fg += 8;
-                    if (fg >= 0 && ForeCode(fg) is { } fc) sb.Append(Substitute(foreCommand, 'F', fc));
-                    var bg = Array.IndexOf(Colors.Dos, style.Background);
-                    if (bg >= 0 && backCommand is not null && BackCode(bg) is { } bc) sb.Append(Substitute(backCommand, 'B', bc));
-                }
-            }
-            sb.Append(run.Text);
-            previous = style;
-        }
-        return sb.ToString();
-    }
-
-    /// <summary>Replaces the last <paramref name="placeholder"/> of a colour command with the code.</summary>
-    private static string Substitute(string command, char placeholder, string code)
-    {
-        var at = command.LastIndexOf(placeholder);
-        return at < 0 ? command + code : command[..at] + code + command[(at + 1)..];
-    }
+    private static ZValue ColorSyntax(FunctionContext c) =>
+        ColorSyntaxEncoder.Encode(c.Engine.Profile, DisplayText.ToLine(c.Text(0)));
 
     /// <summary>
     /// %pref(id[, value]): the UI's preferences come first (<see cref="IClientUi.Preference"/>: the application's

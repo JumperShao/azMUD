@@ -1,0 +1,38 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AMud.App.ViewModels"
+        xmlns:c="using:AMud.App.Controls"
+        x:Class="AMud.App.Views.LogViewerWindow"
+        x:DataType="vm:LogViewerViewModel"
+        Title="{Binding Title}"
+        Width="900" Height="640" MinWidth="420" MinHeight="260"
+        WindowStartupLocation="CenterOwner">
+  <!-- File › View Log…: a session log with its colours (ANSI or HTML), read-only, with Find (⌘F). -->
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Classes="panel" BorderThickness="0,1,0,0" Padding="10,6">
+      <TextBlock Classes="detail" x:Name="SummaryText" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+    </Border>
+    <Border DockPanel.Dock="Top" Classes="findBar" x:Name="FindBar" IsVisible="{Binding Find.IsOpen}">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Classes="tabClose" Content="×" Command="{Binding Find.CloseCommand}" ToolTip.Tip="Close (Esc)" />
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+          <TextBlock Classes="findSummary" Classes.error="{Binding Find.HasError}" Text="{Binding Find.Summary}" />
+          <ToggleButton Content="Aa" IsChecked="{Binding Find.MatchCase}" ToolTip.Tip="Match case" />
+          <ToggleButton Content=".*" IsChecked="{Binding Find.UseRegex}" ToolTip.Tip="Regular expression" />
+          <Button Content="▲" Command="{Binding Find.PreviousCommand}" ToolTip.Tip="Previous (older) match (Shift+Enter)" />
+          <Button Content="▼" Command="{Binding Find.NextCommand}" ToolTip.Tip="Next (newer) match (Enter)" />
+        </StackPanel>
+        <TextBox x:Name="FindBox" Classes="findBox" Text="{Binding Find.Query}" PlaceholderText="Find in the log" />
+      </DockPanel>
+    </Border>
+    <c:MudOutputView x:Name="OutputView"
+                     Buffer="{Binding Output}"
+                     FontFamily="{Binding Display.OutputFont}"
+                     FontSize="{Binding Display.OutputFontSize}"
+                     SplitScrollback="False"
+                     SearchPattern="{Binding Find.Pattern}"
+                     CurrentMatch="{Binding Find.Current}"
+                     LinkCommand="{Binding OpenLinkCommand}"
+                     FindCommand="{Binding Find.OpenCommand}" />
+  </DockPanel>
+</Window>

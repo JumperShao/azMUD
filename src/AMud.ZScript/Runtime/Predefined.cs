@@ -13,6 +13,9 @@ internal static class Predefined
         "gmcp_errors",
     };
 
+    /// <summary>The names (without <c>%</c>), for completion.</summary>
+    public static IReadOnlyCollection<string> AllNames => Names;
+
     /// <summary>
     /// Predefined variables whose value can be a record, so that <c>%name.key</c> reads a field. <c>%i</c>/<c>%j</c>:
     /// cMUD 3.x "%i.key still performs a key lookup" (<c>#forall %gmcp.char.items.list.items {#print {%i.id}}</c>).

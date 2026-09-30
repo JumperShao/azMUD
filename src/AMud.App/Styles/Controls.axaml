@@ -269,6 +269,22 @@
   </Style>
 
   <!-- The status window (#STWIN) -->
+  <!-- #MAKEWINDOW scrolling=no: a named window without a scroll bar. -->
+  <Style Selector="c|MudOutputView.noScroll ScrollBar">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+
+  <!-- The script editor's parameter hint (the syntax of the command or function at the caret). -->
+  <Style Selector="Border.scriptHint">
+    <Setter Property="Background" Value="{DynamicResource ScriptHintBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="TextBlock.scriptHint">
+    <Setter Property="Foreground" Value="{DynamicResource ScriptHintForegroundBrush}" />
+    <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+  </Style>
+
   <Style Selector="Border.statusWindow">
     <Setter Property="Background" Value="{DynamicResource StatusBarBackgroundBrush}" />
     <Setter Property="Padding" Value="8,6" />
@@ -544,6 +560,11 @@
     <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
     <Setter Property="FontSize" Value="12" />
   </Style>
+  <!-- MSP Sounds: a sound switched off. -->
+  <Style Selector="TextBlock.disabledSound">
+    <Setter Property="Opacity" Value="0.5" />
+    <Setter Property="TextDecorations" Value="Strikethrough" />
+  </Style>
   <Style Selector="TextBlock.errorText, SelectableTextBlock.errorText">
     <Setter Property="Foreground" Value="{DynamicResource ErrorForegroundBrush}" />
   </Style>
@@ -723,6 +744,38 @@
   </Style>
   <Style Selector="TextBlock.debugKind.error">
     <Setter Property="Foreground" Value="{DynamicResource ErrorForegroundBrush}" />
+  </Style>
+  <Style Selector="TextBlock.debugKind.thread">
+    <Setter Property="Foreground" Value="{DynamicResource KindMacroBrush}" />
+  </Style>
+  <Style Selector="TextBlock.debugKind.data">
+    <Setter Property="Foreground" Value="{DynamicResource KindVariableBrush}" />
+  </Style>
+  <Style Selector="Grid.debugSide">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+  </Style>
+  <Style Selector="CheckBox.debugCategory">
+    <Setter Property="MinHeight" Value="20" />
+    <Setter Property="Height" Value="23" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Padding" Value="4,0,0,0" />
+  </Style>
+  <Style Selector="TreeView.debugClasses TreeViewItem">
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="TextBlock.debugHeading">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="TextBlock.debugCount">
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+    <Setter Property="FontSize" Value="11.5" />
+  </Style>
+  <Style Selector="TextBox.debugSearch">
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="FontSize" Value="12" />
   </Style>
   <Style Selector="SelectableTextBlock.debugText">
     <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />

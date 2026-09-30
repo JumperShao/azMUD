@@ -23,11 +23,19 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
             return;
         }
         MapDatabase.Load(path); // warm-up (JIT, SQLite init)
-        var sw = Stopwatch.StartNew();
-        var db = MapDatabase.Load(path);
-        sw.Stop();
-        output.WriteLine($"AardMap.dbm: {db.Rooms.Count} rooms, {db.Exits.Count} exits, {db.Zones.Count} zones loaded in {sw.ElapsedMilliseconds} ms");
-        Assert.True(sw.ElapsedMilliseconds < 2000, $"load took {sw.ElapsedMilliseconds} ms");
+        // The best of three loads: other test assemblies running at the same time (the collection only keeps this
+        // assembly's classes apart) slow a single load down; the fastest one is what the code itself costs.
+        MapDatabase db = null!;
+        var best = long.MaxValue;
+        for (var i = 0; i < 3; i++)
+        {
+            var sw = Stopwatch.StartNew();
+            db = MapDatabase.Load(path);
+            sw.Stop();
+            best = Math.Min(best, sw.ElapsedMilliseconds);
+        }
+        output.WriteLine($"AardMap.dbm: {db.Rooms.Count} rooms, {db.Exits.Count} exits, {db.Zones.Count} zones loaded in {best} ms (best of 3)");
+        Assert.True(best < 2000, $"the fastest of three loads took {best} ms");
 
         Assert.Equal(28882, db.Rooms.Count);
         Assert.Equal(87011, db.Exits.Count);

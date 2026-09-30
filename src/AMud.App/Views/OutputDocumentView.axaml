@@ -28,8 +28,10 @@
                           Classes.verbatim="{Binding IsVerbatim}"
                           PasswordChar="{Binding Input.PasswordChar}"
                           PlaceholderText="{Binding InputWatermark}"
-                          FontFamily="{Binding OutputFont}"
-                          FontSize="{Binding OutputFontSize}" />
+                          FontFamily="{Binding InputFont}"
+                          FontSize="{Binding InputFontSize}"
+                          Spelling="{Binding CommandLineSpelling}"
+                          PasteTransform="{Binding PasteTransform}" />
       </DockPanel>
     </Border>
 
@@ -76,6 +78,9 @@
                        TimestampForeground="{Binding TimestampForeground}"
                        SelectionBrush="{Binding SelectionBrush}"
                        DetectUrls="{Binding DetectUrls}"
+                       LineSpacing="{Binding LineSpacing}"
+                       WrapIndent="{Binding WrapIndent}"
+                       UnderlineLinks="{Binding UnderlineLinks}"
                        MenuProvider="{Binding}"
                        Frozen="{Binding IsFrozen}"
                        SearchPattern="{Binding Find.Pattern}"

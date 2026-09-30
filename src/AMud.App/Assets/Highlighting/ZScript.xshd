@@ -9,6 +9,8 @@
   <Color name="Param" foreground="#D14B6E" />
   <Color name="Number" foreground="#8E9A2F" />
   <Color name="Brace" foreground="#888888" />
+  <Color name="Operator" foreground="#8C9BB0" />
+  <Color name="Logical" foreground="#C07AB8" />
 
   <RuleSet ignoreCase="true">
     <Span color="Comment" begin="//" />
@@ -22,6 +24,8 @@
     <Rule color="Param">%-?\d+|%[A-Za-z_]\w*(?=\s*\()</Rule>
     <Rule color="Function">%[A-Za-z_]\w*</Rule>
     <Rule color="Number">\b\d+(\.\d+)?\b</Rule>
+    <Rule color="Logical">&amp;&amp;|\|\||\b(?:and|or|not|xor)\b</Rule>
+    <Rule color="Operator">==|!=|&lt;&gt;|&lt;=|&gt;=|=~|[=&lt;&gt;+*/]</Rule>
     <Rule color="Brace">[{}()\[\];]</Rule>
   </RuleSet>
 </SyntaxDefinition>

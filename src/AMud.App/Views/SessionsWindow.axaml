@@ -20,19 +20,36 @@
                   ToolTip.Tip="Bring the hosts, ports and characters of cMUD's session list (sessions.db) over" />
           <TextBlock Classes="detail" Text="{Binding StatusText}" TextWrapping="Wrap" IsVisible="{Binding HasStatus}" />
         </StackPanel>
+        <!-- cMUD shows the selected session's notes under the icons; a double-click edits them. -->
+        <Border DockPanel.Dock="Bottom" x:Name="NotesPanel" Classes="panel" BorderThickness="0,1,0,0" Padding="10,6"
+                IsVisible="{Binding SelectedProfile.HasNotes, FallbackValue=False}"
+                ToolTip.Tip="The session's notes (double-click to edit them)">
+          <TextBlock Classes="detail" Text="{Binding SelectedProfile.Notes, FallbackValue=''}" TextWrapping="Wrap" MaxHeight="96"
+                     TextTrimming="CharacterEllipsis" />
+        </Border>
         <TextBlock DockPanel.Dock="Top" Classes="sectionHeader" Margin="12,12,12,6" Text="Sessions" />
         <ListBox x:Name="ProfileList" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
                  Background="Transparent">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:ProfileItemViewModel">
-              <StackPanel Margin="2,2">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                  <TextBlock Classes="detail" Text="● unsaved" IsVisible="{Binding HasChanges}" VerticalAlignment="Center"
-                             ToolTip.Tip="This session has changes that are not saved (Save or Revert)" />
+              <DockPanel Margin="2,2">
+                <!-- cMUD's session icon (32×32), or the session's initial. -->
+                <Panel DockPanel.Dock="Left" Width="32" Height="32" Margin="0,0,8,0" VerticalAlignment="Center">
+                  <Image Source="{Binding IconImage}" IsVisible="{Binding HasIconImage}" Width="32" Height="32" Stretch="Uniform" />
+                  <Border Classes="sessionInitial" IsVisible="{Binding !HasIconImage}" CornerRadius="6" Background="{DynamicResource SessionIconBackgroundBrush}">
+                    <TextBlock Text="{Binding Initial}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold"
+                               Foreground="{DynamicResource SessionIconForegroundBrush}" />
+                  </Border>
+                </Panel>
+                <StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                    <TextBlock Classes="detail" Text="● unsaved" IsVisible="{Binding HasChanges}" VerticalAlignment="Center"
+                               ToolTip.Tip="This session has changes that are not saved (Save or Revert)" />
+                  </StackPanel>
+                  <TextBlock Classes="detail" Text="{Binding Address}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <TextBlock Classes="detail" Text="{Binding Address}" />
-              </StackPanel>
+              </DockPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
@@ -44,7 +61,9 @@
       <Panel IsVisible="{Binding HasSelection}">
       <StackPanel DataContext="{Binding SelectedProfile}" x:DataType="vm:ProfileItemViewModel" Spacing="10">
         <TextBlock Classes="sectionHeader" Text="{Binding Name}" />
-        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+        <TextBlock Classes="detail" Text="{Binding CompositeSummary}" IsVisible="{Binding IsComposite}" TextWrapping="Wrap"
+                   ToolTip.Tip="Saved with File › Save Session As…: Connect opens each of these sessions in its own tab" />
+        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
           <TextBlock Grid.Row="0" Classes="fieldLabel" Text="Name" />
           <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Name}" />
 
@@ -89,6 +108,18 @@
           <TextBlock Grid.Row="10" Grid.Column="1" VerticalAlignment="Center">
             <Run Text="{Binding SettingCount}" /><Run Text=" items (aliases, triggers, …)" />
           </TextBlock>
+
+          <TextBlock Grid.Row="11" Classes="fieldLabel" Text="Icon" />
+          <DockPanel Grid.Row="11" Grid.Column="1">
+            <Button DockPanel.Dock="Right" Content="Browse…" Margin="6,0,0,0"
+                    Command="{Binding BrowseIconCommand}"
+                    ToolTip.Tip="An image file (PNG, GIF, JPG or BMP); it is shown 32×32 in the list" />
+            <TextBox x:Name="IconBox" Text="{Binding SessionIcon}" PlaceholderText="(none: the session's initial)" />
+          </DockPanel>
+
+          <TextBlock Grid.Row="12" Classes="fieldLabel" Text="Notes" VerticalAlignment="Top" Margin="0,6,0,0" />
+          <TextBox Grid.Row="12" Grid.Column="1" x:Name="NotesBox" Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap"
+                   MinHeight="64" MaxHeight="160" PlaceholderText="Shown under the list when the session is selected" />
         </Grid>
       </StackPanel>
       </Panel>
@@ -104,6 +135,8 @@
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
           <Button Content="Close" Command="{Binding CloseCommand}" IsCancel="True" />
+          <Button x:Name="OfflineButton" Content="Open Offline" Command="{Binding OpenOfflineCommand}"
+                  ToolTip.Tip="Open the session without connecting: edit its scripts, look at its map (cMUD's Open session offline)" />
           <Button Content="Connect" Command="{Binding ConnectCommand}" IsDefault="True" Classes="accent" />
         </StackPanel>
       </DockPanel>

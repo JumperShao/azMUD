@@ -67,6 +67,9 @@ public static class DockIds
     public const string Documents = "documents";
     public const string Right = "dock.right";
     public const string Bottom = "dock.bottom";
+
+    /// <summary>Above the output (#MAKEWINDOW's <c>internal|align=top</c>).</summary>
+    public const string Top = "dock.top";
     public const string StatusStrip = "dock.status";
     public const string ButtonBar = "dock.buttons";
     public const string StatusWindow = "dock.statuswindow";

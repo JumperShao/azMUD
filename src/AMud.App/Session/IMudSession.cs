@@ -49,6 +49,12 @@ public interface IMudSession : IDisposable
 
     void Connect(string host, int port);
 
+    /// <summary>
+    /// cMUD's "Open session offline": the session is opened (its settings, map and scripts are loaded, onLoad runs) but
+    /// not connected. <see cref="Connect"/> connects it later.
+    /// </summary>
+    void OpenOffline() { }
+
     void Disconnect();
 
     /// <summary>

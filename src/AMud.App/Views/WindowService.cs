@@ -16,7 +16,10 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
 {
     private readonly Dictionary<object, Window> _open = new();
 
-    public async Task<Profile?> ShowSessionsAsync()
+    public async Task<Profile?> ShowSessionsAsync() => (await ChooseSessionAsync())?.Profile;
+
+    /// <summary>The sessions list: the session to open (connected or offline), or null.</summary>
+    public async Task<SessionChoice?> ChooseSessionAsync()
     {
         var current = (owner.DataContext as MainWindowViewModel)?.Session?.Profile;
         var vm = new SessionsViewModel(library, current);
@@ -41,7 +44,8 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
             e.Cancel = true;
             vm.CloseCommand.Execute(null);
         };
-        return await dialog.ShowDialog<Profile?>(owner);
+        var chosen = await dialog.ShowDialog<Profile?>(owner);
+        return chosen is null ? null : vm.Choice ?? new SessionChoice(chosen);
     }
 
     public void ShowSettingsEditor(SettingsEditorViewModel editor) =>
@@ -115,6 +119,12 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
             };
             return w;
         });
+
+    public async Task ShowDefineMacroAsync(DefineMacroViewModel macro)
+    {
+        var dialog = new DefineMacroWindow { DataContext = macro };
+        await dialog.ShowDialog(owner);
+    }
 
     public async Task ShowExportSettingsAsync(ExportSettingsViewModel export)
     {
@@ -217,6 +227,19 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
     }
 
     /// <summary>Shows a modeless tool window for <paramref name="key"/>, re-activating it if already open.</summary>
+    public void ShowLogViewer(LogViewerViewModel log)
+    {
+        var window = new LogViewerWindow { DataContext = log };
+        window.Show(owner);
+    }
+
+    public async Task ShowSoundListAsync(SoundListViewModel sounds)
+    {
+        var dialog = new SoundListWindow { DataContext = sounds };
+        sounds.CloseRequested += () => dialog.Close();
+        await dialog.ShowDialog(owner);
+    }
+
     private void ShowTool(object key, Func<Window> create)
     {
         if (_open.TryGetValue(key, out var existing))

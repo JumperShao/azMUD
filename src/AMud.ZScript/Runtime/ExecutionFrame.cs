@@ -85,6 +85,9 @@ internal sealed class ScriptThread
     public bool Stopped { get; set; }
     public bool Suspended { get; set; }
     public Action? ResumeAction { get; set; }
+
+    /// <summary>What started the thread (<c>trigger "x"</c>, <c>alias "y"</c>), for the debugger.</summary>
+    public string? Origin { get; set; }
 }
 
 /// <summary>
@@ -114,6 +117,9 @@ internal sealed class ExecutionFrame
     /// the middle of running (<see cref="IClientHost.HoldIncomingData"/>). #THREAD gives its thread its own.
     /// </summary>
     public IncomingHold Hold { get; set; }
+
+    /// <summary>What the debugger calls a root script with no setting ("command line").</summary>
+    public string? Label { get; set; }
 
     /// <summary>
     /// The engine's abort generation when the root script started (<see cref="ZScriptEngine.Abort"/> increments the

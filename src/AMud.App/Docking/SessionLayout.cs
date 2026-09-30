@@ -154,6 +154,9 @@ public sealed class SessionLayout : ObservableObject
     /// <summary>The floating window showing <paramref name="tool"/>, or null.</summary>
     public IDockWindow? WindowOf(SessionTool tool) => Locate(tool)?.Window;
 
+    /// <summary>The id of the dock a tool is docked in (a home dock's id, or "" for another dock), or null when it is not docked.</summary>
+    internal string? DockIdOf(SessionTool tool) => Locate(tool) is { Window: null, Hidden: false, Dock: { } dock } ? dock.Id ?? "" : null;
+
     /// <summary>The floating windows.</summary>
     public IReadOnlyList<IDockWindow> Windows => Root.Windows?.ToList() ?? [];
 
@@ -246,6 +249,15 @@ public sealed class SessionLayout : ObservableObject
         RaiseChanged();
     }
 
+    /// <summary>Docks a tool at the right, the map's side (or at the bottom), where it is shown (MXP &lt;FRAME Internal Align&gt;).</summary>
+    public void DockAt(SessionTool tool, bool right)
+    {
+        if (_frozen) return;
+        PlaceDocked(tool, right ? DockIds.Right : DockIds.Bottom);
+        Activate(tool);
+        RaiseChanged();
+    }
+
     /// <summary>Docks every floating tool (View › Dock Floating Panels).</summary>
     public void DockAll()
     {
@@ -283,6 +295,76 @@ public sealed class SessionLayout : ObservableObject
         }
         finally { _suppress--; }
         SyncStrips();
+        RaiseChanged();
+    }
+
+    // ------------------------------------------------------------------ #MAKEWINDOW
+
+    /// <summary>
+    /// The screen's working area for #MAKEWINDOW's coordinates: its top-left corner in screen pixels (where floating
+    /// windows are placed), its size in device-independent units (window sizes) and the scaling between them. Set by
+    /// the view; tests and a missing screen use 1440×900 at the origin.
+    /// </summary>
+    public Func<(double X, double Y, double Width, double Height, double Scaling)?>? ScreenArea { get; set; }
+
+    /// <summary>
+    /// The named window has a place of its own: it is in the layout (a saved layout put it there) or was floating
+    /// when it was closed. A persistant #MAKEWINDOW window keeps that place.
+    /// </summary>
+    public bool HasRememberedPlace(string windowName)
+    {
+        var id = ToolIds.Window(windowName);
+        return _floatingWhenClosed.ContainsKey(id) || (_windowTools.TryGetValue(id, out var tool) && Locate(tool) is not null);
+    }
+
+    /// <summary>
+    /// Places a named window as #MAKEWINDOW's options say: <c>internal</c> docks it at the edge <c>align</c> names (left
+    /// is right, as in cMUD); a position or size (or <c>floating</c>) floats it in its own window there; <c>title</c>
+    /// names its tab and window. With <paramref name="keepPlace"/> (a persistant window with a remembered place) only
+    /// the title is applied.
+    /// </summary>
+    public void ApplyWindowOptions(NamedWindowViewModel window, MakeWindowOptions options, bool keepPlace, double charWidth, double charHeight)
+    {
+        if (_frozen || WindowTool(window) is not { } tool) return;
+        if (options.Title is { Length: > 0 } title && tool.Title != title)
+        {
+            tool.Title = title;
+            if (WindowOf(tool) is { } floating)
+            {
+                floating.Title = WindowTitleFor(tool);
+                floating.Host?.SetTitle(floating.Title);
+            }
+        }
+        if (!keepPlace && !options.IsEmpty)
+        {
+            if (options.Internal)
+            {
+                var dockId = options.Align switch
+                {
+                    WindowAlign.Top => DockIds.Top,
+                    WindowAlign.Right => DockIds.Right,
+                    _ => DockIds.Bottom,
+                };
+                if (Locate(tool) is not { Window: null, Hidden: false, Dock: { } dock } || dock.Id != dockId)
+                {
+                    _hidden.Remove(tool);
+                    PlaceDocked(tool, dockId);
+                }
+            }
+            else
+            {
+                var (x, y, w, h, scaling) = ScreenArea?.Invoke() ?? (0, 0, 1440, 900, 1);
+                var bounds = options.Bounds(0, 0, w, h, charWidth, charHeight);
+                if (bounds.HasPosition)
+                {
+                    bounds.X = x + bounds.X * scaling;
+                    bounds.Y = y + bounds.Y * scaling;
+                }
+                _floatingWhenClosed.Remove(tool.Id);
+                OpenFloating(tool, bounds);
+            }
+        }
+        Activate(tool);
         RaiseChanged();
     }
 
@@ -424,7 +506,16 @@ public sealed class SessionLayout : ObservableObject
     {
         tool.Window.PropertyChanged -= OnNamedWindowPropertyChanged;
         _windowTools.Remove(tool.Id);
-        if (!_frozen && Locate(tool) is { } location) RemoveFromLayout(tool, location);
+        if (!_frozen && Locate(tool) is { } location)
+        {
+            // Closed by a script (#CLOSE, #MAKEWINDOW close): a floating window opens again where it was.
+            if (location is { Window: { } floating, Hidden: false })
+            {
+                floating.Save();
+                _floatingWhenClosed[tool.Id] = BoundsOf(floating);
+            }
+            RemoveFromLayout(tool, location);
+        }
         _hidden.Remove(tool);
         ToolRemoved?.Invoke(tool);
         RaiseChanged();
@@ -515,7 +606,7 @@ public sealed class SessionLayout : ObservableObject
         finally { _suppress--; }
     }
 
-    private static bool IsHomeDock(string id) => id is DockIds.Right or DockIds.Bottom or DockIds.StatusStrip or DockIds.StatusWindow || DockIds.IsButtonBar(id);
+    private static bool IsHomeDock(string id) => id is DockIds.Right or DockIds.Bottom or DockIds.Top or DockIds.StatusStrip or DockIds.StatusWindow || DockIds.IsButtonBar(id);
 
     // ------------------------------------------------------------------ Dock events
 
@@ -669,6 +760,9 @@ public sealed class SessionLayout : ObservableObject
                 break;
             case DockIds.StatusStrip:
                 InsertInCenter(dock, CenterPosition.AfterDocuments);
+                break;
+            case DockIds.Top:
+                InsertInCenter(dock, CenterPosition.BeforeDocuments);
                 break;
             default:
                 InsertInCenter(dock, CenterPosition.End);

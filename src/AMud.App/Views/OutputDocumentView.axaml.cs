@@ -54,6 +54,7 @@ public partial class OutputDocumentView : UserControl
             old.Find.RevealRequested -= OnRevealRequested;
             old.Find.FocusRequested -= OnFindFocusRequested;
             old.SelectedTextProvider = null;
+            old.OutputSelectionProvider = null;
         }
         _subscribed = ViewModel;
         if (ViewModel is not { } vm) return;
@@ -61,6 +62,7 @@ public partial class OutputDocumentView : UserControl
         vm.Find.RevealRequested += OnRevealRequested;
         vm.Find.FocusRequested += OnFindFocusRequested;
         vm.SelectedTextProvider = () => !string.IsNullOrEmpty(CommandLine.SelectedText) ? CommandLine.SelectedText : OutputView.SelectedText;
+        vm.OutputSelectionProvider = () => OutputView.SelectedText;
         ApplyStyles();
     }
 

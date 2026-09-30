@@ -37,6 +37,8 @@ portable install, tests):
 | `sessions/<session>/map.dbm` | the session's map (New Map), or an imported copy |
 | `sessions/<session>/scripts/`, `logs/`, `sounds/`, `data/` | Lua modules, logs, sounds, zScript's files and databases |
 | `sessions/<session>/layout.json`, `history.txt` | window layout, command history |
+| `dictionary.txt` | words added to the spell checker off macOS (macOS keeps them in the system's dictionary) |
+| `sessions/<session>/layouts/`, `layouts/default.json` | layouts saved with View › Save Layout As…, and the default layout for all sessions |
 | `packages/<package>/` | shared packages any session can use |
 | `crash/` | crash and error logs |
 
@@ -181,7 +183,7 @@ display or xvfb; `libSkiaSharp.so` needs only `libfontconfig1`. Tests that need 
 | [`src/AMud.Mapper`](src/AMud.Mapper/README.md) | Map model, `.dbm` storage, pathfinding, speedwalks, room tracking and automapper |
 | `src/AMud.Mapper.UI` | Avalonia map view (described in the Mapper README) |
 | [`src/AMud.Import`](src/AMud.Import/README.md) | cMUD package/XML/text import and export, and the native `.amud.json` profile format |
-| [`src/AMud.App`](src/AMud.App/README.md) | Desktop UI: several sessions as tabs, each a dock layout (the map, named windows, status strip, status window, four button bars and debugger dock, tab, float or pin around the output; saved per session), each with the zScript and Lua engines and their UI (`IClientUi`: named windows, dialogs, find, debugger, help, sounds, packages); cMUD's auto-reconnect, timestamps, #MENU and MXP link menus, the status bar (coloured items, clickable gauges, MXP gauges and stats, timers), button appearance, colour schemes; File › Export Settings, the syntax check and Compatibility Report, cMUD's command-line keys, proxies, map favourites and zone scripts; passwords in the platform's credential store |
+| [`src/AMud.App`](src/AMud.App/README.md) | Desktop UI: several sessions as tabs, each a dock layout (the map, named windows, status strip, status window, four button bars and debugger dock, tab, float or pin around the output; saved per session), each with the zScript and Lua engines and their UI (`IClientUi`: named windows, dialogs, find, debugger, help, sounds, packages); cMUD's auto-reconnect, timestamps, #MENU and MXP link menus, the status bar (coloured items, clickable gauges, MXP gauges and stats, timers), button appearance, colour schemes; File › Export Settings, the syntax check and Compatibility Report, cMUD's command-line keys, proxies, map favourites and zone scripts; the package editor's code completion, hints, folding, brace matching, F1 and editor colours; cMUD's Script Debugger categories with the class tree; Load/Save Layout, #MAKEWINDOW's options and a capture window's own command line and status bar; a trigger or alias from the selection, Define Macro and Record Path; sessions opened offline, session icons and notes, composite sessions and the tabs and window reopened at the next start; the log viewer; MXP frames, RELOCATE, the MXP preferences and tag table, the MSP sound list; spell checking (the macOS checker, or Hunspell with a bundled dictionary); passwords in the platform's credential store |
 | `tests/*` | xUnit tests for each project |
 
 Everything except `AMud.App` and `AMud.Mapper.UI` is UI-free and platform-neutral, so a future iPad front-end can

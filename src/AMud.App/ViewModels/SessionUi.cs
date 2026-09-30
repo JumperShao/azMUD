@@ -34,7 +34,7 @@ internal sealed class SessionUi(SessionViewModel owner, ClientMudSession session
 
     public void WindowText(string window, StyledLine? line) => OnUi(() => owner.WindowText(window, line));
 
-    public void OpenWindow(string window, IReadOnlyDictionary<string, string> options) => OnUi(() => owner.WindowText(window, null));
+    public void OpenWindow(string window, IReadOnlyDictionary<string, string> options) => OnUi(() => owner.OpenWindow(window, options));
 
     public void CloseWindow(string window) => OnUi(() => owner.CloseNamedWindow(window));
 

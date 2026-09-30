@@ -23,6 +23,9 @@ public sealed class SettingsEditorOptions
 
     /// <summary>How often changes made outside the editor are shown (at most one refresh per setting per interval).</summary>
     public TimeSpan LiveRefreshInterval { get; init; } = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>Opens the command reference at a topic (F1 in the script editor).</summary>
+    public Action<string?>? ShowHelp { get; init; }
 }
 
 /// <summary>
@@ -55,6 +58,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         _changed = changed;
         _save = save;
         Options = options ?? new SettingsEditorOptions();
+        Assistance = new AMud.App.Scripting.ScriptAssistance(() => Profile, showHelp: Options.ShowHelp);
         _refreshTimer = new DispatcherTimer(Options.LiveRefreshInterval, DispatcherPriority.Background, (_, _) => FlushExternalChanges());
         _refreshTimer.Stop();
         KindFilters = Enum.GetValues<SettingKind>().Select(k => new KindFilterViewModel(k, this)).ToList();
@@ -69,6 +73,12 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
     public Profile Profile { get; }
 
     public SettingsEditorOptions Options { get; }
+
+    /// <summary>
+    /// The script editors' help (cMUD's code completion, code hints and F1): the commands, functions, the profile's
+    /// variables and the script's locals.
+    /// </summary>
+    public AMud.App.Scripting.ScriptAssistance Assistance { get; }
 
     /// <summary>The top level of the settings tree (the whole profile).</summary>
     public ObservableCollection<SettingNodeViewModel> Nodes { get; }

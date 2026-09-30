@@ -30,6 +30,17 @@ public partial class SessionView : UserControl
 
     private SessionViewModel? ViewModel => DataContext as SessionViewModel;
 
+    /// <summary>The working area of the screen the tab's window is on (#MAKEWINDOW's coordinates).</summary>
+    private (double X, double Y, double Width, double Height, double Scaling)? ScreenArea()
+    {
+        if (TopLevel.GetTopLevel(this) is not Window window) return null;
+        var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary;
+        if (screen is null) return null;
+        var area = screen.WorkingArea;
+        var scaling = screen.Scaling > 0 ? screen.Scaling : 1;
+        return (area.X, area.Y, area.Width / scaling, area.Height / scaling, scaling);
+    }
+
     /// <summary>The output document, once the dock has shown it.</summary>
     public OutputDocumentView? Document { get; internal set; }
 
@@ -75,6 +86,7 @@ public partial class SessionView : UserControl
         vm.PropertyChanged += OnViewModelPropertyChanged;
         vm.Layout.PropertyChanged += OnLayoutPropertyChanged;
         vm.Layout.ToolRemoved += OnToolRemoved;
+        vm.Layout.ScreenArea = ScreenArea;
         DockHost.Layout = vm.Layout.Root;
         vm.Layout.Factory.WindowOpened += OnWindowOpened;
         AttachWindows();

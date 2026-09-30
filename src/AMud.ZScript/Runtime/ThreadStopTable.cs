@@ -24,5 +24,13 @@ internal sealed class ThreadStopTable
 
     public bool Contains(int id) => _handlers.ContainsKey(id);
 
-    public bool Remove(int id) => _handlers.Remove(id);
+    /// <summary>Raised with the thread id when a thread's wait ends (it resumes, times out or is stopped).</summary>
+    public event Action<int>? Released;
+
+    public bool Remove(int id)
+    {
+        if (!_handlers.Remove(id)) return false;
+        Released?.Invoke(id);
+        return true;
+    }
 }

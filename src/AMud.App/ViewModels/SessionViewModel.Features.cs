@@ -141,9 +141,15 @@ public sealed partial class SessionViewModel
 
     private void OnMxpTag(object? sender, MxpTagEventArgs tag)
     {
+        if (tag.Tag is "FRAME" or "RELOCATE")
+        {
+            OnMxpUiTag(tag); // SessionViewModel.More.cs
+            return;
+        }
         if (tag.Tag != "IMAGE") return;
         var name = tag["FNAME"] ?? tag["fname"] ?? tag.Attributes.FirstOrDefault(a => a.Key.Equals("fname", StringComparison.OrdinalIgnoreCase)).Value;
         var url = tag.Attributes.FirstOrDefault(a => a.Key.Equals("url", StringComparison.OrdinalIgnoreCase)).Value;
+        if (!ImageDownloadsAllowed) url = null; // cMUD's DownloadImage off: only images on disk
         if (string.IsNullOrWhiteSpace(name) && string.IsNullOrWhiteSpace(url)) return;
         string source;
         if (!string.IsNullOrWhiteSpace(url))
@@ -367,6 +373,7 @@ public sealed partial class SessionViewModel
         if (visible)
         {
             Debugger.IsEnabled = true;
+            Debugger.RefreshClasses();
             Layout.Show(Layout.Debugger);
         }
         else Layout.Close(Layout.Debugger);
@@ -422,6 +429,7 @@ public sealed partial class SessionViewModel
             scripting.Lua.ScriptError += OnLuaError;
         }
         AttachCommandLine(client.Scripting);
+        AttachDebugger(client);
         foreach (var problem in PackageLoader.LoadAll(client.Profile, ProfileDirectory)) LocalLine(problem, error: true);
         if (PackageLoader.Loaded(client.Profile).Any()) client.NotifySettingsChanged();
     }
@@ -445,6 +453,7 @@ public sealed partial class SessionViewModel
         }
         _featureScripting = null;
         DetachCommandLine();
+        DetachDebugger();
         if (_sound is { } sound)
         {
             sound.Problem -= OnSoundProblem;
@@ -496,7 +505,8 @@ public sealed partial class SessionViewModel
         var name = trigger.Name is { Length: > 0 } id ? $"{id} ({trigger.Pattern})" : trigger.Pattern;
         var where = trigger.Parent is { IsRoot: false } cls ? $" in {cls.Name}" : "";
         var args = captures.Count > 1 ? "  " + string.Join("  ", captures.Skip(1).Select((v, i) => $"%{i + 1}={v}")) : "";
-        Debugger.Add(DebugKind.Trigger, $"{name}{where}{(state > 0 ? $" state {state}" : "")} fired on \"{captures.FirstOrDefault()}\"{args}");
+        Debugger.Add(DebugKind.Trigger, $"{name}{where}{(state > 0 ? $" state {state}" : "")} fired on \"{captures.FirstOrDefault()}\"{args}",
+            trigger.Parent is { IsRoot: false } folder ? folder : null);
     }
 
     private void OnZScriptDiagnostic(string message) => Debugger.Add(DebugKind.Error, message);

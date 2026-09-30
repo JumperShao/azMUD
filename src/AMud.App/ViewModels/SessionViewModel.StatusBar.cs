@@ -65,6 +65,7 @@ public sealed partial class SessionViewModel
     {
         ConnectionTimerText = _showConnectionTimer && IsConnected && _connectedAt is { } at ? Elapsed(Shell.Time.GetUtcNow() - at) : "";
         TickTimerText = _showTickTimer && Client?.Scripting?.ZScript is { TickTimerRunning: true } engine ? $"Tick {engine.TickSecondsLeft}" : "";
+        UpdatePathRecording(); // a script's #MARK shows the path being recorded too
     }
 
     private static string Elapsed(TimeSpan t)

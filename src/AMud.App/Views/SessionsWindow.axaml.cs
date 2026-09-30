@@ -11,6 +11,8 @@ public partial class SessionsWindow : Window
     {
         InitializeComponent();
         ProfileList.DoubleTapped += OnProfileDoubleTapped;
+        // cMUD: a double-click on the notes panel opens the Notes to edit them.
+        NotesPanel.DoubleTapped += (_, _) => (DataContext as SessionsViewModel)?.EditNotesCommand.Execute(null);
     }
 
     private SessionsViewModel? _subscribed;
@@ -23,6 +25,7 @@ public partial class SessionsWindow : Window
         _subscribed = DataContext as SessionsViewModel;
         if (_subscribed is not { } vm) return;
         vm.PropertyChanged += OnViewModelChanged;
+        vm.EditNotesRequested += () => NotesBox.Focus();
         KeyBindings.Add(new KeyBinding
         {
             Gesture = new KeyGesture(Key.S, PlatformInfo.IsMacOS ? KeyModifiers.Meta : KeyModifiers.Control),

@@ -32,6 +32,7 @@ public sealed class MxpProcessor : ITextSink
     private readonly List<Entry> _stack = new();
     private readonly Dictionary<string, MxpElementDefinition> _elements = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _entities = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _privateEntities = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, LineAssembler> _windows = new(StringComparer.OrdinalIgnoreCase);
     private readonly StringBuilder _buffer = new();
     private readonly StringBuilder _run = new();
@@ -50,6 +51,9 @@ public sealed class MxpProcessor : ITextSink
     private Entry? _owner; // custom element whose definition is being expanded
     private bool _markupOnLine; // an MXP tag was processed since the last newline from the MUD
     private bool _textOnLine;   // visible text reached the main output since the last line break
+    private MxpLineTagOptions? _lineOverride; // the user's properties of this line's tag (20–99)
+    private string? _frameRedirect; // <FRAME name REDIRECT>: the frame the MUD's text goes to (null: the main output)
+    private readonly List<string?> _redirects = new(); // the earlier redirects, for <FRAME _previous REDIRECT>
 
     public MxpProcessor(MxpOptions? options = null) => _options = options ?? new MxpOptions();
 
@@ -102,6 +106,38 @@ public sealed class MxpProcessor : ITextSink
     /// <summary>Names of custom elements defined by the MUD.</summary>
     public IReadOnlyCollection<string> ElementNames => _elements.Keys;
 
+    /// <summary>
+    /// cMUD's MXP Elements page: the elements the MUD defined (with their definitions) and the built-in ones, in that
+    /// order, each by name.
+    /// </summary>
+    public IReadOnlyList<MxpElementSummary> DescribeElements()
+    {
+        var list = new List<MxpElementSummary>();
+        foreach (var d in _elements.Values.OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase))
+            list.Add(new MxpElementSummary(d.Name, MxpElementOrigin.Mud, d.Open, d.Empty,
+                string.Join(' ', d.Attributes.Select(a => a.Default.Length > 0 ? $"{a.Name}={a.Default}" : a.Name)), d.Definition, d.LineTag, d.Flag));
+        foreach (var name in MxpElementInfo.SupportedNames)
+        {
+            if (_elements.ContainsKey(name) || MxpElementInfo.Find(name) is not { } info) continue;
+            list.Add(new MxpElementSummary(info.Name, MxpElementOrigin.System, info.Open, info.Empty,
+                string.Join(' ', info.Attributes.Concat(info.Flags.Where(f => !info.Attributes.Contains(f)))), null, null, null));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// cMUD's MXP Entities page: the entities the MUD defined (a PRIVATE one's value is not shown) and the standard ones.
+    /// </summary>
+    public IReadOnlyList<MxpEntitySummary> DescribeEntities()
+    {
+        var list = new List<MxpEntitySummary>();
+        foreach (var (name, value) in _entities.OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase))
+            list.Add(new MxpEntitySummary(name, _privateEntities.Contains(name) ? null : value, MxpElementOrigin.Mud, _privateEntities.Contains(name)));
+        foreach (var (name, value) in new[] { ("lt", "<"), ("gt", ">"), ("amp", "&"), ("quot", "\""), ("apos", "'"), ("nbsp", " ") })
+            list.Add(new MxpEntitySummary(name, value, MxpElementOrigin.System, false));
+        return list;
+    }
+
     /// <summary>Style version announced by the MUD with &lt;VERSION n&gt;, if any.</summary>
     public string? StyleVersion { get; private set; }
 
@@ -120,9 +156,13 @@ public sealed class MxpProcessor : ITextSink
         _defaultMode = _lineMode = MxpMode.Open;
         _tempSecure = _ignoreNextNewline = _paragraph = false;
         _lineTag = null;
+        _lineOverride = null;
+        _frameRedirect = null;
+        _redirects.Clear();
         if (!clearDefinitions) return;
         _elements.Clear();
         _entities.Clear();
+        _privateEntities.Clear();
         _windows.Clear();
     }
 
@@ -152,8 +192,9 @@ public sealed class MxpProcessor : ITextSink
 
         CloseForNewline();
         var markupOnly = _options.SuppressMarkupOnlyLines && _markupOnLine && !_textOnLine
-                         && CurrentWindow is null && _main is { IsEmpty: true };
+                         && (CurrentWindow is { } lineWindow ? _frameRedirect is not null && Window(lineWindow).IsEmpty : _main is { IsEmpty: true });
         if (!markupOnly) OutputLineBreak();
+        _lineOverride = null;
         _markupOnLine = false;
         _lineMode = _defaultMode;
         _tempSecure = false;
@@ -204,6 +245,10 @@ public sealed class MxpProcessor : ITextSink
                 break;
             case >= 20 and <= 99:
                 _lineMode = MxpMode.Secure;
+                // cMUD's MXP Tags page: a tag switched off shows the line normally; else its gag, colours and window apply.
+                var lineOptions = _options.Display?.LineTag(mode);
+                if (lineOptions is { Enabled: false }) break;
+                _lineOverride = lineOptions;
                 var def = _elements.Values.FirstOrDefault(d => d.LineTag == mode);
                 if (def is not null) OpenCustom(def, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), secure: true, lineTag: true);
                 break;
@@ -357,6 +402,8 @@ public sealed class MxpProcessor : ITextSink
         }
         var style = ansiStyle;
         foreach (var e in _stack) style = e.Style.Apply(style, _options.Palette);
+        if (_lineOverride is { } o && (o.Foreground is not null || o.Background is not null))
+            style = style with { Foreground = o.Foreground ?? style.Foreground, Background = o.Background ?? style.Background };
         Route(text, style);
     }
 
@@ -377,6 +424,12 @@ public sealed class MxpProcessor : ITextSink
                 return;
             }
         }
+        if (_lineOverride is { Gag: true }) return; // a gagged line tag (cMUD's MXP Tags page)
+        if ((_lineOverride?.Window ?? _frameRedirect) is { } window)
+        {
+            Window(window).Text(text, style);
+            return;
+        }
         _textOnLine = true;
         _main?.Text(text, style);
     }
@@ -387,12 +440,13 @@ public sealed class MxpProcessor : ITextSink
         {
             for (var i = _stack.Count - 1; i >= 0; i--)
                 if (_stack[i].Kind == EntryKind.Dest) return _stack[i].Window;
-            return null;
+            return _lineOverride?.Window ?? _frameRedirect;
         }
     }
 
     private void OutputLineBreak()
     {
+        if (_lineOverride is { Gag: true } && CurrentWindow is null) return;
         if (CurrentWindow is { } w)
         {
             Window(w).LineBreak();
@@ -435,11 +489,53 @@ public sealed class MxpProcessor : ITextSink
         }
 
         _markupOnLine = true; // a literal fallback emits text, which counts as visible text
+        if (_options.Display is { } display)
+        {
+            // MXPDebug: the tag as received, in the output (the interpretation still happens).
+            if (display.ShowTags && _owner is null) Route("<" + raw + ">", display.DebugStyle);
+            // An element switched off (cMUD's Elements page): the tag is ignored, its content is plain text.
+            if (_owner is null && display.IsDisabled(tag.Name)) return;
+        }
         if (tag.IsClosing) Close(tag, raw, secure);
         else Open(tag, raw, secure);
     }
 
     private void Literal(string raw) => Emit("<" + raw + ">", _markupStyle);
+
+    /// <summary>The frame the MUD's text is redirected to (&lt;FRAME name REDIRECT&gt;), or null for the main output.</summary>
+    public string? RedirectFrame => _frameRedirect;
+
+    /// <summary>
+    /// &lt;FRAME Name Action=OPEN|CLOSE|REDIRECT&gt;: REDIRECT sends the text that follows to the frame (<c>_top</c> back
+    /// to the main output, <c>_previous</c> to the frame before) until another redirect; closing the frame text goes to
+    /// ends it. Opening and closing the frame itself is the UI's (the tag is passed on).
+    /// </summary>
+    private void Frame(Dictionary<string, string> a)
+    {
+        var name = a.GetValueOrDefault("name")?.Trim();
+        var action = a.GetValueOrDefault("action")?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(name)) return;
+        FlushRun(_lastAnsi);
+        switch (action)
+        {
+            case "redirect":
+                if (name.Equals("_previous", StringComparison.OrdinalIgnoreCase))
+                {
+                    var previous = _redirects.Count > 0 ? _redirects[^1] : null;
+                    if (_redirects.Count > 0) _redirects.RemoveAt(_redirects.Count - 1);
+                    _frameRedirect = previous;
+                    break;
+                }
+                _redirects.Add(_frameRedirect);
+                if (_redirects.Count > 32) _redirects.RemoveAt(0);
+                _frameRedirect = name.Equals("_top", StringComparison.OrdinalIgnoreCase) ? null : name;
+                break;
+            case "close":
+                if (string.Equals(_frameRedirect, name, StringComparison.OrdinalIgnoreCase)) _frameRedirect = null;
+                _redirects.RemoveAll(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase));
+                break;
+        }
+    }
 
     private bool Allowed(string name, bool secure)
     {
@@ -553,7 +649,11 @@ public sealed class MxpProcessor : ITextSink
                 MediaRequested?.Invoke(MediaRequest.FromParameters(
                     name == "SOUND" ? MediaKind.Sound : MediaKind.Music, a.GetValueOrDefault("fname") ?? "", a));
                 break;
-            case "USER" or "PASSWORD" or "IMAGE" or "GAUGE" or "STAT" or "FRAME" or "RELOCATE":
+            case "FRAME":
+                Frame(a);
+                TagReceived?.Invoke(new MxpTagEventArgs(name, a));
+                break;
+            case "USER" or "PASSWORD" or "IMAGE" or "GAUGE" or "STAT" or "RELOCATE":
                 TagReceived?.Invoke(new MxpTagEventArgs(name, a));
                 break;
             case "DEST":
@@ -937,6 +1037,7 @@ public sealed class MxpProcessor : ITextSink
         if (!a.TryGetValue("name", out var name) || name.Length == 0) return;
         if (a.ContainsKey("delete"))
         {
+            _privateEntities.Remove(name);
             if (_entities.Remove(name))
                 EntityChanged?.Invoke(new MxpEntityChange(name, null, a.ContainsKey("private"), a.ContainsKey("publish"), a.GetValueOrDefault("desc")));
             return;
@@ -958,6 +1059,8 @@ public sealed class MxpProcessor : ITextSink
             value = string.Join('|', items);
         }
         _entities[name] = value;
+        if (a?.ContainsKey("private") == true) _privateEntities.Add(name);
+        else _privateEntities.Remove(name);
         EntityChanged?.Invoke(new MxpEntityChange(name, value,
             a?.ContainsKey("private") ?? false, a?.ContainsKey("publish") ?? false, a?.GetValueOrDefault("desc")));
     }
@@ -1061,7 +1164,7 @@ public sealed class MxpProcessor : ITextSink
         MxpColors.TryParse(back, out var b) ? b : null);
 
     private MxpStyle LinkStyle(string link) =>
-        new(Add: _options.UnderlineLinks ? TextAttributes.Underline : TextAttributes.None, Link: link);
+        new(Add: _options.UnderlineLinks && _options.Display?.UnderlineLinks != false ? TextAttributes.Underline : TextAttributes.None, Link: link);
 
     private static string SendLink(string href, string? hint, bool prompt, string? expire)
     {

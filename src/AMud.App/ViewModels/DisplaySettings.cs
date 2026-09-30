@@ -18,4 +18,13 @@ public sealed partial class DisplaySettings : ViewModelBase
 
     /// <summary>The preferences' wrap column (0 = window width); #WRAP overrides it per session.</summary>
     [ObservableProperty] public partial int WrapColumn { get; set; }
+
+    /// <summary>cMUD's <c>VerticalAdjust</c> (the All sessions value): extra pixels between lines, for the named windows.</summary>
+    [ObservableProperty] public partial double LineSpacing { get; set; }
+
+    /// <summary>cMUD's <c>WrapIndent</c> (the All sessions value), for the named windows.</summary>
+    [ObservableProperty] public partial int WrapIndent { get; set; } = 3;
+
+    /// <summary>cMUD's <c>MXPUnderline</c> (the All sessions value), for the named windows.</summary>
+    [ObservableProperty] public partial bool UnderlineLinks { get; set; } = true;
 }

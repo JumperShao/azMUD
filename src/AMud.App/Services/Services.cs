@@ -6,11 +6,20 @@ namespace AMud.App.Services;
 
 public sealed record FileFilter(string Name, params string[] Patterns);
 
+/// <summary>A session chosen in the sessions list: the profile, and whether to open it without connecting.</summary>
+public sealed record SessionChoice(Profile Profile, bool Offline = false);
+
 /// <summary>Window / dialog operations the view models need, implemented by the view layer (<c>Views/WindowService</c>).</summary>
 public interface IWindowService
 {
     /// <summary>Shows the sessions (character) list; returns the profile to connect to, or null if cancelled.</summary>
     Task<Profile?> ShowSessionsAsync();
+
+    /// <summary>
+    /// Shows the sessions list; returns the session to open and how (connected, or offline: cMUD's "Open session
+    /// offline"), or null if cancelled.
+    /// </summary>
+    async Task<SessionChoice?> ChooseSessionAsync() => await ShowSessionsAsync() is { } profile ? new SessionChoice(profile) : null;
 
     void ShowSettingsEditor(SettingsEditorViewModel editor);
 
@@ -41,6 +50,15 @@ public interface IWindowService
 
     /// <summary>Tools › Check Scripts: the Syntax and Compatibility Report (a window that stays open beside the editor).</summary>
     void ShowScriptCheck(ScriptCheckViewModel report) { }
+
+    /// <summary>File › View Log…: a log in its colours, in a window of its own.</summary>
+    void ShowLogViewer(LogViewerViewModel log) { }
+
+    /// <summary>Settings › MSP Sounds…: the sounds the MUD asked for, with Save and Cancel.</summary>
+    Task ShowSoundListAsync(SoundListViewModel sounds) => Task.CompletedTask;
+
+    /// <summary>Tools › Define Macro…: press a key, type its command, Save or Cancel (modal).</summary>
+    Task ShowDefineMacroAsync(DefineMacroViewModel macro) => Task.CompletedTask;
 }
 
 /// <summary>

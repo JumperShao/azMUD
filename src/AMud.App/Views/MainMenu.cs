@@ -67,6 +67,7 @@ public static class MainMenu
             // Ctrl+R is cMUD's parse toggle, so on Windows and Linux Reconnect takes Ctrl+Shift+R.
             Item("Reconnect", vm.ReconnectCommand, PlatformInfo.IsMacOS ? Gesture(Key.R) : Gesture(Key.R, KeyModifiers.Shift)),
             Item("Disconnect", vm.DisconnectCommand, Gesture(Key.D, KeyModifiers.Shift)),
+            Item("Save Session As…", vm.SaveSessionAsCommand),
             new NativeMenuItemSeparator(),
             Item("Import cMUD/zMUD Settings…", vm.ImportSettingsCommand),
             Item("Import Map…", vm.ImportMapCommand),
@@ -79,6 +80,7 @@ public static class MainMenu
             new NativeMenuItemSeparator(),
             log,
             Item("Save Scrollback…", vm.SaveScrollbackCommand, Gesture(Key.S, KeyModifiers.Shift)),
+            Item("View Log…", vm.ViewLogCommand),
         };
         if (!PlatformInfo.IsMacOS)
         {
@@ -147,6 +149,9 @@ public static class MainMenu
             Submenu("Float Panel", floating),
             Item("Dock Floating Panels", vm.DockAllPanelsCommand),
             Item("Reset Layout", vm.ResetLayoutCommand),
+            Item("Load Layout…", vm.LoadLayoutCommand),
+            Item("Save Layout As…", vm.SaveLayoutAsCommand),
+            Item("Save Layout as Default", vm.SaveDefaultLayoutCommand),
             Item("Import cMUD Layout…", vm.ImportCmudLayoutCommand),
             new NativeMenuItemSeparator(),
             Check("Split Screen Scrollback", vm.ToggleSplitScrollbackCommand, nameof(MainWindowViewModel.SplitScrollback), () => vm.SplitScrollback),
@@ -166,6 +171,7 @@ public static class MainMenu
             Item("Settings Editor…", vm.ShowSettingsEditorCommand),
             Item("Mapper Preferences…", vm.ShowMapperPreferencesCommand),
             Item("Set Up Auto-Login…", vm.DetectLoginCommand),
+            Item("MSP Sounds…", vm.ShowSoundListCommand),
         };
         if (!PlatformInfo.IsMacOS)
             settings.Add(Item("Preferences…", vm.ShowPreferencesCommand, Gesture(Key.OemComma)));
@@ -173,6 +179,12 @@ public static class MainMenu
         var tools = new NativeMenu
         {
             Item("Check Scripts…", vm.CheckScriptsCommand),
+            new NativeMenuItemSeparator(),
+            // cMUD's quick-create keys (Ctrl-Y, Ctrl-A, Ctrl-K, Ctrl-E): menu commands, since plain Ctrl letters are macros.
+            Item("Make Trigger from Selection…", vm.MakeTriggerCommand),
+            Item("Make Alias…", vm.MakeAliasCommand),
+            Item("Define Macro…", vm.DefineMacroCommand),
+            Item("Record Path", vm.RecordPathCommand),
         };
 
         var window = new NativeMenu

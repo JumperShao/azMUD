@@ -22,11 +22,16 @@ public class PreferencesStoreTests
             SplitScrollback = false, ScrollToEndOnInput = false, KeypadNavigation = false, WrapColumn = 80,
             ShowSessionsOnStartup = false, MapperDocked = true, MapperPanelWidth = 512.25,
             Values = { ["ForeCol4"] = "#FF0000", ["DoMXP"] = "0" },
+            OpenSessions = ["Aardwolf", "Achaea\toffline"], ActiveSession = 1,
         };
         store.Save(prefs);
         var loaded = store.Load();
+        static bool Same(object? a, object? b) =>
+            a is System.Collections.IEnumerable x and not string && b is System.Collections.IEnumerable y
+                ? x.Cast<object>().SequenceEqual(y.Cast<object>())
+                : Equals(a, b);
         foreach (var p in typeof(AppPreferences).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.Name != nameof(AppPreferences.Values)))
-            Assert.True(Equals(p.GetValue(prefs), p.GetValue(loaded)), $"{p.Name}: saved {p.GetValue(prefs)}, loaded {p.GetValue(loaded)}");
+            Assert.True(Same(p.GetValue(prefs), p.GetValue(loaded)), $"{p.Name}: saved {p.GetValue(prefs)}, loaded {p.GetValue(loaded)}");
         Assert.Equal(prefs.Values.OrderBy(kv => kv.Key), loaded.Values.OrderBy(kv => kv.Key));
         Assert.Equal("#FF0000", loaded.Values["forecol4"]); // case-insensitive, as %pref names are
     }

@@ -1,0 +1,177 @@
+using AMud.App.Controls;
+using AMud.App.Output;
+using AMud.App.Tests.Support;
+using AMud.App.ViewModels;
+using AMud.Client.Ansi;
+using AMud.Core.Model;
+using AMud.Core.Text;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Media;
+
+namespace AMud.App.Tests;
+
+/// <summary>
+/// The small preferences of §19: the command-line and status fonts, line spacing and wrap indent, colour syntax on
+/// paste, LogAfterTrig, the anti-spam and the special-character switches, and the log viewer.
+/// </summary>
+public class DisplayPreferencesTests
+{
+    private static MudTextView View(int wrapIndent, double spacing, out Window window, params string[] lines)
+    {
+        var buffer = new OutputBuffer(100);
+        foreach (var l in lines) buffer.Append(new StyledLine(l));
+        var view = new MudTextView
+        {
+            Buffer = buffer, FontFamily = new FontFamily("Courier New"), FontSize = 12, WrapIndent = wrapIndent, LineSpacing = spacing, WrapColumn = 20,
+        };
+        window = new Window { Content = view, Width = 600, Height = 400 };
+        window.Show();
+        window.UpdateLayout();
+        return view;
+    }
+
+    [AvaloniaFact]
+    public void Line_spacing_adds_to_every_row()
+    {
+        var plain = View(0, 0, out var w1, "one").RowHeight;
+        var spaced = View(0, 6, out var w2, "one").RowHeight;
+        Assert.Equal(plain + 6, spaced, 3);
+        w1.Close();
+        w2.Close();
+    }
+
+    [AvaloniaFact]
+    public void Wrapped_rows_start_the_wrap_indent_further_in()
+    {
+        const string text = "aaaa bbbb cccc dddd eeee ffff gggg hhhh";
+        var view = View(3, 0, out var window, text);
+        var line = view.Buffer![view.Buffer.FirstIndex];
+        using (var frame = window.CaptureRenderedFrame()) TestShots.Save(frame!, "wrap-indent.png");
+        var second = text.IndexOf("eeee", StringComparison.Ordinal); // wrap column 20: "eeee" starts the second row
+        Assert.Equal(3, view.RowsOfLine(line)); // the wrapped part is 3 columns narrower: 20, then 17 and 17
+        Assert.Equal(0, view.CharacterBounds(line, 0).Left, 1);
+        Assert.Equal(3 * view.CharWidth, view.CharacterBounds(line, second).Left, 1);
+        Assert.True(view.CharacterBounds(line, second).Top > 0);
+        view.WrapIndent = 0;
+        Assert.Equal(0, view.CharacterBounds(line, second).Left, 1);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_session_applies_the_fonts_spacing_indent_and_client_options()
+    {
+        await using var h = TransportHarness.Create();
+        var vm = h.ViewModel;
+        var tab = vm.Active;
+        Assert.Equal(tab.OutputFont, tab.InputFont); // empty: the output font
+        vm.Prefs.Set("InputFontName", null, "Courier New");
+        vm.Prefs.Set("InputFontSize", null, "17");
+        Assert.Equal("Courier New", tab.InputFont.Name);
+        Assert.Equal(17, tab.InputFontSize);
+        vm.Prefs.Set("StatusFontName", null, "Menlo");
+        vm.Prefs.Set("StatusFontSize", null, "10");
+        Assert.Equal("Menlo", tab.StatusStrip.Window.Font!.Name);
+        Assert.Equal(10, tab.StatusStrip.Window.FontSize);
+        Assert.Equal(3, tab.WrapIndent); // cMUD's default
+        vm.Prefs.Set("WrapIndent", null, "5");
+        vm.Prefs.Set("VerticalAdjust", null, "2");
+        Assert.Equal((5, 2.0), (tab.WrapIndent, tab.LineSpacing));
+    }
+
+    [AvaloniaFact]
+    public async Task LogAfterTrig_and_the_anti_spam_reach_the_client_session()
+    {
+        await using var h = TransportHarness.Create();
+        var tab = await h.ConnectAsync("Spam");
+        var o = tab.Client!.Client.Options;
+        Assert.True(o.LogAfterTriggers);
+        Assert.Equal(0, o.SpamLimit);
+        var profile = tab.Session!.Profile;
+        h.ViewModel.Prefs.Set("LogAfterTrig", profile, "0");
+        h.ViewModel.Prefs.Set("SpamLimit", null, "2");
+        h.ViewModel.Prefs.Set("SpamCommand", null, "look");
+        Assert.False(o.LogAfterTriggers);
+        Assert.Equal((2, "look"), (o.SpamLimit, o.SpamCommand));
+        for (var i = 0; i < 3; i++) tab.Input.Submit("kill rat");
+        await h.WaitSent(tab, "kill rat\r\nkill rat\r\nlook\r\nkill rat\r\n");
+    }
+
+    [AvaloniaFact]
+    public async Task Colour_syntax_pastes_copied_output_with_the_muds_colour_codes()
+    {
+        await using var h = TransportHarness.Create();
+        var tab = await h.ConnectAsync("Aard");
+        var profile = tab.Session!.Profile;
+        var red = new StyledLine();
+        red.Append("Hi ", new TextStyle(AnsiPalette.ZMud[1], RgbColor.Default));
+        red.Append("there", new TextStyle(AnsiPalette.ZMud[4], RgbColor.Default));
+        OutputClipboard.Remember("Hi there", [red]);
+        Assert.Null(tab.ColorSyntaxPaste("Hi there")); // colour syntax is off
+        h.ViewModel.Prefs.Set("ColorSyntax", profile, "1");
+        Assert.True(profile.ColorCodes.Enabled);
+        Assert.Equal("@rHi @bthere", tab.ColorSyntaxPaste("Hi there")); // Aardwolf's codes: red, blue
+        Assert.Null(tab.ColorSyntaxPaste("something else")); // not the copied text: pasted as it is
+        h.ViewModel.Prefs.Set("colsyxFore", profile, "{F");
+        h.ViewModel.Prefs.Set("colstxFore4", profile, "R");
+        Assert.Equal("{RHi {bthere", tab.ColorSyntaxPaste("Hi there"));
+        OutputClipboard.Clear();
+    }
+
+    [AvaloniaFact]
+    public void The_command_line_pastes_the_transformed_text()
+    {
+        var box = new CommandTextBox { PasteTransform = t => "[" + t + "]" };
+        var window = new Window { Content = box };
+        window.Show();
+        box.Text = "say ";
+        box.CaretIndex = 4;
+        box.InsertText("x");
+        Assert.Equal("say x", box.Text);
+        Assert.Equal(5, box.CaretIndex);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_special_character_switches_take_effect_on_the_command_line()
+    {
+        await using var h = TransportHarness.Create();
+        var tab = await h.ConnectAsync("Chars");
+        var profile = tab.Session!.Profile;
+        h.ViewModel.Prefs.Set("SepCharEn", profile, "0");
+        Assert.Equal("0", profile.Options["pref.SepCharEn"]);
+        tab.Input.Submit("say a;b");
+        await h.WaitSent(tab, "say a;b\r\n");
+        h.ViewModel.Prefs.Set("SepCharEn", profile, "1");
+        Assert.False(profile.Options.ContainsKey("pref.SepCharEn"));
+        tab.Input.Submit("say c;say d");
+        await h.WaitSent(tab, "say c\r\nsay d\r\n");
+    }
+
+    [AvaloniaFact]
+    public async Task View_log_opens_a_coloured_log()
+    {
+        await using var h = TransportHarness.Create();
+        var path = h.Dir.File("session.log");
+        File.WriteAllText(path, "\u001b[31mred line\u001b[0m\nplain line\n");
+        var log = await h.ViewModel.ViewLogAsync(path);
+        Assert.NotNull(log);
+        Assert.Equal(2, log!.Output.Count);
+        Assert.Equal("red line", log.Output[log.Output.FirstIndex].Text);
+        Assert.False(log.Output[log.Output.FirstIndex].StyleAt(0).Foreground.IsDefault);
+        Assert.Contains("2 lines", log.Summary);
+        Assert.Null(await h.ViewModel.ViewLogAsync(h.Dir.File("missing.log")));
+
+        using var errors = new BindingErrors();
+        var window = new AMud.App.Views.LogViewerWindow { DataContext = log };
+        window.Show();
+        Ui.Drain();
+        log.Find.Open();
+        log.Find.Query = "plain";
+        Ui.Drain();
+        Assert.NotNull(log.Find.Current);
+        window.Close();
+        Assert.Empty(errors.Errors);
+    }
+}

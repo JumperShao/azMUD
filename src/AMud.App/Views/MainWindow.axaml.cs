@@ -279,7 +279,8 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
             });
             e.Handled = true;
         }
-        else if (!view.CommandInput.IsFocused) view.CommandInput.Focus();
+        // A capture window's own command line keeps what is typed in it.
+        else if (!view.CommandInput.IsFocused && FocusManager?.GetFocusedElement() is not AMud.App.Controls.CommandTextBox) view.CommandInput.Focus();
     }
 
     // ------------------------------------------------------------------ edit actions

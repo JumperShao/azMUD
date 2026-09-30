@@ -1,4 +1,5 @@
 using AMud.Client.Ansi;
+using AMud.Client.Mxp;
 using AMud.Client.Net;
 using AMud.Client.Telnet;
 using AMud.Core.Text;
@@ -65,6 +66,25 @@ public sealed class ClientSessionOptions
     public bool LogCommands { get; set; } = true;
 
     /// <summary>
+    /// cMUD's "Log after triggers are executed" (<c>LogAfterTrig</c>, on by default): the log gets the line as triggers
+    /// left it (#SUB, #PSUB, #CW). Off, it gets the line as the MUD sent it, before any trigger ran; a trigger's #GAG then
+    /// does not keep it out of the log (only #GAGLOG does).
+    /// </summary>
+    public bool LogAfterTriggers { get; set; } = true;
+
+    /// <summary>
+    /// cMUD's anti-spam (<c>SpamLimit</c>): the most times the same command is sent in a row before
+    /// <see cref="SpamCommand"/> is sent in between. 0 (the default) is off.
+    /// </summary>
+    public int SpamLimit { get; set; }
+
+    /// <summary>cMUD's <c>SpamLen</c>: commands shorter than this are not counted by the anti-spam.</summary>
+    public int SpamMinLength { get; set; }
+
+    /// <summary>cMUD's <c>SpamCommand</c>: the command that breaks the chain of repeats (typically <c>look</c>). Empty: off.</summary>
+    public string SpamCommand { get; set; } = "";
+
+    /// <summary>
     /// Maximum nesting of scripts started by the session itself: a trigger, event, class or alarm script whose script
     /// starts another one (#RAISE, #FIRE, #SHOWPROMPT, a variable change firing an expression trigger...). Deeper
     /// scripts are not run and an error is shown, so a script that keeps re-running itself cannot overflow the stack.
@@ -76,6 +96,13 @@ public sealed class ClientSessionOptions
 
     /// <summary>Interpret MXP when the server negotiates it.</summary>
     public bool EnableMxp { get; set; } = true;
+
+    /// <summary>
+    /// The MXP preferences that change how MXP text is interpreted (links underlined, tags shown for debugging, the
+    /// custom line tags 20–99, elements switched off). The same object is used by every MXP interpreter the session
+    /// makes, so a change applies to the text that follows.
+    /// </summary>
+    public MxpDisplayOptions Mxp { get; set; } = new();
 
     /// <summary>Interpret MSP "!!SOUND(...)" / "!!MUSIC(...)" lines.</summary>
     public bool EnableMsp { get; set; } = true;

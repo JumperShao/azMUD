@@ -79,6 +79,15 @@ public sealed class MudOutputView : UserControl
     public static readonly StyledProperty<bool> DetectUrlsProperty =
         MudTextView.DetectUrlsProperty.AddOwner<MudOutputView>();
 
+    public static readonly StyledProperty<double> LineSpacingProperty =
+        MudTextView.LineSpacingProperty.AddOwner<MudOutputView>();
+
+    public static readonly StyledProperty<int> WrapIndentProperty =
+        MudTextView.WrapIndentProperty.AddOwner<MudOutputView>();
+
+    public static readonly StyledProperty<bool> UnderlineLinksProperty =
+        MudTextView.UnderlineLinksProperty.AddOwner<MudOutputView>();
+
     /// <summary>The owner's context-menu entries (#MENU items, MXP link menus); null: the standard menu only.</summary>
     public static readonly StyledProperty<IOutputMenuProvider?> MenuProviderProperty =
         AvaloniaProperty.Register<MudOutputView, IOutputMenuProvider?>(nameof(MenuProvider));
@@ -133,6 +142,9 @@ public sealed class MudOutputView : UserControl
             view.Bind(MudTextView.TimestampFormatProperty, this.GetObservable(TimestampFormatProperty));
             view.Bind(MudTextView.TimestampForegroundProperty, this.GetObservable(TimestampForegroundProperty));
             view.Bind(MudTextView.DetectUrlsProperty, this.GetObservable(DetectUrlsProperty));
+            view.Bind(MudTextView.LineSpacingProperty, this.GetObservable(LineSpacingProperty));
+            view.Bind(MudTextView.WrapIndentProperty, this.GetObservable(WrapIndentProperty));
+            view.Bind(MudTextView.UnderlineLinksProperty, this.GetObservable(UnderlineLinksProperty));
             view.SelectionCompleted += (_, _) => SelectionCompleted?.Invoke(this, EventArgs.Empty);
             view.Clicked += (_, click) =>
             {
@@ -224,6 +236,9 @@ public sealed class MudOutputView : UserControl
     public string TimestampFormat { get => GetValue(TimestampFormatProperty); set => SetValue(TimestampFormatProperty, value); }
     public IBrush? TimestampForeground { get => GetValue(TimestampForegroundProperty); set => SetValue(TimestampForegroundProperty, value); }
     public bool DetectUrls { get => GetValue(DetectUrlsProperty); set => SetValue(DetectUrlsProperty, value); }
+    public double LineSpacing { get => GetValue(LineSpacingProperty); set => SetValue(LineSpacingProperty, value); }
+    public int WrapIndent { get => GetValue(WrapIndentProperty); set => SetValue(WrapIndentProperty, value); }
+    public bool UnderlineLinks { get => GetValue(UnderlineLinksProperty); set => SetValue(UnderlineLinksProperty, value); }
     public IOutputMenuProvider? MenuProvider { get => GetValue(MenuProviderProperty); set => SetValue(MenuProviderProperty, value); }
 
     /// <summary>Raised when the output (main or live pane) is right-clicked.</summary>

@@ -58,13 +58,19 @@ public sealed class ClientMudSession : IMudSession
 
     public void Connect(string host, int port)
     {
-        if (!_loaded)
-        {
-            // cMUD's onLoad: the session's settings are loaded (raised once, before the first onConnect).
-            _loaded = true;
-            _session.Post(() => _session.RaiseEvent("onLoad"));
-        }
+        RaiseLoad();
         _session.Connect(host, port);
+    }
+
+    /// <summary>Open offline: the session's settings are loaded (onLoad runs) without connecting.</summary>
+    public void OpenOffline() => RaiseLoad();
+
+    private void RaiseLoad()
+    {
+        if (_loaded) return;
+        // cMUD's onLoad: the session's settings are loaded (raised once, before the first onConnect).
+        _loaded = true;
+        _session.Post(() => _session.RaiseEvent("onLoad"));
     }
 
     public void Disconnect() => _session.Disconnect();

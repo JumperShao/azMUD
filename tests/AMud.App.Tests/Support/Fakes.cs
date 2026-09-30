@@ -202,6 +202,18 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
         return ExportPath is null ? Task.CompletedTask : export.ExportCommand.ExecuteAsync(null);
     }
 
+    /// <summary>The Define Macro dialogs shown; <see cref="EditDefineMacro"/> "presses the key and types" before they return.</summary>
+    public List<DefineMacroViewModel> DefineMacros { get; } = new();
+
+    public Action<DefineMacroViewModel>? EditDefineMacro { get; set; }
+
+    public Task ShowDefineMacroAsync(DefineMacroViewModel macro)
+    {
+        DefineMacros.Add(macro);
+        EditDefineMacro?.Invoke(macro);
+        return Task.CompletedTask;
+    }
+
     /// <summary>The reports shown (the Compatibility Report after an import).</summary>
     public List<ReportViewModel> Reports { get; } = new();
 

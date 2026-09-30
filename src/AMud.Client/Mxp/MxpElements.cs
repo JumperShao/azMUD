@@ -33,6 +33,32 @@ public sealed record MxpTagEventArgs(string Tag, IReadOnlyDictionary<string, str
     public bool HasFlag(string name) => Attributes.ContainsKey(name);
 }
 
+/// <summary>Where an MXP element or entity comes from (the tabs of cMUD's Elements and Entities pages).</summary>
+public enum MxpElementOrigin
+{
+    /// <summary>Defined by the MUD (&lt;!ELEMENT&gt;, &lt;!ENTITY&gt;).</summary>
+    Mud,
+    /// <summary>Defined locally (#MXP on the command line).</summary>
+    User,
+    /// <summary>Built into the client.</summary>
+    System,
+}
+
+/// <summary>An MXP element for the tag table (cMUD's Elements page).</summary>
+/// <param name="Name">The element's name.</param>
+/// <param name="Origin">MUD-defined or built in.</param>
+/// <param name="Open">An open element (allowed in open mode) rather than a secure one.</param>
+/// <param name="Empty">An empty element (no closing tag).</param>
+/// <param name="Attributes">The attribute list (<c>name=default</c> where there is a default).</param>
+/// <param name="Definition">A custom element's definition, or null.</param>
+/// <param name="LineTag">A custom element's line tag number (20–99), or null.</param>
+/// <param name="Flag">A custom element's FLAG, or null.</param>
+public sealed record MxpElementSummary(string Name, MxpElementOrigin Origin, bool Open, bool Empty, string Attributes, string? Definition,
+    int? LineTag, string? Flag);
+
+/// <summary>An MXP entity for the tag table (cMUD's Entities page); a PRIVATE entity's value is null.</summary>
+public sealed record MxpEntitySummary(string Name, string? Value, MxpElementOrigin Origin, bool IsPrivate);
+
 /// <summary>An MXP element was closed: its name, attributes and plain-text content (for #MXPTRIG-style triggers).</summary>
 public sealed record MxpElementEventArgs(string Name, IReadOnlyDictionary<string, string> Attributes, string Text);
 
@@ -63,8 +89,14 @@ public sealed class MxpOptions
     /// </summary>
     public bool SuppressMarkupOnlyLines { get; set; } = true;
 
-    /// <summary>Links (&lt;SEND&gt;, &lt;A&gt;) are underlined so they are recognisable.</summary>
+    /// <summary>Links (&lt;SEND&gt;, &lt;A&gt;) are underlined so they are recognisable (unless <see cref="Display"/> says otherwise).</summary>
     public bool UnderlineLinks { get; set; } = true;
+
+    /// <summary>
+    /// The user's MXP preferences (underlined links, tags shown for debugging, elements switched off, the line tags'
+    /// properties), read as text arrives; the session shares one between its interpreters. Null: none.
+    /// </summary>
+    public MxpDisplayOptions? Display { get; set; }
 }
 
 /// <summary>Style overlay applied by an open MXP element on top of the ANSI style.</summary>

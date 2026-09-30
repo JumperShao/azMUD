@@ -361,6 +361,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             ConnectTo(profile);
             return;
         }
+        if (RestoreOpenSessions()) return; // RestoreSessions: the tabs open when aMUD last quit
         if (Preferences.ShowSessionsOnStartup) await ShowSessionsAsync();
     }
 
@@ -370,7 +371,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// Opens <paramref name="profile"/>: in the active tab while it has never had a session (the welcome tab), otherwise in
     /// a new tab, which becomes the active one. Returns the tab.
     /// </summary>
-    public SessionViewModel ConnectTo(Profile profile)
+    public SessionViewModel ConnectTo(Profile profile, bool connect = true)
     {
         var tab = _active.HasSession ? NewTab() : _active;
         if (!ReferenceEquals(tab, _active))
@@ -378,7 +379,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             Sessions.Insert(Sessions.IndexOf(_active) + 1, tab);
             Activate(tab);
         }
-        tab.ConnectTo(profile);
+        tab.ConnectTo(profile, connect);
         NotifyCommands();
         foreach (var name in ForwardedProperties) OnPropertyChanged(name);
         return tab;
@@ -412,10 +413,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
         if (IsSessionsListOpen) return;
         IsSessionsListOpen = true;
-        Profile? profile;
-        try { profile = await Windows.ShowSessionsAsync(); }
+        SessionChoice? choice;
+        try { choice = await Windows.ChooseSessionAsync(); }
         finally { IsSessionsListOpen = false; }
-        if (profile is not null && !_disposed) ConnectTo(profile);
+        if (choice is not null && !_disposed) OpenSession(choice); // MainWindowViewModel.Sessions.cs
     }
 
     /// <summary>Settings › Set Up Auto-Login: detects the active session's login now (see <see cref="AutoLog"/>).</summary>
@@ -632,9 +633,38 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void ResetLayout() => _active.ResetLayoutCommand.Execute(null);
 
+    /// <summary>Tools › Make Trigger…: a trigger from the output's selection (the pattern wizard, filled in).</summary>
+    [RelayCommand]
+    private void MakeTrigger() => _active.MakeTriggerCommand.Execute(null);
+
+    /// <summary>Tools › Make Alias…: an alias from the command line's text or the selection.</summary>
+    [RelayCommand]
+    private void MakeAlias() => _active.MakeAliasCommand.Execute(null);
+
+    /// <summary>Tools › Define Macro…: press a key, type its command.</summary>
+    [RelayCommand]
+    private Task DefineMacro() => _active.DefineMacro();
+
+    /// <summary>Tools › Record Path: starts recording the directions walked, or saves them as a path.</summary>
+    [RelayCommand]
+    private Task RecordPath() => _active.RecordPath();
+
+    /// <summary>View › Save Layout As…: the active tab's layout under a name, for its session.</summary>
+    [RelayCommand]
+    private Task SaveLayoutAs() => _active.SaveLayoutAs();
+
+    /// <summary>View › Load Layout…: one of the active session's layouts, the default one or aMUD's.</summary>
+    [RelayCommand]
+    private Task LoadLayout() => _active.LoadLayout();
+
+    /// <summary>View › Save Layout as Default: the active tab's layout for sessions without one of their own.</summary>
+    [RelayCommand]
+    private void SaveDefaultLayout() => _active.SaveDefaultLayout();
+
     /// <summary>The main window is closing: every tab saves its layout before the floating windows close.</summary>
     public void PrepareForShutdown()
     {
+        RecordOpenSessions();
         foreach (var session in Sessions) session.SaveAndFreezeLayout();
     }
 
@@ -866,6 +896,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         Display.OutputFontSize = Prefs.GetDouble("OutputFontSize", null);
         Display.SplitScrollback = Prefs.GetBool("SplitScroll", null);
         Display.WrapColumn = Prefs.GetBool("AutoWrap", null) ? 0 : Prefs.GetInt("WrapCol", null);
+        Display.LineSpacing = Prefs.GetInt("VerticalAdjust", null);
+        Display.WrapIndent = Prefs.GetInt("WrapIndent", null);
+        Display.UnderlineLinks = Prefs.GetBool("MXPUnderline", null);
+        // The package editor's colours (cMUD's stx IDs).
+        AMud.App.Controls.ScriptHighlighting.Apply(AMud.App.Controls.ScriptHighlighting.PreferenceIds.ToDictionary(id => id, id => Prefs.Get(id, null)));
     }
 
     /// <summary>Preferences changed (the Preferences window, %pref, a menu): every consumer applies them.</summary>
@@ -896,6 +931,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        RecordOpenSessions();
         _disposed = true;
         _clockTimer.Stop();
         foreach (var session in Sessions.ToList()) session.Dispose();

@@ -69,7 +69,7 @@ public sealed class ZScriptOptions
 /// see <c>src/AMud.ZScript/README.md</c>.
 /// </summary>
 /// <remarks>All members must be called on the host's script thread.</remarks>
-public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCompiler
+public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCompiler
 {
     private readonly Dictionary<(string Text, SyntaxChars Chars), ParsedScript> _scripts = new();
     private readonly ConditionalWeakTable<ParsedScript, object> _reported = new();
@@ -103,6 +103,8 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         Predefined = new PredefinedVariables(this);
         Files = new ScriptFiles(this);
         Ticks = new TickTimer(this);
+        ThreadStopHandlers.Waiting += OnThreadWaiting;
+        ThreadStopHandlers.Released += OnThreadReleased;
     }
 
     /// <summary>The command-line history (#HISTORY, #H-/#H+, <c>!!</c>, <c>!3</c>, <c>!text</c>).</summary>
@@ -274,6 +276,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
     {
         if (FindThread(id) is not { } thread) return false;
         thread.Stopped = true;
+        if (Trace is not null) RaiseTrace(ScriptTraceKind.ThreadEnd, $"{DescribeThread(thread)} stopped", null);
         if (ThreadStopHandlers.TryGetValue(thread.Id, out var stop)) stop();
         return true;
     }
@@ -449,7 +452,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
     public Task ProcessInputAsync(string input, ScriptContext? context = null)
     {
         var host = Host ?? throw new InvalidOperationException("The engine is not initialized.");
-        var chars = SyntaxChars.From(Profile.Syntax);
+        var chars = CommandLineChars(); // the profile's characters, less the ones switched off (ComCharEn...)
         if (input.Length > 0 && input[0] == chars.Direct)
         {
             SendCommand(input[1..], null);
@@ -461,7 +464,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
             return Task.CompletedTask;
         }
         // History: !! (last command), !3 (third entry), !text (last command starting with text).
-        if (input.Length > 1 && input[0] == HistoryChar && !char.IsWhiteSpace(input[1]))
+        if (input.Length > 1 && input[0] == HistoryChar && !char.IsWhiteSpace(input[1]) && SpecialCharEnabled("HistCharEn"))
         {
             if (History.Resolve(input[1..]) is not { } recalled)
             {
@@ -473,7 +476,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         History.Add(input);
         Push(LastInputs, input);
         string? window = null;
-        if (TryFocusPrefix(ref input, out var focusWindow, out var focus))
+        if (SpecialCharEnabled("FocusCharEn") && TryFocusPrefix(ref input, out var focusWindow, out var focus))
         {
             if (focusWindow is null) Host?.Ui?.FocusWindow(null);
             else if (Host?.Ui?.ExecuteInWindow(focusWindow, input, focus) == true) return Task.CompletedTask;
@@ -481,7 +484,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
             if (input.Trim().Length == 0) return Task.CompletedTask;
         }
         // >enter>e: non-standard directions for the mapper.
-        if (input.Length > 1 && input[0] == MapDirChar && char.IsLetter(input[1]))
+        if (input.Length > 1 && input[0] == MapDirChar && char.IsLetter(input[1]) && SpecialCharEnabled("MapDirCharEn"))
         {
             foreach (var dir in input.Split(MapDirChar, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
@@ -494,6 +497,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         ReportDiagnostics(script, null);
         var frame = RootFrame(context ?? new ScriptContext());
         frame.OutputWindow = window;
+        frame.Label = "command line";
         if (WarnUndefinedVariables) frame.UndefinedVariables = [];
         var run = Track(RunRootAsync(script.Root, frame));
         if (frame.UndefinedVariables is { Count: > 0 } undefined) HintUndefinedVariables(input, undefined, chars.Escape);
@@ -573,7 +577,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
 
     /// <summary>Parses a script (cached). Stored scripts use the default special characters.</summary>
     public ParsedScript Parse(string code, bool commandLine = false) =>
-        GetScript(code, commandLine ? SyntaxChars.From(Profile.Syntax) : SyntaxChars.Default);
+        GetScript(code, commandLine ? CommandLineChars() : SyntaxChars.Default);
 
     /// <summary>Evaluates an expression (<c>zs.eval</c>).</summary>
     public ZValue EvaluateExpression(string expression, ScriptContext? context = null)
@@ -697,6 +701,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
     private async Task RunRootAsync(ScriptBlock block, ExecutionFrame frame)
     {
         Interpreter.StartTimeSlice();
+        if (Trace is not null) TraceScript(ScriptTraceKind.ThreadStart, frame, "started");
         try
         {
             await Interpreter.RunBlockAsync(block, frame);
@@ -718,6 +723,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         {
             frame.Hold.Release();
             EndThread(frame);
+            if (Trace is not null) TraceScript(ScriptTraceKind.ThreadEnd, frame, "ended");
         }
     }
 
@@ -770,6 +776,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         var key = (code, chars);
         if (_scripts.TryGetValue(key, out var cached)) return cached;
         var parsed = ScriptParser.Parse(code, chars, zmud);
+        if (Trace is not null) RaiseTrace(ScriptTraceKind.Compile, "compiled " + Excerpt(code), null);
         if (_scripts.Count > 4000) _scripts.Clear();
         _scripts[key] = parsed;
         return parsed;

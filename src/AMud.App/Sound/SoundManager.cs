@@ -79,6 +79,12 @@ public sealed class SoundManager : IDisposable
     /// <summary>The <c>DownloadPlay</c> preference: a sound that had to be downloaded is played once it is there (on by default).</summary>
     public bool PlayAfterDownload { get; set; } = true;
 
+    /// <summary>
+    /// cMUD's MSP Sounds list: every sound requested is recorded there, and a sound (or class) switched off in it is not
+    /// played; a file of the user's replaces the MUD's. Null: no list.
+    /// </summary>
+    public SoundList? List { get; set; }
+
     /// <summary>The file of the sound playing on the MSP sound channel, or null.</summary>
     public string? CurrentSound { get { lock (_gate) return _sound?.File; } }
 
@@ -104,6 +110,12 @@ public sealed class SoundManager : IDisposable
             else StopChannel(ref _sound);
             return;
         }
+        var requestedName = request.FileName;
+        if (List is { } list)
+        {
+            if (list.Record(request) is not { } allowed) return; // switched off in the MSP Sounds list
+            request = allowed;
+        }
         if (Muted) return;
         lock (_gate)
         {
@@ -115,7 +127,9 @@ public sealed class SoundManager : IDisposable
             else if (_music is { } music && request.Continue && string.Equals(music.Request?.FileName, request.FileName, StringComparison.OrdinalIgnoreCase))
                 return; // C=1: the same music keeps playing
         }
-        var file = await ResolveAsync(request);
+        // A file the user chose in the MSP Sounds list may be anywhere on disk.
+        var file = Path.IsPathRooted(request.FileName) && File.Exists(request.FileName) ? request.FileName : await ResolveAsync(request);
+        List?.Resolved(request, file, requestedName);
         if (file is null)
         {
             Problem?.Invoke($"Sound not found: {request.FileName}");

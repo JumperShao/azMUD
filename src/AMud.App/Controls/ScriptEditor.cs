@@ -1,15 +1,22 @@
 using System.Xml;
+using AMud.App.Scripting;
 using AMud.Core.Model;
 using AvaloniaEdit;
+using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Document;
+using AvaloniaEdit.Editing;
+using AvaloniaEdit.Folding;
 using AvaloniaEdit.Highlighting;
 using AvaloniaEdit.Highlighting.Xshd;
 using AvaloniaEdit.Rendering;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
+using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform;
+using Avalonia.Threading;
 
 namespace AMud.App.Controls;
 
@@ -23,6 +30,12 @@ public sealed record EditorMarker(int Offset, int Length, string Message, bool I
 /// underlined with a wavy line (syntax errors from the script parser), and <see cref="CaretLine"/> /
 /// <see cref="CaretColumn"/> report the caret for the status bar.
 /// </summary>
+/// <remarks>
+/// With a <see cref="ScriptAssistance"/> (the inherited <see cref="AssistanceProperty"/>, set by the package editor) a
+/// zScript or Lua script gets cMUD's editor help: a completion list while typing <c>#</c>, <c>%</c>, <c>@</c>, <c>$</c> or
+/// <c>zs.</c> names (Ctrl+Space opens it anywhere), the syntax of the command or function the caret is in under the
+/// text, folding of <c>{}</c> blocks, the matching brace highlighted, and F1 for the reference at the caret.
+/// </remarks>
 public sealed class ScriptEditor : UserControl
 {
     public static readonly StyledProperty<string?> TextProperty =
@@ -58,8 +71,25 @@ public sealed class ScriptEditor : UserControl
     public static readonly StyledProperty<IBrush?> WarningBrushProperty =
         AvaloniaProperty.Register<ScriptEditor, IBrush?>(nameof(WarningBrush), Brushes.Orange);
 
+    /// <summary>
+    /// The editor help (completion, hints, F1) for the scripts below the element it is set on (the package editor window):
+    /// inherited, so every script editor of the window uses it.
+    /// </summary>
+    public static readonly AttachedProperty<ScriptAssistance?> AssistanceProperty =
+        AvaloniaProperty.RegisterAttached<ScriptEditor, AvaloniaObject, ScriptAssistance?>("Assistance", inherits: true);
+
+    public static ScriptAssistance? GetAssistance(AvaloniaObject element) => element.GetValue(AssistanceProperty);
+
+    public static void SetAssistance(AvaloniaObject element, ScriptAssistance? value) => element.SetValue(AssistanceProperty, value);
+
     private readonly TextEditor _editor;
     private readonly MarkerRenderer _markers;
+    private readonly BraceRenderer _braces;
+    private readonly Border _hintBar;
+    private readonly TextBlock _hintText;
+    private readonly DispatcherTimer _foldTimer;
+    private FoldingManager? _folding;
+    private CompletionWindow? _completion;
     private bool _syncing;
 
     public ScriptEditor()
@@ -83,10 +113,32 @@ public sealed class ScriptEditor : UserControl
             try { SetCurrentValue(TextProperty, _editor.Text); }
             finally { _syncing = false; }
         };
-        _editor.TextArea.Caret.PositionChanged += (_, _) => UpdateCaret();
+        _editor.TextArea.Caret.PositionChanged += (_, _) => OnCaretMoved();
+        _editor.TextArea.TextEntered += OnTextEntered;
+        _editor.TextArea.AddHandler(KeyDownEvent, OnEditorKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _markers = new MarkerRenderer(this);
+        _braces = new BraceRenderer(this);
         _editor.TextArea.TextView.BackgroundRenderers.Add(_markers);
-        Content = _editor;
+        _editor.TextArea.TextView.BackgroundRenderers.Add(_braces);
+        _editor.TextArea.TextView.BackgroundRenderers.Add(new AMud.App.Spelling.ScriptSpellingRenderer(_editor)); // SpellCheckEditor
+        _editor.Document.TextChanged += (_, _) => ScheduleFolding();
+
+        _hintText = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11.5 };
+        _hintText.Classes.Add("scriptHint");
+        _hintBar = new Border { Child = _hintText, IsVisible = false, Padding = new Thickness(8, 3) };
+        _hintBar.Classes.Add("scriptHint");
+        var panel = new DockPanel();
+        DockPanel.SetDock(_hintBar, Avalonia.Controls.Dock.Bottom);
+        panel.Children.Add(_hintBar);
+        panel.Children.Add(_editor);
+        Content = panel;
+
+        _foldTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _foldTimer.Tick += (_, _) =>
+        {
+            _foldTimer.Stop();
+            UpdateFoldings();
+        };
     }
 
     public string? Text { get => GetValue(TextProperty); set => SetValue(TextProperty, value); }
@@ -104,6 +156,22 @@ public sealed class ScriptEditor : UserControl
     /// <summary>The wrapped AvaloniaEdit editor (tests, focus).</summary>
     internal TextEditor Editor => _editor;
 
+    /// <summary>The open completion list (tests), or null.</summary>
+    internal CompletionWindow? CompletionPopup => _completion;
+
+    /// <summary>The parameter hint under the text (tests), or null when none is shown.</summary>
+    internal string? HintText => _hintBar.IsVisible ? _hintText.Text : null;
+
+    /// <summary>The folded blocks the editor offers (tests).</summary>
+    internal IReadOnlyList<(int Start, int End)> Foldings =>
+        _folding?.AllFoldings.Select(f => (f.StartOffset, f.EndOffset)).ToList() ?? [];
+
+    /// <summary>The brace at the caret and its partner, as highlighted (tests), or null.</summary>
+    internal (int Brace, int? Partner)? BraceMatch => _braces.Match;
+
+    /// <summary>The script help, when this is a script (not XML) and the package editor supplies it.</summary>
+    private ScriptAssistance? Assistance => HighlightingName is { Length: > 0 } ? null : GetValue(AssistanceProperty);
+
     /// <summary>Focuses the text and puts the caret at <paramref name="offset"/>.</summary>
     public void FocusAt(int offset)
     {
@@ -111,10 +179,53 @@ public sealed class ScriptEditor : UserControl
         _editor.TextArea.Focus();
     }
 
-    protected override void OnGotFocus(Avalonia.Input.FocusChangedEventArgs e)
+    protected override void OnGotFocus(FocusChangedEventArgs e)
     {
         base.OnGotFocus(e);
         UpdateCaret();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        ScriptHighlighting.Changed += OnHighlightingChanged;
+        ApplyHighlighting();
+        if (HighlightingName is not { Length: > 0 } && _folding is null) _folding = FoldingManager.Install(_editor.TextArea);
+        UpdateFoldings();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        ScriptHighlighting.Changed -= OnHighlightingChanged;
+        _foldTimer.Stop();
+        _completion?.Close();
+        if (_folding is { } folding)
+        {
+            FoldingManager.Uninstall(folding);
+            _folding = null;
+        }
+    }
+
+    private void OnHighlightingChanged() => Dispatcher.UIThread.Post(ApplyHighlighting);
+
+    private void ApplyHighlighting()
+    {
+        _editor.SyntaxHighlighting = HighlightingName is { Length: > 0 } name
+            ? HighlightingManager.Instance.GetDefinition(name)
+            : ScriptHighlighting.For(Language);
+        // cMUD's stxBackground and stxText (Preferences › General › Editor colours); the theme's without them.
+        if (HighlightingName is not { Length: > 0 } && ScriptHighlighting.Background is { } back) _editor.Background = back;
+        else _editor.ClearValue(TextEditor.BackgroundProperty);
+        if (HighlightingName is not { Length: > 0 } && ScriptHighlighting.Foreground is { } fore) _editor.Foreground = fore;
+        else _editor.ClearValue(TextEditor.ForegroundProperty);
+    }
+
+    private void OnCaretMoved()
+    {
+        UpdateCaret();
+        _braces.Update();
+        UpdateHint();
     }
 
     private void UpdateCaret()
@@ -137,15 +248,166 @@ public sealed class ScriptEditor : UserControl
             }
         }
         else if (change.Property == LanguageProperty || change.Property == HighlightingNameProperty)
-            _editor.SyntaxHighlighting = HighlightingName is { Length: > 0 } name
-                ? HighlightingManager.Instance.GetDefinition(name)
-                : ScriptHighlighting.For(Language);
+        {
+            ApplyHighlighting();
+            UpdateFoldings();
+        }
         else if (change.Property == ShowLineNumbersProperty) _editor.ShowLineNumbers = ShowLineNumbers;
         else if (change.Property == IsReadOnlyProperty) _editor.IsReadOnly = IsReadOnly;
         else if (change.Property == WordWrapProperty) _editor.WordWrap = WordWrap;
         else if (change.Property == MarkersProperty || change.Property == ErrorBrushProperty || change.Property == WarningBrushProperty)
             _editor.TextArea.TextView.InvalidateLayer(KnownLayer.Selection);
+        else if (change.Property == AssistanceProperty) UpdateHint();
     }
+
+    // ------------------------------------------------------------------ keys: F1, Ctrl+Space
+
+    private void OnEditorKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F1 && e.KeyModifiers == KeyModifiers.None && Assistance is { } help)
+        {
+            // cMUD: "F1 help on cursor command or function".
+            help.ShowHelp(HelpTopic());
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.Control && !IsReadOnly)
+        {
+            e.Handled = ShowCompletion(explicitRequest: true);
+        }
+    }
+
+    /// <summary>The help topic at the caret (F1).</summary>
+    internal string? HelpTopic() => ScriptAssistance.HelpTopicAt(_editor.Text, _editor.TextArea.Caret.Offset, Language);
+
+    // ------------------------------------------------------------------ completion
+
+    private void OnTextEntered(object? sender, TextInputEventArgs e)
+    {
+        if (IsReadOnly || Assistance is null || string.IsNullOrEmpty(e.Text)) return;
+        if (_completion is not null) return; // the open list filters itself as the word grows
+        var c = e.Text[^1];
+        if (char.IsLetter(c) || c == '.') ShowCompletion(explicitRequest: false);
+    }
+
+    /// <summary>Opens the completion list for the word at the caret; false when nothing completes there.</summary>
+    internal bool ShowCompletion(bool explicitRequest)
+    {
+        if (Assistance is not { } help) return false;
+        var caret = _editor.TextArea.Caret.Offset;
+        if (help.Complete(_editor.Text, caret, Language, explicitRequest) is not { Items.Count: > 0 } completion) return false;
+        _completion?.Close();
+        var window = new CompletionWindow(_editor.TextArea)
+        {
+            StartOffset = completion.Start,
+            EndOffset = caret,
+            CloseWhenCaretAtBeginning = true,
+            // In the window's overlay layer (the list is part of the window: screenshots, no separate OS popup).
+            ShouldUseOverlayLayer = true,
+        };
+        window.CompletionList.Width = 280; // room for "#ALARM  (#ALA)"
+        foreach (var item in completion.Items) window.CompletionList.CompletionData.Add(new CompletionEntry(item));
+        window.CompletionList.SelectItem(completion.Prefix);
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_completion, window)) _completion = null;
+            UpdateHint();
+        };
+        _completion = window;
+        window.Show();
+        return true;
+    }
+
+    /// <summary>Accepts the selected completion (tests: as Enter or Tab would).</summary>
+    internal void AcceptCompletion()
+    {
+        if (_completion is not { } window) return;
+        var item = window.CompletionList.SelectedItem ?? window.CompletionList.CurrentList?.FirstOrDefault();
+        if (item is not null)
+            item.Complete(_editor.TextArea, new TextSegment { StartOffset = window.StartOffset, EndOffset = window.EndOffset }, EventArgs.Empty);
+        window.Hide();
+    }
+
+    /// <summary>An item of the completion list: the label, and the syntax and summary beside the list.</summary>
+    private sealed class CompletionEntry(ScriptCompletionItem item) : ICompletionData
+    {
+        public IImage? Image => null;
+        public string Text => item.Text;
+        public object Content => item.Label;
+        public object? Description =>
+            item.Signature is null && item.Description is null ? null
+            : string.Join("\n", new[] { item.Signature, item.Description }.Where(s => !string.IsNullOrEmpty(s)));
+        public double Priority => 0;
+
+        public void Complete(TextArea textArea, ISegment completionSegment, EventArgs insertionRequestEventArgs) =>
+            textArea.Document.Replace(completionSegment, item.Text);
+    }
+
+    // ------------------------------------------------------------------ the parameter hint
+
+    private void UpdateHint()
+    {
+        var hint = Assistance is { } help && !IsReadOnly ? help.SignatureAt(_editor.Text, _editor.TextArea.Caret.Offset, Language) : null;
+        _hintText.Text = hint?.Text;
+        _hintBar.IsVisible = hint is not null;
+    }
+
+    // ------------------------------------------------------------------ folding
+
+    private void ScheduleFolding()
+    {
+        if (_folding is null) return;
+        _foldTimer.Stop();
+        _foldTimer.Start();
+    }
+
+    private void UpdateFoldings()
+    {
+        if (_folding is not { } folding) return;
+        var text = _editor.Text;
+        var blocks = HighlightingName is { Length: > 0 } ? [] : ScriptText.Blocks(text, Language);
+        folding.UpdateFoldings(blocks.Select(b => new NewFolding(b.Start, b.End) { Name = FoldName(text, b) }), -1);
+    }
+
+    private static string FoldName(string text, ScriptBlock block) =>
+        text[block.Start] == '{' ? "{…}" : text[block.Start..Math.Min(text.Length, text.IndexOfAny([' ', '\n', '('], block.Start) is var s and >= 0 ? s : text.Length)] + " …";
+
+    /// <summary>Folds updated now (tests; they are otherwise updated shortly after a change).</summary>
+    internal void RefreshFoldings() => UpdateFoldings();
+
+    // ------------------------------------------------------------------ drawing
+
+    /// <summary>Highlights the bracket at the caret and its partner (red when it has none).</summary>
+    private sealed class BraceRenderer(ScriptEditor owner) : IBackgroundRenderer
+    {
+        public KnownLayer Layer => KnownLayer.Selection;
+
+        public (int Brace, int? Partner)? Match { get; private set; }
+
+        public void Update()
+        {
+            var editor = owner._editor;
+            var match = owner.HighlightingName is { Length: > 0 } ? null : ScriptText.MatchBrace(editor.Text, editor.TextArea.Caret.Offset, owner.Language);
+            if (match == Match) return;
+            Match = match;
+            editor.TextArea.TextView.InvalidateLayer(KnownLayer.Selection);
+        }
+
+        public void Draw(TextView textView, DrawingContext drawingContext)
+        {
+            if (Match is not { } match || textView.Document is not { } document) return;
+            var good = match.Partner is not null;
+            var brush = owner.FindBrush(good ? "ScriptBraceMatchBrush" : "ScriptBraceMismatchBrush") ?? new SolidColorBrush(good ? Color.FromArgb(0x60, 0x5A, 0x8F, 0xE8) : Color.FromArgb(0x70, 0xE0, 0x50, 0x50));
+            foreach (var offset in match.Partner is { } partner ? new[] { match.Brace, partner } : [match.Brace])
+            {
+                if (offset < 0 || offset >= document.TextLength) continue;
+                foreach (var rect in BackgroundGeometryBuilder.GetRectsForSegment(textView, new TextSegment { StartOffset = offset, Length = 1 }))
+                    drawingContext.DrawRectangle(brush, null, rect.Inflate(new Thickness(0.5, 0)), 2, 2);
+            }
+        }
+    }
+
+    private IBrush? FindBrush(string key) =>
+        this.TryFindResource(key, ActualThemeVariant, out var value) && value is IBrush brush ? brush : null;
 
     /// <summary>Draws a wavy underline under each marker.</summary>
     private sealed class MarkerRenderer(ScriptEditor owner) : IBackgroundRenderer
@@ -190,10 +452,62 @@ public sealed class ScriptEditor : UserControl
     }
 }
 
-/// <summary>Loads the bundled .xshd highlighting definitions (Assets/Highlighting) once per language.</summary>
+/// <summary>
+/// Loads the bundled .xshd highlighting definitions (Assets/Highlighting) once per language, with the editor colours of
+/// the preferences (cMUD's <c>stx…</c> IDs, Preferences › General › Editor colours) in place of the built-in ones.
+/// </summary>
 public static class ScriptHighlighting
 {
     private static readonly Dictionary<ScriptLanguage, IHighlightingDefinition?> Cache = new();
+    private static IReadOnlyDictionary<string, string> _colors = new Dictionary<string, string>();
+
+    /// <summary>
+    /// Which named colour of which definition each editor colour preference sets (cMUD's <c>stx</c> IDs). zScript's
+    /// variables and <c>%1</c> parameters share stxVariable; Lua's keywords take stxCommand and its library names stxFunction.
+    /// </summary>
+    public static IReadOnlyDictionary<string, (string ZScript, string? Lua)[]> ColorMap { get; } = new Dictionary<string, (string, string?)[]>
+    {
+        ["stxComment"] = [("Comment", "Comment")],
+        ["stxCommand"] = [("Command", "Keyword")],
+        ["stxVariable"] = [("Variable", null), ("Param", null)],
+        ["stxFunction"] = [("Function", "Builtin")],
+        ["stxOperator"] = [("Operator", null)],
+        ["stxLogical"] = [("Logical", null)],
+        ["stxDelim"] = [("Brace", null)],
+    };
+
+    /// <summary>The editor colour preferences that go into the definitions (the others are the editor's text and background).</summary>
+    public static IReadOnlyList<string> PreferenceIds { get; } = ["stxBackground", "stxText", .. ColorMap.Keys];
+
+    /// <summary>Raised when the colours change (every open script editor redraws).</summary>
+    public static event Action? Changed;
+
+    /// <summary>The editor's background (<c>stxBackground</c>), or null for the theme's.</summary>
+    public static IBrush? Background { get; private set; }
+
+    /// <summary>The editor's text colour (<c>stxText</c>), or null for the theme's.</summary>
+    public static IBrush? Foreground { get; private set; }
+
+    /// <summary>
+    /// Applies the editor colours: <paramref name="colors"/> maps a preference id to <c>#RRGGBB</c> (empty or missing: the
+    /// built-in colour). The definitions are loaded again with them, and open editors redraw.
+    /// </summary>
+    public static void Apply(IReadOnlyDictionary<string, string> colors)
+    {
+        var normalized = colors.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).ToDictionary(kv => kv.Key, kv => kv.Value.Trim(), StringComparer.OrdinalIgnoreCase);
+        if (normalized.Count == _colors.Count && normalized.All(kv => _colors.TryGetValue(kv.Key, out var v) && v == kv.Value)) return;
+        _colors = normalized;
+        Background = Brush(normalized.GetValueOrDefault("stxBackground"));
+        Foreground = Brush(normalized.GetValueOrDefault("stxText"));
+        Cache.Clear();
+        Changed?.Invoke();
+    }
+
+    /// <summary>The colour a named colour of a definition has now (tests), or null.</summary>
+    public static Color? ColorOf(ScriptLanguage language, string name) =>
+        For(language)?.GetNamedColor(name)?.Foreground?.GetColor(null!) is { } c ? c : null;
+
+    private static IBrush? Brush(string? value) => value is not null && Color.TryParse(value, out var c) ? new SolidColorBrush(c) : null;
 
     public static IHighlightingDefinition? For(ScriptLanguage language)
     {
@@ -206,7 +520,10 @@ public static class ScriptHighlighting
         try
         {
             using var stream = AssetLoader.Open(new Uri($"avares://AMud.App/Assets/Highlighting/{file}"));
-            using var reader = XmlReader.Create(stream);
+            var xml = new XmlDocument();
+            xml.Load(stream);
+            ApplyColors(xml, language);
+            using var reader = new XmlNodeReader(xml);
             def = HighlightingLoader.Load(reader, HighlightingManager.Instance);
         }
         catch (Exception ex) when (ex is IOException or XmlException or HighlightingDefinitionInvalidException)
@@ -216,5 +533,21 @@ public static class ScriptHighlighting
         }
         Cache[language] = def;
         return def;
+    }
+
+    /// <summary>Sets the <c>&lt;Color name="…" foreground="…"&gt;</c> of the definition from the preferences.</summary>
+    private static void ApplyColors(XmlDocument xml, ScriptLanguage language)
+    {
+        if (_colors.Count == 0) return;
+        foreach (XmlElement color in xml.GetElementsByTagName("Color"))
+        {
+            var name = color.GetAttribute("name");
+            foreach (var (id, targets) in ColorMap)
+            {
+                if (!_colors.TryGetValue(id, out var value) || !Color.TryParse(value, out var parsed)) continue;
+                if (targets.Any(t => (language == ScriptLanguage.Lua ? t.Lua : t.ZScript) == name))
+                    color.SetAttribute("foreground", $"#{parsed.R:X2}{parsed.G:X2}{parsed.B:X2}");
+            }
+        }
     }
 }

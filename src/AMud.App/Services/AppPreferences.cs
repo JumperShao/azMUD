@@ -68,6 +68,15 @@ public sealed class AppPreferences
     /// <summary>No longer used (the dock layout keeps the map's size); kept so older preference files round-trip.</summary>
     public double MapperPanelWidth { get; set; } = 380;
 
+    /// <summary>
+    /// The session tabs open when aMUD last quit, in order (for the <c>RestoreSessions</c> preference): each the
+    /// session's name, with <c>\toffline</c> after it when it was not connected.
+    /// </summary>
+    public List<string> OpenSessions { get; set; } = [];
+
+    /// <summary>The index in <see cref="OpenSessions"/> of the tab that was active.</summary>
+    public int ActiveSession { get; set; }
+
     /// <summary>The registry's other application-wide values, by preference id (case-insensitive), canonical strings.</summary>
     public Dictionary<string, string> Values
     {
@@ -79,6 +88,7 @@ public sealed class AppPreferences
     {
         var copy = (AppPreferences)MemberwiseClone();
         copy._values = new Dictionary<string, string>(_values, StringComparer.OrdinalIgnoreCase);
+        copy.OpenSessions = [.. OpenSessions];
         return copy;
     }
 }

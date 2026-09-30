@@ -418,6 +418,12 @@ public sealed partial class StatusWindowViewModel : ViewModelBase
     /// <summary>The window's background (<c>StatusBackColor</c>), or null for the theme's.</summary>
     [ObservableProperty] public partial IBrush? Background { get; set; }
 
+    /// <summary>The window's font (cMUD's <c>StatusFontName</c>), or null for the output's.</summary>
+    [ObservableProperty] public partial FontFamily? Font { get; set; }
+
+    /// <summary>The window's font size (<c>StatusFontSize</c>), or null for the output's.</summary>
+    [ObservableProperty] public partial double? FontSize { get; set; }
+
     /// <summary>The whole text, lines joined with new lines (tests, the window's tooltip).</summary>
     public string Text => _text;
 

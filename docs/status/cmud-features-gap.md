@@ -30,9 +30,9 @@ Features (§1–§18, one row per feature):
 
 | Status | Rows | of which planned or in progress |
 |---|---:|---:|
-| Implemented | 128 | 2 |
+| Implemented | 141 | 2 |
 | Partial | 31 | 1 |
-| Missing | 53 | 14 |
+| Missing | 40 | 14 |
 | N/A | 15 | – |
 | In progress (new code, no cMUD equivalent) | 2 | 2 |
 | **Total** | **229** | **19** |
@@ -41,22 +41,21 @@ Preferences (§19, one row per cMUD `%pref` ID; details and scopes in §19):
 
 | Status | IDs |
 |---|---:|
-| Implemented | 129 |
-| Partial | 60 |
-| Missing | 84 |
+| Implemented | 202 |
+| Partial | 29 |
+| Missing | 42 |
 | N/A | 52 |
 | **Total** | **325** |
 
 Another 18 preferences have no `%pref` ID, and the map file's `.ini` preferences are listed separately in §19.17.
 
 In short, the scripting engine, the protocols, import and the mapper core are close to cMUD. The largest gaps are all
-in the user interface: the package editor (code completion, hints, folding, reformatting), windows
-(a named window's own command line and status bar, `#MAKEWINDOW` options, customizable toolbars) and the command line
-(spell checking, the full-screen editor). Since September 2026 aMUD has a preferences framework like cMUD's: a registry
+in the user interface: the package editor (reformatting, variable links, spell checking), windows (customizable
+toolbars, a window's own settings) and the command line (auto-correct, the full-screen editor). Since September 2026 aMUD has a preferences framework like cMUD's: a registry
 of 186 preferences under cMUD's `%pref` IDs where cMUD has
 one, on 11 categories of a Preferences window with a search, "All sessions" values that each session can override, and
-`%pref` stored and re-applied per cMUD's rules (§19). What is left are the options aMUD has no feature for (spell
-checking, the MXP tables, the other fonts, anti-spam). Since late September 2026 aMUD also has cMUD's
+`%pref` stored and re-applied per cMUD's rules (§19). What is left are the options aMUD has no feature for (auto-correct,
+Pueblo, the editor font). Since late September 2026 aMUD also has cMUD's
 auto-reconnect, the timestamp column, #MENU items and MXP link menus in the output's context menu, clickable web
 addresses, File › Import's zMUD conversion with the Compatibility Report, dockable and floating panes with per-session
 layouts, and cMUD's status bar (coloured items, clickable gauges, MXP gauges and stats, the status window, the timers),
@@ -64,7 +63,14 @@ button appearance and the four button bars, colour schemes and the ANSI attribut
 back to cMUD, the syntax check and the package-wide Compatibility Report, cMUD's command-line keys (prefix recall, Down to
 keep a line, F1, Ctrl-R, Ctrl-K, the clock and column), SOCKS and telnet proxies with the connect timeout and the
 Emulation page, and the rest of the mapper editing (every location marker, Merge Rooms, favourites, the full Room
-Properties, zone scripts, map image export).
+Properties, zone scripts, map image export). The editor-assistance and windows pass of late September 2026 added the
+package editor's code completion, code hints, folding, brace matching, F1 and editor colours, all of cMUD's Script
+Debugger categories with the class tree and a search, Load/Save Layout, #MAKEWINDOW's options, a capture window's own
+command line and status bar, and the quick-create commands (a trigger or alias from the selection, Define Macro,
+Record Path). The sessions, logging and MXP pass added Open Offline, session icons and notes, composite sessions and
+reopening the tabs and the window's bounds, `LogAfterTrig` and File › View Log…, MXP `<FRAME>` and `<RELOCATE>`, the MXP
+preferences with the line tags and the debugger's MXP tag table, the MSP sound list, the anti-spam, colour syntax on paste,
+the command-line and status fonts, line spacing and wrap indent, the special-character switches and spell checking.
 
 ---
 
@@ -88,7 +94,7 @@ Properties, zone scripts, map image export).
 | Events | `#EVENT`/`#RAISE`, predefined events, several handlers per event | **Implemented** | `EventSetting` in `Settings.cs`; `ClientSession.RaiseEvent`; onLoad, onConnect, onDisconnect, onExit, onGMCP, gmcp.*, onMSDP, onMSSP, onRoomEnter/Create/Walk, onWalkEnd, onTick | – |
 | Event editor | Events edited in the package editor (name, parameters, script) | **Implemented** | Event panel in `src/AMud.App/Views/SettingsEditorWindow.axaml` (name, ID, parameters) | – |
 | Paths (speedwalks) | Named paths, custom directions, reverse, recording with `#MARK` | **Implemented** in scripts | `src/AMud.Mapper/Directions/Speedwalk.cs`, `src/AMud.ZScript/Runtime/Speedwalker.cs`; `#PATH`, `#MARK`, `#DIR` | – |
-| Path editor | Direction buttons, entry from the keypad, Reverse/Expand/Collapse, record-path shortcut (Ctrl-E) | **Partial**: the path is a plain text field | Path panel in `SettingsEditorWindow.axaml` | Direction buttons, keypad entry, Reverse/Expand/Collapse, and a Record Path menu command (S) |
+| Path editor | Direction buttons, entry from the keypad, Reverse/Expand/Collapse, record-path shortcut (Ctrl-E) | **Partial**: the path is a plain text field; Tools › Record Path (cMUD's Ctrl-E, September 2026) records the walk (#MARK) and saves it as a path, with "Recording path: .3n2e" in the status bar | Path panel in `SettingsEditorWindow.axaml`; `RecordPath` in `src/AMud.App/ViewModels/SessionViewModel.QuickCreate.cs`; `QuickCreateTests` | Direction buttons, keypad entry, Reverse/Expand/Collapse (S) |
 | Functions | Inline (`#VARFUNC`) and full (`#FUNCTION` with `#RESULT`/`#RETURN`) | **Implemented** | `FunctionSetting`; `ZScriptEngine.Run`; Lua function bodies | – |
 | Right-click menu items | `#MENU` items added to the output's context menu (with `%selword`) | **Implemented** (September 2026): the enabled MenuItem settings, by priority, above the standard items; captions expanded when the menu opens (`%selword`, `%selline` and `%selpos` are the right-clicked place's), `-` separators, sub-menus from `SubMenuClass`; the items of a sub-menu class (or of a class with a menu button) appear only there. `%caption` is the item's caption while it runs | `MenuFor`/`MenuEntries` in `src/AMud.App/ViewModels/SessionViewModel.Output.cs`, `IOutputMenuProvider` in `src/AMud.App/Controls/MudOutputView.cs`; `OutputMenuTests` | – |
 | Menu items on the menu bar | Menu objects placed on the main menu or toolbars | **Missing** | Fixed `NativeMenu` in `src/AMud.App/Views/MainMenu.cs` | A "Scripts" menu built from menu classes (S–M) |
@@ -158,16 +164,16 @@ The planned **cMUD-style package editor redesign** covers most of the rows marke
 | New and opened packages (added from the online KB) | File › New Package creates a package whose first module (same name, published) is added to the session's package list; File › Open loads a `.pkg` into its own tab and adds it to the list (a zMUD `.MUD` is converted first) | **Missing · Planned**: packages can only be added in the sessions dialog, and they are read-only copies | `AddPackage` in `src/AMud.App/ViewModels/SessionsViewModel.cs`, `src/AMud.App/Services/PackageLoader.cs` | Redesign (S) |
 | Package properties | Name, version, description; Save Package As | **Missing · Planned** | – | Redesign (S) |
 | Export from the UI | Export to `.pkg` or XML | **Implemented** (September 2026): File › Export Settings… writes the session's own settings and/or its loaded packages as a cMUD package (`.pkg`, SQLite 3) or cMUD XML with the lossless writers; a package on its own keeps its original rows (every sample package round trips through a session row for row), several parts become one file with a module per package, in the chosen order. The package editor's Export… does the same for a class or a tab | `src/AMud.App/Services/PackageExport.cs`, `ViewModels/ExportSettingsViewModel.cs`, `Views/ExportSettingsWindow.axaml`; `ExportSettingsTests` | – |
-| Syntax highlighting | Colours for commands, functions and variables; brace matching; colours set in the preferences | **Partial**: zScript and Lua highlighting; no brace matching, no XML highlighting, colours not configurable | `src/AMud.App/Controls/ScriptEditor.cs`, `src/AMud.App/Assets/Highlighting/*.xshd` | Brace matching and editor colour preferences (S) |
+| Syntax highlighting | Colours for commands, functions and variables; brace matching; colours set in the preferences | **Implemented** (September 2026): zScript and Lua highlighting (operators and logical operators too), XML on the XML tab; the bracket at the caret and its partner are highlighted (red when it has none; brackets in strings and comments are left out); the colours are cMUD's `stx` preferences (Preferences › General › Editor colours, §19.8) | `src/AMud.App/Controls/ScriptEditor.cs` (`ScriptHighlighting`, the brace renderer), `src/AMud.App/Scripting/ScriptText.cs`, `src/AMud.App/Assets/Highlighting/*.xshd`; `EditorAssistanceTests` | – |
 | Line numbers | Gutter with line numbers | **Implemented** | `ScriptEditor.ShowLineNumbers` | – |
 | Syntax check (Ctrl-K) | Moves the cursor to the error and shows the message | **Implemented** (September 2026): Ctrl+K (and the toolbar's Check Syntax) checks the selected setting's scripts and patterns, its unsaved draft included; the status bar shows the first problem and the caret moves to it. The script editor also underlines errors as you type. Ctrl+K on the command line checks the typed line | `SettingsEditorViewModel.SyntaxCheck.cs`, `SettingsEditorWindow.axaml.cs`, `ScriptCheck`; `ScriptCheckTests` | – |
 | Reformat script (Ctrl-M) | Pretty-prints a script as indented multi-line code | **Missing** | – | Formatter based on the parser's syntax tree (M) |
-| Code folding | Collapse blocks, indentation guides | **Missing** | – | AvaloniaEdit `FoldingManager` with brace folding (S) |
-| Code completion | Pop-up list of commands, functions and words while typing | **Missing** | – | AvaloniaEdit `CompletionWindow` fed from the command and function tables (M) |
-| Code hints | Syntax tooltip for the command or function being typed | **Missing** | – | Tooltips from `docs/reference` through `HelpLibrary` (S) |
+| Code folding | Collapse blocks, indentation guides | **Partial** (September 2026): `{}` blocks that span lines fold (AvaloniaEdit's `FoldingManager`), and in Lua also `function`, `if`, `do` and `repeat` blocks; braces in strings and comments are left out. No indentation guides | `ScriptText.Blocks` in `src/AMud.App/Scripting/ScriptText.cs`, `ScriptEditor.cs`; `EditorAssistanceTests` | Indentation guides (S) |
+| Code completion | Pop-up list of commands, functions and words while typing | **Implemented** (September 2026): typing `#` and a letter lists the commands (in the case typed, with their minimum abbreviation), `%` the functions and predefined variables, `@` the session's variables with their values, `$` the script's locals and named parameters; in Lua `zs.`, `zs.cmd.`, `zs.func.`, `zs.sys.`, `zs.var.` and the keywords; Ctrl+Space opens the list anywhere. Each item shows its syntax and summary from the command reference. Nothing is offered in strings or comments. Words of the MUD output are not in the list | `src/AMud.App/Scripting/ScriptAssistance.cs` (from AMud.ZScript's `ZScriptEngine.AllCommands`, `AllFunctions`, `PredefinedVariableNames`), `ScriptEditor.cs` (AvaloniaEdit's `CompletionWindow`); `EditorAssistanceTests` | – |
+| Code hints | Syntax tooltip for the command or function being typed | **Implemented** (September 2026): a hint line under the script shows the syntax of the `%function` whose parentheses hold the caret, else of the `#command` that starts the statement, with the argument the caret is in and the summary (`zs.cmd.x(` and `zs.func.x(` in Lua); from `docs/reference` through `HelpLibrary`, else from the syntax table's parameter kinds | `ScriptAssistance.SignatureAt`, `ScriptEditor.cs`; `EditorAssistanceTests` | – |
 | Variable and alias links | Hover shows a variable's value; click jumps to the setting; back and forward | **Missing** | – | (M) |
-| F1 in the editor | Quick reference for the word under the cursor | **Missing** | – | (S) |
-| Spell checking in the editor | Ctrl-L | **Missing** | – | See the command line (M) |
+| F1 in the editor | Quick reference for the word under the cursor | **Implemented** (September 2026): F1 in a script opens the command reference at the command or function under the caret (else the statement's command, else the word; `zs.cmd.x` is `#x` in Lua) | `ScriptAssistance.HelpTopicAt`, `ScriptEditor.cs`, `SettingsEditorOptions.ShowHelp`; `EditorAssistanceTests` | – |
+| Spell checking in the editor | Ctrl-L | **Partial** (September 2026): with `SpellCheckEditor` (General › Package editor, off by default) the script editor underlines misspelled words in quoted text and comments (the rest of a script is commands and names); no Ctrl-L check and no suggestions there | `src/AMud.App/Spelling/ScriptSpellingRenderer.cs`; `SpellingTests` | Suggestions and Ctrl-L (S) |
 
 ## 6. Wizards and testers
 
@@ -193,14 +199,14 @@ The planned **cMUD-style package editor redesign** covers most of the rows marke
 | Tab completion from screen words | Words from the output that start with the typed text; Tab cycles through them; Shift+Tab uses only the output | **Implemented** (Tab and Shift+Tab cycle forwards) | `src/AMud.App/Input/WordCompletionIndex.cs`, `CommandInputViewModel.Complete` | – |
 | Tab completion words | `#TAB` words with values ("zugg" → "tell zugg"), alias expansion with Tab, `name:` + Tab focuses a window | **Implemented**: Tab completes from the TabWord settings first, then the output; values and alias expansion work; `name:` + Tab (the focus character) focuses that session and clears the line, and `!k` + Tab (`!3`, `!!`) puts the matching history command on the line for editing (September 2026) | `Complete` in `src/AMud.App/ViewModels/CommandInputViewModel.cs` (`TabCompletionTests`, `CommandLineParityTests`) | – |
 | Server-assisted tab completion | Asks the remote shell (TeSSH) | **N/A**: not in cMUD, only TeSSH | – | – |
-| Spell checking | Spell checking as you type, auto-correct, personal dictionary, checks for #commands, @variables and aliases | **Missing** | – | macOS `NSSpellChecker` through interop, or Hunspell elsewhere (M) |
+| Spell checking | Spell checking as you type, auto-correct, personal dictionary, checks for #commands, @variables and aliases | **Partial** (September 2026): as-you-type checking of the command line (`SpellCheck`, on by default as in cMUD): misspelled words get a wavy underline and a right-click offers suggestions, Learn (the personal dictionary) and Ignore; #commands, %functions, @variables, $locals, speedwalks, numbers and addresses are skipped, or checked against what exists with `SpellCommands`, `SpellFunctions`, `SpellVars` and `SpellAliases`; `IgnoreFirst`. On macOS the system's spell checker (`NSSpellChecker` through the Objective-C runtime), elsewhere Hunspell (WeCantSpell.Hunspell) with the bundled en_US dictionary (SCOWL, permissive licence in `Spelling/Dictionaries`). No auto-correct list | `src/AMud.App/Spelling/` (`ISpellChecker`, `MacSpellChecker`, `HunspellSpellChecker`, `CommandLineSpelling`), `CommandTextBox.Spelling.cs`; `SpellingTests` | Auto-correct (S) |
 | F1 help | F1 shows the quick reference for the command or function on the command line | **Implemented** (September 2026): F1 (and Help › Command Reference) opens the reference at the word at the caret (`#al`, `%len`), else the line's first word; a macro on F1 runs instead, as macros come first in cMUD | `CommandInputViewModel.HelpTopicAtCaret`, `SessionViewModel.ShowHelpForCommandLine`; `CommandLineParityTests` | – |
 | Lua mode | Ctrl-backtick switches the command line to Lua | **Implemented** | `ToggleLuaMode` in `src/AMud.App/ViewModels/SessionViewModel.Features.cs`; `LuaScriptEngine.ExecuteCommandLine` | – |
 | Password masking | Hides the text while the server turns echo off | **Implemented** | `IsPasswordMode` in `CommandInputViewModel.cs` | – |
 | Auto-clear option | Keep the sent command, selected | **Implemented** (`AutoClear`, Preferences › Command line) | `AppPreferences.KeepInputSelected` | – |
 | Numeric keypad | The "English Keypad" package: keypad keys walk | **Implemented** (built in; macros override it) | `AppPreferences.KeypadNavigation`, `ProfileKeyMacroHandler` | NumLock activation is N/A on macOS |
 | Clock, column and bell column | Clock on the command line, column number, beep at a column | **Implemented** (September 2026): the clock at the right of the command line (`Clock`, on by default; `TwentyFourhr`, off: 12-hour with am/pm), the caret's column in the status bar (`ColumnNum`) and a beep when typing reaches `BellColumn` (-1: off), in Preferences › Command line | `src/AMud.App/ViewModels/CommandLineClock.cs`, `OutputDocumentView.axaml`, `MainWindow.axaml`; `CommandLineParityTests` | – |
-| Quick-create shortcuts | Ctrl-A make alias, Ctrl-K define macro, Ctrl-Y make trigger, Ctrl-T trigger wizard, Ctrl-W tab word, Ctrl-D record alias, Ctrl-E record path, Ctrl-I colour picker, Ctrl-Z split screen | **Missing** | Only the File/Edit/View shortcuts in `src/AMud.App/Views/MainMenu.cs` | "New Alias/Trigger from the selection", "Define Macro (press a key)", "Record Path". Keep them off plain Ctrl-letters on macOS, because those belong to macros (M) |
+| Quick-create shortcuts | Ctrl-A make alias, Ctrl-K define macro, Ctrl-Y make trigger, Ctrl-T trigger wizard, Ctrl-W tab word, Ctrl-D record alias, Ctrl-E record path, Ctrl-I colour picker, Ctrl-Z split screen | **Partial** (September 2026), as menu commands (plain Ctrl letters belong to macros on macOS): the output's right-click menu has Create Trigger from Selection… (or from This Line…: the package editor with the Pattern Wizard filled in, cMUD's Ctrl-Y/Ctrl-T) and Create Alias from Selection…; Tools has Make Trigger from Selection…, Make Alias… (the command line's text), Define Macro… (press the key, type its command, Save or Cancel; cMUD's Ctrl-K) and Record Path (Ctrl-E). Split screen is View › Split Screen Scrollback. Not done: make button, make tab word, record alias, the colour picker | `src/AMud.App/ViewModels/SessionViewModel.QuickCreate.cs`, `DefineMacroViewModel.cs`, `Views/DefineMacroWindow.axaml`, `MainMenu.cs`; `QuickCreateTests` | Make button, tab word, record alias, colour picker (S) |
 | Other keyboard shortcuts (added from the online KB) | cMUD's list: Ctrl-B make button, Ctrl-G settings editor, Ctrl-H history, Ctrl-J clear window, Ctrl-L toggle logging, Ctrl-N next window, Ctrl-S speedwalk to a path, Ctrl-Up/Down scroll one line, Ctrl-Backspace clear the line, ESC clears the line and aborts scripts; mapper Ctrl-G merge, Ctrl-R relink, Ctrl-Q/Ctrl-W centre view, Ctrl-Z move to zone | **Partial**: menu equivalents on the platform's modifier (Find, Clear Output, Settings Editor, Log, Next Session, Mapper); ESC clears the line and aborts scripts; Ctrl-R toggles parsing, Ctrl-K checks the syntax, and on Windows and Linux Clear Output is Ctrl-J (September 2026). No make-button, history, speedwalk-to-path or scroll-one-line keys, and no mapper keys except Delete | `src/AMud.App/Views/MainMenu.cs`, `src/AMud.App/Controls/CommandTextBox.cs`, `MainWindow.axaml.cs` (`AbortScripts`), `src/AMud.Mapper.UI/MapView.cs` | Add the missing ones as menu items (S) |
 | Command line as a toolbar | Dockable, with its own buttons | **Missing · Planned** (docking) | – | Docking plan |
 
@@ -213,11 +219,11 @@ The planned **cMUD-style package editor redesign** covers most of the rows marke
 | Freeze | `#FREEZE`, the Pause button, ScrollLock | **Implemented** (`#FREEZE`, View › Freeze Output) | `SessionViewModel.Features.cs` | – |
 | Find | Ctrl-F, searches backward and forward | **Implemented** (incremental search, case, regex) | `src/AMud.App/ViewModels/FindViewModel.cs` | – |
 | Copying | Copy as text and ANSI; copied automatically when the mouse is released; click the left margin to select a line | **Partial**: copy as text, HTML, ANSI and with timestamps (Edit and the context menu's Copy with Timestamps); no copy-on-select, no margin click | `src/AMud.App/Controls/MudTextView.cs`, `src/AMud.App/Output/OutputFormatter.cs` | Optional copy-on-select (S) |
-| Word wrap | Wrap at the window edge or at a column; wrap indent; horizontal scrolling when wrap is off | **Partial**: window edge or column; no wrap indent; long lines are cut when wrap is off | `MudTextView.cs`; known gaps in the App README | Wrap indent and horizontal scrolling (S) |
+| Word wrap | Wrap at the window edge or at a column; wrap indent; horizontal scrolling when wrap is off | **Partial**: window edge or column, and (September 2026) cMUD's wrap indent (`WrapIndent`, 3 columns by default: the wrapped part of a line starts further in, in the output and the named windows); long lines are cut when wrap is off | `MudTextView.cs` (`WrappedText`); known gaps in the App README; `DisplayPreferencesTests` | Horizontal scrolling (S) |
 | Timestamps | A timestamp column per window, a custom format, sub-millisecond delta times, optionally in logs | **Implemented** (September 2026): a timestamp column in the main output and the named windows (`ShowTime`, per session with an All sessions default; View › Timestamps, ⌥⌘T), the `%time` format (aMUD's `TimeFormat`, also used by the log's timestamps, as in cMUD), delta timestamps to a microsecond (`DeltaTime`), the colour from `#STYLE 3`, and Copy with Timestamps. The column is drawn only for the visible lines. cMUD keeps the option per window; aMUD's named windows follow the main output unless `ShowTimeWindows` (Display › Timestamps) says always or never | `src/AMud.App/Controls/MudTextView.cs` (the gutter), `src/AMud.App/Output/OutputTimestamps.cs`, `SessionViewModel.Output.cs`, `ApplyWindowDisplay` in `SessionViewModel.StatusBar.cs`; `TimestampAndLinkTests`, `ColourSchemeTests` | – |
 | ANSI colours and schemes | Remap the 16 foreground and 8 background colours; VT100/ANSI/Windows schemes; colours for echo, info messages and selection | **Implemented** (September 2026): Preferences › Colours: the 16 foreground and 8 background colours, bold as bright, lock background, the default text and background, the echo, information, selection (`HighlightColor`) and status window (`StatusColor`) colours, per session with an All sessions default; colour schemes (`Scheme`): aMUD Dark, cMUD's default (its ANSI scheme, silver on black), VT100 and Windows, and schemes saved under a name (application-wide); a package's window colours from its `config` rows 350 and 376 (§11) | `src/AMud.App/Preferences/PreferenceCatalog.cs`, `src/AMud.App/Preferences/ColorSchemes.cs`, `src/AMud.App/Services/CmudConfigColors.cs`, `AnsiParser.cs` (`AnsiParserOptions`); `ColourSchemeTests` | cMUD's exact VT100 green and its default message and echo colours are not documented (aMUD's are used) |
 | ANSI attribute mapping | Map bold, blink, underline and the rest to highlight, bold font, reverse, italic… | **Implemented** (September 2026): `ANSIBold`, `ANSIUnderline`, `ANSIBlink`, `ANSIReverse` and `ANSIStrike` each disabled, highlight, toggle bright/dim, bold, underline, blink, reverse, italic or strikeout (Preferences › Colours › ANSI attributes). Blink is shown steady; colour triggers match what the MUD sent, not the remapped style | `AnsiAttributeMap` in `src/AMud.Client/Ansi/AnsiAttributeMap.cs`, `SgrState.Resolve`; `AnsiParserTests`, `ColourSchemeTests` | – |
-| Fonts | Fonts for output, command line, editor and status window; line spacing | **Partial**: the output font and size (also the command line's), per session with an All sessions default | `src/AMud.App/Preferences/PreferenceCatalog.cs` | Separate fonts and a line-spacing setting (S) |
+| Fonts | Fonts for output, command line, editor and status window; line spacing | **Partial**: the output font and size, per session with an All sessions default, and (September 2026) the command-line font (`InputFontName`, `InputFontSize`; empty: the output's), the status window's (`StatusFontName`, `StatusFontSize`) and the line spacing (`VerticalAdjust`, in the output and the named windows). The editor font is not separate | `src/AMud.App/Preferences/PreferenceCatalog.More.cs`, `SessionViewModel.More.cs`, `MudTextView.LineSpacing`; `DisplayPreferencesTests` | The editor font (S) |
 | Themes | Skins (Office, Aqua…), tint and contrast | **Partial**: Dark, Light and System themes; every colour is a resource | `src/AMud.App/Styles/Theme.axaml` | Windows skins are N/A; user colour schemes come from the colours page |
 | Blink | Blinking text | **Partial**: shown steady | Known gaps in the App README | Animate it (S, low priority) |
 | Images | MXP `<IMAGE>` and `#IMAGE` inline | **Partial**: one image in a pane, not inline | `ShowImage` in `SessionViewModel.Features.cs`, `src/AMud.App/Services/ImageLoader.cs` | Inline image runs in `MudTextView` (M) |
@@ -237,9 +243,9 @@ Reset Layout restores the default, and cMUD's `.xly` layouts are imported (App R
 
 | Feature | cMUD behaviour | aMUD status | Evidence | Suggested work (size) |
 |---|---|---|---|---|
-| Capture windows | `#CAPTURE`, `#WIN`, MXP `<DEST>` open separate windows, each with its own settings, optional command line and status bar | **Partial**: each window is a dock tool (docked below the output by default, tabbed, floating or pinned) and is created again, empty, in its place when the session connects; timestamps and an imported window's colours. No command line, status bar, triggers or scrollback limit of their own | `src/AMud.App/ViewModels/NamedWindowViewModel.cs`, `src/AMud.App/Docking/SessionLayout.cs`, `src/AMud.App/ViewModels/SessionUi.cs` | A window's own command line and status bar (M) |
-| `#MAKEWINDOW` options | Size, position, docking | **Missing**: the options are ignored (the window opens at its dock home, or where the saved layout has it) | `OpenWindow` in `SessionUi.cs` | Map the options to a floating window's bounds or a dock edge (S) |
-| Docking and layouts | Dock to any edge, tab together, float, auto-hide; the layout is saved per session; Load/Save Layout | **Partial** (September 2026): every tool docks at any edge (drag by its header onto a dock target), tabs with others, floats in an OS window (▾ › Float, View › Float Panel), pins as an auto-hide tab and closes; the layout (splits, proportions, tabs, pinned tools, floating windows) is saved per session in `layout.json` and restored on connect; View › Reset Layout; View › Import cMUD Layout… reads cMUD's `.xly`, and File › Import brings the package's `.xly` along. No Load/Save Layout of layout files of your own | `src/AMud.App/Docking/SessionLayout.cs`, `LayoutState.cs`, `CmudLayoutImport.cs`, `src/AMud.App/Views/SessionView.axaml.cs`, `ToolHostWindow.cs`; `DockLayoutTests`, `CmudLayoutImportTests` | View › Save Layout As… / Load Layout… (S) |
+| Capture windows | `#CAPTURE`, `#WIN`, MXP `<DEST>` open separate windows, each with its own settings, optional command line and status bar | **Partial**: each window is a dock tool (docked below the output by default, tabbed, floating or pinned) and is created again, empty, in its place when the session connects; timestamps and an imported window's colours. Since September 2026 a window's right-click menu (cMUD's Window Options) shows or hides its own command line (its own history; what is typed runs in the session) and status bar (the session's status items and gauges), kept per window in the profile. No triggers or scrollback limit of their own (all windows share `MemChild`) | `src/AMud.App/ViewModels/NamedWindowViewModel.cs`, `SessionViewModel.Windows.cs`, `Views/NamedWindowView.axaml`, `src/AMud.App/Docking/SessionLayout.cs`; `WindowGapsTests` | Settings and a scrollback size per window (M) |
+| `#MAKEWINDOW` options | Size, position, docking | **Implemented** (September 2026): `internal` docks the window at the edge `align` names (left is right, as cMUD's help says; top docks above the output), `top`/`left`/`width`/`height` (pixels, `xx%` of the screen, `xxC` characters) or `floating` float it in its own window there (floating windows always stay in front of the main window), `title` names its tab, `scrolling=no` hides its scroll bar, `persistant` keeps the place it had (the saved layout, or where it was when it closed) unless `force` is given. Without options it opens at its home, as #WIN does | `src/AMud.App/Docking/MakeWindowOptions.cs`, `ApplyWindowOptions` in `SessionLayout.cs`, `SessionViewModel.Windows.cs`; `WindowGapsTests` | – |
+| Docking and layouts | Dock to any edge, tab together, float, auto-hide; the layout is saved per session; Load/Save Layout | **Implemented** (September 2026): every tool docks at any edge (drag by its header onto a dock target), tabs with others, floats in an OS window (▾ › Float, View › Float Panel), pins as an auto-hide tab and closes; the layout (splits, proportions, tabs, pinned tools, floating windows) is saved per session in `layout.json` and restored on connect; View › Reset Layout; View › Import cMUD Layout… reads cMUD's `.xly`, and File › Import brings the package's `.xly` along. View › Save Layout As… keeps the tab's layout under a name for the session (`layouts/<name>.json` in its folder), Load Layout… applies one of them, the default layout or aMUD's built-in one, and Save Layout as Default makes it the layout sessions without one of their own start with (`~/.aMUD/layouts/default.json`) | `src/AMud.App/Docking/SessionLayout.cs`, `LayoutState.cs` (`ILayoutStore`), `CmudLayoutImport.cs`, `src/AMud.App/ViewModels/SessionViewModel.Layouts.cs`, `src/AMud.App/Views/SessionView.axaml.cs`, `ToolHostWindow.cs`; `DockLayoutTests`, `CmudLayoutImportTests`, `WindowGapsTests` | – |
 | Auto-hide windows | Fly-out windows on the edges; `%autohide` | **Implemented**: any tool can be pinned to its edge as an auto-hide tab (the pin button, ▾ › Auto Hide) and flies out when clicked; `%autohide` hides or shows a named window or the map (or shows it for 3 s) | `SessionLayout.cs` (pinned tools), `AutoHide` in `SessionViewModel.Features.cs` | – |
 | Window with its own connection | A window object can override the host and port | **Missing** | – | Rarely used (M) |
 | Customizable toolbars and menus | Office-style customization: add, remove and move commands, captions, icons | **Missing** | Fixed `src/AMud.App/Views/MainMenu.cs` | Low priority on macOS (M) |
@@ -249,7 +255,7 @@ Reset Layout restores the default, and cMUD's `.xly` layouts are imported (App R
 | Gauges | A button type drawing a progress bar, clickable, on the button bars | **Implemented** (September 2026): `#GAUGE` settings and gauge buttons (`#BUTTON … Gauge\|colour\|low colour\|max\|low`) are drawn in the status strip, or on the button bar their Toolbar names; a click runs the gauge button's command (cMUD's XML `<value>`; the value is `<expr>`); caption expansion, the low colour, the background and text colours, the size | `GaugeDefinition` and `GaugeViewModel` in `src/AMud.App/ViewModels/StatusStripViewModel.cs`; `StatusBarTests`, `ButtonBarTests` | – |
 | MXP `<GAUGE>` and `<STAT>` | Create gauges and status items automatically | **Implemented** (September 2026): `<GAUGE entity Max=entity Caption=text Color=colour>` makes a gauge and `<STAT entity Max=entity Caption=text>` a status item in the status strip; both follow the entities as the MUD changes them (`<!EN>`), per `MXPGauges` and `MXPStatbar` (on by default, as in cMUD); they last for the connection and are not saved as settings | `SetMxpGauge`/`SetMxpStat` in `StatusStripViewModel.cs`, `OnStatusMxpTag` in `SessionViewModel.StatusBar.cs`; `StatusBarTests` | – |
 | Status bar items | `#STATUS` text with variables, `%color` and MXP | **Implemented** (September 2026): the items are shown in their `%ansi` colours and MXP styles (`<color>`, `<b>`…), and a click on an MXP `<send>` or `<a>` link in an item runs it; `MXPStatus` off shows the tags as text. The window's bottom bar shows the status line's plain text | `StatusItemViewModel`, `StatusText` in `StatusStripViewModel.cs`, `src/AMud.App/Controls/StyledTextBlock.cs`; `StatusBarTests` | – |
-| Status window | `#STWIN`: several lines, follows the focused window | **Implemented** (September 2026): a dock tool (Status Window, at the right by default; it can be docked anywhere, floated or closed) with the `#STWIN` items on their lines (`%cr` breaks, `%ansi` colours, MXP links), shown while it has something to show; items with Show in status window on join it; `StatusColor` (and aMUD's `StatusBackColor`) colour it; a cMUD layout's "Status Window" becomes it. One window per session tab (cMUD's follows the focused window) | `StatusWindowViewModel`, `StatusWindowTool` in `src/AMud.App/Docking/SessionTools.cs`, `Views/StatusWindowView.axaml`; `StatusBarTests` | – |
+| Status window | `#STWIN`: several lines, follows the focused window | **Implemented** (September 2026): a dock tool (Status Window, at the right by default; it can be docked anywhere, floated or closed) with the `#STWIN` items on their lines (`%cr` breaks, `%ansi` colours, MXP links), shown while it has something to show; items with Show in status window on join it; `StatusColor` (and aMUD's `StatusBackColor`) colour it, else it has the theme's colours (the aMUD Dark scheme: the dark status background and light text; cMUD's silver window only with the "cMUD default" scheme; fixed in September 2026, when an unset colour left the window transparent and its text invisible); a cMUD layout's "Status Window" becomes it. One window per session tab (cMUD's follows the focused window) | `StatusWindowViewModel`, `StatusWindowTool` in `src/AMud.App/Docking/SessionTools.cs`, `Views/StatusWindowView.axaml`; `StatusBarTests` | – |
 | Status bar extras | Connection timer, clock, tick timer, column number | **Implemented** (September 2026): the connection timer (`ConnTimer`, on by default) and the tick timer (cMUD's "Show tick timer") at the right of the window's status bar; the clock next to the command line and the column number come with the command-line options (§7, `Clock`, `ColumnNum`) | `src/AMud.App/Views/MainWindow.axaml`, `SessionViewModel.StatusBar.cs` | – |
 
 ## 10. Sessions and connections
@@ -258,13 +264,13 @@ Reset Layout restores the default, and cMUD's `.xly` layouts are imported (App R
 |---|---|---|---|---|
 | Session manager | Session list: new, edit, delete; host, port, character, password, packages | **Implemented** | `src/AMud.App/ViewModels/SessionsViewModel.cs`, `Views/SessionsWindow.axaml` | – |
 | Save and Cancel in the sessions dialog | Changes are applied explicitly | **Partial · In progress**: Save and Revert buttons, `HasUnsavedChanges`, `ResolveChangesAsync` | `SessionsViewModel.cs`, `SessionsWindow.axaml` | In progress |
-| Icons, folders and notes | Session icons, folders, Show All, notes shown under the list, drag an icon to the desktop | **Missing**: `Profile.SessionIcon` is imported but not shown | `src/AMud.Core/Model/Profile.cs` | Icons and notes (S); folders (M); a Dock menu or recent list in place of desktop icons (S) |
-| Open a session offline | Open the session to edit scripts without connecting | **Missing**: the dialog only has Connect | `SessionsWindow.axaml` | "Open Offline" (S) |
+| Icons, folders and notes | Session icons, folders, Show All, notes shown under the list, drag an icon to the desktop | **Partial** (September 2026): each session shows its icon (cMUD's Image file, `Profile.SessionIcon`: an image file, absolute or in the session's folder, shown 32×32; Browse… picks one) or its initial for cMUD's built-in image names; its notes (`amud.notes`, an imported session's description until edited) are edited in the details and shown under the list when it is selected (a double-click there edits them); both are drafts saved with Save. No folders, Show All or desktop icons | `SessionsViewModel.cs` (`ProfileItemViewModel.SessionIcon`, `Notes`), `src/AMud.App/Services/SessionIcons.cs`, `SessionsWindow.axaml`; `SessionsOfflineRestoreTests` | Folders (M); a Dock menu or recent list in place of desktop icons (S) |
+| Open a session offline | Open the session to edit scripts without connecting | **Implemented** (September 2026): the sessions dialog's Open Offline opens the session in a tab with its settings, packages, map and scripts (onLoad runs, aliases and #commands work locally) and no connection; the status bar says Offline and File › Reconnect connects it | `SessionsViewModel.OpenOffline`, `SessionViewModel.ConnectTo(profile, connect: false)`, `ClientMudSession.OpenOffline`, `IWindowService.ChooseSessionAsync` (`SessionChoice`); `SessionsOfflineRestoreTests` | – |
 | Import cMUD sessions | Read cMUD's `sessions.db` | **Implemented** (the schema is guessed) | `src/AMud.App/Services/CmudSessionList.cs` | – |
 | Import zMUD sessions | Import `.mud` sessions and files | **N/A**: the binary `.mud` format is undocumented; cMUD converts it | `SettingsImporter` (`UnsupportedFormatException`) in `src/AMud.Import` | – |
 | Several sessions at once | Several characters in several windows | **Implemented** (tabs) | `src/AMud.App/ViewModels/MainWindowViewModel.cs`; `MultiSessionTests` | – |
 | Sessions talk to each other | `#ALL`, `name:cmd`, `#EXECWIN`, `#SESSION` | **Implemented** | `SessionUi.cs` (`ExecuteInWindow`, `ExecuteInAllSessions`, `OpenSession`) | – |
-| Composite session | "Save Session As" reopens several sessions and their layout together | **Missing**: the open tabs are not restored at the next start either | – | Restore the open tabs, and save a group of sessions as one entry (M) |
+| Composite session | "Save Session As" reopens several sessions and their layout together | **Implemented** (September 2026): File › Save Session As… saves the open tabs as one entry of the sessions list (`amud.composite`: the members' names, a disconnected one marked offline); connecting it opens each member in its own tab with its own saved layout. The open tabs (and the active one) are also reopened at the next start with aMUD's `RestoreSessions` (General › Startup, off by default: cMUD shows the sessions list) | `MainWindowViewModel.Sessions.cs` (`SaveComposite`, `OpenSession(SessionChoice)`, `RecordOpenSessions`, `RestoreOpenSessions`), `AppPreferences.OpenSessions`; `SessionsOfflineRestoreTests` | – |
 | Tabs in their own windows | Each session window can be moved, floated and docked | **Missing · Planned** (docking) | Known gaps in the App README | Docking plan |
 | Session ID | `#SESSION id`; a session named on cMUD's command line | **Implemented** | `--connect "Profile"` (App README), `#SESSION` | – |
 | Password protection | "Prompt for password" before a session opens or is edited; a master password encrypts all passwords | **Partial**: passwords are kept in the Keychain or the platform's store (this replaces the master password); no per-session prompt | `src/AMud.App/Services/Credentials.cs` | Optional Touch ID or password prompt before connecting (S) |
@@ -295,8 +301,8 @@ Reset Layout restores the default, and cMUD's `.xly` layouts are imported (App R
 | Feature | cMUD behaviour | aMUD status | Evidence | Suggested work (size) |
 |---|---|---|---|---|
 | Logs in text, ANSI and HTML | `#LOG`; ANSI and MXP/HTML colour logs | **Implemented** (the format comes from the extension) | `src/AMud.Client/Logging/LogWriter.cs`, `StartLog` in `SessionUi.cs` | – |
-| Logging preferences | Log commands, log before or after triggers, ANSI, write the scrollback when opening, timestamps | **Partial**: Preferences › Logging: log commands, ANSI, the scrollback when a log opens, timestamps, gagged lines; the text is always logged after triggers | `LogWriter.cs`, `ClientSessionOptions.LogCommands`, `SessionViewModel.StartLog` | Log before triggers (`LogAfterTrig`) (S) |
-| ANSI log viewer | Open an ANSI log in colour in the built-in editor | **Missing** | – | Open a log in a read-only output tab (S) |
+| Logging preferences | Log commands, log before or after triggers, ANSI, write the scrollback when opening, timestamps | **Implemented**: Preferences › Logging: log commands, ANSI, the scrollback when a log opens, timestamps, gagged lines, and (September 2026) cMUD's "Log after triggers are executed" (`LogAfterTrig`, on by default; off, the log has each line as the MUD sent it, a prompt with the command typed after it, and a trigger's #GAG does not keep the line out while #GAGLOG does) | `LogWriter.cs`, `ClientSessionOptions.LogCommands`/`LogAfterTriggers`, `ClientSession.ProcessIncomingLine`/`CommitPrompt`, `SessionViewModel.StartLog`; `LogAfterTriggerAndAntiSpamTests` | – |
+| ANSI log viewer | Open an ANSI log in colour in the built-in editor | **Implemented** (September 2026): File › View Log… opens a `.log`, `.txt`, `.ans` or `.htm(l)` log read-only in a window of its own, with its colours: ANSI codes in the session's palette, aMUD's `<span style>` HTML logs and cMUD/zMUD-style `<font color>` HTML, links, and Find (⌘F); plain text stays plain | `src/AMud.Client/Logging/LogReader.cs`, `LogViewerViewModel.cs`, `Views/LogViewerWindow.axaml`; `LogReaderTests`, `DisplayPreferencesTests` | – |
 | Save the scrollback | – | **Implemented** | File › Save Scrollback | – |
 | Raw debug file | `#DEBUGFILE` | **Implemented** | `SetDebugFiles` in `ClientSession.cs` | – |
 
@@ -354,7 +360,7 @@ Reset Layout restores the default, and cMUD's `.xly` layouts are imported (App R
 
 | Feature | cMUD behaviour | aMUD status | Evidence | Suggested work (size) |
 |---|---|---|---|---|
-| Script debugger | Messages for session text, `#DEBUG`, thread start, end and resume, triggers with `%1..`, output-line changes, ANSI codes, raw I/O, text sent, variable changes and compiles; class-tree filter; Save, Clear, Separator | **Partial**: `#DEBUG`, `#WATCH`, errors, triggers with their captures, session text, timestamps, Save, Clear and Separator. Missing: threads, line changes, ANSI codes, raw I/O, sent text, all variable changes, compiles and the class filter | `src/AMud.App/ViewModels/DebuggerViewModel.cs`, `Views/DebuggerWindow.axaml` | Add the missing categories, most of which can be hooked into ClientSession and ZScriptEngine events, and a class filter (M) |
+| Script debugger | Messages for session text, `#DEBUG`, thread start, end and resume, triggers with `%1..`, output-line changes, ANSI codes, raw I/O, text sent, variable changes and compiles; class-tree filter; Save, Clear, Separator | **Implemented** (September 2026): cMUD's whole Show list, each ticked on or off: session text, `#DEBUG`, `#WATCH`, errors, thread start (every script run and #THREAD), thread end (ended, stopped, suspended, waiting), thread resume, triggers with their captures, output line changes (the original text and the result, gags), ANSI codes, raw input and output (the bytes as #DEBUGFILE writes them, telnet commands and options by name, and the options negotiated), text sent, variable changes (old and new value; other settings that change) and compiles; the class tree at the left (Refresh reads the classes again) hides unticked classes' messages, and a search box filters the entries; Save, Clear, Separator. Passwords never appear. A category is only listened to while it is recorded. The class tree filters what is shown, not what is recorded | `src/AMud.App/ViewModels/DebuggerViewModel.cs`, `SessionViewModel.Debugger.cs`, `Views/DebuggerView.axaml`; `ZScriptEngine.Trace` (`src/AMud.ZScript/ZScriptEngine.Trace.cs`), `ClientSession.RawData`/`TelnetNegotiation`/`CommandSent`/`LineChanged` (`src/AMud.Client/ClientSession.Debug.cs`); `DebuggerCategoriesTests`, `ScriptTraceTests`, `DebugEventsTests` | – |
 | App Nap | – (a macOS need) | **In progress** | `src/AMud.App/Services/BackgroundActivity.cs` (NSProcessInfo activity while connected) | In progress |
 | Crash log | – | **In progress** | `src/AMud.App/Services/CrashReporter.cs`, `Program.cs`, `App.axaml.cs` | In progress |
 
@@ -378,10 +384,10 @@ Reset Layout restores the default, and cMUD's `.xly` layouts are imported (App R
 | ANSI cursor, VT100 | Cursor movement, scrolling regions (MUD status bars), application keypad | **Missing**: every CSI sequence except `m` and `z` is ignored | `AnsiParser.cs` ("Cursor movement, erase, scroll regions … are meaningless in a scrollback view") | A VT100 screen mode for scroll-region status bars and shells (L) |
 | Character mode | Type into the output; each key goes to the server immediately | **Missing** | – | (M) |
 | SSH | Encrypted shell connections (CMUDPro and TeSSH only) | **N/A**: not in cMUD itself; aMUD has TLS | `Profile.UseTls` | Optional (L) |
-| MXP | The full MXP 1.2 specification | **Partial**: elements, entities, line modes, custom TAGs 20–99, secure mode, `<DEST>`, `<SEND>`/`<A>`, `<IMAGE>` (in the pane), FLAG and PUBLISH variables. `<GAUGE>` and `<STAT>` feed the status strip (§9); `<FRAME>` and `<RELOCATE>` reach the UI but nothing acts on them (see also MXP links in §8) | `src/AMud.Client/Mxp/MxpProcessor.cs`, `MxpElements.cs`; `OnMxpTag` in `SessionViewModel.Features.cs`, `OnStatusMxpTag` in `SessionViewModel.StatusBar.cs` | FRAME (as dock tools), RELOCATE (reconnect after asking) (M) |
-| MXP preferences | Element and entity lists, line tags 20–99 (gag, colour, window), image downloads, Debug MXP, underlined links | **Missing** | – | (S–M) |
+| MXP | The full MXP 1.2 specification | **Partial**: elements, entities, line modes, custom TAGs 20–99, secure mode, `<DEST>`, `<SEND>`/`<A>`, `<IMAGE>` (in the pane), FLAG and PUBLISH variables. `<GAUGE>` and `<STAT>` feed the status strip (§9). Since September 2026 `<FRAME>` opens, names (Title), redirects to and closes frames, which are named windows (Internal: docked at the right for Align left/right, else at the bottom; the others float; `_top` and `_previous` as the spec says), and `<RELOCATE>` moves the connection to another server after asking (`ReportRelocate`). Left: FRAME's Left/Top/Width/Height and Scrolling, inline images | `src/AMud.Client/Mxp/MxpProcessor.cs` (`Frame`, `RedirectFrame`), `MxpElements.cs`; `SessionViewModel.More.cs` (`OnMxpUiTag`), `SessionLayout.DockAt`; `MxpPreferencesTests`, `MxpUiTests` | FRAME sizes and positions (S), inline images (M) |
+| MXP preferences | Element and entity lists, line tags 20–99 (gag, colour, window), image downloads, Debug MXP, underlined links | **Implemented** (September 2026): Preferences › Telnet and protocols › MXP: underlined links, commands in links, typed tags (`ExpandMXP`), Report RELOCATE, image downloads, Debug MXP (the tags shown in grey italics), the line tags 20–99 (`MXPTags`: gag, colours, window, or off) and the elements switched off; the script debugger's MXP tab is cMUD's Elements and Entities pages (the MUD's, #MXP's and the built-in elements with their switches, open/secure, attributes, definitions, tags and flags; the entities, a PRIVATE one's value hidden), filtered by origin. Pueblo's options are not (§19.14) | `MxpDisplayOptions.cs`, `MxpProcessor.DescribeElements`/`DescribeEntities`, `ClientSession.DescribeMxpElements`, `MxpTablesViewModel.cs`, `DebuggerView.axaml`, `PreferenceCatalog.More.cs`; `MxpPreferencesTests`, `MxpUiTests` | – |
 | MSP | Sounds and music, downloads, volume, priority, MP3 | **Implemented** | `src/AMud.App/Sound/SoundManager.cs` | – |
-| MSP preferences | Echo MSP triggers, inline MSP, list of sounds, switch single sounds off | **Partial**: Preferences › Telnet and protocols › MSP and Sounds (MSP on or off, echo, inline, downloads, the default URL, mute); there is no list of sounds | `PreferenceCatalog`, `SoundManager` | The MSP sound list (S) |
+| MSP preferences | Echo MSP triggers, inline MSP, list of sounds, switch single sounds off | **Implemented**: Preferences › Telnet and protocols › MSP and Sounds (MSP on or off, echo, inline, downloads, the default URL, mute), and (September 2026) Settings › MSP Sounds…, cMUD's list of the sounds the MUD asked for: filtered by class, each with its class, trigger, URL and file (both editable, the file can be anywhere on disk), a Play button, cMUD's "Enable this sound" and "Enable this sound class", and the ones not found marked in red; kept in the profile, with Save and Cancel | `PreferenceCatalog`, `SoundManager`, `src/AMud.App/Sound/SoundList.cs`, `SoundListViewModel.cs`, `Views/SoundListWindow.axaml`; `SoundListTests` | – |
 | MCP | MCP 2.1 with `simpleedit` (edit server text in an editor) | **Partial**: negotiation only; no simpleedit editor | `src/AMud.Client/Mcp/McpSession.cs` | Simpleedit with an editor window (M) |
 | XML tags | Define the MUD's own XML tags with MXP | **Implemented** (`<!ELEMENT>`) | `MxpProcessor.cs` | – |
 | Simutronics GSL | Proprietary login and data (GemStone, DragonRealms) | **N/A**: retired, undocumented protocol | Coverage table (`%gsl` n/a) | – |
@@ -433,27 +439,32 @@ whenever the session opens. An ID the registry does not know goes to the zScript
 so it reads back but has no effect. Those `pref.*` values stay where they are: the registry reads a session's values
 from the same keys, so what scripts set before the registry existed is applied now. cMUD 3.34 has no `#OPTION` command.
 
-**Implemented preferences** are marked **Implemented** below: 129 cMUD IDs, 116 of them in the registry (and so in the
+**Implemented preferences** are marked **Implemented** below: 202 cMUD IDs, 192 of them in the registry (and so in the
 Preferences window and `%pref`); the others are features without a setting (`HelpTips`, `FullScreen`, `DoParse`,
-`MUDPrompt`, `AutoSave`...). The registry also has 70 options of aMUD's own (the GMCP options of
+`MUDPrompt`, `AutoSave`...). The registry also has 75 options of aMUD's own (the GMCP options of
 [`gmcp.md`](../reference/gmcp.md), the mapper's capture settings, telnet switches, the echo style, timestamps in
 logs, the timestamp format, clickable web addresses, the reconnect limit and quit commands, the button bar style, the
 status window background, timestamps in named windows, the tick timer display, prefix recall, extra telnet options...):
-186 in all, of which the window lists 185 (the older `keepselected` ID is only for scripts). The counts were re-derived from the rows in September
+267 in all, of which the window lists 261 (the older `keepselected` ID and the window bounds are only for scripts). The counts were re-derived from the rows in September
 2026 (the earlier summary was one Implemented ID short); the status bar, button and colour pass of late September 2026
 added 17 cMUD IDs and 4 of aMUD's own, and the export, command-line, syntax-check, connection and mapper pass 16 cMUD IDs
-(the clock, column and bell column, the connect timeout, the ten proxy IDs, `TelnetOptions`) and 2 of aMUD's own.
+(the clock, column and bell column, the connect timeout, the ten proxy IDs, `TelnetOptions`) and 2 of aMUD's own; the
+editor-assistance pass 9 cMUD IDs (the editor colours `stxBackground`, `stxText`, `stxComment`, `stxCommand`,
+`stxVariable`, `stxFunction`, `stxOperator`, `stxLogical`, `stxDelim`); and the sessions, logging, MXP and display pass 67 cMUD
+IDs (the window bounds, the command-line and status fonts, `VerticalAdjust`, `WrapIndent`, the 29 colour-syntax IDs, the
+seven spelling IDs, the anti-spam, `LogAfterTrig`, the eleven special-character switches and six MXP options) and 5 of
+aMUD's own (`RestoreWindow`, `RestoreSessions`, `WindowMaximized`, `MXPTags`, `MXPDisabledElements`).
 
 **Counts** (one per `%pref` ID, 325 in all)
 
 | aMUD status | IDs |
 |---|---:|
-| Implemented | 129 |
-| Partial | 60 |
-| Missing | 84 |
+| Implemented | 202 |
+| Partial | 29 |
+| Missing | 42 |
 | N/A | 52 |
 
-A further 18 options have no `%pref` ID (10 implemented, 2 partial, 3 missing, 3 N/A).
+A further 18 options have no `%pref` ID (13 implemented, 2 partial, 0 missing, 3 N/A).
 
 | Scope (suggested for aMUD) | IDs |
 |---|---:|
@@ -483,9 +494,9 @@ A further 18 options have no `%pref` ID (10 implemented, 2 partial, 3 missing, 3
 | `RefreshNum` | Lines buffered before the screen is updated | Listed (zMUD leftover) | L → – | **N/A**: output is batched automatically (`SessionViewModel.Flush`) |
 | `FullScreen` | Full-screen mode | Listed | L → App | **Implemented** by macOS (the green button; Window › Zoom) |
 | `Alpha` | Window transparency | Listed (system menu) | L → App | **Missing** |
-| `WindowTop`, `WindowLeft`, `WindowWidth`, `WindowHeight` | Position and size of the main window | Listed | L → App | **Missing**: not restored at the next start (4 IDs) |
-| `Statbar` | Shows the window's status bar | Listed | L → Profile | **Missing**: always shown |
-| `CommandLine` | Shows a command line in the window (zMUD "Attached command line") | Listed | L → Profile | **Missing**: always shown in session tabs; capture windows have none |
+| `WindowTop`, `WindowLeft`, `WindowWidth`, `WindowHeight` | Position and size of the main window | Listed | L → App | **Implemented** (September 2026): saved as the window closes and restored at the next start (aMUD's `RestoreWindow`, on by default; a position no screen shows is not used), with the maximised state; `%pref` reads them (4 IDs) |
+| `Statbar` | Shows the window's status bar | Listed | L → Profile | **Missing**: the session's window always has one; a capture window's is switched in its right-click menu (Window Options, kept in the profile), not through `%pref` |
+| `CommandLine` | Shows a command line in the window (zMUD "Attached command line") | Listed | L → Profile | **Missing**: always shown in session tabs; a capture window's is switched in its right-click menu (Window Options), not through `%pref` |
 | `SplitPos` | Position of the split-screen splitter | Listed | L → Profile | **Partial**: kept while the app runs (`MudOutputView._liveHeight`), not saved |
 | `HorzPos` | Horizontal scroll position | Listed | L → Profile | **Missing**: there is no horizontal scrolling |
 | `Activity` | Updates the main icon with the session's status | Page (Window) | G → App | **Partial**: tab dot and Windows taskbar badge; no Dock badge |
@@ -502,7 +513,7 @@ A further 18 options have no `%pref` ID (10 implemented, 2 partial, 3 missing, 3
 | `zMUDCompat` | zMUD compatibility for scripts | Listed | L → Profile | **Implemented**: Preferences › Scripting › General (per session), `%pref(zMUDCompat)`; stored in `Profile.Options["pref.zMUDCompat"]`, which the engine reads (zMUD's single `\|`/`&` operators; `ZScriptEngine.ZMudCompatOption`) |
 | `SmartCom` | Smart command line | Page (Command line) | L → Profile | **Partial**: only the window-focus rule (§3); always on |
 | `SyntaxCheck` | Checks script syntax as you type | Listed (editor option) | G → App | **Partial**: always on (the script editor underlines syntax errors as you type; Ctrl-K checks and moves to the error); there is no switch |
-| `SpellCheckEditor` | Spell checking in the script editor | Listed (editor option) | G → App | **Missing** |
+| `SpellCheckEditor` | Spell checking in the script editor | Listed (editor option) | G → App | **Partial**: General › Package editor (off by default): misspelled words in quoted text and comments are underlined; no suggestions (§5) |
 | `PkgName`, `Author`, `Version`, `Modified` | Package properties | Listed (Package Properties) | package → package | **Partial · Planned**: read from and written back to the `desc` table (`CmudProfileData.Package`); no UI (4 IDs) |
 | *(zMUD)* Status bar, MUD output, caption on top | Show or hide parts of the window; caption on the left | zMUD | L → – | **N/A**: replaced by cMUD's docking (3 options) |
 | *(no ID)* F1 opens help instead of the reference | Chooses the window F1 opens | Page (Command line) | G → – | **N/A**: aMUD has one help window |
@@ -531,10 +542,10 @@ A further 18 options have no `%pref` ID (10 implemented, 2 partial, 3 missing, 3
 
 | Preference (`%pref` ID) | What it does | cMUD | Scope | aMUD |
 |---|---|---|---|---|
-| `SpellCheck` | Spell checking as you type in the command line | Page | G → App | **Missing** |
+| `SpellCheck` | Spell checking as you type in the command line | Page | G → App | **Implemented**: Command line › Spelling (on by default, as in cMUD): underlines, suggestions, Learn and Ignore (§7) |
 | `AutoCorrect` | Replaces words from the auto-correct list | Page | G → App | **Missing** |
-| `SpellCommands`, `SpellFunctions`, `SpellVars`, `SpellAliases` | Also checks #commands, %functions, @variables and the first word as an alias | Page | G → App | **Missing** (4 IDs) |
-| `IgnoreFirst` | Skips the first word | Page | G → App | **Missing** |
+| `SpellCommands`, `SpellFunctions`, `SpellVars`, `SpellAliases` | Also checks #commands, %functions, @variables and the first word as an alias | Page | G → App | **Implemented**: Command line › Spelling: a #command or %function aMUD (or the session) does not know, an @variable the session does not have, and a first word that is neither an alias nor a word are underlined (4 IDs) |
+| `IgnoreFirst` | Skips the first word | Page | G → App | **Implemented**: Command line › Spelling |
 
 ### 19.4 Emulation and telnet
 
@@ -566,7 +577,7 @@ A further 18 options have no `%pref` ID (10 implemented, 2 partial, 3 missing, 3
 | Preference (`%pref` ID) | What it does | cMUD | Scope | aMUD |
 |---|---|---|---|---|
 | `LogCommands` | Writes the echoed commands to the log | Page | L → Profile | **Implemented**: Preferences › Logging; off keeps the echoed commands (and the command after a prompt) out of the log (`ClientSessionOptions.LogCommands`) |
-| `LogAfterTrig` | Logs the line before or after triggers change it | Page | L → Profile | **Partial**: always after triggers |
+| `LogAfterTrig` | Logs the line before or after triggers change it | Page | L → Profile | **Implemented**: Preferences › Logging (on by default), per session with an All sessions default (`ClientSessionOptions.LogAfterTriggers`) |
 | `LogANSI` | Writes ANSI codes to the log | Page | L → Profile | **Implemented**: Preferences › Logging; `.ans` logs are always ANSI and `.htm`/`.html` always HTML, the preference decides for the others (`LogWriter`) |
 | `SaveScrollback` | Writes the scrollback when a log is opened | Page | L → Profile | **Implemented**: Preferences › Logging; the scrollback is written when a log opens |
 | `LogSaveTime` | Autosave interval of the log file | Listed (zMUD) | L → – | **N/A**: logs are flushed after every line (`LogWriter`, AutoFlush) |
@@ -581,13 +592,13 @@ A further 18 options have no `%pref` ID (10 implemented, 2 partial, 3 missing, 3
 
 | Preference (`%pref` ID) | What it does | cMUD | Scope | aMUD |
 |---|---|---|---|---|
-| `SpamLimit` | Number of repeats before the anti-spam command | Page | L → Profile | **Missing** |
-| `SpamLen` | Commands shorter than this are ignored | Page | L → Profile | **Missing** |
-| `SpamCommand` | Command sent to break the spam chain | Page | L → Profile | **Missing** |
+| `SpamLimit` | Number of repeats before the anti-spam command | Page | L → Profile | **Implemented**: Session › Anti-spam, per session with an All sessions default (0, the default, is off): after that many identical commands in a row, `SpamCommand` is sent in between (`ClientSession.AntiSpamBreak`). cMUD's anti-spam is about commands sent, not repeated lines received |
+| `SpamLen` | Commands shorter than this are ignored | Page | L → Profile | **Implemented**: Session › Anti-spam |
+| `SpamCommand` | Command sent to break the spam chain | Page | L → Profile | **Implemented**: Session › Anti-spam (empty: off) |
 | `WordWrap` | Word-wraps text from the MUD | Page | L → Profile | **Implemented**: Preferences › Display › Word wrap, per session with an All sessions default; `%pref(WordWrap)`; `#WRAP` changes it for the session until the preference changes |
 | `AutoWrap` | Wraps at the window width (off: at the wrap column) | Page | L → Profile | **Implemented**: Preferences › Display › Word wrap; off wraps at `WrapCol` (the version 2 `WrapColumn` is migrated to these two) |
 | `WrapCol` | Wrap column | Page | L → Profile (app default) | **Implemented**: Preferences › Display › Word wrap, per session with an All sessions default (default 80, used when `AutoWrap` is off) |
-| `WrapIndent` | Indent of wrapped lines (default 3) | Page | L → Profile | **Missing** |
+| `WrapIndent` | Indent of wrapped lines (default 3) | Page | L → Profile | **Implemented**: Display › Word wrap, per session with an All sessions default (default 3; named windows use the All sessions value) |
 
 ### 19.7 Script parsing
 
@@ -611,7 +622,8 @@ A further 18 options have no `%pref` ID (10 implemented, 2 partial, 3 missing, 3
 
 | Preference (`%pref` ID) | What it does | cMUD | Scope | aMUD |
 |---|---|---|---|---|
-| `stxBackground`, `stxText`, `stxComment`, `stxCommand`, `stxVariable`, `stxFunction`, `stxAlias`, `stxOperator`, `stxLogical`, `stxDelim`, `stxTrigWildcard`, `stxTrigSaved`, `stxTrigRange`, `stxTrigSelection`, `stxTrigAnchor`, `stxWindow` | Editor colours for each kind of token, and for the pattern wizard | Listed (Syntax Editor colours) | L → App | **Missing**: the colours are fixed in `Assets/Highlighting/*.xshd` (16 IDs) |
+| `stxBackground`, `stxText`, `stxComment`, `stxCommand`, `stxVariable`, `stxFunction`, `stxOperator`, `stxLogical`, `stxDelim` | Editor colours for each kind of token | Listed (Syntax Editor colours) | L → App | **Implemented** (September 2026): Preferences › General › Editor colours and `%pref` (application-wide; empty keeps aMUD's colour, the theme's for the background and text); the highlighting definitions are loaded again with them and open editors redraw (`ScriptHighlighting.Apply`). Lua's keywords take `stxCommand` and its library names `stxFunction` (9 IDs) |
+| `stxAlias`, `stxTrigWildcard`, `stxTrigSaved`, `stxTrigRange`, `stxTrigSelection`, `stxTrigAnchor`, `stxWindow` | Colours for alias names, the pattern wizard's parts and window names | Listed (Syntax Editor colours) | L → App | **Missing**: aliases and window names are not highlighted, and the Pattern Wizard's chip colours are fixed (7 IDs) |
 | `ppSpaceBefore`, `ppCapCom`, `ppExpandCom`, `ppLowerFunc`, `ppAlignBlock`, `ppSingleBlock`, `ppIndent` | Reformat options: spaces before arguments, capitalised or expanded command names, lower-case functions, block alignment, indent | Listed (Pretty Printing) | L → App | **Missing**: there is no formatter (7 IDs) |
 | `ppMouseEval`, `ppMouseVar`, `ppClickVar` | Hover shows an expression's or variable's value; double-click edits a variable | Listed (Pretty Printing) | L → App | **Missing** (3 IDs) |
 
@@ -629,9 +641,9 @@ A further 18 options have no `%pref` ID (10 implemented, 2 partial, 3 missing, 3
 | `CommandColor` | Colour of the command echo | Page (Colour schemes) | L → Profile (app default) | **Implemented**: Preferences › Colours › Schemes, with aMUD's `CommandStyle` (normal, bold, italic, underlined); `#STYLE 2` changes it for the session |
 | `HighlightColor` | Colour of selected text | Page (Colour schemes) | L → App | **Implemented**: Preferences › Colours › Schemes (the colour behind selected text, in the output and the named windows), per session with an All sessions default; empty is the theme's. The selected text keeps its own colour |
 | `StatusColor` | Status window colours | Page (Colour schemes) | L → Profile | **Implemented**: Preferences › Colours › Schemes, the status window's text colour, with aMUD's `StatusBackColor` for its background; the schemes set both |
-| `colstxFore0` … `colstxFore15`, `colstxBack0` … `colstxBack7` | The MUD's colour code for each colour (colour syntax) | Page (Colour syntax) | L → Profile | **Partial**: the codes are imported (config 141–155) into `Profile.ColorCodes`. `ColorCodeTranslator` turns them into colours on screen, and `%colorsyntax` encodes them, but they cannot be edited and pasting does not convert (24 IDs) |
-| `colsyxFore`, `colsyxBack`, `colsyxBoth`, `colsyxReset` | Syntax of the MUD's colour commands | Page (Colour syntax) | L → Profile | **Partial**: the prefix is imported (config 164) and used by `%colorsyntax`; no UI (4 IDs) |
-| `ColorSyntax` | Colour syntax on or off | Page (Colour syntax) | L → Profile | **Partial**: `Profile.ColorCodes.Enabled` (config 168), imported from packages; no UI |
+| `colstxFore0` … `colstxFore15`, `colstxBack0` … `colstxBack7` | The MUD's colour code for each colour (colour syntax) | Page (Colour syntax) | L → Profile | **Implemented**: Colours › Colour syntax, per session (empty: the package's codes, `Profile.ColorCodes`, imported from config 141–155); `%colorsyntax` and pasting use them (24 IDs) |
+| `colsyxFore`, `colsyxBack`, `colsyxBoth`, `colsyxReset` | Syntax of the MUD's colour commands | Page (Colour syntax) | L → Profile | **Implemented**: Colours › Colour syntax (F and B are the codes; empty foreground: the package's prefix, config 164); `colsyxBoth` is kept but the two commands are sent (4 IDs) |
+| `ColorSyntax` | Colour syntax on or off | Page (Colour syntax) | L → Profile | **Implemented**: Colours › Colour syntax (`Profile.ColorCodes.Enabled`, config 168): text copied from the output is pasted into the command line with the MUD's colour codes for its colours (`OutputClipboard`, `SessionViewModel.ColorSyntaxPaste`) |
 
 ### 19.10 Connection, lookup and proxy
 
@@ -655,10 +667,10 @@ A further 18 options have no `%pref` ID (10 implemented, 2 partial, 3 missing, 3
 | `SoundDir` | Extra folder searched for sound files | Page (Sounds) | G → App | **Implemented**: Preferences › Sounds; searched after the session's `sounds/` folder (MSP, `#PLAY`, the sound preferences) |
 | *(zMUD)* Folders of `zmud.ini`, `mudchar.dat`, settings files | Where zMUD keeps its files | zMUD | G → – | **N/A**: fixed per-user folders (`AppPaths`: `~/Library/Application Support/aMUD` on macOS) |
 | `OutputFontName`, `OutputFontSize` | Output font | Page (Fonts) | L → Profile (app default) | **Implemented**: Preferences › Display › Fonts, per session with an All sessions default (`AppPreferences.FontFamily`, `FontSize`); View › Bigger/Smaller Text changes the All sessions size; `#STYLE 0` per session (2 IDs) |
-| `InputFontName`, `InputFontSize` | Command-line font | Page (Fonts) | L → App | **Missing** (2 IDs) |
+| `InputFontName`, `InputFontSize` | Command-line font | Page (Fonts) | L → App | **Implemented**: Display › Fonts (empty or 0: the output font and size) (2 IDs) |
 | `EditorFontName`, `EditorFontSize` | Editor font | Page (Fonts) | L → App | **Missing** (2 IDs) |
-| `StatusFontName`, `StatusFontSize` | Status window font | Page (Fonts) | L → App | **Missing** (2 IDs) |
-| `VerticalAdjust` | Extra space between lines | Page (Fonts) | L → App | **Missing** |
+| `StatusFontName`, `StatusFontSize` | Status window font | Page (Fonts) | L → App | **Implemented**: Display › Fonts: the #STWIN status window (empty or 0: the output's) (2 IDs) |
+| `VerticalAdjust` | Extra space between lines | Page (Fonts) | L → App | **Implemented**: Display › Fonts, per session with an All sessions default (−8 to 24 px; the named windows use the All sessions value) |
 | `MemMain` | Scrollback lines of the main window | Page (Scrollback) | L → Profile (app default) | **Implemented**: Preferences › Display › Scrollback, per session with an All sessions default (default 20,000, `AppPreferences.ScrollbackLines`; aMUD's older ID `scrollback` still works) |
 | `MemChild` | Scrollback lines of capture windows | Page (Scrollback) | L → Profile (app default) | **Implemented**: Preferences › Display › Scrollback (default 5,000), applied to open named windows too |
 | `MemEdit` | Lines in the editor | Listed (zMUD) | L → – | **N/A**: the editor has no line limit |
@@ -692,26 +704,26 @@ A further 18 options have no `%pref` ID (10 implemented, 2 partial, 3 missing, 3
 | `DownloadProgress` | Progress window for downloads | Page (MSP) | L → App | **N/A**: downloads run in the background |
 | `DownloadPlay` | Plays the sound once it has downloaded | Page (MSP) | L → Profile | **Implemented**: Preferences › Sounds › Downloads (`SoundManager.PlayAfterDownload`) |
 | `SoundURL` | Default URL for sound downloads | Page (MSP) | L → Profile | **Implemented**: Preferences › Sounds › Downloads, per session; used until the MUD names a URL (`SoundManager.PreferredUrl`) |
-| *(no ID)* MSP sound list | Sounds received so far: per-sound enable, file mapping, URL; sound classes | Page (MSP Sounds) | L → Profile | **Missing** |
+| *(no ID)* MSP sound list | Sounds received so far: per-sound enable, file mapping, URL; sound classes | Page (MSP Sounds) | L → Profile | **Implemented**: Settings › MSP Sounds… (§17), kept in the profile (`amud.msp.sounds`, `amud.msp.classesOff`) |
 
 ### 19.14 MXP and Pueblo
 
 | Preference (`%pref` ID) | What it does | cMUD | Scope | aMUD |
 |---|---|---|---|---|
-| `MXPUnderline` | Underlines MXP links | Page (MXP) | L → App | **Partial**: always underlined |
-| `ExpandMXP` | Parses MXP tags typed on the command line | Page (MXP) | L → Profile | **Missing** (`#MXP` works) |
-| `ReportRelocate` | Asks before `<RELOCATE>` moves the connection | Page (MXP) | L → Profile | **Missing**: `<RELOCATE>` is ignored |
-| `MXPCommandMenu` | Allows cMUD commands in `<SEND>` links | Page (MXP) | L → Profile | **Partial**: links go through the command processor, so #commands always run |
+| `MXPUnderline` | Underlines MXP links | Page (MXP) | L → App | **Implemented**: Telnet and protocols › MXP (on by default), per session with an All sessions default; off, links show by their colour only |
+| `ExpandMXP` | Parses MXP tags typed on the command line | Page (MXP) | L → Profile | **Implemented**: Telnet and protocols › MXP (off by default): a typed line that starts with a tag is shown as `#MXP` shows it instead of being sent |
+| `ReportRelocate` | Asks before `<RELOCATE>` moves the connection | Page (MXP) | L → Profile | **Implemented**: Telnet and protocols › MXP (on by default): aMUD asks Connect / Stay; off, it reconnects at once |
+| `MXPCommandMenu` | Allows cMUD commands in `<SEND>` links | Page (MXP) | L → Profile | **Implemented**: Telnet and protocols › MXP (on by default); off, a link's command is sent to the MUD as it is |
 | `MXPStatus` | Allows MXP in `#STWIN` items | Page (MXP) | L → Profile | **Implemented**: Preferences › Telnet and protocols › MXP (on by default); off, MXP tags in status window and status bar items are shown as text |
-| `DownloadImage` | Downloads images that are not on disk | Page (MXP) | L → Profile | **Partial**: always on (`ImageLoader`, 16 MB limit) |
+| `DownloadImage` | Downloads images that are not on disk | Page (MXP) | L → Profile | **Implemented**: Telnet and protocols › MXP (on by default; `ImageLoader`, 16 MB limit); off, `<IMAGE URL=…>` shows only a file on disk |
 | `MXPGauges` | Creates gauges from `<GAUGE>` | Page (MXP) | L → Profile | **Implemented**: Preferences › Telnet and protocols › MXP (on by default): `<GAUGE>` makes status strip gauges that follow the entities; off removes them |
 | `MXPStatbar` | Creates status items from `<STAT>` | Page (MXP) | L → Profile | **Implemented**: as `MXPGauges`, for `<STAT>` status items |
-| `MXPDebug` | Shows MXP tags in the output | Page (MXP) | L → Profile | **Partial**: protocol diagnostics (`ClientSession`) and `#DEBUGFILE`; no on-screen mode |
+| `MXPDebug` | Shows MXP tags in the output | Page (MXP) | L → Profile | **Implemented**: Telnet and protocols › MXP (off by default): each tag is also shown where it was received, in grey italics (`MxpDisplayOptions.ShowTags`); `#DEBUGFILE` and the protocol diagnostics as before |
 | `PuebloDetect` | Detects "This world is Pueblo … enhanced" and answers | Page (MXP) | L → Profile | **Missing** |
 | `PuebloImagemap` | Hides the commands from image-map clicks | Page (MXP) | L → Profile | **N/A** until Pueblo images exist |
 | `PuebloPopup` | Allows Pueblo pop-up windows | Page (MXP) | L → Profile | **Missing** |
-| *(no ID)* MXP elements and entities | Lists of MUD, user and system elements and entities; switch elements off | Page (Elements, Entities) | L → Profile | **Missing**: entities are available to scripts through `%mud` |
-| *(no ID)* MXP line tags 20–99 | Per tag: enabled, gagged, colours, capture window | Page (Tags) | L → Profile | **Missing**: custom elements with TAG numbers work, but not this table |
+| *(no ID)* MXP elements and entities | Lists of MUD, user and system elements and entities; switch elements off | Page (Elements, Entities) | L → Profile | **Implemented**: the script debugger's MXP tab (§17) and aMUD's `MXPDisabledElements` (Telnet and protocols › MXP); entities are also available to scripts through `%mud` |
+| *(no ID)* MXP line tags 20–99 | Per tag: enabled, gagged, colours, capture window | Page (Tags) | L → Profile | **Implemented**: aMUD's `MXPTags` (Telnet and protocols › MXP, one line per tag: `20 gag`, `21 fore=red back=navy`, `22 window=Chat`, `23 off`), per session with an All sessions default |
 
 ### 19.15 Simutronics GSL
 
@@ -727,7 +739,8 @@ A further 18 options have no `%pref` ID (10 implemented, 2 partial, 3 missing, 3
 | `iHistChar`, `iFocusChar`, `iMapDirChar` | History `!`, focus `:` and map-direction `>` characters | Page | L → Profile | **Implemented**: Preferences › Scripting › Special characters (per session, `pref.*`); applied to the engine when the session opens (3 IDs) |
 | `iClassChar` | Class path separator `/` | Page | L → Profile | **Partial**: fixed as `/` (a documented deviation) |
 | `iDBChar` | Database field character `&` | Page | L → Profile | **Missing**: fixed as `&` |
-| `ComCharEn`, `SepCharEn`, `VarCharEn`, `ParamCharEn`, `FocusCharEn`, `ClassCharEn`, `MoveCharEn`, `HistCharEn`, `QuoteCharEn`, `MapDirCharEn`, `DBCharEn` | Switch each special character on or off | Listed (the Special Characters page mentions "disabling special characters") | L → Profile | **Missing** (11 IDs) |
+| `ComCharEn`, `SepCharEn`, `VarCharEn`, `ParamCharEn`, `FocusCharEn`, `MoveCharEn`, `HistCharEn`, `QuoteCharEn`, `MapDirCharEn` | Switch each special character on or off | Listed (the Special Characters page mentions "disabling special characters") | L → Profile | **Implemented** (September 2026): Scripting › Special characters (per session, `pref.*`): switched off, the character is plain text on the command line (stored scripts keep it, as cMUD says) (`ZScriptEngine.CommandLineChars`, `SpecialCharEnabled`) (9 IDs) |
+| `ClassCharEn`, `DBCharEn` | Switch the class and database characters on or off | Listed | L → Profile | **Partial**: stored and read back; aMUD's command line does not treat `/` or `&` as special on their own, so there is nothing to switch (2 IDs) |
 | *(no ID)* Line quote character `` ` `` | Sends the whole line verbatim | Page | L → Profile | **Implemented**: `SyntaxChars.Direct`; Preferences › Scripting › Special characters (aMUD's `iLineQuoteChar`) |
 
 ### 19.17 Mapper file preferences (the map's `.ini`)
@@ -766,8 +779,8 @@ the section of this page it comes from.
 
 - ~~Dockable and floating panes (capture windows, map, status window) with saved layouts (§9, §13)~~ (done in c1149d7,
   September 2026: docked, tabbed, floating and pinned tools, per-session layouts, Reset Layout, cMUD `.xly` import).
-  Left: `#MAKEWINDOW` options, Load/Save Layout, a named window's own command line and status bar, and tear-off
-  session windows.
+  Since then (late September 2026) also `#MAKEWINDOW`'s options, Load/Save Layout with a default layout, and a named
+  window's own command line and status bar. Left: tear-off session windows.
 - The cMUD-style package editor redesign (§5): package tabs, filters, search, drag and drop, copy and paste as XML,
   the XML tab, package properties, and writing edits back to loaded packages.
 - The trigger pattern wizard, trigger tester and script wizard (§6).
@@ -822,19 +835,26 @@ the section of this page it comes from.
 
 ### After those
 
-- Editor assistance (M, §5, §19.8): code completion, hints, folding, brace matching, F1 help and editor colours.
-- Debugger categories (M, §15): threads, line changes, raw I/O, sent text, variable changes, and a class filter.
-- Open a session offline, session icons and notes, restoring the open tabs and the window position, composite
-  sessions (S–M, §10, §19.1).
+- ~~Editor assistance~~ (done, September 2026, §5, §19.8): code completion (commands, functions, predefined variables,
+  `@variables`, `$locals`, Lua's `zs` API) with signature hints, folding of `{}` blocks, brace matching, F1 in the
+  editor and cMUD's `stx` editor colours. Left: indentation guides, reformatting (Ctrl-M), variable links, and the
+  alias, window and pattern-wizard colours.
+- ~~Debugger categories~~ (done, September 2026, §15): threads, line changes, ANSI codes, raw I/O with the telnet
+  negotiation, sent text, variable changes, compiles, the class tree and a search.
+- ~~Open a session offline, session icons and notes, restoring the open tabs and the window position, composite
+  sessions~~ (done, September 2026, §10, §19.1). Left: session folders and Show All (M).
 - Database window (L, §14) and reading cMUD database files (M).
-- `LogAfterTrig` and an ANSI log viewer (S, §12, §19.5).
-- Spell checking in the command line and the editor (M, §7, §19.3).
-- MXP `<FRAME>`/`<RELOCATE>` and the MXP preferences, the MSP sound list and the MXP tag table
-  (M, §17, §19.13, §19.14).
+- ~~`LogAfterTrig` and an ANSI log viewer~~ (done, September 2026, §12, §19.5): File › View Log… for text, ANSI and HTML.
+- ~~Spell checking in the command line and the editor~~ (done, September 2026, §7, §19.3): the macOS spell checker or
+  Hunspell with a bundled en_US dictionary. Left: auto-correct, suggestions in the editor (S).
+- ~~MXP `<FRAME>`/`<RELOCATE>` and the MXP preferences, the MSP sound list and the MXP tag table~~ (done, September 2026,
+  §17, §19.13, §19.14). Left: FRAME's sizes and positions (S).
 - Help navigation and topic links (M, §16).
-- Anti-spam, colour syntax on paste, program sounds, the other fonts, line spacing and wrap indent (S each, §19).
-- The special-character switches (`*CharEn`) (S, §19.16).
-- Quick-create shortcuts (make alias or trigger from the selection, define macro, record path) (M, §7).
+- ~~Anti-spam, colour syntax on paste, program sounds, the other fonts, line spacing and wrap indent~~ (done, September
+  2026, §19; the program sounds were already there). Left: the editor font (S).
+- ~~The special-character switches (`*CharEn`)~~ (done, September 2026, §19.16).
+- ~~Quick-create shortcuts~~ (done, September 2026, §7): a trigger (the Pattern Wizard) or an alias from the selection,
+  Define Macro and Record Path, as menu commands. Left: make button, tab word, record alias, the colour picker (S).
 - VT100 cursor and scroll regions, and character mode (L, §17, §19.4): only needed for shells and a few MUDs.
 - MCP simpleedit, Pueblo, a portal list UI, a spreadsheet view, room shapes and icons (M, low priority).
 

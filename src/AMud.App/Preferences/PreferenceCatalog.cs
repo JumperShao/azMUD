@@ -21,18 +21,18 @@ namespace AMud.App.Preferences;
 /// <see cref="AppPreferences.Values"/> under the id, new per-session values to <c>Profile.Options["pref.&lt;id&gt;"]</c>,
 /// which is also where <c>%pref</c> kept every value before (so those are re-applied now).
 /// </remarks>
-public sealed class PreferenceCatalog
+public sealed partial class PreferenceCatalog
 {
     /// <summary>The categories of the Preferences window, in order, each with its pages in order.</summary>
     public static IReadOnlyList<(string Category, string[] Pages)> Layout { get; } =
     [
-        ("General", ["Appearance", "Startup", "Buttons", "Package editor"]),
+        ("General", ["Appearance", "Startup", "Buttons", "Package editor", "Editor colours"]),
         ("Display", ["Fonts", "Scrollback", "Timestamps", "Word wrap", "Links"]),
-        ("Colours", ["Schemes", "ANSI attributes", "Foreground", "Background"]),
-        ("Command line", ["Command line", "Completion"]),
+        ("Colours", ["Schemes", "ANSI attributes", "Foreground", "Background", "Colour syntax"]),
+        ("Command line", ["Command line", "Completion", "Spelling"]),
         ("Keyboard", ["Keys"]),
         ("Scripting", ["General", "Special characters", "Tick timer"]),
-        ("Session", ["Connection", "Proxy", "Prompt and echo"]),
+        ("Session", ["Connection", "Proxy", "Prompt and echo", "Anti-spam"]),
         ("Telnet and protocols", ["Emulation", "GMCP", "GMCP room data", "MXP", "MSP"]),
         ("Logging", ["Logging"]),
         ("Sounds", ["Sounds", "Downloads"]),
@@ -75,6 +75,7 @@ public sealed class PreferenceCatalog
         Logging(list);
         Sounds(list);
         Mapper(list);
+        More(list); // the sessions, logging, MXP, font, spelling and special-character additions (PreferenceCatalog.More.cs)
         Definitions = list;
         foreach (var d in list)
         {
@@ -204,7 +205,35 @@ public sealed class PreferenceCatalog
             Target = PreferenceTarget.App,
             Help = "The package editor shows the Script Text tab first instead of the Pattern and Script wizards.",
         });
+        // cMUD's syntax editor colours (the stx IDs of %pref): empty keeps aMUD's colour, which reads on light and dark.
+        foreach (var (id, label, help) in EditorColors)
+            l.Add(new(id, "General", "Editor colours", label, PreferenceKind.Color, "")
+            {
+                IsCmud = true,
+                AllowEmpty = true, Placeholder = id is "stxBackground" or "stxText" ? "the theme's" : "aMUD's",
+                AppStorage = AppSlot.Value(id),
+                Target = PreferenceTarget.App,
+                Help = help,
+                Keywords = "syntax highlighting script editor colour color",
+            });
     }
+
+    /// <summary>
+    /// The package editor's colours (cMUD's syntax editor colours), in the order the page shows them. A property: the
+    /// catalog's static <see cref="Default"/> is built before static fields declared after it are initialised.
+    /// </summary>
+    internal static (string Id, string Label, string Help)[] EditorColors =>
+    [
+        ("stxBackground", "Background", "The script editor's background."),
+        ("stxText", "Text", "Text that is none of the kinds below (what is sent to the MUD)."),
+        ("stxComment", "Comments", "// and /* */ comments (Lua: --)."),
+        ("stxCommand", "Commands", "#commands (Lua: keywords)."),
+        ("stxVariable", "Variables", "@variables, $locals and %1 parameters."),
+        ("stxFunction", "Functions", "%functions (Lua: the standard library names)."),
+        ("stxOperator", "Operators", "= == != < > + * / and the other operators."),
+        ("stxLogical", "Logical operators", "and, or, not, xor, && and ||."),
+        ("stxDelim", "Delimiters", "Braces, parentheses, brackets and ;."),
+    ];
 
     // ------------------------------------------------------------------ Display
 

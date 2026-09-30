@@ -73,6 +73,12 @@ public sealed partial class SessionViewModel : IOutputMenuProvider
             entries.Add(new OutputMenuEntry("-"));
         }
         entries.AddRange(MenuEntries());
+        // cMUD's quick-create keys (Ctrl-Y make trigger, Ctrl-A make alias) as menu items: from the selection or this line.
+        if (QuickCreateEntries(click) is { Count: > 0 } quick)
+        {
+            if (entries.Count > 0 && !entries[^1].IsSeparator) entries.Add(new OutputMenuEntry("-"));
+            entries.AddRange(quick);
+        }
         if (entries.Count > 0 && entries[^1].IsSeparator) entries.RemoveAt(entries.Count - 1);
         return new OutputMenuContent(entries);
     }
@@ -116,6 +122,7 @@ public sealed partial class SessionViewModel : IOutputMenuProvider
             Shell.RequestInputFocus();
             return;
         }
+        if (SendLinkVerbatim(command)) return; // MXPCommandMenu off
         SubmitInput(command);
     }
 }

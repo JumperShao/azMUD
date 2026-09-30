@@ -163,6 +163,8 @@ public sealed partial class SessionViewModel
             if (sound.Muted && !wasMuted) sound.StopAll();
             OnPropertyChanged(nameof(SoundsOn));
         }
+
+        ApplyMorePreferences(p, profile, changed, targets); // SessionViewModel.More.cs
     }
 
     /// <summary>The ANSI palette (<c>ForeCol*</c>, <c>BackCol*</c>), bold (<c>ANSIBold</c>) and <c>LockBack</c>, for the parser and the colour triggers.</summary>

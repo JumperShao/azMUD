@@ -49,7 +49,7 @@ public class PreferencesTests
         Assert.Equal(PreferenceScope.Profile, catalog["zMUDCompat"].Scope);
         Assert.Equal(PreferenceScope.App, catalog["HistoryNum"].Scope);
         Assert.Equal(PreferenceScope.ProfileWithAppDefault, catalog["ForeCol4"].Scope);
-        Assert.Null(catalog.Find("SpellCheck")); // not implemented: the engine keeps it as pref.SpellCheck
+        Assert.Null(catalog.Find("AutoCorrect")); // not implemented: the engine keeps it as pref.AutoCorrect
     }
 
     [Fact]
@@ -164,9 +164,9 @@ public class PreferencesTests
             Assert.Equal("0", profile.FindVariable("compat")!.Value);
             Assert.True(AMud.ZScript.ZScriptEngine.IsZMudCompatible(profile));
             // An id the registry does not know is kept by the engine, as before.
-            s.Input.Submit("#CALL %pref(SpellCheck, 0);#VAR clock %pref(SpellCheck)");
+            s.Input.Submit("#CALL %pref(AutoCorrect, 0);#VAR clock %pref(AutoCorrect)");
             Ui.Drain();
-            Assert.Equal("0", profile.Options["pref.SpellCheck"]);
+            Assert.Equal("0", profile.Options["pref.AutoCorrect"]);
             Assert.Equal("0", profile.FindVariable("clock")!.Value);
             store.Save(h.ViewModel.Preferences);
         }
@@ -287,7 +287,7 @@ public class PreferencesTests
 
         // A category shows all its pages; a page only itself.
         prefs.SelectedNode = prefs.Nodes.Single(n => n.Category == "Colours");
-        Assert.Equal(["Schemes", "ANSI attributes", "Foreground", "Background"], prefs.Groups.Select(g => g.Title));
+        Assert.Equal(["Schemes", "ANSI attributes", "Foreground", "Background", "Colour syntax"], prefs.Groups.Select(g => g.Title));
         Assert.Equal(16, prefs.Groups.Single(g => g.Title == "Foreground").Items.Count);
         var mapper = prefs.Nodes.Single(n => n.Category == "Mapper");
         prefs.SelectedNode = mapper.Children.Single(c => c.Page == "Failed moves");

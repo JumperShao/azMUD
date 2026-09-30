@@ -465,8 +465,12 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
 
     // ------------------------------------------------------------------ session plumbing
 
-    /// <summary>Opens <paramref name="profile"/> in this tab (closing the session it showed).</summary>
-    public void ConnectTo(Profile profile)
+    /// <summary>
+    /// Opens <paramref name="profile"/> in this tab (closing the session it showed) and connects, or with
+    /// <paramref name="connect"/> false opens it offline (cMUD's "Open session offline": settings, map and scripts
+    /// without a connection; File › Reconnect connects it).
+    /// </summary>
+    public void ConnectTo(Profile profile, bool connect = true)
     {
         SaveLayout();
         CloseSession();
@@ -495,6 +499,16 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(HasSession));
         ReconnectCommand.NotifyCanExecuteChanged();
 
+        IsOffline = !connect;
+        if (!connect)
+        {
+            session.OpenOffline();
+            LocalLine(profile.Host.Length > 0
+                ? $"{profile.Name} is open offline: its settings, map and scripts are loaded. File › Reconnect connects to {profile.Host}:{profile.Port}."
+                : $"{profile.Name} is open offline: its settings, map and scripts are loaded.");
+            StatusText = "Offline";
+            return;
+        }
         LocalLine($"Connecting to {profile.Name} ({profile.Host}:{profile.Port})…");
         session.Connect(profile.Host, profile.Port);
         if (TerminalColumns > 0) session.SetWindowSize(TerminalColumns, TerminalRows);
@@ -684,6 +698,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             LocalLine("Not connected — use File › Connect… to open a session.", error: true);
             return;
         }
+        if (TryExpandMxp(text)) return; // cMUD's ExpandMXP
         _session.SubmitInput(text);
     }
 
@@ -766,6 +781,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             Shell.Preferences.HideScriptWizard = hide;
             Shell.SavePreferences();
         },
+        ShowHelp = topic => Shell.ShowHelp(topic),
     };
 
     private void DetachScripting()
@@ -853,6 +869,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         {
             named = new NamedWindowViewModel(name, Shell.Prefs.GetInt("MemChild", _session?.Profile), CloseNamedWindow, Display, OpenLinkCommand);
             ApplyWindowDisplay(named);
+            ConfigureNamedWindow(named);
             NamedWindows.Add(named);
             SelectedNamedWindow ??= named;
         }
@@ -1101,12 +1118,12 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     // ------------------------------------------------------------------ layout
 
     /// <summary>
-    /// The session's saved layout, or the default one (the map at the right when the profile has a map or the map was
-    /// last shown with View › Mapper).
+    /// The session's saved layout, else the application-wide default layout (View › Save Layout as Default), else aMUD's
+    /// (the map at the right when the profile has a map or the map was last shown with View › Mapper).
     /// </summary>
     private void RestoreLayout(Profile profile)
     {
-        var saved = Shell.Layouts.Load(profile);
+        var saved = StartingLayout(profile);
         Layout.Restore(saved, mapOpen: profile.MapFile is { Length: > 0 } || Shell.Preferences.MapperDocked);
     }
 

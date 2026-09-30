@@ -52,6 +52,9 @@ internal sealed class Speedwalker
 
     public void StartRecording() => Recording = new List<string>();
 
+    /// <summary>Ends path recording (the recorded directions are dropped).</summary>
+    public void StopRecording() => Recording = null;
+
     private bool _suppressRecording;
 
     public void OnCommandSent(string command)

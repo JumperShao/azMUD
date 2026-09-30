@@ -9,7 +9,7 @@ namespace AMud.App.Controls;
 /// The command line. A TextBox that forwards Enter / Up / Down / Alt+Down / Tab / Esc and the caret position to an
 /// <see cref="ICommandLineController"/>; Shift+Enter inserts a newline (the box grows up to <see cref="TextBox.MaxLines"/>).
 /// </summary>
-public sealed class CommandTextBox : TextBox
+public sealed partial class CommandTextBox : TextBox
 {
     public static readonly StyledProperty<ICommandLineController?> ControllerProperty =
         AvaloniaProperty.Register<CommandTextBox, ICommandLineController?>(nameof(Controller));
@@ -44,6 +44,7 @@ public sealed class CommandTextBox : TextBox
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        OnSpellingPropertyChanged(change); // CommandTextBox.Spelling.cs
         if (change.Property == TextProperty)
         {
             if (!_settingText) Controller?.TextEdited();

@@ -486,6 +486,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         t.Output += bytes =>
         {
             if (_debugReadable is not null) WriteDebug(bytes, incoming: false);
+            if (RawData is not null) ReportRaw(bytes, incoming: false);
             _active?.Send(bytes);
         };
         t.ProtocolError += message => Diagnostic?.Invoke(this, message);
@@ -500,6 +501,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             if (option == TelnetOption.Mxp) ActivateMxp(); // IAC SB MXP IAC SE: start MXP
             Triggers.ProcessTelnet(option, System.Text.Encoding.Latin1.GetString(data));
         };
+        AttachDebugEvents(t);
         t.SetWindowSize(_cols, _rows);
         return t;
     }
@@ -535,6 +537,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     public void ReceiveData(ReadOnlySpan<byte> data)
     {
         if (_debugRaw is not null || _debugReadable is not null) WriteDebug(data, incoming: true);
+        if (RawData is not null) ReportRaw(data, incoming: true);
         CancelPromptTimer();
         _telnet.Receive(data);
         if (Options.PromptTimeout > TimeSpan.Zero && _parser.HasPartialLine && _parser.PartialLineVersion != _promptVersion)
@@ -591,6 +594,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             ClientName = "aMUD",
             ClientVersion = Options.Telnet.ClientVersion,
             Palette = Options.Ansi.Palette,
+            Display = Options.Mxp,
         });
         m.Reply += text => SendRaw(text + "\r\n");
         m.TagReceived += OnMxpTag;
@@ -680,10 +684,12 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             _promptShown = false;
             PromptUpdated?.Invoke(this, null);
         }
-        ProcessIncomingLine(line, excludePromptTriggers, gagged);
+        ProcessIncomingLine(line, excludePromptTriggers, gagged, received: raw);
     }
 
-    private void ProcessIncomingLine(StyledLine line, bool excludePromptTriggers, bool gagged)
+    // received: the line as the MUD sent it, when `line` is a copy prompt triggers already changed (for
+    // LogAfterTriggers off); null: `line` itself, before the triggers run.
+    private void ProcessIncomingLine(StyledLine line, bool excludePromptTriggers, bool gagged, StyledLine? received = null)
     {
         if (Options.EnableMcp && line.Text.StartsWith("#$", StringComparison.Ordinal))
         {
@@ -697,6 +703,8 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             }
         }
         if (Options.EnableMsp && ExtractMsp(line)) gagged = true;
+        // cMUD's LogAfterTrig off: the log gets the line before the triggers change it.
+        var beforeTriggers = Options.LogAfterTriggers || Log is null || gagged ? null : (received ?? line).Clone();
         var ctx = new LineContext(line) { Gagged = gagged };
         var inGagBlock = Triggers.GagBlock; // #GAGBLOCK gags the lines after the one that started it
         var gagNext = Triggers.GagNextLines > 0; // #GAG n: the lines after the one that set it
@@ -718,13 +726,15 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             if (line.Text.Trim().Length == 0) Triggers.GagBlock = false; // the blank line ends the block and is shown
             else ctx.Gagged = true;
         }
-        Output(ctx);
+        Output(ctx, beforeTriggers);
     }
 
     private void RunTriggers(LineContext ctx, bool excludePromptTriggers)
     {
         var previous = _currentContext;
         _currentContext = ctx;
+        var original = LineChanged is null ? null : ctx.Line.Text;
+        var originalStyle = original is null ? "" : StyleSignature(ctx.Line);
         try
         {
             Triggers.ProcessLine(ctx, excludePromptTriggers);
@@ -737,6 +747,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         {
             _currentContext = previous;
         }
+        if (original is not null) ReportLineChange(original, originalStyle, ctx);
     }
 
     /// <summary>Removes MSP triggers from the line and raises <see cref="MediaRequested"/>; true if nothing else was on the line.</summary>
@@ -754,9 +765,15 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         return line.Text.Trim().Length == 0;
     }
 
-    private void Output(LineContext ctx)
+    private void Output(LineContext ctx, StyledLine? beforeTriggers = null)
     {
-        if (!ctx.Gagged) Display(ctx.Line, log: !ctx.ExcludeFromLog);
+        if (beforeTriggers is not null)
+        {
+            // Logged as received (LogAfterTrig off): a trigger's #GAG does not keep it out of the log, #GAGLOG does.
+            if (!ctx.ExcludeFromLog) WriteLog(beforeTriggers);
+            if (!ctx.Gagged) Display(ctx.Line, log: false);
+        }
+        else if (!ctx.Gagged) Display(ctx.Line, log: !ctx.ExcludeFromLog);
         else if (Options.LogGaggedLines && !ctx.ExcludeFromLog) WriteLog(ctx.Line);
         foreach (var extra in ctx.InsertAfter) Display(extra);
     }
@@ -922,7 +939,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
 
         if (marker && Options.PromptMarkerEndsLine)
         {
-            _parser.TakePartialLine();
+            var raw = _parser.TakePartialLine();
             var line = _promptLine;
             var gagged = _promptGagged;
             ResetPromptState();
@@ -931,7 +948,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
                 _promptShown = false;
                 PromptUpdated?.Invoke(this, null);
             }
-            ProcessIncomingLine(line, excludePromptTriggers: true, gagged);
+            ProcessIncomingLine(line, excludePromptTriggers: true, gagged, received: raw);
             return;
         }
 
@@ -988,7 +1005,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             if (!_parser.HasPartialLine) return false;
         }
 
-        _parser.TakePartialLine();
+        var raw = _parser.TakePartialLine();
         var line = _promptLine!;
         var gagged = _promptGagged;
         ResetPromptState();
@@ -999,6 +1016,20 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         }
         _parser.SuppressNextLineBreak(); // the server's newline after our command would leave an empty line
 
+        if (!Options.LogAfterTriggers)
+        {
+            // LogAfterTrig off: the prompt as the MUD sent it (with the command, if commands are logged).
+            if (Log is not null)
+            {
+                var logged = raw.Clone();
+                if (echo is not null && Options.LogCommands) logged.Append(echo, Options.LocalEchoStyle);
+                WriteLog(logged);
+            }
+            if (echo is not null) line.Append(echo, Options.LocalEchoStyle);
+            if (!gagged) Display(line, log: false);
+            else if (echo is not null) Display(EchoLine(echo), log: false);
+            return true;
+        }
         if (echo is not null && !Options.LogCommands && !gagged)
         {
             // The prompt goes to the log without the command (LogCommands off).
@@ -1085,10 +1116,43 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             command = ctx.Line.Text;
         }
 
+        if (AntiSpamBreak(command) is { } breaker)
+        {
+            EchoCommand(breaker);
+            _telnet.SendData(Encoding.GetBytes(breaker + "\r\n"));
+        }
         EchoCommand(command, hideEcho);
-        _telnet.SendData(Encoding.GetBytes(command + "\r\n"));
+        var secret = IsPasswordMode;
+        _sendingSecret = secret;
+        try { _telnet.SendData(Encoding.GetBytes(command + "\r\n")); }
+        finally { _sendingSecret = false; }
+        if (CommandSent is not null) ReportSent(command, secret);
         LastSentCommand = command;
         LastSentAt = _time.GetUtcNow();
+    }
+
+    private string? _spamLast;
+    private int _spamCount;
+
+    /// <summary>
+    /// cMUD's anti-spam: when <paramref name="command"/> would be sent more than <see cref="ClientSessionOptions.SpamLimit"/>
+    /// times in a row, the <see cref="ClientSessionOptions.SpamCommand"/> to send first (and the count starts again);
+    /// else null. Commands shorter than <see cref="ClientSessionOptions.SpamMinLength"/> are not counted.
+    /// </summary>
+    private string? AntiSpamBreak(string command)
+    {
+        var limit = Options.SpamLimit;
+        var breaker = Options.SpamCommand.Trim();
+        if (limit <= 0 || breaker.Length == 0 || command.Length < Math.Max(1, Options.SpamMinLength)) return null;
+        if (string.Equals(command, _spamLast, StringComparison.Ordinal)) _spamCount++;
+        else
+        {
+            _spamLast = command;
+            _spamCount = 1;
+        }
+        if (_spamCount <= limit) return null;
+        _spamCount = 1;
+        return string.Equals(breaker, command, StringComparison.Ordinal) ? null : breaker;
     }
 
     /// <summary>The last command line sent to the MUD (after the command-input triggers), or null.</summary>
@@ -1129,7 +1193,11 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     public void SendRaw(string text)
     {
         if (!IsConnected) return;
-        _telnet.SendData(Encoding.GetBytes(text));
+        var secret = (RawData is not null || CommandSent is not null) && IsPassword(text);
+        _sendingSecret = secret;
+        try { _telnet.SendData(Encoding.GetBytes(text)); }
+        finally { _sendingSecret = false; }
+        if (CommandSent is not null) ReportSent(text.TrimEnd('\r', '\n'), secret);
     }
 
     /// <summary>Displays local text. ANSI codes and open MXP tags (e.g. &lt;color red&gt;) are interpreted, as in cMUD's #ECHO.</summary>
@@ -1173,17 +1241,52 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         parser.LineCompleted += lines.Add;
         if (Options.EnableMxp && (secureMxp || text.Contains('<') || text.Contains('&')))
         {
-            var mxp = new MxpProcessor(new MxpOptions { Palette = Options.Ansi.Palette, SuppressMarkupOnlyLines = false });
-            mxp.WindowLine += OnWindowLine;
-            mxp.VariableSet += SetMxpVariable;
-            mxp.MediaRequested += request => MediaRequested?.Invoke(this, request);
+            // #MXP keeps what it defines (<!ELEMENT>, <!ENTITY>): cMUD's "User" elements and entities.
+            MxpProcessor mxp;
+            if (secureMxp)
+            {
+                mxp = _userMxp ??= NewLocalMxp();
+                mxp.Reset(clearDefinitions: false);
+            }
+            else mxp = NewLocalMxp();
             parser.Mxp = mxp;
             if (secureMxp) parser.Feed("\x1B[6z"); // lock secure mode for the whole text
         }
         parser.Feed(text);
         // Terminate the last line through the pipeline so that unfinished MXP markup is flushed as text.
         if (text.Length > 0 && !text.EndsWith('\n')) parser.Feed("\n");
+        parser.Mxp = null;
         return lines;
+    }
+
+    private MxpProcessor? _userMxp;
+
+    private MxpProcessor NewLocalMxp()
+    {
+        var mxp = new MxpProcessor(new MxpOptions { Palette = Options.Ansi.Palette, SuppressMarkupOnlyLines = false, Display = Options.Mxp });
+        mxp.WindowLine += OnWindowLine;
+        mxp.VariableSet += SetMxpVariable;
+        mxp.MediaRequested += request => MediaRequested?.Invoke(this, request);
+        return mxp;
+    }
+
+    /// <summary>
+    /// The MXP tag table (cMUD's Elements page): the MUD's elements (while MXP is on), the ones #MXP defined (User) and the
+    /// built-in ones.
+    /// </summary>
+    public IReadOnlyList<MxpElementSummary> DescribeMxpElements()
+    {
+        var mud = _mxp?.DescribeElements() ?? new MxpProcessor().DescribeElements();
+        var user = _userMxp?.DescribeElements().Where(e => e.Origin == MxpElementOrigin.Mud).Select(e => e with { Origin = MxpElementOrigin.User }).ToList() ?? [];
+        return [.. mud.Where(e => e.Origin == MxpElementOrigin.Mud), .. user, .. mud.Where(e => e.Origin == MxpElementOrigin.System)];
+    }
+
+    /// <summary>The MXP entities (cMUD's Entities page): the MUD's, the ones #MXP defined (User) and the standard ones.</summary>
+    public IReadOnlyList<MxpEntitySummary> DescribeMxpEntities()
+    {
+        var mud = _mxp?.DescribeEntities() ?? new MxpProcessor().DescribeEntities();
+        var user = _userMxp?.DescribeEntities().Where(e => e.Origin == MxpElementOrigin.Mud).Select(e => e with { Origin = MxpElementOrigin.User }).ToList() ?? [];
+        return [.. mud.Where(e => e.Origin == MxpElementOrigin.Mud), .. user, .. mud.Where(e => e.Origin == MxpElementOrigin.System)];
     }
 
     public void Error(string message)

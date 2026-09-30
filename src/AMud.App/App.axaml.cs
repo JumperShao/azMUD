@@ -53,6 +53,12 @@ public partial class App : Application
             var vm = new MainWindowViewModel(library, SessionFactory, windows, ImportService, new JsonPreferencesStore());
             window.DataContext = vm;
             NativeMenu.SetMenu(this, MainMenu.BuildApplicationMenu(vm));
+            // cMUD's WindowLeft/Top/Width/Height: the window opens where it was (RestoreWindow).
+            WindowPlacement.Restore(window, vm.Prefs);
+            window.Closing += (_, e) =>
+            {
+                if (!e.Cancel) WindowPlacement.Save(window, vm.Prefs);
+            };
 
             desktop.MainWindow = window;
             desktop.ShutdownRequested += (_, e) =>
