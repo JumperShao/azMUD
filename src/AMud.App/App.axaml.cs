@@ -1,3 +1,4 @@
+using AMud.App.Docking;
 using AMud.App.Services;
 using AMud.App.Session;
 using AMud.App.Sound;
@@ -28,11 +29,13 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        AMud.App.Session.AvaloniaScriptDispatcher.UiDispatcher = Dispatcher.UIThread; // on the UI thread: see UiDispatcher
     }
 
     public override void OnFrameworkInitializationCompleted()
     {
         Resources["MonospaceFontFamily"] = new FontFamily(PlatformInfo.DefaultMonospaceFont);
+        DockSetup.Configure();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

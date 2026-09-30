@@ -52,8 +52,15 @@ public sealed class LineContext
     /// <summary>The context is a command being sent (input triggers), not text from the MUD.</summary>
     public bool IsInput => Kind == LineKind.Input;
 
-    /// <summary>Set by #GAG: line will not be displayed (still logged if configured). For input, the command is not sent.</summary>
+    /// <summary>
+    /// Set by #GAG: the line is not displayed (still logged if configured). For a command being sent (an #ONINPUT
+    /// trigger) only its echo is hidden and the command is still sent, as in cMUD ("#GAG in #ONINPUT", KB 2739);
+    /// <see cref="NoInput"/> stops the send.
+    /// </summary>
     public bool Gagged { get; set; }
+
+    /// <summary>Set by #NOINPUT in an #ONINPUT trigger: the command being sent is cleared (neither sent nor echoed).</summary>
+    public bool NoInput { get; set; }
 
     /// <summary>Set by #GAGLOG: the line is displayed but not written to the session log.</summary>
     public bool ExcludeFromLog { get; set; }
@@ -314,6 +321,23 @@ public interface IClientHost
     /// </summary>
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> McpData =>
         new Dictionary<string, IReadOnlyDictionary<string, string>>();
+
+    /// <summary>
+    /// Holds incoming MUD data (lines, prompts and their triggers) until the returned handle is disposed. A script
+    /// engine calls it while a running script has only paused to keep the user interface responsive (a time-slice
+    /// yield), because cMUD never processes MUD text in the middle of a running script ("#PRIORITY", KB 2627). A real
+    /// wait (#WAIT, #WAITFOR, #WAITSIGNAL, a #SECTION another thread holds, a dialog) does not hold anything. Handles
+    /// nest; the data is processed, in order, when the last one is released. The default holds nothing.
+    /// </summary>
+    IDisposable HoldIncomingData() => NoHold.Instance;
+}
+
+/// <summary>The handle of a host that does not hold incoming data (<see cref="IClientHost.HoldIncomingData"/>).</summary>
+internal sealed class NoHold : IDisposable
+{
+    public static readonly NoHold Instance = new();
+
+    public void Dispose() { }
 }
 
 /// <summary>Runtime state of triggers, exposed to scripts.</summary>

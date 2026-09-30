@@ -120,7 +120,7 @@ public sealed class CoverageDocumentTests
         ("secs", "implemented", "millisecond timer (since the engine started)"),
         ("ctime", "implemented", "seconds since the connection opened (IClientHost.ConnectedAt)"),
         ("version", "implemented", "334"),
-        ("gmcp", "implemented", "`%gmcp.Package.Message.key` from IClientHost.GmcpData"),
+        ("gmcp", "implemented", "`%gmcp.Package.Message.key` from IClientHost.GmcpData (merged by the session, case-insensitive); in GMCP triggers also `%gmcp.module`, `.package`, `.message`, `.data`, `.olddata`"),
         ("gmcp_errors", "implemented", "the raw text of GMCP messages that are not valid JSON, by package path"),
         ("param1..%param99, %t1..%t99", "implemented", "the trigger's captures; %t numbers the captures of every state of a multi-state trigger (ScriptContext.StateCaptures)"),
         ("x1..%x99", "implemented", "\"XStart XEnd\" of the captures (LineContext.GroupSpans)"),

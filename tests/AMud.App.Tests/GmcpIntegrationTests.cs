@@ -72,4 +72,27 @@ public class GmcpIntegrationTests
         Assert.Contains("\n", debugger.GmcpDetail); // indented
         Assert.StartsWith("Supports: Char 1", debugger.GmcpSummary);
     }
+
+    [AvaloniaFact]
+    public async Task The_documented_aardwolf_room_request_recipe_works_as_a_user_trigger()
+    {
+        // docs/reference/gmcp.md: Aardwolf does not resend room.info after a link-dead reconnect. The client does not
+        // know that; the user's own GMCP trigger asks once the character's data starts to arrive.
+        var mud = new LoopbackMud { SendRoomOnConnect = false, Vitals = () => "{\"hp\":100}" };
+        await using var h = await LoopbackHarness.StartAsync(mud: mud, withMap: false);
+        // The two lines from the doc, as typed (the onConnect handler is run by hand: the connection is already open).
+        h.Scripting!.ZScript.Execute("#EVENT onConnect {#VAR roomAsked 0}", new AMud.Core.Scripting.ScriptContext());
+        h.Scripting.ZScript.Execute("""
+            #TRIGGER {^char\.} {#IF (!@roomAsked and %gmcp.room.info.num = "") {#VAR roomAsked 1;#SENDGMCP {request room}}} "" {gmcp|regex}
+            """, new AMud.Core.Scripting.ScriptContext());
+        h.Client.RaiseEvent("onConnect", "loopback", "localhost", "0");
+        Assert.Contains(h.Profile.All<Trigger>(), t => t.TriggerType == TriggerConditionType.Gmcp && t.PatternType == TriggerPatternType.Regex);
+        Assert.False(h.Client.GmcpData.ContainsKey("Room.Info"));
+        h.ViewModel.Input.Submit("score"); // not a room command: only a prompt, with char.vitals before it
+        await Ui.WaitUntil(() => h.Client.GmcpData.ContainsKey("Room.Info"), what: "room.info after the request");
+        h.ViewModel.Input.Submit("score");
+        await Task.Delay(100);
+        Ui.Drain();
+        Assert.Single(h.Mud.GmcpReceived, m => m == "request room");
+    }
 }

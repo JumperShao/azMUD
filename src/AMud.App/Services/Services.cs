@@ -14,8 +14,6 @@ public interface IWindowService
 
     void ShowSettingsEditor(SettingsEditorViewModel editor);
 
-    void ShowMapper(MapperViewModel mapper);
-
     Task ShowPreferencesAsync(PreferencesViewModel preferences);
 
     Task<string?> PickFileAsync(string title, IReadOnlyList<FileFilter> filters);
@@ -31,12 +29,6 @@ public interface IWindowService
     void OpenUri(Uri uri);
 
     void Quit();
-
-    /// <summary>Shows a session's script debugger window (#DEBUG, Window › Script Debugger).</summary>
-    void ShowDebugger(DebuggerViewModel debugger) => debugger.IsVisible = true;
-
-    /// <summary>Closes the debugger window.</summary>
-    void CloseDebugger(DebuggerViewModel debugger) => debugger.IsVisible = false;
 
     /// <summary>Shows the command reference window (#HELP, Help › Command Reference).</summary>
     void ShowHelp(HelpViewModel help) { }

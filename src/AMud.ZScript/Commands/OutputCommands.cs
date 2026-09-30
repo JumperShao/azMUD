@@ -79,9 +79,11 @@ internal static partial class CommandRegistrations
             if (TriggerControl(c) is { } tc) tc.GagBlankLines = true;
             return Flow.Normal;
         });
+        // cMUD: #NOINPUT clears the command an #ONINPUT trigger is testing, so nothing is sent; #GAG there only hides
+        // the echo (KB 2739).
         Reg("NOINPUT", c =>
         {
-            if (c.Line is { } line) line.Gagged = true;
+            if (c.Line is { } line) line.NoInput = true;
             return Flow.Normal;
         });
 

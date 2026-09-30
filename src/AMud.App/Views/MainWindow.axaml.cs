@@ -63,7 +63,7 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
 
     private void OnInputFocusRequested(object? sender, EventArgs e) => FocusCommandLine();
 
-    private void FocusCommandLine() => Dispatcher.UIThread.Post(() => ActiveView?.CommandInput.Focus(), DispatcherPriority.Input);
+    private void FocusCommandLine() => Dispatcher.UIThread.Post(() => ActiveView?.Document?.CommandInput.Focus(), DispatcherPriority.Input);
 
     /// <summary>The active tab's view, or null before it is realized.</summary>
     public SessionView? ActiveView
@@ -82,14 +82,8 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
             .Select(i => SessionsHost.ContainerFromIndex(i) is ContentPresenter { Child: SessionView v } ? v : null)
             .OfType<SessionView>();
 
-    /// <summary>The active tab's named-window tabs (tests, screenshot tour).</summary>
-    public TabControl NamedWindowsTabs => ActiveView!.NamedWindowsTabs;
-
-    /// <summary>The active tab's gauge/status strip (tests, screenshot tour).</summary>
-    public Border ScriptStatusStrip => ActiveView!.ScriptStatusStrip;
-
-    /// <summary>The active tab's docked mapper panel (tests, screenshot tour).</summary>
-    public MapPanel DockedMapPanel => ActiveView!.DockedMapPanel;
+    /// <summary>The active tab's map panel when it is shown, docked or floating (tests, screenshot tour).</summary>
+    public MapPanel? MapPanel => ActiveView?.MapPanel;
 
     /// <summary>The session tab strip.</summary>
     public ItemsControl SessionTabStrip => SessionTabs;
@@ -103,9 +97,23 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
                || ReferenceEquals(focused, view.Output) || view.Output.IsVisualAncestorOf(focused);
     }
 
+    /// <summary>Focus is in a docked tool that handles its own keys (the map, the debugger's controls).</summary>
+    private bool IsToolWithKeysFocused()
+    {
+        var focused = FocusManager?.GetFocusedElement() as Avalonia.Visual;
+        return focused is not null && focused.GetSelfAndVisualAncestors().Any(v => v is Views.MapPanel or DebuggerView);
+    }
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        // Before the floating windows close with this one: every tab saves its layout as it is now.
+        if (!e.Cancel) ViewModel?.PrepareForShutdown();
+    }
+
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
-        if (ViewModel is not { } vm || ActiveView is not { } view) return;
+        if (ViewModel is not { } vm || ActiveView is not { Document: not null } view) return;
         var session = vm.Active;
 
         if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
@@ -157,8 +165,8 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
             return;
         }
 
-        // The docked map has keyboard focus: let it handle its keys (levels, zoom, panning).
-        if (view.DockedMapPanel.IsKeyboardFocusWithin) return;
+        // A docked map (or the debugger) has keyboard focus: let it handle its keys (levels, zoom, panning).
+        if (IsToolWithKeysFocused()) return;
 
         switch (e.Key)
         {
@@ -187,30 +195,30 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
 
     // ------------------------------------------------------------------ edit actions
 
-    public void Cut() => ActiveView?.CommandInput.Cut();
+    public void Cut() => ActiveView?.Document?.CommandInput.Cut();
 
     public async Task CopyAsync()
     {
-        if (ActiveView is not { } view) return;
+        if (ActiveView is not { Document: not null } view) return;
         if (!string.IsNullOrEmpty(view.CommandInput.SelectedText)) view.CommandInput.Copy();
         else await view.Output.CopySelectionAsync();
     }
 
     public async Task CopyAsync(OutputCopyFormat format)
     {
-        if (ActiveView is { } view) await view.Output.CopySelectionAsync(format);
+        if (ActiveView is { Document: not null } view) await view.Output.CopySelectionAsync(format);
     }
 
     public void Paste()
     {
-        if (ActiveView is not { } view) return;
+        if (ActiveView is not { Document: not null } view) return;
         view.CommandInput.Focus();
         view.CommandInput.Paste();
     }
 
     public void SelectAll()
     {
-        if (ActiveView is not { } view) return;
+        if (ActiveView is not { Document: not null } view) return;
         if (view.CommandInput.IsFocused && !string.IsNullOrEmpty(view.CommandInput.Text)) view.CommandInput.SelectAll();
         else view.Output.SelectAll();
     }

@@ -1,53 +1,63 @@
 using System.ComponentModel;
 using AMud.App.Controls;
+using AMud.App.Docking;
 using AMud.App.ViewModels;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Threading;
+using Avalonia.Controls.Recycling;
+using Avalonia.VisualTree;
+using Dock.Avalonia.Controls;
+using Dock.Model.Core;
 
 namespace AMud.App.Views;
 
 /// <summary>
-/// View glue of one session tab: the docked mapper column and the named-window pane sizes, the find bar's keys, the
-/// #STYLE colours on the output, and the output's mouse state for scripts (%selline, %selected).
+/// View glue of one session tab: shows the tab's <see cref="SessionLayout"/> in a <c>DockControl</c>, creates the
+/// floating windows (<see cref="ToolHostWindow"/>, owned by the main window), hides them while another tab is active
+/// and shows them again when this one is, and keeps each dockable's view while it moves (one view cache per tab).
 /// </summary>
 public partial class SessionView : UserControl
 {
+    private readonly ControlRecycling _recycling = new();
     private SessionViewModel? _subscribed;
-    private double _windowPaneHeight = 190;
+    private Window? _owner;
 
     public SessionView()
     {
         InitializeComponent();
-        OutputView.SelectionCompleted += (_, _) => CommandLine.Focus();
-        OutputView.Clicked += (_, click) =>
-        {
-            if (ViewModel is { } vm) vm.LastClick = click;
-        };
-        MapSplitter.DragCompleted += (_, _) => ViewModel?.Shell.CommitMapperPanelWidth(ContentGrid.ColumnDefinitions[2].ActualWidth);
-        FindBox.KeyDown += OnFindKeyDown;
+        ControlRecyclingDataTemplate.SetControlRecycling(DockHost, _recycling);
     }
 
     private SessionViewModel? ViewModel => DataContext as SessionViewModel;
 
+    /// <summary>The output document, once the dock has shown it.</summary>
+    public OutputDocumentView? Document { get; internal set; }
+
+    /// <summary>The dock control.</summary>
+    public DockControl Dock => DockHost;
+
     /// <summary>The main output.</summary>
-    public MudOutputView Output => OutputView;
+    public MudOutputView Output => RequireDocument().Output;
 
     /// <summary>The command line.</summary>
-    public CommandTextBox CommandInput => CommandLine;
-
-    /// <summary>The docked mapper panel.</summary>
-    public MapPanel DockedMapPanel => MapPanel;
-
-    /// <summary>The named-window tabs.</summary>
-    public TabControl NamedWindowsTabs => NamedWindowTabs;
-
-    /// <summary>The gauge/status strip.</summary>
-    public Border ScriptStatusStrip => ScriptStrip;
+    public CommandTextBox CommandInput => RequireDocument().CommandInput;
 
     /// <summary>The find bar's text box.</summary>
-    public TextBox FindTextBox => FindBox;
+    public TextBox FindTextBox => RequireDocument().FindTextBox;
+
+    private OutputDocumentView RequireDocument() =>
+        Document ?? throw new InvalidOperationException("The output document is not shown yet.");
+
+    /// <summary>The view of <paramref name="tool"/> when it is shown (docked here or in a floating window), else null.</summary>
+    public Control? ToolView(SessionTool tool) =>
+        _recycling.TryGetValue(tool, out var view) && view is Control control && TopLevel.GetTopLevel(control) is not null ? control : null;
+
+    /// <summary>The map panel when it is shown (docked or floating).</summary>
+    public MapPanel? MapPanel => ViewModel is { } vm ? ToolView(vm.Layout.Map) as MapPanel : null;
+
+    /// <summary>The floating windows of this tab.</summary>
+    public IEnumerable<ToolHostWindow> FloatingWindows =>
+        ViewModel?.Layout.Windows.Select(w => w.Host).OfType<ToolHostWindow>() ?? [];
 
     protected override void OnDataContextChanged(EventArgs e)
     {
@@ -55,125 +65,96 @@ public partial class SessionView : UserControl
         if (_subscribed is { } old)
         {
             old.PropertyChanged -= OnViewModelPropertyChanged;
-            old.Display.PropertyChanged -= OnDisplayPropertyChanged;
-            old.Find.RevealRequested -= OnRevealRequested;
-            old.Find.FocusRequested -= OnFindFocusRequested;
-            old.SelectedTextProvider = null;
+            old.Layout.PropertyChanged -= OnLayoutPropertyChanged;
+            old.Layout.ToolRemoved -= OnToolRemoved;
+            old.Layout.Factory.WindowOpened -= OnWindowOpened;
+            old.Layout.Factory.HostWindowFactory = null;
         }
         _subscribed = ViewModel;
         if (ViewModel is not { } vm) return;
         vm.PropertyChanged += OnViewModelPropertyChanged;
-        vm.Display.PropertyChanged += OnDisplayPropertyChanged;
-        vm.Find.RevealRequested += OnRevealRequested;
-        vm.Find.FocusRequested += OnFindFocusRequested;
-        vm.SelectedTextProvider = () => !string.IsNullOrEmpty(CommandLine.SelectedText) ? CommandLine.SelectedText : OutputView.SelectedText;
-        UpdateMapperColumn();
-        UpdateWindowRow();
-        ApplyStyles();
+        vm.Layout.PropertyChanged += OnLayoutPropertyChanged;
+        vm.Layout.ToolRemoved += OnToolRemoved;
+        DockHost.Layout = vm.Layout.Root;
+        vm.Layout.Factory.WindowOpened += OnWindowOpened;
+        AttachWindows();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        AttachWindows();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        // The tab closed (its layout was saved and frozen): its floating windows close with it. Otherwise (the view
+        // is only taken out for now) they hide.
+        if (ViewModel is { } vm)
+        {
+            if (vm.Layout.IsFrozen)
+            {
+                vm.Layout.Factory.HostWindowFactory = null;
+                foreach (var window in vm.Layout.Windows) window.Exit();
+                _recycling.Clear();
+            }
+            else HideWindows(vm);
+        }
+        _owner = null;
+    }
+
+    /// <summary>Lets the layout create floating windows owned by the main window, and shows the ones it has.</summary>
+    private void AttachWindows()
+    {
+        if (ViewModel is not { } vm || TopLevel.GetTopLevel(this) is not Window owner) return;
+        _owner = owner;
+        vm.Layout.Factory.HostWindowFactory = () => CreateHostWindow(owner);
+        if (vm.IsActive) ShowWindows(vm);
+    }
+
+    private ToolHostWindow CreateHostWindow(Window owner)
+    {
+        var host = new ToolHostWindow(owner, _recycling);
+        if (owner.DataContext is MainWindowViewModel shell && owner is IEditActions edit)
+            NativeMenu.SetMenu(host, MainMenu.BuildWindowMenu(shell, edit, host));
+        return host;
+    }
+
+    private void OnLayoutPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SessionLayout.Root) && sender is SessionLayout layout) DockHost.Layout = layout.Root;
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        switch (e.PropertyName)
-        {
-            case nameof(SessionViewModel.HasNamedWindows):
-                UpdateWindowRow();
-                break;
-            case nameof(SessionViewModel.OutputForeground) or nameof(SessionViewModel.OutputBackground) or nameof(SessionViewModel.LinkForeground):
-                ApplyStyles();
-                break;
-            case nameof(SessionViewModel.IsActive) when ViewModel?.IsActive == true:
-                Dispatcher.UIThread.Post(() => CommandLine.Focus(), DispatcherPriority.Input);
-                break;
-        }
+        if (e.PropertyName != nameof(SessionViewModel.IsActive) || ViewModel is not { } vm) return;
+        if (vm.IsActive) ShowWindows(vm);
+        else HideWindows(vm);
     }
 
-    private void OnDisplayPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    /// <summary>A floating window of an inactive tab stays hidden until its tab is shown.</summary>
+    private void OnWindowOpened(object? sender, Dock.Model.Core.Events.WindowOpenedEventArgs e)
     {
-        if (e.PropertyName is nameof(DisplaySettings.IsMapperDocked) or nameof(DisplaySettings.MapperPanelWidth)) UpdateMapperColumn();
+        if (ViewModel is { IsActive: false } && e.Window?.Host is Window window)
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (ViewModel is { IsActive: false }) window.Hide();
+            });
     }
 
-    private void OnRevealRequested(OutputMatch match) => OutputView.Main.RevealLine(match.Line);
-
-    private void OnFindFocusRequested() => Dispatcher.UIThread.Post(() =>
+    /// <summary>Shows the tab's floating windows (creating their OS windows the first time) where the layout has them.</summary>
+    private void ShowWindows(SessionViewModel vm)
     {
-        FindBox.Focus();
-        FindBox.SelectAll();
-    }, DispatcherPriority.Input);
-
-    private void OnFindKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (ViewModel is not { } vm) return;
-        switch (e.Key)
-        {
-            case Key.Enter:
-                if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) vm.Find.Previous();
-                else vm.Find.Next();
-                e.Handled = true;
-                break;
-            case Key.Escape:
-                vm.Find.Close();
-                CommandLine.Focus();
-                e.Handled = true;
-                break;
-        }
+        if (_owner is null) return;
+        foreach (var window in vm.Layout.Windows) window.Present(false);
     }
 
-    /// <summary>#STYLE 0/4: script-set colours of the output, else the theme's.</summary>
-    private void ApplyStyles()
+    private static void HideWindows(SessionViewModel vm)
     {
-        if (ViewModel is not { } vm) return;
-        foreach (var view in new[] { OutputView.Main, OutputView.Live })
-        {
-            Set(view, MudTextView.ForegroundProperty, vm.OutputForeground);
-            Set(view, MudTextView.LinkForegroundProperty, vm.LinkForeground);
-        }
-        Set(OutputView.Main, MudTextView.BackgroundProperty, vm.OutputBackground);
-        Set(OutputView, BackgroundProperty, vm.OutputBackground);
+        foreach (var window in vm.Layout.Windows)
+            if (window.Host is Window { IsVisible: true } host) host.Hide();
     }
 
-    private static void Set(AvaloniaObject target, StyledProperty<Avalonia.Media.IBrush?> property, Avalonia.Media.IBrush? value)
-    {
-        if (value is null) target.ClearValue(property);
-        else target.SetValue(property, value);
-    }
-
-    /// <summary>Shows or hides the named-window pane below the output (the splitter then resizes it).</summary>
-    private void UpdateWindowRow()
-    {
-        if (ViewModel is not { } vm) return;
-        var row = OutputGrid.RowDefinitions[2];
-        if (vm.HasNamedWindows)
-        {
-            if (row.Height.Value > 0) return;
-            row.MinHeight = 60;
-            row.Height = new GridLength(_windowPaneHeight);
-        }
-        else
-        {
-            if (row.ActualHeight > 0) _windowPaneHeight = row.ActualHeight;
-            row.MinHeight = 0;
-            row.Height = new GridLength(0);
-        }
-    }
-
-    /// <summary>Shows or hides the docked mapper column (the splitter then resizes it).</summary>
-    private void UpdateMapperColumn()
-    {
-        if (ViewModel is not { } vm) return;
-        var column = ContentGrid.ColumnDefinitions[2];
-        var docked = vm.Display.IsMapperDocked;
-        MapPanel.IsVisible = docked;
-        if (docked)
-        {
-            column.MinWidth = 200;
-            column.Width = new GridLength(Math.Max(200, vm.Display.MapperPanelWidth));
-        }
-        else
-        {
-            if (column.ActualWidth > 0 && vm.IsActive) vm.Shell.CommitMapperPanelWidth(column.ActualWidth);
-            column.MinWidth = 0;
-            column.Width = new GridLength(0);
-        }
-    }
+    private void OnToolRemoved(SessionTool tool) => _recycling.Remove(tool);
 }

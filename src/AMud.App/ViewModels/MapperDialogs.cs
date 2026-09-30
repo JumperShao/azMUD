@@ -314,8 +314,6 @@ public sealed partial class MapperPreferencesViewModel : ViewModelBase
     [ObservableProperty] public partial bool TimeoutAbortsWalk { get; set; }
     [ObservableProperty] public partial bool UseCmudColors { get; set; }
 
-    /// <summary>The GMCP room request after login: empty = automatic (Aardwolf), "off" = never.</summary>
-
     [ObservableProperty] public partial string? Error { get; set; }
 
     public IBrush NameColorPreview => NameColor.Trim().Length > 0 && MapperSettings.ParseHex(NameColor) is { } c

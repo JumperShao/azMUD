@@ -35,6 +35,36 @@ public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
 
     public List<string> Sent { get; } = new();
     public List<string> SentRaw { get; } = new();
+
+    /// <summary>Commands that were sent with their echo hidden (#GAG in an #ONINPUT trigger).</summary>
+    public List<string> EchoGagged { get; } = new();
+
+    /// <summary>Number of <see cref="HoldIncomingData"/> handles currently held, and the most ever held at once.</summary>
+    public int Holds { get; private set; }
+
+    public int MaxHolds { get; private set; }
+
+    /// <summary>How many times incoming data was held (once per stretch of running between waits).</summary>
+    public int TotalHolds { get; private set; }
+
+    public IDisposable HoldIncomingData()
+    {
+        Holds++;
+        MaxHolds = Math.Max(MaxHolds, Holds);
+        TotalHolds++;
+        return new Release(() => Holds--);
+    }
+
+    private sealed class Release(Action release) : IDisposable
+    {
+        private Action? _release = release;
+
+        public void Dispose()
+        {
+            _release?.Invoke();
+            _release = null;
+        }
+    }
     public List<StyledLine> EchoLines { get; } = new();
     public List<string> Echoes => EchoLines.Select(l => l.Text).ToList();
     public List<string> Shown { get; } = new();
@@ -86,7 +116,9 @@ public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
             // Command input triggers (#ONINPUT), as the real session does.
             var ctx = new LineContext(new StyledLine(command) { IsLocal = true }, LineKind.Input);
             RunTriggers(ctx, TriggerFlags.OnInput);
-            if (ctx.Gagged) continue;
+            // cMUD: #NOINPUT stops the send; #GAG only hides the echo (EchoGagged records those).
+            if (ctx.NoInput) continue;
+            if (ctx.Gagged) EchoGagged.Add(ctx.Line.Text);
             Sent.Add(ctx.Line.Text);
         }
     }

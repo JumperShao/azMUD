@@ -177,7 +177,7 @@ public class SessionsPaneTests
         {
             Logger.Sink = previous;
         }
-        Assert.Empty(sink.Errors);
+        Assert.True(sink.Errors.Count == 0, string.Join("\n", sink.Errors.Distinct()));
     }
 
     [AvaloniaFact]
@@ -226,7 +226,7 @@ public class SessionsPaneTests
         {
             Logger.Sink = previous;
         }
-        Assert.Empty(sink.Errors);
+        Assert.True(sink.Errors.Count == 0, string.Join("\n", sink.Errors.Distinct()));
     }
 
     [AvaloniaFact]
@@ -257,7 +257,7 @@ public class SessionsPaneTests
         {
             Logger.Sink = previous;
         }
-        Assert.Empty(sink.Errors);
+        Assert.True(sink.Errors.Count == 0, string.Join("\n", sink.Errors.Distinct()));
     }
 
     private sealed class BindingErrorSink : ILogSink

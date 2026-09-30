@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AMud.App.ViewModels"
+             x:Class="AMud.App.Views.ButtonBarView"
+             x:DataType="vm:SessionViewModel">
+  <!-- The button bar (#BUTTON settings): a dock tool, above the output by default. -->
+  <Border Classes="buttonBarArea">
+    <ItemsControl Classes="buttonBar" ItemsSource="{Binding Buttons}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <WrapPanel />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:ButtonBarItemViewModel">
+          <Panel>
+            <Border Classes="buttonSeparator" IsVisible="{Binding IsSeparator}" />
+            <Button Content="{Binding Caption}" Command="{Binding ClickCommand}" ToolTip.Tip="{Binding ToolTip}"
+                    Classes.on="{Binding IsOn}" IsVisible="{Binding IsPlainButton}" />
+            <DropDownButton Content="{Binding Caption}" ToolTip.Tip="{Binding ToolTip}" IsVisible="{Binding IsMenu}">
+              <DropDownButton.Flyout>
+                <MenuFlyout ItemsSource="{Binding MenuItems}">
+                  <MenuFlyout.ItemContainerTheme>
+                    <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:ButtonMenuItemViewModel">
+                      <Setter Property="Header" Value="{Binding Caption}" />
+                      <Setter Property="Command" Value="{Binding ClickCommand}" />
+                      <Setter Property="ItemsSource" Value="{Binding Children}" />
+                      <Setter Property="IsEnabled" Value="{Binding !IsSeparator}" />
+                    </ControlTheme>
+                  </MenuFlyout.ItemContainerTheme>
+                </MenuFlyout>
+              </DropDownButton.Flyout>
+            </DropDownButton>
+          </Panel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </Border>
+</UserControl>

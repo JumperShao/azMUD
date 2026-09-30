@@ -273,9 +273,9 @@ public sealed partial class SessionViewModel
         var name = window.Trim();
         if (name.Equals("mapper", StringComparison.OrdinalIgnoreCase) || name.Equals("map", StringComparison.OrdinalIgnoreCase))
         {
-            var previous = Display.IsMapperDocked ? 1 : 0;
-            if (state is { } s) Display.IsMapperDocked = s != 0;
-            if (state == -1) _ = HideLater(() => Display.IsMapperDocked = false);
+            var previous = IsMapperVisible ? 1 : 0;
+            if (state is { } s) IsMapperVisible = s != 0;
+            if (state == -1) _ = HideLater(() => IsMapperVisible = false);
             return previous;
         }
         if (FindNamedWindow(name) is not { } named) return null;
@@ -408,13 +408,13 @@ public sealed partial class SessionViewModel
     /// <summary>#DEBUG: shows (true), hides (false) or toggles (null) the script debugger.</summary>
     public void ShowDebugger(bool? show)
     {
-        var visible = show ?? !Debugger.IsVisible;
+        var visible = show ?? !Layout.IsOpen(Layout.Debugger);
         if (visible)
         {
             Debugger.IsEnabled = true;
-            Shell.Windows.ShowDebugger(Debugger);
+            Layout.Show(Layout.Debugger);
         }
-        else Shell.Windows.CloseDebugger(Debugger);
+        else Layout.Close(Layout.Debugger);
     }
 
     [RelayCommand]

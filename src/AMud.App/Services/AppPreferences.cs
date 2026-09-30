@@ -49,10 +49,13 @@ public sealed class AppPreferences
     /// <summary>Show the sessions list when no session is open: at startup and when the last session tab is closed.</summary>
     public bool ShowSessionsOnStartup { get; set; } = true;
 
-    /// <summary>Show the mapper as a side panel of the main window (View › Mapper Panel).</summary>
+    /// <summary>
+    /// The map panel was last shown (View › Mapper): a session without a saved layout starts with the map docked at the
+    /// right. Each session's layout file remembers the rest.
+    /// </summary>
     public bool MapperDocked { get; set; }
 
-    /// <summary>Width of the docked mapper panel, in pixels.</summary>
+    /// <summary>No longer used (the dock layout keeps the map's size); kept so older preference files round-trip.</summary>
     public double MapperPanelWidth { get; set; } = 380;
 
     public AppPreferences Clone() => (AppPreferences)MemberwiseClone();

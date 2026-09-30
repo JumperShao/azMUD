@@ -6,8 +6,8 @@
              x:Class="AMud.App.Views.MapPanel"
              x:DataType="vm:MapperViewModel">
   <!-- The mapper: toolbar, breadcrumb, the AMud.Mapper.UI map view (with the zone list and search results beside it) and
-       a status line with the direction queue. Used docked in the main window and in the detached MapperWindow (both show
-       the same MapperViewModel). -->
+       a status line with the direction queue. The view of the Map dock tool: docked in the main window or floating in its
+       own window. -->
   <DockPanel>
     <Border DockPanel.Dock="Top" Classes="mapToolbar">
       <WrapPanel>

@@ -29,7 +29,7 @@ public static class SettingsImporter
             SettingsFormat.CmudPackage => CmudPackageReader.Read(path, packageOptions),
             SettingsFormat.LegacyCmudPackage => throw LegacyError(path),
             SettingsFormat.CmudXml => CmudXmlReader.ReadFile(path),
-            SettingsFormat.ZScriptText => ZScriptTextReader.ReadFile(path),
+            SettingsFormat.ZScriptText => ZScriptTextReader.ReadFile(path, packageOptions?.ZMudSource == true),
             SettingsFormat.NativeJson => ImportNative(path),
             SettingsFormat.CmudIni => ImportIni(path),
             _ => throw new UnsupportedFormatException(Directory.Exists(path)

@@ -75,16 +75,6 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
             return w;
         });
 
-    public void ShowMapper(MapperViewModel mapper) => ShowTool(mapper, () => new MapperWindow { DataContext = mapper });
-
-    public void ShowDebugger(DebuggerViewModel debugger) => ShowTool(debugger, () => new DebuggerWindow { DataContext = debugger });
-
-    public void CloseDebugger(DebuggerViewModel debugger)
-    {
-        if (_open.TryGetValue(debugger, out var window)) window.Close();
-        debugger.IsVisible = false;
-    }
-
     public void ShowHelp(HelpViewModel help) => ShowTool(help, () => new HelpWindow { DataContext = help });
 
     public async Task ShowPreferencesAsync(PreferencesViewModel preferences)
@@ -121,10 +111,7 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
     {
         var dialog = new RoomPropertiesWindow { DataContext = room };
         room.CloseRequested += accepted => dialog.Close(accepted);
-        var owning = _open.TryGetValue(owner.DataContext is MainWindowViewModel vm ? vm.Mapper : owner, out var mapper) && mapper.IsActive
-            ? mapper
-            : owner;
-        return await dialog.ShowDialog<bool>(owning);
+        return await dialog.ShowDialog<bool>(MapperOwner());
     }
 
     public async Task ShowMessageAsync(string title, string message)

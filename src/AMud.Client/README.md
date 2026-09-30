@@ -22,7 +22,8 @@ ITransport (TcpTransport / InMemoryTransport)
 ```
 
 Sending goes the other way: `SubmitInput` → `ICommandProcessor` (zScript: aliases, `#commands`,
-speedwalks) → `Send` → OnInput triggers (these can gag or rewrite the command) → local echo →
+speedwalks) → `Send` → OnInput triggers (these can rewrite the command; as in cMUD, `LineContext.NoInput` (#NOINPUT)
+stops the send, and `LineContext.Gagged` (#GAG) only hides the echo, KB 2739) → local echo →
 `TelnetSession.SendData` (IAC escaping, optional MCCP3) → `Connection.Send`.
 
 ## Threading model
@@ -42,6 +43,12 @@ speedwalks) → `Send` → OnInput triggers (these can gag or rewrite the comman
   `ReceiveData`. **Safe from any thread:** `SubmitInput`, `ConnectAsync`/`DisconnectAsync`/`ReconnectAsync`,
   `SetWindowSize` and `Post`.
 - **Events are raised on the script thread.** The UI must marshal them to its own thread.
+- **MUD text waits for a running script.** cMUD never processes MUD text while a script is executing ("#PRIORITY", KB
+  2627); only a thread that suspends itself (#WAIT, #WAITFOR...) lets other work run. A script engine that pauses a
+  running script to keep the UI responsive (zScript's time-slice yield) calls `HoldIncomingData()` (`IClientHost`);
+  until the last handle is disposed, received data, prompt timeouts and disconnects are queued (`ClientSession.Hold.cs`,
+  `IsHoldingIncomingData`, `HeldIncomingCount`) and then processed in order. Typed input, alarms and timers are not
+  held. `ReceiveData` (tests, `#READ file raw`) is never held.
 - Exceptions are isolated: a failing script, trigger, alarm or posted action is reported through
   `Error()` (a red "Error: ..." line), and processing continues.
 - **Runaway nesting is stopped, not overflowed.** A stack overflow cannot be caught in .NET and ends the whole
@@ -108,7 +115,7 @@ speedwalks) → `Send` → OnInput triggers (these can gag or rewrite the comman
   | CommandInput | Sent commands only (#ONINPUT). |
   | Expression | Variable changes: fires when the expression becomes true (false → true), tested on `NotifySettingsChanged(variable)`. Not re-tested while the trigger's own script runs, or while its own expression is being evaluated (an expression calling a function that runs `#VAR` would otherwise re-test itself until the stack overflowed). |
   | Mxp | Closed MXP elements (#MXPTRIG): the pattern matches the tag name followed by its attribute values (`send look`); `%0` is the element text. |
-  | Gmcp | GMCP messages: the pattern matches the package name; `%0` is the JSON. |
+  | Gmcp | GMCP messages: the pattern matches the package name (case-insensitive unless CaseSensitive); `%0` is the JSON as received. With OnPrompt ("Trigger on Prompt") it fires before the client acts on the message, otherwise after (see *GMCP*). |
   | Telnet | Telnet subnegotiations of option `Param`: the pattern matches the data. |
   | loop and other types | As the corresponding state types below. |
 
@@ -239,6 +246,40 @@ cMUD `#ALARM` time patterns:
 - A connection that fails to open reports `ConnectFailed` and an "Could not connect to ..." error; nothing is thrown to
   the caller of `Connect`.
 
+## GMCP (`AMud.Client.Gmcp`, `ClientSession.Gmcp.cs`)
+
+The standard, cMUD's conventions and what is left to users are described in
+[docs/reference/gmcp.md](../../docs/reference/gmcp.md). Nothing here is specific to one MUD.
+
+- **Handshake.** When the server sends `IAC WILL GMCP` the client answers `DO` and sends
+  `Core.Hello {"client":"aMUD","version":"<assembly version>"}` and `Core.Supports.Set [...]`. The list is
+  `GmcpModules.Standard` (`Char`, `Char.Items`, `Char.Skills`, `Comm`, `Comm.Channel`, `Room`, `Group`, `Client.Media`,
+  all version 1) with the profile's additions and removals (`GmcpSettings.AddModules`/`RemoveModules`). As in cMUD, a
+  GMCP trigger on `core.hello` with "Trigger on Prompt" replaces the handshake (its script sends its own with
+  #SENDGMCP); other `core.hello` triggers fire after it, which is where MUD-specific requests belong.
+  `TelnetSession.GmcpSupports` follows every Core.Supports.Set/Add/Remove sent, so `ClientSession.GmcpSupports` is what
+  the server was told. `SendGmcp` sends a Core.Supports payload that is a bare name or string as a one-element array.
+- **Data.** `GmcpStore` keeps one tree per connection (cleared on connect). Each message is merged into the package's
+  stored object as cMUD 3.23a+ does: the keys sent replace the stored ones, other keys stay; non-objects replace.
+  Package names and keys match case-insensitively and keep the first casing (`char.vitals` and `Char.Vitals` are one
+  package). Invalid JSON leaves the tree alone and goes to `Errors` (%gmcp_errors). `GmcpData` (IClientHost) is the
+  merged JSON by package; `Gmcp.Get("char.vitals.hp")` walks it; `GmcpUpdated` reports old and new values.
+- **Order for one message:** store → GMCP triggers with OnPrompt → the client (standard packages below,
+  `GmcpReceived` for the mapper, the `onGMCP` and `gmcp.<Package>` events) → the other GMCP triggers. A GMCP trigger's
+  `ScriptContext.Locals["%gmcp"]` holds cMUD's `module`, `package` (sub-package), `message`, `data` (after the merge)
+  and `olddata`.
+- **Standard packages handled by the client:** `Core.Ping` (with `GmcpSettings.PingSeconds` > 0 the client pings on a
+  timer and sends the average round trip in the next ping; a server's own Core.Ping is not answered, which could
+  loop); `Core.Goodbye` (the reason is shown); `Client.Media.Default/Load/Play/Stop` (`GmcpMedia` →
+  `MediaRequested`, so the App's sound system plays them; `GmcpSettings.Media`, on by default).
+- **Opt-in conveniences** (profile options, all off by default): `ChannelWindow` routes standard
+  `Comm.Channel.Text {"channel","talker","text"}` to a named window (`{channel}` in the name gives one per channel);
+  `VitalsGauges` shows a gauge per `x`/`maxx` pair of `Char.Vitals`; `Gauges` binds gauges to any GMCP paths
+  (`HP = char.vitals.hp / char.maxstats.maxhp`). Gauges and status items can also use `%gmcp...` expressions.
+- `GmcpSettings` is stored in `Profile.Options` under `amud.gmcp.*` (`Load`/`Save`; defaults are not written).
+  `amud.gmcp.enabled=0` refuses GMCP for that profile. `ReloadGmcpSettings()` applies changes (the module list from the
+  next connection).
+
 ## Built-in script events
 
 `RaiseEvent` runs every enabled `EventSetting` whose `EventName` matches (case-insensitive) and then
@@ -249,8 +290,8 @@ individual arguments, and `$params` are bound by position. The built-in events a
 |---|---|
 | `onConnect` | profile/window name, host, reconnect flag (`0`/`1`) |
 | `onDisconnect` | reason |
-| `onGMCP` | package, json |
-| `gmcp.<Package>` | package, json |
+| `onGMCP` | package, json (an aMUD extension: cMUD has no GMCP events, only GMCP triggers) |
+| `gmcp.<Package>` | package, json (aMUD extension, Mudlet-style; the name matches case-insensitively) |
 | `onMSDP` | variable, json |
 | `onMSSP` | (none) |
 
@@ -260,8 +301,15 @@ individual arguments, and `$params` are bound by position. The built-in events a
 a `ManualTimeProvider`, an `InMemoryTransport` and a recording `FakeScriptEngine`.
 `harness.Receive(...)` feeds server bytes synchronously, and `harness.Advance(...)` moves time forward.
 
+`Session/ScriptHoldTests` runs the real zScript engine in a session (the test project references AMud.ZScript): a long
+script's variable updates finish before a trigger on text that arrived meanwhile fires, `#WAIT` and `#WAITFOR` let text
+through, ESC releases held text, and a disconnect waits behind held data.
+
 `Net/TcpSessionTests` uses real TCP instead: a local `TcpListener` that offers GMCP and sends GA prompts. It covers a
 local disconnect (the server sees the socket close, and `Disconnected` is raised once), the server closing the
 connection, a reset (RST) while the client keeps writing (EPIPE without SIGPIPE), a refused connection, and disposing a
 session while data streams in (12 rounds, no unobserved task exceptions, no hang). `Session/ScriptNestingTests` covers
-the nesting limit and the expression re-test guard. `Session/GmcpLoginRequestTests` covers the room request.
+the nesting limit and the expression re-test guard. `Gmcp/GmcpStoreTests` covers the store (merging, case, errors),
+the module lists, the settings and `Client.Media`; `Session/GmcpSessionTests` the handshake (profile modules, refusing
+GMCP, the `core.hello` override and after-handshake triggers), trigger phases and variables, runtime Core.Supports,
+Core.Ping, Core.Goodbye, Client.Media, channel routing and gauges.

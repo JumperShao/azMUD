@@ -140,7 +140,6 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
 
     public string? PickResult { get; set; }
     public string? SaveResult { get; set; }
-    public int MapperShown { get; private set; }
     public List<RoomPropertiesViewModel> RoomDialogs { get; } = new();
 
     /// <summary>What the room dialog does: apply the fields (true) or cancel.</summary>
@@ -154,7 +153,6 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
         SessionsShown++;
         return Task.FromResult(SessionsAnswers.Count > 0 ? SessionsAnswers.Dequeue() : null);
     }
-    public void ShowMapper(MapperViewModel mapper) => MapperShown++;
     public Task ShowPreferencesAsync(PreferencesViewModel preferences) => Task.CompletedTask;
     public Task<string?> PickFileAsync(string title, IReadOnlyList<FileFilter> filters) => Task.FromResult(PickResult);
 
@@ -176,18 +174,9 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
     public void Quit() { }
 
     public List<SettingsEditorViewModel> SettingsEditors { get; } = new();
-    public List<DebuggerViewModel> DebuggersShown { get; } = new();
     public List<HelpViewModel> HelpShown { get; } = new();
 
     public void ShowSettingsEditor(SettingsEditorViewModel editor) => SettingsEditors.Add(editor);
-
-    public void ShowDebugger(DebuggerViewModel debugger)
-    {
-        DebuggersShown.Add(debugger);
-        debugger.IsVisible = true;
-    }
-
-    public void CloseDebugger(DebuggerViewModel debugger) => debugger.IsVisible = false;
 
     public void ShowHelp(HelpViewModel help) => HelpShown.Add(help);
 }
@@ -333,10 +322,14 @@ public static class Ui
         for (var i = 0; i < 5; i++) Dispatcher.UIThread.RunJobs();
     }
 
+    /// <summary>A main view model with in-memory stores (profiles, preferences, layouts: <paramref name="layouts"/> or a new one).</summary>
     public static MainWindowViewModel CreateMainViewModel(ISessionFactory factory, FakeWindowService? windows = null,
-        MemoryPreferencesStore? preferences = null, MemoryProfileStore? store = null) =>
+        MemoryPreferencesStore? preferences = null, MemoryProfileStore? store = null, AMud.App.Docking.ILayoutStore? layouts = null) =>
         new(new ProfileLibrary(store ?? new MemoryProfileStore()), factory, windows ?? new FakeWindowService(),
-            new UnavailableImportService(), preferences ?? new MemoryPreferencesStore());
+            new UnavailableImportService(), preferences ?? new MemoryPreferencesStore())
+        {
+            Layouts = layouts ?? new AMud.App.Docking.MemoryLayoutStore(),
+        };
 }
 
 /// <summary>Keeps headless renders when AMUD_TEST_SHOTS is set (a folder).</summary>

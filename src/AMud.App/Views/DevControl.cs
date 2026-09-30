@@ -145,7 +145,7 @@ internal static class DevControl
                 Log("C", "> (enter)");
                 break;
             case "@mapper":
-                vm.IsMapperDocked = Arg(1) == "on";
+                vm.IsMapperVisible = Arg(1) == "on";
                 break;
             case "@record":
                 if (Arg(1) == "on")

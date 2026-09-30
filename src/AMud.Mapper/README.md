@@ -33,7 +33,8 @@ map.Tracker.Mode = MapperMode.Follow;                 // or MapperMode.Map to au
 bool moved = map.NotifyMove(command);                 // true if it was a movement (queued); other commands are ignored
 
 // Room data from the MUD:
-map.OnGmcp(package, json);                            // "Room.Info" (IRE and Aardwolf shapes)
+map.OnGmcp(package, json);                            // "Room.Info" (standard names; IRE and Aardwolf shapes), "Room.WrongDir"
+map.OnGmcp(package, json, GmcpRoomMapping.Load(profile.Options)); // a profile's own field names
 var tags = new RoomTagAccumulator();                  // MXP <RoomName>/<RoomDesc>/<RoomExit>/<RoomNum>, or #TAG
 tags.Name(text); tags.Description(text); tags.Exits(text); tags.Vnum(text);
 if (tags.Complete() is { } obs) map.OnRoomInfo(obs);  // call Complete() on the prompt
@@ -55,7 +56,23 @@ map.LockedChanged += (_, _) => view.EditMode = !map.Locked;               // %ma
 map.CurrentRoomChanged += (_, roomKey) => ...;        // raise onRoomEnter etc.
 map.Tracker.RoomCreated += (_, room) => ...;          // onRoomCreate
 map.Save();                                           // writes only changed rows
+
+// cMUD 3 room scripts (class folders in the map object):
+var rooms = new RoomFolders(profile, session.NotifySettingsChanged); // the session runs OnEnable/OnDisable
+rooms.ConvertLegacyScripts(map.Database);             // legacy ObjectTbl.Script "All" sections → room folders
+rooms.Reset(map.CurrentRoomId);                       // other rooms' folders off
+rooms.Enter(previousRoomId, currentRoomId);           // on every room change: leave (OnDisable), enter (OnEnable)
+rooms.Execute(roomId);                                // Execute Room Script: disable, then enable
 ```
+
+**Room scripts** (`RoomFolders`, help "New Mapper", KB 3042): cMUD 3 keeps a room's script in a class folder inside
+the map object (a `ClassObjectType.Map` folder of the profile). Entering the room enables the folder, which runs its
+OnEnable script and switches on the triggers, aliases and buttons stored in it; leaving disables it (OnDisable). A
+disabled map object stops them (cMUD 3.03). How cMUD names a room folder is undocumented (no sample package has one):
+aMUD takes the folder's `mapper.room` extension, else its name, as the room key. Older maps keep the script in
+`ObjectTbl.Script` (zMUD / cMUD 2, `MapScripts`); as cMUD 3 does, `ConvertLegacyScripts` copies each non-empty `All`
+section into the OnEnable script of a new, disabled room folder (the map object is created when missing, named
+"<map> Map" as cMUD does) and leaves the column alone. The `Walk` and `Explore` sections are not used.
 
 **Threading:** `MapDatabase` and everything built on it is single-threaded. Call the mapper from the session's script
 thread (or the UI thread) and marshal UI updates; `MapDatabase.Changed` and `CurrentRoomChanged` fire synchronously on
@@ -197,6 +214,16 @@ raises `MovesCancelled` with the removed moves.
 The host sends the steps (`Start(path, mode, send)`) and reports them to the tracker; `RoomReached` is `onRoomWalk`,
 `Ended` (reason `Arrived`) is `onWalkEnd`. `MapPath.CommandsFor(step)` and `MapPath.ToSpeedwalk(steps, …)` format parts of
 a path.
+
+**GMCP room data** (`AMud.Mapper.Tracking.GmcpRoomMapping`): which message carries the room (`Room.Info`) and, for
+each field (num, name, zone, terrain, description, exits, flags, x, y), the paths tried in order. The defaults are the
+standard names with the common variants: `num|vnum|id`, `name`, `area|zone`, `environment|terrain`, `desc|description`,
+`exits` (an object of direction → room number, or an array of directions), no flags (cMUD 3.27 stopped using
+`details`), and `coord.x|coords.x|coords#1` / `coord.y|coords.y|coords#2` (`#n` is the n-th comma-separated part of a
+string: IRE's `"coords": "45,5,4,3"`). Keys match case-insensitively. A negative room number (Aardwolf's -1) is no
+vnum, and `MaxNum` (`amud.gmcp.room.maxnum`, e.g. IRE's `0x70000000`) drops larger ones. A profile can change any of it
+(`amud.gmcp.room.*` options, `Load`/`Save`) for a MUD with other names, without code. `RoomObservation.FromGmcpRoomInfo`
+uses the default mapping. The standard `Room.WrongDir` cancels the pending move, like a failure message.
 
 **Settings** (`AMud.Mapper.Services.MapperSettings`): a profile's mapper settings, stored in its options as
 `amud.mapper.*` keys (`Load`/`Save`): the room capture method (`Auto`: GMCP, else MXP tags, else text; or `Gmcp`, `Mxp`,

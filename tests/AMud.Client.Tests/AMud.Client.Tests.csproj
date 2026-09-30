@@ -17,6 +17,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AMud.Client\AMud.Client.csproj" />
+    <!-- The real zScript engine, for tests of what the session does while a script runs (ScriptHoldTests). -->
+    <ProjectReference Include="..\..\src\AMud.ZScript\AMud.ZScript.csproj" />
   </ItemGroup>
 
 </Project>

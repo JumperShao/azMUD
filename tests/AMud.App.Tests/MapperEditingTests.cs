@@ -39,11 +39,11 @@ public class MapperEditingTests
         public MapDatabase Db => Mapper.Map!.Database;
         public MapRoom Room(int vnum) => Db.RoomsByVnum(vnum).Single();
 
-        public async Task<(MapperWindow Window, MapPanel Panel)> OpenAsync(int centreVnum)
+        public async Task<(MapHostWindow Window, MapPanel Panel)> OpenAsync(int centreVnum)
         {
             await Ui.WaitUntil(() => Mapper.HasMap, what: "map opened");
             Vm.SessionMapper!.Teleport(Room(1001).Id);
-            var window = new MapperWindow { DataContext = Mapper, Width = 700, Height = 520 };
+            var window = new MapHostWindow { DataContext = Mapper, Width = 700, Height = 520 };
             window.Show();
             Ui.Drain();
             Mapper.FollowCurrentRoom = false;
@@ -51,7 +51,7 @@ public class MapperEditingTests
             var centre = Room(centreVnum);
             Mapper.View.Center = new Point(centre.X, centre.Y);
             Ui.Drain();
-            return (window, window.FindControl<MapPanel>("Panel")!);
+            return (window, window.Panel);
         }
 
         public void Dispose()

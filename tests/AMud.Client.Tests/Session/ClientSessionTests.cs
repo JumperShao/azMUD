@@ -256,8 +256,10 @@ public class ClientSessionTests
     [Fact]
     public async Task Input_triggers_can_rewrite_or_block_commands()
     {
+        // cMUD #NOINPUT (help: "#ONINPUT {^target (%w)} {#VAR target %1;#NOINPUT}" ... "prevent any command from being
+        // sent to the MUD") sets LineContext.NoInput.
         var h = new SessionHarness();
-        h.Engine.On("block", c => c.Line!.Gagged = true);
+        h.Engine.On("block", c => c.Line!.NoInput = true);
         h.Engine.On("rewrite", c => c.Line!.Line.Replace(0, c.Line.Line.Length, "look"));
         h.AddTrigger("^quit$", "block", TriggerFlags.OnInput);
         h.AddTrigger("^l$", "rewrite", TriggerFlags.OnInput);
@@ -267,6 +269,23 @@ public class ClientSessionTests
         h.Session.SubmitInput("marker");
         await h.WaitForSentAsync("marker\r\n");
         Assert.Equal("look\r\nmarker\r\n", h.Sent);
+        Assert.Equal(["look", "marker"], h.Texts);
+    }
+
+    [Fact]
+    public async Task Gag_in_an_input_trigger_hides_the_echo_but_sends_the_command()
+    {
+        // cMUD (KB 2739): "In zMUD, using the #GAG command within an #ONINPUT trigger would prevent any command text from
+        // being sent to the MUD. In CMUD ... The #GAG command now simply prevents the command from being echoed".
+        var h = new SessionHarness();
+        h.Engine.On("gag", c => c.Line!.Gagged = true);
+        h.AddTrigger("^tell ", "gag", TriggerFlags.OnInput);
+        await h.ConnectAsync();
+        h.Session.SubmitInput("tell bob secret");
+        h.Session.SubmitInput("look");
+        await h.WaitForSentAsync("look\r\n");
+        Assert.Equal("tell bob secret\r\nlook\r\n", h.Sent);
+        Assert.Equal(["look"], h.Texts);
     }
 
     [Fact]

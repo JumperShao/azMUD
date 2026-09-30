@@ -336,6 +336,11 @@ internal static partial class FunctionRegistrations
                 previous = Bool(e.ParsingEnabled);
                 if (value is not null) e.ParsingEnabled = IsTrue();
                 return previous;
+            case "zmudcompat":
+                // Per profile (Profile.Options, like every preference); the engine reads it when it parses scripts.
+                previous = Bool(ZScriptEngine.IsZMudCompatible(e.Profile));
+                if (value is not null) e.Profile.Options[ZScriptEngine.ZMudCompatOption] = IsTrue() || value.Trim() is "-1" ? "1" : "0";
+                return previous;
             case "tickon":
                 previous = Bool(e.Ticks.Running);
                 if (value is not null)

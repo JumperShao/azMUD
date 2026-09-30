@@ -394,13 +394,17 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         RaiseEvent("onConnect", Profile.Name, connection.Endpoint?.Host ?? "", reconnect ? "1" : "0");
     }
 
-    private void OnData(Connection connection, byte[] data)
-    {
-        if (_active != connection) return;
-        ReceiveData(data);
-    }
+    private void OnData(Connection connection, byte[] data) =>
+        // Held while a script is paused in the middle of running (see HoldIncomingData).
+        RunOrHold(() =>
+        {
+            if (_active == connection) ReceiveData(data);
+        });
 
-    private void OnDisconnected(Connection connection, DisconnectedEventArgs e)
+    private void OnDisconnected(Connection connection, DisconnectedEventArgs e) =>
+        RunOrHold(() => ProcessDisconnected(connection, e)); // after any data held before it
+
+    private void ProcessDisconnected(Connection connection, DisconnectedEventArgs e)
     {
         if (e.Reason == DisconnectReason.ConnectFailed)
         {
@@ -515,7 +519,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             _promptTimer = Schedule(Options.PromptTimeout, () =>
             {
                 _promptTimer = null;
-                HandlePrompt(marker: false);
+                RunOrHold(() => HandlePrompt(marker: false));
             });
         }
     }
@@ -1024,6 +1028,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             return;
         }
 
+        var hideEcho = false;
         if (_inputTriggerDepth == 0)
         {
             var ctx = new LineContext(new StyledLine(command) { IsLocal = true }, LineKind.Input);
@@ -1040,17 +1045,19 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             {
                 _inputTriggerDepth--;
             }
-            if (ctx.Gagged) return; // an input trigger swallowed the command
+            // cMUD: #NOINPUT stops the command being sent; #GAG only hides its echo (KB 2739, "#GAG in #ONINPUT").
+            if (ctx.NoInput) return;
+            hideEcho = ctx.Gagged;
             command = ctx.Line.Text;
         }
 
-        EchoCommand(command);
+        EchoCommand(command, hideEcho);
         _telnet.SendData(Encoding.GetBytes(command + "\r\n"));
     }
 
-    private void EchoCommand(string command)
+    private void EchoCommand(string command, bool hidden = false)
     {
-        var echo = Options.LocalEcho && !IsPasswordMode ? command : null;
+        var echo = Options.LocalEcho && !IsPasswordMode && !hidden ? command : null;
         switch (_currentContext)
         {
             case { IsPrompt: true }:

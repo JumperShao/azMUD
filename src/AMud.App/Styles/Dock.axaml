@@ -1,0 +1,113 @@
+<!--
+  The dock chrome (Dock.Avalonia's Fluent theme) in aMUD's look. The colours are the Dock* brushes in Theme.axaml
+  (dark and light); these styles change what the Fluent theme does differently from the rest of the app.
+-->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dmc="using:Dock.Model.Controls"
+        xmlns:docking="using:AMud.App.Docking"
+        xmlns:v="using:AMud.App.Views"
+        xmlns:overlays="using:Dock.Avalonia.Controls.Overlays">
+
+  <Styles.Resources>
+    <!-- No Dock overlay layers (busy, dialog, confirmation): aMUD does not use them, and their bindings expect services
+         aMUD's layouts do not have. -->
+    <overlays:OverlayLayerCollection x:Key="DockDefaultOverlayLayers" x:Shared="False" />
+
+    <!-- A tool dock as Dock's Fluent theme draws it, except that the header and tabs exist only while the dock shows a
+         tool: a dock whose only tool is pinned (Auto Hide) stays in the layout, and its header would bind to a missing
+         tool. -->
+    <ControlTheme x:Key="{x:Type ToolDockControl}" TargetType="ToolDockControl" x:DataType="dmc:IToolDock">
+      <Setter Property="(AutomationProperties.AutomationId)" Value="{Binding Id}" />
+      <Setter Property="(AutomationProperties.Name)" Value="{Binding Title}" />
+      <Setter Property="(DockProperties.IsDragEnabled)" Value="{Binding CanDrag}" />
+      <Setter Property="(DockProperties.IsDropEnabled)" Value="{Binding CanDrop}" />
+      <Setter Property="(DockProperties.DockGroup)" Value="{Binding DockGroup}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="MinWidth" Value="{Binding MinWidth}" />
+      <Setter Property="MaxWidth" Value="{Binding MaxWidth}" />
+      <Setter Property="MinHeight" Value="{Binding MinHeight}" />
+      <Setter Property="MaxHeight" Value="{Binding MaxHeight}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <DockableControl Name="PART_DockableControl"
+                           TrackingMode="Visible"
+                           Background="{TemplateBinding Background}"
+                           DockProperties.IsDropArea="True"
+                           DockProperties.IsDockTarget="True">
+            <ContentControl>
+              <ContentControl.Content>
+                <MultiBinding Converter="{x:Static v:DockConverters.DockWithActiveTool}">
+                  <Binding />
+                  <Binding Path="ActiveDockable" />
+                </MultiBinding>
+              </ContentControl.Content>
+              <ContentControl.ContentTemplate>
+                <DataTemplate x:DataType="dmc:IToolDock">
+                  <ToolChromeControl IsActive="{Binding IsActive}">
+                    <ToolControl />
+                  </ToolChromeControl>
+                </DataTemplate>
+              </ContentControl.ContentTemplate>
+            </ContentControl>
+          </DockableControl>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+
+    <!-- The ▾ menu (and right-click menu) of a tool's header: Float / Dock / Auto Hide / Close. -->
+    <MenuFlyout x:Key="ToolChromeControlContextMenu" x:DataType="dmc:IToolDock">
+      <MenuItem Header="Float"
+                Command="{Binding ((docking:SessionDockFactory)Factory).FloatToolCommand, FallbackValue={x:Null}}"
+                CommandParameter="{Binding ActiveDockable}" />
+      <MenuItem Header="Dock"
+                Command="{Binding ((docking:SessionDockFactory)Factory).DockToolCommand, FallbackValue={x:Null}}"
+                CommandParameter="{Binding ActiveDockable}" />
+      <MenuItem Header="Auto Hide"
+                Command="{Binding Factory.PinDockable, FallbackValue={x:Null}}"
+                CommandParameter="{Binding ActiveDockable}" />
+      <Separator />
+      <MenuItem Header="Close"
+                Command="{Binding Factory.CloseDockable, FallbackValue={x:Null}}"
+                CommandParameter="{Binding ActiveDockable}" />
+    </MenuFlyout>
+  </Styles.Resources>
+
+  <!-- The document tabs only show when a tool was docked as a document next to the output. -->
+  <Style Selector="DocumentControl /template/ DocumentTabStrip#PART_TabStrip" x:DataType="dmc:IDocumentDock">
+    <Setter Property="IsVisible" Value="{Binding VisibleDockables.Count, Converter={x:Static v:DockConverters.MoreThanOne}, FallbackValue=False}" />
+  </Style>
+  <Style Selector="DocumentControl /template/ Panel#PART_DocumentSeperatorHost">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+
+  <!-- Floating windows keep the platform's title bar (traffic lights and the "Map — Aardwolf" title on macOS); the tool's
+       header still drags the window, and dropping it on a dock target docks it again. -->
+  <Style Selector="HostWindow:toolwindow:toolchromecontrolswindow">
+    <Setter Property="WindowDecorations" Value="Full" />
+    <Setter Property="ExtendClientAreaToDecorationsHint" Value="False" />
+  </Style>
+  <Style Selector="HostWindow:documentwindow:documentchromecontrolswindow">
+    <Setter Property="WindowDecorations" Value="Full" />
+    <Setter Property="ExtendClientAreaToDecorationsHint" Value="False" />
+  </Style>
+
+  <!-- Splitters between docks: a thin line in the chrome colour, the accent while hovered or dragged. -->
+  <Style Selector="ProportionalStackPanelSplitter">
+    <Setter Property="Background" Value="{DynamicResource DockSplitterIdleBrush}" />
+    <Setter Property="Thickness" Value="4" />
+  </Style>
+  <Style Selector="ProportionalStackPanelSplitter:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DockSplitterHoverBrush}" />
+  </Style>
+
+  <!-- Tool headers in the app's font size. -->
+  <Style Selector="ToolChromeControl /template/ TextBlock#PART_Title">
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <Style Selector="Border.buttonBarArea">
+    <Setter Property="Background" Value="{DynamicResource InputAreaBackgroundBrush}" />
+    <Setter Property="Padding" Value="6,4,6,0" />
+  </Style>
+</Styles>

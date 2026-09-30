@@ -370,8 +370,9 @@ public class ScriptingTests
 
         Assert.True(vm.ExecuteUiCommand("Clear"));
         Assert.False(vm.ExecuteUiCommand("NoSuchThing"));
+        Assert.False(vm.IsMapperVisible);
         vm.Input.Submit("#CMD Mapper");
-        Assert.Equal(1, windows.MapperShown);
+        Assert.True(vm.IsMapperVisible); // the map panel opens, docked at the right
         Assert.Empty(Errors(vm));
     }
 

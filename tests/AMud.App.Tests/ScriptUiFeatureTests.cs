@@ -66,7 +66,8 @@ public class ScriptUiFeatureTests
         var debugger = s.Debugger;
         s.Input.Submit("#DEBUG");
         Ui.Drain();
-        Assert.Same(debugger, Assert.Single(h.Windows.DebuggersShown));
+        Assert.True(s.Layout.IsFloating(s.Layout.Debugger)); // a dock tool, in its own window by default
+        Assert.True(debugger.IsVisible);
         Assert.True(debugger.IsEnabled);
 
         s.Input.Submit("#DEBUG checkpoint one");
@@ -90,13 +91,19 @@ public class ScriptUiFeatureTests
         Assert.Contains(entries, e => e.Kind == DebugKind.Error && e.Text.Contains("NOSUCHCOMMAND", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(entries, e => e.Kind == DebugKind.Error && e.Text.Contains("boom"));
 
-        // The window renders the entries.
-        var window = new DebuggerWindow { DataContext = debugger, Width = 800, Height = 400 };
+        // The debugger's view renders the entries.
+        var view = new DebuggerView { DataContext = debugger };
+        var window = new Window { Content = view, Width = 800, Height = 400 };
         window.Show();
         Ui.Drain();
-        Assert.Equal(debugger.Entries.Count, window.FindControl<ListBox>("EntryList")!.ItemCount);
+        Assert.Equal(debugger.Entries.Count, view.Entries.ItemCount);
         using (var frame = window.CaptureRenderedFrame()) TestShots.Save(frame!, "debugger.png");
         window.Close();
+
+        // #DEBUG again closes the tool.
+        s.Input.Submit("#DEBUG");
+        Ui.Drain();
+        Assert.False(s.Layout.IsOpen(s.Layout.Debugger));
         Assert.False(debugger.IsVisible);
     }
 
@@ -346,7 +353,7 @@ public class ScriptUiFeatureTests
         try
         {
             await using var h = TransportHarness.Create();
-            h.ViewModel.IsMapperDocked = true;
+            h.ViewModel.IsMapperVisible = true;
             var window = new MainWindow { DataContext = h.ViewModel, Width = 1100, Height = 700 };
             window.Show();
             Ui.Drain();
@@ -356,19 +363,28 @@ public class ScriptUiFeatureTests
             two.Find.Open();
             two.Find.Query = "hello";
             Ui.Drain();
+            // Dock tools: the map floated and docked again, a named window floated, the debugger in its window.
+            two.Layout.Float(two.Layout.Map);
+            Ui.Drain();
+            two.Layout.Float(two.Layout.WindowTool(two.FindNamedWindow("chat")!)!);
+            Ui.Drain();
+            two.ShowDebugger(true);
+            Ui.Drain();
+            two.Layout.DockBack(two.Layout.Map);
+            Ui.Drain();
             h.ViewModel.Activate(one);
             Ui.Drain();
-            h.ViewModel.IsMapperDocked = false;
+            h.ViewModel.IsMapperVisible = false;
+            Ui.Drain();
+            h.ViewModel.Activate(two);
+            Ui.Drain();
+            two.Layout.Reset();
             Ui.Drain();
 
             var sessions = new SessionsWindow { DataContext = new SessionsViewModel(h.ViewModel.Library) };
             sessions.Show();
             Ui.Drain();
             sessions.Close();
-            var debugger = new DebuggerWindow { DataContext = one.Debugger };
-            debugger.Show();
-            Ui.Drain();
-            debugger.Close();
             var help = new HelpWindow { DataContext = new HelpViewModel(HelpLibrary.Default, _ => { }) };
             help.Show();
             Ui.Drain();
@@ -379,7 +395,7 @@ public class ScriptUiFeatureTests
         {
             Logger.Sink = previous;
         }
-        Assert.Empty(sink.Errors);
+        Assert.True(sink.Errors.Count == 0, string.Join("\n", sink.Errors.Distinct()));
     }
 
     private sealed class CapturingLogSink : ILogSink

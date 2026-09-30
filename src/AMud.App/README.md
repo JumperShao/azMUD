@@ -29,9 +29,10 @@ client session gets both script engines (see *Scripting* below).
 | `Input/` | `KeyNames` (Avalonia key → zMUD notation), `IKeyMacroHandler` + `ProfileKeyMacroHandler` (macro Send/Append/Daisy chain), `CommandHistory`, `WordCompletionIndex`, `ICommandLineController` / `ICommandLineEditor` / `ICommandLineText` |
 | `Controls/` | `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper: highlighting, error underlines, caret), `KeyCaptureBox` (the map control is `AMud.Mapper.UI.MapView`) |
 | `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`, `SessionViewModel.AutoLog.cs`: one tab), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `AutoLogWizardViewModel` (+ `IAutoLogDialogs`), `SettingsEditorViewModel` (+ `.Panels.cs`: tabs, filters, packages, XML) + `SettingNodes.cs` (one node VM per `SettingKind`, drafts) + `SettingEditorSupport.cs` (`SettingFactory`, `SettingSnapshot`), `CompiledCode.cs` (`ScriptAnalysis`, `LuaSyntax`, `AstPrinter`), `PatternWizardViewModel`, `ScriptWizardViewModel` (+ the step view models), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MoveRoomsViewModel`, `MapperPreferencesViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `PreferencesViewModel`, `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`) |
-| `Views/` | `SessionView` (one tab's content), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `DebuggerWindow`, `HelpWindow`, `SettingsEditorWindow` (+ `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `ScriptWizardView`), `MapperWindow`, `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `MapperPreferencesWindow`, `PreferencesWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked and detached), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
+| `Docking/` | `SessionLayout` (a tab's dock layout: the output document and the tools around it), `SessionTools` (the dockables: `OutputDocument`, `MapTool`, `NamedWindowTool`, `StatusStripTool`, `ButtonBarTool`, `DebuggerTool`; tool and dock ids), `SessionDockFactory` (Dock's factory per tab), `LayoutState` (the saved layout, `ILayoutStore`, `FileLayoutStore`, `MemoryLayoutStore`, source-generated JSON), `CmudLayoutImport` (cMUD `.xly` files), `DockSetup` (app-wide Dock settings) |
+| `Views/` | `SessionView` (one tab's content: a `DockControl`), `OutputDocumentView` (find bar, output, #MESSAGE, #IMAGE, command line), the tool views (`NamedWindowView`, `StatusStripView`, `ButtonBarView`, `DebuggerView`; the map is `MapPanel`), `DockViewLocator` (builds them), `ToolHostWindow` (a floating tool's window), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `HelpWindow`, `SettingsEditorWindow` (+ `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `ScriptWizardView`), `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `MapperPreferencesWindow`, `PreferencesWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked or floating), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
 | `Services/` | `IProfileStore` + `NativeProfileStore` (session folders, AMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`SessionPaths`/`SessionFolders` (where data lives), `AppDataMigration` (the old app-data folder), `PackageLibrary` (shared packages), `PackageExport` (writing a package back, exports), `PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles`, `CrashReporter` (crash and error logs, the abnormal-exit notice), `BackgroundActivity` (no App Nap while connected) |
-| `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark); `Controls.axaml` — control styles referencing those resources |
+| `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark), the dock chrome's `Dock*` tokens included; `Controls.axaml` — control styles referencing those resources; `Dock.axaml` — the dock chrome (tool menu, document tabs, floating windows, splitters) |
 | `Assets/` | `Highlighting/ZScript.xshd`, `Highlighting/Lua.xshd` for the script editor; `aMUD.png` (a copy of `build/icon/png/aMUD-256.png`), the window icon |
 
 `App.axaml.cs` is the composition root.
@@ -127,14 +128,14 @@ which is already a real dialog here.
 
 | Member | What the app does |
 |---|---|
-| `WindowText`, `OpenWindow`, `CloseWindow`, `ClearWindow` (#WIN/#WINDOW, #CAPTURE, #MAKEWINDOW, #CLOSE, MXP `<DEST>`) | `NamedWindows`: created on first text, shown as tabs (a `MudOutputView` each) in a resizable pane below the output; the tab's × closes it. #MAKEWINDOW's size and position options are not used. |
+| `WindowText`, `OpenWindow`, `CloseWindow`, `ClearWindow` (#WIN/#WINDOW, #CAPTURE, #MAKEWINDOW, #CLOSE, MXP `<DEST>`) | `NamedWindows`: created on first text, each a dock tool (a `MudOutputView`), docked below the output by default and tabbed with the other windows there; it can be moved, floated or pinned like any tool (see *Dock layout*), and its × closes it. #MAKEWINDOW's size and position options are not used. |
 | `RedirectOutput` (#MAKEWINDOW name redirect) | MUD lines go to that named window until `_top`/`_previous`. |
 | `WindowNames` | this session's window name, the other sessions' and this session's named windows. |
 | `ExecuteInWindow` (#EXECWIN, `name:cmd`, `:name:cmd`) | the session whose window name (or profile name) matches runs the commands as though typed; with the focus its tab becomes the active one. Other names are named windows of this session (the engine handles them). |
 | `ExecuteInAllSessions` (#ALL) | every open session runs the commands (this one too); false with one session. |
 | `OpenSession` (#SESSION) | a saved session by name or character, or a new session to host and port, in a new tab. |
 | `RenameWindow` (#NAME), `FocusWindow` (`::cmd`), `ActiveWindow` (%curwin), `SessionNumber` (%sessionnum, %windowid) | the tab's window name (the tab shows `name (profile)`), activating tabs, the active tab's name (null for this one), the tab's number. |
-| `AutoHide` (%autohide) | a named window's tab (0 hides it, -1 shows it for 3 s) or the mapper panel (`mapper`/`map`); null for other windows. |
+| `AutoHide` (%autohide) | a named window's tool (0 hides it, 1 shows it where it was, -1 shows it for 3 s; a floating one stays) or the map panel (`mapper`/`map`: closes and opens it); null for other windows. |
 | `ShowMessage` (#MESSAGE), `SetCommandLine` (#INPUT), `OpenUrl` (#URL) | a popup over the output; `CommandInputViewModel.SetText`; the browser (`http://` is added when there is no scheme). |
 | `ExecuteCommand` (#CMD) | cMUD internal command names (Reconnect, Disconnect, CloseWindow, Log, NewLog, CloseLog, Clear, Find, Freeze, Debugger, Aliases/Triggers/… → settings editor, Pref… → preferences, AutoMapper, SaveSession, About, Help, Exit…); unknown names return false. |
 | `PromptAsync`, `PickAsync`, `YesNoAsync` | real modal dialogs (`ScriptDialogs`, shown by `WindowService` as `IScriptDialogService`); the zScript interpreter awaits them without blocking the UI thread. |
@@ -206,7 +207,12 @@ which is already a real dialog here.
   way", "You can't go that direction", "There is no exit in that direction", "The door is closed" by default): a match
   while moves are queued cancels the last one, like a `#NODIR` trigger, so Map mode does not create a room and tracking
   stays in sync.
-* **Events.** `onRoomEnter` (after the legacy room entry script, when a zScript engine is registered), `onRoomCreate`,
+* **Room scripts.** cMUD 3 room folders (`RoomFolders` in AMud.Mapper): on every room change the folder of the room
+  left is disabled (OnDisable) and the folder of the room entered enabled (OnEnable), before `onRoomEnter`. When the map
+  is attached, legacy `All` room scripts of the map are copied into new room folders (the profile is then saved), and the
+  other rooms' folders are switched off. A legacy script added to the map later, with no folder, still runs on entry.
+  `ExecuteRoomScript(room)` is Execute Room Script (disable, then enable).
+* **Events.** `onRoomEnter` (after the room scripts), `onRoomCreate`,
   `onRoomWalk` (walking through a room on the path) and `onWalkEnd`. `%1` is the room (key or vnum per room mode).
   cMUD passes no arguments, so this is an addition.
 * **Map mode** creates rooms through the tracker. In an empty map, the first observed room is created at 0,0.
@@ -261,7 +267,9 @@ undo stack; Cmd+Z / Shift+Cmd+Z in the map view (and the toolbar and menu) undo 
 
 **Location after reconnecting.** The session remembers where the character was and restores it on connect; GMCP or
 MXP room data then corrects it. aMUD does not send MUD-specific requests itself: a MUD that needs one (Aardwolf's GMCP
-`request room`, for example) is handled with the user's own trigger or event, e.g. `#EVENT onConnect {#SENDGMCP {request room}}`.
+`request room`, for example) is handled with the user's own GMCP trigger; see *Doing the MUD-specific parts yourself* in
+[docs/reference/gmcp.md](../../docs/reference/gmcp.md). (`onConnect` is too early: GMCP is not negotiated yet and the
+character is not logged in.)
 
 **Mapper Preferences** (⚙, Settings › Mapper Preferences…; per profile, in `Profile.Options` as `amud.mapper.*`): the
 room capture method and cMUD's text-capture configuration, the failure messages (one pattern per line), the walk mode
@@ -277,9 +285,9 @@ short name, vnum, kind, colour (with cMUD's standard swatches), cost, notes and 
 state (zone, level, zoom, scroll, follow) is stored per profile in `Profile.Options["amud.mapper.view"]`, and the mapper
 mode in `amud.mapper.mode`.
 
-The panel is docked at the right of the output (View › Mapper Panel, ⇧⌘M, the Map toggle in the title bar; resizable
-with a GridSplitter, width and visibility kept in the preferences) and/or shown in the detached `MapperWindow`
-(View › Mapper Window). Both show the same view model. File menu: Open Map…, New Map…, Save Map, and Import Map…, which
+The panel is the Map tool of the tab's dock layout (see *Dock layout*): docked at the right of the output by default
+(View › Mapper, ⇧⌘M, the Map toggle in the title bar open and close it), floated into its own window with View › Mapper
+Window (⌥⌘M) or its header's ▾ › Float, and docked anywhere else by dragging its header. File menu: Open Map…, New Map…, Save Map, and Import Map…, which
 attaches the map to the profile and opens it right away for the running session. With no session, a map opens
 standalone (viewing and editing only).
 
@@ -297,7 +305,7 @@ closing the others does not either. File › Close Session (⌘W); Window › Ne
 Ctrl+Shift+Tab switch tabs. Menu commands act on the active tab. Each tab keeps its own view (scroll position, command
 line text); only the active one is shown. `MainWindowViewModel` forwards the active tab's members (`Output`, `Input`,
 `Mapper`...) and raises their change notifications when the tab changes. The display settings (fonts, split scrollback,
-the docked mapper panel) are shared (`DisplaySettings`).
+the wrap column) are shared (`DisplaySettings`); each tab has its own dock layout.
 
 **Output (`MudTextView`)** — renders `StyledLine` runs with fg/bg, bold, italic, underline, strikethrough, reverse,
 faint (blink is static); default fg/bg come from the theme. Only visible lines are laid out (bottom-up from an
@@ -321,7 +329,11 @@ to zScript.
 
 **Command line (`CommandTextBox` + `CommandInputViewModel`)** — Enter sends, Shift+Enter inserts a newline (grows up
 to 8 lines), Up/Down history (deduplicated, configurable size, draft restored), ⌘/Ctrl+Up/Down prefix search,
-Tab/Shift+Tab completion from words seen in recent MUD output (cycles), Esc clears (and aborts running scripts, see
+Tab completion as in cMUD (help, "Tab Completion" and "Tab completion changes"): Tab completes the word before the
+caret from the profile's tab words (#TAB, `TabWord`) first, then from words seen in recent MUD output; Shift+Tab uses the
+MUD output only; repeated presses cycle forwards. A whole tab word expands to its Value (`z` → `Zugg` → `tell zugg`), and
+a command line that is just an alias name expands to the alias's script unless a tab word has that name
+(`CommandInputViewModel.Complete`, the profile from `ProfileSource`). Esc clears (and aborts running scripts, see
 below), password masking + no history while the server has echo off, optional zMUD "keep text selected after send".
 Typed text expands `@variables` as in cMUD, also inside words: `someone@example.com` sends `amud.com` when there is no
 `@example` (the cMUD help's `%expand` example does the same to `zugg@zuggsoft`), and `~@` sends a literal `@`. The
@@ -330,7 +342,8 @@ escaped line (`ZScriptEngine.WarnUndefinedVariables`; aliases and scripts are no
 Typing anywhere in the window focuses it. The view model tracks the text (`Text`) and can replace it (`SetText`, #INPUT).
 
 **Key macros** — `MainWindow` tunnels every KeyDown through `KeyNames` (`F1`, `CTRL-A`, `ALT-F2`, `SHIFT-F5`,
-`KEY_PAD8`, `KEY_PAD+`, `PGUP`, `META-X`, …) to `IKeyMacroHandler` *before* the command line sees it.
+`KEY_PAD8`, `KEY_PAD+`, `PGUP`, `META-X`, …) to `IKeyMacroHandler` *before* the command line sees it (macros imported
+from cMUD packages name the keypad `KEY8`, `ADD`, `SUB`, `MUL`, `DIV`, `DEC`; they match the same keys).
 `ProfileKeyMacroHandler` runs matching enabled `Macro` settings with cMUD's options: **Send** executes the script,
 **Append** appends the script text to the command line, **Daisy chain** appends it and sends the whole line when the
 command line ends with a space (F5 = `go `, chained KEY_PAD8 = `north` sends `go north`), otherwise the Send/Append
@@ -339,8 +352,8 @@ the command processor (aliases, the mapper). **ESC** calls `IMudSession.AbortScr
 `#WAIT`, dialogs) and ends a map walk; the key still clears the command line. A script loop without waits runs on the
 UI thread, so the key cannot interrupt it (zScript's iteration guard does); `AbortScripts` itself is safe from any thread.
 
-**Main window** — the session tabs; per tab the output (with the named-window tabs below it), the script status strip,
-button bar (from `Button` settings: push and toggle buttons, multi-state buttons whose states are the "on caption" and
+**Main window** — the session tabs; per tab a dock layout (see *Dock layout*) with the output and command line in the
+middle and, as tools around it, the named windows, the map, the script status strip, the button bar (from `Button` settings: push and toggle buttons, multi-state buttons whose states are the "on caption" and
 "off command" string lists — a click moves to the next state and runs its command, the state number goes to the
 button's variable and a script changing the variable changes the state; separators; menu buttons listing the class's
 `MenuItem`s with sub-menus; captions, tooltips and menu captions expanded with zScript; gauge buttons are drawn in the
@@ -349,8 +362,9 @@ status strip), command line, status bar (FROZEN and LUA badges too)
 on macOS). Native menu (macOS global menu bar; rendered in-window via `NativeMenuBar` elsewhere): app menu
 (About, Preferences… ⌘,), File (New Session, Connect…, Close Session, Reconnect, Disconnect, Import cMUD/zMUD Settings…,
 Import Map…, Open Map…, New Map…, Save Map, Log…, Save Scrollback…, Quit on Windows/Linux — on macOS Quit is in the app
-menu), Edit (Copy, Copy as HTML, Copy with ANSI Colours, Find…, Find Next/Previous, Clear Output), View (Mapper Panel,
-Mapper Window, Map Edit Mode, Settings Editor, split scrollback, Freeze Output, Lua Command Line, Sounds, text size),
+menu), Edit (Copy, Copy as HTML, Copy with ANSI Colours, Find…, Find Next/Previous, Clear Output), View (Mapper,
+Mapper Window, Map Edit Mode, Settings Editor, Panels ▸, Float Panel ▸, Dock Floating Panels, Reset Layout, Import cMUD
+Layout…, split scrollback, Freeze Output, Lua Command Line, Sounds, text size),
 Settings (Settings Editor, Mapper Preferences, Set Up Auto-Login…), Window (Next/Previous Session, Script Debugger), Help (Command Reference). The window icon is
 `Assets/aMUD.png` (Windows and Linux; macOS uses the bundle's icon).
 
@@ -439,11 +453,14 @@ opens and added as a module class named after the file, marked not-saved (so it 
 and edits to it are not written back to the package). #LOAD loads one and adds it to the list, #UNLOAD removes it,
 %packages lists the enabled package modules and %packages(window, list) enables exactly the listed ones.
 
-**Script debugger** (`DebuggerViewModel`, `DebuggerWindow`; #DEBUG, Window › Script Debugger ⌥⌘D) — per session:
-#DEBUG messages, #WATCH value changes and the script errors of both engines are always recorded; while Enabled (on
-while the window is open) it also traces the triggers that fire, with their `%1..` captures (from the Client's
+**Script debugger** (`DebuggerViewModel`, `DebuggerView`, a dock tool that opens in its own window; #DEBUG, Window ›
+Script Debugger ⌥⌘D) — per session: #DEBUG messages, #WATCH value changes and the script errors of both engines are
+always recorded; while Enabled (on once it has been shown) it also traces the triggers that fire, with their `%1..` captures (from the Client's
 additive `TriggerProcessor.Fired` event), and optionally the session text. Show toggles, Add Separator (also added for
-each command line), Clear, Save…; 5000 entries.
+each command line), Clear, Save…; 5000 entries. Its **GMCP** tab is an inspector: the packages received on the
+connection (message count, time of the last one, invalid JSON in red), the selected package's stored (merged) data
+indented, what the server was told in Core.Supports and the last Core.Ping time; it follows new messages while shown.
+See [docs/reference/gmcp.md](../../docs/reference/gmcp.md).
 
 **Help** (`HelpLibrary`, `HelpWindow`; #HELP [topic], Help › Command Reference, F1 / ⇧⌘?) — `docs/reference`
 (commands, functions, language, mapper) is embedded and split into topics at its headings. #HELP finds a topic as
@@ -594,6 +611,61 @@ it elsewhere (tests, portable installs). `AppPaths` is the single source of trut
   the old folder, which is otherwise left as it was (delete it yourself once your sessions work); until then each launch
   tries again. Passwords found in old files go to the credential store. The migration is skipped when `AMUD_HOME` is set.
 
+## Dock layout (panels and floating windows)
+
+Each session tab is a dock layout (`Docking/SessionLayout`, on [Dock.Avalonia](https://github.com/wieslawsoltes/Dock)
+12.1 with `Dock.Model.Mvvm` and its Fluent theme). The **output document** (the output with the find bar, #MESSAGE and
+#IMAGE, and the command line) is always in the middle; it cannot be closed, floated or moved. The **tools** around it:
+
+| Tool | Opens | Notes |
+|---|---|---|
+| Map | docked at the right | open by default when the profile has a map (or the map was last shown); View › Mapper (⇧⌘M) opens and closes it, View › Mapper Window (⌥⌘M) floats it |
+| Named windows (#WIN, #CAPTURE, MXP `<DEST>`) | docked below the output, tabbed together | created by the first text; the ×, #CLOSE or View › Panels closes the window (a later #WIN makes it again) |
+| Status bar (#GAUGE, #STATUS) | a thin strip under the output | shows while it has gauges or items; closed with View › Panels it stays closed until opened there |
+| Button bar (#BUTTON) | a thin strip above the output | shows while the session has buttons |
+| Script debugger (#DEBUG) | its own window | docks at the bottom when docked |
+
+Every tool can be dragged by its header onto a dock target (any edge of the window or of another dock, or into a dock
+as a tab), floated into its own window (the header's ▾ › Float, View › Float Panel ▸), docked back (▾ › Dock, View ›
+Float Panel ▸, View › Dock Floating Panels, or by dragging the window's tool header onto the main window), pinned to its
+edge as an auto-hide tab (▾ › Auto Hide, the pin button), and closed (×, ▾ › Close, View › Panels ▸) and opened again
+from View › Panels ▸ — where it was: a tool closed while floating opens floating at the same place. A tool docked as a
+document next to the output shows the document tabs; otherwise they are hidden. View › Reset Layout puts the open tools
+back at their homes.
+
+**Floating windows** (`Views/ToolHostWindow`, Dock's `HostWindow`) are OS windows owned by the main window, so they stay
+in front of it and close with it. They keep the platform title bar and are titled after the tool and the session ("Map —
+Aardwolf"), have the app's menu (macOS shows the key window's menu), and a saved position that is on no screen any more
+moves onto the main window's screen. A tab's floating windows hide while another tab is active and come back with it.
+
+**Saving.** A session's layout is saved to its layout file (`AppPaths.SessionLayoutFile`, `sessions/<session>/layout.json`)
+when the tab closes, when another session is opened in it and when the main window closes (before the floating windows
+close), and restored when the session connects; the welcome tab and sessions not in the sessions list are not saved.
+The file (`LayoutState`, source-generated JSON) names tools and docks by id (`map`, `status`, `buttons`, `debugger`,
+`window:<name>`; `dock.right`, `dock.bottom`, `dock.status`, `dock.buttons`), so it does not depend on Dock's types:
+the main dock tree (splits with orientation and proportions, tool docks with their edge, tabs, selected tab and pinned
+tools, the document dock), the floating windows (position in screen pixels, size, maximized, their own tree), the
+strips closed on purpose and where closed floating tools were. Named windows in a saved layout are created (empty) on
+connect, in their places, as cMUD does. An unreadable or foreign file is ignored (the default layout is used).
+
+**cMUD layouts.** `CmudLayoutImport` reads cMUD's `<mud>.xly` (the Developer Express docking layout, see
+`docs/formats/cmud-other-files.md` §3): the session's window becomes the output, a caption with "map" the map,
+"Status Window" the status strip, other captions named windows; tab containers become tabs, containers side-by-side or
+stacked splits (by their screen rectangles, sized in proportion), floating sites floating windows; cMUD's editor,
+reference and closed windows are left out. View › Import cMUD Layout… applies one to the active tab, and File › Import
+cMUD/zMUD Settings… brings the `.xly` next to the imported package along.
+
+**Theme.** The dock chrome uses the `Dock*` brushes of `Styles/Theme.axaml` (dark and light) and `Styles/Dock.axaml`
+(the tool menu, hidden document tabs, platform title bars for floating windows, splitters; tool docks draw their header
+only while they show a tool, so a pinned dock has no header bound to a missing tool). Dock's overlay layers are off.
+`DockSetup` makes deferred content appear at once (no fade-in).
+
+**Trimming.** Dock.Avalonia's splitter data templates bind by name (`new Binding("CanResize")`), so `SessionDockFactory`
+keeps the splitter models' properties (`DynamicDependency`); Dock's theme also has reflection bindings in its MDI window
+and overlay layers, which aMUD does not use (the overlays are replaced by an empty collection). The trimmed publish
+reports these as IL2104 ("Dock.Avalonia and Dock.Avalonia.Themes.Fluent produced trim warnings"); the trimmed app runs
+without binding errors (`--smoke-test`, the screenshot tour).
+
 ## Crash reports and abnormal exits
 
 `CrashReporter` (`Services/`) is installed first thing in `Program.Main`, before Avalonia starts. It writes to
@@ -648,7 +720,7 @@ Each line of a command file is one of these:
 | `@@text` | types `@text`, a line that starts with `@` (a variable) |
 | `@password` | types dots and sends `AMUD_DEV_PASSWORD` (never logged) |
 | `@connect name host port [mapfile]` | opens a session |
-| `@mapper on\|off` | the docked mapper panel |
+| `@mapper on\|off` | the map panel (View › Mapper) |
 | `@record on [fps]\|off` | window recording, 4 frames per second by default |
 | `@shot name` | a screenshot |
 | `@wait ms`, `@size w h`, `@log text` | a pause, the window size, a note in the transcript |
@@ -740,7 +812,19 @@ transcript is how you check what happened.
   the Pattern wizard, the Script wizard, Compiled Code, XML, a filtered tree) with no binding errors; and cMUD's
   sample packages from `references/` (skipped when absent) imported through `CmudImportService` and opened in the
   editor: every panel renders, every script compiles without errors, and renders of each kind are written;
-* smoke tests of `MainWindow` with the docked mapper, `MapperWindow` and `RoomPropertiesWindow`;
+* smoke tests of `MainWindow` with the docked map panel, the map panel on its own (`Support/MapHostWindow`) and
+  `RoomPropertiesWindow`;
+* `DockLayoutTests`: the default layout (output in the middle, the map at the right when the profile has a map, the
+  strips only with content, above and below the output, no document tabs), the welcome tab, floating the map (an owned
+  window titled "Map — session", the same view model) and docking it back, the tool header menu (Float, Dock, Auto
+  Hide, Close), a #WIN making a docked tool (%autohide, the tool's ×), a floating capture window saved when the tab
+  closes and restored at its position after reconnecting, the layout saved before the main window's floating windows
+  close, the saved layout's round trip (pinned and selected tools) and bad files, Reset Layout, per-tab layouts (a tab's
+  floating windows hidden while another tab is active), View › Panels closing and reopening tools (a floating one where
+  it was; the status bar staying closed), and no binding errors in either theme;
+* `CmudLayoutImportTests`: a cMUD `.xly` (the shape of Aardwolf's) as a layout: tabs, splits and proportions, a
+  floating map, closed windows left out, applied to a session, and the real `references/aardwolf/aardwolf.xly`
+  (skipped when absent);
 * scripting (`ScriptingTests`, real engines on a real `ClientSession` against `LoopbackMud`): aliases, #commands,
   speedwalks, zScript triggers (gag, #SUB, #ECHO, captures), Lua triggers, the zs bridge (`zs.cmd`/`func`/`sys`/
   `execfunc`/`eval`, Lua `#FUNCTION`s called from zScript), onLoad/onConnect handlers in both languages, editor edits
@@ -784,7 +868,7 @@ transcript is how you check what happened.
   the right-click in `MudTextView`, #STYLE, %iconstate, %autohide, %pref, #EDITOR, #LOAD/#UNLOAD/%packages with a
   package written by `CmudPackageWriter`, multi-state/toggle buttons and caption expansion, gauge captions, and the main
   window (two tabs, find, named windows, the mapper), the sessions dialog, debugger and help windows with no binding errors;
-* `ScriptingUiTests`: the named-window tabs and status strip rendered in `MainWindow`, ESC through the window, the real
+* `ScriptingUiTests`: the named windows (docked tools tabbed below the output) and the status strip rendered in `MainWindow`, ESC through the window, the real
   dialogs of `WindowService`, hidden classes in the editor tree, and the button bar's separator/menu/multi-state buttons;
 * `SoakTests`: ten minutes of an Aardwolf-like session in about 15 s. It runs the real `MainWindow` with the docked
   mapper and both engines against `LoopbackMud` with Aardwolf prompts (GA, GMCP `char.vitals`), channel, info and
@@ -793,6 +877,9 @@ transcript is how you check what happened.
   through DevControl's recorder while the window resizes. It asserts no dispatcher, unobserved or script errors, the
   variables and gauges (with the low colour), the captured window and the mapper following, and that managed memory
   stays flat once the 2 000-line scrollback is full;
+* `GmcpIntegrationTests` (against `LoopbackMud`): the standard handshake with nothing MUD-specific sent, a zScript GMCP
+  trigger reading `%gmcp` (case-insensitive, merged deltas, `%gmcp.module/.message/.olddata`), Lua's `gmcp` table,
+  and the debugger's GMCP tab;
 * `RobustnessTests`:
   * `CrashReporter`: an abnormal exit with its last heartbeat, a signal, a crash log named at the next launch, another
     running instance left alone, the bounded error log, and UI-thread exceptions logged while the app keeps running;
@@ -800,29 +887,34 @@ transcript is how you check what happened.
     reconnect, closing the tab), and the real macOS call;
   * DevControl's `@enter`, `@@`, bad directives and `@quit`, and the recorder (identical frames skipped, a steady caret
     that is restored);
-  * the GMCP room request locating the player after a reconnect without room data, and nothing sent elsewhere;
-  * "GMCP room request" in Mapper Preferences;
   * real TCP sessions against a local `TcpListener`: quitting with three tabs connected, then disconnecting, the server
     closing and reconnecting, all with no exceptions.
 
 Set `AMUD_TEST_SHOTS=/dir` to choose where the headless renders go (the mapper renders default to
 `<temp>/amud-mapper-shots`). The AardMap integration test skips when
 `references/AardMap.dbm` is absent. The screenshot tour also connects to the loopback MUD. It writes
-`06-main-docked-mapper.png` (the docked map during a walk), `07-mapper-window.png`, `08-room-properties.png`,
-`11-named-windows-gauges.png` (#WIN tabs and the gauge/status strip, fed by zScript and Lua), `12-script-prompt.png`
+`06-main-docked-mapper.png` (the docked map during a walk), `07-mapper-window.png` (the map floated into its own
+window), `07b-main-map-floating-windows-docked.png` (the main window meanwhile, with docked capture windows),
+`07c-floating-capture-window.png` (a capture window floated), `08-room-properties.png`,
+`11-named-windows-gauges.png` (#WIN windows docked under the output and the gauge/status strip, fed by zScript and Lua), `12-script-prompt.png`
 (a #PROMPT dialog), `13-multi-session-tabs.png` (the demo and loopback sessions in tabs, #ALL, #NAME), `14-find.png`
-(find in scrollback), `15-debugger.png` (#DEBUG, #WATCH, an error and a trigger trace) and `16-help.png` (#HELP alias),
+(find in scrollback), `15-debugger.png` (the debugger's window: #DEBUG, #WATCH, an error and a trigger trace) and `16-help.png` (#HELP alias),
 and appends the flood measurements to `flood-timing.txt`.
 
 ## Known gaps / next steps
 
-* Scripting UI: named windows are tabs only (no floating/docked windows; #MAKEWINDOW's size and position options are
-  ignored). #IMAGE shows one image at a time in a pane, not inline in the text. #STYLE 3 is stored but the output has no
+* Dock layout: keys typed in a floating tool window do not reach the command line or the macros (the main window's
+  do); a floating window's dock targets appear only when it is dragged by its tool header (the platform title bar just
+  moves it); `%autohide` leaves floating windows alone; closed windows' contents are not kept (a restored named window
+  starts empty, as in cMUD). cMUD layouts are imported from `.xly` files; cMUD's toolbar layout (`.tbz`) is not.
+
+* Scripting UI: #MAKEWINDOW's size and position options are ignored (a new named window docks at the bottom). #IMAGE shows one image at a time in a pane, not inline in the text. #STYLE 3 is stored but the output has no
   timestamps column. %iconstate cannot change the macOS Dock icon (the tab shows it). #AFK uses the default password
   prompt loop. Package modules are read-only copies (edits are not saved to the `.pkg`). MSP pause/resume is not
   available with Windows MIDI.
-* A busy script loop (no `#WAIT`) blocks the UI thread until zScript's iteration guard stops it, so ESC cannot interrupt
-  it; the interpreter would need to yield periodically.
+* A busy script loop (no `#WAIT`) yields to the UI thread every 50 ms (`ZScriptOptions.YieldInterval`), so the window
+  stays responsive and ESC interrupts it. MUD text that arrives meanwhile is held until the script ends or waits, as in
+  cMUD; typed commands, alarms and timers still run during a yield.
 * Package editor: no undo beyond Revert (the Pattern wizard has its own Undo/Redo); cMUD's "Convert step" and dragging
   wizard steps are not there (Move up/down are); the Compiled Code tab shows the parsed tree, not cMUD's byte code;
   drag and drop works within the tree only (not between editor windows).

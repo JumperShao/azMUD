@@ -18,8 +18,8 @@ using Avalonia.VisualTree;
 namespace AMud.App.Tests;
 
 /// <summary>
-/// The hardening after the recorded Aardwolf session exited silently: the crash reporter, App Nap, DevControl, the GMCP
-/// room request after login, and disconnecting and quitting with real TCP sessions open.
+/// The hardening after the recorded Aardwolf session exited silently: the crash reporter, App Nap, DevControl, and
+/// disconnecting and quitting with real TCP sessions open.
 /// </summary>
 public class RobustnessTests
 {
@@ -231,6 +231,7 @@ public class RobustnessTests
         var tab = await h.ConnectAsync("Dev");
         var window = new MainWindow { DataContext = h.ViewModel, Width = 900, Height = 600 };
         window.Show();
+        Ui.Drain(); // the dock shows the output document (and its command line) on the next pass
         try
         {
             using var dir = new TempDir();
@@ -261,6 +262,7 @@ public class RobustnessTests
         var tab = await h.ConnectAsync("Frames");
         var window = new MainWindow { DataContext = h.ViewModel, Width = 900, Height = 600 };
         window.Show();
+        Ui.Drain(); // the dock shows the output document (and its command line) on the next pass
         try
         {
             using var dir = new TempDir();

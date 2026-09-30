@@ -149,7 +149,7 @@ public class SessionMapperTests
         await vm.OpenMapCommand.ExecuteAsync(null);
         Assert.True(vm.Mapper.HasMap);
         Assert.Equal(dir.Dir.File("found.dbm"), vm.Session!.Profile.MapFile);
-        Assert.Equal(1, windows.MapperShown); // not docked: the mapper window is shown
+        Assert.True(vm.IsMapperVisible); // the map panel shows it (the profile had a map, so it was open already)
         vm.Dispose();
     }
 

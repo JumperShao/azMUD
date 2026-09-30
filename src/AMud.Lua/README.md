@@ -300,12 +300,20 @@ amud.line:styles()                      -- { {text=, start=, fg=, bg=, bold=, ..
 
 ### GMCP
 `gmcp` is kept up to date automatically. For example, `Char.Vitals {"hp":90}` becomes `gmcp.Char.Vitals.hp == 90`.
+It mirrors the session's merged data (a message only carrying `hp` keeps the other keys, as in cMUD). Package names are
+case-insensitive: the package tables keep the server's casing (`pairs(gmcp)` shows `char` for Aardwolf) but
+`gmcp.Char.Vitals`, `gmcp.char.vitals` and `amud.gmcp.get("CHAR.VITALS")` all find it. Keys inside the data are as
+sent. cMUD's own Lua had no GMCP access; this table is aMUD's (Mudlet-style). See
+[docs/reference/gmcp.md](../../docs/reference/gmcp.md).
 ```lua
 amud.sendgmcp("Core.Supports.Set", { "Char 1", "Room 1" })   -- tables are JSON-encoded
 amud.sendgmcp("Core.Hello", '{"client":"aMUD"}')             -- strings are sent verbatim (must be JSON)
 amud.ongmcp("Char", function(data, package, json) ... end)   -- Char and all Char.* messages
 amud.on("gmcp.Char.Vitals", function(package, json) ... end)
 amud.gmcp.get("Room.Info")
+amud.gmcp.supports()                                         -- {"Char 1", "Room 1", ...}: what the server was told
+amud.gmcp.add("IRE.Composer 1", {"External.Discord 1"})     -- Core.Supports.Add on this connection
+amud.gmcp.remove("Group")                                    -- Core.Supports.Remove (names only)
 ```
 
 ### Map

@@ -3,7 +3,7 @@ using Avalonia.Controls;
 
 namespace AMud.App.Views;
 
-/// <summary>The mapper's dialogs (<see cref="IMapperDialogs"/>): owned by the mapper window when it is active, else the main window.</summary>
+/// <summary>The mapper's dialogs (<see cref="IMapperDialogs"/>): owned by the floating map window when it is active, else the main window.</summary>
 public sealed partial class WindowService : IMapperDialogs
 {
     public Task<string?> PromptTextAsync(string title, string caption, string? initial)
@@ -34,7 +34,6 @@ public sealed partial class WindowService : IMapperDialogs
         return await dialog.ShowDialog<bool>(MapperOwner());
     }
 
-    /// <summary>The detached mapper window when it is the active one, else the main window.</summary>
-    private Window MapperOwner() =>
-        owner.DataContext is MainWindowViewModel vm && _open.TryGetValue(vm.Mapper, out var mapper) && mapper.IsActive ? mapper : owner;
+    /// <summary>The active floating tool window (the floating map) when there is one, else the main window.</summary>
+    private Window MapperOwner() => owner.OwnedWindows.OfType<ToolHostWindow>().FirstOrDefault(w => w.IsActive) ?? owner;
 }

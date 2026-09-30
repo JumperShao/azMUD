@@ -20,7 +20,11 @@ public sealed class ZScriptOptions
     /// <summary>Random source for <c>%random</c>, <c>%dice</c>... (tests pass a seeded one).</summary>
     public Random Random { get; init; } = Random.Shared;
 
-    /// <summary>Accept zMUD's single <c>&amp;</c>/<c>|</c> as AND/OR in expressions (cMUD does not).</summary>
+    /// <summary>
+    /// Accept zMUD's single <c>&amp;</c>/<c>|</c> as AND/OR in expressions (cMUD does not) for every profile. A profile
+    /// turns it on for itself with its <c>zMUDCompat</c> preference (<see cref="ZScriptEngine.ZMudCompatOption"/>,
+    /// <c>%pref(zMUDCompat, 1)</c>); off by default, which is cMUD's behaviour.
+    /// </summary>
     public bool ZMudLogicalOperators { get; init; }
 
     /// <summary>The cMUD version reported by <c>%version</c> (3.34 → 334).</summary>
@@ -527,7 +531,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
     {
         var frame = RootFrame(context ?? new ScriptContext());
         frame.PushScope();
-        var (expr, _) = ScriptParser.ParseExpressionText(expression, null, Options.ZMudLogicalOperators);
+        var (expr, _) = ScriptParser.ParseExpressionText(expression, null, ZMudOperators);
         if (expr is null)
         {
             var parser = new ScriptParser(expression);
@@ -663,6 +667,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         }
         finally
         {
+            frame.Hold.Release();
             EndThread(frame);
         }
     }
@@ -687,6 +692,7 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         }
         finally
         {
+            frame.Hold.Release();
             EndThread(frame);
         }
     }
@@ -711,9 +717,10 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
     internal ParsedScript GetScript(string code, SyntaxChars? chars = null)
     {
         chars ??= SyntaxChars.Default;
+        var zmud = ZMudOperators;
         var key = (code, chars);
         if (_scripts.TryGetValue(key, out var cached)) return cached;
-        var parsed = ScriptParser.Parse(code, chars, Options.ZMudLogicalOperators);
+        var parsed = ScriptParser.Parse(code, chars, zmud);
         if (_scripts.Count > 4000) _scripts.Clear();
         _scripts[key] = parsed;
         return parsed;
@@ -1220,8 +1227,46 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
 
     internal Expr? GetExpression(string text)
     {
+        var zmud = ZMudOperators;
         if (_expressions.TryGetValue(text, out var e)) return e;
         if (_expressions.Count > 2000) _expressions.Clear();
-        return _expressions[text] = new ScriptParser(text, null) { ZMudLogicalOperators = Options.ZMudLogicalOperators }.TryParseExpression(0, text.Length, report: false);
+        return _expressions[text] = new ScriptParser(text, null) { ZMudLogicalOperators = zmud }.TryParseExpression(0, text.Length, report: false);
+    }
+
+    /// <summary>
+    /// The per-profile zMUD compatibility preference (<c>%pref(zMUDCompat)</c>, cMUD's "zMUDCompat" preference ID),
+    /// kept in <see cref="Profile.Options"/> like every preference. "1"/"true"/"yes" turns on zMUD's single
+    /// <c>|</c>/<c>&amp;</c> as OR/AND; missing or "0" is cMUD's behaviour.
+    /// </summary>
+    public const string ZMudCompatOption = "pref.zMUDCompat";
+
+    /// <summary>True when <paramref name="profile"/> has the zMUD compatibility preference turned on (<see cref="ZMudCompatOption"/>).</summary>
+    public static bool IsZMudCompatible(Profile profile) =>
+        profile.Options.TryGetValue(ZMudCompatOption, out var v) && v.Trim() is { Length: > 0 } t &&
+        (t == "1" || t == "-1" || t.Equals("true", StringComparison.OrdinalIgnoreCase) || t.Equals("yes", StringComparison.OrdinalIgnoreCase) ||
+         t.Equals("on", StringComparison.OrdinalIgnoreCase));
+
+    private bool? _zmudOperatorsCached;
+
+    /// <summary>
+    /// Whether zMUD's single <c>|</c>/<c>&amp;</c> are OR/AND for the current profile: <see cref="ZScriptOptions.ZMudLogicalOperators"/>
+    /// or the profile's zMUDCompat preference. The parse caches are dropped when it changes.
+    /// </summary>
+    internal bool ZMudOperators
+    {
+        get
+        {
+            var now = Options.ZMudLogicalOperators || IsZMudCompatible(Profile);
+            if (_zmudOperatorsCached != now)
+            {
+                if (_zmudOperatorsCached is not null)
+                {
+                    _scripts.Clear();
+                    _expressions.Clear();
+                }
+                _zmudOperatorsCached = now;
+            }
+            return now;
+        }
     }
 }

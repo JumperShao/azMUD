@@ -65,7 +65,7 @@ public class MapperRenderTests
         {
             await Ui.WaitUntil(() => vm.Mapper.HasMap, what: "map opened");
             vm.SessionMapper!.Teleport(vm.SessionMapper.Map!.Database.RoomsByVnum(1001).Single().Id);
-            var window = new MapperWindow { DataContext = vm.Mapper, Width = 760, Height = 560 };
+            var window = new MapHostWindow { DataContext = vm.Mapper, Width = 760, Height = 560 };
             window.Show();
             Ui.Drain();
             vm.Mapper.ZoomToFitCommand.Execute(null);
@@ -75,7 +75,7 @@ public class MapperRenderTests
             Assert.True(vm.Mapper.View.Settings.UsesTheme);
             Assert.Equal(expected.Background, vm.Mapper.View.Settings.Background);
             using var frame = window.CaptureRenderedFrame()!;
-            var panel = window.FindControl<MapPanel>("Panel")!;
+            var panel = window.Panel;
             var corner = panel.MapView.TranslatePoint(new Point(3, 3), window)!.Value;
             Assert.Equal(expected.Background, Pixel(frame, (int)corner.X, (int)corner.Y));
             Save(frame, $"mapper-{variant}.png");
@@ -113,7 +113,7 @@ public class MapperRenderTests
             var mapper = vm.Mapper;
             var db = mapper.Map!.Database;
             vm.SessionMapper!.Teleport(db.RoomsByVnum(1001).Single().Id);
-            var window = new MapperWindow { DataContext = mapper, Width = 760, Height = 560 };
+            var window = new MapHostWindow { DataContext = mapper, Width = 760, Height = 560 };
             window.Show();
             Ui.Drain();
             mapper.EditMode = true;

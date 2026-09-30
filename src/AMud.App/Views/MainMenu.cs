@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using AMud.App.Docking;
 using AMud.App.Output;
 using AMud.App.Services;
 using AMud.App.ViewModels;
@@ -38,7 +39,11 @@ public static class MainMenu
         Item("Preferences…", vm.ShowPreferencesCommand, new KeyGesture(Key.OemComma, Primary)),
     ];
 
-    public static NativeMenu BuildWindowMenu(MainWindowViewModel vm, IEditActions edit)
+    /// <summary>
+    /// The window menu bar (File … Help). A floating tool window gets its own copy (macOS shows the key window's menu),
+    /// which stops following the view model when <paramref name="lifetime"/> closes.
+    /// </summary>
+    public static NativeMenu BuildWindowMenu(MainWindowViewModel vm, IEditActions edit, Window? lifetime = null)
     {
         // Check marks follow the view model (the active tab's state, the display settings).
         var checks = new List<(NativeMenuItem Item, string Property, Func<bool> Value)>();
@@ -93,12 +98,49 @@ public static class MainMenu
             Item("Clear Output", vm.ClearOutputCommand, Gesture(Key.K)),
         };
 
+        // View › Panels (open/close) and View › Float Panel (float/dock): the active tab's tools, rebuilt as they change.
+        var panels = new NativeMenu();
+        var floating = new NativeMenu();
+        void RebuildPanels()
+        {
+            var layout = vm.Active.Layout;
+            panels.Items.Clear();
+            floating.Items.Clear();
+            var named = false;
+            foreach (var tool in layout.Tools)
+            {
+                if (tool is NamedWindowTool && !named)
+                {
+                    named = true;
+                    panels.Items.Add(new NativeMenuItemSeparator());
+                    floating.Items.Add(new NativeMenuItemSeparator());
+                }
+                panels.Items.Add(new NativeMenuItem(tool.MenuTitle)
+                {
+                    Command = vm.TogglePanelCommand, CommandParameter = tool.Id,
+                    ToggleType = MenuItemToggleType.CheckBox, IsChecked = layout.IsEnabled(tool),
+                });
+                floating.Items.Add(new NativeMenuItem(tool.MenuTitle)
+                {
+                    Command = vm.ToggleFloatPanelCommand, CommandParameter = tool.Id,
+                    ToggleType = MenuItemToggleType.CheckBox, IsChecked = layout.IsFloating(tool),
+                });
+            }
+        }
+        RebuildPanels();
+
         var view = new NativeMenu
         {
-            Check("Mapper Panel", vm.ToggleMapperPanelCommand, nameof(MainWindowViewModel.IsMapperDocked), () => vm.IsMapperDocked, Gesture(Key.M, KeyModifiers.Shift)),
-            Item("Mapper Window", vm.ShowMapperCommand, Gesture(Key.M, KeyModifiers.Alt)),
+            Check("Mapper", vm.ToggleMapperPanelCommand, nameof(MainWindowViewModel.IsMapperVisible), () => vm.IsMapperVisible, Gesture(Key.M, KeyModifiers.Shift)),
+            Item("Mapper Window", vm.FloatMapperCommand, Gesture(Key.M, KeyModifiers.Alt)),
             Check("Map Edit Mode", vm.ToggleMapEditModeCommand, nameof(MainWindowViewModel.MapEditMode), () => vm.MapEditMode),
             Item("Settings Editor", vm.ShowSettingsEditorCommand, Gesture(Key.E, KeyModifiers.Shift)),
+            new NativeMenuItemSeparator(),
+            Submenu("Panels", panels),
+            Submenu("Float Panel", floating),
+            Item("Dock Floating Panels", vm.DockAllPanelsCommand),
+            Item("Reset Layout", vm.ResetLayoutCommand),
+            Item("Import cMUD Layout…", vm.ImportCmudLayoutCommand),
             new NativeMenuItemSeparator(),
             Check("Split Screen Scrollback", vm.ToggleSplitScrollbackCommand, nameof(MainWindowViewModel.SplitScrollback), () => vm.SplitScrollback),
             Check("Freeze Output", vm.ToggleFreezeCommand, nameof(MainWindowViewModel.IsFrozen), () => vm.IsFrozen),
@@ -127,7 +169,7 @@ public static class MainMenu
             Item("Next Session", vm.NextSessionCommand, Gesture(Key.OemCloseBrackets, KeyModifiers.Shift)),
             Item("Previous Session", vm.PreviousSessionCommand, Gesture(Key.OemOpenBrackets, KeyModifiers.Shift)),
             new NativeMenuItemSeparator(),
-            Item("Mapper Window", vm.ShowMapperCommand),
+            Item("Mapper Window", vm.FloatMapperCommand),
             Item("Settings Editor", vm.ShowSettingsEditorCommand),
             Item("Script Debugger", vm.ShowDebuggerCommand, Gesture(Key.D, KeyModifiers.Alt)),
         };
@@ -138,11 +180,24 @@ public static class MainMenu
         };
         if (!PlatformInfo.IsMacOS) help.Add(Item("About aMUD", vm.AboutCommand));
 
-        vm.PropertyChanged += (_, e) =>
+        void OnPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             foreach (var (item, property, value) in checks)
                 if (e.PropertyName == property || e.PropertyName == nameof(MainWindowViewModel.Active)) item.IsChecked = value();
-        };
+        }
+        void OnPanelsChanged(object? sender, EventArgs e)
+        {
+            RebuildPanels();
+            foreach (var (item, _, value) in checks) item.IsChecked = value();
+        }
+        vm.PropertyChanged += OnPropertyChanged;
+        vm.PanelsChanged += OnPanelsChanged;
+        if (lifetime is not null)
+            lifetime.Closed += (_, _) =>
+            {
+                vm.PropertyChanged -= OnPropertyChanged;
+                vm.PanelsChanged -= OnPanelsChanged;
+            };
 
         return
         [

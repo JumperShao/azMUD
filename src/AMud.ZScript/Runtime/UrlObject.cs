@@ -244,6 +244,36 @@ internal sealed class UrlObject : ScriptObject
         else _engine.Host?.RaiseEvent(ZScriptEvents.OpenUrl, url);
     }
 
+    /// <summary>
+    /// <c>Params</c>/<c>PostParams</c>: without an argument the whole record; with one (<c>@u.Params("arg")</c>, KB 3039)
+    /// the parameter with that name, or for a number with no such name the parameter at that position (1-based, as
+    /// zScript lists are; the help says only "by key or index value"). A missing parameter is empty.
+    /// </summary>
+    private static ZValue Parameter(ZRecord values, IReadOnlyList<ZValue> args)
+    {
+        if (args.Count == 0) return ZValue.FromRecord(values.Clone());
+        var key = args[0].AsString();
+        if (values.ContainsKey(key)) return values[key];
+        if (args[0].Kind == ZValueKind.Integer || long.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+        {
+            var index = args[0].AsInteger();
+            if (index >= 1 && index <= values.Count) return values.ElementAt((int)index - 1).Value;
+        }
+        return ZValue.Empty;
+    }
+
+    /// <summary><c>u.PostParams("name") = value</c> (KB 3039): sets one parameter (a position replaces that parameter's value).</summary>
+    private static void SetParameter(ZRecord values, ZValue arg, ZValue value)
+    {
+        var key = arg.AsString();
+        if (!values.ContainsKey(key) && (arg.Kind == ZValueKind.Integer || long.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)))
+        {
+            var index = arg.AsInteger();
+            if (index >= 1 && index <= values.Count) key = values.ElementAt((int)index - 1).Key;
+        }
+        values[key] = value.AsString();
+    }
+
     private static string Date(DateTimeOffset? d) => d?.ToString("r", CultureInfo.InvariantCulture) ?? "";
 
     // ------------------------------------------------------------------ members
@@ -264,9 +294,9 @@ internal sealed class UrlObject : ScriptObject
             case "password": value = Password; return true;
             case "url" or "uri": value = Url; return true;
             case "paramstr": value = Encode(_params); return true;
-            case "params": value = ZValue.FromRecord(_params.Clone()); return true;
+            case "params": value = Parameter(_params, args); return true;
             case "postparamstr": value = Encode(_postParams); return true;
-            case "postparams": value = ZValue.FromRecord(_postParams.Clone()); return true;
+            case "postparams": value = Parameter(_postParams, args); return true;
             case "contenttype": value = content?.ContentType?.ToString() ?? ""; return true;
             case "contentlength": value = content?.ContentLength ?? 0; return true;
             case "contentdate" or "contentdata": value = Date(_response?.Headers.Date); return true;
@@ -306,9 +336,15 @@ internal sealed class UrlObject : ScriptObject
             case "password": Password = s; return true;
             case "url" or "uri": Url = s; return true;
             case "paramstr": _params = Decode(s.TrimStart('?')); return true;
-            case "params": _params = value.IsEmpty ? new ZRecord() : value.AsRecord().Clone(); return true;
+            case "params":
+                if (args.Count > 0) SetParameter(_params, args[0], value);
+                else _params = value.IsEmpty ? new ZRecord() : value.AsRecord().Clone();
+                return true;
             case "postparamstr": _postParams = Decode(s); return true;
-            case "postparams": _postParams = value.IsEmpty ? new ZRecord() : value.AsRecord().Clone(); return true;
+            case "postparams":
+                if (args.Count > 0) SetParameter(_postParams, args[0], value);
+                else _postParams = value.IsEmpty ? new ZRecord() : value.AsRecord().Clone();
+                return true;
             case "proxyhost": ProxyHost = s; return true;
             case "proxyport": ProxyPort = s; return true;
             case "proxyusername": ProxyUsername = s; return true;

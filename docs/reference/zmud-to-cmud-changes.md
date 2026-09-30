@@ -3,7 +3,8 @@
 cMUD was not an upgrade of zMUD. It was a rewrite with a stricter script parser. Zuggsoft chose to "fix things rather
 than trying to emulate zMUD bugs", so some zMUD scripts stopped working. aMUD takes cMUD 3.34 as its reference. This page lists every
 change the cMUD manual documents, says which behaviour aMUD follows today (checked in the source in September 2026),
-and marks where aMUD still behaves like zMUD or where a compatibility setting is needed.
+and marks where aMUD still behaves like zMUD or where a compatibility setting is needed. The deviations found were
+fixed in September 2026; the summary below records what changed.
 
 **Sources.** The online knowledge base section
 [Changes for zMUD users](https://forums.zuggsoft.com/modules/mx_kb/kb.php?page=3&mode=doc&k=2622) (k=2622) and its 28
@@ -22,19 +23,19 @@ sound: "New Mapper" (k=3042), "Packages" (k=2640), `#PLAY`, `#ALIAS`, `#FUNCTION
 
 Paths are relative to the repository root.
 
-## Summary: where aMUD deviates
+## Summary: where aMUD deviated, and the fixes
 
-| # | Change | aMUD today | Suggested fix |
+| # | Change | aMUD before | Fixed (September 2026) |
 |---|---|---|---|
-| 1 | `#GAG` in an `#ONINPUT` trigger [2739] | **zMUD**: `#GAG` sets `LineContext.Gagged`, and `ClientSession.SendLine` then drops the command, so the command is never sent. `#NOINPUT` does the same. In cMUD, `#GAG` only hides the echo and `#NOINPUT` stops the send. | Add a separate "no echo" flag for input lines. `#GAG` sets it; `#NOINPUT` keeps cancelling the send. |
-| 2 | `#PRIORITY` and incoming text during scripts [2627] | **Neither**: `#PRIORITY` runs its block (as cMUD does), but a script that runs longer than `YieldInterval` (50 ms) yields through `IClientHost.Schedule`. Received data queued on the same dispatcher is processed before the script continues, so MUD lines and their triggers can run in the middle of a long script, as they did in zMUD. cMUD never processes MUD text while a script runs (only a `#WAIT`-type command releases it). | Hold network input while a yielded script is pending: queue `OnData` until the script finishes or reaches a real wait. Yield only for UI work and ESC. At least make `#PRIORITY` suppress yielding. |
-| 3 | Lines must start with a command [2992] | **zMUD**: a statement such as `{%i}` in `#FORALL @list {%i}` is expanded and sent to the MUD (`TextStatement` in `Interpreter.RunTextAsync`). The cMUD help says each line must start with a command and gives `#exec %i`, while calling this "a bug" that a later version will fix. | Keep it (it is harmless and the help promises the fix), and list it in a future Compatibility Report. |
-| 4 | `@VarName = value` [3003] | **Both**: accepted. The parser records a warning ("accepted for zMUD compatibility", `ScriptParser.TryParseAssignment`), but warnings are never shown (`ReportDiagnostics` reports errors only). In cMUD the script does not compile. | Keep accepting it. Show it in the syntax check and the Compatibility Report. |
-| 5 | Tab completion keys [2859] | **Neither**: Tab completes from screen words only, and Shift-Tab cycles backwards. `#TAB` words are never used. In cMUD, Tab searches the output and the dictionary, and Shift-Tab searches the output only. | Tab: TabWord settings plus screen words. Shift-Tab: screen words only (`CommandInputViewModel.Complete`). |
-| 6 | zMUD `.MUD` and text imports [2843, 2681] | **Neither**: `.MUD` files cannot be read (the format is undocumented). zMUD text exports are read by `ZScriptTextReader` with cMUD semantics: aliases get no Auto Append, `#FUNC` becomes a `#FUNCTION`, and nothing is converted. cMUD enables Auto Append on every imported zMUD alias and runs the Compatibility Report. | A "zMUD source" import option: Auto Append on, `#FUNC` → `#VARFUNC`, `atconnect`/`atexit` aliases → `onConnect`/`onExit` events, `|`/`&` → `||`/`&&`, class paths `./x` ↔ `/x`, `#VAR x [expr]` → `#VAR x (expr)`, `<@v>` → `$local`, and a report of what could not be converted. |
-| 7 | Room scripts (zMUD and cMUD 2 → cMUD 3) [3042] | **zMUD**: the legacy `All` room-script column runs on room entry (`OnRoomChanged` in `src/AMud.App/Mapping/SessionMapper.cs`). cMUD 3 moved room scripts into class folders inside the map object, enabled on entry (OnEnable) and disabled on exit (OnDisable). | Enable and disable the room folders on entry and exit (already a gap row, §13 of `cmud-features-gap.md`). |
-| 8 | Compatibility Report [2786, 2843] | **Missing**: cMUD's main aid for these changes, run on import or from Tools. | Parse every setting and list errors and zMUD-isms (see `cmud-features-gap.md` §3). |
-| 9 | The `zMUDCompat` preference | **Partial**: `ZScriptOptions.ZMudLogicalOperators` exists (single `|` and `&` as OR/AND), but nothing sets it, and there is no UI or `%pref(zMUDCompat)` mapping. What cMUD's option switched is not documented (UNVERIFIED). | Map `%pref(zMUDCompat)` and a per-profile option to `ZMudLogicalOperators` first. See "Compatibility settings" below. |
+| 1 | `#GAG` in an `#ONINPUT` trigger [2739] | **zMUD**: `#GAG` set `LineContext.Gagged`, and `ClientSession.SendLine` dropped the command. | **Fixed (cMUD)**. `#GAG` only hides the echo: the command is still sent. `#NOINPUT` sets the new `LineContext.NoInput`, which stops the send (`SendLine` in `src/AMud.Client/ClientSession.cs`). Tests: `Gag_in_an_input_trigger_hides_the_echo_but_sends_the_command` (Client), `ZMudChangesTests` (ZScript). |
+| 2 | `#PRIORITY` and incoming text during scripts [2627] | **Neither**: a script that ran longer than `YieldInterval` (50 ms) yielded through `IClientHost.Schedule`, and data received meanwhile ran before the script continued. | **Fixed (cMUD)**. From its first time-slice yield until it ends or reaches a real wait, a script holds the host's incoming data (`IClientHost.HoldIncomingData`). `ClientSession` queues network data, prompt timeouts and disconnects behind the hold (`ClientSession.Hold.cs`) and processes them in order afterwards. The UI stays responsive and ESC still aborts. `#WAIT`, `#WAITFOR`, `#WAITSIGNAL`, `#WAITTHREAD`, a busy `#SECTION` and dialogs release the hold, as the help's "Threads" topic [2892] lists. `#PRIORITY` still runs its block. Tests: `ScriptHoldTests` (Client, with the real zScript engine), `IncomingHoldTests` (ZScript). |
+| 3 | Lines must start with a command [2992] | **zMUD**: `{%i}` in `#FORALL @list {%i}` is sent to the MUD. | **Kept** (the help calls cMUD's behaviour a bug to be fixed). The zMUD-source import reports such lines. |
+| 4 | `@VarName = value` [3003] | **Both**: accepted, with a parser warning nobody sees. | **Kept** at run time. The zMUD-source import converts it to `VarName = value`. |
+| 5 | Tab completion keys [2859] | **Neither**: Tab completed from screen words only; Shift-Tab cycled backwards; `#TAB` words were never used. | **Fixed (cMUD)**. Tab completes from the `#TAB` words first, then the output's words. Shift-Tab uses the output only and cycles forwards. A whole tab word expands to its Value (also on the second Tab: `z` → `Zugg` → `tell zugg`). A command line that is just an alias name expands to the alias's script, unless a tab word has that name (help, "Tab Completion" [2787]). See `CommandInputViewModel.Complete` and `TabCompletionTests`. |
+| 6 | zMUD `.MUD` and text imports [2843, 2681] | **Neither**: zMUD text exports were read with cMUD semantics. | **Fixed** for text exports: a zMUD-source mode (`CmudImportOptions.ZMudSource`, `ZScriptTextReader.Read(..., zmudSource: true)`) converts what can be converted and produces a Compatibility Report (see #8). Plain imports are unchanged. `.MUD` files still cannot be read (the format is undocumented). |
+| 7 | Room scripts (zMUD and cMUD 2 → cMUD 3) [3042] | **zMUD**: the legacy `All` room-script column ran on room entry. | **Fixed (cMUD 3)**. A room's class folder inside the map object is enabled on entry (OnEnable) and disabled on exit (OnDisable), so the settings inside it are active only in that room. When a map is opened, legacy scripts are copied into new room folders, as cMUD 3 does for older maps; the map's column is kept. `SessionMapper.ExecuteRoomScript` is Execute Room Script (disable, then enable). See `RoomFolders` in `src/AMud.Mapper/Services/RoomFolders.cs`. |
+| 8 | Compatibility Report [2786, 2843] | **Missing**. | **Partial**. A zMUD-source import produces a `CompatibilityReport`: its entries are also `ImportWarning`s (`zmud-converted`, `zmud-compat`, `zmud-note`), and `ToText()` gives a text report the App can show or save. There is no report for existing packages from a Tools menu yet, and no syntax check of every script. |
+| 9 | The `zMUDCompat` preference | **Partial**: `ZScriptOptions.ZMudLogicalOperators` existed, but nothing set it. | **Fixed**. `%pref(zMUDCompat)` reads and sets a per-profile setting (`Profile.Options["pref.zMUDCompat"]`, `ZScriptEngine.ZMudCompatOption`). The engine reads it whenever it parses a script. Off by default (cMUD behaviour); on means zMUD's single `\|`/`&` are OR/AND. What cMUD's own option switched is not documented (UNVERIFIED). |
 
 Everything else below follows cMUD.
 
@@ -47,8 +48,8 @@ Everything else below follows cMUD.
 | `<text>` immediate expansion removed [2623] | `#ALIAS @spell {cast <@spell>}` | Not supported. Use a local: `$spell = "heal";#ALIAS $spell {cast $spell}`. `<` needs no escaping (MXP text: `#say <color red>Hello</color>`) | `<` and `>` are not special. `$locals` and `%1..%99` of the creating script are substituted into stored settings (`SubstituteStored` in `ZScriptEngine.cs`) | **cMUD** |
 | `%%1` / `@@var` delayed expansion removed [2624] | `#ALIAS make {#ALIAS %1 {cast %1 %%1}}` | Not supported. Use named arguments: `#ALIAS make($spell) {#ALIAS $spell($target) {cast $spell $target}}` | Named arguments work. `%%` is an escaped `%` (`ScriptParser` and `SubstituteStored`), so the zMUD example still creates `heal` with `cast heal %1`. `@@var` gives a literal `@` followed by the value | **Both** for `%%1`; `@@` matches neither but is harmless |
 | Quotes around `%1..%99` [2628] | `%1` was substituted into the text before parsing, so `"%1"` or `{%1}` protected spaces and `;` | `%1` is a run-time value. Nothing expands inside `"..."`, so `#VAR message "%1"` stores `%1` | Arguments are run-time values; nothing expands inside quotes (README "Deliberate deviations", `ExpansionTests`) | **cMUD** |
-| Lines must start with a command [2992] | `#forall @list {%i}` sent each item | Write `{#exec %i}` or `{#send %i}` ("a bug", to be fixed) | The expanded text is sent | **zMUD** (summary #3) |
-| Variable assignment syntax [3003] | `VarName = 2592` and `@VarName = 2592` | Only `VarName = 2592`; the `@` form does not compile | Both forms work | **Both** (summary #4) |
+| Lines must start with a command [2992] | `#forall @list {%i}` sent each item | Write `{#exec %i}` or `{#send %i}` ("a bug", to be fixed) | The expanded text is sent; the zMUD-source import reports such lines | **zMUD**, kept (summary #3) |
+| Variable assignment syntax [3003] | `VarName = 2592` and `@VarName = 2592` | Only `VarName = 2592`; the `@` form does not compile | Both forms work; the zMUD-source import converts the `@` form | **Both** (summary #4) |
 | `#FUNCTION` redefined [2994] | `#FUNC name {expr}` was an inline function | `#FUNCTION` defines a full script function (`#RETURN`, `#RESULT`); the old command is `#VARFUNC` | `#FUNCTION`/`#FU` creates a `FunctionSetting`; `#VARFUNC` creates an expanded-string variable with parameters | **cMUD** |
 | `#MENU` command [2630] | `#MENU {File\|Exit}` ran a menu item by its path | Menus were renamed; use `#CMD Exit` | `#CMD name` and one-argument `#MENU name` call `IClientUi.ExecuteCommand` by command name. A zMUD menu path is reported as an unknown command | **cMUD** |
 | `#GALIAS`, `#GVAR` removed [2632] | Global aliases and variables | Removed; use packages | Not in the command table, so they are reported as unknown commands and never sent to the MUD | **cMUD** |
@@ -57,7 +58,7 @@ Everything else below follows cMUD.
 
 | Change [KB] | zMUD | cMUD | aMUD today | Verdict |
 |---|---|---|---|---|
-| `AND`/`OR` operators [2625] | `\|` and `&` were OR and AND | Only `\|\|`, `&&`, `OR`, `AND`; `\|` is the string-list separator | Single `\|`/`&` are text unless `ZScriptOptions.ZMudLogicalOperators` is set (it is off by default, and nothing sets it) | **cMUD** (the switch has no UI: summary #9) |
+| `AND`/`OR` operators [2625] | `\|` and `&` were OR and AND | Only `\|\|`, `&&`, `OR`, `AND`; `\|` is the string-list separator | Single `\|`/`&` are text unless the profile's `%pref(zMUDCompat)` (or `ZScriptOptions.ZMudLogicalOperators`) is on; off by default. The zMUD-source import converts them to `\|\|`/`&&` | **cMUD** (summary #9) |
 | Expression optimization [2637] | Every operand was evaluated | `AND`/`OR` short-circuit, so `(@ComVar AND @ComVar.Prop)` is safe | C# `&&`/`\|\|` in `Evaluator.Binary` | **cMUD** |
 | `#VAR` evaluates [2629] | `#VAR b @a+1` stored `2+1`; `#MATH` evaluated | `#VAR b @a+1` and `(@a+1)` store 3; `{@a+1}` stores `2+1`; `"@a+1"` stores `@a+1` | As cMUD (`VariableCommandTests`); `#MATH` also works | **cMUD** |
 | 64-bit integers [2631] | 32-bit integers, single-precision floats | 64-bit integers, double-precision floats | `ZValue` uses `long` and `double` | **cMUD** |
@@ -75,8 +76,8 @@ Everything else below follows cMUD.
 
 | Change [KB] | zMUD | cMUD | aMUD today | Verdict |
 |---|---|---|---|---|
-| Alias auto-append [2681] | Unused arguments were appended (`#alias k {kill}`, `k Zugg` → `kill Zugg`) | Not appended; write `kill %params`. The per-alias **Auto Append** option restores it and is on for aliases imported from `.MUD` files | `Alias.AutoAppend` appends after the highest `%n` or named parameter used (`Interpreter.CallAliasAsync`); it is in the alias editor, Lua (`autoappend`), XML and `.pkg` import/export. Text imports never set it | **cMUD** (import: summary #6) |
-| Special aliases → events [2736] | `atconnect`, `atexit` aliases ran on connect or exit | Replaced by the `onConnect`, `onExit` events; convert by hand | Nothing runs `atconnect`/`atexit` aliases, and importers do not convert them. The events are raised | **cMUD** (an importer conversion would help: summary #6) |
+| Alias auto-append [2681] | Unused arguments were appended (`#alias k {kill}`, `k Zugg` → `kill Zugg`) | Not appended; write `kill %params`. The per-alias **Auto Append** option restores it and is on for aliases imported from `.MUD` files | `Alias.AutoAppend` appends after the highest `%n` or named parameter used (`Interpreter.CallAliasAsync`); it is in the alias editor, Lua (`autoappend`), XML and `.pkg` import/export. The zMUD-source text import turns it on for every alias | **cMUD** |
+| Special aliases → events [2736] | `atconnect`, `atexit` aliases ran on connect or exit | Replaced by the `onConnect`, `onExit` events; convert by hand | Nothing runs `atconnect`/`atexit` aliases. The zMUD-source import turns `atconnect`, `atdisconnect`, `atexit`, `onroomenter`, `onroomcreate` and `onwalkend` aliases into the matching events | **cMUD** |
 | `%btncol` argument order [2916] | `%btncol(btn, background, text)` | With two colours: `%btncol(btn, text, background)`; with one: background | As cMUD (`UiFunctionTests.ButtonColourAndImage`) | **cMUD** |
 | New commands and functions [2635, 2634] | – | `#SWITCH`, `#LOCAL`, `#CMD`, `#NEWVAR`, `#MODULE`, `#EVENT`, `#RAISEEVENT`, `#THREAD`, `#WAITFOR`, `#WAITTHREAD` (the help misspells it `#WAITHREAD`), `#WAITSIGNAL`, `#SIGNAL`, `#SECTION`, `#FUNCTION`, `#RESULT`, `#RETURN`, `#VARFUNC`, `#LUA`, `#SORT`, `#NOSAVE`, `#SENDRAW`, `#SENDSB`, `#GAGSPACE`, `#SAYADD`, `#BREAK`, `#CONTINUE`, `#EXIT`, `#DEBUG`, `#EXECWIN`; `%pat`, `%switch`, `%pref`, `%params`, `%vartype`, `%exp`, `%threadid`, `%threadname`, `%section`, `%bitshift`, `%line`, `%htmlencode`, `%htmldecode`, `%iconstate`, `%dbkeys`, `%dbvalues`, `%dbitems`, `%isvalue`, `%priority` | All are **implemented** in `docs/status/zscript-coverage.md` | **cMUD** |
 | `#SEND` semantics [2635] | `#SEND` sent raw text | `#SEND` echoes and goes through command-input triggers; `#SENDRAW` is zMUD's `#SEND` | `#SEND` → `SendCommand` → `ClientSession.SendLine` (`#ONINPUT` triggers and echo); `#SENDRAW` → `SendRaw` | **cMUD** |
@@ -85,15 +86,15 @@ Everything else below follows cMUD.
 
 | Change [KB] | zMUD | cMUD | aMUD today | Verdict |
 |---|---|---|---|---|
-| `#GAG` in `#ONINPUT` [2739] | Stopped the command being sent | Only stops the echo; `#NOINPUT` stops the send | Both `#GAG` and `#NOINPUT` stop the send | **zMUD** (summary #1) |
-| `#PRIORITY` [2627] | Needed to stop MUD text arriving during `#WAIT` and loops | MUD text is never processed while a script runs; `#PRIORITY` is accepted and ignored | `#PRIORITY` runs its block, but long scripts yield every 50 ms and queued MUD text is processed in between | **Neither** (summary #2) |
+| `#GAG` in `#ONINPUT` [2739] | Stopped the command being sent | Only stops the echo; `#NOINPUT` stops the send | `#GAG` hides the echo (the command is sent); `#NOINPUT` stops the send. The zMUD-source import turns `#GAG` in `#ONINPUT` scripts into `#NOINPUT` | **cMUD** (summary #1) |
+| `#PRIORITY` [2627] | Needed to stop MUD text arriving during `#WAIT` and loops | MUD text is never processed while a script runs; `#PRIORITY` is accepted and ignored | `#PRIORITY` runs its block. A long script still yields every 50 ms for the UI and ESC, but holds incoming MUD data until it ends or really waits | **cMUD** (summary #2) |
 | Named arguments and patterns (new) [2638] | `%1..%99` only | `($name:pattern)` captures and `#ALIAS a($x)` arguments | Implemented (`PatternCompiler`, `Parameters`) | **cMUD** |
 
 ## 6. Threads and timing
 
 | Change [KB] | zMUD | cMUD | aMUD today | Verdict |
 |---|---|---|---|---|
-| Multi-threaded `#WAIT` [2897] | `#WAIT` did not really work and could break scripts | `#WAIT`, `#WAITFOR`, `#WAITSIGNAL`... move the rest of the script to a new thread; scripts can race (`#SECTION` serialises them) | The rest of the script is continued through `IClientHost.Schedule`. Threads are cooperative on the script thread, so races happen only at waits and yields (a documented deviation in `src/AMud.ZScript/README.md`). `#SECTION` works | **cMUD**, deterministic where cMUD was not |
+| Multi-threaded `#WAIT` [2897] | `#WAIT` did not really work and could break scripts | `#WAIT`, `#WAITFOR`, `#WAITSIGNAL`... move the rest of the script to a new thread; scripts can race (`#SECTION` serialises them) | The rest of the script is continued through `IClientHost.Schedule`. Threads are cooperative on the script thread, so races happen only at waits and yields (a documented deviation in `src/AMud.ZScript/README.md`). MUD text is held during yields, so it arrives only at waits. `#SECTION` works | **cMUD**, deterministic where cMUD was not |
 
 ## 7. Windows and multiplaying
 
@@ -105,7 +106,7 @@ Everything else below follows cMUD.
 
 | Change [KB] | zMUD | cMUD | aMUD today | Verdict |
 |---|---|---|---|---|
-| Tab completion [2859] | Tab = dictionary; Shift-Tab = dictionary and output | Tab = output and dictionary; Shift-Tab = output only | Tab = screen words; Shift-Tab = previous candidate | **Neither** (summary #5) |
+| Tab completion [2859] | Tab = dictionary; Shift-Tab = dictionary and output | Tab = output and dictionary; Shift-Tab = output only | Tab = `#TAB` words, then screen words (values and alias expansion as in the help); Shift-Tab = screen words only | **cMUD** (summary #5) |
 | Settings Editor → Package Editor [2638, 2642] | Settings editor over one `.MUD` file | Package Editor with tabs per package, XML tab, Compatibility Report | Settings editor over the profile; imported packages are read-only copies | Partial (gap §5; package editor redesign planned) |
 | Inherited settings → packages [2640] | A single inherited settings file | Any number of packages and modules, published or not | Several packages per session, loaded as read-only modules; publishing is not modelled | Partial (gap §1, §11) |
 | Docked windows, auto-hide, custom toolbars [2638] | Fixed layout | Docking, fly-out windows, customisable menus and toolbars | Only the mapper docks; `%autohide` hides tabs | Partial (gap §9; docking planned) |
@@ -121,7 +122,7 @@ rewrote it ("New Mapper", k=3042). The details are in `zmud-mapper.md` §11.
 | Change | zMUD / cMUD 2 | cMUD 3 | aMUD today | Verdict |
 |---|---|---|---|---|
 | Map file format | `*.mdb` (Jet/ADO) | SQLite `.dbm`; old maps are converted automatically | Reads and writes the cMUD 3 `.dbm` only (`src/AMud.Mapper/Storage/CmudMapStore.cs`); `.mdb` maps must be converted in cMUD first | **cMUD** (no `.mdb` import) |
-| Room scripts | In the map database (`ObjectTbl.Script`, sections `All`, `Walk`, `Explore`), deleted and recreated on each entry | Class folders in the map object, enabled on entry (OnEnable) and disabled on exit (OnDisable) | Runs the legacy `All` script on entry; room folders are not switched | **zMUD** (summary #7) |
+| Room scripts | In the map database (`ObjectTbl.Script`, sections `All`, `Walk`, `Explore`), deleted and recreated on each entry | Class folders in the map object, enabled on entry (OnEnable) and disabled on exit (OnDisable) | Room folders are enabled on entry and disabled on exit; legacy `All` scripts are copied into room folders when the map opens (the `Walk`/`Explore` sections are not used). How cMUD names a room folder is undocumented: aMUD uses the room key as the folder name (or the `mapper.room` extension) | **cMUD** (summary #7) |
 | Several location markers, `#TRACK`, `:loc` | One location | Location objects; one tracking location for speedwalks | Implemented in scripts; only the current location is drawn | **cMUD** (display partial, gap §13) |
 | Shared map databases | One copy of the map per session | Sessions can share one map database | Sessions that open the same `.dbm` share one in-memory `MapDatabase` (`SharedMapRegistry` in `src/AMud.App/Mapping/SharedMaps.cs`), and each keeps its own `MapService` and tracker | **cMUD** |
 | Do-Not-Enter | `%roomkind` +128 bit | Room cost | Cost and Do Not Enter from the cMUD 3 schema | **cMUD** |
@@ -138,22 +139,42 @@ section of `src/AMud.ZScript/README.md`).
 |---|---|
 | Finds a zMUD installation on the first run and imports its characters and files (maps, databases, sounds) through an import wizard | **N/A**: no zMUD session import (the `.MUD` format is undocumented; `SettingsImporter` raises `UnsupportedFormatException`) |
 | Opens a `.MUD` file named in Edit Session or in the Package Editor and converts it to a `.pkg` | **N/A** |
-| Cannot read zMUD text exports (they can only be pasted into the editor with Parse on) | Reads them (`src/AMud.Import/Text/ZScriptTextReader.cs`), but with cMUD semantics (summary #6) |
-| Runs the Compatibility Report after an import | Missing (summary #8) |
+| Cannot read zMUD text exports (they can only be pasted into the editor with Parse on) | Reads them (`src/AMud.Import/Text/ZScriptTextReader.cs`) with cMUD semantics, or, with the zMUD-source option, converts them as cMUD converts `.MUD` files (summary #6) |
+| Runs the Compatibility Report after an import | The zMUD-source import produces one (`SettingsImportResult.CompatibilityReport`, summary #8) |
 
-## Compatibility settings aMUD should have
+## Compatibility settings
 
 cMUD itself had few switches: the per-alias **Auto Append** option (on for imported zMUD aliases), the undocumented
 `zMUDCompat` preference, and the zMUD-era `%pref` IDs that no longer do anything in cMUD (`AllowEval`, `AllowExpand`,
 `VarAssign`, `StripQuotes`, `ExpandVars`, `NullVar`; see `cmud-features-gap.md` §19.7). It relied on the
-Compatibility Report to find what a converted script needed. The same approach suits aMUD:
+Compatibility Report to find what a converted script needed. aMUD takes the same approach:
 
-1. **Keep cMUD as the only run-time dialect.** Keep the supersets that cannot break a cMUD script (`@var = value`,
-   `%%1`, `{%i}` lines), and report them in the syntax check.
-2. **One per-profile "zMUD operators" switch**, mapped to `%pref(zMUDCompat)`, driving the existing
-   `ZScriptOptions.ZMudLogicalOperators`. It is off by default and turned on by a zMUD-source import.
-3. **Fix the two run-time deviations** (`#GAG` in `#ONINPUT`, text processed during long scripts) to cMUD's behaviour.
-   No setting is needed for them: zMUD scripts that relied on `#GAG` stopping the send are converted to `#NOINPUT`
-   at import.
-4. **A zMUD-source import mode plus a Compatibility Report** (summary #6 and #8): convert what can be converted
-   mechanically, set Auto Append on imported aliases, and list the rest with links to the settings.
+1. **cMUD is the only run-time dialect.** The supersets that cannot break a cMUD script (`@var = value`, `%%1`,
+   `{%i}` lines) are kept, and the zMUD-source import converts or reports them.
+2. **One per-profile "zMUD operators" switch**, `%pref(zMUDCompat)` (`Profile.Options["pref.zMUDCompat"]`), drives
+   zMUD's single `|`/`&` as OR/AND. It is off by default. The zMUD-source import does not turn it on, because it
+   converts the operators; it is for scripts typed or pasted in zMUD syntax later. There is no Preferences UI for it yet.
+3. **The two run-time deviations** (`#GAG` in `#ONINPUT`, text processed during long scripts) follow cMUD, with no
+   setting. zMUD scripts that relied on `#GAG` stopping the send are converted to `#NOINPUT` at import.
+4. **The zMUD-source import mode plus a Compatibility Report** (summary #6 and #8) converts what can be converted
+   mechanically, sets Auto Append on imported aliases, and lists the rest.
+
+### What the zMUD-source import converts
+
+| zMUD | cMUD result | Source |
+|---|---|---|
+| Aliases | Auto Append on | KB 2681 |
+| `atconnect`, `atdisconnect`, `atexit`, `onroomenter`, `onroomcreate`, `onwalkend` aliases | `onConnect`, `onDisconnect`, `onExit`, `onRoomEnter`, `onRoomCreate`, `onWalkEnd` events | KB 2736; zMUD manual, "Special Aliases" |
+| `#FUNC name {text}` (top level and in scripts) | `#VARFUNC` (an expanded-string variable) | KB 2994 |
+| `./x` (root) and `/x` (current class) in class arguments, `#VAR`-style names and `@./x` references | `/x` and `./x` | KB 2626 |
+| Single `\|` and `&` in expressions (`(...)` arguments, `#IF`/`#WHILE`/`#UNTIL` conditions, expression triggers) | `\|\|` and `&&`; `{a\|b}` lists, quoted text and `&Field` references are left alone | KB 2625 |
+| `#VAR x [expr]` (also `#ADD`, `#MATH`...) | `#VAR x (expr)` | KB 2623 |
+| `<@var>` in a statement | `$var = @var;` before the statement and `$var` in it | KB 2623 |
+| `<%1>` | `%1` | KB 2623 |
+| `@var = value` | `var = value` | KB 3003 |
+| `#GAG` alone in an `#ONINPUT` script | `#NOINPUT` | KB 2739 |
+
+Reported, not converted: `%%1` and `@@var` [2624], other `<...>` and `[...]` expressions, `#GALIAS`/`#GVAR` [2632],
+`#MENU` with a menu path [2630], `#T+`/`#T-` of a class the file does not define [2844], `#VAR` with a bare
+expression (zMUD stored the text, cMUD evaluates it) [2629], lines that are only a parameter [2992], `#PRIORITY`
+[2627] and `%lastcom` [2633].

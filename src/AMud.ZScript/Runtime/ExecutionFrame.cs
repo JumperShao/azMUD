@@ -50,6 +50,25 @@ internal sealed class PendingDialogException(Task<object?> task) : Exception("A 
     public Task<object?> Task { get; } = task;
 }
 
+/// <summary>
+/// A script's hold on incoming MUD data (<see cref="IClientHost.HoldIncomingData"/>): taken at the first time-slice yield,
+/// released when the script waits for real or ends.
+/// </summary>
+internal sealed class IncomingHold
+{
+    public IDisposable? Handle { get; set; }
+
+    /// <summary>True while the script is parked in a time-slice yield (it has not finished running).</summary>
+    public bool InYield { get; set; }
+
+    public void Release()
+    {
+        var handle = Handle;
+        Handle = null;
+        handle?.Dispose();
+    }
+}
+
 /// <summary>A script thread (created by #WAIT and friends, or #THREAD).</summary>
 internal sealed class ScriptThread
 {
@@ -87,7 +106,14 @@ internal sealed class ExecutionFrame
         Thread = caller?.Thread;
         OutputWindow = caller?.OutputWindow;
         AbortGeneration = caller?.AbortGeneration ?? 0;
+        Hold = caller?.Hold ?? new IncomingHold();
     }
+
+    /// <summary>
+    /// The host's hold on incoming MUD data taken when this script (the root frame and the frames it calls) yielded in
+    /// the middle of running (<see cref="IClientHost.HoldIncomingData"/>). #THREAD gives its thread its own.
+    /// </summary>
+    public IncomingHold Hold { get; set; }
 
     /// <summary>
     /// The engine's abort generation when the root script started (<see cref="ZScriptEngine.Abort"/> increments the

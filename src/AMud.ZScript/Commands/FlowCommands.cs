@@ -365,7 +365,7 @@ internal static partial class CommandRegistrations
         }
         var thread = new ScriptThread(name);
         c.Engine.Threads[thread.Id] = thread;
-        var frame = new ExecutionFrame(c.Script, c.Frame) { };
+        var frame = new ExecutionFrame(c.Script, c.Frame) { Hold = new IncomingHold() };
         frame.Thread = thread;
         var block = c.Block(1);
         c.Host.Schedule(TimeSpan.Zero, () => c.Engine.Track(RunThread(c.Engine, block, frame, thread)));
@@ -384,6 +384,7 @@ internal static partial class CommandRegistrations
         }
         finally
         {
+            frame.Hold.Release();
             thread.Stopped = true;
             engine.Threads.Remove(thread.Id);
             engine.OnThreadFinished(thread);

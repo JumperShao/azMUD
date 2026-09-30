@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AMud.App.ViewModels"
+             xmlns:c="using:AMud.App.Controls"
+             x:Class="AMud.App.Views.NamedWindowView"
+             x:DataType="vm:NamedWindowViewModel">
+  <!-- A named window (#WIN, #CAPTURE, MXP <DEST>): a dock tool showing its own output buffer. -->
+  <c:MudOutputView x:Name="OutputView"
+                   Buffer="{Binding Output}"
+                   FontFamily="{Binding Display.OutputFont}"
+                   FontSize="{Binding Display.OutputFontSize}"
+                   SplitScrollback="False"
+                   LinkCommand="{Binding LinkCommand}" />
+</UserControl>

@@ -29,7 +29,14 @@ public sealed class AvaloniaScriptDispatcher : IScriptDispatcher
 
     private readonly Dispatcher? _dispatcher;
 
-    private Dispatcher Target => _dispatcher ?? Dispatcher.UIThread;
+    private Dispatcher Target => _dispatcher ?? UiDispatcher ?? Dispatcher.UIThread;
+
+    /// <summary>
+    /// The app's UI dispatcher, set when the app starts (on the UI thread). Posts come from network and timer threads, and
+    /// <see cref="Dispatcher.UIThread"/> creates the UI dispatcher on whichever thread asks first; with this set, a post
+    /// never does (in headless tests a late post from a finished test would otherwise take the next test's UI thread).
+    /// </summary>
+    public static Dispatcher? UiDispatcher { get; set; }
 
     /// <summary>Priority of posted work.</summary>
     public DispatcherPriority Priority { get; }

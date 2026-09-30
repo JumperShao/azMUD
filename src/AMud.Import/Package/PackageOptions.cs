@@ -15,6 +15,15 @@ public sealed class CmudImportOptions
 
     /// <summary>When true (default), CRLF in scripts is converted to LF. The writer converts back to CRLF.</summary>
     public bool NormalizeLineEndings { get; init; } = true;
+
+    /// <summary>
+    /// Text script exports only (<see cref="SettingsFormat.ZScriptText"/>): the file was written by zMUD, so zMUD syntax
+    /// is converted to cMUD's (Auto Append on aliases, <c>atconnect</c> aliases to <c>onConnect</c> events, <c>|</c>/<c>&amp;</c>
+    /// operators, class specifiers, <c>[expr]</c>/<c>&lt;@var&gt;</c>, <c>#FUNC</c>...) and a
+    /// <see cref="SettingsImportResult.CompatibilityReport"/> lists the conversions and what may behave differently.
+    /// Off by default: plain cMUD text is read unchanged.
+    /// </summary>
+    public bool ZMudSource { get; init; }
 }
 
 /// <summary>Options for <see cref="CmudPackageWriter"/>.</summary>

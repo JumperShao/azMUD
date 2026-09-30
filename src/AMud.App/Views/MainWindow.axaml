@@ -33,7 +33,7 @@
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
           <Button Content="Find" Command="{Binding OpenFindCommand}" ToolTip.Tip="Find in scrollback (Edit › Find…)" />
           <Button Content="Settings" Command="{Binding ShowSettingsEditorCommand}" ToolTip.Tip="Settings editor (aliases, triggers, …)" />
-          <ToggleButton Content="Map" IsChecked="{Binding Display.IsMapperDocked}" ToolTip.Tip="Show the mapper panel (View › Mapper Panel)" />
+          <ToggleButton Content="Map" IsChecked="{Binding IsMapperVisible}" ToolTip.Tip="Show the map panel (View › Mapper); drag its title to dock or float it" />
         </StackPanel>
       </Grid>
     </Border>

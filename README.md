@@ -148,6 +148,10 @@ Trimming is safe because nothing the app runs relies on reflection the trimmer c
   setter delegates for every public settable record property, instead of `GetType().GetProperty`.
 - Avalonia (compiled bindings), CommunityToolkit.Mvvm and KeraLua (one static `[MonoPInvokeCallback]` entry point)
   need nothing extra.
+- Dock.Avalonia (the dockable panels) binds its splitters by name, so the splitter models' properties are kept with
+  `DynamicDependency`; its theme's other reflection bindings (MDI windows, overlay layers) are not used. The publish
+  reports IL2104 for `Dock.Avalonia` and `Dock.Avalonia.Themes.Fluent` because of them (see *Dock layout* in the App
+  README). The layout files use a source-generated `LayoutJsonContext`.
 
 Checked in the trimmed builds: the `--smoke-test` of the arm64, x64 and universal apps (both slices), the screenshot
 tour (`AMUD_SCREENSHOT_DIR=<dir> aMUD --demo`) on arm64 and on x64 under Rosetta, and `--loopback` for Linux x64 and
@@ -177,7 +181,7 @@ display or xvfb; `libSkiaSharp.so` needs only `libfontconfig1`. Tests that need 
 | [`src/AMud.Mapper`](src/AMud.Mapper/README.md) | Map model, `.dbm` storage, pathfinding, speedwalks, room tracking and automapper |
 | `src/AMud.Mapper.UI` | Avalonia map view (described in the Mapper README) |
 | [`src/AMud.Import`](src/AMud.Import/README.md) | cMUD package/XML/text import and export, and the native `.amud.json` profile format |
-| [`src/AMud.App`](src/AMud.App/README.md) | Desktop UI: several sessions as tabs, each with the zScript and Lua engines and their UI (`IClientUi`: named windows, dialogs, find, debugger, help, sounds, packages); passwords in the platform's credential store |
+| [`src/AMud.App`](src/AMud.App/README.md) | Desktop UI: several sessions as tabs, each a dock layout (the map, named windows, status strip, button bar and debugger dock, tab, float or pin around the output; saved per session), each with the zScript and Lua engines and their UI (`IClientUi`: named windows, dialogs, find, debugger, help, sounds, packages); passwords in the platform's credential store |
 | `tests/*` | xUnit tests for each project |
 
 Everything except `AMud.App` and `AMud.Mapper.UI` is UI-free and platform-neutral, so a future iPad front-end can

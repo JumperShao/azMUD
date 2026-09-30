@@ -23,7 +23,7 @@ IReadOnlyList<DirectionSetting> dirs = r.Directions;      // shorthand for profi
 | cMUD 3.x package `.pkg` | `SQLite format 3\0` header | `CmudPackageReader` |
 | cMUD 1.x/2.x package (SQLite 2) | `** This file contains an SQLite 2` header | throws `UnsupportedLegacyPackageException` ("created by an early cMUD beta; open and re-save it in cMUD 3.x") |
 | cMUD XML (`<cmud>` or bare setting elements) | content, `.xml` | `CmudXmlReader` |
-| zMUD/cMUD text script (`#ALIAS`...) | content, `.txt`/`.zsc`/`.cmd`/`.set` | `ZScriptTextReader` |
+| zMUD/cMUD text script (`#ALIAS`...) | content, `.txt`/`.zsc`/`.cmd`/`.set` | `ZScriptTextReader` (with `CmudImportOptions.ZMudSource`, converted from zMUD syntax) |
 | aMUD native JSON | `"format": "amud-profile"`, `.json` | `NativeProfileSerializer` |
 | cMUD session folder | directory containing a `.pkg` | `CmudSessionImporter` |
 | mapper `.ini` | `.ini` | options only |
@@ -122,6 +122,30 @@ parentheses, quotes, the `~` escape, `;` and newlines. It recognises #ALIAS, #TR
 class arguments, option lists (`prompt|nocr|case|verbatim|notrig|color|disable|stop|regex|pri=N|param=N|line=c|<type>`)
 and named parameters `name($a,$b)` (stored in `Parameters`). #VARFUNC creates an expanded-string variable with
 parameters; #FUNCTION a `FunctionSetting`. Other statements are counted and skipped.
+
+### zMUD source (`CmudImportOptions.ZMudSource`)
+
+cMUD cannot read zMUD text exports at all (help, "Importing zMUD files", KB 2843); it converts `.MUD` files and then
+runs its Compatibility Report (KB 2786). aMUD's text reader offers the same for zMUD text exports:
+`SettingsImporter.Import(path, new CmudImportOptions { ZMudSource = true })` or
+`ZScriptTextReader.Read(text, path, name, zmudSource: true)`. Without the option a text file is read as cMUD, unchanged.
+
+- Definitions: every alias gets Auto Append (KB 2681). The special aliases `atconnect`, `atdisconnect`, `atexit`,
+  `onroomenter`, `onroomcreate` and `onwalkend` become the matching events (KB 2736). `#FUNC` is zMUD's inline function,
+  so it is imported as #VARFUNC (KB 2994). zMUD's class specifiers are swapped: `./x` is the root and `/x` the current
+  class (KB 2626). `#VAR x [expr]` stores `(expr)` (KB 2623).
+- Scripts (aliases, triggers and their states, events, alarms, keys, buttons, menus) go through `ZMudScriptConverter`,
+  a text rewriter that keeps everything else byte for byte. It changes single `|`/`&` in expressions to `||`/`&&`
+  (KB 2625; `{a|b}` lists, quotes and `&Field` are left alone), `[expr]` arguments of #VAR/#ADD/#MATH to `(expr)`,
+  `<@var>` to a `$var` local assigned before the statement and `<%1>` to `%1` (KB 2623), `@var = value` to `var =
+  value` (KB 3003), `@./x`/`@/x` references (KB 2626), nested `#FUNC` to `#VARFUNC`, and `#GAG` in an #ONINPUT script to
+  `#NOINPUT` (KB 2739).
+- Reported, not changed: `%%1`/`@@var`, other `<...>` and `[...]` expressions, #GALIAS/#GVAR, #MENU with a menu path,
+  #T+/#T- of a class the file does not define, #VAR with a bare expression, lines that are only a parameter
+  (`{%i}`), #PRIORITY and %lastcom.
+- The result has a `CompatibilityReport` (`Issues`: Converted, Warning, Info, with the setting and the line; `ToText()` is
+  the text the App shows or saves). Every issue is also an `ImportWarning` (`zmud-converted` Info, `zmud-compat`
+  Warning, `zmud-note` Info). The report does not syntax-check the scripts (AMud.Import has no zScript parser).
 
 ## Session folders
 

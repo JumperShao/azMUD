@@ -42,14 +42,41 @@ internal sealed class Interpreter
         return true;
     }
 
-    /// <summary>Lets the host's thread process pending work (input, ESC), then continues the script there.</summary>
-    private async ValueTask YieldAsync()
+    /// <summary>
+    /// Lets the host's thread process pending work (input, ESC), then continues the script there. The script is still
+    /// running, so incoming MUD data is held from here on (<see cref="IClientHost.HoldIncomingData"/>): cMUD never
+    /// processes MUD text in the middle of a script ("#PRIORITY", KB 2627). The hold lasts until the script ends or
+    /// reaches a real wait (#WAIT, #WAITFOR, #WAITSIGNAL, #WAITTHREAD, a busy #SECTION, a dialog: see
+    /// <see cref="RunStatementAsync"/>), not just until this yield resumes: the continuation may take several hops through
+    /// the host's queue, and the held data must not run between them.
+    /// </summary>
+    private async ValueTask YieldAsync(ExecutionFrame f)
     {
-        var resume = new TaskCompletionSource();
-        _engine.Host!.Schedule(TimeSpan.Zero, () => resume.TrySetResult());
-        using (_engine.AbortToken.Register(() => resume.TrySetResult()))
-            await resume.Task;
+        var host = _engine.Host!;
+        var slot = f.Hold;
+        slot.Handle ??= host.HoldIncomingData();
+        slot.InYield = true;
+        try
+        {
+            var resume = new TaskCompletionSource();
+            host.Schedule(TimeSpan.Zero, () => resume.TrySetResult());
+            using (_engine.AbortToken.Register(() => resume.TrySetResult()))
+                await resume.Task;
+        }
+        finally
+        {
+            slot.InYield = false;
+        }
         StartTimeSlice();
+    }
+
+    /// <summary>
+    /// A statement did not finish synchronously. Unless that is because the script is yielding (it still runs), it is
+    /// waiting (#WAIT, #WAITFOR, a dialog...): as in cMUD, other work, including MUD text, may run meanwhile.
+    /// </summary>
+    private static void Suspended(ExecutionFrame f)
+    {
+        if (!f.Hold.InYield) f.Hold.Release();
     }
 
     /// <summary>Runs a block in a new local-variable scope.</summary>
@@ -60,7 +87,7 @@ internal sealed class Interpreter
         {
             foreach (var stmt in block.Statements)
             {
-                if (ShouldYield(f)) await YieldAsync();
+                if (ShouldYield(f)) await YieldAsync(f);
                 if (f.Thread is { Stopped: true } || f.AbortGeneration != _engine.AbortGeneration) return Flow.AbortAll;
                 var flow = await RunStatementAsync(stmt, f);
                 if (flow != Flow.Normal) return flow;
@@ -98,6 +125,7 @@ internal sealed class Interpreter
         }
         catch (PendingDialogException pending)
         {
+            f.Hold.Release(); // waiting for the user
             return ResumeAfterDialogAsync(stmt, f, depth, pending);
         }
         catch
@@ -110,6 +138,7 @@ internal sealed class Interpreter
             f.ExitStatement(depth);
             return run;
         }
+        Suspended(f);
         return AwaitStatementAsync(run, stmt, f, depth);
     }
 
@@ -122,6 +151,7 @@ internal sealed class Interpreter
         }
         catch (PendingDialogException pending)
         {
+            f.Hold.Release(); // waiting for the user
             return await ResumeAfterDialogAsync(stmt, f, depth, pending);
         }
         catch

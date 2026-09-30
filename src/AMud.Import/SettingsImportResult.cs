@@ -57,6 +57,12 @@ public class SettingsImportResult
     /// <summary>Non-fatal problems, in the order found.</summary>
     public IReadOnlyList<ImportWarning> Warnings { get; }
 
+    /// <summary>
+    /// The Compatibility Report of a zMUD-source import (<see cref="Package.CmudImportOptions.ZMudSource"/>): what was
+    /// converted and what may behave differently (also in <see cref="Warnings"/>). Null for other imports.
+    /// </summary>
+    public CompatibilityReport? CompatibilityReport { get; init; }
+
     /// <summary>Speedwalk/mapper directions (kind 8 / #DIR): the <see cref="DirectionSetting"/>s of the profile, in tree order.</summary>
     public IReadOnlyList<DirectionSetting> Directions => Profile.All<DirectionSetting>().ToList();
 

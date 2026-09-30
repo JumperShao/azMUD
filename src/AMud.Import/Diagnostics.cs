@@ -51,6 +51,15 @@ public static class ImportWarningCodes
 
     /// <summary>Session connection details (host/port) could not be found.</summary>
     public const string MissingConnection = "missing-connection";
+
+    /// <summary>zMUD-source import: a zMUD construct was converted to cMUD syntax (see <see cref="CompatibilityReport"/>).</summary>
+    public const string ZMudConverted = "zmud-converted";
+
+    /// <summary>zMUD-source import: a construct that may behave differently in cMUD (see <see cref="CompatibilityReport"/>).</summary>
+    public const string ZMudCompatibility = "zmud-compat";
+
+    /// <summary>zMUD-source import: a note about a zMUD feature that cMUD handles differently (see <see cref="CompatibilityReport"/>).</summary>
+    public const string ZMudNote = "zmud-note";
 }
 
 /// <summary>A non-fatal problem found while importing or exporting settings.</summary>

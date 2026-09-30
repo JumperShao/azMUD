@@ -14,26 +14,43 @@ namespace AMud.Import.Text;
 /// Recognised (with cMUD minimum abbreviations): #ALIAS, #TRIGGER/#ACTION, #TEMP, #REGEX, #ONINPUT, #MXPTRIG, #CONDITION,
 /// #VARIABLE/#NEWVAR, #VARFUNC, #CLASS, #MODULE, #KEY and <c>&lt;KEY&gt;=command</c>, #ALARM, #EVENT, #BUTTON, #GAUGE,
 /// #STATUS, #PATH, #DIRECTION, #FUNCTION, #MENU, #TAB.
+/// <para>With <c>zmudSource</c> the file is a zMUD export and is converted as cMUD converts zMUD settings (help, "Changes
+/// for zMUD users"): aliases get Auto Append (KB 2681); the special aliases <c>atconnect</c>, <c>atdisconnect</c>,
+/// <c>atexit</c>, <c>onroomenter</c>, <c>onroomcreate</c> and <c>onwalkend</c> become events (KB 2736); <c>#FUNC</c> is
+/// zMUD's inline function, <c>#VARFUNC</c> (KB 2994); zMUD's class specifiers <c>./x</c> (root) and <c>/x</c> (current)
+/// are swapped (KB 2626); and the scripts are rewritten by <see cref="ZMudScriptConverter"/>. The conversions and what
+/// may behave differently are listed in <see cref="SettingsImportResult.CompatibilityReport"/> and the warnings.</para>
 /// </remarks>
 public static class ZScriptTextReader
 {
     /// <summary>Reads a script file.</summary>
-    public static SettingsImportResult ReadFile(string path) =>
-        Read(File.ReadAllText(path), path, Path.GetFileNameWithoutExtension(path));
+    public static SettingsImportResult ReadFile(string path, bool zmudSource = false) =>
+        Read(File.ReadAllText(path), path, Path.GetFileNameWithoutExtension(path), zmudSource);
 
-    /// <summary>Reads script text.</summary>
-    public static SettingsImportResult Read(string text, string? sourcePath = null, string? profileName = null)
+    /// <summary>
+    /// Reads script text. With <paramref name="zmudSource"/> the text is a zMUD export: zMUD syntax is converted to cMUD's
+    /// and the result has a <see cref="SettingsImportResult.CompatibilityReport"/> (see the remarks).
+    /// </summary>
+    public static SettingsImportResult Read(string text, string? sourcePath = null, string? profileName = null, bool zmudSource = false)
     {
         var profile = new Profile { Name = profileName ?? "Imported" };
         var data = new CmudProfileData();
         var w = new ImportWarningList();
         var tok = new ScriptTokenizer(text);
-        var ctx = new Ctx(profile, data, w);
+        var report = zmudSource ? new CompatibilityReport { SourcePath = sourcePath } : null;
+        var ctx = new Ctx(profile, data, w, report);
         foreach (var st in tok.Statements()) ctx.Handle(st);
         foreach (var (line, msg) in tok.Problems) w.Warn(ImportWarningCodes.Syntax, msg, $"line {line}");
         ctx.Finish();
-        return new SettingsImportResult(SettingsFormat.ZScriptText, sourcePath, profile, data, w);
+        return new SettingsImportResult(SettingsFormat.ZScriptText, sourcePath, profile, data, w) { CompatibilityReport = report };
     }
+
+    /// <summary>zMUD's special aliases and the cMUD events that replaced them (KB 2736; zMUD manual, "Special Aliases").</summary>
+    private static readonly Dictionary<string, string> SpecialAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["atconnect"] = "onConnect", ["atdisconnect"] = "onDisconnect", ["atexit"] = "onExit",
+        ["onroomenter"] = "onRoomEnter", ["onroomcreate"] = "onRoomCreate", ["onwalkend"] = "onWalkEnd",
+    };
 
     /// <summary>True when the text looks like a zScript definitions export (used for format detection).</summary>
     public static bool LooksLikeScript(string text)
@@ -83,19 +100,114 @@ public static class ZScriptTextReader
         private Trigger? _lastTrigger;
         private int _skipped;
         private readonly Dictionary<string, int> _skippedNames = new(StringComparer.OrdinalIgnoreCase);
+        private readonly CompatibilityReport? _report;
+        private readonly ZMudScriptConverter? _zmud;
+        private string _issueSetting = "";
+        private string? _issueLocation;
+        private int _autoAppended;
 
-        public Ctx(Profile p, CmudProfileData data, ImportWarningList w)
+        public Ctx(Profile p, CmudProfileData data, ImportWarningList w, CompatibilityReport? report)
         {
             _p = p;
             _data = data;
             _w = w;
             _current = p.Root;
+            _report = report;
+            if (report is not null) _zmud = new ZMudScriptConverter((kind, message) => Issue(kind, _issueSetting, message, _issueLocation));
+        }
+
+        // ---------------------------------------------------------------- zMUD source
+
+        private void Issue(CompatibilityIssueKind kind, string setting, string message, string? location)
+        {
+            if (_report is null) return;
+            _report.Add(new CompatibilityIssue(kind, setting, message, location));
+            var text = setting + ": " + message;
+            switch (kind)
+            {
+                case CompatibilityIssueKind.Converted: _w.Info(ImportWarningCodes.ZMudConverted, text, location); break;
+                case CompatibilityIssueKind.Warning: _w.Warn(ImportWarningCodes.ZMudCompatibility, text, location); break;
+                default: _w.Info(ImportWarningCodes.ZMudNote, text, location); break;
+            }
+        }
+
+        private static string Describe(SettingItem item)
+        {
+            var what = item switch
+            {
+                Alias a => $"alias \"{a.Name}\"",
+                Trigger t => $"trigger \"{(t.Name.Length > 0 ? t.Name : t.Pattern)}\"",
+                EventSetting e => $"event \"{e.EventName}\"",
+                Alarm al => $"alarm \"{(al.Name.Length > 0 ? al.Name : al.TimeSpec)}\"",
+                Macro m => $"key \"{m.Key}\"",
+                Button b => $"button \"{b.Caption}\"",
+                MenuItem mi => $"menu \"{mi.Caption}\"",
+                Variable v => $"variable \"{v.Name}\"",
+                _ => $"{item.Kind.ToString().ToLowerInvariant()} \"{item.Name}\"",
+            };
+            var path = item.ClassPath;
+            return path.Length > 0 ? what + " (" + path + ")" : what;
+        }
+
+        /// <summary>Converts a script of <paramref name="item"/> from zMUD syntax (unchanged for cMUD sources).</summary>
+        private string Conv(string script, SettingItem item, ScriptStatement s, bool input = false)
+        {
+            if (_zmud is null || script.Length == 0) return script;
+            Begin(item, s);
+            return _zmud.ConvertScript(script, input);
+        }
+
+        /// <summary>Converts an expression (a trigger's <c>(expr)</c> pattern) from zMUD syntax.</summary>
+        private string ConvExpr(string expr, SettingItem item, ScriptStatement s)
+        {
+            if (_zmud is null || expr.Length == 0) return expr;
+            Begin(item, s);
+            return _zmud.ConvertExpression(expr);
+        }
+
+        private void Begin(SettingItem item, ScriptStatement s)
+        {
+            var setting = Describe(item);
+            if (setting != _issueSetting || _issueLocation != Loc(s)) _zmud!.Reset();
+            _issueSetting = setting;
+            _issueLocation = Loc(s);
+        }
+
+        /// <summary>
+        /// Resolves a class path. cMUD: <c>/x</c> or <c>x</c> from the root, <c>./x</c> from the current class. zMUD
+        /// (KB 2626) had them the other way round: <c>./x</c> from the root, <c>/x</c> from the current class.
+        /// </summary>
+        private ClassFolder? ResolvePath(string name, ScriptStatement s)
+        {
+            if (_zmud is not null && (name.StartsWith("./", StringComparison.Ordinal) || name.StartsWith('/')))
+            {
+                Issue(CompatibilityIssueKind.Converted, $"class \"{name}\"", "zMUD class specifiers swapped: zMUD's ./name is the root class (cMUD /name), zMUD's /name the current class (cMUD ./name).", Loc(s));
+                return name.StartsWith("./", StringComparison.Ordinal)
+                    ? _p.Root.ResolveClass(name[2..], create: true)
+                    : _current.ResolveClass(name[1..], create: true);
+            }
+            return name.StartsWith("./", StringComparison.Ordinal)
+                ? _current.ResolveClass(name[2..], create: true)
+                : _p.Root.ResolveClass(name.TrimStart('/'), create: true);
         }
 
         private static string Loc(ScriptStatement s) => $"line {s.Line}";
 
         public void Finish()
         {
+            if (_report is not null)
+            {
+                if (_autoAppended > 0)
+                    Issue(CompatibilityIssueKind.Converted, _autoAppended == 1 ? "1 alias" : $"{_autoAppended} aliases",
+                        "Auto Append turned on, as cMUD does for aliases imported from zMUD: zMUD appended the arguments an alias does not use (#alias k {kill}: \"k Zugg\" sends \"kill Zugg\").", null);
+                foreach (var name in _zmud!.ToggledNames)
+                {
+                    if (name.Length == 0 || name.StartsWith('@') || name.StartsWith('%')) continue;
+                    if (_p.FindClassByName(name) is not null || _p.Root.Descendants().Any(i => string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase))) continue;
+                    Issue(CompatibilityIssueKind.Warning, $"#T+/#T- {name}",
+                        $"no class \"{name}\" is defined here. zMUD's #T+ created a missing class; cMUD's never does: create it with #CLASS {name} 1.", null);
+                }
+            }
             if (_skipped > 0)
                 _w.Info(ImportWarningCodes.Skipped,
                     $"{_skipped} non-definition statement(s) skipped ({string.Join(", ", _skippedNames.OrderByDescending(k => k.Value).Take(8).Select(k => $"{k.Key}×{k.Value}"))}).");
@@ -110,6 +222,7 @@ public static class ZScriptTextReader
 
         public void Handle(ScriptStatement s)
         {
+            _statement = s;
             var a = s.Args;
             switch (s.Command.Length == 0 ? Cmd.Unknown : Lookup(s.Command))
             {
@@ -144,9 +257,10 @@ public static class ZScriptTextReader
             if (index >= a.Count) return _current;
             var name = a[index].Text.Trim();
             if (name.Length == 0) return _current;
-            if (name.StartsWith("./", StringComparison.Ordinal)) return _current.ResolveClass(name[2..], create: true) ?? _current;
-            return _p.Root.ResolveClass(name.TrimStart('/'), create: true) ?? _current;
+            return ResolvePath(name, _statement!) ?? _current;
         }
+
+        private ScriptStatement? _statement;
 
         /// <summary>Splits <c>name($a,$b)</c> into the name and the argument list text.</summary>
         private static (string Name, string? ArgList) SplitParams(string text)
@@ -170,8 +284,23 @@ public static class ZScriptTextReader
         {
             var (name, args) = SplitParams(s.Args[0].Text);
             var folder = ClassArg(s.Args, 2);
-            var al = folder.Add(new Alias { Name = name, Script = s.Args[1].Text });
+            if (_zmud is not null && SpecialAliases.TryGetValue(name, out var eventName))
+            {
+                // zMUD's special aliases are cMUD events (KB 2736: "just changing your special atconnect alias to an
+                // OnConnect event is all you need to do").
+                var ev = folder.Add(new EventSetting { EventName = eventName });
+                ev.Script = Conv(s.Args[1].Text, ev, s);
+                Issue(CompatibilityIssueKind.Converted, $"alias \"{name}\"", $"zMUD's special alias became an {eventName} event (cMUD replaced the special aliases with events).", Loc(s));
+                return;
+            }
+            var al = folder.Add(new Alias { Name = name });
             al.Parameters.AddRange(CmudCodec.ParseArgList(args));
+            al.Script = Conv(s.Args[1].Text, al, s);
+            if (_zmud is not null)
+            {
+                al.AutoAppend = true;
+                _autoAppended++;
+            }
             ExtraArgs(s, 3, al);
         }
 
@@ -197,7 +326,8 @@ public static class ZScriptTextReader
 
             if (state.Type == TriggerConditionType.Alarm)
             {
-                var al = folder.Add(new Alarm { Name = id, TimeSpec = patArg.Text, Script = a[off + 1].Text, Temporary = cmd == Cmd.Temp });
+                var al = folder.Add(new Alarm { Name = id, TimeSpec = patArg.Text, Temporary = cmd == Cmd.Temp });
+                al.Script = Conv(a[off + 1].Text, al, s);
                 al.Enabled = !state.Disabled;
                 if (state.Priority is { } ap) al.Priority = ap;
                 return;
@@ -211,6 +341,11 @@ public static class ZScriptTextReader
             t.Enabled = !state.Disabled;
             if (state.Priority is { } pr) t.Priority = pr;
             (t.Flags, t.PatternType) = state.ToFlags(cmd == Cmd.Temp);
+            if (_zmud is not null)
+            {
+                if (t.TriggerType == TriggerConditionType.Expression && patArg.Kind == ArgKind.Paren) t.Pattern = ConvExpr(t.Pattern, t, s);
+                t.Script = Conv(t.Script, t, s, input: t.TriggerType == TriggerConditionType.CommandInput || t.Flags.HasFlag(TriggerFlags.OnInput));
+            }
             state.ApplyExtensions(t.Extensions);
             ExtraArgs(s, off + 4, t);
             _lastTrigger = t;
@@ -245,6 +380,11 @@ public static class ZScriptTextReader
             };
             (cond.Flags, cond.PatternType) = state.ToFlags(false);
             state.ApplyExtensions(cond.Extensions);
+            if (_zmud is not null)
+            {
+                if (cond.ConditionType == TriggerConditionType.Expression && a[off].Kind == ArgKind.Paren) cond.Pattern = ConvExpr(cond.Pattern, target, s);
+                cond.Script = Conv(cond.Script, target, s, input: cond.ConditionType == TriggerConditionType.CommandInput);
+            }
             target.Conditions.Add(cond);
         }
 
@@ -260,16 +400,36 @@ public static class ZScriptTextReader
             var folder = _current;
             // Class-qualified names: "class/var"
             var slash = name.LastIndexOf('/');
+            if (_zmud is not null && slash == 0)
+            {
+                // zMUD "/name": the current class (cMUD "./name").
+                Issue(CompatibilityIssueKind.Converted, $"variable \"{name}\"", "zMUD class specifiers swapped: zMUD's /name is the current class (cMUD ./name).", Loc(s));
+                name = name[1..];
+                slash = -1;
+            }
+            else if (_zmud is not null && name.StartsWith("./", StringComparison.Ordinal) && slash == 1)
+            {
+                // zMUD "./name": the root class (cMUD "/name").
+                Issue(CompatibilityIssueKind.Converted, $"variable \"{name}\"", "zMUD class specifiers swapped: zMUD's ./name is the root class (cMUD /name).", Loc(s));
+                folder = _p.Root;
+                name = name[2..];
+                slash = -1;
+            }
             if (slash > 0)
             {
-                folder = name.StartsWith("./", StringComparison.Ordinal)
-                    ? _current.ResolveClass(name[2..slash], create: true) ?? _current
-                    : _p.Root.ResolveClass(name[..slash].TrimStart('/'), create: true) ?? _current;
+                folder = ResolvePath(name[..slash], s) ?? _current;
                 name = name[(slash + 1)..];
             }
             var defaultArg = !isFunc && a.Count >= 3 ? Val(a[2]) : null;
             if (a.Count >= (isFunc ? 3 : 4)) folder = ClassArg(a, isFunc ? 2 : 3);
-            var v = folder.Add(new Variable { Name = name, Value = Val(a[1]), Transient = transient });
+            var value = Val(a[1]);
+            var v = folder.Add(new Variable { Name = name, Value = value, Transient = transient });
+            if (_zmud is not null && !isFunc && a[1].Kind == ArgKind.Bare && value.Length > 1 && value[0] == '[' && value[^1] == ']')
+            {
+                // zMUD's [expr] immediate evaluation (KB 2623): cMUD's (expr).
+                v.Value = "(" + ConvExpr(value[1..^1], v, s) + ")";
+                Issue(CompatibilityIssueKind.Converted, Describe(v), "zMUD's [expr] immediate evaluation changed to (expr); the value is stored as that text until a script evaluates it.", Loc(s));
+            }
             if (defaultArg is not null && !defaultArg.Equals("_nodef", StringComparison.OrdinalIgnoreCase) && defaultArg.Length > 0)
                 v.DefaultValue = defaultArg;
             if (isFunc)
@@ -287,6 +447,13 @@ public static class ZScriptTextReader
 
         private void Function(ScriptStatement s)
         {
+            if (_zmud is not null)
+            {
+                // zMUD's #FUNC is an inline function: cMUD's #VARFUNC (KB 2994).
+                Variable(s, isFunc: true);
+                Issue(CompatibilityIssueKind.Converted, $"function \"{SplitParams(s.Args[0].Text).Name}\"", "zMUD's #FUNC (an inline function) imported as #VARFUNC; cMUD's #FUNCTION defines a script function.", Loc(s));
+                return;
+            }
             var (name, args) = SplitParams(s.Args[0].Text);
             var folder = ClassArg(s.Args, 2);
             var f = folder.Add(new FunctionSetting { Name = name, Script = s.Args[1].Text });
@@ -304,9 +471,10 @@ public static class ZScriptTextReader
             var id = off == 1 && Int(a[0].Text) is null ? a[0].Text : "";
             var m = folder.Add(new MenuItem
             {
-                Name = id, Caption = a[off].Text, Script = a[off + 1].Text,
+                Name = id, Caption = a[off].Text,
                 SubMenuClass = off + 3 < a.Count && a[off + 3].Text.Length > 0 ? a[off + 3].Text : null,
             });
+            m.Script = Conv(a[off + 1].Text, m, s);
             if (off == 1 && Int(a[0].Text) is { } number) m.SetExtension("menu.number", number.ToString(CultureInfo.InvariantCulture));
         }
 
@@ -328,9 +496,7 @@ public static class ZScriptTextReader
                 _current = _p.Root;
                 return;
             }
-            var folder = name.StartsWith("./", StringComparison.Ordinal)
-                ? _current.ResolveClass(name[2..], create: true)
-                : _p.Root.ResolveClass(name.TrimStart('/'), create: true);
+            var folder = ResolvePath(name, s);
             if (folder is null) { Skip(s); return; }
             if (a.Count >= 2)
             {
@@ -370,7 +536,8 @@ public static class ZScriptTextReader
         {
             var a = s.Args;
             var folder = ClassArg(a, 2);
-            var m = folder.Add(new Macro { Key = a[0].Text.Trim(), Script = a[1].Text });
+            var m = folder.Add(new Macro { Key = a[0].Text.Trim() });
+            m.Script = Conv(a[1].Text, m, s);
             var o = MacroOptions.Send;
             if (a.Count > 3)
                 foreach (var opt in OptionList(a[3].Text))
@@ -395,9 +562,10 @@ public static class ZScriptTextReader
             var spec = a[off].Text;
             var al = folder.Add(new Alarm
             {
-                Name = off == 1 ? a[0].Text : "", TimeSpec = spec, Script = a[off + 1].Text,
+                Name = off == 1 ? a[0].Text : "", TimeSpec = spec,
                 Temporary = spec.TrimStart().StartsWith('+'),
             });
+            al.Script = Conv(a[off + 1].Text, al, s);
             if (off + 3 < a.Count)
             {
                 var state = new StateOptions();
@@ -411,7 +579,8 @@ public static class ZScriptTextReader
         {
             var (name, args) = SplitParams(s.Args[0].Text);
             var folder = ClassArg(s.Args, 2);
-            var e = folder.Add(new EventSetting { EventName = name, Script = s.Args[1].Text });
+            var e = folder.Add(new EventSetting { EventName = name });
+            e.Script = Conv(s.Args[1].Text, e, s);
             e.Parameters.AddRange(CmudCodec.ParseArgList(args));
             ExtraArgs(s, 3, e);
         }
@@ -455,6 +624,11 @@ public static class ZScriptTextReader
                     OffCaption = toggle ? Arg(1) : null, OffScript = toggle ? Arg(4) : null,
                     Variable = Arg(6).Length > 0 ? Arg(6) : null, ToolTip = Arg(20).Length > 0 ? Arg(20) : null,
                 });
+            }
+            if (item is Button button)
+            {
+                button.Script = Conv(button.Script, button, s);
+                if (button.OffScript is { Length: > 0 } off) button.OffScript = Conv(off, button, s);
             }
             if (Int(first) is { } num) item.SetExtension("button.number", num.ToString(CultureInfo.InvariantCulture));
             foreach (var (index, key) in ButtonArgs)

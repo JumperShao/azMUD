@@ -1,3 +1,4 @@
+using AMud.App.Docking;
 using AMud.App.Session;
 using AMud.App.ViewModels;
 using Avalonia;
@@ -64,9 +65,9 @@ internal static class DevScreenshotTour
                 editorWindow.Close();
             }
 
-            var wasDocked = vm.IsMapperDocked;
+            var wasShown = vm.IsMapperVisible;
             await MapperTourAsync(desktop, main, vm, dir);
-            vm.IsMapperDocked = wasDocked; // don't leave the user's preference changed
+            vm.IsMapperVisible = wasShown; // don't leave the user's preference changed
 
             var sessions = vm.ConnectCommand.ExecuteAsync(null);
             await Task.Delay(700);
@@ -106,7 +107,7 @@ internal static class DevScreenshotTour
         var loopback = new LoopbackMud();
         if (App.SessionFactory is ClientSessionFactory factory) factory.Loopback = loopback;
         var profile = LoopbackMud.CreateProfileWithMap(Path.Combine(Path.GetTempPath(), "amud-tour-" + Environment.ProcessId));
-        vm.IsMapperDocked = true;
+        vm.IsMapperVisible = true;
         main.ActiveView!.CommandInput.Text = "";
         vm.ConnectTo(profile);
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -156,15 +157,30 @@ internal static class DevScreenshotTour
         await ScriptingTourAsync(desktop, main, vm, dir);
         await MultiSessionTourAsync(desktop, main, vm, dir);
 
-        vm.ShowMapperCommand.Execute(null);
-        await Task.Delay(600);
-        if (desktop.Windows.OfType<MapperWindow>().FirstOrDefault() is { } mapper)
+        // The map floated into its own window (View › Mapper Window), the named windows docked under the output.
+        var layout = vm.Active.Layout;
+        vm.Input.Submit("#WIN chat {[Gossip] Alice: the map has its own window now}");
+        vm.Input.Submit("#WIN tells {Carol tells you: drag its title onto the main window to dock it}");
+        vm.FloatMapperCommand.Execute(null);
+        await Task.Delay(800);
+        if (FloatingWindow(layout, layout.Map) is { } mapper)
         {
+            mapper.Position = new PixelPoint(main.Position.X + (int)(main.Bounds.Width * main.RenderScaling) - 200, main.Position.Y + 120);
             vm.Mapper.ZoomToFitCommand.Execute(null);
-            await Task.Delay(300);
+            await Task.Delay(400);
             Save(mapper, Path.Combine(dir, "07-mapper-window.png"));
-            mapper.Close();
+            Save(main, Path.Combine(dir, "07b-main-map-floating-windows-docked.png"));
         }
+        // A capture window floated too, then everything docked again.
+        if (vm.FindNamedWindow("chat") is { } chat && layout.WindowTool(chat) is { } chatTool)
+        {
+            layout.Float(chatTool);
+            await Task.Delay(600);
+            if (FloatingWindow(layout, chatTool) is { } chatWindow) Save(chatWindow, Path.Combine(dir, "07c-floating-capture-window.png"));
+        }
+        layout.DockAll();
+        await Task.Delay(400);
+        foreach (var w in vm.NamedWindows.ToList()) w.CloseCommand.Execute(null);
 
         if (vm.Mapper.CurrentRoom is { } room)
         {
@@ -181,7 +197,7 @@ internal static class DevScreenshotTour
     }
 
     /// <summary>
-    /// The script engines on the loopback session: named windows (#WIN, as tabs below the output), the gauge/status
+    /// The script engines on the loopback session: named windows (#WIN, docked tools below the output), the gauge/status
     /// strip (#GAUGE, #STATUS) and a script dialog (#PROMPT).
     /// </summary>
     private static async Task ScriptingTourAsync(IClassicDesktopStyleApplicationLifetime desktop, MainWindow main, MainWindowViewModel vm, string dir)
@@ -239,7 +255,7 @@ internal static class DevScreenshotTour
         session.Input.Submit("look");
         session.Input.Submit("#NOSUCHCOMMAND");
         await Task.Delay(900);
-        if (desktop.Windows.OfType<DebuggerWindow>().FirstOrDefault() is { } debugger)
+        if (FloatingWindow(session.Layout, session.Layout.Debugger) is { } debugger)
         {
             Save(debugger, Path.Combine(dir, "15-debugger.png"));
             debugger.Close();
@@ -300,6 +316,9 @@ internal static class DevScreenshotTour
             }
         }
     }
+
+    /// <summary>The floating window of a tool, when it floats and its window is shown.</summary>
+    private static ToolHostWindow? FloatingWindow(SessionLayout layout, SessionTool tool) => layout.WindowOf(tool)?.Host as ToolHostWindow;
 
     private static void Save(Window window, string path)
     {

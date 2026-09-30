@@ -373,7 +373,7 @@ public class SettingsEditorWorkflowTests
         await using var h = await LoopbackHarness.StartAsync(withMap: false, configure: p =>
         {
             p.Root.Add(new Variable { Name = "ticks", Value = "0" });
-            p.Root.Add(new Alarm { TimeSpec = "*0.2", Script = "#add ticks 1" });
+            p.Root.Add(new Alarm { Name = "ticker", TimeSpec = "*0.2", Script = "#add ticks 1" });
         });
         await h.ViewModel.ShowSettingsEditorCommand.ExecuteAsync(null);
         var editor = h.Windows.SettingsEditors.Last();
@@ -383,6 +383,10 @@ public class SettingsEditorWorkflowTests
         await Ui.WaitUntil(() => int.TryParse(ticks.Detail, out var n) && n >= 2, timeoutMs: 8000, what: "tick count in the tree");
         await Ui.WaitUntil(() => window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == ticks.Detail), what: "tree shows the value");
         window.Close();
+        // Stop the alarm before the session goes, so no timer tick outlives the test.
+        h.ViewModel.Input.Submit("#T- ticker");
+        await Task.Delay(300);
+        Ui.Drain();
     }
 
     // ------------------------------------------------------------------ filter, search, package tabs

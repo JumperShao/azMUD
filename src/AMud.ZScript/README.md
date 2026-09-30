@@ -76,6 +76,7 @@ current line and the running setting.
 | `int PendingScripts` | The number of suspended scripts (`#WAIT`, threads, dialogs, long scripts that yielded). |
 | `bool WarnUndefinedVariables` | Off by default, as in cMUD. When on, text typed on the command line that expands an `@variable` that does not exist echoes one line: `@example is not a variable, so it expanded to nothing. To send a literal @, type ~@: someone~@example.com`. The expansion itself does not change (cMUD expands `@name` even inside an e-mail address; see the `%expand` example in its help). Only the typed line is checked, not the aliases or functions it runs. |
 | `InputHistory History` | The command-line history (`#HISTORY`, `#H-`/`#H+`, `#HISTLOAD`/`#HISTSAVE`, `!!`): every line given to `ProcessInput`, oldest first. |
+| `const ZMudCompatOption`, `static bool IsZMudCompatible(Profile)` | The profile option of the `zMUDCompat` preference (`pref.zMUDCompat`) and whether it is on (zMUD's single `\|`/`&` operators; see `ZScriptOptions`). |
 | `char HistoryChar`, `FocusChar`, `MapDirChar` | The command-line history (`!`), window focus (`:`) and map direction (`>`) characters (`#DEFAULT` positions 4, 7 and 9, `%pref(iHistChar)`...). |
 
 `ZValue` converts implicitly from `string`, `long`, `int`, `double` and `bool`. `AsString()`, `AsInteger()`,
@@ -87,14 +88,14 @@ array-style table (1-based) and a `ZRecord` to a key/value table.
 | Option | Controls |
 |---|---|
 | `Time`, `Random` | Injectable clock and random source, for tests. |
-| `ZMudLogicalOperators` | zMUD's `&`/`|` precedence. |
+| `ZMudLogicalOperators` | zMUD's single `&`/`\|` as AND/OR for every profile. A profile turns it on for itself with its `zMUDCompat` preference (`%pref(zMUDCompat,1)`, kept in `Profile.Options["pref.zMUDCompat"]`, `ZScriptEngine.ZMudCompatOption`); the engine reads it whenever it parses a script, and drops its parse caches when it changes. Off by default (cMUD). |
 | `CompatibleVersion` | Value of `%version`. |
 | `ReportSyntaxErrors` | Whether syntax errors are reported. |
 | `MaxLoopIterations` | Runaway-loop guard. |
 | `DataDirectory` | The only directory `#FILE`, `#READ`, `#SEND file`, `%read`, `#HISTLOAD`/`#HISTSAVE`, `#DEBUGFILE`, `#IMAGE`, `#LOAD`, SQL and record databases and `%url` downloads can reach. |
 | `GlobalsFile` | The INI file (`[User]` section, as cMUD's CMUD.INI) that keeps `%setglobal` values; null keeps them in memory. Shared by every engine of the application. |
 | `HttpHandler`, `HttpTimeout` | The HTTP handler of `%url` objects (null = a new `SocketsHttpHandler`; tests pass a fake) and the request timeout (30 s). |
-| `YieldInterval` | How long a script runs before it yields to the host's thread (50 ms), so long loops keep the UI responsive and ESC interrupts them. |
+| `YieldInterval` | How long a script runs before it yields to the host's thread (50 ms), so long loops keep the UI responsive and ESC interrupts them. While it has yielded, the script holds the host's incoming MUD data (`IClientHost.HoldIncomingData`, see "Threads and long scripts"). |
 
 ### The user interface (`IClientHost.Ui`) and the host events (`ZScriptEvents`)
 
@@ -140,6 +141,18 @@ Host services used (`IClientHost`, implemented by `ClientSession`):
 | `%mcp`, `%mud`, `%ctime` | `McpData` (the Client answers MCP 2.1), `MxpEntities`, `ConnectedAt` |
 | `#GAG n`, `#GAGSPACE`, `#FIRE` | `ITriggerControl.GagNextLines`, `GagBlankLines`, `ProcessLine` (multi-state triggers advance) |
 | `%mxp` | the host passes an MXP trigger's tag attributes as `ScriptContext.Locals["%mxp"]` |
+| a long script's time-slice yields | `HoldIncomingData` (MUD data waits until the script ends or reaches a real wait) |
+| `%gmcp`, `%gmcp_errors`, `#SENDGMCP`/`#GMCP` | `GmcpData` (merged by the session), `SendGmcp`; a GMCP trigger's `ScriptContext.Locals["%gmcp"]` holds cMUD's `module`, `package`, `message`, `data`, `olddata` |
+
+**GMCP** (see [docs/reference/gmcp.md](../../docs/reference/gmcp.md)): `%gmcp.Package.Message.key` reads the host's
+data as nested tables; names and keys are case-insensitive (`%gmcp.char.vitals.hp` reads IRE's `Char.Vitals` and
+Aardwolf's `char.vitals`), and a missing key is empty. Only the packages on the literal key path are decoded, so
+`%gmcp.char.vitals.hp` in a gauge does not parse every package. Inside a GMCP trigger `%gmcp.module`, `%gmcp.package`
+(the sub-package), `%gmcp.message`, `%gmcp.data` (the stored data after the merge) and `%gmcp.olddata` are added, and
+`%0` is the raw JSON. `%i.key`/`%j.key` read a key of the loop item, as in cMUD 3.x (`#forall
+%gmcp.char.items.list.items {#say {%i.name}}`). `#SENDGMCP pkg data` sends a string list as a JSON array and a
+database variable as an object; `#TRIGGER {Room.Info} {...} "" {gmcp|prompt}` fires before the mapper, without
+`prompt` after it.
 
 Without a UI (tests, headless sessions) the UI commands raise these `IClientHost.RaiseEvent` events instead. The mapper
 events have no Core API and are always raised. Dialogs need a UI: without one they report an error and do nothing.
@@ -243,6 +256,8 @@ The commands create and use the Core settings model directly:
   `button.top` [12], `button.left` [13], `button.offColor` [14], `button.color` [15], `button.margin` [17],
   `button.options` [19], `button.panel` [22], `button.number` for a numeric first argument, `button.kind` for the
   gauge parameters of the kind list). `#GAUGE` sets `LowExpression`, `gauge.lowColor` and `gauge.backColor`.
+- **Command input triggers**: in an `#ONINPUT` trigger `#GAG` sets `LineContext.Gagged`, which only hides the command's
+  echo (it is still sent), and `#NOINPUT` sets `LineContext.NoInput`, which stops the send, as in cMUD (KB 2739).
 - **Trigger control**: `#IGNORE [value]` sets `ITriggerControl.IgnoreTriggers` (toggles without a value);
   `#GAGON`/`#GAGOFF` increment and decrement `GagLevel` (`#GAGOFF 1` forces zero, and clears `GagBlock`);
   `#GAGBLOCK` sets `GagBlock`; `#GAGLOG` sets `LineContext.ExcludeFromLog`.
@@ -287,7 +302,13 @@ The commands create and use the Core settings model directly:
 - **Threads and long scripts**: `#SECTION name` lets one thread at a time in (others wait in order; `%section` counts
   them). `#WAITTHREAD id suspend` also ends when the thread is suspended or waiting. A script that runs longer than
   `YieldInterval` (50 ms) yields to the host's thread (`Schedule` with no delay) and continues there, so the UI stays
-  responsive and ESC (`Abort`) stops it; function bodies and `%exec` never yield.
+  responsive and ESC (`Abort`) stops it; function bodies and `%exec` never yield. cMUD never processes MUD text while a
+  script runs ("#PRIORITY", KB 2627), so from its first yield the script holds the host's incoming data
+  (`IClientHost.HoldIncomingData`; `ExecutionFrame.Hold`, one per script and per `#THREAD`) until it ends or reaches a
+  real wait: `#WAIT`, `#WAITFOR`, `#WAITSIGNAL`, `#WAITTHREAD`, a `#SECTION` another thread holds, or a dialog (the help's
+  "Threads" topic lists the commands that suspend a thread). A statement that does not finish synchronously while the
+  script is not yielding is such a wait (`Interpreter.RunStatementAsync`). The hold is not released when a yield resumes,
+  because the continuation may take several hops through the host's queue. ESC releases it.
 - **Status bar**: the `#STATUS` items are expanded and joined with a space into the status line
   (`IClientHost.SetStatus`); every item also goes to `IClientUi.SetStatusItem` by id. The `#STWIN` items (id "stwin", or
   created by #STWIN with an id) form the status window, one per line; `#STW on|off` enables them, `#STW + text` adds a
@@ -304,7 +325,7 @@ The commands create and use the Core settings model directly:
   to `var`; `#VAR` lists it as `<ref @var>`). **`%exp(n, level)`** returns parenthesised sub-expression `n` (0 = the
   whole) of the last expression with sub-expressions or of the last `(expr)` argument; `level` goes further back.
 - **Preferences and globals**: `%pref` preferences the engine owns take effect (the special characters, `HistoryNum`,
-  `DoParse`, the tick timer's `TickOn`/`TickTime`/`TickMargin`/`TickCommand`/`TickMess`, `WordWrap`/`WrapCol`); the
+  `DoParse`, `zMUDCompat` (zMUD's single `|`/`&` operators, per profile), the tick timer's `TickOn`/`TickTime`/`TickMargin`/`TickCommand`/`TickMess`, `WordWrap`/`WrapCol`); the
   others go to `IClientUi.Preference`; all are kept in `Profile.Options["pref.id"]`. `%getglobal`/`%setglobal` use
   `ZScriptOptions.GlobalsFile`. `%charnotes`/`%charcomment` use `Profile.Options["Notes"]` (the session's Notes).
 - **`%colorsyntax`** converts ANSI colours to the MUD's colour codes: the `colstxFore0..15`/`colstxBack0..7` and
@@ -335,7 +356,9 @@ The commands create and use the Core settings model directly:
   SQL condition applied while `Filtered` is 1. `Data` is the row as JSON.
 - **`%url`**: synchronous requests through `ZScriptOptions.HttpHandler` (timeout `HttpTimeout`); redirects are followed;
   `Username`/`Password` send Basic authentication; a failed request is reported and returns "". `Params`/`PostParams`
-  are records (`name=zugg&key=value`). `Browse` uses `IClientUi.OpenUrl`, else the `aMUD.OpenUrl` event. `Download`
+  are records (`name=zugg&key=value`); with an argument they read or set one parameter, as in the online KB revision
+  of the help (KB 3039): `@u.Params("arg")`, `u.PostParams("name") = zugg` (a number is a 1-based position when no
+  parameter has that name). `Browse` uses `IClientUi.OpenUrl`, else the `aMUD.OpenUrl` event. `Download`
   writes only inside the data directory.
 - **Database module**: a database is an aMUD SQLite file (`name.db`) in the data directory, named in scripts by the
   first two characters of its file name (`equip.db` → `eq`, records `20eq`). `#DBLOAD` selects an open database, loads a
@@ -359,7 +382,7 @@ The commands create and use the Core settings model directly:
 | Nothing expands inside `"quotes"`. | This is the documented behaviour, and differs from older zMUD. |
 | Recursion (an alias calling itself, as `#ALIAS kill {kill %1}` does, or a function) stops after 200 levels with a "nesting too deep" error. Scripts nested so deeply that the parser, evaluator or interpreter would run out of stack (20 000 nested braces, parentheses or function calls) stop with "Script nesting too deep" too (`StackGuard`, `RuntimeHelpers.TryEnsureSufficientExecutionStack`). | cMUD's help says such an alias "causes an infinite alias loop"; aMUD recurses like cMUD (use `~kill` to send the word) but stops instead of hanging. Earlier aMUD versions sent the text to the MUD instead, which broke conditional recursion. |
 | Loops stop after `MaxLoopIterations` iterations, with an error. | cMUD would hang until ESC; long scripts also yield every `YieldInterval` so ESC works. |
-| Threads are cooperative: they run on the script thread and interleave at waits and when a long script yields. | Scripts share the UI thread, as cMUD runs triggers in sequence; `#SECTION` still serialises threads that wait inside it. |
+| Threads are cooperative: they run on the script thread and interleave at waits and when a long script yields. | Scripts share the UI thread, as cMUD runs triggers in sequence; `#SECTION` still serialises threads that wait inside it. MUD text is held while a script yields, so it is only processed at waits, as in cMUD. Timers, alarms and typed commands still run during a yield. |
 | A `.NET` regex needs balanced groups. | Invalid regexes are reported, not auto-closed. |
 | n/a commands and functions (DDE, Windows COM, the Windows Script Host, plugins, #FTP, #TEST) report "not supported on this platform". | They cannot exist on a cross-platform client (or cMUD did not implement them either); the script continues. |
 | Files are confined to `ZScriptOptions.DataDirectory` (`#FILE`, `#READ`, `#SEND file`, `#HISTSAVE`, `#DEBUGFILE`, `#IMAGE`, `#LOAD`, SQL, record databases, `%url` downloads). | cMUD accepted any path; imported packages should not reach the rest of the disk. |

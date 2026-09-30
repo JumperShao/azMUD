@@ -86,7 +86,7 @@ public sealed class CommandTextBox : TextBox
                 return Replace(controller.NavigateHistory(text, older: false));
 
             case Key.Tab when (mods & ~KeyModifiers.Shift) == KeyModifiers.None:
-                if (controller.Complete(text, CaretIndex, backwards: mods.HasFlag(KeyModifiers.Shift)) is { } edit)
+                if (controller.Complete(text, CaretIndex, outputOnly: mods.HasFlag(KeyModifiers.Shift)) is { } edit)
                     SetText(edit.Text, edit.Caret);
                 return true; // never move focus away from the command line
 

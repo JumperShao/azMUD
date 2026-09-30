@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using AMud.App.Docking;
 using AMud.App.Input;
 using AMud.App.Mapping;
 using AMud.App.Output;
@@ -48,7 +49,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         Number = number;
         var preferences = shell.Preferences;
         Output = new OutputBuffer(preferences.ScrollbackLines);
-        Input = new CommandInputViewModel(SubmitInput, preferences.HistorySize);
+        Input = new CommandInputViewModel(SubmitInput, preferences.HistorySize) { ProfileSource = () => _session?.Profile };
         MacroHandler = new ProfileKeyMacroHandler(() => _session, () => Shell.Preferences.KeypadNavigation, Input);
         NamedWindows.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNamedWindows));
         StatusStrip.PropertyChanged += (_, e) =>
@@ -65,6 +66,8 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         };
         Find = new FindViewModel(Output);
         Debugger = new DebuggerViewModel(this);
+        Layout = new SessionLayout(this);
+        Layout.Changed += (_, _) => OnPropertyChanged(nameof(IsMapperVisible));
         LocalStyle = DefaultLocalStyle;
         SubscribeDisplay();
         Input.PropertyChanged += (_, e) =>
@@ -104,7 +107,25 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     /// <summary>Dialogs for scripts (#PROMPT, #PICK, #YESNO); null when there is no UI to show them.</summary>
     public IScriptDialogService? Dialogs => Shell.Dialogs;
 
-    /// <summary>Named output windows (#WIN, #CAPTURE, MXP &lt;DEST&gt;), shown as tabs below the output.</summary>
+    /// <summary>
+    /// The tab's dock layout: the output in the middle and the map, named windows, status strip, button bar and debugger
+    /// around it (docked, tabbed, floating or pinned). Saved per session and restored on connect.
+    /// </summary>
+    public SessionLayout Layout { get; }
+
+    /// <summary>View › Mapper: the map panel is open (docked, floating or pinned).</summary>
+    public bool IsMapperVisible
+    {
+        get => Layout.IsOpen(Layout.Map);
+        set
+        {
+            if (value == IsMapperVisible) return;
+            if (value) Layout.Show(Layout.Map);
+            else Layout.Close(Layout.Map);
+        }
+    }
+
+    /// <summary>Named output windows (#WIN, #CAPTURE, MXP &lt;DEST&gt;), each a tool of <see cref="Layout"/>.</summary>
     public ObservableCollection<NamedWindowViewModel> NamedWindows { get; } = [];
 
     /// <summary>Some named window is shown (not auto-hidden).</summary>
@@ -128,7 +149,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     /// <summary>The file being logged to.</summary>
     public string? LogPath { get; private set; }
 
-    /// <summary>This session's mapper panel (docked side panel and detached mapper window share it).</summary>
+    /// <summary>This session's mapper panel (the Map tool of <see cref="Layout"/>, docked or floating).</summary>
     public MapperViewModel Mapper { get; }
 
     /// <summary>The session's mapper (or a standalone one for a map opened without a client session).</summary>
@@ -226,7 +247,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         {
             if (await mapper.ImportAsync(path, inPlace) is null) return;
             SaveMapperProfile(mapper);
-            if (!Display.IsMapperDocked) ShowMapper();
+            if (!IsMapperVisible) ShowMapper();
             return;
         }
         StatusText = await Shell.Importer.ImportMapAsync(path, profile, inPlace);
@@ -263,7 +284,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         var mapper = EnsureSessionMapper();
         if (!await mapper.OpenAsync(path)) return false;
         SaveMapperProfile(mapper);
-        if (!Display.IsMapperDocked) ShowMapper();
+        if (!IsMapperVisible) ShowMapper();
         return true;
     }
 
@@ -276,7 +297,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         {
             if (mapper.CreateNewInSession() is null) return;
             SaveMapperProfile(mapper);
-            if (!Display.IsMapperDocked) ShowMapper();
+            if (!IsMapperVisible) ShowMapper();
             return;
         }
         var name = string.Join("_", mapper.Profile.Name.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
@@ -285,7 +306,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         if (!path.EndsWith(".dbm", StringComparison.OrdinalIgnoreCase)) path += ".dbm";
         if (!mapper.CreateNew(path)) return;
         SaveMapperProfile(mapper);
-        if (!Display.IsMapperDocked) ShowMapper();
+        if (!IsMapperVisible) ShowMapper();
     }
 
     private bool CanSaveMap() => _sessionMapper?.Map is not null;
@@ -301,8 +322,17 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         if (_sessionMapper.Save()) StatusText = $"Map saved ({Path.GetFileName(_sessionMapper.Map.Database.FilePath)}).";
     }
 
+    /// <summary>Opens the map panel (where it was, or docked at the right) and selects it.</summary>
     [RelayCommand]
-    private void ShowMapper() => Shell.Windows.ShowMapper(Mapper);
+    private void ShowMapper() => Layout.Show(Layout.Map);
+
+    /// <summary>View › Mapper Window: the map in its own window (it can be docked again).</summary>
+    [RelayCommand]
+    private void FloatMapper() => Layout.Float(Layout.Map);
+
+    /// <summary>View › Reset Layout.</summary>
+    [RelayCommand]
+    private void ResetLayout() => Layout.Reset();
 
     /// <summary>Opens the settings editor on this session's profile (the sessions list first when there is none).</summary>
     [RelayCommand]
@@ -375,6 +405,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     /// <summary>Opens <paramref name="profile"/> in this tab (closing the session it showed).</summary>
     public void ConnectTo(Profile profile)
     {
+        SaveLayout();
         CloseSession();
         _session = null;
         IsConnected = false;
@@ -391,6 +422,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         WindowName = profile.Name;
         Title = $"{profile.Name} — aMUD";
         Mapper.ProfileName = profile.Name;
+        RestoreLayout(profile);
         OnPropertyChanged(nameof(ConnectionText));
         OnPropertyChanged(nameof(Session));
         OnPropertyChanged(nameof(Client));
@@ -744,7 +776,10 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         _sessionMapper?.EndWalk();
     }
 
-    /// <summary>Shows a line in a named window, creating it (and selecting its tab) on first use.</summary>
+    /// <summary>Creates the named window <paramref name="name"/> (empty) unless it exists (a restored layout's windows).</summary>
+    internal void EnsureNamedWindow(string name) => WindowText(name, null);
+
+    /// <summary>Shows a line in a named window, creating it (a docked tool of the layout) on first use.</summary>
     public void WindowText(string window, StyledLine? line)
     {
         var name = window.Trim();
@@ -1004,9 +1039,37 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         LocalLine($"Open a session with File › Connect… ({PlatformInfo.CommandKeyLabel}O). The \"Demo World\" profile runs a built-in fake MUD.");
     }
 
+    // ------------------------------------------------------------------ layout
+
+    /// <summary>
+    /// The session's saved layout, or the default one (the map at the right when the profile has a map or the map was
+    /// last shown with View › Mapper).
+    /// </summary>
+    private void RestoreLayout(Profile profile)
+    {
+        var saved = Shell.Layouts.Load(profile);
+        Layout.Restore(saved, mapOpen: profile.MapFile is { Length: > 0 } || Shell.Preferences.MapperDocked);
+    }
+
+    /// <summary>Saves the layout to the session's layout file (saved sessions only).</summary>
+    public void SaveLayout()
+    {
+        if (Layout.IsFrozen || _session?.Profile is not { } profile || !Shell.Library.Profiles.Contains(profile)) return;
+        try { Shell.Layouts.Save(profile, Layout.Capture()); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { StatusText = $"Could not save the layout: {ex.Message}"; }
+    }
+
+    /// <summary>The window is closing (or the tab): save the layout, then stop following the floating windows as they close.</summary>
+    public void SaveAndFreezeLayout()
+    {
+        SaveLayout();
+        Layout.Freeze();
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
+        SaveAndFreezeLayout();
         _disposed = true;
         _statusTimer.Stop();
         Shell.Activity.SetConnected(this, false);

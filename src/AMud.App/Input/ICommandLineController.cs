@@ -22,8 +22,11 @@ public interface ICommandLineController
     /// <summary>Ctrl/Cmd+Up / Down: search history for entries starting with the typed prefix.</summary>
     string? SearchHistory(string current, bool older);
 
-    /// <summary>Tab / Shift+Tab: complete the word before the caret; repeated presses cycle candidates.</summary>
-    CommandLineEdit? Complete(string text, int caret, bool backwards);
+    /// <summary>
+    /// Tab / Shift+Tab: complete the word before the caret; repeated presses cycle the candidates. As in cMUD, Tab uses
+    /// the tab-completion words and the MUD output, Shift+Tab (<paramref name="outputOnly"/>) the MUD output only.
+    /// </summary>
+    CommandLineEdit? Complete(string text, int caret, bool outputOnly);
 
     /// <summary>The user edited the text by other means; reset history / completion cycling.</summary>
     void TextEdited();

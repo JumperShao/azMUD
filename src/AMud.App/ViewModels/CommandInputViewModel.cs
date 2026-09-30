@@ -1,4 +1,5 @@
 using AMud.App.Input;
+using AMud.Core.Model;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AMud.App.ViewModels;
@@ -12,10 +13,17 @@ public sealed partial class CommandInputViewModel(Action<string> submit, int his
     private string _beforeWord = "", _afterCaret = "";
     private string? _lastCompletion;
     private int _lastCaret;
+    private bool _outputOnly;
 
     public CommandHistory History { get; } = new(historySize);
 
     public WordCompletionIndex Words { get; } = new();
+
+    /// <summary>
+    /// The session's profile, for Tab completion from its tab-completion words (#TAB, <see cref="TabWord"/>) and alias
+    /// expansion. Null (or returning null): only the words of the MUD output are completed.
+    /// </summary>
+    public Func<Profile?>? ProfileSource { get; set; }
 
     /// <summary>zMUD behaviour: keep the sent command in the box, selected.</summary>
     public bool KeepSelected { get; set; }
@@ -74,32 +82,86 @@ public sealed partial class CommandInputViewModel(Action<string> submit, int his
         return older ? History.SearchPrevious(current) : History.SearchNext();
     }
 
-    public CommandLineEdit? Complete(string text, int caret, bool backwards)
+    /// <summary>
+    /// Tab completion as in cMUD (help, "Tab Completion" and "Tab completion changes", KB 2787/2859): Tab completes the
+    /// word before the caret from the tab-completion words (#TAB) first, then from the words of the MUD output (most
+    /// recent first); Shift-Tab (<paramref name="outputOnly"/>) uses the MUD output only. Pressing it again cycles to the
+    /// next candidate. A whole tab word with a Value expands to that value ("zugg" → "tell zugg", also as the second Tab
+    /// after "z" → "Zugg"); a command line that is just an alias name expands to the alias's script, unless a tab word has
+    /// that name.
+    /// </summary>
+    public CommandLineEdit? Complete(string text, int caret, bool outputOnly)
     {
         if (IsPasswordMode) return null;
         caret = Math.Clamp(caret, 0, text.Length);
-        var continuing = _candidates is { Count: > 0 } && text == _lastCompletion && caret == _lastCaret;
+        var profile = outputOnly ? null : ProfileSource?.Invoke();
+        var continuing = _candidates is { Count: > 0 } && text == _lastCompletion && caret == _lastCaret && outputOnly == _outputOnly;
+        if (continuing && FindTabWord(profile, _candidates![_candidateIndex]) is { Value: { Length: > 0 } cycledValue })
+        {
+            // cMUD: 'z', Tab → "Zugg", Tab again → the word's value.
+            _candidates = null;
+            return Replace(_beforeWord, cycledValue, _afterCaret);
+        }
         if (!continuing)
         {
             var start = caret;
             while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] is '_' or '\'' or '-')) start--;
             var prefix = text[start..caret];
+            if (profile is not null && prefix.Length > 0)
+            {
+                var tabWord = FindTabWord(profile, prefix);
+                if (tabWord is { Value: { Length: > 0 } value })
+                {
+                    _candidates = null;
+                    return Replace(text[..start], value, text[caret..]);
+                }
+                if (tabWord is null && start == 0 && text[caret..].Trim().Length == 0 &&
+                    profile.Active<Alias>().FirstOrDefault(a => string.Equals(a.Name, prefix, StringComparison.OrdinalIgnoreCase)) is { Script.Length: > 0 } alias)
+                {
+                    _candidates = null;
+                    return Replace("", alias.Script, "");
+                }
+            }
             if (prefix.Length == 0) return null;
-            _candidates = Words.Complete(prefix);
+            _candidates = Candidates(profile, prefix);
             if (_candidates.Count == 0) return null;
             _beforeWord = text[..start];
             _afterCaret = text[caret..];
-            _candidateIndex = backwards ? _candidates.Count - 1 : 0;
+            _outputOnly = outputOnly;
+            _candidateIndex = 0;
         }
         else
         {
-            _candidateIndex = (_candidateIndex + (backwards ? -1 : 1) + _candidates!.Count) % _candidates.Count;
+            _candidateIndex = (_candidateIndex + 1) % _candidates!.Count;
         }
 
         var word = _candidates![_candidateIndex];
         _lastCompletion = _beforeWord + word + _afterCaret;
         _lastCaret = _beforeWord.Length + word.Length;
         return new CommandLineEdit(_lastCompletion, _lastCaret);
+    }
+
+    /// <summary>The completions of <paramref name="prefix"/>: the profile's tab words (in order) first, then the output's words.</summary>
+    private List<string> Candidates(Profile? profile, string prefix)
+    {
+        var list = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (profile is not null)
+            foreach (var tab in profile.Active<TabWord>())
+                if (tab.Name.Length > prefix.Length && tab.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && seen.Add(tab.Name))
+                    list.Add(tab.Name);
+        foreach (var word in Words.Complete(prefix))
+            if (seen.Add(word)) list.Add(word);
+        return list;
+    }
+
+    private static TabWord? FindTabWord(Profile? profile, string word) =>
+        profile?.Active<TabWord>().FirstOrDefault(t => string.Equals(t.Name, word, StringComparison.OrdinalIgnoreCase));
+
+    private CommandLineEdit Replace(string before, string word, string after)
+    {
+        _lastCompletion = null;
+        return new CommandLineEdit(before + word + after, before.Length + word.Length);
     }
 
     public void TextEdited()

@@ -46,13 +46,19 @@ public sealed class GmcpRoomMapping
 
     public List<string> Y { get; set; } = ["coord.y", "coords.y", "coords#2"];
 
+    /// <summary>
+    /// Room numbers above this are not real rooms (IRE: above 0x70000000 "the room is not mappable"); null = no limit.
+    /// Negative numbers (Aardwolf's -1 for rooms that cannot be mapped) are never used.
+    /// </summary>
+    public int? MaxNum { get; set; }
+
     /// <summary>True when <paramref name="package"/> is <see cref="Package"/> (case-insensitive).</summary>
     public bool Matches(string package) => package.Trim().Equals(Package.Trim(), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A copy.</summary>
     public GmcpRoomMapping Clone() => new()
     {
-        Package = Package, Num = [.. Num], Name = [.. Name], Zone = [.. Zone], Terrain = [.. Terrain],
+        Package = Package, MaxNum = MaxNum, Num = [.. Num], Name = [.. Name], Zone = [.. Zone], Terrain = [.. Terrain],
         Description = [.. Description], Exits = [.. Exits], Flags = [.. Flags], X = [.. X], Y = [.. Y],
     };
 
@@ -64,7 +70,7 @@ public sealed class GmcpRoomMapping
             using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true });
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return null;
-            int? vnum = First(root, Num) is { } n ? AsInt(n) : null;
+            int? vnum = First(root, Num) is { } n ? RoomNumber(AsInt(n)) : null;
             var name = First(root, Name) is { } nm ? AsString(nm) : null;
             var zone = First(root, Zone) is { } z ? AsString(z) : null;
             var terrain = First(root, Terrain) is { } t ? AsString(t) : null;
@@ -75,7 +81,7 @@ public sealed class GmcpRoomMapping
             {
                 exits = new List<ObservedExit>();
                 if (ex.Element.ValueKind == JsonValueKind.Object)
-                    foreach (var p in ex.Element.EnumerateObject()) exits.Add(new ObservedExit(p.Name, AsInt(new Found(p.Value, null))));
+                    foreach (var p in ex.Element.EnumerateObject()) exits.Add(new ObservedExit(p.Name, RoomNumber(AsInt(new Found(p.Value, null)))));
                 else if (ex.Element.ValueKind == JsonValueKind.Array)
                     foreach (var item in ex.Element.EnumerateArray())
                         if (AsString(new Found(item, null)) is { Length: > 0 } s) exits.Add(new ObservedExit(s));
@@ -96,6 +102,9 @@ public sealed class GmcpRoomMapping
         }
     }
 
+    /// <summary>A room number, or null when it is not one (negative, or above <see cref="MaxNum"/>).</summary>
+    private int? RoomNumber(int? n) => n is { } v && v >= 0 && (MaxNum is not { } max || v <= max) ? v : null;
+
     // ------------------------------------------------------------------ persistence
 
     /// <summary>Reads the mapping from profile options (missing keys keep the defaults).</summary>
@@ -106,6 +115,13 @@ public sealed class GmcpRoomMapping
             ? v.Split(['|', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList()
             : d;
         if (options.TryGetValue(KeyPrefix + "package", out var package) && package.Trim().Length > 0) m.Package = package.Trim();
+        if (options.TryGetValue(KeyPrefix + "maxnum", out var maxNum))
+        {
+            var text = maxNum.Trim();
+            var hex = text.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
+            if (int.TryParse(hex ? text[2..] : text, hex ? NumberStyles.HexNumber : NumberStyles.Integer, CultureInfo.InvariantCulture, out var max))
+                m.MaxNum = max;
+        }
         m.Num = L("num", m.Num);
         m.Name = L("name", m.Name);
         m.Zone = L("zone", m.Zone);
@@ -129,6 +145,8 @@ public sealed class GmcpRoomMapping
         }
         if (Matches(d.Package)) options.Remove(KeyPrefix + "package");
         else options[KeyPrefix + "package"] = Package.Trim();
+        if (MaxNum is { } mx) options[KeyPrefix + "maxnum"] = mx.ToString(CultureInfo.InvariantCulture);
+        else options.Remove(KeyPrefix + "maxnum");
         Put("num", Num, d.Num);
         Put("name", Name, d.Name);
         Put("zone", Zone, d.Zone);

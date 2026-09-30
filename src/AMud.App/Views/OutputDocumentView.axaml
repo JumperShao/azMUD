@@ -1,0 +1,79 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AMud.App.ViewModels"
+             xmlns:c="using:AMud.App.Controls"
+             x:Class="AMud.App.Views.OutputDocumentView"
+             x:DataType="vm:SessionViewModel">
+  <!-- The central document of a session tab: find bar, output (with the #MESSAGE popup and the #IMAGE pane over it) and
+       the command line. The map, named windows, status strip, button bar and debugger are dock tools around it. -->
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Classes="inputArea">
+      <DockPanel>
+        <!-- Ctrl+`: the command line runs Lua (cMUD's Lua command line). -->
+        <Border DockPanel.Dock="Left" Classes="luaBadge" IsVisible="{Binding IsLuaMode}" ToolTip.Tip="Lua command line (Ctrl+` returns to zScript)">
+          <TextBlock Text="Lua" />
+        </Border>
+        <c:CommandTextBox x:Name="CommandLine"
+                          Controller="{Binding Input}"
+                          Classes.lua="{Binding IsLuaMode}"
+                          PasswordChar="{Binding Input.PasswordChar}"
+                          PlaceholderText="{Binding InputWatermark}"
+                          FontFamily="{Binding OutputFont}"
+                          FontSize="{Binding OutputFontSize}" />
+      </DockPanel>
+    </Border>
+
+    <!-- Find in scrollback (⌘F) -->
+    <Border DockPanel.Dock="Top" Classes="findBar" x:Name="FindBar" IsVisible="{Binding Find.IsOpen}">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Classes="tabClose" Content="×" Command="{Binding Find.CloseCommand}" ToolTip.Tip="Close (Esc)" />
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+          <TextBlock Classes="findSummary" Classes.error="{Binding Find.HasError}" Text="{Binding Find.Summary}" />
+          <ToggleButton Content="Aa" IsChecked="{Binding Find.MatchCase}" ToolTip.Tip="Match case" />
+          <ToggleButton Content=".*" IsChecked="{Binding Find.UseRegex}" ToolTip.Tip="Regular expression" />
+          <Button Content="▲" Command="{Binding Find.PreviousCommand}" ToolTip.Tip="Previous (older) match (Shift+Enter)" />
+          <Button Content="▼" Command="{Binding Find.NextCommand}" ToolTip.Tip="Next (newer) match (Enter)" />
+        </StackPanel>
+        <TextBox x:Name="FindBox" Classes="findBox" Text="{Binding Find.Query}" PlaceholderText="Find in scrollback" />
+      </DockPanel>
+    </Border>
+
+    <Panel>
+      <c:MudOutputView x:Name="OutputView"
+                       Buffer="{Binding Output}"
+                       FontFamily="{Binding OutputFont}"
+                       FontSize="{Binding OutputFontSize}"
+                       SplitScrollback="{Binding Display.SplitScrollback}"
+                       WrapColumn="{Binding WrapColumn}"
+                       WordWrap="{Binding WordWrap}"
+                       Frozen="{Binding IsFrozen}"
+                       SearchPattern="{Binding Find.Pattern}"
+                       CurrentMatch="{Binding Find.Current}"
+                       LinkCommand="{Binding OpenLinkCommand}"
+                       FindCommand="{Binding Find.OpenCommand}"
+                       SaveCommand="{Binding SaveScrollbackCommand}"
+                       ClearCommand="{Binding ClearOutputCommand}"
+                       TerminalColumns="{Binding TerminalColumns}"
+                       TerminalRows="{Binding TerminalRows}" />
+      <!-- #MESSAGE popup -->
+      <Border Classes="scriptMessage" IsVisible="{Binding IsMessageVisible}"
+              HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,16,0,0">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <TextBlock Text="{Binding MessageText}" TextWrapping="Wrap" MaxWidth="520" VerticalAlignment="Center" />
+          <Button Classes="tabClose" Content="×" Command="{Binding DismissMessageCommand}" />
+        </StackPanel>
+      </Border>
+      <!-- #IMAGE / MXP <IMAGE> pane -->
+      <Border Classes="imagePane" x:Name="ImagePane" IsVisible="{Binding IsImageVisible}"
+              HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,24,0">
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top">
+            <Button DockPanel.Dock="Right" Classes="tabClose" Content="×" Command="{Binding CloseImageCommand}" ToolTip.Tip="Close the image" />
+            <TextBlock Classes="imageCaption" Text="{Binding ImageCaption}" TextTrimming="CharacterEllipsis" />
+          </DockPanel>
+          <Image Source="{Binding Image}" MaxWidth="420" MaxHeight="320" Stretch="Uniform" StretchDirection="DownOnly" />
+        </DockPanel>
+      </Border>
+    </Panel>
+  </DockPanel>
+</UserControl>

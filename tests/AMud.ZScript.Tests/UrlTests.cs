@@ -66,6 +66,40 @@ public sealed class UrlTests : ScriptTestBase, IDisposable
     }
 
     [Fact]
+    public void KbExample_PostParamsWithArguments()
+    {
+        // KB 3039 (the online revision of the %url help): u.PostParams("name") = value sets one POST parameter.
+        Run("""
+            u = %url("www.server.com")
+            u.PostParams("name") = zugg
+            u.PostParams("key") = value
+            s = @u.Post
+            """);
+        Assert.Equal("posted name=zugg&key=value", Var("s"));
+        Assert.Contains(Handler.Requests, r => r.Method == HttpMethod.Post && r.Url == "http://www.server.com/" && r.Body == "name=zugg&key=value");
+        Assert.Equal("zugg", EvalText("@u.PostParams(\"name\")"));
+        Assert.Equal("value", EvalText("@u.PostParams(2)")); // by index (1-based)
+        Run("u.PostParams(1) = bob");
+        Assert.Equal("name=bob&key=value", EvalText("@u.PostParamStr"));
+        AssertNoErrors();
+    }
+
+    [Fact]
+    public void KbExample_ParamsWithArgument()
+    {
+        // KB 3039: u = %url("http://www.whatever.com/script.php?arg=value"); #SHOW @u.Params("arg") displays "value".
+        Run("u = %url(\"http://www.whatever.com/script.php?arg=value\");#SHOW @u.Params(\"arg\")");
+        Assert.Equal(["value"], Host.Shown);
+        Assert.Equal("value", EvalText("@u.Params(1)"));
+        Assert.Equal("", EvalText("@u.Params(\"missing\")"));
+        Run("u.Params(\"page\") = 2");
+        Assert.Equal("http://www.whatever.com/script.php?arg=value&page=2", EvalText("@u.URL"));
+        // Without an argument Params is still the whole record.
+        Assert.Equal("value", EvalText("@u.Params.arg"));
+        AssertNoErrors();
+    }
+
+    [Fact]
     public void UrlParts()
     {
         Run("u = %url(\"https://bob:secret@example.com:8080/dir/sub/page.html?a=1&b=two%20words#top\")");

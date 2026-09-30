@@ -133,7 +133,7 @@ public sealed partial class PatternWizardViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(SelectedTextDisplay))]
     public partial string SelectedText { get; private set; } = "";
 
-    public string SelectedTextDisplay => SelectedText.Length > 0 ? $"“{SelectedText}”" : "(highlight a part of the text that changes)";
+    public string SelectedTextDisplay => SelectedText.Length > 0 ? $"“{SelectedText}”" : "(none yet: highlight the part that changes)";
 
     private int _selStart, _selLength;
 

@@ -36,8 +36,9 @@ public class SmokeTests
         var window = new MainWindow { DataContext = vm, Width = 1100, Height = 700 };
         window.Show();
         Ui.Drain();
-        var panel = window.DockedMapPanel;
-        Assert.True(panel.IsVisible);
+        var panel = window.MapPanel!;
+        Assert.True(panel.IsEffectivelyVisible);
+        Assert.False(vm.Active.Layout.IsFloating(vm.Active.Layout.Map));
         Assert.True(panel.Bounds.Width >= 200, $"docked panel width {panel.Bounds.Width}");
         Assert.Same(vm.Mapper, panel.DataContext);
         Assert.Equal("Town Square · vnum 1001 · Loopback Town", vm.Mapper.StatusText);
@@ -47,13 +48,16 @@ public class SmokeTests
         Assert.NotNull(frame);
         SaveIfRequested(frame!, "main-docked.png");
 
-        // View › Mapper Panel toggles it off (the column collapses) and on again.
+        // View › Mapper closes the map panel and opens it again (the same view, where it was).
         vm.ToggleMapperPanelCommand.Execute(null);
         Ui.Drain();
-        Assert.False(panel.IsVisible);
+        Assert.False(vm.IsMapperVisible);
+        Assert.Null(window.MapPanel);
         vm.ToggleMapperPanelCommand.Execute(null);
         Ui.Drain();
-        Assert.True(panel.IsVisible);
+        Assert.True(vm.IsMapperVisible);
+        Assert.Same(panel, window.MapPanel);
+        Assert.True(panel.IsEffectivelyVisible);
         window.Close();
         vm.Dispose();
     }
@@ -65,10 +69,9 @@ public class SmokeTests
         var vm = ViewModelWithMap(dir, docked: false);
         await Ui.WaitUntil(() => vm.Mapper.HasMap, what: "map opened");
         var mapper = vm.Mapper;
-        var window = new MapperWindow { DataContext = mapper, Width = 700, Height = 500 };
+        var window = new MapHostWindow { DataContext = mapper, Width = 700, Height = 500 };
         window.Show();
         Ui.Drain();
-        Assert.Equal("Mapper — Smoke", window.Title);
 
         var scale = mapper.View.Scale;
         mapper.ZoomInCommand.Execute(null);
@@ -104,10 +107,10 @@ public class SmokeTests
     public void MapperWindow_WithoutMap_ShowsOpenAndNewButtons()
     {
         var vm = new MapperViewModel { ProfileName = "Nobody" };
-        var window = new MapperWindow { DataContext = vm, Width = 500, Height = 400 };
+        var window = new MapHostWindow { DataContext = vm, Width = 500, Height = 400 };
         window.Show();
         Ui.Drain();
-        var panel = window.FindControl<MapPanel>("Panel")!;
+        var panel = window.Panel;
         Assert.False(panel.MapView.IsVisible);
         Assert.Equal("No map loaded for Nobody.", vm.EmptyText);
         window.Close();

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using AMud.App.Docking;
 using AMud.App.Input;
 using AMud.App.Mapping;
 using AMud.App.Output;
@@ -44,8 +45,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _preferencesStore = preferencesStore;
         Dialogs = dialogs ?? windows as IScriptDialogService;
         Preferences = preferencesStore.Load();
-        Display.IsMapperDocked = Preferences.MapperDocked;
-        Display.MapperPanelWidth = Preferences.MapperPanelWidth;
         Display.PropertyChanged += OnDisplayChanged;
         ApplyDisplayPreferences();
         _active = NewTab();
@@ -53,6 +52,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _active.IsActive = true;
         _active.PropertyChanged += OnActivePropertyChanged;
         _active.Mapper.PropertyChanged += OnActiveMapperPropertyChanged;
+        _active.Layout.Changed += OnActiveLayoutChanged;
         Sessions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSeveralSessions));
     }
 
@@ -80,8 +80,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     public AppPreferences Preferences { get; private set; }
 
-    /// <summary>The display settings every tab shows (fonts, split scrollback, the docked mapper).</summary>
+    /// <summary>The display settings every tab shows (fonts, split scrollback, the wrap column).</summary>
     public DisplaySettings Display { get; } = new();
+
+    /// <summary>Where each session's dock layout is saved (its <c>layout.json</c>; tests keep them in memory).</summary>
+    public ILayoutStore Layouts { get; set; } = new FileLayoutStore();
 
     // ------------------------------------------------------------------ tabs
 
@@ -113,17 +116,25 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         var old = _active;
         old.PropertyChanged -= OnActivePropertyChanged;
         old.Mapper.PropertyChanged -= OnActiveMapperPropertyChanged;
+        old.Layout.Changed -= OnActiveLayoutChanged;
         old.IsActive = false;
         _active = session;
         session.IsActive = true;
         session.PropertyChanged += OnActivePropertyChanged;
         session.Mapper.PropertyChanged += OnActiveMapperPropertyChanged;
+        session.Layout.Changed += OnActiveLayoutChanged;
         OnPropertyChanged(nameof(Active));
         foreach (var name in ForwardedProperties) OnPropertyChanged(name);
         NotifyCommands();
         ActiveSessionChanged?.Invoke(this, EventArgs.Empty);
         IconStateChanged?.Invoke(this, EventArgs.Empty);
+        PanelsChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>Raised when the active tab's tools changed (opened, closed, floated, docked, a named window came or went).</summary>
+    public event EventHandler? PanelsChanged;
+
+    private void OnActiveLayoutChanged(object? sender, EventArgs e) => PanelsChanged?.Invoke(this, EventArgs.Empty);
 
     [RelayCommand]
     private void SelectSession(SessionViewModel? session)
@@ -155,6 +166,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         session ??= _active;
         var index = Sessions.IndexOf(session);
         if (index < 0) return;
+        session.SaveAndFreezeLayout(); // before its view (and its floating windows) go
         if (Sessions.Count == 1)
         {
             // The last tab: close its session and leave an empty tab.
@@ -193,6 +205,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         nameof(IsLogging), nameof(LogPath), nameof(Mapper), nameof(SessionMapper), nameof(Buttons), nameof(HasButtons),
         nameof(Title), nameof(SessionName), nameof(StatusText), nameof(IsConnected), nameof(TerminalColumns), nameof(TerminalRows),
         nameof(TerminalSizeText), nameof(ConnectionText), nameof(IsFrozen), nameof(IsLuaMode), nameof(SoundsOn), nameof(Find),
+        nameof(IsMapperVisible),
     ];
 
     private void OnActivePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -267,30 +280,34 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public string TerminalSizeText => _active.TerminalSizeText;
     public string ConnectionText => _active.ConnectionText;
 
-    // Display settings (app-wide).
-
-    /// <summary>View › Mapper Panel: the map is docked at the right of the output.</summary>
-    public bool IsMapperDocked
+    /// <summary>
+    /// View › Mapper (⇧⌘M, the title bar's Map): the active tab's map panel is open. The last choice is also what a
+    /// session without a saved layout starts with (<see cref="AppPreferences.MapperDocked"/>).
+    /// </summary>
+    public bool IsMapperVisible
     {
-        get => Display.IsMapperDocked;
-        set => Display.IsMapperDocked = value;
+        get => _active.IsMapperVisible;
+        set
+        {
+            if (value == _active.IsMapperVisible) return;
+            _active.IsMapperVisible = value;
+            if (Preferences.MapperDocked != value)
+            {
+                Preferences.MapperDocked = value;
+                SavePreferences();
+            }
+            OnPropertyChanged();
+        }
     }
 
-    public double MapperPanelWidth => Display.MapperPanelWidth;
+    // Display settings (app-wide).
+
     public FontFamily OutputFont => Display.OutputFont;
     public double OutputFontSize => Display.OutputFontSize;
     public bool SplitScrollback => Display.SplitScrollback;
     public int WrapColumn => Display.WrapColumn;
 
-    private void OnDisplayChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        OnPropertyChanged(e.PropertyName);
-        if (e.PropertyName == nameof(DisplaySettings.IsMapperDocked) && Preferences.MapperDocked != Display.IsMapperDocked)
-        {
-            Preferences.MapperDocked = Display.IsMapperDocked;
-            SavePreferences();
-        }
-    }
+    private void OnDisplayChanged(object? sender, PropertyChangedEventArgs e) => OnPropertyChanged(e.PropertyName);
 
     // ------------------------------------------------------------------ startup
 
@@ -410,6 +427,56 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         StatusText = await Importer.ImportSettingsAsync(path, profile);
         Library.Save(profile);
         _active.Session?.NotifySettingsChanged(null);
+        // cMUD keeps the window layout next to the package (<mud>.xly): bring it along.
+        if (FindCmudLayout(path) is { } xly) ApplyCmudLayout(xly, profile);
+    }
+
+    /// <summary>View › Import cMUD Layout…: a cMUD session's docking layout (.xly) for the active tab.</summary>
+    [RelayCommand]
+    private async Task ImportCmudLayout()
+    {
+        var path = await Windows.PickFileAsync("Import cMUD layout", [new FileFilter("cMUD layouts", "*.xly"), new FileFilter("All files", "*")]);
+        if (path is not null) ApplyCmudLayout(path, _active.Session?.Profile);
+    }
+
+    /// <summary>
+    /// Applies a cMUD .xly layout: to the active tab when it shows <paramref name="profile"/>'s session (or has none),
+    /// else saved as that session's layout for its next connect. False when the file is not a layout.
+    /// </summary>
+    public bool ApplyCmudLayout(string path, Profile? profile)
+    {
+        var state = CmudLayoutImport.Read(path, profile?.Name ?? _active.SessionName);
+        if (state is null)
+        {
+            StatusText = $"{Path.GetFileName(path)} is not a cMUD layout aMUD can read.";
+            return false;
+        }
+        if (profile is null || ReferenceEquals(_active.Session?.Profile, profile))
+        {
+            _active.Layout.Restore(state, mapOpen: _active.IsMapperVisible);
+            _active.SaveLayout();
+        }
+        else Layouts.Save(profile, state);
+        StatusText = $"Window layout imported from {Path.GetFileName(path)}.";
+        return true;
+    }
+
+    /// <summary>The .xly next to an imported cMUD file: the same name, else the only one in the folder.</summary>
+    internal static string? FindCmudLayout(string importedPath)
+    {
+        try
+        {
+            var folder = Directory.Exists(importedPath) ? importedPath : Path.GetDirectoryName(importedPath);
+            if (folder is null || !Directory.Exists(folder)) return null;
+            var same = Path.ChangeExtension(importedPath, ".xly");
+            if (!Directory.Exists(importedPath) && File.Exists(same)) return same;
+            var all = Directory.GetFiles(folder, "*.xly");
+            return all.Length == 1 ? all[0] : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     [RelayCommand]
@@ -430,22 +497,52 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private bool CanSaveMap() => _active.SaveMapCommand.CanExecute(null);
 
     [RelayCommand]
-    private void ToggleMapperPanel() => Display.IsMapperDocked = !Display.IsMapperDocked;
+    private void ToggleMapperPanel() => IsMapperVisible = !IsMapperVisible;
+
+    /// <summary>View › Mapper Window (⌥⌘M): the active tab's map in its own window.</summary>
+    [RelayCommand]
+    private void FloatMapper() => _active.FloatMapperCommand.Execute(null);
+
+    /// <summary>View › Panels: opens or closes one of the active tab's tools (by <see cref="ToolIds"/> id).</summary>
+    [RelayCommand]
+    private void TogglePanel(string? id)
+    {
+        if (id is not null && _active.Layout.FindTool(id) is { } tool) _active.Layout.Toggle(tool);
+        if (id == ToolIds.Map && Preferences.MapperDocked != _active.IsMapperVisible)
+        {
+            Preferences.MapperDocked = _active.IsMapperVisible;
+            SavePreferences();
+        }
+    }
+
+    /// <summary>Floats a tool of the active tab, or docks it again when it floats (View › Panels › Float/Dock).</summary>
+    [RelayCommand]
+    private void ToggleFloatPanel(string? id)
+    {
+        if (id is null || _active.Layout.FindTool(id) is not { } tool) return;
+        if (_active.Layout.IsFloating(tool)) _active.Layout.DockBack(tool);
+        else _active.Layout.Float(tool);
+    }
+
+    /// <summary>View › Dock Floating Panels.</summary>
+    [RelayCommand]
+    private void DockAllPanels() => _active.Layout.DockAll();
+
+    /// <summary>View › Reset Layout: the active tab's default layout.</summary>
+    [RelayCommand]
+    private void ResetLayout() => _active.ResetLayoutCommand.Execute(null);
+
+    /// <summary>The main window is closing: every tab saves its layout before the floating windows close.</summary>
+    public void PrepareForShutdown()
+    {
+        foreach (var session in Sessions) session.SaveAndFreezeLayout();
+    }
 
     [RelayCommand]
     private void ToggleMapEditMode() => _active.Mapper.ToggleEditModeCommand.Execute(null);
 
     [RelayCommand]
     private void ShowMapperPreferences() => _active.Mapper.ShowPreferencesCommand.Execute(null);
-
-    /// <summary>Called by the view when the user resized the docked panel.</summary>
-    public void CommitMapperPanelWidth(double width)
-    {
-        if (width < 120 || Math.Abs(Preferences.MapperPanelWidth - width) < 1) return;
-        Display.MapperPanelWidth = width;
-        Preferences.MapperPanelWidth = width;
-        SavePreferences();
-    }
 
     [RelayCommand]
     private void Quit() => Windows.Quit();
@@ -462,9 +559,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         var vm = new PreferencesViewModel(Preferences);
         await Windows.ShowPreferencesAsync(vm);
         if (!vm.Accepted) return;
+        var mapperDocked = Preferences.MapperDocked;
         Preferences = vm.Result;
-        Preferences.MapperDocked = Display.IsMapperDocked;
-        Preferences.MapperPanelWidth = Display.MapperPanelWidth;
+        Preferences.MapperDocked = mapperDocked;
         SavePreferences();
         ApplyPreferences();
     }

@@ -98,10 +98,10 @@ public class MapperCaptureWalkTests
         Assert.True(h.MapperView.HasQueue);
         Assert.Contains("slow · 0/4", h.MapperView.WalkText);
         Assert.Equal(5, h.MapperView.View.PathRoomIds.Count); // the walk path is highlighted
-        var window = new MapperWindow { DataContext = h.MapperView, Width = 700, Height = 520 };
+        var window = new MapHostWindow { DataContext = h.MapperView, Width = 700, Height = 520 };
         window.Show();
         Ui.Drain();
-        Assert.True(window.FindControl<MapPanel>("Panel")!.FindControl<StackPanel>("QueuePanel")!.IsVisible);
+        Assert.True(window.Panel.FindControl<StackPanel>("QueuePanel")!.IsVisible);
         using (var frame = window.CaptureRenderedFrame()!) MapperRenderTests.Save(frame, "mapper-slow-walk-queue.png");
         window.Close();
 
@@ -191,11 +191,11 @@ public class MapperCaptureWalkTests
         await Ui.WaitUntil(() => h.CurrentVnum == 1015, what: "walk to the search result");
 
         // The results panel in the window, with Show/Walk buttons per room.
-        var window = new MapperWindow { DataContext = vm, Width = 700, Height = 520 };
+        var window = new MapHostWindow { DataContext = vm, Width = 700, Height = 520 };
         window.Show();
         vm.SearchText = "road";
         Ui.Drain();
-        var panel = window.FindControl<MapPanel>("Panel")!;
+        var panel = window.Panel;
         Assert.True(panel.FindControl<Border>("SearchResultsPanel")!.IsVisible);
         using var frame = window.CaptureRenderedFrame()!;
         MapperRenderTests.Save(frame, "mapper-search.png");

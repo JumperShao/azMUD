@@ -1,12 +1,11 @@
-<Window xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:vm="using:AMud.App.ViewModels"
-        x:Class="AMud.App.Views.DebuggerWindow"
-        x:DataType="vm:DebuggerViewModel"
-        Title="{Binding Title}"
-        Width="760" Height="460" MinWidth="420" MinHeight="220">
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AMud.App.ViewModels"
+             x:Class="AMud.App.Views.DebuggerView"
+             x:DataType="vm:DebuggerViewModel">
   <!-- cMUD's Script Debugger (#DEBUG, Window › Script Debugger): #DEBUG messages, #WATCH values, script errors and, while
-       enabled, the triggers that fire (with their captures) and optionally the session text. -->
+       enabled, the triggers that fire (with their captures) and optionally the session text; and the GMCP inspector. A
+       dock tool; it opens in its own window. -->
   <TabControl>
     <TabItem Header="Script">
         <DockPanel>
@@ -71,4 +70,4 @@
       </DockPanel>
     </TabItem>
   </TabControl>
-</Window>
+</UserControl>

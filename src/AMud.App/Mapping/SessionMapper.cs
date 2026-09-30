@@ -83,6 +83,7 @@ public sealed class SessionMapper : IDisposable
     private string? _lastPrompt;
     private MapLease? _lease;
     private IDisposable? _folderUse;
+    private RoomFolders? _roomFolders;
 
     public SessionMapper(Profile profile, ClientSession? client = null, TimeProvider? timeProvider = null, IScriptDispatcher? dispatcher = null)
     {
@@ -399,6 +400,14 @@ public sealed class SessionMapper : IDisposable
         var start = RestoreRoom(map, markers);
         if (start >= 0) map.Tracker.SetCurrentRoom(start);
 
+        // cMUD 3 room scripts are class folders in the map object; the scripts of older maps are converted to them.
+        if (Client is { } session)
+        {
+            _roomFolders = new RoomFolders(Profile, session.NotifySettingsChanged);
+            if (_roomFolders.ConvertLegacyScripts(map.Database) > 0) LocationChanged?.Invoke(this, EventArgs.Empty); // the profile changed
+            _roomFolders.Reset(map.CurrentRoomId);
+        }
+
         map.Tracker.CurrentRoomChanged += OnRoomChanged;
         map.Tracker.RoomCreated += OnRoomCreated;
         _walker = new MapWalker(map.Tracker, _time, _dispatcher.Post);
@@ -503,6 +512,7 @@ public sealed class SessionMapper : IDisposable
             WalkChanged?.Invoke(this, EventArgs.Empty);
         }
         DetachCapture();
+        _roomFolders = null;
         Map = null;
         // A shared map is saved when the last session sharing it lets go.
         var lease = _lease;
@@ -703,14 +713,32 @@ public sealed class SessionMapper : IDisposable
         var map = Map;
         if (map is null) return;
         RememberLocation(map, e.CurrentRoomId);
-        if (e.CurrentRoomId < 0 || Client is not { } client) return;
+        if (Client is not { } client) return;
+        // cMUD 3: the room left has its folder disabled (OnDisable), the room entered its folder enabled (OnEnable), before
+        // onRoomEnter (zMUD: "onroomenter is executed immediately after room scripts").
+        var hasFolder = _roomFolders?.Enter(e.PreviousRoomId, e.CurrentRoomId) == true;
+        if (e.CurrentRoomId < 0) return;
 
         var room = map.Database.GetRoom(e.CurrentRoomId);
         var key = map.FormatRoom(e.CurrentRoomId);
-        // Legacy room scripts run on entry, before onRoomEnter (zMUD: "onroomenter is executed immediately after room scripts").
-        if (room is not null && MapScripts.EntryScript(room.Script) is { Length: > 0 } script && client.GetEngine(ScriptLanguage.ZScript) is not null)
+        // A legacy script the map gained after it was opened (no room folder yet) still runs on entry.
+        if (!hasFolder && room is not null && MapScripts.EntryScript(room.Script) is { Length: > 0 } script && client.GetEngine(ScriptLanguage.ZScript) is not null)
             client.RunScript(script, ScriptLanguage.ZScript, new AMud.Core.Scripting.ScriptContext { Args = [key, key] });
         client.RaiseEvent("onRoomEnter", key);
+    }
+
+    /// <summary>
+    /// Execute Room Script (room context menu): the room's folder is disabled and enabled again, so its OnEnable script
+    /// runs; a room with only a legacy script runs that. Returns false when the room has no script.
+    /// </summary>
+    public bool ExecuteRoomScript(int roomId)
+    {
+        if (Map is not { } map || Client is not { } client) return false;
+        if (_roomFolders?.Execute(roomId) == true) return true;
+        if (map.Database.GetRoom(roomId) is not { } room || MapScripts.EntryScript(room.Script) is not { Length: > 0 } script) return false;
+        var key = map.FormatRoom(roomId);
+        client.RunScript(script, ScriptLanguage.ZScript, new AMud.Core.Scripting.ScriptContext { Args = [key, key] });
+        return true;
     }
 
     private void OnWalkerChanged(object? sender, EventArgs e) => WalkChanged?.Invoke(this, EventArgs.Empty);

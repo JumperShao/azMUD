@@ -44,7 +44,7 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
           <TextBox Name="SearchBox" Text="{Binding SearchText}" Width="190" PlaceholderText="Search (⌘F)" FontSize="12"
-                   MinHeight="26" Padding="6,3" ToolTip.Tip="Filter by name, pattern, script and value" />
+                   MinHeight="26" Padding="6,3" VerticalContentAlignment="Center" ToolTip.Tip="Filter by name, pattern, script and value" />
           <CheckBox Content="Show hidden" IsChecked="{Binding ShowHidden}" FontSize="12" Margin="6,0"
                     ToolTip.Tip="Show classes with the Hidden option" />
           <TextBlock Text="Package:" Margin="4,0" />

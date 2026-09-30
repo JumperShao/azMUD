@@ -4,6 +4,7 @@ using AMud.App.ViewModels;
 using AMud.App.Views;
 using AMud.Core.Model;
 using AMud.Core.Scripting;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -21,35 +22,54 @@ namespace AMud.App.Tests;
 public class ScriptingUiTests
 {
     [AvaloniaFact]
-    public async Task MainWindow_ShowsNamedWindowTabs_AndTheStatusStrip()
+    public async Task MainWindow_ShowsNamedWindowTools_AndTheStatusStrip()
     {
         await using var h = await LoopbackHarness.StartAsync(withMap: false);
         var vm = h.ViewModel;
         var window = new MainWindow { DataContext = vm, Width = 1000, Height = 700 };
         window.Show();
         Ui.Drain();
-        Assert.False(window.NamedWindowsTabs.IsVisible);
-        Assert.False(window.ScriptStatusStrip.IsVisible);
+        var view = window.ActiveView!;
+        var layout = vm.Active.Layout;
+        Assert.Empty(vm.NamedWindows);
+        Assert.False(layout.IsOpen(layout.StatusStrip)); // nothing to show yet
+        Assert.Null(view.ToolView(layout.StatusStrip));
 
         vm.Input.Submit("#WIN chat {Alice: hello there}");
         vm.Input.Submit("#WIN tells {Bob tells you: psst}");
         vm.Input.Submit("#VAR hp 70;#GAUGE hp HP @hp 100;#STATUS {Gold: 1234}");
         await Ui.WaitUntil(() => vm.StatusStrip.Gauges.Count == 1, what: "gauge");
         Ui.Drain();
-        Assert.True(window.NamedWindowsTabs.IsVisible);
-        Assert.True(window.NamedWindowsTabs.Bounds.Height >= 60, $"pane height {window.NamedWindowsTabs.Bounds.Height}");
-        Assert.Equal(2, window.NamedWindowsTabs.ItemCount);
-        Assert.True(window.ScriptStatusStrip.IsVisible);
-        Assert.True(window.ScriptStatusStrip.Bounds.Height > 10);
+
+        // Each named window is a tool, docked below the output; the two share a dock as tabs (the first is selected).
+        var chat = layout.WindowTool(vm.FindNamedWindow("chat")!)!;
+        var tells = layout.WindowTool(vm.FindNamedWindow("tells")!)!;
+        Assert.True(layout.IsOpen(chat) && layout.IsOpen(tells));
+        Assert.False(layout.IsFloating(chat));
+        Assert.Same(chat.Owner, tells.Owner);
+        Assert.Equal(AMud.App.Docking.DockIds.Bottom, chat.Owner!.Id);
+        var chatView = Assert.IsType<NamedWindowView>(view.ToolView(chat));
+        Assert.True(chatView.IsEffectivelyVisible);
+        Assert.True(chatView.Bounds.Height >= 60, $"window height {chatView.Bounds.Height}");
+        Assert.True(chatView.Bounds.Width > 500, $"window width {chatView.Bounds.Width}");
+        Assert.Equal("Alice: hello there", chat.Window.Output[chat.Window.Output.FirstIndex].Text);
+
+        // The status strip shows under the output while it has gauges or items.
+        var strip = Assert.IsType<StatusStripView>(view.ToolView(layout.StatusStrip));
+        Assert.True(strip.IsEffectivelyVisible);
+        Assert.True(strip.Bounds.Height > 10, $"strip height {strip.Bounds.Height}");
+        Assert.True(strip.TranslatePoint(default, view)!.Value.Y > view.Document!.TranslatePoint(default, view)!.Value.Y);
 
         using var frame = window.CaptureRenderedFrame();
         Assert.NotNull(frame);
         SaveIfRequested(frame!, "main-named-windows-strip.png");
 
-        // Closing every tab hides the pane.
+        // Closing every window removes their tools (and the dock they were in).
         foreach (var w in vm.NamedWindows.ToList()) w.CloseCommand.Execute(null);
         Ui.Drain();
-        Assert.False(window.NamedWindowsTabs.IsVisible);
+        Assert.False(layout.IsOpen(chat));
+        Assert.False(layout.IsOpen(tells));
+        Assert.Null(view.ToolView(chat));
         window.Close();
     }
 

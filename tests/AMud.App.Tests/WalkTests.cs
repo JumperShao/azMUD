@@ -63,10 +63,10 @@ public class WalkTests
     {
         await using var h = await LoopbackHarness.StartAsync();
         h.Mud.ResponseDelay = TimeSpan.FromMilliseconds(20);
-        var window = new MapperWindow { DataContext = h.MapperView, Width = 700, Height = 520 };
+        var window = new MapHostWindow { DataContext = h.MapperView, Width = 700, Height = 520 };
         window.Show();
         Ui.Drain();
-        var panel = window.FindControl<MapPanel>("Panel")!;
+        var panel = window.Panel;
         var view = h.MapperView.View;
         view.FollowCurrentRoom = false;
         view.Scale = 0.1;
@@ -91,10 +91,10 @@ public class WalkTests
     public async Task ContextMenu_WalkHere_And_Properties_And_Undo()
     {
         await using var h = await LoopbackHarness.StartAsync();
-        var window = new MapperWindow { DataContext = h.MapperView, Width = 700, Height = 520 };
+        var window = new MapHostWindow { DataContext = h.MapperView, Width = 700, Height = 520 };
         window.Show();
         Ui.Drain();
-        var panel = window.FindControl<MapPanel>("Panel")!;
+        var panel = window.Panel;
         var view = h.MapperView.View;
         view.FollowCurrentRoom = false;
         view.Scale = 0.1;

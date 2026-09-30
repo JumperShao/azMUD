@@ -77,6 +77,22 @@ public sealed class GmcpRoomMappingTests
     }
 
     [Fact]
+    public void Numbers_that_are_not_rooms_are_dropped()
+    {
+        // Aardwolf's clan room: num -1 and no exits; not matched against other -1 rooms.
+        var clan = GmcpRoomMapping.Default.Parse("""{"num":-1,"name":"Emerald Clan Room","zone":"emerald","exits":{},"coord":{"id":-1,"x":-1,"y":-1}}""")!;
+        Assert.Null(clan.Vnum);
+        Assert.Equal("Emerald Clan Room", clan.Name);
+        Assert.Empty(clan.Exits!);
+        // IRE: numbers above 0x70000000 are not mappable, when the profile says so.
+        var maze = new GmcpRoomMapping { MaxNum = 0x70000000 }.Parse("""{"num":1879048200,"name":"Maze","exits":{"n":1879048201,"s":5}}""")!;
+        Assert.Null(maze.Vnum);
+        Assert.Equal([null, 5], maze.Exits!.Select(e => e.ToVnum));
+        var options = new Dictionary<string, string> { ["amud.gmcp.room.maxnum"] = "0x70000000" };
+        Assert.Equal(0x70000000, GmcpRoomMapping.Load(options).MaxNum);
+    }
+
+    [Fact]
     public void Mappings_round_trip_through_profile_options()
     {
         var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
