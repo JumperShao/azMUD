@@ -1,0 +1,414 @@
+# cMUD's Map Preferences window
+
+This page transcribes cMUD 3.34's **Map Preferences** window, the mapper's own preferences, from 9 screenshots of a
+live install (the Aardwolf session, October 2026), control by control. It is the source for the layout of an aMUD Map
+Preferences window, and for the list of mapper options aMUD does not have yet. The session Preferences window is
+described separately in [`cmud-preferences-ui.md`](cmud-preferences-ui.md).
+
+Sources:
+
+- The screenshots (kept locally, not in the repository). The table below gives the number of each one.
+- cMUD's help: "Manual Mapper configuration" (`references/extracted/cmud-help/cmud_manual_mapper_configuration.txt`,
+  topic 2774) for the four Configuration tabs; "GMCP Support" (`gmcp.txt`, KB 3047) for Color rooms without Real vNum
+  and Use vNum to match rooms; "Speedwalking with the Map" (KB 2769) for the Speedwalking page. No help topic
+  describes the Appearance, Interface or Strings and Doors pages.
+- cMUD's version history (`references/extracted/forum-xml/vh_9cf474.txt`), which names the pages: "Added default room
+  Hint command to Map Properties/Interface", "Added option to Map Properties (Appearance) to display rooms without a
+  'real vNUM'", "Added new 'Use vNUM to match rooms' option to the Speedwalking Configuration in the mapper
+  properties".
+- The mapper `.ini` files: the samples in `references/aardwolf/` and the 2021 install in
+  `references/new-cmud/CMUD/Aardwolf/Aardwolf.ini`, which has three keys the older samples lack (`ColorvNum`, `RealCol`,
+  `RoomHint`). The keys are listed in [`../formats/cmud-other-files.md`](../formats/cmud-other-files.md) §2; the
+  mapper's behaviour is in [`zmud-mapper.md`](zmud-mapper.md).
+
+Conventions: labels are copied exactly, including cMUD's capitalisation and spelling ("color"). **Truncated** means the
+label is cut off in the screenshot; the missing text in brackets is a guess. `[x]` is a ticked check box, `[ ]` an
+unticked one, `(•)` the selected radio button. The *Value* column is the value in the screenshot. The *cMUD setting*
+column names the `.ini` key (`[Options]` unless another section is given) or other storage; a key marked
+**INFERRED** was matched to its control by name and value, not by any document. The *aMUD* column names the aMUD
+setting that does the same thing, and where it is kept:
+
+- **map**: the map's `.ini` next to the `.dbm` (`MapPreferences`, `src/AMud.Mapper/Model/MapPreferences.cs`), shared
+  by every session that opens the map. Edited in the map panel's Edit › Map Properties (`MapPropertiesViewModel` in
+  `src/AMud.App/ViewModels/MapperWindows.cs`) or its View menu.
+- **session**: the session's profile (`MapperSettings`, `src/AMud.Mapper/Services/MapperSettings.cs`, keys
+  `amud.mapper.*`; or `GmcpRoomMapping`, keys `amud.gmcp.room.*`). Edited in Preferences with the preference ID given
+  (`PreferenceCatalog.Mapper`, `src/AMud.App/Preferences/PreferenceCatalog.cs`).
+- **code**: fixed behaviour or a `TrackerOptions` default (`src/AMud.Mapper/Tracking/RoomTracker.cs`) with no setting.
+- "—": aMUD has nothing like it.
+
+The values do not all match the 2021 `Aardwolf.ini` (`MapHue=142` there against a "Red" hue and -1 here,
+`ColorvNum=1` against an unticked box, `MapSpeed=1` against FAST), so the screenshots show another session's or map's
+values, probably mostly cMUD's defaults. That is also why a few key matches below stay INFERRED.
+
+## The window
+
+- **Title**: "Map Preferences" (with cMUD's "C" icon), a normal window with minimise, maximise and close boxes and a
+  size grip at the bottom right.
+- **Opened by**: the AutoMapper window's Config › Configuration Settings. cMUD's help says the same window opens from
+  Edit › Map Properties ("You can choose your speedwalking preference in the Speedwalking section of the Map
+  Properties in the Edit menu", KB 2769; "select Configuration Settings from the Config menu. The mapper properties
+  dialog will be displayed, and the section for the Room Name configuration will be shown", topic 2774). So cMUD has one
+  window for both, opened at a different page.
+- **Left**: the category list, a column of buttons with names only (no icons), the selected one orange. Names are
+  truncated to the column's width.
+- **Right**: a row of tabs for the category's pages (only Appearance and Configuration have tabs), and the page.
+- **Bottom**: a status bar, empty in every screenshot. There are **no OK, Cancel, Apply or Help buttons**, so the
+  changes probably take effect as they are made (INFERRED). `cmud.ini` keeps two window positions for the mapper,
+  `[MapProp]` (608 × 405) and `[MapConfig]` (543 × 322); which one is this window is **unknown**.
+
+### Categories and tabs
+
+| # | Category (as shown) | Full name | Tabs (as shown → full name) | Screenshots |
+|---|---|---|---|---|
+| 1 | Appearan… | Appearance (the version history's name) | General; Col… → Colors | 01–02 |
+| 2 | Configurati… | Configuration | Room Na… → Room Name; Room Descripti… → Room Description; Room Ex… → Room Exits; MUD Prom… → MUD Prompt | 03–06 |
+| 3 | Interfa… | Interface (the version history's name) | (no tabs) | 07 |
+| 4 | Strings and Doors | Strings and Doors | (no tabs) | 08 |
+| 5 | Speedwalki… | Speedwalking (the help's name) | (no tabs) | 09 |
+
+The four Configuration tabs match the four pages of "Manual Mapper configuration". Those settings are the ones the
+configuration wizard writes and Config › Save config stores in the session's `.zfg` (§2 below).
+
+### Where cMUD keeps these settings
+
+- **Appearance, Interface, Strings and Doors, most of Speedwalking**: the mapper `.ini`. cMUD writes two copies with
+  the same keys, `<map>.ini` next to the map and `<session>.ini` in the session folder (`cmud-other-files.md` §2); which
+  one this window edits, and which one wins, is **unknown**.
+- **Configuration** (and, INFERRED, Automatic step confirmation, Use vNum to match rooms and the other controls with
+  no `.ini` key): the mapper configuration, `*.zfg`, a binary file per session. The version history says Use vNUM to
+  match rooms is "Enabled by default when doing a Config on a MUD using GMCP", i.e. set by the configuration.
+  The 2021 install's `aardwolf.zfg` is the first non-empty sample (87 bytes, not the zero-filled 61-byte ones
+  `cmud-other-files.md` §1 describes): it holds the string `exit` (the exit keyword), a one-character value `s`, and the
+  regular expression `^\[ \w+\: \w+    \]` (a prompt pattern); `exit` and the pattern each follow a 16-bit length,
+  among integer and flag fields that include two -1 values (paragraph numbers?). Decoding it is separate work.
+- **The door strings**: INFERRED to be the map's link kinds, `ExitKindTbl.Script` of the Door and Locked Door rows
+  (their stored values are the ones shown; `cmud-map-dbm.md` §6). The `.ini` has no key for them.
+- **Marker color**: INFERRED to be the tracked location object's colour (package `kind=14`, `zmud-mapper.md` §1).
+- **Icon in task bar, Transparent**: INFERRED to be the map window's placement options; `cmud.ini` has `Taskbar=` and
+  `Alpha=` keys for other windows.
+
+## 1. Appearance
+
+### General (screenshot 01)
+
+| Control | Type | Value | cMUD setting | aMUD |
+|---|---|---|---|---|
+| Show untested links as gray | checkbox | [ ] | `ShowTested` (links not walked yet, `ExitTbl.Tested`) | map: `ShowTested`, Map Properties "Show links that were never walked (tested)" (drawn dashed, not grey) |
+| Show room numbers | checkbox | [ ] | `ShowRoomNum` | map: `ShowRoomNum`, "Show room numbers (vnums)" |
+| *(gap)* | | | | |
+| Draw X in Do Not Enter rooms | checkbox | [x] | `DrawDoNotEnter` | map: `DrawDoNotEnter`, "Mark Do Not Enter rooms" |
+| Draw symbol in Pause rooms | checkbox | [x] | `DrawPaused` (rooms whose "Pause During speedwalking" flag pauses a walk, `%walkactive`) | — (aMUD has no Pause room flag) |
+| *(gap)* | | | | |
+| Track session window changes | checkbox | [x] | `TrackWindow` | — (N/A as such: each session tab has its own map pane, so the map always shows that session's map; aMUD's code comments equate `TrackWindow` with the Follow toggle, see Center map after every movement) |
+| *(gap)* | | | | |
+| a colour button (grey swatch) | colour | grey (808080) | `RealCol` (`Aardwolf.ini`: 8421504) | — |
+| Color rooms without Real vNum | checkbox | [ ] | `ColorvNum` ("display the rooms that still need to have their vNum data updated via GMCP") | — (aMUD keeps the flag, `RoomFlags.RealVnum`, `%roomload` bit 8, but does not draw it) |
+| *(gap)* | | | | |
+| Set Map Font | button (a font icon) | – | `FontName`, `FontSize`, `FontStyle`, `FontCol` | map, partly: the font name, size and colour are read and drawn (`MapRenderSettings`); `FontStyle` is not applied, and there is no font picker |
+
+aMUD adds, in Map Properties: `UseRoomName` ("Show room names on the map"; cMUD sets it from the View menu) and
+`ShowGrid` ("Show the grid").
+
+**Not implemented in aMUD**: Draw symbol in Pause rooms (and the Pause room flag itself), Color rooms without Real
+vNum and its colour, a font picker and the font style. Show untested links as gray draws them dashed instead.
+
+### Col[ors] (screenshot 02; the tab name is truncated)
+
+A column of colour swatches with their labels (every label clipped by one letter: "Background colo", "Room colo"…),
+and on the right two hue controls and two check boxes.
+
+| Control | Type | Value | cMUD setting | aMUD |
+|---|---|---|---|---|
+| Background colo[r] | colour | none (no swatch: `clNone`, the window colour) | `[Colors] Color` (536870911 = `clNone`) | map, read only: drawn (a background set in the `.ini` switches the map to cMUD's colours); not editable |
+| Room colo[r] | colour | silver | `[Colors] RoomCol` | map, read only: the default room fill |
+| Line colo[r] | colour | black | `[Colors] LineCol` | map, read only |
+| Level below colo[r] | colour | silver | `[Colors] BelowCol` | map, read only |
+| Level above colo[r] | colour | silver | `[Colors] AboveCol` | map, read only |
+| Selected colo[r] | colour | red | `[Colors] SelectCol` | map, read only |
+| Marker colo[r] | colour | blue | the tracked location's colour (INFERRED) | partly: markers are drawn in their `#LOCATION` colour (`MapLocationMarker`); the current room's marker is always blue (`MapRenderSettings.CurrentRoomColor`) |
+| *right:* Overall Hue | choice | Red | `[Colors] MapHue` (INFERRED: with the fine tune, one hue value; -1 = none) | — (`MapHue` is read, not used) |
+| Fine tune Hue | number (spin) | -1 | `[Colors] MapHue` | — |
+| Solid below | checkbox | [x] | `FillBelow` | map: `FillBelow`, "Shade the level below" |
+| Solid above | checkbox | [ ] | `FillAbove` | map: `FillAbove`, "Shade the level above" |
+
+The `.ini` has three more colours with no control here: `GridCol`, `HighlightColor` and `DimColor`. aMUD reads
+`GridCol` and draws it; the other two are read and not used. aMUD adds `MapCmudColors` (session: "Use cMUD's colours (a
+white map) instead of the app theme"; without it the map follows aMUD's theme except for colours the `.ini` changed).
+What the Overall Hue list offers besides Red, and how the hue changes the drawing, is **unknown**.
+
+**Not implemented in aMUD**: editing any of the colours (they are read from the `.ini` and drawn, but aMUD has no
+colour controls for them), the marker colour of the current room, Overall Hue and Fine tune Hue.
+
+## 2. Configuration
+
+The four pages of cMUD's help "Manual Mapper configuration". Paragraphs are numbered from 0 for the latest one received,
+counting back; lines within a paragraph from 0. -1 is not explained in the help; it probably means "any" or "found
+automatically" (**unknown**). aMUD's text capture (`ParagraphRoomCapture`, `src/AMud.Mapper/Tracking/TextRoomCapture.cs`)
+has no paragraph numbers: a paragraph (ended by a prompt or a blank line) that has an exit line is a room, and the name
+and description are found in that paragraph. All of aMUD's settings on these tabs are **session** settings (Preferences
+› Mapper › Room capture), as cMUD's `.zfg` is per session. They only apply when the room data comes from text
+(`MapCapture` = Automatic with no GMCP or MXP room data, or Text capture).
+
+### Room Na[me] (screenshot 03)
+
+| Control | Type | Value | cMUD setting | aMUD |
+|---|---|---|---|---|
+| Room Name | checkbox | [x] | `.zfg` ("If the MUD does not display a room name… uncheck the Room Name option") | session: `MapCaptureName` (`amud.mapper.capture.name`), "The MUD shows room names" |
+| Name Paragrap[h] (truncated) | number (spin) | -1 | `.zfg` | — |
+| Name Start Lin[e] (truncated) | number (spin) | 0 | `.zfg` | session: `MapNameLine` (`capture.name.line`), "Name line in the paragraph" |
+| Parse vNum in Name | checkbox | [x] | `.zfg` ("look for the room number (called vnum) in the line containing the room name") | session, partly: `MapVnumPattern` (`capture.vnum.pattern`), a regular expression instead of a switch |
+| *(gap)* | | | | |
+| Match Room Name at Start of line | checkbox | [ ] | `.zfg` | — |
+| Match Room Name at End of line | checkbox | [ ] | `.zfg` ("usually the best option since many MUDs display the MUD prompt before a room name") | session: `MapNameAfterPrompt` (`capture.name.afterprompt`), on by default in aMUD |
+| Match partial room name | checkbox | [ ] | `.zfg` (not in the help) | — |
+| Ignore upper/lower case when matching name | checkbox | [ ] | `.zfg` (not in the help) | code: aMUD always compares names ignoring case (`RoomTracker`) |
+| *(gap)* | | | | |
+| Name ends with period | checkbox | [ ] | `.zfg` | session: `MapNamePeriod` (`capture.name.period`) |
+| Room Name uses Proper-case | checkbox | [ ] | `.zfg` | session: `MapNameProperCase` (`capture.name.propercase`) |
+
+The Start and End of line options are also per room in cMUD's Room Properties (the speedwalk confirmation trigger's
+match), so they probably decide how the room-name trigger is anchored as well as where the name is found.
+aMUD adds `MapNameColor` (the name line's colour) and `MapNamePattern` (a regular expression for the name line).
+
+**Not implemented in aMUD**: Name Paragraph, Match Room Name at Start of line, Match partial room name, a switch for
+Ignore upper/lower case (always on), a Parse vNum switch (aMUD needs a pattern).
+
+### Room Descripti[on] (screenshot 04)
+
+| Control | Type | Value | cMUD setting | aMUD |
+|---|---|---|---|---|
+| Room Description | checkbox | [x] | `.zfg` | session: `MapCaptureDesc` (`capture.desc`), "Capture the room description" |
+| Description Paragrap[h] (truncated) | number (spin) | -1 | `.zfg` | — |
+| Description Start Lin[e] (truncated) | number (spin) | 0 | `.zfg` | — (the lines between the name and the exits) |
+| Multiline Description | checkbox | [ ] | `.zfg` | code: descriptions are always every line between the name and the exits |
+| Room Description changes | checkbox | [ ] | `.zfg` (not in the help) | — (probably "do not use the description to recognise rooms"; aMUD has `TrackerOptions.MatchDescription`, off, and `RelocateByDescription`, on, with no setting) |
+
+**Not implemented in aMUD**: Description Paragraph, Description Start Line, a Multiline switch (always multi-line),
+Room Description changes.
+
+### Room Ex[its] (screenshot 05)
+
+Two columns: the left one as on the other tabs, the right one the exit keyword.
+
+| Control | Type | Value | cMUD setting | aMUD |
+|---|---|---|---|---|
+| Room Exits | checkbox | [x] | `.zfg` ("If your MUD does not display room exit information, you can turn this option off") | code: always on (aMUD finds rooms by their exit line) |
+| Exits Paragraph | number (spin) | -1 | `.zfg` | — |
+| Exits Start Line | number (spin) | 0 | `.zfg` | — |
+| *(gap)* | | | | |
+| Multiline Exits | checkbox | [ ] | `.zfg` | — (a known gap) |
+| Exit in Prompt | checkbox | [ ] | `.zfg` | — |
+| Exit in Room Name | checkbox | [ ] | `.zfg` | — |
+| Use short exit names | checkbox | [ ] | `.zfg` ("only the shortest name for the exit will be searched for") | — |
+| Single character exits | checkbox | [ ] | `.zfg` (not in the help; probably exits shown as letters, `NSEW`) | — |
+| Use entire exit paragraph | checkbox | [ ] | `.zfg` ("for muds that put the exits in the description") | — |
+| *right:* Exit line contains key | checkbox | [ ] | `.zfg` | session, partly: `MapExitPattern` (`capture.exits.pattern`); the keyword is part of the pattern, always required |
+| Exits after keyword | checkbox | [ ] | `.zfg` (the exits are on the line after the keyword; not with the option above) | — |
+| Exit line keyword | text | exit | `.zfg` (the sample `.zfg` holds `exit`) | session, partly: `MapExitPattern`, a regular expression (the default matches `exits:`, `obvious exits:`, `[Exits: …]`) |
+
+aMUD adds `MapExitsFirst` ("Exits come before the description").
+
+**Not implemented in aMUD**: Room Exits off, Exits Paragraph, Exits Start Line, Multiline Exits, Exit in Prompt, Exit
+in Room Name, Use short exit names, Single character exits, Use entire exit paragraph, Exits after keyword, and the
+keyword as a plain word (aMUD has the pattern).
+
+### MUD Prom[pt] (screenshot 06)
+
+| Control | Type | Value | cMUD setting | aMUD |
+|---|---|---|---|---|
+| Auto Prompt detect | checkbox | [ ] | `.zfg` | session: `MapAutoPrompt` (`capture.prompt.auto`), on by default |
+| No Prompt | checkbox | [ ] | `.zfg` | — |
+| Complex prompt | checkbox | [x] | `.zfg` ("should almost always be checked") | — |
+| Number prompt | checkbox | [ ] | `.zfg` (the prompt starts with a number) | code, partly: the automatic detection counts a line with more digits than letters as a prompt |
+| Allow string> prompt | checkbox | [x] | `.zfg` (text followed by `>`, `]` or `)`) | code, partly: the automatic detection accepts `text>` and `[text]` |
+| *(gap)* | | | | |
+| Prompt cha[r] (truncated) | text (one character) | empty | `.zfg` | session: `MapPromptChar` (`capture.prompt.char`), "Prompt character" |
+| Prompt trigger pattern: | text (a full-width box under a divider) | empty | `.zfg` (the sample holds a pattern) | session: `MapPromptPattern` (`capture.prompt.pattern`), always a regular expression |
+| PERL Regular Expression | checkbox | [ ] | `.zfg` (the pattern is a regular expression, not a zScript pattern) | session, partly: aMUD's pattern is always a regular expression |
+| Wait for prompt in SAFE speedwalking | checkbox | [ ] | `PromptStepSafe` | — |
+| Wait for prompt in SLOW speedwalking | checkbox | [x] | `PromptStepSlow` | — (a known gap: aMUD's Slow walk waits for the room's confirmation, not the prompt) |
+| Allow blank line to trigger speedwalking as prompt | checkbox | [x] | `BlankPrompt` | session, partly: `MapBlankLineEnds` (`capture.prompt.blank`, "A blank line ends the room"), which aMUD's code equates with `BlankPrompt` but uses for the capture's paragraphs, not for walking |
+
+The last three are the only Configuration controls with `.ini` keys, so this tab mixes the `.zfg` and the `.ini`.
+aMUD also takes `#TAG prompt` from triggers (as cMUD does).
+
+**Not implemented in aMUD**: No Prompt, Complex prompt, switches for Number prompt and Allow string> prompt (both are
+part of the automatic detection), a zScript (non-regex) prompt pattern, Wait for prompt in SAFE and SLOW speedwalking,
+a blank line as a speedwalk prompt.
+
+## 3. Interfa[ce] (screenshot 07; no tabs)
+
+| Control | Type | Value | cMUD setting | aMUD |
+|---|---|---|---|---|
+| Icon in task bar | checkbox | [ ] | the map window's `Taskbar` (INFERRED) | — (N/A: Windows task bar) |
+| Transparent (only on Win2000/XP) | checkbox | [ ] | the map window's `Alpha` (INFERRED) | — (N/A) |
+| Snap to grid | checkbox | [x] | `Snap` | map: `Snap`, View › Grid › Snap to Grid and Map Properties "Snap rooms and bends to the grid" |
+| Output room info when offline | checkbox | [x] | `ShowOutput` (INFERRED: shows the room's name and description in the session window when you move on the map while not connected) | — |
+| Allow speedwalking in Map mode | checkbox | [x] | no `.ini` key (`.zfg`?) | code: always allowed |
+| Use Room ID value instead of vNum | checkbox | [x] | no `.ini` key (`.zfg`?) | — (meaning **unclear**: the room key instead of the vnum in the hint's `<id>` and the spreadsheet, or `%roommode`?) |
+| **Auto Connect** (group): All directions / Not diagonals / None | radio | (•) None | `AutoConnect`, `AutoDiag` (INFERRED: None = `AutoConnect=0`; Not diagonals = `AutoConnect=1`, `AutoDiag=0`; All directions = both 1) | — (both read, not used) |
+| Only autoconnect using keypad | checkbox (in the group) | [x] | `AlwaysConnect` inverted? (INFERRED: `AlwaysConnect=0` with the box ticked) | — (see the open questions: aMUD's `AlwaysConnect` is "Always link to an existing room in that direction") |
+| Only autoconnect stub exits | checkbox (in the group) | [x] | `ConnectStub` (INFERRED: `ConnectStub=1`) | map: `ConnectStub`, Map Properties "Connect new rooms to unexplored exits" |
+| Hint | text | `<name>\n#<id>` | `RoomHint` | — (aMUD's tooltip is fixed: name, short name, key, vnum and zone, `MapView.Describe`; the room's own hint, `ObjectTbl.Hint`, is kept but not shown) |
+| *(under Hint, text):* "Use @vars, %func, \n, <id>, <vnum>, <name>, <x>, <y>," | label | – | – | – |
+
+The Hint help text ends with a comma, so more placeholders may be cut off (**truncated?**). aMUD adds `DragSelect`
+("Drag on empty space to select rooms", View › Drag to Select rooms; an `.ini` key cMUD sets from its View menu) and
+the displayed zone's grid spacing (cMUD's View › Grid X and Y spacing) in Map Properties.
+
+**Not implemented in aMUD**: Output room info when offline, a switch for Allow speedwalking in Map mode, Use Room ID
+value instead of vNum, Auto Connect (all directions or not diagonals), Only autoconnect using keypad, the room Hint
+template. Icon in task bar and Transparent are N/A.
+
+## 4. Strings and Doors (screenshot 08; no tabs)
+
+| Control | Type | Value | cMUD setting | aMUD |
+|---|---|---|---|---|
+| "The door string is sent to open doors during walking Use %1 for the direction of the door, and %2 for the door name" | label | – | – | – |
+| (door string) | text | `open %1` | the Door link kind's script, `ExitKindTbl.Script` (INFERRED) | map database, partly: the kind's script is used by walks (`PathFinder.MakeStep`), not editable |
+| Command send to unlock and open locked door | text | `unlock %1;open %1` | the Locked Door kind's script (INFERRED) | map database, partly: as above |
+| Default door name if %2 is not defined (indented) | text | door | `DefDoor` | — (`DefDoor` is read but not passed to `PathOptions.DefaultDoorName`: aMUD uses the direction's long name) |
+| Only send door command, do not send direction | checkbox | [ ] | `SendDoorDir` (INFERRED: `SendDoorDir=0` with the box unticked) | — (read, not used) |
+| Auto Door creation (indented) | checkbox | [x] | `AutoDoor` (INFERRED, the only door key left: `AutoDoor=1`) | — (see below) |
+| *(a divider)* | | | | |
+| Look Comman[d] (truncated) | text | look | `LookCommand` (`%look`, `#LOOK`) | map: `LookCommand`, Map Properties "Look command" |
+
+The label's `%1` is the direction and `%2` the door name. aMUD replaces both `%1` and `%2` with the door name (or, with
+no name, the direction's long name), which gives the same command for the stored `open %1` only when the link has no
+door name. **Probably a difference**: check with a named door in cMUD.
+
+aMUD reads `AutoDoor` as "open doors while walking" (Map Properties "Open doors while walking",
+`PathOptions.SendDoorCommands`). The window suggests `AutoDoor` is **Auto Door creation** (making a door on the link when
+the MUD says it is closed, as the help's `#TRIGGER {(%w) is closed} {#DOOR %lastdir() %1;#NODIR}` does), and that cMUD
+always sends the door strings for door links. If so, aMUD's "Open doors while walking" is an aMUD option stored under
+cMUD's key.
+
+**Not implemented in aMUD**: editing the door and locked-door strings, Default door name, Only send door command,
+Auto Door creation.
+
+## 5. Speedwalki[ng] (screenshot 09; no tabs)
+
+| Control | Type | Value | cMUD setting | aMUD |
+|---|---|---|---|---|
+| **Speedwalking Mode** (group): FAST (ignore MUD output) / SAFE (send all commands, but step map movement) / SLOW (use slowwalking commands) | radio | (•) FAST | `MapSpeed` (`%walkmode`: 0 Fast, 1 Safe, 2 Slow) | session over map: `MapWalkMode` (`amud.mapper.walk`; empty = the map's `MapSpeed`), also Actions › Speedwalk Mode and the Tracking toolbar |
+| **Automatic step confirmation** (group): Match first line of room Description / Match Room Name / Disable automatic confirmation | radio | (•) Match Room Name | no `.ini` key (the help: "Match Room description during speedwalk", on the Speedwalk page of the configuration) | — (aMUD confirms a step when the tracker recognises the room: by vnum, else by name) |
+| Center map after every movement | checkbox | [ ] | `AutoCenter` | partly: the map panel's Follow toggle (◎, per session view state) centres on every move; `AutoCenter` is not read |
+| Speedwalk when double-click on room | checkbox | [x] | `DoubleSpeed` (INFERRED: `DoubleSpeed=1`; `cmud-other-files.md` reads it as "Fast speedwalk") | code: double-click always walks |
+| Update map on each step | checkbox | [ ] | `WalkRefresh` (INFERRED) | — |
+| Highlight speedwalk path | checkbox | [x] | `ShowPath` | code: the path is always highlighted (`ShowPath` is read, not used) |
+| Add door commands to Saved Paths | checkbox | [ ] | `SaveDoorPath` | map: `SaveDoorPath`, Map Properties "Put the door commands in speedwalk paths" |
+| Warn about long speedwalks | checkbox | [x] | `WarnWalk` | — |
+| Use vNum to match rooms | checkbox | [ ] | no `.ini` key (the version history: set by the configuration on GMCP MUDs) | code: `TrackerOptions.UseVnumMatching`, always on |
+| *right:* Maximum steps in Safe mod[e] (truncated) | number (spin) | 0 | `MaxSteps` | session: `MapSafeBurst` (`amud.mapper.walk.burst`), "Safe mode: steps sent before waiting"; `MaxSteps` is not read |
+
+aMUD adds `WalkTimeout` and `AbortWalk` (session; cMUD's Preferences › Scripting › Slow walking, which cMUD's Slow walks
+also use).
+
+**Not implemented in aMUD**: the choice of automatic step confirmation (description, name, none), Update map on each
+step, Warn about long speedwalks, switches for Speedwalk when double-click, Highlight speedwalk path and Use vNum to
+match rooms (always on), `AutoCenter` and `MaxSteps` from the `.ini`.
+
+## Summary
+
+83 controls (radio groups counted as one): Appearance 19 (General 8, Colors 11), Configuration 38 (Room Name 10, Room
+Description 5, Room Exits 12, MUD Prompt 11), Interface 10, Strings and Doors 6, Speedwalking 10.
+
+| | Controls |
+|---|---:|
+| aMUD has the same setting | 19 |
+| aMUD has it in part (read only, always on, a pattern instead of a switch, another place) | 26 |
+| aMUD has nothing like it | 36 |
+| N/A (Windows only) | 2 |
+
+The main gaps: editing the map colours and hue, the Configuration tabs' paragraph numbers and exit options, prompt
+waits in Safe and Slow walks, the step-confirmation choice, Auto Connect, the door options, the room hint template, and
+one window for all of it (aMUD splits it between Map Properties and Preferences › Mapper).
+
+## Not implemented in aMUD, per tab
+
+- **Appearance › General**: Draw symbol in Pause rooms (no Pause room flag), Color rooms without Real vNum and its
+  colour, a font picker, the font style.
+- **Appearance › Colors**: editing the background, room, line, level below, level above and selected colours; the
+  current room's marker colour; Overall Hue and Fine tune Hue.
+- **Configuration › Room Name**: Name Paragraph, Match Room Name at Start of line, Match partial room name, the Ignore
+  case switch, the Parse vNum switch.
+- **Configuration › Room Description**: Description Paragraph, Description Start Line, the Multiline switch, Room
+  Description changes.
+- **Configuration › Room Exits**: Room Exits off, Exits Paragraph, Exits Start Line, Multiline Exits, Exit in Prompt,
+  Exit in Room Name, Use short exit names, Single character exits, Use entire exit paragraph, Exits after keyword, a
+  plain exit keyword.
+- **Configuration › MUD Prompt**: No Prompt, Complex prompt, the Number prompt and Allow string> prompt switches, a
+  zScript prompt pattern, Wait for prompt in SAFE and SLOW speedwalking, a blank line as a speedwalk prompt.
+- **Interface**: Output room info when offline, the Allow speedwalking in Map mode switch, Use Room ID value instead of
+  vNum, Auto Connect, Only autoconnect using keypad, the Hint template (Icon in task bar and Transparent: N/A).
+- **Strings and Doors**: editing the door strings, Default door name, Only send door command, Auto Door creation.
+- **Speedwalking**: Automatic step confirmation, Update map on each step, Warn about long speedwalks, the switches for
+  double-click walking, path highlighting and vnum matching, reading `AutoCenter` and `MaxSteps`.
+
+## A Map Preferences window for aMUD (proposal)
+
+One window, "Map Preferences", with cMUD's categories and tabs in cMUD's order, opened by the map panel's Edit › Map
+Properties (at Appearance) and Config › Configuration Settings (at Configuration › Room Name), replacing today's Map
+Properties dialog and the Preferences window's Mapper category. As aMUD's Preferences window does, it would have OK,
+Cancel and Apply (the user asked for explicit Save and Cancel), a search, and under each option where it is saved.
+Because some tabs are the map's and some the session's, each tab says so in a line at the top: "Saved in AardMap.ini:
+every session that uses this map" or "Saved with this session". Options aMUD does not have yet are left out until they
+exist, as in the Preferences window. aMUD's own options go after cMUD's on their tab (marked *aMUD*).
+
+- **Appearance**
+  - **General** (map): Show untested links as gray (`ShowTested`), Show room numbers (`ShowRoomNum`), Draw X in Do Not
+    Enter rooms (`DrawDoNotEnter`), Set Map Font (`FontName`, `FontSize`, `FontStyle`, `FontCol`, once there is a
+    picker); *aMUD*: Show room names on the map (`UseRoomName`), Show the grid (`ShowGrid`).
+  - **Colors** (map): the six colours once they can be edited, Solid below (`FillBelow`), Solid above (`FillAbove`);
+    *aMUD*: Use cMUD's colours instead of the app theme (`MapCmudColors`, session: a note says so).
+- **Configuration** (session)
+  - *aMUD*, first: **Room data**: Room data from (`MapCapture`), and the GMCP room data paths (`GmcpRoomPackage`,
+    `GmcpRoomMaxNum`, `GmcpRoomNum`, `GmcpRoomName`, `GmcpRoomZone`, `GmcpRoomTerrain`, `GmcpRoomDesc`, `GmcpRoomExits`,
+    `GmcpRoomFlags`, `GmcpRoomX`, `GmcpRoomY`; today on Preferences › Protocols › GMCP room data, which could keep a
+    link to this tab).
+  - **Room Name**: Room Name (`MapCaptureName`), Name Start Line (`MapNameLine`), Parse vNum in Name
+    (`MapVnumPattern`), Match Room Name at End of line (`MapNameAfterPrompt`), Name ends with period (`MapNamePeriod`),
+    Room Name uses Proper-case (`MapNameProperCase`); *aMUD*: Room name colour (`MapNameColor`), Room name pattern
+    (`MapNamePattern`).
+  - **Room Description**: Room Description (`MapCaptureDesc`).
+  - **Room Exits**: Exit line keyword / pattern (`MapExitPattern`); *aMUD*: Exits come before the description
+    (`MapExitsFirst`).
+  - **MUD Prompt**: Auto Prompt detect (`MapAutoPrompt`), Prompt char (`MapPromptChar`), Prompt trigger pattern
+    (`MapPromptPattern`), Allow blank line… (`MapBlankLineEnds`, relabelled for what it does in aMUD: "A blank line
+    ends the room").
+  - *aMUD*, last: **Failed moves**: Messages that cancel a move (`MapFailures`).
+- **Interface** (map): Snap to grid (`Snap`), Only autoconnect stub exits (`ConnectStub`); *aMUD*: Drag to select
+  rooms (`DragSelect`), Always link to an existing room in that direction (`AlwaysConnect`, see the open questions),
+  the displayed zone's grid spacing (the zone's `GridXInc`/`GridYInc`, labelled as the zone's).
+- **Strings and Doors** (map): Look Command (`LookCommand`); *aMUD*: Open doors while walking (today's `AutoDoor`,
+  until its meaning is settled).
+- **Speedwalking**: Speedwalking Mode (`MapWalkMode`, session, with "The map's default" for `MapSpeed`), Add door
+  commands to Saved Paths (`SaveDoorPath`, map), Maximum steps in Safe mode (`MapSafeBurst`, session: cMUD's
+  `MaxSteps` label, with 0 = all at once); *aMUD*: Timeout value and Timeout aborts walk (`WalkTimeout`, `AbortWalk`,
+  session, also on Preferences › Scripting › Slow walking).
+
+Not in the window: `iMapDirChar` (the MapDir character stays on Preferences › Scripting › Special Characters, where
+cMUD has it), the recall and start locations (Actions menu), the view state.
+
+## Open questions
+
+1. **Truncated names**: the categories are almost certainly Appearance, Configuration, Interface and Speedwalking (the
+   help and the version history use those words); the tab "Col…" is taken to be Colors. A wider window would confirm
+   them, and the clipped labels ("Name Paragrap[h]", "Prompt cha[r]", "Look Comman[d]", "Maximum steps in Safe
+   mod[e]").
+2. **Which `.ini`**: does this window write `<map>.ini`, the session's `<session>.ini`, or both, and which one wins when
+   they differ? aMUD reads only `<map>.ini`.
+3. **The values**: the screenshots do not match the 2021 `Aardwolf.ini`. The `.ini` (and `.zfg`) written right after
+   taking them would settle the INFERRED matches: `MapSpeed`'s numbering (FAST shown), `DoubleSpeed`, `WalkRefresh`,
+   `ShowOutput`, `SendDoorDir`, `AutoDoor`, `AlwaysConnect`, `AutoConnect`/`AutoDiag` and `ColorvNum`.
+4. **AutoDoor and AlwaysConnect**: if Auto Door creation is `AutoDoor` and Only autoconnect using keypad is
+   `AlwaysConnect`, aMUD's Map Properties uses both keys for other options ("Open doors while walking", "Always link to
+   an existing room in that direction"). Should aMUD move its options to keys of its own?
+5. **Unclear options**: Track session window changes, Use Room ID value instead of vNum, Room Description changes,
+   Single character exits, Match partial room name, Complex prompt against Auto Prompt detect, and what -1 means for a
+   paragraph number. What does each do in cMUD?
+6. **Door strings**: are the two door strings the map's Door and Locked Door link kinds (so they belong to the map),
+   and is `%1` the direction even when the link has a door name?
+7. **Hue**: what are Overall Hue's choices, and does the hue tint the whole map?
+8. **Buttons**: does the window really have no OK and Cancel (changes applied as they are made)?

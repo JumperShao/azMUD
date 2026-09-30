@@ -31,8 +31,9 @@ All four samples (`aardmap.zfg`, `Aardwolf.zfg`, `aardmap_bak.zfg`, and `referen
 ```
 
 - Purpose: the mapper configuration that the Mapper Configuration Wizard produces, i.e. how room names, descriptions, exits and the prompt are recognised in MUD output. The `.ini` `[Config]` section lists `.zfg` paths, and the file name follows the map/session name. INFERRED.
+- A 2021 install (`references/new-cmud/CMUD/Aardwolf/aardwolf.zfg`, 87 bytes, first byte `0xD6`) is not empty: it holds `exit` (the exit keyword), a one-character `s` and the regular expression `^\[ \w+\: \w+    \]` (a prompt pattern); `exit` and the pattern each follow a 16-bit length, among integer and flag fields. The controls it stores are the Configuration tabs of the Map Preferences window (`docs/reference/cmud-map-preferences-ui.md` §2).
 - The zero-filled sample carries no configuration. The Aardwolf setup used here takes room data from the MUD's tags and GMCP/scripts instead: see `Mapper.pkg`, `#TAG name {...}`.
-- The structure is **UNVERIFIED**. It is probably a Delphi binary record whose first 4 bytes are a version or size field (`0x000000D3` = 211) followed by zeroed fields. A non-empty `.zfg` sample is needed to decode it.
+- The structure is **UNVERIFIED**. It is probably a Delphi binary record whose first 4 bytes are a version or size field (`0x000000D3` = 211) followed by zeroed fields. The 2021 sample above is the first non-empty one to decode it from.
 - **Importer guidance**: ignore `.zfg`. Rebuild room detection from the new client's own configuration or from GMCP. The wizard settings are documented in the cMUD help ("Manual Mapper configuration": room name, description, exits and prompt options) and are covered in `docs/reference/zmud-mapper.md`.
 
 ## 2. `*.ini`: mapper preferences (`AardMap.ini`, `Aardwolf.ini`)
@@ -43,20 +44,20 @@ These are plain Windows INI files, CRLF. Both samples have the same keys: `AardM
 
 | Key | Sample | Meaning (INFERRED from the name and the mapper UI) |
 |---|---|---|
-| `DoubleSpeed` | 1 | Fast speedwalk (send steps without waiting) |
-| `AlwaysConnect` | 0 | Always create links when mapping |
-| `ConnectStub` | 1 | Connect new rooms to existing exit stubs |
+| `DoubleSpeed` | 1 | Speedwalk when double-click on room (INFERRED from the Map Preferences window; read earlier as "fast speedwalk") |
+| `AlwaysConnect` | 0 | Always create links when mapping; possibly the window's "Only autoconnect using keypad", inverted |
+| `ConnectStub` | 1 | Connect new rooms to existing exit stubs ("Only autoconnect stub exits") |
 | `Snap` | 1 | Snap to grid |
 | `ShowGrid`, `GridInc`, `GridIncY` | 0 | Grid display and spacing (0 = default 120) |
 | `UseRoomName` | 0/1 | Label rooms with their names |
 | `AutoCenter` | 0 | Keep the current room centred |
-| `AutoDoor` | 1 | Send door-open commands automatically when speedwalking |
-| `AutoConnect` | 0 | Auto-link adjacent rooms |
+| `AutoDoor` | 1 | Send door-open commands automatically when speedwalking; the Map Preferences window suggests "Auto Door creation" instead |
+| `AutoConnect` | 0 | Auto-link adjacent rooms (Auto Connect: with `AutoDiag`, all directions / not diagonals / none) |
 | `AutoDiag` | 0 | Auto-create diagonal links |
-| `ShowOutput` | 1 | Show the mapper's echo output |
+| `ShowOutput` | 1 | Show the mapper's echo output (probably "Output room info when offline") |
 | `PromptStepSafe`, `PromptStepSlow`, `BlankPrompt` | 0,1,1 | Speedwalk step confirmation on the prompt, in safe or slow mode; treat a blank line as a prompt |
 | `DrawDoNotEnter` | 1 | Draw a marker on Do-Not-Enter rooms |
-| `DrawPaused` | 1 | Draw the paused walk |
+| `DrawPaused` | 1 | "Draw symbol in Pause rooms" (rooms flagged to pause a walk) |
 | `SaveDoorPath` | 0 | Include door commands in generated paths |
 | `WarnWalk` | 1 | Warn before long walks |
 | `MapSpeed`, `MaxSteps`, `WalkRefresh` | 1,0,0 | Walk speed, step limit and refresh |
@@ -64,13 +65,14 @@ These are plain Windows INI files, CRLF. Both samples have the same keys: `AardM
 | `ShowPath` | 1 | Highlight the speedwalk path |
 | `DefDoor` | `door` | Default door name |
 | `FillAbove`, `FillBelow` | 0,1 | Shade rooms on the level above or below |
-| `SendDoorDir` | 0 | Send the direction with the open command |
+| `SendDoorDir` | 0 | Send the direction with the open command (probably "Only send door command, do not send direction") |
 | `ShowTested` | 0/1 | Show untested links differently (`ExitTbl.Tested`) |
 | `ShowRoomNum` | 0 | Show vnums |
-| `TrackWindow` | 1 | Map window follows the tracked location |
+| `TrackWindow` | 1 | "Track session window changes" |
 | `FontName`, `FontSize`, `FontStyle`, `FontCol` | Segoe UI, 9, 0, 0 | Map label font |
 | `SortZone`, `SortFav` | 1 | Sort the zone and favourite lists |
 | `ShowNearby2`, `SplitSize`, `TabPage`, `DragSelect` | | UI state |
+| `ColorvNum`, `RealCol`, `RoomHint` | 1, 8421504, `<name>\n#<id>` | Color rooms without Real vNum, its colour, the room hint template. Only in the 2021 install's `Aardwolf.ini` (`references/new-cmud/`) |
 
 `[Startup]`: `StartRoom`, `DoStart`, `PrevRoom`, `RecallRoom`. These are the room keys for the start position and the "recall" room (`#RECALL`). All 0.
 
