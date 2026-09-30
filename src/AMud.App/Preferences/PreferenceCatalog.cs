@@ -87,7 +87,7 @@ public sealed partial class PreferenceCatalog
         ["User Interface/Window options"] = ["AutoFront", "AutoCopySelection"],
         ["User Interface/Buttons"] = ["Toolbar1", "Toolbar2", "Toolbar3", "Toolbar4", "DefButtonWidth", "DefButtonHeight"],
         ["User Interface/Spelling"] =["SpellCheck", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst"],
-        ["Session/Emulation"] = ["DoMCP", "TelnetOptions", "DoMXP", "DoMCCP", "DoNAWS", "DoEOR", "TermType"],
+        ["Session/Emulation"] = ["DoVT100", "DoMCP", "TelnetOptions", "DoMXP", "DoMCCP", "DoNAWS", "DoEOR", "TermType"],
         ["Session/Scrollback"] = ["MemMain", "MemChild", "SplitScroll", "ShowTime", "DeltaTime", TimestampFormatId],
         ["Session/Logging"] = ["LogCommands", "LogAfterTrig", "LogANSI", "LogTimestamps", "SaveScrollback"],
         ["Scripting/Special Characters"] =
@@ -1266,6 +1266,11 @@ public sealed partial class PreferenceCatalog
         l.Add(Switch("DoCharset", false, "Emulation", "Negotiate the character set (CHARSET)", "Telnet option 42: agree on UTF-8 with the MUD."));
         l.Add(Switch("DoMSDP", false, "Emulation", "MSDP", "Telnet option 69: the MUD Server Data Protocol (%msdp, the MSDP events)."));
         l.Add(Switch("DoMSSP", false, "Emulation", "MSSP", "Telnet option 70: the MUD Server Status Protocol (%mssp)."));
+        l.Add(Switch("DoVT100", true, "Emulation", "VT102 emulation",
+            "The MUD's cursor codes: cursor movement, erase and scroll regions, as a VT100 terminal. A status bar the MUD keeps outside " +
+            "its scroll region is shown above or below the output and updated in place, while the text in the region still goes to " +
+            "the scrollback and the triggers; a full-screen program (vi, less) is shown over the output. Off: the codes are dropped.",
+            timing: PreferenceTiming.Immediately) with { Keywords = "vt100 vt102 terminal cursor scroll region status bar keypad" });
         l.Add(Switch("DoMCP", true, "Emulation", "MCP Emulation", "Answer MCP 2.1 when the MUD starts it; its out-of-band lines are not shown.",
             timing: PreferenceTiming.Immediately));
         l.Add(new("TermType", "Session", "Emulation", "Terminal Type", PreferenceKind.Text, "XTERM-256COLOR")

@@ -97,7 +97,10 @@
                        SaveCommand="{Binding SaveScrollbackCommand}"
                        ClearCommand="{Binding ClearOutputCommand}"
                        TerminalColumns="{Binding TerminalColumns}"
-                       TerminalRows="{Binding TerminalRows}" />
+                       TerminalRows="{Binding TerminalRows}"
+                       StatusTopRows="{Binding VtTopRows}"
+                       StatusBottomRows="{Binding VtBottomRows}"
+                       ScreenRows="{Binding VtScreenRows}" />
       <!-- #MESSAGE popup -->
       <Border Classes="scriptMessage" IsVisible="{Binding IsMessageVisible}"
               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,16,0,0">

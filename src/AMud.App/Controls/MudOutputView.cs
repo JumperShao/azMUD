@@ -39,8 +39,26 @@ public interface IOutputMenuProvider
 /// zMUD-style split-screen scrollback (while scrolled back, a live pane at the bottom keeps showing new output).
 /// Reports the terminal size in character cells for NAWS. FontFamily/FontSize are inherited by the text views.
 /// </summary>
+/// <remarks>
+/// cMUD's VT102 emulation: the rows a MUD keeps outside its scroll region (<see cref="StatusTopRows"/>,
+/// <see cref="StatusBottomRows"/>: a status bar) are fixed panes above and below the scrollback, and a full-screen
+/// program's alternate screen (<see cref="ScreenRows"/>) covers it. The panes take rows from the scrollback, not from the
+/// size reported by NAWS, which stays the whole area's: the MUD's screen is the scrollback and its status rows together.
+/// </remarks>
 public sealed class MudOutputView : UserControl
 {
+    /// <summary>The rows above the MUD's scroll region, shown in a fixed pane above the scrollback (empty or null: none).</summary>
+    public static readonly StyledProperty<IReadOnlyList<StyledLine>?> StatusTopRowsProperty =
+        AvaloniaProperty.Register<MudOutputView, IReadOnlyList<StyledLine>?>(nameof(StatusTopRows));
+
+    /// <summary>The rows below the MUD's scroll region, shown in a fixed pane below the scrollback.</summary>
+    public static readonly StyledProperty<IReadOnlyList<StyledLine>?> StatusBottomRowsProperty =
+        AvaloniaProperty.Register<MudOutputView, IReadOnlyList<StyledLine>?>(nameof(StatusBottomRows));
+
+    /// <summary>A full-screen program's screen, shown over the scrollback (null: the scrollback).</summary>
+    public static readonly StyledProperty<IReadOnlyList<StyledLine>?> ScreenRowsProperty =
+        AvaloniaProperty.Register<MudOutputView, IReadOnlyList<StyledLine>?>(nameof(ScreenRows));
+
     public static readonly StyledProperty<OutputBuffer?> BufferProperty =
         MudTextView.BufferProperty.AddOwner<MudOutputView>();
 
@@ -130,6 +148,7 @@ public sealed class MudOutputView : UserControl
             (o, v) => { }, defaultBindingMode: BindingMode.OneWayToSource);
 
     private readonly Grid _grid;
+    private readonly RowsPane _statusTop, _statusBottom, _screen;
     private readonly ScrollBar _scrollBar;
     private readonly GridSplitter _splitter;
     private readonly Button _moreBelow;
@@ -196,16 +215,27 @@ public sealed class MudOutputView : UserControl
         _splitter = new GridSplitter { ResizeDirection = GridResizeDirection.Rows, IsVisible = false, Focusable = false };
         _splitter.Classes.Add("outputSplitter");
 
+        _statusTop = new RowsPane(this, "vtStatus", new Thickness(0, 0, 0, 1));
+        _statusBottom = new RowsPane(this, "vtStatus", new Thickness(0, 1, 0, 0));
+        _screen = new RowsPane(this, "vtScreen", default);
+        // The full screen starts at the top, where the scrollback's first row would be.
+        _screen.View.Padding = Main.Padding;
+        _screen.View.VerticalAlignment = VerticalAlignment.Top;
+
+        // Rows: the top status pane, the scrollback, the split's splitter and live pane, the bottom status pane.
         _grid = new Grid
         {
-            RowDefinitions = new RowDefinitions("*,Auto,0"),
+            RowDefinitions = new RowDefinitions("Auto,*,Auto,0,Auto"),
             ColumnDefinitions = new ColumnDefinitions("*,Auto"),
         };
-        Add(Main, 0, 0);
-        Add(_scrollBar, 0, 1);
-        Add(_moreBelow, 0, 0);
-        Add(_splitter, 1, 0, 2);
-        Add(Live, 2, 0, 2);
+        Add(_statusTop.Host, 0, 0, 2);
+        Add(Main, 1, 0);
+        Add(_scrollBar, 1, 1);
+        Add(_moreBelow, 1, 0);
+        Add(_splitter, 2, 0, 2);
+        Add(Live, LiveRow, 0, 2);
+        Add(_statusBottom.Host, 4, 0, 2);
+        Add(_screen.Host, 0, 0, 2, rowSpan: 5); // over everything
         Content = _grid;
 
         Main.ScrollStateChanged += (_, _) => SyncScrollBar();
@@ -233,6 +263,21 @@ public sealed class MudOutputView : UserControl
 
     public MudTextView Main { get; }
     public MudTextView Live { get; }
+
+    /// <summary>The top status pane (the rows above the MUD's scroll region).</summary>
+    public MudTextView StatusTop => _statusTop.View;
+
+    /// <summary>The bottom status pane (the rows below the MUD's scroll region).</summary>
+    public MudTextView StatusBottom => _statusBottom.View;
+
+    /// <summary>The full-screen program's screen, over the scrollback.</summary>
+    public MudTextView FullScreen => _screen.View;
+
+    public IReadOnlyList<StyledLine>? StatusTopRows { get => GetValue(StatusTopRowsProperty); set => SetValue(StatusTopRowsProperty, value); }
+    public IReadOnlyList<StyledLine>? StatusBottomRows { get => GetValue(StatusBottomRowsProperty); set => SetValue(StatusBottomRowsProperty, value); }
+    public IReadOnlyList<StyledLine>? ScreenRows { get => GetValue(ScreenRowsProperty); set => SetValue(ScreenRowsProperty, value); }
+
+    private const int LiveRow = 3;
 
     public OutputBuffer? Buffer { get => GetValue(BufferProperty); set => SetValue(BufferProperty, value); }
     public int WrapColumn { get => GetValue(WrapColumnProperty); set => SetValue(WrapColumnProperty, value); }
@@ -283,8 +328,13 @@ public sealed class MudOutputView : UserControl
         Main.HasSelection ? await Main.CopySelectionAsync(timestamps: true) : await Live.CopySelectionAsync(timestamps: true);
 
     /// <summary>The lines shown now: the main view's, then the live pane's when the scrollback is split (File › Print › Screen).</summary>
-    public IReadOnlyList<StyledLine> GetScreenLines() =>
-        Live.IsVisible ? [.. Main.GetVisibleLines(), .. Live.GetVisibleLines()] : Main.GetVisibleLines();
+    public IReadOnlyList<StyledLine> GetScreenLines()
+    {
+        if (_screen.Rows > 0) return ScreenRows ?? [];
+        IEnumerable<StyledLine> lines = Main.GetVisibleLines();
+        if (Live.IsVisible) lines = lines.Concat(Live.GetVisibleLines());
+        return [.. StatusTopRows ?? [], .. lines, .. StatusBottomRows ?? []];
+    }
 
     /// <summary>The selected lines with their colours (the main view's selection, else the live pane's).</summary>
     public IReadOnlyList<StyledLine> GetSelectedLines() => (Main.HasSelection ? Main : Live).GetSelectedLines();
@@ -316,6 +366,26 @@ public sealed class MudOutputView : UserControl
         base.OnPropertyChanged(change);
         if (change.Property == SplitScrollbackProperty) UpdateScrolledBackState();
         else if (change.Property == FrozenProperty && change.GetNewValue<bool>() != Main.IsFrozen) Main.SetFrozen(change.GetNewValue<bool>());
+        else if (change.Property == StatusTopRowsProperty) ShowRows(_statusTop, StatusTopRows);
+        else if (change.Property == StatusBottomRowsProperty) ShowRows(_statusBottom, StatusBottomRows);
+        else if (change.Property == ScreenRowsProperty) ShowRows(_screen, ScreenRows);
+        else if (change.Property == FontSizeProperty || change.Property == FontFamilyProperty || change.Property == LineSpacingProperty)
+            UpdatePaneHeights();
+    }
+
+    private void ShowRows(RowsPane pane, IReadOnlyList<StyledLine>? rows)
+    {
+        pane.Show(rows);
+        UpdatePaneHeights();
+    }
+
+    /// <summary>A status pane is exactly as tall as its rows, in the output's font.</summary>
+    private void UpdatePaneHeights()
+    {
+        var rowHeight = Main.RowHeight;
+        if (rowHeight <= 0) return;
+        foreach (var pane in new[] { _statusTop, _statusBottom, _screen })
+            if (pane.Rows > 0) pane.View.Height = pane.Rows * rowHeight + pane.View.Padding.Top + pane.View.Padding.Bottom;
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
@@ -324,12 +394,63 @@ public sealed class MudOutputView : UserControl
         UpdateTerminalSize();
     }
 
-    private void Add(Control control, int row, int column, int columnSpan = 1)
+    private void Add(Control control, int row, int column, int columnSpan = 1, int rowSpan = 1)
     {
         Grid.SetRow(control, row);
         Grid.SetColumn(control, column);
         Grid.SetColumnSpan(control, columnSpan);
+        Grid.SetRowSpan(control, rowSpan);
         _grid.Children.Add(control);
+    }
+
+    /// <summary>
+    /// Rows of the VT100 screen in a text view of their own (a status pane, or the full screen): the output's font and
+    /// colours, no wrapping, the rows as they are.
+    /// </summary>
+    private sealed class RowsPane
+    {
+        private readonly OutputBuffer _buffer = new(100);
+
+        public RowsPane(MudOutputView owner, string className, Thickness border)
+        {
+            View = new MudTextView
+            {
+                Buffer = _buffer,
+                IsLive = true,
+                WordWrap = false,
+                DetectUrls = false,
+                Padding = new Thickness(owner.Main.Padding.Left, 0, owner.Main.Padding.Right, 0),
+            };
+            View.Classes.Add(className);
+            // The scrollback's colours (#STYLE, the preferences) are the panes' too.
+            View.Bind(MudTextView.ForegroundProperty, owner.Main.GetObservable(MudTextView.ForegroundProperty));
+            View.Bind(MudTextView.BackgroundProperty, owner.Main.GetObservable(MudTextView.BackgroundProperty));
+            View.Bind(MudTextView.LinkForegroundProperty, owner.Main.GetObservable(MudTextView.LinkForegroundProperty));
+            View.Bind(MudTextView.LineSpacingProperty, owner.GetObservable(LineSpacingProperty));
+            Host = new Border { Child = View, BorderThickness = border, IsVisible = false };
+            Host.Classes.Add(className);
+            Host.Bind(Border.BorderBrushProperty, Host.GetResourceObservable("MudSplitterBrush"));
+            Host.Bind(Border.BackgroundProperty, owner.Main.GetObservable(MudTextView.BackgroundProperty));
+        }
+
+        public MudTextView View { get; }
+
+        public Border Host { get; }
+
+        /// <summary>The rows shown (0: the pane is hidden).</summary>
+        public int Rows { get; private set; }
+
+        public void Show(IReadOnlyList<StyledLine>? rows)
+        {
+            _buffer.Clear();
+            Rows = rows?.Count ?? 0;
+            if (Rows > 0)
+            {
+                _buffer.Capacity = Math.Max(100, Rows);
+                _buffer.AppendRange(rows!);
+            }
+            Host.IsVisible = Rows > 0;
+        }
     }
 
     private void SyncScrollBar()
@@ -350,7 +471,9 @@ public sealed class MudOutputView : UserControl
         var rowHeight = Main.RowHeight;
         if (rowHeight <= 0 || Bounds.Height <= 0) return;
         TerminalColumns = Main.Columns;
+        // The whole area, the status panes' rows included: the MUD's screen is its scroll region and its status rows.
         TerminalRows = Math.Max(1, (int)Math.Floor((Bounds.Height - Main.Padding.Top - Main.Padding.Bottom) / rowHeight));
+        UpdatePaneHeights();
     }
 
     private void UpdateScrolledBackState()
@@ -367,7 +490,7 @@ public sealed class MudOutputView : UserControl
         var show = scrolledBack && SplitScrollback;
         if (show == _splitShown) return;
         _splitShown = show;
-        var liveRow = _grid.RowDefinitions[2];
+        var liveRow = _grid.RowDefinitions[LiveRow];
         if (show)
         {
             var height = _liveHeight > 0 ? _liveHeight : Math.Max(Main.RowHeight * 5, Bounds.Height * 0.3);
