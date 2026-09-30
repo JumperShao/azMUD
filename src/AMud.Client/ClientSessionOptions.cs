@@ -47,6 +47,9 @@ public sealed class ClientSessionOptions
     /// <summary>Write gagged lines to the session log.</summary>
     public bool LogGaggedLines { get; set; }
 
+    /// <summary>Write the echoed commands to the session log (cMUD's <c>LogCommands</c>, on by default).</summary>
+    public bool LogCommands { get; set; } = true;
+
     /// <summary>
     /// Maximum nesting of scripts started by the session itself: a trigger, event, class or alarm script whose script
     /// starts another one (#RAISE, #FIRE, #SHOWPROMPT, a variable change firing an expression trigger...). Deeper
@@ -62,6 +65,15 @@ public sealed class ClientSessionOptions
 
     /// <summary>Interpret MSP "!!SOUND(...)" / "!!MUSIC(...)" lines.</summary>
     public bool EnableMsp { get; set; } = true;
+
+    /// <summary>
+    /// Also recognise MSP triggers in the middle of a line (cMUD's <c>InlineMSP</c>, on by default); off, only a line
+    /// that starts with one is taken (the original MSP rule), so players cannot put sounds into chat lines.
+    /// </summary>
+    public bool InlineMsp { get; set; } = true;
+
+    /// <summary>Leave MSP triggers in the displayed line (cMUD's <c>EchoMSP</c>, for debugging); off by default.</summary>
+    public bool EchoMsp { get; set; }
 
     /// <summary>Answer MCP 2.1 (MUD Client Protocol) when the server starts it; its out-of-band lines are not displayed.</summary>
     public bool EnableMcp { get; set; } = true;

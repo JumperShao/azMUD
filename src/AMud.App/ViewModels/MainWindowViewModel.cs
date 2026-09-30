@@ -4,6 +4,7 @@ using AMud.App.Docking;
 using AMud.App.Input;
 using AMud.App.Mapping;
 using AMud.App.Output;
+using AMud.App.Preferences;
 using AMud.App.Scripting;
 using AMud.App.Services;
 using AMud.App.Session;
@@ -45,6 +46,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _preferencesStore = preferencesStore;
         Dialogs = dialogs ?? windows as IScriptDialogService;
         Preferences = preferencesStore.Load();
+        Prefs = new PreferenceService(Preferences) { SaveApp = SavePreferences, SaveProfile = library.MarkDirty };
+        Prefs.Changed += OnPreferencesChanged;
         Display.PropertyChanged += OnDisplayChanged;
         ApplyDisplayPreferences();
         _active = NewTab();
@@ -78,7 +81,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>The clipboard for %clip (set by the main window).</summary>
     public IClipboardService? Clipboard { get; set; }
 
-    public AppPreferences Preferences { get; private set; }
+    /// <summary>The application-wide preference values (the preferences file); edit them through <see cref="Prefs"/>.</summary>
+    public AppPreferences Preferences { get; }
+
+    /// <summary>The preferences registry's values: application-wide and per session, with change notification.</summary>
+    public PreferenceService Prefs { get; }
 
     /// <summary>The display settings every tab shows (fonts, split scrollback, the wrap column).</summary>
     public DisplaySettings Display { get; } = new();
@@ -314,6 +321,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>Called once the window is shown. Supports <c>--demo</c> and <c>--connect "Profile name"</c>.</summary>
     public async Task StartupAsync(IReadOnlyList<string> args)
     {
+        // cMUD's StartupSound preference.
+        if (SoundManager.FindFile(Prefs.Get("StartupSound", null), Prefs.Get("SoundDir", null)) is { } startup) SoundPlayer.Play(startup, 100);
         var connectIndex = args.ToList().FindIndex(a => a is "--connect" or "-c");
         if (args.Contains("--loopback"))
         {
@@ -541,8 +550,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void ToggleMapEditMode() => _active.Mapper.ToggleEditModeCommand.Execute(null);
 
+    /// <summary>Settings › Mapper Preferences…: the Preferences window at the Mapper page, for the active session.</summary>
     [RelayCommand]
-    private void ShowMapperPreferences() => _active.Mapper.ShowPreferencesCommand.Execute(null);
+    private Task ShowMapperPreferences() => ShowPreferencesAsync("Mapper", sessionScope: true);
 
     [RelayCommand]
     private void Quit() => Windows.Quit();
@@ -554,16 +564,34 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private Task ShowSettingsEditor() => _active.ShowSettingsEditor();
 
     [RelayCommand]
-    private async Task ShowPreferences()
+    private Task ShowPreferences() => ShowPreferencesAsync(null, sessionScope: false);
+
+    /// <summary>
+    /// The Preferences window, at <paramref name="page"/> (a category, or "Category/Page") when given, editing the active
+    /// session's values when <paramref name="sessionScope"/> and a session is open (else "All sessions"). Values change
+    /// only on OK or Apply.
+    /// </summary>
+    public async Task<PreferencesViewModel> ShowPreferencesAsync(string? page, bool sessionScope, SessionViewModel? tab = null)
     {
-        var vm = new PreferencesViewModel(Preferences);
+        var vm = CreatePreferencesViewModel(page, sessionScope, tab);
         await Windows.ShowPreferencesAsync(vm);
-        if (!vm.Accepted) return;
-        var mapperDocked = Preferences.MapperDocked;
-        Preferences = vm.Result;
-        Preferences.MapperDocked = mapperDocked;
-        SavePreferences();
-        ApplyPreferences();
+        return vm;
+    }
+
+    /// <summary>
+    /// The Preferences window's view model for a tab's session (the active tab by default; see
+    /// <see cref="ShowPreferencesAsync"/>).
+    /// </summary>
+    public PreferencesViewModel CreatePreferencesViewModel(string? page = null, bool sessionScope = false, SessionViewModel? tab = null)
+    {
+        tab ??= _active;
+        var profile = tab.Session?.Profile;
+        var context = new PreferencesContext(Prefs, profile, profile is null ? null : tab.WindowName is { Length: > 0 } w ? w : profile.Name)
+        {
+            Suggestions = tab.PreferenceSuggestions(),
+            FontFamilies = () => FontManager.Current.SystemFonts.Select(f => f.Name).Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList(),
+        };
+        return new PreferencesViewModel(context, page, sessionScope && profile is not null);
     }
 
     [RelayCommand]
@@ -579,12 +607,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private void ResetFontSize() => ChangeFontSize(0);
 
     [RelayCommand]
-    private void ToggleSplitScrollback()
-    {
-        Preferences.SplitScrollback = !Preferences.SplitScrollback;
-        Display.SplitScrollback = Preferences.SplitScrollback;
-        SavePreferences();
-    }
+    private void ToggleSplitScrollback() => Prefs.Set("SplitScroll", null, PreferenceValues.Bool(!Preferences.SplitScrollback));
 
     [RelayCommand]
     private void OpenLink(string? link) => _active.OpenLinkCommand.Execute(link);
@@ -680,39 +703,34 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     // ------------------------------------------------------------------ preferences
 
+    /// <summary>View › Bigger/Smaller/Actual Size Text: the application-wide output font size.</summary>
     private void ChangeFontSize(int delta)
     {
-        Preferences.FontSize = delta == 0 ? PlatformInfo.DefaultFontSize : Math.Clamp(Preferences.FontSize + delta, 6, 48);
-        Display.OutputFontSize = Preferences.FontSize;
-        SavePreferences();
+        var size = delta == 0 ? PlatformInfo.DefaultFontSize : Math.Clamp(Prefs.GetDouble("OutputFontSize", null) + delta, 6, 48);
+        Prefs.Set("OutputFontSize", null, PreferenceValues.Number(size));
     }
 
+    /// <summary>The application-wide display preferences: the theme and the shared display settings (named windows, sessions without their own).</summary>
     private void ApplyDisplayPreferences()
     {
         if (Avalonia.Application.Current is { } app)
-            app.RequestedThemeVariant = Preferences.Theme switch
+            app.RequestedThemeVariant = Prefs.Get("ThemeName", null) switch
             {
                 "Light" => Avalonia.Styling.ThemeVariant.Light,
                 "System" => Avalonia.Styling.ThemeVariant.Default,
                 _ => Avalonia.Styling.ThemeVariant.Dark,
             };
-        Display.OutputFont = new FontFamily(Preferences.FontFamily);
-        Display.OutputFontSize = Preferences.FontSize;
-        Display.SplitScrollback = Preferences.SplitScrollback;
-        Display.WrapColumn = Preferences.WrapColumn;
+        Display.OutputFont = new FontFamily(Prefs.Get("OutputFontName", null));
+        Display.OutputFontSize = Prefs.GetDouble("OutputFontSize", null);
+        Display.SplitScrollback = Prefs.GetBool("SplitScroll", null);
+        Display.WrapColumn = Prefs.GetBool("AutoWrap", null) ? 0 : Prefs.GetInt("WrapCol", null);
     }
 
-    private void ApplyPreferences()
+    /// <summary>Preferences changed (the Preferences window, %pref, a menu): every consumer applies them.</summary>
+    private void OnPreferencesChanged(object? sender, PreferencesChangedEventArgs e)
     {
-        ApplyDisplayPreferences();
-        foreach (var session in Sessions) session.ApplyPreferences();
-    }
-
-    /// <summary>A script changed a preference (%pref): apply and save it.</summary>
-    internal void PreferencesChangedByScript()
-    {
-        SavePreferences();
-        ApplyPreferences();
+        if (e.Profile is null) ApplyDisplayPreferences();
+        foreach (var session in Sessions) session.OnPreferencesChanged(e);
     }
 
     internal void SavePreferences()

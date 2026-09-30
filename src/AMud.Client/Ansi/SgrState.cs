@@ -158,6 +158,19 @@ internal struct SgrState
         };
     }
 
+    /// <summary>Resolves the state with the parser's options (palettes, bold-as-bright, locked background).</summary>
+    public readonly TextStyle Resolve(AnsiParserOptions options)
+    {
+        var bold = (_attributes & TextAttributes.Bold) != 0;
+        var background = options.IgnoreBackground ? RgbColor.Default
+            : _bg.Kind == ColorKind.Basic && options.BackgroundPalette is { } back ? back[_bg.Index]
+            : ResolveColor(_bg, options.Palette, false);
+        return new TextStyle(ResolveColor(_fg, options.Palette, options.BoldAsBright && bold), background, _attributes)
+        {
+            Link = Link,
+        };
+    }
+
     private static RgbColor ResolveColor(ColorSpec spec, AnsiPalette palette, bool brighten) => spec.Kind switch
     {
         ColorKind.Basic => palette[brighten ? spec.Index + 8 : spec.Index],

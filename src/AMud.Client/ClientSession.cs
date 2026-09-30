@@ -238,7 +238,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     /// <summary>The user interface for scripts (named windows, dialogs, status bar, logging); set by the application.</summary>
     public IClientUi? Ui { get; set; }
 
-    /// <summary>Optional session log. The caller owns the writer (see <see cref="StartLog"/> for an owned one).</summary>
+    /// <summary>Optional session log. The caller owns the writer (see <see cref="StartLog(string, LogFormat)"/> for an owned one).</summary>
     public LogWriter? Log { get; set; }
 
     /// <summary>
@@ -722,8 +722,11 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         var text = line.Text;
         if (!MspParser.MayContain(text)) return false;
         var found = MspParser.Extract(text);
+        // Without inline MSP only a line that starts with a trigger counts (the original MSP rule).
+        if (!Options.InlineMsp && found.Count > 0 && text[..found[0].Start].Trim().Length > 0) return false;
         if (found.Count == 0) return false;
-        for (var i = found.Count - 1; i >= 0; i--) line.Replace(found[i].Start, found[i].Length, "");
+        if (!Options.EchoMsp)
+            for (var i = found.Count - 1; i >= 0; i--) line.Replace(found[i].Start, found[i].Length, "");
         foreach (var (request, _, _) in found) MediaRequested?.Invoke(this, request);
         return line.Text.Trim().Length == 0;
     }
@@ -746,7 +749,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             line = joined;
             if (!_promptShown) PromptUpdated?.Invoke(this, null);
         }
-        if (log) WriteLog(line);
+        if (log && (Options.LogCommands || !_echoLines.TryGetValue(line, out _))) WriteLog(line);
         if (Options.RecentLineCount > 0)
         {
             _recent.Add(line);
@@ -973,6 +976,14 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         }
         _parser.SuppressNextLineBreak(); // the server's newline after our command would leave an empty line
 
+        if (echo is not null && !Options.LogCommands && !gagged)
+        {
+            // The prompt goes to the log without the command (LogCommands off).
+            WriteLog(line.Clone());
+            line.Append(echo, Options.LocalEchoStyle);
+            Display(line, log: false);
+            return true;
+        }
         if (echo is not null) line.Append(echo, Options.LocalEchoStyle);
         if (!gagged) Display(line);
         else if (echo is not null) Display(EchoLine(echo));
@@ -1075,8 +1086,14 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     {
         var line = new StyledLine { IsLocal = true, Timestamp = _time.GetLocalNow().DateTime };
         line.Append(text, Options.LocalEchoStyle);
+        _echoLines.AddOrUpdate(line, EchoMarker);
         return line;
     }
+
+    /// <summary>The command echo lines (kept out of the log when <see cref="ClientSessionOptions.LogCommands"/> is off).</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<StyledLine, object> _echoLines = new();
+
+    private static readonly object EchoMarker = new();
 
     public void SendRaw(string text)
     {
@@ -1301,14 +1318,17 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     // ================================================================== logging & disposal
 
     /// <summary>Starts logging to a file (closing any session-owned log).</summary>
-    public void StartLog(string path, LogFormat format)
+    public void StartLog(string path, LogFormat format) => StartLog(path, format, timestamps: false);
+
+    /// <summary>Starts logging to <paramref name="path"/>; <paramref name="timestamps"/> prefixes each line with its time.</summary>
+    public void StartLog(string path, LogFormat format, bool timestamps)
     {
         StopLog();
-        Log = LogWriter.Create(path, format, Options.Ansi.Palette);
+        Log = LogWriter.Create(path, format, Options.Ansi.Palette, timestamps);
         _ownsLog = true;
     }
 
-    /// <summary>Stops logging (closing the file if it was opened by <see cref="StartLog"/>).</summary>
+    /// <summary>Stops logging (closing the file if it was opened by <see cref="StartLog(string, LogFormat)"/>).</summary>
     public void StopLog()
     {
         if (_ownsLog) Log?.Dispose();

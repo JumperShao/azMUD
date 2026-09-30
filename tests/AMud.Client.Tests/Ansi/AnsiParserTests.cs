@@ -353,4 +353,20 @@ public class AnsiParserTests
         Assert.Equal(RgbColor.FromHex("#AA0000"), custom[1]);
         Assert.Throws<ArgumentException>(() => new AnsiPalette([RgbColor.Default]));
     }
+
+    [Fact]
+    public void Background_palette_and_locked_background()
+    {
+        var back = new AnsiPalette(Enumerable.Range(0, 16).Select(i => i == 4 ? RgbColor.FromHex("#112233") : P[i]).ToList());
+        var options = new AnsiParserOptions { BackgroundPalette = back };
+        var line = One("\x1b[34;44mblue", options);
+        Assert.Equal(P[4], line.Runs[0].Style.Foreground); // the foreground keeps the main palette
+        Assert.Equal(RgbColor.FromHex("#112233"), line.Runs[0].Style.Background);
+        options.IgnoreBackground = true; // cMUD's Lock Background
+        Assert.True(One("\x1b[44mblue", options).Runs[0].Style.Background.IsDefault);
+
+        // The encoder (colour triggers, ANSI logs) maps the background colours back to 40-47.
+        var encoder = new AnsiEncoder(P) { BackgroundPalette = back };
+        Assert.Contains("44", encoder.Encode(One("\x1b[44mblue", new AnsiParserOptions { BackgroundPalette = back })));
+    }
 }

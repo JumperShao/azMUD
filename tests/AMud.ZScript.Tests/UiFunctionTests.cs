@@ -156,6 +156,19 @@ public sealed class UiFunctionTests : ScriptTestBase
     }
 
     [Fact]
+    public void Pref_TheUiAnswersFirst_AndThenOwnsThePreference()
+    {
+        // The app's preferences registry answers first: a preference it knows is its own, so the engine neither changes
+        // its state nor keeps a pref.id copy.
+        var ui = UseUi();
+        ui.Preferences["iHistChar"] = "!";
+        Assert.Equal("!", EvalText("%pref(iHistChar,\"$\")"));
+        Assert.Equal("$", ui.Preferences["iHistChar"]);
+        Assert.Equal('!', Engine.HistoryChar);
+        Assert.False(Profile.Options.ContainsKey("pref.iHistChar"));
+    }
+
+    [Fact]
     public void Globals_AreKeptInTheGlobalsFile()
     {
         var file = Path.Combine(Path.GetTempPath(), $"amud-globals-{Guid.NewGuid():N}.ini");

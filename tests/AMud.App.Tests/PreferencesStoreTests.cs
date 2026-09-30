@@ -21,11 +21,14 @@ public class PreferencesStoreTests
             FontFamily = "Menlo", FontSize = 15.5, ScrollbackLines = 1234, HistorySize = 42, KeepInputSelected = false,
             SplitScrollback = false, ScrollToEndOnInput = false, KeypadNavigation = false, WrapColumn = 80,
             ShowSessionsOnStartup = false, MapperDocked = true, MapperPanelWidth = 512.25,
+            Values = { ["ForeCol4"] = "#FF0000", ["DoMXP"] = "0" },
         };
         store.Save(prefs);
         var loaded = store.Load();
-        foreach (var p in typeof(AppPreferences).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        foreach (var p in typeof(AppPreferences).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.Name != nameof(AppPreferences.Values)))
             Assert.True(Equals(p.GetValue(prefs), p.GetValue(loaded)), $"{p.Name}: saved {p.GetValue(prefs)}, loaded {p.GetValue(loaded)}");
+        Assert.Equal(prefs.Values.OrderBy(kv => kv.Key), loaded.Values.OrderBy(kv => kv.Key));
+        Assert.Equal("#FF0000", loaded.Values["forecol4"]); // case-insensitive, as %pref names are
     }
 
     [Fact]

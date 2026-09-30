@@ -291,9 +291,10 @@ internal static partial class FunctionRegistrations
     }
 
     /// <summary>
-    /// %pref(id[, value]): the preferences the engine owns take effect (special characters, tick timer, history size,
-    /// word wrap, parsing); the others go to the UI (<see cref="IClientUi.Preference"/>). Every value is also kept in the
-    /// profile options as <c>pref.id</c>. Returns the previous value.
+    /// %pref(id[, value]): the UI's preferences come first (<see cref="IClientUi.Preference"/>: the application's
+    /// preferences registry, which stores, applies and re-applies them). An id the UI does not know is one the engine
+    /// may own (special characters, tick timer, history size, word wrap, parsing), else it is only kept in the profile
+    /// options as <c>pref.id</c>, so it reads back. Returns the previous value.
     /// </summary>
     private static ZValue Preference(FunctionContext c)
     {
@@ -302,9 +303,8 @@ internal static partial class FunctionRegistrations
         var options = e.Profile.Options;
         var key = "pref." + id;
         string? newValue = c.Count > 1 ? c.Text(1) : null;
-        var previous = EnginePreference(e, id, newValue);
-        var uiPrevious = e.Host?.Ui?.Preference(id, newValue);
-        previous ??= uiPrevious ?? options.GetValueOrDefault(key) ?? "";
+        if (e.Host?.Ui?.Preference(id, newValue) is { } uiPrevious) return uiPrevious;
+        var previous = EnginePreference(e, id, newValue) ?? options.GetValueOrDefault(key) ?? "";
         if (newValue is not null) options[key] = newValue;
         return previous;
     }

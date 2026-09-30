@@ -68,9 +68,6 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
     /// <summary>Fills in the Zone Properties dialog before OK ("the user types").</summary>
     public Action<ZonePropertiesViewModel>? EditZoneDialog { get; set; }
 
-    /// <summary>Fills in the Mapper Preferences dialog before OK.</summary>
-    public Action<MapperPreferencesViewModel>? EditMapperPreferences { get; set; }
-
     public Task<string?> PromptTextAsync(string title, string caption, string? initial)
     {
         TextPrompts.Add((title, caption, initial));
@@ -82,13 +79,6 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
         EditZoneDialog?.Invoke(zone);
         zone.OkCommand.Execute(null);
         return Task.FromResult(zone.Accepted);
-    }
-
-    public Task<bool> ShowMapperPreferencesAsync(MapperPreferencesViewModel preferences)
-    {
-        EditMapperPreferences?.Invoke(preferences);
-        preferences.OkCommand.Execute(null);
-        return Task.FromResult(preferences.Accepted);
     }
 
     /// <summary>Fills in the Move dialog before OK; null = Cancel.</summary>
@@ -153,7 +143,22 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
         SessionsShown++;
         return Task.FromResult(SessionsAnswers.Count > 0 ? SessionsAnswers.Dequeue() : null);
     }
-    public Task ShowPreferencesAsync(PreferencesViewModel preferences) => Task.CompletedTask;
+    /// <summary>The Preferences windows shown.</summary>
+    public List<PreferencesViewModel> PreferencesShown { get; } = new();
+
+    /// <summary>"The user edits" the Preferences window, then clicks OK; null leaves it open (nothing is applied).</summary>
+    public Action<PreferencesViewModel>? EditPreferences { get; set; }
+
+    public Task ShowPreferencesAsync(PreferencesViewModel preferences)
+    {
+        PreferencesShown.Add(preferences);
+        if (EditPreferences is { } edit)
+        {
+            edit(preferences);
+            preferences.OkCommand.Execute(null);
+        }
+        return Task.CompletedTask;
+    }
     public Task<string?> PickFileAsync(string title, IReadOnlyList<FileFilter> filters) => Task.FromResult(PickResult);
 
     public Task<string?> PickSaveFileAsync(string title, string suggestedName, IReadOnlyList<FileFilter> filters)

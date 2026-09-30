@@ -28,7 +28,6 @@ public sealed partial class SessionViewModel
     private SoundManager? _sound;
     private ClientSession? _featureClient;
     private SessionScripting? _featureScripting;
-    private bool _wrapSetByScript;
     private CancellationTokenSource? _imageLoad;
     private FontFamily? _fontOverride;
     private double? _fontSizeOverride;
@@ -47,13 +46,12 @@ public sealed partial class SessionViewModel
     /// <summary>#WRAP: word wrap on or off.</summary>
     [ObservableProperty] public partial bool WordWrap { get; set; } = true;
 
-    /// <summary>The wrap column (0 = the window width): the preferences' unless #WRAP col set one.</summary>
+    /// <summary>The wrap column (0 = the window width): the preferences' (AutoWrap, WrapCol) until #WRAP col sets one.</summary>
     [ObservableProperty] public partial int WrapColumn { get; set; }
 
     /// <summary>#WRAP [column]: turns word wrap on or off; a column wraps there instead of at the window width.</summary>
     public void SetWordWrap(bool enabled, int column)
     {
-        _wrapSetByScript = true;
         WordWrap = enabled;
         WrapColumn = enabled ? Math.Max(0, column) : WrapColumn;
     }
@@ -169,10 +167,10 @@ public sealed partial class SessionViewModel
     /// <summary>#STYLE 4: the colour of links, or null for the theme's.</summary>
     [ObservableProperty] public partial IBrush? LinkForeground { get; set; }
 
-    /// <summary>The output font: the preferences' unless #STYLE 0 font: set one.</summary>
-    public FontFamily OutputFont => _fontOverride ?? Display.OutputFont;
+    /// <summary>The output font: #STYLE 0's, else the session's preference (<c>OutputFontName</c>), else the app's.</summary>
+    public FontFamily OutputFont => _fontOverride ?? _preferredFont ?? Display.OutputFont;
 
-    public double OutputFontSize => _fontSizeOverride ?? Display.OutputFontSize;
+    public double OutputFontSize => _fontSizeOverride ?? _preferredFontSize ?? Display.OutputFontSize;
 
     /// <summary>#STYLE 3: the timestamp style (kept for when the output shows timestamps).</summary>
     public TextStyle TimestampStyle { get; private set; } = TextStyle.Default;
@@ -298,60 +296,15 @@ public sealed partial class SessionViewModel
         hide();
     }
 
-    // ------------------------------------------------------------------ %pref (the UI's preferences)
+    // ------------------------------------------------------------------ %pref (the preferences registry)
 
     /// <summary>
-    /// %pref for the preferences the UI owns: <c>OutputFontName</c>, <c>OutputFontSize</c>, <c>ScrollBack</c>
-    /// (scrollback lines), <c>SplitScroll</c>, <c>KeepSelected</c>, <c>KeypadNav</c>, <c>HistorySize</c> and
-    /// <c>ScrollOnInput</c> (app-wide). Returns the previous value, or null for other ids.
+    /// %pref(name[, value]) for the preferences registry (<see cref="AMud.App.Preferences.PreferenceCatalog"/>, cMUD's
+    /// IDs): the value before the change, or null for a name the registry does not know (the engine handles those). A
+    /// new value is stored where cMUD keeps it (application-wide preferences in the app, the others in this session),
+    /// applied at once and again when the session next opens.
     /// </summary>
-    public string? Preference(string id, string? value)
-    {
-        var p = Shell.Preferences;
-        static string B(bool b) => b ? "1" : "0";
-        bool True() => value is "1" || value?.Equals("true", StringComparison.OrdinalIgnoreCase) == true || value?.Equals("yes", StringComparison.OrdinalIgnoreCase) == true;
-        int? Int() => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
-        string previous;
-        switch (id.Trim().ToLowerInvariant())
-        {
-            case "outputfontname" or "fontname":
-                previous = p.FontFamily;
-                if (!string.IsNullOrWhiteSpace(value)) p.FontFamily = value.Trim();
-                break;
-            case "outputfontsize" or "fontsize":
-                previous = p.FontSize.ToString(CultureInfo.InvariantCulture);
-                if (Int() is { } size) p.FontSize = Math.Clamp(size, 6, 48);
-                break;
-            case "scrollback" or "scrollbacklines" or "buffersize":
-                previous = p.ScrollbackLines.ToString(CultureInfo.InvariantCulture);
-                if (Int() is { } lines) p.ScrollbackLines = Math.Clamp(lines, 100, 1_000_000);
-                break;
-            case "splitscroll" or "splitscrollback":
-                previous = B(p.SplitScrollback);
-                if (value is not null) p.SplitScrollback = True();
-                break;
-            case "keepselected" or "keepinput":
-                previous = B(p.KeepInputSelected);
-                if (value is not null) p.KeepInputSelected = True();
-                break;
-            case "keypadnav" or "keypad":
-                previous = B(p.KeypadNavigation);
-                if (value is not null) p.KeypadNavigation = True();
-                break;
-            case "historysize" or "cmdhistory":
-                previous = p.HistorySize.ToString(CultureInfo.InvariantCulture);
-                if (Int() is { } history) p.HistorySize = Math.Clamp(history, 10, 100_000);
-                break;
-            case "scrolloninput" or "scrollonenter" or "scrolltoendoninput":
-                previous = B(p.ScrollToEndOnInput);
-                if (value is not null) p.ScrollToEndOnInput = True();
-                break;
-            default:
-                return null;
-        }
-        if (value is not null) Shell.PreferencesChangedByScript();
-        return previous;
-    }
+    public string? Preference(string id, string? value) => Shell.Prefs.Script(_session?.Profile, id, value);
 
     // ------------------------------------------------------------------ packages (#LOAD, #UNLOAD, %packages)
 
@@ -450,10 +403,8 @@ public sealed partial class SessionViewModel
         SubscribeDisplay();
         var c = client.Client;
         _featureClient = c;
-        _sound = new SoundManager(Shell.SoundPlayer, new SessionPaths(ProfileDirectory).Sounds)
-        {
-            Muted = client.Profile.Options.TryGetValue(SoundOptionKey, out var sound) && sound is "0" or "off",
-        };
+        _sound = new SoundManager(Shell.SoundPlayer, new SessionPaths(ProfileDirectory).Sounds);
+        ApplySoundPreferences(_sound, client.Profile);
         OnPropertyChanged(nameof(SoundsOn));
         _sound.Problem += OnSoundProblem;
         c.SoundRequested += OnSoundRequested;
@@ -510,17 +461,15 @@ public sealed partial class SessionViewModel
     /// <summary>View › Sounds: the session plays MSP/MXP sounds, #PLAY and beeps.</summary>
     public bool SoundsOn => _sound is { Muted: false };
 
+    /// <summary>View › Sounds: this session's <c>Sound</c> preference (its own value from now on).</summary>
     [RelayCommand]
     private void ToggleSounds()
     {
         if (_sound is null || _session is null) return;
-        _sound.Muted = !_sound.Muted;
-        if (_sound.Muted)
-        {
-            _sound.StopAll();
-            _session.Profile.Options[SoundOptionKey] = "0";
-        }
-        else _session.Profile.Options.Remove(SoundOptionKey);
+        var on = _sound.Muted;
+        if (!on) _sound.StopAll();
+        Shell.Prefs.Set("Sound", _session.Profile, AMud.App.Preferences.PreferenceValues.Bool(on));
+        _sound.Muted = !on;
         OnPropertyChanged(nameof(SoundsOn));
     }
 

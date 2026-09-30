@@ -23,14 +23,15 @@ client session gets both script engines (see *Scripting* below).
 | --- | --- |
 | `Session/` | `IMudSession` (UI-facing session adapter), `ISessionFactory`, `ClientMudSession` + `ClientSessionFactory` (real AMud.Client sessions), `AutoLog` + `AutoLogDetector` (cMUD's AutoLog class and login detection), `AvaloniaScriptDispatcher` (UI thread = script thread), `LoopbackMud` (in-process scripted GMCP MUD + matching map, for `--loopback`, tests and the tour), `DemoSession` (fake MUD) + `DemoAnsi` |
 | `Sound/` | `ISoundPlayer` / `ISoundPlayback` with `MacSoundPlayer` (`afplay`, `NSBeep`), `WindowsSoundPlayer` (winmm MCI, `MessageBeep`), `LinuxSoundPlayer` (`ffplay`/`paplay`/`pw-play`/`aplay`) and `NullSoundPlayer`; `SoundManager` (MSP/MXP rules, #PLAY, #BEEP, #MEDIA, downloads) |
+| `Preferences/` | the preferences registry: `PreferenceDefinition` (id, category, page, kind, default, scope, storage, target, timing), `PreferenceCatalog` (every preference, under cMUD's `%pref` IDs), `PreferenceService` (values, the session → All sessions → default fallback, change notification, `%pref`, profile migration); see *Preferences* |
 | `Scripting/` | `SessionScripting` (a session's zScript + Lua engines, per-profile folders), `ZScriptBridge` (Lua's `IZScriptBridge` over `ZScriptEngine`) |
 | `Mapping/` | `SessionMapper`: one session ↔ its map (open/create/save, GMCP/MXP/text room data, failure messages, movement, mapper events, Fast/Safe/Slow walking, per-profile `MapperSettings`) |
 | `Output/` | `OutputBuffer` — ring-buffer scrollback addressed by absolute line index, plus the prompt/partial line (lines already shown can be replaced and removed); `OutputFormatter` (text, ANSI and HTML for copying and saving) |
 | `Input/` | `KeyNames` (Avalonia key → zMUD notation), `IKeyMacroHandler` + `ProfileKeyMacroHandler` (macro Send/Append/Daisy chain), `CommandHistory`, `WordCompletionIndex`, `ICommandLineController` / `ICommandLineEditor` / `ICommandLineText` |
 | `Controls/` | `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper: highlighting, error underlines, caret), `KeyCaptureBox` (the map control is `AMud.Mapper.UI.MapView`) |
-| `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`, `SessionViewModel.AutoLog.cs`: one tab), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `AutoLogWizardViewModel` (+ `IAutoLogDialogs`), `SettingsEditorViewModel` (+ `.Panels.cs`: tabs, filters, packages, XML) + `SettingNodes.cs` (one node VM per `SettingKind`, drafts) + `SettingEditorSupport.cs` (`SettingFactory`, `SettingSnapshot`), `CompiledCode.cs` (`ScriptAnalysis`, `LuaSyntax`, `AstPrinter`), `PatternWizardViewModel`, `ScriptWizardViewModel` (+ the step view models), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MoveRoomsViewModel`, `MapperPreferencesViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `PreferencesViewModel`, `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`) |
+| `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`, `SessionViewModel.AutoLog.cs`, `SessionViewModel.Preferences.cs`: one tab), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `AutoLogWizardViewModel` (+ `IAutoLogDialogs`), `SettingsEditorViewModel` (+ `.Panels.cs`: tabs, filters, packages, XML) + `SettingNodes.cs` (one node VM per `SettingKind`, drafts) + `SettingEditorSupport.cs` (`SettingFactory`, `SettingSnapshot`), `CompiledCode.cs` (`ScriptAnalysis`, `LuaSyntax`, `AstPrinter`), `PatternWizardViewModel`, `ScriptWizardViewModel` (+ the step view models), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MoveRoomsViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `PreferencesViewModel` (+ `PreferenceItems.cs`: one editor view model per kind of value, the category nodes), `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`) |
 | `Docking/` | `SessionLayout` (a tab's dock layout: the output document and the tools around it), `SessionTools` (the dockables: `OutputDocument`, `MapTool`, `NamedWindowTool`, `StatusStripTool`, `ButtonBarTool`, `DebuggerTool`; tool and dock ids), `SessionDockFactory` (Dock's factory per tab), `LayoutState` (the saved layout, `ILayoutStore`, `FileLayoutStore`, `MemoryLayoutStore`, source-generated JSON), `CmudLayoutImport` (cMUD `.xly` files), `DockSetup` (app-wide Dock settings) |
-| `Views/` | `SessionView` (one tab's content: a `DockControl`), `OutputDocumentView` (find bar, output, #MESSAGE, #IMAGE, command line), the tool views (`NamedWindowView`, `StatusStripView`, `ButtonBarView`, `DebuggerView`; the map is `MapPanel`), `DockViewLocator` (builds them), `ToolHostWindow` (a floating tool's window), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `HelpWindow`, `SettingsEditorWindow` (+ `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `ScriptWizardView`), `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `MapperPreferencesWindow`, `PreferencesWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked or floating), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
+| `Views/` | `SessionView` (one tab's content: a `DockControl`), `OutputDocumentView` (find bar, output, #MESSAGE, #IMAGE, command line), the tool views (`NamedWindowView`, `StatusStripView`, `ButtonBarView`, `DebuggerView`; the map is `MapPanel`), `DockViewLocator` (builds them), `ToolHostWindow` (a floating tool's window), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `HelpWindow`, `SettingsEditorWindow` (+ `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `ScriptWizardView`), `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `PreferencesWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked or floating), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
 | `Services/` | `IProfileStore` + `NativeProfileStore` (session folders, AMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`SessionPaths`/`SessionFolders` (where data lives), `AppDataMigration` (the old app-data folder), `PackageLibrary` (shared packages), `PackageExport` (writing a package back, exports), `PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles`, `CrashReporter` (crash and error logs, the abnormal-exit notice), `BackgroundActivity` (no App Nap while connected) |
 | `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark), the dock chrome's `Dock*` tokens included; `Controls.axaml` — control styles referencing those resources; `Dock.axaml` — the dock chrome (tool menu, document tabs, floating windows, splitters) |
 | `Assets/` | `Highlighting/ZScript.xshd`, `Highlighting/Lua.xshd` for the script editor; `aMUD.png` (a copy of `build/icon/png/aMUD-256.png`), the window icon |
@@ -151,7 +152,7 @@ which is already a real dialog here.
 | `LaunchProgram` (#LAUNCH) | never runs a program: the command line is searched for a URL, a folder or a document (absolute or relative to the profile folder) that is not an executable type and has no execute bit, which the system's default handler opens (`#LAUNCH "notepad.exe notes.txt"` opens notes.txt). Otherwise false. |
 | `EditSetting` (#EDITOR) | the settings editor with the item selected (hidden classes are shown when it is in one). |
 | `ShowHelp` (#HELP) | the command reference window (see *Help*). |
-| `Preference` (%pref) | `OutputFontName`, `OutputFontSize`, `ScrollBack`, `SplitScroll`, `KeepSelected`, `KeypadNav`, `HistorySize`, `ScrollOnInput` (app-wide, saved); null for other ids (the engine keeps those in the profile). |
+| `Preference` (%pref) | the preferences registry (`PreferenceService.Script`, see *Preferences*): cMUD's IDs and aMUD's own, stored where cMUD keeps them (app-wide ones in `aMUD.json`, the others in the session) and applied at once; null for ids the registry does not know (the engine handles those, else keeps them as `pref.<id>`). |
 | `SetSystemStyle` (#STYLE 0-4) | 0: the output's colours, font and size (this session); 1: aMUD's information messages; 2: the command echo (`LocalEchoStyle`); 3: kept for timestamps; 4: link colour. |
 | `SelectedText`, `ClickedLine`, `ClickedWord`, `ClickedColumn`, `MenuCaption` (%selected, %selline, %selword, %selpos, %caption) | the command line's or output's selection; the last right-click in the output (`MudTextView.LastClick`); the caption of the button-menu item or link whose command runs. |
 | `LoadPackage`, `UnloadPackage`, `GetPackages`, `SetPackages` (#LOAD, #UNLOAD, %packages) | see *Packages*. |
@@ -190,7 +191,7 @@ which is already a real dialog here.
   changes; the map is saved and dropped when the last session closes it. While a map is open, `<map>.amud-lock` next
   to it names the process. When another running aMUD holds the map, it opens read-only with a warning in the status
   bar instead of two processes overwriting each other; a lock left by a process that no longer runs is taken over.
-* **Room data.** Where rooms come from is the profile's capture method (Mapper Preferences, `MapperSettings`): **Auto**
+* **Room data.** Where rooms come from is the profile's capture method (Preferences › Mapper, `MapperSettings`): **Auto**
   (the default) uses GMCP `Room.Info` when the MUD sends it, else MXP room tags, else the plain-text capture; **Gmcp**,
   **Mxp**, **Text** and **Scripts** (`#TAG` only) force one. GMCP `Room.Info` → `MapService.OnGmcp` path (tracker). MXP
   room tags (`<RName>`/`<RDesc>`/`<RExits>`/`<RNum>`, and elements with `FLAG="RoomName"`…) are accumulated with
@@ -219,7 +220,7 @@ which is already a real dialog here.
 * **Saving.** The map is saved on disconnect, when the last session using it closes, and every minute when it has
   changes (`AutoSaveInterval`). File › Save Map saves it on demand.
 * **Walking** (double-click, "Walk Here", the search results): computes the path (door commands included per
-  AutoDoor) and walks it with a `MapWalker` in the walk mode (toolbar or Mapper Preferences; stored per profile and
+  AutoDoor) and walks it with a `MapWalker` in the walk mode (toolbar or Preferences › Mapper; stored per profile and
   mirrored to `%walkmode`, else the map's `MapSpeed`, Safe by default). **Fast** and **Safe** send every step at once: with a
   command processor as one speedwalk string (`.3en`) through the session input, so aliases and speedwalk processing
   apply; without one each command is reported to the tracker and sent. Fast then jumps the marker to the destination;
@@ -233,7 +234,7 @@ which is already a real dialog here.
 * a toolbar: zone picker, level ▲/▼, zoom −/+/Fit/**Zone** (zone overview: the whole zone, every level, fits the view),
   centre on me, Follow toggle, mapper mode (Follow / Map / Off), walk mode (Fast / Safe / Slow), **Edit** (with the
   Select / Room / Text tools, undo, redo and delete while it is on), the **search box**, **Zones** (the zone list) and ⚙
-  (Mapper Preferences);
+  (Preferences › Mapper);
 * a **breadcrumb** under the toolbar: the zone's parents and the zone (click to show one), level and room count, and
   Properties… in edit mode;
 * the **zone list** (by name, with room counts; selecting one shows it);
@@ -271,9 +272,11 @@ MXP room data then corrects it. aMUD does not send MUD-specific requests itself:
 [docs/reference/gmcp.md](../../docs/reference/gmcp.md). (`onConnect` is too early: GMCP is not negotiated yet and the
 character is not logged in.)
 
-**Mapper Preferences** (⚙, Settings › Mapper Preferences…; per profile, in `Profile.Options` as `amud.mapper.*`): the
-room capture method and cMUD's text-capture configuration, the failure messages (one pattern per line), the walk mode
-and slow-walk timeout, and **use cMUD colours**. **Zone Properties** edit the name, parent zone (the breadcrumb and
+**Mapper preferences** are the Mapper page of the Preferences window (the toolbar's ⚙ and Settings › Mapper
+Preferences… open it there, for the map's session; per profile, in `Profile.Options` as `amud.mapper.*`, which
+`SessionMapper.ReloadSettings` reads again after a change): the room capture method and cMUD's text-capture
+configuration (with "Use the last room's colour" for the name colour), the failure messages (one pattern per line), the
+walk mode, the slow-walk timeout (`WalkTimeout`), "a timeout aborts the walk" (`AbortWalk`) and **use cMUD colours**. **Zone Properties** edit the name, parent zone (the breadcrumb and
 cMUD's zone tree), background colour and grid spacing/colour as one undo step. `RoomPropertiesWindow` edits the name,
 short name, vnum, kind, colour (with cMUD's standard swatches), cost, notes and Do Not Enter as one undo step.
 `MoveRoomsWindow` (Move…) takes the level and the shift and moves the rooms as one undo step.
@@ -298,7 +301,7 @@ history), named windows, status strip, button bar, mapper, find bar and debugger
 shows each session's connection dot, %iconstate and window name; × closes the tab, which disconnects the session
 (the last tab leaves an empty one). File › Connect… opens the sessions list and connects in a new tab (the welcome
 tab is reused for the first session); connecting from the list closes it. When no session is left open after a tab is
-closed, the list opens again, as at startup (Preferences › "Show the sessions list on startup and when the last session is
+closed, the list opens again, as at startup (Preferences › General › "Show the sessions list on startup and when the last session is
 closed"; `MainWindowViewModel.ShowSessionsAsync` never opens it twice). A session the MUD disconnected keeps its tab, so
 the output can still be read and the session reconnected: that does not open the list, and while such a tab is open
 closing the others does not either. File › Close Session (⌘W); Window › Next/Previous Session and Ctrl+Tab /
@@ -365,7 +368,7 @@ Import Map…, Open Map…, New Map…, Save Map, Log…, Save Scrollback…, Qu
 menu), Edit (Copy, Copy as HTML, Copy with ANSI Colours, Find…, Find Next/Previous, Clear Output), View (Mapper,
 Mapper Window, Map Edit Mode, Settings Editor, Panels ▸, Float Panel ▸, Dock Floating Panels, Reset Layout, Import cMUD
 Layout…, split scrollback, Freeze Output, Lua Command Line, Sounds, text size),
-Settings (Settings Editor, Mapper Preferences, Set Up Auto-Login…), Window (Next/Previous Session, Script Debugger), Help (Command Reference). The window icon is
+Settings (Settings Editor, Mapper Preferences (the Preferences window at its Mapper page), Set Up Auto-Login…), Window (Next/Previous Session, Script Debugger), Help (Command Reference). The window icon is
 `Assets/aMUD.png` (Windows and Linux; macOS uses the bundle's icon).
 
 **Sessions dialog** — profile list with name/address, New/Duplicate/Delete, editable name/host/port/encoding/
@@ -559,6 +562,61 @@ outside while it has a draft is kept and added again on Save.
 
 **Theming** — `RequestedThemeVariant="Default"` follows the OS. All colours are resources in `Styles/Theme.axaml`
 under `ThemeDictionaries`; a macOS-look or classic-zMUD theme is a new dictionary, no code changes.
+
+## Preferences
+
+cMUD's Preferences, as a registry (`Preferences/`) and a window (`PreferencesWindow`).
+
+**The registry.** `PreferenceCatalog` defines every preference aMUD implements (138): its id (cMUD's `%pref` ID where
+cMUD has one, 78 of them; aMUD's own ids are marked "aMUD" in the window), older aliases (`scrollback`, `historysize`...),
+the category and page of the window, the label and help, the kind (bool, integer with a range, text, lines, choice,
+colour, font, character) and default, an optional validation (the mapper's regular expressions, the special
+characters), its scope, where it is stored, which consumers apply it (`PreferenceTarget`) and when a change is seen
+(`PreferenceTiming`: at once, for new text, from the next connection, at the next use).
+
+**Scopes and storage.** `App` preferences are application-wide (cMUD's global INI ones), `ProfileWithAppDefault` ones
+are per session with an application-wide default (cMUD's inherited local ones), `Profile` ones are per session only (the
+mapper, the special characters, the GMCP details). A session's value falls back to the "All sessions" value, then to
+the built-in default (`PreferenceService.Resolve`). Application values are in `aMUD.json`: the typed properties of
+`AppPreferences` for the preferences aMUD had before (same names, so older files load unchanged) and `Values` (by id)
+for the others. Session values are in the profile: the keys that existed before (`amud.mapper.*`, `amud.gmcp.*`,
+`amud.sounds`, `pref.zMUDCompat`, `Profile.Syntax`, `Profile.UseTls`) and `Profile.Options["pref.<id>"]` for the
+others, which is where `%pref` always kept its values, so what scripts set before is applied now.
+
+**Change notification.** `PreferenceService.Set`/`Apply` store, save (`aMUD.json` at once, the profile through the
+background save) and raise `Changed` once per level, with the definitions and the profile (null = the application's
+values). `MainWindowViewModel` applies the theme and the shared `DisplaySettings`; every `SessionViewModel` whose profile
+is concerned applies the change (`SessionViewModel.Preferences.cs`): the output (scrollback, named-window scrollback,
+font, wrapping, default and message colours), the client session's options (the ANSI palette and its encoder for
+colour triggers, telnet switches read at the next connection, local echo and its style, MSP, prompt detection,
+logging), the command line (history, auto-clear, completion), the engine (zMUD compatibility, the undefined-variable
+hint, the history/focus/map-direction characters, the tick timer), GMCP (`ClientSession.ReloadGmcpSettings`), the
+mapper (`SessionMapper.ReloadSettings`) and the sounds. A connecting session applies everything before it connects.
+Values a script changes for the session only (#WRAP, #STYLE, #TSET, #DEFAULT) hold until that preference changes.
+
+**%pref.** `%pref(name[, value])` asks the registry first (`IClientUi.Preference` → `PreferenceService.Script`): it
+returns the effective value, and a new value is stored as cMUD does: an application-wide preference's for the
+application, any other for the session (cMUD's current window). An invalid value changes nothing. Names the registry
+does not know go to the engine (`DoParse`, `TickOn`) or are kept as `pref.<id>` (they read back but do nothing).
+
+**Migration.** `aMUD.json` version 3 turns version 2's `WrapColumn` into `AutoWrap` off and `WrapCol` (0 stays "wrap at
+the window width"). A profile opened for the first time since the registry (`amud.prefs.version` missing) loses the
+`pref.*` copies `%pref` left of the preferences the UI then applied application-wide (`OutputFontSize`, `scrollback`...),
+since those keys now hold per-session values; everything else is read where it is.
+
+**The window** (Preferences… ⌘,; `#CMD Pref…`; the mapper toolbar's ⚙ and Settings › Mapper Preferences… open it at the
+Mapper page for the session). The categories follow cMUD's pages: General, Display (fonts, scrollback, word wrap),
+Colours (schemes, ANSI attributes, foreground, background), Command line (and completion), Keyboard, Scripting (general,
+special characters, tick timer), Session (connection, prompt and echo), Telnet and protocols (telnet, GMCP, GMCP room
+data, MXP, MSP), Logging, Sounds (and downloads) and Mapper (room capture, failed moves, walking and display). A category
+shows all its pages; the search box filters the labels, help texts, `%pref` IDs and pages of every category. The scope
+switch at the top edits "All sessions" or "This session: <name>": in the session scope a row says whether the value is
+the session's own or inherited (and from where), its label is bold when it is the session's own (cMUD's "bold changed
+options"), and ↺ Reset goes back to the inherited value; under All sessions, bold means changed from the default and
+Reset restores it. Session-only preferences are read-only under All sessions. Each row shows its `%pref` ID and, where
+it applies later, when. Edits are drafts, per scope, until **OK** or **Apply**; **Cancel** (or closing the window)
+discards them; an invalid value shows its error and disables OK and Apply. "Reset Shown to Defaults" resets the rows
+shown. The window uses the app theme (dark by default).
 
 ## Where aMUD keeps your data
 
@@ -774,12 +832,28 @@ transcript is how you check what happened.
   Bend Here, dragging a bend, Straighten Link, Remove Bend, the bend saved to the `.dbm`), dragging a link's end to
   another room and dropping it on empty space, the Move dialog (one room, the selection, cancel, invalid input), the
   Room and Text tools, label drag and edit, zone properties, Move to New Zone, the breadcrumb, zone list and zone overview, the
-  Mapper Preferences dialog (applied, stored per profile, validated); the plain-text capture on the loopback MUD without
+  mapper preferences (the toolbar's ⚙ opens Preferences › Mapper for the session; applied, stored per profile, an
+  invalid pattern blocks OK); the plain-text capture on the loopback MUD without
   GMCP (name colour, `look`, "Alas, you cannot go that way." cancelling a move in Map mode, a `#NOMAP` trigger), Slow walks
   (one step in flight, queue indicator, pause on a failed step, resume, clear), Safe and Fast walks, the search (by name
   and vnum, Show, Walk) and the theme / cMUD colour selection; headless renders of the mapper in the light and dark
   themes, with cMUD colours, in edit mode, with search results, the zone list and a slow walk, and the mapper dialogs
   (the Move dialog without binding errors);
+* the preferences (`PreferencesTests`, `PreferenceConsumerTests`): the registry (every definition placed, typed,
+  stored, its default canonical; cMUD's IDs and the older aliases), normalisation (cMUD's `-1`, Delphi `TColor`
+  numbers, choice indexes, ranges), the session → All sessions → default fallback, change notification per level and
+  the saves, `%pref` through a real session (per-session and application-wide values, reads in any case, unknown IDs
+  kept by the engine) and the values applied again at the next start, the migration of a version 2 `aMUD.json` and of
+  existing profile options (mapper, GMCP, zMUDCompat, sounds, `pref.*`, `Profile.Syntax`), and the window: category
+  navigation, search across categories, the scope switch (inherited values, a session's own value, resets in both
+  scopes), OK / Apply / Cancel and invalid values, no session, and a render of every page without binding errors
+  (screenshots with `AMUD_PREFS_SHOTS=<folder>`). One test per group shows the consumers react: output (scrollback,
+  named windows, fonts, wrap and #WRAP, default/message/echo colours), colours (palette, background, bold, lock
+  background, the trigger encoder), the command line (history, auto-clear, completion, keypad), scripting (zMUDCompat,
+  the hint, special characters, the tick timer), telnet (WONT NAWS / DONT GMCP negotiated, MXP, MCP, prompt timeout),
+  GMCP (settings read again), sounds (connect sound, inline and echoed MSP, the beep file from the sound folder, mute,
+  View › Sounds, downloads), logging (ANSI, timestamps, commands, scrollback) and the mapper (`%pref(WalkTimeout)`,
+  capture method, failure messages);
 * the import merge;
 * `NativeProfileStore`;
 * where data lives (`StorageLayoutTests`, `PackageLibraryTests`, `MapStorageTests`, `ProfilePersistenceTests`; the
@@ -918,7 +992,7 @@ and appends the flood measurements to `flood-timing.txt`.
 * Package editor: no undo beyond Revert (the Pattern wizard has its own Undo/Redo); cMUD's "Convert step" and dragging
   wizard steps are not there (Move up/down are); the Compiled Code tab shows the parsed tree, not cMUD's byte code;
   drag and drop works within the tree only (not between editor windows).
-* Output: no timestamps column; logs are plain/ANSI/HTML with no format or timestamp options; selection highlight covers
+* Output: no timestamps column (logs can have them: Preferences › Logging); selection highlight covers
   text runs only (not the trailing end-of-line area); blink is not animated. Scroll bar is in logical-line units
   (wrapped lines count as one). With word wrap off, long lines are cut (no horizontal scrolling).
 * Sessions are tabs of one window; they cannot be torn off into their own windows, and the open tabs are not restored
@@ -932,4 +1006,8 @@ and appends the flood measurements to `flood-timing.txt`.
   * slow walks send the next step on the room confirmation, not on the following prompt (`PromptStepSlow`).
 * Network backpressure: a server that sends faster than the UI thread can parse builds up a queue (memory, output
   latency). The UI stays responsive, but the queue is unbounded.
-* Preferences are app-wide; per-profile display options (`Profile.Options`) are not surfaced yet.
+* Preferences: the registry has the preferences aMUD implements; the others of cMUD's `%pref` list only read back what
+  a script set (see §19 of [the gap analysis](../../docs/status/cmud-features-gap.md)). The imported package's cMUD
+  `config` rows are kept for export but not mapped to preferences (their numeric IDs are not documented). Colours
+  apply to text received from now on (the lines already shown keep theirs). There is one level of inheritance (a
+  session inherits All sessions), not cMUD's per-module chain.

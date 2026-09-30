@@ -28,6 +28,12 @@ public sealed partial class CommandInputViewModel(Action<string> submit, int his
     /// <summary>zMUD behaviour: keep the sent command in the box, selected.</summary>
     public bool KeepSelected { get; set; }
 
+    /// <summary>Tab also completes words from the MUD output after the tab words (the <c>TabOutputWords</c> preference; Shift+Tab always does).</summary>
+    public bool CompleteFromOutput { get; set; } = true;
+
+    /// <summary>Words completed from the MUD output with Shift+Tab are lower-cased (cMUD's <c>ForceLower</c>).</summary>
+    public bool LowerCaseOutputCompletions { get; set; }
+
     /// <summary>Server turned echo off (password prompt): mask the text and keep it out of history.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PasswordChar), nameof(Watermark))]
@@ -123,7 +129,7 @@ public sealed partial class CommandInputViewModel(Action<string> submit, int his
                 }
             }
             if (prefix.Length == 0) return null;
-            _candidates = Candidates(profile, prefix);
+            _candidates = Candidates(profile, prefix, fromOutput: outputOnly || CompleteFromOutput, lower: outputOnly && LowerCaseOutputCompletions);
             if (_candidates.Count == 0) return null;
             _beforeWord = text[..start];
             _afterCaret = text[caret..];
@@ -142,7 +148,7 @@ public sealed partial class CommandInputViewModel(Action<string> submit, int his
     }
 
     /// <summary>The completions of <paramref name="prefix"/>: the profile's tab words (in order) first, then the output's words.</summary>
-    private List<string> Candidates(Profile? profile, string prefix)
+    private List<string> Candidates(Profile? profile, string prefix, bool fromOutput = true, bool lower = false)
     {
         var list = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -150,8 +156,13 @@ public sealed partial class CommandInputViewModel(Action<string> submit, int his
             foreach (var tab in profile.Active<TabWord>())
                 if (tab.Name.Length > prefix.Length && tab.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && seen.Add(tab.Name))
                     list.Add(tab.Name);
+        if (!fromOutput) return list;
         foreach (var word in Words.Complete(prefix))
-            if (seen.Add(word)) list.Add(word);
+        {
+            // Lower-cased completions keep what was typed, so only the completed part changes case.
+            var completed = lower ? prefix + word[prefix.Length..].ToLowerInvariant() : word;
+            if (seen.Add(completed)) list.Add(completed);
+        }
         return list;
     }
 

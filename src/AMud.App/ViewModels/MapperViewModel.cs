@@ -53,7 +53,7 @@ public sealed partial class MapperViewModel : ViewModelBase
 
     public bool HasNoMap => _map is null;
 
-    /// <summary>Dialogs (label text, zone properties, mapper preferences), supplied by the view layer.</summary>
+    /// <summary>Dialogs (label text, zone properties, moving rooms), supplied by the view layer.</summary>
     public IMapperDialogs? Dialogs { get; set; }
 
     [ObservableProperty]
@@ -667,17 +667,18 @@ public sealed partial class MapperViewModel : ViewModelBase
         return true;
     }
 
-    /// <summary>Opens the Mapper Preferences dialog (room capture, failure messages, walking, colours) for the profile.</summary>
+    /// <summary>
+    /// The toolbar's ⚙: the Preferences window at its Mapper page (room capture, failure messages, walking, colours),
+    /// for this session (<see cref="OpenPreferences"/>, set by the session tab).
+    /// </summary>
     [RelayCommand]
     private async Task ShowPreferencesAsync()
     {
-        if (_mapper is null || Dialogs is null) return;
-        var capture = _mapper.TextCapture;
-        var vm = new MapperPreferencesViewModel(_mapper.Settings,
-            () => capture?.LastNameColor is { } c ? c.ToHex() : null, _mapper.Profile.Name);
-        if (!await Dialogs.ShowMapperPreferencesAsync(vm) || !vm.Accepted) return;
-        _mapper.Settings = vm.Result;
+        if (OpenPreferences is { } open) await open();
     }
+
+    /// <summary>Opens the Preferences window at the Mapper page for this map's session (set by the session tab).</summary>
+    public Func<Task>? OpenPreferences { get; set; }
 
     // ------------------------------------------------------------------ edit mode
 

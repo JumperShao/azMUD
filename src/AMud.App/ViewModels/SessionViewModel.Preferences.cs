@@ -1,0 +1,204 @@
+using AMud.App.Preferences;
+using AMud.App.Sound;
+using AMud.Client.Ansi;
+using AMud.Core.Model;
+using AMud.Core.Text;
+using Avalonia.Media;
+
+namespace AMud.App.ViewModels;
+
+/// <summary>
+/// The preferences of a session tab: every consumer in the tab (the output, the command line, the client session's
+/// telnet, ANSI and logging options, the script engine, the sounds and the mapper) reads its values from the registry
+/// (<see cref="PreferenceService"/>) for the tab's profile, and applies them again when they change.
+/// </summary>
+public sealed partial class SessionViewModel
+{
+    private FontFamily? _preferredFont;
+    private string? _preferredFontName;
+    private double? _preferredFontSize;
+
+    /// <summary>The profile the preferences are read for (null in an empty tab: the application's values).</summary>
+    private Profile? PreferenceProfile => _session?.Profile;
+
+    /// <summary>A preference changed: apply it when it concerns this tab (its profile's values, or the application's).</summary>
+    internal void OnPreferencesChanged(PreferencesChangedEventArgs e)
+    {
+        if (_disposed || !e.Affects(PreferenceProfile)) return;
+        ApplyPreferences(e);
+    }
+
+    /// <summary>
+    /// Applies the preferences to this tab: all of them when <paramref name="changed"/> is null (a new tab, a session
+    /// that is about to connect), else the ones that changed. Values a script can change for the session only (#WRAP,
+    /// #STYLE, #TSET...) are re-applied only when the preference itself changed.
+    /// </summary>
+    internal void ApplyPreferences(PreferencesChangedEventArgs? changed = null)
+    {
+        var p = Shell.Prefs;
+        var profile = PreferenceProfile;
+        bool Changed(params string[] ids) => changed is null || ids.Any(changed.Contains);
+        var targets = changed?.Targets ?? PreferenceTarget.All;
+        var client = Client?.Client;
+        var engine = Client?.Scripting?.ZScript;
+
+        if ((targets & PreferenceTarget.Output) != 0)
+        {
+            Output.Capacity = p.GetInt("MemMain", profile);
+            var child = p.GetInt("MemChild", profile);
+            foreach (var window in NamedWindows) window.Output.Capacity = child;
+            // Only a real change re-lays out the output.
+            var fontName = p.Get("OutputFontName", profile);
+            if (_preferredFontName != fontName)
+            {
+                _preferredFontName = fontName;
+                _preferredFont = new FontFamily(fontName);
+                OnPropertyChanged(nameof(OutputFont));
+            }
+            var fontSize = p.GetDouble("OutputFontSize", profile);
+            if (_preferredFontSize != fontSize)
+            {
+                _preferredFontSize = fontSize;
+                OnPropertyChanged(nameof(OutputFontSize));
+            }
+            if (Changed("WordWrap", "AutoWrap", "WrapCol"))
+            {
+                WordWrap = p.GetBool("WordWrap", profile);
+                WrapColumn = p.GetBool("AutoWrap", profile) ? 0 : p.GetInt("WrapCol", profile);
+                engine?.SetWordWrapState(WordWrap, WrapColumn);
+            }
+            if (Changed("DefColor")) OutputForeground = Brush(p.GetColor("DefColor", profile));
+            if (Changed("DefBackColor")) OutputBackground = Brush(p.GetColor("DefBackColor", profile));
+            if (Changed("MessageColor") && p.GetColor("MessageColor", profile) is { } info)
+                LocalStyle = LocalStyle with { Foreground = info };
+            if (client is not null && Changed("CommandColor", "CommandStyle"))
+                client.Options.LocalEchoStyle = new TextStyle(p.GetColor("CommandColor", profile) ?? RgbColor.FromHex("#C0C000"), RgbColor.Default,
+                    p.Get("CommandStyle", profile) switch
+                    {
+                        "bold" => TextAttributes.Bold,
+                        "italic" => TextAttributes.Italic,
+                        "underline" => TextAttributes.Underline,
+                        _ => TextAttributes.None,
+                    });
+        }
+
+        if (client is not null && (targets & PreferenceTarget.Colors) != 0) ApplyColorPreferences(client, p, profile);
+
+        if ((targets & PreferenceTarget.CommandLine) != 0)
+        {
+            Input.History.Capacity = p.GetInt("HistoryNum", null);
+            Input.KeepSelected = !p.GetBool("AutoClear", null);
+            Input.CompleteFromOutput = p.GetBool("TabOutputWords", profile);
+            Input.LowerCaseOutputCompletions = p.GetBool("ForceLower", null);
+        }
+
+        if ((targets & PreferenceTarget.Scripting) != 0)
+        {
+            if (client is not null) client.Options.LocalEcho = p.GetBool("EchoCom", profile);
+            if (engine is not null && profile is not null)
+            {
+                engine.WarnUndefinedVariables = p.GetBool("WarnUndefinedVars", profile);
+                engine.History.Capacity = p.GetInt("HistoryNum", null);
+                char? Char(string id) => (changed is null ? p.Stored(p.Definition(id), profile) : changed.Contains(id) ? p.Get(id, profile) : null) is { Length: > 0 } c ? c[0] : null;
+                if (Char("iHistChar") is { } hist) engine.HistoryChar = hist;
+                if (Char("iFocusChar") is { } focus) engine.FocusChar = focus;
+                if (Char("iMapDirChar") is { } mapDir) engine.MapDirChar = mapDir;
+                string[] ticks = ["TickTime", "TickMargin", "TickMess", "TickCommand"];
+                if (changed is null ? ticks.Any(t => p.Stored(p.Definition(t), profile) is not null) : ticks.Any(changed.Contains))
+                    engine.ConfigureTicks(TimeSpan.FromSeconds(p.GetInt("TickTime", profile)), TimeSpan.FromSeconds(p.GetInt("TickMargin", profile)),
+                        p.GetBool("TickMess", profile), p.Get("TickCommand", profile));
+            }
+        }
+
+        if (client is not null && (targets & (PreferenceTarget.Protocols | PreferenceTarget.Logging)) != 0)
+        {
+            var o = client.Options;
+            var telnet = o.Telnet;
+            telnet.EnableNaws = p.GetBool("DoNAWS", profile);
+            telnet.EnableEndOfRecord = p.GetBool("DoEOR", profile);
+            telnet.EnableMccp2 = telnet.EnableMccp1 = p.GetBool("DoMCCP", profile);
+            telnet.EnableCharset = p.GetBool("DoCharset", profile);
+            telnet.EnableMsdp = p.GetBool("DoMSDP", profile);
+            telnet.EnableMssp = p.GetBool("DoMSSP", profile);
+            telnet.TerminalType = p.Get("TermType", profile);
+            telnet.EnableGmcp = p.GetBool("DoGMCP", profile);
+            o.EnableMcp = p.GetBool("DoMCP", profile);
+            o.EnableMxp = telnet.EnableMxp = p.GetBool("DoMXP", profile);
+            o.EnableMsp = telnet.EnableMsp = p.GetBool("DoMSP", profile);
+            o.InlineMsp = p.GetBool("InlineMSP", profile);
+            o.EchoMsp = p.GetBool("EchoMSP", profile);
+            o.PromptTimeout = TimeSpan.FromMilliseconds(p.GetInt("PromptTimeout", profile));
+            o.PromptMarkerEndsLine = p.GetBool("PromptMarkerEndsLine", profile);
+            o.EchoOnPromptLine = p.GetBool("EchoOnPromptLine", profile);
+            o.LogCommands = p.GetBool("LogCommands", profile);
+            o.LogGaggedLines = p.GetBool("LogGagged", profile);
+        }
+
+        // Read by the client when a connection opens; after a change, the running session reads them again now.
+        if (client is not null && changed is not null && (targets & PreferenceTarget.Gmcp) != 0) client.ReloadGmcpSettings();
+
+        if (changed is not null && (targets & PreferenceTarget.Mapper) != 0 && _sessionMapper is { } mapper && ReferenceEquals(mapper.Profile, profile))
+            mapper.ReloadSettings();
+
+        if (_sound is { } sound && profile is not null && (targets & PreferenceTarget.Sound) != 0)
+        {
+            var wasMuted = sound.Muted;
+            ApplySoundPreferences(sound, profile);
+            if (sound.Muted && !wasMuted) sound.StopAll();
+            OnPropertyChanged(nameof(SoundsOn));
+        }
+    }
+
+    /// <summary>The ANSI palette (<c>ForeCol*</c>, <c>BackCol*</c>), bold (<c>ANSIBold</c>) and <c>LockBack</c>, for the parser and the colour triggers.</summary>
+    private static void ApplyColorPreferences(AMud.Client.ClientSession client, PreferenceService p, Profile? profile)
+    {
+        var fore = new RgbColor[16];
+        for (var ansi = 0; ansi < 16; ansi++)
+            fore[ansi] = p.GetColor($"ForeCol{PreferenceCatalog.DosOfAnsi(ansi)}", profile) ?? AnsiPalette.ZMud[ansi];
+        var back = (RgbColor[])fore.Clone();
+        var backDiffers = false;
+        for (var ansi = 0; ansi < 8; ansi++)
+        {
+            back[ansi] = p.GetColor($"BackCol{PreferenceCatalog.DosOfAnsi(ansi)}", profile) ?? AnsiPalette.ZMud[ansi];
+            backDiffers |= back[ansi] != fore[ansi];
+        }
+        var palette = new AnsiPalette(fore);
+        var backPalette = backDiffers ? new AnsiPalette(back) : null;
+        var boldAsBright = p.Get("ANSIBold", profile) != "bold";
+        var ansiOptions = client.Options.Ansi;
+        ansiOptions.Palette = palette;
+        ansiOptions.BackgroundPalette = backPalette;
+        ansiOptions.BoldAsBright = boldAsBright;
+        ansiOptions.IgnoreBackground = p.GetBool("LockBack", profile);
+        // Colour triggers encode the lines back to ANSI with the same palette, so they keep matching.
+        var encoder = client.Triggers.Encoder;
+        encoder.Palette = palette;
+        encoder.BackgroundPalette = backPalette;
+        encoder.BoldAsBright = boldAsBright;
+    }
+
+    private void ApplySoundPreferences(SoundManager sound, Profile profile)
+    {
+        var p = Shell.Prefs;
+        sound.Muted = !p.GetBool("Sound", profile);
+        sound.ExtraDirectory = p.Get("SoundDir", null) is { Length: > 0 } dir ? dir : null;
+        sound.BeepFile = p.Get("BeepSound", null) is { Length: > 0 } beep ? beep : null;
+        sound.AllowDownloads = p.GetBool("DownloadSound", profile);
+        sound.PlayAfterDownload = p.GetBool("DownloadPlay", profile);
+        sound.PreferredUrl = p.Get("SoundURL", profile) is { Length: > 0 } url ? url : null;
+    }
+
+    /// <summary>Plays the file of a sound preference (<c>ConnectSound</c>, <c>DisconnectSound</c>) through the session's sounds.</summary>
+    private void PlayPreferenceSound(string id)
+    {
+        if (_sound is { } sound && Shell.Prefs.Get(id, null) is { Length: > 0 } file) sound.PlayFile(file, ProfileDirectory);
+    }
+
+    /// <summary>What the Preferences window's suggestion buttons offer for this session (the mapper's last room-name colour).</summary>
+    internal IReadOnlyDictionary<string, Func<string?>> PreferenceSuggestions() => new Dictionary<string, Func<string?>>
+    {
+        ["MapNameColor"] = () => _sessionMapper?.TextCapture?.LastNameColor is { } c ? c.ToHex() : null,
+    };
+
+    private static IBrush? Brush(RgbColor? color) => color is { } c ? new SolidColorBrush(Avalonia.Media.Color.FromRgb(c.R, c.G, c.B)) : null;
+}

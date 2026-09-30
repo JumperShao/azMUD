@@ -32,6 +32,7 @@ public sealed class SoundManager : IDisposable
     private readonly object _gate = new();
     private readonly List<Playing> _scripted = new();
     private Playing? _sound, _music;
+    private readonly HashSet<string> _downloaded = new(StringComparer.Ordinal);
     private bool _disposed;
 
     /// <param name="player">Plays the files.</param>
@@ -48,11 +49,35 @@ public sealed class SoundManager : IDisposable
 
     public string SoundsDirectory { get; }
 
-    /// <summary>The MSP default download URL (set by <c>!!SOUND(Off U=...)</c> or <c>!!MUSIC(Off U=...)</c>).</summary>
-    public string? DefaultUrl { get; private set; }
+    /// <summary>
+    /// The MSP default download URL: set by <c>!!SOUND(Off U=...)</c> or <c>!!MUSIC(Off U=...)</c>, else the
+    /// <see cref="PreferredUrl"/>.
+    /// </summary>
+    public string? DefaultUrl
+    {
+        get => _defaultUrl ?? (PreferredUrl is { Length: > 0 } url ? url : null);
+        private set => _defaultUrl = value;
+    }
+
+    private string? _defaultUrl;
+
+    /// <summary>The <c>SoundURL</c> preference: where missing sounds come from until the MUD names a URL.</summary>
+    public string? PreferredUrl { get; set; }
 
     /// <summary>Sounds are off (the user's preference): requests are ignored.</summary>
     public bool Muted { get; set; }
+
+    /// <summary>The <c>SoundDir</c> preference: a folder searched after <see cref="SoundsDirectory"/>; null = none.</summary>
+    public string? ExtraDirectory { get; set; }
+
+    /// <summary>The <c>BeepSound</c> preference: a file played for #BEEP and the bell instead of the system beep; null = the beep.</summary>
+    public string? BeepFile { get; set; }
+
+    /// <summary>The <c>DownloadSound</c> preference: missing MSP/MXP sounds are downloaded (on by default).</summary>
+    public bool AllowDownloads { get; set; } = true;
+
+    /// <summary>The <c>DownloadPlay</c> preference: a sound that had to be downloaded is played once it is there (on by default).</summary>
+    public bool PlayAfterDownload { get; set; } = true;
 
     /// <summary>The file of the sound playing on the MSP sound channel, or null.</summary>
     public string? CurrentSound { get { lock (_gate) return _sound?.File; } }
@@ -96,6 +121,9 @@ public sealed class SoundManager : IDisposable
             Problem?.Invoke($"Sound not found: {request.FileName}");
             return;
         }
+        bool downloaded;
+        lock (_gate) downloaded = _downloaded.Remove(file);
+        if (downloaded && !PlayAfterDownload) return; // cached for next time
         var playing = new Playing(file, request.Volume, request.Repeats == 0 ? 1 : request.Repeats, request.Priority, request);
         lock (_gate)
         {
@@ -146,10 +174,18 @@ public sealed class SoundManager : IDisposable
         _ = RunAsync(playing, music: false);
     }
 
-    /// <summary>The system beep (#BEEP, the telnet bell).</summary>
+    /// <summary>The system beep (#BEEP, the telnet bell), or the <see cref="BeepFile"/>.</summary>
     public void Beep()
     {
-        if (!Muted && !_disposed) _player.Beep();
+        if (Muted || _disposed) return;
+        if (BeepFile is { Length: > 0 } beep && FindScriptFile(beep.Trim().Trim('"'), null) is { } file)
+        {
+            var playing = new Playing(file, 100, 1, 0, null);
+            lock (_gate) _scripted.Add(playing);
+            _ = RunAsync(playing, music: false);
+            return;
+        }
+        _player.Beep();
     }
 
     /// <summary>#MEDIA: <c>stop</c>/<c>close</c> stop everything, <c>pause</c> pauses, <c>play</c>/<c>resume</c> resume.</summary>
@@ -237,11 +273,16 @@ public sealed class SoundManager : IDisposable
         var folders = new List<string>();
         if (request.Type is { Length: > 0 } type) folders.Add(Path.Combine(SoundsDirectory, type));
         folders.Add(SoundsDirectory);
+        if (ExtraDirectory is { Length: > 0 } extra)
+        {
+            if (request.Type is { Length: > 0 } extraType) folders.Add(Path.Combine(extra, extraType));
+            folders.Add(extra);
+        }
         foreach (var folder in folders)
             if (FindLocal(folder, name, extensions) is { } found) return found;
 
         // Download: U (or the default URL) + type folder + file name, cached under the sounds folder.
-        if (name.IndexOfAny(['*', '?']) >= 0) return null;
+        if (!AllowDownloads || name.IndexOfAny(['*', '?']) >= 0) return null;
         var baseUrl = request.Url is { Length: > 0 } u ? u : DefaultUrl;
         if (baseUrl is null) return null;
         var fileName = Path.HasExtension(name) ? name : name + extensions[0];
@@ -261,7 +302,9 @@ public sealed class SoundManager : IDisposable
         if (uri.Scheme is not ("http" or "https")) return null;
         var target = Path.GetFullPath(Path.Combine(SoundsDirectory, relative.Replace('/', Path.DirectorySeparatorChar)));
         if (!target.StartsWith(Path.GetFullPath(SoundsDirectory), StringComparison.Ordinal)) return null;
-        return await DownloadAsync(uri, target) ? target : null;
+        if (!await DownloadAsync(uri, target)) return null;
+        lock (_gate) _downloaded.Add(target);
+        return target;
     }
 
     private async Task<bool> DownloadAsync(Uri uri, string target)
@@ -333,11 +376,19 @@ public sealed class SoundManager : IDisposable
         return null;
     }
 
-    /// <summary>A #PLAY file: an absolute path, else relative to <paramref name="baseDirectory"/> or the sounds folder.</summary>
-    private string? FindScriptFile(string path, string? baseDirectory)
+    /// <summary>
+    /// A #PLAY file: an absolute path, else relative to the sounds folder, <paramref name="baseDirectory"/> or the
+    /// <see cref="ExtraDirectory"/>.
+    /// </summary>
+    private string? FindScriptFile(string path, string? baseDirectory) => FindFile(path, SoundsDirectory, baseDirectory, ExtraDirectory);
+
+    /// <summary>A sound file: an absolute path, else the first of <paramref name="folders"/> that has it; null when none has.</summary>
+    public static string? FindFile(string? path, params string?[] folders)
     {
+        path = path?.Trim().Trim('"');
+        if (string.IsNullOrEmpty(path)) return null;
         if (Path.IsPathRooted(path)) return File.Exists(path) ? path : null;
-        foreach (var folder in new[] { SoundsDirectory, baseDirectory }.OfType<string>())
+        foreach (var folder in folders.OfType<string>().Where(f => f.Length > 0))
         {
             var candidate = Path.GetFullPath(Path.Combine(folder, path));
             if (File.Exists(candidate)) return candidate;

@@ -168,6 +168,17 @@ public sealed class SessionMapper : IDisposable
     public event EventHandler? SettingsChanged;
 
     /// <summary>
+    /// Reads the settings again from the profile's options (the Preferences window or <c>%pref</c> changed them) and
+    /// applies them, without writing them back.
+    /// </summary>
+    public void ReloadSettings()
+    {
+        _settings = MapperSettings.Load(Profile.Options);
+        ApplySettings();
+        SettingsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
     /// The walk mode used by map walks (<c>%walkmode</c>): the profile's setting, else the map's <c>MapSpeed</c>.
     /// Setting it updates both.
     /// </summary>

@@ -18,8 +18,13 @@ public sealed class AnsiEncoder
         BoldAsBright = boldAsBright;
     }
 
-    public AnsiPalette Palette { get; }
-    public bool BoldAsBright { get; }
+    /// <summary>The palette colours are matched against (settable, so a session follows a changed palette).</summary>
+    public AnsiPalette Palette { get; set; }
+
+    public bool BoldAsBright { get; set; }
+
+    /// <summary>The background colours (SGR 40–47) when they differ from <see cref="Palette"/>'s; null = <see cref="Palette"/>.</summary>
+    public AnsiPalette? BackgroundPalette { get; set; }
 
     /// <summary>Emit OSC 8 sequences for <see cref="TextStyle.Link"/>.</summary>
     public bool IncludeLinks { get; init; }
@@ -145,6 +150,11 @@ public sealed class AnsiEncoder
         }
 
         var index = Palette.IndexOf(color);
+        if (!foreground && BackgroundPalette is { } back)
+        {
+            var b = back.IndexOf(color);
+            if (b is >= 0 and < 8) index = b;
+        }
         if (index >= 0)
         {
             if (foreground && BoldAsBright && bold)

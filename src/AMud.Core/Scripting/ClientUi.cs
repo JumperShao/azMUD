@@ -212,7 +212,8 @@ public interface IClientUi
     /// <summary>
     /// %pref(id, value): a user-interface preference (cMUD preference ids such as <c>Clock</c>, <c>OutputFontName</c>).
     /// Returns its value before the change, or null when the UI does not know the preference. A non-null
-    /// <paramref name="newValue"/> changes it.
+    /// <paramref name="newValue"/> changes it. The UI is asked first: a preference it knows is its own (it stores and
+    /// applies it); for other ids the engine uses its own preferences, else keeps the value as <c>pref.id</c>.
     /// </summary>
     string? Preference(string id, string? newValue) => null;
 

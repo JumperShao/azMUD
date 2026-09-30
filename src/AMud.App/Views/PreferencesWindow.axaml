@@ -4,58 +4,217 @@
         x:Class="AMud.App.Views.PreferencesWindow"
         x:DataType="vm:PreferencesViewModel"
         Title="Preferences"
-        Width="560" SizeToContent="Height" CanResize="False"
+        Width="940" Height="660" MinWidth="720" MinHeight="460"
         WindowStartupLocation="CenterOwner">
-  <StackPanel Margin="20" Spacing="14">
-    <TextBlock Classes="sectionHeader" Text="Appearance" />
-    <Grid ColumnDefinitions="150,*" RowDefinitions="Auto" RowSpacing="10">
-      <TextBlock Classes="fieldLabel" Text="Theme" />
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-        <ComboBox ItemsSource="{x:Static vm:PreferencesViewModel.Themes}" SelectedItem="{Binding Theme}" Width="160" />
-        <TextBlock Classes="detail" VerticalAlignment="Center" Text="Dark suits most MUDs' colours" />
+  <!-- cMUD's Preferences editor: the categories on the left, a search over all of them, the scope at the top ("All
+       sessions" or the session's own values, which inherit the rest), and explicit OK / Apply / Cancel. -->
+  <Window.Styles>
+    <Style Selector="Border.prefsBar">
+      <Setter Property="Background" Value="{DynamicResource TitleBarBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+      <Setter Property="Padding" Value="12,8" />
+    </Style>
+    <Style Selector="RadioButton.scope">
+      <Setter Property="Margin" Value="0,0,14,0" />
+    </Style>
+    <Style Selector="TreeView.prefsTree">
+      <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    </Style>
+    <Style Selector="TreeView.prefsTree TreeViewItem">
+      <Setter Property="MinHeight" Value="26" />
+    </Style>
+    <Style Selector="Border.prefRow">
+      <Setter Property="Padding" Value="0,7" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style Selector="TextBlock.prefLabel">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,12,0" />
+    </Style>
+    <Style Selector="TextBlock.prefNote">
+      <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.prefError">
+      <Setter Property="Foreground" Value="{DynamicResource ErrorForegroundBrush}" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.prefId">
+      <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+    </Style>
+    <Style Selector="Button.reset">
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Margin" Value="8,0,0,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBox.code">
+      <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+    </Style>
+    <Style Selector="TextBlock.groupTitle">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Margin" Value="0,14,0,2" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorAccentBrush}" />
+    </Style>
+  </Window.Styles>
+
+  <!-- One editor per kind of value; each item's row (label, editor, reset, notes) is the ItemTemplate below. -->
+  <Window.DataTemplates>
+    <DataTemplate DataType="vm:BoolPreferenceItem">
+      <CheckBox IsChecked="{Binding IsChecked}" IsEnabled="{Binding IsEditable}" VerticalAlignment="Center" />
+    </DataTemplate>
+    <DataTemplate DataType="vm:IntegerPreferenceItem">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <NumericUpDown Value="{Binding Number}" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Increment="{Binding Increment}"
+                       FormatString="0" Width="150" IsEnabled="{Binding IsEditable}" />
+        <TextBlock Classes="detail" Text="{Binding Unit}" />
       </StackPanel>
-    </Grid>
-
-    <TextBlock Classes="sectionHeader" Text="Output" />
-    <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
-      <TextBlock Classes="fieldLabel" Text="Font" />
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-        <AutoCompleteBox Text="{Binding FontFamilyName}" ItemsSource="{Binding FontFamilies}" FilterMode="ContainsOrdinal"
-                         MinimumPrefixLength="0" Width="240" />
-        <NumericUpDown Value="{Binding FontSize}" Minimum="6" Maximum="48" Increment="1" FormatString="0.#" Width="110" />
-        <Button Content="Default" Command="{Binding ResetFontCommand}" />
+    </DataTemplate>
+    <DataTemplate DataType="vm:ChoicePreferenceItem">
+      <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" MinWidth="220" IsEnabled="{Binding IsEditable}" />
+    </DataTemplate>
+    <DataTemplate DataType="vm:MultilinePreferenceItem">
+      <TextBox Text="{Binding Text}" AcceptsReturn="True" TextWrapping="NoWrap" Height="104" MaxWidth="520" Classes="code"
+               PlaceholderText="{Binding Placeholder}" IsEnabled="{Binding IsEditable}" />
+    </DataTemplate>
+    <DataTemplate DataType="vm:TextPreferenceItem">
+      <TextBox Text="{Binding Text}" PlaceholderText="{Binding Placeholder}" MaxLength="{Binding MaxLength}" Width="{Binding EditorWidth}"
+               MaxWidth="520" HorizontalAlignment="{Binding EditorAlignment}" Classes.code="{Binding IsCode}" IsEnabled="{Binding IsEditable}" />
+    </DataTemplate>
+    <DataTemplate DataType="vm:FontPreferenceItem">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <AutoCompleteBox Text="{Binding Text}" ItemsSource="{Binding FontFamilies}" FilterMode="ContainsOrdinal" MinimumPrefixLength="0"
+                         Width="260" IsEnabled="{Binding IsEditable}" />
+        <TextBlock Text="Aa 0123 {}" FontFamily="{Binding PreviewFont}" VerticalAlignment="Center" />
       </StackPanel>
-      <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Scrollback lines" />
-      <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding ScrollbackLines}" Minimum="500" Maximum="1000000"
-                     Increment="1000" FormatString="0" Width="160" HorizontalAlignment="Left" />
-      <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Wrap column" />
-      <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8">
-        <NumericUpDown Value="{Binding WrapColumn}" Minimum="0" Maximum="1000" Increment="1" FormatString="0" Width="160" />
-        <TextBlock Classes="detail" Text="0 = wrap at window width" />
+    </DataTemplate>
+    <DataTemplate DataType="vm:ColorPreferenceItem">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Border Width="24" Height="24" CornerRadius="3" BorderThickness="1" BorderBrush="{DynamicResource ChromeBorderBrush}"
+                Background="{Binding Brush}" VerticalAlignment="Center" ToolTip.Tip="{Binding Text}" />
+        <TextBox Text="{Binding Text}" PlaceholderText="{Binding Placeholder}" Width="130" Classes="code" IsEnabled="{Binding IsEditable}" />
+        <Button Content="Palette ▾" IsEnabled="{Binding IsEditable}" ToolTip.Tip="Pick a standard colour">
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft">
+              <ItemsControl ItemsSource="{Binding Swatches}" Width="236">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:ColorSwatch">
+                    <Button Classes="swatch" Width="24" Height="24" Background="{Binding Brush}" ToolTip.Tip="{Binding Tip}"
+                            Command="{Binding $parent[ItemsControl].((vm:ColorPreferenceItem)DataContext).PickCommand, FallbackValue={x:Null}}"
+                            CommandParameter="{Binding}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
       </StackPanel>
-      <CheckBox Grid.Row="3" Grid.Column="1" Content="Split screen while scrolled back (live output pane)" IsChecked="{Binding SplitScrollback}" />
+    </DataTemplate>
+  </Window.DataTemplates>
+
+  <DockPanel>
+    <!-- Scope and search -->
+    <Border DockPanel.Dock="Top" Classes="prefsBar" BorderThickness="0,0,0,1">
+      <DockPanel>
+        <TextBox DockPanel.Dock="Right" x:Name="SearchBox" Text="{Binding SearchText}" Width="260"
+                 PlaceholderText="Search all preferences" />
+        <StackPanel Spacing="3">
+          <StackPanel Orientation="Horizontal">
+            <RadioButton Classes="scope" GroupName="scope" Content="All sessions" IsChecked="{Binding IsAllSessionsScope}" />
+            <RadioButton Classes="scope" GroupName="scope" Content="{Binding SessionScopeCaption}" IsChecked="{Binding IsSessionScope}"
+                         IsEnabled="{Binding HasSession}" />
+          </StackPanel>
+          <TextBlock Classes="prefNote" Text="{Binding ScopeHint}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- OK / Apply / Cancel -->
+    <Border DockPanel.Dock="Bottom" Classes="prefsBar" BorderThickness="0,1,0,0">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+          <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
+          <Button Content="Apply" Command="{Binding ApplyCommand}" />
+          <Button Content="OK" Command="{Binding OkCommand}" IsDefault="True" Classes="accent" />
+        </StackPanel>
+        <Button DockPanel.Dock="Left" Content="Reset Shown to Defaults" Command="{Binding ResetShownCommand}"
+                ToolTip.Tip="Resets the preferences shown in the current scope (a session's values go back to the inherited ones)" />
+        <TextBlock Classes="detail" Text="{Binding ChangesText}" Margin="14,0,0,0" />
+      </DockPanel>
+    </Border>
+
+    <Grid ColumnDefinitions="230,*">
+      <Border BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="0,0,1,0">
+        <TreeView x:Name="Tree" Classes="prefsTree" ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedNode}">
+          <TreeView.Styles>
+            <Style Selector="TreeViewItem" x:DataType="vm:PreferencePageNode">
+              <Setter Property="IsExpanded" Value="{Binding IsExpanded}" />
+            </Style>
+          </TreeView.Styles>
+          <TreeView.ItemTemplate>
+            <TreeDataTemplate DataType="vm:PreferencePageNode" ItemsSource="{Binding Children}">
+              <TextBlock Text="{Binding Title}" />
+            </TreeDataTemplate>
+          </TreeView.ItemTemplate>
+        </TreeView>
+      </Border>
+
+      <ScrollViewer Grid.Column="1" x:Name="Pages" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="20,12,20,16">
+          <TextBlock Classes="sectionHeader" Text="{Binding Heading}" />
+          <ItemsControl ItemsSource="{Binding Groups}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:PreferenceGroupViewModel">
+                <StackPanel>
+                  <TextBlock Classes="groupTitle" Text="{Binding Title}"
+                             IsVisible="{Binding Title, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  <ItemsControl ItemsSource="{Binding Items}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:PreferenceItemViewModel">
+                        <Border Classes="prefRow">
+                          <Grid ColumnDefinitions="260,*,Auto" RowDefinitions="Auto,Auto">
+                            <TextBlock Classes="prefLabel" Text="{Binding Label}" FontWeight="{Binding LabelWeight}" />
+                            <DockPanel Grid.Column="1" VerticalAlignment="Center">
+                              <Button DockPanel.Dock="Right" Content="{Binding SuggestionCaption}" Command="{Binding SuggestCommand}" IsEnabled="{Binding CanSuggest}"
+                                      IsVisible="{Binding HasSuggestion}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                              <ContentControl Content="{Binding}" VerticalAlignment="Center" HorizontalContentAlignment="Stretch" />
+                            </DockPanel>
+                            <Button Grid.Column="2" Classes="reset" Content="↺ Reset" Command="{Binding ResetCommand}" IsVisible="{Binding CanReset}"
+                                    ToolTip.Tip="{Binding ResetTip}" />
+                            <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4,0,0" Spacing="1">
+                              <TextBlock Classes="prefError" Text="{Binding Error}" IsVisible="{Binding HasError}" />
+                              <TextBlock Classes="prefNote" Text="{Binding Help}" IsVisible="{Binding HasHelp}" />
+                              <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock Classes="prefNote" Text="{Binding SourceText}" />
+                                <TextBlock Classes="prefNote" Text="{Binding TimingText}" IsVisible="{Binding HasTiming}" />
+                              </StackPanel>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Classes="prefId" Text="{Binding IdText}" Margin="0,4,12,0" VerticalAlignment="Top" />
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
     </Grid>
-
-    <TextBlock Classes="sectionHeader" Text="Command line" />
-    <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
-      <TextBlock Classes="fieldLabel" Text="History size" />
-      <NumericUpDown Grid.Column="1" Value="{Binding HistorySize}" Minimum="10" Maximum="10000" Increment="50"
-                     FormatString="0" Width="160" HorizontalAlignment="Left" />
-      <CheckBox Grid.Row="1" Grid.Column="1" Content="Keep the command after sending, selected (zMUD style)" IsChecked="{Binding KeepInputSelected}" />
-      <CheckBox Grid.Row="2" Grid.Column="1" Content="Scroll to the end when sending a command" IsChecked="{Binding ScrollToEndOnInput}" />
-      <CheckBox Grid.Row="3" Grid.Column="1" Content="Numeric keypad walks (KEY_PAD8 = north, …)" IsChecked="{Binding KeypadNavigation}" />
-      <CheckBox Grid.Row="4" Grid.Column="1" IsChecked="{Binding WarnUndefinedVariables}"
-                ToolTip.Tip="someone@example.com sends amud.com when there is no @example variable, as in cMUD; type ~@ for a literal @">
-        <TextBlock Text="Warn when typed text expands an undefined @variable" TextWrapping="Wrap" />
-      </CheckBox>
-    </Grid>
-
-    <TextBlock Classes="sectionHeader" Text="Startup" />
-    <CheckBox Content="Show the sessions list on startup and when the last session is closed" IsChecked="{Binding ShowSessionsOnStartup}" Margin="150,0,0,0" />
-
-    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
-      <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
-      <Button Content="OK" Command="{Binding OkCommand}" IsDefault="True" Classes="accent" />
-    </StackPanel>
-  </StackPanel>
+  </DockPanel>
 </Window>

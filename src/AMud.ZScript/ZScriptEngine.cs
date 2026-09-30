@@ -125,6 +125,29 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
 
     internal ClientState State { get; } = new();
 
+    /// <summary>
+    /// Sets the tick timer (the host's saved <c>TickTime</c>, <c>TickMargin</c>, <c>TickMess</c> and <c>TickCommand</c>
+    /// preferences). A running timer keeps running with the new interval. An empty command means none.
+    /// </summary>
+    public void ConfigureTicks(TimeSpan interval, TimeSpan margin, bool showMessage, string? warningCommand)
+    {
+        if (interval >= TimeSpan.FromSeconds(1))
+        {
+            if (Ticks.Running) Ticks.SetInterval(interval);
+            else Ticks.Interval = interval;
+        }
+        if (margin >= TimeSpan.FromSeconds(1)) Ticks.Margin = margin;
+        Ticks.ShowMessage = showMessage;
+        Ticks.WarningCommand = string.IsNullOrEmpty(warningCommand) ? null : warningCommand;
+    }
+
+    /// <summary>The word-wrap state <c>%pref(WordWrap)</c> and <c>#WRAP</c> start from (the host applies its saved preference).</summary>
+    public void SetWordWrapState(bool wordWrap, int column)
+    {
+        State.WordWrap = wordWrap;
+        State.WrapColumn = Math.Max(0, column);
+    }
+
     public ScriptLanguage Language => ScriptLanguage.ZScript;
 
     public ZScriptOptions Options { get; }

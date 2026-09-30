@@ -20,13 +20,6 @@ public sealed partial class WindowService : IMapperDialogs
         return await dialog.ShowDialog<bool>(MapperOwner());
     }
 
-    public async Task<bool> ShowMapperPreferencesAsync(MapperPreferencesViewModel preferences)
-    {
-        var dialog = new MapperPreferencesWindow { DataContext = preferences };
-        preferences.CloseRequested += accepted => dialog.Close(accepted);
-        return await dialog.ShowDialog<bool>(MapperOwner());
-    }
-
     public async Task<bool> ShowMoveRoomsAsync(MoveRoomsViewModel move)
     {
         var dialog = new MoveRoomsWindow { DataContext = move };

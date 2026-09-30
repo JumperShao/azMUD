@@ -426,32 +426,42 @@ public class MapperEditingTests
     }
 
     [AvaloniaFact]
-    public async Task MapperPreferences_ApplyAndPersistPerProfile_AndValidate()
+    public async Task MapperPreferences_FromTheToolbar_ApplyAndPersistPerProfile_AndValidate()
     {
         using var f = new Fixture();
         await Ui.WaitUntil(() => f.Mapper.HasMap, what: "map opened");
-        f.Windows.EditMapperPreferences = p =>
+        // The toolbar's ⚙ opens the Preferences window at its Mapper page, for this session.
+        f.Windows.EditPreferences = p =>
         {
-            p.CaptureMethod = RoomCaptureMethod.Text;
-            p.NameColor = "bold yellow";
-            p.FailurePatterns = "^Nope\n^Ouch";
-            p.WalkMode = MapperPreferencesViewModel.WalkModes.Single(w => w.Mode == AMud.Mapper.Walking.WalkMode.Slow);
-            p.UseCmudColors = true;
+            Assert.Equal("Mapper", p.SelectedNode!.Category);
+            Assert.True(p.IsSessionScope);
+            ((ChoicePreferenceItem)p.Item("MapCapture")!).Selected = p.Item("MapCapture")!.Definition.Choices.Single(c => c.Value == "Text");
+            ((TextPreferenceItem)p.Item("MapNameColor")!).Text = "bold yellow";
+            ((MultilinePreferenceItem)p.Item("MapFailures")!).Text = "^Nope\n^Ouch";
+            ((ChoicePreferenceItem)p.Item("MapWalkMode")!).Selected = p.Item("MapWalkMode")!.Definition.Choices.Single(c => c.Value == "Slow");
+            ((BoolPreferenceItem)p.Item("MapCmudColors")!).IsChecked = true;
         };
         await f.Mapper.ShowPreferencesCommand.ExecuteAsync(null);
+        Assert.Single(f.Windows.PreferencesShown);
         var settings = f.Vm.SessionMapper!.Settings;
         Assert.Equal(RoomCaptureMethod.Text, settings.CaptureMethod);
+        Assert.Equal("bold yellow", settings.NameColor);
         Assert.Equal(["^Nope", "^Ouch"], settings.FailurePatterns);
         Assert.Equal(AMud.Mapper.Walking.WalkMode.Slow, f.Mapper.WalkMode);
         Assert.Equal("Text", f.Profile.Options["amud.mapper.capture"]);
         Assert.Equal("1", f.Profile.Options["amud.mapper.cmudcolors"]);
         Assert.False(f.Mapper.View.Settings.UsesTheme); // cMUD colours
 
-        // An invalid pattern keeps the dialog open with an error.
-        var vm = new MapperPreferencesViewModel(settings) { ExitPattern = "(unclosed" };
+        // An invalid pattern is an error, which keeps OK and Apply from storing anything.
+        var vm = f.Vm.CreatePreferencesViewModel("Mapper", sessionScope: true);
+        var exits = (TextPreferenceItem)vm.Item("MapExitPattern")!;
+        exits.Text = "(unclosed";
+        Assert.True(exits.HasError);
+        Assert.Contains("regular expression", exits.Error);
+        Assert.False(vm.ApplyCommand.CanExecute(null));
         vm.OkCommand.Execute(null);
         Assert.False(vm.Accepted);
-        Assert.Contains("exit pattern", vm.Error);
+        Assert.NotEqual("(unclosed", f.Vm.SessionMapper.Settings.ExitPattern);
     }
 
     [AvaloniaFact]
@@ -459,12 +469,6 @@ public class MapperEditingTests
     {
         using var f = new Fixture();
         await Ui.WaitUntil(() => f.Mapper.HasMap, what: "map opened");
-        var prefs = new MapperPreferencesWindow { DataContext = new MapperPreferencesViewModel(new MapperSettings(), () => "#FFFF55", "Editor") };
-        prefs.Show();
-        Ui.Drain();
-        using (var frame = prefs.CaptureRenderedFrame()!) MapperRenderTests.Save(frame, "mapper-preferences.png");
-        prefs.Close();
-
         var zone = new ZonePropertiesWindow { DataContext = new ZonePropertiesViewModel(f.Mapper.Map!, f.Mapper.View.Zone!) };
         zone.Show();
         Ui.Drain();

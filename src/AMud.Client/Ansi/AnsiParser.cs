@@ -20,6 +20,15 @@ public sealed class AnsiParserOptions
     /// <summary>Bold (SGR 1) turns the basic colours 30–37 into their bright variants, as zMUD does.</summary>
     public bool BoldAsBright { get; set; } = true;
 
+    /// <summary>
+    /// The 8 background colours (SGR 40–47; cMUD's <c>BackCol0</c>…<c>BackCol7</c>), when they differ from the
+    /// foreground palette's first 8; null = <see cref="Palette"/>.
+    /// </summary>
+    public AnsiPalette? BackgroundPalette { get; set; }
+
+    /// <summary>Ignore the background colours the MUD sends (cMUD's Lock Background, <c>LockBack</c>).</summary>
+    public bool IgnoreBackground { get; set; }
+
     /// <summary>Tab stops every N columns; 0 keeps tab characters in the text.</summary>
     public int TabWidth { get; set; } = 8;
 
@@ -299,7 +308,7 @@ public sealed class AnsiParser
         {
             case 'm':
                 _sgr.Apply(p);
-                _style = _sgr.Resolve(Options.Palette, Options.BoldAsBright);
+                _style = _sgr.Resolve(Options);
                 break;
             case 'z':
                 _sink.LineMode(int.TryParse(p, out var mode) ? mode : 0);
@@ -318,7 +327,7 @@ public sealed class AnsiParser
         if (uriStart < 0) return;
         var uri = s[(uriStart + 1)..];
         _sgr.Link = uri.Length == 0 ? null : uri;
-        _style = _sgr.Resolve(Options.Palette, Options.BoldAsBright);
+        _style = _sgr.Resolve(Options);
     }
 
     /// <summary>Parses a complete piece of text into lines (a trailing partial line is included).</summary>

@@ -62,7 +62,8 @@ stops the send, and `LineContext.Gagged` (#GAG) only hides the echo, KB 2739) â†
 ## Lines and prompts (zMUD behaviour)
 
 - A complete line becomes a `LineContext`. MSP `!!SOUND(...)`/`!!MUSIC(...)` triggers are removed
-  and raised as `MediaRequested`. Triggers then run and may gag or modify the line. The line is
+  and raised as `MediaRequested` (`Options.InlineMsp` off: only when the line starts with one; `Options.EchoMsp`: the
+  trigger text stays in the line). Triggers then run and may gag or modify the line. The line is
   shown through `LineAdded` unless it is gagged, and any `InsertAfter` lines follow it.
 - A partial line becomes a **prompt** when `IAC GA` or `IAC EOR` arrives, or after
   `Options.PromptTimeout` (250 ms by default). At that point the OnPrompt triggers fire and
@@ -145,7 +146,11 @@ stops the send, and `LineContext.Gagged` (#GAG) only hides the echo, KB 2739) â†
     still run).
   - `GagBlock` (#GAGBLOCK): gags the lines after the one that set it, up to a blank line, which is shown and ends
     the block.
-- `LineContext.ExcludeFromLog` (#GAGLOG) keeps a displayed line out of the session log.
+- `LineContext.ExcludeFromLog` (#GAGLOG) keeps a displayed line out of the session log; `Options.LogCommands` off
+  keeps the command echo out of it (a prompt with the command appended is logged without the command).
+- Colours are resolved when text arrives, with `Options.Ansi` (`AnsiParserOptions`): the palette, `BoldAsBright`, a
+  separate `BackgroundPalette` for SGR 40â€“47 and `IgnoreBackground` (cMUD's Lock Background). All are settable on a
+  running session; set `Triggers.Encoder`'s palettes too, so colour triggers keep matching.
 
 ## Classes
 

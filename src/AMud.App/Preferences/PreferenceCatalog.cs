@@ -1,0 +1,771 @@
+using System.Globalization;
+using AMud.App.Services;
+using AMud.Client.Ansi;
+using AMud.Client.Gmcp;
+using AMud.Core.Model;
+using AMud.Mapper.Services;
+using AMud.Mapper.Tracking;
+using static AMud.App.Preferences.PreferenceValues;
+
+namespace AMud.App.Preferences;
+
+/// <summary>
+/// The preferences registry: every preference aMUD implements, with its cMUD <c>%pref</c> ID (or aMUD's own id), its
+/// place in the Preferences window, type, default, scope and storage. Consumers read the values through
+/// <see cref="PreferenceService"/>; <see cref="PreferenceDefinition.Target"/> says which of them re-apply a change.
+/// </summary>
+/// <remarks>
+/// Storage keeps the keys aMUD used before the registry, so existing files load unchanged: the typed properties of
+/// <see cref="AppPreferences"/>, the <c>amud.mapper.*</c>, <c>amud.gmcp.*</c>, <c>amud.sounds</c> and
+/// <c>pref.zMUDCompat</c> profile options and <see cref="Profile.Syntax"/>. New application-wide values go to
+/// <see cref="AppPreferences.Values"/> under the id, new per-session values to <c>Profile.Options["pref.&lt;id&gt;"]</c>,
+/// which is also where <c>%pref</c> kept every value before (so those are re-applied now).
+/// </remarks>
+public sealed class PreferenceCatalog
+{
+    /// <summary>The categories of the Preferences window, in order, each with its pages in order.</summary>
+    public static IReadOnlyList<(string Category, string[] Pages)> Layout { get; } =
+    [
+        ("General", ["Appearance", "Startup", "Package editor"]),
+        ("Display", ["Fonts", "Scrollback", "Word wrap"]),
+        ("Colours", ["Schemes", "ANSI attributes", "Foreground", "Background"]),
+        ("Command line", ["Command line", "Completion"]),
+        ("Keyboard", ["Keys"]),
+        ("Scripting", ["General", "Special characters", "Tick timer"]),
+        ("Session", ["Connection", "Prompt and echo"]),
+        ("Telnet and protocols", ["Telnet", "GMCP", "GMCP room data", "MXP", "MSP"]),
+        ("Logging", ["Logging"]),
+        ("Sounds", ["Sounds", "Downloads"]),
+        ("Mapper", ["Room capture", "Failed moves", "Walking and display"]),
+    ];
+
+    /// <summary>cMUD's colour numbers (DOS order: 1 blue, 4 red…), which the ForeCol and BackCol IDs use.</summary>
+    internal static readonly string[] DosColorNames =
+    [
+        "Black", "Blue", "Green", "Cyan", "Red", "Magenta", "Brown", "Grey",
+        "Dark grey", "Light blue", "Light green", "Light cyan", "Light red", "Light magenta", "Yellow", "White",
+    ];
+
+    /// <summary>The shared catalog (after the static data it uses).</summary>
+    public static PreferenceCatalog Default { get; } = new();
+
+    private readonly Dictionary<string, PreferenceDefinition> _byName = new(StringComparer.OrdinalIgnoreCase);
+
+    public PreferenceCatalog()
+    {
+        var list = new List<PreferenceDefinition>();
+        General(list);
+        Display(list);
+        Colours(list);
+        CommandLine(list);
+        Scripting(list);
+        Session(list);
+        Protocols(list);
+        Logging(list);
+        Sounds(list);
+        Mapper(list);
+        Definitions = list;
+        foreach (var d in list)
+        {
+            if (!_byName.TryAdd(d.Id, d)) throw new InvalidOperationException($"Duplicate preference id {d.Id}.");
+            foreach (var alias in d.Aliases)
+                if (!_byName.TryAdd(alias, d)) throw new InvalidOperationException($"Duplicate preference alias {alias}.");
+        }
+    }
+
+    /// <summary>Every preference, in the Preferences window's order.</summary>
+    public IReadOnlyList<PreferenceDefinition> Definitions { get; }
+
+    /// <summary>The preference a <c>%pref</c> name (id or alias, any case) refers to, or null.</summary>
+    public PreferenceDefinition? Find(string name) => _byName.GetValueOrDefault(name.Trim());
+
+    /// <summary>The preference with this id; throws for an unknown id (a programming error).</summary>
+    public PreferenceDefinition this[string id] =>
+        _byName.TryGetValue(id, out var d) ? d : throw new KeyNotFoundException($"No preference {id}.");
+
+    // ------------------------------------------------------------------ storage helpers
+
+    private static AppSlot AppBool(Func<AppPreferences, bool> get, Action<AppPreferences, bool> set, bool defaultValue) =>
+        new(p => Bool(get(p)), (p, v) => set(p, v is null ? defaultValue : v == "1"));
+
+    private static AppSlot AppInt(Func<AppPreferences, int> get, Action<AppPreferences, int> set, int defaultValue) =>
+        new(p => Int(get(p)), (p, v) => set(p, v is null ? defaultValue : int.Parse(v, CultureInfo.InvariantCulture)));
+
+    private static AppSlot AppText(Func<AppPreferences, string> get, Action<AppPreferences, string> set, string defaultValue) =>
+        new(p => get(p), (p, v) => set(p, v ?? defaultValue));
+
+    private static ProfileSlot SyntaxChar(Func<ScriptSyntaxOptions, char> get, Action<ScriptSyntaxOptions, char> set, char defaultValue) =>
+        new(p => get(p.Syntax) is var c && c != defaultValue ? c.ToString() : null,
+            (p, v) => set(p.Syntax, string.IsNullOrEmpty(v) ? defaultValue : v[0]));
+
+    private static string? ValidSpecialChar(string value) =>
+        value.Length == 1 && (char.IsLetterOrDigit(value[0]) || char.IsWhiteSpace(value[0]))
+            ? "Use a punctuation character (letters, digits and spaces would break ordinary commands)."
+            : null;
+
+    private static string? ValidRegex(string value) =>
+        MapperSettings.ValidatePattern(value) is { } error ? $"Not a valid regular expression: {error}" : null;
+
+    private static string Pref(string id) => "pref." + id;
+
+    // ------------------------------------------------------------------ General
+
+    private static void General(List<PreferenceDefinition> l)
+    {
+        l.Add(new("ThemeName", "General", "Appearance", "Theme", PreferenceKind.Choice, "Dark")
+        {
+            IsCmud = true,
+            Aliases = ["Theme"],
+            Help = "Dark suits most MUDs' colours. System follows the operating system's light or dark mode.",
+            Choices = [new("Dark", "Dark"), new("Light", "Light"), new("System", "Follow the system")],
+            AppStorage = AppText(p => p.Theme, (p, v) => p.Theme = v, "Dark"),
+            Target = PreferenceTarget.Theme,
+        });
+        l.Add(new("ShowSessionsOnStartup", "General", "Startup", "Show the sessions list on startup and when the last session is closed",
+            PreferenceKind.Bool, "1")
+        {
+            AppStorage = AppBool(p => p.ShowSessionsOnStartup, (p, v) => p.ShowSessionsOnStartup = v, true),
+            Target = PreferenceTarget.App,
+            Help = "Off: aMUD starts with an empty tab; File › Connect… opens the list.",
+        });
+        l.Add(new("HideScriptWizard", "General", "Package editor", "Hide the wizard by default", PreferenceKind.Bool, "0")
+        {
+            AppStorage = AppBool(p => p.HideScriptWizard, (p, v) => p.HideScriptWizard = v, false),
+            Target = PreferenceTarget.App,
+            Help = "The package editor shows the Script Text tab first instead of the Pattern and Script wizards.",
+        });
+    }
+
+    // ------------------------------------------------------------------ Display
+
+    private static void Display(List<PreferenceDefinition> l)
+    {
+        l.Add(new("OutputFontName", "Display", "Fonts", "Output font", PreferenceKind.Font, PlatformInfo.DefaultMonospaceFont)
+        {
+            IsCmud = true,
+            Aliases = ["FontName"],
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppText(p => p.FontFamily, (p, v) => p.FontFamily = v, PlatformInfo.DefaultMonospaceFont),
+            ProfileStorage = ProfileSlot.Option(Pref("OutputFontName")),
+            Target = PreferenceTarget.Output,
+            Help = "The font of the MUD output and the command line. A monospaced font keeps MUD maps and tables aligned.",
+        });
+        l.Add(new("OutputFontSize", "Display", "Fonts", "Output font size", PreferenceKind.Integer, Number(PlatformInfo.DefaultFontSize))
+        {
+            IsCmud = true,
+            Aliases = ["FontSize"],
+            Min = 6, Max = 48, Unit = "pt",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = new(p => Number(p.FontSize), (p, v) => p.FontSize = v is null ? PlatformInfo.DefaultFontSize : double.Parse(v, CultureInfo.InvariantCulture)),
+            ProfileStorage = ProfileSlot.Option(Pref("OutputFontSize")),
+            Target = PreferenceTarget.Output,
+            Help = "View › Bigger/Smaller Text changes the size for all sessions.",
+        });
+        l.Add(new("MemMain", "Display", "Scrollback", "Scrollback lines", PreferenceKind.Integer, "20000")
+        {
+            IsCmud = true,
+            Aliases = ["ScrollBack", "ScrollbackLines", "BufferSize"],
+            Min = 500, Max = 1_000_000, Step = 1000, Unit = "lines",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppInt(p => p.ScrollbackLines, (p, v) => p.ScrollbackLines = v, 20_000),
+            ProfileStorage = ProfileSlot.Option(Pref("MemMain")),
+            Target = PreferenceTarget.Output,
+            Help = "How many lines of the main output are kept; older lines are dropped.",
+        });
+        l.Add(new("MemChild", "Display", "Scrollback", "Scrollback lines of named windows", PreferenceKind.Integer, "5000")
+        {
+            IsCmud = true,
+            Min = 100, Max = 1_000_000, Step = 500, Unit = "lines",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("MemChild"),
+            ProfileStorage = ProfileSlot.Option(Pref("MemChild")),
+            Target = PreferenceTarget.Output,
+            Help = "The windows #WIN, #CAPTURE and MXP <DEST> create.",
+        });
+        l.Add(new("SplitScroll", "Display", "Scrollback", "Split screen while scrolled back (live output pane)", PreferenceKind.Bool, "1")
+        {
+            Aliases = ["SplitScrollback"],
+            AppStorage = AppBool(p => p.SplitScrollback, (p, v) => p.SplitScrollback = v, true),
+            Target = PreferenceTarget.Output,
+            Help = "While you read the scrollback, the newest output stays visible in a pane at the bottom (zMUD's split screen).",
+        });
+        l.Add(new("WordWrap", "Display", "Word wrap", "Word wrap", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("WordWrap"),
+            ProfileStorage = ProfileSlot.Option(Pref("WordWrap")),
+            Target = PreferenceTarget.Output,
+            Help = "Off: long lines are cut at the right edge. #WRAP changes it for the session until the next change here.",
+        });
+        l.Add(new("AutoWrap", "Display", "Word wrap", "Wrap at the window width", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("AutoWrap"),
+            ProfileStorage = ProfileSlot.Option(Pref("AutoWrap")),
+            Target = PreferenceTarget.Output,
+            Help = "Off: lines wrap at the wrap column below.",
+        });
+        l.Add(new("WrapCol", "Display", "Word wrap", "Wrap column", PreferenceKind.Integer, "80")
+        {
+            IsCmud = true,
+            Min = 20, Max = 1000, Unit = "columns",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("WrapCol"),
+            ProfileStorage = ProfileSlot.Option(Pref("WrapCol")),
+            Target = PreferenceTarget.Output,
+            Help = "Used when \"Wrap at the window width\" is off.",
+        });
+    }
+
+    // ------------------------------------------------------------------ Colours
+
+    private static void Colours(List<PreferenceDefinition> l)
+    {
+        l.Add(new("DefColor", "Colours", "Schemes", "Default text colour", PreferenceKind.Color, "")
+        {
+            IsCmud = true,
+            AllowEmpty = true, Placeholder = "the theme's",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("DefColor"),
+            ProfileStorage = ProfileSlot.Option(Pref("DefColor")),
+            Target = PreferenceTarget.Output,
+            Help = "Text the MUD sends without colour codes. Empty: the theme's (light grey on dark, dark grey on light). #STYLE 0 changes it for the session.",
+        });
+        l.Add(new("DefBackColor", "Colours", "Schemes", "Window background", PreferenceKind.Color, "")
+        {
+            AllowEmpty = true, Placeholder = "the theme's",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("DefBackColor"),
+            ProfileStorage = ProfileSlot.Option(Pref("DefBackColor")),
+            Target = PreferenceTarget.Output,
+            Help = "The output's background. Empty: the theme's.",
+        });
+        l.Add(new("MessageColor", "Colours", "Schemes", "aMUD information messages", PreferenceKind.Color, "#4F9DDE")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("MessageColor"),
+            ProfileStorage = ProfileSlot.Option(Pref("MessageColor")),
+            Target = PreferenceTarget.Output,
+            Help = "\"Connecting to…\", \"Disconnected\" and aMUD's other messages in the output (#STYLE 1).",
+        });
+        l.Add(new("CommandColor", "Colours", "Schemes", "Command echo", PreferenceKind.Color, "#C0C000")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("CommandColor"),
+            ProfileStorage = ProfileSlot.Option(Pref("CommandColor")),
+            Target = PreferenceTarget.Output,
+            Help = "The commands you send, as echoed in the output (#STYLE 2).",
+        });
+        l.Add(new("CommandStyle", "Colours", "Schemes", "Command echo style", PreferenceKind.Choice, "normal")
+        {
+            Choices = [new("normal", "Normal"), new("bold", "Bold"), new("italic", "Italic"), new("underline", "Underlined")],
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("CommandStyle"),
+            ProfileStorage = ProfileSlot.Option(Pref("CommandStyle")),
+            Target = PreferenceTarget.Output,
+        });
+        l.Add(new("ANSIBold", "Colours", "ANSI attributes", "ANSI bold (ESC[1m)", PreferenceKind.Choice, "highlight")
+        {
+            IsCmud = true,
+            Choices = [new("highlight", "Brighter colour (and bold font)"), new("bold", "Bold font only")],
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("ANSIBold"),
+            ProfileStorage = ProfileSlot.Option(Pref("ANSIBold")),
+            Target = PreferenceTarget.Colors,
+            Timing = PreferenceTiming.NewText,
+            Help = "zMUD and cMUD show bold as the bright colour (bold red is light red). Colour triggers follow the setting.",
+            Keywords = "bold as bright highlight",
+        });
+        // Shown in ANSI order (the normal colours, then the bright ones); the IDs use cMUD's colour numbers.
+        foreach (var ansi in Enumerable.Range(0, 16))
+        {
+            var dos = DosOfAnsi(ansi);
+            l.Add(new($"ForeCol{dos}", "Colours", "Foreground", $"{dos,2}  {DosColorNames[dos]}", PreferenceKind.Color, AnsiPalette.ZMud[ansi].ToHex())
+            {
+                IsCmud = true,
+                Scope = PreferenceScope.ProfileWithAppDefault,
+                AppStorage = AppSlot.Value($"ForeCol{dos}"),
+                ProfileStorage = ProfileSlot.Option(Pref($"ForeCol{dos}")),
+                Target = PreferenceTarget.Colors,
+                Timing = PreferenceTiming.NewText,
+                Help = ansi < 8 ? $"ANSI colour {30 + ansi} (ESC[{30 + ansi}m)." : $"ANSI colour {30 + ansi - 8} with bold, or {90 + ansi - 8}.",
+                Keywords = "palette ansi",
+            });
+        }
+        foreach (var ansi in Enumerable.Range(0, 8))
+        {
+            var dos = DosOfAnsi(ansi);
+            l.Add(new($"BackCol{dos}", "Colours", "Background", $"{dos,2}  {DosColorNames[dos]}", PreferenceKind.Color, AnsiPalette.ZMud[ansi].ToHex())
+            {
+                IsCmud = true,
+                Scope = PreferenceScope.ProfileWithAppDefault,
+                AppStorage = AppSlot.Value($"BackCol{dos}"),
+                ProfileStorage = ProfileSlot.Option(Pref($"BackCol{dos}")),
+                Target = PreferenceTarget.Colors,
+                Timing = PreferenceTiming.NewText,
+                Help = $"ANSI background {40 + ansi} (ESC[{40 + ansi}m).",
+                Keywords = "palette ansi",
+            });
+        }
+        l.Add(new("LockBack", "Colours", "Background", "Lock the background (ignore the MUD's background colours)", PreferenceKind.Bool, "0")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("LockBack"),
+            ProfileStorage = ProfileSlot.Option(Pref("LockBack")),
+            Target = PreferenceTarget.Colors,
+            Timing = PreferenceTiming.NewText,
+        });
+    }
+
+    /// <summary>cMUD's colour number (DOS order) of an ANSI palette index 0..15.</summary>
+    internal static int DosOfAnsi(int ansi)
+    {
+        for (var dos = 0; dos < 16; dos++)
+            if (CmudColors.AnsiIndexOfDos(dos) == ansi) return dos;
+        return ansi;
+    }
+
+    // ------------------------------------------------------------------ Command line and keyboard
+
+    private static void CommandLine(List<PreferenceDefinition> l)
+    {
+        l.Add(new("HistoryNum", "Command line", "Command line", "Commands kept in the history", PreferenceKind.Integer, "500")
+        {
+            IsCmud = true,
+            Aliases = ["HistorySize", "CmdHistory"],
+            Min = 10, Max = 100_000, Step = 50, Unit = "commands",
+            AppStorage = AppInt(p => p.HistorySize, (p, v) => p.HistorySize = v, 500),
+            Target = PreferenceTarget.CommandLine | PreferenceTarget.Scripting,
+            Help = "Up and Down recall them; the history is saved with each session. Also the size of the ! history.",
+        });
+        l.Add(new("AutoClear", "Command line", "Command line", "Clear the command line after sending", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            AppStorage = new(p => Bool(!p.KeepInputSelected), (p, v) => p.KeepInputSelected = v == "0"),
+            Target = PreferenceTarget.CommandLine,
+            Help = "Off (zMUD style): the command stays, selected, so Enter sends it again and typing replaces it.",
+        });
+        l.Add(new("KeepSelected", "Command line", "Command line", "Keep the command after sending, selected", PreferenceKind.Bool, "0")
+        {
+            Aliases = ["KeepInput"],
+            Hidden = true, // AutoClear's inverse, kept for older scripts
+            AppStorage = AppBool(p => p.KeepInputSelected, (p, v) => p.KeepInputSelected = v, false),
+            Target = PreferenceTarget.CommandLine,
+        });
+        l.Add(new("ScrollOnInput", "Command line", "Command line", "Scroll to the end when sending a command", PreferenceKind.Bool, "1")
+        {
+            Aliases = ["ScrollOnEnter", "ScrollToEndOnInput"],
+            AppStorage = AppBool(p => p.ScrollToEndOnInput, (p, v) => p.ScrollToEndOnInput = v, true),
+            Target = PreferenceTarget.CommandLine,
+        });
+        l.Add(new("TabOutputWords", "Command line", "Completion", "Tab also completes words from the MUD output", PreferenceKind.Bool, "1")
+        {
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("TabOutputWords"),
+            ProfileStorage = ProfileSlot.Option(Pref("TabOutputWords")),
+            Target = PreferenceTarget.CommandLine,
+            Help = "Tab completes the tab words (#TAB) first, then words seen in recent output. Off: only the tab words; Shift+Tab still completes from the output.",
+            Keywords = "tab completion words",
+        });
+        l.Add(new("ForceLower", "Command line", "Completion", "Lower-case words completed from the MUD output (Shift+Tab)", PreferenceKind.Bool, "0")
+        {
+            IsCmud = true,
+            AppStorage = AppSlot.Value("ForceLower"),
+            Target = PreferenceTarget.CommandLine,
+            Keywords = "tab completion",
+        });
+        l.Add(new("KeypadNav", "Keyboard", "Keys", "The numeric keypad walks (8 north, 2 south, …)", PreferenceKind.Bool, "1")
+        {
+            Aliases = ["Keypad", "KeypadNavigation"],
+            AppStorage = AppBool(p => p.KeypadNavigation, (p, v) => p.KeypadNavigation = v, true),
+            Target = PreferenceTarget.CommandLine,
+            Help = "cMUD's English Keypad package: 8 2 4 6 7 9 1 3 walk, + and - go up and down. A macro on the key wins.",
+        });
+    }
+
+    // ------------------------------------------------------------------ Scripting
+
+    private static void Scripting(List<PreferenceDefinition> l)
+    {
+        l.Add(new("EchoCom", "Scripting", "General", "Echo commands in the output", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("EchoCom"),
+            ProfileStorage = ProfileSlot.Option(Pref("EchoCom")),
+            Target = PreferenceTarget.Scripting,
+            Help = "Off: only the MUD's own echo shows what you sent (remote echo). Passwords are never echoed.",
+            Keywords = "local echo",
+        });
+        l.Add(new("zMUDCompat", "Scripting", "General", "zMUD compatibility: single | and & are OR and AND", PreferenceKind.Bool, "0")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.Profile,
+            ProfileStorage = ProfileSlot.Option(AMud.ZScript.ZScriptEngine.ZMudCompatOption),
+            Target = PreferenceTarget.Scripting,
+            Help = "cMUD treats | as the string-list separator and needs || and && (or OR and AND). Turn this on for old zMUD scripts.",
+        });
+        l.Add(new("WarnUndefinedVars", "Scripting", "General", "Warn when typed text expands an undefined @variable", PreferenceKind.Bool, "0")
+        {
+            Aliases = ["WarnUndefinedVariables"],
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppBool(p => p.WarnUndefinedVariables, (p, v) => p.WarnUndefinedVariables = v, false),
+            ProfileStorage = ProfileSlot.Option(Pref("WarnUndefinedVars")),
+            Target = PreferenceTarget.Scripting,
+            Help = "someone@example.com sends amud.com when there is no @example variable, as in cMUD; type ~@ for a literal @. The hint shows the escaped line.",
+        });
+
+        void Special(string id, string label, char def, Func<ScriptSyntaxOptions, char> get, Action<ScriptSyntaxOptions, char> set, string help) =>
+            l.Add(new(id, "Scripting", "Special characters", label, PreferenceKind.Char, def.ToString())
+            {
+                IsCmud = !id.StartsWith("iLine", StringComparison.Ordinal),
+                Scope = PreferenceScope.Profile,
+                ProfileStorage = SyntaxChar(get, set, def),
+                Validate = ValidSpecialChar,
+                Target = PreferenceTarget.Scripting,
+                Help = help,
+            });
+        Special("iComChar", "Command character", '#', s => s.CommandChar, (s, c) => s.CommandChar = c, "Starts a command (#SAY). #DEFAULT also changes it.");
+        Special("iSepChar", "Separator", ';', s => s.SeparatorChar, (s, c) => s.SeparatorChar = c, "Separates commands on one line.");
+        Special("iVarChar", "Variable character", '@', s => s.VariableChar, (s, c) => s.VariableChar = c, "Starts a variable (@hp).");
+        Special("iParamChar", "Parameter character", '%', s => s.ParamChar, (s, c) => s.ParamChar = s.FunctionChar = c, "Starts a function (%len) or a parameter (%1).");
+        Special("iMoveChar", "Speedwalk character", '.', s => s.SpeedwalkChar, (s, c) => s.SpeedwalkChar = c, "Starts a speedwalk (.3n2e).");
+        Special("iQuoteChar", "Quote character", '~', s => s.EscapeChar, (s, c) => s.EscapeChar = s.VerbatimChar = c, "Makes the next character plain text (~@).");
+        Special("iLineQuoteChar", "Line quote character", '`', s => s.DirectChar, (s, c) => s.DirectChar = c, "At the start of the command line, sends the line as it is.");
+
+        void EngineChar(string id, string label, char def, string help) =>
+            l.Add(new(id, "Scripting", "Special characters", label, PreferenceKind.Char, def.ToString())
+            {
+                IsCmud = true,
+                Scope = PreferenceScope.Profile,
+                ProfileStorage = ProfileSlot.Option(Pref(id)),
+                Validate = ValidSpecialChar,
+                Target = PreferenceTarget.Scripting,
+                Help = help,
+            });
+        EngineChar("iHistChar", "History character", '!', "!n repeats a command from the history, !text the last one starting with the text.");
+        EngineChar("iFocusChar", "Focus character", ':', "name:command runs the command in another session's window.");
+        EngineChar("iMapDirChar", "Map direction character", '>', ">dir tells the mapper about a move it cannot see.");
+
+        l.Add(new("TickTime", "Scripting", "Tick timer", "Tick interval", PreferenceKind.Integer, "60")
+        {
+            IsCmud = true,
+            Min = 1, Max = 3600, Unit = "s",
+            Scope = PreferenceScope.Profile,
+            ProfileStorage = ProfileSlot.Option(Pref("TickTime")),
+            Target = PreferenceTarget.Scripting,
+            Help = "The tick timer (#TICK, #TS, #TON): the MUD's tick. #TSET changes it for the session.",
+        });
+        l.Add(new("TickMargin", "Scripting", "Tick timer", "Warn this long before the tick", PreferenceKind.Integer, "5")
+        {
+            IsCmud = true,
+            Min = 1, Max = 3600, Unit = "s",
+            Scope = PreferenceScope.Profile,
+            ProfileStorage = ProfileSlot.Option(Pref("TickMargin")),
+            Target = PreferenceTarget.Scripting,
+        });
+        l.Add(new("TickMess", "Scripting", "Tick timer", "Show the tick warning", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.Profile,
+            ProfileStorage = ProfileSlot.Option(Pref("TickMess")),
+            Target = PreferenceTarget.Scripting,
+        });
+        l.Add(new("TickCommand", "Scripting", "Tick timer", "Command run at the warning", PreferenceKind.Text, "")
+        {
+            IsCmud = true,
+            AllowEmpty = true, Placeholder = "none",
+            Scope = PreferenceScope.Profile,
+            ProfileStorage = ProfileSlot.Option(Pref("TickCommand")),
+            Target = PreferenceTarget.Scripting,
+        });
+    }
+
+    // ------------------------------------------------------------------ Session
+
+    private static void Session(List<PreferenceDefinition> l)
+    {
+        l.Add(new("UseTls", "Session", "Connection", "Connect with TLS (encrypted)", PreferenceKind.Bool, "0")
+        {
+            Scope = PreferenceScope.Profile,
+            ProfileStorage = new(p => p.UseTls ? "1" : null, (p, v) => p.UseTls = v == "1"),
+            Target = PreferenceTarget.Protocols,
+            Timing = PreferenceTiming.NextConnection,
+            Help = "For MUDs with a TLS port. Self-signed certificates are accepted, as most MUDs use them.",
+            Keywords = "ssl secure",
+        });
+        l.Add(new("PromptTimeout", "Session", "Prompt and echo", "A line without a newline is a prompt after", PreferenceKind.Integer, "250")
+        {
+            Min = 0, Max = 10_000, Step = 50, Unit = "ms",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("PromptTimeout"),
+            ProfileStorage = ProfileSlot.Option(Pref("PromptTimeout")),
+            Target = PreferenceTarget.Protocols,
+            Help = "Prompt triggers fire and the prompt shows when the MUD sends nothing more for this long. 0: only GA/EOR mark prompts.",
+        });
+        l.Add(new("PromptMarkerEndsLine", "Session", "Prompt and echo", "GA/EOR end the line (Mudlet style)", PreferenceKind.Bool, "0")
+        {
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("PromptMarkerEndsLine"),
+            ProfileStorage = ProfileSlot.Option(Pref("PromptMarkerEndsLine")),
+            Target = PreferenceTarget.Protocols,
+            Help = "Off (zMUD): the prompt stays open until the next line, so your command is echoed after it.",
+        });
+        l.Add(new("EchoOnPromptLine", "Session", "Prompt and echo", "Echo commands on the prompt line", PreferenceKind.Bool, "1")
+        {
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("EchoOnPromptLine"),
+            ProfileStorage = ProfileSlot.Option(Pref("EchoOnPromptLine")),
+            Target = PreferenceTarget.Protocols,
+            Help = "zMUD style: \"<100hp> look\". Off: the command gets its own line.",
+        });
+    }
+
+    // ------------------------------------------------------------------ Telnet and protocols
+
+    private static void Protocols(List<PreferenceDefinition> l)
+    {
+        PreferenceDefinition Switch(string id, bool cmud, string page, string label, string help, bool def = true,
+            PreferenceTiming timing = PreferenceTiming.NextConnection, PreferenceTarget target = PreferenceTarget.Protocols) =>
+            new(id, "Telnet and protocols", page, label, PreferenceKind.Bool, Bool(def))
+            {
+                IsCmud = cmud,
+                Scope = PreferenceScope.ProfileWithAppDefault,
+                AppStorage = AppSlot.Value(id),
+                ProfileStorage = ProfileSlot.Option(Pref(id)),
+                Target = target,
+                Timing = timing,
+                Help = help,
+            };
+
+        l.Add(Switch("DoNAWS", true, "Telnet", "Send the window size (NAWS)", "Telnet option 31: the MUD formats its text for the output's width."));
+        l.Add(Switch("DoEOR", true, "Telnet", "Use GA/EOR to find prompts", "Telnet option 25: the MUD marks the end of each prompt."));
+        l.Add(Switch("DoMCCP", true, "Telnet", "Compression (MCCP)", "Telnet options 85 and 86: the MUD compresses what it sends."));
+        l.Add(Switch("DoCharset", false, "Telnet", "Negotiate the character set (CHARSET)", "Telnet option 42: agree on UTF-8 with the MUD."));
+        l.Add(Switch("DoMSDP", false, "Telnet", "MSDP", "Telnet option 69: the MUD Server Data Protocol (%msdp, the MSDP events)."));
+        l.Add(Switch("DoMSSP", false, "Telnet", "MSSP", "Telnet option 70: the MUD Server Status Protocol (%mssp)."));
+        l.Add(Switch("DoMCP", true, "Telnet", "MCP (MUD Client Protocol)", "Answer MCP 2.1 when the MUD starts it; its out-of-band lines are not shown.",
+            timing: PreferenceTiming.Immediately));
+        l.Add(new("TermType", "Telnet and protocols", "Telnet", "Terminal type", PreferenceKind.Text, "XTERM-256COLOR")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("TermType"),
+            ProfileStorage = ProfileSlot.Option(Pref("TermType")),
+            Target = PreferenceTarget.Protocols,
+            Timing = PreferenceTiming.NextConnection,
+            Help = "What aMUD answers to TTYPE after its name (and before the MTTS flags). cMUD answered \"cmud\"; some MUDs pick colours by it.",
+        });
+
+        // GMCP (docs/reference/gmcp.md: the amud.gmcp.* profile options).
+        l.Add(new("DoGMCP", "Telnet and protocols", "GMCP", "GMCP", PreferenceKind.Bool, "1")
+        {
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("DoGMCP"),
+            ProfileStorage = ProfileSlot.Option(GmcpSettings.KeyPrefix + "enabled"),
+            Target = PreferenceTarget.Protocols | PreferenceTarget.Gmcp,
+            Timing = PreferenceTiming.NextConnection,
+            Help = "Telnet option 201: accept GMCP when the MUD offers it (%gmcp, GMCP triggers, the mapper's Room.Info).",
+        });
+        PreferenceDefinition Gmcp(string id, string key, string label, PreferenceKind kind, string def, string help) =>
+            new(id, "Telnet and protocols", "GMCP", label, kind, def)
+            {
+                Scope = PreferenceScope.Profile,
+                ProfileStorage = ProfileSlot.Option(GmcpSettings.KeyPrefix + key),
+                AllowEmpty = true,
+                Target = PreferenceTarget.Gmcp,
+                Help = help,
+                Keywords = GmcpSettings.KeyPrefix + key,
+            };
+        l.Add(Gmcp("GmcpModulesAdd", "modules.add", "Packages to announce as well", PreferenceKind.MultilineText, "",
+            "One per line, with the version: IRE.Composer 1. A new version replaces the standard one. Applies on the next connection.")
+            with { Timing = PreferenceTiming.NextConnection });
+        l.Add(Gmcp("GmcpModulesRemove", "modules.remove", "Standard packages not to announce", PreferenceKind.MultilineText, "",
+            $"One per line (Group). The standard list: {string.Join(", ", GmcpModules.Standard)}.") with { Timing = PreferenceTiming.NextConnection });
+        l.Add(Gmcp("GmcpMerge", "merge", "Merge messages into the stored data", PreferenceKind.Bool, "1",
+            "cMUD 3.x: the keys a message sends replace the stored ones and the others stay. Off: each message replaces the package (Mudlet)."));
+        l.Add(Gmcp("GmcpChannelWindow", "channels.window", "Show Comm.Channel.Text in the window", PreferenceKind.Text, "",
+            "A named window; {channel} in the name gives one window per channel. Empty: off."));
+        l.Add(Gmcp("GmcpVitalsGauges", "vitals.gauges", "Gauges for the vitals", PreferenceKind.Bool, "0",
+            "A gauge for every x / maxx pair of the vitals package (hp/maxhp, mp/maxmp…)."));
+        l.Add(Gmcp("GmcpVitalsPackage", "vitals.package", "Vitals package", PreferenceKind.Text, "Char.Vitals", "The package those gauges read."));
+        l.Add(Gmcp("GmcpGauges", "gauges", "Gauges bound to GMCP values", PreferenceKind.MultilineText, "",
+            "One per line: HP = char.vitals.hp / char.maxstats.maxhp."));
+        l.Add(Gmcp("GmcpMedia", "media", "Play Client.Media sounds and music", PreferenceKind.Bool, "1", "The standard Client.Media package, through the session's sounds."));
+        l.Add(Gmcp("GmcpPing", "ping", "Core.Ping every", PreferenceKind.Integer, "0", "Measures the round trip. 0: never.") with { Min = 0, Max = 3600, Unit = "s" });
+
+        var room = GmcpRoomMapping.Default;
+        PreferenceDefinition Room(string id, string key, string label, string def, string help) =>
+            new(id, "Telnet and protocols", "GMCP room data", label, PreferenceKind.Text, def)
+            {
+                Scope = PreferenceScope.Profile,
+                ProfileStorage = ProfileSlot.Option(GmcpRoomMapping.KeyPrefix + key),
+                AllowEmpty = true,
+                Target = PreferenceTarget.Gmcp | PreferenceTarget.Mapper,
+                Help = help,
+                Keywords = "mapper " + GmcpRoomMapping.KeyPrefix + key,
+            };
+        static string Paths(List<string> paths) => string.Join("|", paths);
+        l.Add(Room("GmcpRoomPackage", "package", "Message with the room data", room.Package, "The mapper reads rooms from this GMCP message."));
+        l.Add(Room("GmcpRoomMaxNum", "maxnum", "Highest room number", "", "Numbers above it are not rooms (IRE: 0x70000000). Empty: no limit.") with { Placeholder = "no limit" });
+        l.Add(Room("GmcpRoomNum", "num", "Room number", Paths(room.Num), "Paths tried in order, separated by |."));
+        l.Add(Room("GmcpRoomName", "name", "Name", Paths(room.Name), "Paths tried in order, separated by |."));
+        l.Add(Room("GmcpRoomZone", "zone", "Zone", Paths(room.Zone), "Paths tried in order, separated by |."));
+        l.Add(Room("GmcpRoomTerrain", "terrain", "Terrain", Paths(room.Terrain), "Paths tried in order, separated by |."));
+        l.Add(Room("GmcpRoomDesc", "desc", "Description", Paths(room.Description), "Paths tried in order, separated by |."));
+        l.Add(Room("GmcpRoomExits", "exits", "Exits", Paths(room.Exits), "Paths tried in order, separated by |."));
+        l.Add(Room("GmcpRoomFlags", "flags", "Flags", Paths(room.Flags), "Stored as the room's flags in Map mode. Empty: none."));
+        l.Add(Room("GmcpRoomX", "x", "X coordinate", Paths(room.X), "#n is the n-th comma-separated part of a string."));
+        l.Add(Room("GmcpRoomY", "y", "Y coordinate", Paths(room.Y), "#n is the n-th comma-separated part of a string."));
+
+        l.Add(Switch("DoMXP", true, "MXP", "MXP", "Telnet option 91: MXP colours, links, sounds, images, room tags and gauges."));
+        l.Add(Switch("DoMSP", true, "MSP", "MSP (MUD Sound Protocol)", "Telnet option 90 and the !!SOUND and !!MUSIC triggers.", target: PreferenceTarget.Protocols | PreferenceTarget.Sound)
+            with { Timing = PreferenceTiming.Immediately });
+        l.Add(Switch("InlineMSP", true, "MSP", "Allow MSP in the middle of a line",
+            "The original MSP needed each trigger on a line of its own; off, triggers inside a line (in chat, say) are shown as text.",
+            timing: PreferenceTiming.Immediately));
+        l.Add(Switch("EchoMSP", true, "MSP", "Show the MSP triggers in the output", "For debugging: the !!SOUND(…) text stays in the line.", def: false,
+            timing: PreferenceTiming.Immediately));
+    }
+
+    // ------------------------------------------------------------------ Logging
+
+    private static void Logging(List<PreferenceDefinition> l)
+    {
+        PreferenceDefinition Log(string id, bool cmud, string label, bool def, string help, PreferenceTiming timing = PreferenceTiming.NextUse) =>
+            new(id, "Logging", "Logging", label, PreferenceKind.Bool, Bool(def))
+            {
+                IsCmud = cmud,
+                Scope = PreferenceScope.ProfileWithAppDefault,
+                AppStorage = AppSlot.Value(id),
+                ProfileStorage = ProfileSlot.Option(Pref(id)),
+                Target = PreferenceTarget.Logging,
+                Timing = timing,
+                Help = help,
+            };
+        l.Add(Log("LogANSI", true, "Write ANSI colours", false,
+            "Logs named .ans are always ANSI and .htm/.html always HTML; this is for the others (.txt, .log, no extension)."));
+        l.Add(Log("LogTimestamps", false, "Start each line with the time", false, "[12:34:56] before each line."));
+        l.Add(Log("LogCommands", true, "Log the commands you send", true, "The echoed commands (never passwords).", PreferenceTiming.Immediately));
+        l.Add(Log("SaveScrollback", true, "Write the scrollback when a log is opened", false, "The log then starts with what is already in the output."));
+        l.Add(Log("LogGagged", false, "Log gagged lines", false, "Lines triggers hid (#GAG) still go to the log.", PreferenceTiming.Immediately));
+    }
+
+    // ------------------------------------------------------------------ Sounds
+
+    private static void Sounds(List<PreferenceDefinition> l)
+    {
+        l.Add(new("Sound", "Sounds", "Sounds", "Sounds", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("Sound"),
+            ProfileStorage = ProfileSlot.Option("amud.sounds"),
+            Target = PreferenceTarget.Sound,
+            Help = "MSP and MXP sounds, #PLAY, #BEEP and the bell. View › Sounds switches them for the session.",
+        });
+        PreferenceDefinition File(string id, string label, string help) =>
+            new(id, "Sounds", "Sounds", label, PreferenceKind.Text, "")
+            {
+                IsCmud = true,
+                AllowEmpty = true, Placeholder = id == "BeepSound" ? "the system beep" : "none",
+                AppStorage = AppSlot.Value(id),
+                Target = PreferenceTarget.Sound,
+                Help = help,
+                Keywords = "file wav mp3",
+            };
+        l.Add(File("BeepSound", "Sound file for #BEEP and the bell", "A sound file (full path, or in the session's sounds folder)."));
+        l.Add(File("StartupSound", "Sound when aMUD starts", "A sound file."));
+        l.Add(File("ConnectSound", "Sound when a session connects", "A sound file."));
+        l.Add(File("DisconnectSound", "Sound when the MUD disconnects", "A sound file."));
+        l.Add(File("SoundDir", "Also look for sounds in this folder",
+            "After the session's sounds folder. MSP, #PLAY and the sound files above use it."));
+        l.Add(new("DownloadSound", "Sounds", "Downloads", "Download missing MSP sounds", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("DownloadSound"),
+            ProfileStorage = ProfileSlot.Option(Pref("DownloadSound")),
+            Target = PreferenceTarget.Sound,
+            Help = "From the URL the MUD gives (at most 20 MB each), into the session's sounds folder.",
+        });
+        l.Add(new("DownloadPlay", "Sounds", "Downloads", "Play a sound once it has downloaded", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("DownloadPlay"),
+            ProfileStorage = ProfileSlot.Option(Pref("DownloadPlay")),
+            Target = PreferenceTarget.Sound,
+        });
+        l.Add(new("SoundURL", "Sounds", "Downloads", "Default download URL", PreferenceKind.Text, "")
+        {
+            IsCmud = true,
+            AllowEmpty = true, Placeholder = "the MUD's",
+            Scope = PreferenceScope.Profile,
+            ProfileStorage = ProfileSlot.Option(Pref("SoundURL")),
+            Target = PreferenceTarget.Sound,
+            Help = "Where missing sounds are downloaded from until the MUD names a URL (!!SOUND(Off U=…)).",
+        });
+    }
+
+    // ------------------------------------------------------------------ Mapper
+
+    private static void Mapper(List<PreferenceDefinition> l)
+    {
+        var defaults = new MapperSettings();
+        PreferenceDefinition M(string id, string page, string key, string label, PreferenceKind kind, string def, string help = "") =>
+            new(id, "Mapper", page, label, kind, def)
+            {
+                AllowEmpty = kind is PreferenceKind.Text or PreferenceKind.MultilineText,
+                Scope = PreferenceScope.Profile,
+                ProfileStorage = ProfileSlot.Option(MapperSettings.KeyPrefix + key),
+                Target = PreferenceTarget.Mapper,
+                Help = help,
+                Keywords = "map " + MapperSettings.KeyPrefix + key,
+            };
+        const string capture = "Room capture";
+        l.Add(M("MapCapture", capture, "capture", "Room data from", PreferenceKind.Choice, "Auto",
+            "Auto: GMCP Room.Info when the MUD sends it, else MXP room tags, else the text capture below.") with { Choices = [new("Auto", "Automatic"), new("Gmcp", "GMCP"), new("Mxp", "MXP room tags"), new("Text", "Text capture"), new("Scripts", "Scripts (#TAG)")] });
+        l.Add(M("MapCaptureName", capture, "capture.name", "The MUD shows room names", PreferenceKind.Bool, Bool(defaults.CaptureName)));
+        l.Add(M("MapNameColor", capture, "capture.name.color", "Room name colour", PreferenceKind.Text, "",
+            "#RRGGBB or a cMUD colour name (bold yellow, high cyan, 14). Empty: any colour.") with { Suggestion = new PreferenceSuggestion("Use the last room's colour") } with { Placeholder = "any" });
+        l.Add(M("MapNameLine", capture, "capture.name.line", "Name line in the paragraph", PreferenceKind.Integer, "0",
+            "0 = the first line. Used without a colour or pattern.") with { Min = 0, Max = 50 });
+        l.Add(M("MapNamePattern", capture, "capture.name.pattern", "Room name pattern", PreferenceKind.Text, "",
+            "A regular expression; group 1 is the name.") with { Validate = ValidRegex });
+        l.Add(M("MapNameAfterPrompt", capture, "capture.name.afterprompt", "Match room names at the end of the line (after a prompt)", PreferenceKind.Bool, Bool(defaults.NameAfterPrompt)));
+        l.Add(M("MapNamePeriod", capture, "capture.name.period", "Room names end with a period", PreferenceKind.Bool, Bool(defaults.NameEndsWithPeriod)));
+        l.Add(M("MapNameProperCase", capture, "capture.name.propercase", "Room names are in proper case", PreferenceKind.Bool, Bool(defaults.NameProperCase)));
+        l.Add(M("MapVnumPattern", capture, "capture.vnum.pattern", "Room number pattern (Parse vNUM)", PreferenceKind.Text, "",
+            "A regular expression on the name line; group 1 is the number.") with { Validate = ValidRegex });
+        l.Add(M("MapCaptureDesc", capture, "capture.desc", "Capture the room description", PreferenceKind.Bool, Bool(defaults.CaptureDescription)));
+        l.Add(M("MapExitPattern", capture, "capture.exits.pattern", "Exit line pattern", PreferenceKind.Text, TextCaptureOptions.DefaultExitPattern,
+            "A regular expression; group 1 is the exit list. The mapper finds rooms by their exit line.") with { Validate = ValidRegex, AllowEmpty = false });
+        l.Add(M("MapExitsFirst", capture, "capture.exits.first", "Exits come before the description", PreferenceKind.Bool, Bool(defaults.ExitsBeforeDescription)));
+        l.Add(M("MapAutoPrompt", capture, "capture.prompt.auto", "Detect the prompt automatically", PreferenceKind.Bool, Bool(defaults.AutoPromptDetect)));
+        l.Add(M("MapBlankLineEnds", capture, "capture.prompt.blank", "A blank line ends the room", PreferenceKind.Bool, Bool(defaults.BlankLineEndsParagraph)));
+        l.Add(M("MapPromptPattern", capture, "capture.prompt.pattern", "Prompt pattern", PreferenceKind.Text, "",
+            "A regular expression (or #TAG prompt in a trigger).") with { Validate = ValidRegex });
+        l.Add(M("MapPromptChar", capture, "capture.prompt.char", "Prompt character", PreferenceKind.Char, "", "A line starting with it is a prompt.") with { AllowEmpty = true });
+
+        l.Add(M("MapFailures", "Failed moves", "failures", "Messages that cancel a move", PreferenceKind.MultilineText,
+            string.Join("\n", MoveFailureDetector.DefaultPatterns),
+            "One regular expression per line (plain text matches literally). A match cancels the last queued move, like a #NODIR trigger; a Slow walk pauses.")
+            with { AllowEmpty = true });
+
+        const string walking = "Walking and display";
+        l.Add(M("MapWalkMode", walking, "walk", "Walk mode", PreferenceKind.Choice, "",
+            "Fast sends every step and jumps; Safe sends every step and follows the confirmations; Slow sends one step at a time.") with { Choices = [new("", "The map's default (MapSpeed)"), new("Fast", "Fast"), new("Safe", "Safe"), new("Slow", "Slow")] });
+        l.Add(M("WalkTimeout", walking, "walk.timeout", "Slow walk timeout", PreferenceKind.Integer, Int(defaults.SlowWalkTimeoutMs),
+            "How long a Slow walk waits for each step to be confirmed.") with { IsCmud = true } with { Min = 100, Max = 600_000, Unit = "ms" } with { Step = 500 });
+        l.Add(M("AbortWalk", walking, "walk.timeoutaborts", "A timeout aborts the walk (otherwise the step is confirmed)", PreferenceKind.Bool,
+            Bool(defaults.TimeoutAbortsWalk)) with { IsCmud = true });
+        l.Add(M("MapCmudColors", walking, "cmudcolors", "Use cMUD's colours (a white map) instead of the app theme", PreferenceKind.Bool, Bool(defaults.UseCmudColors),
+            "Maps whose .ini sets a background colour, and zones with their own colour, always use cMUD's colours."));
+    }
+}

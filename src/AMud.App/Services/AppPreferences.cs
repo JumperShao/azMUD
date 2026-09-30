@@ -3,11 +3,18 @@ using System.Text.Json.Serialization;
 
 namespace AMud.App.Services;
 
-/// <summary>Application-wide UI preferences (per user, not per profile).</summary>
+/// <summary>
+/// The application-wide preferences (per user): the "All sessions" values of the preferences registry
+/// (<see cref="AMud.App.Preferences.PreferenceCatalog"/>). The typed properties are the preferences aMUD had before the
+/// registry, kept under their names so older files load unchanged; every other preference is in <see cref="Values"/>,
+/// keyed by its registry id. Per-session values are in the profile (<c>Profile.Options</c>).
+/// </summary>
 public sealed class AppPreferences
 {
     /// <summary>Preferences file format version; <see cref="JsonPreferencesStore"/> migrates older files.</summary>
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
+
+    private Dictionary<string, string> _values = new(StringComparer.OrdinalIgnoreCase);
 
     public int Version { get; set; } = CurrentVersion;
 
@@ -43,7 +50,10 @@ public sealed class AppPreferences
     /// <summary>Numeric keypad walks (KEY_PAD8 = north...) unless a macro overrides the key.</summary>
     public bool KeypadNavigation { get; set; } = true;
 
-    /// <summary>Wrap at this column instead of the window width (0 = window width).</summary>
+    /// <summary>
+    /// Version 2's wrap column (0 = the window width). Version 3 keeps the column in the <c>WrapCol</c> and
+    /// <c>AutoWrap</c> preferences (<see cref="Values"/>); this is read once when an older file is migrated.
+    /// </summary>
     public int WrapColumn { get; set; }
 
     /// <summary>Show the sessions list when no session is open: at startup and when the last session tab is closed.</summary>
@@ -58,7 +68,19 @@ public sealed class AppPreferences
     /// <summary>No longer used (the dock layout keeps the map's size); kept so older preference files round-trip.</summary>
     public double MapperPanelWidth { get; set; } = 380;
 
-    public AppPreferences Clone() => (AppPreferences)MemberwiseClone();
+    /// <summary>The registry's other application-wide values, by preference id (case-insensitive), canonical strings.</summary>
+    public Dictionary<string, string> Values
+    {
+        get => _values;
+        set => _values = new Dictionary<string, string>(value ?? [], StringComparer.OrdinalIgnoreCase);
+    }
+
+    public AppPreferences Clone()
+    {
+        var copy = (AppPreferences)MemberwiseClone();
+        copy._values = new Dictionary<string, string>(_values, StringComparer.OrdinalIgnoreCase);
+        return copy;
+    }
 }
 
 public interface IPreferencesStore
@@ -96,6 +118,12 @@ public sealed class JsonPreferencesStore(string path) : IPreferencesStore
     {
         // v1 wrote every default, including KeepInputSelected = true, so the new default would never apply.
         if (preferences.Version < 2) preferences.KeepInputSelected = false;
+        // v3: the wrap column becomes cMUD's AutoWrap (wrap at the window width) and WrapCol (the column otherwise).
+        if (preferences.Version < 3 && preferences.WrapColumn > 0)
+        {
+            preferences.Values.TryAdd("AutoWrap", "0");
+            preferences.Values.TryAdd("WrapCol", preferences.WrapColumn.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
         preferences.Version = AppPreferences.CurrentVersion;
         return preferences;
     }

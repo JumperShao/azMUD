@@ -34,11 +34,17 @@ public sealed class LogWriter : IDisposable, IAsyncDisposable
     }
 
     /// <summary>Opens (appending to) a log file. HTML logs are always created afresh.</summary>
-    public static LogWriter Create(string path, LogFormat format, AnsiPalette? palette = null)
+    public static LogWriter Create(string path, LogFormat format, AnsiPalette? palette = null) => Create(path, format, palette, false);
+
+    /// <summary>Opens (appending to) a log file; <paramref name="timestamps"/> sets <see cref="IncludeTimestamps"/>.</summary>
+    public static LogWriter Create(string path, LogFormat format, AnsiPalette? palette, bool timestamps)
     {
         var append = format != LogFormat.Html;
         var stream = new FileStream(path, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read);
-        return new LogWriter(new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true }, format, palette);
+        return new LogWriter(new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true }, format, palette)
+        {
+            IncludeTimestamps = timestamps,
+        };
     }
 
     public LogFormat Format { get; }

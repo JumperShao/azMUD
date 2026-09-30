@@ -64,6 +64,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             NewMapCommand = NewMapCommand,
             Dialogs = shell.Windows as IMapperDialogs,
         };
+        Mapper.OpenPreferences = () => Shell.ShowPreferencesAsync("Mapper", sessionScope: true, this);
         Find = new FindViewModel(Output);
         Debugger = new DebuggerViewModel(this);
         Layout = new SessionLayout(this);
@@ -411,11 +412,13 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         IsConnected = false;
         Input.IsPasswordMode = false;
 
+        if (AMud.App.Preferences.PreferenceService.MigrateProfile(profile)) Shell.Library.MarkDirty(profile);
         var session = Shell.SessionFactory.Create(profile);
         _session = session;
         Attach(session);
         AttachMapper(session);
         AttachScripting(session);
+        ApplyPreferences(); // the session's preferences (and the app's where it has none), before it connects
         MacroHandler.Invalidate();
         RebuildButtons();
         SessionName = profile.Name;
@@ -516,9 +519,11 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         {
             IsConnected = true;
             if (TerminalColumns > 0) s.SetWindowSize(TerminalColumns, TerminalRows);
+            PlayPreferenceSound("ConnectSound");
         });
         s.Disconnected += (_, reason) => Enqueue(s, () =>
         {
+            if (IsConnected) PlayPreferenceSound("DisconnectSound");
             IsConnected = false;
             Input.IsPasswordMode = false;
             LocalLine($"--- Disconnected{(string.IsNullOrEmpty(reason) ? "" : ": " + reason)} ---");
@@ -678,7 +683,6 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         AttachFeatures(client);
         AttachAutoLog(client);
         if (client.Scripting is null) return;
-        client.Scripting.ZScript.WarnUndefinedVariables = Shell.Preferences.WarnUndefinedVariables;
         _scriptedClient = client.Client;
         _scriptedClient.SettingsChanged += OnClientSettingsChanged;
         _scriptedClient.Disconnected += OnClientDisconnected;
@@ -787,7 +791,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         var named = FindNamedWindow(name);
         if (named is null)
         {
-            named = new NamedWindowViewModel(name, Math.Min(Shell.Preferences.ScrollbackLines, 5000), CloseNamedWindow, Display, OpenLinkCommand);
+            named = new NamedWindowViewModel(name, Shell.Prefs.GetInt("MemChild", _session?.Profile), CloseNamedWindow, Display, OpenLinkCommand);
             NamedWindows.Add(named);
             SelectedNamedWindow ??= named;
         }
@@ -929,17 +933,21 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         var folder = client.Scripting?.LogDirectory ?? new SessionPaths(ProfileDirectory).Logs;
         path = string.IsNullOrWhiteSpace(path) ? Path.Combine(folder, DefaultLogName()) : path.Trim();
         if (!Path.IsPathRooted(path)) path = Path.Combine(folder, path);
+        var profile = client.Profile;
         var format = Path.GetExtension(path).ToLowerInvariant() switch
         {
             ".htm" or ".html" => LogFormat.Html,
             ".ans" or ".ansi" => LogFormat.Ansi,
-            _ => LogFormat.PlainText,
+            _ => Shell.Prefs.GetBool("LogANSI", profile) ? LogFormat.Ansi : LogFormat.PlainText, // cMUD's Log ANSI color
         };
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             if (!append && File.Exists(path)) File.Delete(path);
-            client.Client.StartLog(path, format);
+            client.Client.StartLog(path, format, Shell.Prefs.GetBool("LogTimestamps", profile));
+            // cMUD's "Save scrollback buffer to log when log opened".
+            if (Shell.Prefs.GetBool("SaveScrollback", profile) && client.Client.Log is { } log)
+                for (var i = Output.FirstIndex; i < Output.EndIndex; i++) log.WriteLine(Output[i]);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -1010,19 +1018,6 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         {
             CrashReporter.Report("window size (NAWS)", ex);
         }
-    }
-
-    // ------------------------------------------------------------------ preferences
-
-    /// <summary>Applies the (changed) preferences to this tab.</summary>
-    internal void ApplyPreferences()
-    {
-        var preferences = Shell.Preferences;
-        if (!_wrapSetByScript) WrapColumn = preferences.WrapColumn;
-        Output.Capacity = preferences.ScrollbackLines;
-        Input.History.Capacity = preferences.HistorySize;
-        Input.KeepSelected = preferences.KeepInputSelected;
-        if ((_session as ClientMudSession)?.Scripting is { } scripting) scripting.ZScript.WarnUndefinedVariables = preferences.WarnUndefinedVariables;
     }
 
     // ------------------------------------------------------------------ local output

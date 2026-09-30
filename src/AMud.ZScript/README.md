@@ -78,6 +78,7 @@ current line and the running setting.
 | `InputHistory History` | The command-line history (`#HISTORY`, `#H-`/`#H+`, `#HISTLOAD`/`#HISTSAVE`, `!!`): every line given to `ProcessInput`, oldest first. |
 | `const ZMudCompatOption`, `static bool IsZMudCompatible(Profile)` | The profile option of the `zMUDCompat` preference (`pref.zMUDCompat`) and whether it is on (zMUD's single `\|`/`&` operators; see `ZScriptOptions`). |
 | `char HistoryChar`, `FocusChar`, `MapDirChar` | The command-line history (`!`), window focus (`:`) and map direction (`>`) characters (`#DEFAULT` positions 4, 7 and 9, `%pref(iHistChar)`...). |
+| `ConfigureTicks(interval, margin, showMessage, warningCommand)`, `SetWordWrapState(wordWrap, column)` | For hosts that save the tick timer and word-wrap preferences: set the tick timer (a running one keeps running) and the wrap state `%pref(WordWrap)` and `#WRAP` start from. |
 
 `ZValue` converts implicitly from `string`, `long`, `int`, `double` and `bool`. `AsString()`, `AsInteger()`,
 `AsDouble()`, `AsBool()`, `AsList()` and `AsRecord()` convert it back. A Lua bridge should map a `ZList` to an
@@ -126,7 +127,7 @@ member has a harmless default, so a UI can implement them one at a time.
 | `#DEBUG`, `#WATCH`/`#UNWATCH` | `ShowDebugger`, `DebugMessage` |
 | `#STYLE n definition` | `SetSystemStyle` (0 text, 1 information, 2 command echo, 3 timestamp, 4 URL) |
 | `#PCOL`/`#PSUB` with YStart/YEnd, `#GAG -n` | `ReplaceLine`, `RemoveLines` (lines already shown) |
-| `%pref(id[, value])` | `Preference` (the preferences the engine owns take effect in the engine) |
+| `%pref(id[, value])` | `Preference` (the host's preferences first, then the ones the engine owns) |
 | `%selected`, `%selline`, `%selword`, `%selpos`, `%caption` | `SelectedText`, `ClickedLine`, `ClickedWord`, `ClickedColumn`, `MenuCaption` |
 
 Host services used (`IClientHost`, implemented by `ClientSession`):
@@ -324,9 +325,12 @@ The commands create and use the Core settings model directly:
 - **`%ref(var)`** returns a reference object; a variable holding it is another name for `var` (reading and assigning go
   to `var`; `#VAR` lists it as `<ref @var>`). **`%exp(n, level)`** returns parenthesised sub-expression `n` (0 = the
   whole) of the last expression with sub-expressions or of the last `(expr)` argument; `level` goes further back.
-- **Preferences and globals**: `%pref` preferences the engine owns take effect (the special characters, `HistoryNum`,
-  `DoParse`, `zMUDCompat` (zMUD's single `|`/`&` operators, per profile), the tick timer's `TickOn`/`TickTime`/`TickMargin`/`TickCommand`/`TickMess`, `WordWrap`/`WrapCol`); the
-  others go to `IClientUi.Preference`; all are kept in `Profile.Options["pref.id"]`. `%getglobal`/`%setglobal` use
+- **Preferences and globals**: `%pref` asks `IClientUi.Preference` first: a preference the host knows is its own (the
+  desktop app's preferences registry stores it, applies it and re-applies it when the session opens), and the engine
+  neither changes its state nor keeps a copy. Without a host that knows the id, the preferences the engine owns take
+  effect (the special characters, `HistoryNum`, `DoParse`, `zMUDCompat` (zMUD's single `|`/`&` operators, per profile),
+  the tick timer's `TickOn`/`TickTime`/`TickMargin`/`TickCommand`/`TickMess`, `WordWrap`/`WrapCol`), and every value is
+  kept in `Profile.Options["pref.id"]`. Hosts apply their saved values with `ConfigureTicks` and `SetWordWrapState`. `%getglobal`/`%setglobal` use
   `ZScriptOptions.GlobalsFile`. `%charnotes`/`%charcomment` use `Profile.Options["Notes"]` (the session's Notes).
 - **`%colorsyntax`** converts ANSI colours to the MUD's colour codes: the `colstxFore0..15`/`colstxBack0..7` and
   `colsyxFore`/`colsyxBack`/`colsyxReset` preferences (F and B stand for the code), else the profile's MUD colour codes
