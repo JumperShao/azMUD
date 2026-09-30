@@ -8,7 +8,7 @@
         mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="700"
         x:Class="AMud.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="{Binding Title}"
+        Title="{Binding MainTab.Title}"
         Icon="/Assets/aMUD.png"
         Width="1100" Height="760" MinWidth="480" MinHeight="320"
         WindowStartupLocation="CenterScreen"
@@ -105,15 +105,19 @@
             </StackPanel>
           </ToggleButton>
         </StackPanel>
-        <TextBlock Grid.Column="1" Classes="title" Text="{Binding Title}" HorizontalAlignment="Center" Margin="12,0"
+        <TextBlock Grid.Column="1" Classes="title" Text="{Binding MainTab.Title}" HorizontalAlignment="Center" Margin="12,0"
                    TextTrimming="CharacterEllipsis" IsHitTestVisible="False"
                    IsVisible="{x:Static svc:PlatformInfo.IsMacOS}" />
       </Grid>
     </Border>
 
-    <!-- Session tabs: one per open session (File › Open Session… opens a new one; × closes the tab and disconnects). -->
+    <!--
+      Session tabs: one per session in the main window (File › Open Session… opens a new one; × closes the tab and
+      disconnects). A tab dragged off the strip (or double-clicked, or its menu's Move to New Window) goes into a window of
+      its own; that window's caption dragged onto the strip (or double-clicked) brings it back.
+    -->
     <Border x:Name="SessionTabsBar" DockPanel.Dock="Top" Classes="sessionTabs">
-      <ItemsControl x:Name="SessionTabs" ItemsSource="{Binding Sessions}">
+      <ItemsControl x:Name="SessionTabs" ItemsSource="{Binding MainTabs}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
             <StackPanel Orientation="Horizontal" />
@@ -121,8 +125,15 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:SessionViewModel">
-            <Button Classes="sessionTab" Classes.active="{Binding IsActive}"
+            <Button Classes="sessionTab" Classes.active="{Binding IsShown}"
                     Command="{Binding SelectTabCommand}" ToolTip.Tip="{Binding ConnectionText}">
+              <Button.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="Move to New Window" Command="{Binding MoveToNewWindowCommand}" IsEnabled="{Binding HasSession}" />
+                  <Separator />
+                  <MenuItem Header="Close" Command="{Binding CloseTabCommand}" />
+                </ContextMenu>
+              </Button.ContextMenu>
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <Ellipse Classes="connection" Classes.connected="{Binding IsConnected}" Classes.reconnected="{Binding WasAutoReconnected}" />
                 <Ellipse Classes="iconState" Fill="{Binding IconStateBrush}" IsVisible="{Binding HasIconState}" />
@@ -136,49 +147,14 @@
       </ItemsControl>
     </Border>
 
-    <Border DockPanel.Dock="Bottom" Classes="statusBar">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto">
-        <Ellipse Grid.Column="0" Classes="connection" Classes.connected="{Binding IsConnected}" />
-        <TextBlock Grid.Column="1" Margin="6,0,16,0" Text="{Binding ConnectionText}" />
-        <TextBlock Grid.Column="2" Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" />
-        <TextBlock Grid.Column="3" Classes="statusBadge" Margin="12,0,0,0" Text="FROZEN" IsVisible="{Binding IsFrozen}"
-                   ToolTip.Tip="#FREEZE: the output is not scrolling (View › Freeze Output)" />
-        <StackPanel Grid.Column="4" Orientation="Horizontal">
-          <TextBlock Classes="statusBadge" Margin="12,0,0,0" Text="LUA" IsVisible="{Binding IsLuaMode}"
-                     ToolTip.Tip="The command line runs Lua (Ctrl+`)" />
-          <TextBlock Classes="statusBadge" Margin="12,0,0,0" Text="NO PARSE" IsVisible="{Binding IsVerbatim}"
-                     ToolTip.Tip="Parsing is off: the command line is sent as typed (Ctrl+R, #VERBATIM)" />
-          <TextBlock x:Name="PathRecording" Classes="statusBadge" Margin="12,0,0,0" Text="{Binding Active.RecordingPathText}"
-                     IsVisible="{Binding Active.IsRecordingPath}"
-                     ToolTip.Tip="Actions › Record Path (#MARK): choose Record Path again to save the directions as a path" />
-          <TextBlock x:Name="ColumnNumber" Margin="12,0,0,0" Text="{Binding Input.CaretColumn, StringFormat='Col {0}'}" IsVisible="{Binding Clock.ShowColumn}"
-                     ToolTip.Tip="The command line's caret column (Preferences › User Interface › Command line)" />
-        </StackPanel>
-        <TextBlock Grid.Column="5" Classes="passwordMode" Margin="12,0" Text="PASSWORD MODE"
-                   IsVisible="{Binding Input.IsPasswordMode}" />
-        <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="12">
-          <!-- cMUD's status bar timers: "Show tick timer" and "Show connection timer" (ConnTimer). -->
-          <TextBlock x:Name="TickTimer" Text="{Binding Active.TickTimerText}" IsVisible="{Binding Active.HasTickTimer}"
-                     ToolTip.Tip="Seconds to the next tick (#TSET, Preferences › Scripting › Tick timer)" />
-          <TextBlock x:Name="ConnectionTimer" Text="{Binding Active.ConnectionTimerText}" IsVisible="{Binding Active.HasConnectionTimer}"
-                     ToolTip.Tip="Time connected (Preferences › Network › Connection)" />
-          <TextBlock Text="{Binding TerminalSizeText}" ToolTip.Tip="Window size reported to the MUD (NAWS)" />
-        </StackPanel>
-      </Grid>
-    </Border>
+    <!-- The status bar of the tab the main window shows (a session in a window of its own has its own). -->
+    <v:SessionStatusBar x:Name="StatusBar" DockPanel.Dock="Bottom" DataContext="{Binding MainTab}" />
 
-    <!-- The tabs' contents: every session keeps its own view (scroll position, command line) and only the active one is shown. -->
-    <ItemsControl x:Name="SessionsHost" ItemsSource="{Binding Sessions}">
-      <ItemsControl.ItemsPanel>
-        <ItemsPanelTemplate>
-          <Panel />
-        </ItemsPanelTemplate>
-      </ItemsControl.ItemsPanel>
-      <ItemsControl.ItemTemplate>
-        <DataTemplate x:DataType="vm:SessionViewModel">
-          <v:SessionView IsVisible="{Binding IsActive}" />
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
+    <!--
+      The tabs' contents: every session keeps its own view (scroll position, command line) and only the shown one is
+      visible. The views are made in code (MainWindow.SessionWindows.cs), so a session's view can move into a window of
+      its own and back as it is.
+    -->
+    <Panel x:Name="SessionsHost" />
   </DockPanel>
 </Window>

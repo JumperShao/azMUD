@@ -43,7 +43,9 @@ public sealed partial class SessionViewModel
     [RelayCommand]
     public void SaveDefaultLayout()
     {
-        Shell.Layouts.SaveDefault(Layout.Capture());
+        var state = Layout.Capture();
+        state.SessionWindow = null; // every session opening in a window of its own is not what a default layout is for
+        Shell.Layouts.SaveDefault(state);
         StatusText = "Window layout saved as the default for all sessions.";
     }
 

@@ -183,6 +183,7 @@ public sealed partial class SessionViewModel
     // ------------------------------------------------------------------ Tools › Command History, Status Window, Statistics
 
     /// <summary>Tools › Command History: picks a command sent before and puts it on the command line.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
     public async Task ShowCommandHistory()
     {
         if (Dialogs is not { } dialogs) return;

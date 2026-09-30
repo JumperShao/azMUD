@@ -104,6 +104,7 @@ public sealed partial class SessionViewModel
             Input.ExpandAliases = p.GetBool("TabExpandAliases", profile);
             MacroHandler.AllowAnyKey = p.GetBool("AnyMacro", profile);
             CommandLineWrapping = p.GetBool("WrapCommand", null) ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            ApplyCommandLinePosition(p, profile); // SessionViewModel.SessionWindow.cs
             ApplyKeyboardPreferences(p, profile); // SessionViewModel.CharMode.cs
         }
 

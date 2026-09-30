@@ -9,7 +9,7 @@ public sealed partial class WindowService : IAutoLogDialogs
     {
         var dialog = new AutoLogWindow { DataContext = wizard };
         wizard.CloseRequested += dialog.Close;
-        await dialog.ShowDialog(owner);
+        await dialog.ShowDialog(Owner);
         return wizard.Choice;
     }
 }

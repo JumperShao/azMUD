@@ -76,6 +76,9 @@ public sealed partial class PreferenceCatalog
     /// cMUD's order of the options on a page, where the definitions' order differs: the ids listed come first, in this
     /// order, and the page's other preferences (aMUD's own) follow in the order they are defined.
     /// </summary>
+    /// <summary>aMUD's <c>CommandLinePosition</c>: "bottom" (cMUD's) or "top".</summary>
+    public const string CommandLinePositionId = "CommandLinePosition";
+
     private static Dictionary<string, string[]> PageOrder => new(StringComparer.OrdinalIgnoreCase)
     {
         ["User Interface/Command line"] =
@@ -842,6 +845,18 @@ public sealed partial class PreferenceCatalog
             AppStorage = AppSlot.Value("TwentyFourhr"),
             Target = PreferenceTarget.CommandLine,
             Help = "Off: a 12-hour clock with am/pm.",
+        });
+        // cMUD's command line is a toolbar that docks at the bottom or the top of the window; aMUD's own id.
+        l.Add(new(CommandLinePositionId, "User Interface", "Command line", "Command line position", PreferenceKind.Choice, "bottom")
+        {
+            Choices = [new("bottom", "At the bottom, below the output (cMUD's default)"), new("top", "At the top, above the output")],
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value(CommandLinePositionId),
+            ProfileStorage = ProfileSlot.Option(Pref(CommandLinePositionId)),
+            Target = PreferenceTarget.CommandLine,
+            Help = "Where the command line and its buttons are docked in the session's window. Drag the command line's grip to the " +
+                   "top or the bottom of the window, or right-click its buttons, to move it there.",
+            Keywords = "command line input toolbar dock top bottom position",
         });
         l.Add(new("ColumnNum", "User Interface", "Command line", "Show column number", PreferenceKind.Bool, "0")
         {

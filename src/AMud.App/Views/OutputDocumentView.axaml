@@ -8,8 +8,27 @@
   <!-- The central document of a session tab: find bar, output (with the #MESSAGE popup and the #IMAGE pane over it) and
        the command line. The map, named windows, status strip, button bar and debugger are dock tools around it. -->
   <DockPanel>
-    <Border DockPanel.Dock="Bottom" Classes="inputArea">
+    <!--
+      The command line is a toolbar, as cMUD's: docked at the bottom of the output (or at the top, CommandLinePosition;
+      drag its grip, or right-click its buttons), with its own buttons at the right (history, parse, triggers) and the clock.
+    -->
+    <Border x:Name="InputArea" DockPanel.Dock="{Binding CommandLineDock}" Classes="inputArea" Classes.top="{Binding IsCommandLineAtTop}">
+      <Border.ContextMenu>
+        <ContextMenu>
+          <MenuItem Header="Command Line at Top" Command="{Binding CommandLineToTopCommand}" ToggleType="Radio"
+                    IsChecked="{Binding IsCommandLineAtTop, Mode=OneWay}" />
+          <MenuItem Header="Command Line at Bottom" Command="{Binding CommandLineToBottomCommand}" ToggleType="Radio"
+                    IsChecked="{Binding !IsCommandLineAtTop, Mode=OneWay}" />
+          <Separator />
+          <MenuItem Header="Command History…" Command="{Binding ShowCommandHistoryCommand}" />
+        </ContextMenu>
+      </Border.ContextMenu>
       <DockPanel>
+        <!-- The grip: drag it to the top or the bottom of the window to dock the command line there. -->
+        <Border DockPanel.Dock="Left" x:Name="CommandLineGrip" Classes="commandLineGrip"
+                ToolTip.Tip="Drag to the top or the bottom of the window to dock the command line there (right-click for more)">
+          <PathIcon Data="{StaticResource CommandLineIconGrip}" />
+        </Border>
         <!-- Ctrl+`: the command line runs Lua (cMUD's Lua command line). -->
         <Border DockPanel.Dock="Left" Classes="luaBadge" IsVisible="{Binding IsLuaMode}" ToolTip.Tip="Lua command line (Ctrl+` returns to zScript)">
           <TextBlock Text="Lua" />
@@ -27,6 +46,27 @@
         <!-- cMUD's clock on the command line (Preferences › Command line). -->
         <TextBlock DockPanel.Dock="Right" Classes="commandClock" x:Name="CommandClock" Text="{Binding Shell.Clock.Text}"
                    IsVisible="{Binding Shell.Clock.IsVisible}" ToolTip.Tip="{Binding Shell.Clock.Date}" />
+        <!-- cMUD's command-line buttons: the history (▾), parsing (its computer icon; Lua in the Lua command line) and triggers. -->
+        <StackPanel DockPanel.Dock="Right" x:Name="CommandLineTools" Orientation="Horizontal" Margin="4,0,0,0">
+          <Button x:Name="HistoryButton" Classes="commandLineTool"
+                  ToolTip.Tip="The commands sent before: pick one to put it on the command line (Tools › Command History)">
+            <TextBlock Text="▾" />
+            <Button.Flyout>
+              <MenuFlyout Placement="TopEdgeAlignedRight" />
+            </Button.Flyout>
+          </Button>
+          <Button x:Name="ParseButton" Classes="commandLineTool" Classes.off="{Binding IsVerbatim}" Command="{Binding ToggleParsingCommand}"
+                  ToolTip.Tip="Parse the command line (Ctrl+R, Options › Parse): dimmed, lines are sent as typed">
+            <Panel>
+              <PathIcon Data="{StaticResource CommandLineIconParse}" IsVisible="{Binding !IsLuaMode}" />
+              <TextBlock Classes="lua" Text="Lua" IsVisible="{Binding IsLuaMode}" />
+            </Panel>
+          </Button>
+          <Button x:Name="TriggersButton" Classes="commandLineTool" Classes.off="{Binding !TriggersEnabled}" Command="{Binding ToggleTriggersCommand}"
+                  ToolTip.Tip="Enable Triggers (Options › Enable Triggers, #IGNORE): dimmed, no trigger runs">
+            <PathIcon Data="{StaticResource ToolbarIconTriggers}" />
+          </Button>
+        </StackPanel>
         <c:CommandTextBox x:Name="CommandLine"
                           Controller="{Binding Input}"
                           Classes.lua="{Binding IsLuaMode}"
