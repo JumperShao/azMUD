@@ -56,6 +56,10 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
             editor.Ask = (question, buttons) =>
                 ScriptDialogs.CreateYesNo(question, buttons.Select((b, i) => new DialogButton(b, IsDefault: i == 0)).ToList()).ShowDialog<int?>(w);
             editor.Prompt = (caption, initial) => ScriptDialogs.CreatePrompt(caption, initial, password: false).ShowDialog<string?>(w);
+            editor.Pick = async (caption, items) =>
+                await ScriptDialogs.CreatePick(caption, items.Select(i => new PickItem(i, i)).ToList(), multiple: false).ShowDialog<IReadOnlyList<int>?>(w) is [var index]
+                    ? index
+                    : null;
             editor.PickFile = async (title, filters) =>
             {
                 var files = await w.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions

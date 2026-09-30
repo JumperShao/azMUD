@@ -8,6 +8,7 @@
         x:DataType="vm:SettingsEditorViewModel"
         Title="{Binding Title}"
         c:ScriptEditor.Assistance="{Binding Assistance}"
+        c:ScriptEditor.Settings="{Binding EditorSettings}"
         Width="1180" Height="780" MinWidth="820" MinHeight="480"
         WindowStartupLocation="CenterOwner">
 
@@ -40,27 +41,38 @@
   </Window.Resources>
 
   <DockPanel>
-    <!-- Toolbar: New ▾, Save changes, Revert | Delete, move | packages | search, package selector -->
+    <!-- The menu bar (PackageEditorMenu) in the window on Windows/Linux; hides itself when the OS shows a global menu bar. -->
+    <NativeMenuBar DockPanel.Dock="Top" />
+
+    <!-- Toolbars (View › Toolbars): New ▾ | Save changes, Revert | Delete, move, Check Syntax | search | package selector -->
     <Border DockPanel.Dock="Top" Classes="editorToolbar">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
-          <TextBox Name="SearchBox" Text="{Binding SearchText}" Width="190" PlaceholderText="Search (⌘F)" FontSize="12"
-                   MinHeight="26" Padding="6,3" VerticalContentAlignment="Center" ToolTip.Tip="Filter by name, pattern, script and value" />
-          <CheckBox Content="Show hidden" IsChecked="{Binding ShowHidden}" FontSize="12" Margin="6,0"
-                    ToolTip.Tip="Show classes with the Hidden option" />
-          <TextBlock Text="Package:" Margin="4,0" />
-          <ComboBox ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}" MinWidth="140" FontSize="12" MinHeight="26" />
+          <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding ShowSearchToolbar}">
+            <TextBox Name="SearchBox" Text="{Binding SearchText}" Width="190" PlaceholderText="Search (⌘F)" FontSize="12"
+                     MinHeight="26" Padding="6,3" VerticalContentAlignment="Center" ToolTip.Tip="Filter by name, pattern, script and value" />
+            <CheckBox Content="Show hidden" IsChecked="{Binding ShowHidden}" FontSize="12" Margin="6,0"
+                      ToolTip.Tip="Show classes with the Hidden option" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding ShowPackagesToolbar}">
+            <TextBlock Text="Package:" Margin="4,0" VerticalAlignment="Center" />
+            <ComboBox ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}" MinWidth="140" FontSize="12" MinHeight="26" />
+          </StackPanel>
         </StackPanel>
         <StackPanel Orientation="Horizontal">
-          <Button Name="NewButton" Content="New ▾" Flyout="{StaticResource NewMenu}" ToolTip.Tip="New setting (⌘N)" />
-          <Button Content="✓ Save changes" Command="{Binding SaveCommand}" Classes="accent" ToolTip.Tip="Apply the changes to the session and save (⌘S)" />
-          <Button Content="Revert" Command="{Binding RevertCommand}" ToolTip.Tip="Throw the unsaved changes away" />
-          <Border Classes="toolbarSeparator" />
-          <Button Content="Delete" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete the selected setting (Delete)" />
-          <Button Content="↑" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move up (⌘↑)" />
-          <Button Content="↓" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move down (⌘↓)" />
-          <Border Classes="toolbarSeparator" />
-          <Button Content="Check Syntax" Command="{Binding CheckSyntaxCommand}" ToolTip.Tip="Check the selected setting's scripts and patterns; the caret goes to the first problem (Ctrl+K)" />
+          <Button Name="NewButton" Content="New ▾" Flyout="{StaticResource NewMenu}" ToolTip.Tip="New setting (⌘N)" IsVisible="{Binding ShowMainToolbar}" />
+          <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowSaveToolbar}">
+            <Button Content="✓ Save changes" Command="{Binding SaveCommand}" Classes="accent" ToolTip.Tip="Apply the changes to the session and save (⌘S)" />
+            <Button Content="Revert" Command="{Binding RevertCommand}" ToolTip.Tip="Throw the unsaved changes away" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowMainToolbar}">
+            <Border Classes="toolbarSeparator" />
+            <Button Content="Delete" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete the selected setting (Delete)" />
+            <Button Content="↑" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move up (⌘↑)" />
+            <Button Content="↓" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move down (⌘↓)" />
+            <Border Classes="toolbarSeparator" />
+            <Button Content="Check Syntax" Command="{Binding CheckSyntaxCommand}" ToolTip.Tip="Check the selected setting's scripts and patterns; the caret goes to the first problem (Ctrl+K)" />
+          </StackPanel>
         </StackPanel>
       </DockPanel>
     </Border>
@@ -68,7 +80,7 @@
     <!-- Package tabs: All / the session / each package -->
     <Border DockPanel.Dock="Top" Classes="packageStrip">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Classes="packageButtons" Margin="8,0,0,3">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Classes="packageButtons" Margin="8,0,0,3" IsVisible="{Binding ShowPackagesToolbar}">
                 <Button Content="Load Package…" Command="{Binding LoadPackageCommand}" ToolTip.Tip="Load a package file into this session (#LOAD); it is added to the package library" />
                 <Button Content="New Package…" Command="{Binding NewPackageCommand}" ToolTip.Tip="Create a package in the shared library and load it" />
                 <Button Name="LibraryButton" Content="Library ▾" ToolTip.Tip="The shared package library">
@@ -127,9 +139,9 @@
       </DockPanel>
     </Border>
 
-    <Grid ColumnDefinitions="Auto,310,5,*">
+    <Grid Name="PanelsGrid" ColumnDefinitions="Auto,310,5,*">
       <!-- Kind filter bar -->
-      <Border Classes="filterBar">
+      <Border Classes="filterBar" IsVisible="{Binding ShowFilterToolbar}">
         <StackPanel>
           <ToggleButton IsChecked="{Binding ShowClassFolders}" ToolTip.Tip="Show class folders (off: list the settings without their classes)">
             <PathIcon Data="{StaticResource FolderIcon}" Width="14" Height="14" Foreground="{DynamicResource KindClassBrush}" />
@@ -153,7 +165,7 @@
       </Border>
 
       <!-- Class selector and tree -->
-      <DockPanel Grid.Column="1">
+      <DockPanel Grid.Column="1" IsVisible="{Binding ShowTreePanel}">
         <Border DockPanel.Dock="Top" Classes="panel" BorderThickness="0,0,0,1" Padding="4">
           <ComboBox ItemsSource="{Binding ClassChoices}" SelectedItem="{Binding SelectedClassChoice}" HorizontalAlignment="Stretch"
                     FontSize="12" MinHeight="26" ToolTip.Tip="Show one class (the class selector)">
@@ -205,10 +217,10 @@
         </TreeView>
       </DockPanel>
 
-      <GridSplitter Grid.Column="2" ResizeDirection="Columns" Background="{DynamicResource ChromeBorderBrush}" />
+      <GridSplitter Name="PanelsSplitter" Grid.Column="2" ResizeDirection="Columns" Background="{DynamicResource ChromeBorderBrush}" />
 
       <!-- The editor panel -->
-      <Panel Grid.Column="3">
+      <Panel Grid.Column="3" IsVisible="{Binding ShowEditorPanel}">
         <TextBlock Classes="detail" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Text="Select a setting on the left, or add one with New."
                    IsVisible="{Binding !HasSelectionValue}" />

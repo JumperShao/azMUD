@@ -109,8 +109,11 @@ public abstract partial class SettingNodeViewModel : ViewModelBase
     /// <summary>Child nodes (classes only).</summary>
     public virtual ObservableCollection<SettingNodeViewModel>? Children => null;
 
-    /// <summary>The children the tree shows: none while the editor lists settings without class folders.</summary>
-    public ObservableCollection<SettingNodeViewModel>? TreeChildren => Owner.ShowClassFolders ? Children : null;
+    /// <summary>
+    /// The children the tree shows: none while the editor lists settings without class folders; sorted with View › Sort by
+    /// Name or Sort by Priority (the settings keep their order).
+    /// </summary>
+    public IEnumerable<SettingNodeViewModel>? TreeChildren => Owner.ShowClassFolders && Children is { } c ? Owner.Sorted(c) : null;
 
     public bool IsExpanded { get => _isExpanded; set => SetProperty(ref _isExpanded, value); }
 
