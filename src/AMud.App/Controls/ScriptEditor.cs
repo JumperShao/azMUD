@@ -34,7 +34,9 @@ public sealed record EditorMarker(int Offset, int Length, string Message, bool I
 /// With a <see cref="ScriptAssistance"/> (the inherited <see cref="AssistanceProperty"/>, set by the package editor) a
 /// zScript or Lua script gets cMUD's editor help: a completion list while typing <c>#</c>, <c>%</c>, <c>@</c>, <c>$</c> or
 /// <c>zs.</c> names (Ctrl+Space opens it anywhere), the syntax of the command or function the caret is in under the
-/// text, folding of <c>{}</c> blocks, the matching brace highlighted, and F1 for the reference at the caret. The
+/// text, folding of <c>{}</c> blocks, the matching brace highlighted, and F1 for the reference at the caret; and cMUD's
+/// variable and alias links: hovering over <c>@var</c> (an alias, a function...) shows its value, and ⌘-click (Ctrl+click
+/// on Windows and Linux; F12 at the caret) opens that setting (<see cref="ScriptAssistance.LinkAt"/>). The
 /// window's <see cref="ScriptEditorSettings"/> (the inherited <see cref="SettingsProperty"/>: the package editor's Editor
 /// menu) switch the highlighting, completion while typing, the hint line, line numbers, folding and word wrap, and
 /// <see cref="OpenFind"/> / <see cref="FindNext"/> are the menu's Find, Replace and Find Again (AvaloniaEdit's search panel).
@@ -99,6 +101,7 @@ public sealed class ScriptEditor : UserControl
     private readonly TextEditor _editor;
     private readonly MarkerRenderer _markers;
     private readonly BraceRenderer _braces;
+    private readonly LinkRenderer _links;
     private readonly Border _hintBar;
     private readonly TextBlock _hintText;
     private readonly DispatcherTimer _foldTimer;
@@ -135,7 +138,16 @@ public sealed class ScriptEditor : UserControl
         _editor.TextArea.TextView.BackgroundRenderers.Add(_markers);
         _editor.TextArea.TextView.BackgroundRenderers.Add(_braces);
         _editor.TextArea.TextView.BackgroundRenderers.Add(new AMud.App.Spelling.ScriptSpellingRenderer(_editor)); // SpellCheckEditor
-        _editor.Document.TextChanged += (_, _) => ScheduleFolding();
+        _links = new LinkRenderer(this);
+        _editor.TextArea.TextView.BackgroundRenderers.Add(_links);
+        _editor.TextArea.PointerMoved += OnTextPointerMoved;
+        _editor.TextArea.PointerExited += (_, _) => SetHover(null, false);
+        _editor.TextArea.AddHandler(PointerPressedEvent, OnTextPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        _editor.Document.TextChanged += (_, _) =>
+        {
+            ScheduleFolding();
+            SetHover(null, false); // the link's offsets are stale
+        };
 
         _hintText = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11.5 };
         _hintText.Classes.Add("scriptHint");
@@ -361,6 +373,11 @@ public sealed class ScriptEditor : UserControl
             help.ShowHelp(HelpTopic());
             e.Handled = true;
         }
+        else if (e.Key == Key.F12 && e.KeyModifiers == KeyModifiers.None && Assistance is not null)
+        {
+            // The keyboard's ⌘-click: open the setting named at the caret.
+            e.Handled = FollowLinkAt(_editor.TextArea.Caret.Offset);
+        }
         else if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.Control && !IsReadOnly)
         {
             e.Handled = ShowCompletion(explicitRequest: true);
@@ -369,6 +386,95 @@ public sealed class ScriptEditor : UserControl
 
     /// <summary>The help topic at the caret (F1).</summary>
     internal string? HelpTopic() => ScriptAssistance.HelpTopicAt(_editor.Text, _editor.TextArea.Caret.Offset, Language);
+
+    // ------------------------------------------------------------------ links: hover for the value, ⌘-click to open
+
+    /// <summary>The modifier that turns a name into a link to click: ⌘ on macOS, Ctrl elsewhere.</summary>
+    private static readonly KeyModifiers LinkModifier = AMud.App.Services.PlatformInfo.IsMacOS ? KeyModifiers.Meta : KeyModifiers.Control;
+
+    private ScriptLink? _hover;
+    private bool _hoverActive;
+    private bool _cursorSaved;
+    private Cursor? _textCursor;
+    private Cursor? _handCursor;
+
+    /// <summary>The link under the pointer (tests), or null.</summary>
+    internal ScriptLink? HoverLink => _hover;
+
+    /// <summary>The link under the pointer is underlined with the hand cursor: the link modifier is held (tests).</summary>
+    internal bool IsLinkActive => _hoverActive;
+
+    /// <summary>The tooltip shown for the link under the pointer (tests), or null.</summary>
+    internal string? HoverTip => ToolTip.GetTip(_editor.TextArea.TextView) as string;
+
+    /// <summary>The link at a character offset (the one there or just after), or null: F12, and tests.</summary>
+    internal ScriptLink? LinkAt(int offset)
+    {
+        if (Assistance is not { } help) return null;
+        var text = _editor.Text;
+        return help.LinkAt(text, offset, Language) ?? (offset < text.Length ? help.LinkAt(text, offset + 1, Language) : null);
+    }
+
+    /// <summary>Opens the setting named at <paramref name="offset"/>; false when there is none (F12).</summary>
+    internal bool FollowLinkAt(int offset)
+    {
+        if (Assistance is not { } help || LinkAt(offset) is not { } link) return false;
+        SetHover(null, false);
+        return help.FollowLink(link);
+    }
+
+    /// <summary>The link under a point of the text view (its own coordinates), only while the pointer is over the name.</summary>
+    internal ScriptLink? LinkAtPoint(Point point)
+    {
+        if (Assistance is null || HighlightingName is { Length: > 0 }) return null;
+        var textView = _editor.TextArea.TextView;
+        if (!textView.VisualLinesValid || textView.GetPosition(point + textView.ScrollOffset) is not { } position) return null;
+        var offset = _editor.Document.GetOffset(position.Location);
+        foreach (var at in new[] { offset, offset - 1 })
+        {
+            if (at < 0 || LinkAt(at) is not { } link) continue;
+            var segment = new TextSegment { StartOffset = link.Start, Length = link.Length };
+            if (BackgroundGeometryBuilder.GetRectsForSegment(textView, segment).Any(r => r.Contains(point))) return link;
+        }
+        return null;
+    }
+
+    private void OnTextPointerMoved(object? sender, PointerEventArgs e) =>
+        SetHover(LinkAtPoint(e.GetPosition(_editor.TextArea.TextView)), (e.KeyModifiers & LinkModifier) != 0);
+
+    private void OnTextPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if ((e.KeyModifiers & LinkModifier) == 0 || !e.GetCurrentPoint(_editor.TextArea).Properties.IsLeftButtonPressed) return;
+        if (Assistance is not { } help || LinkAtPoint(e.GetPosition(_editor.TextArea.TextView)) is not { } link) return;
+        SetHover(null, false);
+        if (help.FollowLink(link)) e.Handled = true;
+    }
+
+    /// <summary>
+    /// Shows <paramref name="link"/>'s tooltip (a variable's value, what an alias or function runs), and with the link
+    /// modifier held underlines it under a hand cursor; null hides them.
+    /// </summary>
+    internal void SetHover(ScriptLink? link, bool modifier)
+    {
+        var active = modifier && link is not null && Assistance?.OpenSetting is not null;
+        if (link == _hover && active == _hoverActive) return;
+        var view = _editor.TextArea.TextView;
+        if (link != _hover)
+        {
+            ToolTip.SetIsOpen(view, false);
+            ToolTip.SetTip(view, link?.Tip);
+            if (link is not null && IsEffectivelyVisible) ToolTip.SetIsOpen(view, true);
+        }
+        _hover = link;
+        _hoverActive = active;
+        if (!_cursorSaved)
+        {
+            _textCursor = view.Cursor;
+            _cursorSaved = true;
+        }
+        view.Cursor = active ? _handCursor ??= new Cursor(StandardCursorType.Hand) : _textCursor;
+        view.InvalidateLayer(KnownLayer.Selection);
+    }
 
     // ------------------------------------------------------------------ completion
 
@@ -494,6 +600,22 @@ public sealed class ScriptEditor : UserControl
                 foreach (var rect in BackgroundGeometryBuilder.GetRectsForSegment(textView, new TextSegment { StartOffset = offset, Length = 1 }))
                     drawingContext.DrawRectangle(brush, null, rect.Inflate(new Thickness(0.5, 0)), 2, 2);
             }
+        }
+    }
+
+    /// <summary>Underlines the link under the pointer while the link modifier is held.</summary>
+    private sealed class LinkRenderer(ScriptEditor owner) : IBackgroundRenderer
+    {
+        public KnownLayer Layer => KnownLayer.Selection;
+
+        public void Draw(TextView textView, DrawingContext drawingContext)
+        {
+            if (owner._hover is not { } link || !owner._hoverActive || textView.Document is not { } document) return;
+            if (link.Start < 0 || link.Start + link.Length > document.TextLength) return;
+            var brush = owner.FindBrush("EditorAccentBrush") ?? new SolidColorBrush(Color.FromRgb(0x5A, 0x8F, 0xE8));
+            var pen = new Pen(brush, 1);
+            foreach (var rect in BackgroundGeometryBuilder.GetRectsForSegment(textView, new TextSegment { StartOffset = link.Start, Length = link.Length }))
+                drawingContext.DrawLine(pen, new Point(rect.Left, rect.Bottom - 0.5), new Point(rect.Right, rect.Bottom - 0.5));
         }
     }
 

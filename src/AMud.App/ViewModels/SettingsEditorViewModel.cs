@@ -82,7 +82,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         _changed = changed;
         _save = save;
         Options = options ?? new SettingsEditorOptions();
-        Assistance = new AMud.App.Scripting.ScriptAssistance(() => Profile, showHelp: Options.ShowHelp);
+        Assistance = new AMud.App.Scripting.ScriptAssistance(() => Profile, showHelp: Options.ShowHelp) { OpenSetting = OpenLink };
         EditorSettings = new AMud.App.Controls.ScriptEditorSettings { SaveSpellChecking = Options.SaveSpellChecking };
         _refreshTimer = new DispatcherTimer(Options.LiveRefreshInterval, DispatcherPriority.Background, (_, _) => FlushExternalChanges());
         _refreshTimer.Stop();
@@ -101,7 +101,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
 
     /// <summary>
     /// The script editors' help (cMUD's code completion, code hints and F1): the commands, functions, the profile's
-    /// variables and the script's locals.
+    /// variables and the script's locals; and the links from a script to the settings it names (<see cref="OpenLink"/>).
     /// </summary>
     public AMud.App.Scripting.ScriptAssistance Assistance { get; }
 
