@@ -15,7 +15,7 @@ Format references: `docs/formats/cmud-map-dbm.md`, `docs/reference/zmud-mapper.m
 | `AMud.Mapper.Tracking` | `RoomTracker`, `RoomObservation`, `ObservedExit`, `RoomTagAccumulator`, `ExitParser`, `IRoomTextCapture`, `ParagraphRoomCapture`, `TextCaptureOptions`, `MoveFailureDetector` |
 | `AMud.Mapper.Editing` | `MapEditor` (undo/redo), `IMapEdit` and the edit classes |
 | `AMud.Mapper.Walking` | `MapWalker`, `WalkMode` (Fast / Safe / Slow), `WalkEndReason` |
-| `AMud.Mapper.Services` | `MapService`: implements `AMud.Core.Mapping.IMapService` (rooms with their `Vnum`, `NotifyMove` → bool, `CancelMove(all)`, `ConfirmMove`, `FindPathRooms` for walk highlighting, and every optional scripting member: room references, filters, exits/doors/portals, editing, zones, the direction queue, `#TAG`/`#NOMAP`/`#LOOK`/`#FIND`, modes, `#CONFIG`, location markers) plus the script helpers; `MapperSettings` (per-profile mapper settings); `RoomFolders`, `ZoneFolders` (cMUD 3 room and zone scripts) |
+| `AMud.Mapper.Services` | `MapperConfigurator` (the configuration wizard's proposal, settings and check); `MapService`: implements `AMud.Core.Mapping.IMapService` (rooms with their `Vnum`, `NotifyMove` → bool, `CancelMove(all)`, `ConfirmMove`, `FindPathRooms` for walk highlighting, and every optional scripting member: room references, filters, exits/doors/portals, editing, zones, the direction queue, `#TAG`/`#NOMAP`/`#LOOK`/`#FIND`, modes, `#CONFIG`, location markers) plus the script helpers; `MapperSettings` (per-profile mapper settings); `RoomFolders`, `ZoneFolders` (cMUD 3 room and zone scripts) |
 
 ## Wiring it into a session
 
@@ -245,7 +245,22 @@ list exits first). Prompts are detected from `isPrompt` (GA/EOR), `PromptChar`, 
 through `Tracker.Attach`, rooms are only reported while a move is queued (or a `#LOOK`/`#FIND` is pending) unless
 `IsExpectingRoom` says otherwise. `IgnoreLine(text)` (`#NOMAP`, forwarded by `Tracker.IgnoreLine`) removes the line if it
 was the last one captured, otherwise skips it when it arrives. `LastNameColor` is the colour of the last room name found
-(for "use the last room's colour"). Implement `IRoomTextCapture` to plug in a MUD-specific parser.
+(for "use the last room's colour"). Blank lines around the description are left out. Implement `IRoomTextCapture` to
+plug in a MUD-specific parser.
+
+**The configuration wizard.** `MapperConfigurator` is the logic of cMUD's Auto Configuration (the App's Config › New
+Configuration and Reconfigure) over lines of text (`ConfigLine`: the text, the colour of its first visible character,
+whether it came as a GA prompt). `Propose` marks each line `Name`, `Description`, `Exits`, `Prompt` or `None`: with the
+current settings when they find a room (Reconfigure), else the exit keyword (the current pattern, the standard one, the
+word "exit" with a direction, or a line of directions only, `LooksLikeExitLine`), the prompt (GA, else prompt-like after
+the exits), the name (the line in a colour no other line of the room has, else the first line of the block before the
+exits) and the description (between them, or after the exits when a one-line block precedes them). `Derive` turns a
+marking into `MapperSettings` over a baseline (`WithDefaultTextCapture` for a new configuration): `NameColor` (named by
+the caller's palette) or `NameLine` counted as the capture's paragraph counts, `VnumPattern` for `[1234]`/`(1234)` after
+the name, `ExitPattern` (`ExitPatternFor`: kept, the standard one, or built from the text around the directions),
+`ExitsBeforeDescription`, `BlankLineEndsParagraph` off for a blank line inside the room, `PromptPattern`
+(`PromptPatternFor`) for a prompt the heuristic misses, and a prompt setting that would match a room line undone.
+`Check` runs `ParagraphRoomCapture` over the lines and compares what it finds at the marked exit line with the marking.
 
 **Failed moves.** cMUD users write `#TRIGGER {You can't go that direction} {#NODIR}`; `MoveFailureDetector` builds it in:
 a line matching one of its patterns (case-insensitive regexes; invalid ones are matched literally) while moves are queued
@@ -337,9 +352,15 @@ types, so a new record property must be added there.
 `MapPreferences` reads every key of the map's `.ini` (docs/formats/cmud-other-files.md §2 pairs each with its Map
 Preferences label) and writes back only the keys an edit changed, keeping unknown ones. Besides the display, door and
 connection options, aMUD uses `MaxSteps` (the Safe burst, above), `DoubleSpeed` (double-click walks,
-`MapViewModel.WalkOnDoubleClick`), `DefDoor` (`%2` of door scripts) and `LookCommand`/`MapSpeed`/`ParseMode`; it reads
-and keeps `WarnWalk`, `WalkRefresh`, `PromptStepSafe`, `PromptStepSlow`, `BlankPrompt`, `AutoDiag`, `ShowOutput`,
-`DrawPaused`, `TrackWindow`, `ColorvNum`/`RealCol` and `RoomHint` for the features that will use them.
+`MapViewModel.WalkOnDoubleClick`), `DefDoor` (`%2` of door scripts, `PathOptions.DefaultDoorName`), `SendDoorDir` (the
+door command in place of the move, `PathOptions.DoorCommandOnly`), `AutoConnect`/`AutoDiag` and aMUD's own
+`AutoConnectKeypad` (Auto Connect: `RoomTracker.AutoConnect` links a room made in Map mode to its grid neighbours, the
+four or eight compass ones, when neither has a link that way; with `ConnectStub` only to a neighbour with a stub back;
+by default only for Keyboard Creation's rooms; never in Follow mode), `ShowOutput` (the App shows the room when moving
+on the map offline), `RoomHint` (`RoomHintTemplate.Format`: `<name>`, `<id>`, `<vnum>`, `<x>`, `<y>`, `\n` and a caller's
+@var/%func expansion; the map view's `MapViewModel.RoomHint`) and `LookCommand`/`MapSpeed`/`ParseMode`; it reads and
+keeps `WarnWalk`, `WalkRefresh`, `PromptStepSafe`, `PromptStepSlow`, `BlankPrompt`, `DrawPaused`, `TrackWindow` and
+`ColorvNum`/`RealCol` for the features that will use them.
 
 `CmudMapperConfigFile` reads cMUD's binary mapper configuration (`.zfg`): the version byte, seven int32 paragraph/line
 numbers, the exit keyword and the prompt trigger pattern (uint16-length strings) and the PERL flag of the 2021

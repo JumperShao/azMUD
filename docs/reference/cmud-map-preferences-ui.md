@@ -69,7 +69,10 @@ values, probably mostly cMUD's defaults. That is also why a few key matches belo
 | 5 | Speedwalki… | Speedwalking (the help's name) | (no tabs) | 09 |
 
 The four Configuration tabs match the four pages of "Manual Mapper configuration". Those settings are the ones the
-configuration wizard writes and Config › Save config stores in the session's `.zfg` (§2 below).
+configuration wizard writes and Config › Save config stores in the session's `.zfg` (§2 below). aMUD's wizard (the map's
+Config › New Configuration and Reconfigure, October 2026; `MapperConfigWizardViewModel`, `MapperConfigurator`) fills the
+same tabs' session settings: the name colour or line, the vnum and exit patterns, the description, Exits come before the
+description, A blank line ends the room and the prompt settings.
 
 ### Where cMUD keeps these settings
 
@@ -245,22 +248,23 @@ a blank line as a speedwalk prompt.
 | Icon in task bar | checkbox | [ ] | the map window's `Taskbar` (INFERRED) | — (N/A: Windows task bar) |
 | Transparent (only on Win2000/XP) | checkbox | [ ] | the map window's `Alpha` (INFERRED) | — (N/A) |
 | Snap to grid | checkbox | [x] | `Snap` | map: `Snap`, also View › Grid › Snap to Grid |
-| Output room info when offline | checkbox | [x] | `ShowOutput` (INFERRED: shows the room's name and description in the session window when you move on the map while not connected) | — |
+| Output room info when offline | checkbox | [x] | `ShowOutput` (INFERRED: shows the room's name and description in the session window when you move on the map while not connected) | map: `ShowOutput`: without a connection, moving on the map (Keyboard Creation, Set as Current Room) shows the room's name, description and exits in the session window, as local lines after the room's scripts ran (`SessionMapper.ShowRoomOffline`) |
 | Allow speedwalking in Map mode | checkbox | [x] | no `.ini` key (`.zfg`?) | code: always allowed |
 | Use Room ID value instead of vNum | checkbox | [x] | no `.ini` key (`.zfg`?) | — (meaning **unclear**: the room key instead of the vnum in the hint's `<id>` and the spreadsheet, or `%roommode`?) |
-| **Auto Connect** (group): All directions / Not diagonals / None | radio | (•) None | `AutoConnect`, `AutoDiag` (INFERRED: None = `AutoConnect=0`; Not diagonals = `AutoConnect=1`, `AutoDiag=0`; All directions = both 1) | — (both read, not used) |
-| Only autoconnect using keypad | checkbox (in the group) | [x] | `AlwaysConnect` inverted? (INFERRED: `AlwaysConnect=0` with the box ticked) | — (see the open questions: aMUD's `AlwaysConnect` is "Always link to an existing room in that direction") |
-| Only autoconnect stub exits | checkbox (in the group) | [x] | `ConnectStub` (INFERRED: `ConnectStub=1`) | map: `ConnectStub` (a move to where a room of the same name is links to it, if its exit back is a stub or missing) |
-| Hint | text | `<name>\n#<id>` | `RoomHint` | — (aMUD's tooltip is fixed: name, short name, key, vnum and zone, `MapView.Describe`; the room's own hint, `ObjectTbl.Hint`, is kept but not shown) |
+| **Auto Connect** (group): All directions / Not diagonals / None | radio | (•) None | `AutoConnect`, `AutoDiag` (INFERRED: None = `AutoConnect=0`; Not diagonals = `AutoConnect=1`, `AutoDiag=0`; All directions = both 1) | map: `AutoConnect`, `AutoDiag` (a choice, in cMUD's order): a room made in Map mode is linked both ways, untested, to the room one grid step away in each compass direction (the four, or all eight; never up or down) when neither has a link that way (`RoomTracker.AutoConnect`). What cMUD links exactly is INFERRED from the labels (see the open questions) |
+| Only autoconnect using keypad | checkbox (in the group) | [x] | `AlwaysConnect` inverted? (INFERRED: `AlwaysConnect=0` with the box ticked) | map, under aMUD's own key `AutoConnectKeypad` (on by default, as shown): Auto Connect only for the rooms Zone › Keyboard Creation makes, not for the rooms mapped from the MUD. Not `AlwaysConnect`, which aMUD uses for "Always link to an existing room in that direction" (open question 4) |
+| Only autoconnect stub exits | checkbox (in the group) | [x] | `ConnectStub` (INFERRED: `ConnectStub=1`) | map: `ConnectStub`: Auto Connect links only to a neighbour with an unexplored stub pointing back; aMUD also uses it when a move leads to where a room of the same name is (it links to it if its exit back is a stub or missing) |
+| Hint | text | `<name>\n#<id>` | `RoomHint` | map: `RoomHint` (`RoomHintTemplate`): `<name>`, `<id>` (the room key), `<vnum>`, `<x>`, `<y>` and `\n` are filled in and the session's @vars and %functions expanded (in the template only, never in the room's text); empty (a map whose `.ini` has no `RoomHint`): aMUD's own tooltip (name, short name, key, vnum and zone, `MapView.Describe`). The room's own hint, `ObjectTbl.Hint`, is kept but not shown |
 | *(under Hint, text):* "Use @vars, %func, \n, <id>, <vnum>, <name>, <x>, <y>," | label | – | – | – |
 
 The Hint help text ends with a comma, so more placeholders may be cut off (**truncated?**). aMUD adds `DragSelect`
 ("Drag on empty space to select rooms", View › Drag to Select rooms; an `.ini` key cMUD sets from its View menu) and
 the displayed zone's grid spacing (cMUD's View › Grid X and Y spacing) on this tab.
 
-**Not implemented in aMUD**: Output room info when offline, a switch for Allow speedwalking in Map mode, Use Room ID
-value instead of vNum, Auto Connect (all directions or not diagonals), Only autoconnect using keypad, the room Hint
-template. Icon in task bar and Transparent are N/A.
+In aMUD's window Auto Connect's three options are a block titled "Auto Connect", as cMUD's group box.
+
+**Not implemented in aMUD**: a switch for Allow speedwalking in Map mode, Use Room ID value instead of vNum. Icon in task
+bar and Transparent are N/A.
 
 ## 4. Strings and Doors (screenshot 08; no tabs)
 
@@ -269,15 +273,14 @@ template. Icon in task bar and Transparent are N/A.
 | "The door string is sent to open doors during walking Use %1 for the direction of the door, and %2 for the door name" | label | – | – | – |
 | (door string) | text | `open %1` | the Door link kind's script, `ExitKindTbl.Script` (INFERRED) | map database, partly: the kind's script is used by walks (`PathFinder.MakeStep`), not editable |
 | Command send to unlock and open locked door | text | `unlock %1;open %1` | the Locked Door kind's script (INFERRED) | map database, partly: as above |
-| Default door name if %2 is not defined (indented) | text | door | `DefDoor` | — (`DefDoor` is read but not passed to `PathOptions.DefaultDoorName`: aMUD uses the direction's long name) |
-| Only send door command, do not send direction | checkbox | [ ] | `SendDoorDir` (INFERRED: `SendDoorDir=0` with the box unticked) | — (read, not used) |
+| Default door name if %2 is not defined (indented) | text | door | `DefDoor` | map: `DefDoor`: `%2` of a door script for a link with no door name, in walks and `%pathfrom` (`PathOptions.DefaultDoorName`; empty: `door`) |
+| Only send door command, do not send direction | checkbox | [ ] | `SendDoorDir` (INFERRED: `SendDoorDir=0` with the box unticked) | map: `SendDoorDir`: a walk through a door link sends the door command in place of the move, for door scripts that move you (`open %1;%1`); the speedwalk string keeps the move when door commands are not in it (`PathOptions.DoorCommandOnly`) |
 | Auto Door creation (indented) | checkbox | [x] | `AutoDoor` (INFERRED, the only door key left: `AutoDoor=1`) | — (see below) |
 | *(a divider)* | | | | |
 | Look Comman[d] (truncated) | text | look | `LookCommand` (`%look`, `#LOOK`) | map: `LookCommand` |
 
-The label's `%1` is the direction and `%2` the door name. aMUD replaces both `%1` and `%2` with the door name (or, with
-no name, the direction's long name), which gives the same command for the stored `open %1` only when the link has no
-door name. **Probably a difference**: check with a named door in cMUD.
+The label's `%1` is the direction and `%2` the door name, and aMUD does the same since October 2026 (before, it put the
+door name in both).
 
 aMUD reads `AutoDoor` as "open doors while walking" (Map Preferences' "Open doors while walking",
 `PathOptions.SendDoorCommands`). The window suggests `AutoDoor` is **Auto Door creation** (making a door on the link when
@@ -285,8 +288,9 @@ the MUD says it is closed, as the help's `#TRIGGER {(%w) is closed} {#DOOR %last
 always sends the door strings for door links. If so, aMUD's "Open doors while walking" is an aMUD option stored under
 cMUD's key.
 
-**Not implemented in aMUD**: editing the door and locked-door strings, Default door name, Only send door command,
-Auto Door creation.
+**Not implemented in aMUD**: editing the door and locked-door strings (the map's link kinds, not the `.ini`), Auto Door
+creation (its key is the one aMUD reads as "Open doors while walking", open question 4). In aMUD, a door the MUD shows
+in brackets in the exit line (`(north)`) already becomes a door stub when the room is mapped, whatever this switch says.
 
 ## 5. Speedwalki[ng] (screenshot 09; no tabs)
 
@@ -317,13 +321,15 @@ Description 5, Room Exits 12, MUD Prompt 11), Interface 10, Strings and Doors 6,
 
 | | Controls |
 |---|---:|
-| aMUD has the same setting | 20 |
-| aMUD has it in part (read only, always on, a pattern instead of a switch, another place) | 25 |
-| aMUD has nothing like it | 36 |
+| aMUD has the same setting | 25 |
+| aMUD has it in part (read only, always on, a pattern instead of a switch, another place) | 26 |
+| aMUD has nothing like it | 30 |
 | N/A (Windows only) | 2 |
 
 The main gaps: editing the map colours and hue, the Configuration tabs' paragraph numbers and exit options, prompt
-waits in Safe and Slow walks, the step-confirmation choice, Auto Connect, the door options and the room hint template.
+waits in Safe and Slow walks, the step-confirmation choice, the door strings and Auto Door creation. (October 2026:
+Output room info when offline, Auto Connect, the Hint template, Default door name and Only send door command are now
+the same setting in aMUD; Only autoconnect using keypad is there under a key of aMUD's own, so in part.)
 
 ## Not implemented in aMUD, per tab
 
@@ -340,9 +346,9 @@ waits in Safe and Slow walks, the step-confirmation choice, Auto Connect, the do
   plain exit keyword.
 - **Configuration › MUD Prompt**: No Prompt, Complex prompt, the Number prompt and Allow string> prompt switches, a
   zScript prompt pattern, Wait for prompt in SAFE and SLOW speedwalking, a blank line as a speedwalk prompt.
-- **Interface**: Output room info when offline, the Allow speedwalking in Map mode switch, Use Room ID value instead of
-  vNum, Auto Connect, Only autoconnect using keypad, the Hint template (Icon in task bar and Transparent: N/A).
-- **Strings and Doors**: editing the door strings, Default door name, Only send door command, Auto Door creation.
+- **Interface**: the Allow speedwalking in Map mode switch, Use Room ID value instead of vNum (Icon in task bar and
+  Transparent: N/A).
+- **Strings and Doors**: editing the door strings, Auto Door creation.
 - **Speedwalking**: Automatic step confirmation, Update map on each step, Warn about long speedwalks, the switches for
   double-click walking and path highlighting, reading `AutoCenter` and `MaxSteps`.
 
@@ -384,8 +390,8 @@ only where they are shown moved.
 | Configuration › MUD Prompt | session | Auto Prompt detect (`MapAutoPrompt`); Prompt char (`MapPromptChar`), Prompt trigger pattern (`MapPromptPattern`), A blank line ends the room (`MapBlankLineEnds`, cMUD's Allow blank line…, relabelled for what it does in aMUD) | – |
 | Configuration › Room data (aMUD's) | session | – | Room data from (`MapCapture`); GMCP room data: `GmcpRoomPackage`, `GmcpRoomMaxNum`, `GmcpRoomNum`, `GmcpRoomName`, `GmcpRoomZone`, `GmcpRoomTerrain`, `GmcpRoomDesc`, `GmcpRoomExits`, `GmcpRoomFlags`, `GmcpRoomX`, `GmcpRoomY` |
 | Configuration › Failed moves (aMUD's) | session | – | Messages that cancel a move (`MapFailures`) |
-| Interface | map | Snap to grid (`Snap`), Only autoconnect stub exits (`ConnectStub`) | Drag to select rooms (`DragSelect`), Always link to an existing room in that direction (`AlwaysConnect`); Grid of the zone *name*: Grid X spacing, Grid Y spacing (the displayed zone's `GridXInc`, `GridYInc`, saved with the zone) |
-| Strings and Doors | map | Look Command (`LookCommand`) | Open doors while walking (`AutoDoor`) |
+| Interface | map | Snap to grid (`Snap`), Output room info when offline (`ShowOutput`); Auto Connect: Auto Connect (`AutoConnect`, `AutoDiag`), Only autoconnect using keypad (`AutoConnectKeypad`, aMUD's key), Only autoconnect stub exits (`ConnectStub`); Hint (`RoomHint`) | Drag to select rooms (`DragSelect`), Always link to an existing room in that direction (`AlwaysConnect`); Grid of the zone *name*: Grid X spacing, Grid Y spacing (the displayed zone's `GridXInc`, `GridYInc`, saved with the zone) |
+| Strings and Doors | map | Default door name if %2 is not defined (`DefDoor`), Only send door command, do not send direction (`SendDoorDir`); Look Command (`LookCommand`) | Open doors while walking (`AutoDoor`) |
 | Speedwalking | session | Speedwalking Mode (`MapWalkMode`; "The map's default" is the `.ini`'s `MapSpeed`); Add door commands to Saved Paths (`SaveDoorPath`, map), Use vNum to match rooms (`MapUseVnum`); Maximum steps in Safe mode (`MapSafeBurst`; empty: the `.ini`'s `MaxSteps`) | Record the MUD's room numbers while walking in Follow mode (`MapRecordVnums`), Timeout value and Timeout aborts walk (`WalkTimeout`, `AbortWalk`: cMUD's Scripting › Slow walking, still there in the Preferences window too) |
 
 A semicolon separates cMUD's gaps between options (each block is a card of its own). Not in the window:
@@ -429,7 +435,10 @@ under its help. The Set Map Font picker and the colours are not there, as aMUD c
    `ShowOutput`, `SendDoorDir`, `AutoDoor`, `AlwaysConnect`, `AutoConnect`/`AutoDiag` and `ColorvNum`.
 4. **AutoDoor and AlwaysConnect**: if Auto Door creation is `AutoDoor` and Only autoconnect using keypad is
    `AlwaysConnect`, aMUD's Map Preferences uses both keys for other options ("Open doors while walking", "Always link to
-   an existing room in that direction"). Should aMUD move its options to keys of its own?
+   an existing room in that direction"). Should aMUD move its options to keys of its own? Until this is settled
+   (October 2026): Only autoconnect using keypad is kept under aMUD's own key `AutoConnectKeypad` (on by default), so a
+   cMUD map's `AlwaysConnect` keeps aMUD's meaning; Auto Door creation is not built, as it has no key of its own to use.
+   If the answer is yes, `AutoConnectKeypad` becomes `AlwaysConnect` inverted, and Auto Door creation takes `AutoDoor`.
 5. **Unclear options** (Track session window changes and Use Room ID value instead of vNum are answered above): Room Description changes,
    Single character exits, Match partial room name, Complex prompt against Auto Prompt detect, and what -1 means for a
    paragraph number. What does each do in cMUD?
@@ -446,3 +455,13 @@ under its help. The Set Map Font picker and the colours are not there, as aMUD c
     (Show untested links as gray draws them dashed; Parse vNum in Name and Exit line keyword take a regular
     expression; Only autoconnect stub exits keeps aMUD's behaviour). Is that the wording wanted, or aMUD's older, more
     literal labels?
+12. **Auto Connect's rules** (INFERRED from the labels; no help topic describes them): aMUD links a new room to the room
+    one grid step away in each compass direction (four for Not diagonals, eight for All directions; never up or down),
+    only when neither room has a link that way, only to a neighbour with a stub back when Only autoconnect stub exits is
+    ticked, and, for a room mapped from the MUD, only in the directions the MUD listed. Does cMUD link up and down, look
+    further than one grid step, or link rooms with names that differ? Which rooms does "using keypad" cover: Keyboard
+    Creation only, or also the keypad's movement macros while mapping from the MUD?
+13. **The configuration wizard's pages**: cMUD's wizard (help topics 2772, 2773) has a delay box, an Offline Setup button,
+    a Log File control and a Capture from MUD button, and a page asking what to detect; its layout is not in the
+    screenshots. aMUD's has three steps (the room text, marking the room, the settings) and a wait for the prompt
+    (5 s by default) that can be changed. Is cMUD's delay a wait for the prompt, or a fixed pause?
