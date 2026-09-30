@@ -60,6 +60,7 @@ The packages are self-contained: users don't need .NET. Everything goes to the g
 
 | Script | Produces | Runs on |
 |---|---|---|
+| `build/macos-signing.sh` | a stable local code-signing identity (`create`, `show`, `delete`) that `package-macos.sh` uses | macOS |
 | `build/package-macos.sh` | `aMUD.app` and `aMUD-<v>-macos-universal.dmg` (Apple Silicon + Intel); `--per-arch` builds `-arm64.dmg` and `-x64.dmg` instead, `--zip` adds a zip | macOS (needs `codesign`, `lipo`, `hdiutil`) |
 | `pwsh build/package-windows.ps1` | `aMUD-<v>-win-x64.zip`, `aMUD-<v>-win-arm64.zip` (a folder with `aMUD.exe`) | Windows, or PowerShell 7 on macOS/Linux |
 | `build/package-linux.sh` | `aMUD-<v>-linux-x64.tar.gz`, `aMUD-<v>-linux-arm64.tar.gz` (`app/amud`, `amud.desktop`, icons and `install.sh`); `--appimage` also builds an AppImage when `appimagetool` is installed | Linux or macOS |
@@ -96,7 +97,16 @@ in. To change the icon, edit the script and run it again.
 
 ### Signing and notarization (macOS)
 
-By default the app is signed ad hoc (`codesign -s -`). That is enough to run it on the Mac that built it. A copy
+**Local signing identity.** An ad-hoc signature (`codesign -s -`) is a new code identity for every build, so the
+Keychain treats each build as a different app and asks (for the login keychain's password) before it may read a
+password an earlier build saved. `build/macos-signing.sh create` makes a self-signed code-signing certificate once, in a
+keychain of its own (`~/.aMUD-signing/`, with a random password next to it; not the login keychain, and not left on
+the keychain search list). While it exists, `build/package-macos.sh` signs with it and gives the bundle the designated
+requirement `identifier "com.amud.client" and certificate leaf = H"…"`, which stays the same from build to build, so
+the Keychain trusts each new build as it did the last. `--adhoc` signs ad hoc anyway; `build/macos-signing.sh delete`
+removes the identity. It is not a Developer ID: Gatekeeper still treats a downloaded copy as unidentified.
+
+Without it the app is signed ad hoc. That is enough to run it on the Mac that built it. A copy
 downloaded from the internet is quarantined, and Gatekeeper refuses to open it. For testing, you can clear the
 quarantine with `xattr -dr com.apple.quarantine /Applications/aMUD.app`. A public release needs a Developer ID
 signature and notarization. These steps have not been run yet:

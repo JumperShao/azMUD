@@ -8,8 +8,11 @@
 # Options:
 #   --universal | --per-arch | --arch arm64|x64   bundle layout (default: --universal)
 #   --version X        version to stamp (default: <Version> from Directory.Build.props)
-#   --sign IDENTITY    codesign identity, e.g. "Developer ID Application: Name (TEAMID)"; default "-" (ad-hoc).
-#                      A real identity also enables the hardened runtime with build/macos/aMUD.entitlements.
+#   --sign IDENTITY    codesign identity, e.g. "Developer ID Application: Name (TEAMID)". A real identity also enables
+#                      the hardened runtime with build/macos/aMUD.entitlements.
+#                      Default: the local signing identity of build/macos-signing.sh when it exists (the same code
+#                      identity for every build, so the Keychain keeps trusting aMUD), else ad-hoc ("-").
+#   --adhoc            ad-hoc signing even when the local signing identity exists
 #   --no-r2r           skip ReadyToRun (smaller, slower startup)
 #   --no-trim          don't trim (PublishTrimmed=false; the default trims, see README "ReadyToRun and trimming")
 #   --zip              also write a .zip of the app (ditto; what notarytool wants for an app)
@@ -34,7 +37,7 @@ EXE_NAME="aMUD"                    # CFBundleExecutable
 BUNDLE_ID="com.amud.client"
 
 LAYOUT="universal"; ARCHS="arm64 x64"
-VERSION=""; SIGN_ID="-"; R2R=true; TRIM=true; MAKE_ZIP=false; MAKE_DMG=true; SMOKE=0
+VERSION=""; SIGN_ID=""; R2R=true; TRIM=true; MAKE_ZIP=false; MAKE_DMG=true; SMOKE=0
 OUT="$ROOT/artifacts/macos"
 
 while [ $# -gt 0 ]; do
@@ -44,6 +47,7 @@ while [ $# -gt 0 ]; do
     --arch)      LAYOUT="per-arch"; ARCHS="$2"; shift ;;
     --version)   VERSION="$2"; shift ;;
     --sign)      SIGN_ID="$2"; shift ;;
+    --adhoc)     SIGN_ID="-" ;;
     --no-r2r)    R2R=false ;;
     --no-trim)   TRIM=false ;;
     --trim)      TRIM=true ;;     # the default; kept for old command lines
@@ -53,7 +57,7 @@ while [ $# -gt 0 ]; do
       SMOKE=8
       if [ $# -gt 1 ] && [[ "$2" =~ ^[0-9]+$ ]]; then SMOKE="$2"; shift; fi ;;
     --out)       OUT="$2"; shift ;;
-    -h|--help)   sed -n '2,32p' "$0"; exit 0 ;;
+    -h|--help)   sed -n '2,30p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -65,13 +69,36 @@ done
 
 log() { printf '\n==> %s\n' "$*"; }
 
+# The local signing identity (build/macos-signing.sh): used unless --sign or --adhoc says otherwise. Its keychain is
+# unlocked and put on the search list only while this script runs (codesign finds identities only there), then the
+# search list is put back as it was.
+LOCAL_SIGN=false
+SIGNING="$ROOT/build/macos-signing.sh"
+if [ -z "$SIGN_ID" ]; then
+  if [ -f "$("$SIGNING" keychain)" ] && [ -n "$("$SIGNING" hash)" ]; then
+    LOCAL_SIGN=true
+    SIGN_ID="$("$SIGNING" hash)"
+    SIGN_KEYCHAIN="$("$SIGNING" keychain)"
+    "$SIGNING" unlock
+    SAVED_KEYCHAINS="$(security list-keychains -d user | sed -e 's/^[[:space:]]*"//' -e 's/"$//')"
+    restore_keychains() { (IFS=$'\n'; security list-keychains -d user -s $SAVED_KEYCHAINS); }
+    trap restore_keychains EXIT
+    (IFS=$'\n'; security list-keychains -d user -s $SAVED_KEYCHAINS "$SIGN_KEYCHAIN")
+  else
+    SIGN_ID="-"
+  fi
+fi
+
 if [ -z "$VERSION" ]; then
   VERSION="$(dotnet msbuild "$PROJECT" -getProperty:Version -nologo | tr -d '[:space:]')"
 fi
 SHORT_VERSION="${VERSION%%-*}"      # CFBundleShortVersionString must be numeric (1.2.3)
 SHORT_VERSION="${SHORT_VERSION%%+*}"
 COPYRIGHT="$(dotnet msbuild "$PROJECT" -getProperty:Copyright -nologo | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-log "aMUD $VERSION ($LAYOUT: $ARCHS; ReadyToRun=$R2R; trimmed=$TRIM; signing: $SIGN_ID)"
+SIGN_NAME="$SIGN_ID"
+$LOCAL_SIGN && SIGN_NAME="local identity $SIGN_ID"
+[ "$SIGN_ID" = "-" ] && SIGN_NAME="ad-hoc"
+log "aMUD $VERSION ($LAYOUT: $ARCHS; ReadyToRun=$R2R; trimmed=$TRIM; signing: $SIGN_NAME)"
 
 # ------------------------------------------------------------------ icon
 ICNS="$ROOT/build/icon/aMUD.icns"
@@ -127,10 +154,11 @@ is_macho() { file -b "$1" | grep -q 'Mach-O'; }
 
 sign_app() { # app
   local app="$1" opts=()
-  if [ "$SIGN_ID" != "-" ]; then
+  # The local identity is self-signed: no hardened runtime (library validation needs a team ID) and no timestamp.
+  if [ "$SIGN_ID" != "-" ] && ! $LOCAL_SIGN; then
     opts=(--options runtime --timestamp --entitlements "$ROOT/build/macos/aMUD.entitlements")
   fi
-  log "Signing $(basename "$app") ($SIGN_ID)"
+  log "Signing $(basename "$app") ($SIGN_NAME)"
   xattr -cr "$app" 2>/dev/null || true
   # Inside out: every nested Mach-O first (dylibs, createdump, the per-arch app hosts), then the bundle.
   find "$app/Contents/MacOS" -type f ! -path "$app/Contents/MacOS/$EXE_NAME" | while read -r f; do
@@ -138,8 +166,15 @@ sign_app() { # app
   done
   if [ "$SIGN_ID" = "-" ]; then
     codesign --force --deep --sign - "$app"
+  elif $LOCAL_SIGN; then
+    # --deep also seals the .NET assemblies next to the executable. The bundle is then signed again with an explicit
+    # designated requirement: a self-signed certificate is not trusted, so codesign's own would fall back to this
+    # build's code hashes, and the Keychain would see every build as a different app.
+    codesign --force --deep --sign "$SIGN_ID" "$app"
+    codesign --force --sign "$SIGN_ID" \
+      -r="designated => identifier \"$BUNDLE_ID\" and certificate leaf = H\"$(printf '%s' "$SIGN_ID" | tr 'A-F' 'a-f')\"" "$app"
   else
-    codesign --force --sign "$SIGN_ID" "${opts[@]}" "$app"
+    codesign --force --sign "$SIGN_ID" ${opts[@]+"${opts[@]}"} "$app"
   fi
   codesign --verify --deep --strict "$app"
 }
@@ -276,7 +311,7 @@ for entry in $APPS; do
     rm -f "$OUT/$base.dmg"
     hdiutil create -quiet -volname "aMUD $VERSION" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$OUT/$base.dmg"
     rm -rf "$stage"
-    if [ "$SIGN_ID" != "-" ]; then codesign --force --sign "$SIGN_ID" --timestamp "$OUT/$base.dmg"; fi
+    if [ "$SIGN_ID" != "-" ] && ! $LOCAL_SIGN; then codesign --force --sign "$SIGN_ID" --timestamp "$OUT/$base.dmg"; fi
   fi
 done
 
