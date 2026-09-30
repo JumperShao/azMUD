@@ -577,6 +577,13 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Closes the window without asking (the unsaved edits were resolved already: its session tab is closing).</summary>
+    public void CloseWithoutAsking()
+    {
+        _closing = true;
+        CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>The window was (re)opened.</summary>
     public void OnOpened() => _closing = false;
 

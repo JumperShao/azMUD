@@ -51,7 +51,7 @@
             <Button Classes="sessionTab" Classes.active="{Binding IsActive}"
                     Command="{Binding SelectTabCommand}" ToolTip.Tip="{Binding ConnectionText}">
               <StackPanel Orientation="Horizontal" Spacing="6">
-                <Ellipse Classes="connection" Classes.connected="{Binding IsConnected}" />
+                <Ellipse Classes="connection" Classes.connected="{Binding IsConnected}" Classes.reconnected="{Binding WasAutoReconnected}" />
                 <Ellipse Classes="iconState" Fill="{Binding IconStateBrush}" IsVisible="{Binding HasIconState}" />
                 <TextBlock Text="{Binding TabCaption}" VerticalAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis" />
                 <Button Classes="tabClose" Content="×" Command="{Binding CloseTabCommand}"

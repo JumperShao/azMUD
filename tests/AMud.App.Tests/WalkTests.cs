@@ -162,6 +162,35 @@ public class WalkTests
         Assert.False(room.Color.IsNone);
     }
 
+    [AvaloniaFact]
+    public void RoomProperties_EditsTheContentsCrossLinkVerbatim()
+    {
+        using var dir = new TempDir();
+        var path = dir.File("c.dbm");
+        Session.LoopbackMud.CreateMap(path);
+        var map = AMud.Mapper.Services.MapService.Open(path);
+        var room = map.Database.Rooms.First();
+        map.SetRoomProperty(room.Id, "contents", "2sa|6sa");
+
+        var vm = new ViewModels.RoomPropertiesViewModel(map, room);
+        Assert.Equal("2sa|6sa", vm.Contents);
+        Assert.Equal(["record 2 of the sa database", "record 6 of the sa database"], vm.ContentItems);
+        vm.Contents = "1eq|3mo|odd";
+        Assert.Equal("\"odd\" (not a record reference)", vm.ContentItems[^1]);
+        Assert.True(vm.Apply());
+        Assert.Equal("1eq|3mo|odd", room.Content);
+        Assert.Equal("1eq|3mo|odd", map.GetRoomProperty(room.Id, "contents")); // what %roomcontents reads
+        map.Editor.Undo();
+        Assert.Equal("2sa|6sa", room.Content);
+
+        // The dialog renders the field.
+        var window = new Views.RoomPropertiesWindow { DataContext = new ViewModels.RoomPropertiesViewModel(map, room) };
+        window.Show();
+        Ui.Drain();
+        Assert.Equal("2sa|6sa", window.FindControl<Avalonia.Controls.TextBox>("ContentsBox")!.Text);
+        window.Close();
+    }
+
     private sealed class Processor(List<string> inputs) : ICommandProcessor
     {
         public void ProcessInput(string input, ScriptContext? context = null) => inputs.Add(input);

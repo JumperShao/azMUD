@@ -1064,7 +1064,15 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
 
         EchoCommand(command, hideEcho);
         _telnet.SendData(Encoding.GetBytes(command + "\r\n"));
+        LastSentCommand = command;
+        LastSentAt = _time.GetUtcNow();
     }
+
+    /// <summary>The last command line sent to the MUD (after the command-input triggers), or null.</summary>
+    public string? LastSentCommand { get; private set; }
+
+    /// <summary>When <see cref="LastSentCommand"/> was sent.</summary>
+    public DateTimeOffset? LastSentAt { get; private set; }
 
     private void EchoCommand(string command, bool hidden = false)
     {

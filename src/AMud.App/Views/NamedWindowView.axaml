@@ -10,5 +10,6 @@
                    FontFamily="{Binding Display.OutputFont}"
                    FontSize="{Binding Display.OutputFontSize}"
                    SplitScrollback="False"
+                   DetectUrls="{Binding DetectUrls}"
                    LinkCommand="{Binding LinkCommand}" />
 </UserControl>

@@ -97,30 +97,82 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
                || ReferenceEquals(focused, view.Output) || view.Output.IsVisualAncestorOf(focused);
     }
 
-    /// <summary>Focus is in a docked tool that handles its own keys (the map, the debugger's controls).</summary>
-    private bool IsToolWithKeysFocused()
+    /// <summary>Focus (in <paramref name="window"/>) is in a tool that handles its own keys (the map, the debugger's controls).</summary>
+    private static bool IsToolWithKeysFocused(TopLevel window)
     {
-        var focused = FocusManager?.GetFocusedElement() as Avalonia.Visual;
+        var focused = window.FocusManager?.GetFocusedElement() as Avalonia.Visual;
         return focused is not null && focused.GetSelfAndVisualAncestors().Any(v => v is Views.MapPanel or DebuggerView);
     }
 
+    /// <summary>Focus (in <paramref name="window"/>) is in a text box of its own (a search box, the map's fields).</summary>
+    private static bool IsTextBoxFocused(TopLevel window) => window.FocusManager?.GetFocusedElement() is TextBox;
+
     protected override void OnClosing(WindowClosingEventArgs e)
     {
+        // Unsaved package-editor edits: ask first (Save / Discard / Cancel), then close again.
+        if (ViewModel is { QuitConfirmed: false, HasUnsavedEdits: true } vm)
+        {
+            e.Cancel = true;
+            _ = CloseAfterAskingAsync(vm);
+            return;
+        }
         base.OnClosing(e);
         // Before the floating windows close with this one: every tab saves its layout as it is now.
         if (!e.Cancel) ViewModel?.PrepareForShutdown();
     }
 
-    private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
+    private async Task CloseAfterAskingAsync(MainWindowViewModel vm)
+    {
+        try
+        {
+            if (!await vm.ResolveUnsavedEditsAsync()) return;
+            vm.QuitConfirmed = true;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            CrashReporter.Report("closing the window", ex);
+        }
+    }
+
+    private void OnPreviewKeyDown(object? sender, KeyEventArgs e) => RouteKey(e, this);
+
+    /// <summary>
+    /// A key typed in a floating dock window (a floating map or capture window): it reaches the macros and the command
+    /// line as in the main window, unless a text box or a tool with its own keys (the map) has the focus there. Typing
+    /// moves the focus to the main window's command line and the key goes on to it.
+    /// </summary>
+    internal void RouteFloatingKey(KeyEventArgs e, TopLevel floating) => RouteKey(e, floating);
+
+    /// <summary>Text typed in a floating dock window outside its own text boxes goes to the command line.</summary>
+    internal void RouteFloatingText(TextInputEventArgs e, TopLevel floating)
+    {
+        if (e.Handled || string.IsNullOrEmpty(e.Text) || IsTextBoxFocused(floating) || ActiveView is not { Document: not null } view) return;
+        ForwardToCommandLine(view, new TextInputEventArgs { RoutedEvent = TextInputEvent, Text = e.Text });
+        e.Handled = true;
+    }
+
+    /// <summary>Activates the main window, focuses the command line and gives it the event (a key or typed text).</summary>
+    private void ForwardToCommandLine(SessionView view, RoutedEventArgs e)
+    {
+        if (!IsActive) Activate();
+        view.CommandInput.Focus();
+        view.CommandInput.RaiseEvent(e);
+    }
+
+    private void RouteKey(KeyEventArgs e, TopLevel source)
     {
         if (ViewModel is not { } vm || ActiveView is not { Document: not null } view) return;
         var session = vm.Active;
+        var floating = !ReferenceEquals(source, this);
+        // A floating window's own text boxes (the map's search) keep their keys.
+        if (floating && IsTextBoxFocused(source)) return;
 
         if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
         {
             // zMUD/cMUD: while scrolled back, ESC first returns to the latest output (closing the split view) and
             // does nothing else.
-            if (view.Output.Main.IsScrolledBack && IsCommandLineOrOutputFocused(view))
+            if (view.Output.Main.IsScrolledBack && (floating || IsCommandLineOrOutputFocused(view)))
             {
                 view.Output.ScrollToEnd();
                 e.Handled = true;
@@ -149,10 +201,10 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         }
 
         // The find bar handles its own keys.
-        if (view.FindTextBox.IsFocused) return;
+        if (!floating && view.FindTextBox.IsFocused) return;
 
         // Copy from the output when the command line has no selection of its own.
-        if (e.Key == Key.C && e.KeyModifiers == Primary && view.Output.HasSelection && string.IsNullOrEmpty(view.CommandInput.SelectedText))
+        if (!floating && e.Key == Key.C && e.KeyModifiers == Primary && view.Output.HasSelection && string.IsNullOrEmpty(view.CommandInput.SelectedText))
         {
             _ = view.Output.CopySelectionAsync();
             e.Handled = true;
@@ -166,7 +218,7 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         }
 
         // A docked map (or the debugger) has keyboard focus: let it handle its keys (levels, zoom, panning).
-        if (IsToolWithKeysFocused()) return;
+        if (IsToolWithKeysFocused(source)) return;
 
         switch (e.Key)
         {
@@ -189,8 +241,19 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         }
 
         // Typing anywhere in the window goes to the command line.
-        if (!view.CommandInput.IsFocused && KeyNames.IsEditingKey(e.Key) && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Alt)) == 0)
-            view.CommandInput.Focus();
+        if (!KeyNames.IsEditingKey(e.Key) || (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Alt)) != 0) return;
+        if (floating)
+        {
+            // From a floating window: the command line gets this key too (Enter sends, Backspace deletes; the text follows
+            // as a TextInput event, see RouteFloatingText).
+            ForwardToCommandLine(view, new KeyEventArgs
+            {
+                RoutedEvent = KeyDownEvent, Key = e.Key, KeyModifiers = e.KeyModifiers, PhysicalKey = e.PhysicalKey, KeySymbol = e.KeySymbol,
+                KeyDeviceType = e.KeyDeviceType,
+            });
+            e.Handled = true;
+        }
+        else if (!view.CommandInput.IsFocused) view.CommandInput.Focus();
     }
 
     // ------------------------------------------------------------------ edit actions
@@ -207,6 +270,11 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
     public async Task CopyAsync(OutputCopyFormat format)
     {
         if (ActiveView is { Document: not null } view) await view.Output.CopySelectionAsync(format);
+    }
+
+    public async Task CopyWithTimestampsAsync()
+    {
+        if (ActiveView is { Document: not null } view) await view.Output.CopySelectionWithTimestampsAsync();
     }
 
     public void Paste()

@@ -32,6 +32,9 @@ public interface IWindowService
 
     /// <summary>Shows the command reference window (#HELP, Help › Command Reference).</summary>
     void ShowHelp(HelpViewModel help) { }
+
+    /// <summary>Shows a text report (the Compatibility Report after an import) that can be copied or saved.</summary>
+    Task ShowReportAsync(ReportViewModel report) => Task.CompletedTask;
 }
 
 /// <summary>
@@ -59,6 +62,19 @@ public interface IImportService
     /// <summary>Imports settings from <paramref name="path"/> into <paramref name="target"/>; returns a summary for the status bar.</summary>
     Task<string> ImportSettingsAsync(string path, Profile target);
 
+    /// <summary>
+    /// Imports settings; with <paramref name="zmudSource"/> a zMUD text export is converted to cMUD syntax (cMUD's zMUD
+    /// import) and the result has its Compatibility Report.
+    /// </summary>
+    async Task<SettingsImportOutcome> ImportSettingsAsync(string path, Profile target, bool zmudSource) =>
+        new(await ImportSettingsAsync(path, target), null);
+
+    /// <summary>
+    /// For a zScript text export: whether it looks like zMUD's (File › Import then offers the conversion by default);
+    /// null for other formats, which have no zMUD-source option.
+    /// </summary>
+    AMud.Import.Text.ZMudSourceDetection? DetectZMudSource(string path) => null;
+
     /// <summary>Imports a map database for <paramref name="target"/> (copied into the session folder); returns a summary.</summary>
     Task<string> ImportMapAsync(string path, Profile target);
 
@@ -75,6 +91,9 @@ public interface IImportService
     Task<string> ImportLibraryPackageAsync(string path, Profile target) =>
         Task.FromResult($"Package import is not available in this build ({Path.GetFileName(path)}).");
 }
+
+/// <summary>What a settings import did: the summary for the status bar and, for a zMUD-source import, its Compatibility Report.</summary>
+public sealed record SettingsImportOutcome(string Summary, AMud.Import.CompatibilityReport? Report);
 
 public sealed class UnavailableImportService : IImportService
 {

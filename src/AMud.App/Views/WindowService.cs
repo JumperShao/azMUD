@@ -4,6 +4,7 @@ using AMud.Core.Scripting;
 using Profile = AMud.Core.Model.Profile;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 using AvaloniaApplication = Avalonia.Application;
@@ -76,6 +77,25 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
         });
 
     public void ShowHelp(HelpViewModel help) => ShowTool(help, () => new HelpWindow { DataContext = help });
+
+    public async Task ShowReportAsync(ReportViewModel report)
+    {
+        var dialog = new ReportWindow { DataContext = report };
+        report.SetClipboard = text => _ = dialog.Clipboard?.SetTextAsync(text);
+        report.PickSaveFile = async (title, suggested, filters) =>
+        {
+            var file = await dialog.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = title,
+                SuggestedFileName = suggested,
+                ShowOverwritePrompt = true,
+                FileTypeChoices = filters.Select(f => new FilePickerFileType(f.Name) { Patterns = f.Patterns }).ToList(),
+            });
+            return file?.TryGetLocalPath();
+        };
+        report.CloseRequested += (_, _) => dialog.Close();
+        await dialog.ShowDialog(owner);
+    }
 
     public async Task ShowPreferencesAsync(PreferencesViewModel preferences)
     {

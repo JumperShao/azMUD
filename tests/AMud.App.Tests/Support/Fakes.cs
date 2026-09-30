@@ -184,6 +184,15 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
     public void ShowSettingsEditor(SettingsEditorViewModel editor) => SettingsEditors.Add(editor);
 
     public void ShowHelp(HelpViewModel help) => HelpShown.Add(help);
+
+    /// <summary>The reports shown (the Compatibility Report after an import).</summary>
+    public List<ReportViewModel> Reports { get; } = new();
+
+    public Task ShowReportAsync(ReportViewModel report)
+    {
+        Reports.Add(report);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>An <see cref="AMud.App.Sound.ISoundPlayer"/> that records what it plays; the test ends each playback.</summary>

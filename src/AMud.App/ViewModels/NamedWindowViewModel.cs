@@ -23,6 +23,9 @@ public sealed partial class NamedWindowViewModel(string name, int capacity, Acti
 
     public OutputBuffer Output { get; } = new(capacity);
 
+    /// <summary>Web addresses in its text are links (the session's <c>UrlLinks</c> preference).</summary>
+    [ObservableProperty] public partial bool DetectUrls { get; set; } = true;
+
     /// <summary>Hidden by %autohide (its tab is not shown until it is shown again).</summary>
     [ObservableProperty] public partial bool IsHidden { get; set; }
 

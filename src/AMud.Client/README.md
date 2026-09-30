@@ -250,6 +250,15 @@ cMUD `#ALARM` time patterns:
   `ObjectDisposedException`, which counts as the local disconnect.
 - A connection that fails to open reports `ConnectFailed` and an "Could not connect to ..." error; nothing is thrown to
   the caller of `Connect`.
+- **Auto-reconnect** (`Net/AutoReconnect.cs`, cMUD's "Auto reconnect"): a UI-free scheduler the front end drives.
+  `OnDisconnected(unexpected)` starts a series when the drop was unexpected (the owner decides: `RemoteClosed` or
+  `Error`, and not right after a quit command) and `ReconnectSettings.Enabled`; it counts down on `TimeProvider` timers
+  (`Changed` every second, `Remaining`), raises `Reconnecting` for each try, and after `OnConnectFailed` schedules the
+  next: the first 10 tries `FirstInterval` (cMUD's `ConnTime`, 10 s) apart, the rest `SecondInterval` (`ConnTime2`,
+  60 s), at most 20 (`MostAttempts`, cMUD's fixed limit), then `GaveUp`. `OnConnected` ends a series and sets
+  `Reconnected` when a try made the connection; `Cancel` and `ReconnectNow` are for the countdown's links.
+  `ClientSession.LastSentCommand`/`LastSentAt` (the last line sent, after the command-input triggers) let the owner
+  recognise a quit.
 
 ## GMCP (`AMud.Client.Gmcp`, `ClientSession.Gmcp.cs`)
 

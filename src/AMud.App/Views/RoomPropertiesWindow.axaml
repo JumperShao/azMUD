@@ -9,7 +9,7 @@
         WindowStartupLocation="CenterOwner">
   <StackPanel Margin="20" Spacing="12">
     <TextBlock Classes="detail" Text="{Binding KeyText}" />
-    <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+    <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
       <TextBlock Classes="fieldLabel" Text="Name" />
       <TextBox Grid.Column="1" x:Name="NameBox" Text="{Binding Name}" />
 
@@ -48,6 +48,19 @@
 
       <TextBlock Grid.Row="5" Classes="fieldLabel" Text="Notes" VerticalAlignment="Top" Margin="0,6,10,0" />
       <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" Height="90" />
+
+      <TextBlock Grid.Row="8" Classes="fieldLabel" Text="Contents" VerticalAlignment="Top" Margin="0,6,10,0" />
+      <StackPanel Grid.Row="8" Grid.Column="1" Spacing="4">
+        <TextBox x:Name="ContentsBox" Text="{Binding Contents}" PlaceholderText="Database records, e.g. 1eq|3mo"
+                 ToolTip.Tip="Links the room to records of the Database module (%roomcontents): record number and database code, separated by |" />
+        <ItemsControl ItemsSource="{Binding ContentItems}" IsVisible="{Binding HasContentItems}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <TextBlock Classes="detail" Text="{Binding}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
 
       <TextBlock Grid.Row="6" Classes="fieldLabel" Text="Kind" />
       <ComboBox Grid.Row="6" Grid.Column="1" ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" MinWidth="180">

@@ -22,6 +22,9 @@ public class ToolHostWindow : HostWindow, IHostWindow
         MinHeight = 60;
         ControlRecyclingDataTemplate.SetControlRecycling(this, recycling);
         if (Services.PlatformInfo.IsMacOS) Classes.Add("mac");
+        // Keys typed here reach the macros and the command line as in the main window (tunnelling, so macros come first).
+        AddHandler(KeyDownEvent, (_, e) => (MainOwner as MainWindow)?.RouteFloatingKey(e, this), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(TextInputEvent, (_, e) => (MainOwner as MainWindow)?.RouteFloatingText(e, this), Avalonia.Interactivity.RoutingStrategies.Tunnel);
     }
 
     protected override Type StyleKeyOverride => typeof(HostWindow);

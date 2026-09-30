@@ -34,6 +34,7 @@
       <SolidColorBrush x:Key="SubtleForegroundBrush" Color="#808080" />
       <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#F7F7F7" />
       <SolidColorBrush x:Key="ConnectedBrush" Color="#2EA043" />
+      <SolidColorBrush x:Key="ReconnectedBrush" Color="#C99A06" />
       <SolidColorBrush x:Key="DisconnectedBrush" Color="#A0A0A0" />
       <SolidColorBrush x:Key="PasswordModeBrush" Color="#D29922" />
 
@@ -152,6 +153,7 @@
       <SolidColorBrush x:Key="SubtleForegroundBrush" Color="#8A8A8A" />
       <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#252525" />
       <SolidColorBrush x:Key="ConnectedBrush" Color="#3FB950" />
+      <SolidColorBrush x:Key="ReconnectedBrush" Color="#E3B341" />
       <SolidColorBrush x:Key="DisconnectedBrush" Color="#6E6E6E" />
       <SolidColorBrush x:Key="PasswordModeBrush" Color="#E3B341" />
 

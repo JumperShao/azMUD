@@ -29,8 +29,8 @@ internal static partial class FunctionRegistrations
         RoomProperty("roomflags", "roomflags");
         RoomProperty("roomint", "userint");
         RoomProperty("roomload", "load");
-        RoomProperty("roommob", "mobs", note: "kept in memory for the session: the cMUD 3 map database has no column for it (zMUD maps only)");
-        RoomProperty("roomobj", "objects", note: "kept in memory for the session: the cMUD 3 map database has no column for it (zMUD maps only)");
+        RoomProperty("roommob", "mobs", note: "obsolete since zMUD 7; no storage in .mdb or .dbm");
+        RoomProperty("roomobj", "objects", note: "obsolete since zMUD 7; no storage in .mdb or .dbm");
         RoomProperty("roomcom", "script");
         RoomProperty("roomcontents", "contents");
         RoomProperty("roomzone", "zone", r => r.ZoneId.ToString(CultureInfo.InvariantCulture));

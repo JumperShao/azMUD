@@ -1,0 +1,147 @@
+using AMud.App.Controls;
+using AMud.App.Output;
+using AMud.App.Tests.Support;
+using AMud.Client.Mxp;
+using AMud.Core.Model;
+using MenuSetting = AMud.Core.Model.MenuItem;
+using MenuItem = Avalonia.Controls.MenuItem;
+using AMud.Core.Text;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Media;
+
+namespace AMud.App.Tests;
+
+/// <summary>
+/// The output's right-click menu: cMUD's #MENU items (with %selword, sub-menus and separators) and MXP &lt;send&gt; link
+/// menus with their hints; a prompt link puts its command on the command line.
+/// </summary>
+public class OutputMenuTests
+{
+    private static readonly string BreadLink =
+        MxpLink.ForSend(["buy bread", "examine bread", "steal bread"], ["buy", "examine", "steal"]).Format();
+
+    [AvaloniaFact]
+    public async Task Menu_items_run_with_the_right_clicked_word()
+    {
+        await using var h = TransportHarness.Create();
+        var s = await h.ConnectAsync("Menus");
+        s.Input.Submit("#MENU kill {kill %selword};#MENU - {};#MENU {Look at @target} {look @target};#VAR target Zugg");
+        Ui.Drain();
+        s.LastClick = new OutputClick("You see a goblin here.", "goblin", 11);
+        var menu = s.MenuFor(s.LastClick);
+        Assert.False(menu.ReplaceStandard);
+        Assert.Equal(["kill", "-", "Look at Zugg"], menu.Entries.Select(e => e.Caption)); // captions expanded
+        menu.Entries[0].Run!();
+        await h.WaitSent(s, "kill goblin\r\n");
+        Assert.Equal("kill", s.MenuCaption); // %caption while it runs
+    }
+
+    [AvaloniaFact]
+    public async Task Sub_menu_classes_nest_and_are_not_repeated_at_the_top()
+    {
+        await using var h = TransportHarness.Create();
+        var s = await h.ConnectAsync("Sub");
+        var root = s.Session!.Profile.Root;
+        var spells = root.Add(new ClassFolder { Name = "Spells" });
+        spells.Add(new MenuSetting { Name = "heal", Caption = "Heal", Script = "cast heal %selword" });
+        spells.Add(new MenuSetting { Name = "bless", Caption = "Bless", Script = "cast bless" });
+        root.Add(new MenuSetting { Name = "cast", Caption = "Cast", SubMenuClass = "Spells" });
+        root.Add(new MenuSetting { Name = "off", Caption = "Off", Script = "x", Enabled = false });
+        s.Session.NotifySettingsChanged(null);
+        Ui.Drain();
+        s.LastClick = new OutputClick("Bob is here.", "Bob", 1);
+        var entries = s.MenuFor(s.LastClick).Entries;
+        var cast = Assert.Single(entries);
+        Assert.Equal("Cast", cast.Caption);
+        Assert.Equal(["Heal", "Bless"], cast.Children!.Select(c => c.Caption));
+        cast.Children![0].Run!();
+        await h.WaitSent(s, "cast heal Bob\r\n");
+    }
+
+    [AvaloniaFact]
+    public async Task An_mxp_send_link_menu_replaces_the_standard_menu()
+    {
+        await using var h = TransportHarness.Create();
+        var s = await h.ConnectAsync("Shop");
+        var menu = s.MenuFor(new OutputClick("There is some bread here.", "bread", 15, BreadLink));
+        Assert.True(menu.ReplaceStandard);
+        Assert.Equal(["buy", "examine", "steal"], menu.Entries.Select(e => e.Caption));
+        Assert.Equal("steal bread", menu.Entries[2].ToolTip);
+        menu.Entries[2].Run!();
+        await h.WaitSent(s, "steal bread\r\n");
+        Assert.Equal("steal", s.MenuCaption);
+
+        // A left click sends the first command.
+        s.OpenLinkCommand.Execute(BreadLink);
+        await h.WaitSent(s, "buy bread\r\n");
+
+        // A web link offers Open and Copy above the #MENU items.
+        var web = s.MenuFor(new OutputClick("see www.aardwolf.com", "www", 5, "http://www.aardwolf.com"));
+        Assert.Equal(["Open Link", "Copy Link Address"], web.Entries.Select(e => e.Caption));
+        web.Entries[0].Run!();
+        Assert.Equal(new Uri("http://www.aardwolf.com"), h.Windows.OpenedUris.Last());
+    }
+
+    [AvaloniaFact]
+    public async Task A_prompt_link_puts_its_command_on_the_command_line()
+    {
+        await using var h = TransportHarness.Create();
+        var s = await h.ConnectAsync("Prompt");
+        var link = MxpLink.ForSend(["tell Zugg "], ["Send Zugg a tell"], prompt: true).Format();
+        h.Transport(s).ClearWritten();
+        s.OpenLinkCommand.Execute(link);
+        Ui.Drain();
+        Assert.Equal("tell Zugg ", s.Input.Text);
+        await Task.Delay(50);
+        Assert.DoesNotContain("tell Zugg", h.Sent(s));
+    }
+
+    [AvaloniaFact]
+    public void The_context_menu_shows_the_owner_s_entries()
+    {
+        var buffer = new OutputBuffer();
+        var line = new StyledLine("There is some ");
+        line.Append("bread", TextStyle.Default with { Link = BreadLink });
+        buffer.Append(line);
+        var provider = new Provider();
+        var view = new MudOutputView { Buffer = buffer, FontFamily = FontFamily.Default, FontSize = 13, MenuProvider = provider };
+        var window = new Window { Content = view, Width = 500, Height = 200 };
+        window.Show();
+        Ui.Drain();
+
+        provider.Content = new OutputMenuContent([new OutputMenuEntry("kill"), new OutputMenuEntry("-"), new OutputMenuEntry("Spells", Children: [new OutputMenuEntry("heal")])]);
+        var at = new Avalonia.Point(40, window.Bounds.Height - view.Main.Padding.Bottom - view.Main.RowHeight / 2);
+        void RightClick()
+        {
+            window.MouseDown(at, Avalonia.Input.MouseButton.Right);
+            window.MouseUp(at, Avalonia.Input.MouseButton.Right);
+            Ui.Drain();
+        }
+        RightClick();
+        Assert.True(view.ContextMenu!.IsOpen);
+        var owner = view.OwnerMenuItems;
+        Assert.Equal(3, owner.Count);
+        Assert.Equal("kill", ((MenuItem)owner[0]).Header);
+        Assert.IsType<Separator>(owner[1]);
+        Assert.Equal("heal", ((MenuItem)((MenuItem)owner[2]).Items[0]!).Header);
+        Assert.Contains(view.ContextMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "Copy with Timestamps" && m.IsVisible);
+        view.ContextMenu.Close();
+        Ui.Drain();
+
+        // An MXP link's menu replaces the standard items.
+        provider.Content = new OutputMenuContent([new OutputMenuEntry("buy"), new OutputMenuEntry("steal")], ReplaceStandard: true);
+        RightClick();
+        Assert.Equal(2, view.OwnerMenuItems.Count);
+        Assert.DoesNotContain(view.ContextMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "Copy" && m.IsVisible);
+        view.ContextMenu.Close();
+        window.Close();
+    }
+
+    private sealed class Provider : IOutputMenuProvider
+    {
+        public OutputMenuContent Content { get; set; } = OutputMenuContent.None;
+        public OutputMenuContent MenuFor(OutputClick? click) => Content;
+    }
+}

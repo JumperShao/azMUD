@@ -55,7 +55,18 @@ public partial class App : Application
             NativeMenu.SetMenu(this, MainMenu.BuildApplicationMenu(vm));
 
             desktop.MainWindow = window;
-            desktop.ShutdownRequested += (_, _) => vm.Dispose();
+            desktop.ShutdownRequested += (_, e) =>
+            {
+                // ⌘Q with unsaved package-editor edits: ask first (Save / Discard / Cancel), then quit.
+                if (!vm.QuitConfirmed && vm.HasUnsavedEdits)
+                {
+                    e.Cancel = true;
+                    _ = QuitAfterAskingAsync(vm, desktop);
+                    return;
+                }
+                vm.Dispose();
+            };
+            desktop.Exit += (_, _) => vm.Dispose();
             var args = desktop.Args ?? [];
             if (CrashReporter.Current is { } crashes)
                 crashes.NonFatalError += (message, log) => Dispatcher.UIThread.Post(() => ShowInternalError(vm, message, log));
@@ -80,6 +91,20 @@ public partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static async Task QuitAfterAskingAsync(MainWindowViewModel vm, IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        try
+        {
+            if (!await vm.ResolveUnsavedEditsAsync()) return;
+            vm.QuitConfirmed = true;
+            desktop.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            CrashReporter.Report("quitting", ex);
+        }
     }
 
     /// <summary>The previous run ended abnormally (<see cref="CrashReporter.PreviousRunNotice"/>): say so in the active tab.</summary>

@@ -205,6 +205,10 @@
   <Style Selector="Ellipse.connection.connected">
     <Setter Property="Fill" Value="{DynamicResource ConnectedBrush}" />
   </Style>
+  <!-- cMUD's yellow dot: the session dropped and reconnected on its own. -->
+  <Style Selector="Ellipse.connection.connected.reconnected">
+    <Setter Property="Fill" Value="{DynamicResource ReconnectedBrush}" />
+  </Style>
   <Style Selector="TextBlock.passwordMode">
     <Setter Property="Foreground" Value="{DynamicResource PasswordModeBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />

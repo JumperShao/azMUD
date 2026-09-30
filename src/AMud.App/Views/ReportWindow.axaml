@@ -1,0 +1,22 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AMud.App.ViewModels"
+        x:Class="AMud.App.Views.ReportWindow"
+        x:DataType="vm:ReportViewModel"
+        Title="{Binding Title}"
+        Width="760" Height="520" MinWidth="420" MinHeight="260"
+        WindowStartupLocation="CenterOwner">
+  <!-- A text report (the Compatibility Report of a zMUD import): selectable, copied or saved. -->
+  <DockPanel Margin="16">
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+        <Button Content="Copy" Command="{Binding CopyCommand}" ToolTip.Tip="Copy the whole report" />
+        <Button Content="Save…" Command="{Binding SaveCommand}" ToolTip.Tip="Save the report as a text file" />
+        <Button Content="Close" Command="{Binding CloseCommand}" IsDefault="True" IsCancel="True" Classes="accent" />
+      </StackPanel>
+      <TextBlock Classes="detail" Text="{Binding StatusText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </DockPanel>
+    <TextBox x:Name="ReportText" Text="{Binding Text, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+             FontFamily="{DynamicResource MonospaceFontFamily}" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+  </DockPanel>
+</Window>

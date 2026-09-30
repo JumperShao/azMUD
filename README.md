@@ -181,7 +181,7 @@ display or xvfb; `libSkiaSharp.so` needs only `libfontconfig1`. Tests that need 
 | [`src/AMud.Mapper`](src/AMud.Mapper/README.md) | Map model, `.dbm` storage, pathfinding, speedwalks, room tracking and automapper |
 | `src/AMud.Mapper.UI` | Avalonia map view (described in the Mapper README) |
 | [`src/AMud.Import`](src/AMud.Import/README.md) | cMUD package/XML/text import and export, and the native `.amud.json` profile format |
-| [`src/AMud.App`](src/AMud.App/README.md) | Desktop UI: several sessions as tabs, each a dock layout (the map, named windows, status strip, button bar and debugger dock, tab, float or pin around the output; saved per session), each with the zScript and Lua engines and their UI (`IClientUi`: named windows, dialogs, find, debugger, help, sounds, packages); passwords in the platform's credential store |
+| [`src/AMud.App`](src/AMud.App/README.md) | Desktop UI: several sessions as tabs, each a dock layout (the map, named windows, status strip, button bar and debugger dock, tab, float or pin around the output; saved per session), each with the zScript and Lua engines and their UI (`IClientUi`: named windows, dialogs, find, debugger, help, sounds, packages); cMUD's auto-reconnect, timestamps, #MENU and MXP link menus; passwords in the platform's credential store |
 | `tests/*` | xUnit tests for each project |
 
 Everything except `AMud.App` and `AMud.Mapper.UI` is UI-free and platform-neutral, so a future iPad front-end can
@@ -194,6 +194,8 @@ reuse it. Scripts, the mapper and the UI share one thread, as in cMUD. Network I
 - [`docs/reference`](docs/reference) – cMUD language, commands, functions and mapper behaviour.
 - [`docs/status/zscript-coverage.md`](docs/status/zscript-coverage.md) – which cMUD commands and functions are
   implemented.
+- [`docs/status/cmud-features-gap.md`](docs/status/cmud-features-gap.md) – cMUD's features and preferences next to
+  aMUD's (auto-reconnect, timestamps, menus, import, the mapper...), with the backlog.
 
 `references/` is git-ignored. It holds local sample maps and packages and the extracted cMUD help. Integration
 tests use these files when they are present and skip otherwise.

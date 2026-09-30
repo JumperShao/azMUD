@@ -16,6 +16,8 @@ public interface IEditActions
     Task CopyAsync();
     /// <summary>Copies the output selection with its colours (HTML or ANSI).</summary>
     Task CopyAsync(AMud.App.Output.OutputCopyFormat format);
+    /// <summary>Copies the output selection as text, each line with its timestamp.</summary>
+    Task CopyWithTimestampsAsync();
     void Paste();
     void SelectAll();
     void Minimize();
@@ -88,6 +90,7 @@ public static class MainMenu
             Item("Copy", new AsyncRelayCommand(edit.CopyAsync), Gesture(Key.C)),
             Item("Copy as HTML", new AsyncRelayCommand(() => edit.CopyAsync(OutputCopyFormat.Html)), Gesture(Key.C, KeyModifiers.Shift)),
             Item("Copy with ANSI Colours", new AsyncRelayCommand(() => edit.CopyAsync(OutputCopyFormat.Ansi))),
+            Item("Copy with Timestamps", new AsyncRelayCommand(edit.CopyWithTimestampsAsync)),
             Item("Paste", new RelayCommand(edit.Paste), Gesture(Key.V)),
             Item("Select All", new RelayCommand(edit.SelectAll), Gesture(Key.A)),
             new NativeMenuItemSeparator(),
@@ -144,6 +147,7 @@ public static class MainMenu
             new NativeMenuItemSeparator(),
             Check("Split Screen Scrollback", vm.ToggleSplitScrollbackCommand, nameof(MainWindowViewModel.SplitScrollback), () => vm.SplitScrollback),
             Check("Freeze Output", vm.ToggleFreezeCommand, nameof(MainWindowViewModel.IsFrozen), () => vm.IsFrozen),
+            Check("Timestamps", vm.ToggleTimestampsCommand, nameof(MainWindowViewModel.ShowTimestamps), () => vm.ShowTimestamps, Gesture(Key.T, KeyModifiers.Alt)),
             Check("Lua Command Line (Ctrl+`)", vm.ToggleLuaModeCommand, nameof(MainWindowViewModel.IsLuaMode), () => vm.IsLuaMode),
             Check("Sounds", vm.ToggleSoundsCommand, nameof(MainWindowViewModel.SoundsOn), () => vm.SoundsOn),
             new NativeMenuItemSeparator(),

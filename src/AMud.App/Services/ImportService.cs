@@ -26,16 +26,21 @@ public sealed class CmudImportService(Func<Profile, string>? sessionFolder = nul
 
     public bool CanImportMaps => true;
 
-    public Task<string> ImportSettingsAsync(string path, Profile target) => Task.Run(() =>
+    public async Task<string> ImportSettingsAsync(string path, Profile target) => (await ImportSettingsAsync(path, target, zmudSource: false)).Summary;
+
+    /// <summary>A zScript text export that looks like zMUD's (see <see cref="AMud.Import.Text.ZMudSourceDetector"/>).</summary>
+    public AMud.Import.Text.ZMudSourceDetection? DetectZMudSource(string path) => AMud.Import.Text.ZMudSourceDetector.DetectFile(path);
+
+    public Task<SettingsImportOutcome> ImportSettingsAsync(string path, Profile target, bool zmudSource) => Task.Run(() =>
     {
         SettingsImportResult result;
         try
         {
-            result = SettingsImporter.Import(path);
+            result = SettingsImporter.Import(path, zmudSource ? new AMud.Import.Package.CmudImportOptions { ZMudSource = true } : null);
         }
         catch (Exception ex) when (ex is SettingsImportException or IOException or UnauthorizedAccessException)
         {
-            return $"Import failed: {ex.Message}";
+            return new SettingsImportOutcome($"Import failed: {ex.Message}", null);
         }
 
         var hadMap = target.MapFile is { Length: > 0 };
@@ -57,7 +62,9 @@ public sealed class CmudImportService(Func<Profile, string>? sessionFolder = nul
             }
         }
         CopyIcon(target, folder);
-        return summary + ".";
+        if (result.CompatibilityReport is { IsEmpty: false } report)
+            summary += $"; converted from zMUD ({report.Converted.Count()} conversions, {report.Warnings.Count()} to check)";
+        return new SettingsImportOutcome(summary + ".", result.CompatibilityReport);
     });
 
     /// <summary>Import Map: copies the map into the session folder (the default) and points the profile at the copy.</summary>

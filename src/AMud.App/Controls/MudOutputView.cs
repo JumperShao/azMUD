@@ -11,6 +11,28 @@ using Avalonia.Media;
 
 namespace AMud.App.Controls;
 
+/// <summary>An entry of the output's context menu added by its owner (a #MENU item, an MXP link's command); "-" is a separator.</summary>
+/// <param name="Caption">The text shown.</param>
+/// <param name="Run">What choosing it does (null: nothing, or a sub-menu).</param>
+/// <param name="Children">A sub-menu.</param>
+/// <param name="ToolTip">A hint shown over the entry.</param>
+public sealed record OutputMenuEntry(string Caption, Action? Run = null, IReadOnlyList<OutputMenuEntry>? Children = null, string? ToolTip = null)
+{
+    public bool IsSeparator => Caption == "-";
+}
+
+/// <summary>The owner's part of the context menu: its entries, and whether they replace the standard ones (an MXP link's menu).</summary>
+public sealed record OutputMenuContent(IReadOnlyList<OutputMenuEntry> Entries, bool ReplaceStandard = false)
+{
+    public static OutputMenuContent None { get; } = new([]);
+}
+
+/// <summary>Supplies the owner's entries each time the output's context menu opens, for the right-clicked place.</summary>
+public interface IOutputMenuProvider
+{
+    OutputMenuContent MenuFor(OutputClick? click);
+}
+
 /// <summary>
 /// The MUD output area: a <see cref="MudTextView"/> with a scroll bar, a "more output below" indicator and
 /// zMUD-style split-screen scrollback (while scrolled back, a live pane at the bottom keeps showing new output).
@@ -37,6 +59,25 @@ public sealed class MudOutputView : UserControl
 
     public static readonly StyledProperty<bool> WordWrapProperty =
         MudTextView.WordWrapProperty.AddOwner<MudOutputView>();
+
+    public static readonly StyledProperty<bool> ShowTimestampsProperty =
+        MudTextView.ShowTimestampsProperty.AddOwner<MudOutputView>();
+
+    public static readonly StyledProperty<bool> DeltaTimestampsProperty =
+        MudTextView.DeltaTimestampsProperty.AddOwner<MudOutputView>();
+
+    public static readonly StyledProperty<string> TimestampFormatProperty =
+        MudTextView.TimestampFormatProperty.AddOwner<MudOutputView>();
+
+    public static readonly StyledProperty<IBrush?> TimestampForegroundProperty =
+        MudTextView.TimestampForegroundProperty.AddOwner<MudOutputView>();
+
+    public static readonly StyledProperty<bool> DetectUrlsProperty =
+        MudTextView.DetectUrlsProperty.AddOwner<MudOutputView>();
+
+    /// <summary>The owner's context-menu entries (#MENU items, MXP link menus); null: the standard menu only.</summary>
+    public static readonly StyledProperty<IOutputMenuProvider?> MenuProviderProperty =
+        AvaloniaProperty.Register<MudOutputView, IOutputMenuProvider?>(nameof(MenuProvider));
 
     public static readonly StyledProperty<System.Text.RegularExpressions.Regex?> SearchPatternProperty =
         MudTextView.SearchPatternProperty.AddOwner<MudOutputView>();
@@ -70,6 +111,7 @@ public sealed class MudOutputView : UserControl
     private readonly Button _moreBelow;
     private bool _splitShown;
     private double _liveHeight = -1;
+    private OutputClick? _lastClick;
     private int _columns, _rows;
 
     public MudOutputView()
@@ -82,8 +124,17 @@ public sealed class MudOutputView : UserControl
             view.Bind(MudTextView.BufferProperty, this.GetObservable(BufferProperty));
             view.Bind(MudTextView.WrapColumnProperty, this.GetObservable(WrapColumnProperty));
             view.Bind(MudTextView.WordWrapProperty, this.GetObservable(WordWrapProperty));
+            view.Bind(MudTextView.ShowTimestampsProperty, this.GetObservable(ShowTimestampsProperty));
+            view.Bind(MudTextView.DeltaTimestampsProperty, this.GetObservable(DeltaTimestampsProperty));
+            view.Bind(MudTextView.TimestampFormatProperty, this.GetObservable(TimestampFormatProperty));
+            view.Bind(MudTextView.TimestampForegroundProperty, this.GetObservable(TimestampForegroundProperty));
+            view.Bind(MudTextView.DetectUrlsProperty, this.GetObservable(DetectUrlsProperty));
             view.SelectionCompleted += (_, _) => SelectionCompleted?.Invoke(this, EventArgs.Empty);
-            view.Clicked += (_, click) => Clicked?.Invoke(this, click);
+            view.Clicked += (_, click) =>
+            {
+                _lastClick = click;
+                Clicked?.Invoke(this, click);
+            };
         }
         Main.Bind(MudTextView.SearchPatternProperty, this.GetObservable(SearchPatternProperty));
         Main.Bind(MudTextView.CurrentMatchProperty, this.GetObservable(CurrentMatchProperty));
@@ -157,6 +208,12 @@ public sealed class MudOutputView : UserControl
     public ICommand? FindCommand { get => GetValue(FindCommandProperty); set => SetValue(FindCommandProperty, value); }
     public ICommand? SaveCommand { get => GetValue(SaveCommandProperty); set => SetValue(SaveCommandProperty, value); }
     public ICommand? ClearCommand { get => GetValue(ClearCommandProperty); set => SetValue(ClearCommandProperty, value); }
+    public bool ShowTimestamps { get => GetValue(ShowTimestampsProperty); set => SetValue(ShowTimestampsProperty, value); }
+    public bool DeltaTimestamps { get => GetValue(DeltaTimestampsProperty); set => SetValue(DeltaTimestampsProperty, value); }
+    public string TimestampFormat { get => GetValue(TimestampFormatProperty); set => SetValue(TimestampFormatProperty, value); }
+    public IBrush? TimestampForeground { get => GetValue(TimestampForegroundProperty); set => SetValue(TimestampForegroundProperty, value); }
+    public bool DetectUrls { get => GetValue(DetectUrlsProperty); set => SetValue(DetectUrlsProperty, value); }
+    public IOutputMenuProvider? MenuProvider { get => GetValue(MenuProviderProperty); set => SetValue(MenuProviderProperty, value); }
 
     /// <summary>Raised when the output (main or live pane) is right-clicked.</summary>
     public event EventHandler<OutputClick>? Clicked;
@@ -179,6 +236,10 @@ public sealed class MudOutputView : UserControl
 
     public async Task<bool> CopySelectionAsync() =>
         Main.HasSelection ? await Main.CopySelectionAsync() : await Live.CopySelectionAsync();
+
+    /// <summary>Copies the selection as text with each line's timestamp (whether or not the column is shown).</summary>
+    public async Task<bool> CopySelectionWithTimestampsAsync() =>
+        Main.HasSelection ? await Main.CopySelectionAsync(timestamps: true) : await Live.CopySelectionAsync(timestamps: true);
 
     /// <summary>Copies the selection with its colours: as HTML (and plain text), or as text with ANSI escape codes.</summary>
     public async Task<bool> CopySelectionAsync(OutputCopyFormat format)
@@ -282,6 +343,8 @@ public sealed class MudOutputView : UserControl
         copyHtml.Click += (_, _) => CopyInBackground(CopySelectionAsync(OutputCopyFormat.Html));
         var copyAnsi = new MenuItem { Header = "Copy with ANSI Colours" };
         copyAnsi.Click += (_, _) => CopyInBackground(CopySelectionAsync(OutputCopyFormat.Ansi));
+        var copyStamps = new MenuItem { Header = "Copy with Timestamps" };
+        copyStamps.Click += (_, _) => CopyInBackground(CopySelectionWithTimestampsAsync());
         var selectAll = new MenuItem { Header = "Select All" };
         selectAll.Click += (_, _) => SelectAll();
         var find = new MenuItem { Header = "Find…" };
@@ -293,16 +356,45 @@ public sealed class MudOutputView : UserControl
         var end = new MenuItem { Header = "Scroll to End" };
         end.Click += (_, _) => ScrollToEnd();
         var toolsSeparator = new Separator();
-        var menu = new ContextMenu { Items = { copy, copyHtml, copyAnsi, selectAll, toolsSeparator, find, save, clear, new Separator(), end } };
+        var standard = new List<Control> { copy, copyHtml, copyAnsi, copyStamps, selectAll, toolsSeparator, find, save, clear, new Separator(), end };
+        var menu = new ContextMenu();
+        foreach (var item in standard) menu.Items.Add(item);
+        var added = new List<Control>();
         menu.Opening += (_, _) =>
         {
-            copy.IsEnabled = copyHtml.IsEnabled = copyAnsi.IsEnabled = HasSelection;
+            copy.IsEnabled = copyHtml.IsEnabled = copyAnsi.IsEnabled = copyStamps.IsEnabled = HasSelection;
+
+            // The owner's entries (#MENU items, an MXP link's commands) above the standard ones, or instead of them.
+            foreach (var old in added) menu.Items.Remove(old);
+            added.Clear();
+            var content = MenuProvider?.MenuFor(_lastClick) ?? OutputMenuContent.None;
+            foreach (var entry in content.Entries) added.Add(BuildEntry(entry));
+            var showStandard = !content.ReplaceStandard || added.Count == 0;
+            if (added.Count > 0 && showStandard) added.Add(new Separator { Tag = "owner" });
+            for (var i = 0; i < added.Count; i++) menu.Items.Insert(i, added[i]);
+            foreach (var item in standard) item.IsVisible = showStandard;
+            if (!showStandard) return;
             find.IsVisible = FindCommand is not null;
             save.IsVisible = SaveCommand is not null;
             clear.IsVisible = ClearCommand is not null;
             toolsSeparator.IsVisible = find.IsVisible || save.IsVisible || clear.IsVisible;
         };
         return menu;
+    }
+
+    /// <summary>The entries the owner added the last time the menu opened (tests).</summary>
+    public IReadOnlyList<Control> OwnerMenuItems =>
+        ContextMenu?.Items.OfType<Control>().TakeWhile(c => c.Tag is OutputMenuEntry).ToList() ?? [];
+
+    private static Control BuildEntry(OutputMenuEntry entry)
+    {
+        if (entry.IsSeparator) return new Separator { Tag = entry };
+        var item = new MenuItem { Header = entry.Caption, Tag = entry };
+        if (entry.ToolTip is { Length: > 0 } tip) ToolTip.SetTip(item, tip);
+        if (entry.Children is { Count: > 0 } children)
+            foreach (var child in children) item.Items.Add(BuildEntry(child));
+        else if (entry.Run is { } run) item.Click += (_, _) => run();
+        return item;
     }
 
     private static void Run(ICommand? command)

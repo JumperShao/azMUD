@@ -172,7 +172,7 @@ public sealed partial class SessionViewModel
 
     public double OutputFontSize => _fontSizeOverride ?? _preferredFontSize ?? Display.OutputFontSize;
 
-    /// <summary>#STYLE 3: the timestamp style (kept for when the output shows timestamps).</summary>
+    /// <summary>#STYLE 3: the timestamp style (its colour is the timestamp column's).</summary>
     public TextStyle TimestampStyle { get; private set; } = TextStyle.Default;
 
     /// <summary>
@@ -208,6 +208,7 @@ public sealed partial class SessionViewModel
                 break;
             case 3:
                 TimestampStyle = Styled(TimestampStyle);
+                if (fore is { } f3) TimestampForeground = new SolidColorBrush(f3);
                 break;
             case 4:
                 if (fore is { } f4) LinkForeground = new SolidColorBrush(f4);

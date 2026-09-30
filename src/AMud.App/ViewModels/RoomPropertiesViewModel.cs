@@ -8,8 +8,9 @@ using CommunityToolkit.Mvvm.Input;
 namespace AMud.App.ViewModels;
 
 /// <summary>
-/// The basic Room Properties dialog: name, short name, vnum, kind, colour, cost, notes and Do Not Enter. <see cref="Apply"/>
-/// writes the changes through the map editor as one undo step.
+/// The basic Room Properties dialog: name, short name, vnum, kind, colour, cost, notes, Do Not Enter and the Contents
+/// cross-link to the Database module (cMUD's Contents page; <c>%roomcontents</c>). <see cref="Apply"/> writes the changes
+/// through the map editor as one undo step.
 /// </summary>
 public sealed partial class RoomPropertiesViewModel : ViewModelBase
 {
@@ -26,6 +27,7 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
         DoNotEnter = room.DoNotEnter;
         Cost = room.DoNotEnter ? "0" : room.Cost.ToString(CultureInfo.InvariantCulture);
         Notes = room.NoteText.Replace("\r\n", "\n");
+        Contents = room.Content;
         Kinds = map.Database.RoomKinds.OrderBy(k => k.Id).ToList();
         Kind = Kinds.FirstOrDefault(k => k.Id == room.KindId);
     }
@@ -63,6 +65,19 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
 
     [ObservableProperty] public partial string Cost { get; set; }
     [ObservableProperty] public partial string Notes { get; set; }
+
+    /// <summary>
+    /// The room's Contents, verbatim: Database-module record references separated by <c>|</c> (<c>1eq|3mo</c>: record 1 of
+    /// the eq database, record 3 of the mo database).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ContentItems), nameof(HasContentItems))]
+    public partial string Contents { get; set; }
+
+    /// <summary>What <see cref="Contents"/> refers to, one line per reference.</summary>
+    public IReadOnlyList<string> ContentItems => RoomContents.Parse(Contents).Select(i => i.Description).ToList();
+
+    public bool HasContentItems => ContentItems.Count > 0;
     [ObservableProperty] public partial bool DoNotEnter { get; set; }
     [ObservableProperty] public partial string? Error { get; set; }
 
@@ -123,6 +138,8 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
             var notes = Notes.Replace("\r\n", "\n").Replace("\n", "\r\n");
             if (room.NoteText != notes) editor.SetRoomNote(room.Id, notes);
             if (Kind is { } kind && room.KindId != kind.Id) editor.SetRoomKind(room.Id, kind.Id);
+            // Stored as typed (not trimmed or reordered); an unchanged value is not written, so NULL stays NULL.
+            if (!string.Equals(room.Content, Contents ?? "", StringComparison.Ordinal)) editor.SetProperty(room, nameof(MapRoom.Content), Contents ?? "");
         }
         return true;
     }

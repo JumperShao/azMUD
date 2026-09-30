@@ -36,7 +36,8 @@ public sealed class LinkClickedEventArgs(RoutedEvent routedEvent, string link) :
 /// <param name="Line">The text of the line.</param>
 /// <param name="Word">The word under the pointer ("" between words).</param>
 /// <param name="Column">The 1-based column.</param>
-public sealed record OutputClick(string Line, string Word, int Column);
+/// <param name="Link">The link under the pointer (an MXP link's encoded form, a URL), or null.</param>
+public sealed record OutputClick(string Line, string Word, int Column, string? Link = null);
 
 /// <summary>
 /// Virtualized renderer for an <see cref="OutputBuffer"/>. Lays out only the lines that are visible (bottom-up
@@ -95,6 +96,26 @@ public sealed class MudTextView : Control
     public static readonly StyledProperty<IBrush?> CurrentMatchBrushProperty =
         AvaloniaProperty.Register<MudTextView, IBrush?>(nameof(CurrentMatchBrush), new ImmutableSolidColorBrush(Color.FromArgb(0xC0, 0xF5, 0x8A, 0x1F)));
 
+    /// <summary>cMUD's timestamps: a column with each line's time (<c>ShowTime</c>).</summary>
+    public static readonly StyledProperty<bool> ShowTimestampsProperty =
+        AvaloniaProperty.Register<MudTextView, bool>(nameof(ShowTimestamps));
+
+    /// <summary>Delta timestamps (<c>DeltaTime</c>): the time since the previous line, to a microsecond.</summary>
+    public static readonly StyledProperty<bool> DeltaTimestampsProperty =
+        AvaloniaProperty.Register<MudTextView, bool>(nameof(DeltaTimestamps));
+
+    /// <summary>The timestamps' format (<c>%time</c> codes).</summary>
+    public static readonly StyledProperty<string> TimestampFormatProperty =
+        AvaloniaProperty.Register<MudTextView, string>(nameof(TimestampFormat), "hh:nn:ss");
+
+    /// <summary>The timestamps' colour (#STYLE 3); null: the text colour, dimmed.</summary>
+    public static readonly StyledProperty<IBrush?> TimestampForegroundProperty =
+        AvaloniaProperty.Register<MudTextView, IBrush?>(nameof(TimestampForeground));
+
+    /// <summary>Web addresses in plain text (http://, https://, www.) are links (cMUD's URL style, #STYLE 4).</summary>
+    public static readonly StyledProperty<bool> DetectUrlsProperty =
+        AvaloniaProperty.Register<MudTextView, bool>(nameof(DetectUrls), true);
+
     public static readonly DirectProperty<MudTextView, bool> IsScrolledBackProperty =
         AvaloniaProperty.RegisterDirect<MudTextView, bool>(nameof(IsScrolledBack), o => o.IsScrolledBack);
 
@@ -113,6 +134,8 @@ public sealed class MudTextView : Control
     private readonly Typeface[] _typefaces = new Typeface[4];
     private TextDecorationCollection? _underlineStrike;
     private double _charWidth, _rowHeight;
+    private double _gutter = -1;
+    private string? _hoverLink;
     private double _layoutWidth = -1;
     private int _frame;
 
@@ -157,6 +180,11 @@ public sealed class MudTextView : Control
     public int WrapColumn { get => GetValue(WrapColumnProperty); set => SetValue(WrapColumnProperty, value); }
     public bool WordWrap { get => GetValue(WordWrapProperty); set => SetValue(WordWrapProperty, value); }
     public System.Text.RegularExpressions.Regex? SearchPattern { get => GetValue(SearchPatternProperty); set => SetValue(SearchPatternProperty, value); }
+    public bool ShowTimestamps { get => GetValue(ShowTimestampsProperty); set => SetValue(ShowTimestampsProperty, value); }
+    public bool DeltaTimestamps { get => GetValue(DeltaTimestampsProperty); set => SetValue(DeltaTimestampsProperty, value); }
+    public string TimestampFormat { get => GetValue(TimestampFormatProperty); set => SetValue(TimestampFormatProperty, value); }
+    public IBrush? TimestampForeground { get => GetValue(TimestampForegroundProperty); set => SetValue(TimestampForegroundProperty, value); }
+    public bool DetectUrls { get => GetValue(DetectUrlsProperty); set => SetValue(DetectUrlsProperty, value); }
     public OutputMatch? CurrentMatch { get => GetValue(CurrentMatchProperty); set => SetValue(CurrentMatchProperty, value); }
     public IBrush? SearchHighlightBrush { get => GetValue(SearchHighlightBrushProperty); set => SetValue(SearchHighlightBrushProperty, value); }
     public IBrush? CurrentMatchBrush { get => GetValue(CurrentMatchBrushProperty); set => SetValue(CurrentMatchBrushProperty, value); }
@@ -204,6 +232,12 @@ public sealed class MudTextView : Control
     public double ScrollValue => Buffer is { } b ? Math.Clamp((_follow ? LastItemIndex(b) : _anchor) - b.FirstIndex, 0, ScrollMaximum) : 0;
 
     public bool HasSelection => _selAnchor is { } a && _selActive is { } b && a != b;
+
+    /// <summary>The lines laid out and kept (only the visible ones and a few more; tests).</summary>
+    internal int LayoutCount => _layouts.Count;
+
+    /// <summary>The timestamps laid out (one per line drawn; tests).</summary>
+    internal int TimestampLayoutCount => _layouts.Values.Count(l => l.Stamp is not null);
 
     // ---------------------------------------------------------------- scrolling API
 
@@ -346,7 +380,10 @@ public sealed class MudTextView : Control
         return slice;
     }
 
-    public string GetSelectedText()
+    public string GetSelectedText() => GetSelectedText(timestamps: false);
+
+    /// <summary>The selected text; with <paramref name="timestamps"/> each line starts with its timestamp (Copy with Timestamps).</summary>
+    public string GetSelectedText(bool timestamps)
     {
         if (!HasSelection || Buffer is null) return "";
         var (start, end) = OrderedSelection();
@@ -354,6 +391,7 @@ public sealed class MudTextView : Control
         for (var l = start.Line; l <= end.Line; l++)
         {
             if (GetItem(l) is not { } line) continue;
+            if (timestamps) sb.Append(TimestampOf(line, l)).Append(' ');
             var text = line.Text;
             var s = l == start.Line ? Math.Min(start.Column, text.Length) : 0;
             var e = l == end.Line ? Math.Min(end.Column, text.Length) : text.Length;
@@ -363,9 +401,12 @@ public sealed class MudTextView : Control
         return sb.ToString();
     }
 
-    public async Task<bool> CopySelectionAsync()
+    public async Task<bool> CopySelectionAsync() => await CopySelectionAsync(timestamps: false);
+
+    /// <summary>Copies the selection as text, with each line's timestamp when <paramref name="timestamps"/>.</summary>
+    public async Task<bool> CopySelectionAsync(bool timestamps)
     {
-        var text = GetSelectedText();
+        var text = GetSelectedText(timestamps);
         if (text.Length == 0 || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return false;
         await clipboard.SetTextAsync(text);
         return true;
@@ -389,8 +430,12 @@ public sealed class MudTextView : Control
         }
         else if (change.Property == ForegroundProperty || change.Property == BackgroundProperty ||
                  change.Property == LinkForegroundProperty || change.Property == PaddingProperty ||
-                 change.Property == WrapColumnProperty || change.Property == WordWrapProperty)
+                 change.Property == WrapColumnProperty || change.Property == WordWrapProperty ||
+                 change.Property == ShowTimestampsProperty || change.Property == DeltaTimestampsProperty ||
+                 change.Property == TimestampFormatProperty || change.Property == TimestampForegroundProperty ||
+                 change.Property == DetectUrlsProperty)
         {
+            _gutter = -1;
             ClearLayouts();
             if (!_follow) ClampTop();
             ScrollChanged();
@@ -449,6 +494,7 @@ public sealed class MudTextView : Control
                 InvalidateVisual();
                 return;
             case OutputBufferChange.Removed:
+                if (ShowTimestamps && DeltaTimestamps) ClearLayouts(); // the lines after a removed one have a new predecessor
                 if (!_follow && _anchor >= e.Index)
                 {
                     _anchor = Math.Max(e.Index - 1, Math.Min(_anchor - e.Count, LastItemIndex(buffer)));
@@ -511,15 +557,38 @@ public sealed class MudTextView : Control
     {
         get
         {
-            var w = Math.Max(1, Bounds.Width - Padding.Left - Padding.Right);
+            var w = Math.Max(1, Bounds.Width - Padding.Left - Padding.Right - Gutter);
             if (WrapColumn > 0 && _charWidth > 0) w = Math.Min(w, WrapColumn * _charWidth + 0.5);
             return w;
         }
     }
 
+    /// <summary>The width of the timestamp column (0 without timestamps).</summary>
+    public double Gutter
+    {
+        get
+        {
+            EnsureMetrics();
+            if (_gutter >= 0) return _gutter;
+            if (!ShowTimestamps) return _gutter = 0;
+            var sample = DeltaTimestamps ? DeltaSample : OutputTimestamps.Format(new DateTime(2026, 12, 28, 23, 59, 58, 999), TimestampFormat);
+            return _gutter = (sample.Length + 1) * _charWidth;
+        }
+    }
+
+    private const string DeltaSample = "+9999.999999";
+
+    /// <summary>Where the text starts: the left padding and the timestamp column.</summary>
+    private double TextLeft => Padding.Left + Gutter;
+
+    /// <summary>The timestamp shown for the line at <paramref name="index"/>: its time, or the time since the line before.</summary>
+    internal string TimestampOf(StyledLine line, long index) =>
+        DeltaTimestamps ? OutputTimestamps.Delta(line, GetItem(index - 1)) : OutputTimestamps.Format(line.Timestamp, TimestampFormat);
+
     private void EnsureMetrics()
     {
         if (_charWidth > 0) return;
+        _gutter = -1;
         var family = FontFamily;
         _typefaces[0] = new Typeface(family, FontStyle.Normal, FontWeight.Normal, FontStretch.Normal);
         _typefaces[1] = new Typeface(family, FontStyle.Normal, FontWeight.Bold, FontStretch.Normal);
@@ -534,7 +603,11 @@ public sealed class MudTextView : Control
 
     private void ClearLayouts()
     {
-        foreach (var l in _layouts.Values) l.Layout.Dispose();
+        foreach (var l in _layouts.Values)
+        {
+            l.Layout.Dispose();
+            l.Stamp?.Dispose();
+        }
         _layouts.Clear();
         _layoutWidth = -1;
     }
@@ -566,11 +639,10 @@ public sealed class MudTextView : Control
         List<(int Start, int Length, IBrush Brush)>? backgrounds = null;
         List<LinkSpan>? links = null;
         var pos = 0;
-        foreach (var run in line.Runs)
+        foreach (var (run, s) in OutputUrls.Segments(line, DetectUrls))
         {
-            var len = run.Text.Length;
+            var len = run.Length;
             if (len == 0) continue;
-            var s = run.Style;
             if (s.Attributes != TextAttributes.None || !s.Foreground.IsDefault || !s.Background.IsDefault || s.Link is not null)
             {
                 var (fg, bg) = ResolveBrushes(s);
@@ -689,6 +761,7 @@ public sealed class MudTextView : Control
         var selection = HasSelection ? OrderedSelection() : default((OutputPosition, OutputPosition)?);
         var index = _follow ? LastItemIndex(buffer) : _anchor;
         var skipRows = _follow ? 0 : _rowsBelow;
+        var gutter = Gutter;
         var y = bounds.Height - padding.Bottom;
 
         while (index >= buffer.FirstIndex && y > 0)
@@ -707,7 +780,7 @@ public sealed class MudTextView : Control
                 skipRows = 0;
             }
             var top = y - layout.Height + hidden;
-            var origin = new Point(padding.Left, top);
+            var origin = new Point(padding.Left + gutter, top);
 
             if (layout.Backgrounds is { } bgs)
                 foreach (var (rect, brush) in bgs) context.FillRectangle(brush, rect.Translate(origin));
@@ -724,12 +797,25 @@ public sealed class MudTextView : Control
             }
 
             layout.Layout.Draw(context, origin);
+            if (gutter > 0) DrawTimestamp(context, line, index, layout, new Point(padding.Left, top));
             _visible.Add(new VisibleLine(index, layout, top));
             y = top;
             index--;
         }
 
         if (_layouts.Count > 4000) PruneLayouts();
+    }
+
+    /// <summary>The line's timestamp in the column left of its first row (laid out once per line and kept with it).</summary>
+    private void DrawTimestamp(DrawingContext context, StyledLine line, long index, LineLayout layout, Point origin)
+    {
+        if (layout.Stamp is null)
+        {
+            var brush = TimestampForeground ?? (Foreground is ISolidColorBrush solid ? new ImmutableSolidColorBrush(solid.Color, solid.Opacity * 0.55) : Foreground);
+            layout.Stamp = new TextLayout(TimestampOf(line, index), _typefaces[0], FontSize, brush, TextAlignment.Left, TextWrapping.NoWrap,
+                TextTrimming.None, null, FlowDirection.LeftToRight, double.PositiveInfinity, double.PositiveInfinity, double.NaN, 0, 0, null, null);
+        }
+        layout.Stamp.Draw(context, origin);
     }
 
     private void DrawMatches(DrawingContext context, System.Text.RegularExpressions.Regex pattern, long index, StyledLine line,
@@ -760,6 +846,7 @@ public sealed class MudTextView : Control
         foreach (var key in stale)
         {
             _layouts[key].Layout.Dispose();
+            _layouts[key].Stamp?.Dispose();
             _layouts.Remove(key);
         }
     }
@@ -783,10 +870,10 @@ public sealed class MudTextView : Control
         var point = e.GetCurrentPoint(this);
         if (point.Properties.IsRightButtonPressed)
         {
-            if (HitTest(point.Position, out _) is { } at && GetItem(at.Line) is { } clicked)
+            if (HitTest(point.Position, out var clickedLink) is { } at && GetItem(at.Line) is { } clicked)
             {
                 var (ws, we) = WordAt(clicked.Text, at.Column);
-                LastClick = new OutputClick(clicked.Text, clicked.Text[ws..we], at.Column + 1);
+                LastClick = new OutputClick(clicked.Text, clicked.Text[ws..we], at.Column + 1, clickedLink);
                 Clicked?.Invoke(this, LastClick);
             }
             return;
@@ -815,7 +902,14 @@ public sealed class MudTextView : Control
         var p = e.GetPosition(this);
         if (!_selecting)
         {
-            Cursor = LinkAt(p) is not null ? HandCursor : IBeamCursor;
+            var hover = LinkAt(p);
+            Cursor = hover is not null ? HandCursor : IBeamCursor;
+            if (!string.Equals(hover, _hoverLink, StringComparison.Ordinal))
+            {
+                // MXP hints (and a web address) as the mouse-over text of a link.
+                _hoverLink = hover;
+                ToolTip.SetTip(this, hover is null ? null : OutputUrls.LinkToolTip(hover));
+            }
             return;
         }
 
@@ -893,7 +987,7 @@ public sealed class MudTextView : Control
         foreach (var v in _visible)
         {
             if (p.Y < v.Top) continue;
-            var hit = v.Layout.Layout.HitTestPoint(new Point(p.X - Padding.Left, p.Y - v.Top));
+            var hit = v.Layout.Layout.HitTestPoint(new Point(p.X - TextLeft, p.Y - v.Top));
             if (hit.IsInside && v.Layout.Links is { } links)
                 foreach (var l in links)
                     if (hit.TextPosition >= l.Start && hit.TextPosition < l.Start + l.Length)
@@ -903,6 +997,14 @@ public sealed class MudTextView : Control
         }
         var top = _visible[^1];
         return new OutputPosition(top.Index, 0);
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        if (_hoverLink is null) return;
+        _hoverLink = null;
+        ToolTip.SetTip(this, null);
     }
 
     private string? LinkAt(Point p)
@@ -924,5 +1026,8 @@ public sealed class MudTextView : Control
         public double Height { get; } = layout.Height;
         public int Rows { get; } = Math.Max(1, layout.TextLines.Count);
         public int LastUsed { get; set; }
+
+        /// <summary>The timestamp's layout, made when first drawn.</summary>
+        public TextLayout? Stamp { get; set; }
     }
 }

@@ -78,6 +78,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>Keeps macOS from napping the app while a session is connected (tests pass a fake).</summary>
     public BackgroundActivity Activity { get; set; } = BackgroundActivity.Shared;
 
+    /// <summary>The clock of the timers the tabs run themselves (auto-reconnect); tests pass a manual one.</summary>
+    public TimeProvider Time { get; set; } = TimeProvider.System;
+
     /// <summary>The clipboard for %clip (set by the main window).</summary>
     public IClipboardService? Clipboard { get; set; }
 
@@ -163,14 +166,17 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// Closes a tab (the active one when null), disconnecting its session. When no session is left open, the sessions list
-    /// opens (as at startup, unless the preferences turn that off). A session the MUD disconnected keeps its tab, so it
-    /// still counts as open.
+    /// Closes a tab (the active one when null), disconnecting its session. Unsaved package-editor edits are asked about
+    /// first (Save / Discard / Cancel; Cancel keeps the tab). When no session is left open, the sessions list opens (as at
+    /// startup, unless the preferences turn that off). A session the MUD disconnected keeps its tab, so it still counts as
+    /// open.
     /// </summary>
     [RelayCommand]
-    private void CloseSession(SessionViewModel? session)
+    private async Task CloseSession(SessionViewModel? session)
     {
         session ??= _active;
+        if (!Sessions.Contains(session)) return;
+        if (session.HasUnsavedEdits && !await session.ResolveUnsavedEditsAsync()) return;
         var index = Sessions.IndexOf(session);
         if (index < 0) return;
         session.SaveAndFreezeLayout(); // before its view (and its floating windows) go
@@ -212,13 +218,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         nameof(IsLogging), nameof(LogPath), nameof(Mapper), nameof(SessionMapper), nameof(Buttons), nameof(HasButtons),
         nameof(Title), nameof(SessionName), nameof(StatusText), nameof(IsConnected), nameof(TerminalColumns), nameof(TerminalRows),
         nameof(TerminalSizeText), nameof(ConnectionText), nameof(IsFrozen), nameof(IsLuaMode), nameof(SoundsOn), nameof(Find),
-        nameof(IsMapperVisible),
+        nameof(IsMapperVisible), nameof(ShowTimestamps), nameof(IsReconnectPending),
     ];
 
     private void OnActivePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         OnPropertyChanged(e.PropertyName);
-        if (e.PropertyName is nameof(SessionViewModel.IsConnected) or nameof(SessionViewModel.Session)) NotifyCommands();
+        if (e.PropertyName is nameof(SessionViewModel.IsConnected) or nameof(SessionViewModel.Session) or nameof(SessionViewModel.IsReconnectPending))
+            NotifyCommands();
     }
 
     private void OnActiveMapperPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -263,6 +270,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public bool IsLuaMode => _active.IsLuaMode;
     public bool SoundsOn => _active.SoundsOn;
     public bool MapEditMode => _active.Mapper.EditMode;
+    public bool ShowTimestamps => _active.ShowTimestamps;
+    public bool IsReconnectPending => _active.IsReconnectPending;
 
     public string StatusText
     {
@@ -417,7 +426,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand(CanExecute = nameof(CanDisconnect))]
     private void Disconnect() => _active.DisconnectCommand.Execute(null);
 
-    private bool CanDisconnect() => _active.IsConnected;
+    private bool CanDisconnect() => _active.DisconnectCommand.CanExecute(null);
 
     [RelayCommand]
     private async Task ImportSettings()
@@ -428,16 +437,64 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             new FileFilter("All files", "*"),
         ]);
         if (path is null) return;
+        await ImportSettingsFileAsync(path);
+    }
+
+    /// <summary>
+    /// File › Import cMUD/zMUD Settings… for <paramref name="path"/>: a zScript text export is offered the zMUD-source
+    /// conversion (the default when it looks like zMUD's, <see cref="IImportService.DetectZMudSource"/>), and a
+    /// conversion's Compatibility Report is shown when it has entries, to copy or save. Returns the outcome (null when
+    /// cancelled).
+    /// </summary>
+    public async Task<SettingsImportOutcome?> ImportSettingsFileAsync(string path)
+    {
+        var zmudSource = false;
+        if (Importer.DetectZMudSource(path) is { } detection)
+        {
+            if (await AskZMudSourceAsync(path, detection) is not { } convert) return null;
+            zmudSource = convert;
+        }
         var profile = _active.Session?.Profile;
         if (profile is null)
         {
             profile = Library.Add(new Profile { Name = Path.GetFileNameWithoutExtension(path) });
         }
-        StatusText = await Importer.ImportSettingsAsync(path, profile);
+        var outcome = await Importer.ImportSettingsAsync(path, profile, zmudSource);
+        StatusText = outcome.Summary;
         Library.Save(profile);
         _active.Session?.NotifySettingsChanged(null);
         // cMUD keeps the window layout next to the package (<mud>.xly): bring it along.
         if (FindCmudLayout(path) is { } xly) ApplyCmudLayout(xly, profile);
+        // cMUD runs the Compatibility Report after converting zMUD settings (KB 2843).
+        if (outcome.Report is { IsEmpty: false } report)
+            await Windows.ShowReportAsync(new ReportViewModel($"Compatibility Report — {Path.GetFileName(path)}", report.ToText(),
+                Path.GetFileNameWithoutExtension(path) + "-compatibility.txt"));
+        return outcome;
+    }
+
+    /// <summary>Converts from zMUD (true), imports as cMUD text (false) or cancels (null); the detected kind is the default.</summary>
+    private async Task<bool?> AskZMudSourceAsync(string path, AMud.Import.Text.ZMudSourceDetection detection)
+    {
+        if (Dialogs is not { } dialogs) return detection.IsLikely;
+        var name = Path.GetFileName(path);
+        var question = detection.IsLikely
+            ? $"{name} looks like a zMUD settings export ({string.Join("; ", detection.Evidence.Take(3))}). Convert its zMUD syntax to cMUD's, " +
+              "as cMUD does when it imports zMUD settings? A Compatibility Report lists what was converted and what to check."
+            : $"{name} is a script export. If it was written for zMUD, aMUD can convert its zMUD syntax to cMUD's, as cMUD does when it " +
+              "imports zMUD settings, and list what to check in a Compatibility Report.";
+        var answer = await dialogs.YesNoAsync(question,
+        [
+            new AMud.Core.Scripting.DialogButton("Convert from zMUD", IsDefault: detection.IsLikely),
+            new AMud.Core.Scripting.DialogButton("Import as cMUD", IsDefault: !detection.IsLikely),
+            new AMud.Core.Scripting.DialogButton("Cancel"),
+        ]);
+        return answer switch
+        {
+            0 => true,
+            1 => false,
+            2 => null,
+            _ => null, // closed
+        };
     }
 
     /// <summary>View › Import cMUD Layout…: a cMUD session's docking layout (.xly) for the active tab.</summary>
@@ -554,8 +611,35 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private Task ShowMapperPreferences() => ShowPreferencesAsync("Mapper", sessionScope: true);
 
+    /// <summary>Quit: unsaved package-editor edits are asked about first (Cancel keeps aMUD running).</summary>
     [RelayCommand]
-    private void Quit() => Windows.Quit();
+    private async Task Quit()
+    {
+        if (!await ResolveUnsavedEditsAsync()) return;
+        QuitConfirmed = true;
+        Windows.Quit();
+    }
+
+    /// <summary>Some tab's package editor has unsaved edits.</summary>
+    public bool HasUnsavedEdits => Sessions.Any(s => s.HasUnsavedEdits);
+
+    /// <summary>The unsaved edits were resolved for quitting: closing the window no longer asks.</summary>
+    public bool QuitConfirmed { get; set; }
+
+    /// <summary>
+    /// Before quitting: every tab whose package editor has unsaved edits is shown and asks Save / Discard / Cancel. False
+    /// when one was cancelled (aMUD keeps running).
+    /// </summary>
+    public async Task<bool> ResolveUnsavedEditsAsync()
+    {
+        foreach (var session in Sessions.ToList())
+        {
+            if (!session.HasUnsavedEdits) continue;
+            Activate(session);
+            if (!await session.ResolveUnsavedEditsAsync(quitting: true)) return false;
+        }
+        return true;
+    }
 
     [RelayCommand]
     private void ShowMapper() => _active.ShowMapperCommand.Execute(null);
@@ -638,6 +722,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     [RelayCommand]
     private void ToggleSounds() => _active.ToggleSoundsCommand.Execute(null);
+
+    /// <summary>View › Timestamps: the active session's timestamp column.</summary>
+    [RelayCommand]
+    private void ToggleTimestamps() => _active.ToggleTimestampsCommand.Execute(null);
 
     [RelayCommand]
     private void ShowDebugger() => _active.ShowDebugger(true);

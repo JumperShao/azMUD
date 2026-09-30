@@ -54,6 +54,12 @@ public sealed class LogWriter : IDisposable, IAsyncDisposable
     /// <summary>Prefix each line with its timestamp.</summary>
     public bool IncludeTimestamps { get; init; }
 
+    /// <summary>
+    /// Formats the timestamp between the brackets (cMUD: the window's time format; the client sets it); null:
+    /// <c>HH:mm:ss</c>.
+    /// </summary>
+    public Func<DateTime, string>? TimestampFormatter { get; set; }
+
     /// <summary>Default foreground/background used for HTML output.</summary>
     public RgbColor HtmlForeground { get; init; } = RgbColor.FromHex("#C0C0C0");
     public RgbColor HtmlBackground { get; init; } = RgbColor.FromHex("#000000");
@@ -62,7 +68,9 @@ public sealed class LogWriter : IDisposable, IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         EnsureHeader();
-        var stamp = IncludeTimestamps ? $"[{line.Timestamp:HH:mm:ss}] " : "";
+        var stamp = !IncludeTimestamps ? ""
+            : TimestampFormatter is { } format ? $"[{format(line.Timestamp)}] "
+            : $"[{line.Timestamp.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)}] ";
         switch (Format)
         {
             case LogFormat.PlainText:

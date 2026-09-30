@@ -61,6 +61,8 @@ public enum PreferenceTarget
     Logging = 1 << 9,
     /// <summary>App behaviour read when needed (startup, the package editor).</summary>
     App = 1 << 10,
+    /// <summary>The connection (auto-reconnect), read when the connection drops.</summary>
+    Connection = 1 << 11,
     All = ~0,
 }
 

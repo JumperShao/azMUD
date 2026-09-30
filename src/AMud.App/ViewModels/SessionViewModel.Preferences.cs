@@ -61,6 +61,7 @@ public sealed partial class SessionViewModel
                 _preferredFontSize = fontSize;
                 OnPropertyChanged(nameof(OutputFontSize));
             }
+            ApplyOutputPreferences(p, profile);
             if (Changed("WordWrap", "AutoWrap", "WrapCol"))
             {
                 WordWrap = p.GetBool("WordWrap", profile);

@@ -208,18 +208,23 @@ public sealed partial class ButtonMenuItemViewModel(MenuItem model, Action<strin
         var profileRoot = folder;
         while (profileRoot.Parent is not null) profileRoot = profileRoot.Parent;
         return folder.Children.OfType<MenuItem>().Where(m => m.IsEffectivelyEnabled)
-            .Select(m =>
-            {
-                IReadOnlyList<ButtonMenuItemViewModel>? sub = null;
-                if (m.SubMenuClass is { Length: > 0 } name)
-                {
-                    var cls = name.IndexOfAny(['/', '\\']) >= 0
-                        ? profileRoot.ResolveClass(name)
-                        : profileRoot.Descendants().OfType<ClassFolder>().FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
-                    if (cls is not null && !ReferenceEquals(cls, folder)) sub = ForClass(cls, run, depth + 1, expand, menuCaption);
-                }
-                return new ButtonMenuItemViewModel(m, run, sub is { Count: > 0 } ? sub : null, expand, menuCaption);
-            })
+            .Select(m => ForItem(m, profileRoot, folder, run, depth, expand, menuCaption))
             .ToList();
     }
+
+    /// <summary>One menu item, with the sub-menu of its <see cref="MenuItem.SubMenuClass"/> (not <paramref name="folder"/> itself).</summary>
+    internal static ButtonMenuItemViewModel ForItem(MenuItem m, ClassFolder profileRoot, ClassFolder? folder, Action<string, ScriptLanguage> run, int depth,
+        Func<string, string>? expand = null, Action<string>? menuCaption = null)
+    {
+        IReadOnlyList<ButtonMenuItemViewModel>? sub = null;
+        if (m.SubMenuClass is { Length: > 0 } name && FindMenuClass(profileRoot, name) is { } cls && !ReferenceEquals(cls, folder))
+            sub = ForClass(cls, run, depth + 1, expand, menuCaption);
+        return new ButtonMenuItemViewModel(m, run, sub is { Count: > 0 } ? sub : null, expand, menuCaption);
+    }
+
+    /// <summary>The class a sub-menu names: a class path, or the first class with that name.</summary>
+    internal static ClassFolder? FindMenuClass(ClassFolder profileRoot, string name) =>
+        name.IndexOfAny(['/', '\\']) >= 0
+            ? profileRoot.ResolveClass(name)
+            : profileRoot.Descendants().OfType<ClassFolder>().FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
 }

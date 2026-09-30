@@ -360,6 +360,9 @@ public sealed class MapperEditingTests : ScriptTestBase
         Assert.Equal("2", EvalText("%roomobj()"));
         Run("#CALL %roomcom(,list);#CALL %roomcontents(,1eq|3mo)");
         Assert.Equal("list", EvalText("%roomcom()"));
+        Assert.Equal("1eq|3mo", EvalText("%roomcontents()")); // the Database-module references, verbatim
+        Run("#CALL %roomcontents(2, {20eq|4mo|note})");
+        Assert.Equal("20eq|4mo|note", EvalText("%roomcontents(2)"));
         Assert.Equal("Temple", EvalText("%roomname()"));
         Assert.Equal("Temple description", EvalText("%roomdesc()"));
         Run("#CALL %roomname(2, Bazaar);#CALL %roomid(3, bank);#CALL %roomnote(,Holy)");

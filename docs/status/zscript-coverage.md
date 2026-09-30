@@ -471,12 +471,12 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | %roomkind | implemented |  |
 | %roomlink | implemented |  |
 | %roomload | implemented |  |
-| %roommob | partial | kept in memory for the session: the cMUD 3 map database has no column for it (zMUD maps only) |
+| %roommob | partial | obsolete since zMUD 7; no storage in .mdb or .dbm |
 | %roommode | implemented |  |
 | %roomname | implemented |  |
 | %roomnote | implemented |  |
 | %roomnum | implemented |  |
-| %roomobj | partial | kept in memory for the session: the cMUD 3 map database has no column for it (zMUD maps only) |
+| %roomobj | partial | obsolete since zMUD 7; no storage in .mdb or .dbm |
 | %roomportal | implemented |  |
 | %roomvnum | implemented |  |
 | %roomzone | implemented |  |

@@ -146,6 +146,11 @@ runs its Compatibility Report (KB 2786). aMUD's text reader offers the same for 
 - The result has a `CompatibilityReport` (`Issues`: Converted, Warning, Info, with the setting and the line; `ToText()` is
   the text the App shows or saves). Every issue is also an `ImportWarning` (`zmud-converted` Info, `zmud-compat`
   Warning, `zmud-note` Info). The report does not syntax-check the scripts (AMud.Import has no zScript parser).
+- **Detection** (`ZMudSourceDetector.Detect(text)`, `DetectFile(path)`: null for anything but a text export): the text is
+  read as a zMUD source and the conversions only zMUD syntax needs are counted (`@var = value`, `[expr]`, `<@var>`,
+  `%%1`, single `|`/`&`, the special aliases, #GALIAS/#GVAR, #MENU with a menu path). Constructs both clients accept
+  (Auto Append, class paths, `#FUNCTION`, `#GAG` in #ONINPUT, a bare #VAR expression) are not evidence. The App's
+  File › Import uses it to propose the conversion (`IsLikely`, with the first sentences of the findings as `Evidence`).
 
 ## Session folders
 

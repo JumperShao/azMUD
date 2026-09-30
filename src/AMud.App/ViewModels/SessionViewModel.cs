@@ -216,12 +216,20 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     private void Reconnect()
     {
         if (_session is null) return;
+        _reconnect?.Cancel(); // a countdown in progress: this is its try, now
         LocalLine($"Reconnecting to {_session.Profile.Host}:{_session.Profile.Port}…");
         _session.Connect(_session.Profile.Host, _session.Profile.Port);
     }
 
-    [RelayCommand(CanExecute = nameof(IsConnected))]
-    private void Disconnect() => _session?.Disconnect();
+    /// <summary>Disconnect: also stops an automatic reconnect that is counting down.</summary>
+    private bool CanDisconnect() => IsConnected || IsReconnectPending;
+
+    [RelayCommand(CanExecute = nameof(CanDisconnect))]
+    private void Disconnect()
+    {
+        _reconnect?.Cancel();
+        if (IsConnected) _session?.Disconnect();
+    }
 
     private static readonly FileFilter[] MapFilters =
     [
@@ -354,6 +362,46 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         return _editor;
     }
 
+    /// <summary>The package editor of this tab has edits that were not saved.</summary>
+    public bool HasUnsavedEdits => _editor is { IsDirty: true };
+
+    /// <summary>The tab's package editor, once opened.</summary>
+    internal SettingsEditorViewModel? Editor => _editor;
+
+    /// <summary>
+    /// The tab closes (or aMUD quits) with unsaved package-editor edits: Save / Discard / Cancel, asked in the editor's
+    /// window when it is open, else over the main window. True when the tab may close (saved, discarded or nothing to
+    /// ask); the editor window then closes with the tab.
+    /// </summary>
+    public async Task<bool> ResolveUnsavedEditsAsync(bool quitting = false)
+    {
+        if (_editor is not { } editor) return true;
+        if (editor.IsDirty)
+        {
+            var question = $"The package editor has unsaved changes to the settings of {SessionName}. Save them before " +
+                           (quitting ? "quitting?" : "closing the session?");
+            int? answer;
+            if (editor.Ask is { } ask) answer = await ask(question, ["Save", "Discard", "Cancel"]);
+            else if (Dialogs is { } dialogs)
+                answer = await dialogs.YesNoAsync(question,
+                    [new AMud.Core.Scripting.DialogButton("Save", IsDefault: true), new AMud.Core.Scripting.DialogButton("Discard"), new AMud.Core.Scripting.DialogButton("Cancel")]);
+            else answer = 0; // nobody to ask: keep the edits
+            switch (answer)
+            {
+                case 0:
+                    editor.Save();
+                    break;
+                case 1:
+                    editor.Revert();
+                    break;
+                default:
+                    return false;
+            }
+        }
+        if (!quitting) editor.CloseWithoutAsking();
+        return true;
+    }
+
     /// <summary>#EDITOR: shows the settings editor with <paramref name="item"/> selected.</summary>
     public bool EditSetting(SettingItem item)
     {
@@ -382,8 +430,14 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             DetectLoginNow();
             return;
         }
+        if (HandleReconnectLink(link)) return;
         if (Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto")
             Shell.Windows.OpenUri(uri);
+        else if (link.StartsWith("mxp:", StringComparison.OrdinalIgnoreCase) && AMud.Client.Mxp.MxpLink.Parse(link) is { Kind: AMud.Client.Mxp.MxpLinkKind.Send } send)
+        {
+            // A click runs the first command (the others are on the right-click menu); prompt=1 puts it on the command line.
+            if (send.Commands.Count > 0) RunLinkCommand(send.MenuItems[0].Label, send.Commands[0], send.Prompt);
+        }
         else if (_session is ClientMudSession client)
         {
             MenuCaption = link;
@@ -681,6 +735,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         if (session is not ClientMudSession client) return;
         client.Client.Ui = new SessionUi(this, client);
         AttachFeatures(client);
+        AttachReconnect(client);
         AttachAutoLog(client);
         if (client.Scripting is null) return;
         _scriptedClient = client.Client;
@@ -716,6 +771,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     {
         _statusTimer.Stop();
         DetachFeatures();
+        DetachReconnect();
         DetachAutoLog();
         if (_scriptedClient is { } client)
         {
@@ -791,7 +847,10 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         var named = FindNamedWindow(name);
         if (named is null)
         {
-            named = new NamedWindowViewModel(name, Shell.Prefs.GetInt("MemChild", _session?.Profile), CloseNamedWindow, Display, OpenLinkCommand);
+            named = new NamedWindowViewModel(name, Shell.Prefs.GetInt("MemChild", _session?.Profile), CloseNamedWindow, Display, OpenLinkCommand)
+            {
+                DetectUrls = DetectUrls,
+            };
             NamedWindows.Add(named);
             SelectedNamedWindow ??= named;
         }
@@ -945,6 +1004,9 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             if (!append && File.Exists(path)) File.Delete(path);
             client.Client.StartLog(path, format, Shell.Prefs.GetBool("LogTimestamps", profile));
+            // cMUD: the log's timestamps use the window's time format.
+            var timeFormat = Shell.Prefs.Get(AMud.App.Preferences.PreferenceCatalog.TimestampFormatId, profile);
+            if (client.Client.Log is { } writer) writer.TimestampFormatter = t => AMud.ZScript.ZTime.Format(t, timeFormat);
             // cMUD's "Save scrollback buffer to log when log opened".
             if (Shell.Prefs.GetBool("SaveScrollback", profile) && client.Client.Log is { } log)
                 for (var i = Output.FirstIndex; i < Output.EndIndex; i++) log.WriteLine(Output[i]);
@@ -1067,6 +1129,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         SaveAndFreezeLayout();
         _disposed = true;
         _statusTimer.Stop();
+        _reconnect?.Dispose();
         Shell.Activity.SetConnected(this, false);
         CloseSession();
         _session = null;

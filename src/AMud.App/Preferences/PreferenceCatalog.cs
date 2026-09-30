@@ -27,7 +27,7 @@ public sealed class PreferenceCatalog
     public static IReadOnlyList<(string Category, string[] Pages)> Layout { get; } =
     [
         ("General", ["Appearance", "Startup", "Package editor"]),
-        ("Display", ["Fonts", "Scrollback", "Word wrap"]),
+        ("Display", ["Fonts", "Scrollback", "Timestamps", "Word wrap", "Links"]),
         ("Colours", ["Schemes", "ANSI attributes", "Foreground", "Background"]),
         ("Command line", ["Command line", "Completion"]),
         ("Keyboard", ["Keys"]),
@@ -189,6 +189,36 @@ public sealed class PreferenceCatalog
             Target = PreferenceTarget.Output,
             Help = "While you read the scrollback, the newest output stays visible in a pane at the bottom (zMUD's split screen).",
         });
+        l.Add(new("ShowTime", "Display", "Timestamps", "Show a timestamp before each line", PreferenceKind.Bool, "0")
+        {
+            IsCmud = true,
+            Aliases = ["Timestamps"],
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("ShowTime"),
+            ProfileStorage = ProfileSlot.Option(Pref("ShowTime")),
+            Target = PreferenceTarget.Output,
+            Help = "A column with the time each line arrived (cMUD 2.11's timestamps). View › Timestamps switches it for the session; #STYLE 3 sets its colour.",
+            Keywords = "time stamp clock column",
+        });
+        l.Add(new("DeltaTime", "Display", "Timestamps", "Show the time since the previous line instead", PreferenceKind.Bool, "0")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("DeltaTime"),
+            ProfileStorage = ProfileSlot.Option(Pref("DeltaTime")),
+            Target = PreferenceTarget.Output,
+            Help = "Delta timestamps: seconds since the line before, to a microsecond (+0.004125), for timing the MUD.",
+            Keywords = "delta time stamp",
+        });
+        l.Add(new(TimestampFormatId, "Display", "Timestamps", "Time format", PreferenceKind.Text, DefaultTimestampFormat)
+        {
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value(TimestampFormatId),
+            ProfileStorage = ProfileSlot.Option(Pref(TimestampFormatId)),
+            Target = PreferenceTarget.Output | PreferenceTarget.Logging,
+            Help = "The %time codes: hh hours, nn minutes, ss seconds, zzz milliseconds, am/pm, yyyy-mm-dd, \"quoted text\". Logs with timestamps use it too, as in cMUD.",
+            Keywords = "time stamp format %time",
+        });
         l.Add(new("WordWrap", "Display", "Word wrap", "Word wrap", PreferenceKind.Bool, "1")
         {
             IsCmud = true,
@@ -217,7 +247,22 @@ public sealed class PreferenceCatalog
             Target = PreferenceTarget.Output,
             Help = "Used when \"Wrap at the window width\" is off.",
         });
+        l.Add(new("UrlLinks", "Display", "Links", "Web addresses in the text are links", PreferenceKind.Bool, "1")
+        {
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("UrlLinks"),
+            ProfileStorage = ProfileSlot.Option(Pref("UrlLinks")),
+            Target = PreferenceTarget.Output,
+            Help = "http://, https:// and www. addresses in the MUD's text are underlined and open in the browser when clicked, in the link colour (#STYLE 4).",
+            Keywords = "url web address hyperlink browser",
+        });
     }
+
+    /// <summary>The timestamp format preference (aMUD's; cMUD keeps it on the Scrollback page without a <c>%pref</c> ID).</summary>
+    public const string TimestampFormatId = "TimeFormat";
+
+    /// <summary>The default timestamp format (%time codes).</summary>
+    public const string DefaultTimestampFormat = "hh:nn:ss";
 
     // ------------------------------------------------------------------ Colours
 
@@ -499,6 +544,59 @@ public sealed class PreferenceCatalog
             Help = "For MUDs with a TLS port. Self-signed certificates are accepted, as most MUDs use them.",
             Keywords = "ssl secure",
         });
+        l.Add(new("AutoConnect", "Session", "Connection", "Reconnect automatically when the connection drops", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            Aliases = ["AutoReconnect"],
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("AutoConnect"),
+            ProfileStorage = ProfileSlot.Option(Pref("AutoConnect")),
+            Target = PreferenceTarget.Connection,
+            Help = "When the MUD closes the connection or the network fails. Not after Disconnect, #DISCONNECT or a quit command. The output counts down, with a Cancel link.",
+            Keywords = "auto reconnect retry",
+        });
+        l.Add(new("ConnTime", "Session", "Connection", "Seconds between the first 10 tries", PreferenceKind.Integer, "10")
+        {
+            IsCmud = true,
+            Min = 1, Max = 3600, Unit = "s",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("ConnTime"),
+            ProfileStorage = ProfileSlot.Option(Pref("ConnTime")),
+            Target = PreferenceTarget.Connection,
+            Help = "cMUD's first retry interval.",
+            Keywords = "auto reconnect retry interval",
+        });
+        l.Add(new("ConnTime2", "Session", "Connection", "Seconds between the later tries", PreferenceKind.Integer, "60")
+        {
+            IsCmud = true,
+            Min = 1, Max = 3600, Unit = "s",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("ConnTime2"),
+            ProfileStorage = ProfileSlot.Option(Pref("ConnTime2")),
+            Target = PreferenceTarget.Connection,
+            Help = "cMUD's second retry interval, after the tenth try.",
+            Keywords = "auto reconnect retry interval backoff",
+        });
+        l.Add(new("ConnRetries", "Session", "Connection", "Tries before giving up", PreferenceKind.Integer, "20")
+        {
+            Min = 1, Max = AMud.Client.Net.ReconnectSettings.MostAttempts, Unit = "tries",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("ConnRetries"),
+            ProfileStorage = ProfileSlot.Option(Pref("ConnRetries")),
+            Target = PreferenceTarget.Connection,
+            Help = "cMUD always tries 20 times and never more, so a session left unattended does not flood the MUD with connection attempts.",
+            Keywords = "auto reconnect retry count",
+        });
+        l.Add(new("QuitCommands", "Session", "Connection", "Commands after which the MUD closing the connection is expected", PreferenceKind.MultilineText, "quit\nlogout\nlogoff")
+        {
+            AllowEmpty = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("QuitCommands"),
+            ProfileStorage = ProfileSlot.Option(Pref("QuitCommands")),
+            Target = PreferenceTarget.Connection,
+            Help = "One per line. When the MUD closes the connection within a minute of a command starting with one of these words, aMUD does not reconnect.",
+            Keywords = "auto reconnect quit logout",
+        });
         l.Add(new("PromptTimeout", "Session", "Prompt and echo", "A line without a newline is a prompt after", PreferenceKind.Integer, "250")
         {
             Min = 0, Max = 10_000, Step = 50, Unit = "ms",
@@ -650,7 +748,7 @@ public sealed class PreferenceCatalog
             };
         l.Add(Log("LogANSI", true, "Write ANSI colours", false,
             "Logs named .ans are always ANSI and .htm/.html always HTML; this is for the others (.txt, .log, no extension)."));
-        l.Add(Log("LogTimestamps", false, "Start each line with the time", false, "[12:34:56] before each line."));
+        l.Add(Log("LogTimestamps", false, "Start each line with the time", false, "[12:34:56] before each line, in the timestamp format of Display › Timestamps."));
         l.Add(Log("LogCommands", true, "Log the commands you send", true, "The echoed commands (never passwords).", PreferenceTiming.Immediately));
         l.Add(Log("SaveScrollback", true, "Write the scrollback when a log is opened", false, "The log then starts with what is already in the output."));
         l.Add(Log("LogGagged", false, "Log gagged lines", false, "Lines triggers hid (#GAG) still go to the log.", PreferenceTiming.Immediately));
