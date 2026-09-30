@@ -71,6 +71,118 @@ public sealed class RenderTests(ITestOutputHelper output)
     });
 
     [Fact]
+    public Task Every_location_marker_is_drawn_in_its_colour() => Ui(() =>
+    {
+        var db = MapDatabase.Load(TestMaps.Grid());
+        var vm = new MapViewModel { Database = db, FollowCurrentRoom = false };
+        vm.ShowZone(1);
+        vm.Scale = 0.2; // room 5 is the 24px box at 188..212
+        vm.Center = new Point(240, 240);
+        var red = Color.FromRgb(255, 0, 0);
+        var green = Color.FromRgb(0, 200, 0);
+        var orange = Color.FromRgb(255, 140, 0);
+        var purple = Color.FromRgb(160, 0, 160);
+        vm.Locations =
+        [
+            new MapLocationMarker("Dog", 5, red),
+            new MapLocationMarker("Party", 4, green), new MapLocationMarker("Pet", 4, purple), // two on room 4 (140..164)
+            new MapLocationMarker("Tower", 10, orange), // another zone: not drawn
+            MapLocationMarker.FromRgb("Me", 6, AMud.Core.Text.RgbColor.Default),
+        ];
+        Assert.Equal(["Party", "Pet"], vm.LocationsAt(4).Select(l => l.Name));
+        using (var bmp = MapImageExporter.Render(vm, new PixelSize(400, 400)))
+        {
+            var px = Pixels(bmp);
+            Assert.True(Near(px[(200, 200)], red), $"centre of room 5 {px[(200, 200)]}");
+            Assert.True(Near(px[(248, 200)], MapLocationMarker.DefaultColor), $"centre of room 6 {px[(248, 200)]}");
+            Assert.True(InBox(px, 140, 164, 188, 212, green) && InBox(px, 140, 164, 188, 212, purple), "both markers on room 4");
+            Assert.DoesNotContain(px.Values, c => Near(c, orange));
+        }
+
+        // On the current room the tracked location's marker stays on top, and the other marker is still visible.
+        vm.CurrentRoomId = 5;
+        using (var bmp = MapImageExporter.Render(vm, new PixelSize(400, 400)))
+        {
+            Directory.CreateDirectory(OutputDir);
+            var file = Path.Combine(OutputDir, "location-markers.png");
+            bmp.Save(file, PngBitmapEncoderOptions.Default);
+            output.WriteLine(file);
+            var px = Pixels(bmp);
+            var c = px[(200, 200)];
+            Assert.True(c.B > 200 && c.R < 60, $"current marker {c}");
+            Assert.True(InBox(px, 188, 212, 188, 212, red), "the location on the current room");
+        }
+    });
+
+    [Fact]
+    public Task Exporting_what_the_view_shows_writes_a_png() => Ui(() =>
+    {
+        var db = MapDatabase.Load(TestMaps.Grid());
+        var vm = new MapViewModel
+        {
+            Database = db, FollowCurrentRoom = false, Settings = MapRenderSettings.FromPreferences(new MapPreferences(), MapTheme.Dark),
+        };
+        vm.ShowZone(1);
+        vm.Scale = 0.2;
+        vm.CurrentRoomId = 5;
+        vm.Locations = [new MapLocationMarker("Dog", 1, Color.FromRgb(255, 0, 0))];
+        var path = Path.Combine(OutputDir, $"export-{Guid.NewGuid():N}.png");
+        Directory.CreateDirectory(OutputDir);
+        try
+        {
+            MapImageExporter.RenderZoneToPng(vm, path);
+            var bytes = File.ReadAllBytes(path);
+            Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, bytes[..8]);
+            Assert.True(bytes.Length > 2000, $"{bytes.Length} bytes");
+            using var png = new Bitmap(path);
+            var level = vm.Geometry!.GetLevel(0)!.Bounds;
+            Assert.Equal((int)Math.Ceiling(level.Width * 0.2 + 280), png.PixelSize.Width);
+            Assert.Equal((int)Math.Ceiling(level.Height * 0.2 + 280), png.PixelSize.Height);
+
+            // A zoom that would exceed maxSize is reduced to fit.
+            vm.Scale = 2;
+            MapImageExporter.RenderZoneToPng(vm, path, maxSize: 800);
+            using var small = new Bitmap(path);
+            Assert.True(small.PixelSize.Width <= 800 && small.PixelSize.Height <= 800, $"{small.PixelSize}");
+            Assert.Equal(2, vm.Scale); // the view itself is not changed
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    });
+
+    private static Dictionary<(int X, int Y), Color> Pixels(RenderTargetBitmap bmp)
+    {
+        var (w, h) = (bmp.PixelSize.Width, bmp.PixelSize.Height);
+        var buffer = new byte[w * h * 4];
+        unsafe
+        {
+            fixed (byte* p = buffer)
+                bmp.CopyPixels(new PixelRect(0, 0, w, h), (nint)p, buffer.Length, w * 4);
+        }
+        var rgba = bmp.Format == PixelFormat.Rgba8888;
+        var result = new Dictionary<(int, int), Color>(w * h);
+        for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+            {
+                var i = (y * w + x) * 4;
+                result[(x, y)] = rgba ? Color.FromRgb(buffer[i], buffer[i + 1], buffer[i + 2]) : Color.FromRgb(buffer[i + 2], buffer[i + 1], buffer[i]);
+            }
+        return result;
+    }
+
+    private static bool Near(Color a, Color b) => Math.Abs(a.R - b.R) < 24 && Math.Abs(a.G - b.G) < 24 && Math.Abs(a.B - b.B) < 24;
+
+    private static bool InBox(Dictionary<(int X, int Y), Color> px, int x0, int x1, int y0, int y1, Color c)
+    {
+        for (var y = y0; y <= y1; y++)
+            for (var x = x0; x <= x1; x++)
+                if (Near(px[(x, y)], c)) return true;
+        return false;
+    }
+
+    [Fact]
     public void View_model_hit_testing_levels_and_zoom()
     {
         var db = MapDatabase.Load(TestMaps.Grid());

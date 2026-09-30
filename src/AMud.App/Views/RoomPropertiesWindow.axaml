@@ -5,79 +5,168 @@
         x:Class="AMud.App.Views.RoomPropertiesWindow"
         x:DataType="vm:RoomPropertiesViewModel"
         Title="{Binding Title}"
-        Width="480" SizeToContent="Height" CanResize="False"
+        Width="560" Height="560" MinWidth="460" MinHeight="420"
         WindowStartupLocation="CenterOwner">
-  <StackPanel Margin="20" Spacing="12">
-    <TextBlock Classes="detail" Text="{Binding KeyText}" />
-    <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
-      <TextBlock Classes="fieldLabel" Text="Name" />
-      <TextBox Grid.Column="1" x:Name="NameBox" Text="{Binding Name}" />
-
-      <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Short name" />
-      <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ShortName}" PlaceholderText="ID used by #WALK and %roomid" />
-
-      <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Vnum" />
-      <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Vnum}" Width="140" HorizontalAlignment="Left" />
-
-      <TextBlock Grid.Row="3" Classes="fieldLabel" Text="Colour" VerticalAlignment="Top" Margin="0,6,10,0" />
-      <StackPanel Grid.Row="3" Grid.Column="1" Spacing="6">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <TextBox Text="{Binding ColorText}" Width="140" PlaceholderText="#RRGGBB or name" />
-          <Border Width="22" Height="22" CornerRadius="3" BorderThickness="1" BorderBrush="{DynamicResource ChromeBorderBrush}"
-                  Background="{Binding ColorPreview}" VerticalAlignment="Center" />
-        </StackPanel>
-        <ItemsControl ItemsSource="{Binding Swatches}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:RoomColorChoice">
-              <Button Classes="swatch" Background="{Binding Brush}" ToolTip.Tip="{Binding Name}"
-                      Command="{Binding $parent[Window].((vm:RoomPropertiesViewModel)DataContext).PickColorCommand}" CommandParameter="{Binding}" />
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+  <!-- cMUD's Room Properties pages: Text, Exits, Appearance, Other, Contents. OK applies the map changes as one undo step. -->
+  <DockPanel Margin="16">
+    <TextBlock DockPanel.Dock="Top" Classes="detail" Text="{Binding KeyText}" Margin="0,0,0,8" />
+    <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,10,0,0">
+      <TextBlock Text="{Binding Error}" Foreground="#D9534F" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
+        <Button Content="OK" Command="{Binding OkCommand}" IsDefault="True" Classes="accent" />
       </StackPanel>
-
-      <TextBlock Grid.Row="4" Classes="fieldLabel" Text="Cost" />
-      <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Spacing="12">
-        <TextBox Text="{Binding Cost}" Width="140" IsEnabled="{Binding !DoNotEnter}" PlaceholderText="0 = 1" />
-        <CheckBox Content="Do Not Enter" IsChecked="{Binding DoNotEnter}"
-                  ToolTip.Tip="Paths avoid this room unless it is the destination" />
-      </StackPanel>
-
-      <TextBlock Grid.Row="5" Classes="fieldLabel" Text="Notes" VerticalAlignment="Top" Margin="0,6,10,0" />
-      <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" Height="90" />
-
-      <TextBlock Grid.Row="8" Classes="fieldLabel" Text="Contents" VerticalAlignment="Top" Margin="0,6,10,0" />
-      <StackPanel Grid.Row="8" Grid.Column="1" Spacing="4">
-        <TextBox x:Name="ContentsBox" Text="{Binding Contents}" PlaceholderText="Database records, e.g. 1eq|3mo"
-                 ToolTip.Tip="Links the room to records of the Database module (%roomcontents): record number and database code, separated by |" />
-        <ItemsControl ItemsSource="{Binding ContentItems}" IsVisible="{Binding HasContentItems}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="x:String">
-              <TextBlock Classes="detail" Text="{Binding}" />
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
-
-      <TextBlock Grid.Row="6" Classes="fieldLabel" Text="Kind" />
-      <ComboBox Grid.Row="6" Grid.Column="1" ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" MinWidth="180">
-        <ComboBox.ItemTemplate>
-          <DataTemplate x:DataType="mm:MapRoomKind">
-            <TextBlock Text="{Binding Name}" />
-          </DataTemplate>
-        </ComboBox.ItemTemplate>
-      </ComboBox>
-
-      <TextBlock Grid.Row="7" Classes="fieldLabel" Text="Zone" />
-      <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding ZoneText}" VerticalAlignment="Center" />
-    </Grid>
-    <TextBlock Text="{Binding Error}" Foreground="#D9534F" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
-    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
-      <Button Content="OK" Command="{Binding OkCommand}" IsDefault="True" Classes="accent" />
     </StackPanel>
-  </StackPanel>
+
+    <TabControl x:Name="Pages">
+      <!-- Text: name, description, notes and the room script. -->
+      <TabItem Header="Text">
+        <ScrollViewer>
+          <Grid ColumnDefinitions="100,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10" Margin="0,10,4,0">
+            <TextBlock Classes="fieldLabel" Text="Name" />
+            <TextBox Grid.Column="1" x:Name="NameBox" Text="{Binding Name}" />
+
+            <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Description" VerticalAlignment="Top" Margin="0,6,10,0" />
+            <TextBox Grid.Row="1" Grid.Column="1" x:Name="DescriptionBox" Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" Height="96" />
+
+            <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Notes" VerticalAlignment="Top" Margin="0,6,10,0" />
+            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" Height="64" />
+
+            <TextBlock Grid.Row="3" Classes="fieldLabel" Text="Room script" VerticalAlignment="Top" Margin="0,6,10,0" />
+            <StackPanel Grid.Row="3" Grid.Column="1" Spacing="4">
+              <TextBox x:Name="ScriptBox" Text="{Binding RoomScript}" AcceptsReturn="True" TextWrapping="Wrap" Height="80" Classes="mono"
+                       IsEnabled="{Binding CanEditScript}" PlaceholderText="Commands run when you enter the room, e.g. list"
+                       ToolTip.Tip="The OnEnable script of the room's folder in the map object: run when you enter the room; settings in the folder are active only there" />
+              <TextBlock Classes="detail" TextWrapping="Wrap" TextTrimming="None"
+                         Text="Run when you enter the room, before the room's text arrives. Settings made in the room's folder are only active in the room." />
+            </StackPanel>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- Exits: each link's command (Other Com) and door name. -->
+      <TabItem Header="Exits">
+        <DockPanel Margin="0,10,0,0">
+          <TextBlock DockPanel.Dock="Top" Classes="detail" TextWrapping="Wrap" TextTrimming="None" Margin="0,0,0,8"
+                     Text="The command crosses the link instead of its direction (cMUD's Other Com); a door name makes the link a door, opened with the map's door command." />
+          <TextBlock DockPanel.Dock="Top" Classes="detail" Text="This room has no links." IsVisible="{Binding !HasExits}" />
+          <ScrollViewer>
+            <ItemsControl x:Name="ExitList" ItemsSource="{Binding Exits}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:RoomExitItem">
+                  <Grid ColumnDefinitions="90,*,110,110" Margin="0,0,0,6" ColumnSpacing="8">
+                    <TextBlock Text="{Binding DirectionText}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding ToText}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="detail" Text="{Binding Summary}" />
+                    </StackPanel>
+                    <TextBox Grid.Column="2" Text="{Binding Command}" PlaceholderText="command" ToolTip.Tip="The command that crosses this link (empty: its direction)" />
+                    <TextBox Grid.Column="3" Text="{Binding DoorName}" PlaceholderText="door name" ToolTip.Tip="The door's name (%1 of the door command)" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+
+      <!-- Appearance: colour, kind, label position. -->
+      <TabItem Header="Appearance">
+        <Grid ColumnDefinitions="100,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10" Margin="0,10,4,0">
+          <TextBlock Classes="fieldLabel" Text="Colour" VerticalAlignment="Top" Margin="0,6,10,0" />
+          <StackPanel Grid.Column="1" Spacing="6">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBox Text="{Binding ColorText}" Width="140" PlaceholderText="#RRGGBB or name" />
+              <Border Width="22" Height="22" CornerRadius="3" BorderThickness="1" BorderBrush="{DynamicResource ChromeBorderBrush}"
+                      Background="{Binding ColorPreview}" VerticalAlignment="Center" />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Swatches}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:RoomColorChoice">
+                  <Button Classes="swatch" Background="{Binding Brush}" ToolTip.Tip="{Binding Name}"
+                          Command="{Binding $parent[Window].((vm:RoomPropertiesViewModel)DataContext).PickColorCommand}" CommandParameter="{Binding}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Kind" />
+          <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" MinWidth="180">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="mm:MapRoomKind">
+                <TextBlock Text="{Binding Name}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+
+          <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Label" />
+          <ComboBox Grid.Row="2" Grid.Column="1" x:Name="LabelBox" ItemsSource="{x:Static vm:RoomPropertiesViewModel.LabelPositions}"
+                    SelectedItem="{Binding LabelPosition}" MinWidth="180" ToolTip.Tip="Where the room's label (its short name, else its name) is drawn">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:LabelPositionChoice">
+                <TextBlock Text="{Binding Name}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </Grid>
+      </TabItem>
+
+      <!-- Other: vnum, short name, cost, Do Not Enter, reload flags, Force Entry. -->
+      <TabItem Header="Other">
+        <Grid ColumnDefinitions="100,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10" Margin="0,10,4,0">
+          <TextBlock Classes="fieldLabel" Text="Vnum" />
+          <TextBox Grid.Column="1" Text="{Binding Vnum}" Width="140" HorizontalAlignment="Left" />
+
+          <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Short name" />
+          <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ShortName}" PlaceholderText="ID used by #WALK and %roomid" />
+
+          <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Cost" />
+          <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="12">
+            <TextBox Text="{Binding Cost}" Width="140" IsEnabled="{Binding !DoNotEnter}" PlaceholderText="0 = 1" />
+            <CheckBox Content="Do Not Enter" IsChecked="{Binding DoNotEnter}"
+                      ToolTip.Tip="Paths avoid this room unless it is the destination" />
+          </StackPanel>
+
+          <TextBlock Grid.Row="3" Classes="fieldLabel" Text="Reload" VerticalAlignment="Top" Margin="0,4,10,0" />
+          <StackPanel Grid.Row="3" Grid.Column="1" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <CheckBox x:Name="ReloadNameBox" Content="Name" IsChecked="{Binding ReloadName}" />
+              <CheckBox Content="Description" IsChecked="{Binding ReloadDescription}" />
+              <CheckBox Content="Exits" IsChecked="{Binding ReloadExits}" />
+            </StackPanel>
+            <TextBlock Classes="detail" TextWrapping="Wrap" TextTrimming="None"
+                       Text="Read again from the MUD the next time you enter the room in Map mode (#LOOK sets them)." />
+          </StackPanel>
+
+          <TextBlock Grid.Row="4" Classes="fieldLabel" Text="Entry" VerticalAlignment="Top" Margin="0,4,10,0" />
+          <StackPanel Grid.Row="4" Grid.Column="1" Spacing="2">
+            <CheckBox x:Name="ForceEntryBox" Content="Force entry" IsChecked="{Binding ForceEntry}" />
+            <TextBlock Classes="detail" TextWrapping="Wrap" TextTrimming="None"
+                       Text="Moving into this room is accepted without checking the MUD's output: for rooms the mapper cannot recognise." />
+          </StackPanel>
+
+          <TextBlock Grid.Row="5" Classes="fieldLabel" Text="Zone" />
+          <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding ZoneText}" VerticalAlignment="Center" />
+        </Grid>
+      </TabItem>
+
+      <!-- Contents: the cross-link to the Database module. -->
+      <TabItem Header="Contents">
+        <StackPanel Spacing="6" Margin="0,10,4,0">
+          <TextBox x:Name="ContentsBox" Text="{Binding Contents}" PlaceholderText="Database records, e.g. 1eq|3mo"
+                   ToolTip.Tip="Links the room to records of the Database module (%roomcontents): record number and database code, separated by |" />
+          <ItemsControl ItemsSource="{Binding ContentItems}" IsVisible="{Binding HasContentItems}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Classes="detail" Text="{Binding}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
 </Window>

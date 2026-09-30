@@ -3,7 +3,8 @@ namespace AMud.App.Input;
 /// <summary>
 /// Command-line history with zMUD semantics: duplicates are moved to the end, Up/Down walk the list and the
 /// text being typed is restored when walking past the newest entry. Prefix search finds older entries that
-/// start with the text typed before navigation began.
+/// start with the text typed before navigation began (cMUD: "Enter the first few letters of a previous command and
+/// press the Up-Arrow key").
 /// </summary>
 public sealed class CommandHistory(int capacity = 500)
 {
@@ -15,6 +16,12 @@ public sealed class CommandHistory(int capacity = 500)
     public int Capacity { get; set; } = capacity;
 
     public IReadOnlyList<string> Items => _items;
+
+    /// <summary>Up/Down (or a prefix search) is walking the list; the text being typed is kept as the draft.</summary>
+    public bool IsNavigating => _cursor >= 0;
+
+    /// <summary>A prefix search (<see cref="SearchPrevious"/>) is walking the list.</summary>
+    public bool IsSearching => _cursor >= 0 && _searchPrefix is not null;
 
     public void Add(string command)
     {

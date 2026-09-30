@@ -281,7 +281,8 @@ The commands create and use the Core settings model directly:
     marker follow the character: the mapper's current room jumps to it, it then reads live, and the previously tracked
     marker keeps its last room. Until #TRACK is used, the mapper's own marker is both tracked and scripting. `%room*`,
     #TELEPORT, #MOVE, #MAP, #DOOR, #PORTAL, #MAKEROOM, #MERGE, #RECALL, #PATHHIGH, #LMAP, %walk and %pathfrom all act
-    on the scripting location. #WALK always starts from the tracked location, because it moves the character.
+    on the scripting location. #WALK always starts from the tracked location, because it moves the character. Hosts
+    read the tracked marker's name from `ZScriptEngine.TrackedLocation` (the App draws every other marker).
   - **#WALK** uses `%walkmode` (the map's `MapSpeed`: 0 fast, 1 safe, 2 slow). Fast sends everything and moves the map
     straight to the destination. Safe sends everything and lets the mapper follow the MUD's room output. Slow sends one
     step at a time. `onRoomWalk` and `onWalkEnd` fire as the mapper reaches path rooms and the destination;
@@ -330,7 +331,9 @@ The commands create and use the Core settings model directly:
   neither changes its state nor keeps a copy. Without a host that knows the id, the preferences the engine owns take
   effect (the special characters, `HistoryNum`, `DoParse`, `zMUDCompat` (zMUD's single `|`/`&` operators, per profile),
   the tick timer's `TickOn`/`TickTime`/`TickMargin`/`TickCommand`/`TickMess`, `WordWrap`/`WrapCol`), and every value is
-  kept in `Profile.Options["pref.id"]`. Hosts apply their saved values with `ConfigureTicks` and `SetWordWrapState`. `%getglobal`/`%setglobal` use
+  kept in `Profile.Options["pref.id"]`. Hosts apply their saved values with `ConfigureTicks` and `SetWordWrapState`,
+  and toggle parsing (cMUD's Ctrl-R) with `ParsingEnabled`, whose `ParsingChanged` event also reports `#VERBATIM` and
+  `%pref(DoParse)`. `%getglobal`/`%setglobal` use
   `ZScriptOptions.GlobalsFile`. `%charnotes`/`%charcomment` use `Profile.Options["Notes"]` (the session's Notes).
 - **`%colorsyntax`** converts ANSI colours to the MUD's colour codes: the `colstxFore0..15`/`colstxBack0..7` and
   `colsyxFore`/`colsyxBack`/`colsyxReset` preferences (F and B stand for the code), else the profile's MUD colour codes

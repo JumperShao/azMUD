@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:AMud.App.ViewModels"
+        xmlns:pref="using:AMud.App.Preferences"
         x:Class="AMud.App.Views.PreferencesWindow"
         x:DataType="vm:PreferencesViewModel"
         Title="Preferences"
@@ -82,12 +83,32 @@
     <DataTemplate DataType="vm:ChoicePreferenceItem">
       <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" MinWidth="220" IsEnabled="{Binding IsEditable}" />
     </DataTemplate>
+    <DataTemplate DataType="vm:SchemePreferenceItem">
+      <StackPanel Spacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <ComboBox ItemsSource="{Binding Schemes}" SelectedItem="{Binding Selected}" MinWidth="220" IsEnabled="{Binding IsEditable}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate DataType="pref:ColorScheme">
+                <TextBlock Text="{Binding Name}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <Button Content="Delete" Command="{Binding DeleteCommand}" IsVisible="{Binding CanDelete}" ToolTip.Tip="Delete this saved scheme" />
+        </StackPanel>
+        <TextBlock Classes="detail" Text="{Binding Description}" TextWrapping="Wrap" MaxWidth="520" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBox Text="{Binding NewName}" PlaceholderText="Name for the colours shown" Width="220" IsEnabled="{Binding IsEditable}" />
+          <Button Content="Save as Scheme" Command="{Binding SaveAsCommand}" ToolTip.Tip="Keep the colours shown under this name (for all sessions)" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
     <DataTemplate DataType="vm:MultilinePreferenceItem">
       <TextBox Text="{Binding Text}" AcceptsReturn="True" TextWrapping="NoWrap" Height="104" MaxWidth="520" Classes="code"
                PlaceholderText="{Binding Placeholder}" IsEnabled="{Binding IsEditable}" />
     </DataTemplate>
     <DataTemplate DataType="vm:TextPreferenceItem">
       <TextBox Text="{Binding Text}" PlaceholderText="{Binding Placeholder}" MaxLength="{Binding MaxLength}" Width="{Binding EditorWidth}"
+               PasswordChar="{Binding PasswordChar}"
                MaxWidth="520" HorizontalAlignment="{Binding EditorAlignment}" Classes.code="{Binding IsCode}" IsEnabled="{Binding IsEditable}" />
     </DataTemplate>
     <DataTemplate DataType="vm:FontPreferenceItem">

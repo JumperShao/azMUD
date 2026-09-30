@@ -33,6 +33,12 @@ public interface ICommandLineController
 
     /// <summary>The command-line text changed (by the user or by the controller); <paramref name="text"/> is the new text.</summary>
     void TextChanged(string text) { }
+
+    /// <summary>Alt+Down (cMUD): stores the typed text in the history without sending it. Returns the new text (null: unchanged).</summary>
+    string? StoreInHistory(string current) => null;
+
+    /// <summary>The caret moved (the status bar's column number, F1's word).</summary>
+    void CaretMoved(int caret) { }
 }
 
 /// <summary>A request from the controller to replace the command-line text (#INPUT, macros).</summary>

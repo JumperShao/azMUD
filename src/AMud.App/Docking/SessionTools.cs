@@ -14,8 +14,10 @@ public enum ToolKind
     NamedWindow,
     /// <summary>The gauges and status items (#GAUGE, #STATUS).</summary>
     StatusStrip,
-    /// <summary>The button bar (#BUTTON).</summary>
+    /// <summary>A button bar (#BUTTON; there are four).</summary>
     ButtonBar,
+    /// <summary>The status window (#STWIN).</summary>
+    StatusWindow,
     /// <summary>The script debugger (#DEBUG).</summary>
     Debugger,
 }
@@ -27,8 +29,10 @@ public enum ToolHome
     Bottom,
     /// <summary>The thin strip under the output (the status strip).</summary>
     StatusStrip,
-    /// <summary>The thin strip above the output (the button bar).</summary>
+    /// <summary>A button bar's strip, on the edge its <c>ToolbarN</c> preference names.</summary>
     ButtonBar,
+    /// <summary>The status window's column at the right.</summary>
+    StatusWindow,
     /// <summary>Its own floating window.</summary>
     Float,
 }
@@ -40,6 +44,10 @@ public static class ToolIds
     public const string Map = "map";
     public const string StatusStrip = "status";
     public const string ButtonBar = "buttons";
+    public const string StatusWindow = "statuswindow";
+
+    /// <summary>The id of button bar <paramref name="number"/> (1 is <see cref="ButtonBar"/>, as before there were four).</summary>
+    public static string ButtonBarOf(int number) => number <= 1 ? ButtonBar : ButtonBar + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public const string Debugger = "debugger";
     public const string WindowPrefix = "window:";
 
@@ -61,6 +69,13 @@ public static class DockIds
     public const string Bottom = "dock.bottom";
     public const string StatusStrip = "dock.status";
     public const string ButtonBar = "dock.buttons";
+    public const string StatusWindow = "dock.statuswindow";
+
+    /// <summary>The home dock of button bar <paramref name="number"/> (1 is <see cref="ButtonBar"/>).</summary>
+    public static string ButtonBarOf(int number) => number <= 1 ? ButtonBar : ButtonBar + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The home dock of a button bar, or null for other docks.</summary>
+    public static bool IsButtonBar(string? id) => id is not null && id.StartsWith(ButtonBar, StringComparison.Ordinal);
 }
 
 /// <summary>
@@ -124,14 +139,23 @@ public sealed class StatusStripTool(StatusStripViewModel strip) : SessionTool(To
     public override string MenuTitle => "Status Bar";
 }
 
-/// <summary>The button bar (#BUTTON): shown while the session has buttons.</summary>
-public sealed class ButtonBarTool(SessionViewModel session) : SessionTool(ToolIds.ButtonBar, "Buttons")
+/// <summary>A button bar (#BUTTON): shown while it has buttons, on the edge its <c>ToolbarN</c> preference names.</summary>
+public sealed class ButtonBarTool(ButtonBarViewModel bar) : SessionTool(ToolIds.ButtonBarOf(bar.Number), bar.Number == 1 ? "Buttons" : $"Buttons {bar.Number}")
 {
-    public SessionViewModel Session { get; } = session;
+    public ButtonBarViewModel Bar { get; } = bar;
     public override ToolKind Kind => ToolKind.ButtonBar;
-    public override object Content => Session;
+    public override object Content => Bar;
     public override ToolHome Home => ToolHome.ButtonBar;
-    public override string MenuTitle => "Button Bar";
+    public override string MenuTitle => Bar.Number == 1 ? "Button Bar" : $"Button Bar {Bar.Number}";
+}
+
+/// <summary>The status window (#STWIN): shown while it has something to show, at the right by default.</summary>
+public sealed class StatusWindowTool(StatusWindowViewModel window) : SessionTool(ToolIds.StatusWindow, "Status Window")
+{
+    public StatusWindowViewModel Window { get; } = window;
+    public override ToolKind Kind => ToolKind.StatusWindow;
+    public override object Content => Window;
+    public override ToolHome Home => ToolHome.StatusWindow;
 }
 
 /// <summary>The script debugger (#DEBUG, Window › Script Debugger); it opens in its own window.</summary>

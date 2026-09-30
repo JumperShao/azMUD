@@ -97,6 +97,43 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
         await dialog.ShowDialog(owner);
     }
 
+    public void ShowScriptCheck(ScriptCheckViewModel report) =>
+        ShowTool(typeof(ScriptCheckViewModel), () =>
+        {
+            var w = new ScriptCheckWindow { DataContext = report };
+            report.SetClipboard = text => _ = w.Clipboard?.SetTextAsync(text);
+            report.PickSaveFile = async (title, suggested, filters) =>
+            {
+                var file = await w.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+                {
+                    Title = title,
+                    SuggestedFileName = suggested,
+                    ShowOverwritePrompt = true,
+                    FileTypeChoices = filters.Select(f => new FilePickerFileType(f.Name) { Patterns = f.Patterns }).ToList(),
+                });
+                return file?.TryGetLocalPath();
+            };
+            return w;
+        });
+
+    public async Task ShowExportSettingsAsync(ExportSettingsViewModel export)
+    {
+        var dialog = new ExportSettingsWindow { DataContext = export };
+        export.PickSaveFile = async (title, suggested, filters) =>
+        {
+            var file = await dialog.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = title,
+                SuggestedFileName = suggested,
+                ShowOverwritePrompt = true,
+                FileTypeChoices = filters.Select(f => new FilePickerFileType(f.Name) { Patterns = f.Patterns }).ToList(),
+            });
+            return file?.TryGetLocalPath();
+        };
+        export.CloseRequested += (_, _) => dialog.Close();
+        await dialog.ShowDialog(owner);
+    }
+
     public async Task ShowPreferencesAsync(PreferencesViewModel preferences)
     {
         var dialog = new PreferencesWindow { DataContext = preferences };

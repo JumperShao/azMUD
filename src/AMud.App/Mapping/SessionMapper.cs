@@ -84,6 +84,8 @@ public sealed class SessionMapper : IDisposable
     private MapLease? _lease;
     private IDisposable? _folderUse;
     private RoomFolders? _roomFolders;
+    private ZoneFolders? _zoneFolders;
+    private int _zoneId = -1;
 
     public SessionMapper(Profile profile, ClientSession? client = null, TimeProvider? timeProvider = null, IScriptDispatcher? dispatcher = null)
     {
@@ -417,6 +419,12 @@ public sealed class SessionMapper : IDisposable
             _roomFolders = new RoomFolders(Profile, session.NotifySettingsChanged);
             if (_roomFolders.ConvertLegacyScripts(map.Database) > 0) LocationChanged?.Invoke(this, EventArgs.Empty); // the profile changed
             _roomFolders.Reset(map.CurrentRoomId);
+            // Zone scripts (cMUD 3.10): a folder per zone in the map object, enabled while the character is in the zone.
+            _zoneFolders = new ZoneFolders(Profile, session.NotifySettingsChanged, map.Database);
+            if (_zoneFolders.ConvertLegacyScripts(map.Database) > 0) LocationChanged?.Invoke(this, EventArgs.Empty);
+            _zoneId = map.Database.GetRoom(map.CurrentRoomId)?.ZoneId ?? -1;
+            _zoneFolders.Reset(_zoneId);
+            if (_zoneId >= 0) _zoneFolders.OnZoneChanged(-1, _zoneId);
         }
 
         map.Tracker.CurrentRoomChanged += OnRoomChanged;
@@ -524,6 +532,8 @@ public sealed class SessionMapper : IDisposable
         }
         DetachCapture();
         _roomFolders = null;
+        _zoneFolders = null;
+        _zoneId = -1;
         Map = null;
         // A shared map is saved when the last session sharing it lets go.
         var lease = _lease;
@@ -725,12 +735,22 @@ public sealed class SessionMapper : IDisposable
         if (map is null) return;
         RememberLocation(map, e.CurrentRoomId);
         if (Client is not { } client) return;
+        var room = map.Database.GetRoom(e.CurrentRoomId);
+        // Another zone: leave the room, leave the zone and enter the new one (its zone folder), onZoneEnter (%1 the new
+        // zone, %2 the previous one, cMUD 3.10), then the room.
+        if (room is not null && room.ZoneId != _zoneId)
+        {
+            var previousZone = _zoneId;
+            _roomFolders?.Leave(e.PreviousRoomId, e.CurrentRoomId);
+            _zoneFolders?.OnZoneChanged(previousZone, room.ZoneId);
+            _zoneId = room.ZoneId;
+            client.RaiseEvent("onZoneEnter", map.Database.Zones.Get(room.ZoneId)?.Name ?? "", map.Database.Zones.Get(previousZone)?.Name ?? "");
+        }
         // cMUD 3: the room left has its folder disabled (OnDisable), the room entered its folder enabled (OnEnable), before
         // onRoomEnter (zMUD: "onroomenter is executed immediately after room scripts").
         var hasFolder = _roomFolders?.Enter(e.PreviousRoomId, e.CurrentRoomId) == true;
         if (e.CurrentRoomId < 0) return;
 
-        var room = map.Database.GetRoom(e.CurrentRoomId);
         var key = map.FormatRoom(e.CurrentRoomId);
         // A legacy script the map gained after it was opened (no room folder yet) still runs on entry.
         if (!hasFolder && room is not null && MapScripts.EntryScript(room.Script) is { Length: > 0 } script && client.GetEngine(ScriptLanguage.ZScript) is not null)
@@ -750,6 +770,72 @@ public sealed class SessionMapper : IDisposable
         var key = map.FormatRoom(roomId);
         client.RunScript(script, ScriptLanguage.ZScript, new AMud.Core.Scripting.ScriptContext { Args = [key, key] });
         return true;
+    }
+
+    // ------------------------------------------------------------------ room and zone scripts (the map object's folders)
+
+    /// <summary>The zone the character is in (its zone folder is enabled), or -1.</summary>
+    public int CurrentZoneId => _zoneId;
+
+    /// <summary>
+    /// The room's script as Room Properties edits it: the OnEnable script of its room folder (cMUD 3), else its legacy
+    /// entry script; "" when it has none.
+    /// </summary>
+    public string GetRoomScript(int roomId)
+    {
+        if (RoomFolders.Find(Profile, roomId) is { } folder) return folder.OnEnableScript;
+        return Map?.Database.GetRoom(roomId) is { } room ? MapScripts.EntryScript(room.Script) ?? "" : "";
+    }
+
+    /// <summary>
+    /// Sets the room's script (Room Properties): the OnEnable script of its room folder, created in the map object when the
+    /// room has none (a blank script creates nothing). The settings tree changed, so the session is told and the profile saved.
+    /// </summary>
+    public bool SetRoomScript(int roomId, string script)
+    {
+        if (Map is not { } map || map.Database.GetRoom(roomId) is not { } room) return false;
+        var existing = RoomFolders.Find(Profile, roomId);
+        if (existing is null && script.Trim().Length == 0) return false;
+        var folder = existing ?? RoomFolders.GetOrCreate(Profile, map.Database, room);
+        if (existing is not null && folder.OnEnableScript == script) return false;
+        folder.OnEnableScript = script;
+        Client?.NotifySettingsChanged(existing is null ? null : folder);
+        LocationChanged?.Invoke(this, EventArgs.Empty); // the profile changed: saved in the background
+        return true;
+    }
+
+    /// <summary>
+    /// The room folder of <paramref name="roomId"/> for the settings editor (Edit Room Script), created when missing.
+    /// </summary>
+    public ClassFolder? RoomScriptFolder(int roomId)
+    {
+        if (Map is not { } map || map.Database.GetRoom(roomId) is not { } room) return null;
+        var existing = RoomFolders.Find(Profile, roomId);
+        var folder = existing ?? RoomFolders.GetOrCreate(Profile, map.Database, room);
+        if (existing is null)
+        {
+            Client?.NotifySettingsChanged(null);
+            LocationChanged?.Invoke(this, EventArgs.Empty);
+        }
+        return folder;
+    }
+
+    /// <summary>
+    /// The Zone menu's Zone Script (cMUD 3.10: "open Settings editor to edit/create scripts for the current zone"): the
+    /// zone's folder in the map object, created (disabled) when missing.
+    /// </summary>
+    public ClassFolder? ZoneScriptFolder(int zoneId)
+    {
+        if (Map is not { } map || map.Database.Zones.Get(zoneId) is not { } zone) return null;
+        var existing = ZoneFolders.Find(Profile, zoneId, map.Database);
+        var folder = existing ?? ZoneFolders.GetOrCreate(Profile, map.Database, zone);
+        if (existing is null)
+        {
+            if (zoneId == _zoneId) folder.Enabled = true; // the character is in the zone already
+            Client?.NotifySettingsChanged(null);
+            LocationChanged?.Invoke(this, EventArgs.Empty);
+        }
+        return folder;
     }
 
     private void OnWalkerChanged(object? sender, EventArgs e) => WalkChanged?.Invoke(this, EventArgs.Empty);

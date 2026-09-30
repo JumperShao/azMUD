@@ -32,6 +32,8 @@ public enum PreferenceKind
     Color,
     Font,
     Char,
+    /// <summary>A colour scheme's name (the Preferences window offers the built-in and saved schemes).</summary>
+    Scheme,
 }
 
 /// <summary>Which consumers must re-apply the preferences when one changes.</summary>
@@ -63,6 +65,10 @@ public enum PreferenceTarget
     App = 1 << 10,
     /// <summary>The connection (auto-reconnect), read when the connection drops.</summary>
     Connection = 1 << 11,
+    /// <summary>The status bar, status window and timers (MXP gauges and stats, the connection and tick timers, their colours).</summary>
+    StatusBar = 1 << 12,
+    /// <summary>The button bars (their edges, the default button size, docked or fixed).</summary>
+    Buttons = 1 << 13,
     All = ~0,
 }
 
@@ -207,6 +213,9 @@ public sealed record PreferenceDefinition
     /// <summary>Extra words the search matches (synonyms, the storage key).</summary>
     public string Keywords { get; init; } = "";
 
+    /// <summary>A password: masked in the Preferences window and kept in the credential store (<see cref="PreferenceSecrets"/>).</summary>
+    public bool IsSecret { get; init; }
+
     public bool HasAppValue => Scope != PreferenceScope.Profile;
 
     public bool HasProfileValue => Scope != PreferenceScope.App;
@@ -248,7 +257,7 @@ public sealed record PreferenceDefinition
                 return text[..1];
             case PreferenceKind.Font:
                 return text.Length == 0 ? (AllowEmpty ? "" : null) : text;
-            case PreferenceKind.Text:
+            case PreferenceKind.Text or PreferenceKind.Scheme:
                 var trimmed = text.Trim();
                 return trimmed.Length == 0 && !AllowEmpty ? null : trimmed;
             case PreferenceKind.MultilineText:

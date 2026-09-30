@@ -100,7 +100,7 @@ public sealed partial class SettingsEditorViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSharedPackage), nameof(SharedPackageNote))]
-    [NotifyCanExecuteChangedFor(nameof(UnloadPackageCommand))]
+    [NotifyCanExecuteChangedFor(nameof(UnloadPackageCommand), nameof(MovePackageUpCommand), nameof(MovePackageDownCommand))]
     public partial PackageTabViewModel? SelectedPackage { get; set; }
 
     partial void OnSelectedPackageChanged(PackageTabViewModel? value)
@@ -237,6 +237,49 @@ public sealed partial class SettingsEditorViewModel
         SelectedPackage = Packages[0];
         StatusText = $"Package {name} unloaded.";
         RefreshLibrary();
+    }
+
+    private int LoadedIndex(int delta)
+    {
+        if (SelectedPackage is not { IsLoadedPackage: true, Node: { } node }) return -1;
+        var loaded = PackageLoader.Loaded(Profile).ToList();
+        var i = loaded.IndexOf(node.Folder);
+        return i < 0 || i + delta < 0 || i + delta >= loaded.Count ? -1 : i;
+    }
+
+    private bool CanMovePackageUp() => LoadedIndex(-1) >= 0;
+
+    private bool CanMovePackageDown() => LoadedIndex(+1) >= 0;
+
+    /// <summary>Moves the selected package up the session's package list (cMUD's load order; earlier packages come first).</summary>
+    [RelayCommand(CanExecute = nameof(CanMovePackageUp))]
+    private void MovePackageUp() => MovePackage(-1);
+
+    /// <summary>Moves the selected package down the session's package list.</summary>
+    [RelayCommand(CanExecute = nameof(CanMovePackageDown))]
+    private void MovePackageDown() => MovePackage(+1);
+
+    /// <summary>
+    /// Moves the selected loaded package <paramref name="delta"/> places in the session's package list, as cMUD's Up/Down
+    /// buttons do: the list (<see cref="PackageLoader.GetPaths"/>, the order packages load in when the session opens) and
+    /// the modules' order in the session (which decides between settings of the same name) change together.
+    /// </summary>
+    public bool MovePackage(int delta)
+    {
+        if (LoadedIndex(delta) is var i && i < 0 || SelectedPackage?.Node is not { } node) return false;
+        var loaded = PackageLoader.Loaded(Profile).ToList();
+        var other = loaded[i + delta];
+        var target = Profile.Root.Children.ToList().IndexOf(other);
+        Profile.Root.Remove(node.Folder);
+        if (delta > 0) target = Profile.Root.Children.ToList().IndexOf(other) + 1;
+        Profile.Root.Insert(Math.Clamp(target, 0, Profile.Root.Children.Count), node.Folder);
+        PackageLoader.SetPaths(Profile, PackageLoader.OrderPaths(Profile));
+        _changed(null);
+        _save();
+        Sync();
+        if (Packages.FirstOrDefault(p => p.Node?.Folder == node.Folder) is { } tab) SelectedPackage = tab;
+        StatusText = $"Package {node.Folder.Name} moved {(delta < 0 ? "up" : "down")}.";
+        return true;
     }
 
     /// <summary>New Package…: an empty package in the shared library, loaded into this session.</summary>

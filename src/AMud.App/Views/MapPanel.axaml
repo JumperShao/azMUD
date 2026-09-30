@@ -58,6 +58,8 @@
           <TextBox x:Name="SearchBox" Classes="mapSearch" Text="{Binding SearchText}" PlaceholderText="Find room…" Width="130"
                    IsEnabled="{Binding HasMap}" ToolTip.Tip="Find rooms by name, vnum, key or short name" />
           <ToggleButton Content="Zones" IsChecked="{Binding ShowZoneList}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Show the zone list" />
+          <Button x:Name="FavoritesButton" Content="★" IsEnabled="{Binding HasMap}"
+                  ToolTip.Tip="Favourite rooms: show one, walk to it, rename or remove it (right-click a room › Add to Favourites)" />
           <Button Content="⚙" Command="{Binding ShowPreferencesCommand}" ToolTip.Tip="Mapper preferences (room capture, failed moves, walking, colours)" />
         </StackPanel>
       </WrapPanel>

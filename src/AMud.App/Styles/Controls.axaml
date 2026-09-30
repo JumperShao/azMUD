@@ -259,6 +259,38 @@
     <Setter Property="Margin" Value="0,1,16,1" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
+  <!-- A gauge with a command (a gauge button's script) is clickable. -->
+  <Style Selector="Panel.gauge.clickable">
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Panel.barGauge">
+    <Setter Property="Margin" Value="0,0,4,4" />
+    <Setter Property="MinHeight" Value="18" />
+  </Style>
+
+  <!-- The status window (#STWIN) -->
+  <Style Selector="Border.statusWindow">
+    <Setter Property="Background" Value="{DynamicResource StatusBarBackgroundBrush}" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+  <Style Selector="TextBlock.statusWindowLine">
+    <Setter Property="Foreground" Value="{DynamicResource StatusBarForegroundBrush}" />
+    <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="TextWrapping" Value="NoWrap" />
+  </Style>
+
+  <!-- Button options from cMUD: Toolbar Style (borders only under the mouse) and Inset. -->
+  <Style Selector="ItemsControl.buttonBar Button.toolStyle, ItemsControl.buttonBar DropDownButton.toolStyle">
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="ItemsControl.buttonBar Button.toolStyle:pointerover, ItemsControl.buttonBar DropDownButton.toolStyle:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+  <Style Selector="ItemsControl.buttonBar Button.inset">
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
 
   <!-- Named windows (#WIN, MXP <DEST>) and #MESSAGE -->
   <Style Selector="GridSplitter.windowSplitter">
@@ -596,6 +628,49 @@
   <Style Selector="c|CommandTextBox.lua">
     <Setter Property="BorderBrush" Value="{DynamicResource LuaAccentBrush}" />
     <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <!-- The Syntax and Compatibility Report's kind badges. -->
+  <Style Selector="Border.problemKind">
+    <Setter Property="Background" Value="{DynamicResource SubtleForegroundBrush}" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="6,1" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Border.problemKind.error">
+    <Setter Property="Background" Value="{DynamicResource ErrorForegroundBrush}" />
+  </Style>
+  <Style Selector="Border.problemKind.zmud">
+    <Setter Property="Background" Value="{DynamicResource EditorWarningBrush}" />
+  </Style>
+  <Style Selector="Border.problemKind TextBlock">
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <!-- Parsing off (Ctrl+R): the line goes to the MUD as typed. -->
+  <Style Selector="Border.verbatimBadge">
+    <Setter Property="Background" Value="{DynamicResource EditorWarningBrush}" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Margin" Value="0,0,6,0" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Border.verbatimBadge TextBlock">
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="c|CommandTextBox.verbatim">
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorWarningBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <!-- cMUD's command-line clock. -->
+  <Style Selector="TextBlock.commandClock">
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="8,0,2,0" />
+    <Setter Property="FontSize" Value="12" />
   </Style>
   <Style Selector="TextBlock.statusBadge">
     <Setter Property="Foreground" Value="{DynamicResource LuaAccentBrush}" />

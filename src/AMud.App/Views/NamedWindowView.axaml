@@ -10,6 +10,11 @@
                    FontFamily="{Binding Display.OutputFont}"
                    FontSize="{Binding Display.OutputFontSize}"
                    SplitScrollback="False"
+                   ShowTimestamps="{Binding ShowTimestamps}"
+                   DeltaTimestamps="{Binding DeltaTimestamps}"
+                   TimestampFormat="{Binding TimestampFormat}"
+                   TimestampForeground="{Binding TimestampForeground}"
+                   SelectionBrush="{Binding SelectionBrush}"
                    DetectUrls="{Binding DetectUrls}"
                    LinkCommand="{Binding LinkCommand}" />
 </UserControl>

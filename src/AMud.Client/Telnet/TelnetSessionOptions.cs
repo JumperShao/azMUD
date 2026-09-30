@@ -33,6 +33,22 @@ public sealed class TelnetSessionOptions
     /// <summary>Capabilities reported as the third TTYPE response ("MTTS n"). <see cref="MttsFlags.Ssl"/> is added automatically on TLS connections.</summary>
     public MttsFlags Mtts { get; set; } = MttsFlags.Ansi | MttsFlags.Utf8 | MttsFlags.Colors256 | MttsFlags.TrueColor;
 
+    /// <summary>
+    /// cMUD's "Telnet Options" (on by default). Off, no telnet option negotiation is done at all: nothing is requested
+    /// and WILL/WONT/DO/DONT from the server are not answered (for old MUDs that mishandle negotiation). Telnet
+    /// commands are still parsed and removed from the text, subnegotiations still reach GMCP/MSDP/Telnet triggers,
+    /// and IAC IAC is still a literal byte 255. CHARSET requests are not answered either.
+    /// </summary>
+    public bool EnableNegotiation { get; set; } = true;
+
+    /// <summary>
+    /// Option numbers with no built-in handling that are agreed to anyway: the server's WILL x is answered DO x and its
+    /// DO x is answered WILL x, so a custom protocol's subnegotiations (<c>IAC SB x ... IAC SE</c>) reach Telnet
+    /// triggers and #SENDSB can answer them. Options aMUD handles itself (ECHO, SGA, TTYPE, NAWS, CHARSET, EOR, MCCP,
+    /// GMCP, MSDP, MSSP, MSP, MXP) are not affected: their <c>Enable*</c> switches decide.
+    /// </summary>
+    public HashSet<byte> ExtraOptions { get; } = [];
+
     public bool EnableTerminalType { get; set; } = true;
     public bool EnableNaws { get; set; } = true;
     public bool EnableCharset { get; set; } = true;
@@ -79,7 +95,9 @@ public sealed class TelnetSessionOptions
             EnableEndOfRecord = EnableEndOfRecord, EnableMccp2 = EnableMccp2, EnableMccp1 = EnableMccp1,
             EnableMccp3 = EnableMccp3, EnableGmcp = EnableGmcp, EnableMsdp = EnableMsdp, EnableMssp = EnableMssp,
             EnableMsp = EnableMsp, EnableMxp = EnableMxp, MaxSubnegotiationLength = MaxSubnegotiationLength,
+            EnableNegotiation = EnableNegotiation,
         };
+        c.ExtraOptions.UnionWith(ExtraOptions);
         c.GmcpSupports.Clear();
         c.GmcpSupports.AddRange(GmcpSupports);
         c.AcceptedCharsets.Clear();

@@ -110,8 +110,39 @@ public static class PackageLoader
         };
         module.SetExtension(PackageExtension, full);
         foreach (var item in result.Profile.Root.Children.ToList()) module.Add(item);
+        PackageExport.RememberSource(module, result.Profile); // its cMUD rows and metadata, for exports
         profile.Root.Add(module);
         return module;
+    }
+
+    /// <summary>
+    /// The profile's package list in the order its packages are loaded in the session now (after they were reordered):
+    /// each loaded module's entry in module order, then the entries that are not loaded (a missing file), where they were.
+    /// </summary>
+    public static IReadOnlyList<string> OrderPaths(Profile profile, string? sessionDirectory = null, PackageLibrary? library = null)
+    {
+        var paths = GetPaths(profile).ToList();
+        var ordered = new List<string>();
+        sessionDirectory ??= AppPaths.SessionDirectory(profile);
+        foreach (var module in Loaded(profile))
+        {
+            var file = module.GetExtension(PackageExtension);
+            var entry = paths.FirstOrDefault(p => IsLibraryReference(p)
+                ? string.Equals(p, module.Name, StringComparison.OrdinalIgnoreCase)
+                : string.Equals(SafeResolve(p, sessionDirectory, library), file, StringComparison.OrdinalIgnoreCase)
+                  || string.Equals(NameOf(p), module.Name, StringComparison.OrdinalIgnoreCase));
+            if (entry is null) continue;
+            paths.Remove(entry);
+            ordered.Add(entry);
+        }
+        ordered.AddRange(paths);
+        return ordered;
+    }
+
+    private static string? SafeResolve(string entry, string? sessionDirectory, PackageLibrary? library)
+    {
+        try { return Resolve(entry, sessionDirectory, library); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
 
     /// <summary>Removes the loaded package called <paramref name="name"/> (or loaded from that file). False if none is.</summary>

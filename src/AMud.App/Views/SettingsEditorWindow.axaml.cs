@@ -14,7 +14,7 @@ namespace AMud.App.Views;
 
 /// <summary>
 /// The package editor window (<see cref="SettingsEditorViewModel"/>). Code-behind is view glue: keyboard shortcuts
-/// (⌘S save, ⌘F search, ⌘N new, Delete, ⌘↑/⌘↓ move, ⌘1–⌘5 tabs, Esc clears the search), the kind filter's ⌘-click,
+/// (⌘S save, ⌘F search, ⌘N new, Delete, ⌘↑/⌘↓ move, ⌘1–⌘5 tabs, Ctrl-K syntax check, Esc clears the search), the kind filter's ⌘-click,
 /// dragging settings between classes, and the script editor's caret for the status bar.
 /// </summary>
 public partial class SettingsEditorWindow : Window
@@ -97,6 +97,12 @@ public partial class SettingsEditorWindow : Window
             if (cmd.CanExecute(null)) cmd.Execute(null);
             e.Handled = true;
         }
+        else if (e.Key == Key.K && (command || e.KeyModifiers == KeyModifiers.Control))
+        {
+            // cMUD's Ctrl-K: check the syntax of the selected setting; the caret goes to the first problem.
+            vm.RunSyntaxCheck();
+            e.Handled = true;
+        }
         else if (command && e.Key is >= Key.D1 and <= Key.D5)
         {
             var index = e.Key - Key.D1;
@@ -151,7 +157,30 @@ public partial class SettingsEditorWindow : Window
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (ViewModel is { } vm) vm.CloseRequested += (_, _) => Close();
+        if (ViewModel is { } vm)
+        {
+            vm.CloseRequested += (_, _) => Close();
+            vm.CaretRequested += (_, request) => Avalonia.Threading.Dispatcher.UIThread.Post(() => FocusScriptAt(request),
+                Avalonia.Threading.DispatcherPriority.Loaded);
+        }
+    }
+
+    /// <summary>
+    /// Puts the caret of the script editor that shows <paramref name="request"/>'s script at its offset: the Script Text
+    /// tab's editor (a class's second editor for OnDisable; the options panel's last one for a button's off script).
+    /// </summary>
+    internal bool FocusScriptAt(EditorCaretRequest request)
+    {
+        var editors = this.GetVisualDescendants().OfType<ScriptEditor>().Where(ed => ed.IsEffectivelyVisible && !ed.IsReadOnly).ToList();
+        if (editors.Count == 0) return false;
+        var editor = request.Field switch
+        {
+            "OnDisable" when editors.Count > 1 => editors[1],
+            "off script" => editors[^1],
+            _ => editors[0],
+        };
+        editor.FocusAt(Math.Clamp(request.Offset, 0, editor.Text?.Length ?? 0));
+        return true;
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)

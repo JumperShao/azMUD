@@ -46,7 +46,7 @@ public static class ZScriptTextReader
     }
 
     /// <summary>zMUD's special aliases and the cMUD events that replaced them (KB 2736; zMUD manual, "Special Aliases").</summary>
-    private static readonly Dictionary<string, string> SpecialAliases = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly Dictionary<string, string> SpecialAliases = new(StringComparer.OrdinalIgnoreCase)
     {
         ["atconnect"] = "onConnect", ["atdisconnect"] = "onDisconnect", ["atexit"] = "onExit",
         ["onroomenter"] = "onRoomEnter", ["onroomcreate"] = "onRoomCreate", ["onwalkend"] = "onWalkEnd",
@@ -634,6 +634,7 @@ public static class ZScriptTextReader
             foreach (var (index, key) in ButtonArgs)
                 if (index < a.Count && Val(a[index]).Length > 0 && !(item is Gauge && index == 5)) item.SetExtension(key, Val(a[index]));
             if (item is Gauge && Arg(6).Length > 0) item.SetExtension("button.variable", Arg(6));
+            if (item is Gauge && Arg(2).Length > 0) item.SetExtension(CmudExtensions.GaugeCommand, Arg(2)); // a click runs it
             if (item is Gauge && Arg(20).Length > 0) item.SetExtension("button.hint", Arg(20));
         }
 

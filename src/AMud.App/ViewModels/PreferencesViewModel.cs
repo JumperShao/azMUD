@@ -198,6 +198,26 @@ public sealed partial class PreferencesViewModel : ViewModelBase
 
     internal IReadOnlyList<string> FontFamilies => _fonts ??= _context.FontFamilies?.Invoke() ?? [];
 
+    /// <summary>A colour scheme was picked: its colours become the drafts of their rows, in the scope shown.</summary>
+    internal void ApplySchemeDrafts(ColorScheme scheme)
+    {
+        foreach (var id in ColorSchemeLibrary.SchemeIds)
+            if (Item(id) is { IsEditable: true } item) item.SetDraft(scheme.ValueFor(item.Definition));
+    }
+
+    /// <summary>"Save as": the colours shown (drafts included) become a saved scheme; null for an empty or built-in name.</summary>
+    internal ColorScheme? SaveScheme(string name)
+    {
+        var scheme = Service.ColorSchemes.Save(name, d => Item(d.Id)?.Value ?? Service.Get(d, IsSessionScope ? _context.Session : null));
+        if (scheme is not null) Service.SaveApp?.Invoke();
+        return scheme;
+    }
+
+    internal void DeleteScheme(string name)
+    {
+        if (Service.ColorSchemes.Delete(name)) Service.SaveApp?.Invoke();
+    }
+
     /// <summary>An item was edited: the window's state (changes, errors) follows.</summary>
     internal void OnItemEdited()
     {

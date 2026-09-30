@@ -49,6 +49,10 @@ public sealed class MudOutputView : UserControl
     public static readonly StyledProperty<bool> SplitScrollbackProperty =
         AvaloniaProperty.Register<MudOutputView, bool>(nameof(SplitScrollback), true);
 
+    /// <summary>The colour behind selected text (cMUD's <c>HighlightColor</c>); null keeps the theme's.</summary>
+    public static readonly StyledProperty<IBrush?> SelectionBrushProperty =
+        AvaloniaProperty.Register<MudOutputView, IBrush?>(nameof(SelectionBrush));
+
     /// <summary>Executed with the link text (string) when a link in the output is clicked.</summary>
     public static readonly StyledProperty<ICommand?> LinkCommandProperty =
         AvaloniaProperty.Register<MudOutputView, ICommand?>(nameof(LinkCommand));
@@ -136,6 +140,12 @@ public sealed class MudOutputView : UserControl
                 Clicked?.Invoke(this, click);
             };
         }
+        this.GetObservable(SelectionBrushProperty).Subscribe(new Avalonia.Reactive.AnonymousObserver<IBrush?>(brush =>
+        {
+            foreach (var view in new[] { Main, Live })
+                if (brush is null) view.ClearValue(MudTextView.SelectionBrushProperty);
+                else view.SetValue(MudTextView.SelectionBrushProperty, brush);
+        }));
         Main.Bind(MudTextView.SearchPatternProperty, this.GetObservable(SearchPatternProperty));
         Main.Bind(MudTextView.CurrentMatchProperty, this.GetObservable(CurrentMatchProperty));
 
@@ -208,6 +218,7 @@ public sealed class MudOutputView : UserControl
     public ICommand? FindCommand { get => GetValue(FindCommandProperty); set => SetValue(FindCommandProperty, value); }
     public ICommand? SaveCommand { get => GetValue(SaveCommandProperty); set => SetValue(SaveCommandProperty, value); }
     public ICommand? ClearCommand { get => GetValue(ClearCommandProperty); set => SetValue(ClearCommandProperty, value); }
+    public IBrush? SelectionBrush { get => GetValue(SelectionBrushProperty); set => SetValue(SelectionBrushProperty, value); }
     public bool ShowTimestamps { get => GetValue(ShowTimestampsProperty); set => SetValue(ShowTimestampsProperty, value); }
     public bool DeltaTimestamps { get => GetValue(DeltaTimestampsProperty); set => SetValue(DeltaTimestampsProperty, value); }
     public string TimestampFormat { get => GetValue(TimestampFormatProperty); set => SetValue(TimestampFormatProperty, value); }

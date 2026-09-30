@@ -41,6 +41,9 @@ public sealed class MapRenderState
 
     /// <summary>The selected bend (drawn exit id, index), drawn filled.</summary>
     public (int ExitId, int Index)? SelectedBend { get; init; }
+
+    /// <summary>Location markers (<c>#LOCATION</c>); those on rooms of the drawn level are drawn.</summary>
+    public IReadOnlyList<MapLocationMarker> Locations { get; init; } = [];
 }
 
 /// <summary>
@@ -161,6 +164,8 @@ public sealed class MapRenderer
         var hoverPen = new Pen(Brush(Color.FromArgb(160, settings.SelectColor.R, settings.SelectColor.G, settings.SelectColor.B)), 1);
         var roomLabelPx = FontSizePx(settings.FontSize, s);
         RoomVisual? current = null;
+        var markersByRoom = s.Locations.Count > 0 ? MarkersByRoom(s.Locations) : null;
+        List<(RoomVisual Room, List<MapLocationMarker> Markers)>? markedRooms = null;
         if (cache is not null)
         {
             using (ctx.PushTransform(MapToScreen(s, viewport)))
@@ -187,6 +192,7 @@ public sealed class MapRenderer
             if (s.SelectedRoomIds.Contains(room.Room.Id)) ctx.DrawRectangle(null, selectPen, r.Inflate(1));
             else if (room.Room.Id == s.HoverRoomId) ctx.DrawRectangle(null, hoverPen, r.Inflate(1.5));
             if (room.Room.Id == s.CurrentRoomId) current = room;
+            if (markersByRoom is not null && markersByRoom.TryGetValue(room.Room.Id, out var marks)) (markedRooms ??= []).Add((room, marks));
         }
 
         foreach (var label in level.Labels)
@@ -209,13 +215,65 @@ public sealed class MapRenderer
         if (s.EditMode) DrawLinkHandles(ctx, s, viewport, level, cull, settings, bg);
         if (s.Interaction is { } interaction) DrawInteraction(ctx, s, viewport, level, interaction, settings);
 
-        // Location marker last so it is never hidden.
+        // Location markers (#LOCATION), then the tracked location last so it is never hidden.
+        if (markedRooms is not null)
+            foreach (var (room, marks) in markedRooms)
+                DrawLocationMarkers(ctx, ToScreen(room.Bounds, s, viewport), marks, room.Room.Id == s.CurrentRoomId);
         if (current is not null)
         {
             var r = ToScreen(current.Bounds, s, viewport);
             ctx.DrawRectangle(null, currentPen, r.Inflate(currentPen.Thickness / 2 + 1));
             var dot = Math.Max(3, Math.Min(r.Width, r.Height) * 0.28);
             ctx.DrawEllipse(Brush(settings.CurrentRoomColor), null, r.Center, dot, dot);
+        }
+    }
+
+    private static Dictionary<int, List<MapLocationMarker>> MarkersByRoom(IReadOnlyList<MapLocationMarker> locations)
+    {
+        var map = new Dictionary<int, List<MapLocationMarker>>();
+        foreach (var l in locations)
+        {
+            if (l.RoomId < 0) continue;
+            if (!map.TryGetValue(l.RoomId, out var list)) map[l.RoomId] = list = [];
+            list.Add(l);
+        }
+        return map;
+    }
+
+    /// <summary>
+    /// Draws the location markers of one room: a single marker as a ring and a dot in its colour, centred; several
+    /// markers (or any marker on the current room, whose own marker is drawn over the centre) as small rings with dots in
+    /// the room's corners, then in a row to the right of the room.
+    /// </summary>
+    private void DrawLocationMarkers(DrawingContext ctx, Rect r, List<MapLocationMarker> markers, bool isCurrent)
+    {
+        var size = Math.Min(r.Width, r.Height);
+        var ring = Math.Clamp(size * 0.08, 1.5, 3);
+        if (markers.Count == 1 && !isCurrent)
+        {
+            var c = markers[0].Color;
+            var radius = Math.Max(3.5, size * 0.42);
+            ctx.DrawEllipse(null, new Pen(Brush(c), ring), r.Center, radius, radius);
+            var dot = Math.Max(2, size * 0.2);
+            ctx.DrawEllipse(Brush(c), null, r.Center, dot, dot);
+            return;
+        }
+        var small = Math.Max(2.5, size * 0.2);
+        var inset = small + ring / 2 + 0.5;
+        Point[] corners =
+        [
+            new(r.Right - inset, r.Top + inset), new(r.Left + inset, r.Top + inset),
+            new(r.Right - inset, r.Bottom - inset), new(r.Left + inset, r.Bottom - inset),
+        ];
+        var halo = new Pen(Brush(Colors.White), ring + 1);
+        for (var i = 0; i < markers.Count; i++)
+        {
+            var c = markers[i].Color;
+            var at = i < corners.Length ? corners[i] : new Point(r.Right + small * (2 * (i - corners.Length) + 1) + ring + 2, r.Top + inset);
+            ctx.DrawEllipse(Brush(Colors.White), halo, at, small, small);
+            ctx.DrawEllipse(null, new Pen(Brush(c), ring), at, small, small);
+            var dot = Math.Max(1.25, small * 0.45);
+            ctx.DrawEllipse(Brush(c), null, at, dot, dot);
         }
     }
 

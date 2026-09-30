@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AMud.App.ViewModels"
              xmlns:c="using:AMud.App.Controls"
+             xmlns:v="using:AMud.App.Views"
              x:Class="AMud.App.Views.OutputDocumentView"
              x:DataType="vm:SessionViewModel">
   <!-- The central document of a session tab: find bar, output (with the #MESSAGE popup and the #IMAGE pane over it) and
@@ -13,9 +14,18 @@
         <Border DockPanel.Dock="Left" Classes="luaBadge" IsVisible="{Binding IsLuaMode}" ToolTip.Tip="Lua command line (Ctrl+` returns to zScript)">
           <TextBlock Text="Lua" />
         </Border>
+        <!-- Ctrl+R (cMUD's parse toggle): parsing is off, lines go to the MUD as typed. -->
+        <Border DockPanel.Dock="Left" Classes="verbatimBadge" x:Name="VerbatimBadge" IsVisible="{Binding IsVerbatim}"
+                ToolTip.Tip="Parsing is off: the command line is sent as typed (Ctrl+R turns it on)">
+          <TextBlock Text="No parse" />
+        </Border>
+        <!-- cMUD's clock on the command line (Preferences › Command line). -->
+        <TextBlock DockPanel.Dock="Right" Classes="commandClock" x:Name="CommandClock" Text="{Binding Shell.Clock.Text}"
+                   IsVisible="{Binding Shell.Clock.IsVisible}" ToolTip.Tip="{Binding Shell.Clock.Date}" />
         <c:CommandTextBox x:Name="CommandLine"
                           Controller="{Binding Input}"
                           Classes.lua="{Binding IsLuaMode}"
+                          Classes.verbatim="{Binding IsVerbatim}"
                           PasswordChar="{Binding Input.PasswordChar}"
                           PlaceholderText="{Binding InputWatermark}"
                           FontFamily="{Binding OutputFont}"
@@ -38,6 +48,20 @@
       </DockPanel>
     </Border>
 
+    <!-- ButtonBarStyle fixed: the four button bars on the output's edges (cMUD's own placement); else they are dock tools. -->
+    <DockPanel>
+      <Panel DockPanel.Dock="{Binding ButtonBars[0].FixedDock}" IsVisible="{Binding ButtonBars[0].IsShownFixed}">
+        <v:ButtonBarView DataContext="{Binding ButtonBars[0]}" />
+      </Panel>
+      <Panel DockPanel.Dock="{Binding ButtonBars[1].FixedDock}" IsVisible="{Binding ButtonBars[1].IsShownFixed}">
+        <v:ButtonBarView DataContext="{Binding ButtonBars[1]}" />
+      </Panel>
+      <Panel DockPanel.Dock="{Binding ButtonBars[2].FixedDock}" IsVisible="{Binding ButtonBars[2].IsShownFixed}">
+        <v:ButtonBarView DataContext="{Binding ButtonBars[2]}" />
+      </Panel>
+      <Panel DockPanel.Dock="{Binding ButtonBars[3].FixedDock}" IsVisible="{Binding ButtonBars[3].IsShownFixed}">
+        <v:ButtonBarView DataContext="{Binding ButtonBars[3]}" />
+      </Panel>
     <Panel>
       <c:MudOutputView x:Name="OutputView"
                        Buffer="{Binding Output}"
@@ -50,6 +74,7 @@
                        DeltaTimestamps="{Binding DeltaTimestamps}"
                        TimestampFormat="{Binding TimestampFormat}"
                        TimestampForeground="{Binding TimestampForeground}"
+                       SelectionBrush="{Binding SelectionBrush}"
                        DetectUrls="{Binding DetectUrls}"
                        MenuProvider="{Binding}"
                        Frozen="{Binding IsFrozen}"
@@ -81,5 +106,6 @@
         </DockPanel>
       </Border>
     </Panel>
+    </DockPanel>
   </DockPanel>
 </UserControl>

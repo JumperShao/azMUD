@@ -63,9 +63,13 @@ public sealed class PreferenceService
     {
         App = app;
         Catalog = catalog ?? PreferenceCatalog.Default;
+        ColorSchemes = new ColorSchemeLibrary(app, Catalog);
     }
 
     public PreferenceCatalog Catalog { get; }
+
+    /// <summary>The colour schemes (built in and saved); setting <c>Scheme</c> applies one.</summary>
+    public ColorSchemeLibrary ColorSchemes { get; }
 
     /// <summary>The application-wide values (the preferences file).</summary>
     public AppPreferences App { get; }
@@ -137,6 +141,7 @@ public sealed class PreferenceService
     /// <summary>Applies several edits, then saves and raises <see cref="Changed"/> once per level. False if any value was invalid (the valid ones apply).</summary>
     public bool Apply(IEnumerable<PreferenceEdit> edits)
     {
+        edits = ExpandSchemes(edits);
         var ok = true;
         var changed = new Dictionary<Profile, List<PreferenceDefinition>>(ReferenceEqualityComparer.Instance);
         var appChanged = new List<PreferenceDefinition>();
@@ -158,7 +163,7 @@ public sealed class PreferenceService
             if (profile is null)
             {
                 d.AppStorage?.Set(App, value);
-                if (!string.Equals(before, Stored(d, null), StringComparison.Ordinal)) appChanged.Add(d);
+                if (!string.Equals(before, Stored(d, null), StringComparison.Ordinal) && !appChanged.Contains(d)) appChanged.Add(d);
             }
             else
             {
@@ -166,7 +171,7 @@ public sealed class PreferenceService
                 if (!string.Equals(before, Stored(d, profile), StringComparison.Ordinal))
                 {
                     if (!changed.TryGetValue(profile, out var list)) changed[profile] = list = [];
-                    list.Add(d);
+                    if (!list.Contains(d)) list.Add(d);
                 }
             }
         }
@@ -181,6 +186,23 @@ public sealed class PreferenceService
             Changed?.Invoke(this, new PreferencesChangedEventArgs(profile, list));
         }
         return ok;
+    }
+
+    /// <summary>
+    /// A <c>Scheme</c> edit naming a known scheme brings the scheme's colours with it (at the same level, before it), as
+    /// choosing a scheme in cMUD sets its colours. An unknown name is stored as it is and changes no colour.
+    /// </summary>
+    private IEnumerable<PreferenceEdit> ExpandSchemes(IEnumerable<PreferenceEdit> edits)
+    {
+        foreach (var edit in edits)
+        {
+            if (edit.Definition.Id == ColorSchemeLibrary.SchemeId && edit.Value is { } name && ColorSchemes.Find(name) is { } scheme)
+            {
+                foreach (var colour in ColorSchemes.Edits(scheme, edit.Profile)) yield return colour;
+                yield return edit with { Value = scheme.Name };
+            }
+            else yield return edit;
+        }
     }
 
     /// <summary>

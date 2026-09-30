@@ -35,6 +35,12 @@ public interface IWindowService
 
     /// <summary>Shows a text report (the Compatibility Report after an import) that can be copied or saved.</summary>
     Task ShowReportAsync(ReportViewModel report) => Task.CompletedTask;
+
+    /// <summary>File › Export Settings: what to export, the format, and where.</summary>
+    Task ShowExportSettingsAsync(ExportSettingsViewModel export) => Task.CompletedTask;
+
+    /// <summary>Tools › Check Scripts: the Syntax and Compatibility Report (a window that stays open beside the editor).</summary>
+    void ShowScriptCheck(ScriptCheckViewModel report) { }
 }
 
 /// <summary>

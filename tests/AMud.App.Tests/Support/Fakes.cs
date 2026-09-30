@@ -185,6 +185,23 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
 
     public void ShowHelp(HelpViewModel help) => HelpShown.Add(help);
 
+    /// <summary>The Syntax and Compatibility Reports shown (Tools › Check Scripts).</summary>
+    public List<ScriptCheckViewModel> ScriptChecks { get; } = new();
+
+    public void ShowScriptCheck(ScriptCheckViewModel report) => ScriptChecks.Add(report);
+
+    /// <summary>The Export Settings dialogs shown; <see cref="ExportPath"/> answers their file picker (null: cancel).</summary>
+    public List<ExportSettingsViewModel> Exports { get; } = new();
+
+    public string? ExportPath { get; set; }
+
+    public Task ShowExportSettingsAsync(ExportSettingsViewModel export)
+    {
+        Exports.Add(export);
+        export.PickSaveFile = (_, _, _) => Task.FromResult(ExportPath);
+        return ExportPath is null ? Task.CompletedTask : export.ExportCommand.ExecuteAsync(null);
+    }
+
     /// <summary>The reports shown (the Compatibility Report after an import).</summary>
     public List<ReportViewModel> Reports { get; } = new();
 

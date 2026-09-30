@@ -58,6 +58,8 @@
           <Button Content="Delete" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete the selected setting (Delete)" />
           <Button Content="↑" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move up (⌘↑)" />
           <Button Content="↓" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move down (⌘↓)" />
+          <Border Classes="toolbarSeparator" />
+          <Button Content="Check Syntax" Command="{Binding CheckSyntaxCommand}" ToolTip.Tip="Check the selected setting's scripts and patterns; the caret goes to the first problem (Ctrl+K)" />
         </StackPanel>
       </DockPanel>
     </Border>
@@ -91,6 +93,8 @@
                     </Flyout>
                   </Button.Flyout>
                 </Button>
+                <Button Content="▲" Command="{Binding MovePackageUpCommand}" ToolTip.Tip="Move the selected package up the session's package list (load order)" />
+                <Button Content="▼" Command="{Binding MovePackageDownCommand}" ToolTip.Tip="Move the selected package down the session's package list" />
                 <Button Content="Unload" Command="{Binding UnloadPackageCommand}" ToolTip.Tip="Unload the selected package from this session (#UNLOAD)" />
                 <Button Content="Export…" Command="{Binding ExportCommand}" ToolTip.Tip="Export the selected class or package as .pkg or .xml" />
         </StackPanel>

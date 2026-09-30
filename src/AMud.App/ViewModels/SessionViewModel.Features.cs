@@ -63,7 +63,8 @@ public sealed partial class SessionViewModel
     [NotifyPropertyChangedFor(nameof(InputWatermark))]
     public partial bool IsLuaMode { get; set; }
 
-    public string InputWatermark => IsLuaMode ? $"Lua — Enter runs it, an expression prints its value; Ctrl+` returns to zScript" : Input.Watermark;
+    public string InputWatermark => IsLuaMode ? $"Lua — Enter runs it, an expression prints its value; Ctrl+` returns to zScript"
+        : !IsParsing && !Input.IsPasswordMode ? "Parsing is off: lines go to the MUD as typed — Ctrl+R turns it on" : Input.Watermark;
 
     [RelayCommand]
     private void ToggleLuaMode() => IsLuaMode = !IsLuaMode;
@@ -420,6 +421,7 @@ public sealed partial class SessionViewModel
             scripting.ZScript.Diagnostic += OnZScriptDiagnostic;
             scripting.Lua.ScriptError += OnLuaError;
         }
+        AttachCommandLine(client.Scripting);
         foreach (var problem in PackageLoader.LoadAll(client.Profile, ProfileDirectory)) LocalLine(problem, error: true);
         if (PackageLoader.Loaded(client.Profile).Any()) client.NotifySettingsChanged();
     }
@@ -442,6 +444,7 @@ public sealed partial class SessionViewModel
             s.Lua.ScriptError -= OnLuaError;
         }
         _featureScripting = null;
+        DetachCommandLine();
         if (_sound is { } sound)
         {
             sound.Problem -= OnSoundProblem;

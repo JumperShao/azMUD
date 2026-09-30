@@ -26,6 +26,12 @@ public static class CmudExtensions
     /// <summary>Prefix of gauge properties (<c>gauge.lowColor</c>, <c>gauge.backColor</c>).</summary>
     public const string GaugePrefix = "gauge.";
 
+    /// <summary>A gauge's click command (cMUD's XML <c>&lt;value&gt;</c> of a gauge button, whose value is <c>&lt;expr&gt;</c>).</summary>
+    public const string GaugeCommand = "gauge.command";
+
+    /// <summary>Marks a gauge read from cMUD's XML form (value in <c>&lt;expr&gt;</c>), so it is written back that way.</summary>
+    public const string GaugeXmlExpr = "gauge.xmlExpr";
+
     /// <summary>Button <c>options</c> tags read into first-class members.</summary>
     internal static readonly HashSet<string> ButtonOptionTags = new(StringComparer.OrdinalIgnoreCase) { "offcaption", "offcommand", "variable", "hint" };
 

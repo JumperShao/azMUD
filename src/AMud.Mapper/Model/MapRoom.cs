@@ -1,18 +1,40 @@
 namespace AMud.Mapper.Model;
 
-/// <summary>Known bits of <c>ObjectTbl.Flags</c> (see docs/formats/cmud-map-dbm.md §4.1; mostly INFERRED).</summary>
+/// <summary>
+/// Known bits of <c>ObjectTbl.Flags</c> (see docs/formats/cmud-map-dbm.md §4.1; mostly INFERRED). Bits aMUD does not
+/// know are kept as they are.
+/// </summary>
 [Flags]
 public enum RoomFlags
 {
     None = 0,
-    /// <summary>Reload flag (bit 8). cMUD rooms with only this bit usually have an empty description.</summary>
+    /// <summary>Raw bit 8: <see cref="ReloadDescription"/>.</summary>
     Reload8 = 8,
-    /// <summary>Reload flag (bit 16).</summary>
+    /// <summary>Raw bit 16: <see cref="ReloadExits"/>.</summary>
     Reload16 = 16,
-    /// <summary>Reload flag (bit 32).</summary>
+    /// <summary>Raw bit 32: <see cref="ReloadName"/>.</summary>
     Reload32 = 32,
+    /// <summary>
+    /// "Reload description" (<c>%roomload</c> 2). Rooms with only this bit almost always have an empty description in
+    /// every sample map (INFERRED, strong).
+    /// </summary>
+    ReloadDescription = Reload8,
+    /// <summary>
+    /// "Reload exits" (<c>%roomload</c> 4). Rooms with this bit have more unexplored stubs than others (INFERRED, weak).
+    /// </summary>
+    ReloadExits = Reload16,
+    /// <summary>
+    /// "Reload name" (<c>%roomload</c> 1). The only rooms with an empty name and some reload bits but not all three
+    /// have this bit (INFERRED, weak).
+    /// </summary>
+    ReloadName = Reload32,
     /// <summary>All three reload bits.</summary>
     ReloadAll = Reload8 | Reload16 | Reload32,
+    /// <summary>
+    /// "Force Entry" (Room Properties › Other). cMUD's bit is unknown (no sample map has a room with it); 64 is aMUD's
+    /// choice, a bit no sample map uses.
+    /// </summary>
+    ForceEntry = 64,
     /// <summary>
     /// Set on GMCP-mapped rooms in the 2011 sample (1032 = 1024+8). Interpreted as "real vNum loaded" (INFERRED).
     /// </summary>
@@ -161,6 +183,43 @@ public sealed class MapRoom : MapRecord
         }
     }
 
+    /// <summary>Reload the room name the next time the room is entered in Map mode (<see cref="RoomFlags.ReloadName"/>).</summary>
+    public bool ReloadName { get => HasFlag(RoomFlags.ReloadName); set => SetFlag(RoomFlags.ReloadName, value); }
+
+    /// <summary>Reload the description the next time the room is entered in Map mode (<see cref="RoomFlags.ReloadDescription"/>).</summary>
+    public bool ReloadDescription { get => HasFlag(RoomFlags.ReloadDescription); set => SetFlag(RoomFlags.ReloadDescription, value); }
+
+    /// <summary>Reload the exits the next time the room is entered in Map mode (<see cref="RoomFlags.ReloadExits"/>).</summary>
+    public bool ReloadExits { get => HasFlag(RoomFlags.ReloadExits); set => SetFlag(RoomFlags.ReloadExits, value); }
+
+    /// <summary>
+    /// "Force Entry": a move into this room is confirmed as soon as it is sent, without waiting for room data
+    /// (<see cref="RoomFlags.ForceEntry"/>, aMUD's bit).
+    /// </summary>
+    public bool ForceEntry { get => HasFlag(RoomFlags.ForceEntry); set => SetFlag(RoomFlags.ForceEntry, value); }
+
+    /// <summary>
+    /// The reload flags as <c>%roomload</c> numbers them: 1 name, 2 description, 4 exits (aMUD also reports 8 for
+    /// <see cref="RoomFlags.RealVnum"/>).
+    /// </summary>
+    public int LoadBits
+    {
+        get => (ReloadName ? 1 : 0) | (ReloadDescription ? 2 : 0) | (ReloadExits ? 4 : 0) | (HasFlag(RoomFlags.RealVnum) ? 8 : 0);
+        set
+        {
+            var f = Flags & ~(RoomFlags.ReloadAll | RoomFlags.RealVnum);
+            if ((value & 1) != 0) f |= RoomFlags.ReloadName;
+            if ((value & 2) != 0) f |= RoomFlags.ReloadDescription;
+            if ((value & 4) != 0) f |= RoomFlags.ReloadExits;
+            if ((value & 8) != 0) f |= RoomFlags.RealVnum;
+            Flags = f;
+        }
+    }
+
+    private bool HasFlag(RoomFlags flag) => ((RoomFlags)_flags & flag) != 0;
+
+    private void SetFlag(RoomFlags flag, bool on) => Flags = on ? (RoomFlags)_flags | flag : (RoomFlags)_flags & ~flag;
+
     /// <summary>True when <see cref="Cost"/> is the Do Not Enter value.</summary>
     public bool DoNotEnter
     {
@@ -198,21 +257,73 @@ public sealed class MapRoom : MapRecord
 /// <summary>Helpers for the legacy room/zone <c>Script</c> column encodings (docs §4.2).</summary>
 public static class MapScripts
 {
+    /// <summary>The event names of legacy scripts (zMUD room-script modes: any entry, speedwalking, mapping).</summary>
+    public static readonly IReadOnlyList<string> LegacyEvents = ["All", "Walk", "Explore"];
+
     /// <summary>
-    /// Parses a legacy script. zMUD form: <c>Event\x1Escript</c> entries separated by <c>\x1D</c>.
-    /// cMUD record form (<c>key=value|...</c>) is returned as a single ("", text) entry.
-    /// Plain text without separators is returned as ("All", text).
+    /// Parses a legacy script. zMUD form: <c>Event\x1Escript</c> entries separated by <c>\x1D</c>. cMUD record form
+    /// (<c>Explore|All="#T+ ""Insanitaria"""</c>: <c>Event</c> or <c>Event=value</c> parts separated by <c>|</c>, values
+    /// quoted CSV-style) when every part names a <see cref="LegacyEvents">legacy event</see>; a bare event name
+    /// (<c>All</c>) has an empty script. Other plain text is returned as ("All", text).
     /// </summary>
     public static IReadOnlyList<(string Event, string Script)> ParseLegacy(string? script)
     {
         if (string.IsNullOrEmpty(script)) return [];
-        if (script.IndexOf('\x1E') < 0) return [("All", script)];
+        if (script.IndexOf('\x1E') < 0) return ParseRecord(script) ?? [("All", script)];
         var list = new List<(string, string)>();
         foreach (var entry in script.Split('\x1D'))
         {
             if (entry.Length == 0) continue;
             var sep = entry.IndexOf('\x1E');
             list.Add(sep < 0 ? ("All", entry) : (entry[..sep], entry[(sep + 1)..]));
+        }
+        return list;
+    }
+
+    /// <summary>The record form, or null when <paramref name="text"/> is not one (see <see cref="ParseLegacy"/>).</summary>
+    private static List<(string, string)>? ParseRecord(string text)
+    {
+        var list = new List<(string, string)>();
+        var i = 0;
+        while (i <= text.Length)
+        {
+            var end = i;
+            while (end < text.Length && text[end] != '|' && text[end] != '=') end++;
+            var name = text[i..end].Trim();
+            if (!LegacyEvents.Contains(name, StringComparer.OrdinalIgnoreCase)) return null;
+            var value = "";
+            if (end < text.Length && text[end] == '=')
+            {
+                end++;
+                if (end < text.Length && text[end] == '"')
+                {
+                    // Quoted: "" is a quote; the value ends at the closing quote.
+                    var sb = new System.Text.StringBuilder();
+                    end++;
+                    while (true)
+                    {
+                        if (end >= text.Length) return null;
+                        if (text[end] == '"')
+                        {
+                            if (end + 1 < text.Length && text[end + 1] == '"') { sb.Append('"'); end += 2; continue; }
+                            end++;
+                            break;
+                        }
+                        sb.Append(text[end++]);
+                    }
+                    if (end < text.Length && text[end] != '|') return null;
+                    value = sb.ToString();
+                }
+                else
+                {
+                    var start = end;
+                    while (end < text.Length && text[end] != '|') end++;
+                    value = text[start..end];
+                }
+            }
+            list.Add((name, value));
+            if (end >= text.Length) break;
+            i = end + 1;
         }
         return list;
     }

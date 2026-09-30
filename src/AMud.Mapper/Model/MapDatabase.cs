@@ -331,6 +331,53 @@ public sealed class MapDatabase
     public IEnumerable<MapNote> NotesFor(int roomId) =>
         _notesByRoom.TryGetValue(roomId, out var l) ? l.Where(n => !n.IsDeleted) : [];
 
+    /// <summary>
+    /// The favourites (<c>FavTbl</c>) in tree order: each row followed by its children (depth first), siblings by id (the
+    /// order they were added). A row whose parent is missing, or that is part of a parent loop, is shown at the top level.
+    /// </summary>
+    public IReadOnlyList<(MapFavorite Favorite, int Depth)> FavoriteTree()
+    {
+        var children = new Dictionary<int, List<MapFavorite>>();
+        var roots = new List<MapFavorite>();
+        foreach (var f in Favorites.OrderBy(f => f.Id))
+        {
+            if (f.ParentId >= 0 && f.ParentId != f.Id && Favorites.Get(f.ParentId) is not null && !InFavoriteLoop(f))
+                AddTo(children, f.ParentId, f, check: false);
+            else roots.Add(f);
+        }
+        var list = new List<(MapFavorite, int)>(Favorites.Count);
+        void Walk(MapFavorite f, int depth)
+        {
+            list.Add((f, depth));
+            if (children.TryGetValue(f.Id, out var kids))
+                foreach (var k in kids) Walk(k, depth + 1);
+        }
+        foreach (var r in roots) Walk(r, 0);
+        return list;
+    }
+
+    /// <summary>The favourites directly under <paramref name="parentId"/> (-1 = the top level), by id.</summary>
+    public IReadOnlyList<MapFavorite> FavoriteChildren(int parentId) =>
+        FavoriteTree().Where(t => parentId < 0 ? t.Depth == 0 : t.Favorite.ParentId == parentId && t.Depth > 0)
+            .Select(t => t.Favorite).ToList();
+
+    /// <summary>The first favourite (lowest id) that names room <paramref name="roomId"/>, or null.</summary>
+    public MapFavorite? FavoriteFor(int roomId) =>
+        roomId < 0 ? null : Favorites.Where(f => f.RoomId == roomId).MinBy(f => f.Id);
+
+    /// <summary>Every favourite that names room <paramref name="roomId"/>, by id.</summary>
+    public IReadOnlyList<MapFavorite> FavoritesFor(int roomId) =>
+        roomId < 0 ? [] : Favorites.Where(f => f.RoomId == roomId).OrderBy(f => f.Id).ToList();
+
+    /// <summary>True when following the parents of <paramref name="favorite"/> leads back to it.</summary>
+    internal bool InFavoriteLoop(MapFavorite favorite)
+    {
+        var seen = new HashSet<int> { favorite.Id };
+        for (var p = Favorites.Get(favorite.ParentId); p is not null; p = Favorites.Get(p.ParentId))
+            if (!seen.Add(p.Id)) return p.Id == favorite.Id;
+        return false;
+    }
+
     /// <summary>Labels drawn in a zone.</summary>
     public IEnumerable<MapLabel> LabelsInZone(int zoneId) => Labels.Where(l => l.ZoneId == zoneId);
 

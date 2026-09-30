@@ -34,6 +34,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private int _nextNumber = 1;
     private SessionViewModel _active;
     private HelpViewModel? _help;
+    private readonly Avalonia.Threading.DispatcherTimer _clockTimer;
     private bool _disposed;
 
     public MainWindowViewModel(ProfileLibrary library, ISessionFactory sessionFactory, IWindowService windows,
@@ -46,10 +47,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _preferencesStore = preferencesStore;
         Dialogs = dialogs ?? windows as IScriptDialogService;
         Preferences = preferencesStore.Load();
+        PreferenceSecrets.Store ??= library.Credentials; // the proxy passwords, in the credential store as session passwords are
         Prefs = new PreferenceService(Preferences) { SaveApp = SavePreferences, SaveProfile = library.MarkDirty };
         Prefs.Changed += OnPreferencesChanged;
         Display.PropertyChanged += OnDisplayChanged;
         ApplyDisplayPreferences();
+        _clockTimer = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromSeconds(1), Avalonia.Threading.DispatcherPriority.Background,
+            (_, _) => Clock.Update(Time.GetLocalNow()));
+        ApplyClockPreferences();
         _active = NewTab();
         Sessions.Add(_active);
         _active.IsActive = true;
@@ -92,6 +97,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     /// <summary>The display settings every tab shows (fonts, split scrollback, the wrap column).</summary>
     public DisplaySettings Display { get; } = new();
+
+    /// <summary>The command line's clock and the status bar's column number (cMUD's Clock, TwentyFourhr, ColumnNum).</summary>
+    public CommandLineClock Clock { get; } = new();
 
     /// <summary>Where each session's dock layout is saved (its <c>layout.json</c>; tests keep them in memory).</summary>
     public ILayoutStore Layouts { get; set; } = new FileLayoutStore();
@@ -218,7 +226,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         nameof(IsLogging), nameof(LogPath), nameof(Mapper), nameof(SessionMapper), nameof(Buttons), nameof(HasButtons),
         nameof(Title), nameof(SessionName), nameof(StatusText), nameof(IsConnected), nameof(TerminalColumns), nameof(TerminalRows),
         nameof(TerminalSizeText), nameof(ConnectionText), nameof(IsFrozen), nameof(IsLuaMode), nameof(SoundsOn), nameof(Find),
-        nameof(IsMapperVisible), nameof(ShowTimestamps), nameof(IsReconnectPending),
+        nameof(IsMapperVisible), nameof(ShowTimestamps), nameof(IsReconnectPending), nameof(IsParsing), nameof(IsVerbatim),
     ];
 
     private void OnActivePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -268,6 +276,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public FindViewModel Find => _active.Find;
     public bool IsFrozen => _active.IsFrozen;
     public bool IsLuaMode => _active.IsLuaMode;
+    public bool IsParsing => _active.IsParsing;
+    public bool IsVerbatim => _active.IsVerbatim;
     public bool SoundsOn => _active.SoundsOn;
     public bool MapEditMode => _active.Mapper.EditMode;
     public bool ShowTimestamps => _active.ShowTimestamps;
@@ -472,6 +482,26 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         return outcome;
     }
 
+    /// <summary>
+    /// File › Export Settings…: the active session's settings and/or its loaded packages as a cMUD package (.pkg) or cMUD
+    /// XML (<see cref="ExportSettingsViewModel"/>), so they can be taken back to cMUD.
+    /// </summary>
+    [RelayCommand]
+    private async Task ExportSettings()
+    {
+        if (CreateExportSettingsViewModel() is not { } export)
+        {
+            StatusText = "Open a session to export its settings.";
+            return;
+        }
+        await Windows.ShowExportSettingsAsync(export);
+        if (export.ExportedPath is not null) StatusText = export.StatusText;
+    }
+
+    /// <summary>The Export Settings dialog's view model for the active session; null without one.</summary>
+    public ExportSettingsViewModel? CreateExportSettingsViewModel() =>
+        _active.Session?.Profile is { } profile ? new ExportSettingsViewModel(profile) : null;
+
     /// <summary>Converts from zMUD (true), imports as cMUD text (false) or cancels (null); the detected kind is the default.</summary>
     private async Task<bool?> AskZMudSourceAsync(string path, AMud.Import.Text.ZMudSourceDetection detection)
     {
@@ -561,6 +591,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private void SaveMap() => _active.SaveMapCommand.Execute(null);
 
     private bool CanSaveMap() => _active.SaveMapCommand.CanExecute(null);
+
+    /// <summary>File › Export Map Image…: the active tab's shown zone and level as a PNG image.</summary>
+    [RelayCommand]
+    private Task ExportMapImage() => _active.Mapper.ExportImageCommand.ExecuteAsync(null);
 
     [RelayCommand]
     private void ToggleMapperPanel() => IsMapperVisible = !IsMapperVisible;
@@ -735,9 +769,29 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         $"aMUD {AppInfo.DisplayVersion}\n\nA modern, cross-platform successor to zMUD and cMUD.\n\n"
         + $"Preview build. Built with .NET {Environment.Version.ToString(3)} and Avalonia.");
 
-    /// <summary>Help › Command Reference: the in-app zScript reference.</summary>
+    /// <summary>Help › Command Reference (F1): the in-app zScript reference, at the command line's word as cMUD's F1 is.</summary>
     [RelayCommand]
-    private void OpenHelp() => ShowHelp(null);
+    private void OpenHelp() => _active.ShowHelpForCommandLine();
+
+    /// <summary>
+    /// Tools › Check Scripts: the Syntax and Compatibility Report of the active session's settings and packages (every
+    /// setting with a syntax error or zMUD-only syntax; click one to open it in the package editor).
+    /// </summary>
+    [RelayCommand]
+    private void CheckScripts()
+    {
+        if (_active.CreateScriptCheck() is not { } report)
+        {
+            StatusText = "Open a session to check its scripts.";
+            return;
+        }
+        Windows.ShowScriptCheck(report);
+        StatusText = report.Summary;
+    }
+
+    /// <summary>View › Parse Commands (Ctrl+R): the active session's command line parsed as script or sent as typed.</summary>
+    [RelayCommand]
+    private void ToggleParsing() => _active.ToggleParsing();
 
     /// <summary>#HELP [topic]: the command reference on a topic (the online knowledge base when it has none).</summary>
     public bool ShowHelp(string? topic)
@@ -818,7 +872,19 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private void OnPreferencesChanged(object? sender, PreferencesChangedEventArgs e)
     {
         if (e.Profile is null) ApplyDisplayPreferences();
+        if (e.Profile is null && (e.Targets & PreferenceTarget.CommandLine) != 0) ApplyClockPreferences();
         foreach (var session in Sessions) session.OnPreferencesChanged(e);
+    }
+
+    /// <summary>The clock and column number follow their preferences; the clock's timer runs only while it is shown.</summary>
+    private void ApplyClockPreferences()
+    {
+        Clock.IsVisible = Prefs.GetBool("Clock", null);
+        Clock.TwentyFourHour = Prefs.GetBool("TwentyFourhr", null);
+        Clock.ShowColumn = Prefs.GetBool("ColumnNum", null);
+        Clock.Update(Time.GetLocalNow());
+        if (Clock.IsVisible && !_disposed) _clockTimer.Start();
+        else _clockTimer.Stop();
     }
 
     internal void SavePreferences()
@@ -831,6 +897,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _clockTimer.Stop();
         foreach (var session in Sessions.ToList()) session.Dispose();
         Library.Flush(); // what scripts changed since the last background save
     }

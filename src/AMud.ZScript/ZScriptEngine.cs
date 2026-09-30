@@ -141,6 +141,12 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
         Ticks.WarningCommand = string.IsNullOrEmpty(warningCommand) ? null : warningCommand;
     }
 
+    /// <summary>The tick timer is counting down (#TON, #TSET; the host's "Show tick timer" status item).</summary>
+    public bool TickTimerRunning => Ticks.Running;
+
+    /// <summary>Seconds until the next tick (<c>%tick</c>; 0 when the timer is off).</summary>
+    public int TickSecondsLeft => Ticks.SecondsLeft;
+
     /// <summary>The word-wrap state <c>%pref(WordWrap)</c> and <c>#WRAP</c> start from (the host applies its saved preference).</summary>
     public void SetWordWrapState(bool wordWrap, int column)
     {
@@ -195,8 +201,28 @@ public sealed class ZScriptEngine : IScriptEngine, ICommandProcessor, IPatternCo
     /// <summary>The default class for new settings (<c>#CLASS name</c>); null = the root.</summary>
     public ClassFolder? DefaultClass { get; internal set; }
 
-    /// <summary>False after <c>#VERBATIM 0</c>: command-line input is sent without parsing.</summary>
-    public bool ParsingEnabled { get; internal set; } = true;
+    /// <summary>
+    /// False after <c>#VERBATIM 0</c>, <c>%pref(DoParse, 0)</c> or the host's parse toggle (cMUD's Ctrl-R): command-line
+    /// input is sent without parsing. <see cref="ParsingChanged"/> reports every change.
+    /// </summary>
+    public bool ParsingEnabled
+    {
+        get => _parsingEnabled;
+        set
+        {
+            if (_parsingEnabled == value) return;
+            _parsingEnabled = value;
+            ParsingChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private bool _parsingEnabled = true;
+
+    /// <summary>The location marker <c>#TRACK</c> made the tracked one (it is the mapper's current room), or null.</summary>
+    public string? TrackedLocation => Runtime.MapperState.For(this).TrackedLocation;
+
+    /// <summary>Raised when <see cref="ParsingEnabled"/> changes (the host's parse indicator follows it).</summary>
+    public event EventHandler? ParsingChanged;
 
     /// <summary>Number of scripts currently suspended in a wait (#WAIT, #WAITFOR...).</summary>
     public int PendingScripts => _pending.Count;

@@ -158,17 +158,58 @@ internal struct SgrState
         };
     }
 
-    /// <summary>Resolves the state with the parser's options (palettes, bold-as-bright, locked background).</summary>
+    /// <summary>Resolves the state with the parser's options (palettes, bold-as-bright, locked background, attribute mapping).</summary>
     public readonly TextStyle Resolve(AnsiParserOptions options)
     {
-        var bold = (_attributes & TextAttributes.Bold) != 0;
         var background = options.IgnoreBackground ? RgbColor.Default
             : _bg.Kind == ColorKind.Basic && options.BackgroundPalette is { } back ? back[_bg.Index]
             : ResolveColor(_bg, options.Palette, false);
+        if (options.AttributeMap is { IsIdentity: false } map) return ResolveMapped(options, map, background);
+        var bold = (_attributes & TextAttributes.Bold) != 0;
         return new TextStyle(ResolveColor(_fg, options.Palette, options.BoldAsBright && bold), background, _attributes)
         {
             Link = Link,
         };
+    }
+
+    /// <summary>cMUD's attribute mapping: each attribute the MUD sent does what the map says instead.</summary>
+    private readonly TextStyle ResolveMapped(AnsiParserOptions options, AnsiAttributeMap map, RgbColor background)
+    {
+        const TextAttributes mapped = TextAttributes.Bold | TextAttributes.Underline | TextAttributes.Blink | TextAttributes.Reverse | TextAttributes.Strikethrough;
+        var raw = _attributes;
+        var attributes = raw & ~mapped;
+        var brighten = false;
+        var toggle = false;
+        void Apply(TextAttributes flag, AnsiAttributeAction action)
+        {
+            if ((raw & flag) == 0) return;
+            switch (action)
+            {
+                case AnsiAttributeAction.Highlight: brighten = true; break;
+                case AnsiAttributeAction.HighlightAndBold: brighten = true; attributes |= TextAttributes.Bold; break;
+                case AnsiAttributeAction.ToggleBrightDim: toggle = !toggle; break;
+                case AnsiAttributeAction.Bold: attributes |= TextAttributes.Bold; break;
+                case AnsiAttributeAction.Underline: attributes |= TextAttributes.Underline; break;
+                case AnsiAttributeAction.Blink: attributes |= TextAttributes.Blink; break;
+                case AnsiAttributeAction.Reverse: attributes |= TextAttributes.Reverse; break;
+                case AnsiAttributeAction.Italic: attributes |= TextAttributes.Italic; break;
+                case AnsiAttributeAction.Strikeout: attributes |= TextAttributes.Strikethrough; break;
+            }
+        }
+        Apply(TextAttributes.Bold, map.Bold);
+        Apply(TextAttributes.Underline, map.Underline);
+        Apply(TextAttributes.Blink, map.Blink);
+        Apply(TextAttributes.Reverse, map.Reverse);
+        Apply(TextAttributes.Strikethrough, map.Strike);
+        var fg = _fg;
+        if (toggle)
+        {
+            // Bright becomes dim and dim bright (cMUD's Toggle Bright/Dim); a highlight on top brightens again.
+            if (fg.Kind == ColorKind.Basic) fg = new ColorSpec(ColorKind.Indexed, fg.Index + 8);
+            else if (fg.Kind == ColorKind.Indexed && fg.Index is >= 8 and < 16) fg = new ColorSpec(ColorKind.Basic, fg.Index - 8);
+        }
+        var foreground = brighten && fg.Kind == ColorKind.Indexed && fg.Index < 8 ? options.Palette[fg.Index + 8] : ResolveColor(fg, options.Palette, brighten);
+        return new TextStyle(foreground, background, attributes) { Link = Link };
     }
 
     private static RgbColor ResolveColor(ColorSpec spec, AnsiPalette palette, bool brighten) => spec.Kind switch

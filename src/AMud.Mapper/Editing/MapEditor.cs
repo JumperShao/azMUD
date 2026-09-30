@@ -125,7 +125,8 @@ public sealed class MapEditor
 
     /// <summary>
     /// Deletes a room the way cMUD does: its own exits are removed and links from other rooms "become unattached stubs"
-    /// (self-loops with no reverse and no arrival direction). Its notes are removed too.
+    /// (self-loops with no reverse and no arrival direction). Its notes and favourites are removed too (the children of a
+    /// removed favourite move up to its parent).
     /// </summary>
     public void DeleteRoom(int roomId)
     {
@@ -143,14 +144,16 @@ public sealed class MapEditor
             Execute(new RemoveRecordEdit<MapExit>(Database.Exits, exit, "Remove exit"));
         foreach (var note in Database.Notes.Where(n => n.RoomId == roomId).ToList())
             Execute(new RemoveRecordEdit<MapNote>(Database.Notes, note, "Remove note"));
+        foreach (var fav in Database.FavoritesFor(roomId))
+            RemoveFavoriteCore(fav, withChildren: false);
         Execute(new RemoveRecordEdit<MapRoom>(Database.Rooms, room, "Remove room"));
     }
 
     /// <summary>
     /// Merges rooms into <paramref name="intoId"/> (cMUD Edit › Merge, <c>#MERGE</c>): the kept room keeps its own name
-    /// and description; the links and notes of the merged rooms move to it, links into them are retargeted, stubs and
-    /// links duplicated by the kept room are dropped, links between the merged rooms disappear, and the merged rooms are
-    /// deleted. One undo step. Returns the number of rooms merged.
+    /// and description; the links, notes and favourites of the merged rooms move to it, links into them are retargeted,
+    /// stubs and links duplicated by the kept room are dropped, links between the merged rooms disappear, and the merged
+    /// rooms are deleted. One undo step. Returns the number of rooms merged.
     /// </summary>
     public int MergeRooms(int intoId, IEnumerable<int> roomIds)
     {
@@ -181,6 +184,8 @@ public sealed class MapEditor
             }
             foreach (var note in Database.Notes.Where(n => n.RoomId == id).ToList())
                 SetProperty(note, nameof(MapNote.RoomId), intoId);
+            foreach (var fav in Database.FavoritesFor(id))
+                SetProperty(fav, nameof(MapFavorite.RoomId), intoId);
             DeleteRoom(id);
         }
         // Links between the stacked rooms became links from the room to itself: drop them (stubs stay).
@@ -687,6 +692,82 @@ public sealed class MapEditor
         if (p is null) return false;
         Execute(new RemoveRecordEdit<MapPortal>(Database.Portals, p, "Remove portal"));
         return true;
+    }
+
+    // ------------------------------------------------------------------ favourites
+
+    /// <summary>
+    /// "Add To Favorites": adds room <paramref name="roomId"/> to the favourites (<c>FavTbl</c>, <c>KindID</c> 0) under
+    /// <paramref name="parentId"/> (-1 = the top level; a missing parent means the top level too). A room can be a
+    /// favourite more than once, as in cMUD's table. One undo step.
+    /// </summary>
+    public MapFavorite AddFavorite(int roomId, string name, int parentId = -1) =>
+        AddFavoriteRow(name, roomId, MapFavorite.RoomKind, parentId, "Add favourite");
+
+    /// <summary>Adds a favourites folder (a row with <c>ObjID</c> -1 and <c>KindID</c> -1). One undo step.</summary>
+    public MapFavorite AddFavoriteFolder(string name, int parentId = -1) =>
+        AddFavoriteRow(name, -1, MapFavorite.FolderKind, parentId, "Add favourite folder");
+
+    private MapFavorite AddFavoriteRow(string name, int roomId, int kind, int parentId, string description)
+    {
+        var fav = new MapFavorite
+        {
+            Id = Database.AllocateId("FavTbl"), Name = name.Trim(), RoomId = roomId, KindId = kind,
+            ParentId = Database.Favorites.Get(parentId) is not null ? parentId : -1,
+        };
+        Execute(new AddRecordEdit<MapFavorite>(Database.Favorites, fav, description));
+        return fav;
+    }
+
+    /// <summary>Renames a favourite or folder (the list's Rename command). False when it does not exist or is unchanged.</summary>
+    public bool RenameFavorite(int favoriteId, string name)
+    {
+        if (Database.Favorites.Get(favoriteId) is not { } fav) return false;
+        using var g = Group("Rename favourite");
+        return SetProperty(fav, nameof(MapFavorite.Name), name.Trim());
+    }
+
+    /// <summary>
+    /// Moves a favourite or folder under <paramref name="parentId"/> (-1 = the top level): a drag and drop in the tree.
+    /// Refused (false) when the parent does not exist or is the favourite itself or one of its descendants.
+    /// </summary>
+    public bool MoveFavorite(int favoriteId, int parentId)
+    {
+        if (Database.Favorites.Get(favoriteId) is not { } fav) return false;
+        if (parentId >= 0)
+        {
+            if (Database.Favorites.Get(parentId) is null) return false;
+            for (var p = Database.Favorites.Get(parentId); p is not null; p = Database.Favorites.Get(p.ParentId))
+                if (p.Id == favoriteId) return false;
+        }
+        else parentId = -1;
+        using var g = Group("Move favourite");
+        return SetProperty(fav, nameof(MapFavorite.ParentId), parentId);
+    }
+
+    /// <summary>
+    /// Removes a favourite or folder. Its children move up to its parent (nothing else is lost), unless
+    /// <paramref name="withChildren"/> is set, which removes the whole branch. One undo step; false when it does not exist.
+    /// </summary>
+    public bool RemoveFavorite(int favoriteId, bool withChildren = false)
+    {
+        if (Database.Favorites.Get(favoriteId) is not { } fav) return false;
+        using var g = Group(fav.IsFolder ? "Remove favourite folder" : "Remove favourite");
+        RemoveFavoriteCore(fav, withChildren);
+        return true;
+    }
+
+    private void RemoveFavoriteCore(MapFavorite fav, bool withChildren, HashSet<int>? removing = null)
+    {
+        if (Database.Favorites.Get(fav.Id) is null) return;
+        removing ??= [];
+        if (!removing.Add(fav.Id)) return; // a parent loop in the file
+        foreach (var child in Database.Favorites.Where(f => f.ParentId == fav.Id && !removing.Contains(f.Id)).OrderBy(f => f.Id).ToList())
+        {
+            if (withChildren) RemoveFavoriteCore(child, withChildren: true, removing);
+            else SetProperty(child, nameof(MapFavorite.ParentId), fav.ParentId == child.Id ? -1 : fav.ParentId);
+        }
+        Execute(new RemoveRecordEdit<MapFavorite>(Database.Favorites, fav, "Remove favourite"));
     }
 
     // ------------------------------------------------------------------ helpers

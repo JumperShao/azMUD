@@ -63,6 +63,15 @@ public sealed class TelnetSession : IDisposable
     /// </summary>
     public Func<bool>? OverrideGmcpHandshake { get; set; }
 
+    /// <summary>
+    /// Consulted when the server offers (WILL, <see cref="OptionSide.Remote"/>) or asks for (DO,
+    /// <see cref="OptionSide.Local"/>) an option with no built-in handling that is not in
+    /// <see cref="TelnetSessionOptions.ExtraOptions"/>; true agrees to it. <see cref="ClientSession"/> uses it to accept an
+    /// option that an enabled Telnet trigger listens to. Not consulted while
+    /// <see cref="TelnetSessionOptions.EnableNegotiation"/> is off.
+    /// </summary>
+    public Func<byte, OptionSide, bool>? AcceptUnknownOption { get; set; }
+
     /// <summary>The default GMCP handshake (Core.Hello, Core.Supports.Set) was sent.</summary>
     public event Action? GmcpHandshakeSent;
 
@@ -202,7 +211,7 @@ public sealed class TelnetSession : IDisposable
 
                 case State.Negotiate:
                     _state = State.Data;
-                    Negotiator.Receive(_verb, b);
+                    if (_options.EnableNegotiation) Negotiator.Receive(_verb, b); // off: parsed and ignored (cMUD "Telnet Options")
                     break;
 
                 case State.SubOption:
@@ -291,7 +300,7 @@ public sealed class TelnetSession : IDisposable
             case TelnetOption.TerminalType when payload.Length > 0 && payload[0] == TtypeSend:
                 if (IsEnabled(TelnetOption.TerminalType, OptionSide.Local)) SendTerminalType();
                 break;
-            case TelnetOption.Charset when payload.Length > 0:
+            case TelnetOption.Charset when payload.Length > 0 && _options.EnableNegotiation:
                 HandleCharset(payload);
                 break;
             case TelnetOption.Mccp2 or TelnetOption.Mccp1:
@@ -371,7 +380,21 @@ public sealed class TelnetSession : IDisposable
 
     // ------------------------------------------------------------------ negotiation policy
 
-    private bool Accept(byte option, OptionSide side) => side == OptionSide.Remote
+    /// <summary>
+    /// True for options with built-in handling: <see cref="AcceptBuiltIn"/> (and the options' <c>Enable*</c> switches)
+    /// decides for them on both sides; <see cref="TelnetSessionOptions.ExtraOptions"/> and
+    /// <see cref="AcceptUnknownOption"/> only apply to the others.
+    /// </summary>
+    public static bool HasBuiltInHandling(byte option) => option is TelnetOption.Echo or TelnetOption.SuppressGoAhead
+        or TelnetOption.TerminalType or TelnetOption.Naws or TelnetOption.Charset or TelnetOption.EndOfRecord
+        or TelnetOption.Mccp1 or TelnetOption.Mccp2 or TelnetOption.Mccp3 or TelnetOption.Gmcp or TelnetOption.Msdp
+        or TelnetOption.Mssp or TelnetOption.Msp or TelnetOption.Mxp;
+
+    private bool Accept(byte option, OptionSide side) => HasBuiltInHandling(option)
+        ? AcceptBuiltIn(option, side)
+        : _options.ExtraOptions.Contains(option) || AcceptUnknownOption?.Invoke(option, side) == true;
+
+    private bool AcceptBuiltIn(byte option, OptionSide side) => side == OptionSide.Remote
         ? option switch
         {
             TelnetOption.Echo or TelnetOption.SuppressGoAhead => true,
@@ -546,8 +569,12 @@ public sealed class TelnetSession : IDisposable
         Transmit(buffer.ToArray());
     }
 
-    /// <summary>Requests that <paramref name="option"/> be enabled or disabled on a side (RFC 1143 semantics).</summary>
-    public bool RequestOption(byte option, OptionSide side, bool enable) => Negotiator.Request(option, side, enable);
+    /// <summary>
+    /// Requests that <paramref name="option"/> be enabled or disabled on a side (RFC 1143 semantics). Returns false (and
+    /// sends nothing) while <see cref="TelnetSessionOptions.EnableNegotiation"/> is off.
+    /// </summary>
+    public bool RequestOption(byte option, OptionSide side, bool enable) =>
+        _options.EnableNegotiation && Negotiator.Request(option, side, enable);
 
     /// <summary>Sends a GMCP message. Returns false (and sends nothing) unless GMCP is enabled.</summary>
     public bool SendGmcp(string package, string? json = null)

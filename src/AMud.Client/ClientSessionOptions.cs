@@ -1,4 +1,5 @@
 using AMud.Client.Ansi;
+using AMud.Client.Net;
 using AMud.Client.Telnet;
 using AMud.Core.Text;
 
@@ -40,6 +41,19 @@ public sealed class ClientSessionOptions
 
     /// <summary>Accept self-signed / invalid TLS certificates (common among MUDs).</summary>
     public bool AllowInvalidCertificates { get; set; } = true;
+
+    /// <summary>
+    /// cMUD's "Connect timeout": how long a connection attempt may take (the TCP connection, the proxy handshake and the
+    /// TLS handshake together) before it fails. Used by the session's default transport, read at each attempt.
+    /// </summary>
+    public TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// cMUD's Preferences › Network › Proxy: connect through a SOCKS4, SOCKS5 or telnet proxy (null or
+    /// <see cref="ProxySettings.None"/> connects directly). Used by the session's default transport, read at each
+    /// attempt, so a change applies from the next connection.
+    /// </summary>
+    public ProxySettings? Proxy { get; set; }
 
     /// <summary>Decode bytes that are invalid UTF-8 as Latin-1 rather than U+FFFD.</summary>
     public bool Latin1Fallback { get; set; } = true;

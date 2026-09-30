@@ -309,16 +309,22 @@ public class ScriptUiFeatureTests
         var variables = new Dictionary<string, string>();
         var b = new ButtonBarItemViewModel(multi, (script, _) => ran.Add(script), t => t.Replace("@hp", "42"), (n, v) => variables[n] = v);
         Assert.Equal(3, b.StateCount);
+        // cMUD: "the default state has a value of zero, with the selectable menu items starting with a value of one".
         Assert.Equal(1, b.State); // from the variable
+        Assert.Equal("Defensive", b.Caption);
+        b.ClickCommand.Execute(null);
         Assert.Equal("Normal", b.Caption);
         b.ClickCommand.Execute(null);
         Assert.Equal("Berserk|Mad", b.Caption);
-        Assert.Equal(["stance berserk"], ran);
-        Assert.Equal("2", variables["stance"]);
-        b.ClickCommand.Execute(null); // wraps
+        Assert.Equal(["stance normal", "stance berserk"], ran);
+        Assert.Equal("3", variables["stance"]);
+        b.ClickCommand.Execute(null); // wraps to the first state
         Assert.Equal("Defensive", b.Caption);
-        b.OnVariableChanged(new Variable { Name = "stance", Value = "1" });
+        b.OnVariableChanged(new Variable { Name = "stance", Value = "2" });
         Assert.Equal("Normal", b.Caption);
+        b.OnVariableChanged(new Variable { Name = "stance", Value = "0" });
+        Assert.Equal("Stance", b.Caption); // the master caption
+        ran.Clear();
 
         var toggle = profile.Root.Add(new Button { Caption = "HP @hp", Type = ButtonType.Toggle, OffCaption = "Off", Script = "on", OffScript = "off", Variable = "t" });
         var t = new ButtonBarItemViewModel(toggle, (script, _) => ran.Add(script), x => x.Replace("@hp", "42"), (n, v) => variables[n] = v);

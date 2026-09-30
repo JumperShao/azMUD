@@ -68,6 +68,9 @@ public sealed partial class SessionViewModel
                 WrapColumn = p.GetBool("AutoWrap", profile) ? 0 : p.GetInt("WrapCol", profile);
                 engine?.SetWordWrapState(WordWrap, WrapColumn);
             }
+            _windowTimestamps = p.Get("ShowTimeWindows", profile);
+            SelectionBrush = Brush(p.GetColor("HighlightColor", profile));
+            ApplyNamedWindowDisplay();
             if (Changed("DefColor")) OutputForeground = Brush(p.GetColor("DefColor", profile));
             if (Changed("DefBackColor")) OutputBackground = Brush(p.GetColor("DefBackColor", profile));
             if (Changed("MessageColor") && p.GetColor("MessageColor", profile) is { } info)
@@ -85,12 +88,18 @@ public sealed partial class SessionViewModel
 
         if (client is not null && (targets & PreferenceTarget.Colors) != 0) ApplyColorPreferences(client, p, profile);
 
+        if ((targets & PreferenceTarget.StatusBar) != 0) ApplyStatusBarPreferences(p, profile);
+
+        if ((targets & PreferenceTarget.Buttons) != 0) ApplyButtonPreferences(p, profile);
+
         if ((targets & PreferenceTarget.CommandLine) != 0)
         {
             Input.History.Capacity = p.GetInt("HistoryNum", null);
             Input.KeepSelected = !p.GetBool("AutoClear", null);
             Input.CompleteFromOutput = p.GetBool("TabOutputWords", profile);
             Input.LowerCaseOutputCompletions = p.GetBool("ForceLower", null);
+            Input.PrefixRecall = p.GetBool("HistoryPrefix", null);
+            Input.BellColumn = p.GetInt("BellColumn", profile);
         }
 
         if ((targets & PreferenceTarget.Scripting) != 0)
@@ -103,6 +112,7 @@ public sealed partial class SessionViewModel
                 char? Char(string id) => (changed is null ? p.Stored(p.Definition(id), profile) : changed.Contains(id) ? p.Get(id, profile) : null) is { Length: > 0 } c ? c[0] : null;
                 if (Char("iHistChar") is { } hist) engine.HistoryChar = hist;
                 if (Char("iFocusChar") is { } focus) engine.FocusChar = focus;
+                ApplyCommandLineCharacters();
                 if (Char("iMapDirChar") is { } mapDir) engine.MapDirChar = mapDir;
                 string[] ticks = ["TickTime", "TickMargin", "TickMess", "TickCommand"];
                 if (changed is null ? ticks.Any(t => p.Stored(p.Definition(t), profile) is not null) : ticks.Any(changed.Contains))
@@ -122,6 +132,11 @@ public sealed partial class SessionViewModel
             telnet.EnableMsdp = p.GetBool("DoMSDP", profile);
             telnet.EnableMssp = p.GetBool("DoMSSP", profile);
             telnet.TerminalType = p.Get("TermType", profile);
+            telnet.EnableNegotiation = p.GetBool("TelnetOptions", profile);
+            telnet.ExtraOptions.Clear();
+            telnet.ExtraOptions.UnionWith(PreferenceCatalog.TelnetOptionList(p.Get("TelnetExtraOptions", profile)).Options);
+            o.ConnectTimeout = TimeSpan.FromSeconds(p.GetInt("ConnTimeout", profile));
+            o.Proxy = ConnectionPreferences.ProxyFor(p, profile);
             telnet.EnableGmcp = p.GetBool("DoGMCP", profile);
             o.EnableMcp = p.GetBool("DoMCP", profile);
             o.EnableMxp = telnet.EnableMxp = p.GetBool("DoMXP", profile);
@@ -165,17 +180,40 @@ public sealed partial class SessionViewModel
         }
         var palette = new AnsiPalette(fore);
         var backPalette = backDiffers ? new AnsiPalette(back) : null;
-        var boldAsBright = p.Get("ANSIBold", profile) != "bold";
+        var map = AttributeMap(p, profile);
+        var boldAsBright = map.BoldBrightens;
         var ansiOptions = client.Options.Ansi;
         ansiOptions.Palette = palette;
         ansiOptions.BackgroundPalette = backPalette;
         ansiOptions.BoldAsBright = boldAsBright;
+        ansiOptions.AttributeMap = map.IsIdentity ? null : map;
         ansiOptions.IgnoreBackground = p.GetBool("LockBack", profile);
         // Colour triggers encode the lines back to ANSI with the same palette, so they keep matching.
         var encoder = client.Triggers.Encoder;
         encoder.Palette = palette;
         encoder.BackgroundPalette = backPalette;
         encoder.BoldAsBright = boldAsBright;
+    }
+
+    /// <summary>cMUD's ANSI attribute mapping (<c>ANSIBold</c>, <c>ANSIUnderline</c>, <c>ANSIBlink</c>, <c>ANSIReverse</c>, <c>ANSIStrike</c>).</summary>
+    internal static AnsiAttributeMap AttributeMap(PreferenceService p, Profile? profile)
+    {
+        static AnsiAttributeAction Action(string value, bool bold) => value switch
+        {
+            "highlight" => bold ? AnsiAttributeAction.HighlightAndBold : AnsiAttributeAction.Highlight,
+            "bright" => AnsiAttributeAction.Highlight,
+            "disable" => AnsiAttributeAction.Disable,
+            "toggle" => AnsiAttributeAction.ToggleBrightDim,
+            "bold" => AnsiAttributeAction.Bold,
+            "underline" => AnsiAttributeAction.Underline,
+            "blink" => AnsiAttributeAction.Blink,
+            "reverse" => AnsiAttributeAction.Reverse,
+            "italic" => AnsiAttributeAction.Italic,
+            "strike" => AnsiAttributeAction.Strikeout,
+            _ => AnsiAttributeAction.Disable,
+        };
+        return new AnsiAttributeMap(Action(p.Get("ANSIBold", profile), true), Action(p.Get("ANSIUnderline", profile), false),
+            Action(p.Get("ANSIBlink", profile), false), Action(p.Get("ANSIReverse", profile), false), Action(p.Get("ANSIStrike", profile), false));
     }
 
     private void ApplySoundPreferences(SoundManager sound, Profile profile)

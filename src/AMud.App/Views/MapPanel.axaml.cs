@@ -28,6 +28,7 @@ public partial class MapPanel : UserControl
             if (ViewModel is { } vm && e.NewSize.Width > 0) vm.ViewportSize = e.NewSize;
         };
         SearchBox.KeyDown += OnSearchKeyDown;
+        FavoritesButton.Click += (_, _) => OpenFavoritesMenu();
         ActualThemeVariantChanged += (_, _) => ApplyTheme();
     }
 
@@ -105,6 +106,8 @@ public partial class MapPanel : UserControl
         items.Add(Item("Walk Here", () => vm.WalkTo(id)));
         items.Add(Item("Set as Current Room", () => vm.Teleport(id)));
         items.Add(Item("Room Properties…", () => _ = vm.EditRoomAsync(id)));
+        items.Add(Item("Add to Favourites…", () => _ = vm.AddToFavoritesAsync(id)));
+        items.Add(Item("Execute Room Script", () => vm.ExecuteRoomScript(id)));
         items.Add(Item("Delete Room", () => vm.DeleteRoom(id)));
         return items;
     }
@@ -142,6 +145,11 @@ public partial class MapPanel : UserControl
             if (zones.Count > 1) zones.Insert(1, new Separator());
             items.Add(Submenu("Move to Zone", zones));
             items.Add(Item(targets.Count > 1 ? $"Move {targets.Count} Rooms…" : "Move…", () => _ = vm.MoveRoomsAsync(id)));
+            items.Add(Item(targets.Count > 1 ? $"Merge {targets.Count} Rooms" : "Merge Stacked Rooms", () => vm.MergeRooms(id), vm.CanMergeRooms(id)));
+            items.Add(new Separator());
+            items.Add(Item("Add to Favourites…", () => _ = vm.AddToFavoritesAsync(id)));
+            items.Add(Item("Edit Room Script…", () => vm.EditRoomScript(id)));
+            items.Add(Item("Execute Room Script", () => vm.ExecuteRoomScript(id)));
             items.Add(new Separator());
             items.Add(Item(targets.Count > 1 ? $"Delete {targets.Count} Rooms" : "Delete Room", () => vm.DeleteSelectionCommand.Execute(null)));
             return items;
@@ -199,8 +207,63 @@ public partial class MapPanel : UserControl
         items.Add(Item("Add Room Here", () => vm.CreateRoomAt(at)));
         items.Add(Item("Add Label Here…", () => _ = vm.AddLabelAsync(at)));
         items.Add(Item("Zone Properties…", () => _ = vm.EditZoneAsync()));
+        items.Add(Item("Zone Script…", () => vm.EditZoneScript()));
         if (view.SelectedRoomIds.Count + view.SelectedExitIds.Count + view.SelectedLabelIds.Count > 0)
             items.Add(Item("Delete Selection", () => vm.DeleteSelectionCommand.Execute(null)));
+        return items;
+    }
+
+    // ------------------------------------------------------------------ favourites
+
+    /// <summary>The toolbar's ★: the favourites (folders as sub-menus), each with Show, Walk To Room, Rename and Remove.</summary>
+    private void OpenFavoritesMenu()
+    {
+        if (ViewModel is not { } vm) return;
+        var items = FavoriteItems(vm);
+        var menu = new ContextMenu { ItemsSource = items, Placement = PlacementMode.Bottom };
+        menu.Closed += (_, _) => FavoritesButton.ContextMenu = null;
+        FavoritesButton.ContextMenu = menu;
+        menu.Open(FavoritesButton);
+    }
+
+    /// <summary>The favourites menu's entries (tests use them too).</summary>
+    internal static List<Control> FavoriteItems(MapperViewModel vm)
+    {
+        var items = new List<Control>();
+        List<Control> Children(int parentId)
+        {
+            var list = new List<Control>();
+            foreach (var item in vm.Favorites.Where(f => f.Favorite.ParentId == parentId || parentId < 0 && f.Depth == 0))
+            {
+                if (item.IsFolder)
+                {
+                    var sub = Children(item.Favorite.Id);
+                    sub.Add(new Separator());
+                    sub.Add(Item("Rename Folder…", () => _ = vm.RenameFavoriteAsync(item)));
+                    sub.Add(Item("Remove Folder", () => vm.RemoveFavorite(item)));
+                    list.Add(Submenu(item.Name, sub));
+                }
+                else
+                {
+                    var entry = Submenu(item.Name,
+                    [
+                        Item("Show on Map", () => vm.ShowFavorite(item)),
+                        Item("Walk To Room", () => vm.WalkToFavorite(item)),
+                        new Separator(),
+                        Item("Rename…", () => _ = vm.RenameFavoriteAsync(item)),
+                        Item("Remove", () => vm.RemoveFavorite(item)),
+                    ]);
+                    ToolTip.SetTip(entry, item.RoomText);
+                    list.Add(entry);
+                }
+            }
+            return list;
+        }
+        items.AddRange(Children(-1));
+        if (items.Count == 0) items.Add(Header("No favourites yet (right-click a room › Add to Favourites)"));
+        items.Add(new Separator());
+        if (vm.CurrentRoom is { } here) items.Add(Item("Add My Location…", () => _ = vm.AddToFavoritesAsync(here.Id)));
+        items.Add(Item("New Folder…", () => _ = vm.AddFavoriteFolderAsync()));
         return items;
     }
 

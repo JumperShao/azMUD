@@ -69,13 +69,29 @@ public sealed class MapPortal : MapRecord
     public override string ToString() => $"portal #{Id} '{Command}' -> {ToId}";
 }
 
-/// <summary>A favourite room or folder (<c>FavTbl</c>).</summary>
+/// <summary>
+/// A favourite room or folder (<c>FavTbl</c>): cMUD's Favorites list, a tree through <see cref="ParentId"/>. A favourite
+/// that names a room can have children too (<c>Discworld.dbm</c> has one); a folder is a row without a room
+/// (<see cref="RoomId"/> = -1, INFERRED: no sample map has one).
+/// </summary>
 public sealed class MapFavorite : MapRecord
 {
+    /// <summary><c>KindID</c> of a favourite room (every sample row has 0).</summary>
+    public const int RoomKind = 0;
+
+    /// <summary>
+    /// <c>KindID</c> aMUD writes for a folder: -1, the column default (cMUD's value is unknown). Folders are recognised by
+    /// <see cref="RoomId"/> = -1, not by the kind.
+    /// </summary>
+    public const int FolderKind = -1;
+
     private string _name = "";
     private int _kindId = -1, _parentId = -1, _objId = -1;
 
+    /// <summary>The name shown in the list (<c>Name</c>).</summary>
     public string Name { get => _name; set => Set(ref _name, value ?? ""); }
+
+    /// <summary><c>KindID</c>: <see cref="RoomKind"/> or <see cref="FolderKind"/>.</summary>
     public int KindId { get => _kindId; set => Set(ref _kindId, value); }
 
     /// <summary>Parent folder (<c>ParentID</c> → FavId, -1 = root).</summary>
@@ -83,6 +99,11 @@ public sealed class MapFavorite : MapRecord
 
     /// <summary>Room key (<c>ObjID</c>), -1 for folders.</summary>
     public int RoomId { get => _objId; set => Set(ref _objId, value); }
+
+    /// <summary>True for a folder: a row that names no room.</summary>
+    public bool IsFolder => _objId < 0;
+
+    public override string ToString() => IsFolder ? $"favourite folder #{Id} '{Name}'" : $"favourite #{Id} '{Name}' -> {RoomId}";
 }
 
 /// <summary>A mapper direction definition stored in the map (<c>DirTbl</c>). <c>DirType = DirId - 1</c>.</summary>

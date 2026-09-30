@@ -146,9 +146,12 @@ Values present: `0` (19,220), `8` (9,275), `16` (153), `32` (15), `24`, `40`, `5
 | Bit | Observation | Interpretation |
 |---|---|---|
 | 8 | 9,222 of 9,275 rooms with only bit 8 set have an **empty description** | "Reload description" (help: "The Reload flags ... tell the mapper whether to reload part of the room information the next time the room is entered"). INFERRED |
-| 16, 32 | `56` (8+16+32): 199 of 213 rooms have an empty name **and** an empty description | the other two reload flags (name and exits; which bit is which is UNVERIFIED) |
+| 16, 32 | `56` (8+16+32): 199 of 213 rooms have an empty name **and** an empty description | the other two reload flags (name and exits; which bit is which is UNVERIFIED, see below) |
 | 1024 | `Aardwolf.dbm` (2011): 7,871 of 7,875 rooms have `1032` = 1024+8. All of them have an empty description, and all were created by automatic (GMCP-era) mapping. | Unknown. Possibly "created from server data", or one of the options below. UNVERIFIED |
+| 2 | `Dune.dbm` only: three rooms (`2`, `10`, `18`), consecutive new rooms created within four seconds (2020-03-07) | Unknown (one of the options below?). UNVERIFIED |
 | others | not present | "Force Entry", and "Room Name matches beginning/end of line" overrides (help, "Other page"). Bit positions UNVERIFIED |
+
+`Dune.dbm` (cMUD 3.34) adds data points for 16 and 32. Its 3,342 rooms with `24` (8+16) include no empty name, while 10 of its 32 rooms with `40` (8+32) have one; and rooms with bit 16 have more unexplored stubs (8.3% of the exits of `24` rooms against 3.0% of `8` rooms; in `AardMap.dbm` 4.5% for `16` against 0.2% for `8`). Both point, weakly, to **16 = exits** and **32 = name**. aMUD uses 8 = description, 16 = exits, 32 = name (`RoomFlags.ReloadDescription`/`ReloadExits`/`ReloadName`) and **64 = Force Entry**, a bit no sample map uses (aMUD's choice; cMUD's bit is unknown). Other bits are kept as they are.
 
 "Do Not Enter" is **not** a flag. It is `Cost = 2147483647` (the version history: "Fixed Do Not Enter ... to set the Cost value"). In zMUD it was bit 128 of the room kind: the `%roomkind` help says "Add 128 to set Do Not Enter flag".
 
@@ -163,7 +166,8 @@ Two encodings appear:
    - `All\x1E#nodir\x1DWalk\x1E#nodir` = event `All` → `#nodir`, event `Walk` → `#nodir` (room "Only clan leaders can enter that room.").
    - Zones: `All\x1E\x1DExplore\x1E` (193 zones).
    - `All` = run on any entry, `Walk` = run while speedwalking through, `Explore` = run while mapping. These event names follow the zMUD room-script modes (INFERRED).
-2. **String-list/record form** (1 zone): `Explore|All="#T+ ""Insanitaria"""`. This is a cMUD record `key=value|...` with CSV-style doubled quotes.
+2. **String-list/record form** (1 zone): `Explore|All="#T+ ""Insanitaria"""`. This is a cMUD record `key=value|...` with CSV-style doubled quotes. aMUD reads a separator-free value as this form when every `|` part is `All`, `Walk` or `Explore`, bare or with `=value` (so `Explore|All=...` gives `All` = `#T+ "Insanitaria"`), and as a plain `All` script otherwise.
+3. **A bare event name**: two `AardMap.dbm` rooms (16252, 16253) have `Script = 'All'`, an `All` entry with no body.
 
 cMUD 3 moves these scripts into the package when it opens the map. An importer should treat non-empty `Script` values (other than bare `All`/`Explore` with empty bodies) as room OnEnable scripts.
 
@@ -320,7 +324,7 @@ Empty. `(IconId, Bitmap BLOB, Filename, UID1, UID2, UserID, Modified)` holds roo
 ## 10. `NoteTbl`, `FavTbl`, `PortalTbl`, `VersTbl`, `DirTbl`
 
 - **NoteTbl** (226): `(NoteId, ObjID → room, Note TEXT (CRLF multi-line), Category 0, Flags 0, UserID, Deleted 'N', Modified)`. This is the room **Notes** field. Aardwolf users stored mob names in it (`Palor Toff\r\nShi'gach`). Several notes per room are possible (`INoteTbl_ObjID`, `Category`). Skip `Deleted='Y'`.
-- **FavTbl** (2): `(FavId, Name, KindID, ParentID → FavId (folder tree, -1 root), ObjID → room)`. Favourite rooms (help: "Add To Favorites", displayed as a tree), e.g. `(2, 'jolly farmer', 0, -1, 40231)`. Folder rows presumably have `ObjID=-1` (UNVERIFIED).
+- **FavTbl** (2): `(FavId, Name, KindID, ParentID → FavId (folder tree, -1 root), ObjID → room)`. Favourite rooms (help: "Add To Favorites", displayed as a tree), e.g. `(2, 'jolly farmer', 0, -1, 40231)`. Every sample row has `KindID=0` and a room; in `Discworld.dbm` a favourite room is also the parent of three others (§14.4). Folder rows presumably have `ObjID=-1` (UNVERIFIED: no sample has one). aMUD writes folders with `ObjID=-1` and `KindID=-1` (the column default) and recognises them by `ObjID` alone.
 - **PortalTbl** (0 rows): `(PortalId, ToID → room, Cost, ZoneID, Name = command, Flags, Enable 'Y'/'N', Modified)`. **Portals** are commands usable from **any** room, such as `recall`, that lead to a fixed room. The speedwalk algorithm considers them (`#PORTAL`, `%portal`, `%portalenabled`). `ZoneID` is probably the zone restriction, with -1 = global (UNVERIFIED).
 - **VersTbl** (1 row): `VersNum=42` is the schema version. All other columns (`IconID, MetaID, DrawID, KindID, FavID, ZoneID, ObjID, ExitKindID, NoteID, StyleID, ExitID, PortalID, DirID`) are **next-id counters** for their tables (VERIFIED: each equals `max(id)+1`).
 - **DirTbl** (10): see §3.

@@ -42,6 +42,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     private readonly bool _ownsDispatcher;
     private readonly TimeProvider _time;
     private readonly Func<ITransport> _transportFactory;
+    private readonly bool _defaultTransport;
     private readonly Dictionary<ScriptLanguage, IScriptEngine> _engines = new();
     private readonly Dictionary<string, MsdpValue> _msdp = new(StringComparer.OrdinalIgnoreCase);
     private readonly AnsiParser _parser;
@@ -87,7 +88,8 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     /// <param name="options">Behavioural options.</param>
     /// <param name="dispatcher">Script-thread dispatcher; a <see cref="ScriptThreadDispatcher"/> is created (and owned) if null.</param>
     /// <param name="timeProvider">Clock for timers, alarms and timestamps (inject a fake one in tests).</param>
-    /// <param name="transportFactory">Creates the transport for each connection attempt (default: <see cref="TcpTransport"/>).</param>
+    /// <param name="transportFactory">Creates the transport for each connection attempt (default: a <see cref="TcpTransport"/> with
+    /// <see cref="ClientSessionOptions.ConnectTimeout"/> and <see cref="ClientSessionOptions.Proxy"/>).</param>
     public ClientSession(
         Profile profile,
         ClientSessionOptions? options = null,
@@ -102,7 +104,9 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         if (_dispatcher is ScriptThreadDispatcher std && _ownsDispatcher)
             std.UnhandledException += (_, ex) => Error($"Unhandled exception: {ex.Message}");
         _time = timeProvider ?? TimeProvider.System;
-        _transportFactory = transportFactory ?? (() => new TcpTransport());
+        // The default transport reads the options at each attempt, so a changed timeout or proxy applies from the next connect.
+        _defaultTransport = transportFactory is null;
+        _transportFactory = transportFactory ?? (() => new TcpTransport { ConnectTimeout = Options.ConnectTimeout, Proxy = Options.Proxy });
 
         Encoding = TextEncodings.Resolve(profile.Encoding);
         _decoder = new IncrementalTextDecoder(Encoding, Options.Latin1Fallback);
@@ -332,7 +336,8 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         var previous = Interlocked.Exchange(ref _connection, connection);
         if (previous is not null) await previous.DisposeAsync().ConfigureAwait(false);
 
-        Post(() => SetStatus($"Connecting to {endpoint}..."));
+        var via = _defaultTransport && Options.Proxy is { IsEnabled: true } proxy ? $" via {proxy.Describe()}" : "";
+        Post(() => SetStatus($"Connecting to {endpoint}{via}..."));
         try
         {
             await connection.ConnectAsync(endpoint, cancellationToken).ConfigureAwait(false);
@@ -472,6 +477,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         };
         t.GmcpReceived += OnGmcp;
         t.OverrideGmcpHandshake = OverrideGmcpHandshake;
+        t.AcceptUnknownOption = (option, _) => HasTelnetTrigger(option);
         t.GmcpHandshakeSent += OnGmcpHandshakeSent;
         t.GmcpSupports = GmcpModulesFor(Profile);
         t.MsdpReceived += OnMsdp;
@@ -496,6 +502,23 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         };
         t.SetWindowSize(_cols, _rows);
         return t;
+    }
+
+    /// <summary>
+    /// True when an enabled trigger has a Telnet state (its own type or a condition's) for <paramref name="option"/>:
+    /// the option is then agreed to when the server offers or asks for it, so the trigger receives its subnegotiations
+    /// (cMUD: <c>#TRIGGER {Char.Name (%w)} {...} "" {telnet|param=200}</c> for ATCP).
+    /// </summary>
+    private bool HasTelnetTrigger(byte option)
+    {
+        foreach (var trigger in Profile.All<Trigger>())
+        {
+            if (trigger.Parent is null || !trigger.IsEffectivelyEnabled) continue;
+            if (trigger.TriggerType == TriggerConditionType.Telnet && trigger.Param == option) return true;
+            foreach (var condition in trigger.Conditions)
+                if (condition.ConditionType == TriggerConditionType.Telnet && condition.Param == option) return true;
+        }
+        return false;
     }
 
     private void OnTelnetData(ReadOnlySpan<byte> bytes)

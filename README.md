@@ -5,8 +5,8 @@ possibly iPad later. The aim is that cMUD users can bring their existing package
 
 - **Scripts** – the cMUD scripting language (cScript/zScript) and Lua, including cMUD's `zs` Lua API.
 - **Maps** – cMUD `.dbm` map databases open directly and save back in cMUD's own schema.
-- **Settings** – cMUD `.pkg` packages, XML and text exports, and session folders import without loss and can be
-  exported back to `.pkg`.
+- **Settings** – cMUD `.pkg` packages, XML and text exports, and session folders import without loss and go back to
+  cMUD with File › Export Settings (`.pkg` or cMUD XML; an unchanged package is written back row for row).
 - **Protocols** – telnet with MCCP v1/v2, GMCP, MSDP, MSSP, MXP, MSP, NAWS, TTYPE/MTTS, CHARSET, EOR/GA and TLS.
 
 Built with C# / .NET 10 and Avalonia 12.
@@ -175,13 +175,13 @@ display or xvfb; `libSkiaSharp.so` needs only `libfontconfig1`. Tests that need 
 | Project | What it is |
 |---|---|
 | [`src/AMud.Core`](src/AMud.Core) | Shared contracts: settings model, profile, styled text, script host and map service interfaces |
-| [`src/AMud.Client`](src/AMud.Client/README.md) | Session engine: connection, telnet, ANSI, MXP, triggers, alarms, logging |
+| [`src/AMud.Client`](src/AMud.Client/README.md) | Session engine: connection (SOCKS4/5 and telnet proxies, connect timeout), telnet, ANSI, MXP, triggers, alarms, logging |
 | [`src/AMud.ZScript`](src/AMud.ZScript/README.md) | cMUD scripting language: parser, interpreter, command processor, trigger patterns |
 | [`src/AMud.Lua`](src/AMud.Lua/README.md) | Lua 5.4 engine with cMUD's `zs` API and the native `amud` API |
 | [`src/AMud.Mapper`](src/AMud.Mapper/README.md) | Map model, `.dbm` storage, pathfinding, speedwalks, room tracking and automapper |
 | `src/AMud.Mapper.UI` | Avalonia map view (described in the Mapper README) |
 | [`src/AMud.Import`](src/AMud.Import/README.md) | cMUD package/XML/text import and export, and the native `.amud.json` profile format |
-| [`src/AMud.App`](src/AMud.App/README.md) | Desktop UI: several sessions as tabs, each a dock layout (the map, named windows, status strip, button bar and debugger dock, tab, float or pin around the output; saved per session), each with the zScript and Lua engines and their UI (`IClientUi`: named windows, dialogs, find, debugger, help, sounds, packages); cMUD's auto-reconnect, timestamps, #MENU and MXP link menus; passwords in the platform's credential store |
+| [`src/AMud.App`](src/AMud.App/README.md) | Desktop UI: several sessions as tabs, each a dock layout (the map, named windows, status strip, status window, four button bars and debugger dock, tab, float or pin around the output; saved per session), each with the zScript and Lua engines and their UI (`IClientUi`: named windows, dialogs, find, debugger, help, sounds, packages); cMUD's auto-reconnect, timestamps, #MENU and MXP link menus, the status bar (coloured items, clickable gauges, MXP gauges and stats, timers), button appearance, colour schemes; File › Export Settings, the syntax check and Compatibility Report, cMUD's command-line keys, proxies, map favourites and zone scripts; passwords in the platform's credential store |
 | `tests/*` | xUnit tests for each project |
 
 Everything except `AMud.App` and `AMud.Mapper.UI` is UI-free and platform-neutral, so a future iPad front-end can

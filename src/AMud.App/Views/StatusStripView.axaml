@@ -1,9 +1,13 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AMud.App.ViewModels"
+             xmlns:v="using:AMud.App.Views"
+             xmlns:c="using:AMud.App.Controls"
              x:Class="AMud.App.Views.StatusStripView"
              x:DataType="vm:StatusStripViewModel">
-  <!-- Script status strip: gauges (#GAUGE) and status-bar items (#STATUS). A dock tool, under the output by default. -->
+  <!-- Script status strip: gauges (#GAUGE, gauge buttons, MXP <GAUGE>) and status-bar items (#STATUS, MXP <STAT>) in
+       their colours. A click on a gauge runs its command; a click on an item's MXP link runs the link. A dock tool,
+       under the output by default. -->
   <Border Classes="scriptStrip" x:Name="Strip">
     <WrapPanel>
       <ItemsControl ItemsSource="{Binding Gauges}">
@@ -14,10 +18,11 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:GaugeViewModel">
-            <Panel Classes="gauge" Width="{x:Static vm:GaugeViewModel.BarWidth}" ToolTip.Tip="{Binding Text}">
+            <Panel Classes="gauge" Classes.clickable="{Binding HasCommand}" Width="{Binding Width}" ToolTip.Tip="{Binding ToolTip}">
               <Border Background="{Binding Back}" CornerRadius="3" />
               <Border Background="{Binding Fill}" CornerRadius="3" HorizontalAlignment="Left" Width="{Binding FillWidth}" />
-              <TextBlock Text="{Binding Text}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Text}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                         Foreground="{Binding CaptionBrush, Converter={x:Static v:ValueConverters.NullIsUnset}}" />
             </Panel>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
@@ -30,7 +35,7 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:StatusItemViewModel">
-            <TextBlock Classes="statusItem" Text="{Binding Text}" ToolTip.Tip="{Binding Id}" />
+            <c:StyledTextBlock Classes="statusItem" Line="{Binding Line}" LinkCommand="{Binding LinkCommand}" ToolTip.Tip="{Binding Id}" />
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>

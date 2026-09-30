@@ -26,6 +26,27 @@ public sealed partial class NamedWindowViewModel(string name, int capacity, Acti
     /// <summary>Web addresses in its text are links (the session's <c>UrlLinks</c> preference).</summary>
     [ObservableProperty] public partial bool DetectUrls { get; set; } = true;
 
+    /// <summary>The window shows a timestamp column (the session's <c>ShowTime</c>, or <c>ShowTimeWindows</c>).</summary>
+    [ObservableProperty] public partial bool ShowTimestamps { get; set; }
+
+    /// <summary>The timestamps are the time since the previous line (<c>DeltaTime</c>).</summary>
+    [ObservableProperty] public partial bool DeltaTimestamps { get; set; }
+
+    /// <summary>The timestamps' <c>%time</c> format (the session's).</summary>
+    [ObservableProperty] public partial string TimestampFormat { get; set; } = AMud.App.Preferences.PreferenceCatalog.DefaultTimestampFormat;
+
+    /// <summary>#STYLE 3's colour of the timestamps, or null.</summary>
+    [ObservableProperty] public partial Avalonia.Media.IBrush? TimestampForeground { get; set; }
+
+    /// <summary>The colour behind selected text (<c>HighlightColor</c>), or null for the theme's.</summary>
+    [ObservableProperty] public partial Avalonia.Media.IBrush? SelectionBrush { get; set; }
+
+    /// <summary>The window's text colour (an imported cMUD window's style), or null for the theme's.</summary>
+    [ObservableProperty] public partial Avalonia.Media.IBrush? WindowForeground { get; set; }
+
+    /// <summary>The window's background, or null for the theme's.</summary>
+    [ObservableProperty] public partial Avalonia.Media.IBrush? WindowBackground { get; set; }
+
     /// <summary>Hidden by %autohide (its tab is not shown until it is shown again).</summary>
     [ObservableProperty] public partial bool IsHidden { get; set; }
 

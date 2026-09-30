@@ -125,6 +125,7 @@ public sealed class RoomTracker
     private readonly List<PendingMove> _queue = new();
     private readonly List<IRoomTextCapture> _captures = new();
     private int _currentRoomId = -1;
+    private int _forcedRoomId = -1;
     private MapperMode _mode = MapperMode.Follow;
 
     public RoomTracker(MapDatabase db, DirectionTable? directions = null, MapEditor? editor = null)
@@ -358,6 +359,16 @@ public sealed class RoomTracker
     /// </summary>
     public TrackResult OnRoomInfo(RoomObservation observation)
     {
+        var forced = _forcedRoomId;
+        _forcedRoomId = -1;
+        var result = Identify(observation, forced);
+        // The move now at the head of the queue may lead into a Force Entry room.
+        ConfirmForcedMoves();
+        return result;
+    }
+
+    private TrackResult Identify(RoomObservation observation, int forcedRoomId)
+    {
         if (Mode == MapperMode.Off) return new TrackResult(TrackOutcome.Stayed, CurrentRoom);
         PendingMove? move = null;
         if (_queue.Count > 0)
@@ -411,7 +422,8 @@ public sealed class RoomTracker
         // 3. No move: "look", or an unsolicited room change.
         if (target is null && move is null)
         {
-            if (from is not null && (observation.Name is null || NameMatches(from, observation)))
+            // A Force Entry room was entered without waiting for the MUD: its room text is taken as that room's.
+            if (from is not null && (observation.Name is null || NameMatches(from, observation) || forcedRoomId == fromId))
                 return Finish(new TrackResult(TrackOutcome.Stayed, from), from, observation, null, fromId);
             var located = LocateByText(observation);
             if (located is not null)
@@ -593,21 +605,62 @@ public sealed class RoomTracker
         }
     }
 
+    /// <summary>
+    /// Map mode: fills in what the room lacks from the observation and applies its reload flags (Room Properties ›
+    /// Other: "reload part of the room information the next time the room is entered while in Map Mode"). Each reload
+    /// flag is cleared once that part was loaded, so it reloads once. Exits reload by adding the observed exits the room
+    /// lacks and removing unexplored stubs the MUD no longer lists (real links stay).
+    /// </summary>
     private void UpdateRoomFromObservation(MapRoom room, RoomObservation obs)
     {
         using var scope = RecordScope();
-        var reload = room.Flags;
-        if (obs.Name is { Length: > 0 } name && (room.Name.Length == 0 || (reload & RoomFlags.Reload16) != 0 && room.Name != name))
-            Editor.SetProperty(room, nameof(MapRoom.Name), name);
-        if (obs.Description is { Length: > 0 } desc && (room.Description.Length == 0 || (reload & RoomFlags.Reload8) != 0) && room.Description != desc)
-            Editor.SetProperty(room, nameof(MapRoom.Description), desc);
+        using var group = Editor.Group("Update room");
+        var flags = room.Flags;
+        if (obs.Name is { Length: > 0 } name)
+        {
+            if ((room.Name.Length == 0 || room.ReloadName) && room.Name != name) Editor.SetProperty(room, nameof(MapRoom.Name), name);
+            flags &= ~RoomFlags.ReloadName;
+        }
+        if (obs.Description is { Length: > 0 } desc)
+        {
+            if ((room.Description.Length == 0 || room.ReloadDescription) && room.Description != desc)
+                Editor.SetProperty(room, nameof(MapRoom.Description), desc);
+            flags &= ~RoomFlags.ReloadDescription;
+        }
+        if (obs.Exits is not null)
+        {
+            if (room.ReloadExits) ReloadExits(room, obs);
+            flags &= ~RoomFlags.ReloadExits;
+        }
+        if (flags != room.Flags) Editor.SetProperty(room, nameof(MapRoom.Flags), flags);
         if (Options.UpdateVnums && obs.Vnum is { } v && room.Vnum != v && (room.Flags & RoomFlags.RealVnum) == 0 &&
             !Database.RoomsByVnum(v).Any(r => r.ZoneId == room.ZoneId && r.Id != room.Id))
         {
             Editor.SetProperty(room, nameof(MapRoom.Vnum), v);
             Editor.SetProperty(room, nameof(MapRoom.Flags), room.Flags | RoomFlags.RealVnum);
         }
-        if (obs.Flags is { } flags && room.UserString != flags) Editor.SetProperty(room, nameof(MapRoom.UserString), flags);
+        if (obs.Flags is { } userFlags && room.UserString != userFlags) Editor.SetProperty(room, nameof(MapRoom.UserString), userFlags);
+    }
+
+    /// <summary>"Reload exits": adds the observed exits the room lacks and removes the unexplored stubs it no longer lists.</summary>
+    private void ReloadExits(MapRoom room, RoomObservation obs)
+    {
+        AddObservedExits(room, obs);
+        var dirs = new HashSet<MapDir>();
+        var commands = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var oe in obs.Exits!)
+        {
+            var d = ExitDirection(oe);
+            if (d == MapDir.None) commands.Add(oe.Direction.Trim());
+            else dirs.Add(d);
+        }
+        foreach (var stub in Database.ExitsFrom(room.Id).Where(e => e.IsStub).ToList())
+        {
+            var listed = stub.Command.Length > 0 && !Directions.TryGetDirection(stub.Command, out _)
+                ? commands.Contains(stub.Command.Trim())
+                : dirs.Contains(stub.Direction);
+            if (!listed) Editor.Unlink(stub.Id);
+        }
     }
 
     private MapZone ChooseZone(MapRoom from, RoomObservation obs)
@@ -736,6 +789,32 @@ public sealed class RoomTracker
     {
         _queue.Add(move);
         QueueChanged?.Invoke(this, EventArgs.Empty);
+        ConfirmForcedMoves();
+    }
+
+    /// <summary>
+    /// "Force Entry" (Room Properties › Other: "forces the mapper to move you to this room without checking the MUD
+    /// output first"): while the oldest queued move leads along a known link (or portal) into a room with
+    /// <see cref="MapRoom.ForceEntry"/>, it is confirmed at once. Room text that then arrives without a queued move is
+    /// taken as that room's, even when its name does not match.
+    /// </summary>
+    private void ConfirmForcedMoves()
+    {
+        while (Mode != MapperMode.Off && _queue.Count > 0 && _currentRoomId >= 0)
+        {
+            var move = _queue[0];
+            var exit = ResolveExit(move, _currentRoomId);
+            var target = exit is { IsStub: false } ? Database.GetRoom(exit.ToId)
+                : move.Portal is { } portal ? Database.GetRoom(portal.ToId) : null;
+            if (target is not { ForceEntry: true }) return;
+            _queue.RemoveAt(0);
+            QueueChanged?.Invoke(this, EventArgs.Empty);
+            if (exit is { Tested: false } && Mode == MapperMode.Map && exit.ToId == target.Id)
+                using (RecordScope()) Editor.SetProperty(exit, nameof(MapExit.Tested), true);
+            var via = exit is not null && exit.ToId == target.Id ? exit : null;
+            _forcedRoomId = target.Id;
+            ChangeRoom(target.Id, RoomChangeReason.Moved, via);
+        }
     }
 
     private void ChangeRoom(int roomId, RoomChangeReason reason, MapExit? via)

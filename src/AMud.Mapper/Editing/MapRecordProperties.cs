@@ -95,7 +95,12 @@ public static class MapRecordProperties
             .Add(nameof(MapRoom.DateAdded), r => r.DateAdded, (r, v) => r.DateAdded = v)
             .Add(nameof(MapRoom.ServerId), r => r.ServerId, (r, v) => r.ServerId = v)
             .Add(nameof(MapRoom.ZoneId), r => r.ZoneId, (r, v) => r.ZoneId = v)
-            .Add(nameof(MapRoom.DoNotEnter), r => r.DoNotEnter, (r, v) => r.DoNotEnter = v));
+            .Add(nameof(MapRoom.DoNotEnter), r => r.DoNotEnter, (r, v) => r.DoNotEnter = v)
+            .Add(nameof(MapRoom.ReloadName), r => r.ReloadName, (r, v) => r.ReloadName = v)
+            .Add(nameof(MapRoom.ReloadDescription), r => r.ReloadDescription, (r, v) => r.ReloadDescription = v)
+            .Add(nameof(MapRoom.ReloadExits), r => r.ReloadExits, (r, v) => r.ReloadExits = v)
+            .Add(nameof(MapRoom.ForceEntry), r => r.ForceEntry, (r, v) => r.ForceEntry = v)
+            .Add(nameof(MapRoom.LoadBits), r => r.LoadBits, (r, v) => r.LoadBits = v));
         Register(new PropertyTable<MapExit>()
             .Add(nameof(MapExit.ReverseId), r => r.ReverseId, (r, v) => r.ReverseId = v)
             .Add(nameof(MapExit.FromId), r => r.FromId, (r, v) => r.FromId = v)

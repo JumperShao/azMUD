@@ -56,6 +56,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         {
             if (e.PropertyName == nameof(StatusStripViewModel.HasContent)) OnPropertyChanged(nameof(HasStatusStrip));
         };
+        InitStatusBar();
         // Fallback refresh of the gauges and status items (variables normally trigger a refresh themselves).
         _statusTimer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => RefreshStatusStrip());
         Mapper = new MapperViewModel(shell.Windows.ShowRoomPropertiesAsync)
@@ -65,6 +66,12 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             Dialogs = shell.Windows as IMapperDialogs,
         };
         Mapper.OpenPreferences = () => Shell.ShowPreferencesAsync("Mapper", sessionScope: true, this);
+        Mapper.EditSetting = EditSetting; // Edit Room Script, Zone Script
+        Mapper.PickSaveFile = shell.Windows.PickSaveFileAsync;
+        Mapper.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MapperViewModel.ActionText) && Mapper.ActionText.Length > 0) StatusText = Mapper.ActionText;
+        };
         Find = new FindViewModel(Output);
         Debugger = new DebuggerViewModel(this);
         Layout = new SessionLayout(this);
@@ -158,7 +165,8 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
 
     public ObservableCollection<ButtonBarItemViewModel> Buttons { get; } = [];
 
-    public bool HasButtons => Buttons.Count > 0;
+    /// <summary>Some button bar has buttons (or gauges).</summary>
+    public bool HasButtons => ButtonBars.Any(b => b.HasButtons);
 
     /// <summary>The tab is the one shown (set by the shell).</summary>
     [ObservableProperty] public partial bool IsActive { get; set; }
@@ -467,6 +475,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         Input.IsPasswordMode = false;
 
         if (AMud.App.Preferences.PreferenceService.MigrateProfile(profile)) Shell.Library.MarkDirty(profile);
+        if (CmudConfigColors.Apply(profile)) Shell.Library.MarkDirty(profile); // an imported package's window colours
         var session = Shell.SessionFactory.Create(profile);
         _session = session;
         Attach(session);
@@ -584,7 +593,8 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             ReconnectCommand.NotifyCanExecuteChanged();
         });
         s.EchoModeChanged += (_, password) => Enqueue(s, () => Input.IsPasswordMode = password);
-        s.StatusChanged += (_, text) => Enqueue(s, () => StatusText = text);
+        // The status line may carry %ansi colours and MXP (#STATUS): the window's status bar shows its plain text.
+        s.StatusChanged += (_, text) => Enqueue(s, () => StatusText = AMud.ZScript.Runtime.DisplayText.ToLine(text).Text);
     }
 
     private readonly record struct SessionEvent(IMudSession Source, StyledLine? Line, Action? Apply);
@@ -699,18 +709,8 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         if (item is null or Gauge or StatusBarItem or ClassFolder) ScheduleStatusRefresh();
     }
 
-    private void RebuildButtons()
-    {
-        foreach (var b in Buttons) b.Detach();
-        Buttons.Clear();
-        if (_session?.Profile is { } profile)
-            foreach (var b in profile.Active<Button>())
-            {
-                if (b.Type == ButtonType.Gauge) continue; // gauges are drawn in the status strip
-                Buttons.Add(new ButtonBarItemViewModel(b, RunScript, ExpandCaption, SetButtonVariable, caption => MenuCaption = caption));
-            }
-        OnPropertyChanged(nameof(HasButtons));
-    }
+    /// <summary>Rebuilds the button bars from the profile's buttons (and the gauges placed on a bar): see <see cref="BuildButtonBars"/>.</summary>
+    private void RebuildButtons() => BuildButtonBars();
 
     /// <summary>Expands a caption (buttons, menus, gauges: <c>HP @hp</c>) with zScript; unchanged without scripting.</summary>
     internal string ExpandCaption(string caption)
@@ -735,6 +735,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         if (session is not ClientMudSession client) return;
         client.Client.Ui = new SessionUi(this, client);
         AttachFeatures(client);
+        AttachStatusBar(client);
         AttachReconnect(client);
         AttachAutoLog(client);
         if (client.Scripting is null) return;
@@ -771,6 +772,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     {
         _statusTimer.Stop();
         DetachFeatures();
+        DetachStatusBar();
         DetachReconnect();
         DetachAutoLog();
         if (_scriptedClient is { } client)
@@ -788,6 +790,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         if (sender is AMud.Client.ClientSession { Profile: var changed }) Shell.Library.MarkDirty(changed);
         ScheduleStatusRefresh();
         ScheduleEditorSync(item);
+        if (item is null or LocationSetting) Dispatcher.UIThread.Post(Mapper.RefreshLocations, DispatcherPriority.Background); // #LOC markers
         if (item is null or Button or ClassFolder or MenuItem)
             Dispatcher.UIThread.Post(() =>
             {
@@ -824,6 +827,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     /// <summary>Re-evaluates the gauges and status items of the session's profile (script thread = UI thread).</summary>
     public void RefreshStatusStrip()
     {
+        UpdateTimers();
         if ((_session as ClientMudSession)?.Scripting is not { } scripting) return;
         StatusStrip.Refresh(_session!.Profile, scripting.TryExpand, scripting.TryEvaluate);
         foreach (var b in Buttons) b.RefreshCaption();
@@ -847,10 +851,8 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         var named = FindNamedWindow(name);
         if (named is null)
         {
-            named = new NamedWindowViewModel(name, Shell.Prefs.GetInt("MemChild", _session?.Profile), CloseNamedWindow, Display, OpenLinkCommand)
-            {
-                DetectUrls = DetectUrls,
-            };
+            named = new NamedWindowViewModel(name, Shell.Prefs.GetInt("MemChild", _session?.Profile), CloseNamedWindow, Display, OpenLinkCommand);
+            ApplyWindowDisplay(named);
             NamedWindows.Add(named);
             SelectedNamedWindow ??= named;
         }

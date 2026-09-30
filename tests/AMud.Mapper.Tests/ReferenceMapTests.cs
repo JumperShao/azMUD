@@ -34,6 +34,11 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         Assert.Equal(258, db.Zones.Count);
         Assert.Equal(301, db.Labels.Count);
         Assert.Equal(226, db.Notes.Count);
+        Assert.Equal(["jolly farmer", "silly rat"], db.FavoriteTree().Select(t => t.Favorite.Name));
+        Assert.Equal("jolly farmer", db.FavoriteFor(40231)!.Name);
+        // The one zone script in the record form (docs §4.2) and the bare "All" room scripts.
+        Assert.Equal("#T+ \"Insanitaria\"", MapScripts.EntryScript(db.Zones.Get(285)!.Script));
+        Assert.Equal("", MapScripts.EntryScript(db.GetRoom(16252)!.Script));
         Assert.Equal(45629, db.Version.GetCounter("ObjID"));
         Assert.Equal(146823, db.Version.GetCounter("ExitID"));
 

@@ -49,7 +49,7 @@ public class PreferencesTests
         Assert.Equal(PreferenceScope.Profile, catalog["zMUDCompat"].Scope);
         Assert.Equal(PreferenceScope.App, catalog["HistoryNum"].Scope);
         Assert.Equal(PreferenceScope.ProfileWithAppDefault, catalog["ForeCol4"].Scope);
-        Assert.Null(catalog.Find("Clock")); // not implemented: the engine keeps it as pref.Clock
+        Assert.Null(catalog.Find("SpellCheck")); // not implemented: the engine keeps it as pref.SpellCheck
     }
 
     [Fact]
@@ -164,9 +164,9 @@ public class PreferencesTests
             Assert.Equal("0", profile.FindVariable("compat")!.Value);
             Assert.True(AMud.ZScript.ZScriptEngine.IsZMudCompatible(profile));
             // An id the registry does not know is kept by the engine, as before.
-            s.Input.Submit("#CALL %pref(Clock, 0);#VAR clock %pref(Clock)");
+            s.Input.Submit("#CALL %pref(SpellCheck, 0);#VAR clock %pref(SpellCheck)");
             Ui.Drain();
-            Assert.Equal("0", profile.Options["pref.Clock"]);
+            Assert.Equal("0", profile.Options["pref.SpellCheck"]);
             Assert.Equal("0", profile.FindVariable("clock")!.Value);
             store.Save(h.ViewModel.Preferences);
         }

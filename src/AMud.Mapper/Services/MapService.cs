@@ -245,7 +245,8 @@ public sealed class MapService : IMapService
     /// <summary>
     /// Reads a room property by cMUD name: name, desc, shortname/id, notes, kind, kindname, color, cost, zone,
     /// zonename, x, y, z, vnum/num, key, userstr/roomflags, userint, hint, script/com, contents, enabled,
-    /// donotenter, exits, load, flags. Returns null for unknown rooms or keys.
+    /// donotenter, exits, load (<c>%roomload</c>: 1 name, 2 description, 4 exits, 8 real vnum; <see cref="MapRoom.LoadBits"/>),
+    /// forceentry, flags. Returns null for unknown rooms or keys.
     /// </summary>
     public string? GetRoomProperty(int id, string key)
     {
@@ -278,7 +279,8 @@ public sealed class MapService : IMapService
             "enabled" => r.Enabled ? "1" : "0",
             "donotenter" => r.DoNotEnter ? "1" : "0",
             "exits" or "exit" => RoomExits(id),
-            "load" or "reload" => GetReloadBits(r).ToString(CultureInfo.InvariantCulture),
+            "load" or "reload" => r.LoadBits.ToString(CultureInfo.InvariantCulture),
+            "forceentry" or "force" => r.ForceEntry ? "1" : "0",
             "flags" or "rawflags" => ((int)r.Flags).ToString(CultureInfo.InvariantCulture),
             "labeldir" => ((int)r.LabelDir).ToString(CultureInfo.InvariantCulture),
             _ => null,
@@ -318,7 +320,8 @@ public sealed class MapService : IMapService
             case "enabled": Editor.SetProperty(r, nameof(MapRoom.Enabled), IsTrue(value)); break;
             case "donotenter": Editor.SetProperty(r, nameof(MapRoom.Cost), IsTrue(value) ? MapRoom.DoNotEnterCost : 0); break;
             case "exits" or "exit": SetRoomExits(id, value); break;
-            case "load" or "reload": SetReloadBits(r, Int()); break;
+            case "load" or "reload": Editor.SetProperty(r, nameof(MapRoom.LoadBits), Int()); break;
+            case "forceentry" or "force": Editor.SetProperty(r, nameof(MapRoom.ForceEntry), IsTrue(value)); break;
             case "flags" or "rawflags": Editor.SetProperty(r, nameof(MapRoom.Flags), (RoomFlags)Int()); break;
             case "labeldir": Editor.SetProperty(r, nameof(MapRoom.LabelDir), MapDirs.FromCode(Int())); break;
             case "mobs" or "mob" or "roommob": _roomCounts[(id, "mobs")] = Int(); break;
@@ -344,31 +347,6 @@ public sealed class MapService : IMapService
         }
         var byName = Database.RoomKinds.FirstOrDefault(k => k.Name.Equals(v, StringComparison.OrdinalIgnoreCase));
         if (byName is not null) Editor.SetRoomKind(r.Id, byName.Id);
-    }
-
-    /// <summary>
-    /// <c>%roomload</c> bits: 1 name, 2 description, 4 exits, 8 real vnum. Stored bits (INFERRED): 16 = name,
-    /// 8 = description, 32 = exits, 1024 = real vnum.
-    /// </summary>
-    private static int GetReloadBits(MapRoom r)
-    {
-        var f = r.Flags;
-        var bits = 0;
-        if ((f & RoomFlags.Reload16) != 0) bits |= 1;
-        if ((f & RoomFlags.Reload8) != 0) bits |= 2;
-        if ((f & RoomFlags.Reload32) != 0) bits |= 4;
-        if ((f & RoomFlags.RealVnum) != 0) bits |= 8;
-        return bits;
-    }
-
-    private void SetReloadBits(MapRoom r, int bits)
-    {
-        var f = r.Flags & ~(RoomFlags.ReloadAll | RoomFlags.RealVnum);
-        if ((bits & 1) != 0) f |= RoomFlags.Reload16;
-        if ((bits & 2) != 0) f |= RoomFlags.Reload8;
-        if ((bits & 4) != 0) f |= RoomFlags.Reload32;
-        if ((bits & 8) != 0) f |= RoomFlags.RealVnum;
-        Editor.SetProperty(r, nameof(MapRoom.Flags), f);
     }
 
     // =================================================================== room resolution
@@ -587,6 +565,17 @@ public sealed class MapService : IMapService
         var opts = zone?.Trim() == "-1" && Tracker.CurrentRoom is { } cur ? PathOptions with { RestrictToZone = cur.ZoneId } : PathOptions;
         return PathFinder.FindPath(CurrentRoomId, to, opts);
     }
+
+    /// <summary>
+    /// The walk from the current room to room <paramref name="roomKey"/> (a favourite's Walk To Room), with
+    /// <see cref="PathOptions"/>; null when there is no current room or no path.
+    /// </summary>
+    public MapPath? PathToRoom(int roomKey) =>
+        CurrentRoomId < 0 || Database.GetRoom(roomKey) is null ? null : PathFinder.FindPath(CurrentRoomId, roomKey, PathOptions);
+
+    /// <summary>The walk to favourite <paramref name="favoriteId"/>'s room (double-click in the Favorites list), or null.</summary>
+    public MapPath? FavoritePath(int favoriteId) =>
+        Database.Favorites.Get(favoriteId) is { IsFolder: false } fav ? PathToRoom(fav.RoomId) : null;
 
     /// <summary><c>%pathfrom([from], tokey)</c>: speedwalk between two rooms (from defaults to the current room).</summary>
     public string? PathFrom(int? fromRoomKey, int toRoomKey) =>

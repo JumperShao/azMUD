@@ -67,6 +67,39 @@ public static class ZMudSourceDetector
         }
     }
 
+    /// <summary>
+    /// Detects zMUD-only syntax in one setting's script (cMUD's Compatibility Report over a package): the constructs the
+    /// zMUD-source conversion would change or flag (<c>@var = value</c>, <c>[expr]</c>, <c>&lt;@var&gt;</c>, <c>%%1</c>,
+    /// single <c>|</c>/<c>&amp;</c>, <c>#GALIAS</c>/<c>#GVAR</c>, <c>#MENU</c> paths...), without changing anything.
+    /// <paramref name="inputTrigger"/>: the script of a command-input (#ONINPUT) trigger.
+    /// </summary>
+    public static ZMudSourceDetection DetectScript(string script, bool inputTrigger = false)
+    {
+        if (string.IsNullOrWhiteSpace(script)) return ZMudSourceDetection.None;
+        var issues = new List<(CompatibilityIssueKind Kind, string Message)>();
+        try
+        {
+            new ZMudScriptConverter((kind, message) => issues.Add((kind, message))).ConvertScript(script, inputTrigger);
+        }
+        catch (Exception ex) when (ex is FormatException or InvalidOperationException or ArgumentException)
+        {
+            return ZMudSourceDetection.None;
+        }
+        var evidence = issues
+            .Where(i => i.Kind != CompatibilityIssueKind.Info && !Ambiguous.Any(a => i.Message.Contains(a, StringComparison.Ordinal)))
+            .Select(i => i.Message)
+            .Distinct()
+            .ToList();
+        return new ZMudSourceDetection(evidence.Count > 0, evidence.Take(5).ToList(), evidence.Count);
+    }
+
+    /// <summary>
+    /// The cMUD event a zMUD special alias name became (<c>atconnect</c> → <c>onConnect</c>, KB 2736), or null. cMUD no
+    /// longer runs these aliases by themselves.
+    /// </summary>
+    public static string? SpecialAliasEvent(string aliasName) =>
+        ZScriptTextReader.SpecialAliases.TryGetValue(aliasName.Trim(), out var e) ? e : null;
+
     private static string FirstSentence(string message)
     {
         var end = message.IndexOf("; ", StringComparison.Ordinal);

@@ -1,39 +1,102 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AMud.App.ViewModels"
+             xmlns:v="using:AMud.App.Views"
              x:Class="AMud.App.Views.ButtonBarView"
-             x:DataType="vm:SessionViewModel">
-  <!-- The button bar (#BUTTON settings): a dock tool, above the output by default. -->
-  <Border Classes="buttonBarArea">
-    <ItemsControl Classes="buttonBar" ItemsSource="{Binding Buttons}">
-      <ItemsControl.ItemsPanel>
-        <ItemsPanelTemplate>
-          <WrapPanel />
-        </ItemsPanelTemplate>
-      </ItemsControl.ItemsPanel>
-      <ItemsControl.ItemTemplate>
-        <DataTemplate x:DataType="vm:ButtonBarItemViewModel">
-          <Panel>
-            <Border Classes="buttonSeparator" IsVisible="{Binding IsSeparator}" />
-            <Button Content="{Binding Caption}" Command="{Binding ClickCommand}" ToolTip.Tip="{Binding ToolTip}"
-                    Classes.on="{Binding IsOn}" IsVisible="{Binding IsPlainButton}" />
-            <DropDownButton Content="{Binding Caption}" ToolTip.Tip="{Binding ToolTip}" IsVisible="{Binding IsMenu}">
-              <DropDownButton.Flyout>
-                <MenuFlyout ItemsSource="{Binding MenuItems}">
-                  <MenuFlyout.ItemContainerTheme>
-                    <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:ButtonMenuItemViewModel">
-                      <Setter Property="Header" Value="{Binding Caption}" />
-                      <Setter Property="Command" Value="{Binding ClickCommand}" />
-                      <Setter Property="ItemsSource" Value="{Binding Children}" />
-                      <Setter Property="IsEnabled" Value="{Binding !IsSeparator}" />
-                    </ControlTheme>
-                  </MenuFlyout.ItemContainerTheme>
-                </MenuFlyout>
-              </DropDownButton.Flyout>
-            </DropDownButton>
-          </Panel>
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
+             x:DataType="vm:ButtonBarViewModel">
+  <!-- One of the four button bars (#BUTTON settings): a dock tool on its ToolbarN edge, or fixed on the output's edge.
+       Buttons are in stacks (a stacked button goes under the previous one); right-aligned ones go to the end. -->
+  <Border Classes="buttonBarArea" Classes.vertical="{Binding IsVertical}">
+    <Border.DataTemplates>
+      <DataTemplate DataType="vm:ButtonStackViewModel">
+        <ItemsControl ItemsSource="{Binding Items}" Classes="buttonBar">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="{Binding $parent[ItemsControl].((vm:ButtonStackViewModel)DataContext).Orientation, FallbackValue=Vertical}" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+        </ItemsControl>
+      </DataTemplate>
+      <DataTemplate DataType="vm:ButtonBarGaugeViewModel">
+        <Panel Classes="gauge barGauge" Classes.clickable="{Binding Gauge.HasCommand}" Width="{Binding Gauge.Width}"
+               Height="{Binding Gauge.Height, Converter={x:Static v:ValueConverters.NaNIsUnset}}" ToolTip.Tip="{Binding Gauge.ToolTip}">
+          <Border Background="{Binding Gauge.Back}" CornerRadius="3" />
+          <Border Background="{Binding Gauge.Fill}" CornerRadius="3" HorizontalAlignment="Left" Width="{Binding Gauge.FillWidth}" />
+          <TextBlock Text="{Binding Gauge.Text}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                     Foreground="{Binding Gauge.CaptionBrush, Converter={x:Static v:ValueConverters.NullIsUnset}}" />
+        </Panel>
+      </DataTemplate>
+      <DataTemplate DataType="vm:ButtonBarItemViewModel">
+        <Panel>
+          <Border Classes="buttonSeparator" IsVisible="{Binding IsSeparator}" />
+          <Button Command="{Binding ClickCommand}" ToolTip.Tip="{Binding ToolTip}" IsVisible="{Binding IsPlainButton}"
+                  Classes.on="{Binding IsOn}" Classes.toolStyle="{Binding IsToolStyle}" Classes.inset="{Binding IsInset}"
+                  Background="{Binding Background, Converter={x:Static v:ValueConverters.NullIsUnset}}"
+                  Foreground="{Binding Foreground, Converter={x:Static v:ValueConverters.NullIsUnset}}"
+                  Width="{Binding Width, Converter={x:Static v:ValueConverters.NaNIsUnset}}"
+                  Height="{Binding Height, Converter={x:Static v:ValueConverters.NaNIsUnset}}">
+            <StackPanel Orientation="{Binding ImageOrientation}" Spacing="{Binding ImageSpacing}" HorizontalAlignment="Center">
+              <Image Source="{Binding Image}" IsVisible="{Binding HasImage}" MaxWidth="32" MaxHeight="32" Stretch="Uniform" StretchDirection="DownOnly" />
+              <TextBlock Text="{Binding Caption}" IsVisible="{Binding HasCaption}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <!-- A multi-state button: the current state's caption and colour; its menu picks a state. -->
+          <DropDownButton ToolTip.Tip="{Binding ToolTip}" IsVisible="{Binding IsMultiState}" Classes="multiState"
+                          Classes.toolStyle="{Binding IsToolStyle}"
+                          Background="{Binding Background, Converter={x:Static v:ValueConverters.NullIsUnset}}"
+                          Foreground="{Binding Foreground, Converter={x:Static v:ValueConverters.NullIsUnset}}"
+                          Width="{Binding Width, Converter={x:Static v:ValueConverters.NaNIsUnset}}"
+                          Height="{Binding Height, Converter={x:Static v:ValueConverters.NaNIsUnset}}"
+                          Content="{Binding Caption}">
+            <DropDownButton.Flyout>
+              <MenuFlyout ItemsSource="{Binding StateMenu}">
+                <MenuFlyout.ItemContainerTheme>
+                  <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:ButtonStateViewModel">
+                    <Setter Property="Header" Value="{Binding Caption}" />
+                    <Setter Property="Command" Value="{Binding SelectCommand}" />
+                    <Setter Property="ToggleType" Value="Radio" />
+                    <Setter Property="IsChecked" Value="{Binding IsCurrent}" />
+                  </ControlTheme>
+                </MenuFlyout.ItemContainerTheme>
+              </MenuFlyout>
+            </DropDownButton.Flyout>
+          </DropDownButton>
+          <DropDownButton Content="{Binding Caption}" ToolTip.Tip="{Binding ToolTip}" IsVisible="{Binding IsMenu}"
+                          Background="{Binding Background, Converter={x:Static v:ValueConverters.NullIsUnset}}"
+                          Foreground="{Binding Foreground, Converter={x:Static v:ValueConverters.NullIsUnset}}"
+                          Width="{Binding Width, Converter={x:Static v:ValueConverters.NaNIsUnset}}"
+                          Height="{Binding Height, Converter={x:Static v:ValueConverters.NaNIsUnset}}">
+            <DropDownButton.Flyout>
+              <MenuFlyout ItemsSource="{Binding MenuItems}">
+                <MenuFlyout.ItemContainerTheme>
+                  <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:ButtonMenuItemViewModel">
+                    <Setter Property="Header" Value="{Binding Caption}" />
+                    <Setter Property="Command" Value="{Binding ClickCommand}" />
+                    <Setter Property="ItemsSource" Value="{Binding Children}" />
+                    <Setter Property="IsEnabled" Value="{Binding !IsSeparator}" />
+                  </ControlTheme>
+                </MenuFlyout.ItemContainerTheme>
+              </MenuFlyout>
+            </DropDownButton.Flyout>
+          </DropDownButton>
+        </Panel>
+      </DataTemplate>
+    </Border.DataTemplates>
+    <DockPanel>
+      <ItemsControl DockPanel.Dock="{Binding EndDock}" ItemsSource="{Binding EndStacks}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="{Binding $parent[v:ButtonBarView].((vm:ButtonBarViewModel)DataContext).PanelOrientation, FallbackValue=Horizontal}" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+      </ItemsControl>
+      <ItemsControl ItemsSource="{Binding Stacks}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel Orientation="{Binding $parent[v:ButtonBarView].((vm:ButtonBarViewModel)DataContext).PanelOrientation, FallbackValue=Horizontal}" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+      </ItemsControl>
+    </DockPanel>
   </Border>
 </UserControl>

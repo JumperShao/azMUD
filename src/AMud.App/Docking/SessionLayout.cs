@@ -46,7 +46,9 @@ public sealed class SessionLayout : ObservableObject
         Output = new OutputDocument(session);
         Map = new MapTool(session.Mapper);
         StatusStrip = new StatusStripTool(session.StatusStrip);
-        ButtonBar = new ButtonBarTool(session);
+        StatusWindow = new StatusWindowTool(session.StatusStrip.Window);
+        ButtonBars = session.ButtonBars.Select(b => new ButtonBarTool(b)).ToList();
+        ButtonBar = ButtonBars[0];
         Debugger = new DebuggerTool(session.Debugger);
 
         Factory.DockableClosing += OnDockableClosing;
@@ -64,6 +66,16 @@ public sealed class SessionLayout : ObservableObject
         {
             if (e.PropertyName == nameof(StatusStripViewModel.HasContent)) SyncStrips();
         };
+        session.StatusStrip.Window.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(StatusWindowViewModel.HasContent)) SyncStrips();
+        };
+        foreach (var tool in ButtonBars)
+            tool.Bar.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ButtonBarViewModel.Edge)) Rehome(tool);
+                else if (e.PropertyName is nameof(ButtonBarViewModel.IsShownDocked)) SyncStrips();
+            };
         foreach (var window in session.NamedWindows) AddWindowTool(window);
 
         _root = Build(DefaultState(false));
@@ -82,12 +94,30 @@ public sealed class SessionLayout : ObservableObject
     public OutputDocument Output { get; }
     public MapTool Map { get; }
     public StatusStripTool StatusStrip { get; }
+
+    /// <summary>The status window (#STWIN).</summary>
+    public StatusWindowTool StatusWindow { get; }
+
+    /// <summary>Button bar 1 (<see cref="ButtonBars"/>[0]).</summary>
     public ButtonBarTool ButtonBar { get; }
+
+    /// <summary>The four button bars (cMUD's Toolbar1…Toolbar4).</summary>
+    public IReadOnlyList<ButtonBarTool> ButtonBars { get; }
+
     public DebuggerTool Debugger { get; }
 
-    /// <summary>Every tool of the tab: the fixed ones, then the named windows in the order they were created.</summary>
+    /// <summary>
+    /// Every tool of the tab: the fixed ones (button bars 2 to 4 only while they have buttons or are open), then the
+    /// named windows in the order they were created.
+    /// </summary>
     public IEnumerable<SessionTool> Tools =>
-        new SessionTool[] { Map, StatusStrip, ButtonBar, Debugger }.Concat(_session.NamedWindows.Select(WindowTool).OfType<SessionTool>());
+        new SessionTool[] { Map, StatusStrip, StatusWindow }
+            .Concat(ButtonBars.Where(b => b.Bar.Number == 1 || b.Bar.HasButtons || Locate(b) is not null))
+            .Append(Debugger)
+            .Concat(_session.NamedWindows.Select(WindowTool).OfType<SessionTool>());
+
+    /// <summary>Tools shown whenever they have something to show (the strips and the status window), unless closed.</summary>
+    private static bool IsAutoTool(SessionTool tool) => tool is StatusStripTool or ButtonBarTool or StatusWindowTool;
 
     /// <summary>Raised when a tool was opened, closed, moved, floated or docked (menus follow it).</summary>
     public event EventHandler? Changed;
@@ -104,8 +134,9 @@ public sealed class SessionLayout : ObservableObject
     {
         ToolIds.Map => Map,
         ToolIds.StatusStrip => StatusStrip,
-        ToolIds.ButtonBar => ButtonBar,
+        ToolIds.StatusWindow => StatusWindow,
         ToolIds.Debugger => Debugger,
+        _ when ButtonBars.FirstOrDefault(b => b.Id == id) is { } bar => bar,
         _ => _windowTools.GetValueOrDefault(id),
     };
 
@@ -128,7 +159,7 @@ public sealed class SessionLayout : ObservableObject
 
     /// <summary>The strip is on (it shows whenever it has content) or, for other tools, open.</summary>
     public bool IsEnabled(SessionTool tool) =>
-        tool is StatusStripTool or ButtonBarTool ? !_userClosed.Contains(tool.Id) : IsOpen(tool);
+        IsAutoTool(tool) ? !_userClosed.Contains(tool.Id) : IsOpen(tool);
 
     // ------------------------------------------------------------------ commands
 
@@ -141,7 +172,7 @@ public sealed class SessionLayout : ObservableObject
         if (_hidden.ContainsKey(tool)) Unhide(tool);
         else if (Locate(tool) is null) Open(tool);
         if (activate) Activate(tool);
-        if (tool is StatusStripTool or ButtonBarTool) SyncStrips();
+        if (IsAutoTool(tool)) SyncStrips();
         RaiseChanged();
     }
 
@@ -150,7 +181,7 @@ public sealed class SessionLayout : ObservableObject
     {
         if (_frozen) return;
         var location = Locate(tool);
-        if (tool is StatusStripTool or ButtonBarTool) _userClosed.Add(tool.Id);
+        if (IsAutoTool(tool)) _userClosed.Add(tool.Id);
         if (_hidden.Remove(tool) && location is null && tool is NamedWindowTool) ClosedTool(tool);
         if (location is not null) CloseTool(tool);
         RaiseChanged();
@@ -238,7 +269,7 @@ public sealed class SessionLayout : ObservableObject
     public void Reset()
     {
         if (_frozen) return;
-        var open = Tools.Where(t => t is not StatusStripTool and not ButtonBarTool && IsOpen(t)).ToList();
+        var open = Tools.Where(t => !IsAutoTool(t) && IsOpen(t)).ToList();
         _userClosed.Clear();
         _floatingWhenClosed.Clear();
         _lastFloatBounds.Clear();
@@ -407,11 +438,40 @@ public sealed class SessionLayout : ObservableObject
         RaiseChanged();
     }
 
-    /// <summary>The status strip and the button bar show while they have something to show (unless closed).</summary>
+    /// <summary>
+    /// The status strip, the status window and the button bars show while they have something to show (unless closed);
+    /// a bar on no edge, or fixed on the output's edge, is not a strip.
+    /// </summary>
     private void SyncStrips()
     {
         SyncStrip(StatusStrip, _session.StatusStrip.HasContent);
-        SyncStrip(ButtonBar, _session.HasButtons);
+        SyncStrip(StatusWindow, _session.StatusStrip.Window.HasContent);
+        foreach (var bar in ButtonBars) SyncStrip(bar, bar.Bar.IsShownDocked);
+    }
+
+    /// <summary>
+    /// A bar's edge changed (its <c>ToolbarN</c> preference): a bar docked in its home dock moves to the new edge; one the
+    /// user moved elsewhere stays there.
+    /// </summary>
+    private void Rehome(ButtonBarTool tool)
+    {
+        if (_frozen) return;
+        var home = DockedHome(tool);
+        _suppress++;
+        try
+        {
+            if (Locate(tool) is { Window: null, Pinned: false, Hidden: false, Dock: { } dock } location && dock.Id == home)
+            {
+                RemoveFromLayout(tool, location);
+                if (FindMainDock(home) is IDock stale) stale.Id = ""; // shared with another tool: it stays where it is
+                PlaceDocked(tool, home);
+            }
+            else if (_hidden.TryGetValue(tool, out var place) && place.DockId == home && FindMainDock(home) is IDock old)
+                old.Id = ""; // the bar comes back at its new edge
+        }
+        finally { _suppress--; }
+        SyncStrips();
+        RaiseChanged();
     }
 
     private void SyncStrip(SessionTool tool, bool hasContent)
@@ -455,7 +515,7 @@ public sealed class SessionLayout : ObservableObject
         finally { _suppress--; }
     }
 
-    private static bool IsHomeDock(string id) => id is DockIds.Right or DockIds.Bottom or DockIds.StatusStrip or DockIds.ButtonBar;
+    private static bool IsHomeDock(string id) => id is DockIds.Right or DockIds.Bottom or DockIds.StatusStrip or DockIds.StatusWindow || DockIds.IsButtonBar(id);
 
     // ------------------------------------------------------------------ Dock events
 
@@ -492,7 +552,7 @@ public sealed class SessionLayout : ObservableObject
             case NamedWindowTool window:
                 _session.CloseNamedWindow(window.Window.Name);
                 break;
-            case StatusStripTool or ButtonBarTool:
+            case StatusStripTool or ButtonBarTool or StatusWindowTool:
                 _userClosed.Add(tool.Id);
                 break;
             case DebuggerTool debugger:
@@ -522,9 +582,14 @@ public sealed class SessionLayout : ObservableObject
     {
         ToolHome.Right => DockIds.Right,
         ToolHome.StatusStrip => DockIds.StatusStrip,
-        ToolHome.ButtonBar => DockIds.ButtonBar,
+        ToolHome.StatusWindow => DockIds.StatusWindow,
+        ToolHome.ButtonBar => DockIds.ButtonBarOf(tool is ButtonBarTool bar ? bar.Bar.Number : 1),
         _ => DockIds.Bottom,
     };
+
+    /// <summary>The edge of the button bar whose home dock is <paramref name="dockId"/> (top for other ids).</summary>
+    private ButtonBarEdge EdgeOf(string dockId) =>
+        ButtonBars.FirstOrDefault(b => DockIds.ButtonBarOf(b.Bar.Number) == dockId)?.Bar.Edge ?? ButtonBarEdge.Top;
 
     private void PlaceDocked(SessionTool tool, string dockId, bool activateIfFirst = false)
     {
@@ -590,11 +655,17 @@ public sealed class SessionLayout : ObservableObject
         var dock = NewToolDock(id, null);
         switch (id)
         {
-            case DockIds.Right:
+            case DockIds.Right or DockIds.StatusWindow:
                 InsertBesideMain(dock);
                 break;
-            case DockIds.ButtonBar:
-                InsertInCenter(dock, CenterPosition.BeforeDocuments);
+            case var bar when DockIds.IsButtonBar(bar):
+                switch (EdgeOf(bar))
+                {
+                    case ButtonBarEdge.Bottom: InsertInCenter(dock, CenterPosition.AfterDocuments); break;
+                    case ButtonBarEdge.Left: InsertBesideCenter(dock, before: true); break;
+                    case ButtonBarEdge.Right: InsertBesideCenter(dock, before: false); break;
+                    default: InsertInCenter(dock, CenterPosition.BeforeDocuments); break;
+                }
                 break;
             case DockIds.StatusStrip:
                 InsertInCenter(dock, CenterPosition.AfterDocuments);
@@ -648,6 +719,29 @@ public sealed class SessionLayout : ObservableObject
             CenterPosition.AfterDocuments => index + 1,
             _ => list.Count,
         });
+    }
+
+    /// <summary>Left or right of the output's column (a vertical button bar), inside the main split.</summary>
+    private void InsertBesideCenter(IToolDock dock, bool before)
+    {
+        if (FindMainDock(DockIds.Documents) is not IDocumentDock documents)
+        {
+            InsertBesideMain(dock);
+            return;
+        }
+        IDock column = documents.Owner is IProportionalDock { Orientation: Orientation.Vertical } c ? c : documents;
+        if (column.Owner is IProportionalDock { Orientation: Orientation.Horizontal } row)
+        {
+            var index = row.VisibleDockables!.IndexOf(column);
+            InsertChild(row, dock, before ? index : index + 1);
+            return;
+        }
+        var wrapper = NewSplit(DockIds.Main, Orientation.Horizontal);
+        wrapper.Proportion = column.Proportion;
+        column.Proportion = double.NaN;
+        ReplaceChild(column.Owner as IDock ?? Root, column, wrapper);
+        Factory.AddDockable(wrapper, column);
+        InsertChild(wrapper, dock, before ? 0 : wrapper.VisibleDockables!.Count);
     }
 
     /// <summary>Inserts a dock into a split at <paramref name="index"/>, with a splitter between it and its neighbour.</summary>
@@ -736,12 +830,28 @@ public sealed class SessionLayout : ObservableObject
                 dock.MaxHeight = 120;
                 dock.GripMode = GripMode.AutoHide;
                 break;
-            case DockIds.ButtonBar:
-                dock.Alignment = Alignment.Top;
-                dock.Proportion = 0.06;
-                dock.MinHeight = 36;
-                dock.MaxHeight = 160;
+            case DockIds.StatusWindow:
+                dock.Alignment = Alignment.Right;
+                dock.Proportion = 0.2;
+                dock.MinWidth = 120;
+                break;
+            case var bar when DockIds.IsButtonBar(bar):
+                var edge = EdgeOf(bar!);
                 dock.GripMode = GripMode.AutoHide;
+                if (edge is ButtonBarEdge.Left or ButtonBarEdge.Right)
+                {
+                    dock.Alignment = edge == ButtonBarEdge.Left ? Alignment.Left : Alignment.Right;
+                    dock.Proportion = 0.08;
+                    dock.MinWidth = 44;
+                    dock.MaxWidth = 280;
+                }
+                else
+                {
+                    dock.Alignment = edge == ButtonBarEdge.Bottom ? Alignment.Bottom : Alignment.Top;
+                    dock.Proportion = 0.06;
+                    dock.MinHeight = 36;
+                    dock.MaxHeight = 160;
+                }
                 break;
             default:
                 dock.Alignment = Alignment.Bottom;
@@ -756,6 +866,7 @@ public sealed class SessionLayout : ObservableObject
         ToolKind.Map => new WindowBounds { Width = 640, Height = 520 },
         ToolKind.Debugger => new WindowBounds { Width = 760, Height = 460 },
         ToolKind.StatusStrip or ToolKind.ButtonBar => new WindowBounds { Width = 520, Height = 90 },
+        ToolKind.StatusWindow => new WindowBounds { Width = 260, Height = 300 },
         _ => new WindowBounds { Width = 520, Height = 320 },
     };
 
@@ -771,8 +882,9 @@ public sealed class SessionLayout : ObservableObject
 
     // ------------------------------------------------------------------ building from a LayoutState
 
-    private static LayoutState DefaultState(bool mapOpen)
+    private LayoutState DefaultState(bool mapOpen)
     {
+        var barOnTop = ButtonBar.Bar.Edge == ButtonBarEdge.Top;
         var center = new LayoutNode
         {
             Type = LayoutNode.SplitType,
@@ -781,11 +893,12 @@ public sealed class SessionLayout : ObservableObject
             Proportion = mapOpen ? 0.68 : null,
             Children =
             [
-                new LayoutNode { Id = DockIds.ButtonBar, Items = [new LayoutItem { Id = ToolIds.ButtonBar }] },
                 new LayoutNode { Type = LayoutNode.DocumentsType, Id = DockIds.Documents, Items = [new LayoutItem { Id = ToolIds.Output }] },
                 new LayoutNode { Id = DockIds.StatusStrip, Items = [new LayoutItem { Id = ToolIds.StatusStrip }] },
             ],
         };
+        // Bar 1 above the output by default; on another edge it is placed when it first has buttons.
+        if (barOnTop) center.Children!.Insert(0, new LayoutNode { Id = DockIds.ButtonBar, Items = [new LayoutItem { Id = ToolIds.ButtonBar }] });
         var main = new LayoutNode { Type = LayoutNode.SplitType, Id = DockIds.Main, Orientation = "horizontal", Children = [center] };
         if (mapOpen) main.Children.Add(new LayoutNode { Id = DockIds.Right, Proportion = 0.32, Items = [new LayoutItem { Id = ToolIds.Map }] });
         return new LayoutState { Root = main };

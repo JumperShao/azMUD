@@ -42,9 +42,10 @@ public sealed class RoomFolders(Profile profile, Action<SettingItem?> notifyChan
                 if (RoomOf(folder) is { } id) yield return (folder, id);
     }
 
-    /// <summary>The room key a folder inside a map object stands for, or null.</summary>
+    /// <summary>The room key a folder inside a map object stands for, or null (always null for a zone folder).</summary>
     public static int? RoomOf(ClassFolder folder)
     {
+        if (folder.GetExtension(ZoneFolders.ZoneExtension) is not null) return null;
         var text = folder.GetExtension(RoomExtension) ?? folder.Name;
         return int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) && id >= 0 ? id : null;
     }
@@ -52,6 +53,43 @@ public sealed class RoomFolders(Profile profile, Action<SettingItem?> notifyChan
     /// <summary>The folder of room <paramref name="roomId"/>, or null when the room has none.</summary>
     public static ClassFolder? Find(Profile profile, int roomId) =>
         roomId < 0 ? null : All(profile).Where(r => r.RoomId == roomId).Select(r => r.Folder).FirstOrDefault();
+
+    /// <summary>
+    /// The map object of <paramref name="profile"/> (its first <see cref="ClassObjectType.Map"/> folder), created at the
+    /// top of the profile when there is none, named after the map file as cMUD names it ("AardMap Map"). Callers that
+    /// create it should tell the session the settings changed.
+    /// </summary>
+    public static ClassFolder GetOrCreateMapObject(Profile profile, MapDatabase map) =>
+        MapObjects(profile).FirstOrDefault() ?? profile.Root.Add(new ClassFolder
+        {
+            Name = (map.FilePath is { } file ? Path.GetFileNameWithoutExtension(file) : "Map") + " Map",
+            ObjectType = ClassObjectType.Map,
+        });
+
+    /// <summary>
+    /// The folder of <paramref name="room"/> (the Room Properties "Room Script": its OnEnable script), created when the
+    /// room has none: inside the map object (created when missing), named by the room key with
+    /// <see cref="RoomExtension"/> set, commented with the room name, and disabled (it is enabled on the next entry into
+    /// the room, or by <see cref="Execute"/>). The caller notifies the session (the settings tree changed).
+    /// </summary>
+    public static ClassFolder GetOrCreate(Profile profile, MapDatabase map, MapRoom room)
+    {
+        if (Find(profile, room.Id) is { } existing) return existing;
+        return CreateFolder(GetOrCreateMapObject(profile, map), room, "");
+    }
+
+    private static ClassFolder CreateFolder(ClassFolder mapObject, MapRoom room, string script)
+    {
+        var folder = mapObject.Add(new ClassFolder
+        {
+            Name = room.Id.ToString(CultureInfo.InvariantCulture),
+            Enabled = false,
+            OnEnableScript = script,
+            Comment = room.Name.Length > 0 ? room.Name : null,
+        });
+        folder.SetExtension(RoomExtension, folder.Name);
+        return folder;
+    }
 
     /// <summary>
     /// Creates a room folder for every room of <paramref name="map"/> that has a legacy entry script (the <c>All</c>
@@ -67,19 +105,8 @@ public sealed class RoomFolders(Profile profile, Action<SettingItem?> notifyChan
         foreach (var room in map.Rooms.Where(r => !r.IsDeleted).OrderBy(r => r.Id))
         {
             if (existing.Contains(room.Id) || MapScripts.EntryScript(room.Script) is not { Length: > 0 } script) continue;
-            mapObject ??= MapObjects(Profile).FirstOrDefault() ?? Profile.Root.Add(new ClassFolder
-            {
-                Name = (map.FilePath is { } file ? Path.GetFileNameWithoutExtension(file) : "Map") + " Map",
-                ObjectType = ClassObjectType.Map,
-            });
-            var folder = mapObject.Add(new ClassFolder
-            {
-                Name = room.Id.ToString(CultureInfo.InvariantCulture),
-                Enabled = false,
-                OnEnableScript = script,
-                Comment = room.Name.Length > 0 ? room.Name : null,
-            });
-            folder.SetExtension(RoomExtension, folder.Name);
+            mapObject ??= GetOrCreateMapObject(Profile, map);
+            CreateFolder(mapObject, room, script);
             created++;
         }
         if (mapObject is not null) notifyChanged(null);
@@ -108,12 +135,7 @@ public sealed class RoomFolders(Profile profile, Action<SettingItem?> notifyChan
     public bool Enter(int previousRoomId, int currentRoomId)
     {
         var folders = All(Profile).ToList();
-        // The room left first, then any other.
-        foreach (var (left, _) in folders.Where(r => r.RoomId != currentRoomId && r.Folder.Enabled).OrderBy(r => r.RoomId == previousRoomId ? 0 : 1))
-        {
-            left.Enabled = false;
-            notifyChanged(left);
-        }
+        LeaveCore(folders, previousRoomId, currentRoomId);
         if (folders.FirstOrDefault(r => r.RoomId == currentRoomId).Folder is not { } entered) return false;
         if (!entered.Enabled)
         {
@@ -121,6 +143,24 @@ public sealed class RoomFolders(Profile profile, Action<SettingItem?> notifyChan
             notifyChanged(entered);
         }
         return true;
+    }
+
+    /// <summary>
+    /// The first half of <see cref="Enter"/>: disables the folder of the room left (OnDisable) and any other room
+    /// folder still enabled, except that of <paramref name="keepRoomId"/>. On a move that changes zone the host calls
+    /// this, then <see cref="ZoneFolders.OnZoneChanged"/>, then <see cref="Enter"/>, so the room's OnDisable runs before
+    /// the zone's scripts and the new room's OnEnable after them.
+    /// </summary>
+    public void Leave(int previousRoomId, int keepRoomId = -1) => LeaveCore(All(Profile).ToList(), previousRoomId, keepRoomId);
+
+    private void LeaveCore(List<(ClassFolder Folder, int RoomId)> folders, int previousRoomId, int keepRoomId)
+    {
+        // The room left first, then any other.
+        foreach (var (left, _) in folders.Where(r => r.RoomId != keepRoomId && r.Folder.Enabled).OrderBy(r => r.RoomId == previousRoomId ? 0 : 1))
+        {
+            left.Enabled = false;
+            notifyChanged(left);
+        }
     }
 
     /// <summary>

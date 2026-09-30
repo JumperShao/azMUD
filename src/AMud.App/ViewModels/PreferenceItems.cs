@@ -129,6 +129,9 @@ public abstract partial class PreferenceItemViewModel : ViewModelBase
         if (Owner.Suggest(Definition) is { } value) SetValue(value);
     }
 
+    /// <summary>Sets the editor's value as though typed (a colour scheme sets its colours' drafts).</summary>
+    internal void SetDraft(string value) => SetValue(value);
+
     /// <summary>An edit from the editor: validated, then kept as the draft for the scope shown.</summary>
     protected void SetValue(string? raw)
     {
@@ -232,6 +235,7 @@ public abstract partial class PreferenceItemViewModel : ViewModelBase
         PreferenceKind.Color => new ColorPreferenceItem(owner, d),
         PreferenceKind.Font => new FontPreferenceItem(owner, d),
         PreferenceKind.MultilineText => new MultilinePreferenceItem(owner, d),
+        PreferenceKind.Scheme => new SchemePreferenceItem(owner, d),
         _ => new TextPreferenceItem(owner, d),
     };
 }
@@ -290,6 +294,65 @@ public sealed class ChoicePreferenceItem(PreferencesViewModel owner, PreferenceD
         Choices.FirstOrDefault(c => string.Equals(c.Value, value, StringComparison.OrdinalIgnoreCase))?.Caption ?? value;
 }
 
+/// <summary>
+/// The colour scheme (cMUD's Schemes page): picking one sets the drafts of every colour it names, so the page shows them
+/// before OK; "Save as" keeps the colours shown under a name (for all sessions), "Delete" removes a saved scheme.
+/// </summary>
+public sealed partial class SchemePreferenceItem(PreferencesViewModel owner, PreferenceDefinition definition) : PreferenceItemViewModel(owner, definition)
+{
+    public IReadOnlyList<ColorScheme> Schemes => Owner.Service.ColorSchemes.All;
+
+    public ColorScheme? Selected
+    {
+        get => Owner.Service.ColorSchemes.Find(Value);
+        set
+        {
+            if (value is null || !IsEditable || string.Equals(value.Name, Value, StringComparison.OrdinalIgnoreCase)) return;
+            SetValue(value.Name);
+            Owner.ApplySchemeDrafts(value);
+        }
+    }
+
+    /// <summary>What the scheme shown is (built-in schemes say what they are).</summary>
+    public string Description => Selected is { } s ? s.IsBuiltIn ? s.Description : "Saved colour scheme." : "Colours of your own (no saved scheme has them).";
+
+    /// <summary>The name "Save as" uses.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveAsCommand))]
+    public partial string NewName { get; set; } = "";
+
+    public bool CanDelete => Selected is { IsBuiltIn: false } && IsEditable;
+
+    private bool CanSaveAs() => IsEditable && NewName.Trim().Length > 0;
+
+    [RelayCommand(CanExecute = nameof(CanSaveAs))]
+    private void SaveAs()
+    {
+        if (Owner.SaveScheme(NewName) is not { } saved) return;
+        NewName = "";
+        OnPropertyChanged(nameof(Schemes));
+        SetValue(saved.Name);
+    }
+
+    [RelayCommand]
+    private void Delete()
+    {
+        if (Selected is not { IsBuiltIn: false } scheme) return;
+        Owner.DeleteScheme(scheme.Name);
+        OnPropertyChanged(nameof(Schemes));
+        SetValue(ColorSchemeLibrary.DefaultName);
+    }
+
+    protected override void OnValueChanged() => OnDraftChanged();
+
+    protected override void OnDraftChanged()
+    {
+        OnPropertyChanged(nameof(Selected));
+        OnPropertyChanged(nameof(Description));
+        OnPropertyChanged(nameof(CanDelete));
+    }
+}
+
 /// <summary>A line of text (or one character).</summary>
 public class TextPreferenceItem(PreferencesViewModel owner, PreferenceDefinition definition) : PreferenceItemViewModel(owner, definition)
 {
@@ -300,6 +363,9 @@ public class TextPreferenceItem(PreferencesViewModel owner, PreferenceDefinition
     }
 
     public string Placeholder => Definition.Placeholder ?? "";
+
+    /// <summary>Passwords are masked.</summary>
+    public char PasswordChar => Definition.IsSecret ? '•' : '\0';
 
     public int MaxLength => Definition.Kind == PreferenceKind.Char ? 1 : 0;
 

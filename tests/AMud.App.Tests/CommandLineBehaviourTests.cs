@@ -66,7 +66,8 @@ public class CommandLineBehaviourTests
     [AvaloniaFact]
     public void UpDown_WalkTheHistory_AndRestoreTheDraft()
     {
-        var (window, box, _, _) = CommandLine();
+        var (window, box, input, _) = CommandLine();
+        input.PrefixRecall = false; // walk the whole history even with text typed (see CommandLineParityTests for cMUD's prefix recall)
         foreach (var command in new[] { "north", "east", "look" })
         {
             Type(window, box, command);

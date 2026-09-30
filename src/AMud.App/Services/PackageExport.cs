@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using AMud.Core.Model;
+using AMud.Import.Cmud;
 using AMud.Import.Native;
 using AMud.Import.Package;
 using AMud.Import.Xml;
@@ -6,12 +8,26 @@ using AMud.Import.Xml;
 namespace AMud.App.Services;
 
 /// <summary>
-/// Writing settings out of the package editor: a loaded package's module back to where it came from (the shared
-/// <see cref="PackageLibrary"/>, or its file), and exports of a package or class as a cMUD <c>.pkg</c>, cMUD XML or a
-/// native <c>.amud.json</c>.
+/// Writing settings out: a loaded package's module back to where it came from (the shared <see cref="PackageLibrary"/>,
+/// or its file), exports of a package or class from the package editor, and File › Export Settings (the session and
+/// its packages as a cMUD <c>.pkg</c> or cMUD XML).
 /// </summary>
+/// <remarks>
+/// A package read from a file keeps the cMUD data of that file (its original rows, the <c>desc</c> row with its name and
+/// version, <c>config</c>, <c>views</c> and rows of unknown kinds; <see cref="CmudProfileData"/>): <see cref="PackageLoader"/>
+/// remembers it for the module (<see cref="RememberSource"/>), and every export of the module attaches it again, so a
+/// package that is loaded and exported unchanged is written back row for row.
+/// </remarks>
 public static class PackageExport
 {
+    private static readonly ConditionalWeakTable<ClassFolder, Profile> Sources = new();
+
+    /// <summary>Remembers the profile a package module was read from (its settings moved into the module).</summary>
+    public static void RememberSource(ClassFolder module, Profile source) => Sources.AddOrUpdate(module, source);
+
+    /// <summary>The profile <paramref name="module"/> was read from (its metadata and cMUD data), or null.</summary>
+    public static Profile? SourceOf(ClassFolder module) => Sources.TryGetValue(module, out var p) ? p : null;
+
     /// <summary>A profile holding copies of <paramref name="items"/> at its root.</summary>
     public static Profile ProfileOf(string name, IEnumerable<SettingItem> items)
     {
@@ -26,6 +42,93 @@ public static class PackageExport
     }
 
     /// <summary>
+    /// A package module as a stand-alone package: its settings at the root and, when it was read from a cMUD file,
+    /// that file's name, version, description, window row and other cMUD data.
+    /// </summary>
+    public static Profile PackageProfile(ClassFolder module)
+    {
+        var source = SourceOf(module);
+        var profile = ProfileOf(source?.Name is { Length: > 0 } n ? n : module.Name, module.Children);
+        if (source is null) return profile;
+        CopyHeader(source, profile);
+        profile.Root.Id = source.Root.Id;
+        if (source.TryGetCmudData() is { } data)
+        {
+            var copy = data.Clone();
+            copy.Prune(profile);
+            profile.SetCmudData(copy);
+        }
+        return profile;
+    }
+
+    /// <summary>
+    /// What File › Export Settings writes: the session's own settings (<paramref name="includeSession"/>: every saved
+    /// setting that is not a loaded package, with the session's cMUD data) and the chosen <paramref name="packages"/>.
+    /// A single package on its own is written as that package (<see cref="PackageProfile"/>); together with the session
+    /// or other packages each package becomes a module of the export, in the order given, with its own rows.
+    /// </summary>
+    public static Profile BuildExport(Profile session, bool includeSession, IReadOnlyList<ClassFolder> packages)
+    {
+        if (!includeSession && packages.Count == 1) return PackageProfile(packages[0]);
+
+        var profile = new Profile { Name = session.Name };
+        CmudProfileData? data = null;
+        if (includeSession)
+        {
+            CopyHeader(session, profile);
+            profile.Root.Id = session.Root.Id;
+            foreach (var item in session.Root.Children.Where(i => !i.Transient && !IsLoadedPackage(i)))
+                profile.Root.Add(item.Clone(newIds: false));
+            data = session.TryGetCmudData()?.Clone();
+        }
+        else if (packages.Count > 0) profile.Name = string.Join(", ", packages.Select(p => p.Name));
+
+        foreach (var module in packages)
+        {
+            var source = SourceOf(module);
+            var folder = new ClassFolder();
+            if (source is not null)
+            {
+                // The package's own window row describes the module when the package came from a cMUD file.
+                folder.CopyFrom(source.Root);
+                folder.Id = source.Root.Id;
+            }
+            folder.Name = module.Name;
+            if (folder.ObjectType == ClassObjectType.Class) folder.ObjectType = ClassObjectType.Module;
+            folder.Enabled = module.Enabled;
+            folder.Transient = false;
+            folder.SetExtension(PackageLoader.PackageExtension, null);
+            foreach (var item in module.Children)
+            {
+                var copy = item.Clone(newIds: false);
+                copy.Transient = false;
+                folder.Add(copy);
+            }
+            profile.Root.Add(folder);
+            if (source?.TryGetCmudData() is not { } packageData) continue;
+            data ??= new CmudProfileData();
+            foreach (var (id, extras) in packageData.Items)
+                data.Items.TryAdd(id, extras.Clone());
+            foreach (var row in packageData.Unsupported)
+            {
+                var copy = row.Clone();
+                copy.ParentId ??= folder.Id; // at the top of the package = inside its module
+                data.Unsupported.Add(copy);
+            }
+        }
+        if (data is not null)
+        {
+            data.Prune(profile);
+            profile.SetCmudData(data);
+        }
+        return profile;
+    }
+
+    /// <summary>A loaded package's module (not part of the session's own settings).</summary>
+    public static bool IsLoadedPackage(SettingItem item) =>
+        item is ClassFolder f && f.GetExtension(PackageLoader.PackageExtension) is not null;
+
+    /// <summary>
     /// Saves a loaded package's module: a library package (its file is in <paramref name="library"/>) is saved with
     /// <see cref="PackageLibrary.Save"/>; a package loaded from a file is written back to that file in its format.
     /// Returns where it went.
@@ -33,7 +136,8 @@ public static class PackageExport
     public static string SaveModule(ClassFolder module, PackageLibrary library)
     {
         var file = module.GetExtension(PackageLoader.PackageExtension) ?? throw new IOException($"{module.Name} is not a loaded package.");
-        var profile = ProfileOf(module.Name, module.Children);
+        var profile = PackageProfile(module);
+        profile.Name = module.Name;
         if (AppPaths.IsInside(file, library.Directory))
         {
             var name = Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath(file))!);
@@ -41,18 +145,64 @@ public static class PackageExport
             module.SetExtension(PackageLoader.PackageExtension, saved.File); // now the native file
             return saved.File;
         }
-        Write(profile, file);
+        WriteFile(profile, file);
         return file;
     }
 
     /// <summary>Exports <paramref name="items"/> by the file's extension: <c>.xml</c>, <c>.json</c> (native) or a cMUD package.</summary>
-    public static void Export(IEnumerable<SettingItem> items, string path, string name) => Write(ProfileOf(name, items), path);
+    public static void Export(IEnumerable<SettingItem> items, string path, string name)
+    {
+        var list = items.ToList();
+        // A whole loaded package keeps its cMUD rows.
+        if (list is [ClassFolder module] && IsLoadedPackage(module))
+        {
+            WriteFile(PackageProfile(module), path);
+            return;
+        }
+        if (list.Count > 0 && list[0].Parent is ClassFolder parent && list.All(i => i.Parent == parent) && IsLoadedPackage(parent))
+        {
+            var package = PackageProfile(parent);
+            if (list.Count < parent.Children.Count)
+                foreach (var extra in package.Root.Children.Where(c => !list.Any(i => i.Id == c.Id)).ToList()) package.Root.Remove(extra);
+            package.Name = name;
+            WriteFile(package, path);
+            return;
+        }
+        WriteFile(ProfileOf(name, list), path);
+    }
 
-    private static void Write(Profile profile, string path)
+    /// <summary>Writes <paramref name="profile"/> by the file's extension: <c>.xml</c> (cMUD XML), <c>.json</c> (native) or a cMUD package.</summary>
+    /// <returns>What could not be written exactly (the writers' warnings).</returns>
+    public static IReadOnlyList<AMud.Import.ImportWarning> WriteFile(Profile profile, string path)
     {
         var ext = Path.GetExtension(path).ToLowerInvariant();
-        if (ext == ".xml") CmudXmlWriter.WriteFile(profile, path);
-        else if (ext == ".json") NativeProfileStore.WriteAtomic(path, NativeProfileSerializer.Serialize(profile));
-        else CmudPackageWriter.Write(profile, path);
+        if (ext == ".xml")
+        {
+            var warnings = new AMud.Import.ImportWarningList();
+            CmudXmlWriter.WriteFile(profile, path, warnings);
+            return warnings;
+        }
+        if (ext == ".json")
+        {
+            NativeProfileStore.WriteAtomic(path, NativeProfileSerializer.Serialize(profile));
+            return [];
+        }
+        return CmudPackageWriter.Write(profile, path).Warnings;
+    }
+
+    private static void CopyHeader(Profile from, Profile to)
+    {
+        to.Root.CopyFrom(from.Root); // the primary window's own properties (object type, options)
+        to.Root.Transient = false;
+        to.Name = from.Name;
+        to.Host = from.Host;
+        to.Port = from.Port;
+        to.UseTls = from.UseTls;
+        to.Encoding = from.Encoding;
+        to.MapFile = from.MapFile;
+        to.Character = from.Character;
+        to.SessionIcon = from.SessionIcon;
+        to.ColorCodes = from.ColorCodes;
+        to.Syntax = from.Syntax;
     }
 }

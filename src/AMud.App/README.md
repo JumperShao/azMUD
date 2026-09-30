@@ -23,16 +23,16 @@ client session gets both script engines (see *Scripting* below).
 | --- | --- |
 | `Session/` | `IMudSession` (UI-facing session adapter), `ISessionFactory`, `ClientMudSession` + `ClientSessionFactory` (real AMud.Client sessions), `AutoLog` + `AutoLogDetector` (cMUD's AutoLog class and login detection), `AvaloniaScriptDispatcher` (UI thread = script thread), `LoopbackMud` (in-process scripted GMCP MUD + matching map, for `--loopback`, tests and the tour), `DemoSession` (fake MUD) + `DemoAnsi` |
 | `Sound/` | `ISoundPlayer` / `ISoundPlayback` with `MacSoundPlayer` (`afplay`, `NSBeep`), `WindowsSoundPlayer` (winmm MCI, `MessageBeep`), `LinuxSoundPlayer` (`ffplay`/`paplay`/`pw-play`/`aplay`) and `NullSoundPlayer`; `SoundManager` (MSP/MXP rules, #PLAY, #BEEP, #MEDIA, downloads) |
-| `Preferences/` | the preferences registry: `PreferenceDefinition` (id, category, page, kind, default, scope, storage, target, timing), `PreferenceCatalog` (every preference, under cMUD's `%pref` IDs), `PreferenceService` (values, the session → All sessions → default fallback, change notification, `%pref`, profile migration); see *Preferences* |
+| `Preferences/` | the preferences registry: `PreferenceDefinition` (id, category, page, kind, default, scope, storage, target, timing), `PreferenceCatalog` (every preference, under cMUD's `%pref` IDs), `PreferenceService` (values, the session → All sessions → default fallback, change notification, `%pref`, profile migration), `ColorSchemes` (`ColorScheme`, `ColorSchemeLibrary`: the built-in and saved colour schemes), `PreferenceSecrets` (secret preferences in the credential store: the proxy passwords), `ConnectionPreferences` (the proxy preferences as the client's `ProxySettings`); see *Preferences* |
 | `Scripting/` | `SessionScripting` (a session's zScript + Lua engines, per-profile folders), `ZScriptBridge` (Lua's `IZScriptBridge` over `ZScriptEngine`) |
 | `Mapping/` | `SessionMapper`: one session ↔ its map (open/create/save, GMCP/MXP/text room data, failure messages, movement, mapper events, Fast/Safe/Slow walking, per-profile `MapperSettings`) |
 | `Output/` | `OutputBuffer` — ring-buffer scrollback addressed by absolute line index, plus the prompt/partial line (lines already shown can be replaced and removed); `OutputFormatter` (text, ANSI and HTML for copying and saving); `OutputTimestamps` (the timestamp column's text: `%time` format or delta); `OutputUrls` (web addresses in plain text, link segments, link tooltips) |
 | `Input/` | `KeyNames` (Avalonia key → zMUD notation), `IKeyMacroHandler` + `ProfileKeyMacroHandler` (macro Send/Append/Daisy chain), `CommandHistory`, `WordCompletionIndex`, `ICommandLineController` / `ICommandLineEditor` / `ICommandLineText` |
-| `Controls/` | `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper: highlighting, error underlines, caret), `KeyCaptureBox` (the map control is `AMud.Mapper.UI.MapView`) |
-| `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`, `SessionViewModel.AutoLog.cs`, `SessionViewModel.Preferences.cs`, `SessionViewModel.Reconnect.cs` (auto-reconnect), `SessionViewModel.Output.cs` (timestamps, links, the output's right-click menu): one tab), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `AutoLogWizardViewModel` (+ `IAutoLogDialogs`), `SettingsEditorViewModel` (+ `.Panels.cs`: tabs, filters, packages, XML) + `SettingNodes.cs` (one node VM per `SettingKind`, drafts) + `SettingEditorSupport.cs` (`SettingFactory`, `SettingSnapshot`), `CompiledCode.cs` (`ScriptAnalysis`, `LuaSyntax`, `AstPrinter`), `PatternWizardViewModel`, `ScriptWizardViewModel` (+ the step view models), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MoveRoomsViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `ReportViewModel` (a text report to copy or save: the Compatibility Report), `PreferencesViewModel` (+ `PreferenceItems.cs`: one editor view model per kind of value, the category nodes), `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`) |
-| `Docking/` | `SessionLayout` (a tab's dock layout: the output document and the tools around it), `SessionTools` (the dockables: `OutputDocument`, `MapTool`, `NamedWindowTool`, `StatusStripTool`, `ButtonBarTool`, `DebuggerTool`; tool and dock ids), `SessionDockFactory` (Dock's factory per tab), `LayoutState` (the saved layout, `ILayoutStore`, `FileLayoutStore`, `MemoryLayoutStore`, source-generated JSON), `CmudLayoutImport` (cMUD `.xly` files), `DockSetup` (app-wide Dock settings) |
-| `Views/` | `SessionView` (one tab's content: a `DockControl`), `OutputDocumentView` (find bar, output, #MESSAGE, #IMAGE, command line), the tool views (`NamedWindowView`, `StatusStripView`, `ButtonBarView`, `DebuggerView`; the map is `MapPanel`), `DockViewLocator` (builds them), `ToolHostWindow` (a floating tool's window), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `HelpWindow`, `SettingsEditorWindow` (+ `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `ScriptWizardView`), `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `PreferencesWindow`, `ReportWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked or floating), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
-| `Services/` | `IProfileStore` + `NativeProfileStore` (session folders, AMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`SessionPaths`/`SessionFolders` (where data lives), `AppDataMigration` (the old app-data folder), `PackageLibrary` (shared packages), `PackageExport` (writing a package back, exports), `PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles`, `CrashReporter` (crash and error logs, the abnormal-exit notice), `BackgroundActivity` (no App Nap while connected) |
+| `Controls/` | `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper: highlighting, error underlines, caret), `StyledTextBlock` (a `StyledLine` in a `TextBlock` with clickable MXP links: status items, the status window), `KeyCaptureBox` (the map control is `AMud.Mapper.UI.MapView`) |
+| `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`, `SessionViewModel.AutoLog.cs`, `SessionViewModel.Preferences.cs`, `SessionViewModel.Reconnect.cs` (auto-reconnect), `SessionViewModel.Output.cs` (timestamps, links, the output's right-click menu), `SessionViewModel.CommandLine.cs` (the parse toggle, F1, Ctrl+K, the history and window Tab expansions): one tab), `CommandLineClock` (the command line's clock and the column number), `ExportSettingsViewModel` (File › Export Settings), `ScriptCheck` + `ScriptCheckViewModel` (the syntax check and the Syntax and Compatibility Report; + `SettingsEditorViewModel.SyntaxCheck.cs`: Ctrl-K in the editor), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `AutoLogWizardViewModel` (+ `IAutoLogDialogs`), `SettingsEditorViewModel` (+ `.Panels.cs`: tabs, filters, packages, XML) + `SettingNodes.cs` (one node VM per `SettingKind`, drafts) + `SettingEditorSupport.cs` (`SettingFactory`, `SettingSnapshot`), `CompiledCode.cs` (`ScriptAnalysis`, `LuaSyntax`, `AstPrinter`), `PatternWizardViewModel`, `ScriptWizardViewModel` (+ the step view models), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`; + `.Features.cs`: location markers, Merge Rooms, favourites, room and zone scripts, image export), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MoveRoomsViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `ReportViewModel` (a text report to copy or save: the Compatibility Report), `PreferencesViewModel` (+ `PreferenceItems.cs`: one editor view model per kind of value, the category nodes), `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`, `ButtonStateViewModel`), `ButtonBarViewModel` (one of the four bars; + `ButtonStackViewModel`, `ButtonBarGaugeViewModel`, `ButtonAppearance`: cMUD's button options), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`, `StatusWindowViewModel`), `SessionViewModel.StatusBar.cs` (MXP gauges and stats, the timers, the button bars, the named windows' display) |
+| `Docking/` | `SessionLayout` (a tab's dock layout: the output document and the tools around it), `SessionTools` (the dockables: `OutputDocument`, `MapTool`, `NamedWindowTool`, `StatusStripTool`, `StatusWindowTool`, four `ButtonBarTool`s, `DebuggerTool`; tool and dock ids), `SessionDockFactory` (Dock's factory per tab), `LayoutState` (the saved layout, `ILayoutStore`, `FileLayoutStore`, `MemoryLayoutStore`, source-generated JSON), `CmudLayoutImport` (cMUD `.xly` files), `DockSetup` (app-wide Dock settings) |
+| `Views/` | `SessionView` (one tab's content: a `DockControl`), `OutputDocumentView` (find bar, output, #MESSAGE, #IMAGE, command line), the tool views (`NamedWindowView`, `StatusStripView`, `StatusWindowView`, `ButtonBarView`, `DebuggerView`; the map is `MapPanel`), `DockViewLocator` (builds them), `ToolHostWindow` (a floating tool's window), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `HelpWindow`, `SettingsEditorWindow` (+ `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `ScriptWizardView`), `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `PreferencesWindow`, `ReportWindow`, `ExportSettingsWindow`, `ScriptCheckWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked or floating), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
+| `Services/` | `IProfileStore` + `NativeProfileStore` (session folders, AMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`SessionPaths`/`SessionFolders` (where data lives), `AppDataMigration` (the old app-data folder), `PackageLibrary` (shared packages), `PackageExport` (writing a package back, exports), `PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles`, `CrashReporter` (crash and error logs, the abnormal-exit notice), `BackgroundActivity` (no App Nap while connected), `CmudConfigColors` (an imported package's window colours from its `config` rows) |
 | `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark), the dock chrome's `Dock*` tokens included; `Controls.axaml` — control styles referencing those resources; `Dock.axaml` — the dock chrome (tool menu, document tabs, floating windows, splitters) |
 | `Assets/` | `Highlighting/ZScript.xshd`, `Highlighting/Lua.xshd` for the script editor; `aMUD.png` (a copy of `build/icon/png/aMUD-256.png`), the window icon |
 
@@ -140,7 +140,7 @@ which is already a real dialog here.
 | `ShowMessage` (#MESSAGE), `SetCommandLine` (#INPUT), `OpenUrl` (#URL) | a popup over the output; `CommandInputViewModel.SetText`; the browser (`http://` is added when there is no scheme). |
 | `ExecuteCommand` (#CMD) | cMUD internal command names (Reconnect, Disconnect, CloseWindow, Log, NewLog, CloseLog, Clear, Find, Freeze, Debugger, Aliases/Triggers/… → settings editor, Pref… → preferences, AutoMapper, SaveSession, About, Help, Exit…); unknown names return false. |
 | `PromptAsync`, `PickAsync`, `YesNoAsync` | real modal dialogs (`ScriptDialogs`, shown by `WindowService` as `IScriptDialogService`); the zScript interpreter awaits them without blocking the UI thread. |
-| `SetStatusItem`, `UpdateGauge` (#STATUS, #STWIN, #GAUGE, MXP gauges) | the status strip above the command line: a bar per `Gauge` (value/max evaluated with zScript, low colour at or below the low value; the caption expanded, `@who HP`) and a text per `StatusBarItem`. It refreshes when the session reports a settings change and every second. A failing expression is reported once and skipped until it changes. |
+| `SetStatusItem`, `UpdateGauge` (#STATUS, #STWIN, #GAUGE, GMCP gauges) | the status strip under the output: a bar per `Gauge` setting and gauge button (value/max evaluated with zScript, low colour at or below the low value, the caption expanded, `@who HP`; a click runs a gauge button's command) and a text per `StatusBarItem` in its `%ansi` and MXP colours (a click on an MXP link runs it); #STWIN items go to the status window tool. It refreshes when the session reports a settings change and every second. A failing expression is reported once and skipped until it changes. MXP `<GAUGE>` and `<STAT>` add gauges and items that follow the MUD's entities (`MXPGauges`, `MXPStatbar`). |
 | `IsLogging`, `StartLog`, `StopLog`, `WriteLog` (#LOG, #WRITELOG) | `ClientSession.StartLog`/`Log`; relative names go to the profile's `logs/`; `.html` → HTML, `.ans` → ANSI, else text. |
 | `SaveSettings` (#SAVE) | saves the profile through the `ProfileLibrary`. |
 | `ReplaceLine`, `RemoveLines` (#PSUB/#PCOL with YStart/YEnd, #GAG -n) | the line of `RecentLines` takes the edit in place (so a second edit and %line see it) and the output redraws it; #GAG -n removes the lines from the output. Both are queued behind the session's pending output, so they find lines shown a moment ago. |
@@ -243,12 +243,28 @@ which is already a real dialog here.
 * a status line: room name · vnum · zone, and the **direction queue**: the moves waiting for the MUD (and the steps of a
   Slow walk not sent yet, in parentheses), the walk (target, mode, progress, pause reason), pause/resume and a clear
   button (clears the queue and stops the walk);
-* a right-click menu: Walk Here, Set as Current Room (teleport), Room Properties…, Delete Room, Undo/Redo (MapEditor),
-  Centre, Zoom to Fit, Zone Overview, Edit Mode. In edit mode it depends on what is under the pointer: for a room (or the
-  selection) Colour ▸, Kind ▸, Link from *the selected room*, Unlink ▸, Move to Zone ▸ (existing zones or New Zone…),
-  Move… (the Move dialog) and Delete; for a link One Way (either direction), Two Way, Door ▸ (No Door / Door / Locked
-  Door), Door Name…, Add Bend Here (Remove Bend on a bend handle), Straighten Link and Delete Link; for a label Edit
-  Text… and Delete Label; for empty space Add Room Here, Add Label Here… and Zone Properties….
+* a right-click menu: Walk Here, Set as Current Room (teleport), Room Properties…, Add to Favourites…, Execute Room
+  Script, Delete Room, Undo/Redo (MapEditor), Centre, Zoom to Fit, Zone Overview, Edit Mode. In edit mode it depends on
+  what is under the pointer: for a room (or the selection) Colour ▸, Kind ▸, Link from *the selected room*, Unlink ▸,
+  Move to Zone ▸ (existing zones or New Zone…), Move… (the Move dialog), **Merge Rooms** (cMUD's Ctrl-G: the selected
+  rooms into this one, or else the rooms stacked on its place; links, notes and favourites move to it; one undo step),
+  Add to Favourites…, Edit Room Script…, Execute Room Script and Delete; for a link One Way (either direction), Two Way,
+  Door ▸ (No Door / Door / Locked Door), Door Name…, Add Bend Here (Remove Bend on a bend handle), Straighten Link and
+  Delete Link; for a label Edit Text… and Delete Label; for empty space Add Room Here, Add Label Here…, Zone Properties…
+  and Zone Script…;
+* **location markers**: every enabled `#LOCATION` marker of the session is drawn on its room in its colour (cMUD's blue by
+  default), except the session's own remembered location and the `#TRACK`ed marker, which are the current room
+  (`MapperViewModel.RefreshLocations`, Mapper.UI's `MapLocationMarker`);
+* **favourites** (★ on the toolbar; cMUD's favourites list, `FavTbl`): the favourite rooms with folders as sub-menus, each
+  with Show on Map, Walk To Room, Rename… and Remove, and Add My Location… and New Folder…; Add to Favourites… in the room
+  menu asks for the name (the room's by default). Saved in the map, undoable;
+* **zone scripts** (cMUD 3.10): Zone Script… opens the zone's class folder in the map object in the package editor (made,
+  disabled, when missing; `ZoneFolders`). Entering the zone enables it (OnEnable, and its settings are active), leaving it
+  disables it, and `onZoneEnter` is raised with the new and the previous zone's names; on a move into another zone the
+  order is: the room's folder off, the zone's scripts, onZoneEnter, the new room's folder on, onRoomEnter. Edit Room
+  Script… opens the room's folder the same way; Execute Room Script runs it without entering the room;
+* File › **Export Map Image…**: the shown zone and level as a PNG, in the view's colours, with the current room and the
+  location markers (`MapImageExporter.RenderZoneToPng(MapViewModel, …)`).
 
 **Edit mode** is cMUD's unlocked map: it is `!%maplocked`, so switching the mapper to Map mode unlocks it and Follow mode
 locks it, as in cMUD, and the Edit toggle (or View › Map Edit Mode) sets it. Drag rooms (snapped to the zone grid; the
@@ -277,10 +293,15 @@ Preferences… open it there, for the map's session; per profile, in `Profile.Op
 `SessionMapper.ReloadSettings` reads again after a change): the room capture method and cMUD's text-capture
 configuration (with "Use the last room's colour" for the name colour), the failure messages (one pattern per line), the
 walk mode, the slow-walk timeout (`WalkTimeout`), "a timeout aborts the walk" (`AbortWalk`) and **use cMUD colours**. **Zone Properties** edit the name, parent zone (the breadcrumb and
-cMUD's zone tree), background colour and grid spacing/colour as one undo step. `RoomPropertiesWindow` edits the name,
-short name, vnum, kind, colour (with cMUD's standard swatches), cost, notes, Do Not Enter and **Contents** (cMUD's cross-link
-to the Database module, `%roomcontents`: record references such as `1eq|3mo`, stored verbatim in `ObjectTbl.Content`,
-with what each refers to listed under the field) as one undo step.
+cMUD's zone tree), background colour and grid spacing/colour as one undo step. `RoomPropertiesWindow` has cMUD's pages:
+**Text** (name, description, notes and the **room script**: the OnEnable script of the room's folder in the map object,
+made when a script is typed; it is in the session's settings, so it is not part of the map's undo), **Exits** (each link's
+direction and destination, its command, cMUD's "Other Com", and its door name, set on both halves as the link menu does),
+**Appearance** (colour with cMUD's standard swatches, kind, label position), **Other** (vnum, short name, cost, Do Not
+Enter, the **reload** flags name/description/exits, which Map mode applies on the next entry and then clears, and **Force
+Entry**, which confirms a move into the room without waiting for the MUD's text) and **Contents** (cMUD's cross-link to the
+Database module, `%roomcontents`: record references such as `1eq|3mo`, stored verbatim in `ObjectTbl.Content`, with what
+each refers to listed under the field). The map changes are one undo step.
 `MoveRoomsWindow` (Move…) takes the level and the shift and moves the rooms as one undo step.
 
 **Colours.** The map follows the app theme (light or dark): `MapPanel` reads the `Map*Brush` resources of
@@ -351,12 +372,28 @@ blue "Lua" badge, a blue border and LUA in the status bar show it; Enter runs th
 to zScript.
 
 **Command line (`CommandTextBox` + `CommandInputViewModel`)** — Enter sends, Shift+Enter inserts a newline (grows up
-to 8 lines), Up/Down history (deduplicated, configurable size, draft restored), ⌘/Ctrl+Up/Down prefix search,
-Tab completion as in cMUD (help, "Tab Completion" and "Tab completion changes"): Tab completes the word before the
+to 8 lines), Up/Down history (deduplicated, configurable size, draft restored), ⌘/Ctrl+Up/Down prefix search. As in
+cMUD (help, "Basic usage" and "Tab Completion"): with text typed, **Up recalls the last command starting with it** ("Enter
+the first few letters of a previous command and press the Up-Arrow key"; Up again goes further back, Down comes back to
+the typed text; aMUD's `HistoryPrefix`, Preferences › Command line, on by default; an empty or multi-line text walks the
+whole history), and **Down on a typed line keeps it in the history without sending it** and clears the line (cMUD's
+"store the command in the command history without sending it"; Alt+Down does it at any time), so a long message can wait
+while something urgent is sent. **F1** opens the command reference at the word at the caret (`#al`, `%len`, else the
+line's first word; `CommandInputViewModel.HelpTopicAtCaret`); a macro on F1 wins. **Ctrl+R** toggles parsing (cMUD's
+"toggle parsing", also View › Parse Commands, `#VERBATIM`, `%pref(DoParse)`): with parsing off the line goes to the MUD
+as typed, a "No parse" badge sits left of the command line, its border turns amber and the status bar says NO PARSE
+(`SessionViewModel.IsParsing` follows `ZScriptEngine.ParsingChanged`). **Ctrl+K** checks the line's syntax with the
+parser (the session's special characters; Lua in the Lua command line): the status bar shows the first problem and the
+caret goes to it. cMUD's **clock** is at the right of the command line (`Clock`, on by default; `TwentyFourhr`, off: a
+12-hour clock with am/pm; `CommandLineClock`), the status bar shows the caret's **column** (`ColumnNum`, off by default),
+and **`BellColumn`** beeps once when typing reaches that column (-1, the default, is off). Tab completion as in cMUD (help, "Tab Completion" and "Tab completion changes"): Tab completes the word before the
 caret from the profile's tab words (#TAB, `TabWord`) first, then from words seen in recent MUD output; Shift+Tab uses the
 MUD output only; repeated presses cycle forwards. A whole tab word expands to its Value (`z` → `Zugg` → `tell zugg`), and
 a command line that is just an alias name expands to the alias's script unless a tab word has that name
-(`CommandInputViewModel.Complete`, the profile from `ProfileSource`). Esc clears (and aborts running scripts, see
+(`CommandInputViewModel.Complete`, the profile from `ProfileSource`). `!k` + Tab puts the last command starting with k
+on the line for editing (`!3` the third, `!!` the last; the engine's `!` history), and `name:` + Tab (the focus
+character) focuses the session called name and clears the line (cMUD: "Typing zugg: and pressing TAB will give the zugg
+window focus"). Esc clears (and aborts running scripts, see
 below), password masking + no history while the server has echo off, optional zMUD "keep text selected after send".
 Typed text expands `@variables` as in cMUD, also inside words: `someone@example.com` sends `amud.com` when there is no
 `@example` (the cMUD help's `%expand` example does the same to `zugg@zuggsoft`), and `~@` sends a literal `@`. The
@@ -380,19 +417,19 @@ activated, unless a text box of the floating window (the map's search) or a tool
 focus there (`RouteFloatingText` forwards the typed text).
 
 **Main window** — the session tabs; per tab a dock layout (see *Dock layout*) with the output and command line in the
-middle and, as tools around it, the named windows, the map, the script status strip, the button bar (from `Button` settings: push and toggle buttons, multi-state buttons whose states are the "on caption" and
-"off command" string lists — a click moves to the next state and runs its command, the state number goes to the
-button's variable and a script changing the variable changes the state; separators; menu buttons listing the class's
-`MenuItem`s with sub-menus; captions, tooltips and menu captions expanded with zScript; gauge buttons are drawn in the
-status strip), command line, status bar (FROZEN and LUA badges too)
-(connection, status text, password-mode badge, NAWS size), unified title/tool bar (`ExtendClientAreaToDecorationsHint`
+middle and, as tools around it, the named windows, the map, the script status strip, the status window (#STWIN), the
+four button bars (see *Button bars* below), command line, status bar (FROZEN and LUA badges too)
+(connection, status text, password-mode badge, the tick timer and the connection timer, NAWS size), unified title/tool bar (`ExtendClientAreaToDecorationsHint`
 on macOS). Native menu (macOS global menu bar; rendered in-window via `NativeMenuBar` elsewhere): app menu
 (About, Preferences… ⌘,), File (New Session, Connect…, Close Session, Reconnect, Disconnect, Import cMUD/zMUD Settings…,
-Import Map…, Open Map…, New Map…, Save Map, Log…, Save Scrollback…, Quit on Windows/Linux — on macOS Quit is in the app
-menu), Edit (Copy, Copy as HTML, Copy with ANSI Colours, Copy with Timestamps, Find…, Find Next/Previous, Clear Output), View (Mapper,
-Mapper Window, Map Edit Mode, Settings Editor, Panels ▸, Float Panel ▸, Dock Floating Panels, Reset Layout, Import cMUD
-Layout…, split scrollback, Freeze Output, Timestamps, Lua Command Line, Sounds, text size),
-Settings (Settings Editor, Mapper Preferences (the Preferences window at its Mapper page), Set Up Auto-Login…), Window (Next/Previous Session, Script Debugger), Help (Command Reference). The window icon is
+Import Map…, Export Settings…, Open Map…, New Map…, Save Map, Export Map Image…, Log…, Save Scrollback…, Quit on
+Windows/Linux — on macOS Quit is in the app menu), Edit (Copy, Copy as HTML, Copy with ANSI Colours, Copy with
+Timestamps, Find…, Find Next/Previous, Clear Output), View (Mapper, Mapper Window, Map Edit Mode, Settings Editor, Panels ▸,
+Float Panel ▸, Dock Floating Panels, Reset Layout, Import cMUD Layout…, split scrollback, Freeze Output, Timestamps, Lua
+Command Line, Parse Commands (Ctrl+R), Sounds, text size), Settings (Settings Editor, Mapper Preferences (the
+Preferences window at its Mapper page), Set Up Auto-Login…), Tools (Check Scripts…), Window (Next/Previous Session,
+Script Debugger), Help (Command Reference). On Windows and Linux, where the menu shortcuts use Ctrl, cMUD's Ctrl+R and
+Ctrl+K belong to the command line, so Reconnect is Ctrl+Shift+R and Clear Output is Ctrl+J (cMUD's "clear window"). The window icon is
 `Assets/aMUD.png` (Windows and Linux; macOS uses the bundle's icon).
 
 **Sessions dialog** — profile list with name/address, New/Duplicate/Delete, editable name/host/port/encoding/
@@ -431,6 +468,26 @@ session (or a new one). For a zScript text export it asks whether to convert zMU
 zMUD-source mode, as cMUD converts zMUD settings); the conversion is the default when `ZMudSourceDetector` finds
 zMUD-only syntax, and the question names what it found. After a conversion whose Compatibility Report has entries, the
 report (`CompatibilityReport.ToText()`) opens in `ReportWindow`: selectable text, Copy and Save… (`ReportViewModel`).
+
+**Export** — File › Export Settings… (`ExportSettingsViewModel`, `ExportSettingsWindow`) writes the active session's own
+settings and/or its loaded packages, as checked, as a cMUD 3 package (`.pkg`, SQLite 3) or cMUD XML, with AMud.Import's
+lossless writers (`PackageExport.BuildExport` → `CmudPackageWriter` / `CmudXmlWriter`), so settings can go back to cMUD.
+A package exported on its own is written as that package: `PackageLoader` remembers the cMUD data of the file it read
+(`PackageExport.RememberSource`: the original rows, the `desc` row with the name and version, `config`, `views` and rows
+of unknown kinds), so an unchanged package is written back row for row (every sample package in `references/Packages`
+round trips through a session). The session with packages, or several packages, go into one file with each package as
+a module (its own window row when it came from a cMUD file), in the order listed (▲/▼). The package editor's Export…
+and Save of a loaded package use the same data.
+
+**Syntax and Compatibility Report** — Tools › Check Scripts… (`ScriptCheck`, `ScriptCheckViewModel`,
+`ScriptCheckWindow`, a window that stays open beside the editor) is cMUD's Compatibility Report over the session and its
+packages: every script and pattern (aliases, triggers and their states, buttons and their off scripts, classes'
+OnEnable/OnDisable, events, functions, macros, alarms, menu items) parsed with AMud.ZScript's parser (errors and
+warnings with line and column; Lua through the Lua compiler; trigger patterns through the pattern compiler) and checked for
+zMUD-only syntax with AMud.Import's zMUD-source detection (`ZMudSourceDetector.DetectScript`: `@var = value`, `[expr]`,
+`<@var>`, `%%1`, single `|`/`&`, `#GALIAS`, `#MENU` paths) and zMUD's special aliases (`atconnect`… → the events). A
+double-click (or Open in Editor) shows the setting in the package editor with the caret on the problem; Check Again,
+Show warnings, Copy and Save….
 
 **Background saving** — scripts change the profile all the time (variables, `#ALIAS`/`#TRIGGER` at run time, the
 mapper's location marker). A session's `ClientSession.SettingsChanged` and the mapper's `LocationChanged` call
@@ -517,15 +574,19 @@ also used when the reference is missing.
 **Package editor** (`SettingsEditorWindow`, `SettingsEditorViewModel`; Settings › Settings Editor, ⇧⌘E, #EDITOR) —
 modelled on cMUD's Package Editor (its layout and workflow, restyled to the aMUD theme, dark or light):
 
-* **Toolbar**: New ▾ (⌘N; every kind), **Save changes** (⌘S), Revert, Delete (Delete / ⌘⌫, asks first), move up/down
+* **Toolbar**: New ▾ (⌘N; every kind), **Save changes** (⌘S), Revert, Delete (Delete / ⌘⌫, asks first), **Check Syntax**
+  (cMUD's Ctrl-K: the selected setting's scripts and patterns, its unsaved draft included, are checked with
+  `ScriptCheck`; the status bar shows the first problem and the caret goes to it in the script editor), move up/down
   (⌘↑/⌘↓), the search box (⌘F; Esc clears it; name, pattern, script and value, any case), Show hidden and the
   Package selector.
 * **Package tabs**: All, the session's own settings, and one tab per package — each loaded package (#LOAD, the session's
   package list) and each top-level window, module or map object. Beside them the package management that used to be in
   the sessions dialog: **Load Package…** (copies the file into the shared library, `PackageLibrary`, loads it and adds it
   to the session's list), **New Package…** (an empty library package, loaded), **Library ▾** (the library's packages,
-  Load), **Unload** (#UNLOAD, off the list) and **Export…** (the selected class, or the tab's settings, as a cMUD
-  `.pkg`, cMUD XML or native `.json`; `PackageExport`). A loaded package's tab and settings say that it is shared: Save
+  Load), **Unload** (#UNLOAD, off the list), **▲/▼** (cMUD's Up/Down: the selected package moves in the session's package
+  list, the order packages load in when the session opens, and its module moves in the session, which decides between
+  settings of the same name) and **Export…** (the selected class, or the tab's settings, as a cMUD `.pkg`, cMUD XML or
+  native `.json`; `PackageExport`; a loaded package keeps its cMUD rows, see *Export*). A loaded package's tab and settings say that it is shared: Save
   writes an edited package back to the library (`PackageLibrary.Save`, native format) or to the file it was loaded
   from, and other sessions get the change when they load it again.
 * **Kind filter bar** (the icons on the left): show class folders (off: a flat list of the settings), All, and one
@@ -602,6 +663,46 @@ outside while it has a draft is kept and added again on Save.
 
 **Mapper** — see *Mapper* above.
 
+**Status bar** (cMUD's status bar and status window; `StatusStripViewModel`, `SessionViewModel.StatusBar.cs`) — the
+strip under the output shows the gauges and the #STATUS items. Items keep their `%ansi` colours and MXP styles
+(`StyledTextBlock`), and a click on an MXP `<send>`/`<a>` link in an item runs it (`MXPStatus` off shows tags as text).
+Gauges come from `#GAUGE` settings and from gauge buttons (`#BUTTON … Gauge|colour|low colour|max|low`, the value in
+the Value argument, the background in Off-color); a click runs a gauge button's command (cMUD's XML keeps it in
+`<value>` and the gauge's value in `<expr>`: `gauge.command`). A gauge whose Toolbar option names a bar is drawn on that
+button bar instead. MXP `<GAUGE entity Max=… Caption=… Color=…>` and `<STAT entity Max=… Caption=…>` add gauges and
+items (ids `mxp:<entity>`) that follow `<!EN>` changes, per `MXPGauges` and `MXPStatbar` (on by default); they last for
+the connection. #STWIN items (and items with Show in status window) go to the **status window** tool, one line per
+`%cr`, coloured by `StatusColor`/`StatusBackColor`; it shows while it has lines. The window's bottom bar shows the
+status line's plain text, the tick timer ("Tick 23", cMUD's "Show tick timer": aMUD's `ShowTickTimer`) and the
+connection timer (`ConnTimer`, on by default; h:mm:ss since the connection opened).
+
+**Button bars** (cMUD's four button bars; `ButtonBarViewModel`, `ButtonBarItemViewModel`, `ButtonAppearance`) — every
+enabled button goes on the bar its Toolbar option names (`button.panel` from #BUTTON's PanelNum, `button.toolbar` from
+the XML), bar 1 when none; "Show on session toolbar" off keeps it off the bars. Each bar is on the edge `Toolbar1`–
+`Toolbar4` name (defaults top, bottom, left, right; none hides it), as a dock strip or, with `ButtonBarStyle` fixed,
+fixed on the output's edge. The imported options are drawn: button and text colours (HTML names, `#rrggbb`, zMUD colour
+numbers, Delphi TColor numbers; Transparent ignores the colour), the size when Auto Size is off (else
+`DefButtonWidth`/`DefButtonHeight`, 0 = fit), an image (a file in the session folder or its `images` folder, with or
+without its extension) left of or above the caption with Image Margin, Toolbar Style (borders on hover), Inset,
+Stacked (under the previous button) and Align Right, and the tooltip. Push and toggle buttons (off and on colours and
+captions), multi-state buttons as cMUD numbers them — 0 the master state, 1.. the states of the "on caption",
+"off command" and on-colour string lists; the button shows the current state's caption and colour, its menu picks a
+state and runs its command, `#BUTTON n` moves to the next, the number goes to the state variable and a script changing
+the variable changes the state — separators, menu buttons listing the class's `MenuItem`s with sub-menus; captions,
+tooltips and menu captions are expanded with zScript.
+
+**Colours** — Preferences › Colours: colour schemes (`Scheme`: aMUD Dark, cMUD default = its ANSI scheme, VT100,
+Windows, and schemes saved with "Save as Scheme", which are application-wide `Values["ColorScheme:<name>"]`); choosing
+one sets the default text and background, messages, echo, selection, status window and the 24 ANSI colours in the scope
+shown (`PreferenceService` expands a `Scheme` edit, so `%pref(Scheme, VT100)` works too). The ANSI attributes
+(`ANSIBold`, `ANSIUnderline`, `ANSIBlink`, `ANSIReverse`, `ANSIStrike`) map to cMUD's actions (disabled, highlight,
+toggle bright/dim, bold, underline, blink, reverse, italic, strikeout) in the client's parser (`AnsiAttributeMap`).
+`HighlightColor` is the colour behind selected text in the output and the named windows. An imported package's
+`config` rows 350 (the session window) and 376 (each capture window) are `#STYLE`-form specs
+(`fore:clSilver,back:clBlack,…`): the first time the session opens their colours become its `DefColor`/`DefBackColor`
+and the named windows' colours (`CmudConfigColors`); the fonts in them are not applied. Named windows show timestamps
+as the main output does, or always or never (`ShowTimeWindows`).
+
 **Theming** — `RequestedThemeVariant="Default"` follows the OS. All colours are resources in `Styles/Theme.axaml`
 under `ThemeDictionaries`; a macOS-look or classic-zMUD theme is a new dictionary, no code changes.
 
@@ -609,8 +710,8 @@ under `ThemeDictionaries`; a macOS-look or classic-zMUD theme is a new dictionar
 
 cMUD's Preferences, as a registry (`Preferences/`) and a window (`PreferencesWindow`).
 
-**The registry.** `PreferenceCatalog` defines every preference aMUD implements (147): its id (cMUD's `%pref` ID where
-cMUD has one, 83 of them; aMUD's own ids are marked "aMUD" in the window), older aliases (`scrollback`, `historysize`...),
+**The registry.** `PreferenceCatalog` defines every preference aMUD implements (168 after the status bar, button and
+colour pass): its id (cMUD's `%pref` ID where cMUD has one, 100 of them; aMUD's own ids are marked "aMUD" in the window), older aliases (`scrollback`, `historysize`...),
 the category and page of the window, the label and help, the kind (bool, integer with a range, text, lines, choice,
 colour, font, character) and default, an optional validation (the mapper's regular expressions, the special
 characters), its scope, where it is stored, which consumers apply it (`PreferenceTarget`) and when a change is seen
@@ -647,10 +748,10 @@ the window width"). A profile opened for the first time since the registry (`amu
 since those keys now hold per-session values; everything else is read where it is.
 
 **The window** (Preferences… ⌘,; `#CMD Pref…`; the mapper toolbar's ⚙ and Settings › Mapper Preferences… open it at the
-Mapper page for the session). The categories follow cMUD's pages: General, Display (fonts, scrollback, timestamps, word wrap, links),
+Mapper page for the session). The categories follow cMUD's pages: General (appearance, startup, buttons, package editor), Display (fonts, scrollback, timestamps, word wrap, links),
 Colours (schemes, ANSI attributes, foreground, background), Command line (and completion), Keyboard, Scripting (general,
-special characters, tick timer), Session (connection, prompt and echo), Telnet and protocols (telnet, GMCP, GMCP room
-data, MXP, MSP), Logging, Sounds (and downloads) and Mapper (room capture, failed moves, walking and display). A category
+special characters, tick timer), Session (connection, proxy, prompt and echo), Telnet and protocols (emulation, GMCP,
+GMCP room data, MXP, MSP), Logging, Sounds (and downloads) and Mapper (room capture, failed moves, walking and display). A category
 shows all its pages; the search box filters the labels, help texts, `%pref` IDs and pages of every category. The scope
 switch at the top edits "All sessions" or "This session: <name>": in the session scope a row says whether the value is
 the session's own or inherited (and from where), its label is bold when it is the session's own (cMUD's "bold changed
@@ -659,6 +760,18 @@ Reset restores it. Session-only preferences are read-only under All sessions. Ea
 it applies later, when. Edits are drafts, per scope, until **OK** or **Apply**; **Cancel** (or closing the window)
 discards them; an invalid value shows its error and disables OK and Apply. "Reset Shown to Defaults" resets the rows
 shown. The window uses the app theme (dark by default).
+
+**Connection options.** Session › Connection has cMUD's connect timeout (`ConnTimeout`, 30 s, covering the proxy and
+the TLS handshake too). Session › **Proxy** is cMUD's Network › Proxy page, All sessions with a per-session override:
+`ProxyType` (none, SOCKS4, SOCKS5 or a telnet proxy), the SOCKS proxy's `ProxyHost`, `ProxyPort` (1080), `ProxyUser` and
+`ProxyPassword`, and the telnet proxy's `TelnetHost`, `TelnetPort`, `TelnetUser`, `TelnetPassword` and `ProxyCommand`
+(`telnet %host %port`); `ConnectionPreferences.ProxyFor` turns them into the client's `ProxySettings` for the next
+connection (AMud.Client's transport, see its README). The two passwords are secret preferences (`IsSecret`, masked):
+they are kept in the credential store, as session passwords are (`PreferenceSecrets`; a session's under its
+`amud.secretId`), never in `aMUD.json` or a profile. Telnet and protocols › **Emulation** (cMUD's page) has the telnet
+switches, the terminal type, cMUD's "Telnet Options" (`TelnetOptions`: off, no negotiation at all) and aMUD's
+`TelnetExtraOptions` (option numbers the MUD may use for its own protocols, so Telnet triggers get their data; an enabled
+Telnet trigger's option is accepted without being listed).
 
 ## Where aMUD keeps your data
 
@@ -721,8 +834,9 @@ Each session tab is a dock layout (`Docking/SessionLayout`, on [Dock.Avalonia](h
 |---|---|---|
 | Map | docked at the right | open by default when the profile has a map (or the map was last shown); View › Mapper (⇧⌘M) opens and closes it, View › Mapper Window (⌥⌘M) floats it |
 | Named windows (#WIN, #CAPTURE, MXP `<DEST>`) | docked below the output, tabbed together | created by the first text; the ×, #CLOSE or View › Panels closes the window (a later #WIN makes it again) |
-| Status bar (#GAUGE, #STATUS) | a thin strip under the output | shows while it has gauges or items; closed with View › Panels it stays closed until opened there |
-| Button bar (#BUTTON) | a thin strip above the output | shows while the session has buttons |
+| Status bar (#GAUGE, #STATUS, MXP `<GAUGE>`/`<STAT>`) | a thin strip under the output | shows while it has gauges or items; closed with View › Panels it stays closed until opened there |
+| Status window (#STWIN) | a column at the right | shows while it has lines; closed, it stays closed until opened again |
+| Button bars 1–4 (#BUTTON) | thin strips on the edges `Toolbar1`–`Toolbar4` name (top, bottom, left, right) | each shows while it has buttons; a bar whose edge changes moves there (if it is still in its home dock); none when `ButtonBarStyle` is fixed (the bars are then on the output's edges) |
 | Script debugger (#DEBUG) | its own window | docks at the bottom when docked |
 
 Every tool can be dragged by its header onto a dock target (any edge of the window or of another dock, or into a dock
@@ -741,8 +855,8 @@ moves onto the main window's screen. A tab's floating windows hide while another
 **Saving.** A session's layout is saved to its layout file (`AppPaths.SessionLayoutFile`, `sessions/<session>/layout.json`)
 when the tab closes, when another session is opened in it and when the main window closes (before the floating windows
 close), and restored when the session connects; the welcome tab and sessions not in the sessions list are not saved.
-The file (`LayoutState`, source-generated JSON) names tools and docks by id (`map`, `status`, `buttons`, `debugger`,
-`window:<name>`; `dock.right`, `dock.bottom`, `dock.status`, `dock.buttons`), so it does not depend on Dock's types:
+The file (`LayoutState`, source-generated JSON) names tools and docks by id (`map`, `status`, `statuswindow`, `buttons`, `buttons2`–`buttons4`, `debugger`,
+`window:<name>`; `dock.right`, `dock.bottom`, `dock.status`, `dock.statuswindow`, `dock.buttons`, `dock.buttons2`–`dock.buttons4`), so it does not depend on Dock's types:
 the main dock tree (splits with orientation and proportions, tool docks with their edge, tabs, selected tab and pinned
 tools, the document dock), the floating windows (position in screen pixels, size, maximized, their own tree), the
 strips closed on purpose and where closed floating tools were. Named windows in a saved layout are created (empty) on
@@ -750,7 +864,7 @@ connect, in their places, as cMUD does. An unreadable or foreign file is ignored
 
 **cMUD layouts.** `CmudLayoutImport` reads cMUD's `<mud>.xly` (the Developer Express docking layout, see
 `docs/formats/cmud-other-files.md` §3): the session's window becomes the output, a caption with "map" the map,
-"Status Window" the status strip, other captions named windows; tab containers become tabs, containers side-by-side or
+"Status Window" the status window, "Status" the status strip, other captions named windows; tab containers become tabs, containers side-by-side or
 stacked splits (by their screen rectangles, sized in proportion), floating sites floating windows; cMUD's editor,
 reference and closed windows are left out. View › Import cMUD Layout… applies one to the active tab, and File › Import
 cMUD/zMUD Settings… brings the `.xly` next to the imported package along.
@@ -981,6 +1095,31 @@ transcript is how you check what happened.
   entries;
 * `ImportUiTests`: a zMUD export converted (the question and its default, the report shown, Copy and Save), imported as
   cMUD, cancelled, a cMUD export and an XML export, and `ReportWindow` without binding errors;
+* `ExportSettingsTests`: File › Export Settings: a sample-shaped package (every kind of setting, classes, a multi-state
+  trigger, lists) loaded into a session and exported on its own is the same package row for row (`settings`, `config`,
+  `desc`, `views`) and reimports to the same settings; the cMUD XML export reimports equal; the session and two packages in
+  one file, each package a module, in the order chosen; nothing checked; the menu command and its file picker; the dialog
+  without binding errors; the package editor's ▲/▼ reordering the package list (kept when the packages load again); and
+  every sample package of `references/Packages` round-tripped through a session (skipped when absent);
+* `CommandLineParityTests`: Up recalling by the typed prefix (and walking the whole history on an empty line, or with
+  the option off), Down and Alt+Down keeping a typed line unsent, passwords never kept, the help topic at the caret and F1
+  in the window (a macro on F1 wins), Ctrl+R toggling parsing with the badges and the watermark and following the engine
+  (`#VERBATIM`), the clock's formats and preferences and the column number in the status bar, the bell column, `!k` + Tab
+  and `name:` + Tab on real sessions;
+* `ScriptCheckTests`: the report over a profile (a parse error with its line, zMUD syntax, a zMUD special alias, a bad
+  regex pattern, a Lua error, clean settings not listed), Ctrl+K in the package editor (the caret on the error, a clean
+  setting, an unsaved draft) and on the command line, Tools › Check Scripts (no session, warnings hidden, Open in Editor
+  selecting the setting, Check Again, Copy) and the report window without binding errors;
+* `ConnectionOptionsTests`: a session connecting through a SOCKS5 server run by the test with the proxy preferences (the
+  name sent for the proxy to resolve, the login, the timeout), the password in no file, a session's own proxy (a telnet
+  proxy) or none, the connect timeout and the Emulation switches reaching the client, an extra telnet option accepted on
+  the wire, and the Proxy page's definitions;
+* `MapperFeaturesTests`: `#LOCATION` markers drawn in their colours (not the session's own, not the `#TRACK`ed one), Merge
+  Rooms (stacked rooms, undo, the room menu), favourites (add, show, walk, rename, a folder, the ★ menu, remove and undo,
+  saved in the `.dbm`), Room Properties' pages (description, the room script run on entry, reload and Force Entry, label,
+  a door name on both halves, one undo step, every page rendered without binding errors), zone scripts (Zone Script… in
+  the editor, OnEnable/OnDisable on entering and leaving, `onZoneEnter` with both names), Edit and Execute Room Script,
+  and File › Export Map Image… writing a PNG;
 * `UnsavedEditsTests`: closing a tab with unsaved editor edits (Cancel keeps it, Save and Discard close it), no question
   without edits, quitting with several tabs, and the main window's close button;
 * `FloatingKeysTests`: typing and Enter in a floating capture window reaching the command line, a macro and Backspace;
@@ -999,6 +1138,16 @@ transcript is how you check what happened.
   the right-click in `MudTextView`, #STYLE, %iconstate, %autohide, %pref, #EDITOR, #LOAD/#UNLOAD/%packages with a
   package written by `CmudPackageWriter`, multi-state/toggle buttons and caption expansion, gauge captions, and the main
   window (two tabs, find, named windows, the mapper), the sessions dialog, debugger and help windows with no binding errors;
+* `StatusBarTests`: coloured status items and their MXP links (clicked in the view), clickable gauges (gauge buttons and
+  settings), MXP `<GAUGE>`/`<STAT>` from a real client session and the `MXPGauges`/`MXPStatbar` switches, the #STWIN
+  status window tool (open, closed, floated, `#STW off`) and its colours, the connection and tick timers;
+  `StatusBarScreenshotTests` renders all of it with two button bars and a colour scheme;
+* `ButtonBarTests`: button options from cMUD's XML exports (colour, size, Toolbar, a gauge on bar 3 with `<expr>`), text
+  colour, image, Toolbar Style, Inset, Stacked, Align Right, Transparent, multi-state states (captions, colours, menu,
+  variable), and the four bars on their edges as dock strips (moved when `Toolbar2` changes) or fixed bars;
+* `ColourSchemeTests`: the built-in and saved colour schemes (registry, `%pref(Scheme)`, the Preferences window), the
+  ANSI attribute mapping reaching the parser, the selection colour, timestamps in named windows, and the `config` row
+  colours (a synthetic package and the sample `aardwolf.pkg`);
 * `ScriptingUiTests`: the named windows (docked tools tabbed below the output) and the status strip rendered in `MainWindow`, ESC through the window, the real
   dialogs of `WindowService`, hidden classes in the editor tree, and the button bar's separator/menu/multi-state buttons;
 * `SoakTests`: ten minutes of an Aardwolf-like session in about 15 s. It runs the real `MainWindow` with the docked
@@ -1038,6 +1187,9 @@ and appends the flood measurements to `flood-timing.txt`.
   moves it); `%autohide` leaves floating windows alone; closed windows' contents are not kept (a restored named window
   starts empty, as in cMUD). cMUD layouts are imported from `.xly` files; cMUD's toolbar layout (`.tbz`) is not.
 
+* Buttons: Auto Position off (cMUD's Top and Left) is not honoured (buttons are placed in order), cMUD's built-in
+  images are not available (a button naming one shows no image), and the Value expression does not drive the state.
+  Gauges without a Toolbar option are drawn in the status strip rather than on bar 1.
 * Scripting UI: #MAKEWINDOW's size and position options are ignored (a new named window docks at the bottom). #IMAGE shows one image at a time in a pane, not inline in the text. %iconstate cannot change the macOS Dock icon (the tab shows it). #AFK uses the default password
   prompt loop. Package modules are read-only copies (edits are not saved to the `.pkg`). MSP pause/resume is not
   available with Windows MIDI.
@@ -1047,15 +1199,18 @@ and appends the flood measurements to `flood-timing.txt`.
 * Package editor: no undo beyond Revert (the Pattern wizard has its own Undo/Redo); cMUD's "Convert step" and dragging
   wizard steps are not there (Move up/down are); the Compiled Code tab shows the parsed tree, not cMUD's byte code;
   drag and drop works within the tree only (not between editor windows).
-* Output: capture windows have no timestamp column (the main output and logs do); selection highlight covers
+* Output: selection highlight covers
   text runs only (not the trailing end-of-line area); blink is not animated. Scroll bar is in logical-line units
   (wrapped lines count as one). With word wrap off, long lines are cut (no horizontal scrolling).
 * Sessions are tabs of one window; they cannot be torn off into their own windows, and the open tabs are not restored
   at the next start. `sessions.db` is read heuristically (its schema is not documented); the Windows and Linux sound
   players and credential stores are written against the platform APIs but only the macOS ones were run.
 * Mapper:
-  * edit mode has no keyboard creation and no favourites; bends do not move with rooms that are dragged; the zone list
-    is flat (no drag-and-drop zone tree);
+  * edit mode has no keyboard creation; bends do not move with rooms that are dragged; the zone list and the favourites
+    are menus, not cMUD's drag-and-drop trees (favourites can be moved between folders by scripts only,
+    `MapEditor.MoveFavorite`); there is no picker for the tracked location marker (`#TRACK` chooses it); Room
+    Properties' Exits page edits a link's command and door name (its directions, one-way and door kind are in the link's
+    menu); the map cannot be printed (Export Map Image… writes a PNG);
   * the text capture has no cMUD configuration wizard (set the name colour with "Use last room's colour" after a
     room was captured) and no multi-line exits, exits in the prompt or exits in the name line;
   * slow walks send the next step on the room confirmation, not on the following prompt (`PromptStepSlow`).
@@ -1063,6 +1218,7 @@ and appends the flood measurements to `flood-timing.txt`.
   latency). The UI stays responsive, but the queue is unbounded.
 * Preferences: the registry has the preferences aMUD implements; the others of cMUD's `%pref` list only read back what
   a script set (see §19 of [the gap analysis](../../docs/status/cmud-features-gap.md)). The imported package's cMUD
-  `config` rows are kept for export but not mapped to preferences (their numeric IDs are not documented). Colours
+  `config` rows are kept for export; only the window styles 350 and 376 are applied, as colours (`CmudConfigColors`; the
+other numeric IDs are not documented). Colours
   apply to text received from now on (the lines already shown keep theirs). There is one level of inheritance (a
   session inherits All sessions), not cMUD's per-module chain.

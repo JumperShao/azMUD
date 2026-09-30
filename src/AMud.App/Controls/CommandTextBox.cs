@@ -6,8 +6,8 @@ using Avalonia.Input;
 namespace AMud.App.Controls;
 
 /// <summary>
-/// The command line. A TextBox that forwards Enter / Up / Down / Tab / Esc to an <see cref="ICommandLineController"/>;
-/// Shift+Enter inserts a newline (the box grows up to <see cref="TextBox.MaxLines"/>).
+/// The command line. A TextBox that forwards Enter / Up / Down / Alt+Down / Tab / Esc and the caret position to an
+/// <see cref="ICommandLineController"/>; Shift+Enter inserts a newline (the box grows up to <see cref="TextBox.MaxLines"/>).
 /// </summary>
 public sealed class CommandTextBox : TextBox
 {
@@ -49,6 +49,10 @@ public sealed class CommandTextBox : TextBox
             if (!_settingText) Controller?.TextEdited();
             Controller?.TextChanged(Text ?? "");
         }
+        else if (change.Property == CaretIndexProperty)
+        {
+            Controller?.CaretMoved(CaretIndex);
+        }
         else if (change.Property == ControllerProperty)
         {
             if (change.OldValue is ICommandLineEditor old) old.TextReplaceRequested -= OnReplaceRequested;
@@ -84,6 +88,8 @@ public sealed class CommandTextBox : TextBox
                 return Replace(controller.NavigateHistory(text, older: true));
             case Key.Down when mods == KeyModifiers.None && IsCaretOnLastLine(text):
                 return Replace(controller.NavigateHistory(text, older: false));
+            case Key.Down when mods == KeyModifiers.Alt:
+                return Replace(controller.StoreInHistory(text)); // cMUD's Alt-Down: store in the history
 
             case Key.Tab when (mods & ~KeyModifiers.Shift) == KeyModifiers.None:
                 if (controller.Complete(text, CaretIndex, outputOnly: mods.HasFlag(KeyModifiers.Shift)) is { } edit)

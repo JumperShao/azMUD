@@ -151,6 +151,11 @@ runs its Compatibility Report (KB 2786). aMUD's text reader offers the same for 
   `%%1`, single `|`/`&`, the special aliases, #GALIAS/#GVAR, #MENU with a menu path). Constructs both clients accept
   (Auto Append, class paths, `#FUNCTION`, `#GAG` in #ONINPUT, a bare #VAR expression) are not evidence. The App's
   File › Import uses it to propose the conversion (`IsLikely`, with the first sentences of the findings as `Evidence`).
+- **One script** (`ZMudSourceDetector.DetectScript(script, inputTrigger)`): the same conversions run over one setting's
+  script without changing it, and the zMUD-only constructs found are the `Evidence` (the full messages);
+  `SpecialAliasEvent(name)` names the cMUD event that replaced a zMUD special alias (`atconnect` → `onConnect`). The
+  App's Tools › Check Scripts (the package-wide Compatibility Report) uses both, beside its own zScript parse of each
+  script.
 
 ## Session folders
 
@@ -176,5 +181,9 @@ supplies the character name and password when it has them. If neither exists, a 
 - Button options tags other than `offcaption`, `offcommand`, `variable`, `hint`, `gaugemax`, `gaugelow` and `color` are
   read into `button.<tag>` extensions (`gaugelowcol`/`gaugebackcol` → `gauge.lowColor`/`gauge.backColor`) and written back
   as tags.
+- Gauge buttons in cMUD's XML keep the value in `<expr>` and the click command in `<value>` (the forum exports in
+  `references/extracted/forum-xml`); the reader takes `<expr>` as `ValueExpression` and `<value>` as the
+  `gauge.command` extension (`gauge.xmlExpr` marks the form, so the writer writes it back the same way). aMUD's own XML
+  (the value in `<value>`) reads as before. A text #BUTTON gauge's On-command is `gauge.command` too.
 - Kind-0 object type: `<mapdb>` means a map object, `opt & 256` means a module, anything else is a window.
 - Menu items: `name` = caption, `idname` = id, `options` `<submenu>` = the sub-menu class (the last is aMUD's guess).

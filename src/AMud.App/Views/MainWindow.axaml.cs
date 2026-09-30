@@ -217,6 +217,32 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
             return;
         }
 
+        // cMUD's command-line keys (a macro on the key, handled above, wins): F1 = help on the command line's word,
+        // Ctrl+R = toggle parsing, Ctrl+K = check syntax.
+        if (e.Key == Key.F1 && e.KeyModifiers == KeyModifiers.None)
+        {
+            session.ShowHelpForCommandLine();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.R && e.KeyModifiers == KeyModifiers.Control)
+        {
+            session.ToggleParsing();
+            e.Handled = true;
+            return;
+        }
+        // Ctrl+K: check the command line's syntax (cMUD); the caret goes to the first problem.
+        if (e.Key == Key.K && e.KeyModifiers == KeyModifiers.Control)
+        {
+            if (session.CheckCommandLineSyntax() is { } offset)
+            {
+                view.CommandInput.Focus();
+                view.CommandInput.CaretIndex = Math.Clamp(offset, 0, view.CommandInput.Text?.Length ?? 0);
+            }
+            e.Handled = true;
+            return;
+        }
+
         // A docked map (or the debugger) has keyboard focus: let it handle its keys (levels, zoom, panning).
         if (IsToolWithKeysFocused(source)) return;
 

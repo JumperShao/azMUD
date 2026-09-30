@@ -26,14 +26,14 @@ public sealed class PreferenceCatalog
     /// <summary>The categories of the Preferences window, in order, each with its pages in order.</summary>
     public static IReadOnlyList<(string Category, string[] Pages)> Layout { get; } =
     [
-        ("General", ["Appearance", "Startup", "Package editor"]),
+        ("General", ["Appearance", "Startup", "Buttons", "Package editor"]),
         ("Display", ["Fonts", "Scrollback", "Timestamps", "Word wrap", "Links"]),
         ("Colours", ["Schemes", "ANSI attributes", "Foreground", "Background"]),
         ("Command line", ["Command line", "Completion"]),
         ("Keyboard", ["Keys"]),
         ("Scripting", ["General", "Special characters", "Tick timer"]),
-        ("Session", ["Connection", "Prompt and echo"]),
-        ("Telnet and protocols", ["Telnet", "GMCP", "GMCP room data", "MXP", "MSP"]),
+        ("Session", ["Connection", "Proxy", "Prompt and echo"]),
+        ("Telnet and protocols", ["Emulation", "GMCP", "GMCP room data", "MXP", "MSP"]),
         ("Logging", ["Logging"]),
         ("Sounds", ["Sounds", "Downloads"]),
         ("Mapper", ["Room capture", "Failed moves", "Walking and display"]),
@@ -45,6 +45,17 @@ public sealed class PreferenceCatalog
         "Black", "Blue", "Green", "Cyan", "Red", "Magenta", "Brown", "Grey",
         "Dark grey", "Light blue", "Light green", "Light cyan", "Light red", "Light magenta", "Yellow", "White",
     ];
+
+    /// <summary>What an ANSI attribute can do (cMUD's Attributes page); "highlight" means only a brighter colour here.</summary>
+    internal static readonly PreferenceChoice[] AttributeChoices =
+    [
+        new("highlight", "Highlight (brighter colour)"), new("disable", "Disabled"), new("toggle", "Toggle bright/dim"), new("bold", "Bold font"),
+        new("underline", "Underline"), new("blink", "Blink"), new("reverse", "Reverse video"), new("italic", "Italic"), new("strike", "Strikeout"),
+    ];
+
+    /// <summary>The edges a button bar can be on (cMUD's Buttons page).</summary>
+    internal static readonly PreferenceChoice[] ButtonBarEdgeChoices =
+        [new("top", "Top"), new("bottom", "Bottom"), new("left", "Left"), new("right", "Right"), new("none", "None (hidden)")];
 
     /// <summary>The shared catalog (after the static data it uses).</summary>
     public static PreferenceCatalog Default { get; } = new();
@@ -108,6 +119,19 @@ public sealed class PreferenceCatalog
 
     private static string Pref(string id) => "pref." + id;
 
+    /// <summary>The option numbers of a <c>TelnetExtraOptions</c> value (separated by spaces, commas or semicolons), or the error.</summary>
+    internal static (IReadOnlyList<byte> Options, string? Error) TelnetOptionList(string value)
+    {
+        var list = new List<byte>();
+        foreach (var part in value.Split([' ', ',', ';', '\t'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!byte.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var b))
+                return ([], $"\"{part}\" is not a telnet option number (0–255).");
+            if (!list.Contains(b)) list.Add(b);
+        }
+        return (list, null);
+    }
+
     // ------------------------------------------------------------------ General
 
     private static void General(List<PreferenceDefinition> l)
@@ -127,6 +151,52 @@ public sealed class PreferenceCatalog
             AppStorage = AppBool(p => p.ShowSessionsOnStartup, (p, v) => p.ShowSessionsOnStartup = v, true),
             Target = PreferenceTarget.App,
             Help = "Off: aMUD starts with an empty tab; File › Connect… opens the list.",
+        });
+        // cMUD's User interface › Buttons: where each of the four button bars goes, and the size of auto-sized buttons.
+        string[] edges = ["top", "bottom", "left", "right"];
+        for (var bar = 1; bar <= 4; bar++)
+            l.Add(new($"Toolbar{bar}", "General", "Buttons", $"Button bar {bar}", PreferenceKind.Choice, edges[bar - 1])
+            {
+                IsCmud = true,
+                Choices = ButtonBarEdgeChoices,
+                Scope = PreferenceScope.ProfileWithAppDefault,
+                AppStorage = AppSlot.Value($"Toolbar{bar}"),
+                ProfileStorage = ProfileSlot.Option(Pref($"Toolbar{bar}")),
+                Target = PreferenceTarget.Buttons,
+                Help = bar == 1
+                    ? "Buttons go on bar 1 unless their Toolbar option (#BUTTON's PanelNum) names another. None hides the bar."
+                    : "The edge of the output this bar is on. None hides the bar.",
+                Keywords = "toolbar button bar panel position edge",
+            });
+        l.Add(new("ButtonBarStyle", "General", "Buttons", "Button bars", PreferenceKind.Choice, "dock")
+        {
+            Choices = [new("dock", "Dockable strips (drag, float, pin or close them)"), new("fixed", "Fixed on the output's edges (cMUD)")],
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("ButtonBarStyle"),
+            ProfileStorage = ProfileSlot.Option(Pref("ButtonBarStyle")),
+            Target = PreferenceTarget.Buttons,
+            Help = "Dockable strips start on their edge and can then be moved like the other panels; fixed bars always stay on their edge.",
+            Keywords = "toolbar button bar dock fixed",
+        });
+        l.Add(new("DefButtonWidth", "General", "Buttons", "Width of auto-sized buttons", PreferenceKind.Integer, "0")
+        {
+            IsCmud = true,
+            Min = 0, Max = 600, Unit = "px",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("DefButtonWidth"),
+            ProfileStorage = ProfileSlot.Option(Pref("DefButtonWidth")),
+            Target = PreferenceTarget.Buttons,
+            Help = "Buttons with Auto Size on. 0: as wide as the caption.",
+        });
+        l.Add(new("DefButtonHeight", "General", "Buttons", "Height of auto-sized buttons", PreferenceKind.Integer, "0")
+        {
+            IsCmud = true,
+            Min = 0, Max = 400, Unit = "px",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("DefButtonHeight"),
+            ProfileStorage = ProfileSlot.Option(Pref("DefButtonHeight")),
+            Target = PreferenceTarget.Buttons,
+            Help = "0: the theme's button height.",
         });
         l.Add(new("HideScriptWizard", "General", "Package editor", "Hide the wizard by default", PreferenceKind.Bool, "0")
         {
@@ -210,6 +280,16 @@ public sealed class PreferenceCatalog
             Help = "Delta timestamps: seconds since the line before, to a microsecond (+0.004125), for timing the MUD.",
             Keywords = "delta time stamp",
         });
+        l.Add(new("ShowTimeWindows", "Display", "Timestamps", "Timestamps in named windows (#WIN, #CAPTURE)", PreferenceKind.Choice, "main")
+        {
+            Choices = [new("main", "As in the main output"), new("1", "Always"), new("0", "Never")],
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("ShowTimeWindows"),
+            ProfileStorage = ProfileSlot.Option(Pref("ShowTimeWindows")),
+            Target = PreferenceTarget.Output,
+            Help = "cMUD keeps timestamps per window; aMUD's named windows follow the main output unless this says otherwise. Delta times and the format are the main output's.",
+            Keywords = "time stamp capture window chat",
+        });
         l.Add(new(TimestampFormatId, "Display", "Timestamps", "Time format", PreferenceKind.Text, DefaultTimestampFormat)
         {
             Scope = PreferenceScope.ProfileWithAppDefault,
@@ -268,6 +348,17 @@ public sealed class PreferenceCatalog
 
     private static void Colours(List<PreferenceDefinition> l)
     {
+        l.Add(new(ColorSchemeLibrary.SchemeId, "Colours", "Schemes", "Colour scheme", PreferenceKind.Scheme, ColorSchemeLibrary.DefaultName)
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value(ColorSchemeLibrary.SchemeId),
+            ProfileStorage = ProfileSlot.Option(Pref(ColorSchemeLibrary.SchemeId)),
+            Target = PreferenceTarget.Output | PreferenceTarget.Colors | PreferenceTarget.StatusBar,
+            Timing = PreferenceTiming.NewText,
+            Help = "Choosing a scheme sets the colours below, the ANSI colours and the status window's. \"Save as\" keeps the colours shown under a name of your own (for all sessions).",
+            Keywords = "palette theme vt100 ansi windows",
+        });
         l.Add(new("DefColor", "Colours", "Schemes", "Default text colour", PreferenceKind.Color, "")
         {
             IsCmud = true,
@@ -313,10 +404,42 @@ public sealed class PreferenceCatalog
             ProfileStorage = ProfileSlot.Option(Pref("CommandStyle")),
             Target = PreferenceTarget.Output,
         });
+        l.Add(new("HighlightColor", "Colours", "Schemes", "Selected text", PreferenceKind.Color, "")
+        {
+            IsCmud = true,
+            AllowEmpty = true, Placeholder = "the theme's",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("HighlightColor"),
+            ProfileStorage = ProfileSlot.Option(Pref("HighlightColor")),
+            Target = PreferenceTarget.Output,
+            Help = "The colour behind text selected with the mouse, in the output and the named windows.",
+            Keywords = "selection highlight",
+        });
+        l.Add(new("StatusColor", "Colours", "Schemes", "Status window text", PreferenceKind.Color, "")
+        {
+            IsCmud = true,
+            AllowEmpty = true, Placeholder = "the theme's",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("StatusColor"),
+            ProfileStorage = ProfileSlot.Option(Pref("StatusColor")),
+            Target = PreferenceTarget.StatusBar,
+            Help = "Text without colours of its own in the status window (#STWIN). The status bar under the output keeps the theme's colours.",
+            Keywords = "status window stwin",
+        });
+        l.Add(new("StatusBackColor", "Colours", "Schemes", "Status window background", PreferenceKind.Color, "")
+        {
+            AllowEmpty = true, Placeholder = "the theme's",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("StatusBackColor"),
+            ProfileStorage = ProfileSlot.Option(Pref("StatusBackColor")),
+            Target = PreferenceTarget.StatusBar,
+            Help = "cMUD's StatusColor has a text and a background colour; this is the background.",
+            Keywords = "status window stwin",
+        });
         l.Add(new("ANSIBold", "Colours", "ANSI attributes", "ANSI bold (ESC[1m)", PreferenceKind.Choice, "highlight")
         {
             IsCmud = true,
-            Choices = [new("highlight", "Brighter colour (and bold font)"), new("bold", "Bold font only")],
+            Choices = [new("highlight", "Brighter colour (and bold font)"), new("bright", "Brighter colour only (cMUD's Highlight)"), .. AttributeChoices.Skip(1)],
             Scope = PreferenceScope.ProfileWithAppDefault,
             AppStorage = AppSlot.Value("ANSIBold"),
             ProfileStorage = ProfileSlot.Option(Pref("ANSIBold")),
@@ -325,6 +448,23 @@ public sealed class PreferenceCatalog
             Help = "zMUD and cMUD show bold as the bright colour (bold red is light red). Colour triggers follow the setting.",
             Keywords = "bold as bright highlight",
         });
+        void Attribute(string id, string label, string def, string help) =>
+            l.Add(new(id, "Colours", "ANSI attributes", label, PreferenceKind.Choice, def)
+            {
+                IsCmud = true,
+                Choices = AttributeChoices,
+                Scope = PreferenceScope.ProfileWithAppDefault,
+                AppStorage = AppSlot.Value(id),
+                ProfileStorage = ProfileSlot.Option(Pref(id)),
+                Target = PreferenceTarget.Colors,
+                Timing = PreferenceTiming.NewText,
+                Help = help,
+                Keywords = "ansi attribute mapping",
+            });
+        Attribute("ANSIUnderline", "ANSI underline (ESC[4m)", "underline", "What underlined text from the MUD looks like.");
+        Attribute("ANSIBlink", "ANSI blink (ESC[5m)", "blink", "Blinking text is shown steady (blink is not animated).");
+        Attribute("ANSIReverse", "ANSI reverse (ESC[7m)", "reverse", "Reverse video swaps the text and background colours.");
+        Attribute("ANSIStrike", "ANSI strikeout (ESC[9m)", "strike", "A line through the text.");
         // Shown in ANSI order (the normal colours, then the bright ones); the IDs use cMUD's colour numbers.
         foreach (var ansi in Enumerable.Range(0, 16))
         {
@@ -407,6 +547,44 @@ public sealed class PreferenceCatalog
             Aliases = ["ScrollOnEnter", "ScrollToEndOnInput"],
             AppStorage = AppBool(p => p.ScrollToEndOnInput, (p, v) => p.ScrollToEndOnInput = v, true),
             Target = PreferenceTarget.CommandLine,
+        });
+        l.Add(new("HistoryPrefix", "Command line", "Command line", "Up recalls the last command starting with the typed text", PreferenceKind.Bool, "1")
+        {
+            Aliases = ["PrefixRecall"],
+            AppStorage = AppSlot.Value("HistoryPrefix"),
+            Target = PreferenceTarget.CommandLine,
+            Help = "cMUD: type the first few letters of a previous command and press Up. On an empty line Up walks the whole history; Down on a typed line keeps it in the history without sending it.",
+            Keywords = "history search",
+        });
+        l.Add(new("Clock", "Command line", "Command line", "Show a clock next to the command line", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            AppStorage = AppSlot.Value("Clock"),
+            Target = PreferenceTarget.CommandLine,
+        });
+        l.Add(new("TwentyFourhr", "Command line", "Command line", "24-hour clock", PreferenceKind.Bool, "0")
+        {
+            IsCmud = true,
+            Aliases = ["TwentyFourHour"],
+            AppStorage = AppSlot.Value("TwentyFourhr"),
+            Target = PreferenceTarget.CommandLine,
+            Help = "Off: a 12-hour clock with am/pm.",
+        });
+        l.Add(new("ColumnNum", "Command line", "Command line", "Show the caret's column in the status bar", PreferenceKind.Bool, "0")
+        {
+            IsCmud = true,
+            AppStorage = AppSlot.Value("ColumnNum"),
+            Target = PreferenceTarget.CommandLine,
+        });
+        l.Add(new("BellColumn", "Command line", "Command line", "Beep when typing reaches column", PreferenceKind.Integer, "-1")
+        {
+            IsCmud = true,
+            Min = -1, Max = 10_000, Unit = "(-1: off)",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("BellColumn"),
+            ProfileStorage = ProfileSlot.Option(Pref("BellColumn")),
+            Target = PreferenceTarget.CommandLine,
+            Help = "For MUDs with a line-length limit: the command line beeps once when the line reaches this column.",
         });
         l.Add(new("TabOutputWords", "Command line", "Completion", "Tab also completes words from the MUD output", PreferenceKind.Bool, "1")
         {
@@ -529,6 +707,15 @@ public sealed class PreferenceCatalog
             ProfileStorage = ProfileSlot.Option(Pref("TickCommand")),
             Target = PreferenceTarget.Scripting,
         });
+        l.Add(new("ShowTickTimer", "Scripting", "Tick timer", "Show the tick timer in the status bar", PreferenceKind.Bool, "0")
+        {
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("ShowTickTimer"),
+            ProfileStorage = ProfileSlot.Option(Pref("ShowTickTimer")),
+            Target = PreferenceTarget.StatusBar,
+            Help = "cMUD's \"Show tick timer\" (no %pref ID): the seconds to the next tick while the tick timer runs (#TON, #TSET).",
+            Keywords = "tick timer countdown status bar",
+        });
     }
 
     // ------------------------------------------------------------------ Session
@@ -543,6 +730,16 @@ public sealed class PreferenceCatalog
             Timing = PreferenceTiming.NextConnection,
             Help = "For MUDs with a TLS port. Self-signed certificates are accepted, as most MUDs use them.",
             Keywords = "ssl secure",
+        });
+        l.Add(new("ConnTimer", "Session", "Connection", "Show the connection timer in the status bar", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("ConnTimer"),
+            ProfileStorage = ProfileSlot.Option(Pref("ConnTimer")),
+            Target = PreferenceTarget.StatusBar,
+            Help = "How long the session has been connected (h:mm:ss), at the right of the status bar.",
+            Keywords = "connection timer time connected clock",
         });
         l.Add(new("AutoConnect", "Session", "Connection", "Reconnect automatically when the connection drops", PreferenceKind.Bool, "1")
         {
@@ -597,6 +794,20 @@ public sealed class PreferenceCatalog
             Help = "One per line. When the MUD closes the connection within a minute of a command starting with one of these words, aMUD does not reconnect.",
             Keywords = "auto reconnect quit logout",
         });
+        l.Add(new("ConnTimeout", "Session", "Connection", "Give up connecting after", PreferenceKind.Integer, "30")
+        {
+            IsCmud = true,
+            Aliases = ["ConnectTimeout"],
+            Min = 1, Max = 600, Unit = "s",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("ConnTimeout"),
+            ProfileStorage = ProfileSlot.Option(Pref("ConnTimeout")),
+            Target = PreferenceTarget.Protocols | PreferenceTarget.Connection,
+            Timing = PreferenceTiming.NextConnection,
+            Help = "cMUD's connect timeout: how long a connection attempt may take (through the proxy and the TLS handshake too).",
+            Keywords = "connect timeout",
+        });
+        Proxy(l);
         l.Add(new("PromptTimeout", "Session", "Prompt and echo", "A line without a newline is a prompt after", PreferenceKind.Integer, "250")
         {
             Min = 0, Max = 10_000, Step = 50, Unit = "ms",
@@ -624,6 +835,44 @@ public sealed class PreferenceCatalog
         });
     }
 
+    // ------------------------------------------------------------------ Session › Proxy (cMUD's Network › Proxy)
+
+    /// <summary>The proxy kinds cMUD offers (SOCKS4, SOCKS5 with a login, a telnet proxy with a connect command).</summary>
+    internal static PreferenceChoice[] ProxyChoices =>
+        [new("none", "None (connect directly)"), new("socks4", "SOCKS4"), new("socks5", "SOCKS5"), new("telnet", "Telnet proxy")];
+
+    private static void Proxy(List<PreferenceDefinition> l)
+    {
+        PreferenceDefinition Def(string id, string label, PreferenceKind kind, string def, string help, bool secret = false) =>
+            new(id, "Session", "Proxy", label, kind, def)
+            {
+                IsCmud = true,
+                Scope = PreferenceScope.ProfileWithAppDefault,
+                AppStorage = secret ? PreferenceSecrets.App(id) : AppSlot.Value(id),
+                ProfileStorage = secret ? PreferenceSecrets.Profile(id) : ProfileSlot.Option(Pref(id)),
+                Target = PreferenceTarget.Protocols | PreferenceTarget.Connection,
+                Timing = PreferenceTiming.NextConnection,
+                Help = help,
+                AllowEmpty = kind == PreferenceKind.Text,
+                IsSecret = secret,
+                Keywords = "proxy firewall socks",
+            };
+
+        l.Add(Def("ProxyType", "Connect through", PreferenceKind.Choice, "none",
+            "cMUD's proxy types: a SOCKS4 or SOCKS5 proxy (firewalls usually run one on port 1080), or a telnet proxy (a shell you log in to, which then connects to the MUD).")
+            with { Choices = ProxyChoices });
+        l.Add(Def("ProxyHost", "SOCKS proxy host", PreferenceKind.Text, "", "The SOCKS proxy's host name or address.") with { Placeholder = "proxy.example.com" });
+        l.Add(Def("ProxyPort", "SOCKS proxy port", PreferenceKind.Integer, "1080", "") with { Min = 1, Max = 65535 });
+        l.Add(Def("ProxyUser", "SOCKS user name", PreferenceKind.Text, "", "SOCKS5: the login, if the proxy asks for one (SOCKS4 sends it as the user id)."));
+        l.Add(Def("ProxyPassword", "SOCKS password", PreferenceKind.Text, "", "SOCKS5: the password. Kept in the credential store, not in a file.", secret: true));
+        l.Add(Def("TelnetHost", "Telnet proxy host", PreferenceKind.Text, "", "The computer to log in to.") with { Placeholder = "shell.example.com" });
+        l.Add(Def("TelnetPort", "Telnet proxy port", PreferenceKind.Integer, "23", "") with { Min = 1, Max = 65535 });
+        l.Add(Def("TelnetUser", "Telnet proxy login", PreferenceKind.Text, "", "Sent at the proxy's login prompt (leave empty when it asks for none)."));
+        l.Add(Def("TelnetPassword", "Telnet proxy password", PreferenceKind.Text, "", "Sent at the proxy's password prompt. Kept in the credential store, not in a file.", secret: true));
+        l.Add(Def("ProxyCommand", "Telnet connect command", PreferenceKind.Text, AMud.Client.Net.TelnetProxyConnector.DefaultConnectCommand,
+            "Sent to the telnet proxy once you are logged in; %host and %port are the MUD's.") with { AllowEmpty = false });
+    }
+
     // ------------------------------------------------------------------ Telnet and protocols
 
     private static void Protocols(List<PreferenceDefinition> l)
@@ -641,15 +890,15 @@ public sealed class PreferenceCatalog
                 Help = help,
             };
 
-        l.Add(Switch("DoNAWS", true, "Telnet", "Send the window size (NAWS)", "Telnet option 31: the MUD formats its text for the output's width."));
-        l.Add(Switch("DoEOR", true, "Telnet", "Use GA/EOR to find prompts", "Telnet option 25: the MUD marks the end of each prompt."));
-        l.Add(Switch("DoMCCP", true, "Telnet", "Compression (MCCP)", "Telnet options 85 and 86: the MUD compresses what it sends."));
-        l.Add(Switch("DoCharset", false, "Telnet", "Negotiate the character set (CHARSET)", "Telnet option 42: agree on UTF-8 with the MUD."));
-        l.Add(Switch("DoMSDP", false, "Telnet", "MSDP", "Telnet option 69: the MUD Server Data Protocol (%msdp, the MSDP events)."));
-        l.Add(Switch("DoMSSP", false, "Telnet", "MSSP", "Telnet option 70: the MUD Server Status Protocol (%mssp)."));
-        l.Add(Switch("DoMCP", true, "Telnet", "MCP (MUD Client Protocol)", "Answer MCP 2.1 when the MUD starts it; its out-of-band lines are not shown.",
+        l.Add(Switch("DoNAWS", true, "Emulation", "Send the window size (NAWS)", "Telnet option 31: the MUD formats its text for the output's width."));
+        l.Add(Switch("DoEOR", true, "Emulation", "Use GA/EOR to find prompts", "Telnet option 25: the MUD marks the end of each prompt."));
+        l.Add(Switch("DoMCCP", true, "Emulation", "Compression (MCCP)", "Telnet options 85 and 86: the MUD compresses what it sends."));
+        l.Add(Switch("DoCharset", false, "Emulation", "Negotiate the character set (CHARSET)", "Telnet option 42: agree on UTF-8 with the MUD."));
+        l.Add(Switch("DoMSDP", false, "Emulation", "MSDP", "Telnet option 69: the MUD Server Data Protocol (%msdp, the MSDP events)."));
+        l.Add(Switch("DoMSSP", false, "Emulation", "MSSP", "Telnet option 70: the MUD Server Status Protocol (%mssp)."));
+        l.Add(Switch("DoMCP", true, "Emulation", "MCP (MUD Client Protocol)", "Answer MCP 2.1 when the MUD starts it; its out-of-band lines are not shown.",
             timing: PreferenceTiming.Immediately));
-        l.Add(new("TermType", "Telnet and protocols", "Telnet", "Terminal type", PreferenceKind.Text, "XTERM-256COLOR")
+        l.Add(new("TermType", "Telnet and protocols", "Emulation", "Terminal type", PreferenceKind.Text, "XTERM-256COLOR")
         {
             IsCmud = true,
             Scope = PreferenceScope.ProfileWithAppDefault,
@@ -658,6 +907,22 @@ public sealed class PreferenceCatalog
             Target = PreferenceTarget.Protocols,
             Timing = PreferenceTiming.NextConnection,
             Help = "What aMUD answers to TTYPE after its name (and before the MTTS flags). cMUD answered \"cmud\"; some MUDs pick colours by it.",
+        });
+        l.Add(Switch("TelnetOptions", true, "Emulation", "Telnet option negotiation",
+            "cMUD's \"Telnet Options\": off, aMUD answers no telnet option requests at all (for old MUDs that mishandle them). The switches above then do nothing."));
+        l.Add(new("TelnetExtraOptions", "Telnet and protocols", "Emulation", "Also accept these telnet options", PreferenceKind.Text, "")
+        {
+            AllowEmpty = true,
+            Placeholder = "e.g. 200 201",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("TelnetExtraOptions"),
+            ProfileStorage = ProfileSlot.Option(Pref("TelnetExtraOptions")),
+            Target = PreferenceTarget.Protocols,
+            Timing = PreferenceTiming.NextConnection,
+            Validate = v => TelnetOptionList(v).Error,
+            Help = "Option numbers (0–255) aMUD agrees to although it has no support of its own, so the MUD sends their data to Telnet triggers " +
+                   "(cMUD's Telnet trigger type, e.g. ATCP is 200). An enabled Telnet trigger's option is accepted without being listed here.",
+            Keywords = "telnet trigger atcp custom protocol",
         });
 
         // GMCP (docs/reference/gmcp.md: the amud.gmcp.* profile options).
@@ -722,6 +987,12 @@ public sealed class PreferenceCatalog
         l.Add(Room("GmcpRoomY", "y", "Y coordinate", Paths(room.Y), "#n is the n-th comma-separated part of a string."));
 
         l.Add(Switch("DoMXP", true, "MXP", "MXP", "Telnet option 91: MXP colours, links, sounds, images, room tags and gauges."));
+        l.Add(Switch("MXPGauges", true, "MXP", "Automatic gauges (<GAUGE>)", "The MUD's <GAUGE hp Max=maxhp Caption=HP> tags make gauges in the status bar that follow the entities.",
+            timing: PreferenceTiming.Immediately, target: PreferenceTarget.StatusBar));
+        l.Add(Switch("MXPStatbar", true, "MXP", "Automatic status bar (<STAT>)", "The MUD's <STAT> tags make status bar items that show the entities.",
+            timing: PreferenceTiming.Immediately, target: PreferenceTarget.StatusBar));
+        l.Add(Switch("MXPStatus", true, "MXP", "Allow MXP in the status window", "Off: MXP tags in #STWIN (and #STATUS) items are shown as text.",
+            timing: PreferenceTiming.Immediately, target: PreferenceTarget.StatusBar));
         l.Add(Switch("DoMSP", true, "MSP", "MSP (MUD Sound Protocol)", "Telnet option 90 and the !!SOUND and !!MUSIC triggers.", target: PreferenceTarget.Protocols | PreferenceTarget.Sound)
             with { Timing = PreferenceTiming.Immediately });
         l.Add(Switch("InlineMSP", true, "MSP", "Allow MSP in the middle of a line",

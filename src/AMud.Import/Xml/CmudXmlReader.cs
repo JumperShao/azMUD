@@ -415,15 +415,24 @@ public static partial class CmudXmlReader
             }
             if (bt == ButtonType.Gauge)
             {
+                // cMUD writes a button's Value expression as <expr> and its script as <value>: for a gauge <expr> is the
+                // gauge's value and <value> the command a click runs (aMUD's own exports use <value> for the value).
+                var expr = ChildText(e, "expr");
+                var value = ChildText(e, "value");
                 var g = target.Add(new Gauge
                 {
                     Name = Attr(e, "name") ?? "", Caption = ChildText(e, "caption") ?? "",
-                    ValueExpression = ChildText(e, "value") ?? ChildText(e, "gaugevalue") ?? "",
+                    ValueExpression = expr ?? value ?? ChildText(e, "gaugevalue") ?? "",
                     MaxExpression = Attr(e, "gaugemax") ?? ChildText(e, "gaugemax") ?? "",
                     LowExpression = Attr(e, "gaugelow") ?? ChildText(e, "gaugelow"),
                     Color = Attr(e, "color"),
                 });
-                Common(e, g, Set("name", "type", "color", "gaugemax", "gaugelow"), Set("caption", "value", "gaugemax", "gaugelow"), ButtonAttributeKey);
+                Common(e, g, Set("name", "type", "color", "gaugemax", "gaugelow"), Set("caption", "value", "expr", "gaugemax", "gaugelow"), ButtonAttributeKey);
+                if (expr is not null)
+                {
+                    g.SetExtension(CmudExtensions.GaugeXmlExpr, "1");
+                    if (value is { Length: > 0 }) g.SetExtension(CmudExtensions.GaugeCommand, value);
+                }
                 if (g.ValueExpression.Length == 0 && g.GetExtension(CmudExtensions.XmlPrefix + "@variable") is { } gv) g.ValueExpression = "@" + gv;
                 return;
             }

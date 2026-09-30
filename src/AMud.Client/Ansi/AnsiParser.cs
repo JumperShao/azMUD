@@ -29,6 +29,13 @@ public sealed class AnsiParserOptions
     /// <summary>Ignore the background colours the MUD sends (cMUD's Lock Background, <c>LockBack</c>).</summary>
     public bool IgnoreBackground { get; set; }
 
+    /// <summary>
+    /// cMUD's ANSI attribute mapping (<c>ANSIBold</c>, <c>ANSIUnderline</c>, <c>ANSIBlink</c>, <c>ANSIReverse</c>,
+    /// <c>ANSIStrike</c>): what each attribute the MUD sends does. Null, or <see cref="AnsiAttributeMap.Identity"/>, keeps
+    /// every attribute as it is (bold then follows <see cref="BoldAsBright"/>).
+    /// </summary>
+    public AnsiAttributeMap? AttributeMap { get; set; }
+
     /// <summary>Tab stops every N columns; 0 keeps tab characters in the text.</summary>
     public int TabWidth { get; set; } = 8;
 

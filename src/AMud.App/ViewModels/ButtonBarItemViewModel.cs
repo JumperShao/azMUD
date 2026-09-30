@@ -1,5 +1,7 @@
 using System.Globalization;
 using AMud.Core.Model;
+using Avalonia.Layout;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -11,11 +13,21 @@ namespace AMud.App.ViewModels;
 /// <see cref="MenuItem.SubMenuClass"/>). Captions are expanded (<c>HP @hp</c>) as cMUD does.
 /// </summary>
 /// <remarks>
-/// A multi-state button's states come from its settings as #BUTTON defines them: <see cref="Button.OffCaption"/> (the
-/// "on caption") is a string list of the states' captions and <see cref="Button.OffScript"/> (the "off command") a
-/// string list of their commands. A click moves to the next state (wrapping) and runs that state's command; the state
-/// number (0 = the first state) is written to <see cref="Button.Variable"/>, and a script changing the variable changes
-/// the state. A multi-state button without states behaves like a push button. A toggle button keeps 1/0 in its variable.
+/// A multi-state button's states come from its settings as #BUTTON defines them: the caption is the master caption,
+/// <see cref="Button.OffCaption"/> (the "on caption") is a string list of the states' captions,
+/// <see cref="Button.OffScript"/> (the "off command") a string list of their commands and the on colour
+/// (<c>button.color</c>) a string list of their colours. As in cMUD, "the default state has a value of zero, with the
+/// selectable menu items starting with a value of one": the button shows the current state's caption and colour, and
+/// its menu (<see cref="StateMenu"/>) selects a state and runs that state's command; a click (<c>#BUTTON n</c>) moves to
+/// the next state. The state number is written to <see cref="Button.Variable"/>, and a script changing the variable
+/// changes the state. A multi-state button without states behaves like a push button. A toggle button keeps 1/0 in its
+/// variable.
+/// <para>
+/// The appearance follows the imported button options (<see cref="ButtonAppearance"/>): the button and text colours,
+/// the image (a file in the session folder or its <c>images</c> folder; cMUD's built-in images are not available), the
+/// size when Auto Size is off (else the session's <c>DefButtonWidth</c>/<c>DefButtonHeight</c>), the image on the left
+/// or on top, Toolbar Style, Inset, Stacked and Align Right.
+/// </para>
 /// </remarks>
 public sealed partial class ButtonBarItemViewModel : ViewModelBase
 {
@@ -27,22 +39,96 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
     private readonly IReadOnlyList<string> _stateCaptions;
     private readonly IReadOnlyList<string> _stateScripts;
 
+    private readonly IReadOnlyList<string> _stateColors;
+    private readonly ButtonLook _look;
+
     public ButtonBarItemViewModel(Button model, Action<string, ScriptLanguage> run, Func<string, string>? expand = null,
-        Action<string, string>? setVariable = null, Action<string>? menuCaption = null)
+        Action<string, string>? setVariable = null, Action<string>? menuCaption = null, ButtonLook? look = null)
     {
         Model = model;
         _run = run;
         _expand = expand;
         _setVariable = setVariable;
         _menuCaption = menuCaption;
+        _look = look ?? ButtonLook.Default;
         if (model.Type == ButtonType.MultiState)
         {
             _stateCaptions = SplitList(model.OffCaption);
             _stateScripts = SplitList(model.OffScript);
+            _stateColors = model.GetExtension("button.color") is { } colors && colors.Contains('|') || model.GetExtension("button.offColor") is not null
+                ? SplitList(model.GetExtension("button.color"))
+                : [];
         }
-        else _stateCaptions = _stateScripts = [];
+        else _stateCaptions = _stateScripts = _stateColors = [];
+        var (width, height) = ButtonAppearance.FixedSize(model);
+        Width = width > 0 ? width : _look.DefaultWidth > 0 ? _look.DefaultWidth : double.NaN;
+        Height = height > 0 ? height : _look.DefaultHeight > 0 ? _look.DefaultHeight : double.NaN;
+        IsStacked = ButtonAppearance.IsStacked(model);
+        IsRightAligned = ButtonAppearance.IsRightAligned(model);
+        IsToolStyle = ButtonAppearance.IsToolStyle(model);
+        IsInset = ButtonAppearance.IsInset(model);
+        ImageOrientation = ButtonAppearance.ImageOnTop(model) ? Orientation.Vertical : Orientation.Horizontal;
+        ImageSpacing = ButtonAppearance.ImageSpacing(model);
+        if (model.GetExtension("button.image") is { Length: > 0 } image) Image = _look.LoadImage?.Invoke(image.Trim());
+        Foreground = Brush(model.GetExtension("button.textColor"));
         ReadVariable();
     }
+
+    // ------------------------------------------------------------------ appearance
+
+    /// <summary>The width (NaN: fit the caption).</summary>
+    public double Width { get; }
+
+    /// <summary>The height (NaN: the theme's).</summary>
+    public double Height { get; }
+
+    /// <summary>Stacked under the previous button (cMUD's Stacked).</summary>
+    public bool IsStacked { get; }
+
+    /// <summary>On the bar's right edge (cMUD's Align Right).</summary>
+    public bool IsRightAligned { get; }
+
+    /// <summary>Borders only while the mouse is over it (cMUD's Toolbar Style).</summary>
+    public bool IsToolStyle { get; }
+
+    /// <summary>Drawn inset in a frame (cMUD's Inset).</summary>
+    public bool IsInset { get; }
+
+    /// <summary>The button's image, or null.</summary>
+    public IImage? Image { get; }
+
+    public bool HasImage => Image is not null;
+
+    /// <summary>The image left of the caption (horizontal) or above it (vertical).</summary>
+    public Orientation ImageOrientation { get; }
+
+    public double ImageSpacing { get; }
+
+    /// <summary>The caption's colour (cMUD's Text color), or null for the theme's.</summary>
+    public IBrush? Foreground { get; }
+
+    /// <summary>The colour of the button in its current state (cMUD's Button color), or null for the theme's.</summary>
+    public IBrush? Background
+    {
+        get
+        {
+            if (ButtonAppearance.IsTransparent(Model)) return null;
+            var off = Model.GetExtension("button.offColor");
+            var on = Model.GetExtension("button.color");
+            string? color;
+            if (Model.IsToggle)
+                color = IsOn ? (off is not null ? on : null) ?? off ?? on : off ?? on;
+            else if (StateCount > 0)
+                color = State > 0 && State - 1 < _stateColors.Count && _stateColors[State - 1].Length > 0 ? _stateColors[State - 1]
+                    : off ?? (on is not null && !on.Contains('|') ? on : null);
+            else color = off ?? on;
+            return Brush(color);
+        }
+    }
+
+    public bool HasCaption => Caption.Length > 0;
+
+    private static IBrush? Brush(string? color) => StatusStripViewModel.ParseColor(color) is { } c ? new SolidColorBrush(c) : null;
 
     public Button Model { get; }
 
@@ -50,20 +136,41 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
 
     public bool IsMenu => Model.Type == ButtonType.Menu;
 
-    /// <summary>Push, toggle or multi-state: an ordinary button.</summary>
-    public bool IsPlainButton => !IsSeparator && !IsMenu;
+    /// <summary>A multi-state button with states: a button with the states' menu.</summary>
+    public bool IsMultiState => StateCount > 0;
 
-    /// <summary>The number of states of a multi-state button (0 for other buttons).</summary>
+    /// <summary>Push or toggle (or a multi-state button without states): an ordinary button.</summary>
+    public bool IsPlainButton => !IsSeparator && !IsMenu && !IsMultiState;
+
+    /// <summary>The number of states of a multi-state button besides the default one (0 for other buttons).</summary>
     public int StateCount => Math.Max(_stateCaptions.Count, _stateScripts.Count);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Caption), nameof(ToolTip))]
+    [NotifyPropertyChangedFor(nameof(Caption), nameof(ToolTip), nameof(Background), nameof(HasCaption))]
     public partial bool IsOn { get; set; }
 
-    /// <summary>A multi-state button's current state (0-based).</summary>
+    /// <summary>A multi-state button's current state: 0 the default (master) state, 1.. the states.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Caption), nameof(ToolTip))]
+    [NotifyPropertyChangedFor(nameof(Caption), nameof(ToolTip), nameof(Background), nameof(HasCaption), nameof(StateMenu))]
     public partial int State { get; set; }
+
+    /// <summary>A multi-state button's menu: its states, the current one checked.</summary>
+    public IReadOnlyList<ButtonStateViewModel> StateMenu =>
+        Enumerable.Range(1, StateCount).Select(i => new ButtonStateViewModel(this, i, Expand(StateCaption(i)), i == State)).ToList();
+
+    private string StateCaption(int state) =>
+        state >= 1 && state - 1 < _stateCaptions.Count && _stateCaptions[state - 1].Length > 0 ? _stateCaptions[state - 1]
+        : string.IsNullOrEmpty(Model.Caption) ? Model.Name : Model.Caption;
+
+    /// <summary>A state picked from the menu: shown, its command runs, its number goes to the variable.</summary>
+    public void SelectState(int state)
+    {
+        if (StateCount == 0) return;
+        State = Math.Clamp(state, 0, StateCount);
+        var script = State >= 1 && State - 1 < _stateScripts.Count && _stateScripts[State - 1].Length > 0 ? _stateScripts[State - 1] : Model.Script;
+        if (script.Length > 0) _run(script, Model.Language);
+        WriteVariable(State.ToString(CultureInfo.InvariantCulture));
+    }
 
     public string Caption => Expand(RawCaption);
 
@@ -72,7 +179,7 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
         get
         {
             if (Model.IsToggle && IsOn && !string.IsNullOrEmpty(Model.OffCaption)) return Model.OffCaption!;
-            if (StateCount > 0 && State < _stateCaptions.Count && _stateCaptions[State].Length > 0) return _stateCaptions[State];
+            if (StateCount > 0) return StateCaption(State);
             return string.IsNullOrEmpty(Model.Caption) ? Model.Name : Model.Caption;
         }
     }
@@ -80,7 +187,7 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
     /// <summary>The button's tooltip (expanded), or else the script it runs.</summary>
     public string ToolTip => !string.IsNullOrEmpty(Model.ToolTip) ? Expand(Model.ToolTip)
         : Model.IsToggle && IsOn ? Model.OffScript ?? ""
-        : StateCount > 0 ? $"State {State + 1} of {StateCount}" : Model.Script;
+        : StateCount > 0 ? State == 0 ? $"{StateCount} states" : $"State {State} of {StateCount}" : Model.Script;
 
     /// <summary>For a menu button: the enabled menu items of its class, in order (built when first shown).</summary>
     public IReadOnlyList<ButtonMenuItemViewModel> MenuItems => _menuItems ??=
@@ -95,13 +202,7 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
             IsOn = !IsOn;
             WriteVariable(IsOn ? "1" : "0");
         }
-        else if (StateCount > 0)
-        {
-            State = (State + 1) % StateCount;
-            var script = State < _stateScripts.Count && _stateScripts[State].Length > 0 ? _stateScripts[State] : Model.Script;
-            if (script.Length > 0) _run(script, Model.Language);
-            WriteVariable(State.ToString(CultureInfo.InvariantCulture));
-        }
+        else if (StateCount > 0) SelectState(State % StateCount + 1);
         else if (!IsSeparator) _run(Model.Script, Model.Language);
     }
 
@@ -135,7 +236,7 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
     {
         if (!int.TryParse(value?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)) n = 0;
         if (Model.IsToggle) IsOn = n != 0;
-        else if (StateCount > 0) State = Math.Clamp(n, 0, StateCount - 1);
+        else if (StateCount > 0) State = Math.Clamp(n, 0, StateCount);
     }
 
     private void WriteVariable(string value)
@@ -174,6 +275,19 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
         s = s.Trim();
         return s.Length >= 2 && s[0] == '{' && s[^1] == '}' ? s[1..^1] : s;
     }
+}
+
+/// <summary>A state in a multi-state button's menu.</summary>
+public sealed partial class ButtonStateViewModel(ButtonBarItemViewModel button, int state, string caption, bool isCurrent) : ViewModelBase
+{
+    public int State { get; } = state;
+
+    public string Caption { get; } = caption;
+
+    public bool IsCurrent { get; } = isCurrent;
+
+    [RelayCommand]
+    private void Select() => button.SelectState(State);
 }
 
 /// <summary>An entry of a menu button's menu: a <see cref="MenuItem"/> setting (its caption expanded).</summary>

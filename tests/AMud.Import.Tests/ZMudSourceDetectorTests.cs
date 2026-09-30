@@ -33,6 +33,36 @@ public sealed class ZMudSourceDetectorTests
         Assert.False(d.IsLikely, string.Join("; ", d.Evidence));
     }
 
+    [Theory]
+    [InlineData("#VAR hp [@maxhp/2]")]
+    [InlineData("#IF (@food | @drink) {eat}")]
+    [InlineData("@target = %1")]
+    [InlineData("#ALIAS %1 {cast %1 %%1}")]
+    [InlineData("#MENU {File|Exit}")]
+    public void One_scripts_zMUD_syntax_is_found(string script)
+    {
+        // The package-wide Compatibility Report checks each setting's script on its own.
+        var d = ZMudSourceDetector.DetectScript(script);
+        Assert.True(d.IsLikely, script);
+        Assert.NotEmpty(d.Evidence);
+    }
+
+    [Theory]
+    [InlineData("kill %1;#echo done")]
+    [InlineData("#IF (@a || @b) {x}")]
+    [InlineData("#VAR hp 100")]
+    [InlineData("")]
+    public void A_cMUD_script_has_no_zMUD_syntax(string script) =>
+        Assert.False(ZMudSourceDetector.DetectScript(script).IsLikely, script);
+
+    [Fact]
+    public void The_special_aliases_are_named_by_their_events()
+    {
+        Assert.Equal("onConnect", ZMudSourceDetector.SpecialAliasEvent("atconnect"));
+        Assert.Equal("onWalkEnd", ZMudSourceDetector.SpecialAliasEvent("OnWalkEnd"));
+        Assert.Null(ZMudSourceDetector.SpecialAliasEvent("kk"));
+    }
+
     [Fact]
     public void Files_other_than_text_exports_are_not_checked()
     {

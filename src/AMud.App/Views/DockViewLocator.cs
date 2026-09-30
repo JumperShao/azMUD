@@ -19,7 +19,8 @@ public sealed class DockViewLocator : IDataTemplate
         MapTool map => new MapPanel { DataContext = map.Mapper },
         NamedWindowTool window => new NamedWindowView { DataContext = window.Window },
         StatusStripTool strip => new StatusStripView { DataContext = strip.Strip },
-        ButtonBarTool buttons => new ButtonBarView { DataContext = buttons.Session },
+        ButtonBarTool buttons => new ButtonBarView { DataContext = buttons.Bar },
+        StatusWindowTool window => new StatusWindowView { DataContext = window.Window },
         DebuggerTool debugger => new DebuggerView { DataContext = debugger.Debugger },
         _ => null,
     };

@@ -229,4 +229,38 @@ public sealed class XmlTests
         _out.WriteLine(sb.ToString());
         Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
+
+    [Fact]
+    public void Gauge_buttons_in_cMUDs_form_keep_the_value_expression_and_the_click_command()
+    {
+        // A cMUD export (forum thread t_a2739a3ec7): the gauge's value is <expr>; a button's <value> is what a click runs.
+        const string xml = """
+            <cmud>
+              <button name="shell" type="Gauge" autosize="false" width="144" height="15" toolbar="3" color="lime" gaugelowcol="maroon">
+                <caption>Shell (@shell)</caption>
+                <expr>@shell</expr>
+                <value>cast shell</value>
+                <gaugemax>1350</gaugemax>
+                <gaugelow>100</gaugelow>
+              </button>
+            </cmud>
+            """;
+        var g = Assert.Single(CmudXmlReader.Read(xml).Profile.All<Gauge>());
+        Assert.Equal("@shell", g.ValueExpression);
+        Assert.Equal("cast shell", g.GetExtension(CmudExtensions.GaugeCommand));
+        Assert.Equal("3", g.GetExtension("button.toolbar"));
+        Assert.Null(g.GetExtension("xml:expr")); // read, not kept as an unknown element
+
+        // Written back in the same form.
+        var written = CmudXmlWriter.Write(CmudXmlReader.Read(xml).Profile);
+        Assert.Contains("<expr>@shell</expr>", written);
+        Assert.Contains("<value>cast shell</value>", written);
+        var again = Assert.Single(CmudXmlReader.Read(written).Profile.All<Gauge>());
+        Assert.Equal("@shell", again.ValueExpression);
+        Assert.Equal("cast shell", again.GetExtension(CmudExtensions.GaugeCommand));
+
+        // aMUD's own form (the value as <value>) still reads as before.
+        var doc = Assert.Single(CmudXmlReader.Read(DocExample).Profile.All<Gauge>());
+        Assert.Null(doc.GetExtension(CmudExtensions.GaugeCommand));
+    }
 }

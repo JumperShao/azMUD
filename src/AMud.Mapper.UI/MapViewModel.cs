@@ -25,6 +25,7 @@ public sealed partial class MapViewModel : INotifyPropertyChanged
     private int _hoverRoomId = -1;
     private readonly HashSet<int> _selected = new();
     private IReadOnlyCollection<int> _pathRooms = [];
+    private IReadOnlyList<MapLocationMarker> _locations = [];
     private ZoneGeometry? _geometry;
     private MapRenderSettings _settings = new();
     private bool _followCurrentRoom = true;
@@ -193,6 +194,26 @@ public sealed partial class MapViewModel : INotifyPropertyChanged
             Invalidate();
         }
     }
+
+    /// <summary>
+    /// The location markers to draw (cMUD <c>#LOCATION</c> markers, each in its colour). Markers on rooms of other zones
+    /// or levels are not drawn. The tracked location is <see cref="CurrentRoomId"/>; a marker on that room is drawn
+    /// smaller so both show.
+    /// </summary>
+    public IReadOnlyList<MapLocationMarker> Locations
+    {
+        get => _locations;
+        set
+        {
+            _locations = value ?? [];
+            OnPropertyChanged();
+            Invalidate();
+        }
+    }
+
+    /// <summary>The location markers on room <paramref name="roomId"/> (for a tooltip), in <see cref="Locations"/> order.</summary>
+    public IReadOnlyList<MapLocationMarker> LocationsAt(int roomId) =>
+        roomId < 0 ? [] : _locations.Where(l => l.RoomId == roomId).ToList();
 
     /// <summary>The precomputed geometry of the displayed zone (rebuilt lazily when the map changes).</summary>
     public ZoneGeometry? Geometry
@@ -383,7 +404,7 @@ public sealed partial class MapViewModel : INotifyPropertyChanged
             Geometry = g, Level = _level, Scale = _scale, Center = _center, CurrentRoomId = _currentRoomId,
             SelectedRoomIds = _selected, HoverRoomId = _hoverRoomId, PathRoomIds = _pathRooms, Settings = _settings,
             EditMode = _editMode, SelectedExitIds = _selectedExits, SelectedLabelIds = _selectedLabels, Interaction = _interaction,
-            HoverExitId = _editMode ? _hoverExitId : -1, SelectedBend = SelectedBend,
+            HoverExitId = _editMode ? _hoverExitId : -1, SelectedBend = SelectedBend, Locations = _locations,
         };
     }
 

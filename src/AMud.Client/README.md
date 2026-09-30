@@ -8,7 +8,7 @@ engines. It uses no UI or platform-specific APIs, so the same code runs on macOS
 ## Pipeline
 
 ```
-ITransport (TcpTransport / InMemoryTransport)
+ITransport (TcpTransport [→ proxy handshake] [→ TLS] / InMemoryTransport)
   └─ Connection            background read loop + send queue; Connected/DataReceived/Disconnected
        └─ (posted to the script thread)
           TelnetSession    sans-IO: IAC, RFC 1143 negotiation, MCCP1/2 inflate, MCCP3, GMCP/MSDP/MSSP,
@@ -117,7 +117,7 @@ stops the send, and `LineContext.Gagged` (#GAG) only hides the echo, KB 2739) �
   | Expression | Variable changes: fires when the expression becomes true (false → true), tested on `NotifySettingsChanged(variable)`. Not re-tested while the trigger's own script runs, or while its own expression is being evaluated (an expression calling a function that runs `#VAR` would otherwise re-test itself until the stack overflowed). |
   | Mxp | Closed MXP elements (#MXPTRIG): the pattern matches the tag name followed by its attribute values (`send look`); `%0` is the element text. |
   | Gmcp | GMCP messages: the pattern matches the package name (case-insensitive unless CaseSensitive); `%0` is the JSON as received. With OnPrompt ("Trigger on Prompt") it fires before the client acts on the message, otherwise after (see *GMCP*). |
-  | Telnet | Telnet subnegotiations of option `Param`: the pattern matches the data. |
+  | Telnet | Telnet subnegotiations of option `Param`: the pattern matches the data. An enabled Telnet trigger (or Telnet condition) also makes the session agree to its option when the server offers it (see *Telnet options*). |
   | loop and other types | As the corresponding state types below. |
 
 - Multi-state triggers follow the cMUD help:
@@ -149,8 +149,11 @@ stops the send, and `LineContext.Gagged` (#GAG) only hides the echo, KB 2739) �
 - `LineContext.ExcludeFromLog` (#GAGLOG) keeps a displayed line out of the session log; `Options.LogCommands` off
   keeps the command echo out of it (a prompt with the command appended is logged without the command).
 - Colours are resolved when text arrives, with `Options.Ansi` (`AnsiParserOptions`): the palette, `BoldAsBright`, a
-  separate `BackgroundPalette` for SGR 40–47 and `IgnoreBackground` (cMUD's Lock Background). All are settable on a
-  running session; set `Triggers.Encoder`'s palettes too, so colour triggers keep matching.
+  separate `BackgroundPalette` for SGR 40–47, `IgnoreBackground` (cMUD's Lock Background) and `AttributeMap`
+  (`AnsiAttributeMap`: cMUD's `ANSIBold`, `ANSIUnderline`, `ANSIBlink`, `ANSIReverse`, `ANSIStrike`, each disabled,
+  highlight, highlight and bold, toggle bright/dim, bold, underline, blink, reverse, italic or strikeout; null keeps the
+  attributes as sent). All are settable on a running session; set `Triggers.Encoder`'s palettes too, so colour triggers
+  keep matching (the encoder writes the attributes back as received, not as remapped).
 
 ## Classes
 
@@ -260,6 +263,58 @@ cMUD `#ALARM` time patterns:
   `ClientSession.LastSentCommand`/`LastSentAt` (the last line sent, after the command-input triggers) let the owner
   recognise a quit.
 
+## Connect timeout and proxies (`Net/TcpTransport.cs`, `Net/ProxySettings.cs`)
+
+- `TcpTransport.ConnectTimeout` (cMUD's "Connect timeout") covers the whole attempt: the TCP connection, the proxy
+  handshake and the TLS handshake together. On expiry `ConnectAsync` throws `TimeoutException` ("Timed out connecting
+  to host:port", plus "via SOCKS5 proxy host:port" when a proxy is used).
+- `TcpTransport.Proxy` (a `ProxySettings`: `Kind`, `Host`, `Port`, `User`, `Password`, `ConnectCommand`) connects to
+  the proxy, runs its `IProxyConnector` (`ProxyConnector.For(settings)`) over that stream, and then, for a TLS
+  endpoint, runs TLS inside the tunnel with the MUD's host name as the target host. `ProxySettings.None` or a
+  setting without host and port (`IsEnabled` false) connects directly. `ToString()` shows the user name, never the
+  password.
+- Proxy failures throw `ProxyException` (an `IOException`) whose message starts with the proxy, e.g. "SOCKS5 proxy
+  127.0.0.1:1080 refused the connection to mud.example:4000: host unreachable", "... rejected the user name or
+  password", "Could not reach the SOCKS5 proxy ...".
+- **SOCKS4** (`Socks4ProxyConnector`): the MUD host is resolved locally to IPv4; a name that does not resolve is sent
+  to the proxy instead (SOCKS4a). `User` is the user id (empty if not set). IPv6 literals are refused (SOCKS4 has no
+  IPv6). Reply codes 91-93 get readable messages.
+- **SOCKS5** (`Socks5ProxyConnector`, RFC 1928): offers "no authentication", plus user name / password (RFC 1929)
+  when `User` is set. The host is sent as a domain name (the proxy resolves it) unless it is an IPv4 or IPv6 literal.
+  Reply codes 1-8 become messages ("host unreachable", "connection not allowed by the proxy's rules"...).
+- **Telnet proxy** (`TelnetProxyConnector`, cMUD's "Telnet Proxy"): with `User` set it waits for a login prompt
+  (`login:`, `username:`...) and sends the user, then for a password prompt and sends `Password` (if set). It then
+  waits for the proxy to be ready (a prompt ending in `$`, `#`, `>` or `%`, or no output for `QuietTime`, 500 ms) and
+  sends `ConnectCommand` (default `telnet %host %port`; `%host` and `%port` are replaced, case-insensitive) with CR LF.
+  Telnet negotiation from the proxy during this phase is refused (DONT/WONT) so a login cannot stall. "Login
+  incorrect", "access denied" and similar, or a second login prompt, fail with "... rejected the login". The proxy's
+  output before the command is discarded; everything after it belongs to the MUD session: a read still pending when
+  the command goes out is handed over, so the first bytes from the MUD are not lost.
+- `ClientSessionOptions.ConnectTimeout` (30 s) and `ClientSessionOptions.Proxy` (null) configure the session's default
+  transport, which reads them at each attempt: a change applies from the next connect. The status then reads
+  "Connecting to host:port via SOCKS5 proxy proxyhost:port...". A session given its own transport factory ignores
+  both.
+
+## Telnet options (cMUD's Emulation page)
+
+- `TelnetSessionOptions.EnableNegotiation` (cMUD "Telnet Options", on by default). Off, the session does no option
+  negotiation at all: it never requests an option (`RequestOption` returns false) and does not answer WILL, WONT, DO or
+  DONT, so NAWS, TTYPE, GMCP and the rest stay off. IAC sequences are still parsed and removed from the text (IAC IAC
+  is still a byte 255), subnegotiations still reach GMCP, MSDP and Telnet triggers, and CHARSET requests are not
+  answered.
+- `TelnetSessionOptions.ExtraOptions` (empty by default): option numbers aMUD has no built-in handling for that it
+  agrees to anyway (the server's WILL x is answered DO x, its DO x is answered WILL x), for custom protocols handled by
+  Telnet triggers and #SENDSB.
+- `TelnetSession.AcceptUnknownOption` (`Func<byte, OptionSide, bool>`) is asked about any other option without
+  built-in handling. `ClientSession` sets it to accept an option when an enabled trigger has a Telnet state (the
+  trigger's own type or one of its conditions) with that option as `Param`, on both sides. cMUD's ATCP example,
+  `#trig {Char.Name (%w)} {#var CharName %1} "" {telnet|param=200}`, therefore answers the server's `IAC WILL 200`
+  with `IAC DO 200`, and `IAC SB 200 Char.Name Zugg IAC SE` sets CharName to Zugg.
+- Options with built-in handling (`TelnetSession.HasBuiltInHandling`: ECHO, SGA, TTYPE, NAWS, CHARSET, EOR, MCCP1/2/3,
+  GMCP, MSDP, MSSP, MSP, MXP) are decided by their own `Enable*` switches on both sides; `ExtraOptions` and the hook do
+  not apply to them, so an option switched off stays off and aMUD never agrees to a side it does not implement (such
+  as echoing for the server).
+
 ## GMCP (`AMud.Client.Gmcp`, `ClientSession.Gmcp.cs`)
 
 The standard, cMUD's conventions and what is left to users are described in
@@ -322,7 +377,12 @@ through, ESC releases held text, and a disconnect waits behind held data.
 `Net/TcpSessionTests` uses real TCP instead: a local `TcpListener` that offers GMCP and sends GA prompts. It covers a
 local disconnect (the server sees the socket close, and `Disconnected` is raised once), the server closing the
 connection, a reset (RST) while the client keeps writing (EPIPE without SIGPIPE), a refused connection, and disposing a
-session while data streams in (12 rounds, no unobserved task exceptions, no hang). `Session/ScriptNestingTests` covers
+session while data streams in (12 rounds, no unobserved task exceptions, no hang). `Net/ProxyTests` runs fake SOCKS4,
+SOCKS5 and telnet proxies on local listeners: host names and IP literals, SOCKS4a, user/password and a wrong password,
+reply codes, a telnet login with negotiation and the MUD banner right after the connect command, the connect timeout
+with a proxy that never answers and with a TLS handshake that never completes, and a `ClientSession` connecting through
+`ClientSessionOptions.Proxy`. `Telnet/TelnetEmulationTests` and `Session/TelnetTriggerOptionTests` cover the telnet
+switches, extra options and the trigger-driven acceptance (with the real zScript engine for cMUD's ATCP example). `Session/ScriptNestingTests` covers
 the nesting limit and the expression re-test guard. `Gmcp/GmcpStoreTests` covers the store (merging, case, errors),
 the module lists, the settings and `Client.Media`; `Session/GmcpSessionTests` the handshake (profile modules, refusing
 GMCP, the `core.hello` override and after-handshake triggers), trigger phases and variables, runtime Core.Supports,

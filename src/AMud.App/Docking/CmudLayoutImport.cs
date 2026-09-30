@@ -11,7 +11,7 @@ namespace AMud.App.Docking;
 /// </summary>
 /// <remarks>
 /// cMUD's windows become aMUD's tools by caption: the session's own window (its caption is the session name, else the
-/// biggest docked window) is the output, a caption with "map" in it the map, "Status Window" the status strip, and any
+/// biggest docked window) is the output, a caption with "map" in it the map, "Status Window" the status window, and any
 /// other caption a named window of that name (cMUD's #WIN windows are identified by name). cMUD's own tool windows
 /// (the package editor, the help reference, "TempDock") are left out, as are the windows it lists as closed (the
 /// top-level <c>Controls</c> element). A container's children are side by side or stacked depending on their screen
@@ -132,7 +132,9 @@ public static class CmudLayoutImport
         caption = caption?.Trim();
         if (string.IsNullOrEmpty(caption) || CmudOwnWindows.Contains(caption)) return null;
         if (caption.Contains("map", StringComparison.OrdinalIgnoreCase)) return ToolIds.Map;
-        if (caption.Equals("Status Window", StringComparison.OrdinalIgnoreCase) || caption.Equals("Status", StringComparison.OrdinalIgnoreCase))
+        if (caption.Equals("Status Window", StringComparison.OrdinalIgnoreCase))
+            return ToolIds.StatusWindow;
+        if (caption.Equals("Status", StringComparison.OrdinalIgnoreCase) || caption.Equals("Status Bar", StringComparison.OrdinalIgnoreCase))
             return ToolIds.StatusStrip;
         if (caption.Equals("Buttons", StringComparison.OrdinalIgnoreCase) || caption.Equals("Button Bar", StringComparison.OrdinalIgnoreCase))
             return ToolIds.ButtonBar;

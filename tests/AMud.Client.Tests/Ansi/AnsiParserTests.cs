@@ -369,4 +369,40 @@ public class AnsiParserTests
         var encoder = new AnsiEncoder(P) { BackgroundPalette = back };
         Assert.Contains("44", encoder.Encode(One("\x1b[44mblue", new AnsiParserOptions { BackgroundPalette = back })));
     }
+
+    [Fact]
+    public void Attribute_mapping_follows_cMUDs_ANSI_attribute_preferences()
+    {
+        // Identity: nothing changes (bold stays brighter and bold).
+        var plain = One("\x1b[1;31mx", new AnsiParserOptions { AttributeMap = AnsiAttributeMap.Identity });
+        Assert.Equal(P[9], plain.Runs[0].Style.Foreground);
+        Assert.True(plain.Runs[0].Style.Has(TextAttributes.Bold));
+
+        // Bold as cMUD's "Highlight color": brighter, no bold font.
+        var map = new AnsiAttributeMap(Bold: AnsiAttributeAction.Highlight);
+        var bright = One("\x1b[1;31mx", new AnsiParserOptions { AttributeMap = map });
+        Assert.Equal(P[9], bright.Runs[0].Style.Foreground);
+        Assert.False(bright.Runs[0].Style.Has(TextAttributes.Bold));
+
+        // Underline shown as italic, blink disabled, reverse as underline, strikeout as bold.
+        map = new AnsiAttributeMap(Underline: AnsiAttributeAction.Italic, Blink: AnsiAttributeAction.Disable,
+            Reverse: AnsiAttributeAction.Underline, Strike: AnsiAttributeAction.Bold);
+        var options = new AnsiParserOptions { AttributeMap = map };
+        Assert.Equal(TextAttributes.Italic, One("\x1b[4mx", options).Runs[0].Style.Attributes);
+        Assert.Equal(TextAttributes.None, One("\x1b[5mx", options).Runs[0].Style.Attributes);
+        Assert.Equal(TextAttributes.Underline, One("\x1b[7mx", options).Runs[0].Style.Attributes);
+        Assert.Equal(TextAttributes.Bold, One("\x1b[9;32mx", options).Runs[0].Style.Attributes);
+        Assert.Equal(P[2], One("\x1b[9;32mx", options).Runs[0].Style.Foreground); // a bold font, not a brighter colour
+
+        // Toggle Bright/Dim: dim red becomes light red, light red becomes dim red.
+        options = new AnsiParserOptions { AttributeMap = new AnsiAttributeMap(Underline: AnsiAttributeAction.ToggleBrightDim) };
+        Assert.Equal(P[9], One("\x1b[4;31mx", options).Runs[0].Style.Foreground);
+        Assert.Equal(P[1], One("\x1b[4;91mx", options).Runs[0].Style.Foreground);
+        Assert.Equal(TextAttributes.None, One("\x1b[4;31mx", options).Runs[0].Style.Attributes);
+
+        // Bold disabled: no bold font and no brighter colour.
+        var off = One("\x1b[1;34mx", new AnsiParserOptions { AttributeMap = new AnsiAttributeMap(Bold: AnsiAttributeAction.Disable) });
+        Assert.Equal(P[4], off.Runs[0].Style.Foreground);
+        Assert.Equal(TextAttributes.None, off.Runs[0].Style.Attributes);
+    }
 }

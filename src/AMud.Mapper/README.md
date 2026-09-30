@@ -15,7 +15,7 @@ Format references: `docs/formats/cmud-map-dbm.md`, `docs/reference/zmud-mapper.m
 | `AMud.Mapper.Tracking` | `RoomTracker`, `RoomObservation`, `ObservedExit`, `RoomTagAccumulator`, `ExitParser`, `IRoomTextCapture`, `ParagraphRoomCapture`, `TextCaptureOptions`, `MoveFailureDetector` |
 | `AMud.Mapper.Editing` | `MapEditor` (undo/redo), `IMapEdit` and the edit classes |
 | `AMud.Mapper.Walking` | `MapWalker`, `WalkMode` (Fast / Safe / Slow), `WalkEndReason` |
-| `AMud.Mapper.Services` | `MapService`: implements `AMud.Core.Mapping.IMapService` (rooms with their `Vnum`, `NotifyMove` → bool, `CancelMove(all)`, `ConfirmMove`, `FindPathRooms` for walk highlighting, and every optional scripting member: room references, filters, exits/doors/portals, editing, zones, the direction queue, `#TAG`/`#NOMAP`/`#LOOK`/`#FIND`, modes, `#CONFIG`, location markers) plus the script helpers; `MapperSettings` (per-profile mapper settings) |
+| `AMud.Mapper.Services` | `MapService`: implements `AMud.Core.Mapping.IMapService` (rooms with their `Vnum`, `NotifyMove` → bool, `CancelMove(all)`, `ConfirmMove`, `FindPathRooms` for walk highlighting, and every optional scripting member: room references, filters, exits/doors/portals, editing, zones, the direction queue, `#TAG`/`#NOMAP`/`#LOOK`/`#FIND`, modes, `#CONFIG`, location markers) plus the script helpers; `MapperSettings` (per-profile mapper settings); `RoomFolders`, `ZoneFolders` (cMUD 3 room and zone scripts) |
 
 ## Wiring it into a session
 
@@ -62,7 +62,19 @@ var rooms = new RoomFolders(profile, session.NotifySettingsChanged); // the sess
 rooms.ConvertLegacyScripts(map.Database);             // legacy ObjectTbl.Script "All" sections → room folders
 rooms.Reset(map.CurrentRoomId);                       // other rooms' folders off
 rooms.Enter(previousRoomId, currentRoomId);           // on every room change: leave (OnDisable), enter (OnEnable)
+rooms.Leave(previousRoomId);                          // just the leave half, for a zone change (order below)
 rooms.Execute(roomId);                                // Execute Room Script: disable, then enable
+var roomScript = RoomFolders.GetOrCreate(profile, map.Database, room); // Room Properties "Room Script" (its OnEnable)
+var zones = new ZoneFolders(profile, session.NotifySettingsChanged, map.Database);
+zones.ConvertLegacyScripts(map.Database);             // legacy ZoneTbl.Script "All" sections → zone folders
+zones.Reset(map.CurrentZone?.Id ?? -1);
+zones.OnZoneChanged(previousZoneId, newZoneId);       // on a zone change (see the order below), then raise onZoneEnter
+var zoneScript = ZoneFolders.GetOrCreate(profile, map.Database, zone); // Zone menu › Zone Script
+
+// Favourites (FavTbl; every operation one undo step):
+var fav = map.Editor.AddFavorite(roomId, "Temple");   // Add To Favorites (AddFavoriteFolder, RenameFavorite, MoveFavorite, RemoveFavorite)
+foreach (var (f, depth) in map.Database.FavoriteTree()) { }   // the list as a tree
+walker.Start(map.FavoritePath(fav.Id)!, WalkMode.Safe, send); // Walk To Room (null: no current room or no path)
 ```
 
 **Room scripts** (`RoomFolders`, help "New Mapper", KB 3042): cMUD 3 keeps a room's script in a class folder inside
@@ -73,6 +85,27 @@ aMUD takes the folder's `mapper.room` extension, else its name, as the room key.
 `ObjectTbl.Script` (zMUD / cMUD 2, `MapScripts`); as cMUD 3 does, `ConvertLegacyScripts` copies each non-empty `All`
 section into the OnEnable script of a new, disabled room folder (the map object is created when missing, named
 "<map> Map" as cMUD does) and leaves the column alone. The `Walk` and `Explore` sections are not used.
+`RoomFolders.GetOrCreate(profile, map, room)` returns the room's folder, creating it (disabled, named by the room key,
+commented with the room name) for the Room Properties "Room Script", which is the folder's OnEnable script.
+`GetOrCreateMapObject` returns (or creates) the map object. The caller tells the session the settings changed.
+
+**Zone scripts** (`ZoneFolders`, cMUD 3.10: "Removed Zone Script UI from the Map Properties", "Added Zone Script command
+to Zone menu to open Settings editor to edit/create scripts for the current zone", "Added onZoneEnter event with %1 as
+new zone and %2 as previous zone"): as for rooms, a class folder per zone sits inside the map object. `OnZoneChanged`
+disables the old zone's folder (OnDisable) and enables the new one's (OnEnable) through the same `notifyChanged`;
+`Reset` disables the others when a map opens; `GetOrCreate(profile, map, zone)` creates a disabled folder named after
+the zone. cMUD's naming is undocumented: aMUD marks the folder with a `mapper.zone` extension holding the zone id, and
+also accepts (given the map) a folder whose name equals the zone name, unless it is a room folder (`mapper.room`, or a
+numeric name). Room folders ignore folders marked `mapper.zone`. `ConvertLegacyScripts` turns non-empty `All` sections
+of `ZoneTbl.Script` (the room encoding, including the record form `Explore|All="#T+ ""Insanitaria"""`) into zone
+folders. On a move that changes zone the host runs: leave the room (`rooms.Leave(previousRoomId)`: its folder's
+OnDisable), leave the zone and enter the new one (`zones.OnZoneChanged(previousZoneId, newZoneId)`), raise
+`onZoneEnter` (%1 new zone, %2 previous zone), then enter the room (`rooms.Enter(previousRoomId, currentRoomId)`: its
+OnEnable) and raise the room events.
+
+`MapScripts.ParseLegacy` reads the zMUD form (`Event\x1Escript` entries separated by `\x1D`), the record form (every
+`|` part `All`, `Walk` or `Explore`, bare or `=value` with CSV quotes) and a bare event name (`All`: no script); other
+text is an `All` script.
 
 **Threading:** `MapDatabase` and everything built on it is single-threaded. Call the mapper from the session's script
 thread (or the UI thread) and marshal UI updates; `MapDatabase.Changed` and `CurrentRoomChanged` fire synchronously on
@@ -87,7 +120,7 @@ key (`UseRoomKeys = true`, `%roommode 1`, default) or vnum (`%roommode 0`, curre
 
 | zScript | MapService |
 |---|---|
-| `%roomname`, `%roomdesc`, `%roomid`, `%roomnum`, `%roomcol`, `%roomcost`, `%roomkind`, `%roomzone`, `%roomnote`, `%roomflags`, `%roomint`, `%roomload`, `%roomcom`, `%roomcontents`, `%roomexit`, `%roommob`, `%roomobj` | `GetRoomProperty(key, prop)` / `SetRoomProperty(key, prop, value)` with prop `name`, `desc`, `shortname`/`id`, `vnum`/`num`, `color` (TColor int, `$RRGGBB`, `#RRGGBB` or a colour name), `cost`, `kind` (reads the kind +128 for Do Not Enter; setting +128 = Do Not Enter, zMUD legacy; `0` also clears it), `zone`, `note`, `roomflags`/`userstr`, `userint`, `load` (1 name, 2 desc, 4 exits, 8 real vnum), `script`/`com`, `contents` (`ObjectTbl.Content` verbatim: Database-module references `<recno><2-letter code>` separated by `\|`; `RoomContents.Parse` reads them for display only; an unchanged NULL stays NULL), `exits`, `mobs`/`objects` (obsolete since zMUD 7, no storage in `.mdb` or `.dbm`: kept in memory for the session). Also `x`, `y`, `z`, `key`, `zonename`, `kindname`, `hint`, `enabled`, `donotenter`, `flags`, `labeldir`. Unknown keys return null. Setters are undoable. |
+| `%roomname`, `%roomdesc`, `%roomid`, `%roomnum`, `%roomcol`, `%roomcost`, `%roomkind`, `%roomzone`, `%roomnote`, `%roomflags`, `%roomint`, `%roomload`, `%roomcom`, `%roomcontents`, `%roomexit`, `%roommob`, `%roomobj` | `GetRoomProperty(key, prop)` / `SetRoomProperty(key, prop, value)` with prop `name`, `desc`, `shortname`/`id`, `vnum`/`num`, `color` (TColor int, `$RRGGBB`, `#RRGGBB` or a colour name), `cost`, `kind` (reads the kind +128 for Do Not Enter; setting +128 = Do Not Enter, zMUD legacy; `0` also clears it), `zone`, `note`, `roomflags`/`userstr`, `userint`, `load` (`%roomload`: 1 name, 2 desc, 4 exits, 8 real vnum; `MapRoom.LoadBits`), `forceentry` (0/1), `script`/`com`, `contents` (`ObjectTbl.Content` verbatim: Database-module references `<recno><2-letter code>` separated by `\|`; `RoomContents.Parse` reads them for display only; an unchanged NULL stays NULL), `exits`, `mobs`/`objects` (obsolete since zMUD 7, no storage in `.mdb` or `.dbm`: kept in memory for the session). Also `x`, `y`, `z`, `key`, `zonename`, `kindname`, `hint`, `enabled`, `donotenter`, `flags`, `labeldir`. Unknown keys return null. Setters are undoable. |
 | `%roomkey(vnum, zone)` | `RoomKey(vnum, zone)` / `IMapService.RoomKeyOfVnum` (vnum regardless of room mode; zone -1/missing = any, 0 = current) |
 | `%roommode` | `UseRoomKeys` (also on `IMapService`); room arguments go through `ResolveRoom`, results through `FormatRoom` |
 | `%roomexit(room)` / `%roomexit(room, list)` | `RoomExits(key)` → `"n|e|s"` (speedwalk chars) / `SetRoomExits(key, list)` (adds stubs, drops unlisted stubs) |
@@ -179,6 +212,17 @@ counts, `(...)`/`{...}` groups and unknown letters (sent as-is, like zMUD).
 - `PendingLook` (`#LOOK`/`#FIND`) makes the next room text that arrives without a queued move reload the current room or
   locate the room; `Options.ParseMode` drops descriptions (brief), or keeps them only from look output (look).
 - `ModeChanged` fires when `Mode` changes (`MapService.Locked` follows it).
+- **Reload flags** (Room Properties › Other, `%roomload`; `MapRoom.ReloadName`/`ReloadDescription`/`ReloadExits`, stored
+  bits 32/8/16, INFERRED, see docs §4.1): in Map mode, entering the room loads that part from the room data (the name,
+  the description; exits: the listed exits the room lacks are added and unexplored stubs it no longer lists are removed,
+  real links stay) and clears the flag, so it reloads once. A flag stays set while that part is missing from the room
+  data (no description in brief mode, `#OK`). Follow mode never changes the room. `#LOOK` reloads everything and
+  clears all three.
+- **Force Entry** (`MapRoom.ForceEntry`, stored as bit 64, aMUD's choice): when the oldest queued move follows a known
+  link or portal into such a room, the move is confirmed as soon as it is queued (from `NotifyMove`, or after the moves
+  before it are confirmed), without waiting for room data ("forces the mapper to move you to this room without checking
+  the MUD output first"). Room text that then arrives without a queued move is taken as that room's, even when the name
+  does not match (a vnum still relocates). A stub has no known destination, so a move along one still waits.
 
 **Text capture.** `ParagraphRoomCapture` follows cMUD's parser and its configuration pages ("Manual Mapper
 configuration"). Lines are grouped into paragraphs, which end at a prompt or a blank line. A paragraph with an exit line
@@ -235,8 +279,11 @@ name such as `bold yellow` into RGB with the session's palette), the failure pat
 `MoveObjectsToLevel` (rooms and labels to another Z, optionally shifted), `AddStub`, `AddExit`, `Unlink`, `MakeOneWay`,
 `SetDoor`, `SetBends`/`AddBend`/`MoveBend`/`RemoveBend`/`StraightenLink`, `MoveLinkEnd`,
 `SetProperty(record, nameof(Prop), value)`, `SetRoomColor`, `SetRoomKind`, `SetRoomNote`/`AddNote`, `AddZone`,
-`AddLabel`/`DeleteLabel` and `SetPortal`/`RemovePortal` are all undoable. `Group("name")` merges several operations into one undo step. `DeleteRoom` behaves like cMUD: links from
-other rooms become unattached stubs (self-loop, no reverse, arrival none, untested). `SetProperty` (a `PropertyEdit`)
+`AddLabel`/`DeleteLabel`, `SetPortal`/`RemovePortal` and the favourites (`AddFavorite(roomId, name, parentId = -1)`,
+`AddFavoriteFolder(name, parentId = -1)`, `RenameFavorite`, `MoveFavorite(favId, parentId)`, which refuses moving a
+row below itself, and `RemoveFavorite(favId, withChildren = false)`) are all undoable. `Group("name")` merges several operations into one undo step. `DeleteRoom` behaves like cMUD: links from
+other rooms become unattached stubs (self-loop, no reverse, arrival none, untested); its notes and favourites go too.
+`MergeRooms` moves them to the kept room. `SetProperty` (a `PropertyEdit`)
 finds the property in `MapRecordProperties`, a table of getter/setter delegates for every public settable property of
 every record type, so undo works without reflection in the trimmed app. A test compares the table with the record
 types, so a new record property must be added there.
@@ -273,6 +320,12 @@ types, so a new record property must be added there.
 - **Ids** come from the `VersTbl` counters, which are bumped on allocation: next id = `max(counter, max(id)+1)`.
   `Modified` is refreshed on rewritten rows, and `DateAdded` is set on new rooms. The cached zone bounds (`MinX..MaxZ`)
   are recomputed for zones whose rooms or labels changed.
+- **Favourites** (`FavTbl`): a row names a room (`ObjID`, `KindID 0`) or, with `ObjID -1`, is a folder (INFERRED: no
+  sample has one; aMUD writes `KindID -1`, the column default, and recognises folders by `ObjID` alone). `ParentID` makes
+  the tree, and a favourite room can hold others (`Discworld.dbm`). `MapDatabase.FavoriteTree()` lists them depth first,
+  siblings by id; a missing parent or a parent loop puts a row at the top level. `FavoriteChildren(parentId)`,
+  `FavoriteFor(roomId)` and `FavoritesFor(roomId)` look them up. Removing a favourite moves its children up to its
+  parent (nothing else is lost; cMUD's behaviour is unknown) unless `withChildren` removes the branch.
 - New rooms follow cMUD: `RefNum = fKey = ObjId` when there is no MUD vnum, with `StyleID -1`, `UserID -1` and
   `ServerID 0`. New zones get `DefSize 120` and `Multiplier 100`.
 - `CmudMapStore.CreateFile`/`MapDatabase.CreateNew` + `SaveAs` write the cMUD 3.34 DDL and indexes, taken verbatim from
@@ -289,7 +342,9 @@ types, so a new record property must be added there.
   `Center`, `CurrentRoomId` (with `FollowCurrentRoom`, it switches zone and level and centres), the selection (rooms,
   links and labels), `HoverRoomId`, `PathRoomIds` (walk highlight), `Settings`,
   `ZoomAt`/`PanBy`/`ZoomToFit`/`ZoomToZone` (zone overview: every level fits)/`CenterOnRoom` and hit testing (rooms, room
-  edges with their direction, links, labels). `Attach(tracker)` follows a tracker.
+  edges with their direction, links, labels). `Attach(tracker)` follows a tracker. `Locations` are the `#LOCATION`
+  markers to draw (`MapLocationMarker(Name, RoomId, Color)`, `MapLocationMarker.FromRgb` for a Location setting's
+  colour, default blue); `LocationsAt(roomId)` lists those on a room (for a tooltip).
 - **Editing** (`MapViewModel.Editing.cs`): with an `Editor` (the map service's `MapEditor`, so scripts and the UI share
   one undo stack) and `EditMode` on, the view model edits the displayed zone, every operation one undo step:
   `CreateRoomAt` (snapped to the zone grid), `DragRoom` (the whole selection, rooms and labels, moves with a selected
@@ -326,7 +381,10 @@ types, so a new record property must be added there.
   large level (300+ rooms) is on screen it draws rooms and links from cached paths (one per colour, in map units, built
   once per geometry) under the view transform, batches arrowheads and door markers per frame, and skips link and room
   labels smaller than 6 pixels. `MapImageExporter.RenderZoneToPng` renders a zone without a window, through a
-  `RenderTargetBitmap`.
+  `RenderTargetBitmap`: `RenderZoneToPng(db, zoneId, level, path, …, locations)`, or `RenderZoneToPng(view, path, scale,
+  maxSize)` for what a map view shows (its zone, level, settings and theme colours, current room and location markers;
+  not the selection, hover, path or edit handles): the whole level at the view's zoom (or `scale`), reduced to fit
+  `maxSize` (4000) pixels.
 - Performance (`tests/AMud.Mapper.Tests/MapPerformanceTests`, headless Skia, 1200×900, drawing plus rasterising, on the
   largest zone of the 28.9k-room AardMap sample: 3,297 rooms, 6,671 links; means over 60–120 frames, p95 in brackets):
   panning the zone overview 8.6 ms (12.4; it was 33.4 ms before batching), panning at 100% 3.6 ms (9.5), at 300% 3.9 ms
@@ -344,5 +402,7 @@ types, so a new record property must be added there.
     name, and overlapping labels are skipped.
   - DrawTbl labels use their StyleTbl font and colour. Room labels (`LabelDir`) use the short name.
   - Do Not Enter rooms get a red cross, and the level below is shaded (`FillBelow`). The current room gets the blue
-    location marker. In edit mode the grid is always drawn, selected links and labels are outlined, and selected links
+    location marker (a thick outline and a dot), drawn last. Every other location marker on the level is a ring with a
+    dot in its colour, centred on its room; several on one room, or one on the current room, become small rings in
+    the room's corners (then in a row to its right). In edit mode the grid is always drawn, selected links and labels are outlined, and selected links
     show their bend and end handles (in the selection colour; the selected bend filled).

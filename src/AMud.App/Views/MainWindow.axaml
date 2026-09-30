@@ -70,11 +70,24 @@
         <TextBlock Grid.Column="2" Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" />
         <TextBlock Grid.Column="3" Classes="statusBadge" Margin="12,0,0,0" Text="FROZEN" IsVisible="{Binding IsFrozen}"
                    ToolTip.Tip="#FREEZE: the output is not scrolling (View › Freeze Output)" />
-        <TextBlock Grid.Column="4" Classes="statusBadge" Margin="12,0,0,0" Text="LUA" IsVisible="{Binding IsLuaMode}"
-                   ToolTip.Tip="The command line runs Lua (Ctrl+`)" />
+        <StackPanel Grid.Column="4" Orientation="Horizontal">
+          <TextBlock Classes="statusBadge" Margin="12,0,0,0" Text="LUA" IsVisible="{Binding IsLuaMode}"
+                     ToolTip.Tip="The command line runs Lua (Ctrl+`)" />
+          <TextBlock Classes="statusBadge" Margin="12,0,0,0" Text="NO PARSE" IsVisible="{Binding IsVerbatim}"
+                     ToolTip.Tip="Parsing is off: the command line is sent as typed (Ctrl+R, #VERBATIM)" />
+          <TextBlock x:Name="ColumnNumber" Margin="12,0,0,0" Text="{Binding Input.CaretColumn, StringFormat='Col {0}'}" IsVisible="{Binding Clock.ShowColumn}"
+                     ToolTip.Tip="The command line's caret column (Preferences › Command line)" />
+        </StackPanel>
         <TextBlock Grid.Column="5" Classes="passwordMode" Margin="12,0" Text="PASSWORD MODE"
                    IsVisible="{Binding Input.IsPasswordMode}" />
-        <TextBlock Grid.Column="6" Text="{Binding TerminalSizeText}" ToolTip.Tip="Window size reported to the MUD (NAWS)" />
+        <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="12">
+          <!-- cMUD's status bar timers: "Show tick timer" and "Show connection timer" (ConnTimer). -->
+          <TextBlock x:Name="TickTimer" Text="{Binding Active.TickTimerText}" IsVisible="{Binding Active.HasTickTimer}"
+                     ToolTip.Tip="Seconds to the next tick (#TSET, Preferences › Scripting › Tick timer)" />
+          <TextBlock x:Name="ConnectionTimer" Text="{Binding Active.ConnectionTimerText}" IsVisible="{Binding Active.HasConnectionTimer}"
+                     ToolTip.Tip="Time connected (Preferences › Session › Connection)" />
+          <TextBlock Text="{Binding TerminalSizeText}" ToolTip.Tip="Window size reported to the MUD (NAWS)" />
+        </StackPanel>
       </Grid>
     </Border>
 

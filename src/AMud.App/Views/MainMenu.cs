@@ -64,15 +64,18 @@ public static class MainMenu
             Item("New Session…", vm.NewSessionCommand, Gesture(Key.N)),
             Item("Connect…", vm.ConnectCommand, Gesture(Key.O)),
             Item("Close Session", vm.CloseSessionCommand, Gesture(Key.W)),
-            Item("Reconnect", vm.ReconnectCommand, Gesture(Key.R)),
+            // Ctrl+R is cMUD's parse toggle, so on Windows and Linux Reconnect takes Ctrl+Shift+R.
+            Item("Reconnect", vm.ReconnectCommand, PlatformInfo.IsMacOS ? Gesture(Key.R) : Gesture(Key.R, KeyModifiers.Shift)),
             Item("Disconnect", vm.DisconnectCommand, Gesture(Key.D, KeyModifiers.Shift)),
             new NativeMenuItemSeparator(),
             Item("Import cMUD/zMUD Settings…", vm.ImportSettingsCommand),
             Item("Import Map…", vm.ImportMapCommand),
+            Item("Export Settings…", vm.ExportSettingsCommand),
             new NativeMenuItemSeparator(),
             Item("Open Map…", vm.OpenMapCommand),
             Item("New Map…", vm.NewMapCommand),
             Item("Save Map", vm.SaveMapCommand, Gesture(Key.S, KeyModifiers.Alt)),
+            Item("Export Map Image…", vm.ExportMapImageCommand),
             new NativeMenuItemSeparator(),
             log,
             Item("Save Scrollback…", vm.SaveScrollbackCommand, Gesture(Key.S, KeyModifiers.Shift)),
@@ -98,7 +101,8 @@ public static class MainMenu
             Item("Find Next", vm.FindNextCommand, Gesture(Key.G)),
             Item("Find Previous", vm.FindPreviousCommand, Gesture(Key.G, KeyModifiers.Shift)),
             new NativeMenuItemSeparator(),
-            Item("Clear Output", vm.ClearOutputCommand, Gesture(Key.K)),
+            // Ctrl+K is cMUD's syntax check, so on Windows and Linux Clear Output takes cMUD's Ctrl+J ("clear window").
+            Item("Clear Output", vm.ClearOutputCommand, PlatformInfo.IsMacOS ? Gesture(Key.K) : Gesture(Key.J)),
         };
 
         // View › Panels (open/close) and View › Float Panel (float/dock): the active tab's tools, rebuilt as they change.
@@ -149,6 +153,7 @@ public static class MainMenu
             Check("Freeze Output", vm.ToggleFreezeCommand, nameof(MainWindowViewModel.IsFrozen), () => vm.IsFrozen),
             Check("Timestamps", vm.ToggleTimestampsCommand, nameof(MainWindowViewModel.ShowTimestamps), () => vm.ShowTimestamps, Gesture(Key.T, KeyModifiers.Alt)),
             Check("Lua Command Line (Ctrl+`)", vm.ToggleLuaModeCommand, nameof(MainWindowViewModel.IsLuaMode), () => vm.IsLuaMode),
+            Check("Parse Commands (Ctrl+R)", vm.ToggleParsingCommand, nameof(MainWindowViewModel.IsParsing), () => vm.IsParsing),
             Check("Sounds", vm.ToggleSoundsCommand, nameof(MainWindowViewModel.SoundsOn), () => vm.SoundsOn),
             new NativeMenuItemSeparator(),
             Item("Bigger Text", vm.IncreaseFontSizeCommand, Gesture(Key.OemPlus)),
@@ -164,6 +169,11 @@ public static class MainMenu
         };
         if (!PlatformInfo.IsMacOS)
             settings.Add(Item("Preferences…", vm.ShowPreferencesCommand, Gesture(Key.OemComma)));
+
+        var tools = new NativeMenu
+        {
+            Item("Check Scripts…", vm.CheckScriptsCommand),
+        };
 
         var window = new NativeMenu
         {
@@ -209,6 +219,7 @@ public static class MainMenu
             Submenu("Edit", editMenu),
             Submenu("View", view),
             Submenu("Settings", settings),
+            Submenu("Tools", tools),
             Submenu("Window", window),
             Submenu("Help", help),
         ];

@@ -295,7 +295,13 @@ public static class CmudXmlWriter
                     CommonAttrs(e, g);
                     Saved(e, g);
                     Text(e, "caption", g.Caption);
-                    Text(e, "value", g.ValueExpression);
+                    if (g.GetExtension(CmudExtensions.GaugeXmlExpr) is not null || g.GetExtension(CmudExtensions.GaugeCommand) is not null)
+                    {
+                        // cMUD's form: the value as <expr>, the click command as <value>.
+                        Text(e, "expr", g.ValueExpression);
+                        Text(e, "value", g.GetExtension(CmudExtensions.GaugeCommand));
+                    }
+                    else Text(e, "value", g.ValueExpression);
                     Notes(e, g);
                     Restore(e, g.Extensions, buttonAttributes: true);
                     parent.Add(e);

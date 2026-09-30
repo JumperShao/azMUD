@@ -464,6 +464,8 @@ public sealed partial class MapperViewModel : ViewModelBase
         RefreshQueue();
         OnUndoStateChanged(null, EventArgs.Empty);
         if (SearchText.Length > 0) Search(SearchText);
+        RefreshLocations();
+        RefreshFavorites();
     }
 
     private void OnPathHighlighted(object? sender, EventArgs e) => RefreshPath();
@@ -481,6 +483,7 @@ public sealed partial class MapperViewModel : ViewModelBase
         else if (e.Record is MapRoom && (e.Kind != MapChangeKind.Modified || e.Property == nameof(MapRoom.ZoneId))) _zoneCountsDirty = true;
         if (e.Record is null or MapRoom or MapZone or MapNote) RefreshStatus();
         if (e.Record is MapRoomKind) OnPropertyChanged(nameof(RoomKinds));
+        if (e.Kind == MapChangeKind.Reset || e.Record is MapFavorite || e.Record is MapRoom && e.Kind != MapChangeKind.Modified) RefreshFavorites();
     }
 
     private bool _zoneCountsDirty;
@@ -502,6 +505,7 @@ public sealed partial class MapperViewModel : ViewModelBase
         {
             case nameof(MapViewModel.CurrentRoomId):
                 RefreshStatus();
+                RefreshLocations(); // a #TRACKed marker changes with the current room
                 break;
             case nameof(MapViewModel.ZoneId) or nameof(MapViewModel.Zone):
                 OnPropertyChanged(nameof(SelectedZone));
@@ -661,7 +665,7 @@ public sealed partial class MapperViewModel : ViewModelBase
     public async Task<bool> EditRoomAsync(int roomId)
     {
         if (_map?.Database.GetRoom(roomId) is not { } room || _editRoom is null) return false;
-        var vm = new RoomPropertiesViewModel(_map, room);
+        var vm = new RoomPropertiesViewModel(_map, room, _mapper);
         if (!await _editRoom(vm)) return false;
         RefreshStatus();
         return true;
