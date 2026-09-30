@@ -69,20 +69,20 @@ Two columns of check boxes, then three number fields and a check box.
 | Smart command line | checkbox | [x] | `SmartCom` | — (always on, §3 of the gap analysis) |
 | Activate NumLock | checkbox | [x] | `NumLock` | — (N/A on macOS) |
 | Auto-clear command line | checkbox | [ ] | `AutoClear` | `AutoClear` |
-| Word-wrap command line | checkbox | [x] | `WrapCommand` | — (always wraps) |
+| Word-wrap command line | checkbox | [x] | `WrapCommand` | `WrapCommand` |
 | Use threads for command line | checkbox | [x] | (none known) | — |
 | *(gap)* | | | | |
 | Macros override menu shortcuts | checkbox | [x] | `MacroOverride` | `MacroOverride` (a macro takes its key from the menu; keys macOS reserves still need freeing in System Settings) |
-| Ctrl-Alt-key sends Ctrl-key | checkbox | [ ] | `CtrlAlt` | — |
+| Ctrl-Alt-key sends Ctrl-key | checkbox | [ ] | `CtrlAlt` | `CtrlAlt` (on macOS ⌃⌥-key) |
 | F1 opens Help instead of Reference | checkbox | [ ] | (none) | — (aMUD has one help window) |
 | *right column:* Show clock | checkbox | [x] | `Clock` | `Clock` |
 | 24-hour clock | checkbox | [ ] | `TwentyFourhr` | `TwentyFourhr` |
 | Show tick timer | checkbox | [ ] | (none) | `ShowTickTimer` |
 | *(gap)* | | | | |
-| Allow any key to be a macro | checkbox | [ ] | `AnyMacro` | — |
-| Enable Macros in Character Mode | checkbox | [x] | `CharMacros` | — (no character mode) |
-| Expand Aliases with tab completion | checkbox | [ ] | (none known) | — |
-| Server-based Tab completion | checkbox | [ ] | (none known) | — |
+| Allow any key to be a macro | checkbox | [ ] | `AnyMacro` | `AnyMacro` |
+| Enable Macros in Character Mode | checkbox | [x] | `CharMacros` | `CharMacros` |
+| Expand Aliases with tab completion | checkbox | [ ] | (none known) | `TabExpandAliases` (aMUD's ID) |
+| Server-based Tab completion | checkbox | [ ] | (none known) | — (what it sends is not documented) |
 | Number of commands to save in histor[y] (truncated) | number | 1000 | `HistoryNum` | `HistoryNum` |
 | Minimum command length to sav[e] (truncated) | number | 2 | (none known) | `HistoryMinLength` (aMUD's ID) |
 | Bell Colum[n] (truncated) | number | -1 | `BellColumn` | `BellColumn` |
@@ -90,10 +90,8 @@ Two columns of check boxes, then three number fields and a check box.
 
 aMUD adds on this tab: `TabOutputWords`, `ForceLower` (a zMUD ID), `HistoryPrefix`, `ScrollOnInput`.
 
-**Not implemented in aMUD**: Smart command line (switch), Activate NumLock (N/A), Word-wrap command line (switch),
-Use threads for command line, Ctrl-Alt-key sends Ctrl-key, F1 opens Help
-instead of Reference (N/A), Allow any key to be a macro, Enable Macros in Character Mode, Expand Aliases with tab
-completion, Server-based Tab completion.
+**Not implemented in aMUD**: Smart command line (switch), Activate NumLock (N/A), Use threads for command line, F1
+opens Help instead of Reference (N/A), Server-based Tab completion (its behaviour is not documented).
 
 ### Spelling (screenshot 02)
 
@@ -201,9 +199,12 @@ Telnet (N/A), Send lowercase terminal type.
   (cut off by the scroll bar).
 - **VT100 Keypad mode:** the same list, all unticked.
 
-aMUD puts its `KeypadNav` (the numeric keypad walks) on this tab.
+aMUD has Character mode (`CharMode`) and Local echo (`LocalEcho`), and puts its `KeypadNav` (the numeric keypad walks)
+on this tab after them. The key lists are cMUD's normal-mode defaults, built in: PageUp and PageDown scroll, every
+other key sends its code.
 
-**Not implemented in aMUD**: the whole tab (aMUD has no character mode).
+**Not implemented in aMUD**: the two key lists as settings (Normal mode, VT100 Keypad mode); aMUD has no VT100 keypad
+mode.
 
 ### Scrollback (screenshot 08)
 
