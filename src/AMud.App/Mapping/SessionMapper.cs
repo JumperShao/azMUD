@@ -625,6 +625,7 @@ public sealed class SessionMapper : IDisposable
         if (Map is not { } map) return;
         if (_settings.WalkMode is { } walkMode) map.WalkMode = (int)walkMode;
         map.Tracker.Options.UseVnumMatching = _settings.UseVnumMatching;
+        map.Tracker.Options.UpdateVnumsWhileFollowing = _settings.RecordVnumsWhileFollowing;
         var options = _settings.ToTextCaptureOptions(ResolveColor);
         // Report rooms even without a queued move: "look" and the first room after connecting locate the player
         // (the tracker only relocates on an exact name and description match, and never creates rooms without a move).

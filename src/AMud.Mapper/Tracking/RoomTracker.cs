@@ -84,6 +84,13 @@ public sealed class TrackerOptions
     /// </summary>
     public bool UpdateVnums { get; set; } = true;
 
+    /// <summary>
+    /// Also record the MUD's vnums in Follow mode while walking (cMUD v3's help: in Safe and Slow mode, and in Fast mode one
+    /// step at a time). Off by default: in Follow mode aMUD writes to the map only when asked (#LOOK, an edit), as the user
+    /// expects; <see cref="UpdateVnums"/> covers Map mode.
+    /// </summary>
+    public bool UpdateVnumsWhileFollowing { get; set; }
+
     /// <summary>Also compare descriptions when matching by name.</summary>
     public bool MatchDescription { get; set; }
 
@@ -347,6 +354,7 @@ public sealed class RoomTracker
         if (roomId != -1 && Database.GetRoom(roomId) is null) return false;
         if (clearQueue) ClearQueue();
         _fastInFlight.Clear(); // room output still on its way belongs to where we were
+        PendingLook = null;
         ChangeRoom(roomId, RoomChangeReason.Teleported, null);
         return true;
     }
@@ -515,6 +523,10 @@ public sealed class RoomTracker
     {
         var room = CurrentRoom;
         if (room is null) return FindFromLook(obs);
+        // The MUD's number is another room's real vnum: the marker is on the wrong room (two rooms of the same name), and
+        // writing this text into it would corrupt the map. Find the room it describes instead, as #FIND does.
+        if (obs.Vnum is { } seen && Database.RoomsByVnum(seen).Any(r => r.Id != room.Id && (r.Flags & RoomFlags.RealVnum) != 0))
+            return FindFromLook(obs);
         using (RecordScope())
         using (Editor.Group("Look"))
         {
@@ -697,7 +709,7 @@ public sealed class RoomTracker
     /// </summary>
     private void UpdateVnumOnWalk(MapRoom room, RoomObservation obs)
     {
-        if (!Options.UpdateVnums || obs.Vnum is not { } v || (room.Flags & RoomFlags.RealVnum) != 0) return;
+        if (!Options.UpdateVnumsWhileFollowing || obs.Vnum is not { } v || (room.Flags & RoomFlags.RealVnum) != 0) return;
         if (obs.Name is not { Length: > 0 } || !NameMatches(room, obs)) return;
         if (Database.RoomsByVnum(v).Any(r => r.ZoneId == room.ZoneId && r.Id != room.Id)) return;
         using var scope = RecordScope();
@@ -869,6 +881,7 @@ public sealed class RoomTracker
 
     private void Enqueue(PendingMove move)
     {
+        PendingLook = null; // a #LOOK/#FIND answers only the room it was asked in: a move makes it stale
         if (Options.FastMoves && Mode == MapperMode.Follow)
         {
             // Fast: the move is taken as made, along the map's link, without waiting for the MUD. Nothing is queued.

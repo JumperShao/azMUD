@@ -139,6 +139,8 @@ public sealed class TrackingTests
     public void Walking_in_Follow_mode_records_the_muds_vnum_as_cMUD_does()
     {
         // cMUD v3: rooms of old maps get the MUD's vnum as you walk them (Safe and Slow; Fast one step at a time).
+        // aMUD does it only when asked (MapRecordVnums): by default Follow mode does not write to the map.
+        Tracker.Options.UpdateVnumsWhileFollowing = true;
         var room2 = _map.Database.GetRoom(2)!;
         room2.Vnum = 7; // a zMUD-era per-zone number
         Tracker.SetCurrentRoom(1);
@@ -176,6 +178,42 @@ public sealed class TrackingTests
         Tracker.NotifyMove("w"); // 8 -> 7
         Tracker.OnRoomInfo(Room("Room 7", vnum: 32007));
         Assert.Equal(32007, _map.Database.GetRoom(7)!.Vnum);
+    }
+
+    [Fact]
+    public void Following_writes_nothing_to_the_map_by_default()
+    {
+        var room2 = _map.Database.GetRoom(2)!;
+        room2.Vnum = 7;
+        var revision = _map.Database.Revision;
+        Tracker.SetCurrentRoom(1);
+        Tracker.NotifyMove("e");
+        Tracker.OnRoomInfo(Room("Room 2", vnum: 32001, "north", "east", "south", "west", "up"));
+        Assert.Equal(2, Tracker.CurrentRoomId);
+        Assert.Equal(7, room2.Vnum);
+        Assert.Equal(revision, _map.Database.Revision);
+    }
+
+    [Fact]
+    public void A_look_is_forgotten_after_a_move_and_never_rewrites_a_room_with_another_name()
+    {
+        Tracker.SetCurrentRoom(1);
+        // #LOOK, then the player moves before the MUD's answer is read as a room: the look does not apply later.
+        Tracker.PendingLook = AMud.Core.Mapping.MapLookMode.Reload;
+        Tracker.NotifyMove("e");
+        Assert.Null(Tracker.PendingLook);
+        Tracker.OnRoomInfo(Room("Room 2"));
+
+        // A look answered with another room's real vnum (the marker was on a room of the same name): that room is found,
+        // nothing is rewritten.
+        var room2 = _map.Database.GetRoom(2)!;
+        var name2 = room2.Name;
+        _map.Database.GetRoom(9)!.Flags |= RoomFlags.RealVnum;
+        Tracker.PendingLook = AMud.Core.Mapping.MapLookMode.Reload;
+        Tracker.OnRoomInfo(new RoomObservation { Name = "Room 2", Vnum = 109 });
+        Assert.Equal(name2, room2.Name);
+        Assert.Equal(102, room2.Vnum);
+        Assert.Equal(9, Tracker.CurrentRoomId);
     }
 
     [Fact]

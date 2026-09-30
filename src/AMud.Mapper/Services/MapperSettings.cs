@@ -99,6 +99,9 @@ public sealed class MapperSettings
     /// </summary>
     public bool UseVnumMatching { get; set; } = true;
 
+    /// <summary>Record the MUD's vnums while walking in Follow mode (<c>TrackerOptions.UpdateVnumsWhileFollowing</c>; off by default).</summary>
+    public bool RecordVnumsWhileFollowing { get; set; }
+
     /// <summary>
     /// Safe walk: steps sent before waiting for their confirmation (0 = all at once; <see cref="MapWalker.SafeBurst"/>);
     /// null = the map's "Maximum steps in Safe mode" (<c>MaxSteps</c> in its <c>.ini</c>, <see cref="Model.MapPreferences.MaxSteps"/>).
@@ -273,6 +276,7 @@ public sealed class MapperSettings
         s.TimeoutAbortsWalk = B("walk.timeoutaborts", s.TimeoutAbortsWalk);
         if (int.TryParse(Get("walk.burst"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var burst)) s.SafeWalkBurst = Math.Clamp(burst, 0, 1000);
         s.UseVnumMatching = B("vnummatch", s.UseVnumMatching);
+        s.RecordVnumsWhileFollowing = B("vnumrecord", s.RecordVnumsWhileFollowing);
         s.UseCmudColors = B("cmudcolors", s.UseCmudColors);
         return s;
     }
@@ -307,6 +311,7 @@ public sealed class MapperSettings
         if (SafeWalkBurst is { } burst) Put("walk.burst", I(burst));
         else options.Remove(KeyPrefix + "walk.burst");
         Put("vnummatch", B(UseVnumMatching));
+        Put("vnumrecord", B(RecordVnumsWhileFollowing));
         Put("cmudcolors", B(UseCmudColors));
     }
 }

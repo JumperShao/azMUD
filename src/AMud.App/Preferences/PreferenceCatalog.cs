@@ -1353,8 +1353,10 @@ public sealed partial class PreferenceCatalog
             "Slow: one step at a time, the next only when the MUD has confirmed the last.") with { Choices = [new("", "The map's default (MapSpeed)"), new("Fast", "Fast"), new("Safe", "Safe"), new("Slow", "Slow")] });
         l.Add(M("MapUseVnum", walking, "vnummatch", "Use vNum to match rooms", PreferenceKind.Bool, "1",
             "cMUD's Speedwalking option: the MUD's room numbers (GMCP, a vnum pattern) identify the room you are in; only numbers the MUD " +
-            "gave are trusted outright. Off: the mapper follows the links you walk and the room names. Either way, walking records the " +
-            "MUD's numbers on rooms that lack them (Safe and Slow; Fast when moving one step at a time)."));
+            "gave are trusted outright. Off: the mapper follows the links you walk and the room names."));
+        l.Add(M("MapRecordVnums", walking, "vnumrecord", "Record the MUD's room numbers while walking in Follow mode", PreferenceKind.Bool, "0",
+            "cMUD v3 fills in the MUD's numbers on an old map's rooms as you walk (Safe and Slow; Fast one step at a time), so the map " +
+            "gets more reliable. Off (the default): in Follow mode the map is written only when you ask (#LOOK, an edit)."));
         l.Add(M("MapSafeBurst", walking, "walk.burst", "Safe mode: steps sent before waiting", PreferenceKind.Integer, "",
             "A Safe walk sends this many steps, then the next ones once the MUD has confirmed them. 0: every step at once. " +
             "Empty: the map's own setting (cMUD's \"Maximum steps in Safe mode\", MaxSteps in the map's .ini).")

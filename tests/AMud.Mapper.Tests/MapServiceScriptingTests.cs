@@ -278,7 +278,10 @@ public sealed class MapServiceScriptingTests
         _map.OnRoomInfo(new RoomObservation { Name = "Room 1", Vnum = 500 });
         Assert.Equal(101, _map.Database.GetRoom(1)!.Vnum);
         Assert.Equal([10], _map.Database.RoomsByVnum(500).Select(r => r.Id));
+        // The marker was wrong: the look finds the room that has the MUD's number instead (as #FIND does).
+        Assert.Equal(10, _map.CurrentRoomId);
         // A number no room has is taken.
+        _map.SetCurrentRoom(1);
         Svc.ExpectLook(MapLookMode.Reload);
         _map.OnRoomInfo(new RoomObservation { Name = "Room 1", Vnum = 777 });
         Assert.Equal(777, _map.Database.GetRoom(1)!.Vnum);
