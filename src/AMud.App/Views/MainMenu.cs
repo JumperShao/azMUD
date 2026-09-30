@@ -140,7 +140,8 @@ public static class MainMenu
         // ---------------------------------------------------------------- View
         var view = Menu(
             Settings("All Settings", null, Gesture(Key.E, KeyModifiers.Shift)),
-            Item("Library", vm.ShowSettingsEditorCommand),
+            // cMUD's community package library: not in aMUD yet, shown disabled.
+            Item("Library (not available yet)", new RelayCommand(() => { }, () => false)),
             Separator(),
             Settings("Classes", SettingKind.Class),
             Settings("Aliases", SettingKind.Alias),

@@ -522,7 +522,7 @@ focus there (`RouteFloatingText` forwards the typed text).
 **Main window** — the session tabs; per tab a dock layout (see *Dock layout*) with the output and command line in the
 middle and, as tools around it, the named windows, the map, the script status strip, the status window (#STWIN), the
 four button bars (see *Button bars* below), command line, status bar (FROZEN and LUA badges too)
-(connection, status text, password-mode badge, the tick timer and the connection timer, NAWS size), the main toolbar as cMUD's (Sessions ▾ with the saved sessions, Reconnect and Disconnect; Settings; Library; Aliases,
+(connection, status text, password-mode badge, the tick timer and the connection timer, NAWS size), the main toolbar as cMUD's (Sessions ▾ with the saved sessions, Reconnect and Disconnect; Settings; Library (cMUD's community package library: disabled until aMUD has one); Aliases,
 Variables, Paths, Triggers, Macros and Buttons, each the package editor on that kind; Prefs; Map), minimal icons
 (`Styles/ToolbarIcons.axaml`, `PathIcon`s in the theme's `ToolbarIconBrush`) over captions, hidden by Layout › Main
 Toolbar (`%pref(Toolbar)`), in the unified title bar (`ExtendClientAreaToDecorationsHint`
@@ -533,7 +533,7 @@ Window, Close All, Import from zMUD or cMUD…, Import from PuTTY… (`PuttySess
 `~/.putty/sessions` elsewhere; telnet and raw sessions only), Import cMUD Layout…, Export Settings…, New Log…, Append
 Log…, Log (the default log, on or off), Close Log, Save Buffer…, View Log…, and Exit on Windows/Linux — on macOS Quit is in
 the app menu); Edit (Cut, Copy, Paste, Copy Special ▸, Select All, Clear, Spell Check (each misspelt word of the command
-line with the dictionary's suggestions), Find…, Find Next/Previous); View (All Settings, Library, then the package editor
+line with the dictionary's suggestions), Find…, Find Next/Previous); View (All Settings, Library (disabled, as on the toolbar), then the package editor
 filtered to Classes, Aliases, Variables, Paths, Triggers, Macro Keys, Buttons, Menus, Status Bars, Tab Completion,
 Directions or Locations (`SettingsEditorViewModel.ShowOnly`), Timestamps, Freeze Output, Sounds, text size); Options
 (General…, Colours…, Fonts…, Sounds… — the Preferences window at that page —, Theme ▸ Dark/Light/Follow the System,

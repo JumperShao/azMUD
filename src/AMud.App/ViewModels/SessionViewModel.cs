@@ -963,7 +963,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             "find" or "search" => () => Find.Open(),
             "freeze" or "splitscreen" => () => SetFrozen(!IsFrozen),
             "debugger" or "scriptdebugger" => () => ShowDebugger(null),
-            "settings" or "allsettings" or "packagelibrary" or "library" => () => _ = ShowSettingsEditor(),
+            "settings" or "allsettings" => () => _ = ShowSettingsEditor(),
             "classes" => () => ShowSettingsOf(SettingKind.Class),
             "aliases" => () => ShowSettingsOf(SettingKind.Alias),
             "variables" => () => ShowSettingsOf(SettingKind.Variable),

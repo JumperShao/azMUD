@@ -51,7 +51,7 @@ public class SessionMenuTests
                      "Import from zMUD or cMUD…", "Import from PuTTY…", "New Log…", "Append Log…", "Log", "Close Log", "Save Buffer…" })
             Assert.Contains(header, file);
         var view = Submenu(bar, "View").Items.OfType<NativeMenuItem>().Select(i => i.Header).ToList();
-        foreach (var header in new[] { "All Settings", "Library", "Classes", "Aliases", "Variables", "Paths", "Triggers", "Macro Keys", "Buttons", "Menus",
+        foreach (var header in new[] { "All Settings", "Library (not available yet)", "Classes", "Aliases", "Variables", "Paths", "Triggers", "Macro Keys", "Buttons", "Menus",
                      "Status Bars", "Tab Completion", "Directions", "Locations" })
             Assert.Contains(header, view);
         var actions = Submenu(bar, "Actions").Items.OfType<NativeMenuItem>().Select(i => i.Header).ToList();

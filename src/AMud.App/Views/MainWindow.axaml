@@ -44,8 +44,9 @@
               <TextBlock Text="Settings" />
             </StackPanel>
           </Button>
-          <Button Classes="toolbar" Command="{Binding ShowSettingsEditorCommand}"
-                  ToolTip.Tip="Library: the package editor's packages (View › Library)">
+          <!-- cMUD's Library is its community package library: not in aMUD yet, so the button is there but disabled. -->
+          <Button Classes="toolbar" IsEnabled="False" ToolTip.ShowOnDisabled="True"
+                  ToolTip.Tip="Library: cMUD's community package library (not available yet)">
             <StackPanel Classes="toolbarItem">
               <PathIcon Data="{StaticResource ToolbarIconLibrary}" />
               <TextBlock Text="Library" />
