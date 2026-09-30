@@ -9,3 +9,4 @@ references/
 .claude/scheduled_tasks.lock
 artifacts/
 .env
+.claude/worktrees/
