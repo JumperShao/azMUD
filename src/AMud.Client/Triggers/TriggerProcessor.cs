@@ -324,11 +324,7 @@ public sealed class TriggerProcessor : ITriggerControl
         CompiledPattern? compiled;
         try
         {
-            compiled = verbatim
-                ? new CompiledPattern(new Regex(Regex.Escape(pattern),
-                    RegexOptions.CultureInvariant | (caseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase),
-                    DefaultPatternCompiler.MatchTimeout))
-                : _compiler.CompilePattern(pattern, type, caseSensitive);
+            compiled = TriggerTester.Compile(_compiler, pattern, type, caseSensitive, verbatim);
         }
         catch (Exception ex) when (ex is ArgumentException or FormatException or NotSupportedException)
         {
@@ -705,24 +701,10 @@ public sealed class TriggerProcessor : ITriggerControl
     private static (IReadOnlyList<string> Args, Dictionary<string, string> Named) Captures(LineContext? ctx, Match? match, bool colored,
         LineText? text, CompiledPattern? pattern, string? eventText)
     {
-        var named = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (match is null || !match.Success)
-            return ([eventText ?? ctx?.Line.Text ?? ""], named);
+            return ([eventText ?? ctx?.Line.Text ?? ""], new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
 
-        var args = new List<string>();
-        foreach (Group g in match.Groups)
-        {
-            var value = g.Success ? GroupText(g, colored, text) : "";
-            if (int.TryParse(g.Name, out var number))
-            {
-                while (args.Count <= number) args.Add("");
-                args[number] = value;
-            }
-            else if (pattern is null || !pattern.VariableCaptures.ContainsKey(g.Name))
-            {
-                named[g.Name] = value;
-            }
-        }
+        var (args, named) = TriggerTester.Arguments(match, pattern, g => GroupText(g, colored, text));
         if (eventText is not null && args.Count > 0) args[0] = eventText; // protocol triggers: %0 is the message
         return (args, named);
     }

@@ -56,6 +56,9 @@ public abstract partial class WizardStepViewModel : ViewModelBase
 
     public string Script => (Description.Length > 0 ? "// " + Description + "\n" : "") + Generate();
 
+    /// <summary>Shows the step (its line in the Overview is a link to it).</summary>
+    public System.Windows.Input.ICommand? Show { get; internal set; }
+
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
@@ -204,8 +207,8 @@ public sealed partial class CustomStep() : WizardStepViewModel(WizardActionKind.
 /// <summary>
 /// cMUD's Script Wizard (help topic "Script Wizard"): the script as a list of steps, each with a small form
 /// (colour text, capture the line to a window, run an alias or command, gag, set a variable, play a sound, highlight,
-/// substitute, raise an event, custom script), with Add new step, Delete and reorder, and the generated script
-/// ("Current script summary"). The generated zScript is written to the setting's script (the Script Text tab); the
+/// substitute, raise an event, custom script), with Add new step, Convert step, Delete and reorder, and the generated
+/// script ("Current script summary"). The generated zScript is written to the setting's script (the Script Text tab); the
 /// script is parsed back into steps with AMud.ZScript's parser, and anything the wizard does not recognise becomes a
 /// Custom script step ("edited by hand").
 /// </summary>
@@ -249,7 +252,9 @@ public sealed partial class ScriptWizardViewModel : ViewModelBase
 
     public IReadOnlyList<WizardAction> AvailableActions { get; }
 
-    [ObservableProperty] public partial WizardAction? SelectedAction { get; set; }
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ConvertStepCommand))]
+    public partial WizardAction? SelectedAction { get; set; }
 
     public ObservableCollection<WizardStepViewModel> Steps { get; } = [];
 
@@ -258,7 +263,7 @@ public sealed partial class ScriptWizardViewModel : ViewModelBase
     /// <summary>The selected step (null: the Overview).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOverview))]
-    [NotifyCanExecuteChangedFor(nameof(DeleteStepCommand), nameof(MoveStepUpCommand), nameof(MoveStepDownCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteStepCommand), nameof(MoveStepUpCommand), nameof(MoveStepDownCommand), nameof(ConvertStepCommand))]
     public partial WizardStepViewModel? SelectedStep { get; set; }
 
     public bool IsOverview => SelectedStep is null;
@@ -283,6 +288,63 @@ public sealed partial class ScriptWizardViewModel : ViewModelBase
 
     [RelayCommand]
     private void ShowOverview() => SelectedStep = null;
+
+    /// <summary>A step's line in the Overview clicked: that step.</summary>
+    [RelayCommand]
+    private void ShowStep(WizardStepViewModel? step)
+    {
+        if (step is not null && Steps.Contains(step)) SelectedStep = step;
+    }
+
+    private bool CanConvertStep() =>
+        SelectedStep is { } step && SelectedAction is { } action && CanConvert(step, action.Kind);
+
+    /// <summary>
+    /// Convert step: the selected step becomes the action chosen in the list, when they are compatible (cMUD: any step can
+    /// become a Custom script step; here also a text step (command, send, print, substitute) another text step, and a
+    /// Custom script step the step its code is).
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanConvertStep))]
+    public void ConvertStep()
+    {
+        if (SelectedStep is not { } step || SelectedAction is not { } action || Convert(step, action.Kind) is not { } converted) return;
+        converted.Description = step.Description;
+        Attach(converted);
+        Steps[Steps.IndexOf(step)] = converted;
+        Renumber();
+        SelectedStep = converted;
+        Write();
+    }
+
+    /// <summary>Whether <paramref name="step"/> can be converted to a <paramref name="to"/> step.</summary>
+    public static bool CanConvert(WizardStepViewModel step, WizardActionKind to) => Convert(step, to) is not null;
+
+    /// <summary>The <paramref name="to"/> step that does what <paramref name="step"/> does, or null when they are not compatible.</summary>
+    public static WizardStepViewModel? Convert(WizardStepViewModel step, WizardActionKind to)
+    {
+        if (step.Kind == to) return null;
+        if (to == WizardActionKind.Custom) return new CustomStep { Code = step.Generate() };
+        if (step is CustomStep custom)
+            return Recognize(custom.Code.Trim()) is { } recognized && recognized.Kind == to ? recognized : null;
+        if (TextOf(step) is not { } text) return null;
+        return to switch
+        {
+            WizardActionKind.Command => new CommandStep { Command = text },
+            WizardActionKind.SendText => new SendStep { Text = text },
+            WizardActionKind.PrintText => new PrintStep { Text = text },
+            WizardActionKind.Substitute => new SubstituteStep { Text = text },
+            _ => null,
+        };
+    }
+
+    private static string? TextOf(WizardStepViewModel step) => step switch
+    {
+        CommandStep c => c.Command,
+        SendStep s => s.Text,
+        PrintStep p => p.Text,
+        SubstituteStep s => s.Text,
+        _ => null,
+    };
 
     [RelayCommand]
     public void AddStep()
@@ -361,10 +423,16 @@ public sealed partial class ScriptWizardViewModel : ViewModelBase
     /// <summary>The script of all the steps.</summary>
     public string Generate() => string.Join("\n", Steps.Select(s => s.Script));
 
-    private void Attach(WizardStepViewModel step) => step.Changed += (_, _) =>
+    private void Attach(WizardStepViewModel step)
     {
-        if (!_loading) Write();
-    };
+        step.Show = ShowStepCommand;
+        step.Changed += (_, _) =>
+        {
+            if (_loading) return;
+            Write();
+            if (ReferenceEquals(step, SelectedStep)) ConvertStepCommand.NotifyCanExecuteChanged();
+        };
+    }
 
     private void Renumber()
     {

@@ -152,7 +152,7 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
             vm.RunSyntaxCheck();
             e.Handled = true;
         }
-        else if (command && e.Key is >= Key.D1 and <= Key.D5)
+        else if (command && e.Key is >= Key.D1 and <= Key.D6)
         {
             var index = e.Key - Key.D1;
             if (index < vm.AvailableTabs.Count) vm.ActiveTab = vm.AvailableTabs[index];

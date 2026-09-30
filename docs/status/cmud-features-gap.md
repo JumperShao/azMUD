@@ -30,21 +30,21 @@ Features (§1–§18, one row per feature):
 
 | Status | Rows | of which planned or in progress |
 |---|---:|---:|
-| Implemented | 154 | 2 |
-| Partial | 40 | 1 |
-| Missing | 31 | 12 |
-| N/A | 15 | – |
+| Implemented | 165 | 2 |
+| Partial | 42 | 1 |
+| Missing | 19 | 2 |
+| N/A | 14 | – |
 | In progress (new code, no cMUD equivalent) | 2 | 2 |
-| **Total** | **242** | **17** |
+| **Total** | **242** | **7** |
 
 Preferences (§19, one row per cMUD `%pref` ID; details and scopes in §19):
 
 | Status | IDs |
 |---|---:|
-| Implemented | 206 |
-| Partial | 28 |
-| Missing | 40 |
-| N/A | 51 |
+| Implemented | 212 |
+| Partial | 27 |
+| Missing | 36 |
+| N/A | 50 |
 | **Total** | **325** |
 
 Another 49 preferences have no `%pref` ID, and the map file's `.ini` preferences are listed separately in §19.17.
@@ -195,12 +195,12 @@ The planned **cMUD-style package editor redesign** covers most of the rows marke
 
 | Feature | cMUD behaviour | aMUD status | Evidence | Suggested work (size) |
 |---|---|---|---|---|
-| Script Wizard | Builds simple scripts step by step: colour, gag, substitute, capture, send, print, play a sound | **Missing · Planned** | No wizard code apart from AutoLog | Planned (M) |
-| Trigger Pattern Wizard | Pick a MUD line, mark the parts that change, choose wildcards, Merge several lines, see the regex | **Missing · Planned** | – | Planned (M) |
-| Trigger tester | Test a pattern against sample or recent lines and show `%1..` | **Missing · Planned** (part of the pattern wizard) | `PatternCompiler.CompilePattern` can be reused | Planned (S) |
+| Script Wizard | Builds simple scripts step by step: colour, gag, substitute, capture, send, print, play a sound | **Implemented** (October 2026): the package editor's Wizard tab for every scripted setting, reached from the tab strip, the button in the corner of a trigger's script box and the Pattern Wizard's Next: Add Actions. Overview (each step a link to it) and the numbered steps; Select an action + Add new step, Convert step (any step into a Custom script, text steps into each other, a Custom script into the step its code is), Delete, Move up/down; a form per step: colour the line (#COLOR) or the matching words (#CW) with a preview, capture to a window, run an alias or command, #SEND, #PRINT/#SAY, #GAG, set a variable, #PLAY/#BEEP, #HIGHLIGHT, #SUB, #RAISE, custom script; `// description` lines; the generated zScript shown as the Current script summary and written to the setting's draft, so it needs Save (Revert discards it); the script parsed back into steps (only unindented lines split, blocks stay whole, unknown parts are Custom steps, as cMUD); Hide wizard by default. Steps cannot be dragged to reorder | `src/AMud.App/ViewModels/ScriptWizardViewModel.cs`, `Views/ScriptWizardView.axaml`; `EditorWizardTests`, `TriggerWizardTests` | Drag-and-drop of steps (S) |
+| Trigger Pattern Wizard | Pick a MUD line, mark the parts that change, choose wildcards, Merge several lines, see the regex | **Implemented** (October 2026): the trigger's Pattern tab (the first tab of a new trigger unless Hide wizard by default), reached from the tab strip, the wand button beside the Pattern box, Actions › Simple Trigger Wizard… and Make Trigger…, and the output's Create Trigger from Selection/This Line. A Text field (typed, or one of the last 30 lines from the MUD; Enter or ↑ makes it the pattern, ↓ puts the pattern's sample back); highlight a part and choose the match (exact text, `%d`, `%n`, `%w`, `%a`, `%s`, `%p`, `%x`, `*`, `{a\|b}`), Save captured subpattern, a Name (`($name:%d)`, or `&%d{name}` into a variable): applied as chosen, one Undo step per highlight, as cMUD; coloured parts, each wildcard over its sample text, clicked to change it; Merge (a highlight, or another line with the least greedy wildcards); unlimited Undo/Redo; ^/$ anchors; the match banner, the captured subpatterns, the matching recent lines, the regex with Copy; regex and alarm tips; the trigger is a new unsaved setting that needs Save. Not done: highlighting in the Pattern field, the Syntax Editor's `stxTrig*` colours for the parts | `src/AMud.App/ViewModels/PatternWizardViewModel.cs`, `Views/PatternWizardView.axaml`; `EditorWizardTests`, `TriggerWizardTests`, `QuickCreateTests` | Highlighting in the Pattern field; the `stxTrig*` colours (S) |
+| Trigger tester | Test a pattern against sample or recent lines and show `%1..` | **Implemented** (October 2026): cMUD's Test Pattern tab for triggers (from the tab strip or the flask button beside the Pattern box): Sample text (typed, or one of the last 30 lines from the MUD), Test Trigger, whether it matches, the named patterns and `%1..%99` (and `&var` captures), every recent line marked matching or not with its captures, the regex. The Pattern Wizard has the same tester live, as cMUD's. Both match through AMud.Client's `TriggerTester`, which `TriggerProcessor` also compiles and splits captures with: the session's own pattern compiler (its `@variables`) and the trigger's Case sensitive, Verbatim and Repeat within line options, so the captures are the ones the script gets. Only state 0 is tested; an ANSI colour trigger is tested on plain text (the tab says so) | `src/AMud.Client/Triggers/TriggerTester.cs`, `src/AMud.App/ViewModels/TriggerTesterViewModel.cs`, `Views/TriggerTesterView.axaml`; `TriggerWizardTests` (the tester against the session's trigger on the same line) | Testing a multi-state trigger's other states (S) |
 | AutoLog wizard | Detects the login on the second connection, offers the triggers, `#CH`/`#PW` | **Implemented · In progress** | `src/AMud.App/Session/AutoLog.cs`, `AutoLogDetector.cs`, `ViewModels/AutoLogWizardViewModel.cs`, `Views/AutoLogWindow.axaml` | In progress |
-| Mapper configuration wizard | Sends a move, captures the room and highlights name, description and exits; Reconfigure | **Missing** (not on the planned list). There is manual configuration | `src/AMud.App/Views/MapperPreferencesWindow.axaml` | Wizard: send a direction, capture the text, propose the name colour, description and exit-line settings, confirm (M) |
-| Mapper wizard offline mode | Configure from pasted text or a log file | **Missing** | – | Offline mode for the wizard above (S) |
+| Mapper configuration wizard | Sends a move, captures the room and highlights name, description and exits; Reconfigure | **Missing** (not on the planned list). There is manual configuration: Map Preferences › Configuration, and the map menu's Config imports and exports it; the menu leaves out New configuration and Reconfigure | `src/AMud.App/Views/MapPreferencesWindow.axaml`, `ViewModels/MapperViewModel.Menu.cs` | Wizard: send a direction, capture the text, propose the name colour, description and exit-line settings, confirm (M) |
+| Mapper wizard offline mode | Configure from pasted text or a log file | **Missing** (there is no configuration wizard to run offline; a configuration can be imported from a `.txt` file or the clipboard, or the prompt pattern from a cMUD `.zfg`) | `ViewModels/MapperViewModel.Menu.cs` (Config › Import config) | Offline mode for the wizard above (S) |
 
 ## 7. Command line
 
@@ -483,12 +483,12 @@ aMUD's own (`RestoreWindow`, `RestoreSessions`, `WindowMaximized`, `MXPTags`, `M
 
 | aMUD status | IDs |
 |---|---:|
-| Implemented | 206 |
-| Partial | 28 |
-| Missing | 40 |
-| N/A | 51 |
+| Implemented | 212 |
+| Partial | 27 |
+| Missing | 36 |
+| N/A | 50 |
 
-A further 49 options have no `%pref` ID (17 implemented, 8 partial, 18 missing, 6 N/A): 18 from the help pages, and 31
+A further 49 options have no `%pref` ID (18 implemented, 9 partial, 16 missing, 6 N/A): 18 from the help pages, and 31
 more from the screenshots of cMUD 3.34's window (October 2026).
 
 **The window.** aMUD's Preferences window follows cMUD 3.34's layout: its categories on the left (User Interface,
@@ -865,7 +865,8 @@ the section of this page it comes from.
   the XML tab, package properties, and writing edits back to loaded packages.~~ (done, October 2026, except editable
   package properties: search with next and previous, F3–F11, default packages hidden, Shift-drag copies, XML read back on
   Save, and packages backed up before they are written back.)
-- The trigger pattern wizard, trigger tester and script wizard (§6).
+- ~~The trigger pattern wizard, trigger tester and script wizard (§6)~~ (done, October 2026: the Pattern tab, the Test
+  Pattern tab and the Wizard tab, reached from the trigger panel's buttons and the Actions menu).
 - AutoLog login detection with `#CH`/`#PW` (§6, §10).
 - Explicit Save/Cancel in the sessions dialog (§10).
 - App Nap prevention and the crash log (§15).

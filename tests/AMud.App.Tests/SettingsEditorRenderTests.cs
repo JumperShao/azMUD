@@ -132,6 +132,15 @@ public class SettingsEditorRenderTests
             Assert.Equal("#color red\n#capture log\nsplit %1", trigger.Script);
             using (var frame = window.CaptureRenderedFrame()!) Save(frame, $"editor-script-wizard-{variant}.png");
 
+            // 3b. The Test Pattern tab (cMUD's Trigger Tester) on the sample and the recent lines.
+            editor.SelectTab(EditorTab.Test);
+            var tester = editor.TriggerTester!;
+            tester.SampleText = "You get 120 coins";
+            tester.TestCommand.Execute(null);
+            Ui.Drain();
+            Assert.True(tester.IsMatch);
+            using (var frame = window.CaptureRenderedFrame()!) Save(frame, $"editor-trigger-tester-{variant}.png");
+
             // 4. The Compiled Code and XML tabs of the trigger.
             editor.SelectTab(EditorTab.Compiled);
             Ui.Drain();

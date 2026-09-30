@@ -793,17 +793,21 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     /// <summary>Keeps an open settings editor in step with changes made by scripts (coalesced by the editor).</summary>
     private void ScheduleEditorSync(SettingItem? item) => _editor?.QueueExternalChange(item);
 
-    /// <summary>What the settings editor gets from the session: recent MUD lines and the wizard preference.</summary>
+    /// <summary>
+    /// What the settings editor gets from the session: recent MUD lines (cMUD's tester lists the past 30), the session's
+    /// trigger pattern compiler and the wizard preference.
+    /// </summary>
     private SettingsEditorOptions EditorOptions() => new()
     {
         RecentLines = () =>
         {
             var lines = new List<string>();
-            for (var i = Math.Max(Output.FirstIndex, Output.EndIndex - 40); i < Output.EndIndex; i++)
-                if (Output[i].Text is { Length: > 0 } text) lines.Add(text);
+            for (var i = Math.Max(Output.FirstIndex, Output.EndIndex - 60); i < Output.EndIndex; i++)
+                if (Output[i].Text is { Length: > 0 } text && text.Trim().Length > 0) lines.Add(text);
             lines.Reverse();
-            return lines.Distinct().Take(25).ToList();
+            return lines.Distinct().Take(30).ToList();
         },
+        PatternCompiler = () => Client?.Client.Triggers.PatternCompiler,
         GetHideWizard = () => Shell.Preferences.HideScriptWizard,
         SetHideWizard = hide =>
         {

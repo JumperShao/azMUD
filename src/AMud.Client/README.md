@@ -83,6 +83,12 @@ stops the send, and `LineContext.Gagged` (#GAG) only hides the echo, KB 2739) â†
   pattern compiler, and it is adopted automatically when the engine implements the interface.
   Until then, `DefaultPatternCompiler` compiles regex patterns and treats zMUD patterns as literals
   (anchors `^`/`$` still work). A `Verbatim` trigger's pattern is matched literally without the compiler.
+- **`TriggerTester`** (cMUD's Trigger Tester; the package editor's Test Pattern tab and Pattern Wizard use it):
+  `Compile` is the processor's own compile step (Verbatim, else the compiler), and `Test(compiler, pattern, type,
+  flags, line)` matches a line as a line trigger would (Case sensitive, Verbatim, Repeat within line), returning each
+  match's `%0..%n` arguments and `$name` locals (split by the same `Arguments` the processor passes to scripts) and its
+  captures (numbered, named, `&var`) with their positions. Plain text only: a MatchColor trigger's ANSI text is not
+  there.
 - Compiled patterns are cached. `NotifySettingsChanged()` (no item) clears the cache and the trigger list.
   **Variable dependencies**: a `CompiledPattern` lists the `@variables` it embeds (`VariableDependencies`);
   `NotifySettingsChanged(variable)` recompiles exactly the patterns that depend on that variable.

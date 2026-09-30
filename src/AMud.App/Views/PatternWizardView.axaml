@@ -27,8 +27,8 @@
             </ComboBox.ItemTemplate>
           </ComboBox>
         </Grid>
-        <!-- The pattern's parts, coloured -->
-        <ItemsControl ItemsSource="{Binding Parts}" Margin="66,0,0,0">
+        <!-- The pattern's parts, coloured: each wildcard over the text it stands for; click one to change it -->
+        <ItemsControl Name="PartsList" ItemsSource="{Binding Parts}" Margin="66,0,0,0">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
               <WrapPanel />
@@ -36,10 +36,16 @@
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:PatternPartViewModel">
-              <Border Classes="wizardPart" Classes.wildcard="{Binding IsWildcard}" ToolTip.Tip="{Binding Tip}"
-                      Background="{Binding Converter={x:Static v:WizardPartBrushConverter.Instance}}">
-                <TextBlock Text="{Binding Text}" />
-              </Border>
+              <Button Classes="wizardPartButton" IsHitTestVisible="{Binding IsWildcard}" ToolTip.Tip="{Binding Tip}"
+                      Command="{Binding Select}" CommandParameter="{Binding}">
+                <Border Classes="wizardPart" Classes.wildcard="{Binding IsWildcard}"
+                        Background="{Binding Converter={x:Static v:WizardPartBrushConverter.Instance}}">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Text}" />
+                    <TextBlock Classes="partSample" Text="{Binding Sample}" IsVisible="{Binding IsWildcard}" />
+                  </StackPanel>
+                </Border>
+              </Button>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
@@ -98,10 +104,10 @@
         <Button Content="Next: Add Actions →" Command="{Binding NextCommand}" HorizontalAlignment="Right" />
       </StackPanel>
 
-      <!-- Captured subpatterns -->
-      <DockPanel Grid.Column="1">
-        <TextBlock DockPanel.Dock="Top" Classes="fieldLabel" Text="Captured subpatterns" Margin="0,0,0,4" />
-        <Border Classes="codeBox" Padding="0" MinHeight="120">
+      <!-- Captured subpatterns, and the recent lines the pattern matches -->
+      <StackPanel Grid.Column="1" Spacing="4">
+        <TextBlock Classes="fieldLabel" Text="Captured subpatterns" />
+        <Border Classes="codeBox" Padding="0" MinHeight="100">
           <ListBox ItemsSource="{Binding Captures}" Background="Transparent">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="x:String">
@@ -110,7 +116,24 @@
             </ListBox.ItemTemplate>
           </ListBox>
         </Border>
-      </DockPanel>
+        <TextBlock Classes="fieldLabel" Text="Matching recent lines" Margin="0,6,0,0" />
+        <TextBlock Classes="detail" Text="{Binding RecentMatchStatus}" TextWrapping="Wrap" />
+        <Border Classes="codeBox" Padding="0" MinHeight="60" MaxHeight="220">
+          <ListBox ItemsSource="{Binding RecentMatches}" Background="Transparent" ToolTip.Tip="Click a line to use it as the sample text">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:RecentLineMatch">
+                <Button Classes="wizardPartButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                        Command="{Binding Use}" CommandParameter="{Binding}">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Text}" FontFamily="{DynamicResource MonospaceFontFamily}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="detail" Text="{Binding Summary}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+      </StackPanel>
     </Grid>
   </ScrollViewer>
 </UserControl>

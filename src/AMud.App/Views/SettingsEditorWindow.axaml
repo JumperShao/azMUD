@@ -436,7 +436,7 @@
             </ScrollViewer>
           </Border>
 
-          <!-- Bottom tabs: Less/More | Script Text | Pattern | Wizard | Compiled Code | XML -->
+          <!-- Bottom tabs: Less/More | Script Text | Pattern | Wizard | Compiled Code | XML | Test Pattern -->
           <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="0,1,0,0" Padding="6,0,6,3">
             <DockPanel>
               <Button DockPanel.Dock="Left" Content="{Binding MoreLabel}" Command="{Binding ToggleMoreCommand}" Padding="8,2" FontSize="12"
@@ -465,6 +465,9 @@
               </Panel>
               <Panel IsVisible="{Binding IsWizardTab}">
                 <v:ScriptWizardView DataContext="{Binding ScriptWizard}" />
+              </Panel>
+              <Panel IsVisible="{Binding IsTestTab}">
+                <v:TriggerTesterView DataContext="{Binding TriggerTester}" />
               </Panel>
 
               <!-- Compiled Code -->

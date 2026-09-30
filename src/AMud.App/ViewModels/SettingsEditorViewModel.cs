@@ -13,6 +13,12 @@ public sealed class SettingsEditorOptions
     /// <summary>Recent lines from the MUD, newest last (the Pattern Wizard's Text drop-down).</summary>
     public Func<IReadOnlyList<string>>? RecentLines { get; init; }
 
+    /// <summary>
+    /// The session's trigger pattern compiler (the Pattern Wizard's and the Trigger Tester's, so they match as the
+    /// session's triggers do, <c>@variables</c> included); null (or none) = a compiler without a session.
+    /// </summary>
+    public Func<AMud.Core.Scripting.IPatternCompiler?>? PatternCompiler { get; init; }
+
     /// <summary>The "Hide wizard by default" preference.</summary>
     public Func<bool>? GetHideWizard { get; init; }
 
