@@ -37,7 +37,29 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         Activated += (_, _) => FocusCommandLine();
         _baseIcon = Icon;
         SessionsFlyout.Opening += (_, _) => FillSessionsFlyout();
+        // macOS: the client area covers the title bar, so the toolbar and the tab strip's empty space move the window.
+        if (PlatformInfo.IsMacOS)
+        {
+            TitleBar.PointerPressed += OnTitleAreaPressed;
+            SessionTabsBar.PointerPressed += OnTitleAreaPressed;
+        }
     }
+
+    /// <summary>
+    /// A press on an empty part of the title bar or the tab strip (not on a button or a tab) drags the window, as a Mac
+    /// title bar does (a trackpad's three-finger drag arrives as the same press and move); a double-click zooms it.
+    /// </summary>
+    private void OnTitleAreaPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || IsOnControl(e.Source)) return;
+        if (e.ClickCount == 2) Zoom();
+        else BeginMoveDrag(e);
+        e.Handled = true;
+    }
+
+    /// <summary>The press landed on something that handles clicks itself (a button, a tab, a text box).</summary>
+    internal static bool IsOnControl(object? source) =>
+        source is Avalonia.Visual v && v.GetSelfAndVisualAncestors().Any(a => a is Button or TextBox or ComboBox or MenuItem);
 
     private MenuFlyout SessionsFlyout => (MenuFlyout)SessionsButton.Flyout!;
 

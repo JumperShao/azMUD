@@ -131,6 +131,24 @@ public class SessionMenuTests
     }
 
     [AvaloniaFact]
+    public void The_title_area_drags_the_window_except_on_its_controls()
+    {
+        var bar = new Border();
+        var panel = new StackPanel();
+        var button = new Avalonia.Controls.Button { Content = new TextBlock { Text = "Map" } };
+        panel.Children.Add(button);
+        bar.Child = panel;
+        var window = new Window { Content = bar };
+        window.Show();
+        Ui.Drain();
+        Assert.False(MainWindow.IsOnControl(bar));
+        Assert.False(MainWindow.IsOnControl(panel));
+        Assert.True(MainWindow.IsOnControl(button));
+        Assert.True(MainWindow.IsOnControl(button.Content)); // the caption inside a button
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task The_Window_menu_lists_the_sessions_numbered_with_the_active_one_checked()
     {
         await using var h = TransportHarness.Create();

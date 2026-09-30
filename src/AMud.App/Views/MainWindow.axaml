@@ -24,7 +24,7 @@
       Prefs | Map), in the unified title bar on macOS (the client area extends under it, next to the traffic lights).
       cMUD's DB and FTP buttons are left out: aMUD has no database module or FTP client.
     -->
-    <Border DockPanel.Dock="Top" Classes="titleBar" IsVisible="{Binding ShowToolbar}">
+    <Border x:Name="TitleBar" DockPanel.Dock="Top" Classes="titleBar" IsVisible="{Binding ShowToolbar}">
       <Grid ColumnDefinitions="Auto,*">
         <StackPanel x:Name="MainToolbar" Grid.Column="0" Orientation="Horizontal" Spacing="1" Margin="4,0,0,0">
           <SplitButton x:Name="SessionsButton" Classes="toolbar" Command="{Binding ConnectCommand}"
@@ -112,7 +112,7 @@
     </Border>
 
     <!-- Session tabs: one per open session (File › Open Session… opens a new one; × closes the tab and disconnects). -->
-    <Border DockPanel.Dock="Top" Classes="sessionTabs">
+    <Border x:Name="SessionTabsBar" DockPanel.Dock="Top" Classes="sessionTabs">
       <ItemsControl x:Name="SessionTabs" ItemsSource="{Binding Sessions}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
