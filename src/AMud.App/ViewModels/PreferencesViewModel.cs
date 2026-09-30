@@ -186,14 +186,37 @@ public sealed partial class PreferencesViewModel : ViewModelBase
         }
         else if (SelectedNode is { Page: { } page } node)
         {
-            Groups.Add(new PreferenceGroupViewModel("",
-                _items.Values.Where(i => i.Definition.Category == node.Category && i.Definition.Page == page).ToList()));
+            foreach (var group in InGroups(node.Path, _items.Values.Where(i => i.Definition.Category == node.Category && i.Definition.Page == page)))
+                Groups.Add(group);
             Heading = $"{node.Category} › {page}";
             HasNoResults = false;
         }
         OnPropertyChanged(nameof(IsSearching));
+        OnPropertyChanged(nameof(PageTitle));
         foreach (var item in VisibleItems) item.Refresh();
     }
+
+    /// <summary>A page's items in its groups (<see cref="PreferenceCatalog.PageGroups"/>), each group's in order.</summary>
+    private static IEnumerable<PreferenceGroupViewModel> InGroups(string path, IEnumerable<PreferenceItemViewModel> items)
+    {
+        var starts = PreferenceCatalog.PageGroups.GetValueOrDefault(path) ?? [];
+        var title = "";
+        var group = new List<PreferenceItemViewModel>();
+        foreach (var item in items)
+        {
+            if (Array.FindIndex(starts, s => string.Equals(s.FirstId, item.Definition.Id, StringComparison.OrdinalIgnoreCase)) is var start and >= 0)
+            {
+                if (group.Count > 0) yield return new PreferenceGroupViewModel(title, group);
+                title = starts[start].Title ?? "";
+                group = [];
+            }
+            group.Add(item);
+        }
+        if (group.Count > 0) yield return new PreferenceGroupViewModel(title, group);
+    }
+
+    /// <summary>The page area's title: the category shown, or what the search found.</summary>
+    public string PageTitle => IsSearching ? Heading : SelectedCategory?.Category ?? "";
 
     // ------------------------------------------------------------------ scope
 

@@ -1,0 +1,60 @@
+<!--
+  The Preferences window's icons (cMUD's category list has one per category): minimal single-colour silhouettes on a
+  24×24 grid, in the style of ToolbarIcons.axaml, drawn with the foreground (PathIcon) so they follow the theme. F0 is
+  the even-odd fill rule (inner shapes are cut out), F1 the non-zero one (shapes drawn the same way round are merged,
+  those drawn the other way round are cut out). PrefIcon<Category> is looked up by the category's name without spaces
+  (PreferenceIconConverter); PrefIconDefault is used for a category without an icon of its own.
+-->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    x:Class="AMud.App.Styles.PreferenceIcons">
+
+  <!-- User Interface: a window with a command line along its bottom. -->
+  <StreamGeometry x:Key="PrefIconUserInterface">F0 M4,3.5 H20 A2.5,2.5 0 0 1 22.5,6 V18 A2.5,2.5 0 0 1 20,20.5 H4 A2.5,2.5 0 0 1 1.5,18 V6 A2.5,2.5 0 0 1 4,3.5 Z M3.5,8 V18 A0.5,0.5 0 0 0 4,18.5 H20 A0.5,0.5 0 0 0 20.5,18 V8 Z M5.5,14 H18.5 V16.5 H5.5 Z</StreamGeometry>
+
+  <!-- Session: a terminal prompt. -->
+  <StreamGeometry x:Key="PrefIconSession">F0 M4,3 H20 A3,3 0 0 1 23,6 V18 A3,3 0 0 1 20,21 H4 A3,3 0 0 1 1,18 V6 A3,3 0 0 1 4,3 Z M5.4,8.4 L6.8,7 L11.8,12 L6.8,17 L5.4,15.6 L9,12 Z M12.5,15.4 H18.5 V17.2 H12.5 Z</StreamGeometry>
+
+  <!-- Scripting: curly braces. -->
+  <StreamGeometry x:Key="PrefIconScripting">M9.5,3 H8 A3,3 0 0 0 5,6 V9.5 A1.5,1.5 0 0 1 3.5,11 H2.5 V13 H3.5 A1.5,1.5 0 0 1 5,14.5 V18 A3,3 0 0 0 8,21 H9.5 V19 H8 A1,1 0 0 1 7,18 V14.5 C7,13.3 6.6,12.5 5.8,12 C6.6,11.5 7,10.7 7,9.5 V6 A1,1 0 0 1 8,5 H9.5 Z M14.5,3 H16 A3,3 0 0 1 19,6 V9.5 A1.5,1.5 0 0 0 20.5,11 H21.5 V13 H20.5 A1.5,1.5 0 0 0 19,14.5 V18 A3,3 0 0 1 16,21 H14.5 V19 H16 A1,1 0 0 0 17,18 V14.5 C17,13.3 17.4,12.5 18.2,12 C17.4,11.5 17,10.7 17,9.5 V6 A1,1 0 0 0 16,5 H14.5 Z</StreamGeometry>
+
+  <!-- Network: three linked nodes. -->
+  <StreamGeometry x:Key="PrefIconNetwork">M9,5 A3,3 0 1 0 15,5 A3,3 0 1 0 9,5 Z M2,19 A3,3 0 1 0 8,19 A3,3 0 1 0 2,19 Z M16,19 A3,3 0 1 0 22,19 A3,3 0 1 0 16,19 Z M11.42,7.95 L7.01,16.76 L5.58,16.05 L9.99,7.24 Z M12.58,7.95 L16.99,16.76 L18.42,16.05 L14.01,7.24 Z M7.9,18.2 H16.1 V19.8 H7.9 Z</StreamGeometry>
+
+  <!-- Styles: a painter's palette. -->
+  <StreamGeometry x:Key="PrefIconStyles">F0 M12,2 C6.5,2 2,6.2 2,11.5 C2,16.6 6,21 11,21 C12.6,21 13.4,20 13.4,18.8 C13.4,17.4 12.4,16.9 12.4,15.8 C12.4,14.7 13.3,14 14.5,14 H16.5 C19.6,14 22,11.8 22,9 C22,5 17.5,2 12,2 Z M5.2,11.2 A1.7,1.7 0 1 0 8.6,11.2 A1.7,1.7 0 1 0 5.2,11.2 Z M7,6.9 A1.7,1.7 0 1 0 10.4,6.9 A1.7,1.7 0 1 0 7,6.9 Z M11.6,5.2 A1.7,1.7 0 1 0 15,5.2 A1.7,1.7 0 1 0 11.6,5.2 Z M15.8,7.6 A1.7,1.7 0 1 0 19.2,7.6 A1.7,1.7 0 1 0 15.8,7.6 Z</StreamGeometry>
+
+  <!-- ANSI Colors: three overlapping discs (colours mixing). -->
+  <StreamGeometry x:Key="PrefIconANSIColors">F0 M6.5,8.2 A5.5,5.5 0 1 0 17.5,8.2 A5.5,5.5 0 1 0 6.5,8.2 Z M2.7,15 A5.5,5.5 0 1 0 13.7,15 A5.5,5.5 0 1 0 2.7,15 Z M10.3,15 A5.5,5.5 0 1 0 21.3,15 A5.5,5.5 0 1 0 10.3,15 Z</StreamGeometry>
+
+  <!-- Sounds: a speaker. -->
+  <StreamGeometry x:Key="PrefIconSounds">M2.5,9 H6.5 L11.5,4.5 V19.5 L6.5,15 H2.5 Z M15.1,7.99 A5.4,5.4 0 0 1 15.1,16.01 L14.04,14.82 A3.8,3.8 0 0 0 14.04,9.18 Z M17.03,5.41 A8.6,8.6 0 0 1 17.03,18.59 L16,17.36 A7,7 0 0 0 16,6.64 Z</StreamGeometry>
+
+  <!-- MSP (the MUD Sound Protocol): musical notes. -->
+  <StreamGeometry x:Key="PrefIconMSP">F1 M3.7,18 A2.6,2.6 0 1 1 8.9,18 A2.6,2.6 0 1 1 3.7,18 Z M14.7,16 A2.6,2.6 0 1 1 19.9,16 A2.6,2.6 0 1 1 14.7,16 Z M7.4,6 H9 V18 H7.4 Z M18.4,3.5 H20 V16 H18.4 Z M7.4,5.4 L20,2.4 V5.6 L7.4,8.6 Z</StreamGeometry>
+
+  <!-- MXP (MUD markup): a tag. -->
+  <StreamGeometry x:Key="PrefIconMXP">M8.2,6 L9.6,7.4 L5,12 L9.6,16.6 L8.2,18 L2.2,12 Z M15.8,6 L21.8,12 L15.8,18 L14.4,16.6 L19,12 L14.4,7.4 Z M13.7,4.4 L15.3,4.9 L10.5,19.6 L8.9,19.1 Z</StreamGeometry>
+
+  <!-- Protocols (GMCP): data both ways. -->
+  <StreamGeometry x:Key="PrefIconProtocols">M3,7.1 H15 V8.9 H3 Z M15,4 L21,8 L15,12 Z M9,15.1 H21 V16.9 H9 Z M9,12 V20 L3,16 Z</StreamGeometry>
+
+  <!-- Mapper: rooms and their exits. -->
+  <StreamGeometry x:Key="PrefIconMapper">M4,2.5 H8.5 A1,1 0 0 1 9.5,3.5 V8 A1,1 0 0 1 8.5,9 H4 A1,1 0 0 1 3,8 V3.5 A1,1 0 0 1 4,2.5 Z M15.5,2.5 H20 A1,1 0 0 1 21,3.5 V8 A1,1 0 0 1 20,9 H15.5 A1,1 0 0 1 14.5,8 V3.5 A1,1 0 0 1 15.5,2.5 Z M15.5,15 H20 A1,1 0 0 1 21,16 V20.5 A1,1 0 0 1 20,21.5 H15.5 A1,1 0 0 1 14.5,20.5 V16 A1,1 0 0 1 15.5,15 Z M4,15 H8.5 A1,1 0 0 1 9.5,16 V20.5 A1,1 0 0 1 8.5,21.5 H4 A1,1 0 0 1 3,20.5 V16 A1,1 0 0 1 4,15 Z M9.5,5 H14.5 V6.5 H9.5 Z M17,9 H18.5 V15 H17 Z M9.5,17.5 H14.5 V19 H9.5 Z</StreamGeometry>
+
+  <!-- Any other category: sliders. -->
+  <StreamGeometry x:Key="PrefIconDefault">M3,5.2 H21 V6.8 H3 Z M3,11.2 H21 V12.8 H3 Z M3,17.2 H21 V18.8 H3 Z M5.6,6 A2.4,2.4 0 1 0 10.4,6 A2.4,2.4 0 1 0 5.6,6 Z M13.6,12 A2.4,2.4 0 1 0 18.4,12 A2.4,2.4 0 1 0 13.6,12 Z M8.6,18 A2.4,2.4 0 1 0 13.4,18 A2.4,2.4 0 1 0 8.6,18 Z</StreamGeometry>
+
+  <!-- The search box: a magnifying glass. -->
+  <StreamGeometry x:Key="PrefIconSearch">F0 M10,3 A7,7 0 1 0 10,17 A7,7 0 1 0 10,3 Z M10,5 A5,5 0 1 1 10,15 A5,5 0 1 1 10,5 Z M14.4,15.8 L15.8,14.4 L21.5,20.1 L20.1,21.5 Z</StreamGeometry>
+
+  <!-- A row's reset: an arrow going back round. -->
+  <StreamGeometry x:Key="PrefIconReset">M13.39,5.12 A8,8 0 1 1 4.12,11.61 L5.89,11.92 A6.2,6.2 0 1 0 13.08,6.89 Z M13.68,3.45 L12.78,8.57 L10.08,5.45 Z</StreamGeometry>
+
+  <!-- A row that applies to all sessions (shown in a session's scope): a globe. -->
+  <StreamGeometry x:Key="PrefIconAllSessions">F1 M3,12 A9,9 0 1 1 21,12 A9,9 0 1 1 3,12 Z M4.6,12 A7.4,7.4 0 1 0 19.4,12 A7.4,7.4 0 1 0 4.6,12 Z M8.4,12 A3.6,9 0 1 1 15.6,12 A3.6,9 0 1 1 8.4,12 Z M10,12 A2,7.4 0 1 0 14,12 A2,7.4 0 1 0 10,12 Z M3.5,11.2 H20.5 V12.8 H3.5 Z</StreamGeometry>
+
+  <!-- A row whose change is seen later (new text, the next connection): a clock. -->
+  <StreamGeometry x:Key="PrefIconTiming">F1 M3.5,12 A8.5,8.5 0 1 1 20.5,12 A8.5,8.5 0 1 1 3.5,12 Z M5.1,12 A6.9,6.9 0 1 0 18.9,12 A6.9,6.9 0 1 0 5.1,12 Z M11.2,7 H12.8 V12.8 H11.2 Z M11.2,11.2 H16 V12.8 H11.2 Z</StreamGeometry>
+
+</ResourceDictionary>

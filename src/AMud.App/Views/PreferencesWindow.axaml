@@ -1,58 +1,272 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:AMud.App.ViewModels"
+        xmlns:v="using:AMud.App.Views"
         xmlns:pref="using:AMud.App.Preferences"
+        xmlns:styles="using:AMud.App.Styles"
+        xmlns:svc="using:AMud.App.Services"
         x:Class="AMud.App.Views.PreferencesWindow"
         x:DataType="vm:PreferencesViewModel"
         Title="{Binding WindowTitle}"
-        Width="980" Height="680" MinWidth="760" MinHeight="480"
-        WindowStartupLocation="CenterOwner">
+        Width="1000" Height="680" MinWidth="760" MinHeight="480"
+        Background="{DynamicResource PrefsBackgroundBrush}"
+        WindowStartupLocation="CenterOwner"
+        ExtendClientAreaToDecorationsHint="{x:Static svc:PlatformInfo.IsMacOS}"
+        ExtendClientAreaTitleBarHeightHint="{DynamicResource TitleBarHeight}">
   <!-- cMUD's Preferences window (docs/reference/cmud-preferences-ui.md): the categories in a list on the left, each
        category's pages as tabs across the top, Set as Default / Reset / OK / Apply / Help at the bottom (with aMUD's
-       Cancel). aMUD adds the scope at the top ("All sessions" or the session's own values, which inherit the rest) and
-       a search over every page. -->
+       Cancel). aMUD adds the search (over every page, at the top of the list) and the scope (at the top of the page:
+       "All sessions" or the session's own values, which inherit the rest). The look is aMUD's own: every colour and
+       style below is scoped to this window.
+       On macOS there is no separate title bar, as in the main window: the client area extends under it, the traffic
+       lights sit over the top of the list, and the page's header is the title bar (dragging its empty parts moves the
+       window, a double click zooms it). Windows and Linux keep the system's title bar. -->
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <styles:PreferenceIcons />
+      </ResourceDictionary.MergedDictionaries>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="PrefsBackgroundBrush" Color="#17181A" />
+          <SolidColorBrush x:Key="PrefsChromeBrush" Color="#1D1E21" />
+          <SolidColorBrush x:Key="PrefsHairlineBrush" Color="#2A2C30" />
+          <SolidColorBrush x:Key="PrefsCardBrush" Color="#1F2124" />
+          <SolidColorBrush x:Key="PrefsCardBorderBrush" Color="#2B2D32" />
+          <SolidColorBrush x:Key="PrefsSeparatorBrush" Color="#282A2E" />
+          <SolidColorBrush x:Key="PrefsHoverBrush" Color="#232529" />
+          <SolidColorBrush x:Key="PrefsSelectedBrush" Color="#243248" />
+          <SolidColorBrush x:Key="PrefsSelectedForegroundBrush" Color="#A8C7F7" />
+          <SolidColorBrush x:Key="PrefsAccentBrush" Color="#5A8FE8" />
+          <SolidColorBrush x:Key="PrefsForegroundBrush" Color="#E2E3E6" />
+          <SolidColorBrush x:Key="PrefsMutedBrush" Color="#9398A1" />
+          <SolidColorBrush x:Key="PrefsFaintBrush" Color="#62676F" />
+          <SolidColorBrush x:Key="PrefsSegmentTrackBrush" Color="#141517" />
+          <SolidColorBrush x:Key="PrefsSegmentCheckedBrush" Color="#2E3136" />
+          <SolidColorBrush x:Key="PrefsEditedBrush" Color="#E3A33F" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="PrefsBackgroundBrush" Color="#F5F5F7" />
+          <SolidColorBrush x:Key="PrefsChromeBrush" Color="#ECECEF" />
+          <SolidColorBrush x:Key="PrefsHairlineBrush" Color="#D9D9DE" />
+          <SolidColorBrush x:Key="PrefsCardBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="PrefsCardBorderBrush" Color="#E0E0E5" />
+          <SolidColorBrush x:Key="PrefsSeparatorBrush" Color="#EBEBEF" />
+          <SolidColorBrush x:Key="PrefsHoverBrush" Color="#F4F5F8" />
+          <SolidColorBrush x:Key="PrefsSelectedBrush" Color="#DCE6F7" />
+          <SolidColorBrush x:Key="PrefsSelectedForegroundBrush" Color="#1F4F9E" />
+          <SolidColorBrush x:Key="PrefsAccentBrush" Color="#2F6FD0" />
+          <SolidColorBrush x:Key="PrefsForegroundBrush" Color="#1E1F22" />
+          <SolidColorBrush x:Key="PrefsMutedBrush" Color="#62666E" />
+          <SolidColorBrush x:Key="PrefsFaintBrush" Color="#9A9DA4" />
+          <SolidColorBrush x:Key="PrefsSegmentTrackBrush" Color="#E2E2E7" />
+          <SolidColorBrush x:Key="PrefsSegmentCheckedBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="PrefsEditedBrush" Color="#C77700" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Window.Resources>
+
   <Window.Styles>
-    <Style Selector="Border.prefsBar">
-      <Setter Property="Background" Value="{DynamicResource TitleBarBackgroundBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
-      <Setter Property="Padding" Value="12,8" />
+    <!-- Chrome: the list, the page's header and the button bar -->
+    <Style Selector="Border.prefsSidebar">
+      <Setter Property="Background" Value="{DynamicResource PrefsChromeBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PrefsHairlineBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,1,0" />
     </Style>
-    <Style Selector="RadioButton.scope">
-      <Setter Property="Margin" Value="0,0,14,0" />
+    <!-- The title bar's parts (the list's top, the page's header): the height of the main window's, room for the traffic
+         lights on macOS -->
+    <Style Selector="Border.titleSpace">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Height" Value="4" />
     </Style>
-    <Style Selector="Border.prefsCategories">
-      <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Style Selector="Window.mac Border.titleSpace">
+      <Setter Property="Height" Value="{DynamicResource TitleBarHeight}" />
     </Style>
+    <Style Selector="Border.pageHeader">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Height" Value="{DynamicResource TitleBarHeight}" />
+      <Setter Property="Padding" Value="28,4,24,0" />
+    </Style>
+    <Style Selector="Window.mac Border.pageHeader">
+      <Setter Property="Padding" Value="28,0,24,0" />
+    </Style>
+    <Style Selector="Border.prefsButtons">
+      <Setter Property="Background" Value="{DynamicResource PrefsChromeBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PrefsHairlineBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="16,10" />
+    </Style>
+    <Style Selector="Border.prefsButtons Button">
+      <Setter Property="MinWidth" Value="76" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.pageTitle">
+      <Setter Property="FontSize" Value="19" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsForegroundBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- The search box -->
+    <Style Selector="TextBox.search">
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Padding" Value="4,5,8,5" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- The category list (cMUD's column of icons and names) -->
     <Style Selector="ListBox.prefsCategories">
       <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="8,0,8,8" />
     </Style>
     <Style Selector="ListBox.prefsCategories ListBoxItem">
-      <Setter Property="MinHeight" Value="34" />
-      <Setter Property="Padding" Value="14,6" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="Margin" Value="0,1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsForegroundBrush}" />
     </Style>
-    <Style Selector="ListBox.prefsCategories ListBoxItem:selected">
+    <Style Selector="ListBox.prefsCategories ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="ListBox.prefsCategories ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PrefsHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsForegroundBrush}" />
+    </Style>
+    <Style Selector="ListBox.prefsCategories ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.prefsCategories ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PrefsSelectedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsSelectedForegroundBrush}" />
+    </Style>
+    <Style Selector="ListBox.prefsCategories ListBoxItem PathIcon">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+    </Style>
+    <Style Selector="ListBox.prefsCategories ListBoxItem:selected PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource PrefsAccentBrush}" />
+    </Style>
+    <Style Selector="ListBox.prefsCategories ListBoxItem:selected TextBlock">
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <Style Selector="Border.prefsTabs">
-      <Setter Property="Background" Value="{DynamicResource TitleBarBackgroundBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
-      <Setter Property="BorderThickness" Value="0,0,0,1" />
-      <Setter Property="Padding" Value="8,6,8,0" />
+
+    <!-- The scope: a segmented control -->
+    <Style Selector="Border.segments">
+      <Setter Property="Background" Value="{DynamicResource PrefsSegmentTrackBrush}" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="2" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="RadioButton.segment">
+      <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="12,4" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="RadioButton.segment:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource PrefsForegroundBrush}" />
+    </Style>
+    <Style Selector="RadioButton.segment:checked">
+      <Setter Property="Background" Value="{DynamicResource PrefsSegmentCheckedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsForegroundBrush}" />
+    </Style>
+    <Style Selector="RadioButton.segment:disabled">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+
+    <!-- The category's pages (cMUD's tabs): a tab strip, the page shown underlined -->
+    <Style Selector="ListBox.prefTabs">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.prefTabs ListBoxItem">
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="1,8,1,7" />
+      <Setter Property="Margin" Value="0,0,20,0" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0,0,0,2" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+    </Style>
+    <Style Selector="ListBox.prefTabs ListBoxItem /template/ ContentPresenter#PART_ContentPresenter, ListBox.prefTabs ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.prefTabs ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter, ListBox.prefTabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.prefTabs ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.prefTabs ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource PrefsForegroundBrush}" />
+    </Style>
+    <Style Selector="ListBox.prefTabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.prefTabs ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource PrefsForegroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PrefsAccentBrush}" />
+    </Style>
+
+    <!-- The options: a block (card) per group, one row per option -->
+    <Style Selector="TextBlock.groupTitle">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="Margin" Value="4,0,0,6" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+    </Style>
+    <Style Selector="Border.prefCard">
+      <Setter Property="Background" Value="{DynamicResource PrefsCardBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PrefsCardBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="ClipToBounds" Value="True" />
     </Style>
     <Style Selector="Border.prefRow">
-      <Setter Property="Padding" Value="0,7" />
-      <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
-      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="4,9,8,9" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PrefsSeparatorBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+    </Style>
+    <Style Selector="ItemsControl.prefRows ContentPresenter:nth-child(1) > Border.prefRow">
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Border.prefRow:pointerover">
+      <Setter Property="Background" Value="{DynamicResource PrefsHoverBrush}" />
     </Style>
     <Style Selector="TextBlock.prefLabel">
       <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsForegroundBrush}" />
+    </Style>
+    <Style Selector="TextBlock.prefId">
+      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsFaintBrush}" />
       <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Margin" Value="0,0,12,0" />
+      <Setter Property="Margin" Value="0,1,0,0" />
+    </Style>
+    <Style Selector="TextBlock.prefHelp">
+      <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="LineHeight" Value="15" />
+      <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.prefNote">
-      <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
-      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsFaintBrush}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontStyle" Value="Italic" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.prefError">
@@ -60,88 +274,225 @@
       <Setter Property="FontSize" Value="11.5" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
-    <Style Selector="TextBlock.prefId">
-      <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
-      <Setter Property="FontSize" Value="11" />
-      <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+    <Style Selector="Ellipse.changedMark">
+      <Setter Property="Fill" Value="{DynamicResource PrefsAccentBrush}" />
     </Style>
-    <Style Selector="Button.reset">
-      <Setter Property="Padding" Value="6,1" />
-      <Setter Property="FontSize" Value="11.5" />
-      <Setter Property="MinWidth" Value="0" />
-      <Setter Property="Margin" Value="8,0,0,0" />
-      <Setter Property="VerticalAlignment" Value="Center" />
+    <Style Selector="Ellipse.editedMark">
+      <Setter Property="Fill" Value="{DynamicResource PrefsEditedBrush}" />
+    </Style>
+    <Style Selector="PathIcon.rowHint">
+      <Setter Property="Width" Value="13" />
+      <Setter Property="Height" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsFaintBrush}" />
       <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.rowReset">
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+    </Style>
+    <Style Selector="Button.rowReset:pointerover PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource PrefsAccentBrush}" />
+    </Style>
+
+    <!-- A row's editor is in the column right of the text, or, in a narrow window, the larger editors go under their
+         label and help so that the text keeps its width (set here, not on the element: a style cannot override that) -->
+    <Style Selector="Border.prefRow StackPanel.editor">
+      <Setter Property="Grid.Column" Value="3" />
+    </Style>
+    <Style Selector="Window.narrow Border.prefRow:not(.smallEditor) StackPanel.editor">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Grid.ColumnSpan" Value="3" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Margin" Value="2,8,0,0" />
+    </Style>
+
+    <!-- The editors: one height, compact -->
+    <Style Selector="Border.prefRow TextBox, Border.prefRow AutoCompleteBox, Border.prefRow NumericUpDown">
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Border.prefRow TextBox">
+      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.prefRow ComboBox">
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="10,3,6,3" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Border.prefRow Button.small">
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="10,3" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <!-- A suggestion: a link under the editor -->
+    <Style Selector="Border.prefRow Button.suggest">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0,1" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsAccentBrush}" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Border.prefRow Button.suggest:pointerover /template/ ContentPresenter#PART_ContentPresenter, Border.prefRow Button.suggest:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsSelectedForegroundBrush}" />
+    </Style>
+    <Style Selector="Border.prefRow Button.suggest:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsFaintBrush}" />
+    </Style>
+    <Style Selector="Window.narrow Border.prefRow Button.suggest">
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Border.prefRow NumericUpDown /template/ ButtonSpinner">
+      <Setter Property="MinHeight" Value="28" />
+    </Style>
+    <Style Selector="Border.prefRow NumericUpDown /template/ TextBox">
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="8,3" />
+    </Style>
+    <!-- A stepper: the up and down buttons one above the other, as macOS's -->
+    <Style Selector="Border.prefRow NumericUpDown /template/ ButtonSpinner /template/ StackPanel#PART_SpinnerPanel">
+      <Setter Property="Orientation" Value="Vertical" />
+    </Style>
+    <Style Selector="Border.prefRow NumericUpDown /template/ ButtonSpinner /template/ RepeatButton">
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Width" Value="22" />
+      <Setter Property="Height" Value="13" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Border.prefRow NumericUpDown /template/ ButtonSpinner /template/ RepeatButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Opacity" Value="0.35" />
+    </Style>
+    <Style Selector="Border.prefRow NumericUpDown /template/ ButtonSpinner /template/ RepeatButton PathIcon">
+      <Setter Property="Width" Value="9" />
+      <Setter Property="Height" Value="5" />
+    </Style>
+    <Style Selector="Border.prefRow ToggleSwitch">
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="OnContent" Value="{x:Null}" />
+      <Setter Property="OffContent" Value="{x:Null}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <!-- The switch's template keeps a gap for its caption, which these have none of -->
+      <Setter Property="Margin" Value="0,0,-12,0" />
+    </Style>
+    <Style Selector="Button.rowSwatch">
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="3" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PrefsCardBorderBrush}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="TextBox.prefText">
+      <Setter Property="Width" Value="260" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+    <Style Selector="TextBox.prefText.char">
+      <Setter Property="Width" Value="48" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="TextBox.code">
       <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
     </Style>
-    <Style Selector="TextBlock.groupTitle">
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="FontSize" Value="13" />
-      <Setter Property="Margin" Value="0,14,0,2" />
-      <Setter Property="Foreground" Value="{DynamicResource EditorAccentBrush}" />
+    <Style Selector="TextBlock.unit">
+      <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,4,0" />
     </Style>
   </Window.Styles>
 
-  <!-- One editor per kind of value; each item's row (label, editor, reset, notes) is the ItemTemplate below. -->
+  <!-- One editor per kind of value; each item's row (label, help, editor, reset) is the ItemTemplate below. The editors
+       share one column at the right of the rows, so they line up. -->
   <Window.DataTemplates>
     <DataTemplate DataType="vm:BoolPreferenceItem">
-      <CheckBox IsChecked="{Binding IsChecked}" IsEnabled="{Binding IsEditable}" VerticalAlignment="Center" />
+      <ToggleSwitch IsChecked="{Binding IsChecked}" IsEnabled="{Binding IsEditable}" />
     </DataTemplate>
     <DataTemplate DataType="vm:IntegerPreferenceItem">
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <NumericUpDown Value="{Binding Number}" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Increment="{Binding Increment}"
-                       FormatString="0" Width="150" IsEnabled="{Binding IsEditable}" />
-        <TextBlock Classes="detail" Text="{Binding Unit}" />
-      </StackPanel>
+      <NumericUpDown Value="{Binding Number}" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Increment="{Binding Increment}"
+                     FormatString="0" Width="164" IsEnabled="{Binding IsEditable}" HorizontalAlignment="Right">
+        <NumericUpDown.InnerRightContent>
+          <TextBlock Classes="unit" Text="{Binding Unit}" />
+        </NumericUpDown.InnerRightContent>
+      </NumericUpDown>
     </DataTemplate>
     <DataTemplate DataType="vm:ChoicePreferenceItem">
-      <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" MinWidth="220" IsEnabled="{Binding IsEditable}" />
+      <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" Width="220" IsEnabled="{Binding IsEditable}" HorizontalAlignment="Right" />
     </DataTemplate>
     <DataTemplate DataType="vm:SchemePreferenceItem">
-      <StackPanel Spacing="6">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <ComboBox ItemsSource="{Binding Schemes}" SelectedItem="{Binding Selected}" MinWidth="220" IsEnabled="{Binding IsEditable}">
+      <StackPanel Spacing="8" Width="300" HorizontalAlignment="Right">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="small" Content="Delete" Command="{Binding DeleteCommand}" IsVisible="{Binding CanDelete}"
+                  Margin="8,0,0,0" ToolTip.Tip="Delete this saved scheme" />
+          <ComboBox ItemsSource="{Binding Schemes}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" IsEnabled="{Binding IsEditable}">
             <ComboBox.ItemTemplate>
               <DataTemplate DataType="pref:ColorScheme">
                 <TextBlock Text="{Binding Name}" />
               </DataTemplate>
             </ComboBox.ItemTemplate>
           </ComboBox>
-          <Button Content="Delete" Command="{Binding DeleteCommand}" IsVisible="{Binding CanDelete}" ToolTip.Tip="Delete this saved scheme" />
-        </StackPanel>
-        <TextBlock Classes="detail" Text="{Binding Description}" TextWrapping="Wrap" MaxWidth="520" />
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <TextBox Text="{Binding NewName}" PlaceholderText="Name for the colours shown" Width="220" IsEnabled="{Binding IsEditable}" />
-          <Button Content="Save as Scheme" Command="{Binding SaveAsCommand}" ToolTip.Tip="Keep the colours shown under this name (for all sessions)" />
-        </StackPanel>
+        </DockPanel>
+        <TextBlock Classes="prefHelp" Text="{Binding Description}" />
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="small" Content="Save as Scheme" Command="{Binding SaveAsCommand}" Margin="8,0,0,0"
+                  ToolTip.Tip="Keep the colours shown under this name (for all sessions)" />
+          <TextBox Text="{Binding NewName}" PlaceholderText="New scheme's name" IsEnabled="{Binding IsEditable}"
+                   ToolTip.Tip="A name for the colours shown" />
+        </DockPanel>
       </StackPanel>
     </DataTemplate>
     <DataTemplate DataType="vm:MultilinePreferenceItem">
-      <TextBox Text="{Binding Text}" AcceptsReturn="True" TextWrapping="NoWrap" Height="104" MaxWidth="520" Classes="code"
-               PlaceholderText="{Binding Placeholder}" IsEnabled="{Binding IsEditable}" />
+      <TextBox Text="{Binding Text}" AcceptsReturn="True" TextWrapping="NoWrap" Height="96" Width="300" Classes="code"
+               VerticalContentAlignment="Top" PlaceholderText="{Binding Placeholder}" IsEnabled="{Binding IsEditable}" />
     </DataTemplate>
     <DataTemplate DataType="vm:TextPreferenceItem">
-      <TextBox Text="{Binding Text}" PlaceholderText="{Binding Placeholder}" MaxLength="{Binding MaxLength}" Width="{Binding EditorWidth}"
-               PasswordChar="{Binding PasswordChar}"
-               MaxWidth="520" HorizontalAlignment="{Binding EditorAlignment}" Classes.code="{Binding IsCode}" IsEnabled="{Binding IsEditable}" />
+      <TextBox Classes="prefText" Classes.char="{Binding IsChar}" Classes.code="{Binding IsCode}" Text="{Binding Text}"
+               PlaceholderText="{Binding Placeholder}" MaxLength="{Binding MaxLength}" PasswordChar="{Binding PasswordChar}"
+               IsEnabled="{Binding IsEditable}" />
     </DataTemplate>
     <DataTemplate DataType="vm:FontPreferenceItem">
-      <StackPanel Orientation="Horizontal" Spacing="10">
+      <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+        <TextBlock Text="Aa" FontFamily="{Binding PreviewFont}" FontSize="15" VerticalAlignment="Center"
+                   Foreground="{DynamicResource PrefsMutedBrush}" ToolTip.Tip="The font shown" />
         <AutoCompleteBox Text="{Binding Text}" ItemsSource="{Binding FontFamilies}" FilterMode="ContainsOrdinal" MinimumPrefixLength="0"
-                         Width="260" IsEnabled="{Binding IsEditable}" />
-        <TextBlock Text="Aa 0123 {}" FontFamily="{Binding PreviewFont}" VerticalAlignment="Center" />
+                         Width="224" IsEnabled="{Binding IsEditable}" />
       </StackPanel>
     </DataTemplate>
     <DataTemplate DataType="vm:ColorPreferenceItem">
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <Border Width="24" Height="24" CornerRadius="3" BorderThickness="1" BorderBrush="{DynamicResource ChromeBorderBrush}"
-                Background="{Binding Brush}" VerticalAlignment="Center" ToolTip.Tip="{Binding Text}" />
-        <TextBox Text="{Binding Text}" PlaceholderText="{Binding Placeholder}" Width="130" Classes="code" IsEnabled="{Binding IsEditable}" />
-        <Button Content="Palette ▾" IsEnabled="{Binding IsEditable}" ToolTip.Tip="Pick a standard colour">
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <!-- The swatch shows the colour and opens the palette -->
+        <Button Classes="rowSwatch" IsEnabled="{Binding IsEditable}" ToolTip.Tip="Pick a standard colour">
+          <Panel>
+            <Border CornerRadius="4" Background="{Binding Brush}" />
+            <!-- No colour (the theme's): a stroke across -->
+            <Line StartPoint="4,18" EndPoint="18,4" Stroke="{DynamicResource PrefsFaintBrush}" StrokeThickness="1.5" IsVisible="{Binding IsEmpty}" />
+          </Panel>
           <Button.Flyout>
-            <Flyout Placement="BottomEdgeAlignedLeft">
+            <Flyout Placement="BottomEdgeAlignedRight">
               <ItemsControl ItemsSource="{Binding Swatches}" Width="236">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
@@ -159,65 +510,84 @@
             </Flyout>
           </Button.Flyout>
         </Button>
+        <TextBox Text="{Binding Text}" PlaceholderText="{Binding Placeholder}" Width="120" Classes="code" IsEnabled="{Binding IsEditable}" />
       </StackPanel>
     </DataTemplate>
   </Window.DataTemplates>
 
   <DockPanel>
-    <!-- Scope and search (aMUD's; cMUD has its advanced menu here) -->
-    <Border DockPanel.Dock="Top" Classes="prefsBar" BorderThickness="0,0,0,1">
-      <DockPanel>
-        <TextBox DockPanel.Dock="Right" x:Name="SearchBox" Text="{Binding SearchText}" Width="260"
-                 PlaceholderText="Search all preferences" />
-        <StackPanel Spacing="3">
-          <StackPanel Orientation="Horizontal">
-            <RadioButton Classes="scope" GroupName="scope" Content="All sessions" IsChecked="{Binding IsAllSessionsScope}" />
-            <RadioButton Classes="scope" GroupName="scope" Content="{Binding SessionScopeCaption}" IsChecked="{Binding IsSessionScope}"
-                         IsEnabled="{Binding HasSession}" />
-          </StackPanel>
-          <TextBlock Classes="prefNote" Text="{Binding ScopeHint}" />
-        </StackPanel>
-      </DockPanel>
-    </Border>
-
     <!-- cMUD's buttons: Set as Default and Reset on the left; OK, Apply (aMUD's Cancel) and Help on the right -->
-    <Border DockPanel.Dock="Bottom" Classes="prefsBar" BorderThickness="0,1,0,0">
+    <Border DockPanel.Dock="Bottom" Classes="prefsButtons">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-          <Button x:Name="OkButton" Content="OK" Command="{Binding OkCommand}" IsDefault="True" Classes="accent" />
-          <Button Content="Apply" Command="{Binding ApplyCommand}" />
-          <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
-          <Button Content="Help" Command="{Binding HelpCommand}" ToolTip.Tip="cMUD's help for this page, on its knowledge base" />
-        </StackPanel>
         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8">
           <Button Content="Set as Default" Command="{Binding SetAsDefaultCommand}"
                   ToolTip.Tip="Makes this session's own values the All sessions values (the defaults every session inherits); OK or Apply stores them" />
           <Button Content="Reset" Command="{Binding ResetShownCommand}"
                   ToolTip.Tip="Resets the preferences shown in the current scope (a session's values go back to the inherited ones)" />
         </StackPanel>
-        <TextBlock Classes="detail" Text="{Binding ChangesText}" Margin="14,0,0,0" />
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+          <Button x:Name="OkButton" Content="OK" Command="{Binding OkCommand}" IsDefault="True" Classes="accent" />
+          <Button Content="Apply" Command="{Binding ApplyCommand}" />
+          <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
+          <Button Content="Help" Command="{Binding HelpCommand}" ToolTip.Tip="cMUD's help for this page, on its knowledge base" />
+        </StackPanel>
+        <!-- What OK or Apply will store -->
+        <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,16,0">
+          <Ellipse Classes="editedMark" Width="7" Height="7" VerticalAlignment="Center" IsVisible="{Binding HasChanges}" />
+          <TextBlock Classes="hint" x:Name="ChangesStatus" Text="{Binding ChangesText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                     VerticalAlignment="Center" />
+        </StackPanel>
       </DockPanel>
     </Border>
 
-    <Grid ColumnDefinitions="200,*">
-      <!-- The categories (cMUD's list on the left) -->
-      <Border Classes="prefsCategories" BorderThickness="0,0,1,0">
-        <ListBox x:Name="Categories" Classes="prefsCategories" ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedCategory}">
-          <ListBox.ItemTemplate>
-            <DataTemplate DataType="vm:PreferencePageNode">
-              <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Tip}" />
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
+    <Grid ColumnDefinitions="208,*">
+      <!-- The search and the categories (cMUD's list on the left) -->
+      <Border Classes="prefsSidebar">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Classes="titleSpace" PointerPressed="OnTitleBarPointerPressed" />
+          <TextBox DockPanel.Dock="Top" x:Name="SearchBox" Classes="search clearButton" Text="{Binding SearchText}" Margin="12,8,12,10"
+                   PlaceholderText="Search">
+            <TextBox.InnerLeftContent>
+              <PathIcon Data="{StaticResource PrefIconSearch}" Width="13" Height="13" Margin="9,0,2,0"
+                        Foreground="{DynamicResource PrefsMutedBrush}" />
+            </TextBox.InnerLeftContent>
+          </TextBox>
+          <ListBox x:Name="Categories" Classes="prefsCategories" ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedCategory}">
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="vm:PreferencePageNode">
+                <StackPanel Orientation="Horizontal" Spacing="11" ToolTip.Tip="{Binding Tip}">
+                  <PathIcon Data="{Binding Category, Converter={x:Static v:PreferenceIconConverter.Instance}}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
       </Border>
 
       <DockPanel Grid.Column="1">
+        <!-- The page's header: the category (or what the search found) and the scope -->
+        <Border DockPanel.Dock="Top" x:Name="PageHeader" Classes="pageHeader" PointerPressed="OnTitleBarPointerPressed">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="pageTitle" Text="{Binding PageTitle}" Margin="0,0,16,0" />
+            <Border Grid.Column="1" Classes="segments" ToolTip.Tip="{Binding ScopeHint}">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <RadioButton Classes="segment" GroupName="scope" Content="All sessions" IsChecked="{Binding IsAllSessionsScope}" />
+                <RadioButton Classes="segment" GroupName="scope" IsChecked="{Binding IsSessionScope}" IsEnabled="{Binding HasSession}">
+                  <TextBlock Text="{Binding SessionScopeCaption}" TextTrimming="CharacterEllipsis" MaxWidth="220" />
+                </RadioButton>
+              </StackPanel>
+            </Border>
+          </Grid>
+        </Border>
+
         <!-- The category's pages (cMUD's tabs across the top) -->
-        <Border DockPanel.Dock="Top" Classes="prefsTabs" IsVisible="{Binding ShowTabs}">
-          <ListBox x:Name="Tabs" Classes="strip" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedNode}">
+        <Border DockPanel.Dock="Top" Margin="0,6,0,0" BorderBrush="{DynamicResource PrefsHairlineBrush}" BorderThickness="0,0,0,1"
+                IsVisible="{Binding ShowTabs}">
+          <ListBox x:Name="Tabs" Classes="prefTabs" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedNode}" Margin="27,0,20,-1">
             <ListBox.ItemsPanel>
               <ItemsPanelTemplate>
-                <StackPanel Orientation="Horizontal" />
+                <WrapPanel Orientation="Horizontal" />
               </ItemsPanelTemplate>
             </ListBox.ItemsPanel>
             <ListBox.ItemTemplate>
@@ -227,43 +597,63 @@
             </ListBox.ItemTemplate>
           </ListBox>
         </Border>
+        <Border DockPanel.Dock="Top" Margin="0,12,0,0" BorderBrush="{DynamicResource PrefsHairlineBrush}" BorderThickness="0,0,0,1"
+                IsVisible="{Binding !ShowTabs}" />
 
         <ScrollViewer x:Name="Pages" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Margin="20,12,20,16">
-            <TextBlock Classes="sectionHeader" Text="{Binding Heading}" IsVisible="{Binding IsSearching}" />
+          <StackPanel Margin="24,14,24,20" MaxWidth="900" HorizontalAlignment="Stretch">
+            <TextBlock Classes="hint" Text="{Binding ScopeHint}" Margin="4,0,0,12" />
             <ItemsControl ItemsSource="{Binding Groups}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="vm:PreferenceGroupViewModel">
-                  <StackPanel>
+                  <StackPanel Margin="0,0,0,16">
                     <TextBlock Classes="groupTitle" Text="{Binding Title}"
                                IsVisible="{Binding Title, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                    <ItemsControl ItemsSource="{Binding Items}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="vm:PreferenceItemViewModel">
-                          <Border Classes="prefRow">
-                            <Grid ColumnDefinitions="280,*,Auto" RowDefinitions="Auto,Auto">
-                              <TextBlock Classes="prefLabel" Text="{Binding Label}" FontWeight="{Binding LabelWeight}" />
-                              <DockPanel Grid.Column="1" VerticalAlignment="Center">
-                                <Button DockPanel.Dock="Right" Content="{Binding SuggestionCaption}" Command="{Binding SuggestCommand}" IsEnabled="{Binding CanSuggest}"
-                                        IsVisible="{Binding HasSuggestion}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                                <ContentControl Content="{Binding}" VerticalAlignment="Center" HorizontalContentAlignment="Stretch" />
-                              </DockPanel>
-                              <Button Grid.Column="2" Classes="reset" Content="↺ Reset" Command="{Binding ResetCommand}" IsVisible="{Binding CanReset}"
-                                      ToolTip.Tip="{Binding ResetTip}" />
-                              <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4,0,0" Spacing="1">
-                                <TextBlock Classes="prefError" Text="{Binding Error}" IsVisible="{Binding HasError}" />
-                                <TextBlock Classes="prefNote" Text="{Binding Help}" IsVisible="{Binding HasHelp}" />
-                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                  <TextBlock Classes="prefNote" Text="{Binding SourceText}" />
-                                  <TextBlock Classes="prefNote" Text="{Binding TimingText}" IsVisible="{Binding HasTiming}" />
+                    <Border Classes="prefCard">
+                      <ItemsControl Classes="prefRows" ItemsSource="{Binding Items}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate DataType="vm:PreferenceItemViewModel">
+                            <Border Classes="prefRow" Classes.smallEditor="{Binding HasSmallEditor}">
+                              <Grid ColumnDefinitions="16,*,Auto,Auto,30" RowDefinitions="Auto,Auto">
+                                <!-- The marks: changed (cMUD's bold changed options), and edited but not yet stored -->
+                                <Panel Width="6" Height="6" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,11,0,0">
+                                  <Ellipse Classes="changedMark" IsVisible="{Binding IsChanged}" />
+                                  <Ellipse Classes="editedMark" IsVisible="{Binding IsDirty}" />
+                                </Panel>
+                                <StackPanel Grid.Column="1" Spacing="2" Margin="2,5,20,0" VerticalAlignment="Top">
+                                  <!-- The label, and the %pref ID after it (under it when the label fills the line). Two text
+                                       blocks, not runs: a run does not follow its block's weight when the row is reused. -->
+                                  <WrapPanel>
+                                    <TextBlock Classes="prefLabel" Text="{Binding Label}" FontWeight="{Binding LabelWeight}" Margin="0,0,10,0" />
+                                    <TextBlock Classes="prefId" Text="{Binding IdText}" />
+                                  </WrapPanel>
+                                  <TextBlock Classes="prefHelp" Text="{Binding Help}" IsVisible="{Binding HasHelp}" />
+                                  <TextBlock Classes="prefNote" Text="{Binding SourceNote}" IsVisible="{Binding HasSourceNote}" />
+                                  <TextBlock Classes="prefError" Text="{Binding Error}" IsVisible="{Binding HasError}" />
                                 </StackPanel>
-                              </StackPanel>
-                              <TextBlock Grid.Row="1" Classes="prefId" Text="{Binding IdText}" Margin="0,4,12,0" VerticalAlignment="Top" />
-                            </Grid>
-                          </Border>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                                <!-- Hints: applies to every session (in a session's scope), seen later -->
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Height="28" VerticalAlignment="Top" Margin="0,0,10,0">
+                                  <PathIcon Classes="rowHint" Data="{StaticResource PrefIconAllSessions}" IsVisible="{Binding AppliesToAllSessions}"
+                                            ToolTip.Tip="Applies to all sessions" VerticalAlignment="Center" />
+                                  <PathIcon Classes="rowHint" Data="{StaticResource PrefIconTiming}" IsVisible="{Binding HasTiming}"
+                                            ToolTip.Tip="{Binding TimingText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <!-- The editor, and under it the suggestion (the mapper's "Use the last room's colour") -->
+                                <StackPanel Classes="editor" Spacing="4" VerticalAlignment="Top" MinHeight="28">
+                                  <ContentControl Content="{Binding}" VerticalAlignment="Center" MinHeight="28" VerticalContentAlignment="Center" />
+                                  <Button Classes="suggest" Content="{Binding SuggestionCaption}" Command="{Binding SuggestCommand}"
+                                          IsEnabled="{Binding CanSuggest}" IsVisible="{Binding HasSuggestion}" />
+                                </StackPanel>
+                                <Button Grid.Column="4" Classes="rowReset" Command="{Binding ResetCommand}" IsVisible="{Binding CanReset}"
+                                        ToolTip.Tip="{Binding ResetTip}" VerticalAlignment="Top" Margin="0,2,0,0">
+                                  <PathIcon Data="{StaticResource PrefIconReset}" Width="13" Height="13" />
+                                </Button>
+                              </Grid>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </Border>
                   </StackPanel>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>

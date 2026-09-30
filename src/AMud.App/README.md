@@ -997,17 +997,34 @@ mapper toolbar's ⚙ and Options › Mapper Preferences… the Mapper category, 
 (`PreferenceCatalog.ResolvePage`). The title is "Preferences for <session>" in the session scope, "Preferences for All
 sessions" otherwise.
 
+**The look** is aMUD's own (not cMUD's Office XP one), in the app theme (dark by default, light too), with its colours
+and styles scoped to the window (`PreferencesWindow.axaml`). On macOS there is no separate title bar, as in the main
+window: the client area extends under it (`ExtendClientAreaToDecorationsHint`), the traffic lights sit over the top of
+the list, and the page's header is the title bar (dragging its empty parts moves the window, a double click zooms it);
+Windows and Linux keep the system's title bar, since an extended client area there would need aMUD's own caption
+buttons. The list on the left has the search box at its top and a single-colour silhouette icon per category
+(`Styles/PreferenceIcons.axaml`, drawn as the toolbar's are; `PreferenceIconConverter`); the page's header has the
+category's name and the scope as a segmented control; the tabs are an underlined tab strip. A page's options are in
+blocks, split where cMUD leaves a gap or has a group box (`PreferenceCatalog.PageGroups`: Proxy server's SOCKS and
+Telnet...), one row per option: the label with its `%pref` ID in small faint type after it, the help in smaller
+secondary type under it, and the editor at the right, where every row's editor lines up (a switch for on/off, compact
+drop-downs, number boxes with their unit inside and a stepper, a colour's swatch that opens the palette). In a window
+narrower than 900 pixels the larger editors go under their label. A row's marks: a blue dot (and the bold label) when
+the value is changed, an amber dot while it has an edit OK or Apply has not stored, a globe (in a session's scope) when
+it applies to all sessions, a clock when a change is seen later (the tooltip says when), ↺ at the end to reset it; a
+line under the help says where an inherited value other than the default comes from, or why the row is read-only. The
+button bar says how many changes OK or Apply will store, next to OK.
+
 The search box (aMUD's) filters the labels, help texts, `%pref` IDs, categories and pages of every tab. The scope switch
 at the top edits "All sessions" or "This session: <name>": in the session scope a row says whether the value is the
 session's own or inherited (and from where), its label is bold when it is the session's own (cMUD's "bold changed
 options"), and ↺ Reset goes back to the inherited value; under All sessions, bold means changed from the default and
-Reset restores it. Session-only preferences are read-only under All sessions. Each row shows its `%pref` ID and, where
-it applies later, when. Edits are drafts, per scope, until **OK** or **Apply**; **Cancel** (or closing the window)
+Reset restores it. Session-only preferences are read-only under All sessions. Edits are drafts, per scope, until **OK** or **Apply**; **Cancel** (or closing the window)
 discards them; an invalid value shows its error and disables OK and Apply. **Reset** resets the rows shown (the tab, or
 the search results) to what they inherit. **Set as Default** (session scope only) makes the session's own values of the
 preferences with both levels the All sessions values and removes the session's own, so it inherits them; like every
 edit it is stored by OK or Apply. **Help** opens cMUD's knowledge base page for the tab shown
-(`PreferenceCatalog.HelpTopic`, `HelpLibrary.KnowledgeBaseUri`). The window uses the app theme (dark by default).
+(`PreferenceCatalog.HelpTopic`, `HelpLibrary.KnowledgeBaseUri`).
 
 **Connection options.** Network › Connection has cMUD's connect timeout (`ConnTimeout`, 30 s, covering the proxy and
 the TLS handshake too). Network › **Proxy server** is cMUD's page, All sessions with a per-session override:
@@ -1296,8 +1313,9 @@ transcript is how you check what happened.
   categories and tabs in cMUD's order with aMUD's pages last, every preference on exactly one tab in cMUD's order and
   with cMUD's labels, the category list and tabs, the older page names, search across categories, the scope switch
   (inherited values, a session's own value, resets in both scopes), Set as Default, Reset, OK / Apply / Cancel and
-  invalid values, Help's knowledge base page, the title, no session, and a render of every page without binding errors
-  (screenshots with `AMUD_PREFS_SHOTS=<folder>`). `SessionMenuTests` checks that Options › General, Colours, Fonts and
+  invalid values, Help's knowledge base page, the title, no session, cMUD's groups of options, a render of every page
+  and one in both themes, wide and narrow, without binding errors (the bold labels, the category icons, the segmented
+  scope, the macOS title bar; screenshots with `AMUD_PREFS_SHOTS=<folder>`). `SessionMenuTests` checks that Options › General, Colours, Fonts and
   Sounds open their tab for the session. One test per group shows the consumers react: output (scrollback,
   named windows, fonts, wrap and #WRAP, default/message/echo colours), colours (palette, background, bold, lock
   background, the trigger encoder), the command line (history, auto-clear, completion, keypad), scripting (zMUDCompat,
