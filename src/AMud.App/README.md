@@ -345,15 +345,31 @@ Preferences… open it there, for the map's session; per profile, in `Profile.Op
 `SessionMapper.ReloadSettings` reads again after a change): the room capture method and cMUD's text-capture
 configuration (with "Use the last room's colour" for the name colour), the failure messages (one pattern per line), the
 walk mode, the slow-walk timeout (`WalkTimeout`), "a timeout aborts the walk" (`AbortWalk`) and **use cMUD colours**. **Zone Properties** edit the name, parent zone (the breadcrumb and
-cMUD's zone tree), background colour and grid spacing/colour as one undo step. `RoomPropertiesWindow` has cMUD's pages:
-**Text** (name, description, notes and the **room script**: the OnEnable script of the room's folder in the map object,
-made when a script is typed; it is in the session's settings, so it is not part of the map's undo), **Exits** (each link's
-direction and destination, its command, cMUD's "Other Com", and its door name, set on both halves as the link menu does),
-**Appearance** (colour with cMUD's standard swatches, kind, label position), **Other** (vnum, short name, cost, Do Not
-Enter, the **reload** flags name/description/exits, which Map mode applies on the next entry and then clears, and **Force
-Entry**, which confirms a move into the room without waiting for the MUD's text) and **Contents** (cMUD's cross-link to the
-Database module, `%roomcontents`: record references such as `1eq|3mo`, stored verbatim in `ObjectTbl.Content`, with what
-each refers to listed under the field). The map changes are one undo step.
+cMUD's zone tree), background colour and grid spacing/colour as one undo step.
+**Room Properties** (`RoomPropertiesWindow`, `RoomPropertiesViewModel`, `RoomExitItem`) follows cMUD 3's window: six
+pages behind icon tabs down the right (`Styles/RoomPropertiesIcons.axaml`, drawn in the toolbar icons' style), the page and
+the room in the header (the title bar on macOS, as in Preferences), and a status bar with the map object's name, the hint
+of the control under the pointer (`StatusHint.Text` on the controls, cMUD's hints) and OK / Apply / Cancel.
+**Description**: name, short name (`IDName`: the label and an ID for `#WALK`), description, notes, the room key, and
+cMUD's compass: its arrows (and up/down) show the neighbouring room's properties, the rose the room you are in.
+**Exits**: From/To, the links in cMUD's columns (To, Dir, DirTo, Name) with Go To Room, Add (an unexplored exit) and
+Delete (both halves); for the selected link cMUD's two compasses (`DirectionPicker`: the side it leaves by, the side of
+the other room it arrives at, which the other half follows), Normal/One-way, Door, Draw Link, Door Locked, Tested, Name
+(the command, cMUD's Other Com), Label, Door (the door's name) and Kind; the kind, door name, label and Draw Link are set
+on both halves as the link menu does. **Appearance**: room type (kind), width and height (`Dx`/`Dy`, 0 = the zone's
+size), fill colour (cMUD's standard swatches or `#RRGGBB`), label position (the rose: no label). **Other**: VNum,
+UserInt (`%roomint`), Cost, Do Not Enter, UserStr (`%roomflags`), Hint, the **reload** flags name/description/exits (Map
+mode applies them on the next entry, then clears them), **MUD Room Number** (`RoomFlags.RealVnum`, bit 1024: the vnum is
+the MUD's own) and **Force Entry**. **Contents**: the Database-module records of `%roomcontents` (`ObjectTbl.Content`,
+kept verbatim), listed by their reference with Delete and Move Up/Down; Add is off, as there is no Database module yet.
+**Script**: the room folder's OnEnable script, read only as in cMUD 3, with the room key and Edit Scripts for This Room,
+which closes the window and opens the folder in the settings editor.
+Unlike cMUD, which writes each change as it is made, the pages are a draft (aMUD's explicit Save/Cancel): OK or Apply
+writes them as **one undo step**, Cancel drops what was not applied, and moving to another room (the compass, Go To Room,
+Edit Scripts) with changes not applied asks first (Apply, Discard or Stay). The window is modal (cMUD's is a dockable
+window that follows the current room); the room it moves to is selected on the map. Shown disabled, as their storage in
+cMUD's map is not known: Null Link, Generate Name from Desc, Room Name at beginning/end of line and Pause when
+speedwalking; left out: the room border (brush and width) and a link's Offset, and cMUD's Exits tools `#` and the line.
 `MoveRoomsWindow` (Move…) takes the level and the shift and moves the rooms as one undo step.
 
 **Colours.** The map follows the app theme (light or dark): `MapPanel` reads the `Map*Brush` resources of
@@ -1436,7 +1452,9 @@ transcript is how you check what happened.
   the suggestions, Execute script, the Editor switches on the script editors and the find bar, Auto spell checking as
   the preference, and in a session the report, the online help and Execute script reaching the MUD;
 * smoke tests of `MainWindow` with the docked map panel, the map panel on its own (`Support/MapHostWindow`) and
-  `RoomPropertiesWindow`;
+  `RoomPropertiesWindow`; `RoomPropertiesTests`: every page's fields (rendered in dark and light), OK/Apply as one undo
+  step and Cancel, MUD Room Number, the Exits page's edits, the compass and the question about changes not applied,
+  Contents and the Script page's Edit Scripts;
 * `DockLayoutTests`: the default layout (output in the middle, the map at the right when the profile has a map, the
   strips only with content, above and below the output, no document tabs), the welcome tab, floating the map (an owned
   window titled "Map — session", the same view model) and docking it back, the tool header menu (Float, Dock, Auto
