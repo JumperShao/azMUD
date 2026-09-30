@@ -54,7 +54,7 @@ public sealed class CmudImportService(Func<Profile, string>? sessionFolder = nul
             {
                 target.MapFile = AMud.App.Mapping.SessionMaps.CopyIntoSession(map, folder);
                 summary += $"; the map {Path.GetFileName(map)} was copied into the session folder (the original is not changed; " +
-                           "use File › Open Map to use the original instead)";
+                           "use Tools › Map › Open Map to use the original instead)";
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

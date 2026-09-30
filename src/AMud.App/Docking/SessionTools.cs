@@ -22,7 +22,7 @@ public enum ToolKind
     Debugger,
 }
 
-/// <summary>Where a tool goes when it is opened and has no remembered place (and after View › Reset Layout).</summary>
+/// <summary>Where a tool goes when it is opened and has no remembered place (and after Layout › Reset Layout).</summary>
 public enum ToolHome
 {
     Right,
@@ -110,6 +110,15 @@ public abstract class SessionTool : Tool
 
     /// <summary>The name shown in the View menu and in a floating window's title.</summary>
     public virtual string MenuTitle => Title;
+
+    /// <summary>Layout › Lock Layout: a locked tool cannot be dragged, docked elsewhere, floated or pinned.</summary>
+    internal void SetLocked(bool locked)
+    {
+        CanDrag = !locked;
+        CanDrop = !locked;
+        CanFloat = !locked;
+        CanPin = !locked;
+    }
 }
 
 /// <summary>The mapper panel.</summary>

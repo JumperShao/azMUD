@@ -318,6 +318,16 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         else view.Output.SelectAll();
     }
 
+    public void Clear()
+    {
+        if (ActiveView is not { Document: not null } view) return;
+        var input = view.CommandInput;
+        // cMUD's Edit › Clear: the selected text goes; without a selection the whole command line.
+        if (!string.IsNullOrEmpty(input.SelectedText)) input.SelectedText = "";
+        else input.Clear();
+        input.Focus();
+    }
+
     public void Minimize() => WindowState = WindowState.Minimized;
 
     public void Zoom() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;

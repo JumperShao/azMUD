@@ -140,6 +140,26 @@ public sealed class SessionLayout : ObservableObject
         _ => _windowTools.GetValueOrDefault(id),
     };
 
+    // ------------------------------------------------------------------ lock
+
+    private bool _locked;
+
+    /// <summary>
+    /// Layout › Lock Layout: the tools stay where they are (no dragging, docking elsewhere, floating or pinning); they
+    /// can still be opened and closed from the menus.
+    /// </summary>
+    public bool IsLocked
+    {
+        get => _locked;
+        set
+        {
+            if (_locked == value) return;
+            _locked = value;
+            foreach (var tool in new SessionTool[] { Map, StatusStrip, StatusWindow, Debugger }.Concat(ButtonBars).Concat(_windowTools.Values)) tool.SetLocked(value);
+            OnPropertyChanged();
+        }
+    }
+
     // ------------------------------------------------------------------ state
 
     /// <summary>The tool is in the layout (docked, tabbed, pinned or floating), not closed or hidden.</summary>
@@ -258,7 +278,7 @@ public sealed class SessionLayout : ObservableObject
         RaiseChanged();
     }
 
-    /// <summary>Docks every floating tool (View › Dock Floating Panels).</summary>
+    /// <summary>Docks every floating tool (Layout › Dock Floating Panels).</summary>
     public void DockAll()
     {
         foreach (var tool in Tools.Where(IsFloating).ToList()) DockBack(tool);
@@ -277,7 +297,7 @@ public sealed class SessionLayout : ObservableObject
         location.Window?.SetActive();
     }
 
-    /// <summary>View › Reset Layout: the default layout (the open tools go to their homes; floating windows close).</summary>
+    /// <summary>Layout › Reset Layout: the default layout (the open tools go to their homes; floating windows close).</summary>
     public void Reset()
     {
         if (_frozen) return;
@@ -492,6 +512,7 @@ public sealed class SessionLayout : ObservableObject
             RemoveWindowTool(existing);
         }
         var tool = new NamedWindowTool(window);
+        tool.SetLocked(_locked);
         _windowTools[id] = tool;
         window.PropertyChanged += OnNamedWindowPropertyChanged;
         if (_suppress > 0 || _frozen) return;

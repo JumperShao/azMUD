@@ -33,12 +33,12 @@
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
           <Button Content="Find" Command="{Binding OpenFindCommand}" ToolTip.Tip="Find in scrollback (Edit › Find…)" />
           <Button Content="Settings" Command="{Binding ShowSettingsEditorCommand}" ToolTip.Tip="Settings editor (aliases, triggers, …)" />
-          <ToggleButton Content="Map" IsChecked="{Binding IsMapperVisible}" ToolTip.Tip="Show the map panel (View › Mapper); drag its title to dock or float it" />
+          <ToggleButton Content="Map" IsChecked="{Binding IsMapperVisible}" ToolTip.Tip="Show the map panel (Tools › AutoMapper); drag its title to dock or float it" />
         </StackPanel>
       </Grid>
     </Border>
 
-    <!-- Session tabs: one per open session (File › Connect… opens a new one; × closes the tab and disconnects). -->
+    <!-- Session tabs: one per open session (File › Open Session… opens a new one; × closes the tab and disconnects). -->
     <Border DockPanel.Dock="Top" Classes="sessionTabs">
       <ItemsControl x:Name="SessionTabs" ItemsSource="{Binding Sessions}">
         <ItemsControl.ItemsPanel>
@@ -77,7 +77,7 @@
                      ToolTip.Tip="Parsing is off: the command line is sent as typed (Ctrl+R, #VERBATIM)" />
           <TextBlock x:Name="PathRecording" Classes="statusBadge" Margin="12,0,0,0" Text="{Binding Active.RecordingPathText}"
                      IsVisible="{Binding Active.IsRecordingPath}"
-                     ToolTip.Tip="Tools › Record Path (#MARK): choose Record Path again to save the directions as a path" />
+                     ToolTip.Tip="Actions › Record Path (#MARK): choose Record Path again to save the directions as a path" />
           <TextBlock x:Name="ColumnNumber" Margin="12,0,0,0" Text="{Binding Input.CaretColumn, StringFormat='Col {0}'}" IsVisible="{Binding Clock.ShowColumn}"
                      ToolTip.Tip="The command line's caret column (Preferences › Command line)" />
         </StackPanel>

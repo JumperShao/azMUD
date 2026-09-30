@@ -157,7 +157,7 @@ internal static class DevScreenshotTour
         await ScriptingTourAsync(desktop, main, vm, dir);
         await MultiSessionTourAsync(desktop, main, vm, dir);
 
-        // The map floated into its own window (View › Mapper Window), the named windows docked under the output.
+        // The map floated into its own window (Tools › Map › Mapper Window), the named windows docked under the output.
         var layout = vm.Active.Layout;
         vm.Input.Submit("#WIN chat {[Gossip] Alice: the map has its own window now}");
         vm.Input.Submit("#WIN tells {Carol tells you: drag its title onto the main window to dock it}");

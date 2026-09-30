@@ -15,7 +15,7 @@ public sealed record HelpTopic(string Title, string Book, string Body, string? A
 
 /// <summary>
 /// aMUD's cMUD-compatible command reference: the documents of <c>docs/reference</c> (commands, functions, the language
-/// and the mapper), embedded in the app and split into topics at their headings, for #HELP and Help › Command Reference.
+/// and the mapper), embedded in the app and split into topics at their headings, for #HELP and Help › Commands and Functions.
 /// Topics are found as cMUD finds commands: by name or any abbreviation at least as long as the minimum one.
 /// </summary>
 public sealed partial class HelpLibrary

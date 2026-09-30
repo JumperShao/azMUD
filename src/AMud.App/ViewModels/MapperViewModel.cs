@@ -63,10 +63,10 @@ public sealed partial class MapperViewModel : ViewModelBase
     /// <summary>Last viewport size of the map view (for Zoom to Fit).</summary>
     public Size ViewportSize { get; set; } = new(600, 400);
 
-    /// <summary>Opens the File › Open Map dialog (supplied by the main window).</summary>
+    /// <summary>Opens the Tools › Map › Open Map dialog (supplied by the main window).</summary>
     public IAsyncRelayCommand? OpenMapCommand { get; set; }
 
-    /// <summary>Opens the File › New Map dialog (supplied by the main window).</summary>
+    /// <summary>Opens the Tools › Map › New Map dialog (supplied by the main window).</summary>
     public IAsyncRelayCommand? NewMapCommand { get; set; }
 
     public string EmptyText => _mapper?.MapFileMissing == true
@@ -670,6 +670,13 @@ public sealed partial class MapperViewModel : ViewModelBase
         RefreshStatus();
         return true;
     }
+
+    /// <summary>
+    /// Tools › Room Properties: the selected room's properties (the current room's when none or several are selected);
+    /// false without a room to show.
+    /// </summary>
+    public Task<bool> EditSelectedOrCurrentRoomAsync() =>
+        EditRoomAsync(View.SelectedRoomId >= 0 ? View.SelectedRoomId : View.CurrentRoomId);
 
     /// <summary>
     /// The toolbar's ⚙: the Preferences window at its Mapper page (room capture, failure messages, walking, colours),

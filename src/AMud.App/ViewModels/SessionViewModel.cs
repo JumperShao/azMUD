@@ -121,7 +121,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     /// </summary>
     public SessionLayout Layout { get; }
 
-    /// <summary>View › Mapper: the map panel is open (docked, floating or pinned).</summary>
+    /// <summary>Tools › AutoMapper: the map panel is open (docked, floating or pinned).</summary>
     public bool IsMapperVisible
     {
         get => Layout.IsOpen(Layout.Map);
@@ -151,7 +151,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty] public partial bool IsMessageVisible { get; set; }
 
-    /// <summary>The session is being logged (File › Log…, #LOG).</summary>
+    /// <summary>The session is being logged (File › Log, #LOG).</summary>
     [ObservableProperty] public partial bool IsLogging { get; set; }
 
     /// <summary>The file being logged to.</summary>
@@ -246,7 +246,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     ];
 
     /// <summary>
-    /// File › Import Map: asks whether to copy the map into the session folder (the default, so the original cMUD map is
+    /// Tools › Map › Import Map: asks whether to copy the map into the session folder (the default, so the original cMUD map is
     /// never written) or to use the original file in place, then opens it for the session.
     /// </summary>
     [RelayCommand]
@@ -305,7 +305,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         return true;
     }
 
-    /// <summary>File › New Map: a new map in the session folder (<c>map.dbm</c>); without a session, asks where to save it.</summary>
+    /// <summary>Tools › Map › New Map: a new map in the session folder (<c>map.dbm</c>); without a session, asks where to save it.</summary>
     [RelayCommand]
     private async Task NewMap()
     {
@@ -343,11 +343,11 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void ShowMapper() => Layout.Show(Layout.Map);
 
-    /// <summary>View › Mapper Window: the map in its own window (it can be docked again).</summary>
+    /// <summary>Tools › Map › Mapper Window: the map in its own window (it can be docked again).</summary>
     [RelayCommand]
     private void FloatMapper() => Layout.Float(Layout.Map);
 
-    /// <summary>View › Reset Layout.</summary>
+    /// <summary>Layout › Reset Layout.</summary>
     [RelayCommand]
     private void ResetLayout() => Layout.Reset();
 
@@ -695,7 +695,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         if (_session is null)
         {
             LocalLine(text);
-            LocalLine("Not connected — use File › Connect… to open a session.", error: true);
+            LocalLine("Not connected — use File › Open Session… to open a session.", error: true);
             return;
         }
         if (TryExpandMxp(text)) return; // cMUD's ExpandMXP
@@ -942,13 +942,40 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             "newlog" => () => StartLog(null, append: false),
             "appendlog" => () => StartLog(null, append: true),
             "closelog" => StopLog,
-            "clear" or "clearwindow" or "emptyscrollback" => Output.Clear,
+            "clear" or "emptyscrollback" => Output.Clear,
+            "clearwindow" => ClearWindow,
             "find" or "search" => () => Find.Open(),
             "freeze" or "splitscreen" => () => SetFrozen(!IsFrozen),
             "debugger" or "scriptdebugger" => () => ShowDebugger(null),
-            "settings" or "editor" or "classes" or "aliases" or "variables" or "paths" or "triggers" or "macros" or "buttons"
-                or "directions" or "menus" or "tabcompletion" or "statusbars" or "packagelibrary" => () => _ = ShowSettingsEditor(),
+            "settings" or "editor" or "allsettings" or "packagelibrary" or "library" => () => _ = ShowSettingsEditor(),
+            "classes" => () => ShowSettingsOf(SettingKind.Class),
+            "aliases" => () => ShowSettingsOf(SettingKind.Alias),
+            "variables" => () => ShowSettingsOf(SettingKind.Variable),
+            "paths" => () => ShowSettingsOf(SettingKind.Path),
+            "triggers" => () => ShowSettingsOf(SettingKind.Trigger),
+            "macros" or "macrokeys" => () => ShowSettingsOf(SettingKind.Macro),
+            "buttons" => () => ShowSettingsOf(SettingKind.Button),
+            "menus" => () => ShowSettingsOf(SettingKind.Menu),
+            "statusbars" => () => ShowSettingsOf(SettingKind.StatusBar),
+            "tabcompletion" => () => ShowSettingsOf(SettingKind.TabWord),
+            "directions" => () => ShowSettingsOf(SettingKind.Direction),
+            "locations" => () => ShowSettingsOf(SettingKind.Location),
             "automapper" or "mapper" => ShowMapper,
+            "roomproperties" => () => _ = Mapper.EditSelectedOrCurrentRoomAsync(),
+            "history" or "commandhistory" => () => _ = ShowCommandHistory(),
+            "statuswindow" => ShowStatusWindow,
+            "statistics" => () => _ = ShowStatistics(),
+            "spellcheck" => () => _ = SpellCheckCommandLine(),
+            "recordalias" => () => _ = RecordAlias(),
+            "recordpath" => () => _ = RecordPath(),
+            "speedwalktopath" => () => _ = SpeedwalkToPath(),
+            "addtabword" => () => _ = AddTabWord(),
+            "synctimer" => () => _ = SyncTickTimer(),
+            "sendfiletoserver" or "sendfile" => () => _ = SendFileToServer(),
+            "executescript" => () => _ = ExecuteScriptFile(),
+            "savesessionlayout" => SaveSessionLayout,
+            "savebuffer" => () => SaveScrollbackCommand.Execute(null),
+            "closeall" => () => Shell.CloseAllCommand.Execute(null),
             "savesession" or "save" => SaveProfile,
             "about" => () => Shell.AboutCommand.Execute(null),
             "help" or "helpsearch" or "helpreference" or "helpcontents" => () => ShowHelp(null),
@@ -972,7 +999,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
 
     // ------------------------------------------------------------------ logging
 
-    /// <summary>File › Log…: stops the log, or asks for a file and starts logging to it.</summary>
+    /// <summary>File › Log: stops the log, or asks for a file and starts logging to it.</summary>
     [RelayCommand]
     private async Task ToggleLog()
     {
@@ -994,6 +1021,9 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
 
     private Task ToggleLogAsync() => ToggleLogCommand.ExecuteAsync(null);
 
+    /// <summary>The name a new log of this session gets (the session's name and today's date).</summary>
+    internal string SuggestedLogName() => DefaultLogName();
+
     private string DefaultLogName(string extension = ".txt")
     {
         var name = string.Join("_", (_session?.Profile.Name ?? "session").Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
@@ -1001,7 +1031,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// Starts logging the session (#LOG file [new], File › Log…). A relative path or null (a dated file) goes into the
+    /// Starts logging the session (#LOG file [new], File › Log). A relative path or null (a dated file) goes into the
     /// profile's log folder. The format follows the extension: <c>.htm(l)</c> HTML, <c>.ans</c>/<c>.ansi</c> ANSI, else
     /// plain text. Returns false (and reports why) if the file cannot be opened.
     /// </summary>
@@ -1041,7 +1071,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         return true;
     }
 
-    /// <summary>Stops logging (#LOG without arguments while logging, File › Log…).</summary>
+    /// <summary>Stops logging (#LOG without arguments while logging, File › Log).</summary>
     public void StopLog()
     {
         if (_session is ClientMudSession client) client.Client.StopLog();
@@ -1050,7 +1080,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         IsLogging = false;
     }
 
-    /// <summary>File › Save Scrollback…: writes the whole scrollback to a text, HTML or ANSI file.</summary>
+    /// <summary>File › Save Buffer…: writes the whole scrollback to a text, HTML or ANSI file.</summary>
     [RelayCommand]
     private async Task SaveScrollback()
     {
@@ -1112,14 +1142,14 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     private void WriteWelcome()
     {
         LocalLine("Welcome to aMUD.");
-        LocalLine($"Open a session with File › Connect… ({PlatformInfo.CommandKeyLabel}O). The \"Demo World\" profile runs a built-in fake MUD.");
+        LocalLine($"Open a session with File › Open Session… ({PlatformInfo.CommandKeyLabel}O). The \"Demo World\" profile runs a built-in fake MUD.");
     }
 
     // ------------------------------------------------------------------ layout
 
     /// <summary>
-    /// The session's saved layout, else the application-wide default layout (View › Save Layout as Default), else aMUD's
-    /// (the map at the right when the profile has a map or the map was last shown with View › Mapper).
+    /// The session's saved layout, else the application-wide default layout (Layout › Save Layout as Default), else aMUD's
+    /// (the map at the right when the profile has a map or the map was last shown with Tools › AutoMapper).
     /// </summary>
     private void RestoreLayout(Profile profile)
     {
@@ -1128,8 +1158,10 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>Saves the layout to the session's layout file (saved sessions only).</summary>
-    public void SaveLayout()
+    /// <param name="force">Save even while Layout › Auto-save Layout is off (an explicit save, a layout just loaded).</param>
+    public void SaveLayout(bool force = false)
     {
+        if (!force && !Shell.Prefs.GetBool("AutoSaveLayout", null)) return;
         if (Layout.IsFrozen || _session?.Profile is not { } profile || !Shell.Library.Profiles.Contains(profile)) return;
         try { Shell.Layouts.Save(profile, Layout.Capture()); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { StatusText = $"Could not save the layout: {ex.Message}"; }

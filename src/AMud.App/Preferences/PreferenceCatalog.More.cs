@@ -34,6 +34,20 @@ public sealed partial class PreferenceCatalog
             Help = "Each tab opens again, in order: connected ones connect, the others open offline. The sessions list is then not shown.",
             Keywords = "tabs restore reopen startup",
         });
+        l.Add(new("AutoSaveLayout", "General", "Startup", "Save each session's window layout when it closes", PreferenceKind.Bool, "1")
+        {
+            AppStorage = AppSlot.Value("AutoSaveLayout"),
+            Target = PreferenceTarget.App,
+            Help = "cMUD's Layout › Auto-save Layout: off, a session opens with the layout last saved by Layout › Save Session Layout.",
+            Keywords = "layout dock panels save",
+        });
+        l.Add(new("LockLayout", "General", "Startup", "Lock the window layout (panels cannot be moved)", PreferenceKind.Bool, "0")
+        {
+            AppStorage = AppSlot.Value("LockLayout"),
+            Target = PreferenceTarget.App,
+            Help = "cMUD's Layout › Lock Layout: the panels cannot be dragged, docked elsewhere or floated until it is unlocked.",
+            Keywords = "layout dock panels lock",
+        });
         foreach (var id in WindowBoundsIds)
             l.Add(new(id, "General", "Startup", id, PreferenceKind.Integer, "-1")
             {

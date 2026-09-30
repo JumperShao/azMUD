@@ -132,7 +132,7 @@ public sealed class SessionMapper : IDisposable
     /// </summary>
     public event EventHandler? LocationChanged;
 
-    /// <summary>True when the profile names a map file that does not exist (offer File › Open Map / New Map).</summary>
+    /// <summary>True when the profile names a map file that does not exist (offer Tools › Map › Open Map / New Map).</summary>
     public bool MapFileMissing => Map is null && Profile.MapFile is { Length: > 0 } f && !File.Exists(f);
 
     /// <summary>Report typed lines to the tracker while the session has no command processor (see remarks).</summary>
@@ -239,7 +239,7 @@ public sealed class SessionMapper : IDisposable
         if (Profile.MapFile is not { Length: > 0 } path) return false;
         if (!File.Exists(path))
         {
-            Status($"Map file not found: {path}. Use File › Open Map… or New Map….");
+            Status($"Map file not found: {path}. Use Tools › Map › Open Map… or New Map….");
             MapChanged?.Invoke(this, EventArgs.Empty);
             return false;
         }
@@ -247,7 +247,7 @@ public sealed class SessionMapper : IDisposable
     }
 
     /// <summary>
-    /// Opens the map file <paramref name="path"/> in place (File › Open Map: several sessions may deliberately share one
+    /// Opens the map file <paramref name="path"/> in place (Tools › Map › Open Map: several sessions may deliberately share one
     /// map) and attaches it, closing the current one. A map another session of this process has open is shared
     /// (<see cref="Registry"/>); otherwise it is loaded on a worker thread.
     /// </summary>

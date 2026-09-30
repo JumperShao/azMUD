@@ -203,7 +203,7 @@ public sealed partial class MapperViewModel
     // ------------------------------------------------------------------ image export
 
     /// <summary>
-    /// File › Export Map Image…: the shown zone and level as a PNG, with the view's colours, the current room and the
+    /// Tools › Map › Export Map Image…: the shown zone and level as a PNG, with the view's colours, the current room and the
     /// location markers (<see cref="MapImageExporter.RenderZoneToPng(MapViewModel, string, double?, int)"/>).
     /// </summary>
     [RelayCommand]

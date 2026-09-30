@@ -29,7 +29,7 @@ public sealed class LayoutState
     /// <summary>The last floating bounds of tools that were floating when they were closed: they reopen floating there.</summary>
     public Dictionary<string, WindowBounds> FloatingWhenClosed { get; set; } = [];
 
-    /// <summary>The name a layout was saved under (View › Save Layout As…); null for a session's own layout.</summary>
+    /// <summary>The name a layout was saved under (Layout › Save Layout As…); null for a session's own layout.</summary>
     public string? Name { get; set; }
 }
 
@@ -103,8 +103,8 @@ public sealed class WindowBounds
 
 /// <summary>
 /// Reads and writes the session layouts (a file per session; tests use <see cref="MemoryLayoutStore"/>), the layouts saved
-/// under a name for a session (View › Save Layout As…, Load Layout…) and the application-wide default layout that sessions
-/// without a layout of their own start with (View › Save Layout as Default).
+/// under a name for a session (Layout › Save Layout As…, Load Layout…) and the application-wide default layout that sessions
+/// without a layout of their own start with (Layout › Save Layout as Default).
 /// </summary>
 public interface ILayoutStore
 {

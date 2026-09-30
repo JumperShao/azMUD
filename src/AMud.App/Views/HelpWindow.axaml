@@ -6,7 +6,7 @@
         x:DataType="vm:HelpViewModel"
         Title="aMUD Command Reference"
         Width="980" Height="680" MinWidth="560" MinHeight="320">
-  <!-- #HELP [topic], Help › Command Reference: the zScript reference of docs/reference, searchable. -->
+  <!-- #HELP [topic], Help › Commands and Functions: the zScript reference of docs/reference, searchable. -->
   <Grid ColumnDefinitions="280,5,*">
     <Border Classes="panel" BorderThickness="0,0,1,0">
       <DockPanel>

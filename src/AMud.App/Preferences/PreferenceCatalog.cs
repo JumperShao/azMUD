@@ -151,7 +151,7 @@ public sealed partial class PreferenceCatalog
         {
             AppStorage = AppBool(p => p.ShowSessionsOnStartup, (p, v) => p.ShowSessionsOnStartup = v, true),
             Target = PreferenceTarget.App,
-            Help = "Off: aMUD starts with an empty tab; File › Connect… opens the list.",
+            Help = "Off: aMUD starts with an empty tab; File › Open Session… opens the list.",
         });
         // cMUD's User interface › Buttons: where each of the four button bars goes, and the size of auto-sized buttons.
         string[] edges = ["top", "bottom", "left", "right"];

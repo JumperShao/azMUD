@@ -177,7 +177,7 @@ public sealed class DemoSession : IMudSession
             LineAdded?.Invoke(this, echo);
             if (!_connected)
             {
-                Echo("\e[1;31mNot connected.\e[0m Use File › Connect… to open a session.");
+                Echo("\e[1;31mNot connected.\e[0m Use File › Open Session… to open a session.");
                 continue;
             }
             await Execute(cmd);

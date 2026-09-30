@@ -6,7 +6,7 @@ namespace AMud.App.ViewModels;
 
 /// <summary>
 /// cMUD's Load Layout and Save Layout: the tab's window layout saved under a name for the session (View › Save Layout
-/// As…), loaded again (View › Load Layout…), and an application-wide default layout (View › Save Layout as Default) that
+/// As…), loaded again (Layout › Load Layout…), and an application-wide default layout (Layout › Save Layout as Default) that
 /// sessions without a layout of their own start with.
 /// </summary>
 public sealed partial class SessionViewModel
@@ -19,7 +19,7 @@ public sealed partial class SessionViewModel
     /// <summary>The layout a session opens with: its own, else the application-wide default, else aMUD's (null).</summary>
     private LayoutState? StartingLayout(AMud.Core.Model.Profile profile) => Shell.Layouts.Load(profile) ?? Shell.Layouts.LoadDefault();
 
-    /// <summary>View › Save Layout As…: asks for a name and saves the tab's layout under it for this session.</summary>
+    /// <summary>Layout › Save Layout As…: asks for a name and saves the tab's layout under it for this session.</summary>
     [RelayCommand]
     public async Task SaveLayoutAs()
     {
@@ -39,7 +39,7 @@ public sealed partial class SessionViewModel
         StatusText = $"Window layout saved as \"{name}\".";
     }
 
-    /// <summary>View › Save Layout as Default: the tab's layout becomes the one sessions without their own start with.</summary>
+    /// <summary>Layout › Save Layout as Default: the tab's layout becomes the one sessions without their own start with.</summary>
     [RelayCommand]
     public void SaveDefaultLayout()
     {
@@ -47,7 +47,7 @@ public sealed partial class SessionViewModel
         StatusText = "Window layout saved as the default for all sessions.";
     }
 
-    /// <summary>View › Load Layout…: picks a layout of this session (or the default, or aMUD's built-in one) and applies it.</summary>
+    /// <summary>Layout › Load Layout…: picks a layout of this session (or the default, or aMUD's built-in one) and applies it.</summary>
     [RelayCommand]
     public async Task LoadLayout()
     {
@@ -82,7 +82,7 @@ public sealed partial class SessionViewModel
         }
         if (state is null) Layout.Reset();
         else Layout.Restore(state, mapOpen: IsMapperVisible);
-        SaveLayout();
+        SaveLayout(force: true);
         StatusText = $"Window layout \"{name}\" loaded.";
         return true;
     }

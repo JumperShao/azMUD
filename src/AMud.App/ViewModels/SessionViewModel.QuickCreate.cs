@@ -20,7 +20,7 @@ public sealed partial class SessionViewModel
 
     private DispatcherTimer? _pathTimer;
 
-    /// <summary>A path is being recorded (Tools › Record Path, #MARK).</summary>
+    /// <summary>A path is being recorded (Actions › Record Path, #MARK).</summary>
     [ObservableProperty] public partial bool IsRecordingPath { get; private set; }
 
     /// <summary>"Recording path: .3n2e" while recording, for the status bar.</summary>
@@ -84,11 +84,11 @@ public sealed partial class SessionViewModel
         return true;
     }
 
-    /// <summary>Tools › Make Trigger…: from the output's selection (the last line from the MUD when nothing is selected).</summary>
+    /// <summary>Actions › Make Trigger…: from the output's selection (the last line from the MUD when nothing is selected).</summary>
     [RelayCommand]
     private void MakeTrigger() => CreateTriggerFrom(SelectionOrLastLine());
 
-    /// <summary>Tools › Make Alias…: from the command line's text, else the output's selection.</summary>
+    /// <summary>Actions › Make Alias…: from the command line's text, else the output's selection.</summary>
     [RelayCommand]
     private void MakeAlias()
     {
@@ -114,7 +114,7 @@ public sealed partial class SessionViewModel
 
     // ------------------------------------------------------------------ Define Macro
 
-    /// <summary>Tools › Define Macro…: press a key, type its command, Save (cMUD's Ctrl-K).</summary>
+    /// <summary>Actions › Define Macro Key…: press a key, type its command, Save (cMUD's Ctrl-K).</summary>
     [RelayCommand]
     public async Task DefineMacro()
     {
@@ -131,7 +131,7 @@ public sealed partial class SessionViewModel
     // ------------------------------------------------------------------ Record Path
 
     /// <summary>
-    /// Tools › Record Path (cMUD's Ctrl-E "start recording a path"): the first time starts recording the directions
+    /// Actions › Record Path (cMUD's Ctrl-E "start recording a path"): the first time starts recording the directions
     /// walked (#MARK); the second asks for the path's name and saves it as a #PATH setting (<c>.name</c> walks it).
     /// </summary>
     [RelayCommand]

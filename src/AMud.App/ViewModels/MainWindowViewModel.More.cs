@@ -3,7 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AMud.App.ViewModels;
 
-/// <summary>File › View Log… (the log viewer) and Settings › MSP Sounds… (the sound list).</summary>
+/// <summary>File › View Log… (the log viewer) and Options › MSP Sounds… (the sound list).</summary>
 public sealed partial class MainWindowViewModel
 {
     private static readonly FileFilter[] LogFilters =
@@ -39,7 +39,7 @@ public sealed partial class MainWindowViewModel
         return log;
     }
 
-    /// <summary>Settings › MSP Sounds…: the active session's sound list (cMUD's MSP Sounds page).</summary>
+    /// <summary>Options › MSP Sounds…: the active session's sound list (cMUD's MSP Sounds page).</summary>
     [RelayCommand]
     private async Task ShowSoundList()
     {

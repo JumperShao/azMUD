@@ -39,7 +39,7 @@ public interface IWindowService
 
     void Quit();
 
-    /// <summary>Shows the command reference window (#HELP, Help › Command Reference).</summary>
+    /// <summary>Shows the command reference window (#HELP, Help › Commands and Functions).</summary>
     void ShowHelp(HelpViewModel help) { }
 
     /// <summary>Shows a text report (the Compatibility Report after an import) that can be copied or saved.</summary>
@@ -54,10 +54,10 @@ public interface IWindowService
     /// <summary>File › View Log…: a log in its colours, in a window of its own.</summary>
     void ShowLogViewer(LogViewerViewModel log) { }
 
-    /// <summary>Settings › MSP Sounds…: the sounds the MUD asked for, with Save and Cancel.</summary>
+    /// <summary>Options › MSP Sounds…: the sounds the MUD asked for, with Save and Cancel.</summary>
     Task ShowSoundListAsync(SoundListViewModel sounds) => Task.CompletedTask;
 
-    /// <summary>Tools › Define Macro…: press a key, type its command, Save or Cancel (modal).</summary>
+    /// <summary>Actions › Define Macro Key…: press a key, type its command, Save or Cancel (modal).</summary>
     Task ShowDefineMacroAsync(DefineMacroViewModel macro) => Task.CompletedTask;
 }
 

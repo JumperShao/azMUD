@@ -393,6 +393,18 @@ public sealed partial class SettingsEditorViewModel
         else ApplyFilter();
     }
 
+    /// <summary>
+    /// cMUD's View › Aliases, Triggers...: only the settings of <paramref name="kind"/> are listed (every kind when null),
+    /// the search cleared.
+    /// </summary>
+    public void ShowOnly(SettingKind? kind)
+    {
+        foreach (var f in KindFilters) f.IsChecked = f.Kind == kind;
+        OnPropertyChanged(nameof(IsKindFiltered));
+        if (SearchText.Length > 0) SearchText = "";
+        else ApplyFilter();
+    }
+
     [RelayCommand]
     private void ToggleClassFolders() => ShowClassFolders = !ShowClassFolders;
 

@@ -6,7 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace AMud.App.ViewModels;
 
 /// <summary>
-/// The in-app command reference (#HELP, Help › Command Reference): the topics of <see cref="HelpLibrary"/>, searchable,
+/// The in-app command reference (#HELP, Help › Commands and Functions): the topics of <see cref="HelpLibrary"/>, searchable,
 /// with the online cMUD knowledge base for anything it does not have.
 /// </summary>
 public sealed partial class HelpViewModel : ViewModelBase

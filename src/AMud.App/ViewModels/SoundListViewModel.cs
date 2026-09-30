@@ -6,7 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace AMud.App.ViewModels;
 
 /// <summary>
-/// Settings › MSP Sounds… (cMUD's MSP Sounds page): the sounds the MUD asked for, filtered by class (-All- by default).
+/// Options › MSP Sounds… (cMUD's MSP Sounds page): the sounds the MUD asked for, filtered by class (-All- by default).
 /// The selected sound shows its class and trigger; its URL and file can be changed, it can be played, and it (or its
 /// whole class) can be switched off. Sounds that could not be found are marked. Edits are kept until Save; Cancel
 /// throws them away.

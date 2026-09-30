@@ -389,6 +389,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         ResetPromptState();
         _mcp = new McpSession(line => SendRaw(line + "\r\n"));
         _connectedAt = _time.GetUtcNow();
+        Statistics.Connections++;
 
         ApplyConnectClassFlags();
         Alarms.SetConnected(_time.GetLocalNow());
@@ -487,7 +488,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         {
             if (_debugReadable is not null) WriteDebug(bytes, incoming: false);
             if (RawData is not null) ReportRaw(bytes, incoming: false);
-            _active?.Send(bytes);
+            if (_active?.Send(bytes) == true) Statistics.BytesSent += bytes.Length;
         };
         t.ProtocolError += message => Diagnostic?.Invoke(this, message);
         t.OptionChanged += (option, side, enabled) =>
@@ -525,6 +526,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
 
     private void OnTelnetData(ReadOnlySpan<byte> bytes)
     {
+        Statistics.TextBytesReceived += bytes.Length;
         var text = _decoder.Decode(bytes);
         if (_colorCodes is not null) text = _colorCodes.Translate(text);
         if (text.Length > 0) _parser.Feed(text);
@@ -538,6 +540,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     {
         if (_debugRaw is not null || _debugReadable is not null) WriteDebug(data, incoming: true);
         if (RawData is not null) ReportRaw(data, incoming: true);
+        Statistics.BytesReceived += data.Length;
         CancelPromptTimer();
         _telnet.Receive(data);
         if (Options.PromptTimeout > TimeSpan.Zero && _parser.HasPartialLine && _parser.PartialLineVersion != _promptVersion)
@@ -703,6 +706,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             }
         }
         if (Options.EnableMsp && ExtractMsp(line)) gagged = true;
+        Statistics.LinesReceived++;
         // cMUD's LogAfterTrig off: the log gets the line before the triggers change it.
         var beforeTriggers = Options.LogAfterTriggers || Log is null || gagged ? null : (received ?? line).Clone();
         var ctx = new LineContext(line) { Gagged = gagged };
@@ -726,6 +730,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             if (line.Text.Trim().Length == 0) Triggers.GagBlock = false; // the blank line ends the block and is shown
             else ctx.Gagged = true;
         }
+        if (ctx.Gagged) Statistics.LinesGagged++;
         Output(ctx, beforeTriggers);
     }
 
@@ -1127,6 +1132,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         try { _telnet.SendData(Encoding.GetBytes(command + "\r\n")); }
         finally { _sendingSecret = false; }
         if (CommandSent is not null) ReportSent(command, secret);
+        Statistics.CommandsSent++;
         LastSentCommand = command;
         LastSentAt = _time.GetUtcNow();
     }

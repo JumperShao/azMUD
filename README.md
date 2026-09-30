@@ -38,14 +38,14 @@ portable install, tests):
 | `sessions/<session>/scripts/`, `logs/`, `sounds/`, `data/` | Lua modules, logs, sounds, zScript's files and databases |
 | `sessions/<session>/layout.json`, `history.txt` | window layout, command history |
 | `dictionary.txt` | words added to the spell checker off macOS (macOS keeps them in the system's dictionary) |
-| `sessions/<session>/layouts/`, `layouts/default.json` | layouts saved with View › Save Layout As…, and the default layout for all sessions |
+| `sessions/<session>/layouts/`, `layouts/default.json` | layouts saved with Layout › Save Layout As…, and the default layout for all sessions |
 | `packages/<package>/` | shared packages any session can use |
 | `crash/` | crash and error logs |
 
 Passwords are never in these files: they are in the macOS Keychain, the Windows Credential Manager or the Secret
 Service. A session folder is self-contained (paths inside it are relative), so it can be backed up, copied or moved as
 a unit. Imported cMUD maps are copied into the session folder by default, so aMUD never writes to your cMUD files;
-File › Open Map uses a map in place, for example one map shared by several sessions. The first launch of this version
+Tools › Map › Open Map uses a map in place, for example one map shared by several sessions. The first launch of this version
 copies the data of older versions from `~/Library/Application Support/aMUD` (`%APPDATA%\aMUD`, `~/.config/aMUD`) and
 leaves a `README-MOVED.txt` there. Details: *Where aMUD keeps your data* in the [App README](src/AMud.App/README.md).
 

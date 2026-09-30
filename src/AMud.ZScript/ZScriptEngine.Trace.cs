@@ -60,6 +60,14 @@ public sealed partial class ZScriptEngine
     /// <summary>Stops recording without saving.</summary>
     public void StopPathRecording() => Speedwalk.StopRecording();
 
+    // ------------------------------------------------------------------ alias recording (#RECORD)
+
+    /// <summary>The commands typed are being recorded for an alias (#RECORD, Actions › Record Alias).</summary>
+    public bool IsRecordingAlias => RecordedCommands is not null;
+
+    /// <summary>The commands recorded since #RECORD started, in order; empty when not recording.</summary>
+    public IReadOnlyList<string> RecordedAliasCommands => RecordedCommands ?? [];
+
     // ------------------------------------------------------------------ tracing
 
     private void OnThreadWaiting(int id)

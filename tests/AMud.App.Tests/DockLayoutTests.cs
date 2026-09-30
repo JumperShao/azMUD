@@ -389,15 +389,15 @@ public class DockLayoutTests
     }
 
     [AvaloniaFact]
-    public async Task ViewMenuPanels_CloseAndReopenTools()
+    public async Task LayoutMenuPanels_CloseAndReopenTools()
     {
         await using var h = await LoopbackHarness.StartAsync(withMap: true);
         var vm = h.ViewModel;
         var layout = vm.Active.Layout;
         var window = Show(vm);
         var menu = NativeMenu.GetMenu(window)!;
-        var view = menu.Items.OfType<NativeMenuItem>().Single(i => i.Header == "View").Menu!;
-        var panels = view.Items.OfType<NativeMenuItem>().Single(i => i.Header == "Panels").Menu!;
+        var layoutMenu = menu.Items.OfType<NativeMenuItem>().Single(i => i.Header == "Layout").Menu!;
+        var panels = layoutMenu.Items.OfType<NativeMenuItem>().Single(i => i.Header == "Panels").Menu!;
         NativeMenuItem Panel(string header) => panels.Items.OfType<NativeMenuItem>().Single(i => i.Header == header);
         Assert.True(Panel("Map").IsChecked);
         Assert.False(Panel("Script Debugger").IsChecked);

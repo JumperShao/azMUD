@@ -87,7 +87,7 @@ public sealed partial class MainWindowViewModel
         }
         var profile = existing ?? new Profile { Name = name, Host = "", Port = 23 };
         profile.Options[CompositeKey] = string.Join("\n", tabs.Select(Entry));
-        foreach (var tab in tabs) tab.SaveLayout();
+        foreach (var tab in tabs) tab.SaveLayout(force: true);
         if (existing is null) Library.Add(profile);
         else Library.Save(profile);
         StatusText = $"Saved {name}: it opens {string.Join(", ", tabs.Select(t => t.Session!.Profile.Name))}.";

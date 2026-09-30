@@ -60,7 +60,7 @@ public sealed class AppPreferences
     public bool ShowSessionsOnStartup { get; set; } = true;
 
     /// <summary>
-    /// The map panel was last shown (View › Mapper): a session without a saved layout starts with the map docked at the
+    /// The map panel was last shown (Tools › AutoMapper): a session without a saved layout starts with the map docked at the
     /// right. Each session's layout file remembers the rest.
     /// </summary>
     public bool MapperDocked { get; set; }

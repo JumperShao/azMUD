@@ -3,6 +3,7 @@ using AMud.App.Docking;
 using AMud.App.Output;
 using AMud.App.Services;
 using AMud.App.ViewModels;
+using AMud.Core.Model;
 using Avalonia.Controls;
 using Avalonia.Input;
 using CommunityToolkit.Mvvm.Input;
@@ -20,6 +21,8 @@ public interface IEditActions
     Task CopyWithTimestampsAsync();
     void Paste();
     void SelectAll();
+    /// <summary>Edit › Clear: deletes the command line's selection (the whole line without one).</summary>
+    void Clear();
     void Minimize();
     void Zoom();
 }
@@ -42,72 +45,194 @@ public static class MainMenu
     ];
 
     /// <summary>
-    /// The window menu bar (File … Help). A floating tool window gets its own copy (macOS shows the key window's menu),
-    /// which stops following the view model when <paramref name="lifetime"/> closes.
+    /// The window menu bar, laid out as cMUD's session window menus (File, Edit, View, Options, Actions, Tools, Layout,
+    /// Window, Help), with aMUD's own additions beside the cMUD items they belong with. A floating tool window gets its
+    /// own copy (macOS shows the key window's menu), which stops following the view model when <paramref name="lifetime"/>
+    /// closes.
     /// </summary>
+    /// <remarks>
+    /// cMUD items aMUD does not have are left out rather than shown disabled: printing, the thesaurus, the database, FTP,
+    /// the colour picker, the message log, Windows themes, and the licence and update items.
+    /// </remarks>
     public static NativeMenu BuildWindowMenu(MainWindowViewModel vm, IEditActions edit, Window? lifetime = null)
     {
-        // Check marks follow the view model (the active tab's state, the display settings).
+        // Check marks follow the view model (the active tab's state, the display settings) and are refreshed as a menu opens.
         var checks = new List<(NativeMenuItem Item, string Property, Func<bool> Value)>();
-        NativeMenuItem Check(string header, ICommand command, string property, Func<bool> value, KeyGesture? gesture = null)
+        NativeMenuItem Check(string header, ICommand command, string property, Func<bool> value, KeyGesture? gesture = null, object? parameter = null,
+            bool radio = false)
         {
-            var item = new NativeMenuItem(header) { Command = command, ToggleType = MenuItemToggleType.CheckBox, IsChecked = value(), Gesture = gesture };
+            var item = new NativeMenuItem(header)
+            {
+                Command = command, CommandParameter = parameter, Gesture = gesture, IsChecked = value(),
+                ToggleType = radio ? MenuItemToggleType.Radio : MenuItemToggleType.CheckBox,
+            };
             checks.Add((item, property, value));
             return item;
         }
-
-        // File › Log…: starts a session log (asks for the file) or, while logging, stops it.
-        var log = Check("Log…", vm.ToggleLogCommand, nameof(MainWindowViewModel.IsLogging), () => vm.IsLogging, Gesture(Key.L, KeyModifiers.Shift));
-
-        var file = new NativeMenu
+        void RefreshChecks()
         {
-            Item("New Session…", vm.NewSessionCommand, Gesture(Key.N)),
-            Item("Connect…", vm.ConnectCommand, Gesture(Key.O)),
-            Item("Close Session", vm.CloseSessionCommand, Gesture(Key.W)),
+            foreach (var (item, _, value) in checks) item.IsChecked = value();
+        }
+        NativeMenu Menu(params NativeMenuItemBase[] items)
+        {
+            var menu = new NativeMenu();
+            foreach (var item in items) menu.Add(item);
+            menu.Opening += (_, _) => RefreshChecks();
+            return menu;
+        }
+        NativeMenuItem Settings(string header, SettingKind? kind, KeyGesture? gesture = null) =>
+            new(header) { Command = vm.ShowSettingsOfCommand, CommandParameter = kind?.ToString() ?? "All", Gesture = gesture };
+        NativeMenuItem Page(string header, string page, KeyGesture? gesture = null) =>
+            new(header) { Command = vm.ShowPreferencesPageCommand, CommandParameter = page, Gesture = gesture };
+        NativeMenuItem Help(string header, string? topic, KeyGesture? gesture = null) =>
+            new(header) { Command = vm.ShowHelpTopicCommand, CommandParameter = topic, Gesture = gesture };
+        NativeMenuItemSeparator Separator() => new();
+
+        // ---------------------------------------------------------------- File
+        var file = Menu(
+            Item("New Connection…", vm.NewSessionCommand, Gesture(Key.N)),
+            Item("Open Session…", vm.ConnectCommand, Gesture(Key.O)),
+            Item("Save Session As…", vm.SaveSessionAsCommand),
+            Separator(),
             // Ctrl+R is cMUD's parse toggle, so on Windows and Linux Reconnect takes Ctrl+Shift+R.
             Item("Reconnect", vm.ReconnectCommand, PlatformInfo.IsMacOS ? Gesture(Key.R) : Gesture(Key.R, KeyModifiers.Shift)),
             Item("Disconnect", vm.DisconnectCommand, Gesture(Key.D, KeyModifiers.Shift)),
-            Item("Save Session As…", vm.SaveSessionAsCommand),
-            new NativeMenuItemSeparator(),
-            Item("Import cMUD/zMUD Settings…", vm.ImportSettingsCommand),
-            Item("Import Map…", vm.ImportMapCommand),
+            Item("Close Window", vm.CloseSessionCommand, Gesture(Key.W)),
+            Item("Close All", vm.CloseAllCommand, Gesture(Key.W, KeyModifiers.Alt)),
+            Separator(),
+            Item("Import from zMUD or cMUD…", vm.ImportSettingsCommand),
+            Item("Import from PuTTY…", vm.ImportPuttyCommand),
+            Item("Import cMUD Layout…", vm.ImportCmudLayoutCommand),
             Item("Export Settings…", vm.ExportSettingsCommand),
-            new NativeMenuItemSeparator(),
-            Item("Open Map…", vm.OpenMapCommand),
-            Item("New Map…", vm.NewMapCommand),
-            Item("Save Map", vm.SaveMapCommand, Gesture(Key.S, KeyModifiers.Alt)),
-            Item("Export Map Image…", vm.ExportMapImageCommand),
-            new NativeMenuItemSeparator(),
-            log,
-            Item("Save Scrollback…", vm.SaveScrollbackCommand, Gesture(Key.S, KeyModifiers.Shift)),
-            Item("View Log…", vm.ViewLogCommand),
-        };
+            Separator(),
+            Item("New Log…", vm.NewLogCommand),
+            Item("Append Log…", vm.AppendLogCommand),
+            Check("Log", vm.ToggleDefaultLogCommand, nameof(MainWindowViewModel.IsLogging), () => vm.IsLogging, Gesture(Key.L, KeyModifiers.Shift)),
+            Item("Close Log", vm.CloseLogCommand),
+            Item("Save Buffer…", vm.SaveScrollbackCommand, Gesture(Key.S, KeyModifiers.Shift)),
+            Item("View Log…", vm.ViewLogCommand));
         if (!PlatformInfo.IsMacOS)
         {
             // On macOS Quit lives in the application menu.
-            file.Add(new NativeMenuItemSeparator());
-            file.Add(Item("Quit", vm.QuitCommand, Gesture(Key.Q)));
+            file.Add(Separator());
+            file.Add(Item("Exit", vm.QuitCommand, Gesture(Key.Q)));
         }
 
-        var editMenu = new NativeMenu
-        {
+        // ---------------------------------------------------------------- Edit
+        var edits = Menu(
             Item("Cut", new RelayCommand(edit.Cut), Gesture(Key.X)),
             Item("Copy", new AsyncRelayCommand(edit.CopyAsync), Gesture(Key.C)),
-            Item("Copy as HTML", new AsyncRelayCommand(() => edit.CopyAsync(OutputCopyFormat.Html)), Gesture(Key.C, KeyModifiers.Shift)),
-            Item("Copy with ANSI Colours", new AsyncRelayCommand(() => edit.CopyAsync(OutputCopyFormat.Ansi))),
-            Item("Copy with Timestamps", new AsyncRelayCommand(edit.CopyWithTimestampsAsync)),
             Item("Paste", new RelayCommand(edit.Paste), Gesture(Key.V)),
+            Submenu("Copy Special", Menu(
+                Item("Copy as HTML", new AsyncRelayCommand(() => edit.CopyAsync(OutputCopyFormat.Html)), Gesture(Key.C, KeyModifiers.Shift)),
+                Item("Copy with ANSI Colours", new AsyncRelayCommand(() => edit.CopyAsync(OutputCopyFormat.Ansi))),
+                Item("Copy with Timestamps", new AsyncRelayCommand(edit.CopyWithTimestampsAsync)))),
+            Separator(),
             Item("Select All", new RelayCommand(edit.SelectAll), Gesture(Key.A)),
-            new NativeMenuItemSeparator(),
+            Item("Clear", new RelayCommand(edit.Clear)),
+            Separator(),
+            Item("Spell Check", vm.SpellCheckCommand),
+            Separator(),
             Item("Find…", vm.OpenFindCommand, Gesture(Key.F)),
             Item("Find Next", vm.FindNextCommand, Gesture(Key.G)),
-            Item("Find Previous", vm.FindPreviousCommand, Gesture(Key.G, KeyModifiers.Shift)),
-            new NativeMenuItemSeparator(),
-            // Ctrl+K is cMUD's syntax check, so on Windows and Linux Clear Output takes cMUD's Ctrl+J ("clear window").
-            Item("Clear Output", vm.ClearOutputCommand, PlatformInfo.IsMacOS ? Gesture(Key.K) : Gesture(Key.J)),
-        };
+            Item("Find Previous", vm.FindPreviousCommand, Gesture(Key.G, KeyModifiers.Shift)));
 
-        // View › Panels (open/close) and View › Float Panel (float/dock): the active tab's tools, rebuilt as they change.
+        // ---------------------------------------------------------------- View
+        var view = Menu(
+            Settings("All Settings", null, Gesture(Key.E, KeyModifiers.Shift)),
+            Item("Library", vm.ShowSettingsEditorCommand),
+            Separator(),
+            Settings("Classes", SettingKind.Class),
+            Settings("Aliases", SettingKind.Alias),
+            Settings("Variables", SettingKind.Variable),
+            Settings("Paths", SettingKind.Path),
+            Settings("Triggers", SettingKind.Trigger),
+            Settings("Macro Keys", SettingKind.Macro),
+            Settings("Buttons", SettingKind.Button),
+            Settings("Menus", SettingKind.Menu),
+            Settings("Status Bars", SettingKind.StatusBar),
+            Separator(),
+            Settings("Tab Completion", SettingKind.TabWord),
+            Settings("Directions", SettingKind.Direction),
+            Settings("Locations", SettingKind.Location),
+            Separator(),
+            Check("Timestamps", vm.ToggleTimestampsCommand, nameof(MainWindowViewModel.ShowTimestamps), () => vm.ShowTimestamps, Gesture(Key.T, KeyModifiers.Alt)),
+            Check("Freeze Output", vm.ToggleFreezeCommand, nameof(MainWindowViewModel.IsFrozen), () => vm.IsFrozen),
+            Check("Sounds", vm.ToggleSoundsCommand, nameof(MainWindowViewModel.SoundsOn), () => vm.SoundsOn),
+            Separator(),
+            Item("Bigger Text", vm.IncreaseFontSizeCommand, Gesture(Key.OemPlus)),
+            Item("Smaller Text", vm.DecreaseFontSizeCommand, Gesture(Key.OemMinus)),
+            Item("Actual Size", vm.ResetFontSizeCommand, Gesture(Key.D0)));
+
+        // ---------------------------------------------------------------- Options
+        var theme = Menu(
+            Check("Dark", vm.SetThemeCommand, nameof(MainWindowViewModel.ThemeName), () => vm.ThemeName == "Dark", parameter: "Dark", radio: true),
+            Check("Light", vm.SetThemeCommand, nameof(MainWindowViewModel.ThemeName), () => vm.ThemeName == "Light", parameter: "Light", radio: true),
+            Check("Follow the System", vm.SetThemeCommand, nameof(MainWindowViewModel.ThemeName), () => vm.ThemeName == "System", parameter: "System", radio: true));
+        var options = Menu(
+            // On macOS ⌘, is Preferences… in the application menu.
+            Page("General…", "General", PlatformInfo.IsMacOS ? null : Gesture(Key.OemComma)),
+            Page("Colours…", "Colours"),
+            Page("Fonts…", "Display/Fonts"),
+            Page("Sounds…", "Sounds"),
+            Submenu("Theme", theme),
+            Separator(),
+            Check("Parse", vm.ToggleParsingCommand, nameof(MainWindowViewModel.IsParsing), () => vm.IsParsing),
+            Check("Lua Command Line", vm.ToggleLuaModeCommand, nameof(MainWindowViewModel.IsLuaMode), () => vm.IsLuaMode),
+            Check("Enable Triggers", vm.ToggleTriggersCommand, nameof(MainWindowViewModel.TriggersEnabled), () => vm.TriggersEnabled),
+            Separator(),
+            Item("Session Properties…", vm.ShowSessionPropertiesCommand),
+            Item("Mapper Preferences…", vm.ShowMapperPreferencesCommand),
+            Item("Set Up Auto-Login…", vm.DetectLoginCommand),
+            Item("MSP Sounds…", vm.ShowSoundListCommand));
+
+        // ---------------------------------------------------------------- Actions
+        // cMUD's quick-create keys (Ctrl-A, Ctrl-Y, Ctrl-K, Ctrl-E) are menu commands here: plain Ctrl letters are macros.
+        var actions = Menu(
+            Item("Make Alias…", vm.MakeAliasCommand),
+            Item("Record Alias", vm.RecordAliasCommand),
+            Separator(),
+            Item("Record Path", vm.RecordPathCommand),
+            Item("Speedwalk to Path…", vm.SpeedwalkToPathCommand),
+            Separator(),
+            Item("Simple Trigger Wizard…", vm.NewTriggerWizardCommand),
+            Item("Make Trigger…", vm.MakeTriggerCommand),
+            Item("Define Macro Key…", vm.DefineMacroCommand),
+            Item("Make Button…", vm.MakeButtonCommand),
+            Item("Add Tab Word…", vm.AddTabWordCommand),
+            Item("Define Status Bar…", vm.DefineStatusBarCommand),
+            Separator(),
+            Item("Tick Timer…", vm.ShowTickTimerCommand),
+            Item("Sync Timer", vm.SyncTimerCommand),
+            Separator(),
+            Item("Send File To Server…", vm.SendFileToServerCommand),
+            Item("Execute Script…", vm.ExecuteScriptCommand));
+
+        // ---------------------------------------------------------------- Tools
+        var map = Menu(
+            Item("Mapper Window", vm.FloatMapperCommand, Gesture(Key.M, KeyModifiers.Alt)),
+            Check("Map Edit Mode", vm.ToggleMapEditModeCommand, nameof(MainWindowViewModel.MapEditMode), () => vm.MapEditMode),
+            Separator(),
+            Item("Open Map…", vm.OpenMapCommand),
+            Item("New Map…", vm.NewMapCommand),
+            Item("Save Map", vm.SaveMapCommand, Gesture(Key.S, KeyModifiers.Alt)),
+            Item("Import Map…", vm.ImportMapCommand),
+            Item("Export Map Image…", vm.ExportMapImageCommand));
+        var tools = Menu(
+            Check("AutoMapper", vm.ToggleMapperPanelCommand, nameof(MainWindowViewModel.IsMapperVisible), () => vm.IsMapperVisible, Gesture(Key.M, KeyModifiers.Shift)),
+            Submenu("Map", map),
+            Item("Room Properties…", vm.RoomPropertiesCommand),
+            Item("Editor", vm.ShowSettingsEditorCommand),
+            Separator(),
+            Item("Command History…", vm.CommandHistoryCommand),
+            Item("Script Debugger", vm.ShowDebuggerCommand, Gesture(Key.D, KeyModifiers.Alt)),
+            Item("Status Window", vm.ShowStatusWindowCommand),
+            Separator(),
+            Item("Statistics…", vm.StatisticsCommand),
+            Item("Check Scripts…", vm.CheckScriptsCommand));
+
+        // ---------------------------------------------------------------- Layout
+        // Layout › Panels (open/close) and Float Panel (float/dock): the active tab's tools, rebuilt as they change.
         var panels = new NativeMenu();
         var floating = new NativeMenu();
         void RebuildPanels()
@@ -138,100 +263,109 @@ public static class MainMenu
         }
         RebuildPanels();
 
-        var view = new NativeMenu
-        {
-            Check("Mapper", vm.ToggleMapperPanelCommand, nameof(MainWindowViewModel.IsMapperVisible), () => vm.IsMapperVisible, Gesture(Key.M, KeyModifiers.Shift)),
-            Item("Mapper Window", vm.FloatMapperCommand, Gesture(Key.M, KeyModifiers.Alt)),
-            Check("Map Edit Mode", vm.ToggleMapEditModeCommand, nameof(MainWindowViewModel.MapEditMode), () => vm.MapEditMode),
-            Item("Settings Editor", vm.ShowSettingsEditorCommand, Gesture(Key.E, KeyModifiers.Shift)),
-            new NativeMenuItemSeparator(),
+        var layoutMenu = Menu(
+            Check("Auto-save Layout", vm.ToggleAutoSaveLayoutCommand, nameof(MainWindowViewModel.AutoSaveLayout), () => vm.AutoSaveLayout),
+            Check("Lock Layout", vm.ToggleLockLayoutCommand, nameof(MainWindowViewModel.IsLayoutLocked), () => vm.IsLayoutLocked),
+            Separator(),
             Submenu("Panels", panels),
             Submenu("Float Panel", floating),
             Item("Dock Floating Panels", vm.DockAllPanelsCommand),
-            Item("Reset Layout", vm.ResetLayoutCommand),
-            Item("Load Layout…", vm.LoadLayoutCommand),
+            Separator(),
+            Check("Split Window", vm.ToggleSplitScrollbackCommand, nameof(MainWindowViewModel.SplitScrollback), () => vm.SplitScrollback),
+            Item("Clear Window", vm.ClearWindowCommand),
+            // Ctrl+K is cMUD's syntax check, so on Windows and Linux Empty Scrollback takes cMUD's Ctrl+J ("clear window").
+            Item("Empty Scrollback", vm.ClearOutputCommand, PlatformInfo.IsMacOS ? Gesture(Key.K) : Gesture(Key.J)),
+            Separator(),
+            Item("Save Session Layout", vm.SaveSessionLayoutCommand),
             Item("Save Layout As…", vm.SaveLayoutAsCommand),
+            Item("Load Layout…", vm.LoadLayoutCommand),
             Item("Save Layout as Default", vm.SaveDefaultLayoutCommand),
-            Item("Import cMUD Layout…", vm.ImportCmudLayoutCommand),
-            new NativeMenuItemSeparator(),
-            Check("Split Screen Scrollback", vm.ToggleSplitScrollbackCommand, nameof(MainWindowViewModel.SplitScrollback), () => vm.SplitScrollback),
-            Check("Freeze Output", vm.ToggleFreezeCommand, nameof(MainWindowViewModel.IsFrozen), () => vm.IsFrozen),
-            Check("Timestamps", vm.ToggleTimestampsCommand, nameof(MainWindowViewModel.ShowTimestamps), () => vm.ShowTimestamps, Gesture(Key.T, KeyModifiers.Alt)),
-            Check("Lua Command Line (Ctrl+`)", vm.ToggleLuaModeCommand, nameof(MainWindowViewModel.IsLuaMode), () => vm.IsLuaMode),
-            Check("Parse Commands (Ctrl+R)", vm.ToggleParsingCommand, nameof(MainWindowViewModel.IsParsing), () => vm.IsParsing),
-            Check("Sounds", vm.ToggleSoundsCommand, nameof(MainWindowViewModel.SoundsOn), () => vm.SoundsOn),
-            new NativeMenuItemSeparator(),
-            Item("Bigger Text", vm.IncreaseFontSizeCommand, Gesture(Key.OemPlus)),
-            Item("Smaller Text", vm.DecreaseFontSizeCommand, Gesture(Key.OemMinus)),
-            Item("Actual Size", vm.ResetFontSizeCommand, Gesture(Key.D0)),
-        };
+            Item("Reset Layout", vm.ResetLayoutCommand));
 
-        var settings = new NativeMenu
+        // ---------------------------------------------------------------- Window
+        var window = new NativeMenu();
+        void RebuildWindow()
         {
-            Item("Settings Editor…", vm.ShowSettingsEditorCommand),
-            Item("Mapper Preferences…", vm.ShowMapperPreferencesCommand),
-            Item("Set Up Auto-Login…", vm.DetectLoginCommand),
-            Item("MSP Sounds…", vm.ShowSoundListCommand),
-        };
+            window.Items.Clear();
+            if (PlatformInfo.IsMacOS)
+            {
+                window.Items.Add(Item("Minimize", new RelayCommand(edit.Minimize), Gesture(Key.M)));
+                window.Items.Add(Item("Zoom", new RelayCommand(edit.Zoom)));
+                window.Items.Add(Separator());
+            }
+            window.Items.Add(Item("Next Window", vm.NextSessionCommand, Gesture(Key.OemCloseBrackets, KeyModifiers.Shift)));
+            window.Items.Add(Item("Previous Window", vm.PreviousSessionCommand, Gesture(Key.OemOpenBrackets, KeyModifiers.Shift)));
+            window.Items.Add(Separator());
+            window.Items.Add(Item("Status Window", vm.ShowStatusWindowCommand));
+            window.Items.Add(Help("Reference", null));
+            window.Items.Add(Item("Editor", vm.ShowSettingsEditorCommand));
+            window.Items.Add(Item("Script Debugger", vm.ShowDebuggerCommand));
+            window.Items.Add(Item("Mapper Window", vm.FloatMapperCommand));
+            // cMUD lists the session windows, numbered.
+            var tabs = vm.Sessions.Where(s => s.HasSession).ToList();
+            if (tabs.Count > 0) window.Items.Add(Separator());
+            for (var i = 0; i < tabs.Count; i++)
+            {
+                var tab = tabs[i];
+                window.Items.Add(new NativeMenuItem($"{i + 1}) {tab.SessionName}")
+                {
+                    Command = vm.SelectSessionCommand, CommandParameter = tab,
+                    ToggleType = MenuItemToggleType.Radio, IsChecked = ReferenceEquals(tab, vm.Active),
+                });
+            }
+        }
+        RebuildWindow();
+        window.Opening += (_, _) => RebuildWindow();
+
+        // ---------------------------------------------------------------- Help
+        var help = Menu(
+            Help("Contents", null),
+            Help("Search…", null),
+            Help("Language Reference", "zScript language reference"),
+            Help("Mapper Reference", "cMUD automapper"),
+            Separator(),
+            // F1 (⌘? on macOS) opens it at the command line's word, as cMUD's F1 does.
+            Item("Commands and Functions", vm.OpenHelpCommand, PlatformInfo.IsMacOS ? Gesture(Key.OemQuestion, KeyModifiers.Shift) : new KeyGesture(Key.F1)),
+            Separator(),
+            Item("cMUD Online Help", vm.OpenOnlineHelpCommand));
         if (!PlatformInfo.IsMacOS)
-            settings.Add(Item("Preferences…", vm.ShowPreferencesCommand, Gesture(Key.OemComma)));
-
-        var tools = new NativeMenu
         {
-            Item("Check Scripts…", vm.CheckScriptsCommand),
-            new NativeMenuItemSeparator(),
-            // cMUD's quick-create keys (Ctrl-Y, Ctrl-A, Ctrl-K, Ctrl-E): menu commands, since plain Ctrl letters are macros.
-            Item("Make Trigger from Selection…", vm.MakeTriggerCommand),
-            Item("Make Alias…", vm.MakeAliasCommand),
-            Item("Define Macro…", vm.DefineMacroCommand),
-            Item("Record Path", vm.RecordPathCommand),
-        };
-
-        var window = new NativeMenu
-        {
-            Item("Minimize", new RelayCommand(edit.Minimize), PlatformInfo.IsMacOS ? Gesture(Key.M) : null),
-            Item("Zoom", new RelayCommand(edit.Zoom)),
-            new NativeMenuItemSeparator(),
-            Item("Next Session", vm.NextSessionCommand, Gesture(Key.OemCloseBrackets, KeyModifiers.Shift)),
-            Item("Previous Session", vm.PreviousSessionCommand, Gesture(Key.OemOpenBrackets, KeyModifiers.Shift)),
-            new NativeMenuItemSeparator(),
-            Item("Mapper Window", vm.FloatMapperCommand),
-            Item("Settings Editor", vm.ShowSettingsEditorCommand),
-            Item("Script Debugger", vm.ShowDebuggerCommand, Gesture(Key.D, KeyModifiers.Alt)),
-        };
-
-        var help = new NativeMenu
-        {
-            Item("Command Reference", vm.OpenHelpCommand, PlatformInfo.IsMacOS ? Gesture(Key.OemQuestion, KeyModifiers.Shift) : new KeyGesture(Key.F1)),
-        };
-        if (!PlatformInfo.IsMacOS) help.Add(Item("About aMUD", vm.AboutCommand));
+            help.Add(Separator());
+            help.Add(Item("About aMUD", vm.AboutCommand));
+        }
 
         void OnPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             foreach (var (item, property, value) in checks)
                 if (e.PropertyName == property || e.PropertyName == nameof(MainWindowViewModel.Active)) item.IsChecked = value();
+            if (e.PropertyName is nameof(MainWindowViewModel.Active) or nameof(MainWindowViewModel.SessionName)) RebuildWindow();
         }
         void OnPanelsChanged(object? sender, EventArgs e)
         {
             RebuildPanels();
-            foreach (var (item, _, value) in checks) item.IsChecked = value();
+            RefreshChecks();
         }
+        void OnSessionsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => RebuildWindow();
         vm.PropertyChanged += OnPropertyChanged;
         vm.PanelsChanged += OnPanelsChanged;
+        vm.Sessions.CollectionChanged += OnSessionsChanged;
         if (lifetime is not null)
             lifetime.Closed += (_, _) =>
             {
                 vm.PropertyChanged -= OnPropertyChanged;
                 vm.PanelsChanged -= OnPanelsChanged;
+                vm.Sessions.CollectionChanged -= OnSessionsChanged;
             };
 
         return
         [
             Submenu("File", file),
-            Submenu("Edit", editMenu),
+            Submenu("Edit", edits),
             Submenu("View", view),
-            Submenu("Settings", settings),
+            Submenu("Options", options),
+            Submenu("Actions", actions),
             Submenu("Tools", tools),
+            Submenu("Layout", layoutMenu),
             Submenu("Window", window),
             Submenu("Help", help),
         ];

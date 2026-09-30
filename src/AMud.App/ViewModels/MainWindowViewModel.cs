@@ -215,7 +215,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     internal void OnIconStateChanged() => IconStateChanged?.Invoke(this, EventArgs.Empty);
 
-    private SessionViewModel NewTab() => new(this, _nextNumber++);
+    private SessionViewModel NewTab()
+    {
+        var tab = new SessionViewModel(this, _nextNumber++);
+        tab.Layout.IsLocked = Prefs.GetBool("LockLayout", null);
+        return tab;
+    }
 
     // ------------------------------------------------------------------ the active tab's state (forwarded)
 
@@ -307,7 +312,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     public string ConnectionText => _active.ConnectionText;
 
     /// <summary>
-    /// View › Mapper (⇧⌘M, the title bar's Map): the active tab's map panel is open. The last choice is also what a
+    /// Tools › AutoMapper (⇧⌘M, the title bar's Map): the active tab's map panel is open. The last choice is also what a
     /// session without a saved layout starts with (<see cref="AppPreferences.MapperDocked"/>).
     /// </summary>
     public bool IsMapperVisible
@@ -420,7 +425,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         if (choice is not null && !_disposed) OpenSession(choice); // MainWindowViewModel.Sessions.cs
     }
 
-    /// <summary>Settings › Set Up Auto-Login: detects the active session's login now (see <see cref="AutoLog"/>).</summary>
+    /// <summary>Options › Set Up Auto-Login: detects the active session's login now (see <see cref="AutoLog"/>).</summary>
     [RelayCommand]
     private void DetectLogin() => _active.DetectLoginNow();
 
@@ -453,7 +458,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// File › Import cMUD/zMUD Settings… for <paramref name="path"/>: a zScript text export is offered the zMUD-source
+    /// File › Import from zMUD or cMUD… for <paramref name="path"/>: a zScript text export is offered the zMUD-source
     /// conversion (the default when it looks like zMUD's, <see cref="IImportService.DetectZMudSource"/>), and a
     /// conversion's Compatibility Report is shown when it has entries, to copy or save. Returns the outcome (null when
     /// cancelled).
@@ -529,7 +534,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         };
     }
 
-    /// <summary>View › Import cMUD Layout…: a cMUD session's docking layout (.xly) for the active tab.</summary>
+    /// <summary>File › Import cMUD Layout…: a cMUD session's docking layout (.xly) for the active tab.</summary>
     [RelayCommand]
     private async Task ImportCmudLayout()
     {
@@ -552,7 +557,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         if (profile is null || ReferenceEquals(_active.Session?.Profile, profile))
         {
             _active.Layout.Restore(state, mapOpen: _active.IsMapperVisible);
-            _active.SaveLayout();
+            _active.SaveLayout(force: true);
         }
         else Layouts.Save(profile, state);
         StatusText = $"Window layout imported from {Path.GetFileName(path)}.";
@@ -594,18 +599,18 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     private bool CanSaveMap() => _active.SaveMapCommand.CanExecute(null);
 
-    /// <summary>File › Export Map Image…: the active tab's shown zone and level as a PNG image.</summary>
+    /// <summary>Tools › Map › Export Map Image…: the active tab's shown zone and level as a PNG image.</summary>
     [RelayCommand]
     private Task ExportMapImage() => _active.Mapper.ExportImageCommand.ExecuteAsync(null);
 
     [RelayCommand]
     private void ToggleMapperPanel() => IsMapperVisible = !IsMapperVisible;
 
-    /// <summary>View › Mapper Window (⌥⌘M): the active tab's map in its own window.</summary>
+    /// <summary>Tools › Map › Mapper Window (⌥⌘M): the active tab's map in its own window.</summary>
     [RelayCommand]
     private void FloatMapper() => _active.FloatMapperCommand.Execute(null);
 
-    /// <summary>View › Panels: opens or closes one of the active tab's tools (by <see cref="ToolIds"/> id).</summary>
+    /// <summary>Layout › Panels: opens or closes one of the active tab's tools (by <see cref="ToolIds"/> id).</summary>
     [RelayCommand]
     private void TogglePanel(string? id)
     {
@@ -617,7 +622,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
     }
 
-    /// <summary>Floats a tool of the active tab, or docks it again when it floats (View › Panels › Float/Dock).</summary>
+    /// <summary>Floats a tool of the active tab, or docks it again when it floats (Layout › Panels › Float/Dock).</summary>
     [RelayCommand]
     private void ToggleFloatPanel(string? id)
     {
@@ -626,39 +631,39 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         else _active.Layout.Float(tool);
     }
 
-    /// <summary>View › Dock Floating Panels.</summary>
+    /// <summary>Layout › Dock Floating Panels.</summary>
     [RelayCommand]
     private void DockAllPanels() => _active.Layout.DockAll();
 
-    /// <summary>View › Reset Layout: the active tab's default layout.</summary>
+    /// <summary>Layout › Reset Layout: the active tab's default layout.</summary>
     [RelayCommand]
     private void ResetLayout() => _active.ResetLayoutCommand.Execute(null);
 
-    /// <summary>Tools › Make Trigger…: a trigger from the output's selection (the pattern wizard, filled in).</summary>
+    /// <summary>Actions › Make Trigger…: a trigger from the output's selection (the pattern wizard, filled in).</summary>
     [RelayCommand]
     private void MakeTrigger() => _active.MakeTriggerCommand.Execute(null);
 
-    /// <summary>Tools › Make Alias…: an alias from the command line's text or the selection.</summary>
+    /// <summary>Actions › Make Alias…: an alias from the command line's text or the selection.</summary>
     [RelayCommand]
     private void MakeAlias() => _active.MakeAliasCommand.Execute(null);
 
-    /// <summary>Tools › Define Macro…: press a key, type its command.</summary>
+    /// <summary>Actions › Define Macro Key…: press a key, type its command.</summary>
     [RelayCommand]
     private Task DefineMacro() => _active.DefineMacro();
 
-    /// <summary>Tools › Record Path: starts recording the directions walked, or saves them as a path.</summary>
+    /// <summary>Actions › Record Path: starts recording the directions walked, or saves them as a path.</summary>
     [RelayCommand]
     private Task RecordPath() => _active.RecordPath();
 
-    /// <summary>View › Save Layout As…: the active tab's layout under a name, for its session.</summary>
+    /// <summary>Layout › Save Layout As…: the active tab's layout under a name, for its session.</summary>
     [RelayCommand]
     private Task SaveLayoutAs() => _active.SaveLayoutAs();
 
-    /// <summary>View › Load Layout…: one of the active session's layouts, the default one or aMUD's.</summary>
+    /// <summary>Layout › Load Layout…: one of the active session's layouts, the default one or aMUD's.</summary>
     [RelayCommand]
     private Task LoadLayout() => _active.LoadLayout();
 
-    /// <summary>View › Save Layout as Default: the active tab's layout for sessions without one of their own.</summary>
+    /// <summary>Layout › Save Layout as Default: the active tab's layout for sessions without one of their own.</summary>
     [RelayCommand]
     private void SaveDefaultLayout() => _active.SaveDefaultLayout();
 
@@ -672,7 +677,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void ToggleMapEditMode() => _active.Mapper.ToggleEditModeCommand.Execute(null);
 
-    /// <summary>Settings › Mapper Preferences…: the Preferences window at the Mapper page, for the active session.</summary>
+    /// <summary>Options › Mapper Preferences…: the Preferences window at the Mapper page, for the active session.</summary>
     [RelayCommand]
     private Task ShowMapperPreferences() => ShowPreferencesAsync("Mapper", sessionScope: true);
 
@@ -800,7 +805,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         $"aMUD {AppInfo.DisplayVersion}\n\nA modern, cross-platform successor to zMUD and cMUD.\n\n"
         + $"Preview build. Built with .NET {Environment.Version.ToString(3)} and Avalonia.");
 
-    /// <summary>Help › Command Reference (F1): the in-app zScript reference, at the command line's word as cMUD's F1 is.</summary>
+    /// <summary>Help › Commands and Functions (F1): the in-app zScript reference, at the command line's word as cMUD's F1 is.</summary>
     [RelayCommand]
     private void OpenHelp() => _active.ShowHelpForCommandLine();
 
@@ -820,7 +825,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         StatusText = report.Summary;
     }
 
-    /// <summary>View › Parse Commands (Ctrl+R): the active session's command line parsed as script or sent as typed.</summary>
+    /// <summary>Options › Parse (Ctrl+R): the active session's command line parsed as script or sent as typed.</summary>
     [RelayCommand]
     private void ToggleParsing() => _active.ToggleParsing();
 
@@ -908,6 +913,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private void OnPreferencesChanged(object? sender, PreferencesChangedEventArgs e)
     {
         if (e.Profile is null) ApplyDisplayPreferences();
+        if (e.Profile is null) ApplyLayoutPreferences();
         if (e.Profile is null && (e.Targets & PreferenceTarget.CommandLine) != 0) ApplyClockPreferences();
         foreach (var session in Sessions) session.OnPreferencesChanged(e);
     }

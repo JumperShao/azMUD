@@ -16,7 +16,7 @@ public enum OutputCopyFormat
     Ansi,
 }
 
-/// <summary>Renders output lines as plain text, ANSI or HTML (copying with colours, File › Save Scrollback…).</summary>
+/// <summary>Renders output lines as plain text, ANSI or HTML (copying with colours, File › Save Buffer…).</summary>
 public static class OutputFormatter
 {
     /// <summary>The format for a file name: <c>.htm(l)</c> HTML, <c>.ans</c>/<c>.ansi</c> ANSI, anything else text.</summary>

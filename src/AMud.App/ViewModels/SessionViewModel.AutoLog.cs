@@ -29,12 +29,12 @@ public sealed partial class SessionViewModel
         _autoLog = null;
     }
 
-    /// <summary>"Set it up now" (the link in the output, Settings › Set Up Auto-Login): detect this login now.</summary>
+    /// <summary>"Set it up now" (the link in the output, Options › Set Up Auto-Login): detect this login now.</summary>
     public void DetectLoginNow()
     {
         if (_autoLog is not { } autoLog)
         {
-            StatusText = "Auto-login needs a session (File › Connect…).";
+            StatusText = "Auto-login needs a session (File › Open Session…).";
             return;
         }
         if (!AutoLog.HasBlankCredentials(autoLog.Profile))
