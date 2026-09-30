@@ -285,15 +285,14 @@ Nothing missing.
 | Do not display password text | checkbox | [x] | `GagPassword` | — (always, for #PW and hidden input) |
 | Allow wildcards within {} trigger patterns | checkbox | [x] | `Wildcards` (probably) | — |
 | Output compatible string lists | checkbox | [x] | (none known) | — |
-| Delay between speedwalk step[s] (truncated) | number | 5 | `SendDelay` | — |
+| Delay between speedwalk step[s] (truncated) | number | 5 | `SendDelay` | `SendDelay` |
 | Delay between sending editor lines | number | 0 | (none known) | — |
 | Default scripting language | choice | zScript | (none known) | — |
 
 aMUD adds `zMUDCompat` (a cMUD ID with no control here) and `WarnUndefinedVars`.
 
 **Not implemented in aMUD**: Show information messages, Show trigger debug messages, Do not display password text
-(switch), Allow wildcards within {} trigger patterns (switch), Output compatible string lists, Delay between speedwalk
-steps, Delay between sending editor lines, Default scripting language.
+(switch), Allow wildcards within {} trigger patterns (switch), Output compatible string lists, Delay between sending editor lines, Default scripting language.
 
 ### Special Characters (screenshot 14)
 

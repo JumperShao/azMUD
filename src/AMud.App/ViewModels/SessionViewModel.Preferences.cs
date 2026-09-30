@@ -109,6 +109,7 @@ public sealed partial class SessionViewModel
             if (engine is not null && profile is not null)
             {
                 engine.WarnUndefinedVariables = p.GetBool("WarnUndefinedVars", profile);
+                engine.SendDelay = p.GetInt("SendDelay", profile);
                 engine.History.Capacity = p.GetInt("HistoryNum", null);
                 char? Char(string id) => (changed is null ? p.Stored(p.Definition(id), profile) : changed.Contains(id) ? p.Get(id, profile) : null) is { Length: > 0 } c ? c[0] : null;
                 if (Char("iHistChar") is { } hist) engine.HistoryChar = hist;

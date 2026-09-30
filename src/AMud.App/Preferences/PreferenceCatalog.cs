@@ -883,6 +883,18 @@ public sealed partial class PreferenceCatalog
             Help = "The commands you send are shown in the output. Off: only the MUD's own echo shows them (remote echo). Passwords are never echoed.",
             Keywords = "local echo",
         });
+        l.Add(new("SendDelay", "Scripting", "General Scripting", "Delay between speedwalk steps", PreferenceKind.Integer, "0")
+        {
+            IsCmud = true,
+            Min = 0, Max = 60_000, Step = 50, Unit = "ms",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("SendDelay"),
+            ProfileStorage = ProfileSlot.Option(Pref("SendDelay")),
+            Target = PreferenceTarget.Scripting,
+            Help = "Milliseconds between the steps of a speedwalk (.3n2e or a stored path). 0 sends them all at once; with a delay the " +
+                   "script waits for the walk, and #ABORT ALL stops it. The mapper's walks have their own modes (Fast, Safe, Slow).",
+            Keywords = "speedwalk delay send lines",
+        });
         l.Add(new("zMUDCompat", "Scripting", "General Scripting", "zMUD compatibility: single | and & are OR and AND", PreferenceKind.Bool, "0")
         {
             IsCmud = true,

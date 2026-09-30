@@ -41,9 +41,9 @@ Preferences (§19, one row per cMUD `%pref` ID; details and scopes in §19):
 
 | Status | IDs |
 |---|---:|
-| Implemented | 205 |
+| Implemented | 206 |
 | Partial | 28 |
-| Missing | 41 |
+| Missing | 40 |
 | N/A | 51 |
 | **Total** | **325** |
 
@@ -480,9 +480,9 @@ aMUD's own (`RestoreWindow`, `RestoreSessions`, `WindowMaximized`, `MXPTags`, `M
 
 | aMUD status | IDs |
 |---|---:|
-| Implemented | 205 |
+| Implemented | 206 |
 | Partial | 28 |
-| Missing | 41 |
+| Missing | 40 |
 | N/A | 51 |
 
 A further 49 options have no `%pref` ID (17 implemented, 8 partial, 18 missing, 6 N/A): 18 from the help pages, and 31
@@ -658,7 +658,7 @@ take the option names of the 3.34 window where they differ.
 | `CaptureCom` | Also captures echoed commands | Listed (zMUD) | L → Profile | **Missing** |
 | `GagPassword` | Hides any line that contains the password | Page (Scripting) | L → Profile | **Partial**: `#PW` and input while the server's echo is off are never echoed or logged; other lines that contain the password are not hidden |
 | `TriggerCom` | Triggers also fire on typed commands | Listed (zMUD, global) | G → Profile | **Partial**: set per trigger (OnInput, CommandInput), as cMUD does |
-| `SendDelay` | Delay between lines sent by `#SEND` or from the editor, and between speedwalk steps | Page (Scripting) | L → Profile | **Missing** |
+| `SendDelay` | Delay between speedwalk steps (cMUD's help: "the number of milliseconds of delay to add between each speedwalk step") | Page (Scripting) | L → Profile | **Implemented**: Preferences › Scripting › General Scripting; the script waits for the walk, #ABORT ALL stops it |
 | `Wildcards` | Allows wildcards within `{}` lists in trigger patterns (zMUD: wildcard expansion) | Page (General Scripting: "Allow wildcards within {} trigger patterns"; the ID is matched by its place in the list, UNVERIFIED) | L → Profile | **Missing**: no switch (UNVERIFIED whether aMUD's patterns treat wildcards inside `{}` as cMUD does with the option on) |
 | `AllowEval`, `AllowExpand`, `VarAssign`, `StripQuotes`, `ExpandVars`, `NullVar`, `SemiComments`, `InlineComments` | zMUD v1 switches: `[]` evaluation, `<>` expansion, `a=b` assignment, strip quotes, expand variables, undefined variables give "", `;` and `//` comments | Listed (cMUD's v2 parser has fixed rules) | L → – | **N/A**: aMUD follows cMUD's fixed rules. `AppPreferences.WarnUndefinedVariables` is aMUD's own hint for the `NullVar` case (8 IDs) |
 | `VBScript`, `JScript` | Shows the VBScript and JScript tabs | Listed | L → – | **N/A**: Windows Script Host (2 IDs) |

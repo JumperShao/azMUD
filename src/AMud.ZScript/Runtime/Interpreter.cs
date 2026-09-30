@@ -191,6 +191,15 @@ internal sealed class Interpreter
         }
     }
 
+    private ValueTask<Flow> RunSpeedwalkNow(SpeedwalkStatement s, ExecutionFrame f)
+    {
+        _engine.Speedwalk.Run(s.Path, s.Reverse, f);
+        return new ValueTask<Flow>(Flow.Normal);
+    }
+
+    private async ValueTask<Flow> RunSpeedwalkAsync(SpeedwalkStatement s, ExecutionFrame f) =>
+        await _engine.Speedwalk.RunAsync(s.Path, s.Reverse, f) ? Flow.Normal : Flow.AbortAll;
+
     private ValueTask<Flow> RunStatementCore(Statement stmt, ExecutionFrame f)
     {
         switch (stmt)
@@ -203,8 +212,7 @@ internal sealed class Interpreter
                 Assign(a, f);
                 return new ValueTask<Flow>(Flow.Normal);
             case SpeedwalkStatement s:
-                _engine.Speedwalk.Run(s.Path, s.Reverse, f);
-                return new ValueTask<Flow>(Flow.Normal);
+                return _engine.SendDelay > 0 ? RunSpeedwalkAsync(s, f) : RunSpeedwalkNow(s, f);
             case RepeatStatement r:
                 return RunRepeatAsync(r, f);
             case UnknownCommandStatement u:

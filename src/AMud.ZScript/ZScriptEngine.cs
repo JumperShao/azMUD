@@ -117,6 +117,12 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     /// </summary>
     public bool WarnUndefinedVariables { get; set; }
 
+    /// <summary>
+    /// cMUD's <c>SendDelay</c> ("Delay between sending lines"): milliseconds between the steps of a speedwalk
+    /// (<c>.3n2e</c>, <c>.path</c>). 0 (cMUD's default) sends them all at once; otherwise the script waits for the walk.
+    /// </summary>
+    public int SendDelay { get; set; }
+
     public char HistoryChar { get; set; } = '!';
 
     /// <summary>The window focus character (<c>:</c> in <c>name:command</c>; #DEFAULT position 7).</summary>

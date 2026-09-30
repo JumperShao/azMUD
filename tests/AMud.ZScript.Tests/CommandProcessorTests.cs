@@ -152,6 +152,25 @@ public sealed class CommandProcessorTests : ScriptTestBase
     }
 
     [Fact]
+    public void SendDelay_spaces_the_speedwalk_steps_and_abort_stops_the_rest()
+    {
+        Engine.SendDelay = 100;
+        Input(".3n;say done");
+        Assert.Equal(["n"], Host.Sent);
+        Host.AdvanceMs(100);
+        Assert.Equal(["n", "n"], Host.Sent);
+        Host.AdvanceMs(100);
+        Assert.Equal(["n", "n", "n", "say done"], Host.Sent); // the script waited for the walk
+
+        Host.Sent.Clear();
+        Input(".2s2w");
+        Host.AdvanceMs(100);
+        Engine.Abort();
+        Host.AdvanceMs(1000);
+        Assert.Equal(["s", "s"], Host.Sent);
+    }
+
+    [Fact]
     public void SpeedwalkNotifiesMapper()
     {
         Host.FakeMap = new FakeMap();

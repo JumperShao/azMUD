@@ -43,9 +43,42 @@ internal sealed class Speedwalker
     /// <summary>Runs a speedwalk statement.</summary>
     public void Run(string path, bool reverse, ExecutionFrame f)
     {
+        foreach (var cmd in Steps(path, reverse)) _engine.SendCommand(cmd, f);
+    }
+
+    /// <summary>
+    /// Runs a speedwalk statement with <see cref="ZScriptEngine.SendDelay"/> between the steps (at once without one).
+    /// False when the script was aborted (#ABORT ALL) during the walk; the steps left are not sent.
+    /// </summary>
+    public async ValueTask<bool> RunAsync(string path, bool reverse, ExecutionFrame f)
+    {
+        var steps = Steps(path, reverse);
+        var delay = _engine.SendDelay;
+        if (delay <= 0 || steps.Count < 2 || _engine.Host is not { } host)
+        {
+            foreach (var cmd in steps) _engine.SendCommand(cmd, f);
+            return true;
+        }
+        var token = _engine.AbortToken;
+        for (var i = 0; i < steps.Count; i++)
+        {
+            if (i > 0)
+            {
+                var tcs = new TaskCompletionSource<bool>();
+                using (host.Schedule(TimeSpan.FromMilliseconds(delay), () => tcs.TrySetResult(true)))
+                using (token.Register(() => tcs.TrySetResult(false)))
+                    if (!await tcs.Task) return false;
+            }
+            _engine.SendCommand(steps[i], f);
+        }
+        return true;
+    }
+
+    private List<string> Steps(string path, bool reverse)
+    {
         var walk = Resolve(path);
         if (reverse) walk = _engine.Directions.Reverse(walk);
-        foreach (var cmd in _engine.Directions.Expand(walk)) _engine.SendCommand(cmd, f);
+        return _engine.Directions.Expand(walk).ToList();
     }
 
     // ------------------------------------------------------------------ recording
