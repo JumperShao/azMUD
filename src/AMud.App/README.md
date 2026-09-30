@@ -535,7 +535,16 @@ as typed, a "No parse" badge sits left of the command line, its border turns amb
 parser (the session's special characters; Lua in the Lua command line): the status bar shows the first problem and the
 caret goes to it. cMUD's **clock** is at the right of the command line (`Clock`, on by default; `TwentyFourhr`, off: a
 12-hour clock with am/pm; `CommandLineClock`), the status bar shows the caret's **column** (`ColumnNum`, off by default),
-and **`BellColumn`** beeps once when typing reaches that column (-1, the default, is off). Tab completion as in cMUD (help, "Tab Completion" and "Tab completion changes"): Tab completes the word before the
+and **`BellColumn`** beeps once when typing reaches that column (-1, the default, is off). **The command line is a
+toolbar**, as cMUD's: docked at the bottom of the output by default, or at the top (aMUD's `CommandLinePosition`,
+Preferences › User Interface › Command line, per session with an All sessions default); drag its grip (the dots at its
+left) into the top or the bottom half of the window, right-click its buttons (Command Line at Top / at Bottom, Command
+History…) or use Layout › Command Line at Top (`SessionViewModel.SetCommandLinePosition`, `OutputDocumentView`). Its own
+buttons sit at the right, before the clock, as cMUD's do (the user's screenshot of cMUD's command line row): ▾ lists the
+last 20 commands sent (one picked goes on the line; Command History… is the full pick list), the computer icon is
+parsing (Ctrl+R; dimmed while off, "Lua" in the Lua command line, as cMUD swaps its icon) and the bolt is Enable Triggers
+(#IGNORE; dimmed while off). cMUD's toolbar customising (moving the clock or the buttons to other toolbars, docking the
+command line at the window's left or right or floating it) is not there. Tab completion as in cMUD (help, "Tab Completion" and "Tab completion changes"): Tab completes the word before the
 caret from the profile's tab words (#TAB, `TabWord`) first, then from words seen in recent MUD output; Shift+Tab uses the
 MUD output only; repeated presses cycle forwards. A whole tab word expands to its Value (`z` → `Zugg` → `tell zugg`), and
 with cMUD's "Expand Aliases with tab completion" (aMUD's `TabExpandAliases`, off by default as in cMUD) a command line
@@ -600,7 +609,8 @@ ESC, Ctrl+`, Ctrl+Tab; typing (and Enter, Backspace, the arrows) goes to the mai
 activated, unless a text box of the floating window (the map's search) or a tool with its own keys (the map) has the
 focus there (`RouteFloatingText` forwards the typed text).
 
-**Main window** — the session tabs; per tab a dock layout (see *Dock layout*) with the output and command line in the
+**Main window** — the session tabs (a tab can be torn off into a window of its own, see *Session windows* under *Dock
+layout*); per tab a dock layout (see *Dock layout*) with the output and command line in the
 middle and, as tools around it, the named windows, the map, the script status strip, the status window (#STWIN), the
 four button bars (see *Button bars* below), command line, status bar (FROZEN and LUA badges too)
 (connection, status text, password-mode badge, the tick timer and the connection timer, NAWS size), the main toolbar as cMUD's (Sessions ▾ with the saved sessions, Reconnect and Disconnect; Settings; Library (cMUD's community package library: disabled until aMUD has one); Aliases,
@@ -629,7 +639,8 @@ by kind), Check Scripts…); Layout (Auto-save Layout, Lock Layout (`SessionLayo
 pinning), Panels ▸, Float Panel ▸, Dock Floating Panels, Split Window, Clear Window (a blank screen; the scrollback
 stays), Empty Scrollback, Save Session Layout, Save Layout As…, Load Layout…, Save Layout as Default, Reset Layout);
 Window (Minimize and Zoom on macOS, Stay on Top and Transparency ▸ (cMUD's system menu, for the main window; see
-*Stay on Top and Transparency*), Next/Previous Window, Status Window, Reference, Script Debugger, Mapper Window, then the
+*Stay on Top and Transparency*), Next/Previous Window, Move to New Window or Merge into Main Window (see *Session
+windows*), Status Window, Reference, Script Debugger, Mapper Window, then the
 sessions numbered, the active one checked); Help (Contents, Search…, Language Reference, Mapper
 Reference, Commands and Functions (F1), cMUD Online Help). **Scripts**, before Window, while the active session has #MENU
 items (`ScriptMenuBar`, from `SessionViewModel.ScriptMenuBarEntries`): cMUD places menu objects and menu classes on its
@@ -1381,6 +1392,37 @@ profile (`amud.window.<name>.commandline`, `amud.window.<name>.statusbar`) and c
 Typing in it stays in it (the main window only moves the focus to its own command line when no other command line has
 it).
 
+**Session windows** (cMUD's session windows float and dock: "Each window has a caption bar … To undock a docked window,
+simply double-click the caption bar"). A session tab can be **torn off** into a window of its own
+(`Views/SessionWindow`): drag it off the tab strip (more than 24 points above or below it, or out of the window), double-click
+it, or choose Move to New Window on its right-click menu or the Window menu. The window shows the session's own view — the
+same `SessionView`, moved (`MainWindow.SessionWindows.cs` makes one view per session and puts it in the main window's
+`SessionsHost` panel or in the session's window) — with its dock layout and floating panels (their `ToolHostWindow`s are
+then owned by the session window: `ToolHostWindow.MainOwner` changes while they are hidden), its command line, its status
+bar (`Views/SessionStatusBar`, which the main window also uses for the tab it shows) and its caption (the session's tab:
+the connection dot, the name, Merge into Main Window and ×), in the unified title bar on macOS beside the traffic lights
+(the caption bar's empty part moves the window, a double-click zooms it). Dock builds the output document again when its
+view changes window: the new `OutputDocumentView` takes the command line's text, caret and selection over
+(`OutputDocumentView.TakeOver`); the output scrolls to its end, and a docked panel's view is built again too. It goes
+**back** into the main window as a tab when its caption is dragged onto the main window's tab strip (the strip shows an
+accent line while it would), double-clicked, or with Merge into Main Window (the caption's button, its right-click menu,
+the Window menu). Its close button closes the session, as a tab's × does; it is not owned by the main window (either can be
+in front) and closes with it.
+
+The **menus act on the active session**: `MainWindowViewModel.Active` follows window activation — a session window
+activated makes its session the active one, the main window activated makes the tab it shows (`MainTab`, one of
+`MainTabs`, the sessions not torn off) the active one, and a floating panel activated makes its session the active one
+(only while the session is shown). So the macOS global menu bar (`MainMenu`, built against `Active`; each window has its
+own copy) and keys typed in a window reach that window's session (`MainWindow.RouteSessionKey`: macros, the command line,
+character mode). Choosing another session (a tab, Ctrl+Tab, Next Window, the Window menu's list, `name:command`) brings its
+window forward. Dialogs (Preferences, pickers, #PROMPT) are owned by the active session's window
+(`WindowService.Owner`); the package editor and other windows that stay open are the main window's. The main window
+always has a tab: tearing its last one off leaves an empty tab there, which merging a session back removes. Where the
+window is (`SessionViewModel.OwnWindowBounds`, and whether it is maximised) is saved with the session's layout
+(`LayoutState.SessionWindow`, in `layout.json`; not in a default layout) and the session opens in its own window there
+again when it is opened (or reconnected) with that layout. Stay on Top and Transparency (Window menu) are the main
+window's only.
+
 **cMUD layouts.** `CmudLayoutImport` reads cMUD's `<mud>.xly` (the Developer Express docking layout, see
 `docs/formats/cmud-other-files.md` §3): the session's window becomes the output, a caption with "map" the map,
 "Status Window" the status window, "Status" the status strip, other captions named windows; tab containers become tabs, containers side-by-side or
@@ -1663,6 +1705,15 @@ transcript is how you check what happened.
   old option's migration, "Log in automatically" off, an imported cMUD package with an `autolog` class, the real
   `aardwolf.pkg`'s class (skipped when absent), blank credentials, `ToPattern` against the zMUD pattern compiler, the
   default patterns and the detector's state machine;
+* `SessionWindowTests`: tearing a tab off (the tab's Move to New Window, dragging it off the strip, a double-click) into
+  a window with the session's view and command line and its own status bar, the main window keeping and showing the
+  other tab; typing and a macro there going to that session only; the active session and the menus following window
+  activation (the Window menu's Move to New Window / Merge into Main Window, a menu command acting on the session window's
+  session, choosing a session bringing its window forward); merging back by dropping the caption on the tab strip, with
+  the floating map owned by the session window and then the main window again; tearing off the last tab and merging it
+  back; the window's close button closing the session; the window saved with the layout and reopened where it was; the
+  command line docked at the top and the bottom (its menu, its grip, Layout › Command Line at Top, kept per session) and
+  its history, parse and trigger buttons;
 * `MultiSessionTests`: tabs (the welcome tab reused, closing disconnects, the last tab), #ALL, `name:cmd`/`:name:cmd`/`::cmd`,
   #EXECWIN, #NAME, %sessionnum/%curwin/%window, #SESSION, and the tab strip and per-tab views in `MainWindow` (Ctrl+Tab);
   `TransportHarness` runs real sessions on `InMemoryTransport`s;
@@ -1823,7 +1874,12 @@ and appends the flood measurements to `flood-timing.txt`.
 * Output: selection highlight covers
   text runs only (not the trailing end-of-line area); blink is not animated. Scroll bar is in logical-line units
   (wrapped lines count as one). With word wrap off, long lines are cut (no horizontal scrolling).
-* Sessions are tabs of one window; they cannot be torn off into their own windows. The sessions list has no folders.
+* Session windows: a torn-off session is a window of its own, not a pane that docks beside the main window's output as
+  cMUD's MDI windows can (side by side in one window: tiling, `AutoTile`); a session window's view is built again by Dock
+  when it moves (the output returns to its end, a docked panel's view is new; the command line's text carries over);
+  Window › Stay on Top and Transparency apply to the main window only; a session reopens in its own window only
+  through its own layout (composite sessions and `RestoreSessions` included), and one that is the only session then leaves
+  an empty tab in the main window. The sessions list has no folders.
   Spell checking has no auto-correct list, and the script editor's underlines offer no suggestions (Editor › Check
   spelling… does). MXP `<FRAME>`'s Left/Top/Width/Height and Scrolling are not used; Pueblo is not supported. `sessions.db` is read heuristically (its schema is not documented); the Windows and Linux sound
   players and credential stores are written against the platform APIs but only the macOS ones were run.
