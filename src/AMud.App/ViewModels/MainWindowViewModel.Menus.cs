@@ -61,6 +61,13 @@ public sealed partial class MainWindowViewModel
         return text;
     }
 
+    /// <summary>The toolbar's Sessions ▾: opens a saved session (a new tab, connected).</summary>
+    [RelayCommand]
+    private void OpenProfile(Profile? profile)
+    {
+        if (profile is not null) ConnectTo(profile);
+    }
+
     /// <summary>File › New Log…: asks for a file and logs to it from its start (an existing file is replaced).</summary>
     [RelayCommand]
     private async Task NewLog()
@@ -212,6 +219,12 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void ToggleAutoSaveLayout() => Prefs.Set("AutoSaveLayout", null, PreferenceValues.Bool(!AutoSaveLayout));
 
+    /// <summary>Layout › Main Toolbar: cMUD's toolbar (Sessions, Settings, Library, Aliases...) is shown.</summary>
+    public bool ShowToolbar => Prefs.GetBool("Toolbar", null);
+
+    [RelayCommand]
+    private void ToggleToolbar() => Prefs.Set("Toolbar", null, PreferenceValues.Bool(!ShowToolbar));
+
     /// <summary>Layout › Lock Layout: the panels of every tab stay where they are.</summary>
     public bool IsLayoutLocked => Prefs.GetBool("LockLayout", null);
 
@@ -224,6 +237,7 @@ public sealed partial class MainWindowViewModel
         foreach (var tab in Sessions) tab.Layout.IsLocked = IsLayoutLocked;
         OnPropertyChanged(nameof(IsLayoutLocked));
         OnPropertyChanged(nameof(AutoSaveLayout));
+        OnPropertyChanged(nameof(ShowToolbar));
         OnPropertyChanged(nameof(ThemeName));
     }
 

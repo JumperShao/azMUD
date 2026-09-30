@@ -175,6 +175,51 @@
     <Setter Property="FontSize" Value="13" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
+  <!-- The main toolbar: cMUD's icon-over-caption buttons. -->
+  <Style Selector="Border.titleBar :is(Button).toolbar, Border.titleBar SplitButton.toolbar">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="6,3" />
+    <Setter Property="MinWidth" Value="50" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="StackPanel.toolbarItem">
+    <Setter Property="Orientation" Value="Vertical" />
+    <Setter Property="Spacing" Value="2" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="StackPanel.toolbarItem > PathIcon">
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="Margin" Value="0,1" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+  </Style>
+  <Style Selector=":is(Button).toolbar:pointerover StackPanel.toolbarItem > PathIcon, SplitButton.toolbar:pointerover StackPanel.toolbarItem > PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.toolbar:checked StackPanel.toolbarItem > PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarActiveBrush}" />
+  </Style>
+  <Style Selector="StackPanel.toolbarItem > TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}" />
+  </Style>
+  <!-- cMUD draws Aliases and Variables as text ("abc", "@A"). -->
+  <Style Selector="StackPanel.toolbarItem > TextBlock.toolbarGlyph">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontStyle" Value="Italic" />
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+  </Style>
+  <Style Selector="Rectangle.toolbarSeparator">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Margin" Value="4,10" />
+    <Setter Property="Fill" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
   <Style Selector="Border.titleBar Button, Border.titleBar ToggleButton">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Padding" Value="8,3" />

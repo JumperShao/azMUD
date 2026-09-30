@@ -41,6 +41,14 @@ public sealed partial class PreferenceCatalog
             Help = "cMUD's Layout › Auto-save Layout: off, a session opens with the layout last saved by Layout › Save Session Layout.",
             Keywords = "layout dock panels save",
         });
+        l.Add(new("Toolbar", "General", "Appearance", "Show the main toolbar (Sessions, Settings, Aliases…)", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            AppStorage = AppSlot.Value("Toolbar"),
+            Target = PreferenceTarget.App,
+            Help = "cMUD's main toolbar under the menu bar (on macOS in the title bar); Layout › Main Toolbar turns it on and off.",
+            Keywords = "toolbar buttons icons",
+        });
         l.Add(new("LockLayout", "General", "Startup", "Lock the window layout (panels cannot be moved)", PreferenceKind.Bool, "0")
         {
             AppStorage = AppSlot.Value("LockLayout"),

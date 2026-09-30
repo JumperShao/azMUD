@@ -471,7 +471,10 @@ focus there (`RouteFloatingText` forwards the typed text).
 **Main window** — the session tabs; per tab a dock layout (see *Dock layout*) with the output and command line in the
 middle and, as tools around it, the named windows, the map, the script status strip, the status window (#STWIN), the
 four button bars (see *Button bars* below), command line, status bar (FROZEN and LUA badges too)
-(connection, status text, password-mode badge, the tick timer and the connection timer, NAWS size), unified title/tool bar (`ExtendClientAreaToDecorationsHint`
+(connection, status text, password-mode badge, the tick timer and the connection timer, NAWS size), the main toolbar as cMUD's (Sessions ▾ with the saved sessions, Reconnect and Disconnect; Settings; Library; Aliases,
+Variables, Paths, Triggers, Macros and Buttons, each the package editor on that kind; Prefs; Map), minimal icons
+(`Styles/ToolbarIcons.axaml`, `PathIcon`s in the theme's `ToolbarIconBrush`) over captions, hidden by Layout › Main
+Toolbar (`%pref(Toolbar)`), in the unified title bar (`ExtendClientAreaToDecorationsHint`
 on macOS). Native menu (macOS global menu bar; rendered in-window via `NativeMenuBar` elsewhere), laid out as cMUD's session
 window menus (`MainMenu.BuildWindowMenu`; commands in `MainWindowViewModel.Menus.cs` and `SessionViewModel.Menus.cs`): app
 menu (About, Preferences… ⌘,); File (New Connection…, Open Session…, Save Session As…, Reconnect, Disconnect, Close
@@ -940,7 +943,13 @@ it elsewhere (tests, portable installs). `AppPaths` is the single source of trut
   extension is a library name), and it is loaded as a module when the session opens. `#LOAD name` loads a library
   package when there is no such file in `data/`. `CmudImportService.ImportLibraryPackageAsync` imports and references
   one in a step.
-* **Passwords** stay in the macOS Keychain, the Windows Credential Manager or the Secret Service.
+* **Passwords** stay in the macOS Keychain, the Windows Credential Manager or the Secret Service. They are read when a
+  session connects or its details are shown (`CredentialProfileStore.EnsurePassword`), never at startup, and written only
+  when they change. The Keychain asks the user before a build it does not trust reads an item (each ad-hoc-signed build
+  is a new identity); when that prompt is denied (`ICredentialStore.LastReadDenied`), the store asks no more that run,
+  the password stays unknown rather than empty (so no save deletes it), the sessions list says so under the password,
+  and a password typed again is saved as a new entry, which this build created and may read (the old entry is left
+  alone, since changing or deleting it would ask again; Keychain Access can remove it).
 * **Migration.** Versions before this layout kept their data in `ApplicationData/aMUD`
   (`~/Library/Application Support/aMUD` on macOS). On the first launch, `AppDataMigration` copies it into `~/.aMUD`:
   `preferences.json` → `aMUD.json`, `profiles/<name>.amud.json` → `sessions/<name>/session.amud.json` with the old

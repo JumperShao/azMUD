@@ -52,6 +52,9 @@ public sealed class ProfileLibrary : IDisposable
     public string? EnsurePassword(Profile profile) =>
         _store is CredentialProfileStore store ? store.EnsurePassword(profile) : profile.Password;
 
+    /// <summary>The profile's saved password could not be read (the Keychain's prompt was denied; see <see cref="CredentialProfileStore.IsPasswordUnreadable"/>).</summary>
+    public bool IsPasswordUnreadable(Profile profile) => _store is CredentialProfileStore store && store.IsPasswordUnreadable(profile);
+
     /// <summary>How long after the last change a changed profile is saved.</summary>
     public TimeSpan AutoSaveDelay { get; set; } = TimeSpan.FromSeconds(2);
 

@@ -26,6 +26,12 @@ public interface ICredentialStore
 
     /// <summary>Removes the secret (nothing happens if there is none).</summary>
     void Delete(string key);
+
+    /// <summary>
+    /// The last <see cref="Get"/> found the secret but was not allowed to read it (the macOS Keychain's prompt was denied or
+    /// could not be answered), as opposed to there being no secret.
+    /// </summary>
+    bool LastReadDenied => false;
 }
 
 /// <summary>The platform's credential store.</summary>
@@ -59,7 +65,17 @@ public sealed class MemoryCredentialStore : ICredentialStore
     public Dictionary<string, string> Secrets { get; } = new();
     public bool IsAvailable { get; set; } = true;
     public string Name => "memory";
-    public string? Get(string key) => Secrets.GetValueOrDefault(key);
+
+    /// <summary>Keys whose reads are refused, as the Keychain refuses a build it does not trust when its prompt is denied.</summary>
+    public HashSet<string> Denied { get; } = new();
+
+    public bool LastReadDenied { get; private set; }
+
+    public string? Get(string key)
+    {
+        LastReadDenied = Denied.Contains(key);
+        return LastReadDenied ? null : Secrets.GetValueOrDefault(key);
+    }
 
     public bool Set(string key, string secret)
     {
@@ -80,6 +96,9 @@ public sealed class KeychainCredentialStore(string service = CredentialStores.Se
     private const string Security = "/System/Library/Frameworks/Security.framework/Security";
     private const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
     private const int ErrSecItemNotFound = -25300;
+    private const int ErrSecAuthFailed = -25293;
+    private const int ErrSecInteractionNotAllowed = -25308;
+    private const int ErrSecUserCanceled = -128;
 
     public bool IsAvailable => OperatingSystem.IsMacOS();
 
@@ -145,6 +164,12 @@ public sealed class KeychainCredentialStore(string service = CredentialStores.Se
 
     /// <summary>True when the last call failed only because the item did not exist.</summary>
     public bool LastWasNotFound => LastStatus == ErrSecItemNotFound;
+
+    /// <summary>
+    /// The item exists but this build may not read it: the Keychain asked ("aMUD wants to use your confidential
+    /// information…", for the login keychain's password) and was denied or cancelled, or could not ask.
+    /// </summary>
+    public bool LastReadDenied => LastStatus is ErrSecAuthFailed or ErrSecUserCanceled or ErrSecInteractionNotAllowed;
 
     [DllImport(Security)]
     private static extern int SecKeychainFindGenericPassword(IntPtr keychainOrArray, uint serviceNameLength, byte[] serviceName,
@@ -346,12 +371,40 @@ public sealed class CredentialProfileStore(IProfileStore inner, ICredentialStore
     public string? EnsurePassword(Profile profile)
     {
         if (profile.Password is { Length: > 0 } || _known.TryGetValue(profile, out _)) return profile.Password;
-        if (!HasStoredPassword(profile) || !Credentials.IsAvailable) return profile.Password;
+        if (!HasStoredPassword(profile) || !Credentials.IsAvailable || _unreadable.TryGetValue(profile, out _)) return profile.Password;
+        if (ReadDenied)
+        {
+            // The user already refused the Keychain once this run: do not ask again for the other sessions.
+            _unreadable.AddOrUpdate(profile, Marker);
+            return profile.Password;
+        }
         var password = Credentials.Get(profile.Options[CredentialIdKey]);
+        if (Credentials.LastReadDenied)
+        {
+            // Not "no password": the saved one is there but this build may not read it. It stays unknown, so saving the
+            // profile leaves it alone rather than deleting it.
+            ReadDenied = true;
+            _unreadable.AddOrUpdate(profile, Marker);
+            return profile.Password;
+        }
         profile.Password = password;
         _known.AddOrUpdate(profile, new(password));
         return password;
     }
+
+    private static readonly object Marker = new();
+
+    // Profiles whose saved password this build could not read (the Keychain's prompt was denied).
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Profile, object> _unreadable = new();
+
+    /// <summary>A read of the credential store was refused this run (the Keychain's prompt was denied); no more are tried.</summary>
+    public bool ReadDenied { get; private set; }
+
+    /// <summary>
+    /// The profile has a saved password this build could not read (the Keychain's prompt was denied). Typing the password
+    /// again and saving stores it anew, under a new id this build can read.
+    /// </summary>
+    public bool IsPasswordUnreadable(Profile profile) => _unreadable.TryGetValue(profile, out _);
 
     /// <summary>The store the profile files are written to.</summary>
     public IProfileStore Inner => inner;
@@ -380,6 +433,29 @@ public sealed class CredentialProfileStore(IProfileStore inner, ICredentialStore
     {
         var password = profile.Password;
         var known = _known.TryGetValue(profile, out var last);
+        if (_unreadable.TryGetValue(profile, out _))
+        {
+            // The saved password could not be read, so it is left as it is (changing or deleting it would ask again).
+            // A password typed since is saved as a new entry, which this build created and so may read; turning saving
+            // off forgets the old entry's id. The old entry stays in the Keychain (Keychain Access can remove it).
+            if (profile.SavePassword && password is { Length: > 0 })
+            {
+                profile.Options.Remove(CredentialIdKey);
+                _unreadable.Remove(profile);
+            }
+            else if (!profile.SavePassword)
+            {
+                profile.Options.Remove(CredentialIdKey);
+                _unreadable.Remove(profile);
+                known = true;
+            }
+            else
+            {
+                profile.Password = null;
+                try { return inner.PrepareSave(profile); }
+                finally { profile.Password = password; }
+            }
+        }
         if (profile.SavePassword && Credentials.IsAvailable && password is { Length: > 0 })
         {
             // Write only when the password changed: profiles are saved often (in the background), and every write to the

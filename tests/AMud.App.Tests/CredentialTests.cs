@@ -52,6 +52,7 @@ public class CredentialTests
         public string? Get(string id) { Gets++; return Inner.Get(id); }
         public bool Set(string id, string secret) { Sets++; return Inner.Set(id, secret); }
         public void Delete(string id) { Deletes++; Inner.Delete(id); }
+        public bool LastReadDenied => Inner.LastReadDenied;
     }
 
     [Fact]
@@ -88,6 +89,55 @@ public class CredentialTests
         loaded.Password = null; // cleared after it was known: deleted
         store.Save(loaded);
         Assert.Equal(1, counting.Deletes);
+    }
+
+    [Fact]
+    public void A_denied_Keychain_read_is_not_asked_again_and_never_deletes_the_saved_password()
+    {
+        using var dir = new TempDir();
+        var counting = new CountingCredentialStore();
+        var writer = new CredentialProfileStore(new NativeProfileStore(dir.Path), counting);
+        writer.Save(new Profile { Name = "One", Host = "h", Password = "pw1", SavePassword = true });
+        writer.Save(new Profile { Name = "Two", Host = "h", Password = "pw2", SavePassword = true });
+
+        // A later build the Keychain does not trust: the user denies its prompt.
+        var store = new CredentialProfileStore(new NativeProfileStore(dir.Path), counting);
+        var profiles = store.LoadAll().OrderBy(p => p.Name).ToList();
+        var (one, two) = (profiles[0], profiles[1]);
+        var oldId = one.Options[CredentialProfileStore.CredentialIdKey];
+        counting.Inner.Denied.UnionWith(counting.Inner.Secrets.Keys);
+        var gets = counting.Gets;
+
+        Assert.Null(store.EnsurePassword(one));
+        Assert.True(store.IsPasswordUnreadable(one));
+        Assert.True(store.ReadDenied);
+        Assert.Null(store.EnsurePassword(two)); // not asked again this run
+        Assert.Null(store.EnsurePassword(one));
+        Assert.Equal(gets + 1, counting.Gets);
+        Assert.True(store.IsPasswordUnreadable(two));
+
+        // Background saves leave the unread passwords alone.
+        store.Save(one);
+        store.Save(two);
+        Assert.Equal(0, counting.Deletes);
+        Assert.Equal(oldId, one.Options[CredentialProfileStore.CredentialIdKey]);
+
+        // Typed again: saved as a new entry (the old one is not touched, changing it would ask again).
+        var sets = counting.Sets;
+        one.Password = "again";
+        store.Save(one);
+        Assert.Equal(sets + 1, counting.Sets);
+        var newId = one.Options[CredentialProfileStore.CredentialIdKey];
+        Assert.NotEqual(oldId, newId);
+        Assert.Equal("again", counting.Inner.Secrets[newId]);
+        Assert.False(store.IsPasswordUnreadable(one));
+        Assert.Equal(0, counting.Deletes);
+
+        // Saving turned off for an unreadable one: the id is forgotten, nothing is deleted.
+        two.SavePassword = false;
+        store.Save(two);
+        Assert.False(two.Options.ContainsKey(CredentialProfileStore.CredentialIdKey));
+        Assert.Equal(0, counting.Deletes);
     }
 
     [Fact]

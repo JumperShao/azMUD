@@ -84,7 +84,11 @@ public sealed partial class SessionsViewModel : ViewModelBase
 
     private void Select(ProfileItemViewModel? item)
     {
-        if (item is { IsNew: false }) item.LoadStoredPassword(_library.EnsurePassword(item.Profile));
+        if (item is { IsNew: false })
+        {
+            item.LoadStoredPassword(_library.EnsurePassword(item.Profile));
+            item.PasswordUnreadable = _library.IsPasswordUnreadable(item.Profile);
+        }
         if (_selected is not null) _selected.PropertyChanged -= OnItemChanged;
         _selected = item;
         if (item is not null) item.PropertyChanged += OnItemChanged;
@@ -494,6 +498,26 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
         get => _savePassword && CanSavePassword;
         set => Set(ref _savePassword, value);
     }
+
+    /// <summary>
+    /// The saved password is in the credential store but this build could not read it (the Keychain's prompt was denied):
+    /// typing it again and saving stores it anew.
+    /// </summary>
+    public bool PasswordUnreadable
+    {
+        get => _passwordUnreadable;
+        set
+        {
+            if (Set(ref _passwordUnreadable, value)) OnPropertyChanged(nameof(PasswordNote));
+        }
+    }
+
+    private bool _passwordUnreadable;
+
+    /// <summary>Shown under the password when <see cref="PasswordUnreadable"/>.</summary>
+    public string PasswordNote => PasswordUnreadable
+        ? $"The {_credentials?.Name ?? "password store"} did not let aMUD read the saved password. Type it again and Save to store it for this version of aMUD."
+        : "";
 
     /// <summary>The platform has a credential store; otherwise passwords are only kept while aMUD runs.</summary>
     public bool CanSavePassword => _credentials?.IsAvailable == true;

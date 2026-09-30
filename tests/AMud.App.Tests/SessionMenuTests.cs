@@ -5,6 +5,7 @@ using AMud.App.ViewModels;
 using AMud.App.Views;
 using AMud.Core.Model;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 
 namespace AMud.App.Tests;
@@ -62,6 +63,43 @@ public class SessionMenuTests
         foreach (var header in new[] { "Auto-save Layout", "Lock Layout", "Split Window", "Clear Window", "Empty Scrollback", "Save Session Layout" })
             Assert.Contains(header, layout);
         window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_toolbar_has_cMUDs_buttons_and_they_open_what_cMUDs_do()
+    {
+        using var errors = new BindingErrors();
+        await using var h = TransportHarness.Create();
+        var tab = await h.ConnectAsync("Toolbar");
+        var window = Show(h.ViewModel);
+        var toolbar = window.FindControl<StackPanel>("MainToolbar")!;
+        string Caption(Control c) => ((StackPanel)((ContentControl)c).Content!).Children.OfType<TextBlock>().Last().Text!;
+        var buttons = toolbar.Children.OfType<ContentControl>().ToList();
+        Assert.Equal(["Sessions", "Settings", "Library", "Aliases", "Variables", "Paths", "Triggers", "Macros", "Buttons", "Prefs", "Map"],
+            buttons.Select(Caption));
+        UiShots.Save(window, "main-toolbar.png");
+
+        // Triggers: the package editor on triggers.
+        var triggers = (Avalonia.Controls.Button)buttons.Single(b => Caption(b) == "Triggers");
+        triggers.Command!.Execute(triggers.CommandParameter);
+        Ui.Drain();
+        var editor = Assert.Single(h.Windows.SettingsEditors);
+        Assert.Equal([SettingKind.Trigger], editor.KindFilters.Where(f => f.IsChecked).Select(f => f.Kind));
+
+        // Map toggles the map panel.
+        var map = (ToggleButton)buttons.Single(b => Caption(b) == "Map");
+        var shown = h.ViewModel.IsMapperVisible;
+        map.IsChecked = !shown;
+        Ui.Drain();
+        Assert.Equal(!shown, h.ViewModel.IsMapperVisible);
+
+        // Layout › Main Toolbar hides it.
+        h.ViewModel.ToggleToolbarCommand.Execute(null);
+        Ui.Drain();
+        Assert.False(toolbar.IsEffectivelyVisible);
+        h.ViewModel.ToggleToolbarCommand.Execute(null);
+        window.Close();
+        Assert.Empty(errors.Errors);
     }
 
     [AvaloniaFact]

@@ -36,6 +36,24 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         Opened += (_, _) => FocusCommandLine();
         Activated += (_, _) => FocusCommandLine();
         _baseIcon = Icon;
+        SessionsFlyout.Opening += (_, _) => FillSessionsFlyout();
+    }
+
+    private MenuFlyout SessionsFlyout => (MenuFlyout)SessionsButton.Flyout!;
+
+    /// <summary>The toolbar's Sessions ▾: the saved sessions (click one to open it), then Reconnect and Disconnect.</summary>
+    private void FillSessionsFlyout()
+    {
+        SessionsFlyout.Items.Clear();
+        if (ViewModel is not { } vm) return;
+        SessionsFlyout.Items.Add(new MenuItem { Header = "Open Session…", Command = vm.ConnectCommand });
+        var profiles = vm.Library.Profiles.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (profiles.Count > 0) SessionsFlyout.Items.Add(new Separator());
+        foreach (var profile in profiles)
+            SessionsFlyout.Items.Add(new MenuItem { Header = profile.Name, Command = vm.OpenProfileCommand, CommandParameter = profile });
+        SessionsFlyout.Items.Add(new Separator());
+        SessionsFlyout.Items.Add(new MenuItem { Header = "Reconnect", Command = vm.ReconnectCommand });
+        SessionsFlyout.Items.Add(new MenuItem { Header = "Disconnect", Command = vm.DisconnectCommand });
     }
 
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;

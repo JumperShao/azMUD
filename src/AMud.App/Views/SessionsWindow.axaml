@@ -85,8 +85,10 @@
           <TextBox Grid.Row="5" Grid.Column="1" x:Name="PasswordBox" Text="{Binding Password}" PasswordChar="•" RevealPassword="False"
                    PlaceholderText="(optional)" ToolTip.Tip="For auto-login, #PW, %pass and MXP &lt;PASSWORD&gt;" />
 
-          <CheckBox Grid.Row="6" Grid.Column="1" IsChecked="{Binding SavePassword}" IsEnabled="{Binding CanSavePassword}"
-                    Content="{Binding SavePasswordText}" />
+          <StackPanel Grid.Row="6" Grid.Column="1" Spacing="4">
+            <CheckBox IsChecked="{Binding SavePassword}" IsEnabled="{Binding CanSavePassword}" Content="{Binding SavePasswordText}" />
+            <TextBlock Classes="detail" Text="{Binding PasswordNote}" TextWrapping="Wrap" IsVisible="{Binding PasswordUnreadable}" />
+          </StackPanel>
 
           <StackPanel Grid.Row="7" Grid.Column="1" Spacing="4">
             <CheckBox x:Name="AutoLoginBox" IsChecked="{Binding AutoLogin}"

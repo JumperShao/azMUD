@@ -19,22 +19,94 @@
     <!-- Renders the NativeMenu in-window on Windows/Linux; hides itself when the OS shows a global menu bar. -->
     <NativeMenuBar DockPanel.Dock="Top" />
 
-    <!-- Unified title/tool bar. On macOS the client area extends under it, next to the traffic lights. -->
-    <Border DockPanel.Dock="Top" Classes="titleBar">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2" Margin="6,0,0,0">
-          <Button Content="Connect…" Command="{Binding ConnectCommand}" ToolTip.Tip="Open a session in a new tab (the sessions list)" />
-          <Button Content="Reconnect" Command="{Binding ReconnectCommand}" />
-          <Button Content="Disconnect" Command="{Binding DisconnectCommand}" />
+    <!--
+      The main toolbar, as cMUD's (Sessions ▾, Settings, Library | Aliases, Variables, Paths, Triggers, Macros, Buttons |
+      Prefs | Map), in the unified title bar on macOS (the client area extends under it, next to the traffic lights).
+      cMUD's DB and FTP buttons are left out: aMUD has no database module or FTP client.
+    -->
+    <Border DockPanel.Dock="Top" Classes="titleBar" IsVisible="{Binding ShowToolbar}">
+      <Grid ColumnDefinitions="Auto,*">
+        <StackPanel x:Name="MainToolbar" Grid.Column="0" Orientation="Horizontal" Spacing="1" Margin="4,0,0,0">
+          <SplitButton x:Name="SessionsButton" Classes="toolbar" Command="{Binding ConnectCommand}"
+                       ToolTip.Tip="Sessions: open a session (the ▾ lists the saved ones, Reconnect and Disconnect)">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconSessions}" />
+              <TextBlock Text="Sessions" />
+            </StackPanel>
+            <SplitButton.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedLeft" />
+            </SplitButton.Flyout>
+          </SplitButton>
+          <Button Classes="toolbar" Command="{Binding ShowSettingsOfCommand}" CommandParameter="All"
+                  ToolTip.Tip="Settings: the package editor with all of the session's settings (View › All Settings)">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconSettings}" />
+              <TextBlock Text="Settings" />
+            </StackPanel>
+          </Button>
+          <Button Classes="toolbar" Command="{Binding ShowSettingsEditorCommand}"
+                  ToolTip.Tip="Library: the package editor's packages (View › Library)">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconLibrary}" />
+              <TextBlock Text="Library" />
+            </StackPanel>
+          </Button>
+          <Rectangle Classes="toolbarSeparator" />
+          <Button Classes="toolbar" Command="{Binding ShowSettingsOfCommand}" CommandParameter="Alias" ToolTip.Tip="Aliases (View › Aliases)">
+            <StackPanel Classes="toolbarItem">
+              <TextBlock Classes="toolbarGlyph" Text="abc" />
+              <TextBlock Text="Aliases" />
+            </StackPanel>
+          </Button>
+          <Button Classes="toolbar" Command="{Binding ShowSettingsOfCommand}" CommandParameter="Variable" ToolTip.Tip="Variables (View › Variables)">
+            <StackPanel Classes="toolbarItem">
+              <TextBlock Classes="toolbarGlyph" Text="@A" />
+              <TextBlock Text="Variables" />
+            </StackPanel>
+          </Button>
+          <Button Classes="toolbar" Command="{Binding ShowSettingsOfCommand}" CommandParameter="Path" ToolTip.Tip="Paths (View › Paths)">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconPaths}" />
+              <TextBlock Text="Paths" />
+            </StackPanel>
+          </Button>
+          <Button Classes="toolbar" Command="{Binding ShowSettingsOfCommand}" CommandParameter="Trigger" ToolTip.Tip="Triggers (View › Triggers)">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconTriggers}" />
+              <TextBlock Text="Triggers" />
+            </StackPanel>
+          </Button>
+          <Button Classes="toolbar" Command="{Binding ShowSettingsOfCommand}" CommandParameter="Macro" ToolTip.Tip="Macros (View › Macro Keys)">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconMacros}" />
+              <TextBlock Text="Macros" />
+            </StackPanel>
+          </Button>
+          <Button Classes="toolbar" Command="{Binding ShowSettingsOfCommand}" CommandParameter="Button" ToolTip.Tip="Buttons (View › Buttons)">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconButtons}" />
+              <TextBlock Text="Buttons" />
+            </StackPanel>
+          </Button>
+          <Rectangle Classes="toolbarSeparator" />
+          <Button Classes="toolbar" Command="{Binding ShowPreferencesPageCommand}" ToolTip.Tip="Prefs: the Preferences window (Options › General)">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconPrefs}" />
+              <TextBlock Text="Prefs" />
+            </StackPanel>
+          </Button>
+          <Rectangle Classes="toolbarSeparator" />
+          <ToggleButton Classes="toolbar" IsChecked="{Binding IsMapperVisible}"
+                        ToolTip.Tip="Map: show or hide the map panel (Tools › AutoMapper); drag its title to dock or float it">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconMap}" />
+              <TextBlock Text="Map" />
+            </StackPanel>
+          </ToggleButton>
         </StackPanel>
-        <TextBlock Grid.Column="1" Classes="title" Text="{Binding Title}" HorizontalAlignment="Center"
+        <TextBlock Grid.Column="1" Classes="title" Text="{Binding Title}" HorizontalAlignment="Center" Margin="12,0"
                    TextTrimming="CharacterEllipsis" IsHitTestVisible="False"
                    IsVisible="{x:Static svc:PlatformInfo.IsMacOS}" />
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
-          <Button Content="Find" Command="{Binding OpenFindCommand}" ToolTip.Tip="Find in scrollback (Edit › Find…)" />
-          <Button Content="Settings" Command="{Binding ShowSettingsEditorCommand}" ToolTip.Tip="Settings editor (aliases, triggers, …)" />
-          <ToggleButton Content="Map" IsChecked="{Binding IsMapperVisible}" ToolTip.Tip="Show the map panel (Tools › AutoMapper); drag its title to dock or float it" />
-        </StackPanel>
       </Grid>
     </Border>
 

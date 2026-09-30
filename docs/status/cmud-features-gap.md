@@ -1,6 +1,6 @@
 # cMUD feature gap analysis
 
-This compares cMUD 3.34's features with aMUD as it is in the code today (September 2026). The feature list comes from
+This compares cMUD 3.34's features with aMUD as it is in the code today (October 2026; the feature counts were recounted from the tables then). The feature list comes from
 cMUD's official [feature list](https://www.zuggsoft.com/page.php?p=cmud&file=cmud/features.htm) and
 [product comparison](https://www.zuggsoft.com/page.php?p=cmud&file=cmud/compare.htm). The details come from the
 cMUD 3.34 help in `references/extracted/cmud-help/` (the package editor, wizards, sessions, docking, preferences,
@@ -30,20 +30,20 @@ Features (§1–§18, one row per feature):
 
 | Status | Rows | of which planned or in progress |
 |---|---:|---:|
-| Implemented | 141 | 2 |
-| Partial | 31 | 1 |
-| Missing | 40 | 14 |
+| Implemented | 144 | 2 |
+| Partial | 36 | 1 |
+| Missing | 37 | 14 |
 | N/A | 15 | – |
 | In progress (new code, no cMUD equivalent) | 2 | 2 |
-| **Total** | **229** | **19** |
+| **Total** | **234** | **19** |
 
 Preferences (§19, one row per cMUD `%pref` ID; details and scopes in §19):
 
 | Status | IDs |
 |---|---:|
-| Implemented | 202 |
+| Implemented | 203 |
 | Partial | 29 |
-| Missing | 42 |
+| Missing | 41 |
 | N/A | 52 |
 | **Total** | **325** |
 
@@ -71,6 +71,13 @@ Record Path). The sessions, logging and MXP pass added Open Offline, session ico
 reopening the tabs and the window's bounds, `LogAfterTrig` and File › View Log…, MXP `<FRAME>` and `<RELOCATE>`, the MXP
 preferences with the line tags and the debugger's MXP tag table, the MSP sound list, the anti-spam, colour syntax on paste,
 the command-line and status fonts, line spacing and wrap indent, the special-character switches and spell checking.
+The menus pass of early October 2026 laid the session window's menus out as cMUD's (File, Edit, View, Options, Actions,
+Tools, Layout, Window, Help) and added what was behind them: the package editor opened on one kind of setting, Close
+All, Import from PuTTY, New/Append/Close Log, Spell Check, Enable Triggers, Record Alias, Speedwalk to Path, Make Button,
+Add Tab Word, Define Status Bar, Sync Timer, Send File To Server, Execute Script, Command History, Statistics, Clear
+Window, Auto-save Layout and Lock Layout, and cMUD's main toolbar; a denied Keychain prompt no longer risks the saved
+password. The Package Editor's and the AutoMapper's own menu bars and a Preferences window laid out as cMUD's are in
+progress.
 
 ---
 
@@ -249,7 +256,7 @@ Reset Layout restores the default, and cMUD's `.xly` layouts are imported (App R
 | Docking and layouts | Dock to any edge, tab together, float, auto-hide; the layout is saved per session; Load/Save Layout | **Implemented** (September 2026): every tool docks at any edge (drag by its header onto a dock target), tabs with others, floats in an OS window (▾ › Float, Layout › Float Panel), pins as an auto-hide tab and closes; the layout (splits, proportions, tabs, pinned tools, floating windows) is saved per session in `layout.json` and restored on connect; Layout › Reset Layout; File › Import cMUD Layout… reads cMUD's `.xly`, and File › Import brings the package's `.xly` along. Layout › Save Layout As… keeps the tab's layout under a name for the session (`layouts/<name>.json` in its folder), Load Layout… applies one of them, the default layout or aMUD's built-in one, and Save Layout as Default makes it the layout sessions without one of their own start with (`~/.aMUD/layouts/default.json`) | `src/AMud.App/Docking/SessionLayout.cs`, `LayoutState.cs` (`ILayoutStore`), `CmudLayoutImport.cs`, `src/AMud.App/ViewModels/SessionViewModel.Layouts.cs`, `src/AMud.App/Views/SessionView.axaml.cs`, `ToolHostWindow.cs`; `DockLayoutTests`, `CmudLayoutImportTests`, `WindowGapsTests` | – |
 | Auto-hide windows | Fly-out windows on the edges; `%autohide` | **Implemented**: any tool can be pinned to its edge as an auto-hide tab (the pin button, ▾ › Auto Hide) and flies out when clicked; `%autohide` hides or shows a named window or the map (or shows it for 3 s) | `SessionLayout.cs` (pinned tools), `AutoHide` in `SessionViewModel.Features.cs` | – |
 | Window with its own connection | A window object can override the host and port | **Missing** | – | Rarely used (M) |
-| Customizable toolbars and menus | Office-style customization: add, remove and move commands, captions, icons | **Missing** | Fixed `src/AMud.App/Views/MainMenu.cs` | Low priority on macOS (M) |
+| Customizable toolbars and menus | Office-style customization: add, remove and move commands, captions, icons | **Partial** (October 2026): cMUD's main toolbar with its buttons in cMUD's order — Sessions (▾: the saved sessions, Reconnect, Disconnect), Settings, Library, Aliases, Variables, Paths, Triggers, Macros, Buttons, Prefs, Map — as minimal icons over captions (in the title bar on macOS), shown or hidden by Layout › Main Toolbar (`%pref(Toolbar)`); the menus follow cMUD's (see Session window menus). cMUD's DB and FTP buttons are left out (no database module, no FTP), and cMUD's Editor button is not there yet because what cMUD's Editor window is for is unclear (documented for later). Nothing can be customized: no adding, removing or moving commands, no Office themes | `src/AMud.App/Views/MainWindow.axaml`, `Styles/ToolbarIcons.axaml`, `MainMenu.cs`; `SessionMenuTests` | Customization (M, low priority) |
 | Button bar | Push, toggle, multi-state, menu and separator buttons; expanded captions; state variable | **Implemented**: push and toggle buttons, multi-state buttons as cMUD numbers them (0 the master state, 1.. the states) with a menu of their states, separators, menu buttons, expanded captions and tooltips, the state variable | `ButtonBarItemViewModel.cs`, `ButtonBarViewModel.cs`, `src/AMud.App/Views/ButtonBarView.axaml`; `ButtonBarTests`, `ScriptUiFeatureTests` | – |
 | Button appearance and placement | Colours, images, size and position, four button bars on any edge, stacked or right-aligned buttons | **Partial** (September 2026): the imported button options (checked against cMUD's XML exports in `references/extracted/forum-xml`): button and text colours (HTML names, `#rrggbb`, zMUD colour numbers, Delphi TColor numbers; Transparent), a multi-state button's colour per state, Auto Size off (width and height) or the session's `DefButtonWidth`/`DefButtonHeight`, an image from the session folder with Image on Left and Image Margin, Toolbar Style, Inset, Stacked, Align Right, Show on session toolbar, and the Toolbar (PanelNum, 1–4). The four bars go on the edge `Toolbar1`–`Toolbar4` name (top, bottom, left, right or none), as dock strips or, with `ButtonBarStyle` fixed, fixed on the output's edges. Not done: Auto Position off (Top and Left: the buttons are placed in order), cMUD's built-in images (no image shows) and the Value expression | `ButtonAppearance` in `src/AMud.App/ViewModels/ButtonBarViewModel.cs`, `ButtonBarItemViewModel.cs`, `ButtonBarView.axaml`, `SessionLayout.cs` (bar docks), `OutputDocumentView.axaml` (fixed bars); `ButtonBarTests` | Absolute positions and the Value expression (S) |
 | Floating buttons | Unlock the bar and drag buttons anywhere, including over the text | **Missing** | – | Low priority (M) |
@@ -274,7 +281,7 @@ Reset Layout restores the default, and cMUD's `.xly` layouts are imported (App R
 | Composite session | "Save Session As" reopens several sessions and their layout together | **Implemented** (September 2026): File › Save Session As… saves the open tabs as one entry of the sessions list (`amud.composite`: the members' names, a disconnected one marked offline); connecting it opens each member in its own tab with its own saved layout. The open tabs (and the active one) are also reopened at the next start with aMUD's `RestoreSessions` (General › Startup, off by default: cMUD shows the sessions list) | `MainWindowViewModel.Sessions.cs` (`SaveComposite`, `OpenSession(SessionChoice)`, `RecordOpenSessions`, `RestoreOpenSessions`), `AppPreferences.OpenSessions`; `SessionsOfflineRestoreTests` | – |
 | Tabs in their own windows | Each session window can be moved, floated and docked | **Missing · Planned** (docking) | Known gaps in the App README | Docking plan |
 | Session ID | `#SESSION id`; a session named on cMUD's command line | **Implemented** | `--connect "Profile"` (App README), `#SESSION` | – |
-| Password protection | "Prompt for password" before a session opens or is edited; a master password encrypts all passwords | **Partial**: passwords are kept in the Keychain or the platform's store (this replaces the master password); no per-session prompt | `src/AMud.App/Services/Credentials.cs` | Optional Touch ID or password prompt before connecting (S) |
+| Password protection | "Prompt for password" before a session opens or is edited; a master password encrypts all passwords | **Partial**: passwords are kept in the Keychain or the platform's store (this replaces the master password); no per-session prompt. They are read only when a session connects or is shown, and written only when they change. When the macOS Keychain's prompt for a build it does not trust is denied (October 2026), aMUD asks no more that run, never deletes the saved password, says so under the password in the sessions list, and saves a password typed again as a new entry the build may read. Each ad-hoc-signed build is a new identity to the Keychain, so a build asks once for each saved password | `src/AMud.App/Services/Credentials.cs`, `SessionsViewModel.cs`; `CredentialTests` | Optional Touch ID or password prompt before connecting (S); a stable signing identity for the packaged builds (S) |
 | DNS lookup, ping, total play time | Buttons in Edit Session; last-connected time and total time in the status bar | **Missing** | – | (S) |
 | Auto-login | The AutoLog class with `#CH` and `#PW` | **Implemented · In progress** | `src/AMud.App/Session/AutoLog.cs` | In progress |
 | Auto-reconnect | Up to 20 tries (10 s, then 60 s apart); yellow tab dot | **Implemented** (September 2026): after the MUD closed the connection or the network failed, the output counts down to each try (one line, updated each second, with Cancel and Reconnect now links); 20 tries, the first 10 `ConnTime` seconds apart, the rest `ConnTime2` apart (Preferences › Session › Connection, per session with an All sessions default, on by default as in cMUD); never after Disconnect, `#DISCONNECT` or a quit command (aMUD's `QuitCommands`), Disconnect and File › Reconnect cancel the countdown; the tab's dot is yellow after an automatic reconnect; onConnect's ReconnectFlag is 1. aMUD's `ConnRetries` allows fewer than 20 tries, never more | `src/AMud.Client/Net/AutoReconnect.cs`, `src/AMud.App/ViewModels/SessionViewModel.Reconnect.cs`; `AutoReconnectTests` (Client and App, on in-memory transports) | – |
@@ -460,9 +467,9 @@ aMUD's own (`RestoreWindow`, `RestoreSessions`, `WindowMaximized`, `MXPTags`, `M
 
 | aMUD status | IDs |
 |---|---:|
-| Implemented | 202 |
+| Implemented | 203 |
 | Partial | 29 |
-| Missing | 42 |
+| Missing | 41 |
 | N/A | 52 |
 
 A further 18 options have no `%pref` ID (13 implemented, 2 partial, 0 missing, 3 N/A).
@@ -481,7 +488,7 @@ A further 18 options have no `%pref` ID (13 implemented, 2 partial, 0 missing, 3
 | `AutoSave` | Saves the settings on exit without asking | Listed (cMUD saves in the background) | L → Profile | **Implemented**: what scripts and the UI change is saved in the background a few seconds later (`ProfileLibrary.MarkDirty`, debounced), and when the session closes, on `#SAVE` and from the settings editor |
 | `PromptSave` | Asks before saving | Listed (zMUD leftover) | L → – | **N/A**: saving is automatic |
 | `Backup` | Keeps backup files when saving | Listed | G → App | **Partial**: saves are atomic (temp file and rename: `AppPaths.WriteAllTextAtomic`, `ProfileStore`) and `#BACKUP` works, but no backup copies are kept |
-| `Toolbar` | Shows the main toolbar | Listed | G → App | **Missing**: there is no toolbar, only the title-bar buttons |
+| `Toolbar` | Shows the main toolbar | Listed | G → App | **Implemented** (October 2026): cMUD's main toolbar, Layout › Main Toolbar |
 | `HelpTips` | Pop-up hints over controls | Listed | G → App | **Implemented**: tooltips are always on |
 | `Clock` | Clock next to the command line | Page (Command line) | G → App | **Implemented**: `%pref(Clock)`, Preferences › Command line (on by default, as in cMUD): the clock at the right of the command line (`CommandLineClock`) |
 | `TwentyFourhr` | 24-hour clock | Page (Command line) | G → App | **Implemented**: `%pref(TwentyFourhr)`, Preferences › Command line (off: 12-hour with am/pm, as in cMUD) |
