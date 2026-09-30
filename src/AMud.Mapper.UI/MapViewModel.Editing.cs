@@ -94,6 +94,40 @@ public sealed partial class MapViewModel
         }
     }
 
+    /// <summary>
+    /// Snap to Grid (cMUD's View › Grid › Snap to Grid, the map's <c>Snap</c> preference): new and dragged rooms and link
+    /// bends snap to the zone's grid; off, they go where they are put (whole map units).
+    /// </summary>
+    public bool SnapToGrid
+    {
+        get => _snapToGrid;
+        set
+        {
+            if (_snapToGrid == value) return;
+            _snapToGrid = value;
+            OnPropertyChanged();
+        }
+    }
+
+    private bool _snapToGrid = true;
+
+    /// <summary>
+    /// Drag to Select rooms (cMUD's View menu, the map's <c>DragSelect</c> preference): in edit mode, dragging on empty
+    /// space draws a selection box; off, it scrolls the map as it does outside edit mode.
+    /// </summary>
+    public bool DragSelect
+    {
+        get => _dragSelect;
+        set
+        {
+            if (_dragSelect == value) return;
+            _dragSelect = value;
+            OnPropertyChanged();
+        }
+    }
+
+    private bool _dragSelect = true;
+
     /// <summary>True when editing is possible (an editor, a map and a displayed zone).</summary>
     public bool CanEdit => _editor is not null && _database is not null && Zone is not null;
 
@@ -365,9 +399,13 @@ public sealed partial class MapViewModel
 
     // ------------------------------------------------------------------ grid
 
-    /// <summary>Snaps a map point to the displayed zone's grid (room centres sit on grid points).</summary>
+    /// <summary>
+    /// Snaps a map point to the displayed zone's grid (room centres sit on grid points); with <see cref="SnapToGrid"/>
+    /// off, rounds it to whole map units.
+    /// </summary>
     public (int X, int Y) Snap(Point map)
     {
+        if (!_snapToGrid) return ((int)Math.Round(map.X), (int)Math.Round(map.Y));
         var zone = Zone;
         var gx = zone?.GridXInc > 0 ? zone.GridXInc : MapZone.DefaultRoomSize;
         var gy = zone?.GridYInc > 0 ? zone.GridYInc : MapZone.DefaultRoomSize;
@@ -382,6 +420,7 @@ public sealed partial class MapViewModel
     /// </summary>
     public (int X, int Y) SnapBend(Point map)
     {
+        if (!_snapToGrid) return ((int)Math.Round(map.X), (int)Math.Round(map.Y));
         var zone = Zone;
         var gx = (zone?.GridXInc > 0 ? zone.GridXInc : MapZone.DefaultRoomSize) / 2.0;
         var gy = (zone?.GridYInc > 0 ? zone.GridYInc : MapZone.DefaultRoomSize) / 2.0;

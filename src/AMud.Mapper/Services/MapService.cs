@@ -880,6 +880,26 @@ public sealed class MapService : IMapService
         }
     }
 
+    /// <summary>
+    /// The start location (cMUD's Actions › Set start location, <c>[Startup] StartRoom</c> with <c>DoStart</c>): where a
+    /// session starts when it opens the map, or -1 when none is set or the room is gone.
+    /// </summary>
+    public int StartRoomId =>
+        Preferences is { DoStart: true, StartRoom: > 0 and var room } && Database.GetRoom(room) is not null ? room : -1;
+
+    /// <summary>
+    /// Makes <paramref name="updated"/> the map's preferences and writes what changed into the map's <c>.ini</c> (next to
+    /// the <c>.dbm</c>; only the changed keys, see <see cref="MapPreferences.SaveChanges"/>). A map without a file only
+    /// applies them. Throws <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when the file cannot
+    /// be written (the preferences are then not applied).
+    /// </summary>
+    public void SavePreferences(MapPreferences updated)
+    {
+        var original = Preferences;
+        if (Database.FilePath is { } file) updated.SaveChanges(Path.ChangeExtension(file, ".ini"), original);
+        ApplyPreferences(updated);
+    }
+
     /// <summary>The rooms highlighted by <c>#PATHHIGH</c> (empty when nothing is highlighted).</summary>
     public IReadOnlyList<int> HighlightedRooms { get; private set; } = [];
 

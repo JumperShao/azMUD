@@ -31,6 +31,20 @@
   </Style>
 
   <!-- Mapper panel -->
+  <!-- The map panel's own menu bar (cMUD's AutoMapper window menus): compact, on the panel's chrome. -->
+  <Style Selector="Menu.mapMenu">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="Padding" Value="2,0" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="Menu.mapMenu > MenuItem">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="Menu.mapMenu MenuItem MenuItem">
+    <Setter Property="FontSize" Value="12" />
+  </Style>
   <Style Selector="Border.mapToolbar">
     <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />

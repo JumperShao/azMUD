@@ -5,13 +5,133 @@
              xmlns:mm="using:AMud.Mapper.Model"
              x:Class="AMud.App.Views.MapPanel"
              x:DataType="vm:MapperViewModel">
-  <!-- The mapper: toolbar, breadcrumb, the AMud.Mapper.UI map view (with the zone list and search results beside it) and
-       a status line with the direction queue. The view of the Map dock tool: docked in the main window or floating in its
-       own window. -->
+  <!-- The mapper (cMUD's AutoMapper window): its menu bar, toolbar, breadcrumb, the AMud.Mapper.UI map view (with the zone
+       list and search results beside it) and a status line with the direction queue. The view of the Map dock tool: docked
+       in the main window or floating in its own window, so the menus are in the panel, not the OS menu bar. -->
   <DockPanel>
-    <Border DockPanel.Dock="Top" Classes="mapToolbar">
+    <!-- cMUD's mapper menus, in cMUD's order. Items aMUD cannot have (Print, Lock Toolbars, Customize toolbars, Relink
+         Link, the configuration wizard) are left out; see the App README (Mapper). -->
+    <Menu x:Name="MapMenu" DockPanel.Dock="Top" Classes="mapMenu">
+      <MenuItem Header="File">
+        <MenuItem Header="New" Command="{Binding NewMapCommand}" />
+        <MenuItem Header="Open…" Command="{Binding OpenMapCommand}" />
+        <MenuItem Header="Save As…" Command="{Binding SaveMapAsCommand}" IsEnabled="{Binding HasMap}" />
+        <Separator />
+        <MenuItem Header="Off" ToggleType="Radio" GroupName="MapperMode" IsChecked="{Binding IsModeOff, Mode=OneWay}"
+                  Command="{Binding SetModeCommand}" CommandParameter="Off" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Follow" ToggleType="Radio" GroupName="MapperMode" IsChecked="{Binding IsModeFollow, Mode=OneWay}"
+                  Command="{Binding SetModeCommand}" CommandParameter="Follow" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Map" ToggleType="Radio" GroupName="MapperMode" IsChecked="{Binding IsModeMap, Mode=OneWay}"
+                  Command="{Binding SetModeCommand}" CommandParameter="Map" IsEnabled="{Binding HasMap}" />
+        <Separator />
+        <MenuItem Header="Exit" Command="{Binding ExitCommand}" />
+      </MenuItem>
+      <MenuItem Header="Edit">
+        <MenuItem Header="Move…" Command="{Binding MoveSelectionCommand}" InputGesture="Ctrl+M" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Move Rooms to Zone…" Command="{Binding MoveSelectionToZoneCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Merge Rooms" Command="{Binding MergeSelectionCommand}" InputGesture="Ctrl+G" IsEnabled="{Binding HasMap}" />
+        <Separator />
+        <MenuItem Header="Delete" Command="{Binding DeleteSelectionCommand}" IsEnabled="{Binding HasMap}" />
+        <Separator />
+        <MenuItem Header="Add Link" Command="{Binding AddLinkCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Add Room" Command="{Binding AddRoomToolCommand}" IsEnabled="{Binding HasMap}" />
+        <Separator />
+        <MenuItem Header="Find Room" Command="{Binding FindRoomCommand}" InputGesture="Ctrl+F" IsEnabled="{Binding HasMap}" />
+        <Separator />
+        <MenuItem Header="Portals…" Command="{Binding ShowPortalsCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Room Properties…" Command="{Binding RoomPropertiesCommand}" InputGesture="Ctrl+P" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Map Properties…" Command="{Binding ShowMapPropertiesCommand}" InputGesture="Ctrl+O" IsEnabled="{Binding HasMap}" />
+      </MenuItem>
+      <MenuItem Header="View">
+        <MenuItem Header="Toolbars">
+          <MenuItem Header="Main Toolbar" ToggleType="CheckBox" IsChecked="{Binding ShowMainToolbar, Mode=OneWay}"
+                    Command="{Binding ToggleToolbarCommand}" CommandParameter="Main" />
+          <MenuItem Header="Draw" ToggleType="CheckBox" IsChecked="{Binding ShowDrawToolbar, Mode=OneWay}"
+                    Command="{Binding ToggleToolbarCommand}" CommandParameter="Draw" />
+          <MenuItem Header="Tracking" ToggleType="CheckBox" IsChecked="{Binding ShowTrackingToolbar, Mode=OneWay}"
+                    Command="{Binding ToggleToolbarCommand}" CommandParameter="Tracking" />
+          <MenuItem Header="Room Name" ToggleType="CheckBox" IsChecked="{Binding ShowRoomNameBar, Mode=OneWay}"
+                    Command="{Binding ToggleToolbarCommand}" CommandParameter="RoomName" />
+          <MenuItem Header="Zone" ToggleType="CheckBox" IsChecked="{Binding ShowZoneToolbar, Mode=OneWay}"
+                    Command="{Binding ToggleToolbarCommand}" CommandParameter="Zone" />
+        </MenuItem>
+        <MenuItem Header="Grid" IsEnabled="{Binding HasMap}">
+          <MenuItem Header="Grid" ToggleType="CheckBox" IsChecked="{Binding ShowGrid, Mode=OneWay}" Command="{Binding ToggleGridCommand}" />
+          <MenuItem Header="Snap to Grid" ToggleType="CheckBox" IsChecked="{Binding SnapToGrid, Mode=OneWay}" Command="{Binding ToggleSnapToGridCommand}" />
+          <!-- cMUD's X spacing / Y spacing are text boxes in this menu; in aMUD they are in Edit › Map Properties. -->
+        </MenuItem>
+        <MenuItem Header="Show Panels" ToggleType="CheckBox" IsChecked="{Binding ShowZoneList, Mode=OneWay}"
+                  Command="{Binding ToggleZoneListCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Drag to Select Rooms" ToggleType="CheckBox" IsChecked="{Binding DragSelect, Mode=OneWay}"
+                  Command="{Binding ToggleDragSelectCommand}" IsEnabled="{Binding HasMap}" />
+        <Separator />
+        <MenuItem Header="Zoom In" Command="{Binding ZoomInCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Zoom Out" Command="{Binding ZoomOutCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Normal Size" Command="{Binding NormalSizeCommand}" IsEnabled="{Binding HasMap}" />
+        <Separator />
+        <MenuItem Header="Center on Selected Room" Command="{Binding CenterOnSelectedCommand}" InputGesture="Ctrl+Q" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Center on Current Room" Command="{Binding CenterOnMeCommand}" InputGesture="Ctrl+W" IsEnabled="{Binding HasMap}" />
+        <Separator />
+        <MenuItem Header="Spreadsheet View…" Command="{Binding ShowSpreadsheetCommand}" IsEnabled="{Binding HasMap}" />
+      </MenuItem>
+      <MenuItem Header="Zone">
+        <MenuItem Header="New Zone…" Command="{Binding NewZoneCommand}" IsEnabled="{Binding HasMap}" />
+        <Separator />
+        <MenuItem Header="Rename…" Command="{Binding RenameZoneCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Delete Zone…" Command="{Binding DeleteZoneCommand}" IsEnabled="{Binding HasMap}" />
+        <Separator />
+        <MenuItem Header="Zone Script…" Command="{Binding EditZoneScriptOfViewCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Keyboard Creation" ToggleType="CheckBox" IsChecked="{Binding KeyboardCreation, Mode=OneWay}"
+                  Command="{Binding ToggleKeyboardCreationCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Refresh" Command="{Binding RefreshCommand}" IsEnabled="{Binding HasMap}" />
+      </MenuItem>
+      <MenuItem Header="Actions">
+        <MenuItem Header="Speedwalk Mode" IsEnabled="{Binding HasMap}">
+          <MenuItem Header="Fast Mode" ToggleType="Radio" GroupName="SpeedwalkMode" IsChecked="{Binding IsWalkFast, Mode=OneWay}"
+                    Command="{Binding SetWalkModeCommand}" CommandParameter="Fast" />
+          <MenuItem Header="Safe Mode" ToggleType="Radio" GroupName="SpeedwalkMode" IsChecked="{Binding IsWalkSafe, Mode=OneWay}"
+                    Command="{Binding SetWalkModeCommand}" CommandParameter="Safe" />
+          <MenuItem Header="Slow Mode" ToggleType="Radio" GroupName="SpeedwalkMode" IsChecked="{Binding IsWalkSlow, Mode=OneWay}"
+                    Command="{Binding SetWalkModeCommand}" CommandParameter="Slow" />
+        </MenuItem>
+        <Separator />
+        <MenuItem Header="Recall" Command="{Binding RecallCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Set Current Position" Command="{Binding SetCurrentPositionCommand}" IsEnabled="{Binding HasMap}" />
+        <Separator />
+        <MenuItem Header="Set Recall Location" Command="{Binding SetRecallLocationCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Set Start Location" Command="{Binding SetStartLocationCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Clear Start Location" Command="{Binding ClearStartLocationCommand}" IsEnabled="{Binding HasStartLocation}" />
+        <Separator />
+        <MenuItem Header="Look (Reload Room Info)" Command="{Binding LookRoomCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Find Location on MUD" Command="{Binding FindLocationCommand}" IsEnabled="{Binding HasMap}" />
+      </MenuItem>
+      <MenuItem Header="Config">
+        <MenuItem Header="Import Config">
+          <MenuItem Header="From zfg File…" Command="{Binding ImportConfigCommand}" CommandParameter="zfg" />
+          <MenuItem Header="From txt File…" Command="{Binding ImportConfigCommand}" CommandParameter="txt" />
+          <MenuItem Header="From Clipboard" Command="{Binding ImportConfigCommand}" CommandParameter="clipboard" />
+        </MenuItem>
+        <MenuItem Header="Export Config">
+          <MenuItem Header="To txt File…" Command="{Binding ExportConfigCommand}" CommandParameter="txt" />
+          <MenuItem Header="To Clipboard" Command="{Binding ExportConfigCommand}" CommandParameter="clipboard" />
+        </MenuItem>
+        <MenuItem Header="Save Config" Command="{Binding SaveConfigCommand}" />
+        <Separator />
+        <MenuItem Header="Configuration Settings…" Command="{Binding ShowPreferencesCommand}" />
+      </MenuItem>
+      <MenuItem Header="Help">
+        <MenuItem Header="Getting Started with the Mapper" Command="{Binding ShowHelpTopicCommand}" CommandParameter="1. Architecture (cMUD 3)" />
+        <MenuItem Header="Editing the Map" Command="{Binding ShowHelpTopicCommand}" CommandParameter="5. Room creation and matching (Map mode)" />
+        <MenuItem Header="Configuring the Mapper" Command="{Binding ShowHelpTopicCommand}" CommandParameter="3. Room detection (how the automapper reads MUD output)" />
+        <MenuItem Header="Using Zones" Command="{Binding ShowHelpTopicCommand}" CommandParameter="8. Zones" />
+        <MenuItem Header="Speedwalking with the Map" Command="{Binding ShowHelpTopicCommand}" CommandParameter="6. Speedwalking with the map" />
+      </MenuItem>
+    </Menu>
+
+    <Border DockPanel.Dock="Top" Classes="mapToolbar" IsVisible="{Binding HasToolbar}">
       <WrapPanel>
-        <ComboBox x:Name="ZonePicker" ItemsSource="{Binding Zones}" SelectedItem="{Binding SelectedZone}"
+        <!-- Zone toolbar -->
+        <ComboBox x:Name="ZonePicker" ItemsSource="{Binding Zones}" SelectedItem="{Binding SelectedZone}" IsVisible="{Binding ShowZoneToolbar}"
                   MinWidth="130" MaxWidth="220" IsEnabled="{Binding HasMap}" ToolTip.Tip="Zone">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="mm:MapZone">
@@ -19,19 +139,21 @@
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
-        <StackPanel Orientation="Horizontal">
+        <!-- Main toolbar: level and zoom -->
+        <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowMainToolbar}">
           <Button Content="▲" Command="{Binding LevelUpCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Level up (Page Up)" />
           <TextBlock Text="{Binding LevelText}" MinWidth="16" TextAlignment="Center" ToolTip.Tip="Level" />
           <Button Content="▼" Command="{Binding LevelDownCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Level down (Page Down)" />
         </StackPanel>
-        <StackPanel Orientation="Horizontal">
+        <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowMainToolbar}">
           <Button Content="−" Command="{Binding ZoomOutCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Zoom out" />
           <TextBlock Text="{Binding ZoomText}" MinWidth="34" TextAlignment="Center" />
           <Button Content="+" Command="{Binding ZoomInCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Zoom in" />
           <Button Content="Fit" Command="{Binding ZoomToFitCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Fit the level into the view" />
           <Button Content="Zone" Command="{Binding ZoneOverviewCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Zone overview: fit the whole zone (every level)" />
         </StackPanel>
-        <StackPanel Orientation="Horizontal">
+        <!-- Tracking toolbar -->
+        <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowTrackingToolbar}">
           <Button Content="◎" Command="{Binding CenterOnMeCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Centre on my location (Home)" />
           <ToggleButton Content="Follow" IsChecked="{Binding FollowCurrentRoom}" IsEnabled="{Binding HasMap}"
                         ToolTip.Tip="Follow my location (switch zone and level, keep it centred)" />
@@ -42,7 +164,8 @@
                     IsEnabled="{Binding HasMap}" MinWidth="76"
                     ToolTip.Tip="Walk mode (%walkmode): Fast sends every step and jumps, Safe sends every step and follows the MUD, Slow sends one step at a time" />
         </StackPanel>
-        <StackPanel Orientation="Horizontal">
+        <!-- Draw toolbar -->
+        <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowDrawToolbar}">
           <ToggleButton x:Name="EditToggle" Content="Edit" IsChecked="{Binding EditMode}" IsEnabled="{Binding HasMap}"
                         ToolTip.Tip="Edit mode (unlock the map): drag rooms and labels, drag from a room edge to link, right-click for more" />
           <StackPanel Orientation="Horizontal" IsVisible="{Binding EditMode}">
@@ -54,7 +177,8 @@
             <Button Content="✕" Command="{Binding DeleteSelectionCommand}" ToolTip.Tip="Delete the selection (Delete)" />
           </StackPanel>
         </StackPanel>
-        <StackPanel Orientation="Horizontal">
+        <!-- Main toolbar: search, zone list, favourites, preferences -->
+        <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowMainToolbar}">
           <TextBox x:Name="SearchBox" Classes="mapSearch" Text="{Binding SearchText}" PlaceholderText="Find room…" Width="130"
                    IsEnabled="{Binding HasMap}" ToolTip.Tip="Find rooms by name, vnum, key or short name" />
           <ToggleButton Content="Zones" IsChecked="{Binding ShowZoneList}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Show the zone list" />
@@ -65,7 +189,13 @@
       </WrapPanel>
     </Border>
 
-    <Border DockPanel.Dock="Top" Classes="mapBreadcrumb" IsVisible="{Binding HasMap}">
+    <Border DockPanel.Dock="Top" Classes="mapBreadcrumb">
+      <Border.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="HasMap" />
+          <Binding Path="ShowZoneToolbar" />
+        </MultiBinding>
+      </Border.IsVisible>
       <StackPanel Orientation="Horizontal" Spacing="2">
         <ItemsControl ItemsSource="{Binding ZonePath}">
           <ItemsControl.ItemsPanel>
@@ -114,7 +244,8 @@
           <Button x:Name="ClearQueueButton" Classes="queueButton" Content="✕" Command="{Binding ClearQueueCommand}"
                   ToolTip.Tip="Clear the direction queue and stop walking" />
         </StackPanel>
-        <TextBlock Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}" />
+        <TextBlock Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}"
+                   IsVisible="{Binding ShowRoomNameBar}" />
       </DockPanel>
     </Border>
 

@@ -108,6 +108,8 @@ public sealed partial class MapperViewModel : ViewModelBase
     {
         var prefs = _map?.Preferences ?? new MapPreferences();
         View.Settings = MapRenderSettings.FromPreferences(prefs, _theme, UseCmudColors);
+        View.SnapToGrid = prefs.Snap;
+        View.DragSelect = prefs.DragSelect;
     }
 
     // ------------------------------------------------------------------ toolbar
@@ -385,11 +387,13 @@ public sealed partial class MapperViewModel : ViewModelBase
             mapper.SettingsChanged += OnSettingsChanged;
             ProfileName = mapper.Profile.Name;
         }
+        LoadToolbars();
         SetMap(mapper?.Map);
         OnPropertyChanged(nameof(Mapper));
         OnPropertyChanged(nameof(Mode));
         OnPropertyChanged(nameof(UseCmudColors));
         OnPropertyChanged(nameof(WalkMode));
+        RefreshMenuState();
     }
 
     private void OnMapChanged(object? sender, EventArgs e)
@@ -399,13 +403,18 @@ public sealed partial class MapperViewModel : ViewModelBase
         OnPropertyChanged(nameof(StatusText));
     }
 
-    private void OnModeChanged(object? sender, EventArgs e) => OnPropertyChanged(nameof(Mode));
+    private void OnModeChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(Mode));
+        RefreshMenuState();
+    }
 
     private void OnSettingsChanged(object? sender, EventArgs e)
     {
         RefreshRenderSettings();
         OnPropertyChanged(nameof(UseCmudColors));
         OnPropertyChanged(nameof(WalkMode));
+        RefreshMenuState();
     }
 
     private void OnWalkChanged(object? sender, EventArgs e)
@@ -466,6 +475,8 @@ public sealed partial class MapperViewModel : ViewModelBase
         if (SearchText.Length > 0) Search(SearchText);
         RefreshLocations();
         RefreshFavorites();
+        if (map is null) KeyboardCreation = false;
+        RefreshMenuState();
     }
 
     private void OnPathHighlighted(object? sender, EventArgs e) => RefreshPath();

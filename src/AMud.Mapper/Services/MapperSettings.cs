@@ -163,6 +163,70 @@ public sealed class MapperSettings
         return new RgbColor((byte)(v >> 16), (byte)(v >> 8), (byte)v);
     }
 
+    // ------------------------------------------------------------------ configuration text (Config › Export / Import)
+
+    /// <summary>Section of <see cref="ToConfigText"/>.</summary>
+    public const string ConfigSection = "Mapper";
+
+    /// <summary>
+    /// The mapper configuration as text for Config › Export config (cMUD's own export format is not documented, so this
+    /// is aMUD's): an INI <c>[Mapper]</c> section with the <see cref="Save"/> keys without their <c>amud.mapper.</c>
+    /// prefix, one <c>failure=</c> line per failure message. <see cref="FromConfigText"/> reads it back.
+    /// </summary>
+    public string ToConfigText()
+    {
+        var options = new Dictionary<string, string>(StringComparer.Ordinal);
+        Save(options);
+        var text = new System.Text.StringBuilder();
+        text.Append("; aMUD mapper configuration: room capture, failed moves, walking\r\n");
+        text.Append('[').Append(ConfigSection).Append("]\r\n");
+        foreach (var (key, value) in options)
+        {
+            var name = key[KeyPrefix.Length..];
+            if (name == "failures")
+                foreach (var failure in FailurePatterns.Where(p => p.Trim().Length > 0)) text.Append("failure=").Append(failure).Append("\r\n");
+            else text.Append(name).Append('=').Append(value).Append("\r\n");
+        }
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// Reads a mapper configuration (<see cref="ToConfigText"/>'s <c>[Mapper]</c> section; <c>amud.mapper.*</c> keys are
+    /// accepted in any section) over <paramref name="baseline"/>: keys that are present override it. Returns null when the
+    /// text has no mapper keys.
+    /// </summary>
+    public static MapperSettings? FromConfigText(string text, MapperSettings? baseline = null)
+    {
+        var options = new Dictionary<string, string>(StringComparer.Ordinal);
+        (baseline ?? new MapperSettings()).Save(options);
+        var section = "";
+        var found = 0;
+        List<string>? failures = null;
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line[0] == ';') continue;
+            if (line[0] == '[' && line[^1] == ']')
+            {
+                section = line[1..^1].Trim();
+                continue;
+            }
+            var eq = line.IndexOf('=');
+            if (eq <= 0) continue;
+            var key = line[..eq].Trim();
+            var value = line[(eq + 1)..].Trim();
+            if (key.StartsWith(KeyPrefix, StringComparison.OrdinalIgnoreCase)) key = key[KeyPrefix.Length..];
+            else if (!string.Equals(section, ConfigSection, StringComparison.OrdinalIgnoreCase)) continue;
+            key = key.ToLowerInvariant();
+            found++;
+            if (key == "failure") (failures ??= []).Add(value);
+            else options[KeyPrefix + key] = value;
+        }
+        if (found == 0) return null;
+        if (failures is not null) options[KeyPrefix + "failures"] = string.Join("\n", failures);
+        return Load(options);
+    }
+
     // ------------------------------------------------------------------ persistence
 
     /// <summary>Reads the settings from profile options (missing keys keep the defaults).</summary>

@@ -1,0 +1,52 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AMud.App.ViewModels"
+        x:Class="AMud.App.Views.PortalsWindow"
+        x:DataType="vm:PortalsViewModel"
+        Title="{Binding Title}"
+        Width="620" Height="440" MinWidth="460" MinHeight="300"
+        WindowStartupLocation="CenterOwner">
+  <!-- The map's portals (PortalTbl, #PORTAL): commands leading from anywhere to one room, used by the pathfinder. -->
+  <DockPanel Margin="16">
+    <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,10,0,0">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBox x:Name="NewCommandBox" Text="{Binding NewCommand}" Width="200" PlaceholderText="Command, e.g. recall"
+                 IsEnabled="{Binding CanAddPortal}" />
+        <Button Content="Add Portal" Command="{Binding AddCommand}" IsEnabled="{Binding CanAddPortal}" />
+        <TextBlock Classes="detail" Text="{Binding TargetText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+      <TextBlock Text="{Binding Error}" Foreground="#D9534F" TextWrapping="Wrap"
+                 IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      <DockPanel>
+        <Button DockPanel.Dock="Left" Content="Remove" Command="{Binding RemoveCommand}" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+          <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
+          <Button Content="OK" Command="{Binding OkCommand}" IsDefault="True" Classes="accent" />
+        </StackPanel>
+      </DockPanel>
+    </StackPanel>
+
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,70,70,2*" Margin="8,0,8,4">
+      <TextBlock Classes="fieldLabel" Text="Command" />
+      <TextBlock Grid.Column="1" Classes="fieldLabel" Text="Cost" />
+      <TextBlock Grid.Column="2" Classes="fieldLabel" Text="Enabled" />
+      <TextBlock Grid.Column="3" Classes="fieldLabel" Text="Leads to" />
+    </Grid>
+    <Grid>
+      <ListBox x:Name="PortalList" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:PortalRow">
+            <Grid ColumnDefinitions="*,70,70,2*" ColumnSpacing="6">
+              <TextBox Text="{Binding Command}" />
+              <NumericUpDown Grid.Column="1" Value="{Binding Cost}" Minimum="0" Maximum="100000" FormatString="0" ShowButtonSpinner="False" />
+              <CheckBox Grid.Column="2" IsChecked="{Binding Enabled}" HorizontalAlignment="Center" />
+              <TextBlock Grid.Column="3" Text="{Binding RoomText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock Classes="detail" Text="The map has no portals." HorizontalAlignment="Center" VerticalAlignment="Center"
+                 IsVisible="{Binding HasNoPortals}" />
+    </Grid>
+  </DockPanel>
+</Window>

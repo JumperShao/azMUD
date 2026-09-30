@@ -18,6 +18,12 @@ public sealed class MapPreferences
     public bool AlwaysConnect { get; set; }
     public bool AutoConnect { get; set; }
     public bool ShowGrid { get; set; }
+
+    /// <summary>Snap to Grid (<c>Snap</c>): dragged rooms, new rooms and bends snap to the zone's grid.</summary>
+    public bool Snap { get; set; } = true;
+
+    /// <summary>Drag to Select rooms (<c>DragSelect</c>): dragging on empty map space selects (off: it scrolls the map).</summary>
+    public bool DragSelect { get; set; } = true;
     public int GridInc { get; set; }
     public int GridIncY { get; set; }
     public bool UseRoomName { get; set; }
@@ -57,7 +63,13 @@ public sealed class MapPreferences
     public int MapHue { get; set; } = -1;
 
     // [Startup]
+    /// <summary>The start location (<c>StartRoom</c>, a room key; 0 = none).</summary>
     public int StartRoom { get; set; }
+
+    /// <summary>Start at <see cref="StartRoom"/> when the map is opened (<c>DoStart</c>).</summary>
+    public bool DoStart { get; set; }
+
+    /// <summary>The recall location (<c>RecallRoom</c>, a room key; 0 = none): where <c>#RECALL</c> goes.</summary>
     public int RecallRoom { get; set; }
 
     /// <summary>Raw key/values by "Section.Key", including keys not modelled above.</summary>
@@ -130,6 +142,8 @@ public sealed class MapPreferences
         p.AlwaysConnect = B("Options.AlwaysConnect", p.AlwaysConnect);
         p.AutoConnect = B("Options.AutoConnect", p.AutoConnect);
         p.ShowGrid = B("Options.ShowGrid", p.ShowGrid);
+        p.Snap = B("Options.Snap", p.Snap);
+        p.DragSelect = B("Options.DragSelect", p.DragSelect);
         p.GridInc = I("Options.GridInc", p.GridInc);
         p.GridIncY = I("Options.GridIncY", p.GridIncY);
         p.UseRoomName = B("Options.UseRoomName", p.UseRoomName);
@@ -158,7 +172,144 @@ public sealed class MapPreferences
         p.DimColor = C("Colors.DimColor", p.DimColor);
         p.MapHue = I("Colors.MapHue", p.MapHue);
         p.StartRoom = I("Startup.StartRoom", p.StartRoom);
+        p.DoStart = B("Startup.DoStart", p.DoStart);
         p.RecallRoom = I("Startup.RecallRoom", p.RecallRoom);
         return p;
+    }
+
+    // ------------------------------------------------------------------ writing the .ini
+
+    /// <summary>
+    /// The modelled keys as cMUD writes them (<c>Section.Key</c> → text: booleans 0/1, colours as <c>TColor</c> numbers).
+    /// </summary>
+    public IReadOnlyDictionary<string, string> IniValues()
+    {
+        static string B(bool b) => b ? "1" : "0";
+        static string I(int n) => n.ToString(CultureInfo.InvariantCulture);
+        return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Options.AutoDoor"] = B(AutoDoor),
+            ["Options.SaveDoorPath"] = B(SaveDoorPath),
+            ["Options.DefDoor"] = DefaultDoor,
+            ["Options.SendDoorDir"] = B(SendDoorDir),
+            ["Options.ConnectStub"] = B(ConnectStub),
+            ["Options.AlwaysConnect"] = B(AlwaysConnect),
+            ["Options.AutoConnect"] = B(AutoConnect),
+            ["Options.ShowGrid"] = B(ShowGrid),
+            ["Options.Snap"] = B(Snap),
+            ["Options.DragSelect"] = B(DragSelect),
+            ["Options.GridInc"] = I(GridInc),
+            ["Options.GridIncY"] = I(GridIncY),
+            ["Options.UseRoomName"] = B(UseRoomName),
+            ["Options.ShowRoomNum"] = B(ShowRoomNum),
+            ["Options.ShowTested"] = B(ShowTested),
+            ["Options.DrawDoNotEnter"] = B(DrawDoNotEnter),
+            ["Options.FillAbove"] = B(FillAbove),
+            ["Options.FillBelow"] = B(FillBelow),
+            ["Options.AutoCenter"] = B(AutoCenter),
+            ["Options.ShowPath"] = B(ShowPath),
+            ["Options.LookCommand"] = LookCommand,
+            ["Options.MapSpeed"] = I(MapSpeed),
+            ["Options.ParseMode"] = I(ParseMode),
+            ["Options.FontName"] = FontName,
+            ["Options.FontSize"] = I(FontSize),
+            ["Options.FontStyle"] = I(FontStyle),
+            ["Options.FontCol"] = I(FontColor.Value),
+            ["Colors.Color"] = I(Background.Value),
+            ["Colors.RoomCol"] = I(RoomColor.Value),
+            ["Colors.LineCol"] = I(LineColor.Value),
+            ["Colors.SelectCol"] = I(SelectColor.Value),
+            ["Colors.AboveCol"] = I(AboveColor.Value),
+            ["Colors.BelowCol"] = I(BelowColor.Value),
+            ["Colors.GridCol"] = I(GridColor.Value),
+            ["Colors.HighlightColor"] = I(HighlightColor.Value),
+            ["Colors.DimColor"] = I(DimColor.Value),
+            ["Colors.MapHue"] = I(MapHue),
+            ["Startup.StartRoom"] = I(StartRoom),
+            ["Startup.DoStart"] = B(DoStart),
+            ["Startup.RecallRoom"] = I(RecallRoom),
+        };
+    }
+
+    /// <summary>The keys whose values differ from <paramref name="original"/>'s (what an edit changed).</summary>
+    public IReadOnlyDictionary<string, string> ChangesFrom(MapPreferences original)
+    {
+        var before = original.IniValues();
+        return IniValues().Where(kv => !before.TryGetValue(kv.Key, out var old) || old != kv.Value)
+            .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Writes the keys changed since <paramref name="original"/> into the <c>.ini</c> at <paramref name="iniPath"/>,
+    /// keeping every other line (unknown keys, comments, order); the file is created when missing. Only changed keys are
+    /// written, so a map whose <c>.ini</c> never set a colour keeps following the theme. Returns the number of keys written.
+    /// </summary>
+    public int SaveChanges(string iniPath, MapPreferences original)
+    {
+        var changes = ChangesFrom(original);
+        if (changes.Count == 0) return 0;
+        var text = File.Exists(iniPath) ? File.ReadAllText(iniPath) : "";
+        File.WriteAllText(iniPath, UpdateIni(text, changes));
+        foreach (var (key, value) in changes) Raw[key] = value;
+        return changes.Count;
+    }
+
+    /// <summary>
+    /// Sets <c>Section.Key</c> values in INI text: an existing key is replaced in place, a new one is added at the end of
+    /// its section, and a missing section is added at the end. Lines are joined with CRLF, as cMUD writes them.
+    /// </summary>
+    public static string UpdateIni(string text, IReadOnlyDictionary<string, string> values)
+    {
+        var lines = text.Length == 0 ? [] : text.Replace("\r\n", "\n").Split('\n').ToList();
+        if (lines.Count > 0 && lines[^1].Length == 0) lines.RemoveAt(lines.Count - 1);
+        var pending = new Dictionary<string, string>(values, StringComparer.OrdinalIgnoreCase);
+        var section = "";
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i].Trim();
+            if (line.Length > 1 && line[0] == '[' && line[^1] == ']')
+            {
+                section = line[1..^1].Trim();
+                continue;
+            }
+            var eq = line.IndexOf('=');
+            if (eq <= 0 || line[0] == ';') continue;
+            var name = line[..eq].Trim();
+            if (pending.Remove(section + "." + name, out var value)) lines[i] = name + "=" + value;
+        }
+        foreach (var group in pending.GroupBy(kv => kv.Key[..Math.Max(0, kv.Key.IndexOf('.'))], StringComparer.OrdinalIgnoreCase))
+        {
+            var entries = group.Select(kv => kv.Key[(kv.Key.IndexOf('.') + 1)..] + "=" + kv.Value).ToList();
+            var at = SectionEnd(lines, group.Key);
+            if (at >= 0)
+            {
+                lines.InsertRange(at, entries);
+                continue;
+            }
+            if (lines.Count > 0 && lines[^1].Trim().Length > 0) lines.Add("");
+            lines.Add($"[{group.Key}]");
+            lines.AddRange(entries);
+        }
+        return string.Join("\r\n", lines) + "\r\n";
+    }
+
+    /// <summary>The index after the last non-blank line of section <paramref name="name"/>, or -1 when it is missing.</summary>
+    private static int SectionEnd(List<string> lines, string name)
+    {
+        var inSection = false;
+        var end = -1;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i].Trim();
+            if (line.Length > 1 && line[0] == '[' && line[^1] == ']')
+            {
+                if (inSection) break;
+                inSection = string.Equals(line[1..^1].Trim(), name, StringComparison.OrdinalIgnoreCase);
+                if (inSection) end = i + 1;
+                continue;
+            }
+            if (inSection && line.Length > 0) end = i + 1;
+        }
+        return end;
     }
 }

@@ -30,12 +30,12 @@ Features (§1–§18, one row per feature):
 
 | Status | Rows | of which planned or in progress |
 |---|---:|---:|
-| Implemented | 144 | 2 |
+| Implemented | 147 | 2 |
 | Partial | 36 | 1 |
-| Missing | 37 | 14 |
+| Missing | 36 | 14 |
 | N/A | 15 | – |
 | In progress (new code, no cMUD equivalent) | 2 | 2 |
-| **Total** | **234** | **19** |
+| **Total** | **236** | **19** |
 
 Preferences (§19, one row per cMUD `%pref` ID; details and scopes in §19):
 
@@ -76,8 +76,10 @@ Tools, Layout, Window, Help) and added what was behind them: the package editor 
 All, Import from PuTTY, New/Append/Close Log, Spell Check, Enable Triggers, Record Alias, Speedwalk to Path, Make Button,
 Add Tab Word, Define Status Bar, Sync Timer, Send File To Server, Execute Script, Command History, Statistics, Clear
 Window, Auto-save Layout and Lock Layout, and cMUD's main toolbar; a denied Keychain prompt no longer risks the saved
-password. The Package Editor's and the AutoMapper's own menu bars and a Preferences window laid out as cMUD's are in
-progress.
+password. The Package Editor's menu bar and a Preferences window laid out as cMUD's are in progress.
+In October 2026 the map panel got cMUD's AutoMapper window menus, with Save As, Map Properties written to the map's
+`.ini`, the portal list, a spreadsheet view, zone New/Rename/Delete, Keyboard Creation, the recall and start locations,
+Look and Find, and the mapper configuration's export and import (§13).
 
 ---
 
@@ -318,13 +320,14 @@ Reset Layout restores the default, and cMUD's `.xly` layouts are imported (App R
 
 | Feature | cMUD behaviour | aMUD status | Evidence | Suggested work (size) |
 |---|---|---|---|---|
-| Automapping from text | Configurable (or auto-configured) capture of the room name, description and exits | **Partial**: capture with name colour, patterns, vnum and prompt settings; no multi-line exits, no exits in the prompt or in the name line, no automatic configuration | `src/AMud.Mapper/Tracking/TextRoomCapture.cs`, `src/AMud.App/Views/MapperPreferencesWindow.axaml`; known gaps in the App README | Multi-line exits and exits in the prompt or name line (S–M) |
+| Automapping from text | Configurable (or auto-configured) capture of the room name, description and exits | **Partial**: capture with name colour, patterns, vnum and prompt settings; the configuration is exported and imported as text (the map menu's Config, October 2026); no multi-line exits, no exits in the prompt or in the name line, no automatic configuration (the map menu leaves out New configuration and Reconfigure), and cMUD's binary `.zfg` files cannot be read | `src/AMud.Mapper/Tracking/TextRoomCapture.cs`, `src/AMud.App/Views/MapperPreferencesWindow.axaml`; known gaps in the App README | Multi-line exits and exits in the prompt or name line (S–M) |
 | GMCP mapping | Maps from GMCP `Room.Info` | **Implemented**: field names come from a per-profile mapping (standard names by default, which also cover the IRE and Aardwolf shapes); `Room.WrongDir` cancels the move | `GmcpRoomMapping` in `src/AMud.Mapper/Tracking/GmcpRoomMapping.cs`, `MapService.OnGmcp`, `SessionMapper.OnGmcp` | – |
 | MXP room tags | – | **Implemented** | `RoomTagAccumulator` in `src/AMud.App/Mapping/SessionMapper.cs` | – |
 | ATCP mapping | IRE's room data | **N/A**: IRE games moved to GMCP | – | – |
 | Mapper overrides | `#TAG`, `#NOMAP`, `#NODIR`, `#OK` | **Implemented** | `src/AMud.ZScript/Commands/MapperCommands.cs` | – |
 | Non-standard exits while mapping (added from the online KB) | `>enter` creates a room linked by the "enter" exit; `>enter>e` places it to the east | **Implemented** | MapDir handling in `ProcessInputAsync` (`src/AMud.ZScript/ZScriptEngine.cs`); `UiCommandTests`, `TrackingTests` in `tests/AMud.Mapper.Tests` | – |
 | Direction queue | Shown in the map window; double-click clears it | **Implemented** | `src/AMud.App/Views/MapPanel.axaml` | – |
+| Mapper window menus | The AutoMapper window's File, Edit, View, Zone, Actions, Config and Help menus | **Implemented** (October 2026): a menu bar inside the map panel (so it is there docked, tabbed or floating) with cMUD's items in cMUD's order, toggles as check items and choices as radio items: File (New, Open, Save As, Off/Follow/Map, Exit), Edit (Move, Move Rooms to Zone, Merge Rooms, Delete, Add Link, Add Room, Find Room, Portals, Room Properties, Map Properties), View (Toolbars ▸ Main Toolbar/Draw/Tracking/Room Name/Zone, Grid ▸ Grid/Snap to Grid, Show Panels, Drag to Select rooms, Zoom In/Out, Normal Size, Center on selected/current room, Spreadsheet view), Zone (New Zone, Rename, Delete Zone, Zone Script, Keyboard Creation, Refresh), Actions (Speedwalk Mode ▸ Fast/Safe/Slow, Recall, Set current position, Set recall location, Set start location, Clear start location, Look, Find location on MUD), Config (Import config ▸ zfg/txt/clipboard, Export config ▸ txt/clipboard, Save config, Configuration Settings) and Help (the five mapper topics); cMUD's Ctrl-F/G/M/O/P/Q/W keys. X spacing and Y spacing (text boxes in cMUD's Grid menu) are in Map Properties and set the displayed zone's grid. Left out: Print, toolbar Customize, Lock Toolbars, Relink Link (cMUD's help names it, Ctrl-R, but does not say what it does), and New configuration/Reconfigure (the wizard, below). The configuration is exported as aMUD's own text (`[Mapper]`): cMUD's `.zfg` is binary and undocumented, so a binary one is refused | `src/AMud.App/Views/MapPanel.axaml(.cs)`, `ViewModels/MapperViewModel.Menu.cs`, `MapperWindows.cs`, `Views/MapPropertiesWindow.axaml`, `PortalsWindow.axaml`, `RoomListWindow.axaml`; `MapPreferences.SaveChanges`, `MapEditor.DeleteZone`, `MapperSettings.ToConfigText` in `src/AMud.Mapper`; `MapperMenuTests`, `MapMenuSupportTests` | Relink Link once its behaviour is known; the wizard (see Automapping from text) |
 | Dockable map window | Docks with the other windows; reopens where it was | **Implemented**: the map is a dock tool (docked at the right by default; any edge, tabbed, floating in its own window or pinned) and reopens where it was, per session; Tools › Map › Mapper Window floats it | `MapTool` in `src/AMud.App/Docking/SessionTools.cs`, `SessionLayout.cs`; `DockLayoutTests` | – |
 | Levels above and below | The current level with the levels above and below shaded; mouse wheel on the level indicator | **Implemented** (shading, ▲/▼); no wheel on the indicator | `src/AMud.Mapper.UI/MapRenderer.cs` (FillBelow/FillAbove) | Wheel over the level label (S) |
 | Moving rooms | Drag rooms, multiple selection | **Implemented** | `src/AMud.Mapper.UI/MapViewModel.Editing.cs` | – |
@@ -337,8 +340,9 @@ Reset Layout restores the default, and cMUD's `.xly` layouts are imported (App R
 | Room search | – | **Implemented** (by name, vnum, key or short name; Show; Walk) | `src/AMud.App/ViewModels/MapperViewModel.cs` | – |
 | Favourites | Favourite rooms for quick access | **Implemented** (September 2026): Add to Favourites… in the room menu (a name, the room's by default), and ★ on the map toolbar lists them with folders as sub-menus: Show on Map, Walk To Room, Rename…, Remove, New Folder…; saved in `FavTbl`, undoable. The list is a menu, not cMUD's drag-and-drop tree | `MapEditor.AddFavorite`…, `MapDatabase.FavoriteTree`, `MapperViewModel.Features.cs`, `MapPanel.axaml.cs`; `FavoriteTests`, `MapperFeaturesTests` | Drag and drop between folders (S) |
 | Nearby rooms list | The rooms in view as a list | **Missing** | – | (S) |
-| Spreadsheet view | Edit room data in a grid | **Missing** | – | Room grid (DataGrid) per zone (M) |
-| Custom directions and portals | Custom directions, a portal list, portals switched on and off for pathing | **Partial**: `#DIR`, the directions and portals all work in pathfinding; there is no portal list UI | `src/AMud.Mapper/Pathing/PathFinder.cs` (portals), `src/AMud.Mapper/Directions/DirectionTable.cs` | Portal list window (S) |
+| Spreadsheet view | Edit room data in a grid | **Partial** (October 2026): View › Spreadsheet view lists the zone's rooms (or every zone's) with key, vnum, name, short name, zone, level, position and exits, sorted by any column and filtered; double-click opens Room Properties, Show on Map centres the room. The cells are not edited in place | `RoomListViewModel` in `src/AMud.App/ViewModels/MapperWindows.cs`, `Views/RoomListWindow.axaml`; `MapperMenuTests` | Editing in the cells (S) |
+| Custom directions and portals | Custom directions, a portal list, portals switched on and off for pathing | **Implemented**: `#DIR`, the directions and portals all work in pathfinding; Edit › Portals (October 2026) lists the map's portals to rename, change the cost, switch on and off, remove, or add one to the selected room, as one undo step | `src/AMud.Mapper/Pathing/PathFinder.cs` (portals), `src/AMud.Mapper/Directions/DirectionTable.cs`, `PortalsViewModel` in `src/AMud.App/ViewModels/MapperWindows.cs`; `MapperMenuTests` | – |
+| Keyboard creation | Zone › Keyboard Creation: Map mode, then the keypad moves and creates rooms | **Implemented** (October 2026): the keypad's eight compass keys follow a link or make a linked room in that direction, with the map focused; nothing is sent to the MUD. No keys for up and down (cMUD's help does not say which), and not while Room Properties is open | `KeyboardMove` in `MapperViewModel.Menu.cs`, `MapPanel.axaml.cs`; `MapperMenuTests` | Up/down keys once known (S) |
 | Doors | Doors, locked doors, door names, opened automatically while walking | **Implemented** | Door menu in `MapPanel.axaml.cs`; `SendDoorCommands` in `PathFinder.cs` | – |
 | Custom exit types | Your own exit kinds and styles; links centred or offset on the room edge | **Partial**: ExitKindTbl is kept, but all links are drawn in the standard style | `CmudSchema.cs` (ExitKindTbl), `MapRenderer.cs` | Draw the exit kinds' colours and styles (M) |
 | Room kinds and colours | Colours for one or many rooms; room kinds | **Implemented** | Colour and Kind menus in `MapPanel.axaml.cs`; `src/AMud.Mapper/Model/MapKinds.cs` | – |
@@ -755,7 +759,9 @@ A further 18 options have no `%pref` ID (13 implemented, 2 partial, 0 missing, 3
 
 These belong to the map file, not the session: cMUD keeps them in `<map>.ini` next to the `.dbm` and edits them in
 the mapper's own Map Properties. `MapPreferences` (`src/AMud.Mapper/Model/MapPreferences.cs`) reads them all, and
-keeps unknown keys in `Raw`. They are listed here because they complete the preferences picture. The mapper's
+keeps unknown keys in `Raw`. Since October 2026 aMUD writes them back: the map menu's Map Properties, View › Grid,
+Drag to Select rooms and the recall and start locations write only the keys they change (`MapPreferences.SaveChanges`),
+keeping the rest of the file. They are listed here because they complete the preferences picture. The mapper's
 *session* settings (capture method, text-capture configuration, failure messages, walk mode) are per profile
 (`MapperSettings`, `amud.mapper.*`) and are covered in §13. These rows are not counted with the `%pref` IDs.
 
@@ -765,7 +771,8 @@ keeps unknown keys in `Raw`. They are listed here because they complete the pref
 | `DefDoor`, `SendDoorDir` | Default door name; send the direction with the door command | **Missing**: read, not used |
 | `ConnectStub`, `AlwaysConnect` | Connect stub exits when mapping | **Implemented** (the tracker in Map mode) |
 | `AutoConnect` | Connect rooms automatically | **Missing**: read, not used |
-| `ShowGrid`, `GridInc`, `GridIncY` | Grid display and spacing | **Partial**: `ShowGrid` is used; the spacing comes from the zone's grid (Zone Properties) |
+| `ShowGrid`, `GridInc`, `GridIncY` | Grid display and spacing | **Partial**: `ShowGrid` is used (View › Grid › Grid, Map Properties); the spacing comes from the zone's grid (Map Properties, Zone Properties), as in cMUD 3 maps, so `GridInc`/`GridIncY` are read but not used |
+| `Snap`, `DragSelect` | Snap to Grid; Drag to Select rooms | **Implemented** (October 2026): View › Grid › Snap to Grid and View › Drag to Select rooms, and Map Properties |
 | `UseRoomName`, `ShowRoomNum`, `ShowTested`, `DrawDoNotEnter` | Room labels, room numbers, tested exits, Do Not Enter marks | **Implemented** (`MapRenderSettings`) |
 | `FillAbove`, `FillBelow`, `AboveCol`, `BelowCol` | Shade the levels above and below | **Implemented** (`MapRenderer`) |
 | `AutoCenter` | Centre on the current room | **Partial**: the Follow toggle does this; the key is not read |
@@ -774,7 +781,7 @@ keeps unknown keys in `Raw`. They are listed here because they complete the pref
 | `FontName`, `FontSize`, `FontStyle`, `FontCol` | Map label font | **Implemented** (`MapRenderSettings`) |
 | `Color`, `RoomCol`, `LineCol`, `SelectCol`, `GridCol` | Map colours | **Implemented** ("use cMUD colours", or automatically when the `.ini` sets them) |
 | `HighlightColor`, `DimColor`, `MapHue` | Highlight and dim colours; hue shift | **Missing**: read, not used |
-| `StartRoom`, `RecallRoom` | Start and recall rooms | **Implemented** (`#RECALL` through `MapService.RecallRoomId`) |
+| `StartRoom`, `DoStart`, `RecallRoom` | Start and recall rooms | **Implemented** (`#RECALL` and Actions › Recall through `MapService.RecallRoomId`; Actions › Set recall location, Set start location and Clear start location write them; with a start location a session opening the map starts there, `MapService.StartRoomId`). `PrevRoom` is not used: each session remembers its own room in its profile |
 
 ---
 
@@ -828,7 +835,7 @@ the section of this page it comes from.
     states' captions, colours and menu, and the four button bars on any edge (`Toolbar1`–`Toolbar4`) as dock strips or
     fixed bars. Left: Auto Position off (Top/Left), cMUD's built-in images and the Value expression.
 12. **Mapper configuration wizard** (M, §6, §13), with offline mode and the remaining capture cases (multi-line exits,
-    exits in the prompt or the name line).
+    exits in the prompt or the name line). The map menu's Config › New configuration and Reconfigure wait for it.
 13. ~~**Remaining mapper editing**~~ (done, September 2026, §13): every location marker drawn, Merge Rooms in the room
     menu, favourites (FavTbl) with the ★ menu, Room Properties' pages (description, exits, room script, reload flags and
     Force Entry, label), Edit/Execute Room Script, zone scripts with `onZoneEnter`, and Tools › Map › Export Map Image. Left: a
@@ -864,7 +871,8 @@ the section of this page it comes from.
 - ~~Quick-create shortcuts~~ (done, September 2026, §7): a trigger (the Pattern Wizard) or an alias from the selection,
   Define Macro and Record Path, as menu commands. Left: make button, tab word, record alias, the colour picker (S).
 - VT100 cursor and scroll regions, and character mode (L, §17, §19.4): only needed for shells and a few MUDs.
-- MCP simpleedit, Pueblo, a portal list UI, a spreadsheet view, room shapes and icons (M, low priority).
+- MCP simpleedit, Pueblo, room shapes and icons (M, low priority). (The portal list and a spreadsheet view came with
+  the map panel's menus, October 2026.)
 
 ---
 

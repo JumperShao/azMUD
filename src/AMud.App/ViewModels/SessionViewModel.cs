@@ -68,6 +68,15 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         Mapper.OpenPreferences = () => Shell.ShowPreferencesAsync("Mapper", sessionScope: true, this);
         Mapper.EditSetting = EditSetting; // Edit Room Script, Zone Script
         Mapper.PickSaveFile = shell.Windows.PickSaveFileAsync;
+        // The map panel's menu bar (File › Exit, Help, Config's files and clipboard, Save config).
+        Mapper.PickFile = shell.Windows.PickFileAsync;
+        Mapper.CloseWindow = () => IsMapperVisible = false;
+        Mapper.ShowHelp = topic => Shell.ShowHelp(topic);
+        Mapper.Clipboard = () => Shell.Clipboard;
+        Mapper.SaveProfile = () =>
+        {
+            if (_sessionMapper is { } mapper) SaveMapperProfile(mapper);
+        };
         Mapper.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MapperViewModel.ActionText) && Mapper.ActionText.Length > 0) StatusText = Mapper.ActionText;

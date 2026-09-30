@@ -273,12 +273,25 @@ uses the default mapping. The standard `Room.WrongDir` cancels the pending move,
 `amud.mapper.*` keys (`Load`/`Save`): the room capture method (`Auto`: GMCP, else MXP tags, else text; or `Gmcp`, `Mxp`,
 `Text`, `Scripts` for `#TAG` only), the text-capture options above (`ToTextCaptureOptions(resolveColor)` turns a colour
 name such as `bold yellow` into RGB with the session's palette), the failure patterns (`ToFailureDetector`), the walk mode
-(null = the map's `MapSpeed`), the slow-walk timeout and whether it aborts, and `UseCmudColors`.
+(null = the map's `MapSpeed`), the slow-walk timeout and whether it aborts, and `UseCmudColors`. `ToConfigText` and
+`FromConfigText(text, baseline)` are the map menu's Config › Export and Import: an INI `[Mapper]` section with the keys
+without their `amud.mapper.` prefix and one `failure=` line per message (prefixed keys are read in any section; keys that
+are missing keep the baseline's values). cMUD's own export format is not documented, so this one is aMUD's.
+
+**Map preferences** (`MapPreferences`, the map's `<map>.ini`) are written back too: `IniValues()` gives every modelled key
+as cMUD writes it, `ChangesFrom(original)` the ones an edit changed, and `SaveChanges(iniPath, original)` writes only those
+into the file (`UpdateIni`: an existing key is replaced in place, a new one goes at the end of its section, a missing
+section is added; unknown keys, comments and order stay), so a map whose `.ini` never set a colour keeps following the
+theme. `MapService.SavePreferences(updated)` writes them next to the `.dbm` and applies them. Besides the keys above,
+`Snap` (Snap to Grid), `DragSelect` (Drag to Select rooms) and `[Startup] DoStart` are read; `StartRoomId` is the start
+location (`StartRoom` with `DoStart`), where a session opening the map starts.
 
 **Editing** (`MapEditor`): `AddRoom`, `DeleteRoom`, `MergeRooms`, `MoveRooms`/`MoveRoomTo`, `MoveRoomsToZone`, `LinkRooms`, `MakeTwoWay`, `MoveObjects` (rooms and labels together),
 `MoveObjectsToLevel` (rooms and labels to another Z, optionally shifted), `AddStub`, `AddExit`, `Unlink`, `MakeOneWay`,
 `SetDoor`, `SetBends`/`AddBend`/`MoveBend`/`RemoveBend`/`StraightenLink`, `MoveLinkEnd`,
 `SetProperty(record, nameof(Prop), value)`, `SetRoomColor`, `SetRoomKind`, `SetRoomNote`/`AddNote`, `AddZone`,
+`DeleteZone` (its rooms as `DeleteRoom` deletes them, its labels; child zones move up to its parent, portals restricted to
+it become usable everywhere),
 `AddLabel`/`DeleteLabel`, `SetPortal`/`RemovePortal` and the favourites (`AddFavorite(roomId, name, parentId = -1)`,
 `AddFavoriteFolder(name, parentId = -1)`, `RenameFavorite`, `MoveFavorite(favId, parentId)`, which refuses moving a
 row below itself, and `RemoveFavorite(favId, withChildren = false)`) are all undoable. `Group("name")` merges several operations into one undo step. `DeleteRoom` behaves like cMUD: links from
@@ -359,7 +372,9 @@ types, so a new record property must be added there.
   under the mouse, and `HitTestBend`/`HitTestLinkEnd` find the handles; `LinkVisualOf` is the drawn link of an exit,
   whose `Points[1..^1]` are exactly `Exit.Bends`. `Tool` is cMUD's drawing tool: `Select`, `AddRoom`, `AddLabel`.
   `Interaction` is the drag preview the renderer draws (moved rooms and labels, a link being drawn or reshaped, a
-  selection box).
+  selection box). `SnapToGrid` (the map's `Snap`, on by default) off makes `Snap`/`SnapBend` round to whole map units
+  instead, and `DragSelect` (the map's `DragSelect`, on by default) off makes a drag on empty space in edit mode scroll the
+  map instead of drawing a selection box.
 - `MapView` is the control that draws the view model. It handles drag to pan, wheel/pinch/trackpad zoom, PageUp/PageDown
   for levels, Home to centre, hover tooltips, Cmd+Z / Shift+Cmd+Z (Ctrl+Z / Ctrl+Y) for undo and redo, and Escape. In
   edit mode, as in cMUD's map mode: drag a room to move it (or the selection), drag from a room's edge (the outer band of

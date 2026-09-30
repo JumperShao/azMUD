@@ -19,6 +19,21 @@ public interface IMapperDialogs
 
     /// <summary>Shows the Move dialog (rooms to another level, optionally shifted); true if the rooms were moved.</summary>
     Task<bool> ShowMoveRoomsAsync(MoveRoomsViewModel move);
+
+    /// <summary>Shows Map Properties; true if the changes were saved.</summary>
+    Task<bool> ShowMapPropertiesAsync(MapPropertiesViewModel properties);
+
+    /// <summary>Shows the Portals dialog; true if the changes were applied.</summary>
+    Task<bool> ShowPortalsAsync(PortalsViewModel portals);
+
+    /// <summary>Shows the spreadsheet view (the room list) until it is closed.</summary>
+    Task ShowRoomListAsync(RoomListViewModel rooms);
+
+    /// <summary>Asks to pick one of <paramref name="choices"/>; its index, or null = cancelled.</summary>
+    Task<int?> PickAsync(string title, string caption, IReadOnlyList<string> choices);
+
+    /// <summary>Asks a yes/no question (<paramref name="confirm"/> is the yes button); true = confirmed.</summary>
+    Task<bool> ConfirmAsync(string title, string question, string confirm);
 }
 
 /// <summary>

@@ -649,6 +649,26 @@ public sealed class MapEditor
         return zone;
     }
 
+    /// <summary>
+    /// Deletes a zone (cMUD's Zone › Delete Zone) with its rooms (each as <see cref="DeleteRoom"/> does: links into them from
+    /// other zones become stubs) and labels; its child zones move up to its parent and portals restricted to it become
+    /// usable everywhere. One undo step. Returns false when there is no such zone.
+    /// </summary>
+    public bool DeleteZone(int zoneId)
+    {
+        if (Database.Zones.Get(zoneId) is not { } zone) return false;
+        using var g = Group("Delete zone");
+        foreach (var room in Database.RoomsInZone(zoneId).ToList()) DeleteRoom(room.Id);
+        foreach (var label in Database.LabelsInZone(zoneId).ToList())
+            Execute(new RemoveRecordEdit<MapLabel>(Database.Labels, label, "Delete label"));
+        foreach (var child in Database.Zones.Where(z => z.ParentId == zoneId).ToList())
+            SetProperty(child, nameof(MapZone.ParentId), zone.ParentId);
+        foreach (var portal in Database.Portals.Where(p => p.ZoneId == zoneId).ToList())
+            SetProperty(portal, nameof(MapPortal.ZoneId), -1);
+        Execute(new RemoveRecordEdit<MapZone>(Database.Zones, zone, "Remove zone"));
+        return true;
+    }
+
     /// <summary>Adds a text label.</summary>
     public MapLabel AddLabel(int zoneId, int x, int y, int z, string text, int styleId = 0)
     {

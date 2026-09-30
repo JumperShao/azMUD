@@ -30,9 +30,73 @@ public partial class MapPanel : UserControl
         SearchBox.KeyDown += OnSearchKeyDown;
         FavoritesButton.Click += (_, _) => OpenFavoritesMenu();
         ActualThemeVariantChanged += (_, _) => ApplyTheme();
+        KeyDown += OnPanelKeyDown;
     }
 
     private MapperViewModel? ViewModel => DataContext as MapperViewModel;
+
+    private MapperViewModel? _subscribed;
+
+    /// <summary>The panel's menu bar (cMUD's AutoMapper window menus).</summary>
+    public Menu Menu => MapMenu;
+
+    /// <summary>Edit › Find Room: the search box (the main toolbar is shown for it).</summary>
+    private void OnFindRoomRequested(object? sender, EventArgs e)
+    {
+        if (ViewModel is { } vm) vm.ShowMainToolbar = true;
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+    }
+
+    // ------------------------------------------------------------------ keys
+
+    /// <summary>
+    /// cMUD's mapper keys (Ctrl on every platform, as in cMUD, so they do not clash with the Cmd shortcuts on macOS):
+    /// Ctrl-F find, Ctrl-G merge, Ctrl-M move, Ctrl-O map properties, Ctrl-P room properties, Ctrl-Q centre on the selected
+    /// room, Ctrl-W centre on the current room (Ctrl-Z stays Undo on Windows and Linux, so Move Rooms to Zone has no key);
+    /// with Zone › Keyboard Creation on, the keypad's direction keys move and create rooms.
+    /// </summary>
+    private void OnPanelKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (ViewModel is not { } vm || e.Handled || e.Source is TextBox) return;
+        if (e.KeyModifiers == KeyModifiers.Control)
+        {
+            System.Windows.Input.ICommand? command = e.Key switch
+            {
+                Key.F => vm.FindRoomCommand,
+                Key.G => vm.MergeSelectionCommand,
+                Key.M => vm.MoveSelectionCommand,
+                Key.O => vm.ShowMapPropertiesCommand,
+                Key.P => vm.RoomPropertiesCommand,
+                Key.Q => vm.CenterOnSelectedCommand,
+                Key.W => vm.CenterOnMeCommand,
+                _ => null,
+            };
+            if (command is null || !vm.HasMap) return;
+            if (command.CanExecute(null)) command.Execute(null);
+            e.Handled = true;
+            return;
+        }
+        if (vm.KeyboardCreation && e.KeyModifiers == KeyModifiers.None && KeypadDirection(e.Key) is { } dir)
+        {
+            vm.KeyboardMove(dir);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>The compass direction of a keypad key (8 north, 3 south-east…), or null.</summary>
+    internal static MapDir? KeypadDirection(Key key) => key switch
+    {
+        Key.NumPad8 => MapDir.North,
+        Key.NumPad2 => MapDir.South,
+        Key.NumPad6 => MapDir.East,
+        Key.NumPad4 => MapDir.West,
+        Key.NumPad9 => MapDir.NorthEast,
+        Key.NumPad7 => MapDir.NorthWest,
+        Key.NumPad3 => MapDir.SouthEast,
+        Key.NumPad1 => MapDir.SouthWest,
+        _ => null,
+    };
 
     /// <summary>The map control (for tests and the screenshot tour).</summary>
     public MapView MapView => MapCanvas;
@@ -313,6 +377,9 @@ public partial class MapPanel : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
+        if (_subscribed is not null) _subscribed.FindRoomRequested -= OnFindRoomRequested;
+        _subscribed = ViewModel;
+        if (_subscribed is not null) _subscribed.FindRoomRequested += OnFindRoomRequested;
         if (ViewModel is { } vm && MapCanvas.Bounds.Width > 0) vm.ViewportSize = MapCanvas.Bounds.Size;
         ApplyTheme();
     }
