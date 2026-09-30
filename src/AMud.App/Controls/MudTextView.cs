@@ -380,6 +380,15 @@ public sealed class MudTextView : Control
         return result;
     }
 
+    /// <summary>The lines shown now (wholly or in part), oldest first, as last rendered (File › Print › Screen).</summary>
+    public IReadOnlyList<StyledLine> GetVisibleLines()
+    {
+        var result = new List<StyledLine>();
+        foreach (var v in _visible.OrderBy(v => v.Index))
+            if (v.Top < Bounds.Height && v.Top + v.Layout.Height > 0 && GetItem(v.Index) is { } line) result.Add(line);
+        return result;
+    }
+
     /// <summary>Characters [start, end) of a line, with their styles.</summary>
     internal static StyledLine Slice(StyledLine line, int start, int end)
     {

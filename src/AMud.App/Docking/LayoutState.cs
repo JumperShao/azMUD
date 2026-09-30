@@ -104,6 +104,10 @@ public sealed class WindowBounds
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool StayOnTop { get; set; }
 
+    /// <summary>How opaque the window is (cMUD's Transparency, 0.2–1); null when it is opaque.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Opacity { get; set; }
+
     [JsonIgnore]
     public bool HasPosition => double.IsFinite(X) && double.IsFinite(Y);
 

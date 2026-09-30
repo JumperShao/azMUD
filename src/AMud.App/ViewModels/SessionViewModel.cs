@@ -556,6 +556,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         if (_ownsSessionMapper) mapper?.Dispose();
         _sessionMapper = null;
         _ownsSessionMapper = false;
+        StopPlayTime(); // the connection's time goes into the profile saved below
         if (_session is { } old)
         {
             old.Dispose(); // a client session saves and closes its map here
@@ -921,7 +922,10 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             NamedWindows.Add(named);
             SelectedNamedWindow ??= named;
         }
-        if (line is not null) named.Output.Append(line);
+        if (line is null) return;
+        named.Output.Append(line);
+        // cMUD's "Automatically bring to front window with activity": the window comes to the front, the keyboard stays.
+        if (!named.IsHidden && Shell.Prefs.GetBool("AutoFront", null) && Layout.WindowTool(named) is { } tool) Layout.BringToFront(tool);
     }
 
     /// <summary>The named window called <paramref name="name"/> (case-insensitive), or null.</summary>
@@ -1023,6 +1027,11 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             "executescript" => () => _ = ExecuteScriptFile(),
             "savesessionlayout" => SaveSessionLayout,
             "savebuffer" => () => SaveScrollbackCommand.Execute(null),
+            // cMUD's Print commands (PrintBuffer is taken as the scrollback; PrintSetup is in the print dialog).
+            "print" or "printscreen" => () => _ = PrintAsync(PrintScope.Screen, Shell.PrintInColour),
+            "printselected" => () => _ = PrintAsync(PrintScope.Selection, Shell.PrintInColour),
+            "printbuffer" or "printscrollback" => () => _ = PrintAsync(PrintScope.Scrollback, Shell.PrintInColour),
+            "printcolor" => () => Shell.TogglePrintColourCommand.Execute(null),
             "closeall" => () => Shell.CloseAllCommand.Execute(null),
             "savesession" or "save" => SaveProfile,
             "about" => () => Shell.AboutCommand.Execute(null),

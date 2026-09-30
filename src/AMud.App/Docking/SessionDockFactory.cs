@@ -115,10 +115,66 @@ public sealed class SessionDockFactory : Factory
         return dockable;
     }
 
+    /// <summary>Floating windows are <see cref="SessionDockWindow"/>s (they carry cMUD's per-window Transparency).</summary>
+    public override IDockWindow CreateDockWindow() => new SessionDockWindow();
+
+    /// <summary>The ▾ menu's Transparency › 0 %…50 % (the parameter is the tool); set by <see cref="SessionLayout"/>.</summary>
+    public TransparencyCommands? Transparency { get; set; }
+
     public override IDockWindow? CreateWindowFrom(IDockable dockable)
     {
         var window = base.CreateWindowFrom(dockable);
         if (window is not null) window.Title = WindowTitle?.Invoke(dockable) ?? dockable.Title;
         return window;
     }
+}
+
+/// <summary>
+/// A floating window of a session's layout: Dock's window with cMUD's Transparency (each window's system menu), kept
+/// with its bounds in the saved layout (<see cref="WindowBounds.Opacity"/>) and applied by its host window.
+/// </summary>
+public sealed class SessionDockWindow : Dock.Model.Mvvm.Core.DockWindow
+{
+    private double _opacity = 1;
+
+    /// <summary>How opaque the window is, 0.2–1 (1: opaque).</summary>
+    public double Opacity
+    {
+        get => _opacity;
+        set
+        {
+            value = double.IsFinite(value) ? Math.Clamp(value, 0.2, 1) : 1;
+            if (Math.Abs(_opacity - value) < 0.0001) return;
+            _opacity = value;
+            OnPropertyChanged(nameof(Opacity));
+        }
+    }
+}
+
+/// <summary>
+/// The tool header ▾ menu's Transparency submenu: one command per step (how transparent, in percent), each taking the
+/// tool as its parameter (bound by <c>Styles/Dock.axaml</c>).
+/// </summary>
+public sealed class TransparencyCommands(Action<IDockable, int> set)
+{
+    private System.Windows.Input.ICommand Step(int percent) =>
+        new CommunityToolkit.Mvvm.Input.RelayCommand<IDockable?>(d =>
+        {
+            if (d is not null) set(d, percent);
+        });
+
+    public System.Windows.Input.ICommand Opaque => _opaque ??= Step(0);
+    public System.Windows.Input.ICommand Ten => _ten ??= Step(10);
+    public System.Windows.Input.ICommand Twenty => _twenty ??= Step(20);
+    public System.Windows.Input.ICommand Thirty => _thirty ??= Step(30);
+    public System.Windows.Input.ICommand Forty => _forty ??= Step(40);
+    public System.Windows.Input.ICommand Fifty => _fifty ??= Step(50);
+
+    private System.Windows.Input.ICommand? _opaque, _ten, _twenty, _thirty, _forty, _fifty;
+}
+
+/// <summary>A floating window's host that can come to the front without taking the keyboard (AutoFront).</summary>
+public interface IRaisableWindow
+{
+    void RaiseWithoutFocus();
 }

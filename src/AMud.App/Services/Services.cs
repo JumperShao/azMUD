@@ -62,6 +62,14 @@ public interface IWindowService
 
     /// <summary>Ctrl+Shift+Enter on the command line: cMUD's command editor, Send or Cancel (modal).</summary>
     Task ShowCommandEditorAsync(CommandEditorViewModel editor) => Task.CompletedTask;
+
+    /// <summary>
+    /// File › Print: prints an HTML page (the output's HTML export) through the platform: the system print dialog on
+    /// macOS, the default browser (which prints it) elsewhere. <paramref name="pageBackground"/> fills the pages when the
+    /// print is in colour. Returns what happened, for the status bar.
+    /// </summary>
+    Task<string> PrintHtmlAsync(string html, string title, AMud.Core.Text.RgbColor? pageBackground) =>
+        Task.FromResult("Printing is not available here.");
 }
 
 /// <summary>

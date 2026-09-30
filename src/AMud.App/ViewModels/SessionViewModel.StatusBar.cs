@@ -54,6 +54,7 @@ public sealed partial class SessionViewModel
         {
             if (e.PropertyName != nameof(IsConnected)) return;
             _connectedAt = IsConnected ? Shell.Time.GetUtcNow() : null;
+            TrackPlayTime(IsConnected);
             UpdateTimers();
         };
     }

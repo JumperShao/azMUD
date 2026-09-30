@@ -90,6 +90,7 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
             old.ActiveSessionChanged -= OnActiveSessionChanged;
             old.InputFocusRequested -= OnInputFocusRequested;
             old.IconStateChanged -= OnIconStateChanged;
+            old.PropertyChanged -= OnWindowPreferenceChanged;
             if (ReferenceEquals(old.Clipboard, this)) old.Clipboard = null;
         }
         _subscribed = ViewModel;
@@ -98,7 +99,44 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         vm.ActiveSessionChanged += OnActiveSessionChanged;
         vm.InputFocusRequested += OnInputFocusRequested;
         vm.IconStateChanged += OnIconStateChanged;
+        vm.PropertyChanged += OnWindowPreferenceChanged;
         vm.Clipboard = this;
+        ApplyWindowPreferences();
+    }
+
+    // ------------------------------------------------------------------ Stay on Top and Transparency
+
+    /// <summary>
+    /// Window › Stay on Top: topmost while it is on and aMUD is the active application, so the main window stays above
+    /// aMUD's other windows but not above other applications' (as a pinned floating panel, <see cref="ToolHostWindow"/>).
+    /// Window › Transparency (<c>%pref(Alpha)</c>): the whole window's opacity (<see cref="WindowOpacity"/>).
+    /// </summary>
+    private void ApplyWindowPreferences()
+    {
+        if (ViewModel is not { } vm) return;
+        Topmost = vm.IsStayOnTop && AppActivation.IsActive;
+        WindowOpacity.Set(this, WindowOpacity.FromAlpha(vm.WindowAlpha));
+    }
+
+    private void OnWindowPreferenceChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MainWindowViewModel.IsStayOnTop) or nameof(MainWindowViewModel.WindowAlpha)) ApplyWindowPreferences();
+    }
+
+    private void OnAppActivationChanged(object? sender, EventArgs e) => ApplyWindowPreferences();
+
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        AppActivation.Ensure();
+        AppActivation.Changed += OnAppActivationChanged;
+        ApplyWindowPreferences();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        AppActivation.Changed -= OnAppActivationChanged;
+        base.OnClosed(e);
     }
 
     private void OnActiveSessionChanged(object? sender, EventArgs e) => FocusTypingTarget();

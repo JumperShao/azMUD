@@ -276,6 +276,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(AutoSaveLayout));
         OnPropertyChanged(nameof(ShowToolbar));
         OnPropertyChanged(nameof(ThemeName));
+        RaiseWindowPreferences();
     }
 
     [RelayCommand]

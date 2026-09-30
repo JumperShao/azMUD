@@ -46,6 +46,7 @@ public sealed class SessionLayout : ObservableObject
         Factory.DockToolRightCommand = new RelayCommand<IDockable?>(d => { if (d is SessionTool t) DockAt(t, DockIds.Right); });
         Factory.DockToolBottomCommand = new RelayCommand<IDockable?>(d => { if (d is SessionTool t) DockAt(t, DockIds.Bottom); });
         Factory.SetStayOnTop = SetStayOnTop;
+        Factory.Transparency = new TransparencyCommands((d, percent) => { if (d is SessionTool t) SetTransparency(t, percent); });
         Factory.CloseTool = d => d is SessionTool t && CloseTool(t);
         Output = new OutputDocument(session);
         Map = new MapTool(session.Mapper);
@@ -328,6 +329,30 @@ public sealed class SessionLayout : ObservableObject
     /// <summary>Toggles <see cref="IsStayOnTop"/> (menu check items).</summary>
     public void ToggleStayOnTop(SessionTool tool) => SetStayOnTop(tool, !IsStayOnTop(tool));
 
+    // ------------------------------------------------------------------ transparency
+
+    /// <summary>How opaque the tool's floating window is (cMUD's Transparency), 1 when it is opaque or not floating.</summary>
+    public double OpacityOf(SessionTool tool) => Locate(tool) is { Window: SessionDockWindow window, Hidden: false } ? window.Opacity : 1;
+
+    /// <summary>
+    /// cMUD's Transparency (the tool header's ▾ › Transparency): makes the tool's floating window <paramref name="percent"/>
+    /// percent transparent (0: opaque). A docked tool is floated first, as Stay on Top does; the value goes with the
+    /// window's bounds, so it floats as transparent again.
+    /// </summary>
+    public void SetTransparency(SessionTool tool, int percent)
+    {
+        if (_frozen) return;
+        var opacity = 1 - Math.Clamp(percent, 0, 80) / 100.0;
+        if (!IsFloating(tool))
+        {
+            if (opacity >= 1) return;
+            Float(tool);
+        }
+        if (WindowOf(tool) is not SessionDockWindow window || Math.Abs(window.Opacity - opacity) < 0.0001) return;
+        window.Opacity = opacity;
+        RaiseChanged();
+    }
+
     /// <summary>Docks every floating tool (Layout › Dock Floating Panels).</summary>
     public void DockAll()
     {
@@ -345,6 +370,24 @@ public sealed class SessionLayout : ObservableObject
             if (location.Root is { } root && root.IsFocusableRoot) Factory.SetFocusedDockable(dock, tool);
         }
         location.Window?.SetActive();
+    }
+
+    /// <summary>
+    /// cMUD's "Automatically bring to front window with activity" (<c>AutoFront</c>): the tool comes to the front without
+    /// taking the keyboard. A tab behind another in its dock is selected, an Auto Hide tool flies out (cMUD: "Autohide
+    /// windows are also made visible"), a floating window is raised above aMUD's other windows but not made the key
+    /// window. A closed tool, or one hidden by %autohide, stays so.
+    /// </summary>
+    public void BringToFront(SessionTool tool)
+    {
+        if (_frozen || Locate(tool) is not { Hidden: false } location) return;
+        if (location.Pinned)
+        {
+            if (location.Root.PinnedDock?.VisibleDockables?.Contains(tool) != true) Factory.PreviewPinnedDockable(tool);
+            return;
+        }
+        if (location.Dock is { } dock && !ReferenceEquals(dock.ActiveDockable, tool)) dock.ActiveDockable = tool;
+        if (location.Window?.Host is IRaisableWindow host) host.RaiseWithoutFocus();
     }
 
     /// <summary>Layout › Reset Layout: the default layout (the open tools go to their homes; floating windows close).</summary>
@@ -781,6 +824,7 @@ public sealed class SessionLayout : ObservableObject
         window.Width = size.Width;
         window.Height = size.Height;
         window.Topmost = bounds.StayOnTop;
+        if (window is SessionDockWindow sessionWindow) sessionWindow.Opacity = bounds.Opacity ?? 1;
         Factory.AddWindow(Root, window);
         window.Present(false);
         if (window.Layout is { } layout) Factory.SetFocusedDockable(layout, tool);
@@ -1042,7 +1086,11 @@ public sealed class SessionLayout : ObservableObject
     };
 
     private static WindowBounds BoundsOf(IDockWindow window) =>
-        new() { X = window.X, Y = window.Y, Width = window.Width, Height = window.Height, StayOnTop = window.Topmost };
+        new()
+        {
+            X = window.X, Y = window.Y, Width = window.Width, Height = window.Height, StayOnTop = window.Topmost,
+            Opacity = window is SessionDockWindow { Opacity: < 1 } transparent ? transparent.Opacity : null,
+        };
 
     private string WindowTitleFor(IDockable dockable)
     {
@@ -1115,6 +1163,7 @@ public sealed class SessionLayout : ObservableObject
             window.Height = size.Height;
             window.WindowState = saved.State == "maximized" ? DockWindowState.Maximized : DockWindowState.Normal;
             window.Topmost = saved.Bounds.StayOnTop;
+            if (window is SessionDockWindow sessionWindow) sessionWindow.Opacity = saved.Bounds.Opacity ?? 1;
             window.Layout = windowRoot;
             windowRoot.Window = window;
             root.Windows!.Add(window);

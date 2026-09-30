@@ -68,7 +68,17 @@
           <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Name}" />
 
           <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Host" />
-          <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Host}" PlaceholderText="mud.example.com" />
+          <!-- cMUD's Edit Session: Lookup and Ping beside the host; they run only when clicked, against this host. -->
+          <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" x:Name="PingButton" Content="Ping" Margin="6,0,0,0" Command="{Binding PingCommand}"
+                      ToolTip.Tip="Time a connection to the host and port (it is closed at once)" />
+              <Button DockPanel.Dock="Right" x:Name="LookupButton" Content="Lookup" Margin="6,0,0,0" Command="{Binding LookupCommand}"
+                      ToolTip.Tip="Look up the host's addresses (DNS)" />
+              <TextBox Text="{Binding Host}" PlaceholderText="mud.example.com" />
+            </DockPanel>
+            <TextBlock x:Name="ProbeText" Classes="detail" Text="{Binding ProbeResult}" IsVisible="{Binding HasProbeResult}" TextWrapping="Wrap" />
+          </StackPanel>
 
           <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Port" />
           <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding Port}" Minimum="1" Maximum="65535"
@@ -135,12 +145,16 @@
           <Button x:Name="SaveButton" Content="Save" Command="{Binding SaveCommand}"
                   ToolTip.Tip="Save the changes to this session (⌘S / Ctrl+S)" />
         </StackPanel>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
           <Button Content="Close" Command="{Binding CloseCommand}" IsCancel="True" />
           <Button x:Name="OfflineButton" Content="Open Offline" Command="{Binding OpenOfflineCommand}"
                   ToolTip.Tip="Open the session without connecting: edit its scripts, look at its map (cMUD's Open session offline)" />
           <Button Content="Connect" Command="{Binding ConnectCommand}" IsDefault="True" Classes="accent" />
         </StackPanel>
+        <!-- cMUD's status bar: when the session last connected and how long it has been played. -->
+        <TextBlock x:Name="PlayTimeText" Classes="detail" Margin="16,0" VerticalAlignment="Center" HorizontalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" Text="{Binding SelectedProfile.PlayTimeText, FallbackValue=''}"
+                   ToolTip.Tip="When the session last connected, and how long it has been connected in all" />
       </DockPanel>
     </Border>
   </Grid>

@@ -114,7 +114,7 @@ control on this page) here.
 
 | Control | Type | Value | cMUD ID | aMUD |
 |---|---|---|---|---|
-| Automatically bring to front window with activity | checkbox | [ ] | `AutoFront` | — |
+| Automatically bring to front window with activity | checkbox | [ ] | `AutoFront` | `AutoFront` |
 | Use ALT for docking | checkbox | [ ] | `ALTDock` | — ("Not currently used in CMUD") |
 | Update main icon with status | checkbox | [x] | `Activity` | — (always: the tab dot) |
 | *(gap)* | | | | |
@@ -124,11 +124,11 @@ control on this page) here.
 | Show Close button on window tabs | checkbox | [ ] | (none known) | — (aMUD's tabs always have one) |
 
 aMUD adds on this tab: `ThemeName`, `ShowSessionsOnStartup`, `RestoreWindow`, `RestoreSessions`, `AutoSaveLayout`,
-`LockLayout` (and the hidden window bounds, which only scripts read).
+`LockLayout`, `StayOnTop` and `Alpha` (cMUD's system-menu Stay on Top and Transparency; `Alpha` is cMUD's `%pref` ID, with
+no control on any page), and the hidden window bounds, which only scripts read.
 
-**Not implemented in aMUD**: Automatically bring to front window with activity, Use ALT for docking (N/A), Update main
-icon with status (switch), Show session output (meaning unclear: probably the session window's output pane),
-Show Close button on window tabs (switch).
+**Not implemented in aMUD**: Use ALT for docking (N/A), Update main icon with status (switch), Show session output
+(meaning unclear: probably the session window's output pane), Show Close button on window tabs (switch).
 
 ### Back[ups] (screenshot 04; the tab name is truncated)
 
@@ -383,7 +383,8 @@ the label layout does not match the fields exactly.
 The labels say "first 20" and "second 20" attempts; cMUD's help says 20 attempts in all, 10 at each interval. aMUD
 follows the help (10 + 10). aMUD adds `ConnRetries`, `QuitCommands` and `UseTls` here.
 
-**Not implemented in aMUD**: Check for new versions, Set KeepAlive (switch).
+**Not implemented in aMUD**: Check for new versions (it needs a release feed, which aMUD does not publish yet), Set
+KeepAlive (switch).
 
 ### DNS Look[up] (screenshot 19)
 

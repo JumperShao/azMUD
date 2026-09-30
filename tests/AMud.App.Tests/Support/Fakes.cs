@@ -259,6 +259,15 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
     public void OpenUri(Uri uri) => OpenedUris.Add(uri);
     public void Quit() { }
 
+    /// <summary>What File › Print sent to the print dialog: the page, its title and the page colour (colour printing).</summary>
+    public List<(string Html, string Title, AMud.Core.Text.RgbColor? Background)> Prints { get; } = new();
+
+    public Task<string> PrintHtmlAsync(string html, string title, AMud.Core.Text.RgbColor? pageBackground)
+    {
+        Prints.Add((html, title, pageBackground));
+        return Task.FromResult("The print dialog is open.");
+    }
+
     public List<SettingsEditorViewModel> SettingsEditors { get; } = new();
     public List<HelpViewModel> HelpShown { get; } = new();
 

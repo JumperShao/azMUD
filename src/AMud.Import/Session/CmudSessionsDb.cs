@@ -13,7 +13,10 @@ namespace AMud.Import.Session;
 /// <param name="PackagePath">The session package as cMUD recorded it (a Windows path), if known.</param>
 /// <param name="Folder">The session folder: the package's folder when it exists on this machine, else the folder of the same
 /// name next to <c>sessions.db</c> when that exists, else the recorded value.</param>
-public sealed record CmudSessionRecord(string Name, string Host, int Port, string? Character, string? Password, string? PackagePath, string? Folder);
+/// <param name="LastConnected">When the session last connected (<c>chardb.LastTime</c>, cMUD's local time), if recorded.</param>
+/// <param name="TotalSeconds">How long it has been connected in all (<c>chardb.Secs</c>, cMUD's Total Time), 0 if not recorded.</param>
+public sealed record CmudSessionRecord(string Name, string Host, int Port, string? Character, string? Password, string? PackagePath, string? Folder,
+    DateTime? LastConnected = null, long TotalSeconds = 0);
 
 /// <summary>
 /// Reads cMUD's global session list, <c>sessions.db</c> in cMUD's data folder. cMUD 3.x's schema (VERIFIED from the
@@ -76,7 +79,9 @@ public static class CmudSessionsDb
             var character = Blank(Text(Get(row, "CharName"))) ?? Blank(Text(hostRow is null ? null : Get(hostRow, "username")));
             var password = Blank(Text(Get(row, "Password"))) ?? Blank(Text(hostRow is null ? null : Get(hostRow, "password")));
             var package = Blank(Text(Get(row, "Filename")));
-            result.Add(new CmudSessionRecord(title, host, port, character, password, package, SessionFolder(package, dataFolder)));
+            var last = Time(Get(row, "LastTime"));
+            var seconds = Int(Get(row, "Secs")) is { } secs and > 0 ? secs : 0;
+            result.Add(new CmudSessionRecord(title, host, port, character, password, package, SessionFolder(package, dataFolder), last, seconds));
         }
         return result;
     }
@@ -142,4 +147,12 @@ public static class CmudSessionsDb
         long.TryParse(Text(v), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
 
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    /// <summary>A <c>TIMESTAMP</c> column (<c>2021-04-29 02:54:04</c>, the local time of the machine cMUD ran on), or null.</summary>
+    private static DateTime? Time(object? v) => v switch
+    {
+        DateTime d => DateTime.SpecifyKind(d, DateTimeKind.Local),
+        _ when Blank(Text(v)) is { } text && DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var parsed) => parsed,
+        _ => null,
+    };
 }

@@ -459,16 +459,23 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
         get => _host;
         set
         {
-            if (Set(ref _host, (value ?? "").Trim())) OnPropertyChanged(nameof(Address));
+            if (!Set(ref _host, (value ?? "").Trim())) return;
+            OnPropertyChanged(nameof(Address));
+            OnHostEdited();
         }
     }
+
+    /// <summary>The host or port changed: an earlier Lookup or Ping result no longer applies.</summary>
+    partial void OnHostEdited();
 
     public decimal? Port
     {
         get => _port;
         set
         {
-            if (Set(ref _port, (int)Math.Clamp(value ?? 23, 1, 65535))) OnPropertyChanged(nameof(Address));
+            if (!Set(ref _port, (int)Math.Clamp(value ?? 23, 1, 65535))) return;
+            OnPropertyChanged(nameof(Address));
+            OnHostEdited();
         }
     }
 

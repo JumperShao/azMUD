@@ -51,8 +51,9 @@ public static class MainMenu
     /// closes.
     /// </summary>
     /// <remarks>
-    /// cMUD items aMUD does not have are left out rather than shown disabled: printing, the thesaurus, the database, FTP, the Editor (cMUD's plain file editor),
-    /// the colour picker, the message log, Windows themes, and the licence and update items.
+    /// cMUD items aMUD does not have are left out rather than shown disabled: Print Setup (the print dialog has it), the
+    /// thesaurus, the database, FTP, the Editor (cMUD's plain file editor), the colour picker, the message log, Windows
+    /// themes, and the licence and update items.
     /// </remarks>
     public static NativeMenu BuildWindowMenu(MainWindowViewModel vm, IEditActions edit, Window? lifetime = null)
     {
@@ -110,7 +111,15 @@ public static class MainMenu
             Check("Log", vm.ToggleDefaultLogCommand, nameof(MainWindowViewModel.IsLogging), () => vm.IsLogging, Gesture(Key.L, KeyModifiers.Shift)),
             Item("Close Log", vm.CloseLogCommand),
             Item("Save Buffer…", vm.SaveScrollbackCommand, Gesture(Key.S, KeyModifiers.Shift)),
-            Item("View Log…", vm.ViewLogCommand));
+            Item("View Log…", vm.ViewLogCommand),
+            Separator(),
+            // cMUD's Print: the screen, the selection or the scrollback, in colour or black and white.
+            Submenu("Print", Menu(
+                new NativeMenuItem("Screen…") { Command = vm.PrintCommand, CommandParameter = "Screen" },
+                new NativeMenuItem("Selection…") { Command = vm.PrintCommand, CommandParameter = "Selection" },
+                new NativeMenuItem("Scrollback…") { Command = vm.PrintCommand, CommandParameter = "Scrollback" },
+                Separator(),
+                Check("Colour", vm.TogglePrintColourCommand, nameof(MainWindowViewModel.PrintInColour), () => vm.PrintInColour))));
         if (!PlatformInfo.IsMacOS)
         {
             // On macOS Quit lives in the application menu.
@@ -298,6 +307,20 @@ public static class MainMenu
                 window.Items.Add(Item("Zoom", new RelayCommand(edit.Zoom)));
                 window.Items.Add(Separator());
             }
+            // cMUD's system menu: Stay on Top and Transparency for the main window.
+            window.Items.Add(new NativeMenuItem("Stay on Top")
+            {
+                Command = vm.ToggleStayOnTopCommand, ToggleType = MenuItemToggleType.CheckBox, IsChecked = vm.IsStayOnTop,
+            });
+            var transparency = new NativeMenu();
+            foreach (var percent in MainWindowViewModel.TransparencySteps)
+                transparency.Add(new NativeMenuItem(percent == 0 ? "Opaque" : $"{percent} %")
+                {
+                    Command = vm.SetTransparencyCommand, CommandParameter = percent,
+                    ToggleType = MenuItemToggleType.Radio, IsChecked = vm.TransparencyPercent == percent,
+                });
+            window.Items.Add(Submenu("Transparency", transparency));
+            window.Items.Add(Separator());
             window.Items.Add(Item("Next Window", vm.NextSessionCommand, Gesture(Key.OemCloseBrackets, KeyModifiers.Shift)));
             window.Items.Add(Item("Previous Window", vm.PreviousSessionCommand, Gesture(Key.OemOpenBrackets, KeyModifiers.Shift)));
             window.Items.Add(Separator());
