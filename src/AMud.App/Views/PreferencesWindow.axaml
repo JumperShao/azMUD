@@ -4,11 +4,13 @@
         xmlns:pref="using:AMud.App.Preferences"
         x:Class="AMud.App.Views.PreferencesWindow"
         x:DataType="vm:PreferencesViewModel"
-        Title="Preferences"
-        Width="940" Height="660" MinWidth="720" MinHeight="460"
+        Title="{Binding WindowTitle}"
+        Width="980" Height="680" MinWidth="760" MinHeight="480"
         WindowStartupLocation="CenterOwner">
-  <!-- cMUD's Preferences editor: the categories on the left, a search over all of them, the scope at the top ("All
-       sessions" or the session's own values, which inherit the rest), and explicit OK / Apply / Cancel. -->
+  <!-- cMUD's Preferences window (docs/reference/cmud-preferences-ui.md): the categories in a list on the left, each
+       category's pages as tabs across the top, Set as Default / Reset / OK / Apply / Help at the bottom (with aMUD's
+       Cancel). aMUD adds the scope at the top ("All sessions" or the session's own values, which inherit the rest) and
+       a search over every page. -->
   <Window.Styles>
     <Style Selector="Border.prefsBar">
       <Setter Property="Background" Value="{DynamicResource TitleBarBackgroundBrush}" />
@@ -18,11 +20,25 @@
     <Style Selector="RadioButton.scope">
       <Setter Property="Margin" Value="0,0,14,0" />
     </Style>
-    <Style Selector="TreeView.prefsTree">
+    <Style Selector="Border.prefsCategories">
       <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
     </Style>
-    <Style Selector="TreeView.prefsTree TreeViewItem">
-      <Setter Property="MinHeight" Value="26" />
+    <Style Selector="ListBox.prefsCategories">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.prefsCategories ListBoxItem">
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Padding" Value="14,6" />
+    </Style>
+    <Style Selector="ListBox.prefsCategories ListBoxItem:selected">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Border.prefsTabs">
+      <Setter Property="Background" Value="{DynamicResource TitleBarBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="8,6,8,0" />
     </Style>
     <Style Selector="Border.prefRow">
       <Setter Property="Padding" Value="0,7" />
@@ -148,7 +164,7 @@
   </Window.DataTemplates>
 
   <DockPanel>
-    <!-- Scope and search -->
+    <!-- Scope and search (aMUD's; cMUD has its advanced menu here) -->
     <Border DockPanel.Dock="Top" Classes="prefsBar" BorderThickness="0,0,0,1">
       <DockPanel>
         <TextBox DockPanel.Dock="Right" x:Name="SearchBox" Text="{Binding SearchText}" Width="260"
@@ -164,78 +180,97 @@
       </DockPanel>
     </Border>
 
-    <!-- OK / Apply / Cancel -->
+    <!-- cMUD's buttons: Set as Default and Reset on the left; OK, Apply (aMUD's Cancel) and Help on the right -->
     <Border DockPanel.Dock="Bottom" Classes="prefsBar" BorderThickness="0,1,0,0">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-          <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
+          <Button x:Name="OkButton" Content="OK" Command="{Binding OkCommand}" IsDefault="True" Classes="accent" />
           <Button Content="Apply" Command="{Binding ApplyCommand}" />
-          <Button Content="OK" Command="{Binding OkCommand}" IsDefault="True" Classes="accent" />
+          <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
+          <Button Content="Help" Command="{Binding HelpCommand}" ToolTip.Tip="cMUD's help for this page, on its knowledge base" />
         </StackPanel>
-        <Button DockPanel.Dock="Left" Content="Reset Shown to Defaults" Command="{Binding ResetShownCommand}"
-                ToolTip.Tip="Resets the preferences shown in the current scope (a session's values go back to the inherited ones)" />
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8">
+          <Button Content="Set as Default" Command="{Binding SetAsDefaultCommand}"
+                  ToolTip.Tip="Makes this session's own values the All sessions values (the defaults every session inherits); OK or Apply stores them" />
+          <Button Content="Reset" Command="{Binding ResetShownCommand}"
+                  ToolTip.Tip="Resets the preferences shown in the current scope (a session's values go back to the inherited ones)" />
+        </StackPanel>
         <TextBlock Classes="detail" Text="{Binding ChangesText}" Margin="14,0,0,0" />
       </DockPanel>
     </Border>
 
-    <Grid ColumnDefinitions="230,*">
-      <Border BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="0,0,1,0">
-        <TreeView x:Name="Tree" Classes="prefsTree" ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedNode}">
-          <TreeView.Styles>
-            <Style Selector="TreeViewItem" x:DataType="vm:PreferencePageNode">
-              <Setter Property="IsExpanded" Value="{Binding IsExpanded}" />
-            </Style>
-          </TreeView.Styles>
-          <TreeView.ItemTemplate>
-            <TreeDataTemplate DataType="vm:PreferencePageNode" ItemsSource="{Binding Children}">
-              <TextBlock Text="{Binding Title}" />
-            </TreeDataTemplate>
-          </TreeView.ItemTemplate>
-        </TreeView>
+    <Grid ColumnDefinitions="200,*">
+      <!-- The categories (cMUD's list on the left) -->
+      <Border Classes="prefsCategories" BorderThickness="0,0,1,0">
+        <ListBox x:Name="Categories" Classes="prefsCategories" ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedCategory}">
+          <ListBox.ItemTemplate>
+            <DataTemplate DataType="vm:PreferencePageNode">
+              <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Tip}" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
       </Border>
 
-      <ScrollViewer Grid.Column="1" x:Name="Pages" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="20,12,20,16">
-          <TextBlock Classes="sectionHeader" Text="{Binding Heading}" />
-          <ItemsControl ItemsSource="{Binding Groups}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate DataType="vm:PreferenceGroupViewModel">
-                <StackPanel>
-                  <TextBlock Classes="groupTitle" Text="{Binding Title}"
-                             IsVisible="{Binding Title, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                  <ItemsControl ItemsSource="{Binding Items}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate DataType="vm:PreferenceItemViewModel">
-                        <Border Classes="prefRow">
-                          <Grid ColumnDefinitions="260,*,Auto" RowDefinitions="Auto,Auto">
-                            <TextBlock Classes="prefLabel" Text="{Binding Label}" FontWeight="{Binding LabelWeight}" />
-                            <DockPanel Grid.Column="1" VerticalAlignment="Center">
-                              <Button DockPanel.Dock="Right" Content="{Binding SuggestionCaption}" Command="{Binding SuggestCommand}" IsEnabled="{Binding CanSuggest}"
-                                      IsVisible="{Binding HasSuggestion}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                              <ContentControl Content="{Binding}" VerticalAlignment="Center" HorizontalContentAlignment="Stretch" />
-                            </DockPanel>
-                            <Button Grid.Column="2" Classes="reset" Content="↺ Reset" Command="{Binding ResetCommand}" IsVisible="{Binding CanReset}"
-                                    ToolTip.Tip="{Binding ResetTip}" />
-                            <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4,0,0" Spacing="1">
-                              <TextBlock Classes="prefError" Text="{Binding Error}" IsVisible="{Binding HasError}" />
-                              <TextBlock Classes="prefNote" Text="{Binding Help}" IsVisible="{Binding HasHelp}" />
-                              <StackPanel Orientation="Horizontal" Spacing="10">
-                                <TextBlock Classes="prefNote" Text="{Binding SourceText}" />
-                                <TextBlock Classes="prefNote" Text="{Binding TimingText}" IsVisible="{Binding HasTiming}" />
-                              </StackPanel>
-                            </StackPanel>
-                            <TextBlock Grid.Row="1" Classes="prefId" Text="{Binding IdText}" Margin="0,4,12,0" VerticalAlignment="Top" />
-                          </Grid>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </StackPanel>
+      <DockPanel Grid.Column="1">
+        <!-- The category's pages (cMUD's tabs across the top) -->
+        <Border DockPanel.Dock="Top" Classes="prefsTabs" IsVisible="{Binding ShowTabs}">
+          <ListBox x:Name="Tabs" Classes="strip" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedNode}">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="vm:PreferencePageNode">
+                <TextBlock Text="{Binding Title}" ToolTip.Tip="{Binding Tip}" />
               </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
-      </ScrollViewer>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+
+        <ScrollViewer x:Name="Pages" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="20,12,20,16">
+            <TextBlock Classes="sectionHeader" Text="{Binding Heading}" IsVisible="{Binding IsSearching}" />
+            <ItemsControl ItemsSource="{Binding Groups}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:PreferenceGroupViewModel">
+                  <StackPanel>
+                    <TextBlock Classes="groupTitle" Text="{Binding Title}"
+                               IsVisible="{Binding Title, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <ItemsControl ItemsSource="{Binding Items}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:PreferenceItemViewModel">
+                          <Border Classes="prefRow">
+                            <Grid ColumnDefinitions="280,*,Auto" RowDefinitions="Auto,Auto">
+                              <TextBlock Classes="prefLabel" Text="{Binding Label}" FontWeight="{Binding LabelWeight}" />
+                              <DockPanel Grid.Column="1" VerticalAlignment="Center">
+                                <Button DockPanel.Dock="Right" Content="{Binding SuggestionCaption}" Command="{Binding SuggestCommand}" IsEnabled="{Binding CanSuggest}"
+                                        IsVisible="{Binding HasSuggestion}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                <ContentControl Content="{Binding}" VerticalAlignment="Center" HorizontalContentAlignment="Stretch" />
+                              </DockPanel>
+                              <Button Grid.Column="2" Classes="reset" Content="↺ Reset" Command="{Binding ResetCommand}" IsVisible="{Binding CanReset}"
+                                      ToolTip.Tip="{Binding ResetTip}" />
+                              <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4,0,0" Spacing="1">
+                                <TextBlock Classes="prefError" Text="{Binding Error}" IsVisible="{Binding HasError}" />
+                                <TextBlock Classes="prefNote" Text="{Binding Help}" IsVisible="{Binding HasHelp}" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                  <TextBlock Classes="prefNote" Text="{Binding SourceText}" />
+                                  <TextBlock Classes="prefNote" Text="{Binding TimingText}" IsVisible="{Binding HasTiming}" />
+                                </StackPanel>
+                              </StackPanel>
+                              <TextBlock Grid.Row="1" Classes="prefId" Text="{Binding IdText}" Margin="0,4,12,0" VerticalAlignment="Top" />
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
     </Grid>
   </DockPanel>
 </Window>

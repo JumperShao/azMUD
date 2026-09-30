@@ -16,7 +16,8 @@ namespace AMud.App.Tests;
 /// <summary>
 /// The preferences framework: the registry, the session → All sessions → default fallback, %pref under cMUD's names
 /// (stored per cMUD's rules and applied again at the next start), the migration of the older preference files and
-/// profile options, and the Preferences window (categories, search, scope, OK / Apply / Cancel, no binding errors).
+/// profile options, and the Preferences window (cMUD's categories and tabs, search, scope, Set as Default / Reset / OK /
+/// Apply / Cancel / Help, the older page names, no binding errors).
 /// </summary>
 public class PreferencesTests
 {
@@ -277,26 +278,230 @@ public class PreferencesTests
     }
 
     [AvaloniaFact]
-    public void Window_CategoryNavigation_ShowsThePages()
+    public void Window_CategoryNavigation_ShowsTheTabs()
     {
         var (vm, _, _) = Shell();
         using var _ = vm;
         var prefs = vm.CreatePreferencesViewModel();
-        Assert.Equal("General", prefs.SelectedNode!.Category);
-        Assert.Equal(PreferenceCatalog.Layout.Select(l => l.Category), prefs.Nodes.Select(n => n.Category));
+        Assert.Equal("User Interface", prefs.SelectedCategory!.Category);
+        Assert.Equal("Command line", prefs.SelectedNode!.Page);
+        Assert.Equal("User Interface › Command line", prefs.Heading);
+        // cMUD's categories, in its order, without those aMUD has nothing for (SSH), and aMUD's Mapper last.
+        Assert.Equal(["User Interface", "Session", "Scripting", "Network", "Styles", "ANSI Colors", "Sounds", "MSP", "MXP", "Protocols", "Mapper"],
+            prefs.Nodes.Select(n => n.Category));
 
-        // A category shows all its pages; a page only itself.
-        prefs.SelectedNode = prefs.Nodes.Single(n => n.Category == "Colours");
-        Assert.Equal(["Schemes", "ANSI attributes", "Foreground", "Background", "Colour syntax"], prefs.Groups.Select(g => g.Title));
-        Assert.Equal(16, prefs.Groups.Single(g => g.Title == "Foreground").Items.Count);
+        // Choosing a category shows its first tab; the tabs are its pages.
+        prefs.SelectedCategory = prefs.Nodes.Single(n => n.Category == "ANSI Colors");
+        Assert.Equal("Attributes", prefs.SelectedNode!.Page);
+        Assert.Equal(["Attributes", "Foreground Colors", "Background Colors", "Color Syntax"], prefs.Pages.Select(p => p.Page));
+        Assert.True(prefs.ShowTabs);
+        prefs.SelectedNode = prefs.Pages[1];
+        Assert.Equal("ANSI Colors › Foreground Colors", prefs.Heading);
+        Assert.Equal(Enumerable.Range(0, 16).Select(n => $"ForeCol{n}"), prefs.VisibleItems.Select(i => i.Definition.Id)); // cMUD's 0 to 15
+        Assert.Single(prefs.Groups); // one page at a time, as cMUD's tabs
+
+        // A page of another category selects that category.
         var mapper = prefs.Nodes.Single(n => n.Category == "Mapper");
         prefs.SelectedNode = mapper.Children.Single(c => c.Page == "Failed moves");
+        Assert.Same(mapper, prefs.SelectedCategory);
         Assert.Equal("Mapper › Failed moves", prefs.Heading);
         Assert.Equal(["MapFailures"], prefs.VisibleItems.Select(i => i.Definition.Id));
+        Assert.True(prefs.SelectedNode.IsAmud);
+
+        // Sounds has one page, so no tabs (cMUD's has none).
+        prefs.SelectedCategory = prefs.Nodes.Single(n => n.Category == "Sounds");
+        Assert.False(prefs.ShowTabs);
+        Assert.Equal(["Sound", "BeepSound", "StartupSound", "ConnectSound", "DisconnectSound", "SoundDir"], prefs.VisibleItems.Select(i => i.Definition.Id));
 
         // Opened at a page (the mapper toolbar's ⚙ opens "Mapper").
-        Assert.True(vm.CreatePreferencesViewModel("Telnet and protocols/GMCP").SelectedNode is { Page: "GMCP" });
-        Assert.Equal("Mapper", vm.CreatePreferencesViewModel("mapper").SelectedNode!.Title);
+        Assert.True(vm.CreatePreferencesViewModel("Protocols/GMCP").SelectedNode is { Page: "GMCP" });
+        Assert.Equal("Room capture", vm.CreatePreferencesViewModel("mapper").SelectedNode!.Title);
+    }
+
+    /// <summary>cMUD 3.34's categories and tabs, as docs/reference/cmud-preferences-ui.md transcribes them.</summary>
+    private static readonly (string Category, string[] Tabs)[] CmudLayout =
+    [
+        ("User Interface", ["Command line", "Spelling", "Window options", "Backups", "Buttons"]),
+        ("Session", ["Emulation", "Keyboard", "Scrollback", "Logging", "Word wrap", "Prompt", "Anti spam"]),
+        ("Scripting", ["General Scripting", "Special Characters", "Slow walking", "Packages"]),
+        ("Network", ["Proxy server", "Connection", "DNS Lookup"]),
+        ("Styles", ["General", "Session", "Syntax Editor"]),
+        ("ANSI Colors", ["Attributes", "Foreground Colors", "Background Colors", "Color Syntax"]),
+        ("Sounds", ["Sounds"]),
+        ("MSP", ["Sound Protocol (MSP) Options", "MSP Sounds"]),
+        ("MXP", ["MXP/HTML Options", "MXP Elements", "MXP Entities", "MXP Tags"]),
+        ("Protocols", ["GMCP", "General GSL", "GSL Colors", "GSL Variables", "GSL Values"]),
+        ("SSH", ["General", "Algorithms", "Terminal", "Environment"]),
+    ];
+
+    [Fact]
+    public void Layout_FollowsCmudsCategoriesAndTabs_WithAmudsOwnPagesLast()
+    {
+        var layout = PreferenceCatalog.Layout;
+        // Without aMUD's own pages, the layout is cMUD's, in cMUD's order.
+        var cmud = layout.Where(c => !PreferenceCatalog.AmudPages.Contains(c.Category))
+            .Select(c => (c.Category, Tabs: c.Pages.Where(p => !PreferenceCatalog.AmudPages.Contains($"{c.Category}/{p}")).ToArray()))
+            .ToList();
+        Assert.Equal(CmudLayout.Select(c => c.Category), cmud.Select(c => c.Category));
+        foreach (var (category, tabs) in CmudLayout)
+            Assert.Equal(tabs, cmud.Single(c => c.Category == category).Tabs);
+        // aMUD's pages come after cMUD's in their category; aMUD's Mapper category is last.
+        foreach (var (category, pages) in layout)
+        {
+            var own = pages.Select(p => PreferenceCatalog.AmudPages.Contains($"{category}/{p}")).ToList();
+            Assert.True(own.SkipWhile(o => !o).All(o => o), $"{category}: aMUD's pages must follow cMUD's");
+            Assert.Equal(pages.Length, pages.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        }
+        Assert.Equal("Mapper", layout[^1].Category);
+        Assert.Equal(layout.Count, layout.Select(c => c.Category).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        // Every aMUD page named is in the layout.
+        var paths = layout.SelectMany(c => c.Pages.Select(p => $"{c.Category}/{p}").Prepend(c.Category)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.All(PreferenceCatalog.AmudPages, p => Assert.Contains(p, paths));
+    }
+
+    [AvaloniaFact]
+    public void Window_ListsEveryPreference_OnExactlyOnePage_InCmudsOrder()
+    {
+        var (vm, _, _) = Shell();
+        using var _ = vm;
+        var prefs = vm.CreatePreferencesViewModel();
+        var shown = new List<string>();
+        foreach (var page in prefs.Nodes.SelectMany(n => n.Children))
+        {
+            prefs.SelectedNode = page;
+            shown.AddRange(prefs.VisibleItems.Select(i => i.Definition.Id));
+        }
+        // Each visible preference on one page, and none left out (the hidden ones are only for scripts).
+        Assert.Equal(shown.Count, shown.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(PreferenceCatalog.Default.Definitions.Where(d => !d.Hidden).Select(d => d.Id).Order(), shown.Order());
+        // The catalog lists them in the window's order.
+        Assert.Equal(PreferenceCatalog.Default.Definitions.Where(d => !d.Hidden).Select(d => d.Id), shown);
+
+        // cMUD's order of the options on a tab, aMUD's own after them.
+        List<string> Ids(string page)
+        {
+            Assert.True(prefs.ShowPage(page), page);
+            return prefs.VisibleItems.Select(i => i.Definition.Id).ToList();
+        }
+        Assert.Equal(["AutoClear", "Clock", "TwentyFourhr", "ShowTickTimer", "TabOutputWords", "ForceLower", "HistoryNum", "BellColumn", "ColumnNum",
+            "ScrollOnInput", "HistoryPrefix"], Ids("User Interface/Command line"));
+        Assert.Equal(["SpellCheck", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst", "SpellCheckEditor"], Ids("User Interface/Spelling"));
+        Assert.Equal(["Toolbar1", "Toolbar2", "Toolbar3", "Toolbar4", "DefButtonWidth", "DefButtonHeight", "ButtonBarStyle"], Ids("User Interface/Buttons"));
+        Assert.Equal(["LogCommands", "LogAfterTrig", "LogANSI", "LogTimestamps", "SaveScrollback", "LogGagged"], Ids("Session/Logging"));
+        Assert.Equal(["WordWrap", "AutoWrap", "WrapCol", "WrapIndent"], Ids("Session/Word wrap"));
+        Assert.Equal(["SpamLimit", "SpamLen", "SpamCommand"], Ids("Session/Anti spam"));
+        Assert.Equal(["AbortWalk", "WalkTimeout"], Ids("Scripting/Slow walking"));
+        Assert.Equal(["AutoConnect", "ConnTime", "ConnTime2", "ConnTimeout", "ConnTimer"], Ids("Network/Connection").Take(5));
+        Assert.Equal(["ANSIBold", "ANSIUnderline", "ANSIBlink", "ANSIReverse", "ANSIStrike"], Ids("ANSI Colors/Attributes"));
+        Assert.Equal(["DoMSP", "EchoMSP", "InlineMSP", "DownloadSound", "DownloadPlay", "SoundURL"], Ids("MSP/Sound Protocol (MSP) Options"));
+        Assert.Equal(["ReportRelocate", "MXPCommandMenu", "MXPStatus", "DownloadImage", "MXPGauges", "MXPStatbar", "MXPDebug"],
+            Ids("MXP/MXP/HTML Options").Take(7));
+        Assert.Equal(["iComChar", "ComCharEn", "iSepChar", "SepCharEn"], Ids("Scripting/Special Characters").Take(4));
+        // cMUD's labels where aMUD has the same option.
+        Assert.Equal("Auto-clear command line", prefs.Item("AutoClear")!.Label);
+        Assert.Equal("Maximum lines to save in scrollback window", prefs.Item("MemMain")!.Label);
+        Assert.Equal("Enable Sound Protocol (MSP)", prefs.Item("DoMSP")!.Label);
+    }
+
+    [AvaloniaFact]
+    public void Window_OlderPageNames_StillOpenTheRightTab()
+    {
+        var (vm, _, _) = Shell();
+        using var _ = vm;
+        foreach (var (old, now) in new[]
+                 {
+                     ("General", "User Interface/Command line"), ("Display/Fonts", "Styles/Session"), ("Display/Scrollback", "Session/Scrollback"),
+                     ("Display/Timestamps", "Session/Scrollback"), ("Colours", "ANSI Colors/Attributes"), ("Colours/Foreground", "ANSI Colors/Foreground Colors"),
+                     ("Colours/Schemes", "Styles/Schemes"), ("General/Editor colours", "Styles/Syntax Editor"), ("Command line/Spelling", "User Interface/Spelling"),
+                     ("Keyboard", "Session/Keyboard"), ("Session/Proxy", "Network/Proxy server"), ("Session/Connection", "Network/Connection"),
+                     ("Session/Anti-spam", "Session/Anti spam"), ("Telnet and protocols/GMCP", "Protocols/GMCP"), ("Telnet and protocols/MXP", "MXP/MXP/HTML Options"),
+                     ("Logging", "Session/Logging"), ("Sounds/Downloads", "MSP/Sound Protocol (MSP) Options"), ("scripting/special characters", "Scripting/Special Characters"),
+                     ("Scripting/Tick timer", "Scripting/Tick timer"), ("Display/No such page", "Styles/Session"), ("Mapper/Walking and display", "Mapper/Walking and display"),
+                 })
+            Assert.Equal(now, vm.CreatePreferencesViewModel(old).SelectedNode!.Path);
+        Assert.Equal("Network/Proxy server", PreferenceCatalog.ResolvePage("Session / Proxy"));
+        Assert.Equal("Session/Emulation", PreferenceCatalog.ResolvePage("Session/Emulation")); // today's names are kept
+        // An unknown name opens the first page.
+        Assert.Equal("User Interface/Command line", vm.CreatePreferencesViewModel("Nowhere").SelectedNode!.Path);
+        Assert.False(vm.CreatePreferencesViewModel().ShowPage("Nowhere"));
+    }
+
+    [AvaloniaFact]
+    public void SetAsDefault_MakesTheSessionsOwnValuesTheAllSessionsValues_OnOkOrApply()
+    {
+        var (vm, _, profile) = Shell();
+        using var _ = vm;
+        vm.Prefs.Set("MemMain", profile, "7000");  // the session's own values
+        vm.Prefs.Set("WordWrap", profile, "0");
+        vm.Prefs.Set("iComChar", profile, "/");    // session-only: there is no All sessions value to set
+        var prefs = vm.CreatePreferencesViewModel("Session/Scrollback", sessionScope: true);
+        Assert.Equal("Preferences for Aardwolf", prefs.WindowTitle);
+        ((BoolPreferenceItem)prefs.Item("ShowTime")!).IsChecked = true; // an edit not stored yet counts too
+        Assert.True(prefs.SetAsDefaultCommand.CanExecute(null));
+        prefs.SetAsDefaultCommand.Execute(null);
+        // Drafts only: nothing is stored before OK or Apply.
+        Assert.Equal("7000", profile.Options["pref.MemMain"]);
+        Assert.Equal(20_000, vm.Prefs.GetInt("MemMain", null));
+        var mem = (IntegerPreferenceItem)prefs.Item("MemMain")!;
+        Assert.Equal(7000, mem.Number);
+        Assert.False(mem.IsChanged); // inherited now (from the pending All sessions value)
+        Assert.Contains("Inherited from All sessions: 7000", mem.SourceText);
+
+        prefs.ApplyCommand.Execute(null);
+        Assert.Equal(7000, vm.Prefs.GetInt("MemMain", null));
+        Assert.False(vm.Prefs.GetBool("WordWrap", null));
+        Assert.True(vm.Prefs.GetBool("ShowTime", null));
+        Assert.False(profile.Options.ContainsKey("pref.MemMain")); // the session inherits them
+        Assert.False(profile.Options.ContainsKey("pref.WordWrap"));
+        Assert.False(profile.Options.ContainsKey("pref.ShowTime"));
+        Assert.Equal('/', profile.Syntax.CommandChar); // untouched
+        var other = new Profile { Name = "Other" };
+        Assert.Equal(7000, vm.Prefs.GetInt("MemMain", other));
+
+        // Only in the session scope.
+        prefs.IsAllSessionsScope = true;
+        Assert.Equal("Preferences for All sessions", prefs.WindowTitle);
+        Assert.False(prefs.SetAsDefaultCommand.CanExecute(null));
+    }
+
+    [AvaloniaFact]
+    public void Reset_PutsTheTabShownBackToWhatItInherits_AsDrafts()
+    {
+        var (vm, _, profile) = Shell();
+        using var _ = vm;
+        vm.Prefs.Set("WordWrap", null, "0");
+        vm.Prefs.Set("WrapCol", profile, "100");
+        vm.Prefs.Set("MemMain", profile, "7000");
+        var prefs = vm.CreatePreferencesViewModel("Session/Word wrap", sessionScope: true);
+        prefs.ResetShownCommand.Execute(null);
+        // The session's own values on this tab go; other tabs are untouched.
+        Assert.Equal(1, prefs.ChangeCount);
+        Assert.Equal(80, ((IntegerPreferenceItem)prefs.Item("WrapCol")!).Number);
+        prefs.OkCommand.Execute(null);
+        Assert.True(prefs.Accepted);
+        Assert.False(profile.Options.ContainsKey("pref.WrapCol"));
+        Assert.Equal("7000", profile.Options["pref.MemMain"]);
+        Assert.False(vm.Prefs.GetBool("WordWrap", profile)); // still the All sessions value
+
+        // Under All sessions, back to the defaults.
+        prefs = vm.CreatePreferencesViewModel("Session/Word wrap");
+        prefs.ResetShownCommand.Execute(null);
+        prefs.ApplyCommand.Execute(null);
+        Assert.True(vm.Prefs.GetBool("WordWrap", null));
+    }
+
+    [AvaloniaFact]
+    public void Help_OpensCmudsKnowledgeBasePage_ForTheTabShown()
+    {
+        var (vm, windows, _) = Shell();
+        using var _ = vm;
+        var prefs = vm.CreatePreferencesViewModel("Session/Anti spam");
+        prefs.HelpCommand.Execute(null);
+        Assert.Equal("https://forums.zuggsoft.com/modules/mx_kb/kb.php?page=3&mode=doc&k=2812", windows.OpenedUris[^1].ToString());
+        prefs.ShowPage("Mapper");
+        Assert.EndsWith("k=2791", prefs.HelpUri.ToString(), StringComparison.Ordinal); // no topic of its own: Preferences
+        prefs.ShowPage("Styles/Session");
+        Assert.EndsWith("k=2802", prefs.HelpUri.ToString(), StringComparison.Ordinal); // the category's (Fonts)
     }
 
     [AvaloniaFact]
@@ -306,6 +511,7 @@ public class PreferencesTests
         using var _ = vm;
         var prefs = vm.CreatePreferencesViewModel();
         prefs.SearchText = "scrollback";
+        Assert.False(prefs.ShowTabs);
         var found = prefs.VisibleItems.Select(i => i.Definition.Id).ToList();
         Assert.Contains("MemMain", found);
         Assert.Contains("SaveScrollback", found); // Logging
@@ -318,12 +524,13 @@ public class PreferencesTests
         Assert.True(prefs.HasNoResults);
         Assert.Empty(prefs.VisibleItems);
         prefs.SearchText = "";
-        Assert.Equal("General", prefs.Heading);
+        Assert.Equal("User Interface › Command line", prefs.Heading);
+        Assert.True(prefs.ShowTabs);
         // Choosing a page ends the search.
         prefs.SearchText = "font";
-        prefs.SelectedNode = prefs.Nodes.Single(n => n.Category == "Keyboard");
+        prefs.SelectedNode = prefs.Nodes.Single(n => n.Category == "Session");
         Assert.Equal("", prefs.SearchText);
-        Assert.Equal("Keyboard", prefs.Heading);
+        Assert.Equal("Session › Emulation", prefs.Heading);
     }
 
     [AvaloniaFact]
@@ -332,7 +539,7 @@ public class PreferencesTests
         var (vm, _, profile) = Shell();
         using var _ = vm;
         vm.Prefs.Set("MemMain", null, "30000");
-        var prefs = vm.CreatePreferencesViewModel("Display/Scrollback");
+        var prefs = vm.CreatePreferencesViewModel("Session/Scrollback");
         var mem = (IntegerPreferenceItem)prefs.Item("MemMain")!;
         Assert.False(prefs.IsSessionScope);
         Assert.Equal(30_000, mem.Number);
@@ -380,7 +587,7 @@ public class PreferencesTests
         var tab = vm.Active;
 
         // Cancel: nothing changes.
-        var prefs = vm.CreatePreferencesViewModel("Display", sessionScope: true);
+        var prefs = vm.CreatePreferencesViewModel("Session/Scrollback", sessionScope: true);
         ((IntegerPreferenceItem)prefs.Item("MemMain")!).Number = 9000;
         Assert.True(prefs.ApplyCommand.CanExecute(null));
         prefs.CancelCommand.Execute(null);
@@ -389,7 +596,7 @@ public class PreferencesTests
         Assert.Equal(20_000, tab.Output.Capacity);
 
         // Apply: stored and applied, the window stays open with no pending changes.
-        prefs = vm.CreatePreferencesViewModel("Display", sessionScope: true);
+        prefs = vm.CreatePreferencesViewModel("Session/Scrollback", sessionScope: true);
         ((IntegerPreferenceItem)prefs.Item("MemMain")!).Number = 9000;
         prefs.IsAllSessionsScope = true;
         ((BoolPreferenceItem)prefs.Item("SplitScroll")!).IsChecked = false;
@@ -412,7 +619,7 @@ public class PreferencesTests
         Assert.Equal(Avalonia.Styling.ThemeVariant.Dark, Avalonia.Application.Current!.RequestedThemeVariant);
 
         // An invalid value keeps OK from closing and Apply from storing.
-        prefs = vm.CreatePreferencesViewModel("Colours/Foreground", sessionScope: true);
+        prefs = vm.CreatePreferencesViewModel("ANSI Colors/Foreground Colors", sessionScope: true);
         var red = (ColorPreferenceItem)prefs.Item("ForeCol4")!;
         red.Text = "not a colour";
         Assert.True(red.HasError);
@@ -453,7 +660,8 @@ public class PreferencesTests
             var window = new PreferencesWindow { DataContext = prefs, Width = 960, Height = 720 };
             window.Show();
             Ui.Drain();
-            Shot(window, "01-general.png");
+            Assert.Equal("Preferences for Aardwolf", window.Title);
+            Shot(window, "01-user-interface.png");
             foreach (var node in prefs.Nodes.Concat(prefs.Nodes.SelectMany(n => n.Children)))
             {
                 prefs.SelectedNode = node;
@@ -461,11 +669,11 @@ public class PreferencesTests
                 Assert.Contains(window.GetVisualDescendants().OfType<ContentControl>(), c => c.Content is PreferenceItemViewModel);
             }
             // Screenshots of a few pages, the search, and both scopes.
-            prefs.ShowPage("Colours/Foreground");
+            prefs.ShowPage("ANSI Colors/Foreground Colors");
             ((ColorPreferenceItem)prefs.Item("ForeCol4")!).Text = "#FF5050";
             Ui.Drain();
             Shot(window, "02-colours-foreground.png");
-            prefs.ShowPage("Telnet and protocols/GMCP");
+            prefs.ShowPage("Protocols/GMCP");
             Ui.Drain();
             Shot(window, "03-gmcp.png");
             prefs.ShowPage("Mapper/Room capture");
@@ -480,14 +688,34 @@ public class PreferencesTests
             Shot(window, "06-search-echo.png");
             prefs.SearchText = "";
             prefs.IsSessionScope = true;
-            prefs.ShowPage("Display");
+            prefs.ShowPage("Session/Scrollback");
             ((IntegerPreferenceItem)prefs.Item("MemMain")!).Number = 5000;
             Ui.Drain();
-            Shot(window, "07-display-session.png");
+            Shot(window, "07-scrollback-session.png");
+            prefs.ShowPage("Sounds");
+            Ui.Drain();
+            Shot(window, "08-sounds.png");
+            prefs.ShowPage("Styles/Session");
+            Ui.Drain();
+            Shot(window, "09-styles.png");
 
-            // The tree and the search box are there; the window is dark by default.
-            Assert.NotNull(window.FindControl<TreeView>("Tree"));
+            // The category list, the tabs (hidden for Sounds) and the search box are there; the window is dark by default.
+            var categories = window.FindControl<ListBox>("Categories")!;
+            var tabs = window.FindControl<ListBox>("Tabs")!;
+            Assert.Same(prefs.SelectedCategory, categories.SelectedItem);
+            Assert.Same(prefs.SelectedNode, tabs.SelectedItem);
+            Assert.Equal(["General", "Session", "Syntax Editor", "Schemes"], tabs.Items.Cast<PreferencePageNode>().Select(p => p.Page));
+            // Choosing a category in the list shows its first tab in the strip.
+            categories.SelectedItem = prefs.Nodes.Single(n => n.Category == "Network");
+            Ui.Drain();
+            Assert.Equal("Network › Proxy server", prefs.Heading);
+            Assert.Same(prefs.SelectedNode, tabs.SelectedItem);
+            tabs.SelectedIndex = 1;
+            Ui.Drain();
+            Assert.Equal("Network › Connection", prefs.Heading);
             Assert.NotNull(window.FindControl<TextBox>("SearchBox"));
+            prefs.IsAllSessionsScope = true;
+            Assert.Equal("Preferences for All sessions", window.Title);
             Assert.Equal("Dark", PreferenceCatalog.Default["ThemeName"].Default);
             window.Close();
         }

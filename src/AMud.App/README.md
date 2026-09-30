@@ -376,7 +376,7 @@ history), named windows, status strip, button bar, mapper, find bar and debugger
 shows each session's connection dot, %iconstate and window name; × closes the tab, which disconnects the session
 (the last tab leaves an empty one). File › Open Session… opens the sessions list and connects in a new tab (the welcome
 tab is reused for the first session); connecting from the list closes it. When no session is left open after a tab is
-closed, the list opens again, as at startup (Preferences › General › "Show the sessions list on startup and when the last session is
+closed, the list opens again, as at startup (Preferences › User Interface › Window options, "Show the sessions list on startup and when the last session is
 closed"; `MainWindowViewModel.ShowSessionsAsync` never opens it twice). A session the MUD disconnected keeps its tab, so
 the output can still be read and the session reconnected: that does not open the list, and while such a tab is open
 closing the others does not either. Closing a tab whose package editor has unsaved edits asks Save / Discard / Cancel
@@ -396,7 +396,7 @@ connects it. The dialog returns a `SessionChoice` (the profile and offline or no
 (`amud.composite`: the members' names, one per line, `\toffline` after one that was not connected), which the list shows
 as "Opens A, B (offline)"; connecting it opens each member in its own tab with its own saved layout. **Restoring**: as aMUD
 closes (`PrepareForShutdown`, else `Dispose`) the open tabs and the active one are kept in `aMUD.json`
-(`AppPreferences.OpenSessions`, `ActiveSession`); with aMUD's `RestoreSessions` (General › Startup, off by default: cMUD
+(`AppPreferences.OpenSessions`, `ActiveSession`); with aMUD's `RestoreSessions` (User Interface › Window options, off by default: cMUD
 shows the sessions list) the next start opens them again, connected ones connected and the others offline. The main
 window's position and size (cMUD's `WindowLeft`, `WindowTop`, `WindowWidth`, `WindowHeight`, and the maximised state) are
 saved as it closes and applied before it opens (`Views/WindowPlacement`, `RestoreWindow`, on by default); a position no
@@ -410,12 +410,12 @@ the bottom; scrolling up locks the view (row-accurate), shows a "▼ N new lines
 split pane with the live output at the bottom (resizable, toggle in View menu). Mouse selection (drag, Shift+click
 extend, double-click word, triple-click line), Copy via ⌘C/Ctrl+C or context menu, clickable links (hand cursor).
 PageUp/PageDown scroll, ⌘/Ctrl+Home/End jump. Columns×rows are reported for NAWS on resize. cMUD's line spacing
-(`VerticalAdjust`, Display › Fonts: pixels added to every row) and wrap indent (`WrapIndent`, Display › Word wrap, 3
+(`VerticalAdjust`, Styles › Session: pixels added to every row) and wrap indent (`WrapIndent`, Session › Word wrap, 3
 columns by default: a wrapped line is laid out as its first row and the rest, which starts the indent further in and
 wraps that much narrower; `MudTextView.WrappedText` maps hit tests, selection and backgrounds across both) apply to the
 output (per session) and the named windows (the All sessions values, `DisplaySettings`); `MXPUnderline` off leaves links
 without their underline.
-**Timestamps** (cMUD's, Preferences › Display › Timestamps: `ShowTime`, `DeltaTime` and aMUD's `TimeFormat`, per session
+**Timestamps** (cMUD's, Preferences › Session › Scrollback: `ShowTime`, `DeltaTime` and aMUD's `TimeFormat`, per session
 with an All sessions default; View › Timestamps ⌥⌘T switches the session's): a column left of the text with the time
 each line arrived in the `%time` format (`hh:nn:ss` by default; `AMud.ZScript.ZTime`), or with delta timestamps the time
 since the previous line in seconds to a microsecond (`+0.004125`), coloured by #STYLE 3 (else the text colour, dimmed).
@@ -425,7 +425,7 @@ format, as cMUD's help says. **Copy with Timestamps** (Edit menu, context menu) 
 whether the column is shown or not. **Links**: MXP links show their hint as the mouse-over text; a click on a `<send>`
 link runs its first command, and with `prompt` puts it on the command line instead; a right-click shows the link's
 commands (the hints as captions) in place of the context menu, cMUD's `buy|examine|steal` menu. Web addresses in plain
-text (`http://`, `https://`, `www.`; aMUD's `UrlLinks`, Display › Links, on by default) are links in the link colour
+text (`http://`, `https://`, `www.`; aMUD's `UrlLinks`, Styles › Session, on by default) are links in the link colour
 and open in the browser; the right-click menu offers Open Link and Copy Link Address. **#MENU items** (cMUD's Menus):
 the session's enabled menu items head the output's context menu, by priority, their captions expanded when it opens
 (`#MENU kill {kill %selword}` kills the right-clicked word), with `-` separators and sub-menus from a menu item's
@@ -460,7 +460,7 @@ to zScript.
 to 8 lines), Up/Down history (deduplicated, configurable size, draft restored), ⌘/Ctrl+Up/Down prefix search. As in
 cMUD (help, "Basic usage" and "Tab Completion"): with text typed, **Up recalls the last command starting with it** ("Enter
 the first few letters of a previous command and press the Up-Arrow key"; Up again goes further back, Down comes back to
-the typed text; aMUD's `HistoryPrefix`, Preferences › Command line, on by default; an empty or multi-line text walks the
+the typed text; aMUD's `HistoryPrefix`, Preferences › User Interface › Command line, on by default; an empty or multi-line text walks the
 whole history), and **Down on a typed line keeps it in the history without sending it** and clears the line (cMUD's
 "store the command in the command history without sending it"; Alt+Down does it at any time), so a long message can wait
 while something urgent is sent. **F1** opens the command reference at the word at the caret (`#al`, `%len`, else the
@@ -486,7 +486,7 @@ preference "Warn when typed text expands an undefined @variable" (off by default
 escaped line (`ZScriptEngine.WarnUndefinedVariables`; aliases and scripts are not checked, only the typed line).
 Typing anywhere in the window focuses it. The view model tracks the text (`Text`) and can replace it (`SetText`, #INPUT).
 
-**Spelling, fonts and colour syntax on the command line** — cMUD's as-you-type spell checking (Command line ›
+**Spelling, fonts and colour syntax on the command line** — cMUD's as-you-type spell checking (User Interface ›
 Spelling, `SpellCheck`, on by default): `CommandTextBox.Spelling.cs` checks the text in the background after each change
 (`CommandLineSpelling`: #commands, %functions, @variables, $locals, speedwalks, numbers, addresses and paths are not
 words; `SpellCommands`, `SpellFunctions`, `SpellVars` and `SpellAliases` check those against what exists instead;
@@ -498,10 +498,10 @@ Objective-C runtime: the user's languages and learned words), elsewhere Hunspell
 words in the script editor's quoted text and comments (`ScriptSpellingRenderer`, an AvaloniaEdit background renderer).
 The command line has its own font (cMUD's `InputFontName`/`InputFontSize`; empty: the output's) and the status window
 too (`StatusFontName`/`StatusFontSize`). Pasting text that was copied from the output (`OutputClipboard` keeps its
-colours while the clipboard holds it) with the session's colour syntax on (`ColorSyntax`, Colours › Colour syntax, with
+colours while the clipboard holds it) with the session's colour syntax on (`ColorSyntax`, ANSI Colors › Color Syntax, with
 the codes `colstxFore0..15`/`colstxBack0..7` and the commands `colsyxFore`/`colsyxBack`/`colsyxReset`) inserts the MUD's
 colour codes for its colours (`SessionViewModel.ColorSyntaxPaste`, `ColorSyntaxEncoder`, the same encoder as
-`%colorsyntax`). cMUD's anti-spam (Session › Anti-spam: `SpamLimit`, `SpamLen`, `SpamCommand`) sends the chain-breaking
+`%colorsyntax`). cMUD's anti-spam (Session › Anti spam: `SpamLimit`, `SpamLen`, `SpamCommand`) sends the chain-breaking
 command when the same command would go out more than the limit in a row (AMud.Client, `ClientSession.AntiSpamBreak`).
 
 **Key macros** — `MainWindow` (and every floating dock window, `ToolHostWindow`) tunnels every KeyDown through `KeyNames` (`F1`, `CTRL-A`, `ALT-F2`, `SHIFT-F5`,
@@ -579,7 +579,7 @@ session's initial, `SessionIcons`) and has **notes** (cMUD's Notes tab: `amud.no
 description until edited, `SessionNotes`), edited in the details and shown under the list when it is selected (a
 double-click there edits them); both are part of the draft. **Open Offline** is next to Connect.
 
-**Auto-reconnect** (cMUD's, `SessionViewModel.Reconnect.cs` over AMud.Client's `AutoReconnect`; Preferences › Session ›
+**Auto-reconnect** (cMUD's, `SessionViewModel.Reconnect.cs` over AMud.Client's `AutoReconnect`; Preferences › Network ›
 Connection: `AutoConnect`, on by default, `ConnTime`, `ConnTime2`, and aMUD's `ConnRetries` and `QuitCommands`, per session
 with an All sessions default) — when the MUD closes the connection or the network fails, the output shows "Reconnecting
 in 10 s (try 1 of 20). Cancel · Reconnect now" under the "--- Disconnected ---" line, one line updated every second;
@@ -681,7 +681,7 @@ the MUD asks for is recorded (name, class `T`, URL, the last trigger, how often,
 a sound or a whole class can be switched off, and the URL and a file of the user's (anywhere on disk) replace the MUD's;
 Save and Cancel. It is kept in the profile (`amud.msp.sounds`, tab-separated lines, and `amud.msp.classesOff`).
 
-**Logs** — #LOG and File › Log write text, ANSI or HTML (see the `SessionUi` table); Preferences › Logging has cMUD's
+**Logs** — #LOG and File › Log write text, ANSI or HTML (see the `SessionUi` table); Preferences › Session › Logging has cMUD's
 Log Commands, Log ANSI, Save scrollback, timestamps, gagged lines and "Log after triggers are executed" (`LogAfterTrig`:
 off, the client logs each line as the MUD sent it, before the triggers change it). **File › View Log…**
 (`LogViewerViewModel`, `LogViewerWindow`) opens a `.log`, `.txt`, `.ans` or `.htm(l)` log read-only with its colours
@@ -746,7 +746,7 @@ modelled on cMUD's Package Editor (its layout and workflow, restyled to the aMUD
   caret, else of the statement's command, with the argument the caret is in. Multi-line `{}` blocks fold (and Lua's
   `function`/`if`/`do`/`repeat` blocks); the bracket at the caret and its partner are highlighted (red without one);
   strings and comments are left out of all of it. **F1** opens the command reference at the command or function under
-  the caret. The colours are cMUD's editor colour preferences (Preferences › General › Editor colours: `stxBackground`,
+  the caret. The colours are cMUD's editor colour preferences (Preferences › Styles › Syntax Editor: `stxBackground`,
   `stxText`, `stxComment`, `stxCommand`, `stxVariable`, `stxFunction`, `stxOperator`, `stxLogical`, `stxDelim`; empty
   keeps aMUD's), applied by `ScriptHighlighting.Apply`, which loads the `.xshd` definitions again with them.
 
@@ -869,7 +869,7 @@ state and runs its command, `#BUTTON n` moves to the next, the number goes to th
 the variable changes the state — separators, menu buttons listing the class's `MenuItem`s with sub-menus; captions,
 tooltips and menu captions are expanded with zScript.
 
-**Colours** — Preferences › Colours: colour schemes (`Scheme`: aMUD Dark, cMUD default = its ANSI scheme, VT100,
+**Colours** — Preferences › Styles › Schemes and ANSI Colors: colour schemes (`Scheme`: aMUD Dark, cMUD default = its ANSI scheme, VT100,
 Windows, and schemes saved with "Save as Scheme", which are application-wide `Values["ColorScheme:<name>"]`); choosing
 one sets the default text and background, messages, echo, selection, status window and the 24 ANSI colours in the scope
 shown (`PreferenceService` expands a `Scheme` edit, so `%pref(Scheme, VT100)` works too). The ANSI attributes
@@ -925,31 +925,54 @@ the window width"). A profile opened for the first time since the registry (`amu
 `pref.*` copies `%pref` left of the preferences the UI then applied application-wide (`OutputFontSize`, `scrollback`...),
 since those keys now hold per-session values; everything else is read where it is.
 
-**The window** (Preferences… ⌘,; `#CMD Pref…`; the mapper toolbar's ⚙ and Options › Mapper Preferences… open it at the
-Mapper page for the session). The categories follow cMUD's pages: General (appearance, startup, buttons, package editor, editor colours), Display (fonts, scrollback, timestamps, word wrap, links),
-Colours (schemes, ANSI attributes, foreground, background, colour syntax), Command line (and completion, spelling), Keyboard, Scripting (general,
-special characters, tick timer), Session (connection, proxy, prompt and echo, anti-spam), Telnet and protocols (emulation, GMCP,
-GMCP room data, MXP, MSP), Logging, Sounds (and downloads) and Mapper (room capture, failed moves, walking and display). A category
-shows all its pages; the search box filters the labels, help texts, `%pref` IDs and pages of every category. The scope
-switch at the top edits "All sessions" or "This session: <name>": in the session scope a row says whether the value is
-the session's own or inherited (and from where), its label is bold when it is the session's own (cMUD's "bold changed
+**The window** (`PreferencesWindow`, `PreferencesViewModel`) is laid out as cMUD 3.34's, which
+[`docs/reference/cmud-preferences-ui.md`](../../docs/reference/cmud-preferences-ui.md) transcribes tab by tab (with
+what aMUD does not have): the categories in a list on the left, each category's pages as tabs across the top, and Set
+as Default, Reset, OK, Apply, Cancel (aMUD's) and Help at the bottom. `PreferenceCatalog.Layout` holds cMUD's
+categories and tabs in cMUD's order: User Interface (Command line, Spelling, Window options, Buttons, and aMUD's
+Package editor), Session (Emulation, Keyboard, Scrollback, Logging, Word wrap, Prompt, Anti spam), Scripting (General
+Scripting, Special Characters, Slow walking, and aMUD's Tick timer), Network (Proxy server, Connection), Styles (General,
+Session, Syntax Editor: the folders of cMUD's style tree, and aMUD's Schemes), ANSI Colors (Attributes, Foreground
+Colors, Background Colors, Color Syntax), Sounds (one page, no tabs), MSP (Sound Protocol (MSP) Options), MXP (MXP/HTML
+Options, MXP Elements, MXP Tags), Protocols (GMCP, and aMUD's GMCP room data), then aMUD's Mapper (Room capture, Failed
+moves, Walking and display). cMUD's tabs without any aMUD preference are not shown (Backups, Packages, DNS Lookup, MSP
+Sounds, MXP Entities, the GSL tabs, the SSH category); `PreferenceCatalog.AmudPages` marks aMUD's own (their tab's hint
+says so). The options of a tab are in cMUD's order, aMUD's own after them (`PreferenceCatalog.PageOrder`; the catalog's
+`Definitions` are in the window's order), with cMUD's labels where aMUD has the same option.
+
+It opens from Preferences… (⌘, in the macOS application menu: All sessions), `#CMD Pref…`, and the session window's
+Options › General… (User Interface), Colours… (ANSI Colors), Fonts… (Styles › Session, the output font) and Sounds…
+(Sounds), which open with the session's own values as cMUD's "Preferences for Module: name" does (All sessions without a
+session); Options › Session Properties… opens Network › Connection, Actions › Tick Timer… Scripting › Tick timer and the
+mapper toolbar's ⚙ and Options › Mapper Preferences… the Mapper category, all for the session. A page is named
+"Category" (its first tab) or "Category/Page"; the names the window had before it followed cMUD ("Display/Fonts",
+"Colours/Foreground", "Telnet and protocols/GMCP", "Session/Proxy"...) still open the right tab
+(`PreferenceCatalog.ResolvePage`). The title is "Preferences for <session>" in the session scope, "Preferences for All
+sessions" otherwise.
+
+The search box (aMUD's) filters the labels, help texts, `%pref` IDs, categories and pages of every tab. The scope switch
+at the top edits "All sessions" or "This session: <name>": in the session scope a row says whether the value is the
+session's own or inherited (and from where), its label is bold when it is the session's own (cMUD's "bold changed
 options"), and ↺ Reset goes back to the inherited value; under All sessions, bold means changed from the default and
 Reset restores it. Session-only preferences are read-only under All sessions. Each row shows its `%pref` ID and, where
 it applies later, when. Edits are drafts, per scope, until **OK** or **Apply**; **Cancel** (or closing the window)
-discards them; an invalid value shows its error and disables OK and Apply. "Reset Shown to Defaults" resets the rows
-shown. The window uses the app theme (dark by default).
+discards them; an invalid value shows its error and disables OK and Apply. **Reset** resets the rows shown (the tab, or
+the search results) to what they inherit. **Set as Default** (session scope only) makes the session's own values of the
+preferences with both levels the All sessions values and removes the session's own, so it inherits them; like every
+edit it is stored by OK or Apply. **Help** opens cMUD's knowledge base page for the tab shown
+(`PreferenceCatalog.HelpTopic`, `HelpLibrary.KnowledgeBaseUri`). The window uses the app theme (dark by default).
 
-**Connection options.** Session › Connection has cMUD's connect timeout (`ConnTimeout`, 30 s, covering the proxy and
-the TLS handshake too). Session › **Proxy** is cMUD's Network › Proxy page, All sessions with a per-session override:
+**Connection options.** Network › Connection has cMUD's connect timeout (`ConnTimeout`, 30 s, covering the proxy and
+the TLS handshake too). Network › **Proxy server** is cMUD's page, All sessions with a per-session override:
 `ProxyType` (none, SOCKS4, SOCKS5 or a telnet proxy), the SOCKS proxy's `ProxyHost`, `ProxyPort` (1080), `ProxyUser` and
 `ProxyPassword`, and the telnet proxy's `TelnetHost`, `TelnetPort`, `TelnetUser`, `TelnetPassword` and `ProxyCommand`
 (`telnet %host %port`); `ConnectionPreferences.ProxyFor` turns them into the client's `ProxySettings` for the next
 connection (AMud.Client's transport, see its README). The two passwords are secret preferences (`IsSecret`, masked):
 they are kept in the credential store, as session passwords are (`PreferenceSecrets`; a session's under its
-`amud.secretId`), never in `aMUD.json` or a profile. Telnet and protocols › **Emulation** (cMUD's page) has the telnet
-switches, the terminal type, cMUD's "Telnet Options" (`TelnetOptions`: off, no negotiation at all) and aMUD's
-`TelnetExtraOptions` (option numbers the MUD may use for its own protocols, so Telnet triggers get their data; an enabled
-Telnet trigger's option is accepted without being listed).
+`amud.secretId`), never in `aMUD.json` or a profile. Session › **Emulation** (cMUD's tab) has the telnet switches, the
+terminal type, cMUD's "Telnet options" (`TelnetOptions`: off, no negotiation at all) and aMUD's `TelnetExtraOptions`
+(option numbers the MUD may use for its own protocols, so Telnet triggers get their data; an enabled Telnet trigger's
+option is accepted without being listed).
 
 ## Where aMUD keeps your data
 
@@ -1222,10 +1245,13 @@ transcript is how you check what happened.
   numbers, choice indexes, ranges), the session → All sessions → default fallback, change notification per level and
   the saves, `%pref` through a real session (per-session and application-wide values, reads in any case, unknown IDs
   kept by the engine) and the values applied again at the next start, the migration of a version 2 `aMUD.json` and of
-  existing profile options (mapper, GMCP, zMUDCompat, sounds, `pref.*`, `Profile.Syntax`), and the window: category
-  navigation, search across categories, the scope switch (inherited values, a session's own value, resets in both
-  scopes), OK / Apply / Cancel and invalid values, no session, and a render of every page without binding errors
-  (screenshots with `AMUD_PREFS_SHOTS=<folder>`). One test per group shows the consumers react: output (scrollback,
+  existing profile options (mapper, GMCP, zMUDCompat, sounds, `pref.*`, `Profile.Syntax`), and the window: cMUD's
+  categories and tabs in cMUD's order with aMUD's pages last, every preference on exactly one tab in cMUD's order and
+  with cMUD's labels, the category list and tabs, the older page names, search across categories, the scope switch
+  (inherited values, a session's own value, resets in both scopes), Set as Default, Reset, OK / Apply / Cancel and
+  invalid values, Help's knowledge base page, the title, no session, and a render of every page without binding errors
+  (screenshots with `AMUD_PREFS_SHOTS=<folder>`). `SessionMenuTests` checks that Options › General, Colours, Fonts and
+  Sounds open their tab for the session. One test per group shows the consumers react: output (scrollback,
   named windows, fonts, wrap and #WRAP, default/message/echo colours), colours (palette, background, bold, lock
   background, the trigger encoder), the command line (history, auto-clear, completion, keypad), scripting (zMUDCompat,
   the hint, special characters, the tick timer), telnet (WONT NAWS / DONT GMCP negotiated, MXP, MCP, prompt timeout),

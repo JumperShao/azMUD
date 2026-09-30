@@ -1,0 +1,699 @@
+# cMUD's Preferences window
+
+This page transcribes cMUD 3.34's Preferences window from 41 screenshots of a live install (the Aardwolf module,
+October 2026), control by control. It is the source for the layout of aMUD's Preferences window
+(`PreferenceCatalog.Layout`), the order of the options on each tab, and the list of what aMUD does not have yet.
+
+Sources:
+
+- The screenshots (kept locally, not in the repository). The table below gives the number of each one.
+- cMUD's help pages for the window, `references/extracted/cmud-help/cmud_pref_*.txt` (knowledge base topics
+  2791–2837; they describe cMUD 2.x, so a few pages differ from 3.34).
+- The `%pref` ID list, `references/extracted/cmud-help/cmud_%pref.txt`. Its IDs come in page order, which is how the
+  unlabelled IDs below were matched to their controls.
+
+Conventions: labels are copied exactly, including cMUD's capitalisation. **Truncated** means the label is cut off in
+the screenshot; the missing text in brackets is a guess. **Illegible** means it cannot be read. The *Value* column is
+the value in the screenshot (the Aardwolf module's), which is not always cMUD's default. `[x]` is a ticked check box and
+`[ ]` an unticked one. The *aMUD* column names the preference that does the same thing (its `%pref` ID); "—" means aMUD
+has no such preference.
+
+## The window
+
+- **Title**: "Preferences for Module: Aardwolf". The window edits one module's (session window's) preferences. Each
+  module inherits the preferences of the module loaded before it, down to the base "Master Defaults"
+  (`cmud_pref_advanced.txt`).
+- **Top left**: a drop-down arrow button above the category list. It opens the *advanced menu*: Bold changed options,
+  Bold Global options, Relative options, Absolute options, Modules (pick another module to edit), Inherited and
+  Dependant (`cmud_pref_advanced.txt`; the menu itself is not in the screenshots).
+- **Left**: the category list, a column of large buttons, each an icon and a name. The selected one is highlighted
+  (orange). Names are truncated to the column's width.
+- **Right**: a row of tabs across the top for the category's pages (Styles and Sounds have none), and the page under
+  them.
+- **Bottom** (under the page, right of the category list): **Set as Default** (a ticked-box icon) and **Reset** (a blue
+  undo arrow) on the left; **OK** (a green tick), **Apply** (a green refresh arrow) and **Help** (a blue question mark) on
+  the right. There is no Cancel button: the title bar's close box closes the window.
+- **Status bar**: the hint of the control under the mouse (screenshot 28 shows "Display a message when the <RELOCATE>
+  tag is used by the MUD" for "Report <RELOCATE> usage").
+
+### Categories and tabs
+
+| # | Category (as shown) | Full name | Tabs (as shown → full name) | Screenshots |
+|---|---|---|---|---|
+| 1 | User Interfa… | User Interface | Command li… → Command line; Spelling; Window optio… → Window options; Back… → Backups (guess); Buttons | 01–05 |
+| 2 | Session | Session | Emulati… → Emulation; Keyboard; Scrollba… → Scrollback; Loggi… → Logging; Word wr… → Word wrap; Prom… → Prompt; Anti spa… → Anti spam | 06–12 |
+| 3 | Scripti… | Scripting | General Scripti… → General Scripting; Special Charact… → Special Characters; Slow walki… → Slow walking; Packag… → Packages | 13–16 |
+| 4 | Netwo… | Network | Proxy serv… → Proxy server; Connecti… → Connection; DNS Look… → DNS Lookup | 17–19 |
+| 5 | Styles | Styles | (no tabs: a tree of styles) | 20 |
+| 6 | ANSI Col… | ANSI Colors (truncated; the help topic is "ANSI Color") | Attribut… → Attributes; Foreground Col… → Foreground Colors; Background Col… → Background Colors; Color Synt… → Color Syntax | 21–24 |
+| 7 | Sounds | Sounds | (no tabs) | 25 |
+| 8 | M… (a list with a red note) | MSP (guess, from the tabs and the help topic "MSP") | Sound Protocol (MSP) Opti… → Sound Protocol (MSP) Options; MSP Soun… → MSP Sounds | 26–27 |
+| 9 | M… (a window with radio buttons) | MXP (guess, from the tabs and the help topic "MXP") | MXP/HTML Opti… → MXP/HTML Options; MXP Eleme… → MXP Elements; MXP Entiti… → MXP Entities; MXP Ta… → MXP Tags | 28–32 |
+| 10 | Protoc… | Protocols (guess) | GM… → GMCP; General G… → General GSL; GSL Col… → GSL Colors; GSL Variabl… → GSL Variables; GSL Valu… → GSL Values | 33–37 |
+| 11 | S… (a globe with a padlock) | SSH (guess: the tabs are SSH options; cMUD Pro and TeSSH have SSH) | General; Algorith… → Algorithms; Termi… → Terminal; Environme… → Environment | 38–41 |
+
+"Styles" and "Sounds" fit the column, so "MSP", "MXP" and "SSH" should fit too; the real names of categories 8, 9 and
+11 are longer than those (perhaps "MSP Sounds", "MXP/HTML", "SSH Options"). **Unknown**: revisit with a wider window.
+
+cMUD 2.x's help has two more categories, *Colors* (Schemes, Color Syntax) and *Fonts*, and calls category 10
+*Simutronics*. cMUD 3.34 replaced Colors and Fonts with **Styles** and moved Color Syntax to ANSI Colors.
+
+## 1. User Interface
+
+### Command line (screenshot 01)
+
+Two columns of check boxes, then three number fields and a check box.
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Smart command line | checkbox | [x] | `SmartCom` | — (always on, §3 of the gap analysis) |
+| Activate NumLock | checkbox | [x] | `NumLock` | — (N/A on macOS) |
+| Auto-clear command line | checkbox | [ ] | `AutoClear` | `AutoClear` |
+| Word-wrap command line | checkbox | [x] | `WrapCommand` | — (always wraps) |
+| Use threads for command line | checkbox | [x] | (none known) | — |
+| *(gap)* | | | | |
+| Macros override menu shortcuts | checkbox | [x] | `MacroOverride` | — |
+| Ctrl-Alt-key sends Ctrl-key | checkbox | [ ] | `CtrlAlt` | — |
+| F1 opens Help instead of Reference | checkbox | [ ] | (none) | — (aMUD has one help window) |
+| *right column:* Show clock | checkbox | [x] | `Clock` | `Clock` |
+| 24-hour clock | checkbox | [ ] | `TwentyFourhr` | `TwentyFourhr` |
+| Show tick timer | checkbox | [ ] | (none) | `ShowTickTimer` |
+| *(gap)* | | | | |
+| Allow any key to be a macro | checkbox | [ ] | `AnyMacro` | — |
+| Enable Macros in Character Mode | checkbox | [x] | `CharMacros` | — (no character mode) |
+| Expand Aliases with tab completion | checkbox | [ ] | (none known) | — |
+| Server-based Tab completion | checkbox | [ ] | (none known) | — |
+| Number of commands to save in histor[y] (truncated) | number | 1000 | `HistoryNum` | `HistoryNum` |
+| Minimum command length to sav[e] (truncated) | number | 2 | (none known) | — |
+| Bell Colum[n] (truncated) | number | -1 | `BellColumn` | `BellColumn` |
+| Show column number | checkbox | [ ] | `ColumnNum` | `ColumnNum` |
+
+aMUD adds on this tab: `TabOutputWords`, `ForceLower` (a zMUD ID), `HistoryPrefix`, `ScrollOnInput`.
+
+**Not implemented in aMUD**: Smart command line (switch), Activate NumLock (N/A), Word-wrap command line (switch),
+Use threads for command line, Macros override menu shortcuts (switch), Ctrl-Alt-key sends Ctrl-key, F1 opens Help
+instead of Reference (N/A), Allow any key to be a macro, Enable Macros in Character Mode, Expand Aliases with tab
+completion, Server-based Tab completion, Minimum command length to save.
+
+### Spelling (screenshot 02)
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Enable spell checking | checkbox | [x] | `SpellCheck` | `SpellCheck` |
+| Auto Correct (indented) | checkbox | [ ] | `AutoCorrect` | — |
+| Spellcheck Commands (indented) | checkbox | [ ] | `SpellCommands` | `SpellCommands` |
+| Spellcheck Functions | checkbox | [ ] | `SpellFunctions` | `SpellFunctions` |
+| Spellcheck Variables | checkbox | [ ] | `SpellVars` | `SpellVars` |
+| Spellcheck Aliases | checkbox | [ ] | `SpellAliases` | `SpellAliases` |
+| Ignore first word | checkbox | [ ] | `IgnoreFirst` | `IgnoreFirst` |
+
+The indented options only apply while spell checking is on. aMUD adds `SpellCheckEditor` (a cMUD ID that has no
+control on this page) here.
+
+**Not implemented in aMUD**: Auto Correct.
+
+### Window options (screenshot 03)
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Automatically bring to front window with activity | checkbox | [ ] | `AutoFront` | — |
+| Use ALT for docking | checkbox | [ ] | `ALTDock` | — ("Not currently used in CMUD") |
+| Update main icon with status | checkbox | [x] | `Activity` | — (always: the tab dot) |
+| *(gap)* | | | | |
+| Show session output | checkbox | [x] | (none known) | — |
+| Automatically copy highlighted text to clipboard | checkbox | [x] | (none known) | — |
+| *(gap)* | | | | |
+| Show Close button on window tabs | checkbox | [ ] | (none known) | — (aMUD's tabs always have one) |
+
+aMUD adds on this tab: `ThemeName`, `ShowSessionsOnStartup`, `RestoreWindow`, `RestoreSessions`, `AutoSaveLayout`,
+`LockLayout` (and the hidden window bounds, which only scripts read).
+
+**Not implemented in aMUD**: Automatically bring to front window with activity, Use ALT for docking (N/A), Update main
+icon with status (switch), Show session output (meaning unclear: probably the session window's output pane),
+Automatically copy highlighted text to clipboard, Show Close button on window tabs (switch).
+
+### Back[ups] (screenshot 04; the tab name is truncated)
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Automatic backups | checkbox | [ ] | `Backup` | — |
+| Number of backup files to kee[p] (truncated) | number | 1 | (none known) | — |
+| Minimum time between backups (minute[s]) (truncated) | number | 30 | (none known) | — |
+
+**Not implemented in aMUD**: the whole tab (aMUD saves atomically and `#BACKUP` works, but it keeps no backup copies).
+aMUD hides the tab.
+
+### Buttons (screenshot 05)
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Toolbar 1: | choice + a colour button | Top | `Toolbar1` | `Toolbar1` |
+| Toolbar 2: | choice + a colour button | Bottom | `Toolbar2` | `Toolbar2` |
+| Toolbar 3: | choice + a colour button | Left | `Toolbar3` | `Toolbar3` |
+| Toolbar 4: | choice + a colour button | Right | `Toolbar4` | `Toolbar4` |
+| Default button width | number | 60 | `DefButtonWidth` | `DefButtonWidth` (default 0: the caption's width) |
+| Default button height | number | 23 | `DefButtonHeight` | `DefButtonHeight` (default 0: the theme's) |
+
+The choices are Top, Bottom, Left, Right and None (`cmud_pref_buttons.txt`). The square button right of each choice
+looks like a colour button (the bar's background colour?); its purpose is **unknown**. aMUD adds `ButtonBarStyle`.
+
+**Not implemented in aMUD**: the button next to each toolbar choice (purpose unknown).
+
+## 2. Session
+
+### Emulation (screenshot 06)
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| ANSI Color | checkbox | [x] | `DoANSI` | — (always on) |
+| VT102 emulation | checkbox | [x] | `DoVT100` | — |
+| MrTerm emulation | checkbox | [ ] | `DoMrTerm` | — (N/A) |
+| MCP Emulation | checkbox | [x] | `DoMCP` | `DoMCP` |
+| Pueblo emulation | checkbox | [x] | `DoPueblo` | — (`#PUEBLO` only) |
+| ATCP emulation | checkbox | [ ] | `DoATCP` | — (N/A: superseded by GMCP) |
+| GMCP emulation | checkbox | [x] | (none listed) | `DoGMCP` (on the Protocols › GMCP tab) |
+| Emulate control codes | checkbox | [x] | `ControlCodes` | — (always) |
+| Display control codes | checkbox | [ ] | `DisplayControl` | — |
+| *right column:* Telnet options | checkbox | [x] | `TelnetOptions` | `TelnetOptions` |
+| MXP/HTML (indented) | checkbox | [x] | `DoMXP` | `DoMXP` |
+| MSP (Sound Protocol) | checkbox | [x] | (none listed) | — (aMUD's `DoMSP` covers telnet option 90 and MSP itself) |
+| Compression (MCCP) | checkbox | [x] | `DoMCCP` | `DoMCCP` |
+| Send window resize (NAWS) | checkbox | [x] | `DoNAWS` | `DoNAWS` |
+| Use GA/EOR for prompt | checkbox | [x] | `DoEOR` | `DoEOR` |
+| Strict Telnet | checkbox | [ ] | `StrictTelnet` | — (N/A) |
+| Terminal Typ[e] (truncated) | choice (editable) | cmud | `TermType` | `TermType` (default XTERM-256COLOR) |
+| Send lowercase terminal type | checkbox | [x] | (none listed) | — |
+
+aMUD adds on this tab: `DoCharset`, `DoMSDP`, `DoMSSP`, `TelnetExtraOptions`.
+
+**Not implemented in aMUD**: ANSI Color (switch), VT102 emulation, MrTerm emulation (N/A), Pueblo emulation (switch),
+ATCP emulation (N/A), Emulate control codes (switch), Display control codes, a separate MSP telnet switch, Strict
+Telnet (N/A), Send lowercase terminal type.
+
+### Keyboard (screenshot 07)
+
+- Text: "In Character Mode, keys entered into the main window are sent to the server immediately when pressed (such as
+  control keys)".
+- Character mode — checkbox [ ] (`CharMode`); Local echo — checkbox [ ] (`LocalEcho`).
+- Text: "Select which keys DO NOT send control codes to the server in Character Mod[e]" (truncated).
+- **Normal mode:** a checked list in three columns, scrolled horizontally: PageUp [x], PageDn [x], Home, End, Ins, Del,
+  Up, Down, Left, Right, Esc, Ctrl-A … Ctrl-Z, Ctrl-[, Ctrl-\, Ctrl-], Ctrl-^, Ctrl-_, F1, F2, F3, and more to the right
+  (cut off by the scroll bar).
+- **VT100 Keypad mode:** the same list, all unticked.
+
+aMUD puts its `KeypadNav` (the numeric keypad walks) on this tab.
+
+**Not implemented in aMUD**: the whole tab (aMUD has no character mode).
+
+### Scrollback (screenshot 08)
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Maximum lines to save in scrollback windo[w] (truncated) | number | 1000 | `MemMain` | `MemMain` (default 20,000) |
+| Refresh Amoun[t] (truncated) | number | 6 | `RefreshNum` | — (N/A: output is batched) |
+| Splitscreen scrolling | checkbox | [x] | (none listed) | `SplitScroll` |
+| Scrollbars | checkbox | [x] | (none listed) | — (always shown) |
+| Show timestamps | checkbox | [ ] | `ShowTime` | `ShowTime` |
+| Show delta time | checkbox | [ ] | `DeltaTime` | `DeltaTime` |
+| Timestamp forma[t] (truncated) | text | hh:nn:ssa/p | (none listed) | `TimeFormat` (default hh:nn:ss) |
+
+aMUD adds on this tab: `MemChild` (a cMUD ID with no control here), `ShowTimeWindows`.
+
+**Not implemented in aMUD**: Refresh Amount (N/A), Scrollbars (switch).
+
+### Logging (screenshot 09)
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Log Commands | checkbox | [x] | `LogCommands` | `LogCommands` |
+| Log after triggers are executed | checkbox | [x] | `LogAfterTrig` | `LogAfterTrig` |
+| Log ANSI color | checkbox | [ ] | `LogANSI` | `LogANSI` |
+| Log MXP/HTML | checkbox | [ ] | (none listed) | — |
+| Log timestamps | checkbox | [ ] | (none listed) | `LogTimestamps` |
+| Save scrollback buffer to log when log opened | checkbox | [ ] | `SaveScrollback` | `SaveScrollback` |
+| *(gap)* | | | | |
+| Save command history across sessions | checkbox | [ ] | (none listed) | — (aMUD always saves it with the session) |
+
+aMUD adds `LogGagged`.
+
+**Not implemented in aMUD**: Log MXP/HTML, Save command history across sessions (switch).
+
+### Word wrap (screenshot 10)
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Word Wrap | checkbox | [x] | `WordWrap` | `WordWrap` |
+| Auto Wrap | checkbox | [x] | `AutoWrap` | `AutoWrap` |
+| Wrap Colum[n] (truncated) | number | -1 | `WrapCol` | `WrapCol` (default 80) |
+| Wrap Indent | number | 3 | `WrapIndent` | `WrapIndent` |
+
+Nothing missing.
+
+### Prom[pt] (screenshot 11)
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Text that session prompt starts with | text | (empty) | `MUDPrompt` | — (`#SETPROMPT` only) |
+| Variables to load with numbers from promp[t] (truncated) | list (multi-line text) | (empty) | `PromptVars` | — (`#SETPROMPT` only) |
+
+aMUD puts its prompt detection options on this tab: `PromptTimeout`, `PromptMarkerEndsLine`, `EchoOnPromptLine`.
+
+**Not implemented in aMUD**: both fields as preferences (`#SETPROMPT` sets them).
+
+### Anti spa[m] (screenshot 12)
+
+- Text: "Anti-spam prevents the same command from being sent too many times in a ro[w]" (truncated), then "When the same
+  command is sent (Count) times, the (Command) is sent before sending the repeating text again".
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Count (maximum number of times same command is se[nt]) (truncated) | number | 0 | `SpamLimit` | `SpamLimit` |
+| Max command length (commands shorter than this are ignore[d]) (truncated) | number | 1 | `SpamLen` | `SpamLen` |
+| Command to send in between repeating tex[t] (truncated) | text | (empty) | `SpamCommand` | `SpamCommand` |
+
+Nothing missing.
+
+## 3. Scripting
+
+### General Scripting (screenshot 13)
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Echo commands | checkbox | [x] | `EchoCom` | `EchoCom` |
+| Show information messages | checkbox | [x] | `EchoMessage` | — |
+| Show trigger debug messages | checkbox | [ ] | `ShowTrig` | — (the debugger's trace instead) |
+| Do not display password text | checkbox | [x] | `GagPassword` | — (always, for #PW and hidden input) |
+| Allow wildcards within {} trigger patterns | checkbox | [x] | `Wildcards` (probably) | — |
+| Output compatible string lists | checkbox | [x] | (none known) | — |
+| Delay between speedwalk step[s] (truncated) | number | 5 | `SendDelay` | — |
+| Delay between sending editor lines | number | 0 | (none known) | — |
+| Default scripting language | choice | zScript | (none known) | — |
+
+aMUD adds `zMUDCompat` (a cMUD ID with no control here) and `WarnUndefinedVars`.
+
+**Not implemented in aMUD**: Show information messages, Show trigger debug messages, Do not display password text
+(switch), Allow wildcards within {} trigger patterns (switch), Output compatible string lists, Delay between speedwalk
+steps, Delay between sending editor lines, Default scripting language.
+
+### Special Characters (screenshot 14)
+
+Two columns, each a text box of one character and an **Enabled** check box. The labels' first letters are cut off
+("[C]ommand Char:", "[S]eparator Char:"…).
+
+| Control | Type | Value | Enabled | cMUD IDs | aMUD |
+|---|---|---|---|---|---|
+| Command Char: | char + checkbox | # | [x] | `iComChar`, `ComCharEn` | both |
+| Separator Char: | char + checkbox | ; | [x] | `iSepChar`, `SepCharEn` | both |
+| Variable Char: | char + checkbox | @ | [x] | `iVarChar`, `VarCharEn` | both |
+| Parameter Char: | char + checkbox | % | [x] | `iParamChar`, `ParamCharEn` | both |
+| Focus Char: | char + checkbox | : | [x] | `iFocusChar`, `FocusCharEn` | both |
+| Class Char: | char + checkbox | / | [x] | `iClassChar`, `ClassCharEn` | `ClassCharEn` only |
+| *right column:* Line Quote Char: | char + checkbox | ` | [x] | (none listed) | `iLineQuoteChar` (no switch) |
+| History Char: | char + checkbox | ! | [x] | `iHistChar`, `HistCharEn` | both |
+| Quote Char: | char + checkbox | ~ | [x] | `iQuoteChar`, `QuoteCharEn` | both |
+| Database Char: | char + checkbox | & | [x] | `iDBChar`, `DBCharEn` | `DBCharEn` only |
+| Movement Char: | char + checkbox | . | [x] | `iMoveChar`, `MoveCharEn` | both |
+| MapDir Char: | char + checkbox | > | [x] | `iMapDirChar`, `MapDirCharEn` | both |
+
+**Not implemented in aMUD**: changing the Class Char and the Database Char (fixed), a switch for the Line Quote Char.
+
+### Slow walki[ng] (screenshot 15)
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Timeout aborts walk | checkbox | [x] | `AbortWalk` | `AbortWalk` |
+| Timeout value (1000 = 1 sec[)] (truncated) | number | 5000 | `WalkTimeout` | `WalkTimeout` |
+| Strings to determine successful slow wal[k] (truncated) | list (multi-line text) | (empty) | (none listed) | — |
+
+**Not implemented in aMUD**: the list of success strings (room data and `#OK` confirm a step).
+
+### Packag[es] (screenshot 16)
+
+- "List of default packages loaded for new session:" — a list: English Directions, English Keypad, Clickable URLs.
+  Buttons on the right, top to bottom: edit (a pencil: opens the Shared Package Library), add (+: pick a `.pkg` file),
+  remove (−), move up, move down.
+- `%pref` ID `DefPackages`.
+
+**Not implemented in aMUD**: the whole tab (aMUD's equivalents of those three packages are built in: `KeypadNav`,
+the English directions, `UrlLinks`). aMUD hides the tab.
+
+aMUD adds a **Tick timer** tab at the end of Scripting (`TickTime`, `TickMargin`, `TickMess`, `TickCommand`: cMUD edits
+them in its Tick Timer window).
+
+## 4. Network
+
+### Proxy serv[er] (screenshot 17)
+
+Radio buttons choose the proxy; the fields of the other kinds are disabled (grey).
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| No Proxy server / SOCKS4 Proxy server / SOCKS5 Proxy server / Telnet Proxy server | radio | No Proxy server | `ProxyType` | `ProxyType` (a choice) |
+| SOCKS: Hostname | text (disabled) | (empty) | `ProxyHost` | `ProxyHost` |
+| SOCKS: Port | number (disabled) | 1080 | `ProxyPort` | `ProxyPort` |
+| SOCKS: Username | text (disabled) | (empty) | `ProxyUser` | `ProxyUser` |
+| SOCKS: [P]assword (truncated) | text (disabled) | (empty) | `ProxyPassword` | `ProxyPassword` |
+| Telnet: Hostnam[e] | text (disabled) | (empty) | `TelnetHost` | `TelnetHost` |
+| Telnet: Port | number (disabled) | 23 | `TelnetPort` | `TelnetPort` |
+| Telnet: Username | text (disabled) | (empty) | `TelnetUser` | `TelnetUser` |
+| Telnet: [P]assword | text (disabled) | (empty) | `TelnetPassword` | `TelnetPassword` |
+| Telnet Connect Cm[d] (truncated) | text (disabled) | connect %host %port | `ProxyCommand` | `ProxyCommand` (default `telnet %host %port`) |
+| WWW Proxy: Hostnam[e] | text | (empty) | `WWWHost` | — (the system proxy) |
+| WWW Proxy: Port | number | 0 | `WWWPort` | — (the system proxy) |
+
+Oddity: each row's labels are "Hostname … Port" over the first field and "Username … Password" over the second, so
+the label layout does not match the fields exactly.
+
+**Not implemented in aMUD**: the WWW proxy fields (web requests use the system's proxy settings).
+
+### Connecti[on] (screenshot 18)
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Check for new versions | checkbox | [x] | `CheckVers` | — |
+| Auto reconnect | checkbox | [x] | `AutoConnect` | `AutoConnect` |
+| Reconnect retry interval (first 20 attempts[)] (truncated) | number | 10 | `ConnTime` | `ConnTime` |
+| Reconnect retry interval (second 20 attempt[s]) (truncated) | number | 60 | `ConnTime2` | `ConnTime2` |
+| Connect timeou[t] (truncated) | number | 0 | `ConnTimeout` | `ConnTimeout` (default 30 s) |
+| Show connection timer | checkbox | [x] | `ConnTimer` | `ConnTimer` |
+| Set KeepAlive for network socket | checkbox | [x] | (none listed) | — (aMUD always sets it) |
+
+The labels say "first 20" and "second 20" attempts; cMUD's help says 20 attempts in all, 10 at each interval. aMUD
+follows the help (10 + 10). aMUD adds `ConnRetries`, `QuitCommands` and `UseTls` here.
+
+**Not implemented in aMUD**: Check for new versions, Set KeepAlive (switch).
+
+### DNS Look[up] (screenshot 19)
+
+- Text: "Converting hostnames to IP addresses uses a non-reliable network protocol called DNS. Thus, several lookup
+  attempts are made." and "The parameters below specify the timeout value for the first lookup attempt, the timeout
+  value for the last lookup attempt, and the number of seconds to add to the timeout value after each failure".
+- Min Timeout — number, 3 (`MinLookup`); Max Timeout — number, 10 (`MaxLookup`); Timeout Inc — number, 1
+  (`LookupInc`).
+- Text: "All values are Integers in second[s]".
+
+**Not implemented in aMUD**: the whole tab (N/A: the system resolver retries). aMUD hides the tab.
+
+## 5. Styles (screenshot 20)
+
+No tabs. On the left, a tree headed **Global Styles**; on the right, the selected style's editor.
+
+The tree (as far as it is visible; it scrolls):
+
+- General: Command lin[e text], Status windo[w], Text Editor, Debugger wi[ndow] (twice; both truncated, so the two
+  names are **unknown**)
+- Session: Default sessio[n text], Information m[essages], Command ec[ho], Timestamp, URLs
+- User styles
+- Syntax Editor (collapsed)
+- MXP styles
+- zScript (collapsed), ADA, Apache Config, BASH, Batch (collapsed), and more below (languages of the syntax
+  highlighter)
+
+The editor, for "Command line text":
+
+| Control | Type | Value |
+|---|---|---|
+| Style name: | text | Command line text |
+| Text color: | colour choice (swatch + name) + a palette button | WindowText (black) |
+| Background color: | colour choice + a palette button | Window (white) |
+| Font name: | font choice + a font dialog button | Courier New |
+| Font size: | number | 10 |
+| Use default font | checkbox | [ ] |
+| Bold | checkbox | [ ] |
+| Underline | checkbox | [ ] |
+| Italic | checkbox | [ ] |
+| Hot spot | checkbox | [ ] |
+
+cMUD's `%pref` IDs for these are the older ones: `InputFontName`, `InputFontSize` (Command line text),
+`StatusFontName`, `StatusFontSize`, `StatusColor` (Status window), `EditorFontName`, `EditorFontSize` (Text Editor),
+`OutputFontName`, `OutputFontSize`, `DefColor` (Default session text), `MessageColor` (Information messages),
+`CommandColor` (Command echo), `HighlightColor`, `Scheme`, `VerticalAdjust` (cMUD 2's Fonts and Colors pages), and
+the `stx…` IDs (Syntax Editor).
+
+**How aMUD shows it.** aMUD has no style tree. Its Styles category has tabs named after the tree's folders: **General**
+(the command-line and status window fonts, the status window colours), **Session** (the output font and line spacing,
+the default text and background colours, information messages, command echo and its style, selected text, web links),
+**Syntax Editor** (the nine `stx…` colours), and aMUD's **Schemes** tab (`Scheme`: cMUD 2's colour schemes).
+
+**Not implemented in aMUD**: the style tree and per-style editor; per-style Bold, Underline, Italic, Hot spot and "Use
+default font"; the Text Editor and Debugger window styles (`EditorFontName`, `EditorFontSize`); a Timestamp style of
+its own (`#STYLE 3` sets its colour); User styles; MXP styles; the syntax styles of the other languages; the
+`stxAlias`, `stxTrigWildcard`, `stxTrigSaved`, `stxTrigRange`, `stxTrigSelection`, `stxTrigAnchor` and `stxWindow`
+colours; the palette and font dialog buttons (aMUD has its own palette flyout and a font name box).
+
+## 6. ANSI Colors
+
+### Attribut[es] (screenshot 21)
+
+Headings: "ANSI Attribut[e]" and "Resulting CMUD Attribut[e]" (both truncated).
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Bold ESC [ 1 m | choice | Highlight color | `ANSIBold` | `ANSIBold` |
+| Underline ESC [ 4 m | choice | Underline | `ANSIUnderline` | `ANSIUnderline` |
+| Blink ESC [ 5 m | choice | Blink | `ANSIBlink` | `ANSIBlink` |
+| Reverse ESC [ 7 m | choice | Reverse video | `ANSIReverse` | `ANSIReverse` |
+| Strikeout ESC [ 9 m | choice | Strikeout | `ANSIStrike` | `ANSIStrike` |
+
+The choices (`cmud_pref_attributes.txt`): Disable, Highlight color, Toggle Bright/Dim, Bold font, Underline, Blink,
+Reverse video, Italic, Strikeout. Nothing missing.
+
+### Foreground Col[ors] (screenshot 22)
+
+- Sixteen colour boxes in two rows, numbered 0–7 above and 8–15 below. The numbers are cMUD's colour numbers: 0 black,
+  1 navy, 2 green, 3 teal, 4 maroon, 5 purple, 6 olive, 7 silver; 8 grey, 9 blue, 10 lime, 11 aqua, 12 red, 13 fuchsia,
+  14 yellow, 15 white. This is the DOS order (1 is blue, 4 is red), which confirms the order of `ForeCol0` …
+  `ForeCol15` that aMUD assumed.
+- Buttons: **Reverse Bright/Dim** (swaps the dim and bright halves) and **Set colors to default** (the same undo-arrow
+  icon as the window's Reset button).
+
+**Not implemented in aMUD**: the Reverse Bright/Dim and Set colors to default buttons (each colour row has its own
+reset).
+
+### Background Col[ors] (screenshot 23)
+
+- Eight colour boxes, 0–7 (the same colours as foreground 0–7); **Set colors to default** button; **Lock Background**
+  checkbox [ ] (`LockBack`).
+
+**Not implemented in aMUD**: the Set colors to default button.
+
+### Color Synt[ax] (screenshot 24)
+
+- Text: "Enter the syntax that your server uses to send color commands in your text. In the syntax sections, use F for
+  foreground color code, and B for background".
+- **Foreground Color Code[s]** (truncated): sixteen swatches, each with a text box (two columns: 0–7 and 8–15)
+  (`colstxFore0` … `colstxFore15`); **Background** (with a small reset icon): eight swatches with text boxes
+  (`colstxBack0` … `colstxBack7`). All empty.
+- Syntax Enabled — checkbox [ ] (`ColorSyntax`).
+- Syntax for foreground colo[r] (`colsyxFore`), Syntax for background colo[r] (`colsyxBack`), Syntax for setting both
+  colors (`colsyxBoth`), Syntax for resetting colors (`colsyxReset`): text boxes, empty.
+
+Nothing missing (aMUD lists the same fields as rows).
+
+## 7. Sounds (screenshot 25)
+
+No tabs.
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Enable Sounds | checkbox | [x] | `Sound` | `Sound` |
+| Beep Sound | text + browse + play buttons | 0 | `BeepSound` | `BeepSound` |
+| Startup Sound | text + browse + play | (empty) | `StartupSound` | `StartupSound` |
+| [C]onnect Sound | text + browse + play | (empty) | `ConnectSound` | `ConnectSound` |
+| [D]isconnect Sound | text + browse + play | chimes.wav | `DisconnectSound` | `DisconnectSound` |
+| Sound Directory | text | \windows\media\ | `SoundDir` | `SoundDir` |
+
+**Not implemented in aMUD**: the browse and play buttons (type a path; `#PLAY` tests a sound). A numeric Beep Sound
+(a Windows system sound number) is N/A.
+
+## 8. MSP
+
+### Sound Protocol (MSP) Opti[ons] (screenshot 26)
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Enable Sound Protocol (MSP) | checkbox | [x] | `DoMSP` | `DoMSP` |
+| Echo MSP triggers | checkbox | [ ] | `EchoMSP` | `EchoMSP` |
+| Allow inline MSP | checkbox | [x] | `InlineMSP` | `InlineMSP` |
+| Enable sound downloading | checkbox | [ ] | `DownloadSound` | `DownloadSound` |
+| Show download progress window | checkbox | [x] | `DownloadProgress` | — (N/A: downloads run in the background) |
+| Play sound after download | checkbox | [x] | `DownloadPlay` | `DownloadPlay` |
+| Default URL path | text | (empty) | `SoundURL` | `SoundURL` |
+
+**Not implemented in aMUD**: Show download progress window (N/A).
+
+### MSP Soun[ds] (screenshot 27)
+
+- **MSP Sound[s]** (truncated): a filter choice (-All-) and a list of the sounds received (empty).
+- Text: "The Sound Protocol is used to trigger sound[s]", "Select MSP sounds in the list on the left", "Sounds in red
+  could not be found on disk".
+- Class: and Trigger: (labels showing the selected sound's), URL: (text + a download button), Filename: (text + browse
+  and play buttons), Enable this sound (checkbox), **Enable Class** and **Disable Class** buttons.
+
+**Not in the Preferences window in aMUD**: this is aMUD's Options › MSP Sounds… window (per sound enable, file, URL,
+sound classes). The tab has no preferences, so aMUD hides it.
+
+## 9. MXP
+
+### MXP/HTML Opti[ons] (screenshot 28)
+
+| Control | Type | Value | cMUD ID | aMUD |
+|---|---|---|---|---|
+| Enable Local MXP/HTML | checkbox | [x] | (none known) | — |
+| Force remote MXP | checkbox | [ ] | (none known) | — |
+| Show unknown tags | checkbox | [ ] | (none known) | — |
+| Report <RELOCATE> usage | checkbox | [x] | `ReportRelocate` | `ReportRelocate` (asks before moving) |
+| Capture MXP | checkbox | [x] | (none known) | — |
+| *Pueblo emulation (group):* Auto-detect Pueblo | checkbox | [x] | `PuebloDetect` | — |
+| Hide image-map clicks | checkbox | [x] | `PuebloImagemap` | — |
+| Popup Pueblo windows | checkbox | [x] | `PuebloPopup` | — |
+| *right column:* Allow commands in MXP menus | checkbox | [x] | `MXPCommandMenu` | `MXPCommandMenu` |
+| Allow MXP in Status Window | checkbox | [x] | `MXPStatus` | `MXPStatus` |
+| Allow Image downloads | checkbox | [x] | `DownloadImage` | `DownloadImage` |
+| Automatic Gauges | checkbox | [x] | `MXPGauges` | `MXPGauges` |
+| Automatic Stat Bar | checkbox | [x] | `MXPStatbar` | `MXPStatbar` |
+| Debug MXP | checkbox | [ ] | `MXPDebug` | `MXPDebug` |
+
+The `%pref` list also has `MXPUnderline` and `ExpandMXP` just before `ReportRelocate`; cMUD 3.34 shows no control for
+them. aMUD keeps both on this tab.
+
+**Not implemented in aMUD**: Enable Local MXP/HTML, Force remote MXP, Show unknown tags, Capture MXP, and the Pueblo
+group.
+
+### MXP Eleme[nts] (screenshots 29, 30)
+
+- A checked list of element definitions, e.g. `<!attlist (name) FLAG='!at' EMPTY>`, `<a (href hint target expire
+  xch_hint xch_cmd) FLAG='!a'>`, `<b FLAG='!b' OPEN>`, `<frame (name action title left top width height scroll scrolling
+  resize align internal floating fit dock persistent) FLAG='!fr' EM…` (cut off), `<gauge (var max caption color)
+  FLAG='!ga' EMPTY>`, `<h1 '<b><font size=7>'>`… All ticked.
+- Sub-tabs at the bottom: **Server** (29: empty list), **User**, **Syste[m]** (30). The help calls the first one "MUD".
+
+aMUD: the script debugger's MXP tab lists every element with a switch; aMUD's `MXPDisabledElements` (on this tab)
+keeps the switched-off names.
+
+**Not implemented in aMUD**: the element list in the Preferences window itself.
+
+### MXP Entiti[es] (screenshot 31)
+
+- A list of entities, e.g. `AElig=Æ`, `Aacute=Á`, `Acirc=Â` … `Otilde=Õ`; sub-tabs Server, User, System (System
+  shown).
+
+**Not implemented in aMUD**: the list in the Preferences window (the script debugger's MXP tab and `%mud` show them).
+The tab has no preferences, so aMUD hides it.
+
+### MXP Ta[gs] (screenshot 32)
+
+- A list "20: DISABLED" … "43: DISABLED" (scrolls on, to 99 per the help), and for the selected tag: "Tag: 20",
+  Enabled (checkbox [ ]), Gag lines with this tag (checkbox [ ]), Line Text Color (colour), Line Background Color
+  (colour), Window Name: (text).
+
+aMUD: `MXPTags`, one line per tag (`20 gag`, `21 fore=red back=navy`, `22 window=Chat`, `23 off`).
+
+**Not implemented in aMUD**: the per-tag list editor (aMUD edits the same settings as text).
+
+## 10. Protocols
+
+### GM[CP] (screenshot 33)
+
+- GMCP Emulation — checkbox [x] (aMUD: `DoGMCP`).
+- Names of supported packages — a list (multi-line text): Core 1, Char 1, Room 1, Comm 1, IRE.Composer 1.
+
+aMUD's `GmcpModulesAdd` and `GmcpModulesRemove` change its standard list instead of replacing it, and its other GMCP
+options (merging, the channel window, the vitals gauges, `Client.Media`, `Core.Ping`) are on this tab. aMUD adds a
+**GMCP room data** tab at the end of Protocols (the mapper's GMCP paths).
+
+**Not implemented in aMUD**: editing the whole package list as one list (it is the standard list plus and minus
+aMUD's two lists).
+
+### General G[SL] (screenshot 34)
+
+- Enable GSL (Simutronics) emulation — checkbox [x] (`DoGSL`); MUD Promp[t] — text ">" (`GSLPrompt`); GSL Client —
+  choice "zmud" (`GSLClient`); GSL Mode — choice, empty (no ID known).
+
+### GSL Col[ors] (screenshot 35)
+
+- Highlighted text colo[r], Room name colo[r], Room description colo[r]: colour boxes, black (`GSLHighCol`,
+  `GSLNameCol`, `GSLDescCol`).
+
+### GSL Variabl[es] (screenshot 36)
+
+- Text: "Enter the names of variables to keep track of values / Variables will be created in the System|GSL class
+  folde[r]".
+- Hitpoints: hp; Max Hitpoints: maxhp; Spirit/life: spirit; Max spirit: maxspirit; Mana/power: mana; Max mana: maxmana
+  (text boxes; `GSLHp`, `GSLMaxHp`, `GSLLife`, `GSLMaxLife`, `GSLMana`, `GSLMaxMana`). The left labels are clipped.
+
+### GSL Valu[es] (screenshot 37)
+
+- An empty grid with scroll bars (the GSL values received so far).
+
+**Not implemented in aMUD**: all four GSL tabs (N/A: Simutronics' retired protocol). aMUD hides them.
+
+## 11. SSH
+
+### General (screenshot 38)
+
+- SSHv1 [x], SSHv2 [x]; Force Compression [ ]; Compression Leve[l] — number, 5.
+- **Authentication Methods** (group): RHosts [ ], Public Key [ ], Password [x], Host-based [ ], Keyboard interactive [x].
+- **Generate Keys** button.
+- Right: Auto SFTP Connection [x].
+
+### Algorith[ms] (screenshot 39)
+
+Four checked, reorderable lists (up and down arrows):
+
+- Encryption algorithm[s]: arcfour128, aes256-cbc, aes192-cbc, aes128-cbc, blowfish-cbc, 3des-cbc (selected),
+  twofish256-cbc (partly visible), more below.
+- Public Key algorithm[s]: ssh-rsa, ssh-dss (selected), x509v3-sign-rsa, x509v3-sign-dss, spki-sign-rsa, spki-sign-dss,
+  pgp-sign-rsa (partly visible), more below.
+- Key exchange algorithm[s]: diffie-hellman-group-exchange-s… (selected, truncated), diffie-hellman-group14-sha1,
+  diffie-hellman-group1-sha1, diffie-hellman-group-exchange-s… (truncated).
+- MAC algorithm[s]: hmac-sha1 (selected), hmac-sha1-96, hmac-md5, hmac-md5-96, hmac-ripemd160, hmac-ripemd,
+  hmac-ripemd160@openssh.co[m] (partly visible), more below.
+
+All ticked.
+
+### Termi[nal] (screenshot 40)
+
+- Terminal Typ[e] — choice "cmud"; "Must Reconnect for changes to take effec[t]".
+- A grid with columns Mode and Value: "<No data to display>".
+
+### Environme[nt] (screenshot 41)
+
+- Text: "Enter environment variables for shell as Variable=Value lines" and "Note: Not all SSH Servers support sending
+  environment variables"; a multi-line text box, empty.
+
+**Not implemented in aMUD**: the whole category (aMUD has no SSH connections). None of these options has a `%pref` ID.
+aMUD hides the category.
+
+## aMUD's window, compared
+
+What aMUD's Preferences window (`PreferencesWindow`, `PreferencesViewModel`) takes from this, and where it differs.
+
+- **Title**: "Preferences for <session>" when it edits the session's own values, "Preferences for All sessions"
+  otherwise. aMUD has no modules; its two levels are the session and All sessions (`PreferenceScope`).
+- **Scope**: aMUD keeps its scope switch (All sessions / This session) and its search box in a bar at the top, where
+  cMUD has the advanced menu. The bold labels are cMUD's "Bold changed options".
+- **Categories and tabs**: cMUD's, in cMUD's order, then aMUD's **Mapper** category. A tab or category without any aMUD
+  preference is hidden (Backups, Packages, DNS Lookup, MSP Sounds, MXP Entities, the GSL tabs, SSH). aMUD's own tabs
+  come last in their category: User Interface › **Package editor**, Scripting › **Tick timer**, Styles › **Schemes**,
+  Protocols › **GMCP room data**. Styles gets tabs of its own (see §5); Sounds has one page and no tab strip. The
+  options of each tab are in cMUD's order, aMUD's own after them (`PreferenceCatalog.PageOrder`).
+- **Labels**: cMUD's where aMUD has the same option (with cMUD's spelling: "color"); aMUD's own options keep their
+  labels. Each row keeps its help text, its `%pref` ID and the scope note under it.
+- **Set as Default**: the session's own values become the All sessions values. For every preference with both levels
+  (`ProfileWithAppDefault`) that the session has a value of its own for (stored, or edited in the window), the value
+  becomes the All sessions value and the session's own value is removed, so the session inherits it. Preferences with
+  only one level are left alone. It only makes drafts: nothing is stored until OK or Apply. It is only available in the
+  session scope. cMUD's help does not describe the button; this is the reading that matches its inheritance model.
+- **Reset**: the preferences on the tab shown (or the search results) go back to what they inherit, as drafts: in the
+  session scope the All sessions value, under All sessions the built-in default. cMUD's help does not describe it
+  either; its icon is the one of "Set colors to default" on the ANSI colour tabs, so it resets to the defaults rather
+  than undoing the window's edits (Cancel does that in aMUD).
+- **OK / Apply**: as cMUD. aMUD adds **Cancel**, which discards the drafts (the user asked for explicit Save and
+  Cancel; closing the window does the same).
+- **Help**: opens cMUD's knowledge base page for the tab shown (topic ids 2791–2837), else the Preferences topic.
+- **Deep links**: Options › General… opens User Interface, Colours… opens ANSI Colors, Fonts… opens Styles › Session
+  (the output font), Sounds… opens Sounds. They open with the session's own values, as cMUD's window edits the current
+  module; with no session open they edit All sessions. The macOS application menu's Preferences… (⌘,) opens All
+  sessions, as a Mac application's preferences do. Older page names ("Display/Fonts", "Colours", "Telnet and
+  protocols/GMCP"…) still open the right tab (`PreferenceCatalog.PageAliases`).

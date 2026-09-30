@@ -206,15 +206,18 @@ public class ConnectionOptionsTests
     public void The_proxy_page_is_in_the_Preferences_window_with_masked_passwords()
     {
         var vm = Shell(new ClientSessionFactory());
-        var prefs = vm.CreatePreferencesViewModel("Session/Proxy");
+        var prefs = vm.CreatePreferencesViewModel("Network/Proxy server");
         var catalog = PreferenceCatalog.Default;
         Assert.Equal(["ProxyType", "ProxyHost", "ProxyPort", "ProxyUser", "ProxyPassword", "TelnetHost", "TelnetPort", "TelnetUser", "TelnetPassword", "ProxyCommand"],
-            catalog.Definitions.Where(d => d.Page == "Proxy").Select(d => d.Id));
+            catalog.Definitions.Where(d => d.Page == "Proxy server").Select(d => d.Id));
         Assert.True(catalog["ProxyPassword"].IsSecret);
         Assert.Equal("Emulation", catalog["TermType"].Page);
         Assert.Equal("Emulation", catalog["DoNAWS"].Page);
         Assert.Equal("Connection", catalog["ConnTimeout"].Page);
-        Assert.NotNull(prefs);
+        Assert.Equal("Network", catalog["ConnTimeout"].Category);
+        Assert.Equal("Session", catalog["TermType"].Category);
+        Assert.Equal(["ProxyType", "ProxyHost", "ProxyPort", "ProxyUser", "ProxyPassword", "TelnetHost", "TelnetPort", "TelnetUser", "TelnetPassword", "ProxyCommand"],
+            prefs.VisibleItems.Select(i => i.Definition.Id));
         vm.Dispose();
     }
 }

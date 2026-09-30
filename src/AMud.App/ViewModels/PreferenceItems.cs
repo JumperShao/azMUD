@@ -168,6 +168,27 @@ public abstract partial class PreferenceItemViewModel : ViewModelBase
         Owner.OnItemEdited();
     }
 
+    /// <summary>
+    /// Set as Default for this row: the session's own value (stored, or its draft) becomes the All sessions draft and the
+    /// session's own value is removed (it inherits the new default). Only preferences with both levels; false when there
+    /// was nothing to do.
+    /// </summary>
+    internal bool MakeSessionValueTheDefault()
+    {
+        if (Definition.Scope != PreferenceScope.ProfileWithAppDefault) return false;
+        var stored = Owner.StoredSession(Definition);
+        var own = _drafts.TryGetValue(true, out var draft) ? draft : stored;
+        if (own is null) return false;
+        // The All sessions value: no draft when it is already that value.
+        if (string.Equals(own, Owner.StoredApp(Definition) ?? Definition.Default, StringComparison.Ordinal)) _drafts.Remove(false);
+        else _drafts[false] = own;
+        // The session's own value goes (a removal to store when it has one; else there is nothing to store).
+        if (stored is not null) _drafts[true] = null;
+        else _drafts.Remove(true);
+        Error = null;
+        return true;
+    }
+
     /// <summary>What a reset shows: the inherited value for a session's value, else the default.</summary>
     private string ResetValue() => EditsSession && Definition.Scope == PreferenceScope.ProfileWithAppDefault ? Owner.InheritedValue(Definition) : Definition.Default;
 
@@ -466,8 +487,8 @@ public sealed record ColorSwatch(string Value, string Name)
 /// <summary>A titled group of preferences: one page, or one page's matches while searching.</summary>
 public sealed record PreferenceGroupViewModel(string Title, IReadOnlyList<PreferenceItemViewModel> Items);
 
-/// <summary>A node of the category tree: a category (with its pages) or a page.</summary>
-public sealed partial class PreferencePageNode : ViewModelBase
+/// <summary>A category of the window (the list on the left, with its pages) or one of its pages (a tab).</summary>
+public sealed class PreferencePageNode : ViewModelBase
 {
     public PreferencePageNode(string category, string? page, IReadOnlyList<PreferencePageNode>? children = null)
     {
@@ -485,7 +506,11 @@ public sealed partial class PreferencePageNode : ViewModelBase
 
     public IReadOnlyList<PreferencePageNode> Children { get; }
 
-    [ObservableProperty] public partial bool IsExpanded { get; set; }
+    /// <summary>aMUD's own page or category (cMUD has no such tab).</summary>
+    public bool IsAmud => PreferenceCatalog.AmudPages.Contains(Path);
+
+    /// <summary>The tab's or category's hint: aMUD's own pages say so.</summary>
+    public string? Tip => IsAmud ? "aMUD's own page (cMUD has no such tab)" : null;
 
     /// <summary>The path used to open the window at this node: "Category" or "Category/Page".</summary>
     public string Path => Page is null ? Category : $"{Category}/{Page}";
