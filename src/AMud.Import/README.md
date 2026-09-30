@@ -42,12 +42,12 @@ Everything aMUD understands is modelled in the Core `Profile` (`AMud.Core.Model`
 | kind 0 window / module / map object | `ClassFolder` with `ObjectType` `Window`/`Module`/`Map`, `Guid` (`userval`), `OnEnableScript` (`val`) |
 | kind 1 class | `ClassFolder`: `Flags` = all six `#CLASS` options (`opt` bits in keyword order), `OnEnableScript` (`val`, UNVERIFIED) |
 | kind 2 alias | `Alias`: `Parameters` (`<arglist>`), `AutoAppend`, `ParseArguments` (no known pkg bit; XML/Lua only) |
-| kind 3 variable | `Variable`: `Type` (all nine cMUD types, exactly: `subkind`), `DefaultValue` (`userval`), `Parameters` (`<arglist>`, #VARFUNC), `Sorted` (XML), JSON form in `Extensions["cmud.json"]` |
+| kind 3 variable | `Variable`: `Type` (all nine cMUD types, exactly: `subkind`), `DefaultValue` (`<defval>`; `userval` in the older guessed layout), `UseDefault` (`opt` bit 0), `Parameters` (`<arglist>`, #VARFUNC), `Sorted` (XML), the JSON form (`userval`, cMUD 3.34; or `<json>`) in `Extensions["cmud.json"]`, dropped on write when the value was edited |
 | kind 4 path | `PathSetting` |
-| kind 5 trigger | `Trigger`: `TriggerType` (`subkind`, every type), `Param` (`userint`), `LineColor` (`<TrigColor>`), `Flags` (newline/prompt/ANSI/regex bits; `Verbatim`, `NoTriggerOnTrigger`, case, repeat, stop, temp from XML/text), states as `Conditions`; alarm-type rows are `Alarm` settings |
+| kind 5 trigger | `Trigger`: `TriggerType` (`subkind`, every type; 17 = GMCP), `Param` (`userint`), `LineColor` (`<TrigColor>`), `Flags` (newline/prompt/ANSI/regex bits; `Verbatim`, `NoTriggerOnTrigger`, case, repeat, stop, temp from XML/text), states as `Conditions` (rows whose `parent` is the trigger; `TriggerCondition.Name` = the state's `idname` ID); alarm-type rows are `Alarm` settings |
 | kind 6 macro | `Macro`: `Options` (`opt` bits 1 daisy chain, 2 send, 4 append) |
 | kind 7 button | `Button` (`Type` = `subkind`, `Variable`, `ToolTip`, `OffCaption`/`OffScript`) or `Gauge` (`LowExpression`); other options tags / XML attributes in `Extensions["button.*"]`/`["gauge.*"]` |
-| kind 8 direction | `DirectionSetting` in its class (`name` char, `opt`/`userint` reverse char, `subkind` map direction: 0-9 as Core, 10 → `Direction.Other`, 11 → null, `val` commands) |
+| kind 8 direction | `DirectionSetting` in its class (`name` char, `opt`/`userint` reverse char (cMUD 3.34 leaves `opt` 0; kept so), `subkind` map direction: 0-9 as Core, 10 → `Direction.Other`, 11 → null, `val` commands) |
 | kind 9 menu item | `MenuItem` (`name` caption, `idname` id, `val` script) - no sample, UNVERIFIED |
 | kind 10 tab word | `TabWord` (`name` word, `val` value) - no sample, UNVERIFIED |
 | kind 11 status item | `StatusBarItem` |
@@ -80,11 +80,12 @@ Scripts are converted CRLF → LF on import (`NormalizeLineEndings`) and back to
 `CmudPackageWriter.Write(profile, path)` writes SQLite 3 with the exact cMUD schema (verbatim `CREATE` statements, page size
 1024), to a temp file that is renamed into place. Each row starts from the original row when there is one; each
 model-derived column keeps the original cell when it still decodes to the model value, and unknown bits and columns are
-copied unchanged. Original ids are kept, and new settings get fresh ids. **All 14 SQLite 3 sample packages are written back
-with byte-identical `settings`, `config`, `desc` and `views` contents**, both directly and via the native JSON format.
+copied unchanged. Original ids are kept, and new settings get fresh ids. **All 31 SQLite 3 sample packages (the 14 older
+ones and the 17 of the user's 2021 cMUD folder, `references/new-cmud/CMUD/`) are written back with byte-identical
+`settings`, `config`, `desc` and `views` contents**, both directly and via the native JSON format.
 
 Settings marked `Transient` ("not saved") are skipped, with everything inside a transient class. Values without a known
-encoding (a class's OnDisable script, Verbatim and other trigger options without a known bit, Telnet/GMCP trigger types,
+encoding (a class's OnDisable script, Verbatim and other trigger options without a known bit, the Telnet trigger type,
 aMUD's Expression variable type) are reported as `not-representable` warnings.
 
 `CmudXmlWriter.Write(profile)` exports cMUD XML (for cMUD's File/Import or paste). Transient settings are exported with
@@ -163,19 +164,27 @@ runs its Compatibility Report (KB 2786). aMUD's text reader offers the same for 
 the map (`config` 294 / `<mapdb>` / the only `.dbm`) to a full path, and loads `<pkg>.ini` and `<map>.ini` into
 `Profile.Options` (`cmud.sessionIni.*`, `cmud.mapIni.*`). It also records the description, icon, layout and toolbar files.
 cMUD keeps host/port in its global session list, not in the folder. They are taken from the primary window's
-`<host>/<Port>` when set, otherwise from a `sessions.db` in the folder or a parent folder (heuristic), which also
-supplies the character name and password when it has them. If neither exists, a `missing-connection` warning is raised.
+`<host>/<Port>` when set, otherwise from a `sessions.db` in the folder or a parent folder, which also supplies the
+character name and password when it has them. If neither exists, a `missing-connection` warning is raised.
+
+`CmudSessionsDb.Read(path)` reads that list (also used by the app's Import cMUD Sessions): cMUD 3.x's `chardb` (one row
+per session; `Filename` = the package) joined with `hosts` through `hostid` when the session's own `Host` is empty, as
+cMUD 3.34 stores it (docs/formats/cmud-other-files.md §8), and the session folder found next to `sessions.db` when the
+recorded Windows folder does not exist (a data folder copied to another machine). Files without `chardb` are read with
+the older heuristic (every table with a host column).
 
 ## Unverified encodings (see the format docs)
 
 - Trigger `opt` bits: regex (64) and ANSI (32) are verified; newline (1) and prompt (2) are inferred. Case, repeat, stop,
   temp and verbatim have no known bit. They are kept raw on round trip, and new settings with them get a
   `not-representable` warning.
-- Multi-state trigger states have no sample. They are read as kind-5 rows whose `owner` (or `parent`) is the first state,
-  and written with `parent` = class and `owner` = trigger and `userint` = param.
-- `valkind` 1 is read as Lua. Macro `opt` bit 0 is daisy chain and bit 1 is send (inferred), and bit 2 is append (a guess).
-  Class `opt` bits beyond bit 0 follow the `#CLASS` keyword order (a guess). Button, status, function, menu and tab-word
-  columns are unverified, and their raw rows are kept.
+- Multi-state trigger states are VERIFIED (the 2021 package): `parent` = the trigger, `owner` = its class, `userint` =
+  param, `idname` = the state's ID; new states get `priority` = `state` = the trigger's priority + the state number. The
+  layout aMUD guessed before (`owner` = the trigger) is still read, and written back in cMUD's.
+- `valkind` 1 is Lua (VERIFIED, 2021). Macro `opt` bit 0 is daisy chain and bit 1 is send (inferred), and bit 2 is append (a guess).
+  Class `opt` bits beyond bit 0 follow the `#CLASS` keyword order (a guess). Variable `opt` bit 0 = Use Default is
+  inferred. Button, status, menu and tab-word columns are unverified, and their raw rows are kept (functions and paths
+  are confirmed by the 2021 package).
 - Kind 0/1 `val` is read as the object's/class's OnEnable script (Combat.pkg's module has a script there); no column is
   known for the OnDisable script.
 - Button options tags other than `offcaption`, `offcommand`, `variable`, `hint`, `gaugemax`, `gaugelow` and `color` are

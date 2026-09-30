@@ -150,12 +150,12 @@ public sealed class CoreModelTests
     {
         var p = new Profile { Name = "W" };
         p.Root.Add(new Trigger { Pattern = "x", Flags = TriggerFlags.OnLine | TriggerFlags.Verbatim });
-        p.Root.Add(new Trigger { Pattern = "Char", TriggerType = TriggerConditionType.Gmcp });
+        p.Root.Add(new Trigger { Pattern = "Char", TriggerType = TriggerConditionType.Telnet });
         p.Root.Add(new ClassFolder { Name = "C", OnDisableScript = "#echo off" });
         p.Root.Add(new Variable { Name = "e", Type = VariableType.Expression });
         var w = CmudPackageWriter.Write(p, TempFiles.NewPath(".pkg")).Warnings;
         Assert.Contains(w, x => x.Message.Contains("Verbatim"));
-        Assert.Contains(w, x => x.Message.Contains("Gmcp"));
+        Assert.Contains(w, x => x.Message.Contains("Telnet"));
         Assert.Contains(w, x => x.Message.Contains("OnDisable"));
         Assert.Contains(w, x => x.Message.Contains("Expression"));
     }

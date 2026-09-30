@@ -36,7 +36,7 @@ The hypothesis was that one `settings` row packs several settings as a blob or X
 
 `Mapper.pkg` is 183 KB but holds only 27 settings. Its size comes from 161 SQLite free-list pages: old, deleted copies of the same rows, as shown by `sqlite3 Mapper.pkg .recover`.
 
-Unconfirmed: whether multi-state trigger sub-states are extra `kind=5` rows, whose parent/owner is the first state, or something else. **No sample contains a multi-state trigger** (see §4.5).
+Multi-state trigger sub-states are extra `kind=5` rows whose `parent` is the first state (the trigger) and whose `owner` is the trigger's class. VERIFIED from the user's 2021 package, the first sample with multi-state triggers (§4.5, §10).
 
 ### 1.2 Legacy SQLite 2 packages (future)
 
@@ -75,20 +75,20 @@ CREATE INDEX configid     ON config (id, parent);
 | `id` | Setting id, unique within the file. Children reference it. Ids are small and allocated sequentially. | VERIFIED |
 | `kind` | Setting type. See §3. | VERIFIED |
 | `subkind` | Per-kind sub-type: trigger state type, variable type, macro key code, direction code, location colour. See §4. | VERIFIED per kind |
-| `valkind` | Always 0 in the samples. It may be the script language (0 = zScript). The XML export has a `language="Lua"` attribute, and no other column could hold it. | UNVERIFIED |
+| `valkind` | The script language: 0 = zScript, 1 = Lua. The XML export has a `language="Lua"` attribute. | VERIFIED (2021: the four `valkind=1` functions are Lua, `zs.numparam`, `require("luasql.mysql")`) |
 | `parent` | `id` of the containing class folder, module or window. `1048575` (`0xFFFFF`) = none; only package-root objects (`kind=0`) use it. `0` = the first root object, usually the session window or package module. | VERIFIED |
-| `owner` | Equal to `parent` in every sample row. It may diverge for trigger sub-states or for settings owned by another object. | UNVERIFIED |
+| `owner` | Equal to `parent` in every row except trigger sub-states, whose `parent` is the trigger and `owner` the trigger's class. | VERIFIED (2021: 13 states) |
 | `pkgid` | `id` of the top-level `kind=0` object (module or window) that contains the setting. For a top-level object it is its own `id`. Settings under root object `0` have `pkgid=0`. | INFERRED (aardwolf.pkg: windows 8 to 16 have `pkgid` = own id) |
 | `enabled` | `-1` enabled, `0` disabled | VERIFIED |
 | `priority` | Execution and sort order. Lower runs first (help: "smaller priority numbers are executed first"). cMUD spaces values in steps of 10, typically `10*id`. `''` or NULL for folders. | VERIFIED |
 | `flag` | `128` on the first root object (`id 0`) of every package and on all rows of the stock "English Directions" and "English Keypad" packages. `0`, `''` or NULL elsewhere. Meaning unknown. | UNVERIFIED |
 | `opt` | **Per-kind option bitfield** (trigger options, macro options, class options, window options, and so on). For `kind=8` directions it holds the reverse direction character. See §4. | VERIFIED as the options carrier; individual bits see §4 |
-| `state` | Always 0. Probably the current trigger state (multi-state triggers; `#STATE` sets it). | UNVERIFIED |
+| `state` | 0, except on trigger sub-states, where it equals the state's `priority` (13 of 13 in 2021). | VERIFIED values; meaning UNVERIFIED |
 | `userint` | Kind-specific integer. Directions: the ASCII code of the reverse direction character (same as `opt`). Otherwise 0, `''` or NULL. | VERIFIED for kind 8 |
 | `name` | Primary text: alias name, variable name, trigger **pattern**, macro key name, event name, class name, direction character, window or module caption, location name. | VERIFIED |
 | `idname` | Lookup key used by the index and by commands such as `#T+ id`. Triggers: the trigger **ID** if one is set, otherwise a copy of the pattern. Everything else: a copy of `name`. | VERIFIED |
 | `val` | Primary value: the script text for aliases, triggers, macros, events and functions; the variable value; the direction command list; a location's room id; a class's enable script (probably, see §4.2). | VERIFIED for the kinds seen |
-| `userval` | Secondary value. `kind=0`: the object's GUID (`{...}`), also used in `.xly` layouts and `dockuid`. `kind=14`: GUID of the map object. For variables it is probably the default value (the "Use Default" feature), UNVERIFIED. | VERIFIED for kinds 0 and 14 |
+| `userval` | Secondary value. `kind=0`: the object's GUID (`{...}`), also used in `.xly` layouts and `dockuid`. `kind=14`: GUID of the map object. `kind=3`: the **JSON form** of a record or list variable (§4.4). | VERIFIED for kinds 0, 3 and 14 |
 | `comment` | The Notes field | VERIFIED |
 | `options` | XML fragment `<opt>...</opt>` with extra named properties. See §2.2. | VERIFIED |
 
@@ -154,7 +154,7 @@ Saved Package Editor views (filters, captions). Empty in every sample. It can be
 
 ## 3. `kind`: setting type codes
 
-Codes 0 to 11 come from the `cobj*` enum in cMUD's COM type library (VERIFIED from `cMUD.exe` 3.34). Codes 12 and 14 are VERIFIED from the samples plus the help. Code 13 is UNVERIFIED.
+Codes 0 to 11 come from the `cobj*` enum in cMUD's COM type library (VERIFIED from `cMUD.exe` 3.34). Codes 12, 13 and 14 are VERIFIED from the samples plus the help.
 
 | kind | Type | Notes |
 |---|---|---|
@@ -162,16 +162,16 @@ Codes 0 to 11 come from the `cobj*` enum in cMUD's COM type library (VERIFIED fr
 | 1 | Class folder | §4.2 |
 | 2 | Alias | §4.3 |
 | 3 | Variable | §4.4 |
-| 4 | Path (speedwalk) | No sample. `name` = path name, `val` = speedwalk string (INFERRED) |
+| 4 | Path (speedwalk) | `name` = path name, `val` = the speedwalk string or commands. VERIFIED (2021: 82 paths such as `Forest of Li'Dnesh` = `rrun %roomkey(27994) `) |
 | 5 | Trigger (all trigger types, including alarms, #ONINPUT, expression triggers and so on) | §4.5 |
 | 6 | Macro (key binding) | §4.6 |
 | 7 | Button (push, toggle, multi-state, gauge, separator, menu) | No sample. See §4.8 |
 | 8 | Direction | §4.7 |
-| 9 | Menu item | No sample |
+| 9 | Menu item | `name` = caption, `val` = script (2021: one, `Add Mob`) |
 | 10 | Tab-completion word | No sample |
 | 11 | Status-bar item | No sample |
 | 12 | Event handler | §4.9 |
-| 13 | Probably Function (`#FUNCTION`). Unconfirmed. | UNVERIFIED |
+| 13 | Function (`#FUNCTION`): `name`, `val` = script, `<arglist>` without `$` (`Input, Color`), `valkind` 1 for Lua | VERIFIED (2021: 36 functions) |
 | 14 | Location object (map position marker) | §4.10 |
 
 Class hierarchy: `parent` forms a tree. Root objects (`kind=0`) have `parent=1048575`. Their children have `parent` = the root's `id`, and so on down to any depth of `kind=1` folders. Sort siblings by `priority`, then `id`. Class paths as used in scripts (`Mapper/Data/mapData`, `//Mapper/Data/mapData`) are built from the `name`s along this chain. A leading `//` name is the package (or module/window) name; see `docs/reference/zscript-language.md`.
@@ -237,8 +237,9 @@ cMUD 3 room scripts: "Each room containing a script is converted to a Class fold
 | `name` | Variable name |
 | `val` | Current value (text form) |
 | `subkind` | **Variable type** (VERIFIED `5` = record/database variable, matching the help's order). Full order from the help, "Editing Variables": `0` AutoType, `1` Integer, `2` String (expanded), `3` String (literal), `4` String list, `5` Database record, `6` Array (COM), `7` Float, `8` COM object. Only `5` appears in the samples; the rest follow the documented order. |
-| `userval` | Default value (the "Default" + "Use Default" feature). UNVERIFIED. The flag is probably in `opt`. |
-| `options` | `<arglist>` for "inline functions" created by `#VARFUNC` (help: "Params: named arguments for user-defined functions") |
+| `userval` | The **JSON form** of the value, for record (and list) variables: `{"ExplorableRooms":32902,"Home":5,"RoomKind":["city","field",…]}` (VERIFIED: all 31 record variables of the 2021 package, whose `val` holds the same data as a string list). Empty for other types. aMUD keeps it (`cmud.json`) and drops it when the value is edited, so cMUD does not load a stale JSON form. |
+| `opt` | bit 0 = **Use Default** (INFERRED: set on the three variables of the 2021 package that are reset on load: `myTunes` with a `<defval>`, `dbtemp`, `MobDataTemp`; on no other) |
+| `options` | `<arglist>` for "inline functions" created by `#VARFUNC` (help: "Params: named arguments for user-defined functions"); `<defval>` = the **default value** (VERIFIED: `MovementData` `<defval>InSpeedwalk=0\|LastRoom=Unknown</defval>`, `RoomWalkData`, `myTunes` `<defval>0</defval>`) |
 
 Value encodings:
 
@@ -246,7 +247,7 @@ Value encodings:
 - Database record (table): `key=value|key=value|...`. Values may be double-quoted.
 - Example, `Channels.pkg` `channelData`: `newbie=Helper|clantalk="Personal|Clan"|helper=Helper|gclan=C...`
 - Example, `Mapper.pkg` `mapData`: `exits=ESW|lastSearch=[Name] like '%anthrox%'|pageNo=1|roomNa...`
-- cMUD 3 also supports nested lists and tables in JSON. The XML export writes a `<json>` element next to `<value>`. The help says the package stores both forms when "Output compatible string lists" is on. None of the samples has a JSON form in the pkg, so its column is unknown (probably `options` or `userval`, UNVERIFIED).
+- cMUD 3 also supports nested lists and tables in JSON. The XML export writes a `<json>` element next to `<value>`. The help says the package stores both forms when "Output compatible string lists" is on. The package keeps the JSON form in `userval` (VERIFIED, 2021).
 
 ### 4.5 kind 5: trigger
 
@@ -281,7 +282,8 @@ Value encodings:
 | 12 | MXP | (`#MXPTRIG`) |
 | 13 | RegEx (the "regex" type from the zMUD-era COM enum) | `#REGEX` |
 | 14 | ReParse | `reparse` |
-| 15+ | Telnet, GSL, MCP, GMCP (in the help's type list but not in the COM enum). Values UNVERIFIED. | |
+| 15, 16 | Probably Telnet and one of GSL/MCP (in the help's type list but not in the COM enum). UNVERIFIED | |
+| 17 | **GMCP**: the pattern is the GMCP package name. VERIFIED (2021: `room*` → `#tag name %gmcp.room.info.name`…, `comm.channel*` → `#window %gmcp.comm.channel.chan …`) | `gmcp` |
 
 Trigger `opt` bits. Samples:
 
@@ -330,14 +332,14 @@ The Lua trigger object (help, "Lua > Triggers") exposes the same flags under the
 
 Recommendation for importers: implement regex (64), ANSI (32), newline (1) and prompt (2) as given. For the rest, keep the raw `opt` value and expose a diagnostic when a bit other than 0, 1, 3, 5, 6 or 7 is set. More sample packages with known options would settle the remaining bits. The fastest way to get them is to create triggers with known options in cMUD 3.34 and diff the `opt` values.
 
-**Multi-state triggers** (`#COND`): the XML export nests states as child `<trigger>` elements (§6 in `cmud-other-files.md`). In the pkg they are probably extra `kind=5` rows with `owner`/`parent` pointing to the first state and `subkind` = the state type. No sample has one, so this is UNVERIFIED.
+**Multi-state triggers** (`#COND`): the XML export nests states as child `<trigger>` elements (§6 in `cmud-other-files.md`). In the pkg each extra state is a `kind=5` row with `parent` = the first state's `id`, `owner` = the trigger's class, `subkind` = the state type, `userint` = its parameter, `priority` and `state` = the trigger's priority + the state number (at creation), and `idname` = the state's own ID (`onPupComplete`, `mainPromptTriggerLine2`, `exploredWorldExplored`) or its pattern. VERIFIED: 13 states in 7 triggers of the 2021 package, e.g. trigger 193 (`onQRequest`, priority 3360, class 188) with six Pattern states 194..199 (priorities 3361..3366, `userint` 1, 6, 1, 1, 2, 1), and trigger 279 with a Within Lines state 280 (`subkind` 11, `userint` 8).
 
 ### 4.6 kind 6: macro (key binding)
 
 | Column | Use |
 |---|---|
 | `name`/`idname` | Key name as cMUD displays it: `F1`, `KEY5` (keypad 5), `ADD`, `SUB`, `CTRL-KEY8`, `CTRL-ALT-F1` |
-| `subkind` | Key code. VERIFIED that it equals the Windows virtual-key code for unmodified keys: `97`..`105` = VK_NUMPAD1..9 (`KEY1`..`KEY9`), `107` = VK_ADD (`ADD`), `109` = VK_SUBTRACT (`SUB`), `112`..`123` = VK_F1..F12. With modifiers it is probably a Delphi `TShortCut`: VK + `0x2000` Shift + `0x4000` Ctrl + `0x8000` Alt (INFERRED from Delphi convention). You can always reconstruct the key from `name`. |
+| `subkind` | Key code, or 0: cMUD 3.34 session packages store 0 for every macro (2021: all 27, `F1`, `CTRL-UP`, `SHIFT-CTRL-DOWN` …), so the key is the `name`. In the older samples it is VERIFIED that it equals the Windows virtual-key code for unmodified keys: `97`..`105` = VK_NUMPAD1..9 (`KEY1`..`KEY9`), `107` = VK_ADD (`ADD`), `109` = VK_SUBTRACT (`SUB`), `112`..`123` = VK_F1..F12. With modifiers it is probably a Delphi `TShortCut`: VK + `0x2000` Shift + `0x4000` Ctrl + `0x8000` Alt (INFERRED from Delphi convention). You can always reconstruct the key from `name`. |
 | `val` | Script |
 | `opt` | Macro options: Send to MUD, Append to command line, Daisy Chain (help, "Editing Macros"). Samples: `2` for F-keys running aliases and for `KEY5` `look`; `3` for the keypad direction macros. The help says cMUD's default keypad macros use Daisy Chain, so bit0 (1) is probably **Daisy Chain** (INFERRED). bit1 (2) is set on all samples, meaning unknown (UNVERIFIED). |
 
@@ -360,7 +362,7 @@ The stock "English Directions" package shows the whole encoding:
 
 - `name` = the **single speedwalk character** (help, "Directions"). The stock diagonals are `h`=nw, `j`=ne, `k`=sw, `l`=se.
 - `subkind` = **mapper direction code**, the same enum as the map's `ExitTbl.DirType`: 0 n, 1 ne, 2 e, 3 se, 4 s, 5 sw, 6 w, 7 nw, 8 u, 9 d, 10 other, 11 none. VERIFIED against the COM `cMapDirType` enum.
-- `opt` and `userint` = ASCII code of the **reverse direction character** (0 if none).
+- `userint` = ASCII code of the **reverse direction character** (0 if none). The stock package repeats it in `opt`; cMUD 3.34 session packages leave `opt` 0 (2021: `n` `userint 115`, `opt 0`). Read `opt`, else `userint`; aMUD writes back whichever form the row had.
 - `val` = string list of the MUD commands for this direction. The first item is what speedwalking sends (INFERRED); every item is recognised by the mapper as a movement in this direction (INFERRED).
 
 ### 4.8 kind 7: button (no sample)
@@ -458,7 +460,7 @@ CREATE TABLE comments (id INTEGER PRIMARY KEY, pkgid INTEGER, author INTEGER, co
   - `valkind` 1 is read as Lua.
   - Macro option bits: 1 = daisy chain, 2 = send, 4 = append.
   - Class option bits above bit 0 follow the `#CLASS` keyword order.
-  - Multi-state trigger conditions are stored as kind-5 rows, with `owner` pointing at the first state and `userint` holding the parameter.
+  - Multi-state trigger conditions were written as kind-5 rows with `owner` pointing at the first state. The 2021 package showed cMUD's layout (`parent` = the first state, `owner` = the class, §4.5); since October 2026 aMUD writes that, and still reads the old form.
 
 ## 9. aMUD model mapping
 
@@ -471,7 +473,7 @@ Choices that go beyond the evidence above:
 - **Kind 0 object type** maps to `ClassFolder.ObjectType` (`Window`, `Module`, `Map`) using the heuristic of §4.1.
 - **Class `opt`** maps all six `#CLASS` options to `ClassFlags` in keyword order (bit 0 inferred, the rest guesses).
 - **Trigger `subkind`** maps to `Trigger.TriggerType` / `TriggerCondition.ConditionType` one to one (RegEx 13 is a Pattern
-  with a regex pattern; Command Input 3 also sets the OnInput flag). Telnet and GMCP types have no known code: they are
+  with a regex pattern; Command Input 3 also sets the OnInput flag). GMCP is 17 (§4.5); Telnet has no known code and is
   written as Pattern with a warning. `userint` is the state parameter (`Trigger.Param`), `<TrigColor>` the line colour.
 - **Variable `subkind`** maps one to one to `VariableType` (2 = `ExpandedString`, 3 = `String`, 6 = `Array`,
   8 = `ComObject`). aMUD's own `Expression` type is written as 2.
@@ -479,9 +481,32 @@ Choices that go beyond the evidence above:
   direction setting whose `MapDirection` is null. Core's `In`/`Out` are written as 10.
 - **Location `subkind`** (a BGR `TColor`) is converted to an RGB colour; `val` is the room key.
 - **Kinds 9, 10 and 13** (menu item, tab word, function) are read as `MenuItem` (`name` = caption, `idname` = id),
-  `TabWord` (`name`, `val`) and `FunctionSetting` (`name`, `val`, `<arglist>`). No sample exists for any of them.
+  `TabWord` (`name`, `val`) and `FunctionSetting` (`name`, `val`, `<arglist>`). The 2021 package confirms menu items
+  and functions (§10); no sample has a tab word.
 - **Buttons**: `subkind` is the button type; `options` tags other than the known ones are kept as `button.<tag>`
   extensions and written back as tags.
 - **`config`** 51 (session icon), 141-155/164/168 (MUD colour codes: the 15 code letters in DOS colour order 1..15, the
   prefix, enabled) are mapped to `Profile.SessionIcon` and `Profile.ColorCodes`. The prefix Aardwolf stores is `@F`; aMUD
   uses its first character as the code escape.
+
+## 10. The 2021 session package (`references/new-cmud/CMUD/Aardwolf/Aardwolf.pkg`)
+
+The user's own Aardwolf package, cMUD 3.34, 809 rows (`<minvers>300</minvers><maxvers>399</maxvers>`): 68 objects
+(50 modules such as `Mapper`, `Portal`, `Quest`, `Spellup`, the map object, the session window and 16 channel windows), 100 classes, 47 aliases, 53
+variables, 82 paths, 286 trigger rows (269 triggers, 13 extra states, 4 alarms), 27 macros, 6 directions, 1 menu item,
+102 events, 36 functions and 1 location; the `config` table has 77 rows (per-window preferences, `parent` = the window).
+`Aardwolf-works.pkg` and `Aardwolf-darkside.pkg` are the same package saved on two other machines three months earlier.
+
+It is the first sample with multi-state triggers, GMCP triggers, record variables with a JSON form, Use Default
+variables, Lua functions, paths, functions and a menu item, and it corrected four guesses of the importer (§4.4, §4.5,
+§4.6, §4.7). aMUD imports it, and the shared packages of the same folder, with no warnings, and writes all of them back
+with identical `settings`, `config`, `desc` and `views` tables (`SamplePackageTests`; the fixes of October 2026: the
+states' parent/owner and IDs, trigger type 17, the variables' JSON form, default value and Use Default, and the
+directions' `opt`). `Aardwolf_2021_session_package_multi_state_gmcp_and_json_variables` spot-checks it.
+
+How the user's mapper works (useful for the mapper): GMCP triggers tag the room (`#tag name`, `#tag exit`), the
+`onRoomInfo` event sets the room kind from the GMCP terrain (`%roomkind($RoomKey, %ismember($RoomInfo.terrain,
+@MapData.RoomKind))`), a `{rdesc}`…`{/rdesc}` trigger pair updates descriptions in Map mode, and the `port` alias reads
+`%roomflags` (the map's `UserStr`) to refuse portals in `NoPortal` rooms. Door links call the alias
+`opendoor $Direction, $DoorFlags, $IsLocked` through the map's door scripts (cmud-map-dbm.md §6).
+

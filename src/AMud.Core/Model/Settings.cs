@@ -414,6 +414,9 @@ public enum TriggerConditionType
 /// <summary>Additional state in a multi-state trigger (cMUD #CONDITION). State 0 is the trigger itself.</summary>
 public sealed class TriggerCondition
 {
+    /// <summary>The state's own ID (cMUD's trigger ID on a <c>#COND</c> state; empty = none).</summary>
+    public string Name { get; set; } = "";
+
     public string Pattern { get; set; } = "";
     public TriggerPatternType PatternType { get; set; } = TriggerPatternType.ZMud;
     public TriggerConditionType ConditionType { get; set; } = TriggerConditionType.Pattern;

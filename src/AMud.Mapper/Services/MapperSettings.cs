@@ -99,8 +99,11 @@ public sealed class MapperSettings
     /// </summary>
     public bool UseVnumMatching { get; set; } = true;
 
-    /// <summary>Safe walk: steps sent before waiting for their confirmation (0 = all at once; <see cref="MapWalker.SafeBurst"/>).</summary>
-    public int SafeWalkBurst { get; set; }
+    /// <summary>
+    /// Safe walk: steps sent before waiting for their confirmation (0 = all at once; <see cref="MapWalker.SafeBurst"/>);
+    /// null = the map's "Maximum steps in Safe mode" (<c>MaxSteps</c> in its <c>.ini</c>, <see cref="Model.MapPreferences.MaxSteps"/>).
+    /// </summary>
+    public int? SafeWalkBurst { get; set; }
 
     // ------------------------------------------------------------------ display
 
@@ -268,7 +271,7 @@ public sealed class MapperSettings
         if (Enum.TryParse<WalkMode>(Get("walk"), true, out var walk)) s.WalkMode = walk;
         s.SlowWalkTimeoutMs = Math.Clamp(I("walk.timeout", s.SlowWalkTimeoutMs), 100, 600_000);
         s.TimeoutAbortsWalk = B("walk.timeoutaborts", s.TimeoutAbortsWalk);
-        s.SafeWalkBurst = Math.Clamp(I("walk.burst", s.SafeWalkBurst), 0, 1000);
+        if (int.TryParse(Get("walk.burst"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var burst)) s.SafeWalkBurst = Math.Clamp(burst, 0, 1000);
         s.UseVnumMatching = B("vnummatch", s.UseVnumMatching);
         s.UseCmudColors = B("cmudcolors", s.UseCmudColors);
         return s;
@@ -301,7 +304,8 @@ public sealed class MapperSettings
         else options.Remove(KeyPrefix + "walk");
         Put("walk.timeout", I(SlowWalkTimeoutMs));
         Put("walk.timeoutaborts", B(TimeoutAbortsWalk));
-        Put("walk.burst", I(SafeWalkBurst));
+        if (SafeWalkBurst is { } burst) Put("walk.burst", I(burst));
+        else options.Remove(KeyPrefix + "walk.burst");
         Put("vnummatch", B(UseVnumMatching));
         Put("cmudcolors", B(UseCmudColors));
     }

@@ -110,6 +110,7 @@ public sealed partial class MapperViewModel : ViewModelBase
         View.Settings = MapRenderSettings.FromPreferences(prefs, _theme, UseCmudColors);
         View.SnapToGrid = prefs.Snap;
         View.DragSelect = prefs.DragSelect;
+        View.WalkOnDoubleClick = prefs.DoubleSpeed;
     }
 
     // ------------------------------------------------------------------ toolbar

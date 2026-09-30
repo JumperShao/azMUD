@@ -25,6 +25,31 @@ public static class CmudCodec
     /// <summary>Bits seen in samples whose meaning is inferred or unknown but harmless (see §4.5).</summary>
     public const int TriggerOptSeenMask = 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128;
 
+    /// <summary>
+    /// Variable <c>opt</c> bit: Use Default (INFERRED: set on the three variables of the user's 2021 package that reset on
+    /// load, one with a <c>&lt;defval&gt;</c>, and on no other).
+    /// </summary>
+    public const long VariableOptUseDefault = 1;
+
+    /// <summary>
+    /// True when a variable's <c>userval</c> holds the JSON form of its value (cMUD 3.34 stores it there for record and
+    /// list variables: <c>{"k":"v"}</c> or <c>[...]</c>).
+    /// </summary>
+    public static bool LooksLikeJson(string? text)
+    {
+        var t = text?.Trim();
+        if (string.IsNullOrEmpty(t) || !(t[0] == '{' && t[^1] == '}' || t[0] == '[' && t[^1] == ']')) return false;
+        try
+        {
+            using var _ = System.Text.Json.JsonDocument.Parse(t);
+            return true;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Kind-0 <c>opt</c> bit that is set on every module (and the map object) but never on a window. INFERRED.</summary>
     public const int ObjectOptModule = 256;
 
@@ -66,6 +91,7 @@ public static class CmudCodec
         CmudTriggerStateType.Mxp => "MXP",
         CmudTriggerStateType.Regex => "RegEx",
         CmudTriggerStateType.Reparse => "ReParse",
+        CmudTriggerStateType.Gmcp => "GMCP",
         _ => ((int)t).ToString(System.Globalization.CultureInfo.InvariantCulture),
     };
 
@@ -86,6 +112,7 @@ public static class CmudCodec
         CmudTriggerStateType.Mxp => "MXP",
         CmudTriggerStateType.Regex => "RegEx",
         CmudTriggerStateType.Reparse => "reparse",
+        CmudTriggerStateType.Gmcp => "gmcp",
         _ => "Pattern",
     };
 
@@ -162,6 +189,7 @@ public static class CmudCodec
             case CmudTriggerStateType.WithinLines: return TriggerConditionType.WithinLines;
             case CmudTriggerStateType.Mxp: return TriggerConditionType.Mxp;
             case CmudTriggerStateType.Reparse: return TriggerConditionType.Reparse;
+            case CmudTriggerStateType.Gmcp: return TriggerConditionType.Gmcp;
             default:
                 exact = false;
                 return TriggerConditionType.Pattern;
@@ -170,7 +198,7 @@ public static class CmudCodec
 
     /// <summary>
     /// Maps a Core trigger/condition type to the cMUD state type code. <paramref name="exact"/> is false for types without a
-    /// known package code (Telnet, GMCP), which are written as Pattern.
+    /// known package code (Telnet), which are written as Pattern. GMCP is 17.
     /// </summary>
     public static CmudTriggerStateType FromCoreTriggerType(TriggerConditionType t, out bool exact)
     {
@@ -191,6 +219,7 @@ public static class CmudCodec
             case TriggerConditionType.CommandInput: return CmudTriggerStateType.CommandInput;
             case TriggerConditionType.Mxp: return CmudTriggerStateType.Mxp;
             case TriggerConditionType.Pattern: return CmudTriggerStateType.Pattern;
+            case TriggerConditionType.Gmcp: return CmudTriggerStateType.Gmcp;
             default:
                 exact = false;
                 return CmudTriggerStateType.Pattern;

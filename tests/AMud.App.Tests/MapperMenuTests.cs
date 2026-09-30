@@ -629,12 +629,17 @@ public class MapperMenuTests
         Assert.Equal(RoomCaptureMethod.Text, h.Mapper.Settings.CaptureMethod);
         Assert.Equal(["You bump into a wall."], h.Mapper.Settings.FailurePatterns);
 
-        // cMUD's binary .zfg (61 bytes, 0xD3 then zeros) cannot be read; a text one is read, [Options] as #CONFIG does.
+        // cMUD's blank binary .zfg (61 bytes, 0xD3 then zeros) holds nothing; the 2021 layout (version 0xD6) gives its
+        // prompt trigger pattern; a text one is read, [Options] as #CONFIG does.
         var zfg = h.Dir.File("aardmap.zfg");
         File.WriteAllBytes(zfg, [0xD3, .. new byte[60]]);
         h.Windows.PickResult = zfg;
         Assert.False(await vm.ImportConfigAsync("zfg"));
-        Assert.Contains("binary", vm.ActionText);
+        Assert.Contains("blank cMUD configuration", vm.ActionText);
+        File.WriteAllBytes(zfg, Zfg214("exit", @"^\[ \w+\: \w+    \]"));
+        Assert.True(await vm.ImportConfigAsync("zfg"));
+        Assert.Equal(@"^\[ \w+\: \w+    \]", h.Mapper.Settings.PromptPattern);
+        Assert.Contains("prompt pattern", vm.ActionText);
         File.WriteAllText(zfg, "[Options]\r\nLookCommand=peer\r\n[Mapper]\r\ncapture.desc=0\r\n");
         Assert.True(await vm.ImportConfigAsync("zfg"));
         Assert.Equal("peer", h.Mapper.Map!.LookCommand);
@@ -646,6 +651,24 @@ public class MapperMenuTests
 
         vm.SaveConfigCommand.Execute(null);
         Assert.Contains("saved with the session", vm.ActionText);
+    }
+
+    /// <summary>A version-214 cMUD .zfg laid out like the 2021 sample (docs/formats/cmud-other-files.md §1).</summary>
+    private static byte[] Zfg214(string exitKeyword, string promptPattern)
+    {
+        var b = new List<byte> { 0xD6 };
+        foreach (var n in new[] { 0, -1, -1, 0, 0, 1, 0 }) b.AddRange(BitConverter.GetBytes(n));
+        b.AddRange([0, 0, 0, 0, 0, 0, 0, 1, 0, 0]);
+        void Str(string s)
+        {
+            b.AddRange(BitConverter.GetBytes((ushort)s.Length));
+            b.AddRange(System.Text.Encoding.ASCII.GetBytes(s));
+        }
+        Str(exitKeyword);
+        b.AddRange([0, 1, 0, 0, 0, 0, 2, (byte)'s', 0, 0, 0, 0, 1]);
+        Str(promptPattern);
+        b.AddRange([0, 1, 0, 0, 0, 0, 0, 0]);
+        return b.ToArray();
     }
 
     [AvaloniaFact]

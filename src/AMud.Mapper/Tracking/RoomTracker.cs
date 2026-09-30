@@ -520,7 +520,11 @@ public sealed class RoomTracker
         {
             if (obs.Name is { Length: > 0 } name && room.Name != name) Editor.SetProperty(room, nameof(MapRoom.Name), name);
             if (obs.Description is { Length: > 0 } desc && room.Description != desc) Editor.SetProperty(room, nameof(MapRoom.Description), desc);
-            if (obs.Vnum is { } v && room.Vnum != v && !Database.RoomsByVnum(v).Any(r => r.ZoneId == room.ZoneId && r.Id != room.Id))
+            // The MUD's number goes into the room unless another room of the zone has it, or any room has it as its real
+            // vnum (flag 1024: then the marker is in the wrong room, and overwriting would give two rooms one vnum, as a
+            // session did to the user's 2021 map: room 5993 took the Aardwolf Plaza Hotel's 26151 from room 803).
+            if (obs.Vnum is { } v && room.Vnum != v &&
+                !Database.RoomsByVnum(v).Any(r => r.Id != room.Id && (r.ZoneId == room.ZoneId || (r.Flags & RoomFlags.RealVnum) != 0)))
             {
                 Editor.SetProperty(room, nameof(MapRoom.Vnum), v);
                 Editor.SetProperty(room, nameof(MapRoom.Flags), room.Flags | RoomFlags.RealVnum);

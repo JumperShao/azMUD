@@ -77,6 +77,17 @@ public class WalkTests
         var centre = mapView.TranslatePoint(new Point(mapView.Bounds.Width / 2, mapView.Bounds.Height / 2), window)!.Value;
         Assert.Equal(target.Id, view.HitTestRoom(new Point(mapView.Bounds.Width / 2, mapView.Bounds.Height / 2), mapView.Bounds.Size)?.Id);
 
+        // The map's DoubleSpeed=0 ("Speedwalk when double-click on room" off): a double-click does not walk.
+        h.MapperView.View.WalkOnDoubleClick = false;
+        window.MouseDown(centre, MouseButton.Left);
+        window.MouseUp(centre, MouseButton.Left);
+        window.MouseDown(centre, MouseButton.Left);
+        window.MouseUp(centre, MouseButton.Left);
+        Ui.Drain();
+        Assert.Empty(h.Mapper.Map!.Tracker.Queue);
+        h.MapperView.View.WalkOnDoubleClick = true;
+
+        await Task.Delay(600); // a new click pair, not a triple click
         window.MouseDown(centre, MouseButton.Left);
         window.MouseUp(centre, MouseButton.Left);
         window.MouseDown(centre, MouseButton.Left);

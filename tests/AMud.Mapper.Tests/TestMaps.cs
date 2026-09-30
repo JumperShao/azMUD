@@ -69,7 +69,8 @@ internal static class TestMaps
         foreach (var d in dirs)
             Exec(c, "INSERT INTO DirTbl VALUES (@a,@b,@c,@d,@e,@f,@g)", ("@a", d.id), ("@b", d.name), ("@c", d.chr), ("@d", d.rev), ("@e", d.dx), ("@f", d.dy), ("@g", d.dz));
         Exec(c, "INSERT INTO ExitKindTbl (ExitKindId,Name,Script,Flags,FillColor,DrawDef) VALUES (0,'Normal Exit',NULL,0,536870911,'Y')");
-        Exec(c, "INSERT INTO ExitKindTbl (ExitKindId,Name,Script,Flags,FillColor,DrawDef) VALUES (1,'Door','open %1',1,16777215,'Y')");
+        // %1 = the door's direction, %2 = its name (cMUD): this map's MUD opens doors by name.
+        Exec(c, "INSERT INTO ExitKindTbl (ExitKindId,Name,Script,Flags,FillColor,DrawDef) VALUES (1,'Door','open %2',1,16777215,'Y')");
         Exec(c, "INSERT INTO ExitKindTbl (ExitKindId,Name,Script,Flags,FillColor,DrawDef) VALUES (2,'Locked Door','unlock %1;open %1',3,0,'Y')");
         Exec(c, "INSERT INTO KindTbl (KindId,Name,Color,DrawDef) VALUES (0,'Room',536870911,'Y')");
         Exec(c, "INSERT INTO StyleTbl (StyleId,Name,FontName,FontSize,Color) VALUES (0,'Default','MS Sans Serif',8,12632256)");

@@ -155,7 +155,7 @@ key (`UseRoomKeys = true`, `%roommode 1`, default) or vnum (`%roommode 0`, curre
 | `#FIND` (no arguments) | `ExpectLook(MapLookMode.Find)` then send `LookCommand`: the next room text locates the room (vnum, else a unique name + description, else a unique name) |
 | `%parsemode` | `ParseMode` → `TrackerOptions.ParseMode`: 1 brief ignores descriptions, 2 look only takes them from room text without a move |
 | `%maplocked` | `Locked` (`IMapService.MapLocked`): locked in Follow mode, unlocked in Map mode, until set; `LockedChanged`. Scripts can still edit a locked map. |
-| `#CONFIG name` | `LoadConfiguration(name)`: `name.zfg` (or the given extension) from the map's folder, read as mapper ini keys over the current preferences (`MapPreferences.Parse(text, baseline, configFile: true)`) |
+| `#CONFIG name` | `LoadConfiguration(name)`: `name.zfg` (or the given extension) from the map's folder, read as mapper ini keys over the current preferences (`MapPreferences.Parse(text, baseline, configFile: true)`). cMUD's binary `.zfg` (`CmudMapperConfigFile`, docs/formats/cmud-other-files.md §1) is accepted and applies nothing to the map; its prompt pattern is imported by the map menu's Config › Import Config |
 | `#LOCATION`, `#UNLOC`, `:name` references | `SetLocation(name, key)`, `RemoveLocation(name)`, `Locations` |
 
 ## Behaviour notes
@@ -178,8 +178,10 @@ counts, `(...)`/`{...}` groups and unknown letters (sent as-is, like zMUD).
   used when nothing else works. `PathOptions.DoNotEnterImpassable` makes it impassable except as the destination.
 - A link's `Distance` adds to its cost. One-way links go forward only. Stubs and self-loops are never followed.
   Disabled rooms (`Enabled = 'N'`) are never entered.
-- Door links (`ExitKindTbl.Flags` bit 0) first send the kind's script (`open %1`, `unlock %1;open %1`). `%1` is the
-  link's door name (`Param`), otherwise the direction's long name ("open north", per the cMUD help).
+- Door links (`ExitKindTbl.Flags` bit 0) first send the kind's script (`open %1`, `unlock %1;open %1`). As cMUD's Map
+  Preferences say, `%1` is the direction's long name ("open north") and `%2` the link's door name (`Param`), or the
+  map's default door name when it has none (`DefDoor`, `PathOptions.DefaultDoorName`, `door`). The user's 2021 map uses
+  `opendoor %1 %2`, an alias taking `$Direction, $DoorFlags`.
   `PathOptions.SendDoorCommands` corresponds to cMUD `AutoDoor` (on) and `DoorCommandsInSpeedwalk` to `SaveDoorPath`
   (off). `AvoidLockedDoors` is optional.
 - Portals (`PortalTbl`, enabled) can be used from any room, at a cost of `max(1, Cost)` plus the destination's entry
@@ -209,7 +211,8 @@ counts, `(...)`/`{...}` groups and unknown letters (sent as-is, like zMUD).
   same name and no link back is linked instead of creating a duplicate. Links are two-way unless the MUD's exit list
   omits the reverse direction. Unexplored stubs of the previous room are reused. Observed exits become stubs; GMCP
   destination vnums that point at known rooms are linked directly. Rooms created from MUD vnums get `RefNum` = vnum and
-  flag 1024 ("real vnum", INFERRED from the 2011 GMCP-mapped sample). An automapping step is one undo step.
+  flag 1024 ("real vNum": VERIFIED by Map Preferences' "Color rooms without Real vNum" and the user's 2021 map). An
+  automapping step is one undo step.
 - `SetCurrentRoom` (teleport) clears the queue unless `clearQueue` is false. `CancelMove()` removes the **last** queued
   move, as `#NODIR` does. `DequeueMove()` removes the oldest (`#MAKEROOM` without arguments). `RequeueMoves` recomputes
   the queue (`#QUEUE`).
@@ -259,11 +262,12 @@ raises `MovesCancelled` with the removed moves.
   moves the marker along the map's link as it is sent and nothing is queued, and room output (text, GMCP, MXP) is not
   used to confirm, correct or relocate it; `#FIND`/`#LOOK` still read the room, and Map mode still follows the room
   output. This is how the user ran cMUD, which is why old maps without the MUD's vnums tracked well there.
-- **Safe** (the default): the steps are sent in bursts of `SafeBurst` (Preferences › Mapper › Walking and display,
-  `walk.burst`; 0, the default, sends them all at once), the next burst once the MUD has confirmed the last room of the
-  previous one; the tracker moves the marker only as each room is confirmed. A single cancelled move (failure message,
-  `#NODIR`) ends the walk as *Failed* (the map stops updating); a cleared queue (teleport, `#NODIR 1`) stops it. cMUD's
-  own burst setting is not known; aMUD's is its own.
+- **Safe** (the default): the steps are sent in bursts of `SafeBurst`, the next burst once the MUD has confirmed the
+  last room of the previous one; the tracker moves the marker only as each room is confirmed. The burst is cMUD's
+  "Maximum steps in Safe mode", the map `.ini`'s `MaxSteps` (`MapPreferences.MaxSteps`; 0 sends every step at once),
+  unless the session sets its own (Preferences › Mapper › Walking and display, `walk.burst`, `MapperSettings.SafeWalkBurst`).
+  A single cancelled move (failure message, `#NODIR`) ends the walk as *Failed* (the map stops updating); a cleared
+  queue (teleport, `#NODIR 1`) stops it.
 - **Slow**: one step (with its door commands) is sent, and the next only when the tracker confirms the room (room data
   or `#OK`). A failed step pauses the walk and `Resume` sends it again (cMUD `#STOP`/`#STEP`); `Pause` is `#PAUSE`.
   A step not confirmed within `SlowTimeout` pauses the walk and drops the queued move, or, with `TimeoutAbortsWalk` off,
@@ -327,6 +331,25 @@ types, so a new record property must be added there.
   (`FromID`/`DirType` or `ToID`/`DirToType`), so the pair stays consistent; the end attaches on `side`, or keeps its side
   when null; an unexplored stub of the new room on that side is removed, the zone-link flag follows the rooms' zones, and
   moving onto the room at the other end is refused.
+
+## The map's `.ini` and `.zfg`
+
+`MapPreferences` reads every key of the map's `.ini` (docs/formats/cmud-other-files.md §2 pairs each with its Map
+Preferences label) and writes back only the keys an edit changed, keeping unknown ones. Besides the display, door and
+connection options, aMUD uses `MaxSteps` (the Safe burst, above), `DoubleSpeed` (double-click walks,
+`MapViewModel.WalkOnDoubleClick`), `DefDoor` (`%2` of door scripts) and `LookCommand`/`MapSpeed`/`ParseMode`; it reads
+and keeps `WarnWalk`, `WalkRefresh`, `PromptStepSafe`, `PromptStepSlow`, `BlankPrompt`, `AutoDiag`, `ShowOutput`,
+`DrawPaused`, `TrackWindow`, `ColorvNum`/`RealCol` and `RoomHint` for the features that will use them.
+
+`CmudMapperConfigFile` reads cMUD's binary mapper configuration (`.zfg`): the version byte, seven int32 paragraph/line
+numbers, the exit keyword and the prompt trigger pattern (uint16-length strings) and the PERL flag of the 2021
+(version 214) layout, reporting blank files (the 2009 ones) and unknown layouts instead of guessing.
+
+The reference tests (`ReferenceMapTests`, `CmudConfigFileTests`) load the user's 2021 map
+(`references/new-cmud/CMUD/Aardwolf/Aardwolf.dbm`, 11,554 rooms with real vnums, 42,825 exits, 211 zones, 11 portals;
+docs/formats/cmud-map-dbm.md §15) in about 0.6 s, check its invariants, follow the MUD on it by GMCP room number, save an
+edited copy, and read its `.ini` and `.zfg`. `TestMaps.Reference` finds `references/` in the checkout or, from a git
+worktree, in the main checkout above it.
 
 ## Storage fidelity
 

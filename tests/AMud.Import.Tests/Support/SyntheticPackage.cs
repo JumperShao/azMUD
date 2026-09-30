@@ -137,11 +137,14 @@ internal sealed class SyntheticPackage : IDisposable
         p.Row(208, 5, 0, longPattern, "#SUB {<A '%1'>%1</A>}", opt: 193L, priority: 2080L, idname: longPattern[..64],
             options: "<opt><TrigColor>red</TrigColor><MRU>\"http://www.zuggsoft. com\"</MRU></opt>");
         p.Row(209, 5, 0, "regex type", "", subkind: 13L, opt: 137L, priority: 2090L);
-        // Multi-state trigger: extra states owned by trigger 210 (UNVERIFIED encoding).
+        // Multi-state trigger, laid out as cMUD 3.34 writes it (the user's 2021 package): each extra state's parent is the
+        // trigger (210) and its owner the trigger's class (1); a state may have its own ID (idname).
         p.Row(210, 5, 1, "^You begin", "#echo start", opt: 137L, priority: 2100L, idname: "multi");
-        p.Row(211, 5, 1, "^You finish", "#echo done", subkind: 11L, opt: 137L, userint: 5L, owner: 210L, priority: 2100L);
-        p.Row(212, 5, 1, "", "#echo waited", subkind: 5L, opt: 137L, userint: 2000L, owner: 210L, priority: 2100L);
-        p.Row(213, 5, 1, "reparse me", "#echo loop", subkind: 7L, opt: 201L, userint: 3L, owner: 210L, priority: 2100L);
+        p.Row(211, 5, 210, "^You finish", "#echo done", subkind: 11L, opt: 137L, userint: 5L, owner: 1L, priority: 2101L, idname: "finished");
+        p.Row(212, 5, 210, "", "#echo waited", subkind: 5L, opt: 137L, userint: 2000L, owner: 1L, priority: 2102L);
+        p.Row(213, 5, 210, "reparse me", "#echo loop", subkind: 7L, opt: 201L, userint: 3L, owner: 1L, priority: 2103L);
+        // A GMCP trigger (subkind 17, cMUD 3.34): the pattern is the GMCP package name.
+        p.Row(216, 5, 1, "room*", "#tag name %gmcp.room.info.name", subkind: 17L, opt: 137L, priority: 2160L);
 
         // Macros.
         p.Row(300, 6, 0, "F1", "rrun 1", subkind: 112L, opt: 2L, priority: 3000L, userint: "");

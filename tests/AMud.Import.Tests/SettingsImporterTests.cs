@@ -122,4 +122,63 @@ public sealed class SettingsImporterTests
         _out.WriteLine(SamplePackageTests.Summarize("references/aardwolf/ (session folder)", r));
         foreach (var w in r.Warnings) _out.WriteLine("  " + w);
     }
+
+    /// <summary>Builds a sessions.db with cMUD 3.x's schema (the columns of the user's 2021 file), without real data.</summary>
+    private static string CmudSessionsDb3(string dir)
+    {
+        var path = Path.Combine(dir, "sessions.db");
+        using (var c = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText =
+                "CREATE TABLE version ([id] INTEGER PRIMARY KEY);" +
+                "CREATE TABLE chardb ([RecNum] INTEGER PRIMARY KEY,[MUDRec] INTEGER DEFAULT '0',[Title] VARCHAR(81),[CharName] VARCHAR(81),[MUDType] VARCHAR(41),[hostid] INTEGER,[pid] INTEGER,[Host] VARCHAR(81),[Port] INTEGER DEFAULT '0',[Filename] VARCHAR(255),[UseIP] Boolean,[Addr] INTEGER DEFAULT '0',[Password] VARCHAR(81),[LastTime] TIMESTAMP,[DescFile] VARCHAR(81),[Packages] TEXT,[Secs] INTEGER DEFAULT '0',[cName] VARCHAR(81),[Notes] TEXT,[Days] INTEGER DEFAULT '0',[IconIndex] SMALLINT DEFAULT '0',[LockCap] BOOLEAN,[PromptPass] BOOLEAN,[UseProxy] BOOLEAN,[Level] INTEGER DEFAULT '0',[FolderIndex] INTEGER DEFAULT '0',[RecKind] INTEGER DEFAULT '0',[Layoutname] VARCHAR(255),[UseLayout] BOOLEAN,[Autolog] BOOLEAN,[Imagefile] VARCHAR(255),[layout] TEXT,[modules] TEXT,[hosts] TEXT,[ConnType] INTEGER DEFAULT '0',[Flags] INTEGER DEFAULT '0',[KeyFile] VARCHAR(255));" +
+                "CREATE TABLE hosts ([id] INTEGER PRIMARY KEY,[host] VARCHAR(128),[port] INTEGER DEFAULT '0',[username] VARCHAR(80),[password] VARCHAR(80),[title] VARCHAR(128));" +
+                "INSERT INTO hosts (id,host,port,title) VALUES (2,'other.example.org',3000,''),(5,'mud.example.org',4000,'Example');" +
+                // cMUD 3.34 leaves Host/Port empty and points at the hosts table; Filename is the Windows package path.
+                "INSERT INTO chardb (RecNum,Title,hostid,pid,Host,Port,Filename,cName,hosts) VALUES " +
+                "(1,'Example',5,2,'',0,'C:\\Users\\someone\\Documents\\My Games\\CMUD\\Example\\Example.pkg','Example','[{GUID}]\r\nHostID=-1');";
+            cmd.ExecuteNonQuery();
+        }
+        return path;
+    }
+
+    [Fact]
+    public void Cmud3_sessions_db_takes_the_host_from_the_hosts_table_and_finds_the_copied_session_folder()
+    {
+        var root = TempFiles.NewDirectory();
+        var db = CmudSessionsDb3(root);
+        Directory.CreateDirectory(Path.Combine(root, "Example"));
+        var s = Assert.Single(CmudSessionsDb.Read(db)); // the hosts table is the host list, not more sessions
+        Assert.Equal(("Example", "mud.example.org", 4000), (s.Name, s.Host, s.Port));
+        Assert.EndsWith("Example.pkg", s.PackagePath);
+        // The recorded C:\ folder does not exist here; the folder of that name next to sessions.db does.
+        Assert.Equal(Path.Combine(root, "Example"), s.Folder);
+
+        // A session folder next to it gets its host from there.
+        using (var sp = new SyntheticPackage(Path.Combine(root, "Example", "Example.pkg")))
+            sp.Row(0, 0, SyntheticPackage.NoParent, "Example", owner: SyntheticPackage.NoParent);
+        var r = SettingsImporter.Import(Path.Combine(root, "Example"));
+        Assert.Equal(("mud.example.org", 4000), (r.Profile.Host, r.Profile.Port));
+    }
+
+    /// <summary>The user's 2021 cMUD data folder: the session folder import finds the map, its .ini and the host.</summary>
+    [SamplesFact("new-cmud/CMUD/Aardwolf")]
+    public void Imports_the_2021_aardwolf_session_folder_with_its_host_from_sessions_db()
+    {
+        var r = SettingsImporter.Import(Samples.Aardwolf2021Dir!);
+        var p = r.Profile;
+        Assert.EndsWith("Aardwolf.pkg", p.Options["cmud.package"]);
+        Assert.EndsWith("Aardwolf.dbm", p.MapFile);
+        Assert.Equal("0", p.Options["cmud.sessionIni.Options.MaxSteps"]);
+        Assert.Equal("<name>\\n#<id>", p.Options["cmud.sessionIni.Options.RoomHint"]);
+        Assert.Equal(("aardmud.org", 4000), (p.Host, p.Port));
+        Assert.DoesNotContain(r.Warnings, w => w.Severity >= ImportWarningSeverity.Warning && w.Code == ImportWarningCodes.MissingConnection);
+
+        var sessions = CmudSessionsDb.Read(Path.Combine(Samples.CmudFolder!, "sessions.db"));
+        var aard = Assert.Single(sessions);
+        Assert.Equal(("Aardwolf", "aardmud.org", 4000), (aard.Name, aard.Host, aard.Port));
+        Assert.Equal(Samples.Aardwolf2021Dir, aard.Folder);
+    }
 }

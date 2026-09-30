@@ -41,6 +41,55 @@ public sealed class MapPreferences
 
     /// <summary>Parse mode (<c>ParseMode</c>, <c>%parsemode</c>): 0 full, 1 brief, 2 look (INFERRED key name).</summary>
     public int ParseMode { get; set; }
+
+    // The keys below are named after Map Preferences' labels (docs/formats/cmud-other-files.md §2; INFERRED from the
+    // key names and the dialog's check boxes). aMUD uses MaxSteps and DoubleSpeed; the others are read so they survive
+    // (every key is kept on save anyway) and are there for the features that will use them.
+
+    /// <summary>
+    /// Speedwalking › "Maximum steps in Safe mode" (<c>MaxSteps</c>): a Safe walk sends this many steps, then waits for
+    /// them to be confirmed; 0 = all at once. The default for the session's Safe-mode burst (<c>walk.burst</c>).
+    /// </summary>
+    public int MaxSteps { get; set; }
+
+    /// <summary>Speedwalking › "Speedwalk when double-click on room" (<c>DoubleSpeed</c>).</summary>
+    public bool DoubleSpeed { get; set; } = true;
+
+    /// <summary>Speedwalking › "Warn about long speedwalks" (<c>WarnWalk</c>). Not used by aMUD yet.</summary>
+    public bool WarnWalk { get; set; } = true;
+
+    /// <summary>Speedwalking › "Update map on each step" (<c>WalkRefresh</c>). aMUD always redraws each step.</summary>
+    public bool WalkRefresh { get; set; }
+
+    /// <summary>MUD Prompt › "Wait for prompt in SAFE speedwalking" (<c>PromptStepSafe</c>). Not used by aMUD yet.</summary>
+    public bool PromptStepSafe { get; set; }
+
+    /// <summary>MUD Prompt › "Wait for prompt in SLOW speedwalking" (<c>PromptStepSlow</c>). Not used by aMUD yet.</summary>
+    public bool PromptStepSlow { get; set; } = true;
+
+    /// <summary>MUD Prompt › "Allow blank line to trigger speedwalking as prompt" (<c>BlankPrompt</c>). Not used by aMUD yet.</summary>
+    public bool BlankPrompt { get; set; } = true;
+
+    /// <summary>Interface › Auto Connect "All directions" (with <see cref="AutoConnect"/>) vs "Not diagonals" (<c>AutoDiag</c>).</summary>
+    public bool AutoDiag { get; set; }
+
+    /// <summary>Interface › "Output room info when offline" (<c>ShowOutput</c>). Not used by aMUD yet.</summary>
+    public bool ShowOutput { get; set; } = true;
+
+    /// <summary>Appearance › "Draw symbol in Pause rooms" (<c>DrawPaused</c>). Not used by aMUD yet.</summary>
+    public bool DrawPaused { get; set; } = true;
+
+    /// <summary>Appearance › "Track session window changes" (<c>TrackWindow</c>). Not used by aMUD yet.</summary>
+    public bool TrackWindow { get; set; } = true;
+
+    /// <summary>Appearance › "Color rooms without Real vNum" (<c>ColorvNum</c>, room flag 1024 unset) in <see cref="RealVnumColor"/>.</summary>
+    public bool ColorRoomsWithoutRealVnum { get; set; }
+
+    /// <summary>The colour of <see cref="ColorRoomsWithoutRealVnum"/> (<c>RealCol</c>, gray).</summary>
+    public CmudColor RealVnumColor { get; set; } = new(8421504);
+
+    /// <summary>Interface › Hint (<c>RoomHint</c>): the room tooltip; <c>&lt;name&gt;</c>, <c>&lt;id&gt;</c>, <c>&lt;vnum&gt;</c>, <c>\n</c>, @vars, %funcs.</summary>
+    public string RoomHint { get; set; } = "";
     public string FontName { get; set; } = "Segoe UI";
     public int FontSize { get; set; } = 9;
     public int FontStyle { get; set; }
@@ -88,6 +137,7 @@ public sealed class MapPreferences
     {
         SendDoorCommands = AutoDoor,
         DoorCommandsInSpeedwalk = SaveDoorPath,
+        DefaultDoorName = DefaultDoor,
     };
 
     /// <summary>
@@ -157,6 +207,20 @@ public sealed class MapPreferences
         p.LookCommand = S("Options.LookCommand", p.LookCommand);
         p.MapSpeed = I("Options.MapSpeed", p.MapSpeed);
         p.ParseMode = I("Options.ParseMode", p.ParseMode);
+        p.MaxSteps = Math.Max(0, I("Options.MaxSteps", p.MaxSteps));
+        p.DoubleSpeed = B("Options.DoubleSpeed", p.DoubleSpeed);
+        p.WarnWalk = B("Options.WarnWalk", p.WarnWalk);
+        p.WalkRefresh = B("Options.WalkRefresh", p.WalkRefresh);
+        p.PromptStepSafe = B("Options.PromptStepSafe", p.PromptStepSafe);
+        p.PromptStepSlow = B("Options.PromptStepSlow", p.PromptStepSlow);
+        p.BlankPrompt = B("Options.BlankPrompt", p.BlankPrompt);
+        p.AutoDiag = B("Options.AutoDiag", p.AutoDiag);
+        p.ShowOutput = B("Options.ShowOutput", p.ShowOutput);
+        p.DrawPaused = B("Options.DrawPaused", p.DrawPaused);
+        p.TrackWindow = B("Options.TrackWindow", p.TrackWindow);
+        p.ColorRoomsWithoutRealVnum = B("Options.ColorvNum", p.ColorRoomsWithoutRealVnum);
+        p.RealVnumColor = C("Options.RealCol", p.RealVnumColor);
+        p.RoomHint = S("Options.RoomHint", p.RoomHint);
         p.FontName = S("Options.FontName", p.FontName);
         p.FontSize = I("Options.FontSize", p.FontSize);
         p.FontStyle = I("Options.FontStyle", p.FontStyle);
@@ -211,6 +275,20 @@ public sealed class MapPreferences
             ["Options.LookCommand"] = LookCommand,
             ["Options.MapSpeed"] = I(MapSpeed),
             ["Options.ParseMode"] = I(ParseMode),
+            ["Options.MaxSteps"] = I(MaxSteps),
+            ["Options.DoubleSpeed"] = B(DoubleSpeed),
+            ["Options.WarnWalk"] = B(WarnWalk),
+            ["Options.WalkRefresh"] = B(WalkRefresh),
+            ["Options.PromptStepSafe"] = B(PromptStepSafe),
+            ["Options.PromptStepSlow"] = B(PromptStepSlow),
+            ["Options.BlankPrompt"] = B(BlankPrompt),
+            ["Options.AutoDiag"] = B(AutoDiag),
+            ["Options.ShowOutput"] = B(ShowOutput),
+            ["Options.DrawPaused"] = B(DrawPaused),
+            ["Options.TrackWindow"] = B(TrackWindow),
+            ["Options.ColorvNum"] = B(ColorRoomsWithoutRealVnum),
+            ["Options.RealCol"] = I(RealVnumColor.Value),
+            ["Options.RoomHint"] = RoomHint,
             ["Options.FontName"] = FontName,
             ["Options.FontSize"] = I(FontSize),
             ["Options.FontStyle"] = I(FontStyle),

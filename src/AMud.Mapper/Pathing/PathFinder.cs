@@ -16,8 +16,8 @@ public sealed record PathOptions
     public bool DoorCommandsInSpeedwalk { get; init; }
 
     /// <summary>
-    /// Door name used for <c>%1</c> when the link has no door name. Null (default) = the direction's long name
-    /// ("a door to the north is opened with the 'open north' command", cMUD help). cMUD's <c>DefDoor</c> ini option.
+    /// Door name used for <c>%2</c> in a door script when the link has no door name (cMUD's <c>DefDoor</c> ini option,
+    /// Map Preferences › Strings and Doors › "Default door name if %2 is not defined"). Null = <c>door</c>.
     /// </summary>
     public string? DefaultDoorName { get; init; }
 
@@ -266,11 +266,12 @@ public sealed class PathFinder
         var kind = exit.Kind;
         if (kind is { IsDoor: true })
         {
-            var doorName = exit.DoorName.Length > 0
-                ? exit.DoorName
-                : options.DefaultDoorName ?? (dir.IsStandard() ? Directions.LongCommandFor(dir) : "door");
+            // cMUD (Map Preferences › Strings and Doors): "Use %1 for the direction of the door, and %2 for the door name";
+            // the stock script "open %1" opens a door to the north with "open north" whatever its name.
+            var doorName = exit.DoorName.Length > 0 ? exit.DoorName : options.DefaultDoorName is { Length: > 0 } d ? d : "door";
+            var direction = dir.IsStandard() ? Directions.LongCommandFor(dir) : doorName;
             var script = kind.Script.Length > 0 ? kind.Script : "open %1";
-            doors = Speedwalk.SplitCommands(script.Replace("%1", doorName, StringComparison.Ordinal)
+            doors = Speedwalk.SplitCommands(script.Replace("%1", direction, StringComparison.Ordinal)
                 .Replace("%2", doorName, StringComparison.Ordinal));
         }
         return new PathStep(exit.FromId, exit.ToId, exit, null, doors, move, dir);

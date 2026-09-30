@@ -951,7 +951,7 @@ public sealed class SessionMapper : IDisposable
         var walker = _walker!;
         walker.SlowTimeout = TimeSpan.FromMilliseconds(_settings.SlowWalkTimeoutMs);
         walker.TimeoutAbortsWalk = _settings.TimeoutAbortsWalk;
-        walker.SafeBurst = _settings.SafeWalkBurst;
+        walker.SafeBurst = _settings.SafeWalkBurst ?? map.Preferences.MaxSteps; // the session's burst, else the map's MaxSteps
         Status($"Walking to {target?.Name ?? "room " + roomId} ({path.Steps.Count} steps, {mode.ToString().ToLowerInvariant()}).");
         walker.Start(path, mode, steps => SendSteps(map, client, path, steps, mode));
         return WalkResult.Started;

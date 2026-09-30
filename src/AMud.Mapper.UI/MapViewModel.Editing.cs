@@ -128,6 +128,23 @@ public sealed partial class MapViewModel
 
     private bool _dragSelect = true;
 
+    /// <summary>
+    /// Speedwalk when double-click on room (cMUD's Map Preferences › Speedwalking, the map's <c>DoubleSpeed</c>): outside
+    /// edit mode a double-click on a room walks there; off, it does nothing.
+    /// </summary>
+    public bool WalkOnDoubleClick
+    {
+        get => _walkOnDoubleClick;
+        set
+        {
+            if (_walkOnDoubleClick == value) return;
+            _walkOnDoubleClick = value;
+            OnPropertyChanged();
+        }
+    }
+
+    private bool _walkOnDoubleClick = true;
+
     /// <summary>True when editing is possible (an editor, a map and a displayed zone).</summary>
     public bool CanEdit => _editor is not null && _database is not null && Zone is not null;
 

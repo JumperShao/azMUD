@@ -68,6 +68,12 @@ public enum CmudTriggerStateType
     Regex = 13,
     /// <summary>Re-test the line that matched the previous state.</summary>
     Reparse = 14,
+    /// <summary>
+    /// GMCP trigger: the pattern matches the GMCP package name (<c>room*</c>, <c>comm.channel*</c>). Not in the COM enum;
+    /// VERIFIED from the user's 2021 cMUD 3.34 package (docs/formats/cmud-package-pkg.md §4.5). 15 and 16 are probably
+    /// Telnet and MXP-related/GSL/MCP types (UNVERIFIED: no sample).
+    /// </summary>
+    Gmcp = 17,
 }
 
 /// <summary>cMUD variable types (<c>settings.subkind</c> of kind 3), in the order of the help page "Editing Variables".</summary>

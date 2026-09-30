@@ -144,7 +144,6 @@ public sealed class PackageWriterTests
         Assert.Equal(TriggerConditionType.Alarm, t.Conditions[2].ConditionType);
         Assert.Equal("blue", t.Conditions[0].LineColor);
         Assert.Equal("60", back.All<Button>().Single(b => b.Name == "b1").GetExtension("button.width"));
-        Assert.Contains(w.Warnings, x => x.Code == ImportWarningCodes.UnverifiedMultiState);
         Assert.Contains(w.Warnings, x => x.Code == ImportWarningCodes.NotRepresentable && x.Message.Contains("CaseSensitive"));
     }
 

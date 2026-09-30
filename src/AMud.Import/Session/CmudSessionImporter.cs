@@ -13,8 +13,8 @@ namespace AMud.Import.Session;
 /// <remarks>
 /// cMUD keeps a session's host and port in its global session list, not in the session folder. They are taken from the
 /// primary window's <c>&lt;host&gt;/&lt;Port&gt;</c> options when set, otherwise from a <c>sessions.db</c> found in the folder or
-/// up to two parent folders (heuristic, UNVERIFIED schema: any table with host and port columns); otherwise a
-/// <see cref="ImportWarningCodes.MissingConnection"/> warning is reported.
+/// up to two parent folders (<see cref="CmudSessionsDb"/>: cMUD 3.x's <c>chardb</c>/<c>hosts</c> tables, or any table with
+/// host and port columns); otherwise a <see cref="ImportWarningCodes.MissingConnection"/> warning is reported.
 /// </remarks>
 public static class CmudSessionImporter
 {
@@ -126,39 +126,27 @@ public static class CmudSessionImporter
         for (var depth = 0; d is not null && depth < 3; depth++, d = d.Parent)
         {
             var db = d.GetFiles().FirstOrDefault(f => string.Equals(f.Name, "sessions.db", StringComparison.OrdinalIgnoreCase));
-            if (db is null || SqliteFiles.Detect(db.FullName, out _) != SqliteFiles.Kind.Sqlite3) continue;
-            try
-            {
-                using var conn = SqliteFiles.OpenReadOnly(db.FullName);
-                using var tables = conn.CreateCommand();
-                tables.CommandText = "SELECT name FROM sqlite_master WHERE type='table'";
-                var names = new List<string>();
-                using (var r = tables.ExecuteReader()) while (r.Read()) names.Add(r.GetString(0));
-                foreach (var t in names)
-                {
-                    var rows = SqliteFiles.ReadAll(conn, t);
-                    if (rows.Count == 0 || !rows[0].Keys.Any(k => k.Contains("host", StringComparison.OrdinalIgnoreCase))) continue;
-                    var match = rows.FirstOrDefault(row => row.Values.OfType<string>().Any(v =>
-                        v.Contains(stem, StringComparison.OrdinalIgnoreCase) || v.Contains(profile.Name, StringComparison.OrdinalIgnoreCase)));
-                    if (match is null) continue;
-                    var host = match.FirstOrDefault(kv => kv.Key.Contains("host", StringComparison.OrdinalIgnoreCase)).Value as string;
-                    var portObj = match.FirstOrDefault(kv => kv.Key.Contains("port", StringComparison.OrdinalIgnoreCase)).Value;
-                    if (string.IsNullOrWhiteSpace(host)) continue;
-                    profile.Host = host.Trim();
-                    if (CmudInt.FromDb(portObj).Or(0) is > 0 and < 65536 and var port) profile.Port = (int)port;
-                    // Auto-login details, if the list has them (column names are a heuristic too).
-                    string? Column(params string[] parts) => match.FirstOrDefault(kv =>
-                        parts.Any(p => kv.Key.Contains(p, StringComparison.OrdinalIgnoreCase)) && kv.Value is string { Length: > 0 }).Value as string;
-                    if (profile.Character is null && Column("char", "user", "login") is { } character) profile.Character = character;
-                    if (profile.Password is null && Column("pass", "pwd") is { } password) profile.Password = password;
-                    w.Info(ImportWarningCodes.MissingConnection, $"host/port read from {db.FullName} table '{t}' (heuristic; schema unverified).");
-                    return true;
-                }
-            }
-            catch (SqliteException ex)
+            if (db is null) continue;
+            IReadOnlyList<CmudSessionRecord> sessions;
+            try { sessions = CmudSessionsDb.Read(db.FullName); }
+            catch (InvalidDataException ex)
             {
                 w.Info(ImportWarningCodes.MissingConnection, $"could not read {db.FullName}: {ex.Message}");
+                continue;
             }
+            bool Names(string? s) => s is not null && (s.Contains(stem, StringComparison.OrdinalIgnoreCase) ||
+                                                        s.Contains(profile.Name, StringComparison.OrdinalIgnoreCase));
+            // The session whose package is this folder's, else one whose title names it.
+            var match = sessions.FirstOrDefault(s => s.PackagePath is { } pkg &&
+                            string.Equals(Path.GetFileNameWithoutExtension(pkg.Replace('\\', '/')), stem, StringComparison.OrdinalIgnoreCase))
+                        ?? sessions.FirstOrDefault(s => Names(s.Name) || Names(s.PackagePath) || Names(s.Folder));
+            if (match is null) continue;
+            profile.Host = match.Host;
+            profile.Port = match.Port;
+            if (profile.Character is null && match.Character is { } character) profile.Character = character;
+            if (profile.Password is null && match.Password is { } password) profile.Password = password;
+            w.Info(ImportWarningCodes.MissingConnection, $"host/port read from {db.FullName} (session '{match.Name}').");
+            return true;
         }
         return false;
     }

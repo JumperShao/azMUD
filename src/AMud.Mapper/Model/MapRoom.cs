@@ -36,7 +36,10 @@ public enum RoomFlags
     /// </summary>
     ForceEntry = 64,
     /// <summary>
-    /// Set on GMCP-mapped rooms in the 2011 sample (1032 = 1024+8). Interpreted as "real vNum loaded" (INFERRED).
+    /// "Real vNum": the room's <c>RefNum</c> is the MUD's room number (from GMCP or the MUD's output), not one the mapper
+    /// assigned. VERIFIED: cMUD's Map Preferences › Appearance has "Color rooms without Real vNum" (<c>ColorvNum</c>,
+    /// <c>RealCol</c>); in the user's 2021 map the 11,541 rooms with it have unique MUD vnums and the 13 without it
+    /// have <c>RefNum = ObjId</c> (auto-numbered) or none.
     /// </summary>
     RealVnum = 1024,
 }

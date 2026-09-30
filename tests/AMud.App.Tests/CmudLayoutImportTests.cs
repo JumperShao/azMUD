@@ -119,4 +119,50 @@ public class CmudLayoutImportTests
         Assert.Contains("window:helper", ids);
         Assert.Equal(ToolIds.Map, Assert.Single(state.Windows).Root!.Items![0].Id);
     }
+
+    [Fact]
+    public void A_layout_with_every_window_floating_keeps_them_and_the_session_window()
+    {
+        // The shape of the user's 2021 Aardwolf.xly: nothing docked in the main form (HasMainItem="false").
+        const string xml = """
+            <?xml version="1.0"?>
+            <Docking Version="8">
+              <Sites>
+                <Site TypeId="0" Key="{D8}" HasMainItem="false"><Controls /><Controls /><Controls /><Controls /></Site>
+                <Site TypeId="1" Key="{E4}" HasMainItem="true" FormBounds="1845;357;2627;1022" FormState="0">
+                  <Control TypeId="0" Key="{16}" ScreenRect="1853;388;2619;1014" Caption="Aardwolf Map" Alignment="0" />
+                </Site>
+                <Site TypeId="1" Key="{99}" HasMainItem="true" FormBounds="430;198;1455;398" FormState="0">
+                  <Control TypeId="0" Key="{ED}" ScreenRect="438;229;1447;390" Caption="clantalk" Alignment="0" />
+                </Site>
+                <Site TypeId="1" Key="{2F}" HasMainItem="true" FormBounds="2242;1039;2860;1335" FormState="0">
+                  <Control TypeId="0" Key="{0A}" ScreenRect="2250;1070;2852;1327" Caption="Room Properties" Alignment="0" />
+                </Site>
+              </Sites>
+              <Controls><Control TypeId="0" Key="{79}" ScreenRect="1047;324;1372;633" Caption="Status Window" Alignment="0" /></Controls>
+            </Docking>
+            """;
+        var state = CmudLayoutImport.Parse(xml, "Aardwolf")!;
+        Assert.Equal(ToolIds.Output, Assert.Single(state.Root!.Items!).Id);
+        Assert.Equal([ToolIds.Map, "window:clantalk"], state.Windows.Select(w => w.Root!.Items![0].Id)); // Room Properties is cMUD's own
+        var chat = state.Windows[1].Bounds;
+        Assert.Equal((430d, 198d, 1025d, 200d), ((double)chat.X, (double)chat.Y, (double)chat.Width, (double)chat.Height));
+    }
+
+    [Fact]
+    public void TheReal2021AardwolfLayout_IsRead()
+    {
+        string? dir = null;
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null && dir is null; d = d.Parent)
+        {
+            var candidate = Path.Combine(d.FullName, "references", "new-cmud", "CMUD");
+            if (Directory.Exists(candidate)) dir = candidate;
+        }
+        Assert.SkipWhen(dir is null, "references/new-cmud/CMUD is not present");
+        var state = CmudLayoutImport.Read(Path.Combine(dir!, "Aardwolf", "Aardwolf.xly"), "Aardwolf")!;
+        Assert.Equal(ToolIds.Output, Assert.Single(state.Root!.Items!).Id);
+        Assert.Equal([ToolIds.Map, "window:clantalk", "window:auction", "window:wangrp"], state.Windows.Select(w => w.Root!.Items![0].Id));
+        // settings.xly is the package editor's own layout (Tree/Class/Editor panels), not a session's.
+        Assert.Null(CmudLayoutImport.Read(Path.Combine(dir!, "settings.xly"), "Aardwolf"));
+    }
 }

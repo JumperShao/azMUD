@@ -240,6 +240,7 @@ public sealed record PreferenceDefinition
             case PreferenceKind.Bool:
                 return PreferenceValues.ParseBool(text) is { } b ? (b ? "1" : "0") : null;
             case PreferenceKind.Integer:
+                if (text.Length == 0) return AllowEmpty ? "" : null; // empty: "not set" (e.g. the map's own value applies)
                 if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) || double.IsNaN(d)) return null;
                 var n = (long)Math.Round(d);
                 return Math.Clamp(n, Min, Max).ToString(CultureInfo.InvariantCulture);

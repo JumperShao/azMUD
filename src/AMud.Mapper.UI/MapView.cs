@@ -205,7 +205,10 @@ public sealed class MapView : Control
                 else if (link is { IsStub: false } && vm.HitTestBend(p, size) is null) vm.AddBendAt(link.Exit.Id, ToMap(p)); // cMUD: Add Bend
                 else if (vm.Tool != MapEditTool.AddLabel && link is null) vm.CreateRoomAt(ToMap(p));
             }
-            else if (room is not null) WalkToRequested?.Invoke(this, new MapRoomEventArgs(room, p, e.KeyModifiers));
+            else if (room is not null)
+            {
+                if (vm.WalkOnDoubleClick) WalkToRequested?.Invoke(this, new MapRoomEventArgs(room, p, e.KeyModifiers));
+            }
             else if (vm.HitTestZoneLink(p, size) is { TargetZoneId: { } zone })
             {
                 vm.ShowZone(zone);
