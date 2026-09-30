@@ -7,12 +7,15 @@ using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 
 namespace AMud.App.Views;
 
 /// <summary>
 /// View glue for the mapper panel: double-click walking, the context menus (view and edit mode), label and room editing
-/// from the map, the search box keys, the viewport size and the theme palette.
+/// from the map, the toolbar's drop-downs (the trackers of Set current location, the zoom sizes, ⋯), the hovered control's
+/// hint in the status bar, the nearby pane (its width, clicks and menus), the search field's keys, the viewport size and
+/// the theme palette.
 /// </summary>
 public partial class MapPanel : UserControl
 {
@@ -27,11 +30,38 @@ public partial class MapPanel : UserControl
         {
             if (ViewModel is { } vm && e.NewSize.Width > 0) vm.ViewportSize = e.NewSize;
         };
+        MapCanvas.SizeChanged += (_, e) => SearchResultsPanel.Width = Math.Max(160, Math.Min(300, e.NewSize.Width - 16));
         SearchBox.KeyDown += OnSearchKeyDown;
-        FavoritesButton.Click += (_, _) => OpenFavoritesMenu();
+        TrackerMenuButton.Click += (_, _) => OpenMenu(TrackerMenuButton, ViewModel is { } vm ? TrackerItems(vm) : []);
+        ZoomMenuButton.Click += (_, _) => OpenMenu(ZoomMenuButton, ViewModel is { } vm ? ZoomItems(vm) : []);
+        MoreButton.Click += (_, _) => OpenMenu(MoreButton, ViewModel is { } vm ? MoreItems(vm) : []);
+        TrackerPicker.DropDownOpened += (_, _) =>
+        {
+            ViewModel?.RefreshTrackers();
+            _trackerBeforeDropDown = ViewModel?.SelectedTracker;
+        };
+        // "Select tracking location": the map shows the tracker chosen from the list.
+        TrackerPicker.DropDownClosed += (_, _) =>
+        {
+            if (ViewModel is { SelectedTracker: { } chosen } vm && chosen != _trackerBeforeDropDown) vm.ShowTracker(chosen);
+        };
+        NearbyList.Tapped += (_, _) => ViewModel?.ShowNearbyCommand.Execute(NearbyList.SelectedItem as NearbyRoom);
+        NearbyList.DoubleTapped += (_, _) => ViewModel?.WalkToNearbyCommand.Execute(NearbyList.SelectedItem as NearbyRoom);
+        FavoritesList.Tapped += (_, _) => ViewModel?.ShowFavorite(FavoritesList.SelectedItem as FavoriteItem);
+        FavoritesList.DoubleTapped += (_, _) => ViewModel?.WalkToFavorite(FavoritesList.SelectedItem as FavoriteItem);
+        FavoritesList.ContextRequested += OnFavoriteContextRequested;
+        PaneSplitter.DragCompleted += (_, _) => _paneWidth = MapArea.ColumnDefinitions[0].ActualWidth;
+        AddHandler(PointerMovedEvent, OnPanelPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
+        PointerExited += (_, _) => SetHint("");
         ActualThemeVariantChanged += (_, _) => ApplyTheme();
         KeyDown += OnPanelKeyDown;
     }
+
+    /// <summary>The side pane's width while it is shown (the splitter changes it).</summary>
+    private double _paneWidth = 200;
+
+    /// <summary>The status bar's tracker as its drop-down opened.</summary>
+    private MapTracker? _trackerBeforeDropDown;
 
     private MapperViewModel? ViewModel => DataContext as MapperViewModel;
 
@@ -40,12 +70,153 @@ public partial class MapPanel : UserControl
     /// <summary>The panel's menu bar (cMUD's AutoMapper window menus).</summary>
     public Menu Menu => MapMenu;
 
-    /// <summary>Edit › Find Room: the search box (the main toolbar is shown for it).</summary>
+    /// <summary>Edit › Find Room, the toolbar's Search map for room: focuses the search field over the map.</summary>
     private void OnFindRoomRequested(object? sender, EventArgs e)
     {
-        if (ViewModel is { } vm) vm.ShowMainToolbar = true;
         SearchBox.Focus();
         SearchBox.SelectAll();
+    }
+
+    // ------------------------------------------------------------------ status bar hint
+
+    /// <summary>
+    /// cMUD shows the hint of the control under the pointer in the status bar: the tooltip of the hovered button (or of
+    /// its nearest parent with one), nothing over the map itself.
+    /// </summary>
+    private void OnPanelPointerMoved(object? sender, PointerEventArgs e) => SetHint(HintAt(e.Source as Visual));
+
+    /// <summary>The hint for a control under the pointer: its tooltip, or its nearest parent's; "" over the map.</summary>
+    internal string HintAt(Visual? visual)
+    {
+        for (var v = visual; v is not null && !ReferenceEquals(v, this); v = v.GetVisualParent())
+        {
+            if (ReferenceEquals(v, MapCanvas)) return "";
+            if (v is Control c && ToolTip.GetTip(c) is string { Length: > 0 } tip) return tip;
+        }
+        return "";
+    }
+
+    private void SetHint(string hint)
+    {
+        if (ViewModel is { } vm && vm.HintText != hint) vm.HintText = hint;
+    }
+
+    // ------------------------------------------------------------------ side pane
+
+    /// <summary>Shows or hides the side pane's column (keeping the width the splitter gave it).</summary>
+    private void UpdateSidePane()
+    {
+        var show = ViewModel is { ShowSidePane: true, HasMap: true };
+        var column = MapArea.ColumnDefinitions[0];
+        if (!show && column.ActualWidth > 0) _paneWidth = column.ActualWidth;
+        column.MinWidth = show ? 150 : 0;
+        column.MaxWidth = show ? 420 : 0;
+        column.Width = new GridLength(show ? _paneWidth : 0);
+        SidePane.IsVisible = show;
+        PaneSplitter.IsVisible = show;
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MapperViewModel.ShowSidePane) or nameof(MapperViewModel.HasMap)) UpdateSidePane();
+    }
+
+    private void OnFavoriteContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (ViewModel is not { } vm) return;
+        var item = (e.Source as Visual)?.GetSelfAndVisualAncestors().OfType<ListBoxItem>().FirstOrDefault()?.DataContext as FavoriteItem
+                   ?? FavoritesList.SelectedItem as FavoriteItem;
+        if (item is null) return;
+        FavoritesList.SelectedItem = item;
+        OpenMenu(FavoritesList, FavoriteMenu(vm, item), PlacementMode.Pointer);
+        e.Handled = true;
+    }
+
+    /// <summary>A favourite's menu (the Favorites tab): Show on Map, Walk To Room, Rename…, Remove; a folder's Rename, Remove.</summary>
+    internal static List<Control> FavoriteMenu(MapperViewModel vm, FavoriteItem item) => item.IsFolder
+        ?
+        [
+            Item("Rename Folder…", () => _ = vm.RenameFavoriteAsync(item)),
+            Item("Remove Folder", () => vm.RemoveFavorite(item)),
+        ]
+        :
+        [
+            Item("Show on Map", () => vm.ShowFavorite(item)),
+            Item("Walk To Room", () => vm.WalkToFavorite(item)),
+            new Separator(),
+            Item("Rename…", () => _ = vm.RenameFavoriteAsync(item)),
+            Item("Remove", () => vm.RemoveFavorite(item)),
+        ];
+
+    // ------------------------------------------------------------------ toolbar drop-downs
+
+    private static void OpenMenu(Control owner, List<Control> items, PlacementMode placement = PlacementMode.BottomEdgeAlignedLeft)
+    {
+        if (items.Count == 0) return;
+        var menu = new ContextMenu { ItemsSource = items, Placement = placement };
+        menu.Closed += (_, _) => owner.ContextMenu = null;
+        owner.ContextMenu = menu;
+        menu.Open(owner);
+    }
+
+    /// <summary>
+    /// Set current location's drop-down: the trackers (this session first, the other sessions on the map, the location
+    /// markers), the chosen one checked; choosing one makes it the one the button moves.
+    /// </summary>
+    internal static List<Control> TrackerItems(MapperViewModel vm)
+    {
+        vm.RefreshTrackers();
+        var items = new List<Control>();
+        MapTrackerKind? kind = null;
+        foreach (var tracker in vm.Trackers)
+        {
+            if (kind is not null && kind != tracker.Kind) items.Add(new Separator());
+            kind = tracker.Kind;
+            var t = tracker;
+            var item = Radio(tracker.Text, ReferenceEquals(tracker, vm.SelectedTracker), () => vm.SelectTrackerCommand.Execute(t));
+            if (vm.TrackerRoom(tracker) is var room and >= 0 && vm.Map?.Database.GetRoom(room) is { } r) ToolTip.SetTip(item, "In " + RoomTitle(r));
+            items.Add(item);
+        }
+        return items;
+    }
+
+    /// <summary>
+    /// Zoom Out's drop-down: cMUD's sizes with the current one checked (a size that is none of them is listed in order and
+    /// checked), then Zoom to Fit (the level) and Zone Overview (the whole zone).
+    /// </summary>
+    internal static List<Control> ZoomItems(MapperViewModel vm)
+    {
+        var items = new List<Control>();
+        foreach (var choice in vm.ZoomChoices)
+        {
+            var percent = choice.Percent;
+            items.Add(Radio(choice.Text, choice.IsCurrent, () => vm.SetZoomCommand.Execute(percent)));
+        }
+        items.Add(new Separator());
+        items.Add(Item("Zoom to Fit", () => vm.ZoomToFitCommand.Execute(null)));
+        items.Add(Item("Zone Overview", () => vm.ZoneOverviewCommand.Execute(null)));
+        return items;
+    }
+
+    /// <summary>⋯: aMUD's view options without a cMUD toolbar button.</summary>
+    internal static List<Control> MoreItems(MapperViewModel vm) =>
+    [
+        Item("Find Room… (Ctrl-F)", () => vm.FindRoomCommand.Execute(null)),
+        new Separator(),
+        Item("Centre on My Location", () => vm.CenterOnMeCommand.Execute(null)),
+        Check("Keep My Location Centred", vm.FollowCurrentRoom, () => vm.ToggleFollowCurrentRoomCommand.Execute(null)),
+        new Separator(),
+        Item("Zone Properties…", () => vm.EditZoneCommand.Execute(null)),
+        new Separator(),
+        Item("Mapper Preferences…", () => vm.ShowPreferencesCommand.Execute(null)),
+    ];
+
+    private static MenuItem Radio(string header, bool isChecked, Action action)
+    {
+        var item = Item(header, action);
+        item.ToggleType = MenuItemToggleType.Radio;
+        item.IsChecked = isChecked;
+        return item;
     }
 
     // ------------------------------------------------------------------ keys
@@ -277,60 +448,6 @@ public partial class MapPanel : UserControl
         return items;
     }
 
-    // ------------------------------------------------------------------ favourites
-
-    /// <summary>The toolbar's ★: the favourites (folders as sub-menus), each with Show, Walk To Room, Rename and Remove.</summary>
-    private void OpenFavoritesMenu()
-    {
-        if (ViewModel is not { } vm) return;
-        var items = FavoriteItems(vm);
-        var menu = new ContextMenu { ItemsSource = items, Placement = PlacementMode.Bottom };
-        menu.Closed += (_, _) => FavoritesButton.ContextMenu = null;
-        FavoritesButton.ContextMenu = menu;
-        menu.Open(FavoritesButton);
-    }
-
-    /// <summary>The favourites menu's entries (tests use them too).</summary>
-    internal static List<Control> FavoriteItems(MapperViewModel vm)
-    {
-        var items = new List<Control>();
-        List<Control> Children(int parentId)
-        {
-            var list = new List<Control>();
-            foreach (var item in vm.Favorites.Where(f => f.Favorite.ParentId == parentId || parentId < 0 && f.Depth == 0))
-            {
-                if (item.IsFolder)
-                {
-                    var sub = Children(item.Favorite.Id);
-                    sub.Add(new Separator());
-                    sub.Add(Item("Rename Folder…", () => _ = vm.RenameFavoriteAsync(item)));
-                    sub.Add(Item("Remove Folder", () => vm.RemoveFavorite(item)));
-                    list.Add(Submenu(item.Name, sub));
-                }
-                else
-                {
-                    var entry = Submenu(item.Name,
-                    [
-                        Item("Show on Map", () => vm.ShowFavorite(item)),
-                        Item("Walk To Room", () => vm.WalkToFavorite(item)),
-                        new Separator(),
-                        Item("Rename…", () => _ = vm.RenameFavoriteAsync(item)),
-                        Item("Remove", () => vm.RemoveFavorite(item)),
-                    ]);
-                    ToolTip.SetTip(entry, item.RoomText);
-                    list.Add(entry);
-                }
-            }
-            return list;
-        }
-        items.AddRange(Children(-1));
-        if (items.Count == 0) items.Add(Header("No favourites yet (right-click a room › Add to Favourites)"));
-        items.Add(new Separator());
-        if (vm.CurrentRoom is { } here) items.Add(Item("Add My Location…", () => _ = vm.AddToFavoritesAsync(here.Id)));
-        items.Add(Item("New Folder…", () => _ = vm.AddFavoriteFolderAsync()));
-        return items;
-    }
-
     private static string RoomTitle(MapRoom? room) =>
         room is null ? "?" : room.Name.Length > 0 ? room.Name : "Room " + room.Id;
 
@@ -377,9 +494,18 @@ public partial class MapPanel : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (_subscribed is not null) _subscribed.FindRoomRequested -= OnFindRoomRequested;
+        if (_subscribed is not null)
+        {
+            _subscribed.FindRoomRequested -= OnFindRoomRequested;
+            _subscribed.PropertyChanged -= OnViewModelPropertyChanged;
+        }
         _subscribed = ViewModel;
-        if (_subscribed is not null) _subscribed.FindRoomRequested += OnFindRoomRequested;
+        if (_subscribed is not null)
+        {
+            _subscribed.FindRoomRequested += OnFindRoomRequested;
+            _subscribed.PropertyChanged += OnViewModelPropertyChanged;
+        }
+        UpdateSidePane();
         if (ViewModel is { } vm && MapCanvas.Bounds.Width > 0) vm.ViewportSize = MapCanvas.Bounds.Size;
         ApplyTheme();
     }

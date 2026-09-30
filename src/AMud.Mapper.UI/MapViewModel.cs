@@ -14,7 +14,8 @@ namespace AMud.Mapper.UI;
 public sealed partial class MapViewModel : INotifyPropertyChanged
 {
     /// <summary>Smallest and largest zoom (pixels per map unit).</summary>
-    public const double MinScale = 0.005, MaxScale = 2.0;
+    /// <summary>Zoom limits: 5% to 5000% of the 0.1 reference scale (cMUD's zoom list goes from 16% to 4800%).</summary>
+    public const double MinScale = 0.005, MaxScale = 5.0;
 
     private MapDatabase? _database;
     private int _zoneId = -1;

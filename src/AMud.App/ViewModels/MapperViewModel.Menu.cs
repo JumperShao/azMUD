@@ -98,12 +98,6 @@ public sealed partial class MapperViewModel
         return true;
     }
 
-    public bool IsModeOff => Mode == MapperMode.Off;
-
-    public bool IsModeFollow => Mode == MapperMode.Follow;
-
-    public bool IsModeMap => Mode == MapperMode.Map;
-
     /// <summary>File › Off / Follow / Map: the mapper mode.</summary>
     [RelayCommand]
     private void SetMode(string? mode)
@@ -192,9 +186,13 @@ public sealed partial class MapperViewModel
         ActionText = "Click on the map where the new room goes.";
     }
 
-    /// <summary>Edit › Find Room (Ctrl-F): the search box.</summary>
+    /// <summary>Edit › Find Room (Ctrl-F), the toolbar's Search map for room: opens the search field over the map and focuses it.</summary>
     [RelayCommand]
-    private void FindRoom() => FindRoomRequested?.Invoke(this, EventArgs.Empty);
+    private void FindRoom()
+    {
+        IsSearchOpen = true;
+        FindRoomRequested?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>Edit › Room Properties (Ctrl-P): the selected room's, else the current room's.</summary>
     [RelayCommand]
@@ -250,7 +248,11 @@ public sealed partial class MapperViewModel
     partial void OnShowMainToolbarChanged(bool value) => OnToolbarsChanged();
     partial void OnShowDrawToolbarChanged(bool value) => OnToolbarsChanged();
     partial void OnShowTrackingToolbarChanged(bool value) => OnToolbarsChanged();
-    partial void OnShowRoomNameBarChanged(bool value) => OnToolbarsChanged();
+    partial void OnShowRoomNameBarChanged(bool value)
+    {
+        OnToolbarsChanged();
+        OnPropertyChanged(nameof(StatusLine));
+    }
     partial void OnShowZoneToolbarChanged(bool value) => OnToolbarsChanged();
 
     private bool _loadingToolbars;
@@ -341,10 +343,6 @@ public sealed partial class MapperViewModel
         RefreshMenuState();
         return true;
     }
-
-    /// <summary>View › Show Panels: the zone list beside the map (cMUD's nearby panel).</summary>
-    [RelayCommand]
-    private void ToggleZoneList() => ShowZoneList = !ShowZoneList;
 
     /// <summary>
     /// View › Stay on Top: the map's floating window stays above aMUD's other windows (kept with the layout; set by the session
@@ -506,12 +504,6 @@ public sealed partial class MapperViewModel
     }
 
     // ================================================================== Actions
-
-    public bool IsWalkFast => WalkMode == MapWalkMode.Fast;
-
-    public bool IsWalkSafe => WalkMode == MapWalkMode.Safe;
-
-    public bool IsWalkSlow => WalkMode == MapWalkMode.Slow;
 
     /// <summary>Actions › Speedwalk Mode › Fast / Safe / Slow (per session, as the toolbar's walk mode).</summary>
     [RelayCommand]

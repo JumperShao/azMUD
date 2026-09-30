@@ -115,13 +115,15 @@ public class MapperFeaturesTests
         Assert.True(await vm.RenameFavoriteAsync(item));
         Assert.Equal("Dawn Temple", vm.Favorites.Single().Name);
 
-        // A folder, and the toolbar's menu.
+        // A folder, and the Favorites tab's menus.
         h.Windows.TextAnswers.Enqueue("Shops");
         Assert.NotNull(await vm.AddFavoriteFolderAsync());
-        var menu = MapPanel.FavoriteItems(vm).OfType<MenuItem>().ToList();
-        Assert.Contains(menu, m => (string?)m.Header == "Dawn Temple");
-        Assert.Contains(menu, m => (string?)m.Header == "Shops");
-        Assert.Contains(menu, m => (string?)m.Header == "Add My Location…");
+        Assert.Contains(vm.Favorites, f => f.Name == "Dawn Temple");
+        var folder = Assert.Single(vm.Favorites, f => f.IsFolder);
+        Assert.Equal("Shops", folder.Name);
+        Assert.Equal(["Show on Map", "Walk To Room", "Rename…", "Remove"],
+            MapPanel.FavoriteMenu(vm, vm.Favorites.First(f => !f.IsFolder)).OfType<MenuItem>().Select(m => (string?)m.Header));
+        Assert.Equal(["Rename Folder…", "Remove Folder"], MapPanel.FavoriteMenu(vm, folder).OfType<MenuItem>().Select(m => (string?)m.Header));
 
         vm.RemoveFavorite(vm.Favorites.First(f => !f.IsFolder));
         Assert.DoesNotContain(vm.Favorites, f => !f.IsFolder);

@@ -1,7 +1,8 @@
 <!--
-  The main toolbar's icons (cMUD's Sessions, Settings, Library, Paths, Triggers, Macros, Buttons, Prefs and Map buttons):
-  minimal single-colour silhouettes on a 24×24 grid, drawn with the toolbar's foreground (PathIcon) so they follow the
-  theme. F0 is the even-odd fill rule: the inner shapes are cut out.
+  The main toolbar's icons (cMUD's Sessions, Settings, Library, Paths, Triggers, Macros, Buttons, Prefs and Map buttons) and
+  the map panel's (cMUD's AutoMapper toolbar, its zone row, the Draw tools and the status bar): minimal single-colour
+  silhouettes on a 24×24 grid, drawn with the toolbar's foreground (PathIcon) so they follow the theme. F0 is the
+  even-odd fill rule (the inner shapes are cut out), F1 non-zero (overlapping shapes stay filled).
 -->
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
@@ -32,5 +33,64 @@
 
   <!-- Map: a folded map. -->
   <StreamGeometry x:Key="ToolbarIconMap">F0 M1.5,5 L8,3 L16,5 L22.5,3 V19 L16,21 L8,19 L1.5,21 Z M7.4,3.9 L8.6,3.7 V18.2 L7.4,18.4 Z M15.4,5.8 L16.6,5.6 V20.1 L15.4,20.3 Z</StreamGeometry>
+
+  <!-- ================= The map panel's toolbars (cMUD's AutoMapper window), same grid and style. ================= -->
+
+  <!-- Mapper off: a power symbol. -->
+  <StreamGeometry x:Key="MapIconOff">M16.25,5.64 A8.5,8.5 0 1 1 7.75,5.64 L8.75,7.37 A6.5,6.5 0 1 0 15.25,7.37 Z M11,2 H13 V12 H11 Z</StreamGeometry>
+
+  <!-- Mapper follow mode: the footprints of Paths (ToolbarIconPaths). Map mode: a room, a link and the new room it makes. -->
+  <StreamGeometry x:Key="MapIconExplore">F1 M3,3 H10 V10 H3 Z M9.3,10.7 L10.7,9.3 L14.7,13.3 L13.3,14.7 Z M13,13 H21 V21 H13 Z M14.8,14.8 V19.2 H19.2 V14.8 Z</StreamGeometry>
+
+  <!-- Edit map (the Draw toolbar's tools): a pencil. -->
+  <StreamGeometry x:Key="MapIconEdit">M3,21 L4.6,15.6 L15.3,4.9 L19.1,8.7 L8.4,19.4 Z M16.4,3.8 L17.9,2.3 A1.4,1.4 0 0 1 19.9,2.3 L21.7,4.1 A1.4,1.4 0 0 1 21.7,6.1 L20.2,7.6 Z</StreamGeometry>
+
+  <!-- Search map for room (#FIND): binoculars. -->
+  <StreamGeometry x:Key="MapIconFind">F1 M2.5,15.5 A4.5,4.5 0 1 1 11.5,15.5 A4.5,4.5 0 1 1 2.5,15.5 Z M4.8,15.5 A2.2,2.2 0 1 0 9.2,15.5 A2.2,2.2 0 1 0 4.8,15.5 Z M12.5,15.5 A4.5,4.5 0 1 1 21.5,15.5 A4.5,4.5 0 1 1 12.5,15.5 Z M14.8,15.5 A2.2,2.2 0 1 0 19.2,15.5 A2.2,2.2 0 1 0 14.8,15.5 Z M4.6,4 H9.4 L10.4,12 H3.6 Z M14.6,4 H19.4 L20.4,12 H13.6 Z M10,10 H14 V14.5 H10 Z</StreamGeometry>
+
+  <!-- Up zone (the parent zone): an arrow up out of a tray. -->
+  <StreamGeometry x:Key="MapIconUpZone">M12,2.5 L18,9 H14 V15.5 H10 V9 H6 Z M4,14 H6.5 V18.5 H17.5 V14 H20 V21 H4 Z</StreamGeometry>
+
+  <!-- The room search field: a magnifying glass. -->
+  <StreamGeometry x:Key="MapIconSearch">F1 M3,10 A7,7 0 1 1 17,10 A7,7 0 1 1 3,10 Z M5,10 A5,5 0 1 0 15,10 A5,5 0 1 0 5,10 Z M13.6,15.7 L15.7,13.6 L21.8,19.7 L19.7,21.8 Z</StreamGeometry>
+
+  <!-- Refresh current room (#LOOK): a circular arrow. -->
+  <StreamGeometry x:Key="MapIconRefresh">M17.66,6.34 A8,8 0 1 0 19.73,14.07 L17.8,13.55 A6,6 0 1 1 16.24,7.76 Z M20.5,3.5 V11 H13 Z</StreamGeometry>
+
+  <!-- Set current location: a map pin. -->
+  <StreamGeometry x:Key="MapIconLocation">F0 M12,2 A7,7 0 0 1 19,9 C19,14 12,22 12,22 C12,22 5,14 5,9 A7,7 0 0 1 12,2 Z M12,6.2 A2.8,2.8 0 1 0 12,11.8 A2.8,2.8 0 1 0 12,6.2 Z</StreamGeometry>
+
+  <!-- Room properties: a ticked box. -->
+  <StreamGeometry x:Key="MapIconRoomProperties">F0 M5.5,3 H18.5 A2.5,2.5 0 0 1 21,5.5 V18.5 A2.5,2.5 0 0 1 18.5,21 H5.5 A2.5,2.5 0 0 1 3,18.5 V5.5 A2.5,2.5 0 0 1 5.5,3 Z M6.8,12.3 L8.5,10.6 L10.8,12.9 L15.5,8.2 L17.2,9.9 L10.8,16.3 Z</StreamGeometry>
+
+  <!-- Speedwalk modes. Fast: fast-forward; Safe: a shield; Slow: one step at a time. -->
+  <StreamGeometry x:Key="MapIconWalkFast">M2.5,6 L11,12 L2.5,18 Z M12,6 L20.5,12 L12,18 Z</StreamGeometry>
+  <StreamGeometry x:Key="MapIconWalkSafe">M12,2.5 L20,5.5 V11 C20,16 16.6,19.8 12,21.5 C7.4,19.8 4,16 4,11 V5.5 Z</StreamGeometry>
+  <StreamGeometry x:Key="MapIconWalkSlow">M5,6 L14,12 L5,18 Z M16,6 H19 V18 H16 Z</StreamGeometry>
+
+  <!-- Zoom in and out: a magnifying glass with a plus or a minus. -->
+  <StreamGeometry x:Key="MapIconZoomIn">F1 M3,10 A7,7 0 1 1 17,10 A7,7 0 1 1 3,10 Z M9,6.5 V9 H6.5 V11 H9 V13.5 H11 V11 H13.5 V9 H11 V6.5 Z M13.6,15.7 L15.7,13.6 L21.8,19.7 L19.7,21.8 Z</StreamGeometry>
+  <StreamGeometry x:Key="MapIconZoomOut">F1 M3,10 A7,7 0 1 1 17,10 A7,7 0 1 1 3,10 Z M6.5,9 V11 H13.5 V9 Z M13.6,15.7 L15.7,13.6 L21.8,19.7 L19.7,21.8 Z</StreamGeometry>
+
+  <!-- Small arrows: a drop-down chevron, the level above and below, the side pane (show at the left, hide). -->
+  <StreamGeometry x:Key="MapIconDropDown">M6,9 H18 L12,15.5 Z</StreamGeometry>
+  <StreamGeometry x:Key="MapIconLevelUp">M12,6 L20,17 H4 Z</StreamGeometry>
+  <StreamGeometry x:Key="MapIconLevelDown">M4,7 H20 L12,18 Z</StreamGeometry>
+  <StreamGeometry x:Key="MapIconPaneShow">M9,5 L16,12 L9,19 L7.4,17.4 L12.8,12 L7.4,6.6 Z</StreamGeometry>
+  <StreamGeometry x:Key="MapIconPaneHide">M15,5 L16.6,6.6 L11.2,12 L16.6,17.4 L15,19 L8,12 Z</StreamGeometry>
+
+  <!-- Close (the search field): a cross. -->
+  <StreamGeometry x:Key="MapIconClose">M6.4,5 L12,10.6 L17.6,5 L19,6.4 L13.4,12 L19,17.6 L17.6,19 L12,13.4 L6.4,19 L5,17.6 L10.6,12 L5,6.4 Z</StreamGeometry>
+
+  <!-- More (the overflow menu): three dots. -->
+  <StreamGeometry x:Key="MapIconMore">M4.2,12 A1.9,1.9 0 1 0 8,12 A1.9,1.9 0 1 0 4.2,12 Z M10.1,12 A1.9,1.9 0 1 0 13.9,12 A1.9,1.9 0 1 0 10.1,12 Z M16,12 A1.9,1.9 0 1 0 19.8,12 A1.9,1.9 0 1 0 16,12 Z</StreamGeometry>
+
+  <!-- The Draw toolbar (edit mode). Select: a pointer; Room: a room with a plus; Text: a T; undo, redo; delete: a bin. -->
+  <StreamGeometry x:Key="MapIconSelect">M5.5,2.5 L19,13 L12.8,13.8 L16.4,20.6 L13.9,21.9 L10.4,15.1 L5.5,19.3 Z</StreamGeometry>
+  <StreamGeometry x:Key="MapIconAddRoom">F0 M4,4 H20 V20 H4 Z M6,6 V18 H18 V6 Z M11,8.5 H13 V11 H15.5 V13 H13 V15.5 H11 V13 H8.5 V11 H11 Z</StreamGeometry>
+  <StreamGeometry x:Key="MapIconText">M4,4 H20 V8.5 H18 V6.5 H13.2 V18 H15.5 V20 H8.5 V18 H10.8 V6.5 H6 V8.5 H4 Z</StreamGeometry>
+  <StreamGeometry x:Key="MapIconUndo">M9,8 H14 A6,6 0 0 1 14,20 H11 V16 H14 A2,2 0 0 0 14,12 H9 V15.5 L3,10 L9,4.5 Z</StreamGeometry>
+  <StreamGeometry x:Key="MapIconRedo">M15,8 H10 A6,6 0 0 0 10,20 H13 V16 H10 A2,2 0 0 1 10,12 H15 V15.5 L21,10 L15,4.5 Z</StreamGeometry>
+  <StreamGeometry x:Key="MapIconDelete">F0 M4,5 H9 V3.8 A1.3,1.3 0 0 1 10.3,2.5 H13.7 A1.3,1.3 0 0 1 15,3.8 V5 H20 V7 H4 Z M5.6,8.5 H18.4 L17.4,20.2 A2,2 0 0 1 15.4,22 H8.6 A2,2 0 0 1 6.6,20.2 Z M9,11 V19 H10.6 V11 Z M13.4,11 V19 H15 V11 Z</StreamGeometry>
 
 </ResourceDictionary>
