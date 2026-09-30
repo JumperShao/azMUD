@@ -556,6 +556,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         if (_ownsSessionMapper) mapper?.Dispose();
         _sessionMapper = null;
         _ownsSessionMapper = false;
+        StopPlayTime(); // the connection's time goes into the profile saved below
         if (_session is { } old)
         {
             old.Dispose(); // a client session saves and closes its map here
