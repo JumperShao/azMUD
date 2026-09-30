@@ -30,9 +30,9 @@ Features (§1–§18, one row per feature):
 
 | Status | Rows | of which planned or in progress |
 |---|---:|---:|
-| Implemented | 165 | 2 |
-| Partial | 42 | 1 |
-| Missing | 19 | 2 |
+| Implemented | 173 | 2 |
+| Partial | 43 | 1 |
+| Missing | 10 | 2 |
 | N/A | 14 | – |
 | In progress (new code, no cMUD equivalent) | 2 | 2 |
 | **Total** | **242** | **7** |
@@ -41,9 +41,9 @@ Preferences (§19, one row per cMUD `%pref` ID; details and scopes in §19):
 
 | Status | IDs |
 |---|---:|
-| Implemented | 212 |
+| Implemented | 214 |
 | Partial | 27 |
-| Missing | 36 |
+| Missing | 34 |
 | N/A | 50 |
 | **Total** | **325** |
 
@@ -483,9 +483,9 @@ aMUD's own (`RestoreWindow`, `RestoreSessions`, `WindowMaximized`, `MXPTags`, `M
 
 | aMUD status | IDs |
 |---|---:|
-| Implemented | 212 |
+| Implemented | 214 |
 | Partial | 27 |
-| Missing | 36 |
+| Missing | 34 |
 | N/A | 50 |
 
 A further 49 options have no `%pref` ID (18 implemented, 9 partial, 16 missing, 6 N/A): 18 from the help pages, and 31
