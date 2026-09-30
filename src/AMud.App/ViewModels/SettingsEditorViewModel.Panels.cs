@@ -335,7 +335,12 @@ public sealed partial class SettingsEditorViewModel
                 StatusText = $"A package called {name} already exists in the library.";
                 return false;
             }
-            Library.Save(name, new Profile { Name = name });
+            // cMUD: "When you create a new package, CMUD will also create the first Module for the package, and will give
+            // it the same name as your package name." The package is then that module (PackageLoader's own module). cMUD
+            // publishes it; aMUD has no published flag (a session's modules are all visible to it).
+            var package = new Profile { Name = name };
+            package.Root.Add(new ClassFolder { Name = name, ObjectType = ClassObjectType.Module });
+            Library.Save(name, package);
             return LoadLibraryPackage(name);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
