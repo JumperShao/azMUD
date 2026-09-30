@@ -70,7 +70,11 @@ public class OutputBatchingTests(ITestOutputHelper output)
         Assert.Equal(10, vm.Output.Count); // cleared after the first 500
         Assert.Equal("b0", vm.Output[vm.Output.FirstIndex].Text);
         Assert.Equal("<hp>", vm.Output.Prompt!.Text);
-        Assert.Equal([500, 10], appends);
+        // Batched, and the clear splits the batches. A flush that runs out of its time slice (a loaded machine) yields
+        // with the rest queued, so the first 500 can come in more than one append.
+        Assert.Equal(10, appends[^1]);
+        Assert.Equal(500, appends.Take(appends.Count - 1).Sum());
+        Assert.True(appends.Count <= 4, $"{appends.Count} appends: not batched");
     }
 
     [AvaloniaFact]
