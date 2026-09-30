@@ -72,7 +72,8 @@ public sealed partial class SessionViewModel
     public bool SendKeys(string keys)
     {
         if (keys.Length == 0 || _session is not { IsConnected: true } session) return false;
-        session.SendKeys(keys, CharMode && CharLocalEcho && IsCharTyping);
+        // No local echo while the MUD has echo off (a password).
+        session.SendKeys(keys, CharMode && CharLocalEcho && IsCharTyping && !Input.IsPasswordMode);
         return true;
     }
 
