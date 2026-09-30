@@ -25,7 +25,7 @@ namespace AMud.Mapper.Services;
 /// </remarks>
 public sealed class RoomFolders(Profile profile, Action<SettingItem?> notifyChanged)
 {
-    /// <summary>Extension of a room folder that holds its room key (<see cref="MapRoom.Id"/>).</summary>
+    /// <summary>Extension of a room folder that holds its room key (<see cref="MapRoom.Key"/>).</summary>
     public const string RoomExtension = "mapper.room";
 
     public Profile Profile { get; } = profile;
