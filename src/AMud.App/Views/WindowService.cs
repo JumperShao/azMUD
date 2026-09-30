@@ -182,7 +182,8 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
     {
         var dialog = new RoomPropertiesWindow { DataContext = room };
         room.CloseRequested += accepted => dialog.Close(accepted);
-        return await dialog.ShowDialog<bool>(MapperOwner());
+        // Closed with the title bar's button after Apply: the changes applied count.
+        return await dialog.ShowDialog<bool>(MapperOwner()) || room.Accepted;
     }
 
     public async Task ShowMessageAsync(string title, string message)

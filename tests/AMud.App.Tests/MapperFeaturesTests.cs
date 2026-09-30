@@ -148,20 +148,24 @@ public class MapperFeaturesTests
         Assert.Contains(dialog.Exits, x => x.DirectionText == "east" && x.ToText == "Spice Market");
 
         dialog.Description = "Stalls everywhere.\nA juggler.";
-        dialog.RoomScript = "#ADD visits 1";
         dialog.ReloadName = true;
         dialog.ForceEntry = true;
-        dialog.LabelPosition = RoomPropertiesViewModel.LabelPositions.First(l => l.Direction == MapDir.North);
+        dialog.LabelPosition = MapDir.North;
         var east = dialog.Exits.First(x => x.DirectionText == "east");
         east.DoorName = "gate";
         Assert.True(dialog.Apply());
+        // The script page shows the room folder's OnEnable (edited in the settings editor, as in cMUD 3).
+        Assert.True(h.Mapper.SetRoomScript(market.Id, "#ADD visits 1"));
+        dialog.RefreshScript();
+        Assert.Equal("#ADD visits 1", dialog.RoomScript);
 
         Assert.Equal("Stalls everywhere.\r\nA juggler.", market.Description);
         Assert.True(market.ReloadName);
         Assert.True(market.ForceEntry);
         Assert.Equal(MapDir.North, market.LabelDir);
-        Assert.Equal("gate", east.Exit.DoorName);
+        Assert.Equal("gate", east.Exit!.DoorName);
         Assert.Equal("gate", east.Exit.Reverse!.DoorName);                 // both halves, as the link menu does
+        Assert.Equal(1, east.Exit.KindId);                                  // a name makes the link a door
         var folder = RoomFolders.Find(h.Profile, market.Id);
         Assert.NotNull(folder);
         Assert.Equal("#ADD visits 1", folder.OnEnableScript);                // cMUD 3: the room folder's OnEnable
@@ -179,7 +183,7 @@ public class MapperFeaturesTests
         using var errors = new BindingErrors();
         var window = new RoomPropertiesWindow { DataContext = new RoomPropertiesViewModel(map, market, h.Mapper) };
         window.Show();
-        var pages = window.FindControl<TabControl>("Pages")!;
+        var pages = window.FindControl<ListBox>("PageTabs")!;
         foreach (var index in Enumerable.Range(0, pages.ItemCount))
         {
             pages.SelectedIndex = index;

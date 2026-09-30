@@ -185,20 +185,20 @@ public class WalkTests
 
         var vm = new ViewModels.RoomPropertiesViewModel(map, room);
         Assert.Equal("2sa|6sa", vm.Contents);
-        Assert.Equal(["record 2 of the sa database", "record 6 of the sa database"], vm.ContentItems);
+        Assert.Equal(["record 2 of the sa database", "record 6 of the sa database"], vm.ContentItems.Select(i => i.Description));
         vm.Contents = "1eq|3mo|odd";
-        Assert.Equal("\"odd\" (not a record reference)", vm.ContentItems[^1]);
+        Assert.Equal("\"odd\" (not a record reference)", vm.ContentItems[^1].Description);
         Assert.True(vm.Apply());
         Assert.Equal("1eq|3mo|odd", room.Content);
         Assert.Equal("1eq|3mo|odd", map.GetRoomProperty(room.Id, "contents")); // what %roomcontents reads
         map.Editor.Undo();
         Assert.Equal("2sa|6sa", room.Content);
 
-        // The dialog renders the field.
-        var window = new Views.RoomPropertiesWindow { DataContext = new ViewModels.RoomPropertiesViewModel(map, room) };
+        // The Contents page lists the references.
+        var window = new Views.RoomPropertiesWindow { DataContext = new ViewModels.RoomPropertiesViewModel(map, room) { SelectedPageIndex = 4 } };
         window.Show();
         Ui.Drain();
-        Assert.Equal("2sa|6sa", window.FindControl<Avalonia.Controls.TextBox>("ContentsBox")!.Text);
+        Assert.Equal(2, window.FindControl<Avalonia.Controls.ListBox>("ContentList")!.ItemCount);
         window.Close();
     }
 

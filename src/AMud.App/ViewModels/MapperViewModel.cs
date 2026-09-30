@@ -692,14 +692,20 @@ public sealed partial class MapperViewModel : ViewModelBase
         _map.Editor.DeleteRoom(roomId);
     }
 
-    /// <summary>Opens the Room Properties dialog; changes are applied as one undo step.</summary>
+    /// <summary>
+    /// Opens the Room Properties dialog; OK and Apply apply the changes as one undo step. The room the dialog shows (its
+    /// compass and Go To Room move it) is selected on the map; its Edit Scripts button closes it and opens the room's
+    /// folder in the settings editor. True when changes were applied.
+    /// </summary>
     public async Task<bool> EditRoomAsync(int roomId)
     {
         if (_map?.Database.GetRoom(roomId) is not { } room || _editRoom is null) return false;
         var vm = new RoomPropertiesViewModel(_map, room, _mapper);
-        if (!await _editRoom(vm)) return false;
-        RefreshStatus();
-        return true;
+        vm.RoomShown += id => View.Select(id);
+        var applied = await _editRoom(vm);
+        if (applied) RefreshStatus();
+        if (vm.OpenScriptEditor) EditRoomScript(vm.Room.Id);
+        return applied;
     }
 
     /// <summary>

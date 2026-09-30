@@ -1,0 +1,42 @@
+<!--
+  Room Properties' icons: the six page tabs (cMUD 3's icon strip down the right of the window), the compass and the Exits
+  page's tools. Minimal single-colour silhouettes on a 24×24 grid in the style of ToolbarIcons.axaml, drawn with the
+  control's foreground (PathIcon), so they follow the theme. F0 is the even-odd fill rule (inner shapes are cut out),
+  F1 non-zero (overlapping shapes are joined).
+-->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- Description: a page with a folded corner and lines of text. -->
+  <StreamGeometry x:Key="RoomPageDescription">F0 M5.5,2 H14.5 L20,7.5 V20.5 A1.5,1.5 0 0 1 18.5,22 H5.5 A1.5,1.5 0 0 1 4,20.5 V3.5 A1.5,1.5 0 0 1 5.5,2 Z M14,3.6 V8 H18.4 Z M7.5,11 H16.5 V12.6 H7.5 Z M7.5,14.5 H16.5 V16.1 H7.5 Z M7.5,18 H13 V19.6 H7.5 Z</StreamGeometry>
+
+  <!-- Exits: two rooms and the link between them. -->
+  <StreamGeometry x:Key="RoomPageExits">F1 M3.5,3 H8.5 A1.5,1.5 0 0 1 10,4.5 V9.5 A1.5,1.5 0 0 1 8.5,11 H3.5 A1.5,1.5 0 0 1 2,9.5 V4.5 A1.5,1.5 0 0 1 3.5,3 Z M15.5,13 H20.5 A1.5,1.5 0 0 1 22,14.5 V19.5 A1.5,1.5 0 0 1 20.5,21 H15.5 A1.5,1.5 0 0 1 14,19.5 V14.5 A1.5,1.5 0 0 1 15.5,13 Z M8.48,8.36 L16.48,14.36 L15.52,15.64 L7.52,9.64 Z</StreamGeometry>
+
+  <!-- Appearance: a painter's palette. -->
+  <StreamGeometry x:Key="RoomPageAppearance">F0 M12,2 C17.8,2 22,5.9 22,10.8 C22,14 19.9,15.6 17.4,15.6 H15.6 C14.3,15.6 13.7,16.5 14.2,17.6 C14.9,19.3 14.4,22 11.6,22 C6.2,22 2,17.6 2,12 C2,6.4 6.4,2 12,2 Z M5.4,11 A1.7,1.7 0 1 0 8.8,11 A1.7,1.7 0 1 0 5.4,11 Z M8.3,6.8 A1.7,1.7 0 1 0 11.7,6.8 A1.7,1.7 0 1 0 8.3,6.8 Z M13.3,6.2 A1.7,1.7 0 1 0 16.7,6.2 A1.7,1.7 0 1 0 13.3,6.2 Z M16.4,10.2 A1.7,1.7 0 1 0 19.8,10.2 A1.7,1.7 0 1 0 16.4,10.2 Z</StreamGeometry>
+
+  <!-- Other: a ticked check box (the room's flags). -->
+  <StreamGeometry x:Key="RoomPageOther">F0 M5,3 H19 A2,2 0 0 1 21,5 V19 A2,2 0 0 1 19,21 H5 A2,2 0 0 1 3,19 V5 A2,2 0 0 1 5,3 Z M7,12.2 L8.4,10.8 L10.8,13.2 L15.6,8.4 L17,9.8 L10.8,16 Z</StreamGeometry>
+
+  <!-- Contents: a box (the objects in the room). -->
+  <StreamGeometry x:Key="RoomPageContents">M12,2.4 L20.2,6.5 L12,10.6 L3.8,6.5 Z M3,7.7 L11.3,11.85 V21.6 L3,17.45 Z M12.7,11.85 L21,7.7 V17.45 L12.7,21.6 Z</StreamGeometry>
+
+  <!-- Script: code brackets. -->
+  <StreamGeometry x:Key="RoomPageScript">M8.3,6.3 L9.7,7.7 L5.4,12 L9.7,16.3 L8.3,17.7 L2.6,12 Z M15.7,6.3 L21.4,12 L15.7,17.7 L14.3,16.3 L18.6,12 L14.3,7.7 Z M13.1,4.5 L14.6,4.9 L10.9,19.5 L9.4,19.1 Z</StreamGeometry>
+
+  <!-- The compass: an arrow pointing north (the pad turns it for the other directions), the rose, up and down a level. -->
+  <StreamGeometry x:Key="RoomPadArrow">M12,3.5 L20,15 H14.6 V20.5 H9.4 V15 H4 Z</StreamGeometry>
+  <StreamGeometry x:Key="RoomPadRose">F0 M12,1.5 L14.2,9.8 L22.5,12 L14.2,14.2 L12,22.5 L9.8,14.2 L1.5,12 L9.8,9.8 Z M10.4,12 A1.6,1.6 0 1 0 13.6,12 A1.6,1.6 0 1 0 10.4,12 Z</StreamGeometry>
+  <StreamGeometry x:Key="RoomPadUp">M12,3 L20,13 H4 Z M4,16 H20 V19.5 H4 Z</StreamGeometry>
+  <StreamGeometry x:Key="RoomPadDown">M12,21 L4,11 H20 Z M4,4.5 H20 V8 H4 Z</StreamGeometry>
+
+  <!-- The Exits page's tools: go to the linked room, add a link, delete it. -->
+  <StreamGeometry x:Key="RoomToolGo">M3,10.4 H14.2 L9.9,6.1 L12,4 L20,12 L12,20 L9.9,17.9 L14.2,13.6 H3 Z</StreamGeometry>
+  <StreamGeometry x:Key="RoomToolAdd">M10.5,3.5 H13.5 V10.5 H20.5 V13.5 H13.5 V20.5 H10.5 V13.5 H3.5 V10.5 H10.5 Z</StreamGeometry>
+  <StreamGeometry x:Key="RoomToolDelete">F0 M9,2.5 H15 L16,4.5 H20.5 V7 H3.5 V4.5 H8 Z M5,8.5 H19 L18,20 A2,2 0 0 1 16,22 H8 A2,2 0 0 1 6,20 Z M9,11 V19 H10.6 V11 Z M13.4,11 V19 H15 V11 Z</StreamGeometry>
+  <StreamGeometry x:Key="RoomToolUp">M12,5 L20,15 H4 Z</StreamGeometry>
+  <StreamGeometry x:Key="RoomToolDown">M12,19 L4,9 H20 Z</StreamGeometry>
+  <!-- A door (the Door toggle). -->
+  <StreamGeometry x:Key="RoomToolDoor">F0 M6.5,2.5 H17.5 V20 H6.5 Z M13.4,11.5 A1.3,1.3 0 1 0 16,11.5 A1.3,1.3 0 1 0 13.4,11.5 Z M3.5,20.8 H20.5 V22.4 H3.5 Z</StreamGeometry>
+</ResourceDictionary>
