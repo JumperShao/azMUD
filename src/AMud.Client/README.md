@@ -446,3 +446,12 @@ the nesting limit and the expression re-test guard. `Gmcp/GmcpStoreTests` covers
 the module lists, the settings and `Client.Media`; `Session/GmcpSessionTests` the handshake (profile modules, refusing
 GMCP, the `core.hello` override and after-handshake triggers), trigger phases and variables, runtime Core.Supports,
 Core.Ping, Core.Goodbye, Client.Media, channel routing and gauges.
+
+`Ansi/VtScreenTests` drives the VT100 screen through the parser: cursor positioning and its limits, tabs, save and
+restore with the colours, erase (and the erased cells' background), insert and delete, deferred wrap and DECAWM, the
+scroll region, origin mode, the reports, the alternate screen, resizing and the DEC line-drawing set.
+`Ansi/VtLineFlowTests` covers what reaches the lines: a status bar outside the region (painted with save and restore, or
+with absolute moves), a prompt kept while it is painted, a top status bar, rows and padding, erase and the alternate
+screen kept out of the scrollback, `Vt100` off and switched off, the change reports and split sequences.
+`Session/VtSessionTests` runs a fake MUD with a status bar through a `ClientSession`: triggers see the room text and
+not the status, the screen follows `SetWindowSize`, a new connection resets it, and DSR 6 is answered.

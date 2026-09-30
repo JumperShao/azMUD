@@ -164,7 +164,7 @@ looks like a colour button (the bar's background colour?); its purpose is **unkn
 | Control | Type | Value | cMUD ID | aMUD |
 |---|---|---|---|---|
 | ANSI Color | checkbox | [x] | `DoANSI` | — (always on) |
-| VT102 emulation | checkbox | [x] | `DoVT100` | — |
+| VT102 emulation | checkbox | [x] | `DoVT100` | `DoVT100` |
 | MrTerm emulation | checkbox | [ ] | `DoMrTerm` | — (N/A) |
 | MCP Emulation | checkbox | [x] | `DoMCP` | `DoMCP` |
 | Pueblo emulation | checkbox | [x] | `DoPueblo` | — (`#PUEBLO` only) |
@@ -184,7 +184,7 @@ looks like a colour button (the bar's background colour?); its purpose is **unkn
 
 aMUD adds on this tab: `DoCharset`, `DoMSDP`, `DoMSSP`, `TelnetExtraOptions`.
 
-**Not implemented in aMUD**: ANSI Color (switch), VT102 emulation, MrTerm emulation (N/A), Pueblo emulation (switch),
+**Not implemented in aMUD**: ANSI Color (switch), MrTerm emulation (N/A), Pueblo emulation (switch),
 ATCP emulation (N/A), Emulate control codes (switch), Display control codes, a separate MSP telnet switch, Strict
 Telnet (N/A), Send lowercase terminal type.
 
@@ -200,11 +200,11 @@ Telnet (N/A), Send lowercase terminal type.
 - **VT100 Keypad mode:** the same list, all unticked.
 
 aMUD has Character mode (`CharMode`) and Local echo (`LocalEcho`), and puts its `KeypadNav` (the numeric keypad walks)
-on this tab after them. The key lists are cMUD's normal-mode defaults, built in: PageUp and PageDown scroll, every
-other key sends its code.
+on this tab after them. The key lists are cMUD's defaults, built in: in normal mode PageUp and PageDown scroll and every
+other key sends its code; in VT100 keypad mode (the MUD sent DECKPAM, `ESC =`) every key sends, PageUp and PageDown
+their ESC[5~ and ESC[6~ and the numeric keypad its application codes (ESC O p…y).
 
-**Not implemented in aMUD**: the two key lists as settings (Normal mode, VT100 Keypad mode); aMUD has no VT100 keypad
-mode.
+**Not implemented in aMUD**: the two key lists as settings (Normal mode, VT100 Keypad mode).
 
 ### Scrollback (screenshot 08)
 
