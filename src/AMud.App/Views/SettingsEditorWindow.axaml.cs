@@ -19,8 +19,8 @@ namespace AMud.App.Views;
 
 /// <summary>
 /// The package editor window (<see cref="SettingsEditorViewModel"/>). Code-behind is view glue: the menu bar
-/// (<see cref="PackageEditorMenu"/>) and its actions that need the view (the clipboard, the find bar, the panels), keyboard
-/// shortcuts (⌘S save, ⌘F search, Enter/⇧Enter next/previous match, ⌘N new, Delete, ⌘↑/⌘↓ move, ⌘1–⌘5 tabs, Ctrl-K syntax
+/// (<see cref="PackageEditorMenu"/>) and its actions that need the view (the clipboard, the find bar, the panels, Undo), keyboard
+/// shortcuts (⌘Z/⇧⌘Z undo and redo outside a text field, ⌘S save, ⌘F search, Enter/⇧Enter next/previous match, ⌘N new, Delete, ⌘↑/⌘↓ move, ⌘1–⌘5 tabs, Ctrl-K syntax
 /// check, Esc clears the search, cMUD's F3–F11 kinds), the kind filter's ⌘-click, dragging settings between classes
 /// (Shift or ⌥ copies), the script editor's caret for the status bar, and on macOS the toolbar row as the title bar (drag
 /// to move, double-click to zoom).
@@ -62,6 +62,8 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
             if (e.Property == BoundsProperty || e.Property == TextBlock.TextProperty) HideTitleWhenTrimmed();
         };
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+        // Leaving a text field ends its typing: typing into it again is an Undo step of its own.
+        AddHandler(LostFocusEvent, (_, _) => ViewModel?.EndTyping(), RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerPressedEvent, (_, e) => LastModifiers = e.KeyModifiers, RoutingStrategies.Tunnel, handledEventsToo: true);
         Tree.AddHandler(KeyDownEvent, OnTreeKeyDown, RoutingStrategies.Tunnel);
         Tree.AddHandler(PointerPressedEvent, OnTreePointerPressed, RoutingStrategies.Tunnel);
@@ -153,7 +155,14 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
     {
         if (ViewModel is not { } vm) return;
         var command = e.KeyModifiers == CommandModifier;
-        if (command && e.Key == Key.S)
+        if (e.Key is Key.Z or Key.Y && !HasTextFocus && IsUndoKey(e) is { } redo)
+        {
+            // A text box or script keeps its own Ctrl/⌘-Z (their typing); elsewhere the editor's Undo and Redo.
+            if (redo) Redo();
+            else Undo();
+            e.Handled = true;
+        }
+        else if (command && e.Key == Key.S)
         {
             if (vm.SaveCommand.CanExecute(null)) vm.SaveCommand.Execute(null);
             e.Handled = true;
@@ -192,6 +201,18 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
             e.Handled = vm.ShowKindForFunctionKey(e.Key - Key.F1 + 1);
         }
     }
+
+    /// <summary>⌘Z / Ctrl+Z: false (undo); ⇧⌘Z / Ctrl+Shift+Z, and Ctrl+Y on Windows and Linux (cMUD's): true (redo); else null.</summary>
+    private static bool? IsUndoKey(KeyEventArgs e)
+    {
+        if (e.Key == Key.Z && e.KeyModifiers == CommandModifier) return false;
+        if (e.Key == Key.Z && e.KeyModifiers == (CommandModifier | KeyModifiers.Shift)) return true;
+        if (e.Key == Key.Y && e.KeyModifiers == KeyModifiers.Control && !PlatformInfo.IsMacOS) return true;
+        return null;
+    }
+
+    /// <summary>A text box (a macro's key box too) or a script editor has the focus: its own undo, keys and clipboard.</summary>
+    private bool HasTextFocus => FocusedVisual is TextBox || FocusedTextEditor is not null;
 
     private bool TakesFunctionKey(Key key) =>
         FocusedVisual?.FindAncestorOfType<KeyCaptureBox>(includeSelf: true) is null && !(key == Key.F3 && FocusedTextEditor is not null);
@@ -287,6 +308,20 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
 
     /// <summary>The script editor (AvaloniaEdit) that has the focus, or null.</summary>
     private TextEditor? FocusedTextEditor => FocusedVisual?.FindAncestorOfType<TextEditor>(includeSelf: true);
+
+    public void Undo()
+    {
+        if (FocusedVisual is TextBox box) box.Undo();
+        else if (FocusedTextEditor is { } editor) editor.Undo();
+        else if (ViewModel is { } vm && vm.UndoCommand.CanExecute(null)) vm.UndoCommand.Execute(null);
+    }
+
+    public void Redo()
+    {
+        if (FocusedVisual is TextBox box) box.Redo();
+        else if (FocusedTextEditor is { } editor) editor.Redo();
+        else if (ViewModel is { } vm && vm.RedoCommand.CanExecute(null)) vm.RedoCommand.Execute(null);
+    }
 
     public async Task CutAsync()
     {

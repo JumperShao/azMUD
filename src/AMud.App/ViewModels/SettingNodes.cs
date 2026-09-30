@@ -156,11 +156,22 @@ public abstract partial class SettingNodeViewModel : ViewModelBase
         where TItem : SettingItem
     {
         if (EqualityComparer<T>.Default.Equals(get((TItem)Current), value)) return false;
+        BeforeEdit(property, typing: typeof(T) == typeof(string));
         set((TItem)Edit(), value);
         OnPropertyChanged(property);
         Edited();
         return true;
     }
+
+    /// <summary>Sets an extension of the draft (<c>button.left</c>...): null removes it; false (and no draft) when unchanged.</summary>
+    protected bool SetExtension(string key, string? value, [CallerMemberName] string? property = null) =>
+        Set<SettingItem, string?>(m => m.GetExtension(key), (m, v) => m.SetExtension(key, v), value, property);
+
+    /// <summary>
+    /// An edit of <paramref name="field"/> is about to change the draft: the editor's Undo records the state before it
+    /// (<paramref name="typing"/>: a text field, whose edits one after another are one step).
+    /// </summary>
+    internal void BeforeEdit(string? field, bool typing = false) => Owner.RecordFieldEdit(this, field ?? "", typing);
 
     /// <summary>Replaces a string list of the draft with the entries of <paramref name="text"/>; false when unchanged.</summary>
     protected bool SetList<TItem>(Func<TItem, List<string>> list, string? text, char separator, [CallerMemberName] string? property = null)
@@ -168,6 +179,7 @@ public abstract partial class SettingNodeViewModel : ViewModelBase
     {
         var items = ListText.Parse(text, separator);
         if (items.SequenceEqual(list((TItem)Current))) return false;
+        BeforeEdit(property, typing: true);
         var target = list((TItem)Edit());
         target.Clear();
         target.AddRange(items);
@@ -182,6 +194,7 @@ public abstract partial class SettingNodeViewModel : ViewModelBase
     /// </summary>
     public void ApplyContent(SettingItem source)
     {
+        BeforeEdit("content");
         Edit().CopyFrom(source);
         AfterContentReplaced();
         Edited();
@@ -211,6 +224,23 @@ public abstract partial class SettingNodeViewModel : ViewModelBase
         HasExternalChange = false;
         if (had) OnDraftChanged();
         AfterContentReplaced();
+    }
+
+    /// <summary>The draft as it is now, copied (for Undo).</summary>
+    internal DraftState CaptureDraft() => new(Draft is null ? null : SettingFactory.ShallowCopy(Draft), _baseFingerprint);
+
+    /// <summary>Undo and Redo: the draft becomes <paramref name="state"/> again (a copy of it; no draft for none).</summary>
+    internal void RestoreDraft(DraftState state)
+    {
+        if (state.Draft is null && Draft is null) return;
+        if (state.Draft is not null && Draft is not null && state.BaseFingerprint == _baseFingerprint
+            && SettingSnapshot.Fingerprint(state.Draft) == SettingSnapshot.Fingerprint(Draft)) return;
+        var had = Draft is not null;
+        Draft = state.Draft is null ? null : SettingFactory.ShallowCopy(state.Draft);
+        _baseFingerprint = state.Draft is null ? null : state.BaseFingerprint;
+        if (had != (Draft is not null)) OnDraftChanged();
+        AfterContentReplaced();
+        RefreshGreyed();
     }
 
     /// <summary>"Keep mine": the unsaved edits stay and will overwrite the outside change on Save.</summary>
@@ -718,6 +748,7 @@ public sealed partial class TriggerNodeViewModel : ScriptedNodeViewModel
     [RelayCommand]
     private void AddCondition()
     {
+        BeforeEdit("states");
         EditTrigger().Conditions.Add(new TriggerCondition());
         RebuildConditions();
         SelectedCondition = Conditions.LastOrDefault();
@@ -730,6 +761,7 @@ public sealed partial class TriggerNodeViewModel : ScriptedNodeViewModel
     private void RemoveCondition()
     {
         if (SelectedCondition is not { } vm) return;
+        BeforeEdit("states");
         EditTrigger().Conditions.RemoveAt(vm.Index);
         RebuildConditions();
         SelectedCondition = Conditions.LastOrDefault();
@@ -845,6 +877,7 @@ public sealed class TriggerConditionViewModel(TriggerNodeViewModel owner, int in
     private void Set<T>(Func<TriggerCondition, T> get, Action<TriggerCondition, T> set, T value, [CallerMemberName] string? property = null)
     {
         if (EqualityComparer<T>.Default.Equals(get(Model), value)) return;
+        owner.BeforeEdit($"state {State} {property}", typing: typeof(T) == typeof(string));
         set(EditModel(), value);
         OnPropertyChanged(property);
         OnPropertyChanged(nameof(Summary));
@@ -1040,6 +1073,37 @@ public sealed class ButtonNodeViewModel(Button model, SettingsEditorViewModel ow
         get => M.OffScript;
         set => Set<Button, string?>(m => m.OffScript, (m, v) => m.OffScript = v, value);
     }
+
+    /// <summary>cMUD's Toolbar: the button bar, 1–4, or 0 for a button floating over the MUD output.</summary>
+    public decimal? Toolbar
+    {
+        get => ButtonAppearance.Toolbar(M) ?? 1;
+        set => Set<Button, int>(m => ButtonAppearance.Toolbar(m) ?? 1, ButtonAppearance.SetToolbar, Math.Clamp((int)(value ?? 1), 0, 4));
+    }
+
+    /// <summary>cMUD's Auto Position: after the previous button; off, at <see cref="Left"/> and <see cref="Top"/>.</summary>
+    public bool AutoPosition
+    {
+        get => ButtonAppearance.IsAutoPosition(M);
+        set => Set<Button, bool>(ButtonAppearance.IsAutoPosition, ButtonAppearance.SetAutoPosition, value);
+    }
+
+    /// <summary>Pixels from the left of the bar (or of the output, Toolbar 0) with Auto Position off.</summary>
+    public decimal? Left
+    {
+        get => (decimal)ButtonAppearance.Position(M).Left;
+        set => SetExtension("button.left", Pixels(value));
+    }
+
+    /// <summary>Pixels from the top of the bar (or of the output) with Auto Position off.</summary>
+    public decimal? Top
+    {
+        get => (decimal)ButtonAppearance.Position(M).Top;
+        set => SetExtension("button.top", Pixels(value));
+    }
+
+    private static string Pixels(decimal? value) =>
+        ((int)Math.Clamp(value ?? 0, 0, 10000)).ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
 
 public sealed class EventNodeViewModel(EventSetting model, SettingsEditorViewModel owner) : ScriptedNodeViewModel(model, owner)

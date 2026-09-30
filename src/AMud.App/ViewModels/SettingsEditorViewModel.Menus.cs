@@ -111,11 +111,12 @@ public sealed partial class SettingsEditorViewModel
             StatusText = $"No settings in {source}.";
             return 0;
         }
-        foreach (var item in items)
-        {
-            item.Parent?.Remove(item);
-            InsertNew(item, topLevel: item is ClassFolder { ObjectType: not ClassObjectType.Class });
-        }
+        using (UndoGroup(source == "the clipboard" ? "Paste" : "Import XML"))
+            foreach (var item in items)
+            {
+                item.Parent?.Remove(item);
+                InsertNew(item, topLevel: item is ClassFolder { ObjectType: not ClassObjectType.Class });
+            }
         RefreshPackages();
         StatusText = $"{items.Count} setting{(items.Count == 1 ? "" : "s")} added from {source}: not saved yet.";
         return items.Count;
@@ -179,7 +180,7 @@ public sealed partial class SettingsEditorViewModel
     {
         if (Selected is not { } node || SetClipboardText is null) return;
         await SetClipboardText(XmlFor(node));
-        DeleteNode(node);
+        using (UndoGroup("Cut")) DeleteNode(node);
         StatusText = $"Cut {node.Label}: removed when you save.";
     }
 

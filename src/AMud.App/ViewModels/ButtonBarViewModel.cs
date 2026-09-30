@@ -24,28 +24,54 @@ public enum ButtonBarEdge
 /// One of a session's four button bars (cMUD: "each CMUD window has four button bars that can be positioned on the
 /// different edges of the window"): its buttons and gauges in order, grouped into stacks (a stacked button goes under
 /// the previous one) and split into the ones after the previous button and the right-aligned ones. Shown as a dock strip
-/// (<c>ButtonBarTool</c>) or, with <c>ButtonBarStyle</c> fixed, on the output's edge.
+/// (<c>ButtonBarTool</c>) or, with <c>ButtonBarStyle</c> fixed, on the output's edge. Buttons with Auto Position off are
+/// at their Left and Top on the bar (<see cref="Positioned"/>). Bar 0 is cMUD's free-floating buttons (Toolbar 0),
+/// drawn over the MUD output.
 /// </summary>
+/// <remarks>
+/// With the buttons unlocked (<see cref="IsUnlocked"/>: cMUD's Lock Buttons off, Layout › Lock Buttons) a button is
+/// dragged to a place on any of the session's bars or over the output; the drop (<see cref="RequestMove"/>) saves its
+/// Toolbar, Auto Position off, Left and Top in the button setting.
+/// </remarks>
 public sealed partial class ButtonBarViewModel(int number) : ViewModelBase
 {
-    /// <summary>1 to 4 (cMUD's PanelNum, the button's Toolbar option).</summary>
+    /// <summary>1 to 4 (cMUD's PanelNum, the button's Toolbar option); 0 for the buttons floating over the output.</summary>
     public int Number { get; } = number;
+
+    /// <summary>cMUD's free-floating buttons (Toolbar 0): drawn over the MUD output rather than on a bar.</summary>
+    public bool IsFloating => Number == 0;
 
     public ObservableCollection<ButtonStackViewModel> Stacks { get; } = [];
 
     /// <summary>The right-aligned buttons (at the bottom of a vertical bar).</summary>
     public ObservableCollection<ButtonStackViewModel> EndStacks { get; } = [];
 
+    /// <summary>The buttons with Auto Position off, at their Left and Top (pixels from the bar's, or the output's, top left).</summary>
+    public ObservableCollection<ButtonBarItemViewModel> Positioned { get; } = [];
+
+    /// <summary>The buttons can be dragged to new places (cMUD's Lock Buttons off).</summary>
+    [ObservableProperty] public partial bool IsUnlocked { get; set; }
+
+    /// <summary>The session the bar belongs to: a dragged button can be dropped on the bars of the same one.</summary>
+    internal object? Owner { get; set; }
+
+    /// <summary>Saves a dropped button's place: (button, the bar it was dropped on, left, top); set by the session.</summary>
+    internal Action<ButtonBarItemViewModel, ButtonBarViewModel, double, double>? MoveButton { get; set; }
+
+    /// <summary>A button dragged while unlocked was dropped on <paramref name="target"/> at (<paramref name="left"/>, <paramref name="top"/>).</summary>
+    public void RequestMove(ButtonBarItemViewModel item, ButtonBarViewModel target, double left, double top) =>
+        MoveButton?.Invoke(item, target, left, top);
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsVertical), nameof(PanelOrientation), nameof(FixedDock), nameof(EndDock), nameof(IsShownFixed), nameof(IsShownDocked))]
-    public partial ButtonBarEdge Edge { get; set; } = number switch { 1 => ButtonBarEdge.Top, 2 => ButtonBarEdge.Bottom, 3 => ButtonBarEdge.Left, _ => ButtonBarEdge.Right };
+    public partial ButtonBarEdge Edge { get; set; } = number switch { 0 or 1 => ButtonBarEdge.Top, 2 => ButtonBarEdge.Bottom, 3 => ButtonBarEdge.Left, _ => ButtonBarEdge.Right };
 
     /// <summary>Fixed on the output's edge (<c>ButtonBarStyle</c> fixed) rather than a dock strip.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsShownFixed), nameof(IsShownDocked))]
     public partial bool IsFixed { get; set; }
 
-    public bool HasButtons => Stacks.Count > 0 || EndStacks.Count > 0;
+    public bool HasButtons => Stacks.Count > 0 || EndStacks.Count > 0 || Positioned.Count > 0;
 
     public bool IsVertical => Edge is ButtonBarEdge.Left or ButtonBarEdge.Right;
 
@@ -70,7 +96,7 @@ public sealed partial class ButtonBarViewModel(int number) : ViewModelBase
     public bool IsShownDocked => !IsFixed && HasButtons && Edge != ButtonBarEdge.None;
 
     /// <summary>Every button and gauge of the bar, in order.</summary>
-    public IEnumerable<object> AllItems => Stacks.Concat(EndStacks).SelectMany(s => s.Items);
+    public IEnumerable<object> AllItems => Stacks.Concat(EndStacks).SelectMany(s => s.Items).Concat(Positioned);
 
     /// <summary>Replaces the bar's buttons and gauges (<see cref="ButtonBarItemViewModel"/>, <see cref="ButtonBarGaugeViewModel"/>).</summary>
     public void SetItems(IEnumerable<object> items)
@@ -78,6 +104,7 @@ public sealed partial class ButtonBarViewModel(int number) : ViewModelBase
         var had = HasButtons;
         Stacks.Clear();
         EndStacks.Clear();
+        Positioned.Clear();
         var stackOrientation = IsVertical ? Orientation.Horizontal : Orientation.Vertical;
         List<object>? current = null;
         var currentEnd = false;
@@ -89,6 +116,11 @@ public sealed partial class ButtonBarViewModel(int number) : ViewModelBase
         }
         foreach (var item in items)
         {
+            if (item is ButtonBarItemViewModel { IsAutoPosition: false } placed)
+            {
+                Positioned.Add(placed);
+                continue;
+            }
             var (stacked, right) = item switch
             {
                 ButtonBarItemViewModel b => (b.IsStacked, b.IsRightAligned),
@@ -155,6 +187,55 @@ public static class ButtonAppearance
     {
         var text = item.GetExtension("button.panel") ?? item.GetExtension("button.toolbar") ?? item.GetExtension("button.panelnum");
         return int.TryParse(text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= 4 ? n : null;
+    }
+
+    /// <summary>
+    /// The Toolbar a button or gauge names, 0 (cMUD's free-floating buttons, over the output) to 4; null when it names none
+    /// (bar 1).
+    /// </summary>
+    public static int? Toolbar(SettingItem item)
+    {
+        var text = item.GetExtension("button.panel") ?? item.GetExtension("button.toolbar") ?? item.GetExtension("button.panelnum");
+        return int.TryParse(text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n is >= 0 and <= 4 ? n : null;
+    }
+
+    /// <summary>Toolbar 0: "free-floating buttons … over the main MUD window instead of docked to a button panel" (cMUD 3.06).</summary>
+    public static bool IsFloating(SettingItem item) => Toolbar(item) == 0;
+
+    /// <summary>
+    /// Puts the button on bar <paramref name="number"/> (0: floating): the Toolbar keys it already has (#BUTTON's PanelNum,
+    /// the XML's <c>toolbar</c>, Lua's <c>panelnum</c>), else <c>button.panel</c>.
+    /// </summary>
+    public static void SetToolbar(SettingItem item, int number)
+    {
+        var text = number.ToString(CultureInfo.InvariantCulture);
+        var keys = new[] { "button.panel", "button.toolbar", "button.panelnum" }.Where(k => item.GetExtension(k) is not null).ToList();
+        if (keys.Count == 0) keys.Add("button.panel");
+        foreach (var key in keys) item.SetExtension(key, text);
+    }
+
+    /// <summary>
+    /// cMUD's Auto Position: the button goes after the previous one. #BUTTON's AutoPos argument is "if blank, then the
+    /// AutoPosition option is selected"; the XML and Lua give true or false.
+    /// </summary>
+    public static bool IsAutoPosition(SettingItem item) =>
+        item.GetExtension("button.autoPos") is not { } a || a.Trim().Length == 0 || PreferenceValues.ParseBool(a) != false;
+
+    /// <summary>Auto Position on (the Left and Top stay, unused) or off.</summary>
+    public static void SetAutoPosition(SettingItem item, bool on) => item.SetExtension("button.autoPos", on ? null : "false");
+
+    /// <summary>The Left and Top of a button with Auto Position off (pixels; 0 when not set).</summary>
+    public static (double Left, double Top) Position(SettingItem item) => (Coordinate(item.GetExtension("button.left")), Coordinate(item.GetExtension("button.top")));
+
+    private static double Coordinate(string? text) =>
+        double.TryParse(text?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && d > 0 ? Math.Min(Math.Round(d), 10000) : 0;
+
+    /// <summary>Auto Position off, at <paramref name="left"/>, <paramref name="top"/> (whole pixels).</summary>
+    public static void SetPosition(SettingItem item, double left, double top)
+    {
+        SetAutoPosition(item, false);
+        item.SetExtension("button.left", ((int)Math.Round(Math.Max(0, left))).ToString(CultureInfo.InvariantCulture));
+        item.SetExtension("button.top", ((int)Math.Round(Math.Max(0, top))).ToString(CultureInfo.InvariantCulture));
     }
 
     /// <summary>

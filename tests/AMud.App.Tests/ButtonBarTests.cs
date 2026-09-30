@@ -204,7 +204,8 @@ public class ButtonBarTests
         vm.Prefs.Set("ButtonBarStyle", profile, "fixed");
         Ui.Drain();
         Assert.All(layout.ButtonBars, b => Assert.False(layout.IsOpen(b)));
-        var fixedBars = output.GetVisualDescendants().OfType<ButtonBarView>().Where(b => b.IsEffectivelyVisible).ToList();
+        var fixedBars = output.GetVisualDescendants().OfType<ButtonBarView>()
+            .Where(b => b.IsEffectivelyVisible && !((ButtonBarViewModel)b.DataContext!).IsFloating).ToList(); // bar 0: the floating buttons' layer
         Assert.Equal(3, fixedBars.Count);
         var top = fixedBars.Single(b => ((ButtonBarViewModel)b.DataContext!).Number == 1);
         var bottom = fixedBars.Single(b => ((ButtonBarViewModel)b.DataContext!).Number == 2);

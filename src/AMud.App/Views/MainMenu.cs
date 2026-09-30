@@ -279,6 +279,7 @@ public static class MainMenu
         var layoutMenu = Menu(
             Check("Auto-save Layout", vm.ToggleAutoSaveLayoutCommand, nameof(MainWindowViewModel.AutoSaveLayout), () => vm.AutoSaveLayout),
             Check("Lock Layout", vm.ToggleLockLayoutCommand, nameof(MainWindowViewModel.IsLayoutLocked), () => vm.IsLayoutLocked),
+            Check("Lock Buttons", vm.ToggleLockButtonsCommand, nameof(MainWindowViewModel.AreButtonsLocked), () => vm.AreButtonsLocked),
             Check("Main Toolbar", vm.ToggleToolbarCommand, nameof(MainWindowViewModel.ShowToolbar), () => vm.ShowToolbar),
             // cMUD's command line is a toolbar docked at the bottom of the window, or moved to the top.
             Check("Command Line at Top", vm.ToggleCommandLinePositionCommand, nameof(MainWindowViewModel.IsCommandLineAtTop), () => vm.IsCommandLineAtTop),

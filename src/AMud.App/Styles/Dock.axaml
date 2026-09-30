@@ -199,4 +199,9 @@
     <Setter Property="Background" Value="{DynamicResource InputAreaBackgroundBrush}" />
     <Setter Property="Padding" Value="6,4,6,0" />
   </Style>
+  <!-- Buttons floating over the output (Toolbar 0): no background, so the text shows and takes the mouse between them. -->
+  <Style Selector="Border.buttonBarArea.floating">
+    <Setter Property="Background" Value="{x:Null}" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
 </Styles>

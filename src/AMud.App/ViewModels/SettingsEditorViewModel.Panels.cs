@@ -231,6 +231,7 @@ public sealed partial class SettingsEditorViewModel
             _changed(null);
             _save();
             Sync();
+            ClearUndo(); // the package is in the session now, not an unsaved edit
             if (Packages.FirstOrDefault(p => p.Node?.Folder == module) is { } tab) SelectedPackage = tab;
             StatusText = $"Package {name} loaded.";
             RefreshLibrary();
@@ -266,6 +267,7 @@ public sealed partial class SettingsEditorViewModel
         _changed(null);
         _save();
         Sync();
+        ClearUndo();
         SelectedPackage = Packages[0];
         StatusText = $"Package {name} unloaded.";
         RefreshLibrary();
@@ -309,6 +311,7 @@ public sealed partial class SettingsEditorViewModel
         _changed(null);
         _save();
         Sync();
+        ClearUndo();
         if (Packages.FirstOrDefault(p => p.Node?.Folder == node.Folder) is { } tab) SelectedPackage = tab;
         StatusText = $"Package {node.Folder.Name} moved {(delta < 0 ? "up" : "down")}.";
         return true;
@@ -332,7 +335,12 @@ public sealed partial class SettingsEditorViewModel
                 StatusText = $"A package called {name} already exists in the library.";
                 return false;
             }
-            Library.Save(name, new Profile { Name = name });
+            // cMUD: "When you create a new package, CMUD will also create the first Module for the package, and will give
+            // it the same name as your package name." The package is then that module (PackageLoader's own module). cMUD
+            // publishes it; aMUD has no published flag (a session's modules are all visible to it).
+            var package = new Profile { Name = name };
+            package.Root.Add(new ClassFolder { Name = name, ObjectType = ClassObjectType.Module });
+            Library.Save(name, package);
             return LoadLibraryPackage(name);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -694,6 +702,7 @@ public sealed partial class SettingsEditorViewModel
     {
         if (oldValue is not null) oldValue.PropertyChanged -= OnSelectedNodeChanged;
         if (newValue is not null) newValue.PropertyChanged += OnSelectedNodeChanged;
+        EndTyping();
         OnPropertyChanged(nameof(ShowExternalChangeNotice));
         OnPropertyChanged(nameof(ExternalChangeText));
         if (_xmlEdited && oldValue is not null && _map.TryGetValue(oldValue.Model, out var still) && ReferenceEquals(still, oldValue)

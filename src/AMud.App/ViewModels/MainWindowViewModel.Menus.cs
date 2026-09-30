@@ -1,6 +1,7 @@
 using AMud.App.Preferences;
 using AMud.App.Services;
 using AMud.Core.Model;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace AMud.App.ViewModels;
@@ -267,6 +268,22 @@ public sealed partial class MainWindowViewModel
 
     [RelayCommand]
     private void ToggleLockLayout() => Prefs.Set("LockLayout", null, PreferenceValues.Bool(!IsLayoutLocked));
+
+    /// <summary>
+    /// Layout › Lock Buttons (cMUD's "toggle the Lock Buttons option in Layout menu" to drag buttons): on, a click runs a
+    /// button; off, every tab's buttons are dragged to a place on a bar or over the output instead. Locked whenever aMUD
+    /// starts (cMUD's help does not say whether it keeps the option), so buttons are not moved by accident.
+    /// </summary>
+    [ObservableProperty] public partial bool AreButtonsLocked { get; set; } = true;
+
+    partial void OnAreButtonsLockedChanged(bool value)
+    {
+        foreach (var tab in Sessions) tab.ApplyButtonLock();
+        _active.StatusText = value ? "Buttons locked." : "Buttons unlocked: drag a button to a bar or over the text to move it (Layout › Lock Buttons locks them).";
+    }
+
+    [RelayCommand]
+    private void ToggleLockButtons() => AreButtonsLocked = !AreButtonsLocked;
 
     /// <summary>Applies Layout › Lock Layout to every tab (and raises the menus' check marks).</summary>
     private void ApplyLayoutPreferences()

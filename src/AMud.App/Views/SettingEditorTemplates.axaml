@@ -384,6 +384,20 @@
           <TextBlock Classes="fieldLabel" Text="Tooltip:" />
           <TextBox Text="{Binding ToolTip}" Width="180" Margin="0,0,0,4" />
         </WrapPanel>
+        <!-- cMUD's Position/Size options: the bar (0 floats the button over the output) and Auto Position or Left/Top. -->
+        <WrapPanel>
+          <TextBlock Classes="fieldLabel" Text="Toolbar:" />
+          <NumericUpDown Value="{Binding Toolbar}" FormatString="0" Increment="1" Minimum="0" Maximum="4" Width="100" Margin="0,0,14,4"
+                         ToolTip.Tip="The button bar (1–4); 0 floats the button over the MUD output" />
+          <CheckBox Content="Auto position" IsChecked="{Binding AutoPosition}" Margin="0,0,14,4"
+                    ToolTip.Tip="After the previous button; off, at Left and Top (drag it with Layout › Lock Buttons off)" />
+          <TextBlock Classes="fieldLabel" Text="Left:" />
+          <NumericUpDown Value="{Binding Left}" FormatString="0" Increment="1" Minimum="0" Maximum="10000" Width="100" Margin="0,0,14,4"
+                         IsEnabled="{Binding !AutoPosition}" />
+          <TextBlock Classes="fieldLabel" Text="Top:" />
+          <NumericUpDown Value="{Binding Top}" FormatString="0" Increment="1" Minimum="0" Maximum="10000" Width="100" Margin="0,0,0,4"
+                         IsEnabled="{Binding !AutoPosition}" />
+        </WrapPanel>
         <StackPanel Spacing="4" IsVisible="{Binding IsToggle}">
           <TextBlock Classes="fieldLabel" Text="Script when turned off" />
           <Border Classes="scriptFrame" Height="80" MinHeight="0">

@@ -469,6 +469,10 @@ public class SettingsEditorWorkflowTests
         Assert.True(r.Editor.CreatePackage("combat"));
         var tab = Assert.Single(r.Editor.Packages, t => t.Kind == PackageTabKind.Package);
         Assert.Same(tab, r.Editor.SelectedPackage);
+        // cMUD creates the package's first module, named as the package: the tab is that module.
+        Assert.Equal(ClassObjectType.Module, tab.Node!.Folder.ObjectType);
+        Assert.Equal("combat", tab.Node.Folder.Name);
+        Assert.Equal("combat", Assert.Single(new PackageLibrary(library).Load("combat").Profile.Root.Children).Name);
         Assert.Equal(["combat"], PackageLoader.GetPaths(p));
         Assert.Contains(null, r.Changes);
         r.Editor.RefreshLibrary();
