@@ -112,6 +112,7 @@ public partial class OutputDocumentView : UserControl
             old.Find.FocusRequested -= OnFindFocusRequested;
             old.SelectedTextProvider = null;
             old.OutputSelectionProvider = null;
+            old.PrintLinesProvider = null;
         }
         _subscribed = ViewModel;
         if (ViewModel is not { } vm) return;
@@ -120,6 +121,7 @@ public partial class OutputDocumentView : UserControl
         vm.Find.FocusRequested += OnFindFocusRequested;
         vm.SelectedTextProvider = () => !string.IsNullOrEmpty(CommandLine.SelectedText) ? CommandLine.SelectedText : OutputView.SelectedText;
         vm.OutputSelectionProvider = () => OutputView.SelectedText;
+        vm.PrintLinesProvider = scope => scope == AMud.App.Output.PrintScope.Selection ? OutputView.GetSelectedLines() : OutputView.GetScreenLines();
         ApplyStyles();
         ApplyCharMode();
     }

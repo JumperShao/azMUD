@@ -17,6 +17,15 @@ public sealed partial class PreferenceCatalog
 
     private static string PrefKey(string id) => "pref." + id;
 
+    /// <summary>
+    /// cMUD's window transparency (<c>%pref(Alpha)</c>): 0–255 as Delphi's AlphaBlendValue, 255 opaque. cMUD's help does
+    /// not give the range; aMUD keeps at least <see cref="MinAlpha"/> so the window cannot vanish.
+    /// </summary>
+    public const string AlphaId = "Alpha";
+
+    /// <summary>The lowest <c>Alpha</c> aMUD applies (a fifth opaque).</summary>
+    public const int MinAlpha = 51;
+
     private static void More(List<PreferenceDefinition> l)
     {
         // ---------------------------------------------------------- User Interface › Window options
@@ -55,6 +64,25 @@ public sealed partial class PreferenceCatalog
             Target = PreferenceTarget.App,
             Help = "cMUD's Layout › Lock Layout: the panels cannot be dragged, docked elsewhere or floated until it is unlocked.",
             Keywords = "layout dock panels lock",
+        });
+        // cMUD's system menu (every window's): Stay on Top and Transparency. aMUD's Window menu has both for the main window.
+        l.Add(new("StayOnTop", "User Interface", "Window options", "Keep the main window above aMUD's other windows (Stay on Top)", PreferenceKind.Bool, "0")
+        {
+            AppStorage = AppSlot.Value("StayOnTop"),
+            Target = PreferenceTarget.App,
+            Help = "cMUD's Stay on Top (Window › Stay on Top): while aMUD is in front, the main window stays above aMUD's windows " +
+                   "that it does not own (the reference, log viewers). Other applications' windows still cover it.",
+            Keywords = "stay on top topmost pin float",
+        });
+        l.Add(new(AlphaId, "User Interface", "Window options", "Main window opacity (cMUD's Transparency; 255 is opaque)", PreferenceKind.Integer, "255")
+        {
+            IsCmud = true,
+            Min = MinAlpha, Max = 255,
+            AppStorage = AppSlot.Value(AlphaId),
+            Target = PreferenceTarget.App,
+            Help = "How opaque the main window is, from 255 (opaque) down to 51 (a fifth). Window › Transparency sets it too. " +
+                   "A floating panel has its own (its header's ▾ › Transparency).",
+            Keywords = "transparency transparent opacity alpha translucent",
         });
         foreach (var id in WindowBoundsIds)
             l.Add(new(id, "User Interface", "Window options", id, PreferenceKind.Integer, "-1")

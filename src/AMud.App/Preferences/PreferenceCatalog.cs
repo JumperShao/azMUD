@@ -84,7 +84,7 @@ public sealed partial class PreferenceCatalog
             "TabExpandAliases", "TabOutputWords", "ForceLower", "HistoryNum", "HistoryMinLength", "BellColumn", "ColumnNum",
         ],
         ["Session/Keyboard"] = ["CharMode", "LocalEcho"],
-        ["User Interface/Window options"] = ["AutoCopySelection"],
+        ["User Interface/Window options"] = ["AutoFront", "AutoCopySelection"],
         ["User Interface/Buttons"] = ["Toolbar1", "Toolbar2", "Toolbar3", "Toolbar4", "DefButtonWidth", "DefButtonHeight"],
         ["User Interface/Spelling"] =["SpellCheck", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst"],
         ["Session/Emulation"] = ["DoMCP", "TelnetOptions", "DoMXP", "DoMCCP", "DoNAWS", "DoEOR", "TermType"],
@@ -118,7 +118,8 @@ public sealed partial class PreferenceCatalog
             ["User Interface/Command line"] = [("AnyMacro", null), ("HistoryNum", null), ("ScrollOnInput", null)],
             ["Session/Keyboard"] = [("KeypadNav", null)],
             ["User Interface/Spelling"] = [("SpellCommands", null), ("SpellCheckEditor", null)],
-            ["User Interface/Window options"] = [("ThemeName", null), ("ShowSessionsOnStartup", null), ("AutoSaveLayout", null)],
+            ["User Interface/Window options"] =
+                [("AutoCopySelection", null), ("ThemeName", null), ("ShowSessionsOnStartup", null), ("AutoSaveLayout", null), ("StayOnTop", null)],
             ["User Interface/Buttons"] = [("DefButtonWidth", null), ("ButtonBarStyle", null)],
             ["Session/Emulation"] = [("TelnetOptions", null), ("DoCharset", null)],
             ["Session/Scrollback"] = [("SplitScroll", null), ("ShowTime", null)],
@@ -342,6 +343,15 @@ public sealed partial class PreferenceCatalog
 
     private static void General(List<PreferenceDefinition> l)
     {
+        l.Add(new("AutoFront", "User Interface", "Window options", "Automatically bring to front window with activity", PreferenceKind.Bool, "0")
+        {
+            IsCmud = true,
+            AppStorage = AppSlot.Value("AutoFront"),
+            Target = PreferenceTarget.App,
+            Help = "A named window (#WIN, #CAPTURE, MXP <DEST>) that receives text comes to the front: its tab is selected, an " +
+                   "Auto Hide window flies out and a floating window is raised. The command line keeps the keyboard.",
+            Keywords = "activity front window tab capture autohide",
+        });
         l.Add(new("AutoCopySelection", "User Interface", "Window options", "Automatically copy highlighted text to clipboard", PreferenceKind.Bool, "1")
         {
             AppStorage = AppSlot.Value("AutoCopySelection"),

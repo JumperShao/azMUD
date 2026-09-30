@@ -15,7 +15,8 @@ namespace AMud.App.Views;
 /// front of it and closes with it), titled after its tool ("Map — Aardwolf"), with the app's menu, sharing its
 /// session's view cache, and kept on a screen when a saved position is no longer on one. Its tool headers get a Stay on
 /// Top pin (<see cref="StayOnTopButton"/>): <see cref="IsStayOnTop"/> follows the layout's window
-/// (<see cref="IDockWindow.Topmost"/>, saved with its bounds).
+/// (<see cref="IDockWindow.Topmost"/>, saved with its bounds), and its opacity follows the window's Transparency
+/// (<see cref="SessionDockWindow.Opacity"/>, the header's ▾ › Transparency).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -37,7 +38,7 @@ namespace AMud.App.Views;
 /// it when it is dropped on a dock target), and a double-click on the header zooms it. Windows and Linux keep the system
 /// title bar.
 /// </remarks>
-public class ToolHostWindow : HostWindow, IHostWindow
+public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
 {
     private IDockWindow? _model;
 
@@ -83,6 +84,7 @@ public class ToolHostWindow : HostWindow, IHostWindow
         {
             Track(model);
             IsStayOnTop = model.Topmost;
+            WindowOpacity.Set(this, (model as SessionDockWindow)?.Opacity ?? 1);
         }
         if (IsVisible) return;
         if (Window is { } shown)
@@ -137,7 +139,29 @@ public class ToolHostWindow : HostWindow, IHostWindow
 
     private void OnModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(IDockWindow.Topmost) && ReferenceEquals(sender, _model) && _model is { } model) IsStayOnTop = model.Topmost;
+        if (!ReferenceEquals(sender, _model) || _model is not { } model) return;
+        if (e.PropertyName == nameof(IDockWindow.Topmost)) IsStayOnTop = model.Topmost;
+        else if (e.PropertyName == nameof(SessionDockWindow.Opacity) && model is SessionDockWindow window) WindowOpacity.Set(this, window.Opacity);
+    }
+
+    private long? _lastRaised;
+
+    /// <summary>How many times AutoFront asked for the window to come to the front (tests).</summary>
+    internal int RaiseRequests { get; private set; }
+
+    /// <summary>
+    /// AutoFront: brings the window in front of aMUD's other windows without making it the key window, so the command
+    /// line keeps the keyboard (macOS's <c>orderFront:</c>; elsewhere an owned window is in front of the main window
+    /// already). At most every quarter second, as text may arrive line by line.
+    /// </summary>
+    public void RaiseWithoutFocus()
+    {
+        RaiseRequests++;
+        if (!IsVisible || IsActive || WindowState == WindowState.Minimized) return;
+        var now = Environment.TickCount64;
+        if (_lastRaised is { } last && now - last < 250) return;
+        _lastRaised = now;
+        MacWindows.OrderFront(this);
     }
 
     /// <summary>

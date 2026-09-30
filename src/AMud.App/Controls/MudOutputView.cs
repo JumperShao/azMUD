@@ -1,5 +1,6 @@
 using System.Windows.Input;
 using AMud.App.Output;
+using AMud.Core.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -280,6 +281,13 @@ public sealed class MudOutputView : UserControl
     /// <summary>Copies the selection as text with each line's timestamp (whether or not the column is shown).</summary>
     public async Task<bool> CopySelectionWithTimestampsAsync() =>
         Main.HasSelection ? await Main.CopySelectionAsync(timestamps: true) : await Live.CopySelectionAsync(timestamps: true);
+
+    /// <summary>The lines shown now: the main view's, then the live pane's when the scrollback is split (File › Print › Screen).</summary>
+    public IReadOnlyList<StyledLine> GetScreenLines() =>
+        Live.IsVisible ? [.. Main.GetVisibleLines(), .. Live.GetVisibleLines()] : Main.GetVisibleLines();
+
+    /// <summary>The selected lines with their colours (the main view's selection, else the live pane's).</summary>
+    public IReadOnlyList<StyledLine> GetSelectedLines() => (Main.HasSelection ? Main : Live).GetSelectedLines();
 
     /// <summary>Copies the selection with its colours: as HTML (and plain text), or as text with ANSI escape codes.</summary>
     public async Task<bool> CopySelectionAsync(OutputCopyFormat format)

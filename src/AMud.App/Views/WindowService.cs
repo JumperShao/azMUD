@@ -235,6 +235,30 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
 
     public void OpenUri(Uri uri) => _ = owner.Launcher.LaunchUriAsync(uri);
 
+    /// <summary>
+    /// File › Print. macOS: the system print dialog, a sheet on the main window (<see cref="MacWindows.PrintHtml"/>).
+    /// Elsewhere, or when AppKit could not lay the page out: the page is written to a temporary file and opened in the
+    /// default browser, whose Print prints it (Avalonia has no printing of its own).
+    /// </summary>
+    public async Task<string> PrintHtmlAsync(string html, string title, AMud.Core.Text.RgbColor? pageBackground)
+    {
+        var background = pageBackground is { } bg ? (bg.R / 255.0, bg.G / 255.0, bg.B / 255.0) : ((double, double, double)?)null;
+        if (MacWindows.PrintHtml(owner, html, title, background)) return "The print dialog is open.";
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "aMUD-print")).FullName;
+            var name = string.Concat(title.Select(c => Path.GetInvalidFileNameChars().Contains(c) || c is ' ' ? '-' : c));
+            var path = Path.Combine(folder, $"{name}-{DateTime.Now:yyyyMMdd-HHmmss}.html");
+            await File.WriteAllTextAsync(path, html, new System.Text.UTF8Encoding(false));
+            if (!await owner.Launcher.LaunchUriAsync(new Uri(path))) return $"Could not open {path} to print it.";
+            return "Opened in the browser: print it from there.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"Could not print: {ex.Message}";
+        }
+    }
+
     public void Quit()
     {
         if (AvaloniaApplication.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)

@@ -80,6 +80,27 @@
       <MenuItem Header="Auto Hide"
                 Command="{Binding Factory.PinDockable, FallbackValue={x:Null}}"
                 CommandParameter="{Binding ActiveDockable}" />
+      <!-- cMUD's Transparency (each window's system menu): a docked panel floats first. -->
+      <MenuItem Header="Transparency">
+        <MenuItem Header="Opaque"
+                  Command="{Binding ((docking:SessionDockFactory)Factory).Transparency.Opaque, FallbackValue={x:Null}}"
+                  CommandParameter="{Binding ActiveDockable}" />
+        <MenuItem Header="10 %"
+                  Command="{Binding ((docking:SessionDockFactory)Factory).Transparency.Ten, FallbackValue={x:Null}}"
+                  CommandParameter="{Binding ActiveDockable}" />
+        <MenuItem Header="20 %"
+                  Command="{Binding ((docking:SessionDockFactory)Factory).Transparency.Twenty, FallbackValue={x:Null}}"
+                  CommandParameter="{Binding ActiveDockable}" />
+        <MenuItem Header="30 %"
+                  Command="{Binding ((docking:SessionDockFactory)Factory).Transparency.Thirty, FallbackValue={x:Null}}"
+                  CommandParameter="{Binding ActiveDockable}" />
+        <MenuItem Header="40 %"
+                  Command="{Binding ((docking:SessionDockFactory)Factory).Transparency.Forty, FallbackValue={x:Null}}"
+                  CommandParameter="{Binding ActiveDockable}" />
+        <MenuItem Header="50 %"
+                  Command="{Binding ((docking:SessionDockFactory)Factory).Transparency.Fifty, FallbackValue={x:Null}}"
+                  CommandParameter="{Binding ActiveDockable}" />
+      </MenuItem>
       <Separator />
       <MenuItem Header="Close"
                 Command="{Binding Factory.CloseDockable, FallbackValue={x:Null}}"
