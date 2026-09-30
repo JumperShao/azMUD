@@ -12,6 +12,8 @@ Confirming sources:
 
 A second sample, `references/Aardwolf.dbm`, was used to cross-check the findings. It is an Aardwolf map created in May 2011 by a later cMUD 3.x (SQLite 3.7.0), probably with GMCP-driven mapping: 7,875 rooms, 29,346 exits, 170 zones, and no descriptions. Every structural finding below holds in both files. Numbers quoted are from `AardMap.dbm` unless a row says otherwise.
 
+A third sample, the user's own 2021 map (`references/new-cmud/CMUD/Aardwolf/Aardwolf.dbm`, cMUD 3.34, January to April 2021), is the richest: 11,554 rooms with the MUD's real room numbers, 42,825 exits, 211 zones, 67 room kinds and 11 portals, mapped through GMCP by the user's own scripts, with the session package, the map `.ini`, the `.zfg` and the layouts next to it. §15 describes what it adds; the sections below say where it confirms or corrects them.
+
 Labels used: **VERIFIED** = observed consistently in the data and/or documented. **INFERRED** = most consistent reading. **UNVERIFIED** = open question.
 
 Where this file sits in cMUD's history:
@@ -107,9 +109,9 @@ CREATE TABLE ObjectTbl ([ObjId] INTEGER PRIMARY KEY,[Name] VARCHAR(255),[IDName]
 | `IDName` | **Short Name** (help, "Other page": "the Short Name is used to display the room label ... It also can be used to identify the room with many script commands and functions"). Also called ShortID. Aardwolf uses it for area-entrance rooms. | VERIFIED |
 | `Hint` | Tooltip/hint text (1 real value: `enter well`; 12 whitespace-only) | INFERRED |
 | `Desc` | Room description, multi-line CRLF, as captured, often with leading indentation. It may include the exits line (Aardwolf `[Exits: ...]`). | VERIFIED |
-| `KindID` | Room kind → `KindTbl` (room type: colour/icon/style). All rows are 0 (`Room`). | VERIFIED |
+| `KindID` | Room kind → `KindTbl` (room type: colour/icon/style). All rows are 0 (`Room`) in `AardMap.dbm`. In the 2021 map it is the GMCP terrain: the user's `onRoomInfo` event runs `%roomkind($RoomKey, %ismember($RoomInfo.terrain, @MapData.RoomKind))`, so kind *n* is the *n*-th terrain name (§15). | VERIFIED |
 | `IconID` | → `IconTbl` (`-1` = none) | VERIFIED |
-| `RefNum` | **VNUM**: the MUD's room number, or a user-assigned number. The help says it should be unique within a zone. Not globally unique (the same vnum appears in several zones). 30 (zone, vnum) duplicates exist in the sample. In rooms added in 2009 `RefNum = ObjId` (auto-assigned). | VERIFIED |
+| `RefNum` | **VNUM**: the MUD's room number, or a user-assigned number. The help says it should be unique within a zone. Not globally unique (the same vnum appears in several zones). 30 (zone, vnum) duplicates exist in the sample. In rooms added in 2009 `RefNum = ObjId` (auto-assigned). In the 2021 map every room with flag 1024 (§4.1) holds the MUD's own number, unique across the whole map. | VERIFIED |
 | `fKey` | Legacy key. In converted zMUD-era rooms it usually equals `RefNum`. In newer rooms it is 0 or `ObjId`. Probably the old zMUD per-zone room key. Do not rely on it. | UNVERIFIED |
 | `X`,`Y`,`Z` | Position (§2) | VERIFIED |
 | `Dx`,`Dy` | Room box size override (0 = zone default) | INFERRED |
@@ -122,7 +124,7 @@ CREATE TABLE ObjectTbl ([ObjId] INTEGER PRIMARY KEY,[Name] VARCHAR(255),[IDName]
 | `Enabled` | `'Y'`/`'N'`. All `Y`. | VERIFIED |
 | `Script` | **Legacy room script** (zMUD / cMUD 2). In cMUD 3 room scripts moved into the session package as a class folder per room inside the map object, run as OnEnable (help, "New Mapper"). Format: see §4.2. | VERIFIED |
 | `Param` | Empty in the older samples. A CMUD 3.34 map uses it for room border settings (`LineCol=255\|W=2`); see §14.5. | partly VERIFIED |
-| `UserStr`, `UserInt` | User-defined values. `UserInt` is `%roomint` (version history: "Added %roomint function to set/retrieve the UserInt field of a room"). 1 `UserStr` value here (`ImmortalHomes`). | `UserInt` VERIFIED, `UserStr` INFERRED |
+| `UserStr`, `UserInt` | User-defined values. `UserInt` is `%roomint` (version history: "Added %roomint function to set/retrieve the UserInt field of a room"). `UserStr` is `%roomflags`: the 2021 map's six values (`ImmortalHomes`, `NoPortal(home)` ×4, `NoPort(run 3n)`) are what the user's `port` alias tests with `%pos("NoPortal", %roomFlags())`. | VERIFIED |
 | `Content` | "Contents" page: the room's cross-links to Database module records, as a string list such as `2sa\|6sa`. Empty strings or NULL here. See §14. | VERIFIED |
 | `Flags` | Room flag bits (§4.1) | partly INFERRED |
 | `Deleted` | Soft-delete flag `'Y'`/`'N'`. All `N`. **Importers must skip `Deleted='Y'` rows.** | INFERRED from the name and index (`IObjectTbl_Deleted`) |
@@ -147,7 +149,8 @@ Values present: `0` (19,220), `8` (9,275), `16` (153), `32` (15), `24`, `40`, `5
 |---|---|---|
 | 8 | 9,222 of 9,275 rooms with only bit 8 set have an **empty description** | "Reload description" (help: "The Reload flags ... tell the mapper whether to reload part of the room information the next time the room is entered"). INFERRED |
 | 16, 32 | `56` (8+16+32): 199 of 213 rooms have an empty name **and** an empty description | the other two reload flags (name and exits; which bit is which is UNVERIFIED, see below) |
-| 1024 | `Aardwolf.dbm` (2011): 7,871 of 7,875 rooms have `1032` = 1024+8. All of them have an empty description, and all were created by automatic (GMCP-era) mapping. | Unknown. Possibly "created from server data", or one of the options below. UNVERIFIED |
+| 1024 | `Aardwolf.dbm` (2011): 7,871 of 7,875 rooms have `1032` = 1024+8. The 2021 map: 11,541 of 11,554 rooms (`1024`, `1032`, `1036`), whose `RefNum`s are all distinct Aardwolf room numbers; the 13 rooms without it have `RefNum = ObjId` (11, auto-numbered), `0` (1) or a stale number (a leftover "Delete Me" room). | **"Real vNum"**: the room number came from the MUD. VERIFIED: Map Preferences › Appearance has "Color rooms without Real vNum" with a colour (`.ini` `ColorvNum`, `RealCol`), and the data splits exactly along the bit. |
+| 4 | The 2021 map only: 413 rooms (`1036` = 1024+8+4), 381 of them of kind 2 (`field`), 375 without a description. | Unknown (one of the options below?). UNVERIFIED |
 | 2 | `Dune.dbm` only: three rooms (`2`, `10`, `18`), consecutive new rooms created within four seconds (2020-03-07) | Unknown (one of the options below?). UNVERIFIED |
 | others | not present | "Force Entry", and "Room Name matches beginning/end of line" overrides (help, "Other page"). Bit positions UNVERIFIED |
 
@@ -195,7 +198,7 @@ CREATE TABLE ExitTbl ([ExitId] INTEGER PRIMARY KEY,[ExitIdTo] INTEGER DEFAULT -1
 | `FromID`, `ToID` | Source and destination `ObjectTbl.ObjId`. 6 exits reference missing rooms (`ToID=0` etc.). Importers must tolerate this. | VERIFIED |
 | `ExitKindID` | → `ExitKindTbl`: `0` normal, `1` door (4,418), `2` locked door (61) | VERIFIED |
 | `Name` | **Movement command**. For non-standard exits it holds the command ("Other Com": `enter portal`, `climb tree`, `say help`). The help says a non-empty value "overrides the normal movement command for the room no matter what link direction is selected". Normally empty for standard directions. A standard-direction exit may still carry a `Name`: it is drawn in its direction but traversed with the command. `Aardwolf.dbm` has DirType 0 `enter gate`, DirType 4 `climb rungs`, DirType 8 `enter bucket`. The value may contain several commands separated by `;` (`sleep bed;wake`). | VERIFIED |
-| `Param` | **Door name** used by the door command (`door`, `gate`, `pillar`). It replaces `%1` in `ExitKindTbl.Script`, e.g. `open %1` → `open gate`. If empty, the direction is used. | VERIFIED values; substitution INFERRED from the help (the zMUD-era "Door Command" used `%2` for the door name) |
+| `Param` | **Door name** used by the door command (`door`, `gate`, `pillar`; `nopass` in the 2021 map). It replaces `%2` in `ExitKindTbl.Script` (`%1` is the direction), e.g. `open %2` → `open gate`; if empty, `%2` is the map's default door name (`DefDoor`). | VERIFIED (§6) |
 | `Label` | Link label text for "broken" links (help: "Link Label ... turn off the Draw Link option ... a short line stub will be drawn ... and the label"). 1 sample: `Watchman Clan Maze`. | VERIFIED |
 | `X0,Y0,Z0,X1,Y1,Z1` | Always 0 except in one row. Probably explicit endpoint offsets. | UNVERIFIED |
 | `Distance` | Always 0. Probably an extra speedwalk cost for the link. | UNVERIFIED |
@@ -251,14 +254,14 @@ Example locked door: `18464 ↔ 18465` (rooms 8501/8502), `ExitKindID=2`, `DirTy
 | 2 | Locked Door | `unlock %1;open %1` | **3** | 0 (black) | default | default |
 
 - `Flags`: bit0 = door, bit1 = locked (INFERRED from the rows: door=1, locked door=1|2).
-- `Script`: command(s) sent before traversing a link of this kind while speedwalking. `%1` = the exit's `Param` (door name), or the direction if the name is empty (INFERRED). The help: "The open door command is only issued when traversing a link that is marked as a door. By default, the open door command just uses the direction of the door."
+- `Script`: command(s) sent before traversing a link of this kind while speedwalking. **`%1` = the direction of the door, `%2` = the door name** (the exit's `Param`), and when the exit has no name `%2` is the map's default door name (`.ini` `DefDoor`, `door`). VERIFIED: Map Preferences › Strings and Doors says "The door string is sent to open doors during walking. Use %1 for the direction of the door, and %2 for the door name" and "Default door name if %2 is not defined"; the help: "By default, the open door command just uses the direction of the door ... use the %2 parameter in the Door Command string ... to represent the name of the door". The 2021 map's kinds are `opendoor %1 %2` and `opendoor %1 %2 1`, which call the user's alias `opendoor` with `<arglist>$Direction, $DoorFlags, $IsLocked</arglist>` (6 doors carry the name `nopass`). The Strings and Doors page edits these two scripts (the door and locked-door strings). (aMUD substituted the door name for both before October 2026.)
 - `Style`, `Color`, `InnerWidth`, `InnerColor`, `FillColor`, `DoorColor`: line style and colours used to draw links of this kind. The door marker fill is white for doors and black for locked doors.
 - `ParentID` gives a tree of kinds (`-1` = root), `DrawDef` = "use default drawing" (Y/N), and `MetaID`/`IconID`/`Dx` are unused (-1/0).
 - Users may add kinds. The third-party converter adds "Zone Boundary Door" and similar.
 
 ## 7. `KindTbl`: room kinds (room types)
 
-Only the default row: `(KindId 0, Name 'Room', Color clNone, IconID -1, StyleID 0, ParentID -1, DrawDef 'Y', Pen 0, Flags 0, Script NULL)`. A room kind supplies the default colour, icon, style, border pen and drawing for rooms with that `KindID`. cMUD 3 added "room types directly from CMUD" and room border colour and width (version history), probably via `Color`/`Pen`/`Flags` (UNVERIFIED). `%roomkind` reads and sets it. The version history also notes "`%roomkind(,0)` now resets the Do Not Enter flag", so kind 0 is tied to cost.
+Only the default row in the 2009 map: `(KindId 0, Name 'Room', Color clNone, IconID -1, StyleID 0, ParentID -1, DrawDef 'Y', Pen 0, Flags 0, Script NULL)`. The 2011 map has 61 kinds and the 2021 map 67: `0 unknown`, then Aardwolf's GMCP terrain names in the order the MUD lists them (`1 city`, `2 field`, `3 forest`, `4 hills`, … `66 inside`), a few with a colour (`city` 52479, `field` 52377, `forest` 6723891, water kinds 16737843), `DrawDef` as the integer 1. A room kind supplies the default colour, icon, style, border pen and drawing for rooms with that `KindID`. cMUD 3 added "room types directly from CMUD" and room border colour and width (version history), probably via `Color`/`Pen`/`Flags` (UNVERIFIED). `%roomkind` reads and sets it. The version history also notes "`%roomkind(,0)` now resets the Do Not Enter flag", so kind 0 is tied to cost.
 
 ## 8. `ZoneTbl`: zones (areas)
 
@@ -325,7 +328,7 @@ Empty. `(IconId, Bitmap BLOB, Filename, UID1, UID2, UserID, Modified)` holds roo
 
 - **NoteTbl** (226): `(NoteId, ObjID → room, Note TEXT (CRLF multi-line), Category 0, Flags 0, UserID, Deleted 'N', Modified)`. This is the room **Notes** field. Aardwolf users stored mob names in it (`Palor Toff\r\nShi'gach`). Several notes per room are possible (`INoteTbl_ObjID`, `Category`). Skip `Deleted='Y'`.
 - **FavTbl** (2): `(FavId, Name, KindID, ParentID → FavId (folder tree, -1 root), ObjID → room)`. Favourite rooms (help: "Add To Favorites", displayed as a tree), e.g. `(2, 'jolly farmer', 0, -1, 40231)`. Every sample row has `KindID=0` and a room; in `Discworld.dbm` a favourite room is also the parent of three others (§14.4). Folder rows presumably have `ObjID=-1` (UNVERIFIED: no sample has one). aMUD writes folders with `ObjID=-1` and `KindID=-1` (the column default) and recognises them by `ObjID` alone.
-- **PortalTbl** (0 rows): `(PortalId, ToID → room, Cost, ZoneID, Name = command, Flags, Enable 'Y'/'N', Modified)`. **Portals** are commands usable from **any** room, such as `recall`, that lead to a fixed room. The speedwalk algorithm considers them (`#PORTAL`, `%portal`, `%portalenabled`). `ZoneID` is probably the zone restriction, with -1 = global (UNVERIFIED).
+- **PortalTbl** (0 rows in the 2009 map, 11 in 2021): `(PortalId, ToID → room, Cost, ZoneID, Name = command, Flags, Enable 'Y'/'N', Modified)`. **Portals** are commands usable from **any** room, such as `recall`, that lead to a fixed room. The speedwalk algorithm considers them (`#PORTAL`, `%portal`, `%portalenabled`). `ZoneID` is probably the zone restriction, with -1 = global (UNVERIFIED). The 2021 rows are Aardwolf portal commands: `(3, 801, 1, -1, 'port aylor', 0, 'Y')`, `port amulet`, `port thalos`, `port South Seas`, …, all with `Cost 1`, `ZoneID -1`, `Flags 0`; ids start at 2 and `VersTbl.PortalID` is 13.
 - **VersTbl** (1 row): `VersNum=42` is the schema version. All other columns (`IconID, MetaID, DrawID, KindID, FavID, ZoneID, ObjID, ExitKindID, NoteID, StyleID, ExitID, PortalID, DirID`) are **next-id counters** for their tables (VERIFIED: each equals `max(id)+1`).
 - **DirTbl** (10): see §3.
 
@@ -338,7 +341,7 @@ Empty. `(IconId, Bitmap BLOB, Filename, UID1, UID2, UserID, Modified)` holds roo
 3. Load exits and resolve `FromID`/`ToID`. Drop or flag exits whose rooms are missing.
 4. Build links: pair by `ExitIdTo` when it is mutual, otherwise treat the exit as one-way. Where the pairing is broken, fall back to matching the reverse direction between the same two rooms.
 5. Movement command for an exit: if `Name` is non-empty, use `Name`. Otherwise use the direction command, `DirTbl.DirName` or the package direction settings.
-6. Door handling: if `ExitKindID` is a door kind, prefix the move with the kind's `Script`, replacing `%1` with `Param` (or with the direction if `Param` is empty).
+6. Door handling: if `ExitKindID` is a door kind, prefix the move with the kind's `Script`, replacing `%1` with the direction and `%2` with `Param` (or with the `.ini`'s `DefDoor` if `Param` is empty).
 7. Cost: room `Cost` (2147483647 = never enter); `Distance` is probably an extra link cost.
 8. Notes from `NoteTbl`, favourites from `FavTbl`, labels from `DrawTbl`, bends from `MetaTbl`.
 
@@ -381,6 +384,8 @@ These were confirmed against both sample maps while building `AMud.Mapper`. Wher
 - **`%walk` output format** is `.3n2e(enter portal)w`: a leading `.`, runs of direction characters with counts, and other commands in parentheses. The Aardwolf `rrun` alias in `Mapper.pkg` confirms it. (Core's `IMapService.GetSpeedwalk` doc comment had this wrong.)
 - **`MetaTbl.DrawData` header and point order.** The second header int is the byte length of the whole blob (`8 + 8n`): the 2011 map (`Aardwolf.dbm`, 9 exits with bends) has 16 for one point, 24 for two and 32 for three, and AardMap's unreferenced Meta 9 has 32 for three. Only the one-point rows converted from zMUD-era maps (AardMap Meta 1–7, 10) have 0. The 2011 map's three one-way links with two or three bends list their points from `FromID` towards `ToID`. The pairs there share one row (both halves carry its `MetaID`) and have one point each, so the order for a pair is not observable; aMUD writes it from the `FromID` of the lower `ExitId`. The bends sit on a 60-unit raster (half the 120 grid).
 - **`Direction.In`/`Out`:** cMUD has no codes for these. DirType 10 means "other" and 11 means "none". aMUD maps "other" exits named in/enter/out/leave onto In/Out.
+- **Door scripts** (October 2026, from the 2021 map and Map Preferences): `%1` is the door's direction and `%2` its name (§6); aMUD had both as the name.
+- **Flag 1024 is "real vNum"** (§4.1), and `UserStr` is `%roomflags` (§4): both VERIFIED with the 2021 map.
 
 ## 14. Room contents: objects and mobs
 
@@ -461,3 +466,40 @@ The ObjectTbl column **order** and the index **names** differ between cMUD build
    ```
    cMUD addresses tables by name, so it should ignore an extra table. That is UNVERIFIED, and so is whether cMUD's compact or convert keeps it. Delete the row when its room is deleted.
 4. Keep the reverse link (a record's Zone/Room fields) in the Database-module data, not in the map. The two directions are not kept in sync (§14.2).
+
+## 15. The 2021 map (`references/new-cmud/CMUD/Aardwolf/Aardwolf.dbm`)
+
+The user's own map, written by cMUD 3.34 between 23 January and 29 April 2021 while mapping Aardwolf through GMCP with
+the session package next to it (`Aardwolf.pkg`, cmud-package-pkg.md §10). aMUD loads it in about 0.6 s (the best of
+three, `ReferenceMapTests.Aardwolf_2021_loads_fast_with_expected_counts_and_invariants`), saves an edited copy
+without losing anything, and follows the MUD on it by room number.
+
+**Schema.** The same 14 tables, with the Dune-style (CMUD 3.34) index names (`OName`, `ExitFrom`, `ObjRef`, …; one,
+`DrawZone`, is declared on `ZoneTbl([ZoneID])`, i.e. `ZoneId`), `ServerID` before `ZoneID` at the end of `ObjectTbl`,
+and column defaults spelt `False`/`True`. Page size 1024, UTF-8, `user_version` 0, `VersNum` 42. Booleans: `Deleted`,
+`Enabled`, `Tested`, `DrawRev` are `'Y'`/`'N'` text; `KindTbl.DrawDef` and `ExitKindTbl.DrawDef` are the integer 1 (as
+in the 2011 map). `VersTbl` counters = `max(id) + 1` everywhere (`ObjID` 11937, `ExitID` 44748, `ZoneID` 212, `KindID`
+67, `PortalID` 13), and 1 for the empty tables.
+
+| Table | Rows | Notes |
+|---|---:|---|
+| `ObjectTbl` | 11,554 | Flags: `1032` 11,105, `1036` 413, `1024` 23, `8` 11, `56` 1, `0` 1. `RefNum` 0..55237, unique except one leftover pair. `Desc` NULL in 7,219 rooms, text in 4,334. `KindID` = the GMCP terrain (§7). `StyleID` -1 (3 rooms 0), `LabelDir` 11, `Color` clNone, `Cost` 0, `Param`/`Content`/`Script`/`Hint`/`IDName` empty, `UserInt` 0, 6 `UserStr` (`%roomflags`). `fKey = ObjId` (11,551), `UserID` -1, `ServerID` 0. Z from -6 to +4. |
+| `ExitTbl` | 42,825 | Flags `1` 42,414, `3` 403, `0` 7, `2` 1. Kinds: 42,520 normal, 291 doors, 14 locked doors; door names (`Param`) only `nopass` (6). 40,398 consistent pairs, 2,394 one-way, 2,074 self-loop stubs (2,046 untested), 30 `ExitIdTo` pointing at missing rows, 23 exits from room 0 (which does not exist). `MetaID` -1, or 0 (461, none). 22 "other" exits (DirType 10): 8 with a command (`climb ladder`, `wade in`, `wait`…), 14 unnamed ones in a fog maze. `Distance`, `Label`, `Script`, `Color`, `X0..Z1` unused. |
+| `ZoneTbl` | 211 | No `ZoneFile`, script, description or parent; `XScale`/`YScale` 1, `Multiplier` 100, `Divisor` 1, `DefSize` 120; `Dx` 200..2000 (the saved zoom, §8). |
+| `KindTbl` | 67 | `0 unknown` + 66 Aardwolf terrain names (§7). |
+| `ExitKindTbl` | 3 | `opendoor %1 %2`, `opendoor %1 %2 1` (§6). |
+| `PortalTbl` | 11 | `port <place>` commands (§10). |
+| `StyleTbl` | 1 | `Default`, Arial 10, colour 0 (black). |
+| `DirTbl` | 10 | As §3. |
+| `DrawTbl`, `MetaTbl`, `NoteTbl`, `FavTbl`, `IconTbl` | 0 | No labels, bends, notes, favourites or icons. |
+
+**Geometry.** Rooms are 240 apart (92% of same-zone north exits are exactly 240 up), but most sit half a cell off the
+120 grid in X: `X mod 120` is ±60 in 11,057 rooms and 0 in 497, while `Y mod 120` is 0 in 9,522. Keep raw coordinates.
+
+The file is the user's working map: on 1 October 2026 an aMUD session on Aardwolf added two exits (ids 44748 and 44749,
+from room 5993) and updated that room, giving it room 803's real vnum 26151 through a Look reload while the marker was in the wrong room (aMUD's reload no longer copies a vnum another room holds as its real one). The numbers above are cMUD's rows (ids below `VersTbl`'s April 2021 counters),
+and the reference tests count them that way.
+
+**What it settles.** Flag 1024 = real vNum (§4.1); `UserStr` = `%roomflags` (§4); the door script's `%1`/`%2` (§6);
+`KindTbl` used for terrain (§7); `PortalTbl`'s layout (§10). Still open: room flag 4 (§4.1).
+

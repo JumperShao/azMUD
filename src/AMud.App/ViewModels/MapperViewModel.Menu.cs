@@ -606,9 +606,11 @@ public sealed partial class MapperViewModel
     /// <summary>
     /// Config › Import config › From zfg file / from txt file / from clipboard: reads a mapper configuration (the room
     /// capture, failure messages and walking of <see cref="MapperSettings"/>, in aMUD's text form, see
-    /// <see cref="MapperSettings.ToConfigText"/>) into the session's settings. cMUD's own <c>.zfg</c> files are binary and
-    /// undocumented (docs/formats/cmud-other-files.md §1), so a binary one is refused; a text <c>.zfg</c> is read as aMUD's
-    /// text, and its <c>[Options]</c> keys are applied to the open map as <c>#CONFIG</c> does.
+    /// <see cref="MapperSettings.ToConfigText"/>) into the session's settings. A binary cMUD <c>.zfg</c> is read with
+    /// <see cref="CmudMapperConfigFile"/> (docs/formats/cmud-other-files.md §1): of its partly decoded layout, the prompt
+    /// trigger pattern is imported (a zScript pattern is converted to a regex, <see cref="ScriptAnalysis.CompilePattern"/>); a blank one (cMUD's defaults) or one in an
+    /// unknown layout imports nothing. A text <c>.zfg</c> is read as aMUD's text, and its <c>[Options]</c> keys are applied
+    /// to the open map as <c>#CONFIG</c> does.
     /// </summary>
     [RelayCommand]
     public async Task<bool> ImportConfigAsync(string? source)
@@ -629,11 +631,7 @@ public sealed partial class MapperViewModel
             try
             {
                 var bytes = await File.ReadAllBytesAsync(path);
-                if (Array.IndexOf(bytes, (byte)0) >= 0)
-                {
-                    ActionText = $"{Path.GetFileName(path)} is a binary cMUD configuration, which aMUD cannot read (its format is not documented). Nothing was imported.";
-                    return false;
-                }
+                if (CmudMapperConfigFile.IsBinary(bytes)) return ImportBinaryConfig(Path.GetFileName(path), bytes);
                 text = System.Text.Encoding.UTF8.GetString(bytes);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -660,6 +658,44 @@ public sealed partial class MapperViewModel
         SaveProfile?.Invoke();
         RefreshMenuState();
         ActionText = "Mapper configuration imported.";
+        return true;
+    }
+
+    /// <summary>A binary cMUD <c>.zfg</c>: imports what its decoded layout holds (the prompt trigger pattern).</summary>
+    private bool ImportBinaryConfig(string name, byte[] bytes)
+    {
+        var zfg = CmudMapperConfigFile.Parse(bytes);
+        if (zfg is null || zfg.IsBlank)
+        {
+            ActionText = $"{name} is a blank cMUD configuration (cMUD's defaults): there is nothing to import.";
+            return false;
+        }
+        if (!zfg.IsDecoded)
+        {
+            ActionText = $"{name} is a cMUD configuration in a layout aMUD does not know (version {zfg.Version}). Nothing was imported.";
+            return false;
+        }
+        var imported = new List<string>();
+        var settings = _mapper!.Settings.Clone();
+        if (zfg.PromptPattern.Trim().Length > 0)
+        {
+            var (regex, error) = ScriptAnalysis.CompilePattern(zfg.PromptPattern, zfg.PromptIsRegex);
+            if (regex is not null)
+            {
+                settings.PromptPattern = regex;
+                imported.Add($"the prompt pattern {zfg.PromptPattern}");
+            }
+            else ActionText = $"The prompt pattern in {name} is not valid ({error}).";
+        }
+        if (imported.Count == 0)
+        {
+            ActionText = $"{name} holds nothing aMUD can use (exit keyword '{zfg.ExitKeyword}'; the other options are not decoded yet).";
+            return false;
+        }
+        _mapper.Settings = settings; // stored in the profile and applied
+        SaveProfile?.Invoke();
+        RefreshMenuState();
+        ActionText = $"Imported {string.Join(", ", imported)} from {name}.";
         return true;
     }
 

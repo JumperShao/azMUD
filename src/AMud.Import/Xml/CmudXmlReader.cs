@@ -333,6 +333,7 @@ public static partial class CmudXmlReader
             var type = CmudCodec.ParseTriggerType(typeName, out var regexType);
             var cond = new TriggerCondition
             {
+                Name = Attr(s, "name") ?? "",
                 Pattern = ChildText(s, "pattern") ?? Attr(s, "pattern") ?? "",
                 Script = ChildText(s, "value") ?? "",
                 Param = Int(Attr(s, "param")) ?? 0,

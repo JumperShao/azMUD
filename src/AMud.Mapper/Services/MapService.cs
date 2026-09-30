@@ -987,6 +987,8 @@ public sealed class MapService : IMapService
     /// <summary>
     /// <c>#CONFIG name</c>: reads a mapper configuration file from the map's folder (<c>.zfg</c> assumed; the file name
     /// only, so scripts cannot reach other folders) and applies its <c>[Options]</c> keys over the current preferences.
+    /// cMUD's own binary <c>.zfg</c> (<see cref="CmudMapperConfigFile"/>) holds no <c>[Options]</c>: it is accepted and
+    /// nothing is applied to the map (its room-capture options belong to the session's mapper settings).
     /// </summary>
     public bool LoadConfiguration(string fileName)
     {
@@ -994,7 +996,9 @@ public sealed class MapService : IMapService
         if (Path.GetExtension(name).Length == 0) name += ".zfg";
         var path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(mapFile)) ?? ".", name);
         if (!File.Exists(path)) return false;
-        ApplyPreferences(MapPreferences.Parse(File.ReadAllText(path), Preferences, configFile: true));
+        var bytes = File.ReadAllBytes(path);
+        if (CmudMapperConfigFile.IsBinary(bytes)) return true;
+        ApplyPreferences(MapPreferences.Parse(System.Text.Encoding.UTF8.GetString(bytes), Preferences, configFile: true));
         return true;
     }
 

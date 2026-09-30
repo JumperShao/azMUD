@@ -217,13 +217,27 @@ internal sealed class CmudRowBuilder
                 row.Val = PickText(raw, raw?.Val, v.Value);
                 var vt = CmudCodec.FromCoreVariableType(v.Type, out var exactType);
                 row.Subkind = PickInt(raw, raw?.Subkind ?? default, (long)vt, 0);
-                row.UserVal = PickText(raw, raw?.UserVal, v.DefaultValue);
+                // cMUD 3.34 layout (new rows, and rows read in it): userval = the JSON form, <defval> = the default value.
+                // A row in the older guessed layout (userval = the default, <json> option) keeps it.
+                var rawOptions = raw is null ? null : OptionsXml.Parse(raw.Options);
+                var modern = raw is null || CmudCodec.LooksLikeJson(raw.UserVal) || rawOptions!.Has("defval");
+                var json = v.GetExtension(CmudExtensions.Json);
+                // The JSON form of a value edited since the import is stale: cMUD would load it instead of the new value.
+                if (raw is not null && !LineEndings.EquivalentIgnoringLineEndings(raw.Val, v.Value)) json = null;
+                row.UserVal = modern ? PickText(raw, raw?.UserVal, json) : PickText(raw, raw?.UserVal, v.DefaultValue);
                 row.Options = Options(raw, o =>
                 {
                     o.Set("arglist", ArgList(raw, v.Parameters));
-                    o.Set("json", v.GetExtension(CmudExtensions.Json));
+                    if (modern)
+                    {
+                        o.Set("defval", v.DefaultValue);
+                        if (rawOptions?.Has("json") == true) o.Set("json", json);
+                    }
+                    else o.Set("json", json);
                 });
-                if (v.UseDefault) _w.Info(ImportWarningCodes.NotRepresentable, $"variable '{v.Name}': the 'use default' flag's pkg bit is unknown.");
+                var useDefault = v.UseDefault ? CmudCodec.VariableOptUseDefault : 0L;
+                if (((raw?.Opt.Or(0) ?? 0) & CmudCodec.VariableOptUseDefault) != useDefault || raw is null && useDefault != 0)
+                    row.Opt = CmudInt.Of(((raw?.Opt.Or(0) ?? 0) & ~CmudCodec.VariableOptUseDefault) | useDefault);
                 if (v.Sorted && raw is null) _w.Info(ImportWarningCodes.NotRepresentable, $"variable '{v.Name}': the 'sorted' flag's pkg bit is unknown.");
                 if (!exactType) _w.Info(ImportWarningCodes.NotRepresentable, $"variable '{v.Name}': type {v.Type} written as {vt}.");
                 return row;
@@ -247,9 +261,6 @@ internal sealed class CmudRowBuilder
                 Scripted(row, raw, t);
                 EncodeTrigger(row, raw, t.Flags, t.PatternType, t.TriggerType, t.Param, $"trigger '{Label(t)}'");
                 row.Options = Options(raw, o => SetLineColor(o, t.LineColor));
-                if (t.Conditions.Count > 0)
-                    _w.Info(ImportWarningCodes.UnverifiedMultiState,
-                        $"trigger '{Label(t)}': {t.Conditions.Count} extra state(s) written as kind-5 rows owned by the trigger (UNVERIFIED encoding).");
                 return row;
             }
             case Alarm al:
@@ -349,7 +360,6 @@ internal sealed class CmudRowBuilder
                 row.IdName = IdNameCopy(raw, f.Name);
                 Scripted(row, raw, f);
                 row.Options = Options(raw, o => o.Set("arglist", ArgList(raw, f.Parameters)));
-                if (raw is null) _w.Info(ImportWarningCodes.NotRepresentable, $"function '{f.Name}': the package encoding of functions (kind 13) is UNVERIFIED.");
                 return row;
             }
             case MenuItem mi:
@@ -386,7 +396,10 @@ internal sealed class CmudRowBuilder
                     ? raw.Subkind
                     : PickInt(raw, raw?.Subkind ?? default, (long)dir, (long)MapDirection.None);
                 var rev = string.IsNullOrEmpty(d.ReverseCharacter) ? 0 : char.ConvertToUtf32(d.ReverseCharacter, 0);
-                row.Opt = PickInt(raw, raw?.Opt ?? default, rev, 0);
+                // The stock English Directions package has the reverse character in both opt and userint; cMUD 3.34
+                // session packages have it in userint only (opt 0). Keep whichever form the row had.
+                var optOnlyInUserInt = raw is not null && raw.Opt.Or(0) == 0 && raw.UserInt.Or(0) == rev && rev != 0;
+                row.Opt = optOnlyInUserInt ? raw!.Opt : PickInt(raw, raw?.Opt ?? default, rev, 0);
                 row.UserInt = PickInt(raw, raw?.UserInt ?? default, rev, 0);
                 row.Val = raw is not null && StringList.Parse(raw.Val).SequenceEqual(d.Commands) ? raw.Val : StringList.Format(d.Commands);
                 return row;
@@ -419,16 +432,22 @@ internal sealed class CmudRowBuilder
     private static string? ArgList(CmudRow? raw, IReadOnlyList<string> parameters) =>
         NullIfEmpty(CmudCodec.ResolveArgList(raw is null ? null : OptionsXml.Parse(raw.Options).Get("arglist"), parameters));
 
-    /// <summary>An additional trigger state.</summary>
-    public CmudRow BuildCondition(TriggerCondition c, SettingExtras? ex, RowContext ctx, int triggerPriority)
+    /// <summary>
+    /// An additional trigger state (<paramref name="index"/> 0 = the trigger's second state). As cMUD 3.34 writes them:
+    /// parent = the trigger, owner = the trigger's class (<paramref name="ctx"/>), <c>idname</c> = the state's ID or its
+    /// pattern, and a new state's <c>priority</c> and <c>state</c> = the trigger's priority + the state number.
+    /// </summary>
+    public CmudRow BuildCondition(TriggerCondition c, SettingExtras? ex, RowContext ctx, int triggerPriority, int index = 0)
     {
         var raw = KindOrNull(ex?.PackageRow, CmudKind.Trigger);
         var row = Start(raw, CmudKind.Trigger, ctx);
         row.Name = PickText(raw, raw?.Name, c.Pattern);
-        row.IdName = IdNameCopy(raw, c.Pattern);
+        row.IdName = IdNameWithId(raw, c.Name, c.Pattern);
         row.Val = PickText(raw, raw?.Val, c.Script, script: true);
         row.Valkind = PickInt(raw, raw?.Valkind ?? default, CmudCodec.ValkindFromLanguage(c.Language), 0);
-        row.Priority = PickInt(raw, raw?.Priority ?? default, raw?.Priority.Or(triggerPriority) ?? triggerPriority, 0);
+        var priority = triggerPriority + index + 1;
+        row.Priority = PickInt(raw, raw?.Priority ?? default, raw?.Priority.Or(priority) ?? priority, 0);
+        if (raw is null) row.State = row.Priority;
         EncodeTrigger(row, raw, c.Flags, c.PatternType, c.ConditionType, c.Param, $"trigger state '{c.Pattern}'");
         row.Options = Options(raw, o => SetLineColor(o, c.LineColor));
         return row;

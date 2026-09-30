@@ -128,7 +128,7 @@ Configuration options (help, "Manual Mapper configuration"). They are stored by 
   - Links follow `FromID → ToID`; one-way links go only forward. `ExitTbl.Distance` may add cost (UNVERIFIED).
   - **Portals** (`PortalTbl`, `#PORTAL name [room]`) are edges from every room to the portal room, with the portal's cost. `%portalenabled` can switch them off. Example: `#PORTAL "cast recall"` = "Sets the current room to be the location of the cast recall portal".
   - The path runs across zones through zone links. `zone = -1` restricts `#WALK`/`%walk` to the current zone.
-- **Emitted commands**: each link produces its movement text. That is the link's `Name` (Other command) if one is set; otherwise the direction's speedwalk character or command (`%walk` returns a speedwalk string such as `3n2e`, with non-standard commands in parentheses). Door links first emit the exit kind's script with `%1` = the door name (`open %1`, `unlock %1;open %1`), or the default door command. The Aardwolf `rrun` alias post-processes `%walk` output: `.` → `ru `, `(` → `;`, `)` → `;ru ` (observed). This shows the `%walk` format: runs of directions, with non-directional commands in `(...)`.
+- **Emitted commands**: each link produces its movement text. That is the link's `Name` (Other command) if one is set; otherwise the direction's speedwalk character or command (`%walk` returns a speedwalk string such as `3n2e`, with non-standard commands in parentheses). Door links first emit the exit kind's script with `%1` = the door's direction and `%2` = the door name (`open %1`, `unlock %1;open %1`; Map Preferences › Strings and Doors: "Use %1 for the direction of the door, and %2 for the door name"), `%2` falling back to the default door name (`DefDoor`). The Aardwolf `rrun` alias post-processes `%walk` output: `.` → `ru `, `(` → `;`, `)` → `;ru ` (observed). This shows the `%walk` format: runs of directions, with non-directional commands in `(...)`.
 - **Walk modes** (`%walkmode`: 0 Fast, 1 Safe, 2 Slow; `[Options] MapSpeed`):
   - *Fast*: all steps are sent at once and the marker jumps to the destination.
   - *Safe*: all steps are sent. The marker moves one room at a time, as each step is **confirmed**.
@@ -180,7 +180,7 @@ See `../formats/cmud-other-files.md` §1–2: `*.ini` `[Options]`/`[Startup]`/`[
 - `SendDoorDir`
 - `AutoDoor`
 - `PromptStepSafe`, `PromptStepSlow` and `BlankPrompt`: whether a prompt or a blank line counts as a speedwalk step confirmation
-- `MaxSteps`
+- `MaxSteps`: "Maximum steps in Safe mode", how many steps a Safe walk sends before waiting (0 = all)
 - `ConnectStub`, `AutoConnect` and `AutoDiag`: auto-linking
 - `StartRoom` and `RecallRoom`
 

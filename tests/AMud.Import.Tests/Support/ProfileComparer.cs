@@ -140,6 +140,7 @@ internal static class ProfileComparer
                     Eq($"Cond[{i}].Pattern", cx.Pattern, cy.Pattern);
                     Eq($"Cond[{i}].PatternType", cx.PatternType, cy.PatternType);
                     Eq($"Cond[{i}].ConditionType", cx.ConditionType, cy.ConditionType);
+                    Eq($"Cond[{i}].Name", cx.Name, cy.Name);
                     Eq($"Cond[{i}].Param", cx.Param, cy.Param);
                     Eq($"Cond[{i}].Script", cx.Script, cy.Script);
                     Eq($"Cond[{i}].Language", cx.Language, cy.Language);

@@ -268,8 +268,10 @@ which is already a real dialog here.
     Clipboard), Save Config (saves the session's profile, where the configuration lives) and Configuration Settings…
     (Preferences › Mapper for the session). The configuration is the session's `MapperSettings` (room capture, failure
     messages, walking) as text: a `[Mapper]` section with the `amud.mapper.*` keys without the prefix, one `failure=`
-    line per message (`MapperSettings.ToConfigText`/`FromConfigText`; cMUD's own export format is not documented). cMUD's
-    `.zfg` files are binary and undocumented, so a binary `.zfg` is refused; a text one is read as above, and its
+    line per message (`MapperSettings.ToConfigText`/`FromConfigText`; cMUD's own export format is not documented). A
+    binary cMUD `.zfg` is read with `CmudMapperConfigFile` (docs/formats/cmud-other-files.md §1): of its partly decoded
+    layout the prompt trigger pattern is imported (converted to a regex unless its PERL flag is set); a blank one
+    (cMUD's defaults) or one in an unknown layout imports nothing and says why. A text `.zfg` is read as above, and its
     `[Options]` keys are applied to the open map as `#CONFIG` does;
   * **Help**: Getting Started with the Mapper, Editing the Map, Configuring the Mapper, Using Zones and Speedwalking with
     the Map open topics of the mapper reference (`docs/reference/zmud-mapper.md`) in the help window;
@@ -568,9 +570,10 @@ sessions window); Cancel keeps the edited session selected. New and Duplicate cr
 saved sessions only when saved (Revert or Discard drops it; connecting to it asks to save it first); Delete asks for
 confirmation (a never-saved draft is just dropped). Only the fields that were edited are written on Save, so changes a
 running session made meanwhile (AutoLog filling in the character) are kept. **Import cMUD
-Sessions…** reads cMUD's global session list (`sessions.db`, `CmudSessionList`): the schema is undocumented, so as in
-AMud.Import's session-folder importer every table with a host column is read, with the name, port, character,
-password and folder from the columns whose names suggest them; sessions whose name is already in the list are
+Sessions…** reads cMUD's global session list (`sessions.db`, `CmudSessionList` over AMud.Import's `CmudSessionsDb`):
+cMUD 3.x's `chardb` sessions with their host from the `hosts` table when their own is empty (as cMUD 3.34 stores
+them), the session folder found next to `sessions.db` when the recorded Windows folder is not on this machine, and a
+heuristic (every table with a host column) for other files; sessions whose name is already in the list are
 skipped, passwords go to the credential store. Persisted via `IProfileStore` → `NativeProfileStore`, one session folder
 per profile (`~/.aMUD/sessions/<session>/session.amud.json`, see *Where aMUD keeps your data*). A "Demo World" profile
 is created on first run. Each session shows its **icon** (cMUD's Image file, `Profile.SessionIcon`: an image file,
@@ -1147,7 +1150,8 @@ it).
 `docs/formats/cmud-other-files.md` §3): the session's window becomes the output, a caption with "map" the map,
 "Status Window" the status window, "Status" the status strip, other captions named windows; tab containers become tabs, containers side-by-side or
 stacked splits (by their screen rectangles, sized in proportion), floating sites floating windows; cMUD's editor,
-reference and closed windows are left out. File › Import cMUD Layout… applies one to the active tab, and File › Import
+reference, Room Properties, package-editor panels and closed windows are left out, and a layout with nothing docked in
+the main form (every window floating, as the user's 2021 layout) gives the output alone plus the floating windows. File › Import cMUD Layout… applies one to the active tab, and File › Import
 cMUD/zMUD Settings… brings the `.xly` next to the imported package along.
 
 **Theme.** The dock chrome uses the `Dock*` brushes of `Styles/Theme.axaml` (dark and light) and `Styles/Dock.axaml`
@@ -1286,7 +1290,8 @@ transcript is how you check what happened.
   New/Rename/Delete Zone (asked, undoable), Keyboard Creation (a new linked room, following links, the keypad, nothing
   sent), Recall and the recall and start locations (a session opening the map starts there until it is cleared), Look
   and Find (the map's look command sent, the location corrected), the configuration exported and imported through a text
-  file and the clipboard, a binary `.zfg` refused and a text one applied, Configuration Settings and Help;
+  file and the clipboard, a blank binary `.zfg` refused, the 2021 layout's prompt pattern imported and a text one
+  applied, Configuration Settings and Help;
 * the preferences (`PreferencesTests`, `PreferenceConsumerTests`): the registry (every definition placed, typed,
   stored, its default canonical; cMUD's IDs and the older aliases), normalisation (cMUD's `-1`, Delphi `TColor`
   numbers, choice indexes, ranges), the session → All sessions → default fallback, change notification per level and
@@ -1365,8 +1370,8 @@ transcript is how you check what happened.
   floating windows hidden while another tab is active), Layout › Panels closing and reopening tools (a floating one where
   it was; the status bar staying closed), and no binding errors in either theme;
 * `CmudLayoutImportTests`: a cMUD `.xly` (the shape of Aardwolf's) as a layout: tabs, splits and proportions, a
-  floating map, closed windows left out, applied to a session, and the real `references/aardwolf/aardwolf.xly`
-  (skipped when absent);
+  floating map, closed windows left out, applied to a session, a layout with every window floating, and the real
+  `references/aardwolf/aardwolf.xly` and the 2021 `references/new-cmud/CMUD/Aardwolf/Aardwolf.xly` (skipped when absent);
 * scripting (`ScriptingTests`, real engines on a real `ClientSession` against `LoopbackMud`): aliases, #commands,
   speedwalks, zScript triggers (gag, #SUB, #ECHO, captures), Lua triggers, the zs bridge (`zs.cmd`/`func`/`sys`/
   `execfunc`/`eval`, Lua `#FUNCTION`s called from zScript), onLoad/onConnect handlers in both languages, editor edits

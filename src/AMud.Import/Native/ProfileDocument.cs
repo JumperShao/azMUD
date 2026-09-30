@@ -121,6 +121,7 @@ internal sealed class TriggerDto : ScriptedDto
 
 internal sealed class ConditionDto
 {
+    public string? Name { get; set; }
     public string Pattern { get; set; } = "";
     public TriggerPatternType? PatternType { get; set; }
     public TriggerConditionType? ConditionType { get; set; }

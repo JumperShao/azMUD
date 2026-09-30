@@ -187,8 +187,9 @@ public static class CmudPackageReader
             return c != 0 ? c : a.Id.CompareTo(b.Id);
         }
 
-        // Multi-state trigger sub-states: UNVERIFIED encoding. A kind-5 row whose owner (differing from parent) or parent
-        // is another kind-5 row is taken as an additional state of that trigger.
+        // Multi-state trigger sub-states. cMUD 3.34 (the user's 2021 package, 13 states) stores a state as a kind-5 row whose
+        // parent is the trigger (the first state) and whose owner is the trigger's class. A row whose owner (differing from
+        // its parent) is a trigger, the layout aMUD guessed before any sample existed, is still read as a state.
         private bool TryGetConditionOwner(CmudRow r, out long ownerId)
         {
             ownerId = 0;
@@ -338,13 +339,17 @@ public static class CmudPackageReader
                     var sub = row.Subkind.Or(0);
                     if (!Enum.IsDefined(typeof(CmudVariableType), (int)sub))
                         _w.Warn(ImportWarningCodes.UnknownSubkind, $"variable type {sub} is unknown; imported as Auto.", Loc(row));
+                    // cMUD 3.34 (the user's 2021 package): userval = the JSON form of record/list variables, <defval> = the
+                    // default value, opt bit 0 = Use Default. Older guess (no sample had one): userval = the default value.
+                    var jsonInUserVal = CmudCodec.LooksLikeJson(row.UserVal);
                     var v = Leaf(target, new Variable
                     {
                         Name = row.Name ?? "", Value = row.Val ?? "", Type = CmudCodec.ToCoreVariableType((CmudVariableType)sub),
-                        DefaultValue = NullIfEmpty(row.UserVal),
+                        DefaultValue = opts.Get("defval") ?? (jsonInUserVal ? null : NullIfEmpty(row.UserVal)),
+                        UseDefault = (row.Opt.Or(0) & CmudCodec.VariableOptUseDefault) != 0,
                     }, row);
                     v.Parameters.AddRange(CmudCodec.ParseArgList(opts.Get("arglist")));
-                    if (opts.Get("json") is { } json) v.SetExtension(CmudExtensions.Json, json);
+                    if ((opts.Get("json") ?? (jsonInUserVal ? row.UserVal : null)) is { } json) v.SetExtension(CmudExtensions.Json, json);
                     break;
                 }
                 case CmudKind.Path:
@@ -408,7 +413,7 @@ public static class CmudPackageReader
                     {
                         Name = DeriveId(row.Name, row.IdName), Caption = row.Name ?? "", SubMenuClass = NullIfEmpty(opts.Get("submenu")),
                     }, row);
-                    _w.Info(ImportWarningCodes.UnverifiedBits, "menu item encoding (kind 9) is unverified (no sample); raw row kept.", Loc(row));
+                    _w.Info(ImportWarningCodes.UnverifiedBits, "menu item options (kind 9) are unverified (one sample); raw row kept.", Loc(row));
                     break;
                 case CmudKind.TabWord:
                     Leaf(target, new TabWord { Name = row.Name ?? "", Value = NullIfEmpty(row.Val) }, row);
@@ -455,8 +460,6 @@ public static class CmudPackageReader
             var ex = _data.For(t);
 
             if (states is null) return;
-            _w.Info(ImportWarningCodes.UnverifiedMultiState,
-                $"trigger has {states.Count} additional state row(s); the pkg encoding of trigger states is unverified.", Loc(row));
             for (var i = 0; i < states.Count; i++)
             {
                 var s = states[i];
@@ -464,6 +467,7 @@ public static class CmudPackageReader
                 var so = OptionsXml.Parse(s.Options);
                 var cond = new TriggerCondition
                 {
+                    Name = DeriveId(s.Name, s.IdName),
                     Pattern = s.Name ?? "",
                     ConditionType = CmudCodec.ToCoreTriggerType(sst, out _),
                     Param = (int)s.UserInt.Or(0),

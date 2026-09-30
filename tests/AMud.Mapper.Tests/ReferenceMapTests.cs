@@ -162,6 +162,137 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         Assert.Equal(22903, db.GetRoom(1)!.Vnum);
     }
 
+    /// <summary>The user's 2021 cMUD 3.34 map (references/new-cmud/CMUD/Aardwolf/Aardwolf.dbm; docs/formats/cmud-map-dbm.md §15).</summary>
+    private const string Map2021 = "new-cmud/CMUD/Aardwolf/Aardwolf.dbm";
+
+    [Fact]
+    public void Aardwolf_2021_loads_fast_with_expected_counts_and_invariants()
+    {
+        var path = TestMaps.Reference(Map2021);
+        if (path is null)
+        {
+            output.WriteLine($"references/{Map2021} not present; skipped.");
+            return;
+        }
+        MapDatabase.Load(path); // warm-up
+        MapDatabase db = null!;
+        var best = long.MaxValue;
+        for (var i = 0; i < 3; i++)
+        {
+            var sw = Stopwatch.StartNew();
+            db = MapDatabase.Load(path);
+            best = Math.Min(best, sw.ElapsedMilliseconds);
+        }
+        output.WriteLine($"2021 Aardwolf.dbm: {db.Rooms.Count} rooms, {db.Exits.Count} exits, {db.Zones.Count} zones loaded in {best} ms (best of 3)");
+        Assert.True(best < 1500, $"the fastest of three loads took {best} ms");
+
+        // The counts of the file as cMUD left it (29 April 2021). It is the user's live map, so a session may have added
+        // rows since: exits are counted up to cMUD's last id and the id counters may only have grown.
+        Assert.Equal(11554, db.Rooms.Count(r => r.Id < 11937));
+        Assert.Equal(42825, db.Exits.Count(e => e.Id < 44748));
+        Assert.Equal(211, db.Zones.Count);
+        Assert.Equal(67, db.RoomKinds.Count);
+        Assert.Equal(3, db.ExitKinds.Count);
+        Assert.Equal(11, db.Portals.Count);
+        Assert.Empty(db.Labels);
+        Assert.Empty(db.Notes);
+        Assert.Empty(db.Favorites);
+        Assert.True(db.Version.GetCounter("ObjID") >= 11937);
+        Assert.True(db.Version.GetCounter("ExitID") >= 44748);
+        Assert.True(db.Version.GetCounter("PortalID") >= 13);
+
+        // Flag 1024 is "real vNum" (Map Preferences › Appearance › "Color rooms without Real vNum"): the 11,541 rooms that
+        // have it carry the MUD's room number, unique across the map; the 13 without it have RefNum = ObjId (auto-numbered)
+        // or none, apart from one leftover "Delete Me" room.
+        // (Rooms a later session changed are left out: on 1 October 2026 one gave room 5993 room 803's vnum.)
+        var real = db.Rooms.Where(r => r.Id < 11937 && r.Flags.HasFlag(RoomFlags.RealVnum)).ToList();
+        Assert.Equal(11541, real.Count);
+        var asCmudLeftThem = real.Where(r => string.CompareOrdinal(r.Modified, "2021-05") < 0).ToList();
+        Assert.True(asCmudLeftThem.Count >= 11540);
+        Assert.Equal(asCmudLeftThem.Count, asCmudLeftThem.Select(r => r.Vnum).Distinct().Count());
+        var unflagged = db.Rooms.Where(r => r.Id < 11937 && !r.Flags.HasFlag(RoomFlags.RealVnum)).ToList();
+        Assert.Equal(13, unflagged.Count);
+        Assert.Equal(11, unflagged.Count(r => r.Vnum == r.Id));
+        Assert.Equal(2, real.Count(r => r.Vnum == r.Id)); // coincidences: vnum 4178/4179 in rooms 4178/4179
+
+        // Doc examples: the forest entrance of the old test, the recall room and a portal.
+        var entrance = db.RoomsByVnum(27994).Single();
+        Assert.Equal((10, "The Entrance to a Large Forest", 2), (entrance.Id, entrance.Name, entrance.ZoneId));
+        Assert.Equal("forest", db.RoomKinds.Get(entrance.KindId)!.Name);
+        Assert.Equal("The Grand City of Aylor", db.GetRoom(538)!.Name);
+        var aylor = db.Portals.Single(p => p.Command == "port aylor");
+        Assert.Equal((801, 1, -1), (aylor.ToId, aylor.Cost, aylor.ZoneId));
+        Assert.Equal("opendoor %1 %2", db.ExitKinds.Get(1)!.Script);
+
+        // Geometry: rooms sit 240 apart; 92% of same-zone north exits go exactly 240 up.
+        var north = db.Exits.Where(e => e.Direction == MapDir.North && db.GetRoom(e.FromId) is { } f && db.GetRoom(e.ToId) is { } t && f.ZoneId == t.ZoneId)
+            .Select(e => (db.GetRoom(e.FromId)!, db.GetRoom(e.ToId)!)).ToList();
+        Assert.True(north.Count(p => p.Item2.Y - p.Item1.Y == -240 && p.Item2.X == p.Item1.X) > north.Count * 0.9);
+        // Pairing, stubs, and the 23 exits of room 0 (a room that does not exist) the loader must tolerate.
+        Assert.True(db.Exits.Count(e => e.Reverse is not null) >= 40398);
+        Assert.True(db.Exits.Count(e => e.IsStub && e.ToId == e.FromId) >= 2000);
+        Assert.Equal(23, db.Exits.Count(e => e.FromId == 0));
+    }
+
+    [Fact]
+    public void Aardwolf_2021_follows_west_and_east_from_the_forest_entrance_by_gmcp_room_number()
+    {
+        var path = TestMaps.Reference(Map2021);
+        if (path is null)
+        {
+            output.WriteLine($"references/{Map2021} not present; skipped.");
+            return;
+        }
+        var map = new MapService(MapDatabase.Load(path), AMud.Mapper.Directions.DirectionTable.English);
+        var tracker = map.Tracker;
+        Assert.True(map.SetCurrentRoom(10));
+        tracker.NotifyMove("w");
+        tracker.OnRoomInfo(new AMud.Mapper.Tracking.RoomObservation { Name = "Within the Dragon's Eye Forest", Vnum = 12069 });
+        Assert.Equal(66, tracker.CurrentRoomId);
+        tracker.NotifyMove("e");
+        tracker.OnRoomInfo(new AMud.Mapper.Tracking.RoomObservation { Name = "The Entrance to a Large Forest", Vnum = 27994 });
+        Assert.Equal(10, tracker.CurrentRoomId);
+        // A GMCP room number alone finds the room anywhere on this map (real vnums are unique).
+        Assert.Equal(538, map.Database.RoomsByVnum(32418).Single().Id);
+    }
+
+    [Fact]
+    public void Aardwolf_2021_survives_edit_save_reload_on_a_copy()
+    {
+        var path = TestMaps.Reference(Map2021);
+        if (path is null)
+        {
+            output.WriteLine($"references/{Map2021} not present; skipped.");
+            return;
+        }
+        var copy = TestMaps.TempPath("aardwolf-2021-copy");
+        Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+        File.Copy(path, copy);
+        try
+        {
+            var service = MapService.Open(copy);
+            var counts = (service.Database.Rooms.Count, service.Database.Exits.Count, service.Database.Portals.Count);
+            service.SetRoomProperty(10, "name", "Edited by aMUD");
+            service.Editor.AddNote(10, "note from aMUD");
+            service.Save();
+            var re = MapDatabase.Load(copy);
+            Assert.Equal("Edited by aMUD", re.GetRoom(10)!.Name);
+            Assert.Contains("note from aMUD", re.GetRoom(10)!.NoteText);
+            Assert.Equal(counts, (re.Rooms.Count, re.Exits.Count, re.Portals.Count));
+            Assert.Equal(11541, re.Rooms.Count(r => r.Id < 11937 && r.Flags.HasFlag(RoomFlags.RealVnum)));
+            // This file's booleans: KindTbl/ExitKindTbl.DrawDef are integers, ObjectTbl.Deleted is 'N'; both kept.
+            Assert.Equal("integer", TestMaps.Scalar(copy, "SELECT typeof(DrawDef) FROM KindTbl LIMIT 1"));
+            Assert.Equal("N", TestMaps.Scalar(copy, "SELECT Deleted FROM ObjectTbl WHERE ObjId = 10"));
+            // The note takes VersTbl's next NoteID (1: the table was empty) and bumps it.
+            Assert.Equal(1L, TestMaps.Scalar(copy, "SELECT NoteId FROM NoteTbl WHERE ObjID = 10"));
+            Assert.Equal(2L, TestMaps.Scalar(copy, "SELECT NoteID FROM VersTbl"));
+        }
+        finally
+        {
+            File.Delete(copy);
+        }
+    }
+
     [Fact]
     public void Real_map_survives_edit_save_reload_on_a_copy()
     {

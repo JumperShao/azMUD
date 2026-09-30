@@ -98,6 +98,7 @@ public static class CmudPackageWriter
         public bool IsObject;
         public bool IsPrimary;
         public int TriggerPriority;
+        public int StateIndex;    // condition rows: 0 = the trigger's second state
     }
 
     internal static List<CmudRow> BuildRows(Profile profile, CmudProfileData data, CmudExportOptions options, ImportWarningList w)
@@ -157,7 +158,7 @@ public static class CmudPackageWriter
                         nodes.Add(new Node
                         {
                             Source = t.Conditions[i], Ex = cex, Container = container, Owner = node,
-                            PreferredId = cex?.PackageRow?.Id, TriggerPriority = t.Priority,
+                            PreferredId = cex?.PackageRow?.Id, TriggerPriority = t.Priority, StateIndex = i,
                         });
                     }
             }
@@ -197,8 +198,10 @@ public static class CmudPackageWriter
         var rows = new List<CmudRow>();
         foreach (var n in nodes)
         {
-            var parent = n.Container is null ? CmudInt.Of(CmudRow.NoParent) : CmudInt.Of(n.Container.Id);
-            var owner = n.Owner is not null ? CmudInt.Of(n.Owner.Id) : parent;
+            var container = n.Container is null ? CmudInt.Of(CmudRow.NoParent) : CmudInt.Of(n.Container.Id);
+            // A trigger state's parent is its trigger and its owner the trigger's class (cMUD 3.34); other rows own themselves.
+            var parent = n.Owner is not null ? CmudInt.Of(n.Owner.Id) : container;
+            var owner = container;
             var ctx = new RowContext(n.Id, parent, owner, CmudInt.Of(PkgIdOf(n)));
             CmudRow? row = n.Source switch
             {
@@ -206,7 +209,7 @@ public static class CmudPackageWriter
                 ClassFolder f when n.IsObject => builder.BuildObject(f, n.Ex, ctx, null),
                 ClassFolder f => builder.BuildClass(f, n.Ex, ctx),
                 SettingItem s => builder.BuildLeaf(s, n.Ex, ctx),
-                TriggerCondition c => builder.BuildCondition(c, n.Ex, ctx, n.TriggerPriority),
+                TriggerCondition c => builder.BuildCondition(c, n.Ex, ctx, n.TriggerPriority, n.StateIndex),
                 PreservedSetting p => CmudRowBuilder.BuildPreserved(p, ctx),
                 _ => null,
             };

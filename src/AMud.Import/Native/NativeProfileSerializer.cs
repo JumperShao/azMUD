@@ -191,7 +191,7 @@ public static class NativeProfileSerializer
                 LineColor = t.LineColor,
                 Conditions = t.Conditions.Count == 0 ? null : t.Conditions.Select((c, i) => new ConditionDto
                 {
-                    Pattern = c.Pattern, PatternType = c.PatternType == TriggerPatternType.ZMud ? null : c.PatternType,
+                    Name = NullIfEmpty(c.Name), Pattern = c.Pattern, PatternType = c.PatternType == TriggerPatternType.ZMud ? null : c.PatternType,
                     ConditionType = c.ConditionType == TriggerConditionType.Pattern ? null : c.ConditionType,
                     Param = c.Param == 0 ? null : c.Param, Flags = c.Flags, LineColor = c.LineColor,
                     Language = c.Language == ScriptLanguage.ZScript ? null : c.Language, Script = NullIfEmpty(c.Script),
@@ -405,7 +405,7 @@ public static class NativeProfileSerializer
                         var cd = td.Conditions[i];
                         var cond = new TriggerCondition
                         {
-                            Pattern = cd.Pattern, PatternType = cd.PatternType ?? TriggerPatternType.ZMud,
+                            Name = cd.Name ?? "", Pattern = cd.Pattern, PatternType = cd.PatternType ?? TriggerPatternType.ZMud,
                             ConditionType = cd.ConditionType ?? TriggerConditionType.Pattern, Param = cd.Param ?? 0,
                             Flags = cd.Flags, LineColor = cd.LineColor, Language = cd.Language ?? ScriptLanguage.ZScript, Script = cd.Script ?? "",
                         };

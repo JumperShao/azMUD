@@ -208,6 +208,7 @@ public static class CmudXmlWriter
                     foreach (var c in t.Conditions)
                     {
                         var s = new XElement("trigger");
+                        Put(s, "name", NullIfEmpty(c.Name));
                         TriggerType(s, c.ConditionType, c.Flags, c.Extensions);
                         if (c.Param != 0) Put(s, "param", c.Param.ToString(CultureInfo.InvariantCulture));
                         TriggerAttrs(s, c.Flags, c.PatternType, c.LineColor);

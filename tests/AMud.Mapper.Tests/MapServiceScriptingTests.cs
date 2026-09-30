@@ -268,6 +268,23 @@ public sealed class MapServiceScriptingTests
     }
 
     [Fact]
+    public void Look_does_not_give_the_current_room_another_rooms_real_vnum()
+    {
+        // Room 10 (another zone) has vnum 500 from the MUD; a reload in room 1 that reports 500 must not copy it.
+        var tower = _map.Database.GetRoom(10)!;
+        tower.Flags |= RoomFlags.RealVnum;
+        _map.SetCurrentRoom(1);
+        Svc.ExpectLook(MapLookMode.Reload);
+        _map.OnRoomInfo(new RoomObservation { Name = "Room 1", Vnum = 500 });
+        Assert.Equal(101, _map.Database.GetRoom(1)!.Vnum);
+        Assert.Equal([10], _map.Database.RoomsByVnum(500).Select(r => r.Id));
+        // A number no room has is taken.
+        Svc.ExpectLook(MapLookMode.Reload);
+        _map.OnRoomInfo(new RoomObservation { Name = "Room 1", Vnum = 777 });
+        Assert.Equal(777, _map.Database.GetRoom(1)!.Vnum);
+    }
+
+    [Fact]
     public void Find_locates_the_room_from_the_look_output()
     {
         // #FIND (no arguments): the lead calls ExpectLook(Find) and sends LookCommand.

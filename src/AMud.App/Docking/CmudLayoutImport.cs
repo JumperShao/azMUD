@@ -13,8 +13,9 @@ namespace AMud.App.Docking;
 /// cMUD's windows become aMUD's tools by caption: the session's own window (its caption is the session name, else the
 /// biggest docked window) is the output, a caption with "map" in it the map, "Status Window" the status window, and any
 /// other caption a named window of that name (cMUD's #WIN windows are identified by name). cMUD's own tool windows
-/// (the package editor, the help reference, "TempDock") are left out, as are the windows it lists as closed (the
-/// top-level <c>Controls</c> element). A container's children are side by side or stacked depending on their screen
+/// (the package editor, the help reference, "TempDock", Room Properties) are left out, as are the windows it lists as
+/// closed (the top-level <c>Controls</c> element). A layout with nothing docked in the main form (every window floating)
+/// gives the session window alone in the main window and the others floating. A container's children are side by side or stacked depending on their screen
 /// rectangles, and share it in proportion to their sizes.
 /// </remarks>
 public static class CmudLayoutImport
@@ -22,6 +23,7 @@ public static class CmudLayoutImport
     private static readonly HashSet<string> CmudOwnWindows = new(StringComparer.OrdinalIgnoreCase)
     {
         "Editor", "Package Editor", "Settings Editor", "Reference", "Help", "TempDock", "Debugger", "Script Debugger",
+        "Room Properties", "Map Properties", "Tree Panel", "Class Panel", "Editor Panel", // the package editor's own panes (settings.xly)
     };
 
     /// <summary>The layout in the .xly file, or null when it cannot be read or has no main window.</summary>
@@ -46,11 +48,26 @@ public static class CmudLayoutImport
         if (doc.Root is not { Name.LocalName: "Docking" } docking) return null;
         var sites = docking.Element("Sites")?.Elements("Site").ToList() ?? [];
         var mainSite = sites.FirstOrDefault(s => (string?)s.Attribute("TypeId") == "0");
-        if (mainSite?.Element("Control") is not { } mainControl) return null;
+        if (mainSite is null) return null;
 
-        var mainKey = MainWindowKey(mainControl, sessionName);
-        var state = new LayoutState { Root = Convert(mainControl, mainKey) };
-        if (state.Root is null || !Contains(state.Root, ToolIds.Output)) return null;
+        LayoutState state;
+        string? mainKey = null;
+        if (mainSite.Element("Control") is { } mainControl)
+        {
+            mainKey = MainWindowKey(mainControl, sessionName);
+            state = new LayoutState { Root = Convert(mainControl, mainKey) };
+            if (state.Root is null || !Contains(state.Root, ToolIds.Output)) return null;
+        }
+        else
+        {
+            // Nothing docked in the main form (HasMainItem="false", the user's 2021 layout): the session window fills it,
+            // and every other window floats.
+            if (!sites.Any(s => (string?)s.Attribute("TypeId") != "0" && s.Element("Control") is not null)) return null;
+            state = new LayoutState
+            {
+                Root = new LayoutNode { Type = LayoutNode.DocumentsType, Id = DockIds.Documents, Items = [new LayoutItem { Id = ToolIds.Output }] },
+            };
+        }
         foreach (var site in sites.Where(s => (string?)s.Attribute("TypeId") != "0"))
         {
             if (site.Element("Control") is not { } control || Convert(control, mainKey) is not { } node) continue;

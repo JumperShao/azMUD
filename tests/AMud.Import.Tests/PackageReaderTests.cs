@@ -181,9 +181,42 @@ public sealed class PackageReaderTests
         Assert.Equal(TriggerConditionType.LoopLines, t.Conditions[2].ConditionType);
         Assert.Equal(3, t.Conditions[2].Param);
         Assert.Equal(TriggerPatternType.Regex, t.Conditions[2].PatternType);
-        Assert.Contains(R.Warnings, w => w.Code == ImportWarningCodes.UnverifiedMultiState);
+        Assert.Equal("finished", t.Conditions[0].Name);
+        Assert.Equal("", t.Conditions[1].Name);
+        // The layout is VERIFIED (cMUD 3.34), so it is no longer reported as a guess.
+        Assert.DoesNotContain(R.Warnings, w => w.Code == ImportWarningCodes.UnverifiedMultiState);
         // State rows are not also imported as separate triggers.
         Assert.DoesNotContain(P.All<Trigger>(), x => x.Pattern == "^You finish");
+    }
+
+    [Fact]
+    public void Trigger_states_in_the_old_guessed_layout_are_read_and_rewritten_as_cmud_writes_them()
+    {
+        // Before a real sample existed aMUD wrote a state with owner = the trigger and parent = the class.
+        string path;
+        using (var p = new SyntheticPackage())
+        {
+            p.Row(0, 0, SyntheticPackage.NoParent, "Old", "", owner: SyntheticPackage.NoParent);
+            p.Row(1, 1, 0, "C", "", priority: "");
+            p.Row(214, 5, 1, "^old layout", "#echo old", opt: 137L, priority: 2140L, idname: "oldmulti");
+            p.Row(215, 5, 1, "^old second", "#echo old2", opt: 137L, owner: 214L, priority: 2140L);
+            path = p.Path;
+        }
+        var r = CmudPackageReader.Read(path);
+        var t = r.Profile.All<Trigger>().Single();
+        Assert.Equal("^old second", Assert.Single(t.Conditions).Pattern);
+        var rewritten = TempFiles.NewPath(".pkg");
+        CmudPackageWriter.Write(r.Profile, rewritten);
+        var row = Samples.Rows(rewritten)[215];
+        Assert.Equal((214L, 1L), (row.Parent.Value, row.Owner.Value));
+    }
+
+    [Fact]
+    public void Gmcp_trigger_type_17_is_read_as_a_gmcp_trigger()
+    {
+        var t = One<Trigger>(x => x.Pattern == "room*");
+        Assert.Equal(TriggerConditionType.Gmcp, t.TriggerType);
+        Assert.DoesNotContain(R.Warnings, w => w.Code == ImportWarningCodes.UnknownSubkind && w.Message.Contains("17"));
     }
 
     [Fact]

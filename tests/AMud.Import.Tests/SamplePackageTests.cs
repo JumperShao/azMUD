@@ -196,6 +196,56 @@ public sealed class SamplePackageTests
         Assert.Equal("cmudicon", CmudPackageReader.Read(Path.Combine(Samples.PackagesDir!, "Aardwolf.pkg")).Profile.SessionIcon);
     }
 
+    /// <summary>
+    /// The user's 2021 cMUD 3.34 session package (<c>references/new-cmud/CMUD/Aardwolf/Aardwolf.pkg</c>), the first sample
+    /// with multi-state triggers, GMCP triggers, paths, functions, a menu item, record variables with a JSON form and
+    /// Use Default variables (docs/formats/cmud-package-pkg.md §10).
+    /// </summary>
+    [SamplesFact("new-cmud/CMUD/Aardwolf")]
+    public void Aardwolf_2021_session_package_multi_state_gmcp_and_json_variables()
+    {
+        var r = CmudPackageReader.Read(Path.Combine(Samples.Aardwolf2021Dir!, "Aardwolf.pkg"));
+        var p = r.Profile;
+        Assert.Equal("Aardwolf.dbm", p.MapFile);
+        Assert.Equal("forestseer", p.Character);
+        Assert.Equal(82, p.All<PathSetting>().Count());
+        Assert.Equal(36, p.All<FunctionSetting>().Count());
+        Assert.Equal(4, p.All<FunctionSetting>().Count(f => f.Language == ScriptLanguage.Lua));
+        Assert.Equal("Add Mob", Assert.Single(p.All<MenuItem>()).Caption);
+
+        // Multi-state triggers: 13 states in 7 triggers (parent = the trigger, owner = its class); states keep their IDs.
+        var triggers = p.All<Trigger>().ToList();
+        Assert.Equal(13, triggers.Sum(t => t.Conditions.Count));
+        var quest = triggers.Single(t => t.Name == "onQRequest");
+        Assert.Equal(6, quest.Conditions.Count);
+        var prompt = triggers.Single(t => t.Name == "mainPromptTriggerLine1");
+        Assert.Equal("mainPromptTriggerLine2", Assert.Single(prompt.Conditions).Name);
+        var pup = triggers.Single(t => t.Name == "onPupTrig").Conditions.Single();
+        Assert.Equal(("onPupComplete", TriggerConditionType.WithinLines, 8), (pup.Name, pup.ConditionType, pup.Param));
+
+        // GMCP triggers (subkind 17): the pattern is the GMCP package name.
+        var gmcp = triggers.Where(t => t.TriggerType == TriggerConditionType.Gmcp).Select(t => t.Pattern).Order().ToList();
+        Assert.Equal(["comm.channel*", "room*"], gmcp);
+
+        // Record variables: the JSON form is in userval, the default value in <defval>, opt bit 0 = Use Default.
+        var map = p.All<Variable>().Single(v => v.Name == "MapData");
+        Assert.Null(map.DefaultValue);
+        Assert.StartsWith("{\"ExplorableRooms\":32902", map.GetExtension(CmudExtensions.Json));
+        var movement = p.All<Variable>().Single(v => v.Name == "MovementData");
+        Assert.Equal("InSpeedwalk=0|LastRoom=Unknown", movement.DefaultValue);
+        Assert.False(movement.UseDefault);
+        var tunes = p.All<Variable>().Single(v => v.Name == "myTunes");
+        Assert.Equal(("0", true), (tunes.DefaultValue, tunes.UseDefault));
+
+        // Directions: the reverse character is in userint only (opt 0), and read from there.
+        var north = r.Directions.Single(d => d.Character == "n");
+        Assert.Equal(("s", Direction.North), (north.ReverseCharacter, north.MapDirection));
+
+        // The location marker points at a room of the 2021 map.
+        Assert.Equal(11268, Assert.Single(r.Locations).RoomId);
+        Assert.DoesNotContain(r.Warnings, w => w.Severity >= ImportWarningSeverity.Warning);
+    }
+
     [SamplesFact("Packages")]
     public void Legacy_sqlite2_samples_are_rejected()
     {
