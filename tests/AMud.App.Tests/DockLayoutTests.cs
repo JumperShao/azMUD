@@ -164,7 +164,7 @@ public class DockLayoutTests
         var chrome = window.GetVisualDescendants().OfType<ToolChromeControl>().First(c => c.DataContext == DockOf(layout.Map));
         var menu = Assert.IsType<MenuFlyout>(chrome.ToolFlyout);
         var items = menu.Items.OfType<Avalonia.Controls.MenuItem>().ToList();
-        Assert.Equal(["Float", "Dock", "Dock At", "Auto Hide", "Close"], items.Select(i => (string)i.Header!));
+        Assert.Equal(["Float", "Dock", "Dock At", "Auto Hide", "Transparency", "Close"], items.Select(i => (string)i.Header!));
         Assert.Same(layout.Factory.FloatToolCommand, layout.Factory.FloatToolCommand);
 
         layout.Factory.FloatToolCommand!.Execute(layout.Map);

@@ -137,8 +137,9 @@ public sealed class SettingsImporterTests
                 "CREATE TABLE hosts ([id] INTEGER PRIMARY KEY,[host] VARCHAR(128),[port] INTEGER DEFAULT '0',[username] VARCHAR(80),[password] VARCHAR(80),[title] VARCHAR(128));" +
                 "INSERT INTO hosts (id,host,port,title) VALUES (2,'other.example.org',3000,''),(5,'mud.example.org',4000,'Example');" +
                 // cMUD 3.34 leaves Host/Port empty and points at the hosts table; Filename is the Windows package path.
-                "INSERT INTO chardb (RecNum,Title,hostid,pid,Host,Port,Filename,cName,hosts) VALUES " +
-                "(1,'Example',5,2,'',0,'C:\\Users\\someone\\Documents\\My Games\\CMUD\\Example\\Example.pkg','Example','[{GUID}]\r\nHostID=-1');";
+                "INSERT INTO chardb (RecNum,Title,hostid,pid,Host,Port,Filename,cName,hosts,LastTime,Secs) VALUES " +
+                "(1,'Example',5,2,'',0,'C:\\Users\\someone\\Documents\\My Games\\CMUD\\Example\\Example.pkg','Example','[{GUID}]\r\nHostID=-1'," +
+                "'2021-04-29 02:54:04',288305);";
             cmd.ExecuteNonQuery();
         }
         return path;
@@ -155,6 +156,10 @@ public sealed class SettingsImporterTests
         Assert.EndsWith("Example.pkg", s.PackagePath);
         // The recorded C:\ folder does not exist here; the folder of that name next to sessions.db does.
         Assert.Equal(Path.Combine(root, "Example"), s.Folder);
+        // cMUD's Last Connected (LastTime, local time) and Total Time (Secs: 80:05:05).
+        Assert.Equal(new DateTime(2021, 4, 29, 2, 54, 4), s.LastConnected);
+        Assert.Equal(DateTimeKind.Local, s.LastConnected!.Value.Kind);
+        Assert.Equal(288305, s.TotalSeconds);
 
         // A session folder next to it gets its host from there.
         using (var sp = new SyntheticPackage(Path.Combine(root, "Example", "Example.pkg")))
@@ -180,5 +185,7 @@ public sealed class SettingsImporterTests
         var aard = Assert.Single(sessions);
         Assert.Equal(("Aardwolf", "aardmud.org", 4000), (aard.Name, aard.Host, aard.Port));
         Assert.Equal(Samples.Aardwolf2021Dir, aard.Folder);
+        Assert.Equal(new DateTime(2021, 4, 29, 2, 54, 4), aard.LastConnected); // the file's LastTime and Secs
+        Assert.Equal(288305, aard.TotalSeconds);
     }
 }
