@@ -59,6 +59,12 @@ public sealed class TriggerProcessor : ITriggerControl
         _compiler = compiler ?? DefaultPatternCompiler.Instance;
     }
 
+    /// <summary>
+    /// Raised when a trigger state fires, before its script runs (for a script debugger): the trigger, the state number
+    /// (0 = the trigger's own pattern) and the captures (<c>%0</c> is the matched text or line, then <c>%1..%n</c>).
+    /// </summary>
+    public event Action<Trigger, int, IReadOnlyList<string>>? Fired;
+
     /// <summary>The compiler for trigger patterns. Setting it clears the compiled-pattern cache.</summary>
     public IPatternCompiler PatternCompiler
     {
@@ -553,6 +559,7 @@ public sealed class TriggerProcessor : ITriggerControl
             }
             var (args, named) = Captures(ctx, match, colored, text, matches?.Pattern, eventText);
             AssignVariableCaptures(t, match, colored, text, matches?.Pattern);
+            Fired?.Invoke(t, index, args);
             while (captures.Count <= index) captures.Add([]);
             captures[index] = args;
             var context = new ScriptContext

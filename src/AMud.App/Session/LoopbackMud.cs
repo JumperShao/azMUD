@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text;
-using System.Text.Json;
+using System.Text.Json.Nodes;
 using AMud.Client.Net;
 using AMud.Core.Model;
 using AMud.Mapper.Editing;
@@ -192,11 +192,11 @@ public sealed class LoopbackMud
         SendText(t, $"\e[1;33m{room.Name}\e[0m\r\n{room.Description}\r\n\e[32m[Exits: {exits}]\e[0m\r\n");
         if (UseGmcp)
         {
-            var json = JsonSerializer.Serialize(new Dictionary<string, object>
+            var json = new JsonObject
             {
                 ["num"] = room.Vnum, ["name"] = room.Name, ["zone"] = ZoneName, ["terrain"] = "city",
-                ["exits"] = room.Exits.ToDictionary(e => e.Key, e => e.Value),
-            });
+                ["exits"] = new JsonObject(room.Exits.Select(e => KeyValuePair.Create(e.Key, (JsonNode?)e.Value))),
+            }.ToJsonString();
             var payload = Encoding.UTF8.GetBytes("Room.Info " + json);
             var bytes = new byte[payload.Length + 5];
             bytes[0] = Iac; bytes[1] = Sb; bytes[2] = Gmcp;

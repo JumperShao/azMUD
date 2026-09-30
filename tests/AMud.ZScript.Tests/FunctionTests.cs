@@ -249,6 +249,17 @@ public sealed class FunctionTests : ScriptTestBase
     }
 
     [Fact]
+    public void Json_StringsAreEscaped()
+    {
+        SetVar("s", "say \"hi\" <now>");
+        Assert.Equal("\"say \\u0022hi\\u0022 \\u003Cnow\\u003E\"", EvalText("%json(@s)"));
+        Run("rec = %json(\"{\"\"k\"\":\"\"caf\\u00e9\"\",\"\"n\"\":[1,2.5]}\")");
+        Assert.Equal("café", EvalText("@rec.k"));
+        Assert.Equal("{\"k\":\"caf\\u00E9\",\"n\":[1,2.5]}", EvalText("%json(@rec)"));
+        AssertNoErrors();
+    }
+
+    [Fact]
     public void Time_Formats()
     {
         var now = DateTime.Now;

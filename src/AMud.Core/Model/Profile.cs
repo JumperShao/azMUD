@@ -27,11 +27,12 @@ public sealed class Profile
 
     /// <summary>
     /// Password for auto-login / MXP &lt;PASSWORD&gt; / <c>#PW</c>. Persistence does not store it unless
-    /// <see cref="SavePassword"/> is set (TODO: keep it in the macOS Keychain / platform credential store instead).
+    /// <see cref="SavePassword"/> is set; the desktop app then keeps it in the platform's credential store (the macOS
+    /// Keychain, the Windows Credential Manager, the Secret Service), never in the profile file.
     /// </summary>
     public string? Password { get; set; }
 
-    /// <summary>The user opted in to saving <see cref="Password"/> with the profile (in plain text).</summary>
+    /// <summary>The user opted in to saving <see cref="Password"/> (in the platform's credential store).</summary>
     public bool SavePassword { get; set; }
 
     /// <summary>Session icon (cMUD session <c>config</c> 51, e.g. <c>cmudicon</c>, or an image file path).</summary>

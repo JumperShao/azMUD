@@ -625,7 +625,7 @@ internal static class ProfileMigrations
                     Copy(d, "priority", node);
                     Copy(d, "comment", node);
                     if (d["row"] is { } row) node["cmud"] = new JsonObject { ["row"] = row.DeepClone() };
-                    Children(Target(folders, root, Str(d, "parentId"))).Add(node);
+                    Children(Target(folders, root, Str(d, "parentId"))).Add((JsonNode)node); // the JsonNode overload: Add<T> is not trim-safe
                 }
                 cmud.Remove("directions");
             }
@@ -642,7 +642,7 @@ internal static class ProfileMigrations
                     Copy(l, "priority", node);
                     Copy(l, "comment", node);
                     if (l["row"] is { } row) node["cmud"] = new JsonObject { ["row"] = row.DeepClone() };
-                    Children(Target(folders, root, Str(l, "parentId"))).Add(node);
+                    Children(Target(folders, root, Str(l, "parentId"))).Add((JsonNode)node); // the JsonNode overload: Add<T> is not trim-safe
                 }
                 cmud.Remove("locations");
             }

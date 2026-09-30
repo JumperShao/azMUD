@@ -102,7 +102,6 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
     public Action<RoomPropertiesViewModel>? EditRoomDialog { get; set; }
 
     public Task<Profile?> ShowSessionsAsync() => Task.FromResult<Profile?>(null);
-    public void ShowSettingsEditor(SettingsEditorViewModel editor) { }
     public void ShowMapper(MapperViewModel mapper) => MapperShown++;
     public Task ShowPreferencesAsync(PreferencesViewModel preferences) => Task.CompletedTask;
     public Task<string?> PickFileAsync(string title, IReadOnlyList<FileFilter> filters) => Task.FromResult(PickResult);
@@ -123,6 +122,89 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
     public Task ShowMessageAsync(string title, string message) => Task.CompletedTask;
     public void OpenUri(Uri uri) => OpenedUris.Add(uri);
     public void Quit() { }
+
+    public List<SettingsEditorViewModel> SettingsEditors { get; } = new();
+    public List<DebuggerViewModel> DebuggersShown { get; } = new();
+    public List<HelpViewModel> HelpShown { get; } = new();
+
+    public void ShowSettingsEditor(SettingsEditorViewModel editor) => SettingsEditors.Add(editor);
+
+    public void ShowDebugger(DebuggerViewModel debugger)
+    {
+        DebuggersShown.Add(debugger);
+        debugger.IsVisible = true;
+    }
+
+    public void CloseDebugger(DebuggerViewModel debugger) => debugger.IsVisible = false;
+
+    public void ShowHelp(HelpViewModel help) => HelpShown.Add(help);
+}
+
+/// <summary>An <see cref="AMud.App.Sound.ISoundPlayer"/> that records what it plays; the test ends each playback.</summary>
+public sealed class FakeSoundPlayer : AMud.App.Sound.ISoundPlayer
+{
+    public List<FakePlayback> Played { get; } = new();
+    public int Beeps { get; private set; }
+    public bool IsAvailable => true;
+
+    /// <summary>Playbacks that have not finished or been stopped.</summary>
+    public IEnumerable<FakePlayback> Playing => Played.Where(p => !p.Completion.IsCompleted);
+
+    public AMud.App.Sound.ISoundPlayback? Play(string path, int volume)
+    {
+        var p = new FakePlayback(path, volume);
+        lock (Played) Played.Add(p);
+        return p;
+    }
+
+    public void Beep() => Beeps++;
+}
+
+public sealed class FakePlayback(string path, int volume) : AMud.App.Sound.ISoundPlayback
+{
+    private readonly TaskCompletionSource _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public string Path { get; } = path;
+    public int Volume { get; } = volume;
+    public bool Stopped { get; private set; }
+    public bool Paused { get; private set; }
+    public Task Completion => _done.Task;
+
+    /// <summary>The file played to its end.</summary>
+    public void Finish() => _done.TrySetResult();
+
+    public void Stop()
+    {
+        Stopped = true;
+        _done.TrySetResult();
+    }
+
+    public void Pause() => Paused = true;
+    public void Resume() => Paused = false;
+    public void Dispose() { }
+}
+
+/// <summary>An HTTP handler that answers from a dictionary of URL → bytes (404 otherwise) and records the requests.</summary>
+public sealed class FakeHttpHandler : HttpMessageHandler
+{
+    public Dictionary<string, byte[]> Responses { get; } = new();
+    public List<string> Requests { get; } = new();
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var url = request.RequestUri!.ToString();
+        lock (Requests) Requests.Add(url);
+        return Task.FromResult(Responses.TryGetValue(url, out var body)
+            ? new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(body) }
+            : new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+    }
+}
+
+/// <summary>An in-memory clipboard for %clip.</summary>
+public sealed class FakeClipboard : IClipboardService
+{
+    public string? Text { get; set; }
+    public string? GetText() => Text;
+    public void SetText(string text) => Text = text;
 }
 
 /// <summary>An <see cref="IMudSession"/> whose events the test raises (from any thread).</summary>
@@ -203,4 +285,15 @@ public static class Ui
         MemoryPreferencesStore? preferences = null, MemoryProfileStore? store = null) =>
         new(new ProfileLibrary(store ?? new MemoryProfileStore()), factory, windows ?? new FakeWindowService(),
             new UnavailableImportService(), preferences ?? new MemoryPreferencesStore());
+}
+
+/// <summary>Keeps headless renders when AMUD_TEST_SHOTS is set (a folder).</summary>
+public static class TestShots
+{
+    public static void Save(Avalonia.Media.Imaging.WriteableBitmap frame, string name)
+    {
+        if (Environment.GetEnvironmentVariable("AMUD_TEST_SHOTS") is not { Length: > 0 } dir) return;
+        Directory.CreateDirectory(dir);
+        frame.Save(System.IO.Path.Combine(dir, name), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+    }
 }

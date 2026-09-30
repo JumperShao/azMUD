@@ -20,6 +20,16 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
         var current = (owner.DataContext as MainWindowViewModel)?.Session?.Profile;
         var vm = new SessionsViewModel(library, current);
         var dialog = new SessionsWindow { DataContext = vm };
+        vm.PickFile = async (title, filters) =>
+        {
+            var files = await dialog.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = title,
+                AllowMultiple = false,
+                FileTypeFilter = filters.Select(f => new FilePickerFileType(f.Name) { Patterns = f.Patterns }).ToList(),
+            });
+            return files.Count > 0 ? files[0].TryGetLocalPath() : null;
+        };
         vm.CloseRequested += profile => dialog.Close(profile);
         dialog.Closing += (_, _) => vm.SaveChanges();
         return await dialog.ShowDialog<Profile?>(owner);
@@ -37,6 +47,16 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
         });
 
     public void ShowMapper(MapperViewModel mapper) => ShowTool(mapper, () => new MapperWindow { DataContext = mapper });
+
+    public void ShowDebugger(DebuggerViewModel debugger) => ShowTool(debugger, () => new DebuggerWindow { DataContext = debugger });
+
+    public void CloseDebugger(DebuggerViewModel debugger)
+    {
+        if (_open.TryGetValue(debugger, out var window)) window.Close();
+        debugger.IsVisible = false;
+    }
+
+    public void ShowHelp(HelpViewModel help) => ShowTool(help, () => new HelpWindow { DataContext = help });
 
     public async Task ShowPreferencesAsync(PreferencesViewModel preferences)
     {

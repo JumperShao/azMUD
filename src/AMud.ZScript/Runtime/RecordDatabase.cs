@@ -287,9 +287,9 @@ internal sealed class RecordDatabaseModule(ZScriptEngine engine)
                     var view = db.FindView(name) is { } existing && string.Equals(existing.Name, name, StringComparison.OrdinalIgnoreCase) ? existing : null;
                     if (view is null) db.Views.Add(view = new RecordView(name));
                     view.Sort.Clear();
-                    foreach (var key in JsonSerializer.Deserialize<string[]>(r.IsDBNull(1) ? "[]" : r.GetString(1)) ?? []) view.Sort.Add(ParseSortKey(key));
+                    foreach (var key in JsonSerializer.Deserialize(r.IsDBNull(1) ? "[]" : r.GetString(1), ZScriptJsonContext.Default.StringArray) ?? []) view.Sort.Add(ParseSortKey(key));
                     view.Columns.Clear();
-                    view.Columns.AddRange(JsonSerializer.Deserialize<string[]>(r.IsDBNull(2) ? "[]" : r.GetString(2)) ?? []);
+                    view.Columns.AddRange(JsonSerializer.Deserialize(r.IsDBNull(2) ? "[]" : r.GetString(2), ZScriptJsonContext.Default.StringArray) ?? []);
                     view.Filter = r.IsDBNull(3) || r.GetString(3).Length == 0 ? null : r.GetString(3);
                     view.Pivot = !r.IsDBNull(4) && r.GetInt64(4) != 0;
                 }
@@ -338,8 +338,8 @@ internal sealed class RecordDatabaseModule(ZScriptEngine engine)
             {
                 var v = db.Views[i];
                 Exec("INSERT INTO views (position, name, sort, columns, filter, pivot) VALUES ($p, $n, $s, $c, $f, $pv)",
-                    ("$p", i), ("$n", v.Name), ("$s", JsonSerializer.Serialize(v.Sort.Select(SortKeyText).ToArray())),
-                    ("$c", JsonSerializer.Serialize(v.Columns.ToArray())), ("$f", v.Filter), ("$pv", v.Pivot ? 1 : 0));
+                    ("$p", i), ("$n", v.Name), ("$s", JsonSerializer.Serialize(v.Sort.Select(SortKeyText).ToArray(), ZScriptJsonContext.Default.StringArray)),
+                    ("$c", JsonSerializer.Serialize(v.Columns.ToArray(), ZScriptJsonContext.Default.StringArray)), ("$f", v.Filter), ("$pv", v.Pivot ? 1 : 0));
             }
             tx.Commit();
             db.Dirty = false;

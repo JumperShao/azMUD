@@ -100,6 +100,28 @@ public sealed class ValueTests
     }
 
     [Fact]
+    public void Json_EscapesStringsAndKeys()
+    {
+        // The escaping is System.Text.Json's default (source-generated string metadata): quotes, backslashes and
+        // control characters, plus HTML-sensitive and non-ASCII characters as \uXXXX.
+        var rec = new ZRecord { ["say \"hi\""] = "tab\there\\now\r\n<b>&'é" };
+        var json = ZFormat.ToJson(ZValue.FromRecord(rec));
+        Assert.Equal("{\"say \\u0022hi\\u0022\":\"tab\\there\\\\now\\r\\n\\u003Cb\\u003E\\u0026\\u0027\\u00E9\"}", json);
+        Assert.True(ZFormat.TryParseJson(json, out var back));
+        Assert.Equal("tab\there\\now\r\n<b>&'é", back.AsRecord()["say \"hi\""].AsString());
+        Assert.Equal("\"a\\u0022b\"", ZFormat.ToJson("a\"b"));
+    }
+
+    [Fact]
+    public void Json_Indented()
+    {
+        var rec = new ZRecord { ["Name"] = "Zugg", ["Attr"] = ZValue.FromList(new ZList(["20", "x"])) };
+        Assert.Equal("{\n  \"Name\": \"Zugg\",\n  \"Attr\": [\n    20,\n    \"x\"\n  ]\n}",
+            ZFormat.ToIndentedJson(ZValue.FromRecord(rec)).ReplaceLineEndings("\n"));
+        Assert.Equal("\"plain\"", ZFormat.ToIndentedJson("plain"));
+    }
+
+    [Fact]
     public void Conversions()
     {
         ZValue list = ZValue.FromList(new ZList(["x", "y"]));

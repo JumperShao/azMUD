@@ -4,16 +4,21 @@
         x:Class="AMud.App.Views.SessionsWindow"
         x:DataType="vm:SessionsViewModel"
         Title="Sessions"
-        Width="760" Height="480" MinWidth="560" MinHeight="360"
+        Width="820" Height="620" MinWidth="600" MinHeight="420"
         WindowStartupLocation="CenterOwner">
   <Grid RowDefinitions="*,Auto" ColumnDefinitions="260,*">
     <!-- Profile list -->
     <Border Grid.Row="0" Grid.Column="0" Classes="panel" BorderThickness="0,0,1,0">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="4" Margin="8">
-          <Button Content="New" Command="{Binding AddCommand}" ToolTip.Tip="Add a session profile" />
-          <Button Content="Duplicate" Command="{Binding DuplicateCommand}" />
-          <Button Content="Delete" Command="{Binding DeleteCommand}" />
+        <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="8">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <Button Content="New" Command="{Binding AddCommand}" ToolTip.Tip="Add a session profile" />
+            <Button Content="Duplicate" Command="{Binding DuplicateCommand}" />
+            <Button Content="Delete" Command="{Binding DeleteCommand}" />
+          </StackPanel>
+          <Button Content="Import cMUD Sessions…" Command="{Binding ImportSessionsCommand}"
+                  ToolTip.Tip="Bring the hosts, ports and characters of cMUD's session list (sessions.db) over" />
+          <TextBlock Classes="detail" Text="{Binding StatusText}" TextWrapping="Wrap" IsVisible="{Binding HasStatus}" />
         </StackPanel>
         <TextBlock DockPanel.Dock="Top" Classes="sectionHeader" Margin="12,12,12,6" Text="Sessions" />
         <ListBox x:Name="ProfileList" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
@@ -35,7 +40,7 @@
       <Panel IsVisible="{Binding HasSelection}">
       <StackPanel DataContext="{Binding SelectedProfile}" x:DataType="vm:ProfileItemViewModel" Spacing="10">
         <TextBlock Classes="sectionHeader" Text="{Binding Name}" />
-        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
           <TextBlock Grid.Row="0" Classes="fieldLabel" Text="Name" />
           <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Name}" />
 
@@ -53,11 +58,38 @@
           <TextBlock Grid.Row="4" Classes="fieldLabel" Text="Character" />
           <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Character}" PlaceholderText="(optional, for auto-login)" />
 
-          <TextBlock Grid.Row="5" Classes="fieldLabel" Text="Map file" />
-          <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding MapFile}" PlaceholderText="(none)" />
+          <TextBlock Grid.Row="5" Classes="fieldLabel" Text="Password" />
+          <TextBox Grid.Row="5" Grid.Column="1" x:Name="PasswordBox" Text="{Binding Password}" PasswordChar="•" RevealPassword="False"
+                   PlaceholderText="(optional)" ToolTip.Tip="For auto-login, #PW, %pass and MXP &lt;PASSWORD&gt;" />
 
-          <TextBlock Grid.Row="6" Classes="fieldLabel" Text="Settings" />
-          <TextBlock Grid.Row="6" Grid.Column="1" VerticalAlignment="Center">
+          <CheckBox Grid.Row="6" Grid.Column="1" IsChecked="{Binding SavePassword}" IsEnabled="{Binding CanSavePassword}"
+                    Content="{Binding SavePasswordText}" />
+
+          <CheckBox Grid.Row="7" Grid.Column="1" IsChecked="{Binding AutoLogin}"
+                    Content="Log in automatically (send the character and password when the MUD asks)" />
+
+          <TextBlock Grid.Row="8" Classes="fieldLabel" Text="Map file" />
+          <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding MapFile}" PlaceholderText="(none)" />
+
+          <TextBlock Grid.Row="9" Classes="fieldLabel" Text="Packages" VerticalAlignment="Top" Margin="0,4,10,0" />
+          <StackPanel Grid.Row="9" Grid.Column="1" Spacing="4">
+            <ItemsControl ItemsSource="{Binding Packages}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PackageItemViewModel">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Classes="tabClose" Content="×" ToolTip.Tip="Remove this package" Command="{Binding RemoveCommand}" />
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Path}" />
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="detail" Text="Extra .pkg files loaded into the session as modules (#LOAD, %packages)."
+                       IsVisible="{Binding !HasPackages}" />
+            <Button Content="Add Package…" HorizontalAlignment="Left" Command="{Binding AddPackageFileCommand}" />
+          </StackPanel>
+
+          <TextBlock Grid.Row="10" Classes="fieldLabel" Text="Settings" />
+          <TextBlock Grid.Row="10" Grid.Column="1" VerticalAlignment="Center">
             <Run Text="{Binding SettingCount}" /><Run Text=" items (aliases, triggers, …)" />
           </TextBlock>
         </Grid>

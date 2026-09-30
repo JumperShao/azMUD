@@ -45,12 +45,6 @@ public interface IPreferencesStore
 
 public sealed class JsonPreferencesStore(string path) : IPreferencesStore
 {
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        WriteIndented = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
-    };
-
     public JsonPreferencesStore() : this(AppPaths.PreferencesFile) { }
 
     public AppPreferences Load()
@@ -58,7 +52,7 @@ public sealed class JsonPreferencesStore(string path) : IPreferencesStore
         try
         {
             if (File.Exists(path))
-                return JsonSerializer.Deserialize<AppPreferences>(File.ReadAllText(path), Options) ?? new AppPreferences();
+                return JsonSerializer.Deserialize(File.ReadAllText(path), PreferencesJsonContext.Default.AppPreferences) ?? new AppPreferences();
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -68,5 +62,10 @@ public sealed class JsonPreferencesStore(string path) : IPreferencesStore
     }
 
     public void Save(AppPreferences preferences) =>
-        AppPaths.WriteAllTextAtomic(path, JsonSerializer.Serialize(preferences, Options));
+        AppPaths.WriteAllTextAtomic(path, JsonSerializer.Serialize(preferences, PreferencesJsonContext.Default.AppPreferences));
 }
+
+/// <summary>Source-generated serializer metadata for the preferences file (the published app is trimmed; reflection-based System.Text.Json is off).</summary>
+[JsonSourceGenerationOptions(WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.Never)]
+[JsonSerializable(typeof(AppPreferences))]
+internal sealed partial class PreferencesJsonContext : JsonSerializerContext;

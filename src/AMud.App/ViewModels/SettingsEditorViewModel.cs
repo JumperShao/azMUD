@@ -34,6 +34,30 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         if (!value && Selected is { } selected && !IsShown(selected)) Selected = Nodes.FirstOrDefault(n => n.IsShownInTree);
     }
 
+    /// <summary>
+    /// Selects the node of <paramref name="item"/> (#EDITOR), expanding its classes and showing hidden classes if it is
+    /// in one. False when the item is not in the tree.
+    /// </summary>
+    public bool SelectItem(SettingItem item)
+    {
+        var node = FindNode(Nodes, item);
+        if (node is null) return false;
+        if (!IsShown(node)) ShowHidden = true;
+        for (var p = node.Parent; p is not null; p = p.Parent) p.IsExpanded = true;
+        Selected = node;
+        return true;
+    }
+
+    private static SettingNodeViewModel? FindNode(IEnumerable<SettingNodeViewModel> nodes, SettingItem item)
+    {
+        foreach (var n in nodes)
+        {
+            if (ReferenceEquals(n.Model, item)) return n;
+            if (n.Children is { } children && FindNode(children, item) is { } found) return found;
+        }
+        return null;
+    }
+
     /// <summary>The node and all its parents are shown in the tree.</summary>
     public static bool IsShown(SettingNodeViewModel node)
     {

@@ -15,15 +15,31 @@
     <ApplicationIcon>..\..\build\icon\aMUD.ico</ApplicationIcon>
     <!-- ReadyToRun (precompiled) code: startup 2.6 s -> 1.5 s on Apple Silicon, about +20% size. Only affects dotnet publish -r. -->
     <PublishReadyToRun>true</PublishReadyToRun>
-    <!-- Trimming stays off: reflection-based System.Text.Json crashes a trimmed build at startup (see README). -->
-    <PublishTrimmed>false</PublishTrimmed>
+    <!--
+      Trimming: 139 MB -> 91 MB (osx-arm64, with ReadyToRun). Everything the app loads is trim-safe: the libraries are
+      IsAotCompatible, JSON uses source-generated contexts or JsonNode, and the trim analyzer runs on every build so a
+      new reflection use is a build warning (CI treats warnings as errors). Set only for publish: PublishTrimmed also
+      switches off runtime features such as hot reload (MetadataUpdaterSupport) for plain builds.
+      Opt out with -p:PublishTrimmed=false (what the package scripts' no-trim option passes).
+    -->
+    <PublishTrimmed Condition="'$(PublishTrimmed)' == '' And '$(_IsPublishing)' == 'true'">true</PublishTrimmed>
+    <TrimMode>full</TrimMode>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <!-- Also for debug runs, so reflection-based System.Text.Json fails in development as it would in the trimmed app. -->
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <!-- The libraries' XML documentation is not needed at run time. -->
     <PublishDocumentationFile>false</PublishDocumentationFile>
     <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Assets/aMUD.png is a copy of build/icon/png/aMUD-256.png: the window icon on Windows and Linux. -->
     <AvaloniaResource Include="Assets\**" />
+    <!-- The command reference (#HELP, Help › Command Reference) is docs/reference, embedded. -->
+    <EmbeddedResource Include="..\..\docs\reference\zscript-commands.md" LogicalName="Help.zscript-commands.md" />
+    <EmbeddedResource Include="..\..\docs\reference\zscript-functions.md" LogicalName="Help.zscript-functions.md" />
+    <EmbeddedResource Include="..\..\docs\reference\zscript-language.md" LogicalName="Help.zscript-language.md" />
+    <EmbeddedResource Include="..\..\docs\reference\zmud-mapper.md" LogicalName="Help.zmud-mapper.md" />
   </ItemGroup>
 
   <ItemGroup>

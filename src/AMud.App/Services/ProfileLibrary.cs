@@ -20,6 +20,12 @@ public sealed class ProfileLibrary
 
     public ObservableCollection<Profile> Profiles { get; }
 
+    /// <summary>Where the profiles are saved (a <see cref="CredentialProfileStore"/> keeps passwords out of the files).</summary>
+    public IProfileStore Store => _store;
+
+    /// <summary>The credential store saved passwords go to, or null when profiles are saved without one.</summary>
+    public ICredentialStore? Credentials => (_store as CredentialProfileStore)?.Credentials;
+
     public Profile Add(Profile profile)
     {
         Profiles.Add(profile);

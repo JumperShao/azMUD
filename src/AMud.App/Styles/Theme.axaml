@@ -15,6 +15,14 @@
       <SolidColorBrush x:Key="MudSplitterBrush" Color="#C9CED6" />
       <SolidColorBrush x:Key="MoreBelowBackgroundBrush" Color="#E61E6FD9" />
       <SolidColorBrush x:Key="MoreBelowForegroundBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="MudSearchHighlightBrush" Color="#80F2C94C" />
+      <SolidColorBrush x:Key="MudCurrentMatchBrush" Color="#C0F58A1F" />
+
+      <!-- Session tabs, find bar, Lua command line, debugger -->
+      <SolidColorBrush x:Key="SessionTabBackgroundBrush" Color="#E4E4E4" />
+      <SolidColorBrush x:Key="SessionTabActiveBackgroundBrush" Color="#FBFBFA" />
+      <SolidColorBrush x:Key="LuaAccentBrush" Color="#2C5FB8" />
+      <SolidColorBrush x:Key="ErrorForegroundBrush" Color="#C62828" />
 
       <!-- Chrome -->
       <SolidColorBrush x:Key="TitleBarBackgroundBrush" Color="#ECECEC" />
@@ -69,6 +77,13 @@
       <SolidColorBrush x:Key="MudSplitterBrush" Color="#3A3F47" />
       <SolidColorBrush x:Key="MoreBelowBackgroundBrush" Color="#E62F6FD0" />
       <SolidColorBrush x:Key="MoreBelowForegroundBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="MudSearchHighlightBrush" Color="#70C9A227" />
+      <SolidColorBrush x:Key="MudCurrentMatchBrush" Color="#C0E07A10" />
+
+      <SolidColorBrush x:Key="SessionTabBackgroundBrush" Color="#262626" />
+      <SolidColorBrush x:Key="SessionTabActiveBackgroundBrush" Color="#141414" />
+      <SolidColorBrush x:Key="LuaAccentBrush" Color="#5A8FE8" />
+      <SolidColorBrush x:Key="ErrorForegroundBrush" Color="#FF6B6B" />
 
       <SolidColorBrush x:Key="TitleBarBackgroundBrush" Color="#2B2B2B" />
       <SolidColorBrush x:Key="TitleBarForegroundBrush" Color="#D6D6D6" />

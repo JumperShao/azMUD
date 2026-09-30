@@ -91,6 +91,8 @@ speedwalks) → `Send` → OnInput triggers (these can gag or rewrite the comman
   - `StateCaptures`: the `Args` of every state that fired in the current cycle of a multi-state trigger, by state
     number (zScript's `%t1..`). A new cycle starts empty.
   - `Source`: the trigger.
+- `Fired` (trigger, state number, captures) is raised when a state fires, before its script runs; the app's script
+  debugger uses it for its trigger trace.
 - **State 0** has the trigger's `TriggerType` (and `Param`):
 
   | Type | Fires on |

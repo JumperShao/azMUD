@@ -5,7 +5,7 @@
 #   build/package-linux.sh --arch x64
 #   build/package-linux.sh --appimage          also build an AppImage (Linux only; needs appimagetool on PATH)
 #
-# Options: --arch x64|arm64 (repeatable), --version X, --no-r2r, --appimage, --out DIR (default artifacts/linux)
+# Options: --arch x64|arm64 (repeatable), --version X, --no-r2r, --no-trim, --appimage, --out DIR (default artifacts/linux)
 #
 # The tarball contains:
 #   aMUD-<v>-linux-<arch>/app/          the self-contained publish output; the executable is app/amud
@@ -16,7 +16,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT="$ROOT/src/AMud.App/AMud.App.csproj"
-ARCHS=""; VERSION=""; R2R=true; APPIMAGE=false
+ARCHS=""; VERSION=""; R2R=true; TRIM=true; APPIMAGE=false
 OUT="$ROOT/artifacts/linux"
 
 while [ $# -gt 0 ]; do
@@ -24,6 +24,7 @@ while [ $# -gt 0 ]; do
     --arch)     ARCHS="$ARCHS $2"; shift ;;
     --version)  VERSION="$2"; shift ;;
     --no-r2r)   R2R=false ;;
+    --no-trim)  TRIM=false ;;
     --appimage) APPIMAGE=true ;;
     --out)      OUT="$2"; shift ;;
     -h|--help)  sed -n '2,16p' "$0"; exit 0 ;;
@@ -38,7 +39,7 @@ log() { printf '\n==> %s\n' "$*"; }
 if [ -z "$VERSION" ]; then
   VERSION="$(dotnet msbuild "$PROJECT" -getProperty:Version -nologo | tr -d '[:space:]')"
 fi
-log "aMUD $VERSION for linux ($ARCHS; ReadyToRun=$R2R)"
+log "aMUD $VERSION for linux ($ARCHS; ReadyToRun=$R2R; trimmed=$TRIM)"
 mkdir -p "$OUT"
 
 # macOS tar (bsdtar) would add AppleDouble ._ files for extended attributes.
@@ -64,8 +65,10 @@ for a in $ARCHS; do
   stage="$OUT/$name"
   log "dotnet publish $rid"
   rm -rf "$stage"
+  # Clean intermediates: incremental ReadyToRun would reuse images from a previous trimmed/untrimmed publish.
+  rm -rf "$ROOT/src/AMud.App/obj/Release/net10.0/$rid"
   dotnet publish "$PROJECT" -c Release -r "$rid" --self-contained true \
-    -p:Version="$VERSION" -p:PublishReadyToRun="$R2R" -o "$stage/app" -nologo
+    -p:Version="$VERSION" -p:PublishReadyToRun="$R2R" -p:PublishTrimmed="$TRIM" -o "$stage/app" -nologo
   mv "$stage/app/AMud.App" "$stage/app/amud"
   chmod +x "$stage/app/amud"
   rm -f "$stage/app/"*.dbg        # native debug symbols, if any

@@ -1,3 +1,5 @@
+using AMud.ZScript.Runtime;
+
 namespace AMud.ZScript.Tests;
 
 /// <summary>The cMUD database module: #DBLOAD... #NEW, views, queries, %rec, record numbers and &amp;Field.</summary>
@@ -229,6 +231,37 @@ public sealed class DatabaseModuleTests : ScriptTestBase, IDisposable
         Assert.Equal("short sword", EvalText("@1ne.Name"));
         Assert.Equal("1ne", EvalText("@1.Num"));
         Run("#DBSAVE");
+        AssertNoErrors();
+    }
+
+    [Fact]
+    public void ViewsArePersisted()
+    {
+        CreateEquipment();
+        Run("#VIEW Best {-Hit|Name|Hit+Dam} {Name|Hit|Dam} 1 {&Kind=\"Weapon\"}");
+        AssertNoErrors();
+        Run("#DBCLOSE eq");
+
+        // The sort keys and columns are stored as JSON string arrays (the file format).
+        using (var con = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(_dir, "equip.db")};Pooling=False"))
+        {
+            con.Open();
+            using var cmd = con.CreateCommand();
+            cmd.CommandText = "SELECT sort, columns, pivot FROM views WHERE name = 'Best'";
+            using var r = cmd.ExecuteReader();
+            Assert.True(r.Read());
+            Assert.Equal("[\"-Hit\",\"Name\",\"Hit\\u002BDam\"]", r.GetString(0));
+            Assert.Equal("[\"Name\",\"Hit\",\"Dam\"]", r.GetString(1));
+            Assert.Equal(1, r.GetInt64(2));
+        }
+
+        Run("#DBLOAD equip");
+        var view = ScriptServices.For(Engine).Database.FindOpen("equip")!.FindView("Best")!;
+        Assert.Equal([new ViewSortKey("Hit", null, true), new ViewSortKey("Name", null, false), new ViewSortKey(null, "Hit+Dam", true)], view.Sort);
+        Assert.Equal(["Name", "Hit", "Dam"], view.Columns);
+        Assert.True(view.Pivot);
+        Assert.Equal("&Kind=\"Weapon\"", view.Filter);
+        Assert.Equal("long sword", EvalText("%viewrec(0,Best).Name")); // highest Hit first
         AssertNoErrors();
     }
 

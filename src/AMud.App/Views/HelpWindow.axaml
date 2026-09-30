@@ -1,0 +1,37 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AMud.App.ViewModels"
+        xmlns:svc="using:AMud.App.Services"
+        x:Class="AMud.App.Views.HelpWindow"
+        x:DataType="vm:HelpViewModel"
+        Title="aMUD Command Reference"
+        Width="980" Height="680" MinWidth="560" MinHeight="320">
+  <!-- #HELP [topic], Help › Command Reference: the zScript reference of docs/reference, searchable. -->
+  <Grid ColumnDefinitions="280,5,*">
+    <Border Classes="panel" BorderThickness="0,0,1,0">
+      <DockPanel>
+        <TextBox DockPanel.Dock="Top" x:Name="SearchBox" Margin="8" Text="{Binding SearchText}" PlaceholderText="Search commands, functions, topics" />
+        <Button DockPanel.Dock="Bottom" Margin="8" Content="Search the online cMUD help" Command="{Binding OpenOnlineCommand}"
+                ToolTip.Tip="{x:Static svc:HelpLibrary.OnlineUrl}" HorizontalAlignment="Stretch" />
+        <ListBox x:Name="TopicList" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedTopic}" Background="Transparent">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="svc:HelpTopic">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Classes="detail" Text="{Binding Book}" Margin="8,0,0,0" />
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+    <GridSplitter Grid.Column="1" Classes="mapSplitter" ResizeDirection="Columns" />
+    <ScrollViewer Grid.Column="2" x:Name="TopicScroller" Padding="24,16">
+      <StackPanel Spacing="6">
+        <TextBlock Classes="detail" Text="{Binding BookText}" />
+        <SelectableTextBlock Classes="helpHeading" Text="{Binding Heading}" />
+        <StackPanel x:Name="Body" Spacing="6" />
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</Window>

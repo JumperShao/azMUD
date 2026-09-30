@@ -208,7 +208,10 @@ name such as `bold yellow` into RGB with the session's palette), the failure pat
 `AddStub`, `AddExit`, `Unlink`, `MakeOneWay`, `SetDoor`, `SetProperty(record, nameof(Prop), value)`, `SetRoomColor`,
 `SetRoomKind`, `SetRoomNote`/`AddNote`, `AddZone`, `AddLabel`/`DeleteLabel` and `SetPortal`/`RemovePortal` are all
 undoable. `Group("name")` merges several operations into one undo step. `DeleteRoom` behaves like cMUD: links from
-other rooms become unattached stubs (self-loop, no reverse, arrival none, untested).
+other rooms become unattached stubs (self-loop, no reverse, arrival none, untested). `SetProperty` (a `PropertyEdit`)
+finds the property in `MapRecordProperties`, a table of getter/setter delegates for every public settable property of
+every record type, so undo works without reflection in the trimmed app. A test compares the table with the record
+types, so a new record property must be added there.
 
 ## Storage fidelity
 

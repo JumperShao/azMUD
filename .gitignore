@@ -8,3 +8,4 @@ TestResults/
 references/
 .claude/scheduled_tasks.lock
 artifacts/
+.env

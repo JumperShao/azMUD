@@ -153,6 +153,10 @@ public sealed class MapperAndConnectionTests : ScriptTestBase
         Assert.Equal("5", Host.Gmcp.Last().Json);
         Run("#SENDGMCP Comm.Say \"hello\"");
         Assert.Equal("\"hello\"", Host.Gmcp.Last().Json);
+        // Plain text becomes an escaped JSON string.
+        SetVar("msg", "a\\b <c>");
+        Run("#SENDGMCP Comm.Say @msg");
+        Assert.Equal("\"a\\\\b \\u003Cc\\u003E\"", Host.Gmcp.Last().Json);
     }
 
     [Fact]

@@ -3,13 +3,13 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:AMud.App.ViewModels"
-        xmlns:c="using:AMud.App.Controls"
         xmlns:svc="using:AMud.App.Services"
         xmlns:v="using:AMud.App.Views"
         mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="700"
         x:Class="AMud.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding Title}"
+        Icon="/Assets/aMUD.png"
         Width="1100" Height="760" MinWidth="480" MinHeight="320"
         WindowStartupLocation="CenterScreen"
         ExtendClientAreaToDecorationsHint="{x:Static svc:PlatformInfo.IsMacOS}"
@@ -23,7 +23,7 @@
     <Border DockPanel.Dock="Top" Classes="titleBar">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2" Margin="6,0,0,0">
-          <Button Content="Connect…" Command="{Binding ConnectCommand}" ToolTip.Tip="Open the sessions list" />
+          <Button Content="Connect…" Command="{Binding ConnectCommand}" ToolTip.Tip="Open a session in a new tab (the sessions list)" />
           <Button Content="Reconnect" Command="{Binding ReconnectCommand}" />
           <Button Content="Disconnect" Command="{Binding DisconnectCommand}" />
         </StackPanel>
@@ -31,145 +31,65 @@
                    TextTrimming="CharacterEllipsis" IsHitTestVisible="False"
                    IsVisible="{x:Static svc:PlatformInfo.IsMacOS}" />
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
+          <Button Content="Find" Command="{Binding OpenFindCommand}" ToolTip.Tip="Find in scrollback (Edit › Find…)" />
           <Button Content="Settings" Command="{Binding ShowSettingsEditorCommand}" ToolTip.Tip="Settings editor (aliases, triggers, …)" />
-          <ToggleButton Content="Map" IsChecked="{Binding IsMapperDocked}" ToolTip.Tip="Show the mapper panel (View › Mapper Panel)" />
+          <ToggleButton Content="Map" IsChecked="{Binding Display.IsMapperDocked}" ToolTip.Tip="Show the mapper panel (View › Mapper Panel)" />
         </StackPanel>
       </Grid>
     </Border>
 
+    <!-- Session tabs: one per open session (File › Connect… opens a new one; × closes the tab and disconnects). -->
+    <Border DockPanel.Dock="Top" Classes="sessionTabs">
+      <ItemsControl x:Name="SessionTabs" ItemsSource="{Binding Sessions}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:SessionViewModel">
+            <Button Classes="sessionTab" Classes.active="{Binding IsActive}"
+                    Command="{Binding SelectTabCommand}" ToolTip.Tip="{Binding ConnectionText}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Ellipse Classes="connection" Classes.connected="{Binding IsConnected}" />
+                <Ellipse Classes="iconState" Fill="{Binding IconStateBrush}" IsVisible="{Binding HasIconState}" />
+                <TextBlock Text="{Binding TabCaption}" VerticalAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis" />
+                <Button Classes="tabClose" Content="×" Command="{Binding CloseTabCommand}"
+                        ToolTip.Tip="Close this session (disconnects it)" />
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border>
+
     <Border DockPanel.Dock="Bottom" Classes="statusBar">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto">
         <Ellipse Grid.Column="0" Classes="connection" Classes.connected="{Binding IsConnected}" />
         <TextBlock Grid.Column="1" Margin="6,0,16,0" Text="{Binding ConnectionText}" />
         <TextBlock Grid.Column="2" Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" />
-        <TextBlock Grid.Column="3" Classes="passwordMode" Margin="12,0" Text="PASSWORD MODE"
+        <TextBlock Grid.Column="3" Classes="statusBadge" Margin="12,0,0,0" Text="FROZEN" IsVisible="{Binding IsFrozen}"
+                   ToolTip.Tip="#FREEZE: the output is not scrolling (View › Freeze Output)" />
+        <TextBlock Grid.Column="4" Classes="statusBadge" Margin="12,0,0,0" Text="LUA" IsVisible="{Binding IsLuaMode}"
+                   ToolTip.Tip="The command line runs Lua (Ctrl+`)" />
+        <TextBlock Grid.Column="5" Classes="passwordMode" Margin="12,0" Text="PASSWORD MODE"
                    IsVisible="{Binding Input.IsPasswordMode}" />
-        <TextBlock Grid.Column="4" Text="{Binding TerminalSizeText}" ToolTip.Tip="Window size reported to the MUD (NAWS)" />
+        <TextBlock Grid.Column="6" Text="{Binding TerminalSizeText}" ToolTip.Tip="Window size reported to the MUD (NAWS)" />
       </Grid>
     </Border>
 
-    <Border DockPanel.Dock="Bottom" Classes="inputArea">
-      <DockPanel>
-        <ItemsControl DockPanel.Dock="Top" Classes="buttonBar" ItemsSource="{Binding Buttons}" IsVisible="{Binding HasButtons}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <WrapPanel />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:ButtonBarItemViewModel">
-              <Panel>
-                <Border Classes="buttonSeparator" IsVisible="{Binding IsSeparator}" />
-                <Button Content="{Binding Caption}" Command="{Binding ClickCommand}" ToolTip.Tip="{Binding ToolTip}"
-                        IsVisible="{Binding IsPlainButton}" />
-                <DropDownButton Content="{Binding Caption}" ToolTip.Tip="{Binding ToolTip}" IsVisible="{Binding IsMenu}">
-                  <DropDownButton.Flyout>
-                    <MenuFlyout ItemsSource="{Binding MenuItems}">
-                      <MenuFlyout.ItemContainerTheme>
-                        <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:ButtonMenuItemViewModel">
-                          <Setter Property="Header" Value="{Binding Caption}" />
-                          <Setter Property="Command" Value="{Binding ClickCommand}" />
-                          <Setter Property="ItemsSource" Value="{Binding Children}" />
-                          <Setter Property="IsEnabled" Value="{Binding !IsSeparator}" />
-                        </ControlTheme>
-                      </MenuFlyout.ItemContainerTheme>
-                    </MenuFlyout>
-                  </DropDownButton.Flyout>
-                </DropDownButton>
-              </Panel>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <c:CommandTextBox x:Name="CommandLine"
-                          Controller="{Binding Input}"
-                          PasswordChar="{Binding Input.PasswordChar}"
-                          PlaceholderText="{Binding Input.Watermark}"
-                          FontFamily="{Binding OutputFont}"
-                          FontSize="{Binding OutputFontSize}" />
-      </DockPanel>
-    </Border>
-
-    <!-- Script status strip: gauges (#GAUGE) and status-bar items (#STATUS), above the command line. -->
-    <Border DockPanel.Dock="Bottom" Classes="scriptStrip" x:Name="ScriptStrip" IsVisible="{Binding HasStatusStrip}">
-      <WrapPanel>
-        <ItemsControl ItemsSource="{Binding StatusStrip.Gauges}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <WrapPanel />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:GaugeViewModel">
-              <Panel Classes="gauge" Width="{x:Static vm:GaugeViewModel.BarWidth}" ToolTip.Tip="{Binding Text}">
-                <Border Background="{Binding Back}" CornerRadius="3" />
-                <Border Background="{Binding Fill}" CornerRadius="3" HorizontalAlignment="Left" Width="{Binding FillWidth}" />
-                <TextBlock Text="{Binding Text}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Panel>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <ItemsControl ItemsSource="{Binding StatusStrip.Items}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <WrapPanel />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:StatusItemViewModel">
-              <TextBlock Classes="statusItem" Text="{Binding Text}" ToolTip.Tip="{Binding Id}" />
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </WrapPanel>
-    </Border>
-
-    <!-- Output (with the named-window tabs below it), and the optional docked mapper at the right (View › Mapper Panel). -->
-    <Grid x:Name="ContentGrid" ColumnDefinitions="*,Auto,0">
-      <Grid x:Name="OutputGrid" RowDefinitions="*,Auto,0">
-        <c:MudOutputView x:Name="OutputView"
-                         Buffer="{Binding Output}"
-                         FontFamily="{Binding OutputFont}"
-                         FontSize="{Binding OutputFontSize}"
-                         SplitScrollback="{Binding SplitScrollback}"
-                         WrapColumn="{Binding WrapColumn}"
-                         LinkCommand="{Binding OpenLinkCommand}"
-                         TerminalColumns="{Binding TerminalColumns}"
-                         TerminalRows="{Binding TerminalRows}" />
-        <GridSplitter Grid.Row="1" Classes="windowSplitter" ResizeDirection="Rows" IsVisible="{Binding HasNamedWindows}" />
-        <TabControl Grid.Row="2" x:Name="NamedWindowTabs" Classes="namedWindows"
-                    ItemsSource="{Binding NamedWindows}" SelectedItem="{Binding SelectedNamedWindow}"
-                    IsVisible="{Binding HasNamedWindows}">
-          <TabControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:NamedWindowViewModel">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
-                <Button Classes="tabClose" Content="×" Command="{Binding CloseCommand}" ToolTip.Tip="Close this window" />
-              </StackPanel>
-            </DataTemplate>
-          </TabControl.ItemTemplate>
-          <TabControl.ContentTemplate>
-            <DataTemplate x:DataType="vm:NamedWindowViewModel">
-              <c:MudOutputView Buffer="{Binding Output}"
-                               FontFamily="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OutputFont, FallbackValue={x:Null}}"
-                               FontSize="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OutputFontSize, FallbackValue=13}"
-                               SplitScrollback="False"
-                               LinkCommand="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenLinkCommand, FallbackValue={x:Null}}" />
-            </DataTemplate>
-          </TabControl.ContentTemplate>
-        </TabControl>
-        <!-- #MESSAGE popup -->
-        <Border Classes="scriptMessage" IsVisible="{Binding IsMessageVisible}"
-                HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,16,0,0">
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <TextBlock Text="{Binding MessageText}" TextWrapping="Wrap" MaxWidth="520" VerticalAlignment="Center" />
-            <Button Classes="tabClose" Content="×" Command="{Binding DismissMessageCommand}" />
-          </StackPanel>
-        </Border>
-      </Grid>
-      <GridSplitter Grid.Column="1" x:Name="MapSplitter" Classes="mapSplitter" ResizeDirection="Columns"
-                    IsVisible="{Binding IsMapperDocked}" />
-      <v:MapPanel Grid.Column="2" x:Name="MapPanel" DataContext="{Binding Mapper}"
-                  IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).IsMapperDocked, FallbackValue=False}" />
-    </Grid>
+    <!-- The tabs' contents: every session keeps its own view (scroll position, command line) and only the active one is shown. -->
+    <ItemsControl x:Name="SessionsHost" ItemsSource="{Binding Sessions}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <Panel />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:SessionViewModel">
+          <v:SessionView IsVisible="{Binding IsActive}" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
   </DockPanel>
 </Window>

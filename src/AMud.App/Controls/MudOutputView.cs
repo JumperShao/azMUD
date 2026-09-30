@@ -31,6 +31,31 @@ public sealed class MudOutputView : UserControl
     public static readonly StyledProperty<ICommand?> LinkCommandProperty =
         AvaloniaProperty.Register<MudOutputView, ICommand?>(nameof(LinkCommand));
 
+    /// <summary>#FREEZE: the output stays still (split) while text keeps arriving; scrolling to the end unfreezes it.</summary>
+    public static readonly StyledProperty<bool> FrozenProperty =
+        AvaloniaProperty.Register<MudOutputView, bool>(nameof(Frozen), defaultBindingMode: BindingMode.TwoWay);
+
+    public static readonly StyledProperty<bool> WordWrapProperty =
+        MudTextView.WordWrapProperty.AddOwner<MudOutputView>();
+
+    public static readonly StyledProperty<System.Text.RegularExpressions.Regex?> SearchPatternProperty =
+        MudTextView.SearchPatternProperty.AddOwner<MudOutputView>();
+
+    public static readonly StyledProperty<OutputMatch?> CurrentMatchProperty =
+        MudTextView.CurrentMatchProperty.AddOwner<MudOutputView>();
+
+    /// <summary>Context menu: Find… (null hides the item).</summary>
+    public static readonly StyledProperty<ICommand?> FindCommandProperty =
+        AvaloniaProperty.Register<MudOutputView, ICommand?>(nameof(FindCommand));
+
+    /// <summary>Context menu: Save Scrollback… (null hides the item).</summary>
+    public static readonly StyledProperty<ICommand?> SaveCommandProperty =
+        AvaloniaProperty.Register<MudOutputView, ICommand?>(nameof(SaveCommand));
+
+    /// <summary>Context menu: Clear (null hides the item).</summary>
+    public static readonly StyledProperty<ICommand?> ClearCommandProperty =
+        AvaloniaProperty.Register<MudOutputView, ICommand?>(nameof(ClearCommand));
+
     public static readonly DirectProperty<MudOutputView, int> TerminalColumnsProperty =
         AvaloniaProperty.RegisterDirect<MudOutputView, int>(nameof(TerminalColumns), o => o.TerminalColumns,
             (o, v) => { }, defaultBindingMode: BindingMode.OneWayToSource);
@@ -56,8 +81,12 @@ public sealed class MudOutputView : UserControl
         {
             view.Bind(MudTextView.BufferProperty, this.GetObservable(BufferProperty));
             view.Bind(MudTextView.WrapColumnProperty, this.GetObservable(WrapColumnProperty));
+            view.Bind(MudTextView.WordWrapProperty, this.GetObservable(WordWrapProperty));
             view.SelectionCompleted += (_, _) => SelectionCompleted?.Invoke(this, EventArgs.Empty);
+            view.Clicked += (_, click) => Clicked?.Invoke(this, click);
         }
+        Main.Bind(MudTextView.SearchPatternProperty, this.GetObservable(SearchPatternProperty));
+        Main.Bind(MudTextView.CurrentMatchProperty, this.GetObservable(CurrentMatchProperty));
 
         _scrollBar = new ScrollBar { Orientation = Orientation.Vertical, Minimum = 0, SmallChange = 1, AllowAutoHide = true };
         _scrollBar.Scroll += (_, e) =>
@@ -121,6 +150,19 @@ public sealed class MudOutputView : UserControl
     public int WrapColumn { get => GetValue(WrapColumnProperty); set => SetValue(WrapColumnProperty, value); }
     public bool SplitScrollback { get => GetValue(SplitScrollbackProperty); set => SetValue(SplitScrollbackProperty, value); }
     public ICommand? LinkCommand { get => GetValue(LinkCommandProperty); set => SetValue(LinkCommandProperty, value); }
+    public bool Frozen { get => GetValue(FrozenProperty); set => SetValue(FrozenProperty, value); }
+    public bool WordWrap { get => GetValue(WordWrapProperty); set => SetValue(WordWrapProperty, value); }
+    public System.Text.RegularExpressions.Regex? SearchPattern { get => GetValue(SearchPatternProperty); set => SetValue(SearchPatternProperty, value); }
+    public OutputMatch? CurrentMatch { get => GetValue(CurrentMatchProperty); set => SetValue(CurrentMatchProperty, value); }
+    public ICommand? FindCommand { get => GetValue(FindCommandProperty); set => SetValue(FindCommandProperty, value); }
+    public ICommand? SaveCommand { get => GetValue(SaveCommandProperty); set => SetValue(SaveCommandProperty, value); }
+    public ICommand? ClearCommand { get => GetValue(ClearCommandProperty); set => SetValue(ClearCommandProperty, value); }
+
+    /// <summary>Raised when the output (main or live pane) is right-clicked.</summary>
+    public event EventHandler<OutputClick>? Clicked;
+
+    /// <summary>The selected text (main view first, else the live pane).</summary>
+    public string SelectedText => Main.HasSelection ? Main.GetSelectedText() : Live.HasSelection ? Live.GetSelectedText() : "";
 
     public int TerminalColumns { get => _columns; private set => SetAndRaise(TerminalColumnsProperty, ref _columns, value); }
     public int TerminalRows { get => _rows; private set => SetAndRaise(TerminalRowsProperty, ref _rows, value); }
@@ -138,12 +180,23 @@ public sealed class MudOutputView : UserControl
     public async Task<bool> CopySelectionAsync() =>
         Main.HasSelection ? await Main.CopySelectionAsync() : await Live.CopySelectionAsync();
 
+    /// <summary>Copies the selection with its colours: as HTML (and plain text), or as text with ANSI escape codes.</summary>
+    public async Task<bool> CopySelectionAsync(OutputCopyFormat format)
+    {
+        var view = Main.HasSelection ? Main : Live;
+        var lines = view.GetSelectedLines();
+        if (lines.Count == 0 || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return false;
+        await OutputFormatter.CopyAsync(clipboard, lines, format);
+        return true;
+    }
+
     public void SelectAll() => Main.SelectAll();
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
         if (change.Property == SplitScrollbackProperty) UpdateScrolledBackState();
+        else if (change.Property == FrozenProperty && change.GetNewValue<bool>() != Main.IsFrozen) Main.SetFrozen(change.GetNewValue<bool>());
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
@@ -184,8 +237,11 @@ public sealed class MudOutputView : UserControl
     private void UpdateScrolledBackState()
     {
         var scrolledBack = Main.IsScrolledBack;
+        if (!scrolledBack && Frozen) SetCurrentValue(FrozenProperty, false); // scrolled to the end: unfrozen
         _moreBelow.IsVisible = scrolledBack;
-        _moreBelow.Content = Main.NewLinesBelow > 0
+        _moreBelow.Content = Main.IsFrozen
+            ? Main.NewLinesBelow > 0 ? $"❄ Frozen — {Main.NewLinesBelow:N0} new line{(Main.NewLinesBelow == 1 ? "" : "s")} below" : "❄ Frozen"
+            : Main.NewLinesBelow > 0
             ? $"▼ {Main.NewLinesBelow:N0} new line{(Main.NewLinesBelow == 1 ? "" : "s")} below"
             : "▼ More output below";
 
@@ -212,12 +268,35 @@ public sealed class MudOutputView : UserControl
     {
         var copy = new MenuItem { Header = "Copy" };
         copy.Click += async (_, _) => await CopySelectionAsync();
+        var copyHtml = new MenuItem { Header = "Copy as HTML" };
+        copyHtml.Click += async (_, _) => await CopySelectionAsync(OutputCopyFormat.Html);
+        var copyAnsi = new MenuItem { Header = "Copy with ANSI Colours" };
+        copyAnsi.Click += async (_, _) => await CopySelectionAsync(OutputCopyFormat.Ansi);
         var selectAll = new MenuItem { Header = "Select All" };
         selectAll.Click += (_, _) => SelectAll();
+        var find = new MenuItem { Header = "Find…" };
+        find.Click += (_, _) => Run(FindCommand);
+        var save = new MenuItem { Header = "Save Scrollback…" };
+        save.Click += (_, _) => Run(SaveCommand);
+        var clear = new MenuItem { Header = "Clear" };
+        clear.Click += (_, _) => Run(ClearCommand);
         var end = new MenuItem { Header = "Scroll to End" };
         end.Click += (_, _) => ScrollToEnd();
-        var menu = new ContextMenu { Items = { copy, selectAll, new Separator(), end } };
-        menu.Opening += (_, _) => copy.IsEnabled = HasSelection;
+        var toolsSeparator = new Separator();
+        var menu = new ContextMenu { Items = { copy, copyHtml, copyAnsi, selectAll, toolsSeparator, find, save, clear, new Separator(), end } };
+        menu.Opening += (_, _) =>
+        {
+            copy.IsEnabled = copyHtml.IsEnabled = copyAnsi.IsEnabled = HasSelection;
+            find.IsVisible = FindCommand is not null;
+            save.IsVisible = SaveCommand is not null;
+            clear.IsVisible = ClearCommand is not null;
+            toolsSeparator.IsVisible = find.IsVisible || save.IsVisible || clear.IsVisible;
+        };
         return menu;
+    }
+
+    private static void Run(ICommand? command)
+    {
+        if (command?.CanExecute(null) == true) command.Execute(null);
     }
 }

@@ -11,14 +11,21 @@ public enum OutputBufferChange
     Trimmed,
     /// <summary>Not a content change: a view should jump to the live end (e.g. after the user sent a command).</summary>
     ScrollToEndRequested,
+    /// <summary>A line already shown was replaced in place (#PSUB/#PCOL on displayed lines); <c>Index</c> is its index.</summary>
+    Replaced,
+    /// <summary>Lines already shown were removed (#GAG -n); later lines moved up. <c>Index</c> is the first removed index.</summary>
+    Removed,
 }
 
-public sealed class OutputBufferChangedEventArgs(OutputBufferChange change, int count = 0) : EventArgs
+public sealed class OutputBufferChangedEventArgs(OutputBufferChange change, int count = 0, long index = -1) : EventArgs
 {
     public OutputBufferChange Change { get; } = change;
 
-    /// <summary>For <see cref="OutputBufferChange.Appended"/>: number of lines added.</summary>
+    /// <summary>For <see cref="OutputBufferChange.Appended"/>: number of lines added; for <see cref="OutputBufferChange.Removed"/>: removed.</summary>
     public int Count { get; } = count;
+
+    /// <summary>For <see cref="OutputBufferChange.Replaced"/> and <see cref="OutputBufferChange.Removed"/>: the (first) line index.</summary>
+    public long Index { get; } = index;
 }
 
 /// <summary>
@@ -119,6 +126,55 @@ public sealed class OutputBuffer
         _ringStart = 0;
         Prompt = null;
         Changed?.Invoke(this, new OutputBufferChangedEventArgs(OutputBufferChange.Cleared));
+    }
+
+    /// <summary>
+    /// The absolute index of <paramref name="line"/> (by reference), searching back from the newest line through at most
+    /// <paramref name="maxLines"/> lines; -1 when it is not held.
+    /// </summary>
+    public long IndexOf(StyledLine line, int maxLines = int.MaxValue)
+    {
+        var stop = Math.Max(_first, EndIndex - Math.Max(0, maxLines));
+        for (var i = EndIndex - 1; i >= stop; i--)
+            if (ReferenceEquals(this[i], line)) return i;
+        return -1;
+    }
+
+    /// <summary>Replaces the line at <paramref name="index"/> (a line already shown: #PSUB, #PCOL). Returns false if it is not held.</summary>
+    public bool Replace(long index, StyledLine line)
+    {
+        if (!Contains(index)) return false;
+        _ring[(_ringStart + (int)(index - _first)) % _ring.Length] = line;
+        Changed?.Invoke(this, new OutputBufferChangedEventArgs(OutputBufferChange.Replaced, 1, index));
+        return true;
+    }
+
+    /// <summary>
+    /// Removes the lines at <paramref name="indices"/> (lines already shown: #GAG -n); later lines move up, so the absolute
+    /// indices after the first removed line shift. Returns the number removed.
+    /// </summary>
+    public int Remove(IEnumerable<long> indices)
+    {
+        var remove = indices.Where(Contains).Distinct().OrderBy(i => i).ToList();
+        if (remove.Count == 0) return 0;
+        var first = remove[0];
+        var kept = new List<StyledLine>((int)(EndIndex - first));
+        var next = 0;
+        for (var i = first; i < EndIndex; i++)
+        {
+            if (next < remove.Count && remove[next] == i)
+            {
+                next++;
+                continue;
+            }
+            kept.Add(this[i]);
+        }
+        var offset = (int)(first - _first);
+        for (var i = 0; i < _count - offset; i++)
+            _ring[(_ringStart + offset + i) % _ring.Length] = i < kept.Count ? kept[i] : null!;
+        _count -= remove.Count;
+        Changed?.Invoke(this, new OutputBufferChangedEventArgs(OutputBufferChange.Removed, remove.Count, first));
+        return remove.Count;
     }
 
     public void RequestScrollToEnd() =>

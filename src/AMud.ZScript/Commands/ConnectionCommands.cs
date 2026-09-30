@@ -54,7 +54,7 @@ internal static partial class CommandRegistrations
                 json = ZFormat.ToJson(data);
             else if (s.Length > 0 && s[0] is '{' or '[' or '"' && ZFormat.TryParseJson(s, out _)) json = s;
             else if (ZFormat.TryParseJson(s, out var parsed) && parsed.Kind is ZValueKind.Integer or ZValueKind.Float) json = s;
-            else json = System.Text.Json.JsonSerializer.Serialize(s);
+            else json = ZFormat.JsonString(s);
         }
         c.Host.SendGmcp(package, json);
         return Flow.Normal;

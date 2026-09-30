@@ -10,6 +10,7 @@
 .EXAMPLE
   pwsh build/package-windows.ps1                 # win-x64 and win-arm64
   pwsh build/package-windows.ps1 -Arch x64 -Version 1.2.3
+  pwsh build/package-windows.ps1 -NoTrim         # untrimmed (PublishTrimmed=false)
 #>
 [CmdletBinding()]
 param(
@@ -17,6 +18,7 @@ param(
     [string[]] $Arch = @('x64', 'arm64'),
     [string] $Version = '',
     [switch] $NoReadyToRun,
+    [switch] $NoTrim,
     [string] $Out = ''
 )
 
@@ -37,7 +39,8 @@ if (-not $Version) {
     $Version = (& dotnet msbuild $project -getProperty:Version -nologo).Trim()
 }
 $r2r = if ($NoReadyToRun) { 'false' } else { 'true' }
-Write-Host "==> aMUD $Version for Windows ($($Arch -join ', '); ReadyToRun=$r2r)"
+$trim = if ($NoTrim) { 'false' } else { 'true' }
+Write-Host "==> aMUD $Version for Windows ($($Arch -join ', '); ReadyToRun=$r2r; trimmed=$trim)"
 
 foreach ($a in $Arch) {
     $rid = "win-$a"
@@ -45,8 +48,11 @@ foreach ($a in $Arch) {
     $stage = Join-Path $Out $name
     Write-Host "`n==> dotnet publish $rid"
     if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+    # Clean intermediates: incremental ReadyToRun would reuse images from a previous trimmed/untrimmed publish.
+    $obj = Join-Path $root "src/AMud.App/obj/Release/net10.0/$rid"
+    if (Test-Path $obj) { Remove-Item -Recurse -Force $obj }
     Invoke-Native dotnet @('publish', $project, '-c', 'Release', '-r', $rid, '--self-contained', 'true',
-        "-p:Version=$Version", "-p:PublishReadyToRun=$r2r", '-o', $stage, '-nologo')
+        "-p:Version=$Version", "-p:PublishReadyToRun=$r2r", "-p:PublishTrimmed=$trim", '-o', $stage, '-nologo')
 
     # The app host is named after the assembly; ship it as aMUD.exe (it finds AMud.App.dll by its embedded name).
     Move-Item -Force (Join-Path $stage 'AMud.App.exe') (Join-Path $stage 'aMUD.exe')

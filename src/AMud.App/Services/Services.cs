@@ -31,6 +31,15 @@ public interface IWindowService
     void OpenUri(Uri uri);
 
     void Quit();
+
+    /// <summary>Shows a session's script debugger window (#DEBUG, Window › Script Debugger).</summary>
+    void ShowDebugger(DebuggerViewModel debugger) => debugger.IsVisible = true;
+
+    /// <summary>Closes the debugger window.</summary>
+    void CloseDebugger(DebuggerViewModel debugger) => debugger.IsVisible = false;
+
+    /// <summary>Shows the command reference window (#HELP, Help › Command Reference).</summary>
+    void ShowHelp(HelpViewModel help) { }
 }
 
 /// <summary>

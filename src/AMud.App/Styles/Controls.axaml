@@ -8,6 +8,8 @@
     <Setter Property="Foreground" Value="{DynamicResource MudOutputForegroundBrush}" />
     <Setter Property="SelectionBrush" Value="{DynamicResource MudSelectionBrush}" />
     <Setter Property="LinkForeground" Value="{DynamicResource MudLinkBrush}" />
+    <Setter Property="SearchHighlightBrush" Value="{DynamicResource MudSearchHighlightBrush}" />
+    <Setter Property="CurrentMatchBrush" Value="{DynamicResource MudCurrentMatchBrush}" />
   </Style>
   <Style Selector="c|MudOutputView">
     <Setter Property="Background" Value="{DynamicResource MudOutputBackgroundBrush}" />
@@ -332,5 +334,161 @@
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="ClipToBounds" Value="True" />
     <Setter Property="MinHeight" Value="120" />
+  </Style>
+
+  <!-- Session tabs -->
+  <Style Selector="Border.sessionTabs">
+    <Setter Property="Background" Value="{DynamicResource TitleBarBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="6,3,6,0" />
+  </Style>
+  <Style Selector="Button.sessionTab">
+    <Setter Property="Background" Value="{DynamicResource SessionTabBackgroundBrush}" />
+    <Setter Property="Padding" Value="10,3,4,3" />
+    <Setter Property="Margin" Value="0,0,3,0" />
+    <Setter Property="CornerRadius" Value="5,5,0,0" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="BorderThickness" Value="1,1,1,0" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+  <Style Selector="Button.sessionTab.active">
+    <Setter Property="Background" Value="{DynamicResource SessionTabActiveBackgroundBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Ellipse.iconState">
+    <Setter Property="Width" Value="8" />
+    <Setter Property="Height" Value="8" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Find bar -->
+  <Style Selector="Border.findBar">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="6,3" />
+  </Style>
+  <Style Selector="Border.findBar TextBox.findBox">
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Margin" Value="0,0,6,0" />
+  </Style>
+  <Style Selector="Border.findBar Button, Border.findBar ToggleButton">
+    <Setter Property="Padding" Value="7,2" />
+    <Setter Property="MinWidth" Value="26" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.findSummary">
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="MinWidth" Value="70" />
+    <Setter Property="TextAlignment" Value="Right" />
+    <Setter Property="Margin" Value="0,0,4,0" />
+  </Style>
+  <Style Selector="TextBlock.findSummary.error">
+    <Setter Property="Foreground" Value="{DynamicResource ErrorForegroundBrush}" />
+  </Style>
+
+  <!-- Lua command line (Ctrl+`) -->
+  <Style Selector="Border.luaBadge">
+    <Setter Property="Background" Value="{DynamicResource LuaAccentBrush}" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Margin" Value="0,0,6,0" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Border.luaBadge TextBlock">
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="c|CommandTextBox.lua">
+    <Setter Property="BorderBrush" Value="{DynamicResource LuaAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <Style Selector="TextBlock.statusBadge">
+    <Setter Property="Foreground" Value="{DynamicResource LuaAccentBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <!-- #IMAGE pane -->
+  <Style Selector="Border.imagePane">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="6" />
+    <Setter Property="BoxShadow" Value="0 2 8 0 #50000000" />
+  </Style>
+  <Style Selector="TextBlock.imageCaption">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="MaxWidth" Value="360" />
+  </Style>
+
+  <!-- Toggle/multi-state buttons that are "on" -->
+  <Style Selector="ItemsControl.buttonBar Button.on">
+    <Setter Property="Background" Value="{DynamicResource LuaAccentBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+
+  <!-- Script debugger -->
+  <Style Selector="ListBox.debugger ListBoxItem">
+    <Setter Property="Padding" Value="8,1" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="Border.debugSeparator">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Margin" Value="0,4" />
+    <Setter Property="Background" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+  <Style Selector="TextBlock.debugTime">
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+    <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Margin" Value="0,0,8,0" />
+  </Style>
+  <Style Selector="TextBlock.debugKind">
+    <Setter Property="Foreground" Value="{DynamicResource LuaAccentBrush}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="MinWidth" Value="52" />
+    <Setter Property="Margin" Value="0,0,8,0" />
+  </Style>
+  <Style Selector="TextBlock.debugKind.error">
+    <Setter Property="Foreground" Value="{DynamicResource ErrorForegroundBrush}" />
+  </Style>
+  <Style Selector="SelectableTextBlock.debugText">
+    <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <!-- Command reference -->
+  <Style Selector="SelectableTextBlock.helpHeading">
+    <Setter Property="FontSize" Value="22" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Margin" Value="0,0,0,6" />
+  </Style>
+  <Style Selector="SelectableTextBlock.helpSubheading">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Margin" Value="0,8,0,0" />
+  </Style>
+  <Style Selector="Border.helpCode">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+  <Style Selector="SelectableTextBlock.helpTable">
+    <Setter Property="FontSize" Value="12" />
   </Style>
 </Styles>

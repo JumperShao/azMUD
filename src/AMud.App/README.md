@@ -9,6 +9,7 @@ dotnet run --project src/AMud.App -- --demo    # connects straight to the built-
 dotnet run --project src/AMud.App -- --connect "Profile name"
 dotnet run --project src/AMud.App -- --loopback   # real client session + mapper against an in-process GMCP test MUD
 AMUD_SCREENSHOT_DIR=/tmp/shots dotnet run --project src/AMud.App -- --demo   # renders each screen to PNG and exits
+AMUD_LOG=1 dotnet run --project src/AMud.App -- --loopback   # Avalonia warnings (binding errors) on stderr
 dotnet test tests/AMud.App.Tests                  # headless (Avalonia.Headless.XUnit, xunit v3)
 ```
 
@@ -19,17 +20,18 @@ client session gets both script engines (see *Scripting* below).
 
 | Folder | Contents |
 | --- | --- |
-| `Session/` | `IMudSession` (UI-facing session adapter), `ISessionFactory`, `ClientMudSession` + `ClientSessionFactory` (real AMud.Client sessions), `AvaloniaScriptDispatcher` (UI thread = script thread), `LoopbackMud` (in-process scripted GMCP MUD + matching map, for `--loopback`, tests and the tour), `DemoSession` (fake MUD) + `DemoAnsi` |
+| `Session/` | `IMudSession` (UI-facing session adapter), `ISessionFactory`, `ClientMudSession` + `ClientSessionFactory` (real AMud.Client sessions), `AutoLogin`, `AvaloniaScriptDispatcher` (UI thread = script thread), `LoopbackMud` (in-process scripted GMCP MUD + matching map, for `--loopback`, tests and the tour), `DemoSession` (fake MUD) + `DemoAnsi` |
+| `Sound/` | `ISoundPlayer` / `ISoundPlayback` with `MacSoundPlayer` (`afplay`, `NSBeep`), `WindowsSoundPlayer` (winmm MCI, `MessageBeep`), `LinuxSoundPlayer` (`ffplay`/`paplay`/`pw-play`/`aplay`) and `NullSoundPlayer`; `SoundManager` (MSP/MXP rules, #PLAY, #BEEP, #MEDIA, downloads) |
 | `Scripting/` | `SessionScripting` (a session's zScript + Lua engines, per-profile folders), `ZScriptBridge` (Lua's `IZScriptBridge` over `ZScriptEngine`) |
 | `Mapping/` | `SessionMapper`: one session ↔ its map (open/create/save, GMCP/MXP/text room data, failure messages, movement, mapper events, Fast/Safe/Slow walking, per-profile `MapperSettings`) |
-| `Output/` | `OutputBuffer` — ring-buffer scrollback addressed by absolute line index, plus the prompt/partial line |
+| `Output/` | `OutputBuffer` — ring-buffer scrollback addressed by absolute line index, plus the prompt/partial line (lines already shown can be replaced and removed); `OutputFormatter` (text, ANSI and HTML for copying and saving) |
 | `Input/` | `KeyNames` (Avalonia key → zMUD notation), `IKeyMacroHandler` + `ProfileKeyMacroHandler` (macro Send/Append/Daisy chain), `CommandHistory`, `WordCompletionIndex`, `ICommandLineController` / `ICommandLineEditor` / `ICommandLineText` |
 | `Controls/` | `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper), `KeyCaptureBox` (the map control is `AMud.Mapper.UI.MapView`) |
-| `ViewModels/` | `MainWindowViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `SettingsEditorViewModel` + `SettingNodes.cs` (one node VM per `SettingKind`), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MapperPreferencesViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `PreferencesViewModel`, `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`) |
-| `Views/` | Windows (`MainWindow`, `SessionsWindow`, `SettingsEditorWindow`, `MapperWindow`, `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MapperPreferencesWindow`, `PreferencesWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked and detached), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs`, `IMapperDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
-| `Services/` | `IProfileStore` + `NativeProfileStore` (AMud.Import native JSON), `ProfileLibrary` (the single in-memory set of profiles), `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles` |
+| `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`: one tab), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `SettingsEditorViewModel` + `SettingNodes.cs` (one node VM per `SettingKind`), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MapperPreferencesViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `PreferencesViewModel`, `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`) |
+| `Views/` | `SessionView` (one tab's content), windows (`MainWindow`, `SessionsWindow`, `DebuggerWindow`, `HelpWindow`, `SettingsEditorWindow`, `MapperWindow`, `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MapperPreferencesWindow`, `PreferencesWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked and detached), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs`, `IMapperDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
+| `Services/` | `IProfileStore` + `NativeProfileStore` (AMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles` |
 | `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark); `Controls.axaml` — control styles referencing those resources |
-| `Assets/Highlighting/` | `ZScript.xshd`, `Lua.xshd` for the script editor |
+| `Assets/` | `Highlighting/ZScript.xshd`, `Highlighting/Lua.xshd` for the script editor; `aMUD.png` (a copy of `build/icon/png/aMUD-256.png`), the window icon |
 
 `App.axaml.cs` is the composition root.
 
@@ -64,7 +66,7 @@ public interface ISessionFactory { IMudSession Create(Profile profile); }
 Contract details:
 
 * **Threading** — events may be raised on any thread (real sessions raise them on the UI thread, see below).
-  `MainWindowViewModel` queues them and applies them on the UI thread in order, batching consecutive `LineAdded` into
+  `SessionViewModel` queues them and applies them on the UI thread in order, batching consecutive `LineAdded` into
   one buffer append (so floods are cheap). Methods are called on the UI thread and must not block.
 * **Prompt model** — `PromptUpdated` sets the line shown after the last completed line (replaced in place on each
   update). `LineAdded` implicitly clears it; if the prompt should stay in the scrollback (typical MUD behaviour),
@@ -84,7 +86,7 @@ attaches the script engines (`new ClientSessionFactory(scripting: false)` leaves
 telnet/ANSI/MXP pipeline, triggers, scripts, the mapper and the UI share one thread and the single-threaded map model
 is rendered without locking. Network I/O stays on background tasks, and `ClientSession` posts each network event to the
 dispatcher in order. The dispatcher posts at `DispatcherPriority.Background` (below input and rendering), and
-`MainWindowViewModel.Flush` works in 8 ms slices and re-posts itself, so a flood cannot starve the UI. Measured with
+`SessionViewModel.Flush` works in 8 ms slices and re-posts itself, so a flood cannot starve the UI. Measured with
 `tests/AMud.App.Tests` (`Flood_ThroughClientSession_…`: 40 000 lines through `ReceiveData`) and the screenshot tour
 (50 000 lines through the loopback transport): about 55–70 k lines/s, lines complete and in order, appended in batches
 of about 2 000, and input-priority work waits ~2 ms on average. The longest stalls (up to ~120 ms) are GC pauses:
@@ -116,20 +118,40 @@ our own jobs stay at about 10–25 ms.
 
 ### The UI for scripts (`SessionUi : IClientUi`)
 
-`MainWindowViewModel.ConnectTo` sets `ClientSession.Ui` to a `SessionUi` for the session. It covers every `IClientUi`
-member:
+`SessionViewModel.ConnectTo` sets `ClientSession.Ui` to a `SessionUi` for the session. It implements every `IClientUi`
+member; only `LockAsync` (#AFK) keeps the interface's default, a password prompt repeated until the password matches,
+which is already a real dialog here.
 
 | Member | What the app does |
 |---|---|
-| `WindowText` (#WIN/#WINDOW, #CAPTURE, MXP `<DEST>`) | `NamedWindows`: created on first text, shown as tabs (a `MudOutputView` each) in a resizable pane below the output; the tab's × closes it. `OpenWindow`/`CloseWindow`/`ClearWindow`/`WindowNames` too. |
-| `ShowMessage` (#MESSAGE) | a popup over the output, hidden after the duration or on ×. |
-| `SetCommandLine` (#INPUT) | `CommandInputViewModel.SetText` (the command line follows through `ICommandLineEditor`). |
-| `OpenUrl` (#URL) | the browser (`http://` is added when there is no scheme). |
-| `ExecuteCommand` (#CMD) | cMUD internal command names (Reconnect, Disconnect, Log, NewLog, CloseLog, Clear, Aliases/Triggers/… → settings editor, Pref… → preferences, AutoMapper, SaveSession, About, Help, Exit…); unknown names return false. |
+| `WindowText`, `OpenWindow`, `CloseWindow`, `ClearWindow` (#WIN/#WINDOW, #CAPTURE, #MAKEWINDOW, #CLOSE, MXP `<DEST>`) | `NamedWindows`: created on first text, shown as tabs (a `MudOutputView` each) in a resizable pane below the output; the tab's × closes it. #MAKEWINDOW's size and position options are not used. |
+| `RedirectOutput` (#MAKEWINDOW name redirect) | MUD lines go to that named window until `_top`/`_previous`. |
+| `WindowNames` | this session's window name, the other sessions' and this session's named windows. |
+| `ExecuteInWindow` (#EXECWIN, `name:cmd`, `:name:cmd`) | the session whose window name (or profile name) matches runs the commands as though typed; with the focus its tab becomes the active one. Other names are named windows of this session (the engine handles them). |
+| `ExecuteInAllSessions` (#ALL) | every open session runs the commands (this one too); false with one session. |
+| `OpenSession` (#SESSION) | a saved session by name or character, or a new session to host and port, in a new tab. |
+| `RenameWindow` (#NAME), `FocusWindow` (`::cmd`), `ActiveWindow` (%curwin), `SessionNumber` (%sessionnum, %windowid) | the tab's window name (the tab shows `name (profile)`), activating tabs, the active tab's name (null for this one), the tab's number. |
+| `AutoHide` (%autohide) | a named window's tab (0 hides it, -1 shows it for 3 s) or the mapper panel (`mapper`/`map`); null for other windows. |
+| `ShowMessage` (#MESSAGE), `SetCommandLine` (#INPUT), `OpenUrl` (#URL) | a popup over the output; `CommandInputViewModel.SetText`; the browser (`http://` is added when there is no scheme). |
+| `ExecuteCommand` (#CMD) | cMUD internal command names (Reconnect, Disconnect, CloseWindow, Log, NewLog, CloseLog, Clear, Find, Freeze, Debugger, Aliases/Triggers/… → settings editor, Pref… → preferences, AutoMapper, SaveSession, About, Help, Exit…); unknown names return false. |
 | `PromptAsync`, `PickAsync`, `YesNoAsync` | real modal dialogs (`ScriptDialogs`, shown by `WindowService` as `IScriptDialogService`); the zScript interpreter awaits them without blocking the UI thread. |
-| `SetStatusItem`, `UpdateGauge` (#STATUS, #STWIN, #GAUGE, MXP gauges) | the status strip above the command line: a bar per `Gauge` (value/max evaluated with zScript, low colour at or below the low value) and a text per `StatusBarItem` (expanded like #STATUS). It refreshes when the session reports a settings change (variables included; coalesced to one refresh per UI cycle) and every second. A failing expression is reported once and skipped until it changes. |
-| `IsLogging`, `StartLog`, `StopLog`, `WriteLog` (#LOG, #WRITELOG) | `ClientSession.StartLog`/`Log`; relative names go to the profile's `logs/`; `.html` → HTML, `.ans` → ANSI, else text. File › Log… (⇧⌘L) asks for a file, or stops the log. |
+| `SetStatusItem`, `UpdateGauge` (#STATUS, #STWIN, #GAUGE, MXP gauges) | the status strip above the command line: a bar per `Gauge` (value/max evaluated with zScript, low colour at or below the low value; the caption expanded, `@who HP`) and a text per `StatusBarItem`. It refreshes when the session reports a settings change and every second. A failing expression is reported once and skipped until it changes. |
+| `IsLogging`, `StartLog`, `StopLog`, `WriteLog` (#LOG, #WRITELOG) | `ClientSession.StartLog`/`Log`; relative names go to the profile's `logs/`; `.html` → HTML, `.ans` → ANSI, else text. |
 | `SaveSettings` (#SAVE) | saves the profile through the `ProfileLibrary`. |
+| `ReplaceLine`, `RemoveLines` (#PSUB/#PCOL with YStart/YEnd, #GAG -n) | the line of `RecentLines` takes the edit in place (so a second edit and %line see it) and the output redraws it; #GAG -n removes the lines from the output. Both are queued behind the session's pending output, so they find lines shown a moment ago. |
+| `SetFrozen` (#FREEZE, View › Freeze Output) | the output stops scrolling (the split pane shows the live text, the indicator says "❄ Frozen", the status bar FROZEN); sending a command does not unfreeze it, scrolling to the end does. |
+| `SetWordWrap` (#WRAP [col]) | word wrap off (lines are cut at the right edge) or at a column, per session. |
+| `ShowImage` (#IMAGE, MXP `<IMAGE>`) | an image pane at the top right of the output (× closes it). `ImageLoader` loads local files and http(s) URLs in the background, at most 16 MB and 8192 px a side; MXP `FName` is looked up in the profile's `images/` or folder, `URL` + `FName` downloaded. |
+| `SetIconState` (%iconstate) | a coloured dot on the tab and a badge on the window icon (2 green, 3 red, 4 yellow; macOS shows the Dock icon from the bundle, so there only the tab shows it). |
+| `ClipboardText` (%clip) | the Avalonia clipboard; reading waits (a nested dispatcher frame, at most 1 s) because the clipboard API is asynchronous. |
+| `LaunchProgram` (#LAUNCH) | never runs a program: the command line is searched for a URL, a folder or a document (absolute or relative to the profile folder) that is not an executable type and has no execute bit, which the system's default handler opens (`#LAUNCH "notepad.exe notes.txt"` opens notes.txt). Otherwise false. |
+| `EditSetting` (#EDITOR) | the settings editor with the item selected (hidden classes are shown when it is in one). |
+| `ShowHelp` (#HELP) | the command reference window (see *Help*). |
+| `Preference` (%pref) | `OutputFontName`, `OutputFontSize`, `ScrollBack`, `SplitScroll`, `KeepSelected`, `KeypadNav`, `HistorySize`, `ScrollOnInput` (app-wide, saved); null for other ids (the engine keeps those in the profile). |
+| `SetSystemStyle` (#STYLE 0-4) | 0: the output's colours, font and size (this session); 1: aMUD's information messages; 2: the command echo (`LocalEchoStyle`); 3: kept for timestamps; 4: link colour. |
+| `SelectedText`, `ClickedLine`, `ClickedWord`, `ClickedColumn`, `MenuCaption` (%selected, %selline, %selword, %selpos, %caption) | the command line's or output's selection; the last right-click in the output (`MudTextView.LastClick`); the caption of the button-menu item or link whose command runs. |
+| `LoadPackage`, `UnloadPackage`, `GetPackages`, `SetPackages` (#LOAD, #UNLOAD, %packages) | see *Packages*. |
+| `ShowDebugger`, `DebugMessage` (#DEBUG, #WATCH) | see *Script debugger*. |
 
 ## Mapper
 
@@ -223,6 +245,16 @@ standalone (viewing and editing only).
 
 ## Features
 
+**Sessions and tabs** — every session opens in a tab of the main window with its own output, command line (and
+history), named windows, status strip, button bar, mapper, find bar and debugger. The tab strip under the title bar
+shows each session's connection dot, %iconstate and window name; × closes the tab, which disconnects the session
+(the last tab leaves an empty one). File › Connect… opens the sessions list and connects in a new tab (the welcome
+tab is reused for the first session); File › Close Session (⌘W); Window › Next/Previous Session and Ctrl+Tab /
+Ctrl+Shift+Tab switch tabs. Menu commands act on the active tab. Each tab keeps its own view (scroll position, command
+line text); only the active one is shown. `MainWindowViewModel` forwards the active tab's members (`Output`, `Input`,
+`Mapper`...) and raises their change notifications when the tab changes. The display settings (fonts, split scrollback,
+the docked mapper panel) are shared (`DisplaySettings`).
+
 **Output (`MudTextView`)** — renders `StyledLine` runs with fg/bg, bold, italic, underline, strikethrough, reverse,
 faint (blink is static); default fg/bg come from the theme. Only visible lines are laid out (bottom-up from an
 anchor line); one `TextLayout` is cached per line for the current wrap width and pruned when stale. Word wrap at
@@ -231,6 +263,17 @@ the bottom; scrolling up locks the view (row-accurate), shows a "▼ N new lines
 split pane with the live output at the bottom (resizable, toggle in View menu). Mouse selection (drag, Shift+click
 extend, double-click word, triple-click line), Copy via ⌘C/Ctrl+C or context menu, clickable links (hand cursor).
 PageUp/PageDown scroll, ⌘/Ctrl+Home/End jump. Columns×rows are reported for NAWS on resize.
+**Find** (Edit › Find…, ⌘F, the title bar's Find, the output's context menu): a bar above the output searches the
+scrollback as you type, highlights every visible match and the current one, Enter / ⌘G goes to the next (newer) match
+and Shift+Enter / ⇧⌘G to the previous one (wrapping), with Aa (match case) and .* (regular expression) toggles and a
+"3 of 17" count; Esc closes it. **Copy** as plain text (⌘C), as HTML (⇧⌘C: the platform's HTML clipboard format plus
+the plain text) or with ANSI colour codes. **File › Save Scrollback…** (⇧⌘S) writes the scrollback as text, HTML or
+ANSI by extension; **Clear Output** (⌘K). The context menu has all of these.
+
+**Lua command line** — Ctrl+` (View › Lua Command Line) switches the command line to Lua, as cMUD's Ctrl-` does: a
+blue "Lua" badge, a blue border and LUA in the status bar show it; Enter runs the line through
+`LuaScriptEngine.ExecuteCommandLine` (an expression prints its value) after echoing `lua> text`. Ctrl+` again returns
+to zScript.
 
 **Command line (`CommandTextBox` + `CommandInputViewModel`)** — Enter sends, Shift+Enter inserts a newline (grows up
 to 8 lines), Up/Down history (deduplicated, configurable size, draft restored), ⌘/Ctrl+Up/Down prefix search,
@@ -248,19 +291,72 @@ the command processor (aliases, the mapper). **ESC** calls `IMudSession.AbortScr
 `#WAIT`, dialogs) and ends a map walk; the key still clears the command line. A script loop without waits runs on the
 UI thread, so the key cannot interrupt it (zScript's iteration guard does); `AbortScripts` itself is safe from any thread.
 
-**Main window** — output (with the named-window tabs below it), the script status strip, button bar (from `Button`
-settings: push, toggle and multi-state buttons, separators, and menu buttons listing the class's `MenuItem`s with
-sub-menus; gauge buttons are drawn in the status strip), command line, status bar
+**Main window** — the session tabs; per tab the output (with the named-window tabs below it), the script status strip,
+button bar (from `Button` settings: push and toggle buttons, multi-state buttons whose states are the "on caption" and
+"off command" string lists — a click moves to the next state and runs its command, the state number goes to the
+button's variable and a script changing the variable changes the state; separators; menu buttons listing the class's
+`MenuItem`s with sub-menus; captions, tooltips and menu captions expanded with zScript; gauge buttons are drawn in the
+status strip), command line, status bar (FROZEN and LUA badges too)
 (connection, status text, password-mode badge, NAWS size), unified title/tool bar (`ExtendClientAreaToDecorationsHint`
 on macOS). Native menu (macOS global menu bar; rendered in-window via `NativeMenuBar` elsewhere): app menu
-(About, Preferences… ⌘,), File (New Session, Connect…, Reconnect, Disconnect, Import cMUD/zMUD Settings…, Import Map…,
-Open Map…, New Map…, Save Map, Log…, Quit on Windows/Linux — on macOS Quit is in the app menu), Edit, View (Mapper Panel,
-Mapper Window, Settings Editor, split scrollback, text size), Settings, Window, Help.
+(About, Preferences… ⌘,), File (New Session, Connect…, Close Session, Reconnect, Disconnect, Import cMUD/zMUD Settings…,
+Import Map…, Open Map…, New Map…, Save Map, Log…, Save Scrollback…, Quit on Windows/Linux — on macOS Quit is in the app
+menu), Edit (Copy, Copy as HTML, Copy with ANSI Colours, Find…, Find Next/Previous, Clear Output), View (Mapper Panel,
+Mapper Window, Map Edit Mode, Settings Editor, split scrollback, Freeze Output, Lua Command Line, Sounds, text size),
+Settings, Window (Next/Previous Session, Script Debugger), Help (Command Reference). The window icon is
+`Assets/aMUD.png` (Windows and Linux; macOS uses the bundle's icon).
 
 **Sessions dialog** — profile list with name/address, New/Duplicate/Delete, editable name/host/port/encoding/
-character/map file, Connect (double-click works too). Persisted via `IProfileStore` → `NativeProfileStore`
+character/password/map file, "Save the password in the macOS Keychain" (or the platform's store), "Log in
+automatically", the session's packages (Add Package…, ×), Connect (double-click works too). **Import cMUD
+Sessions…** reads cMUD's global session list (`sessions.db`, `CmudSessionList`): the schema is undocumented, so as in
+AMud.Import's session-folder importer every table with a host column is read, with the name, port, character,
+password and folder from the columns whose names suggest them; sessions whose name is already in the list are
+skipped, passwords go to the credential store. Persisted via `IProfileStore` → `NativeProfileStore`
 (`<ApplicationData>/aMUD/profiles/<id>.json`: `~/Library/Application Support/aMUD` on macOS). A "Demo World" profile
 is created on first run.
+
+**Passwords** — `Profile.Password` never reaches a profile file. `CredentialProfileStore` wraps the profile store:
+with "save password" on, the password goes to the platform's `ICredentialStore` under a stable id
+(`Profile.Options["amud.credentialId"]`) and comes back when profiles load; turning it off deletes it. The stores are
+the macOS login keychain (Security.framework's generic-password API, service `aMUD`; the password is never on a
+command line), the Windows Credential Manager (`advapi32` Cred*), and on Linux `secret-tool` (the secret goes through
+stdin); without one, passwords are kept only while aMUD runs. A password found in an older profile file is moved to
+the store and the file rewritten without it.
+
+**Auto-login** (`Session/AutoLogin`) — with "Log in automatically" and a character name, the first name prompt after
+connecting ("By what name…", "Login:", "Name:"…) gets the character and the first password prompt, or the server
+turning echo off, gets the password, sent raw (not echoed). As with cMUD's AutoLog class, it stops after five typed
+commands, two minutes or 200 lines. MXP `<USER>`/`<PASSWORD>` are answered by the Client and count as sent.
+
+**Sounds** (`Sound/`) — `SoundManager` plays a session's MSP `!!SOUND`/`!!MUSIC`, MXP `<SOUND>`/`<MUSIC>`, #PLAY,
+#BEEP, #MEDIA and the telnet bell through an `ISoundPlayer` (per OS, see *Layout*; process-based players are started
+with an argument list, never a shell; pause/resume use SIGSTOP/SIGCONT). MSP rules: one sound channel (a request plays
+when nothing plays or its priority P is higher, otherwise it is ignored), one music channel (the same file with C=1
+keeps playing), L repeats (-1 loops until Off), V volume, T sub-folder, `*`/`?` pick a random file, a name without an
+extension gets `.wav`/`.mid`. Files are looked up in the profile's `sounds/` folder; a missing file is downloaded from
+U (or the default URL set by `Off U=`) + T + name into that folder, so it is cached (http/https, 20 MB at most, never
+outside the folder). #PLAY files play alongside; `#PLAY off` stops them. View › Sounds mutes a session (kept in the
+profile, `amud.sounds`). The desktop app uses `SoundPlayers.CreateDefault()`; tests and headless use a null player.
+
+**Packages** (`PackageLoader`) — a profile can list extra `.pkg` (or XML/text export) files
+(`Profile.Options["amud.packages"]`, the sessions dialog's Packages): each is read with AMud.Import when the session
+opens and added as a module class named after the file, marked not-saved (so it never goes into the profile file,
+and edits to it are not written back to the package). #LOAD loads one and adds it to the list, #UNLOAD removes it,
+%packages lists the enabled package modules and %packages(window, list) enables exactly the listed ones.
+
+**Script debugger** (`DebuggerViewModel`, `DebuggerWindow`; #DEBUG, Window › Script Debugger ⌥⌘D) — per session:
+#DEBUG messages, #WATCH value changes and the script errors of both engines are always recorded; while Enabled (on
+while the window is open) it also traces the triggers that fire, with their `%1..` captures (from the Client's
+additive `TriggerProcessor.Fired` event), and optionally the session text. Show toggles, Add Separator (also added for
+each command line), Clear, Save…; 5000 entries.
+
+**Help** (`HelpLibrary`, `HelpWindow`; #HELP [topic], Help › Command Reference, F1 / ⇧⌘?) — `docs/reference`
+(commands, functions, language, mapper) is embedded and split into topics at its headings. #HELP finds a topic as
+cMUD finds commands (`#al` and `alias` both find #ALIAS; `len` finds %len), else searches the text. The window has a
+search box, the topic list and the topic rendered from its Markdown (headings, lists, tables, code, bold, italics);
+"Search the online cMUD help" opens zuggsoft's knowledge base (`https://www.zuggsoft.com/kb/cmud?search=…`), which is
+also used when the reference is missing.
 
 **Settings editor** — tree of `Profile.Root` (classes as folders, kind badges, enable checkboxes, detail preview; classes
 with the cMUD `hidden` option are left out unless **Show hidden** is ticked),
@@ -331,6 +427,25 @@ under `ThemeDictionaries`; a macOS-look or classic-zMUD theme is a new dictionar
   Send/Append/Daisy chain, keypad walking, one `NotifyMove` per sent command, ESC aborting a `#WHILE` loop (with waits,
   and a busy loop from another thread), engine disposal, and `references/Packages/Mapper.pkg` and
   `references/aardwolf/aardwolf.pkg` imported, connected and exercised without script errors (skipped when absent);
+* `MultiSessionTests`: tabs (the welcome tab reused, closing disconnects, the last tab), #ALL, `name:cmd`/`:name:cmd`/`::cmd`,
+  #EXECWIN, #NAME, %sessionnum/%curwin/%window, #SESSION, and the tab strip and per-tab views in `MainWindow` (Ctrl+Tab);
+  `TransportHarness` runs real sessions on `InMemoryTransport`s;
+* `OutputFeatureTests`: `OutputBuffer.Replace`/`Remove`, #PSUB on a displayed line and #GAG -1 through a trigger, #FREEZE
+  and #WRAP in the window, find (incremental, next/previous, wrap, case, regex, invalid patterns) and its highlight and
+  reveal in the window, text/ANSI/HTML formatting and CF_HTML, Save Scrollback, styled selection, `ImageLoader` (local
+  file, limits, URLs with a fake handler) and #IMAGE;
+* `SoundTests`: `SoundManager` with a fake player (volume, type folders, default extensions, wildcards, priorities,
+  repeats and loops, Off, music continue, downloads and the cache, path escapes, #PLAY, #MEDIA, mute), MSP/#PLAY/#BEEP
+  through a session, and the real macOS player on `/System/Library/Sounds/Ping.aiff` (skipped elsewhere);
+* `CredentialTests`: `CredentialProfileStore` (no password in the file, load, delete, legacy migration, no store), a real
+  Keychain round trip on macOS that deletes its item (skipped elsewhere), auto-login (name, password on echo-off, not
+  twice, off unless configured, stops after five commands), the sessions dialog fields, and `sessions.db` import from a
+  synthetic SQLite file;
+* `ScriptUiFeatureTests`: the Lua command line (Ctrl+`), the debugger (#DEBUG, #WATCH, errors, trigger trace, window),
+  #HELP and the help window, %clip, #LAUNCH (documents yes, programs no), %selline/%selword/%selpos/%selected/%caption,
+  the right-click in `MudTextView`, #STYLE, %iconstate, %autohide, %pref, #EDITOR, #LOAD/#UNLOAD/%packages with a
+  package written by `CmudPackageWriter`, multi-state/toggle buttons and caption expansion, gauge captions, and the main
+  window (two tabs, find, named windows, the mapper), the sessions dialog, debugger and help windows with no binding errors;
 * `ScriptingUiTests`: the named-window tabs and status strip rendered in `MainWindow`, ESC through the window, the real
   dialogs of `WindowService`, hidden classes in the editor tree, and the button bar's separator/menu/multi-state buttons.
 
@@ -338,24 +453,27 @@ Set `AMUD_TEST_SHOTS=/dir` to choose where the headless renders go (the mapper r
 `<temp>/amud-mapper-shots`). The AardMap integration test skips when
 `references/AardMap.dbm` is absent. The screenshot tour also connects to the loopback MUD. It writes
 `06-main-docked-mapper.png` (the docked map during a walk), `07-mapper-window.png`, `08-room-properties.png`,
-`11-named-windows-gauges.png` (#WIN tabs and the gauge/status strip, fed by zScript and Lua) and `12-script-prompt.png`
-(a #PROMPT dialog), and appends the flood measurements to `flood-timing.txt`.
+`11-named-windows-gauges.png` (#WIN tabs and the gauge/status strip, fed by zScript and Lua), `12-script-prompt.png`
+(a #PROMPT dialog), `13-multi-session-tabs.png` (the demo and loopback sessions in tabs, #ALL, #NAME), `14-find.png`
+(find in scrollback), `15-debugger.png` (#DEBUG, #WATCH, an error and a trigger trace) and `16-help.png` (#HELP alias),
+and appends the flood measurements to `flood-timing.txt`.
 
 ## Known gaps / next steps
 
-* Scripting UI: named windows are tabs only (no floating/docked windows, and #MAKEWINDOW options are ignored); one
-  session per window, so `ExecuteInWindow`/`ExecuteInAllSessions`/`OpenSession` and the other `IClientUi` members added
-  for zScript (#AFK lock uses the default prompt loop, #EDITOR, #FREEZE, #WRAP, #IMAGE, %clip, %pref, #HELP, #STYLE,
-  #PSUB line replacement, #LOAD/#UNLOAD, the debugger window) keep their defaults. Multi-state buttons run their script
-  like push buttons (no state list); gauge captions and menu captions are not expanded. No Lua command line (Ctrl-`).
+* Scripting UI: named windows are tabs only (no floating/docked windows; #MAKEWINDOW's size and position options are
+  ignored). #IMAGE shows one image at a time in a pane, not inline in the text. #STYLE 3 is stored but the output has no
+  timestamps column. %iconstate cannot change the macOS Dock icon (the tab shows it). #AFK uses the default password
+  prompt loop. Package modules are read-only copies (edits are not saved to the `.pkg`). MSP pause/resume is not
+  available with Windows MIDI.
 * A busy script loop (no `#WAIT`) blocks the UI thread until zScript's iteration guard stops it, so ESC cannot interrupt
   it; the interpreter would need to yield periodically.
-
 * Settings editor: no drag & drop between classes, no search/filter, no undo; deleting has no confirmation.
-* Output: no find-in-scrollback, no timestamps column; logs are plain/ANSI/HTML with no format or timestamp options; selection highlight covers text runs only
-  (not the trailing end-of-line area); blink is not animated. Scroll bar is in logical-line units (wrapped lines
-  count as one).
-* Only one session per window; multi-session tabs/windows and window layout persistence later.
+* Output: no timestamps column; logs are plain/ANSI/HTML with no format or timestamp options; selection highlight covers
+  text runs only (not the trailing end-of-line area); blink is not animated. Scroll bar is in logical-line units
+  (wrapped lines count as one). With word wrap off, long lines are cut (no horizontal scrolling).
+* Sessions are tabs of one window; they cannot be torn off into their own windows, and the open tabs are not restored
+  at the next start. `sessions.db` is read heuristically (its schema is not documented); the Windows and Linux sound
+  players and credential stores are written against the platform APIs but only the macOS ones were run.
 * Mapper:
   * edit mode has no link bends (MetaTbl points are drawn but not edited), no drag of an existing link's end to another
     room, no Move dialog for levels (a room changes level only from scripts, room property `z`), no keyboard creation
@@ -366,4 +484,3 @@ Set `AMUD_TEST_SHOTS=/dir` to choose where the headless renders go (the mapper r
 * Network backpressure: a server that sends faster than the UI thread can parse builds up a queue (memory, output
   latency). The UI stays responsive, but the queue is unbounded.
 * Preferences are app-wide; per-profile display options (`Profile.Options`) are not surfaced yet.
-* JSON preferences use reflection-based System.Text.Json (switch to a source-generated context for trimming/AOT).

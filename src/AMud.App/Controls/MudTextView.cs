@@ -24,10 +24,19 @@ public readonly record struct OutputPosition(long Line, int Column) : IComparabl
     public static bool operator >=(OutputPosition a, OutputPosition b) => a.CompareTo(b) >= 0;
 }
 
+/// <summary>A find match: absolute line index, start column and length.</summary>
+public readonly record struct OutputMatch(long Line, int Start, int Length);
+
 public sealed class LinkClickedEventArgs(RoutedEvent routedEvent, string link) : RoutedEventArgs(routedEvent)
 {
     public string Link { get; } = link;
 }
+
+/// <summary>Where the output was last right-clicked (cMUD's %selline, %selword, %selpos).</summary>
+/// <param name="Line">The text of the line.</param>
+/// <param name="Word">The word under the pointer ("" between words).</param>
+/// <param name="Column">The 1-based column.</param>
+public sealed record OutputClick(string Line, string Word, int Column);
 
 /// <summary>
 /// Virtualized renderer for an <see cref="OutputBuffer"/>. Lays out only the lines that are visible (bottom-up
@@ -68,6 +77,24 @@ public sealed class MudTextView : Control
     public static readonly StyledProperty<int> WrapColumnProperty =
         AvaloniaProperty.Register<MudTextView, int>(nameof(WrapColumn));
 
+    /// <summary>Word wrap (#WRAP). Off: long lines are cut at the right edge.</summary>
+    public static readonly StyledProperty<bool> WordWrapProperty =
+        AvaloniaProperty.Register<MudTextView, bool>(nameof(WordWrap), true);
+
+    /// <summary>Find in scrollback: every match of this pattern is highlighted (null = none).</summary>
+    public static readonly StyledProperty<System.Text.RegularExpressions.Regex?> SearchPatternProperty =
+        AvaloniaProperty.Register<MudTextView, System.Text.RegularExpressions.Regex?>(nameof(SearchPattern));
+
+    /// <summary>The current find match (line index, start column, length), drawn with <see cref="CurrentMatchBrush"/>.</summary>
+    public static readonly StyledProperty<OutputMatch?> CurrentMatchProperty =
+        AvaloniaProperty.Register<MudTextView, OutputMatch?>(nameof(CurrentMatch));
+
+    public static readonly StyledProperty<IBrush?> SearchHighlightBrushProperty =
+        AvaloniaProperty.Register<MudTextView, IBrush?>(nameof(SearchHighlightBrush), new ImmutableSolidColorBrush(Color.FromArgb(0x80, 0xF2, 0xC9, 0x4C)));
+
+    public static readonly StyledProperty<IBrush?> CurrentMatchBrushProperty =
+        AvaloniaProperty.Register<MudTextView, IBrush?>(nameof(CurrentMatchBrush), new ImmutableSolidColorBrush(Color.FromArgb(0xC0, 0xF5, 0x8A, 0x1F)));
+
     public static readonly DirectProperty<MudTextView, bool> IsScrolledBackProperty =
         AvaloniaProperty.RegisterDirect<MudTextView, bool>(nameof(IsScrolledBack), o => o.IsScrolledBack);
 
@@ -107,7 +134,8 @@ public sealed class MudTextView : Control
 
     static MudTextView()
     {
-        AffectsRender<MudTextView>(SelectionBrushProperty);
+        AffectsRender<MudTextView>(SelectionBrushProperty, SearchPatternProperty, CurrentMatchProperty, SearchHighlightBrushProperty,
+            CurrentMatchBrushProperty);
         FocusableProperty.OverrideDefaultValue<MudTextView>(false);
         ClipToBoundsProperty.OverrideDefaultValue<MudTextView>(true);
     }
@@ -127,6 +155,23 @@ public sealed class MudTextView : Control
     public Thickness Padding { get => GetValue(PaddingProperty); set => SetValue(PaddingProperty, value); }
     public bool IsLive { get => GetValue(IsLiveProperty); set => SetValue(IsLiveProperty, value); }
     public int WrapColumn { get => GetValue(WrapColumnProperty); set => SetValue(WrapColumnProperty, value); }
+    public bool WordWrap { get => GetValue(WordWrapProperty); set => SetValue(WordWrapProperty, value); }
+    public System.Text.RegularExpressions.Regex? SearchPattern { get => GetValue(SearchPatternProperty); set => SetValue(SearchPatternProperty, value); }
+    public OutputMatch? CurrentMatch { get => GetValue(CurrentMatchProperty); set => SetValue(CurrentMatchProperty, value); }
+    public IBrush? SearchHighlightBrush { get => GetValue(SearchHighlightBrushProperty); set => SetValue(SearchHighlightBrushProperty, value); }
+    public IBrush? CurrentMatchBrush { get => GetValue(CurrentMatchBrushProperty); set => SetValue(CurrentMatchBrushProperty, value); }
+
+    /// <summary>
+    /// #FREEZE: the view stays where it is while text keeps arriving (as if scrolled back); requests to jump to the end
+    /// (after a command is sent) are ignored until it is unfrozen.
+    /// </summary>
+    public bool IsFrozen { get; private set; }
+
+    /// <summary>The last right-click (%selline, %selword, %selpos), or null.</summary>
+    public OutputClick? LastClick { get; private set; }
+
+    /// <summary>Raised when the output is right-clicked (before the context menu opens).</summary>
+    public event EventHandler<OutputClick>? Clicked;
 
     public bool IsScrolledBack { get => _isScrolledBack; private set => SetAndRaise(IsScrolledBackProperty, ref _isScrolledBack, value); }
 
@@ -241,6 +286,66 @@ public sealed class MudTextView : Control
         InvalidateVisual();
     }
 
+    /// <summary>Freezes (#FREEZE) or unfreezes the view; unfreezing jumps to the end.</summary>
+    public void SetFrozen(bool frozen)
+    {
+        if (IsLive) return;
+        IsFrozen = frozen;
+        if (!frozen)
+        {
+            ScrollToEnd();
+            return;
+        }
+        if (_follow && Buffer is { } b && LastItemIndex(b) >= b.FirstIndex)
+        {
+            _anchor = LastItemIndex(b);
+            _rowsBelow = 0;
+            _follow = false;
+            NewLinesBelow = 0;
+        }
+        ScrollChanged();
+    }
+
+    /// <summary>Scrolls so that <paramref name="line"/> is visible, about a third from the bottom when it was not.</summary>
+    public void RevealLine(long line)
+    {
+        if (IsLive || Buffer is not { } buffer || !buffer.Contains(line) && line != buffer.EndIndex) return;
+        foreach (var v in _visible)
+            if (v.Index == line && v.Top >= 0 && v.Top + v.Layout.Height <= Bounds.Height) return;
+        ScrollToLine(Math.Min(LastItemIndex(buffer), line + Math.Max(0, ViewportRows / 3)));
+    }
+
+    /// <summary>The selected text with its colours, one <see cref="StyledLine"/> per line (copy as HTML/ANSI).</summary>
+    public IReadOnlyList<StyledLine> GetSelectedLines()
+    {
+        var result = new List<StyledLine>();
+        if (!HasSelection || Buffer is null) return result;
+        var (start, end) = OrderedSelection();
+        for (var l = start.Line; l <= end.Line; l++)
+        {
+            if (GetItem(l) is not { } line) continue;
+            var s = l == start.Line ? Math.Min(start.Column, line.Length) : 0;
+            var e = l == end.Line ? Math.Min(end.Column, line.Length) : line.Length;
+            result.Add(Slice(line, s, e));
+        }
+        return result;
+    }
+
+    /// <summary>Characters [start, end) of a line, with their styles.</summary>
+    internal static StyledLine Slice(StyledLine line, int start, int end)
+    {
+        var slice = new StyledLine { IsLocal = line.IsLocal, Timestamp = line.Timestamp };
+        var pos = 0;
+        foreach (var run in line.Runs)
+        {
+            var rs = Math.Max(start, pos);
+            var re = Math.Min(end, pos + run.Text.Length);
+            if (re > rs) slice.Runs.Add(new AMud.Core.Text.TextRun(run.Text.Substring(rs - pos, re - rs), run.Style));
+            pos += run.Text.Length;
+        }
+        return slice;
+    }
+
     public string GetSelectedText()
     {
         if (!HasSelection || Buffer is null) return "";
@@ -284,10 +389,11 @@ public sealed class MudTextView : Control
         }
         else if (change.Property == ForegroundProperty || change.Property == BackgroundProperty ||
                  change.Property == LinkForegroundProperty || change.Property == PaddingProperty ||
-                 change.Property == WrapColumnProperty)
+                 change.Property == WrapColumnProperty || change.Property == WordWrapProperty)
         {
             ClearLayouts();
-            InvalidateVisual();
+            if (!_follow) ClampTop();
+            ScrollChanged();
         }
         else if (change.Property == IsLiveProperty && IsLive)
         {
@@ -337,8 +443,20 @@ public sealed class MudTextView : Control
         switch (e.Change)
         {
             case OutputBufferChange.ScrollToEndRequested:
-                ScrollToEnd();
+                if (!IsFrozen) ScrollToEnd();
                 return;
+            case OutputBufferChange.Replaced:
+                InvalidateVisual();
+                return;
+            case OutputBufferChange.Removed:
+                if (!_follow && _anchor >= e.Index)
+                {
+                    _anchor = Math.Max(e.Index - 1, Math.Min(_anchor - e.Count, LastItemIndex(buffer)));
+                    if (_anchor < buffer.FirstIndex) SetFollow();
+                    _rowsBelow = 0;
+                }
+                _selAnchor = _selActive = null;
+                break;
             case OutputBufferChange.Cleared:
                 ResetView();
                 return;
@@ -365,6 +483,7 @@ public sealed class MudTextView : Control
     private void SetFollow()
     {
         _follow = true;
+        IsFrozen = false;
         _rowsBelow = 0;
         _wheelAccumulator = 0;
         NewLinesBelow = 0;
@@ -465,8 +584,9 @@ public sealed class MudTextView : Control
             pos += len;
         }
 
-        var layout = new TextLayout(text, _typefaces[0], FontSize, Foreground, TextAlignment.Left, TextWrapping.Wrap,
-            TextTrimming.None, null, FlowDirection.LeftToRight, width, double.PositiveInfinity, double.NaN, 0, 0,
+        var layout = new TextLayout(text, _typefaces[0], FontSize, Foreground, TextAlignment.Left,
+            WordWrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            TextTrimming.None, null, FlowDirection.LeftToRight, WordWrap ? width : double.PositiveInfinity, double.PositiveInfinity, double.NaN, 0, 0,
             null, overrides.Count > 0 ? overrides : null);
 
         List<(Rect, IBrush)>? rects = null;
@@ -592,6 +712,8 @@ public sealed class MudTextView : Control
             if (layout.Backgrounds is { } bgs)
                 foreach (var (rect, brush) in bgs) context.FillRectangle(brush, rect.Translate(origin));
 
+            if (SearchPattern is { } pattern) DrawMatches(context, pattern, index, line, layout, origin);
+
             if (selection is var (selStart, selEnd) && index >= selStart.Line && index <= selEnd.Line && SelectionBrush is { } selBrush)
             {
                 var s = index == selStart.Line ? selStart.Column : 0;
@@ -608,6 +730,28 @@ public sealed class MudTextView : Control
         }
 
         if (_layouts.Count > 4000) PruneLayouts();
+    }
+
+    private void DrawMatches(DrawingContext context, System.Text.RegularExpressions.Regex pattern, long index, StyledLine line,
+        LineLayout layout, Point origin)
+    {
+        var current = CurrentMatch is { } m && m.Line == index ? m : (OutputMatch?)null;
+        if (SearchHighlightBrush is { } brush)
+        {
+            try
+            {
+                foreach (System.Text.RegularExpressions.Match match in pattern.Matches(line.Text))
+                {
+                    if (match.Length == 0 || current is { } c && c.Start == match.Index) continue;
+                    foreach (var r in layout.Layout.HitTestTextRange(match.Index, match.Length))
+                        context.FillRectangle(brush, r.Translate(origin));
+                }
+            }
+            catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { }
+        }
+        if (current is { } cur && CurrentMatchBrush is { } currentBrush && cur.Length > 0)
+            foreach (var r in layout.Layout.HitTestTextRange(cur.Start, Math.Min(cur.Length, Math.Max(0, line.Length - cur.Start))))
+                context.FillRectangle(currentBrush, r.Translate(origin));
     }
 
     private void PruneLayouts()
@@ -637,6 +781,16 @@ public sealed class MudTextView : Control
     {
         base.OnPointerPressed(e);
         var point = e.GetCurrentPoint(this);
+        if (point.Properties.IsRightButtonPressed)
+        {
+            if (HitTest(point.Position, out _) is { } at && GetItem(at.Line) is { } clicked)
+            {
+                var (ws, we) = WordAt(clicked.Text, at.Column);
+                LastClick = new OutputClick(clicked.Text, clicked.Text[ws..we], at.Column + 1);
+                Clicked?.Invoke(this, LastClick);
+            }
+            return;
+        }
         if (!point.Properties.IsLeftButtonPressed) return;
         if (HitTest(point.Position, out var link) is not { } pos) return;
 
@@ -699,14 +853,21 @@ public sealed class MudTextView : Control
     {
         if (GetItem(pos.Line) is not { } line) return;
         var text = line.Text;
-        static bool IsWord(char c) => char.IsLetterOrDigit(c) || c is '_' or '\'' or '-';
-        var s = Math.Min(pos.Column, text.Length);
-        var e = s;
-        while (s > 0 && IsWord(text[s - 1])) s--;
-        while (e < text.Length && IsWord(text[e])) e++;
+        var (s, e) = WordAt(text, pos.Column);
         if (e == s && e < text.Length) e++;
         _selAnchor = pos with { Column = s };
         _selActive = pos with { Column = e };
+    }
+
+    /// <summary>The word around <paramref name="column"/>: [start, end) (empty between words).</summary>
+    internal static (int Start, int End) WordAt(string text, int column)
+    {
+        static bool IsWord(char c) => char.IsLetterOrDigit(c) || c is '_' or '\'' or '-';
+        var s = Math.Clamp(column, 0, text.Length);
+        var e = s;
+        while (s > 0 && IsWord(text[s - 1])) s--;
+        while (e < text.Length && IsWord(text[e])) e++;
+        return (s, e);
     }
 
     private void SelectLine(OutputPosition pos)

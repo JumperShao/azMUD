@@ -26,7 +26,7 @@ internal static class DevScreenshotTour
             await Task.Delay(900);
             Save(main, Path.Combine(dir, "01-main.png"));
 
-            var output = main.FindControl<Controls.MudOutputView>("OutputView")!;
+            var output = main.ActiveView!.Output;
 
             // Flood test: time until 20k lines have been appended and rendered.
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -46,7 +46,7 @@ internal static class DevScreenshotTour
 
             vm.Input.Submit("login");
             await Task.Delay(500);
-            main.FindControl<Controls.CommandTextBox>("CommandLine")!.Text = "hunter2";
+            main.ActiveView!.CommandInput.Text = "hunter2";
             await Task.Delay(300);
             Save(main, Path.Combine(dir, "03-password-mode.png"));
             vm.Input.Submit("secret");
@@ -107,7 +107,7 @@ internal static class DevScreenshotTour
         if (App.SessionFactory is ClientSessionFactory factory) factory.Loopback = loopback;
         var profile = LoopbackMud.CreateProfileWithMap(Path.Combine(Path.GetTempPath(), "amud-tour-" + Environment.ProcessId));
         vm.IsMapperDocked = true;
-        main.FindControl<Controls.CommandTextBox>("CommandLine")!.Text = "";
+        main.ActiveView!.CommandInput.Text = "";
         vm.ConnectTo(profile);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         while ((vm.Mapper.Map is null || vm.Mapper.Map.CurrentRoomId < 0) && sw.Elapsed < TimeSpan.FromSeconds(10)) await Task.Delay(20);
@@ -154,6 +154,7 @@ internal static class DevScreenshotTour
         loopback.ResponseDelay = TimeSpan.Zero;
 
         await ScriptingTourAsync(desktop, main, vm, dir);
+        await MultiSessionTourAsync(desktop, main, vm, dir);
 
         vm.ShowMapperCommand.Execute(null);
         await Task.Delay(600);
@@ -207,6 +208,50 @@ internal static class DevScreenshotTour
         }
         await Task.Delay(200);
         foreach (var w in vm.NamedWindows.ToList()) w.CloseCommand.Execute(null);
+    }
+
+    /// <summary>
+    /// Two session tabs (the demo world and the loopback MUD), find in scrollback, the script debugger and the command
+    /// reference.
+    /// </summary>
+    private static async Task MultiSessionTourAsync(IClassicDesktopStyleApplicationLifetime desktop, MainWindow main, MainWindowViewModel vm, string dir)
+    {
+        var session = vm.Active;
+        session.Input.Submit("#ALL {look}");
+        session.Input.Submit("#NAME scout");
+        await Task.Delay(1200);
+        Save(main, Path.Combine(dir, "13-multi-session-tabs.png"));
+
+        session.Input.Submit("look");
+        await Task.Delay(500);
+        vm.OpenFindCommand.Execute(null);
+        session.Find.Query = "square";
+        await Task.Delay(500);
+        session.Find.Previous();
+        await Task.Delay(400);
+        Save(main, Path.Combine(dir, "14-find.png"));
+        session.Find.Close();
+
+        vm.ShowDebuggerCommand.Execute(null);
+        session.Input.Submit("#DEBUG Tour: the script debugger shows #DEBUG messages");
+        session.Input.Submit("#VAR hp 640;#WATCH @hp;#VAR hp 600");
+        session.Input.Submit("#TRIGGER {^(%w)house$} {#VAR where %1}");
+        session.Input.Submit("look");
+        session.Input.Submit("#NOSUCHCOMMAND");
+        await Task.Delay(900);
+        if (desktop.Windows.OfType<DebuggerWindow>().FirstOrDefault() is { } debugger)
+        {
+            Save(debugger, Path.Combine(dir, "15-debugger.png"));
+            debugger.Close();
+        }
+
+        session.Input.Submit("#HELP alias");
+        await Task.Delay(800);
+        if (desktop.Windows.OfType<HelpWindow>().FirstOrDefault() is { } help)
+        {
+            Save(help, Path.Combine(dir, "16-help.png"));
+            help.Close();
+        }
     }
 
     /// <summary>

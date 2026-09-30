@@ -95,7 +95,9 @@ public sealed class StatusStripViewModel : ViewModelBase
             var low = setting.LowExpression is { Length: > 0 } lowExpr ? Number(Run(evaluate, lowExpr)) : null;
             var color = ParseColor(setting.Color) ?? GaugeViewModel.DefaultColor;
             if (low is { } l && value <= l) color = ParseColor(setting.GetExtension("gauge.lowColor")) ?? GaugeViewModel.LowColor;
-            gauge.Set(setting.Caption, value, max, color, ParseColor(setting.GetExtension("gauge.backColor")));
+            // Captions may refer to variables and functions (HP @hp, %proper(@target)).
+            var caption = setting.Caption.IndexOfAny(['@', '%', '$']) >= 0 ? expand(setting.Caption) ?? setting.Caption : setting.Caption;
+            gauge.Set(caption, value, max, color, ParseColor(setting.GetExtension("gauge.backColor")));
         }
         foreach (var stale in Gauges.Where(g => g.FromSetting && !gaugeIds.Contains(g.Id)).ToList()) Gauges.Remove(stale);
         OnPropertyChanged(nameof(HasContent));

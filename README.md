@@ -17,6 +17,7 @@ Built with C# / .NET 10 and Avalonia 12.
 dotnet run --project src/AMud.App                 # sessions list
 dotnet run --project src/AMud.App -- --demo       # built-in fake MUD, no network
 dotnet run --project src/AMud.App -- --loopback   # in-process MUD with GMCP, a map and the script engines
+AMUD_LOG=1 dotnet run --project src/AMud.App -- --loopback   # also print Avalonia's warnings (binding errors) to stderr
 dotnet test AMud.slnx                             # all tests
 ```
 
@@ -35,20 +36,20 @@ The packages are self-contained: users don't need .NET. Everything goes to the g
 | `pwsh build/package-windows.ps1` | `aMUD-<v>-win-x64.zip`, `aMUD-<v>-win-arm64.zip` (a folder with `aMUD.exe`) | Windows, or PowerShell 7 on macOS/Linux |
 | `build/package-linux.sh` | `aMUD-<v>-linux-x64.tar.gz`, `aMUD-<v>-linux-arm64.tar.gz` (`app/amud`, `amud.desktop`, icons and `install.sh`); `--appimage` also builds an AppImage when `appimagetool` is installed | Linux or macOS |
 
-Every script takes `--version`/`-Version` and `--no-r2r`/`-NoReadyToRun`. Each checks that the Lua, Skia, HarfBuzz,
-SQLite and .NET runtime native libraries are in the output for the right architecture. The macOS script also takes
+Every script takes `--version`/`-Version`, `--no-r2r`/`-NoReadyToRun` and `--no-trim`/`-NoTrim`. Each checks that
+the Lua, Skia, HarfBuzz, SQLite and .NET runtime native libraries are in the output for the right architecture. The macOS script also takes
 `--smoke-test [seconds]`. It starts the finished app with `--loopback` (both slices of a universal app; the Intel
 one under Rosetta) and checks three things: the app stays up, `liblua54`, `libSkiaSharp`, `libHarfBuzzSharp`,
 `libAvaloniaNative` and `libcoreclr` are loaded from inside the bundle, and stderr has no exceptions.
 
-Sizes for 0.1.0 (with ReadyToRun):
+Sizes for 0.1.0 (trimmed, with ReadyToRun; the default):
 
-| Package | Download | Installed |
-|---|---|---|
-| macOS universal `.dmg` | 118 MB | 271 MB |
-| macOS arm64 / x64 `.dmg` | 57 / 63 MB | 139 / 132 MB |
-| Windows x64 / arm64 `.zip` | 57 / 54 MB | 132 / 145 MB |
-| Linux x64 / arm64 `.tar.gz` | 56 / 52 MB | 129 / 139 MB |
+| Package | Download | Installed | Untrimmed download | Untrimmed installed |
+|---|---|---|---|---|
+| macOS universal `.dmg` | 79 MB | 177 MB | 118 MB | 271 MB |
+| macOS arm64 / x64 `.dmg` | 39 / 41 MB | 91 / 86 MB | 57 / 63 MB | 139 / 132 MB |
+| Windows x64 / arm64 `.zip` | 37 / 35 MB | 85 / 92 MB | 57 / 54 MB | 132 / 145 MB |
+| Linux x64 / arm64 `.tar.gz` | 37 / 35 MB | 85 / 89 MB | 56 / 52 MB | 129 / 139 MB |
 
 **The macOS universal app.** `lipo` only merges Mach-O binaries. A self-contained .NET app also has managed files
 that are specific to one architecture: `System.Private.CoreLib.dll` and every ReadyToRun-compiled assembly. So
@@ -89,29 +90,48 @@ signature and notarization. These steps have not been run yet:
 
 ### ReadyToRun and trimming
 
+Both are on by default for `dotnet publish` (the Packaging group of `AMud.App.csproj`) and in the package scripts.
 Measured on an Apple Silicon Mac (osx-arm64) with `--loopback`. The time runs from launch until the window is on
 screen, and is the median of 8 runs:
 
-| Publish option | Size | Startup | Status |
-|---|---|---|---|
-| JIT only | 115 MB | 2.65 s | works |
-| **ReadyToRun (default)** | 138 MB | 1.46 s | works |
-| Trimmed | 57 MB | crash | `JsonPreferencesStore.Load` throws "Reflection-based serialization has been disabled" |
-| Trimmed + ReadyToRun | 90 MB | crash | same |
-| Trimmed + ReadyToRun + `JsonSerializerIsReflectionEnabledByDefault=true` | 90 MB | 1.39 s | the screenshot tour and `--loopback` run, but reflection is unsupported when trimmed |
+| Publish option | Size | Startup |
+|---|---|---|
+| JIT only, untrimmed | 115 MB | 2.65 s |
+| ReadyToRun, untrimmed (`--no-trim`) | 139 MB | 1.42 s |
+| **ReadyToRun, trimmed (default)** | 91 MB | 1.44 s |
 
-ReadyToRun is on (`PublishReadyToRun` in `AMud.App.csproj`, publish only). Trimming is off. It saves about 50 MB,
-but these places rely on reflection and the trimmer reports them (26 × IL2026, 2 × IL2075):
+- **ReadyToRun** (`PublishReadyToRun`) precompiles the assemblies. It roughly halves the startup time for about 20%
+  more size.
+- **Trimming** (`PublishTrimmed`, `TrimMode=full`) removes the unused parts of the framework and the libraries. It
+  saves about a third of the size and costs no startup time. It is set only for `dotnet publish`, because
+  `PublishTrimmed` also switches off runtime features such as hot reload (`MetadataUpdaterSupport`) in ordinary builds.
+  `-p:PublishTrimmed=false`, `--no-trim` or `-NoTrim` turns it off.
 
-- reflection-based System.Text.Json in `AppPreferences` (App), `LoopbackMud` (App), `ZFormat`, `RecordDatabase` and
-  `#SENDGMCP` (ZScript), and `JsonArray.Add<T>` in the profile migration (Import);
-- `PropertyEdit`, which uses `GetType().GetProperty` (Mapper undo).
+Trimming is safe because nothing the app runs relies on reflection the trimmer cannot see:
 
-Avalonia (compiled bindings), CommunityToolkit.Mvvm, the native `.amud.json` profile format (a source-generated
-`JsonSerializerContext`) and KeraLua (one static `[MonoPInvokeCallback]` entry point, no delegate marshalling by
-reflection) produce no trim warnings. To turn trimming on, move the JSON above to source-generated contexts,
-annotate `PropertyEdit` with `[DynamicallyAccessedMembers]`, and check that the trim warnings are gone. Until then,
-`build/package-macos.sh --trim` builds an experimental trimmed app.
+- The libraries (Core, Client, ZScript, Lua, Mapper, Mapper.UI, Import) set `IsAotCompatible`, and the App sets
+  `EnableTrimAnalyzer`. The trim and AOT analyzers run on every build, so a new reflection use is a warning, and CI
+  builds with `-warnaserror`.
+- System.Text.Json uses source-generated `JsonSerializerContext`s: `PreferencesJsonContext` for the preferences file,
+  `ZScriptJsonContext` for zScript's strings and the record database's view columns, and `NativeJsonContext` for
+  `.amud.json` profiles. JSON of arbitrary shape (zScript `%json`, `#SENDGMCP`, the loopback MUD's GMCP) is written
+  and read with `JsonNode`, `JsonDocument` and `Utf8JsonWriter`. `JsonSerializerIsReflectionEnabledByDefault` is
+  false in the App (also for debug runs) and in the ZScript, Import and Mapper test projects, so reflection-based
+  serialization fails there as it would in the trimmed app.
+- The mapper's undoable `SetProperty` (`PropertyEdit`) goes through `MapRecordProperties`, a table of getter and
+  setter delegates for every public settable record property, instead of `GetType().GetProperty`.
+- Avalonia (compiled bindings), CommunityToolkit.Mvvm and KeraLua (one static `[MonoPInvokeCallback]` entry point)
+  need nothing extra.
+
+Checked in the trimmed builds: the `--smoke-test` of the arm64, x64 and universal apps (both slices), the screenshot
+tour (`AMUD_SCREENSHOT_DIR=<dir> aMUD --demo`) on arm64 and on x64 under Rosetta, and `--loopback` for Linux x64 and
+arm64 under Xvfb in Docker. They show the same output as the untrimmed builds. The Windows build is packaged and
+checked for its files, but has not been run.
+
+The package scripts delete the App's intermediate folder for the runtime (`obj/Release/net10.0/<rid>`) before they
+publish. The SDK's incremental ReadyToRun step keeps precompiled images that are newer than their inputs. So an
+untrimmed publish that follows a trimmed one would ship the trimmed framework images, which fails at startup with
+`MissingMethodException`. Clean that folder when you switch between trimmed and untrimmed with a plain `dotnet publish`.
 
 ### Continuous integration
 
@@ -131,7 +151,7 @@ display or xvfb; `libSkiaSharp.so` needs only `libfontconfig1`. Tests that need 
 | [`src/AMud.Mapper`](src/AMud.Mapper/README.md) | Map model, `.dbm` storage, pathfinding, speedwalks, room tracking and automapper |
 | `src/AMud.Mapper.UI` | Avalonia map view (described in the Mapper README) |
 | [`src/AMud.Import`](src/AMud.Import/README.md) | cMUD package/XML/text import and export, and the native `.amud.json` profile format |
-| [`src/AMud.App`](src/AMud.App/README.md) | Desktop UI; attaches the zScript and Lua engines to every session and implements their UI (`IClientUi`) |
+| [`src/AMud.App`](src/AMud.App/README.md) | Desktop UI: several sessions as tabs, each with the zScript and Lua engines and their UI (`IClientUi`: named windows, dialogs, find, debugger, help, sounds, packages); passwords in the platform's credential store |
 | `tests/*` | xUnit tests for each project |
 
 Everything except `AMud.App` and `AMud.Mapper.UI` is UI-free and platform-neutral, so a future iPad front-end can

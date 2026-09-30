@@ -1,5 +1,7 @@
+using System.Reflection;
 using AMud.Mapper.Editing;
 using AMud.Mapper.Model;
+using AMud.Mapper.Storage;
 
 namespace AMud.Mapper.Tests;
 
@@ -168,5 +170,69 @@ public sealed class EditingTests
         events.Clear();
         Editor.MoveRooms([1, 2, 3], 240, 0);
         Assert.Equal([MapChangeKind.Reset], events);
+    }
+
+    [Fact]
+    public void Property_table_covers_every_settable_record_property()
+    {
+        // PropertyEdit sets properties through MapRecordProperties (delegates, trim-safe) instead of reflection; this
+        // checks the table against reflection so a new record property cannot be forgotten.
+        var types = typeof(MapRecord).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(MapRecord)) && !t.IsAbstract).ToList();
+        Assert.NotEmpty(types);
+        foreach (var type in types)
+        {
+            var record = (MapRecord)Activator.CreateInstance(type, nonPublic: true)!;
+            var expected = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(p => p.GetMethod is { IsPublic: true } && p.SetMethod is { IsPublic: true }).ToList();
+            Assert.True(expected.Count == MapRecordProperties.Of(type).Count,
+                $"{type.Name}: table has {string.Join(",", MapRecordProperties.Of(type).Select(p => p.Name).Order())}, " +
+                $"type has {string.Join(",", expected.Select(p => p.Name).Order())}");
+            foreach (var pi in expected)
+            {
+                var prop = MapRecordProperties.Find(type, pi.Name);
+                Assert.True(prop is not null, $"{type.Name}.{pi.Name} is missing from MapRecordProperties");
+                Assert.Equal(pi.PropertyType, prop.PropertyType);
+                Assert.Equal(pi.GetValue(record), prop.GetValue(record));
+                var value = SampleValue(pi.PropertyType, pi.GetValue(record));
+                prop.SetValue(record, value);
+                Assert.Equal(value, pi.GetValue(record));
+            }
+        }
+    }
+
+    private static object? SampleValue(Type type, object? current) => type switch
+    {
+        _ when type == typeof(int) => (int?)current == 7 ? 8 : 7,
+        _ when type == typeof(bool) => !(bool)current!,
+        _ when type == typeof(string) => "sample",
+        _ when type == typeof(CmudColor) => new CmudColor(0x123456),
+        _ when type == typeof(MapDir) => MapDir.NorthEast,
+        _ when type == typeof(ExitFlags) => ExitFlags.ZoneStub,
+        _ when type == typeof(RoomFlags) => RoomFlags.RealVnum,
+        _ when type == typeof(MapBlob) => new MapBlob([1, 2, 3]),
+        _ => throw new InvalidOperationException($"no sample value for {type.Name}"),
+    };
+
+    [Fact]
+    public void SetProperty_undo_redo_and_invalid_names()
+    {
+        var exit = _db.ExitsFrom(1).First();
+        var flags = exit.Flags;
+        Assert.True(Editor.SetProperty(exit, nameof(MapExit.Flags), flags | ExitFlags.ZoneStub));
+        Assert.False(Editor.SetProperty(exit, nameof(MapExit.Flags), flags | ExitFlags.ZoneStub));
+        Assert.Equal("Set Flags", Editor.UndoDescription);
+        Editor.Undo();
+        Assert.Equal(flags, exit.Flags);
+        Editor.Redo();
+        Assert.Equal(flags | ExitFlags.ZoneStub, exit.Flags);
+
+        var room = _db.GetRoom(1)!;
+        Assert.Throws<ArgumentException>(() => Editor.SetProperty(room, "NoSuchProperty", 1));
+        Assert.Throws<ArgumentException>(() => Editor.SetProperty(room, nameof(MapRoom.Key), 1));        // read-only
+        Assert.Throws<ArgumentException>(() => Editor.SetProperty(room, nameof(MapRoom.X), "not a number"));
+        Assert.Throws<ArgumentException>(() => new PropertyEdit(room, MapRecordProperties.Find(typeof(MapExit), nameof(MapExit.ToId))!, 1));
+        // null sets the default, as PropertyInfo.SetValue did.
+        Assert.True(Editor.SetProperty(room, nameof(MapRoom.Name), null));
+        Assert.Equal("", room.Name);
     }
 }

@@ -11,7 +11,7 @@
 #   --sign IDENTITY    codesign identity, e.g. "Developer ID Application: Name (TEAMID)"; default "-" (ad-hoc).
 #                      A real identity also enables the hardened runtime with build/macos/aMUD.entitlements.
 #   --no-r2r           skip ReadyToRun (smaller, slower startup)
-#   --trim             EXPERIMENTAL: PublishTrimmed (see README "Trimming")
+#   --no-trim          don't trim (PublishTrimmed=false; the default trims, see README "ReadyToRun and trimming")
 #   --zip              also write a .zip of the app (ditto; what notarytool wants for an app)
 #   --no-dmg           don't build the .dmg
 #   --smoke-test [S]   launch the built app with --loopback for S seconds (default 8), check it stays up, that the
@@ -34,7 +34,7 @@ EXE_NAME="aMUD"                    # CFBundleExecutable
 BUNDLE_ID="com.amud.client"
 
 LAYOUT="universal"; ARCHS="arm64 x64"
-VERSION=""; SIGN_ID="-"; R2R=true; TRIM=false; MAKE_ZIP=false; MAKE_DMG=true; SMOKE=0
+VERSION=""; SIGN_ID="-"; R2R=true; TRIM=true; MAKE_ZIP=false; MAKE_DMG=true; SMOKE=0
 OUT="$ROOT/artifacts/macos"
 
 while [ $# -gt 0 ]; do
@@ -45,7 +45,8 @@ while [ $# -gt 0 ]; do
     --version)   VERSION="$2"; shift ;;
     --sign)      SIGN_ID="$2"; shift ;;
     --no-r2r)    R2R=false ;;
-    --trim)      TRIM=true ;;
+    --no-trim)   TRIM=false ;;
+    --trim)      TRIM=true ;;     # the default; kept for old command lines
     --zip)       MAKE_ZIP=true ;;
     --no-dmg)    MAKE_DMG=false ;;
     --smoke-test)
@@ -87,11 +88,11 @@ publish() { # arch
   local rid="osx-$1" dir="$PUBLISH_ROOT/osx-$1"
   log "dotnet publish $rid"
   rm -rf "$dir"
-  local extra=""
-  if $TRIM; then extra="-p:PublishTrimmed=true -p:JsonSerializerIsReflectionEnabledByDefault=true"; fi
-  # shellcheck disable=SC2086
+  # A clean intermediate folder: the SDK's incremental ReadyToRun step keeps precompiled images that are newer than
+  # their inputs, so after a trimmed publish an untrimmed one would reuse the trimmed (smaller) framework images.
+  rm -rf "$ROOT/src/AMud.App/obj/Release/net10.0/$rid"
   dotnet publish "$PROJECT" -c Release -r "$rid" --self-contained true \
-    -p:Version="$VERSION" -p:PublishReadyToRun="$R2R" $extra -o "$dir" -nologo
+    -p:Version="$VERSION" -p:PublishReadyToRun="$R2R" -p:PublishTrimmed="$TRIM" -o "$dir" -nologo
 }
 for a in $ARCHS; do publish "$a"; done
 

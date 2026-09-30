@@ -243,8 +243,11 @@ public static class ZFormat
             sb.Append(s);
             return;
         }
-        sb.Append(JsonSerializer.Serialize(s));
+        sb.Append(JsonString(s));
     }
+
+    /// <summary>A string as a JSON string literal (quoted and escaped).</summary>
+    internal static string JsonString(string s) => JsonSerializer.Serialize(s, ZScriptJsonContext.Default.String);
 
     private static void WriteObject(StringBuilder sb, ZRecord rec)
     {
@@ -254,7 +257,7 @@ public static class ZFormat
         {
             if (!first) sb.Append(',');
             first = false;
-            sb.Append(JsonSerializer.Serialize(k)).Append(':');
+            sb.Append(JsonString(k)).Append(':');
             WriteJson(sb, v, asStructure: true);
         }
         sb.Append('}');
@@ -327,7 +330,9 @@ public static class ZFormat
         try
         {
             using var doc = JsonDocument.Parse(json);
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
+            using var ms = new MemoryStream();
+            using (var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true })) doc.RootElement.WriteTo(w);
+            return Encoding.UTF8.GetString(ms.ToArray());
         }
         catch (JsonException)
         {

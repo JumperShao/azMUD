@@ -1,4 +1,3 @@
-using System.Reflection;
 using AMud.Mapper.Model;
 
 namespace AMud.Mapper.Editing;
@@ -42,23 +41,33 @@ public sealed class RemoveRecordEdit<T>(MapTable<T> table, T record, string desc
     }
 }
 
-/// <summary>Sets a property of a record by name, remembering the old value.</summary>
+/// <summary>Sets a property of a record, remembering the old value. The property is set through delegates (see <see cref="MapRecordProperties"/>), not reflection.</summary>
 public sealed class PropertyEdit : IMapEdit
 {
     private readonly MapRecord _record;
-    private readonly PropertyInfo _property;
+    private readonly MapRecordProperty _property;
     private readonly object? _old;
     private readonly object? _new;
 
+    /// <summary>Sets the property <paramref name="propertyName"/> (<c>nameof(MapRoom.X)</c>) of <paramref name="record"/>.</summary>
     public PropertyEdit(MapRecord record, string propertyName, object? value, string? description = null)
+        : this(record, MapRecordProperties.Find(record.GetType(), propertyName)
+                       ?? throw new ArgumentException($"{record.GetType().Name} has no settable property {propertyName}.", nameof(propertyName)),
+               value, description)
     {
+    }
+
+    public PropertyEdit(MapRecord record, MapRecordProperty property, object? value, string? description = null)
+    {
+        if (!property.RecordType.IsInstanceOfType(record))
+            throw new ArgumentException($"{property} does not apply to {record.GetType().Name}.", nameof(property));
+        if (value is not null && !property.PropertyType.IsInstanceOfType(value))
+            throw new ArgumentException($"{property} is {property.PropertyType.Name}, not {value.GetType().Name}.", nameof(value));
         _record = record;
-        _property = record.GetType().GetProperty(propertyName, BindingFlags.Public | BindingFlags.Instance)
-                    ?? throw new ArgumentException($"{record.GetType().Name} has no property {propertyName}.", nameof(propertyName));
-        if (!_property.CanWrite) throw new ArgumentException($"{propertyName} is read-only.", nameof(propertyName));
-        _old = _property.GetValue(record);
+        _property = property;
+        _old = property.GetValue(record);
         _new = value;
-        Description = description ?? $"Set {propertyName}";
+        Description = description ?? $"Set {property.Name}";
     }
 
     public string Description { get; }

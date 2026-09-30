@@ -1,0 +1,41 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AMud.App.ViewModels"
+        x:Class="AMud.App.Views.DebuggerWindow"
+        x:DataType="vm:DebuggerViewModel"
+        Title="{Binding Title}"
+        Width="760" Height="460" MinWidth="420" MinHeight="220">
+  <!-- cMUD's Script Debugger (#DEBUG, Window › Script Debugger): #DEBUG messages, #WATCH values, script errors and, while
+       enabled, the triggers that fire (with their captures) and optionally the session text. -->
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="mapToolbar">
+      <WrapPanel>
+        <CheckBox Content="Enabled" IsChecked="{Binding IsEnabled}" ToolTip.Tip="Record trigger traces and session text" Margin="0,0,12,0" />
+        <TextBlock Text="Show:" />
+        <CheckBox Content="#DEBUG" IsChecked="{Binding ShowMessages}" Margin="0,0,8,0" />
+        <CheckBox Content="#WATCH" IsChecked="{Binding ShowWatches}" Margin="0,0,8,0" />
+        <CheckBox Content="Errors" IsChecked="{Binding ShowErrors}" Margin="0,0,8,0" />
+        <CheckBox Content="Triggers" IsChecked="{Binding ShowTriggers}" Margin="0,0,8,0" />
+        <CheckBox Content="Session text" IsChecked="{Binding ShowSessionText}" Margin="0,0,12,0" />
+        <Button Content="Add Separator" Command="{Binding AddSeparatorCommand}" />
+        <Button Content="Clear" Command="{Binding ClearCommand}" />
+        <Button Content="Save…" Command="{Binding SaveCommand}" />
+      </WrapPanel>
+    </Border>
+    <ListBox x:Name="EntryList" ItemsSource="{Binding Entries}" Classes="debugger">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:DebugEntry">
+          <Panel>
+            <Border Classes="debugSeparator" IsVisible="{Binding IsSeparator}" />
+            <DockPanel IsVisible="{Binding !IsSeparator}">
+              <TextBlock DockPanel.Dock="Left" Classes="debugTime" Text="{Binding TimeText}" />
+              <TextBlock DockPanel.Dock="Left" Classes="debugKind" Classes.error="{Binding IsError}"
+                         Text="{Binding KindText}" />
+              <SelectableTextBlock Classes="debugText" Text="{Binding Text}" TextWrapping="Wrap" />
+            </DockPanel>
+          </Panel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</Window>

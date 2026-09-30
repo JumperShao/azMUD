@@ -1,160 +1,287 @@
-using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using AMud.App.Input;
 using AMud.App.Mapping;
 using AMud.App.Output;
-using AMud.App.Scripting;
 using AMud.App.Services;
 using AMud.App.Session;
-using AMud.Client;
-using AMud.Client.Logging;
+using AMud.App.Sound;
 using AMud.Core.Model;
 using AMud.Core.Text;
 using Avalonia.Media;
-using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace AMud.App.ViewModels;
 
 /// <summary>
-/// One session window: owns the output buffer and command line, attaches to an <see cref="IMudSession"/>
-/// (marshalling its events to the UI thread in order, batching output lines) and exposes the menu commands.
+/// The main window: the session tabs (<see cref="Sessions"/>, each a <see cref="SessionViewModel"/> with its own output,
+/// command line, named windows, status strip and mapper), the preferences and the menu commands, which act on the
+/// active tab (<see cref="Active"/>).
 /// </summary>
+/// <remarks>
+/// Connecting opens the session in a new tab (the first one reuses the empty welcome tab); closing a tab disconnects its
+/// session. There is always at least one tab. The members that describe "the" session (<see cref="Output"/>,
+/// <see cref="Input"/>, <see cref="Mapper"/>...) are the active tab's, and the shell raises their change notifications
+/// when the active tab changes.
+/// </remarks>
 public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 {
-    private static readonly TextStyle LocalStyle = new(new RgbColor(0x4F, 0x9D, 0xDE), RgbColor.Default);
-    private static readonly TextStyle LocalErrorStyle = new(new RgbColor(0xE0, 0x5A, 0x5A), RgbColor.Default);
-
-    private readonly ProfileLibrary _library;
-    private readonly ISessionFactory _sessionFactory;
-    private readonly IWindowService _windows;
-    private readonly IImportService _importer;
     private readonly IPreferencesStore _preferencesStore;
-    private readonly ConcurrentQueue<SessionEvent> _events = new();
-    private int _flushScheduled;
-    private IMudSession? _session;
-    private SettingsEditorViewModel? _editor;
-    private readonly MapperViewModel _mapper;
-    private SessionMapper? _sessionMapper;
-    private bool _ownsSessionMapper;
-    private CancellationTokenSource? _nawsDebounce;
-    private ClientSession? _scriptedClient;
-    private bool _statusRefreshQueued;
-    private readonly DispatcherTimer _statusTimer;
-    private CancellationTokenSource? _messageHide;
+    private int _nextNumber = 1;
+    private SessionViewModel _active;
+    private HelpViewModel? _help;
+    private bool _disposed;
 
     public MainWindowViewModel(ProfileLibrary library, ISessionFactory sessionFactory, IWindowService windows,
         IImportService importer, IPreferencesStore preferencesStore, IScriptDialogService? dialogs = null)
     {
-        _library = library;
-        _sessionFactory = sessionFactory;
-        _windows = windows;
-        _importer = importer;
+        Library = library;
+        SessionFactory = sessionFactory;
+        Windows = windows;
+        Importer = importer;
         _preferencesStore = preferencesStore;
         Dialogs = dialogs ?? windows as IScriptDialogService;
         Preferences = preferencesStore.Load();
-        Output = new OutputBuffer(Preferences.ScrollbackLines);
-        Input = new CommandInputViewModel(SubmitInput, Preferences.HistorySize);
-        MacroHandler = new ProfileKeyMacroHandler(() => _session, () => Preferences.KeypadNavigation, Input);
-        NamedWindows.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNamedWindows));
-        StatusStrip.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(StatusStripViewModel.HasContent)) OnPropertyChanged(nameof(HasStatusStrip));
-        };
-        // Fallback refresh of the gauges and status items (variables normally trigger a refresh themselves).
-        _statusTimer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => RefreshStatusStrip());
-        _mapper = new MapperViewModel(windows.ShowRoomPropertiesAsync)
-        {
-            OpenMapCommand = OpenMapCommand,
-            NewMapCommand = NewMapCommand,
-            Dialogs = windows as IMapperDialogs,
-        };
-        IsMapperDocked = Preferences.MapperDocked;
-        MapperPanelWidth = Preferences.MapperPanelWidth;
-        ApplyPreferences();
-        WriteWelcome();
+        Display.IsMapperDocked = Preferences.MapperDocked;
+        Display.MapperPanelWidth = Preferences.MapperPanelWidth;
+        Display.PropertyChanged += OnDisplayChanged;
+        ApplyDisplayPreferences();
+        _active = NewTab();
+        Sessions.Add(_active);
+        _active.IsActive = true;
+        _active.PropertyChanged += OnActivePropertyChanged;
+        _active.Mapper.PropertyChanged += OnActiveMapperPropertyChanged;
+        Sessions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSeveralSessions));
     }
 
-    public AppPreferences Preferences { get; private set; }
+    // ------------------------------------------------------------------ services
 
-    public OutputBuffer Output { get; }
+    public ProfileLibrary Library { get; }
 
-    public CommandInputViewModel Input { get; }
+    public ISessionFactory SessionFactory { get; }
 
-    public ProfileKeyMacroHandler MacroHandler { get; }
+    public IWindowService Windows { get; }
 
-    public IMudSession? Session => _session;
+    public IImportService Importer { get; }
 
     /// <summary>Dialogs for scripts (#PROMPT, #PICK, #YESNO); null when there is no UI to show them.</summary>
     public IScriptDialogService? Dialogs { get; }
 
-    /// <summary>Named output windows (#WIN, #CAPTURE, MXP &lt;DEST&gt;), shown as tabs below the output.</summary>
-    public ObservableCollection<NamedWindowViewModel> NamedWindows { get; } = [];
+    /// <summary>Plays the sessions' sounds (the platform's player by default; tests use a fake).</summary>
+    public ISoundPlayer SoundPlayer { get; set; } = App.SoundPlayer;
 
-    public bool HasNamedWindows => NamedWindows.Count > 0;
+    /// <summary>The clipboard for %clip (set by the main window).</summary>
+    public IClipboardService? Clipboard { get; set; }
 
-    [ObservableProperty] public partial NamedWindowViewModel? SelectedNamedWindow { get; set; }
+    public AppPreferences Preferences { get; private set; }
 
-    /// <summary>Gauges and status-bar items (#GAUGE, #STATUS) under the output.</summary>
-    public StatusStripViewModel StatusStrip { get; } = new();
+    /// <summary>The display settings every tab shows (fonts, split scrollback, the docked mapper).</summary>
+    public DisplaySettings Display { get; } = new();
 
-    public bool HasStatusStrip => StatusStrip.HasContent;
+    // ------------------------------------------------------------------ tabs
 
-    /// <summary>The #MESSAGE popup text (shown while <see cref="IsMessageVisible"/>).</summary>
-    [ObservableProperty] public partial string MessageText { get; set; } = "";
+    /// <summary>The session tabs, in order.</summary>
+    public ObservableCollection<SessionViewModel> Sessions { get; } = [];
 
-    [ObservableProperty] public partial bool IsMessageVisible { get; set; }
+    public bool HasSeveralSessions => Sessions.Count > 1;
 
-    /// <summary>The session is being logged (File › Log…, #LOG).</summary>
-    [ObservableProperty] public partial bool IsLogging { get; set; }
+    /// <summary>The tab shown (never null).</summary>
+    public SessionViewModel Active
+    {
+        get => _active;
+        set => Activate(value);
+    }
 
-    /// <summary>The file being logged to.</summary>
-    public string? LogPath { get; private set; }
+    /// <summary>Raised after <see cref="Active"/> changed.</summary>
+    public event EventHandler? ActiveSessionChanged;
 
-    /// <summary>The mapper panel (docked side panel and detached mapper window share it).</summary>
-    public MapperViewModel Mapper => _mapper;
+    /// <summary>Raised when a script asks for the keyboard focus to return to the command line (<c>::command</c>).</summary>
+    public event EventHandler? InputFocusRequested;
 
-    /// <summary>The current session's mapper (or a standalone one for a map opened without a client session).</summary>
-    public SessionMapper? SessionMapper => _sessionMapper;
+    /// <summary>Raised when a tab's %iconstate changed (the window icon follows the active tab).</summary>
+    public event EventHandler? IconStateChanged;
+
+    /// <summary>Shows <paramref name="session"/>'s tab.</summary>
+    public void Activate(SessionViewModel session)
+    {
+        if (ReferenceEquals(session, _active) || !Sessions.Contains(session)) return;
+        var old = _active;
+        old.PropertyChanged -= OnActivePropertyChanged;
+        old.Mapper.PropertyChanged -= OnActiveMapperPropertyChanged;
+        old.IsActive = false;
+        _active = session;
+        session.IsActive = true;
+        session.PropertyChanged += OnActivePropertyChanged;
+        session.Mapper.PropertyChanged += OnActiveMapperPropertyChanged;
+        OnPropertyChanged(nameof(Active));
+        foreach (var name in ForwardedProperties) OnPropertyChanged(name);
+        NotifyCommands();
+        ActiveSessionChanged?.Invoke(this, EventArgs.Empty);
+        IconStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void SelectSession(SessionViewModel? session)
+    {
+        if (session is not null) Activate(session);
+    }
+
+    [RelayCommand]
+    private void NextSession() => Step(+1);
+
+    [RelayCommand]
+    private void PreviousSession() => Step(-1);
+
+    private void Step(int delta)
+    {
+        if (Sessions.Count < 2) return;
+        var index = (Sessions.IndexOf(_active) + delta + Sessions.Count) % Sessions.Count;
+        Activate(Sessions[index]);
+    }
+
+    /// <summary>Closes a tab (the active one when null), disconnecting its session.</summary>
+    [RelayCommand]
+    private void CloseSession(SessionViewModel? session)
+    {
+        session ??= _active;
+        var index = Sessions.IndexOf(session);
+        if (index < 0) return;
+        if (Sessions.Count == 1)
+        {
+            // The last tab: close its session and leave an empty tab.
+            var fresh = NewTab();
+            Sessions.Add(fresh);
+            Activate(fresh);
+        }
+        else if (ReferenceEquals(session, _active))
+            Activate(Sessions[index + 1 < Sessions.Count ? index + 1 : index - 1]);
+        Sessions.Remove(session);
+        session.Dispose();
+    }
+
+    /// <summary>The session tab whose window name (or profile name) is <paramref name="name"/>, or null.</summary>
+    public SessionViewModel? FindSession(string name)
+    {
+        var n = name.Trim();
+        return Sessions.FirstOrDefault(s => s.HasSession && string.Equals(s.WindowName, n, StringComparison.OrdinalIgnoreCase))
+               ?? Sessions.FirstOrDefault(s => s.HasSession && string.Equals(s.SessionName, n, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Asks the view to focus the active tab's command line.</summary>
+    public void RequestInputFocus() => InputFocusRequested?.Invoke(this, EventArgs.Empty);
+
+    internal void OnIconStateChanged() => IconStateChanged?.Invoke(this, EventArgs.Empty);
+
+    private SessionViewModel NewTab() => new(this, _nextNumber++);
+
+    // ------------------------------------------------------------------ the active tab's state (forwarded)
+
+    private static readonly string[] ForwardedProperties =
+    [
+        nameof(Output), nameof(Input), nameof(MacroHandler), nameof(Session), nameof(NamedWindows), nameof(HasNamedWindows),
+        nameof(SelectedNamedWindow), nameof(StatusStrip), nameof(HasStatusStrip), nameof(MessageText), nameof(IsMessageVisible),
+        nameof(IsLogging), nameof(LogPath), nameof(Mapper), nameof(SessionMapper), nameof(Buttons), nameof(HasButtons),
+        nameof(Title), nameof(SessionName), nameof(StatusText), nameof(IsConnected), nameof(TerminalColumns), nameof(TerminalRows),
+        nameof(TerminalSizeText), nameof(ConnectionText), nameof(IsFrozen), nameof(IsLuaMode), nameof(SoundsOn), nameof(Find),
+    ];
+
+    private void OnActivePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(e.PropertyName);
+        if (e.PropertyName is nameof(SessionViewModel.IsConnected) or nameof(SessionViewModel.Session)) NotifyCommands();
+    }
+
+    private void OnActiveMapperPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MapperViewModel.EditMode)) OnPropertyChanged(nameof(MapEditMode));
+    }
+
+    private void NotifyCommands()
+    {
+        ReconnectCommand.NotifyCanExecuteChanged();
+        DisconnectCommand.NotifyCanExecuteChanged();
+        SaveMapCommand.NotifyCanExecuteChanged();
+    }
+
+    public OutputBuffer Output => _active.Output;
+    public CommandInputViewModel Input => _active.Input;
+    public ProfileKeyMacroHandler MacroHandler => _active.MacroHandler;
+    public IMudSession? Session => _active.Session;
+    public ObservableCollection<NamedWindowViewModel> NamedWindows => _active.NamedWindows;
+    public bool HasNamedWindows => _active.HasNamedWindows;
+
+    public NamedWindowViewModel? SelectedNamedWindow
+    {
+        get => _active.SelectedNamedWindow;
+        set => _active.SelectedNamedWindow = value;
+    }
+
+    public StatusStripViewModel StatusStrip => _active.StatusStrip;
+    public bool HasStatusStrip => _active.HasStatusStrip;
+    public string MessageText => _active.MessageText;
+    public bool IsMessageVisible => _active.IsMessageVisible;
+    public bool IsLogging => _active.IsLogging;
+    public string? LogPath => _active.LogPath;
+    public MapperViewModel Mapper => _active.Mapper;
+    public SessionMapper? SessionMapper => _active.SessionMapper;
+    public ObservableCollection<ButtonBarItemViewModel> Buttons => _active.Buttons;
+    public bool HasButtons => _active.HasButtons;
+    public string Title => _active.Title;
+    public string SessionName => _active.SessionName;
+    public FindViewModel Find => _active.Find;
+    public bool IsFrozen => _active.IsFrozen;
+    public bool IsLuaMode => _active.IsLuaMode;
+    public bool SoundsOn => _active.SoundsOn;
+    public bool MapEditMode => _active.Mapper.EditMode;
+
+    public string StatusText
+    {
+        get => _active.StatusText;
+        set => _active.StatusText = value;
+    }
+
+    public bool IsConnected => _active.IsConnected;
+
+    public int TerminalColumns
+    {
+        get => _active.TerminalColumns;
+        set => _active.TerminalColumns = value;
+    }
+
+    public int TerminalRows
+    {
+        get => _active.TerminalRows;
+        set => _active.TerminalRows = value;
+    }
+
+    public string TerminalSizeText => _active.TerminalSizeText;
+    public string ConnectionText => _active.ConnectionText;
+
+    // Display settings (app-wide).
 
     /// <summary>View › Mapper Panel: the map is docked at the right of the output.</summary>
-    [ObservableProperty] public partial bool IsMapperDocked { get; set; }
+    public bool IsMapperDocked
+    {
+        get => Display.IsMapperDocked;
+        set => Display.IsMapperDocked = value;
+    }
 
-    /// <summary>Width of the docked mapper panel.</summary>
-    [ObservableProperty] public partial double MapperPanelWidth { get; set; } = 380;
+    public double MapperPanelWidth => Display.MapperPanelWidth;
+    public FontFamily OutputFont => Display.OutputFont;
+    public double OutputFontSize => Display.OutputFontSize;
+    public bool SplitScrollback => Display.SplitScrollback;
+    public int WrapColumn => Display.WrapColumn;
 
-    public ObservableCollection<ButtonBarItemViewModel> Buttons { get; } = [];
-
-    public bool HasButtons => Buttons.Count > 0;
-
-    [ObservableProperty] public partial FontFamily OutputFont { get; set; } = FontFamily.Default;
-    [ObservableProperty] public partial double OutputFontSize { get; set; } = 13;
-    [ObservableProperty] public partial bool SplitScrollback { get; set; } = true;
-    [ObservableProperty] public partial int WrapColumn { get; set; }
-
-    [ObservableProperty] public partial string Title { get; set; } = "aMUD";
-    [ObservableProperty] public partial string SessionName { get; set; } = "No session";
-    [ObservableProperty] public partial string StatusText { get; set; } = "Not connected";
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ConnectionText))]
-    [NotifyCanExecuteChangedFor(nameof(DisconnectCommand), nameof(ReconnectCommand))]
-    public partial bool IsConnected { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TerminalSizeText))]
-    public partial int TerminalColumns { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TerminalSizeText))]
-    public partial int TerminalRows { get; set; }
-
-    public string TerminalSizeText => TerminalColumns > 0 ? $"{TerminalColumns}×{TerminalRows}" : "";
-
-    public string ConnectionText => IsConnected
-        ? $"Connected — {_session?.Profile.Host}:{_session?.Profile.Port}"
-        : _session is null ? "No session" : "Disconnected";
+    private void OnDisplayChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(e.PropertyName);
+        if (e.PropertyName == nameof(DisplaySettings.IsMapperDocked) && Preferences.MapperDocked != Display.IsMapperDocked)
+        {
+            Preferences.MapperDocked = Display.IsMapperDocked;
+            SavePreferences();
+        }
+    }
 
     // ------------------------------------------------------------------ startup
 
@@ -169,10 +296,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
         if (args.Contains("--demo"))
         {
-            ConnectTo(_library.Profiles.FirstOrDefault(SampleProfiles.IsDemo) ?? _library.Add(SampleProfiles.CreateDemo()));
+            ConnectTo(Library.Profiles.FirstOrDefault(SampleProfiles.IsDemo) ?? Library.Add(SampleProfiles.CreateDemo()));
             return;
         }
-        if (connectIndex >= 0 && connectIndex + 1 < args.Count && _library.Find(args[connectIndex + 1]) is { } profile)
+        if (connectIndex >= 0 && connectIndex + 1 < args.Count && Library.Find(args[connectIndex + 1]) is { } profile)
         {
             ConnectTo(profile);
             return;
@@ -180,7 +307,51 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         if (Preferences.ShowSessionsOnStartup) await ShowSessionsAsync();
     }
 
-    // ------------------------------------------------------------------ commands
+    // ------------------------------------------------------------------ sessions
+
+    /// <summary>
+    /// Opens <paramref name="profile"/>: in the active tab while it has never had a session (the welcome tab), otherwise in
+    /// a new tab, which becomes the active one. Returns the tab.
+    /// </summary>
+    public SessionViewModel ConnectTo(Profile profile)
+    {
+        var tab = _active.HasSession ? NewTab() : _active;
+        if (!ReferenceEquals(tab, _active))
+        {
+            Sessions.Insert(Sessions.IndexOf(_active) + 1, tab);
+            Activate(tab);
+        }
+        tab.ConnectTo(profile);
+        NotifyCommands();
+        foreach (var name in ForwardedProperties) OnPropertyChanged(name);
+        return tab;
+    }
+
+    /// <summary>
+    /// #SESSION: opens a saved session by name (or character name) when <paramref name="port"/> is null, else a new
+    /// session to that host and port. False if no saved session has the name.
+    /// </summary>
+    public bool OpenSession(string hostOrSession, int? port)
+    {
+        var target = hostOrSession.Trim();
+        if (target.Length == 0) return false;
+        Profile? profile;
+        if (port is null)
+        {
+            profile = Library.Find(target)
+                      ?? Library.Profiles.FirstOrDefault(p => string.Equals(p.Character, target, StringComparison.OrdinalIgnoreCase));
+            if (profile is null) return false;
+        }
+        else profile = new Profile { Name = $"{target}:{port}", Host = target, Port = port.Value };
+        ConnectTo(profile);
+        return true;
+    }
+
+    public async Task ShowSessionsAsync()
+    {
+        var profile = await Windows.ShowSessionsAsync();
+        if (profile is not null) ConnectTo(profile);
+    }
 
     [RelayCommand]
     private Task NewSession() => ShowSessionsAsync();
@@ -188,156 +359,94 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private Task Connect() => ShowSessionsAsync();
 
-    private bool CanReconnect() => _session is not null && !IsConnected;
-
     [RelayCommand(CanExecute = nameof(CanReconnect))]
-    private void Reconnect()
-    {
-        if (_session is null) return;
-        LocalLine($"Reconnecting to {_session.Profile.Host}:{_session.Profile.Port}…");
-        _session.Connect(_session.Profile.Host, _session.Profile.Port);
-    }
+    private void Reconnect() => _active.ReconnectCommand.Execute(null);
 
-    [RelayCommand(CanExecute = nameof(IsConnected))]
-    private void Disconnect() => _session?.Disconnect();
+    private bool CanReconnect() => _active.ReconnectCommand.CanExecute(null);
+
+    [RelayCommand(CanExecute = nameof(CanDisconnect))]
+    private void Disconnect() => _active.DisconnectCommand.Execute(null);
+
+    private bool CanDisconnect() => _active.IsConnected;
 
     [RelayCommand]
     private async Task ImportSettings()
     {
-        var path = await _windows.PickFileAsync("Import cMUD settings",
+        var path = await Windows.PickFileAsync("Import cMUD settings",
         [
             new FileFilter("cMUD packages, exports and sessions", "*.pkg", "*.xml", "*.txt", "*.ini", "*.json"),
             new FileFilter("All files", "*"),
         ]);
         if (path is null) return;
-        var profile = _session?.Profile;
+        var profile = _active.Session?.Profile;
         if (profile is null)
         {
-            profile = _library.Add(new Profile { Name = Path.GetFileNameWithoutExtension(path) });
+            profile = Library.Add(new Profile { Name = Path.GetFileNameWithoutExtension(path) });
         }
-        StatusText = await _importer.ImportSettingsAsync(path, profile);
-        _library.Save(profile);
-        OnSettingsChanged(null);
-    }
-
-    private static readonly FileFilter[] MapFilters =
-    [
-        new FileFilter("cMUD maps", "*.dbm"),
-        new FileFilter("All files", "*"),
-    ];
-
-    [RelayCommand]
-    private async Task ImportMap()
-    {
-        var path = await _windows.PickFileAsync("Import cMUD map", MapFilters);
-        if (path is null) return;
-        if (_session?.Profile is not { } profile)
-        {
-            StatusText = "Open a session before importing a map.";
-            return;
-        }
-        StatusText = await _importer.ImportMapAsync(path, profile);
-        _library.Save(profile);
-        // Open it right away for the running session.
-        if (profile.MapFile is { Length: > 0 } file && _sessionMapper is { } mapper && ReferenceEquals(mapper.Profile, profile))
-            await OpenMapFileAsync(file);
+        StatusText = await Importer.ImportSettingsAsync(path, profile);
+        Library.Save(profile);
+        _active.Session?.NotifySettingsChanged(null);
     }
 
     [RelayCommand]
-    private async Task OpenMap()
-    {
-        var path = await _windows.PickFileAsync("Open map", MapFilters);
-        if (path is not null) await OpenMapFileAsync(path);
-    }
-
-    /// <summary>Opens a map file for the current session (or standalone without one) and makes it the profile's map.</summary>
-    public async Task<bool> OpenMapFileAsync(string path)
-    {
-        var mapper = EnsureSessionMapper();
-        if (!await mapper.OpenAsync(path)) return false;
-        SaveMapperProfile(mapper);
-        if (!IsMapperDocked) ShowMapper();
-        return true;
-    }
+    private Task ImportMap() => _active.ImportMapCommand.ExecuteAsync(null);
 
     [RelayCommand]
-    private async Task NewMap()
-    {
-        var mapper = EnsureSessionMapper();
-        var name = string.Join("_", mapper.Profile.Name.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
-        var path = await _windows.PickSaveFileAsync("New map", (name.Length > 0 ? name : "map") + ".dbm", MapFilters);
-        if (path is null) return;
-        if (!path.EndsWith(".dbm", StringComparison.OrdinalIgnoreCase)) path += ".dbm";
-        if (!mapper.CreateNew(path)) return;
-        SaveMapperProfile(mapper);
-        if (!IsMapperDocked) ShowMapper();
-    }
+    private Task OpenMap() => _active.OpenMapCommand.ExecuteAsync(null);
 
-    private bool CanSaveMap() => _sessionMapper?.Map is not null;
+    /// <summary>Opens a map file for the active session (or standalone without one) and makes it the profile's map.</summary>
+    public Task<bool> OpenMapFileAsync(string path) => _active.OpenMapFileAsync(path);
+
+    [RelayCommand]
+    private Task NewMap() => _active.NewMapCommand.ExecuteAsync(null);
 
     [RelayCommand(CanExecute = nameof(CanSaveMap))]
-    private void SaveMap()
-    {
-        if (_sessionMapper?.Map is null)
-        {
-            StatusText = "No map is open.";
-            return;
-        }
-        if (_sessionMapper.Save()) StatusText = $"Map saved ({Path.GetFileName(_sessionMapper.Map.Database.FilePath)}).";
-    }
+    private void SaveMap() => _active.SaveMapCommand.Execute(null);
+
+    private bool CanSaveMap() => _active.SaveMapCommand.CanExecute(null);
 
     [RelayCommand]
-    private void ToggleMapperPanel() => IsMapperDocked = !IsMapperDocked;
+    private void ToggleMapperPanel() => Display.IsMapperDocked = !Display.IsMapperDocked;
 
-    partial void OnIsMapperDockedChanged(bool value)
-    {
-        if (Preferences.MapperDocked == value) return;
-        Preferences.MapperDocked = value;
-        SavePreferences();
-    }
+    [RelayCommand]
+    private void ToggleMapEditMode() => _active.Mapper.ToggleEditModeCommand.Execute(null);
+
+    [RelayCommand]
+    private void ShowMapperPreferences() => _active.Mapper.ShowPreferencesCommand.Execute(null);
 
     /// <summary>Called by the view when the user resized the docked panel.</summary>
     public void CommitMapperPanelWidth(double width)
     {
         if (width < 120 || Math.Abs(Preferences.MapperPanelWidth - width) < 1) return;
-        MapperPanelWidth = width;
+        Display.MapperPanelWidth = width;
         Preferences.MapperPanelWidth = width;
         SavePreferences();
     }
 
     [RelayCommand]
-    private void Quit() => _windows.Quit();
+    private void Quit() => Windows.Quit();
 
     [RelayCommand]
-    private void ShowMapper() => _windows.ShowMapper(_mapper);
+    private void ShowMapper() => _active.ShowMapperCommand.Execute(null);
 
     [RelayCommand]
-    private async Task ShowSettingsEditor()
-    {
-        if (_session?.Profile is not { } profile)
-        {
-            await ShowSessionsAsync();
-            if (_session?.Profile is null) return;
-            profile = _session.Profile;
-        }
-        if (_editor?.Profile != profile)
-            _editor = new SettingsEditorViewModel(profile, OnSettingsChanged, () => _library.Save(profile));
-        _windows.ShowSettingsEditor(_editor);
-    }
+    private Task ShowSettingsEditor() => _active.ShowSettingsEditor();
 
     [RelayCommand]
     private async Task ShowPreferences()
     {
         var vm = new PreferencesViewModel(Preferences);
-        await _windows.ShowPreferencesAsync(vm);
+        await Windows.ShowPreferencesAsync(vm);
         if (!vm.Accepted) return;
         Preferences = vm.Result;
+        Preferences.MapperDocked = Display.IsMapperDocked;
+        Preferences.MapperPanelWidth = Display.MapperPanelWidth;
         SavePreferences();
         ApplyPreferences();
     }
 
     [RelayCommand]
-    private void ClearOutput() => Output.Clear();
+    private void ClearOutput() => _active.ClearOutputCommand.Execute(null);
 
     [RelayCommand]
     private void IncreaseFontSize() => ChangeFontSize(+1);
@@ -352,159 +461,95 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private void ToggleSplitScrollback()
     {
         Preferences.SplitScrollback = !Preferences.SplitScrollback;
-        SplitScrollback = Preferences.SplitScrollback;
+        Display.SplitScrollback = Preferences.SplitScrollback;
         SavePreferences();
     }
 
-    /// <summary>A link in the output was clicked: URLs open in the browser, anything else is sent as a command (MXP &lt;send&gt;).</summary>
     [RelayCommand]
-    private void OpenLink(string? link)
-    {
-        if (string.IsNullOrWhiteSpace(link)) return;
-        if (Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto")
-            _windows.OpenUri(uri);
-        else if (_session is ClientMudSession client)
-        {
-            if (client.ActivateLink(link) is { } url && Uri.TryCreate(url, UriKind.Absolute, out var target))
-                _windows.OpenUri(target);
-        }
-        else
-            SubmitInput(link);
-    }
+    private void OpenLink(string? link) => _active.OpenLinkCommand.Execute(link);
 
     [RelayCommand]
-    private Task About() => _windows.ShowMessageAsync("About aMUD",
+    private void DismissMessage() => _active.DismissMessageCommand.Execute(null);
+
+    [RelayCommand]
+    private Task ToggleLog() => _active.ToggleLogCommand.ExecuteAsync(null);
+
+    [RelayCommand]
+    private Task SaveScrollback() => _active.SaveScrollbackCommand.ExecuteAsync(null);
+
+    [RelayCommand]
+    private void OpenFind() => _active.Find.Open();
+
+    [RelayCommand]
+    private void FindNext() => _active.Find.Next();
+
+    [RelayCommand]
+    private void FindPrevious() => _active.Find.Previous();
+
+    [RelayCommand]
+    private void ToggleFreeze() => _active.ToggleFreezeCommand.Execute(null);
+
+    [RelayCommand]
+    private void ToggleLuaMode() => _active.ToggleLuaModeCommand.Execute(null);
+
+    [RelayCommand]
+    private void ToggleSounds() => _active.ToggleSoundsCommand.Execute(null);
+
+    [RelayCommand]
+    private void ShowDebugger() => _active.ShowDebugger(true);
+
+    [RelayCommand]
+    private Task About() => Windows.ShowMessageAsync("About aMUD",
         $"aMUD {AppInfo.DisplayVersion}\n\nA modern, cross-platform successor to zMUD and cMUD.\n\n"
         + $"Preview build. Built with .NET {Environment.Version.ToString(3)} and Avalonia.");
 
+    /// <summary>Help › Command Reference: the in-app zScript reference.</summary>
     [RelayCommand]
-    private void OpenHelp() => _windows.OpenUri(new Uri("https://github.com/"));
+    private void OpenHelp() => ShowHelp(null);
 
-    // ------------------------------------------------------------------ session plumbing
-
-    public void ConnectTo(Profile profile)
+    /// <summary>#HELP [topic]: the command reference on a topic (the online knowledge base when it has none).</summary>
+    public bool ShowHelp(string? topic)
     {
-        CloseSession();
-        _session = null;
-        IsConnected = false;
-        Input.IsPasswordMode = false;
-
-        var session = _sessionFactory.Create(profile);
-        _session = session;
-        Attach(session);
-        AttachMapper(session);
-        AttachScripting(session);
-        MacroHandler.Invalidate();
-        RebuildButtons();
-        SessionName = profile.Name;
-        Title = $"{profile.Name} — aMUD";
-        OnPropertyChanged(nameof(ConnectionText));
-        OnPropertyChanged(nameof(Session));
-        ReconnectCommand.NotifyCanExecuteChanged();
-
-        LocalLine($"Connecting to {profile.Name} ({profile.Host}:{profile.Port})…");
-        session.Connect(profile.Host, profile.Port);
-        if (TerminalColumns > 0) session.SetWindowSize(TerminalColumns, TerminalRows);
-    }
-
-    /// <summary>Closes the current session: detaches the mapper (saving the view state and the map) and saves the profile.</summary>
-    private void CloseSession()
-    {
-        DetachScripting();
-        _mapper.Attach(null);
-        var mapper = _sessionMapper;
-        if (mapper is not null) mapper.StatusChanged -= OnMapperStatus;
-        if (_ownsSessionMapper) mapper?.Dispose();
-        _sessionMapper = null;
-        _ownsSessionMapper = false;
-        if (_session is { } old)
+        _help ??= new HelpViewModel(HelpLibrary.Default, Windows.OpenUri);
+        if (HelpLibrary.Default.Topics.Count == 0)
         {
-            old.Dispose(); // a client session saves and closes its map here
-            if (old.IsConnected) LocalLine("--- Session closed ---");
-            if (_library.Profiles.Contains(old.Profile)) _library.Save(old.Profile);
+            Windows.OpenUri(HelpLibrary.OnlineUri(topic));
+            return true;
         }
-        else if (mapper is not null) SaveMapperProfile(mapper);
-        SaveMapCommand.NotifyCanExecuteChanged();
+        _help.Show(topic);
+        Windows.ShowHelp(_help);
+        return true;
     }
 
-    private void AttachMapper(IMudSession session)
-    {
-        var mapper = (session as ClientMudSession)?.Mapper;
-        _ownsSessionMapper = mapper is null;
-        mapper ??= new SessionMapper(session.Profile);
-        SetSessionMapper(mapper);
-        if (mapper.Profile.MapFile is { Length: > 0 }) _ = OpenProfileMapAsync(mapper);
-    }
+    /// <summary>The help window's view model, once shown.</summary>
+    public HelpViewModel? Help => _help;
 
-    private void SetSessionMapper(SessionMapper mapper)
-    {
-        _sessionMapper = mapper;
-        mapper.StatusChanged += OnMapperStatus;
-        mapper.MapChanged += (_, _) => SaveMapCommand.NotifyCanExecuteChanged();
-        _mapper.Attach(mapper);
-        SaveMapCommand.NotifyCanExecuteChanged();
-    }
+    // ------------------------------------------------------------------ the forwarded session API (tests, the tour)
 
-    private async Task OpenProfileMapAsync(SessionMapper mapper)
-    {
-        await mapper.OpenProfileMapAsync();
-        SaveMapCommand.NotifyCanExecuteChanged();
-    }
+    /// <summary>ESC: stops every running script of the active session.</summary>
+    public void AbortScripts() => _active.AbortScripts();
 
-    /// <summary>The session mapper, creating a standalone one (no tracking) when no session is open.</summary>
-    private SessionMapper EnsureSessionMapper()
-    {
-        if (_sessionMapper is { } existing) return existing;
-        _ownsSessionMapper = true;
-        var mapper = new SessionMapper(new Profile { Name = "Map" });
-        SetSessionMapper(mapper);
-        return mapper;
-    }
+    public void WindowText(string window, StyledLine? line) => _active.WindowText(window, line);
 
-    private void SaveMapperProfile(SessionMapper mapper)
-    {
-        if (_library.Profiles.Contains(mapper.Profile)) _library.Save(mapper.Profile);
-    }
+    public NamedWindowViewModel? FindNamedWindow(string name) => _active.FindNamedWindow(name);
 
-    private void OnMapperStatus(object? sender, string message) => StatusText = message;
+    public void CloseNamedWindow(string name) => _active.CloseNamedWindow(name);
 
-    private async Task ShowSessionsAsync()
-    {
-        var profile = await _windows.ShowSessionsAsync();
-        if (profile is not null) ConnectTo(profile);
-    }
+    public void ShowMessage(string text, TimeSpan duration) => _active.ShowMessage(text, duration);
 
-    private void Attach(IMudSession s)
-    {
-        s.LineAdded += (_, line) => Enqueue(new SessionEvent(s, line, null));
-        s.PromptUpdated += (_, prompt) => Enqueue(s, () => Output.SetPrompt(prompt));
-        s.OutputCleared += (_, _) => Enqueue(s, Output.Clear);
-        s.Connected += (_, _) => Enqueue(s, () =>
-        {
-            IsConnected = true;
-            if (TerminalColumns > 0) s.SetWindowSize(TerminalColumns, TerminalRows);
-        });
-        s.Disconnected += (_, reason) => Enqueue(s, () =>
-        {
-            IsConnected = false;
-            Input.IsPasswordMode = false;
-            LocalLine($"--- Disconnected{(string.IsNullOrEmpty(reason) ? "" : ": " + reason)} ---");
-            ReconnectCommand.NotifyCanExecuteChanged();
-        });
-        s.EchoModeChanged += (_, password) => Enqueue(s, () => Input.IsPasswordMode = password);
-        s.StatusChanged += (_, text) => Enqueue(s, () => StatusText = text);
-    }
+    public void OpenUrl(string url) => _active.OpenUrl(url);
 
-    private readonly record struct SessionEvent(IMudSession Source, StyledLine? Line, Action? Apply);
+    public bool ExecuteUiCommand(string command) => _active.ExecuteUiCommand(command);
 
-    private void Enqueue(IMudSession source, Action apply) => Enqueue(new SessionEvent(source, null, apply));
+    public void SaveProfile() => _active.SaveProfile();
 
-    private void Enqueue(SessionEvent e)
-    {
-        _events.Enqueue(e);
-        if (Interlocked.Exchange(ref _flushScheduled, 1) == 0)
-            Dispatcher.UIThread.Post(Flush, DispatcherPriority.Background);
-    }
+    public bool StartLog(string? path, bool append = true) => _active.StartLog(path, append);
+
+    public void StopLog() => _active.StopLog();
+
+    public void RefreshStatusStrip() => _active.RefreshStatusStrip();
+
+    // ------------------------------------------------------------------ flush diagnostics
 
     /// <summary>How long one flush may run before yielding the UI thread (input and rendering go first).</summary>
     internal static TimeSpan FlushTimeSlice { get; set; } = TimeSpan.FromMilliseconds(8);
@@ -512,358 +557,34 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>Longest flush so far, in milliseconds (diagnostics for the flood measurements).</summary>
     internal static double LongestFlushMs { get; set; }
 
-    /// <summary>
-    /// Applies queued session events in order; consecutive lines are appended as one batch. A flush stops after
-    /// <see cref="FlushTimeSlice"/> and re-posts itself for the rest, so a flood never blocks the UI thread for long.
-    /// </summary>
-    private void Flush()
-    {
-        Volatile.Write(ref _flushScheduled, 0);
-        var deadline = System.Diagnostics.Stopwatch.GetTimestamp() +
-                       (long)(FlushTimeSlice.TotalSeconds * System.Diagnostics.Stopwatch.Frequency);
-        var batch = new List<StyledLine>();
-        var count = 0;
-        while (_events.TryDequeue(out var e))
-        {
-            if (!ReferenceEquals(e.Source, _session)) continue; // event from a session we already closed
-            if (e.Line is { } line)
-            {
-                batch.Add(line);
-                if (!line.IsLocal) Input.Words.AddText(line.Text);
-            }
-            else
-            {
-                if (batch.Count > 0)
-                {
-                    Output.AppendRange(batch);
-                    batch.Clear();
-                }
-                e.Apply!();
-            }
-            if ((++count & 255) == 0 && System.Diagnostics.Stopwatch.GetTimestamp() > deadline) break;
-        }
-        if (batch.Count > 0) Output.AppendRange(batch);
-        var ms = (System.Diagnostics.Stopwatch.GetTimestamp() - deadline) * 1000.0 / System.Diagnostics.Stopwatch.Frequency + FlushTimeSlice.TotalMilliseconds;
-        if (ms > LongestFlushMs) LongestFlushMs = ms;
-        if (!_events.IsEmpty && Interlocked.Exchange(ref _flushScheduled, 1) == 0)
-            Dispatcher.UIThread.Post(Flush, DispatcherPriority.Background);
-    }
-
-    private void SubmitInput(string text)
-    {
-        if (Preferences.ScrollToEndOnInput) Output.RequestScrollToEnd();
-        if (_session is null)
-        {
-            LocalLine(text);
-            LocalLine("Not connected — use File › Connect… to open a session.", error: true);
-            return;
-        }
-        _session.SubmitInput(text);
-    }
-
-    private void RunScript(string code, ScriptLanguage language)
-    {
-        if (_session is null) return;
-        if (Preferences.ScrollToEndOnInput) Output.RequestScrollToEnd();
-        _session.RunScript(code, language);
-    }
-
-    private void OnSettingsChanged(SettingItem? item)
-    {
-        _session?.NotifySettingsChanged(item);
-        MacroHandler.Invalidate();
-        if (item is null or Button or ClassFolder or MenuItem) RebuildButtons();
-        if (item is null or Gauge or StatusBarItem or ClassFolder) ScheduleStatusRefresh();
-    }
-
-    private void RebuildButtons()
-    {
-        Buttons.Clear();
-        if (_session?.Profile is { } profile)
-            foreach (var b in profile.Active<Button>())
-            {
-                if (b.Type == ButtonType.Gauge) continue; // gauges are drawn in the status strip
-                Buttons.Add(new ButtonBarItemViewModel(b, RunScript));
-            }
-        OnPropertyChanged(nameof(HasButtons));
-    }
-
-    // ------------------------------------------------------------------ scripting (IClientUi)
-
-    private void AttachScripting(IMudSession session)
-    {
-        NamedWindows.Clear();
-        StatusStrip.Clear();
-        if (session is not ClientMudSession client) return;
-        client.Client.Ui = new SessionUi(this, client);
-        if (client.Scripting is null) return;
-        _scriptedClient = client.Client;
-        _scriptedClient.SettingsChanged += OnClientSettingsChanged;
-        _scriptedClient.Disconnected += OnClientDisconnected;
-        RefreshStatusStrip();
-        _statusTimer.Start();
-    }
-
-    private void DetachScripting()
-    {
-        _statusTimer.Stop();
-        if (_scriptedClient is { } client)
-        {
-            client.SettingsChanged -= OnClientSettingsChanged;
-            client.Disconnected -= OnClientDisconnected;
-        }
-        _scriptedClient = null;
-        if (IsLogging) StopLog();
-    }
-
-    private void OnClientSettingsChanged(object? sender, SettingItem? item)
-    {
-        ScheduleStatusRefresh();
-        if (item is null or Button or ClassFolder or MenuItem)
-            Dispatcher.UIThread.Post(() =>
-            {
-                MacroHandler.Invalidate();
-                RebuildButtons();
-            }, DispatcherPriority.Background);
-        else if (item is Macro) MacroHandler.Invalidate();
-    }
-
-    private void OnClientDisconnected(object? sender, AMud.Client.Net.DisconnectedEventArgs e) =>
-        Dispatcher.UIThread.Post(() => IsLogging = _scriptedClient?.Log is not null);
-
-    /// <summary>Coalesces refreshes: a flood of variable changes costs one evaluation per UI cycle.</summary>
-    private void ScheduleStatusRefresh()
-    {
-        if (_statusRefreshQueued) return;
-        _statusRefreshQueued = true;
-        Dispatcher.UIThread.Post(() =>
-        {
-            _statusRefreshQueued = false;
-            RefreshStatusStrip();
-        }, DispatcherPriority.Background);
-    }
-
-    /// <summary>Re-evaluates the gauges and status items of the session's profile (script thread = UI thread).</summary>
-    public void RefreshStatusStrip()
-    {
-        if ((_session as ClientMudSession)?.Scripting is not { } scripting) return;
-        StatusStrip.Refresh(_session!.Profile, scripting.TryExpand, scripting.TryEvaluate);
-    }
-
-    /// <summary>ESC: stops every running script of the session.</summary>
-    public void AbortScripts()
-    {
-        _session?.AbortScripts();
-        _sessionMapper?.EndWalk();
-    }
-
-    /// <summary>Shows a line in a named window, creating it (and selecting its tab) on first use.</summary>
-    public void WindowText(string window, StyledLine? line)
-    {
-        var name = window.Trim();
-        if (name.Length == 0) name = "main";
-        var named = NamedWindows.FirstOrDefault(w => string.Equals(w.Name, name, StringComparison.OrdinalIgnoreCase));
-        if (named is null)
-        {
-            named = new NamedWindowViewModel(name, Math.Min(Preferences.ScrollbackLines, 5000), CloseNamedWindow);
-            NamedWindows.Add(named);
-            SelectedNamedWindow ??= named;
-        }
-        if (line is not null) named.Output.Append(line);
-    }
-
-    /// <summary>The named window called <paramref name="name"/> (case-insensitive), or null.</summary>
-    public NamedWindowViewModel? FindNamedWindow(string name) =>
-        NamedWindows.FirstOrDefault(w => string.Equals(w.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>Closes a named window by name (#CLOSE); unknown names are ignored.</summary>
-    public void CloseNamedWindow(string name)
-    {
-        if (FindNamedWindow(name) is { } window) CloseNamedWindow(window);
-    }
-
-    private void CloseNamedWindow(NamedWindowViewModel window)
-    {
-        var index = NamedWindows.IndexOf(window);
-        NamedWindows.Remove(window);
-        if (ReferenceEquals(SelectedNamedWindow, window) || SelectedNamedWindow is null)
-            SelectedNamedWindow = NamedWindows.Count == 0 ? null : NamedWindows[Math.Clamp(index, 0, NamedWindows.Count - 1)];
-    }
-
-    /// <summary>#MESSAGE: a popup over the output that hides itself after <paramref name="duration"/> (or a click).</summary>
-    public async void ShowMessage(string text, TimeSpan duration)
-    {
-        _messageHide?.Cancel();
-        var cts = _messageHide = new CancellationTokenSource();
-        MessageText = text;
-        IsMessageVisible = true;
-        if (duration <= TimeSpan.Zero) duration = TimeSpan.FromSeconds(5);
-        try { await Task.Delay(duration, cts.Token); }
-        catch (TaskCanceledException) { return; }
-        IsMessageVisible = false;
-    }
-
-    [RelayCommand]
-    private void DismissMessage()
-    {
-        _messageHide?.Cancel();
-        IsMessageVisible = false;
-    }
-
-    /// <summary>#URL: opens a web or mail link in the browser.</summary>
-    public void OpenUrl(string url)
-    {
-        url = url.Trim();
-        if (url.Length == 0) return;
-        if (!url.Contains("://", StringComparison.Ordinal) && !url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)) url = "http://" + url;
-        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto") _windows.OpenUri(uri);
-        else StatusText = $"Not a web address: {url}";
-    }
-
-    /// <summary>
-    /// #CMD / the execute form of #MENU: runs one of cMUD's internal commands (names from the cMUD help, case and
-    /// spaces ignored). Returns false for names aMUD does not know.
-    /// </summary>
-    public bool ExecuteUiCommand(string command)
-    {
-        var name = new string(command.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
-        Action? action = name switch
-        {
-            "reconnect" => () => ReconnectCommand.Execute(null),
-            "disconnect" or "close" => () => DisconnectCommand.Execute(null),
-            "open" or "newsession" or "connect" or "sessions" => () => _ = ShowSessionsAsync(),
-            "log" => () => _ = ToggleLogAsync(),
-            "newlog" => () => StartLog(null, append: false),
-            "appendlog" => () => StartLog(null, append: true),
-            "closelog" => StopLog,
-            "clear" or "clearwindow" or "emptyscrollback" => Output.Clear,
-            "settings" or "editor" or "classes" or "aliases" or "variables" or "paths" or "triggers" or "macros" or "buttons"
-                or "directions" or "menus" or "tabcompletion" or "statusbars" or "packagelibrary" => () => _ = ShowSettingsEditor(),
-            "automapper" or "mapper" => ShowMapper,
-            "savesession" or "save" => SaveProfile,
-            "about" => () => _ = About(),
-            "help" or "helpsearch" or "helpreference" => OpenHelp,
-            "exit" => Quit,
-            _ when name.StartsWith("pref", StringComparison.Ordinal) => () => _ = ShowPreferences(),
-            _ => null,
-        };
-        if (action is null) return false;
-        action();
-        return true;
-    }
-
-    /// <summary>#SAVE: saves the session's profile now.</summary>
-    public void SaveProfile()
-    {
-        if (_session?.Profile is not { } profile) return;
-        if (!_library.Profiles.Contains(profile)) _library.Profiles.Add(profile);
-        _library.Save(profile);
-        StatusText = $"Settings of {profile.Name} saved.";
-    }
-
-    // ------------------------------------------------------------------ logging
-
-    /// <summary>File › Log…: stops the log, or asks for a file and starts logging to it.</summary>
-    [RelayCommand]
-    private async Task ToggleLog()
-    {
-        if (IsLogging)
-        {
-            StopLog();
-            return;
-        }
-        if (_session is not ClientMudSession)
-        {
-            StatusText = "Open a session before logging.";
-            return;
-        }
-        var suggested = DefaultLogName();
-        var path = await _windows.PickSaveFileAsync("Log session to", suggested,
-            [new FileFilter("Text log", "*.txt"), new FileFilter("HTML log", "*.html"), new FileFilter("ANSI log", "*.ans")]);
-        if (path is not null) StartLog(path, append: true);
-    }
-
-    private Task ToggleLogAsync() => ToggleLogCommand.ExecuteAsync(null);
-
-    private string DefaultLogName()
-    {
-        var name = string.Join("_", (_session?.Profile.Name ?? "session").Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
-        return $"{(name.Length > 0 ? name : "session")}-{DateTime.Now:yyyy-MM-dd}.txt";
-    }
-
-    /// <summary>
-    /// Starts logging the session (#LOG file [new], File › Log…). A relative path or null (a dated file) goes into the
-    /// profile's log folder. The format follows the extension: <c>.htm(l)</c> HTML, <c>.ans</c>/<c>.ansi</c> ANSI, else
-    /// plain text. Returns false (and reports why) if the file cannot be opened.
-    /// </summary>
-    public bool StartLog(string? path, bool append = true)
-    {
-        if (_session is not ClientMudSession client) return false;
-        var folder = client.Scripting?.LogDirectory ?? Path.Combine(AppPaths.DataDirectory, "logs");
-        path = string.IsNullOrWhiteSpace(path) ? Path.Combine(folder, DefaultLogName()) : path.Trim();
-        if (!Path.IsPathRooted(path)) path = Path.Combine(folder, path);
-        var format = Path.GetExtension(path).ToLowerInvariant() switch
-        {
-            ".htm" or ".html" => LogFormat.Html,
-            ".ans" or ".ansi" => LogFormat.Ansi,
-            _ => LogFormat.PlainText,
-        };
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            if (!append && File.Exists(path)) File.Delete(path);
-            client.Client.StartLog(path, format);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            StatusText = $"Could not start the log: {ex.Message}";
-            return false;
-        }
-        LogPath = path;
-        IsLogging = true;
-        StatusText = $"Logging to {path}";
-        return true;
-    }
-
-    /// <summary>Stops logging (#LOG without arguments while logging, File › Log…).</summary>
-    public void StopLog()
-    {
-        if (_session is ClientMudSession client) client.Client.StopLog();
-        else if (_scriptedClient is { } c) c.StopLog();
-        if (IsLogging && LogPath is not null) StatusText = $"Log closed: {LogPath}";
-        IsLogging = false;
-    }
-
-    partial void OnTerminalColumnsChanged(int value) => ScheduleNaws();
-    partial void OnTerminalRowsChanged(int value) => ScheduleNaws();
-
-    private async void ScheduleNaws()
-    {
-        _nawsDebounce?.Cancel();
-        var cts = _nawsDebounce = new CancellationTokenSource();
-        try { await Task.Delay(250, cts.Token); }
-        catch (TaskCanceledException) { return; }
-        if (TerminalColumns > 0 && TerminalRows > 0) _session?.SetWindowSize(TerminalColumns, TerminalRows);
-    }
-
     // ------------------------------------------------------------------ preferences
 
     private void ChangeFontSize(int delta)
     {
         Preferences.FontSize = delta == 0 ? PlatformInfo.DefaultFontSize : Math.Clamp(Preferences.FontSize + delta, 6, 48);
-        OutputFontSize = Preferences.FontSize;
+        Display.OutputFontSize = Preferences.FontSize;
         SavePreferences();
+    }
+
+    private void ApplyDisplayPreferences()
+    {
+        Display.OutputFont = new FontFamily(Preferences.FontFamily);
+        Display.OutputFontSize = Preferences.FontSize;
+        Display.SplitScrollback = Preferences.SplitScrollback;
+        Display.WrapColumn = Preferences.WrapColumn;
     }
 
     private void ApplyPreferences()
     {
-        OutputFont = new FontFamily(Preferences.FontFamily);
-        OutputFontSize = Preferences.FontSize;
-        SplitScrollback = Preferences.SplitScrollback;
-        WrapColumn = Preferences.WrapColumn;
-        Output.Capacity = Preferences.ScrollbackLines;
-        Input.History.Capacity = Preferences.HistorySize;
-        Input.KeepSelected = Preferences.KeepInputSelected;
+        ApplyDisplayPreferences();
+        foreach (var session in Sessions) session.ApplyPreferences();
+    }
+
+    /// <summary>A script changed a preference (%pref): apply and save it.</summary>
+    internal void PreferencesChangedByScript()
+    {
+        SavePreferences();
+        ApplyPreferences();
     }
 
     private void SavePreferences()
@@ -872,22 +593,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { StatusText = $"Could not save preferences: {ex.Message}"; }
     }
 
-    // ------------------------------------------------------------------ local output
-
-    private void LocalLine(string text, bool error = false) =>
-        Output.Append(new StyledLine(text, error ? LocalErrorStyle : LocalStyle) { IsLocal = true });
-
-    private void WriteWelcome()
-    {
-        LocalLine("Welcome to aMUD.");
-        LocalLine($"Open a session with File › Connect… ({PlatformInfo.CommandKeyLabel}O). The \"Demo World\" profile runs a built-in fake MUD.");
-    }
-
     public void Dispose()
     {
-        _statusTimer.Stop();
-        CloseSession();
-        _session = null;
-        if (_editor is { IsDirty: true }) _library.Save(_editor.Profile);
+        if (_disposed) return;
+        _disposed = true;
+        foreach (var session in Sessions.ToList()) session.Dispose();
     }
 }
