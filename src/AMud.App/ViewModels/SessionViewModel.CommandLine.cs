@@ -68,6 +68,16 @@ public sealed partial class SessionViewModel
         return editor.ShowProblem(problem);
     }
 
+    /// <summary>
+    /// Ctrl+Shift+Enter (⌘⇧↩): cMUD's command editor on the command line's text. Send sends it through the command line (a
+    /// line per command, into the history; the command line then shows what Enter leaves); Cancel changes nothing.
+    /// </summary>
+    public Task OpenCommandEditorAsync(string? text = null)
+    {
+        var editor = new CommandEditorViewModel(text ?? Input.Text, Input.SubmitText);
+        return Shell.Windows.ShowCommandEditorAsync(editor);
+    }
+
     /// <summary>F1: the command reference for the word at the command line's caret (or its first word).</summary>
     public bool ShowHelpForCommandLine() => Shell.ShowHelp(Input.HelpTopicAtCaret());
 

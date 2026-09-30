@@ -59,6 +59,9 @@ public interface IWindowService
 
     /// <summary>Actions › Define Macro Key…: press a key, type its command, Save or Cancel (modal).</summary>
     Task ShowDefineMacroAsync(DefineMacroViewModel macro) => Task.CompletedTask;
+
+    /// <summary>Ctrl+Shift+Enter on the command line: cMUD's command editor, Send or Cancel (modal).</summary>
+    Task ShowCommandEditorAsync(CommandEditorViewModel editor) => Task.CompletedTask;
 }
 
 /// <summary>

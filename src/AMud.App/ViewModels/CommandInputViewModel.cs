@@ -295,6 +295,18 @@ public sealed partial class CommandInputViewModel(Action<string> submit, int his
         return new CommandLineEdit(before + word + after, before.Length + word.Length);
     }
 
+    /// <summary>Opens the command editor on the text (the session shows it); null: there is none.</summary>
+    public Action<string>? ShowEditor { get; set; }
+
+    /// <summary>Ctrl+Shift+Enter: cMUD's command editor on the command line's text (not for a password).</summary>
+    public bool OpenEditor(string text)
+    {
+        if (ShowEditor is not { } show || IsPasswordMode) return false;
+        _candidates = null;
+        show(text);
+        return true;
+    }
+
     public void TextEdited()
     {
         _candidates = null;

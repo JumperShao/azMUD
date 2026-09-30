@@ -283,6 +283,18 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
         return Task.CompletedTask;
     }
 
+    /// <summary>The command editors shown; <see cref="EditCommandEditor"/> edits the text and presses Send or Cancel.</summary>
+    public List<CommandEditorViewModel> CommandEditors { get; } = new();
+
+    public Action<CommandEditorViewModel>? EditCommandEditor { get; set; }
+
+    public Task ShowCommandEditorAsync(CommandEditorViewModel editor)
+    {
+        CommandEditors.Add(editor);
+        EditCommandEditor?.Invoke(editor);
+        return Task.CompletedTask;
+    }
+
     /// <summary>The reports shown (the Compatibility Report after an import).</summary>
     public List<ReportViewModel> Reports { get; } = new();
 
