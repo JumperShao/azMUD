@@ -30,12 +30,12 @@ Features (§1–§18, one row per feature):
 
 | Status | Rows | of which planned or in progress |
 |---|---:|---:|
-| Implemented | 141 | 2 |
-| Partial | 31 | 1 |
-| Missing | 40 | 14 |
+| Implemented | 144 | 2 |
+| Partial | 32 | 1 |
+| Missing | 37 | 12 |
 | N/A | 15 | – |
 | In progress (new code, no cMUD equivalent) | 2 | 2 |
-| **Total** | **229** | **19** |
+| **Total** | **230** | **17** |
 
 Preferences (§19, one row per cMUD `%pref` ID; details and scopes in §19):
 
@@ -50,7 +50,7 @@ Preferences (§19, one row per cMUD `%pref` ID; details and scopes in §19):
 Another 18 preferences have no `%pref` ID, and the map file's `.ini` preferences are listed separately in §19.17.
 
 In short, the scripting engine, the protocols, import and the mapper core are close to cMUD. The largest gaps are all
-in the user interface: the package editor (reformatting, variable links, spell checking), windows (customizable
+in the user interface: the package editor (variable links, cMUD's pretty-printing options, undo), windows (customizable
 toolbars, a window's own settings) and the command line (auto-correct, the full-screen editor). Since September 2026 aMUD has a preferences framework like cMUD's: a registry
 of 186 preferences under cMUD's `%pref` IDs where cMUD has
 one, on 11 categories of a Preferences window with a search, "All sessions" values that each session can override, and
@@ -71,6 +71,9 @@ Record Path). The sessions, logging and MXP pass added Open Offline, session ico
 reopening the tabs and the window's bounds, `LogAfterTrig` and File › View Log…, MXP `<FRAME>` and `<RELOCATE>`, the MXP
 preferences with the line tags and the debugger's MXP tag table, the MSP sound list, the anti-spam, colour syntax on paste,
 the command-line and status fonts, line spacing and wrap indent, the special-character switches and spell checking.
+In October 2026 the package editor got cMUD's menu bar (File, Edit, View, Editor, Help) with what it needed: settings
+copied and pasted as XML, Import XML and the XML exports, new windows and modules, the toolbars and panels, sorting,
+Auto Update, Reformat script, Check spelling, Execute script, find and replace in scripts and the editor switches.
 
 ---
 
@@ -152,28 +155,29 @@ The planned **cMUD-style package editor redesign** covers most of the rows marke
 | Feature | cMUD behaviour | aMUD status | Evidence | Suggested work (size) |
 |---|---|---|---|---|
 | Settings tree | Tree of classes and settings, enable checkboxes | **Implemented** | `src/AMud.App/Views/SettingsEditorWindow.axaml`, `ViewModels/SettingsEditorViewModel.cs`, `SettingNodes.cs` | – |
+| Menu bar (added in October 2026) | File, Edit, View, Editor and Help menus (the user supplied cMUD's items) | **Implemented** (October 2026): the menus laid out as cMUD's, every item bound to a command, switches as check items and choices as radio items: File (New Package, Open, Save, Save Package As, Remove Package, Import XML, Export XML (All), Compatibility Report, Close), Edit (Cut, Copy, Paste, Enabled, Export Selection to XML, New ▸ with New Window/Module/Map Module, Delete Setting, Package Properties), View (Find, Group by class, Toolbars ▸, Panels ▸ Tree/Editor panel, Show ▸ All/Show only this class/a kind, Sort by Name/Priority, Use script wizard, Show hidden classes, Show options panels, Show advanced tabs, Auto Update, Restore default layout, Refresh), Editor (Load/Save script from/to file, Reformat script, Check syntax, Check spelling, Execute script, Find, Find Again, Replace, Auto spell checking, Syntax Highlighting, Show code completion, Show syntax tips, Show line numbers, Show folding, Word wrap), Help (Contents, Getting Started, Package Editor). Left out: Edit › Options ▸ (cMUD's class panel), Toolbars › Customize, Panels › Show dock panels and Class panel, Show › Styles, Show default packages; and, because what cMUD does with them is not documented, View Package, New child setting, Reset Priorities and Refresh Script. The switches and the toolbars shown are not saved between runs | `src/AMud.App/Views/PackageEditorMenu.cs`, `ViewModels/SettingsEditorViewModel.Menus.cs`, `SettingsEditorViewModel.Script.cs`, `Controls/ScriptEditorSettings.cs`; `PackageEditorMenuTests` | The four undocumented items once cMUD's behaviour is known; saving the switches (S) |
 | Editor panel per kind | A panel per setting kind, advanced options behind More/Less | **Implemented** (all options are always shown) | `SettingNodes.cs`, one DataTemplate per kind | – |
 | Package tabs | One tab per loaded package, a package list, default packages hidden | **Missing · Planned** | `src/AMud.App/Services/PackageLoader.cs` loads extra packages as module copies | Package editor redesign |
 | Saving edits to loaded packages | Edits are written back to that package's `.pkg` | **Missing · Planned**: packages are read-only copies | `PackageLoader.cs` (Transient modules) | Redesign (M) |
 | Filters | Filter buttons per kind (F3–F11), show or hide class folders, class selector | **Missing · Planned** | – | Redesign |
 | Search | Find settings by name or content | **Missing · Planned** | Known gaps in `src/AMud.App/README.md` | Redesign (S) |
 | Drag and drop | Move between classes and packages; Shift copies | **Missing · Planned**: only Move up/down | `SettingsEditorViewModel.cs` | Redesign (M) |
-| Copy and paste as XML | Copy settings to the clipboard as XML and paste them back | **Missing · Planned**: the XML reader and writer exist | `src/AMud.Import/Xml/CmudXmlReader.cs`, `CmudXmlWriter.cs` | Redesign (S) |
+| Copy and paste as XML | Copy settings to the clipboard as XML and paste them back | **Implemented** (October 2026): Edit › Cut, Copy and Paste with the tree focused put the selected setting (a class with its contents) on the clipboard as cMUD XML and add the clipboard's XML as new settings after the selection (unsaved until Save; a focused text box or script keeps its own clipboard); File › Import XML… and Export XML (All)…, Edit › Export Selection to XML… do the same with files | `src/AMud.App/ViewModels/SettingsEditorViewModel.Menus.cs` (`AddXml`), `Views/SettingsEditorWindow.axaml.cs`; `PackageEditorMenuTests` | – |
 | XML tab | View and edit a setting's XML | **Missing · Planned** | – | Redesign (S) |
 | Undo, delete confirmation | – | **Missing** | Known gaps in the App README | Undo stack for editor edits (M) |
 | New and opened packages (added from the online KB) | File › New Package creates a package whose first module (same name, published) is added to the session's package list; File › Open loads a `.pkg` into its own tab and adds it to the list (a zMUD `.MUD` is converted first) | **Missing · Planned**: packages can only be added in the sessions dialog, and they are read-only copies | `AddPackage` in `src/AMud.App/ViewModels/SessionsViewModel.cs`, `src/AMud.App/Services/PackageLoader.cs` | Redesign (S) |
-| Package properties | Name, version, description; Save Package As | **Missing · Planned** | – | Redesign (S) |
+| Package properties | Name, version, description; Save Package As | **Partial** (October 2026): Edit › Package Properties… shows what the package tab is, its file, its place in the load order and its contents, read-only (aMUD keeps no package description or version); File › Save Package As… writes the tab to a new `.pkg`, XML or `.json` file, but the session keeps loading the package from where it was (cMUD switches to the new file) | `SettingsEditorViewModel.Menus.cs` (`PackageProperties`, `SavePackageAs`); `PackageEditorMenuTests` | Editable name, version and description; Save As switching the file (S) |
 | Export from the UI | Export to `.pkg` or XML | **Implemented** (September 2026): File › Export Settings… writes the session's own settings and/or its loaded packages as a cMUD package (`.pkg`, SQLite 3) or cMUD XML with the lossless writers; a package on its own keeps its original rows (every sample package round trips through a session row for row), several parts become one file with a module per package, in the chosen order. The package editor's Export… does the same for a class or a tab | `src/AMud.App/Services/PackageExport.cs`, `ViewModels/ExportSettingsViewModel.cs`, `Views/ExportSettingsWindow.axaml`; `ExportSettingsTests` | – |
 | Syntax highlighting | Colours for commands, functions and variables; brace matching; colours set in the preferences | **Implemented** (September 2026): zScript and Lua highlighting (operators and logical operators too), XML on the XML tab; the bracket at the caret and its partner are highlighted (red when it has none; brackets in strings and comments are left out); the colours are cMUD's `stx` preferences (Preferences › General › Editor colours, §19.8) | `src/AMud.App/Controls/ScriptEditor.cs` (`ScriptHighlighting`, the brace renderer), `src/AMud.App/Scripting/ScriptText.cs`, `src/AMud.App/Assets/Highlighting/*.xshd`; `EditorAssistanceTests` | – |
 | Line numbers | Gutter with line numbers | **Implemented** | `ScriptEditor.ShowLineNumbers` | – |
 | Syntax check (Ctrl-K) | Moves the cursor to the error and shows the message | **Implemented** (September 2026): Ctrl+K (and the toolbar's Check Syntax) checks the selected setting's scripts and patterns, its unsaved draft included; the status bar shows the first problem and the caret moves to it. The script editor also underlines errors as you type. Ctrl+K on the command line checks the typed line | `SettingsEditorViewModel.SyntaxCheck.cs`, `SettingsEditorWindow.axaml.cs`, `ScriptCheck`; `ScriptCheckTests` | – |
-| Reformat script (Ctrl-M) | Pretty-prints a script as indented multi-line code | **Missing** | – | Formatter based on the parser's syntax tree (M) |
+| Reformat script (Ctrl-M) | Pretty-prints a script as indented multi-line code | **Partial** (October 2026): Editor › Reformat script (Ctrl+M on Windows and Linux; ⌘M is Minimize on macOS) puts each statement on its own line and indents the `{}` blocks of commands that run script, from the parser's syntax tree; patterns, strings, string lists and comments are kept, and the result is parsed again and compared, so scripts with errors are left alone. cMUD's `pp…` options (capitalising or expanding command names, spacing) are not applied, and Lua is not reformatted | `src/AMud.App/Scripting/ScriptFormatter.cs`, `SettingsEditorViewModel.Script.cs`; `PackageEditorMenuTests` | The `pp…` options (§19.8) (S) |
 | Code folding | Collapse blocks, indentation guides | **Partial** (September 2026): `{}` blocks that span lines fold (AvaloniaEdit's `FoldingManager`), and in Lua also `function`, `if`, `do` and `repeat` blocks; braces in strings and comments are left out. No indentation guides | `ScriptText.Blocks` in `src/AMud.App/Scripting/ScriptText.cs`, `ScriptEditor.cs`; `EditorAssistanceTests` | Indentation guides (S) |
 | Code completion | Pop-up list of commands, functions and words while typing | **Implemented** (September 2026): typing `#` and a letter lists the commands (in the case typed, with their minimum abbreviation), `%` the functions and predefined variables, `@` the session's variables with their values, `$` the script's locals and named parameters; in Lua `zs.`, `zs.cmd.`, `zs.func.`, `zs.sys.`, `zs.var.` and the keywords; Ctrl+Space opens the list anywhere. Each item shows its syntax and summary from the command reference. Nothing is offered in strings or comments. Words of the MUD output are not in the list | `src/AMud.App/Scripting/ScriptAssistance.cs` (from AMud.ZScript's `ZScriptEngine.AllCommands`, `AllFunctions`, `PredefinedVariableNames`), `ScriptEditor.cs` (AvaloniaEdit's `CompletionWindow`); `EditorAssistanceTests` | – |
 | Code hints | Syntax tooltip for the command or function being typed | **Implemented** (September 2026): a hint line under the script shows the syntax of the `%function` whose parentheses hold the caret, else of the `#command` that starts the statement, with the argument the caret is in and the summary (`zs.cmd.x(` and `zs.func.x(` in Lua); from `docs/reference` through `HelpLibrary`, else from the syntax table's parameter kinds | `ScriptAssistance.SignatureAt`, `ScriptEditor.cs`; `EditorAssistanceTests` | – |
 | Variable and alias links | Hover shows a variable's value; click jumps to the setting; back and forward | **Missing** | – | (M) |
 | F1 in the editor | Quick reference for the word under the cursor | **Implemented** (September 2026): F1 in a script opens the command reference at the command or function under the caret (else the statement's command, else the word; `zs.cmd.x` is `#x` in Lua) | `ScriptAssistance.HelpTopicAt`, `ScriptEditor.cs`, `SettingsEditorOptions.ShowHelp`; `EditorAssistanceTests` | – |
-| Spell checking in the editor | Ctrl-L | **Partial** (September 2026): with `SpellCheckEditor` (General › Package editor, off by default) the script editor underlines misspelled words in quoted text and comments (the rest of a script is commands and names); no Ctrl-L check and no suggestions there | `src/AMud.App/Spelling/ScriptSpellingRenderer.cs`; `SpellingTests` | Suggestions and Ctrl-L (S) |
+| Spell checking in the editor | Ctrl-L | **Implemented** (October 2026): with `SpellCheckEditor` (General › Package editor, or Editor › Auto spell checking; off by default) the script editor underlines misspelled words in quoted text and comments (the rest of a script is commands and names); Editor › Check spelling… (⌘L / Ctrl+L) goes through them with the dictionary's suggestions or Ignore. The underlines themselves offer no suggestions | `src/AMud.App/Spelling/ScriptSpellingRenderer.cs`, `SettingsEditorViewModel.Script.cs`; `SpellingTests`, `PackageEditorMenuTests` | – |
 
 ## 6. Wizards and testers
 
@@ -514,7 +518,7 @@ A further 18 options have no `%pref` ID (13 implemented, 2 partial, 0 missing, 3
 | `zMUDCompat` | zMUD compatibility for scripts | Listed | L → Profile | **Implemented**: Preferences › Scripting › General (per session), `%pref(zMUDCompat)`; stored in `Profile.Options["pref.zMUDCompat"]`, which the engine reads (zMUD's single `\|`/`&` operators; `ZScriptEngine.ZMudCompatOption`) |
 | `SmartCom` | Smart command line | Page (Command line) | L → Profile | **Partial**: only the window-focus rule (§3); always on |
 | `SyntaxCheck` | Checks script syntax as you type | Listed (editor option) | G → App | **Partial**: always on (the script editor underlines syntax errors as you type; Ctrl-K checks and moves to the error); there is no switch |
-| `SpellCheckEditor` | Spell checking in the script editor | Listed (editor option) | G → App | **Partial**: General › Package editor (off by default): misspelled words in quoted text and comments are underlined; no suggestions (§5) |
+| `SpellCheckEditor` | Spell checking in the script editor | Listed (editor option) | G → App | **Partial**: General › Package editor, or the package editor's Editor › Auto spell checking (off by default): misspelled words in quoted text and comments are underlined; the underlines offer no suggestions (Editor › Check spelling… does, §5) |
 | `PkgName`, `Author`, `Version`, `Modified` | Package properties | Listed (Package Properties) | package → package | **Partial · Planned**: read from and written back to the `desc` table (`CmudProfileData.Package`); no UI (4 IDs) |
 | *(zMUD)* Status bar, MUD output, caption on top | Show or hide parts of the window; caption on the left | zMUD | L → – | **N/A**: replaced by cMUD's docking (3 options) |
 | *(no ID)* F1 opens help instead of the reference | Chooses the window F1 opens | Page (Command line) | G → – | **N/A**: aMUD has one help window |
@@ -625,7 +629,7 @@ A further 18 options have no `%pref` ID (13 implemented, 2 partial, 0 missing, 3
 |---|---|---|---|---|
 | `stxBackground`, `stxText`, `stxComment`, `stxCommand`, `stxVariable`, `stxFunction`, `stxOperator`, `stxLogical`, `stxDelim` | Editor colours for each kind of token | Listed (Syntax Editor colours) | L → App | **Implemented** (September 2026): Preferences › General › Editor colours and `%pref` (application-wide; empty keeps aMUD's colour, the theme's for the background and text); the highlighting definitions are loaded again with them and open editors redraw (`ScriptHighlighting.Apply`). Lua's keywords take `stxCommand` and its library names `stxFunction` (9 IDs) |
 | `stxAlias`, `stxTrigWildcard`, `stxTrigSaved`, `stxTrigRange`, `stxTrigSelection`, `stxTrigAnchor`, `stxWindow` | Colours for alias names, the pattern wizard's parts and window names | Listed (Syntax Editor colours) | L → App | **Missing**: aliases and window names are not highlighted, and the Pattern Wizard's chip colours are fixed (7 IDs) |
-| `ppSpaceBefore`, `ppCapCom`, `ppExpandCom`, `ppLowerFunc`, `ppAlignBlock`, `ppSingleBlock`, `ppIndent` | Reformat options: spaces before arguments, capitalised or expanded command names, lower-case functions, block alignment, indent | Listed (Pretty Printing) | L → App | **Missing**: there is no formatter (7 IDs) |
+| `ppSpaceBefore`, `ppCapCom`, `ppExpandCom`, `ppLowerFunc`, `ppAlignBlock`, `ppSingleBlock`, `ppIndent` | Reformat options: spaces before arguments, capitalised or expanded command names, lower-case functions, block alignment, indent | Listed (Pretty Printing) | L → App | **Missing**: Reformat script (§5) lays scripts out with a fixed two-space indent and applies none of these (7 IDs) |
 | `ppMouseEval`, `ppMouseVar`, `ppClickVar` | Hover shows an expression's or variable's value; double-click edits a variable | Listed (Pretty Printing) | L → App | **Missing** (3 IDs) |
 
 ### 19.9 Colours
@@ -838,8 +842,8 @@ the section of this page it comes from.
 
 - ~~Editor assistance~~ (done, September 2026, §5, §19.8): code completion (commands, functions, predefined variables,
   `@variables`, `$locals`, Lua's `zs` API) with signature hints, folding of `{}` blocks, brace matching, F1 in the
-  editor and cMUD's `stx` editor colours. Left: indentation guides, reformatting (Ctrl-M), variable links, and the
-  alias, window and pattern-wizard colours.
+  editor and cMUD's `stx` editor colours. Reformatting (Ctrl-M) followed in October 2026 with the menu bar, without
+  the `pp…` options. Left: indentation guides, variable links, and the alias, window and pattern-wizard colours.
 - ~~Debugger categories~~ (done, September 2026, §15): threads, line changes, ANSI codes, raw I/O with the telnet
   negotiation, sent text, variable changes, compiles, the class tree and a search.
 - ~~Open a session offline, session icons and notes, restoring the open tabs and the window position, composite
@@ -847,7 +851,8 @@ the section of this page it comes from.
 - Database window (L, §14) and reading cMUD database files (M).
 - ~~`LogAfterTrig` and an ANSI log viewer~~ (done, September 2026, §12, §19.5): File › View Log… for text, ANSI and HTML.
 - ~~Spell checking in the command line and the editor~~ (done, September 2026, §7, §19.3): the macOS spell checker or
-  Hunspell with a bundled en_US dictionary. Left: auto-correct, suggestions in the editor (S).
+  Hunspell with a bundled en_US dictionary; the editor's Check spelling with suggestions followed in October 2026.
+  Left: auto-correct (S).
 - ~~MXP `<FRAME>`/`<RELOCATE>` and the MXP preferences, the MSP sound list and the MXP tag table~~ (done, September 2026,
   §17, §19.13, §19.14). Left: FRAME's sizes and positions (S).
 - Help navigation and topic links (M, §16).

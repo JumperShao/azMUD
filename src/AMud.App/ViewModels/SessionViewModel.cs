@@ -782,6 +782,13 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             Shell.SavePreferences();
         },
         ShowHelp = topic => Shell.ShowHelp(topic),
+        ShowOnlineHelp = topic => Shell.Windows.OpenUri(HelpLibrary.OnlineUri(topic)),
+        RunScript = RunScript,
+        ShowScriptCheck = () =>
+        {
+            if (CreateScriptCheck() is { } report) Shell.Windows.ShowScriptCheck(report);
+        },
+        SaveSpellChecking = on => Shell.Prefs.Set("SpellCheckEditor", null, AMud.App.Preferences.PreferenceValues.Bool(on)),
     };
 
     private void DetachScripting()

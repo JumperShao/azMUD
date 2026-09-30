@@ -25,14 +25,14 @@ client session gets both script engines (see *Scripting* below).
 | `Sound/` | `ISoundPlayer` / `ISoundPlayback` with `MacSoundPlayer` (`afplay`, `NSBeep`), `WindowsSoundPlayer` (winmm MCI, `MessageBeep`), `LinuxSoundPlayer` (`ffplay`/`paplay`/`pw-play`/`aplay`) and `NullSoundPlayer`; `SoundManager` (MSP/MXP rules, #PLAY, #BEEP, #MEDIA, downloads); `SoundList` (cMUD's MSP Sounds list) |
 | `Spelling/` | `ISpellChecker` with `MacSpellChecker` (`NSSpellChecker` through the Objective-C runtime) and `HunspellSpellChecker` (WeCantSpell.Hunspell, the bundled en_US dictionary in `Dictionaries/`, SCOWL's permissive licence beside it); `CommandLineSpelling` (cMUD's command-line rules); `ScriptSpellingRenderer` (the script editor's underlines) |
 | `Preferences/` | the preferences registry: `PreferenceDefinition` (id, category, page, kind, default, scope, storage, target, timing), `PreferenceCatalog` (every preference, under cMUD's `%pref` IDs), `PreferenceService` (values, the session → All sessions → default fallback, change notification, `%pref`, profile migration), `ColorSchemes` (`ColorScheme`, `ColorSchemeLibrary`: the built-in and saved colour schemes), `PreferenceSecrets` (secret preferences in the credential store: the proxy passwords), `ConnectionPreferences` (the proxy preferences as the client's `ProxySettings`); see *Preferences* |
-| `Scripting/` | `SessionScripting` (a session's zScript + Lua engines, per-profile folders), `ZScriptBridge` (Lua's `IZScriptBridge` over `ZScriptEngine`), `ScriptAssistance` (the script editor's code completion, hints and F1 topic), `ScriptText` (code and string/comment masks, foldable blocks, brace matching) |
+| `Scripting/` | `SessionScripting` (a session's zScript + Lua engines, per-profile folders), `ZScriptBridge` (Lua's `IZScriptBridge` over `ZScriptEngine`), `ScriptAssistance` (the script editor's code completion, hints and F1 topic), `ScriptText` (code and string/comment masks, foldable blocks, brace matching), `ScriptFormatter` (Reformat script) |
 | `Mapping/` | `SessionMapper`: one session ↔ its map (open/create/save, GMCP/MXP/text room data, failure messages, movement, mapper events, Fast/Safe/Slow walking, per-profile `MapperSettings`) |
 | `Output/` | `OutputBuffer` — ring-buffer scrollback addressed by absolute line index, plus the prompt/partial line (lines already shown can be replaced and removed); `OutputFormatter` (text, ANSI and HTML for copying and saving); `OutputTimestamps` (the timestamp column's text: `%time` format or delta); `OutputUrls` (web addresses in plain text, link segments, link tooltips) |
 | `Input/` | `KeyNames` (Avalonia key → zMUD notation), `IKeyMacroHandler` + `ProfileKeyMacroHandler` (macro Send/Append/Daisy chain), `CommandHistory`, `WordCompletionIndex`, `ICommandLineController` / `ICommandLineEditor` / `ICommandLineText` |
 | `Controls/` | `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper: highlighting with the editor colour preferences, error underlines, caret, completion, the hint line, folding, brace matching, F1), `StyledTextBlock` (a `StyledLine` in a `TextBlock` with clickable MXP links: status items, the status window), `KeyCaptureBox` (the map control is `AMud.Mapper.UI.MapView`) |
 | `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`, `SessionViewModel.AutoLog.cs`, `SessionViewModel.Preferences.cs`, `SessionViewModel.Reconnect.cs` (auto-reconnect), `SessionViewModel.Output.cs` (timestamps, links, the output's right-click menu), `SessionViewModel.CommandLine.cs` (the parse toggle, F1, Ctrl+K, the history and window Tab expansions), `SessionViewModel.Debugger.cs` (the debugger's sources), `SessionViewModel.Layouts.cs` (Load/Save Layout), `SessionViewModel.Windows.cs` (#MAKEWINDOW, a capture window's command line and status bar), `SessionViewModel.QuickCreate.cs` (a trigger or alias from the selection, Define Macro, Record Path): one tab), `DefineMacroViewModel`, `CommandLineClock` (the command line's clock and the column number), `ExportSettingsViewModel` (File › Export Settings), `ScriptCheck` + `ScriptCheckViewModel` (the syntax check and the Syntax and Compatibility Report; + `SettingsEditorViewModel.SyntaxCheck.cs`: Ctrl-K in the editor), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `AutoLogWizardViewModel` (+ `IAutoLogDialogs`), `SettingsEditorViewModel` (+ `.Panels.cs`: tabs, filters, packages, XML) + `SettingNodes.cs` (one node VM per `SettingKind`, drafts) + `SettingEditorSupport.cs` (`SettingFactory`, `SettingSnapshot`), `CompiledCode.cs` (`ScriptAnalysis`, `LuaSyntax`, `AstPrinter`), `PatternWizardViewModel`, `ScriptWizardViewModel` (+ the step view models), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`; + `.Features.cs`: location markers, Merge Rooms, favourites, room and zone scripts, image export), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MoveRoomsViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `ReportViewModel` (a text report to copy or save: the Compatibility Report), `PreferencesViewModel` (+ `PreferenceItems.cs`: one editor view model per kind of value, the category nodes), `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`, `ButtonStateViewModel`), `ButtonBarViewModel` (one of the four bars; + `ButtonStackViewModel`, `ButtonBarGaugeViewModel`, `ButtonAppearance`: cMUD's button options), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`, `StatusWindowViewModel`), `SessionViewModel.StatusBar.cs` (MXP gauges and stats, the timers, the button bars, the named windows' display) |
 | `Docking/` | `SessionLayout` (a tab's dock layout: the output document and the tools around it), `SessionTools` (the dockables: `OutputDocument`, `MapTool`, `NamedWindowTool`, `StatusStripTool`, `StatusWindowTool`, four `ButtonBarTool`s, `DebuggerTool`; tool and dock ids), `SessionDockFactory` (Dock's factory per tab), `LayoutState` (the saved layout, `ILayoutStore`, `FileLayoutStore`, `MemoryLayoutStore`, source-generated JSON; named layouts and the default layout), `MakeWindowOptions` (#MAKEWINDOW's options and coordinates), `CmudLayoutImport` (cMUD `.xly` files), `DockSetup` (app-wide Dock settings) |
-| `Views/` | `SessionView` (one tab's content: a `DockControl`), `OutputDocumentView` (find bar, output, #MESSAGE, #IMAGE, command line), the tool views (`NamedWindowView`, `StatusStripView`, `StatusWindowView`, `ButtonBarView`, `DebuggerView`; the map is `MapPanel`), `DockViewLocator` (builds them), `ToolHostWindow` (a floating tool's window), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `HelpWindow`, `SettingsEditorWindow` (+ `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `ScriptWizardView`), `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `PreferencesWindow`, `ReportWindow`, `ExportSettingsWindow`, `ScriptCheckWindow`, `DefineMacroWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked or floating), `MainMenu` (NativeMenu builder), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
+| `Views/` | `SessionView` (one tab's content: a `DockControl`), `OutputDocumentView` (find bar, output, #MESSAGE, #IMAGE, command line), the tool views (`NamedWindowView`, `StatusStripView`, `StatusWindowView`, `ButtonBarView`, `DebuggerView`; the map is `MapPanel`), `DockViewLocator` (builds them), `ToolHostWindow` (a floating tool's window), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `HelpWindow`, `SettingsEditorWindow` (+ `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `ScriptWizardView`), `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `PreferencesWindow`, `ReportWindow`, `ExportSettingsWindow`, `ScriptCheckWindow`, `DefineMacroWindow`), `MapPanel` (mapper toolbar, breadcrumb, zone list, search results, map, status and direction queue; docked or floating), `MainMenu` and `PackageEditorMenu` (the NativeMenu builders of the session window and the package editor), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
 | `Services/` | `IProfileStore` + `NativeProfileStore` (session folders, AMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`SessionPaths`/`SessionFolders` (where data lives), `AppDataMigration` (the old app-data folder), `PackageLibrary` (shared packages), `PackageExport` (writing a package back, exports), `PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles`, `CrashReporter` (crash and error logs, the abnormal-exit notice), `BackgroundActivity` (no App Nap while connected), `CmudConfigColors` (an imported package's window colours from its `config` rows) |
 | `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark), the dock chrome's `Dock*` tokens included; `Controls.axaml` — control styles referencing those resources; `Dock.axaml` — the dock chrome (tool menu, document tabs, floating windows, splitters) |
 | `Assets/` | `Highlighting/ZScript.xshd`, `Highlighting/Lua.xshd` for the script editor; `aMUD.png` (a copy of `build/icon/png/aMUD-256.png`), the window icon |
@@ -696,6 +696,53 @@ modelled on cMUD's Package Editor (its layout and workflow, restyled to the aMUD
   `stxText`, `stxComment`, `stxCommand`, `stxVariable`, `stxFunction`, `stxOperator`, `stxLogical`, `stxDelim`; empty
   keeps aMUD's), applied by `ScriptHighlighting.Apply`, which loads the `.xshd` definitions again with them.
 
+* **Menu bar** (`PackageEditorMenu`; the macOS menu bar while the editor is the key window, `NativeMenuBar` in the window
+  on Windows and Linux), laid out as cMUD's Package Editor menus. Switches are check items and choices radio items,
+  refreshed as a menu opens and as the editor changes. **File**: New Package…, Open… (⌘O; Load Package…), Save (⌘S),
+  Save Package As… (the package tab's settings as a `.pkg`, cMUD XML or `.json`; unlike cMUD the session keeps loading
+  the package from where it was, so this is an export of the whole tab), Remove Package (Unload), Import XML… (a cMUD
+  XML file's settings added after the selection as new settings; windows and modules at the top level), Export XML
+  (All)… (the tab as one XML file), Compatibility Report (the Syntax and Compatibility Report, as Tools › Check
+  Scripts…), Close (⌘W). **Edit**: Cut, Copy, Paste (⌘X/⌘C/⌘V: the focused text box's or script's text; with the tree
+  focused the selected setting as cMUD XML — Cut deletes it, Paste adds the clipboard's XML as new settings), Enabled,
+  Export Selection to XML… (the setting as edited; a class as saved, with its contents), New ▸ (New class, the cMUD
+  kinds, aMUD's Macro, Alarm, Gauge, Tab Word and Location, then New Window, New Module, New Map Module: a top-level
+  object in a package tab of its own), Delete Setting (asks; no shortcut, the Delete key is the tree's), Package
+  Properties… (what the tab is, its file, load order and contents; there is no description or version to edit).
+  **View**: Find (⌘F, the search box), Group by class (the class folders; off, the flat list), Toolbars ▸ (Filter,
+  Main Toolbar, Search, Packages, Save Change), Panels ▸ (Tree panel, Editor panel), Show ▸ (All, Show only this class
+  — the tree rooted at the selected setting's class, as the class selector —, then one kind: Classes, Aliases,
+  Variables, Functions, Paths, Triggers, Alarms, Events, Macros, Buttons, Menus, Status Lines, Gauges, Directions,
+  Locations, Tab Words), Sort by Name / Sort by Priority (the tree only: classes first then by name, or lowest priority
+  first; the settings keep their order; the checked one again goes back to it), Use script wizard (the Hide wizard by
+  default preference, reversed), Show hidden classes, Show options panels (More/Less), Show advanced tabs (Compiled Code
+  and XML; on by default), Auto Update (on by default: outside changes are followed live; off, they wait for Refresh or
+  Save), Restore default layout (every toolbar and panel, the options panel, the tree's width), Refresh (takes in
+  outside changes now; drafts stay). **Editor** (the selected setting's script): Load script from file… (a `.lua` file
+  makes it Lua), Save script to file…, Reformat script (Ctrl+M on Windows and Linux; `ScriptFormatter`, see below),
+  Check syntax (⌘K / Ctrl+K), Check spelling… (⌘L / Ctrl+L, as cMUD's Ctrl-L: each misspelled word of the quoted text and comments with the
+  dictionary's suggestions, or Ignore), Execute script (the script as edited, run in the session), Find… (⇧⌘F),
+  Find Again (⌘G), Replace… (⌥⌘F; Ctrl+H elsewhere) — AvaloniaEdit's find bar in the focused script editor —, Auto
+  spell checking (the `SpellCheckEditor` preference), Syntax Highlighting, Show code completion (off: Ctrl+Space
+  only), Show syntax tips, Show line numbers, Show folding, Word wrap (`ScriptEditorSettings`, the inherited
+  `ScriptEditor.Settings`; per session, while aMUD runs). **Help**: Contents (the command reference), Getting Started
+  and Package Editor (cMUD's online help on the topic). No item uses an F-key (they are macros in cMUD). Every change
+  made from the menus is a draft until Save, like any other edit. cMUD items aMUD does not have are left out rather
+  than shown disabled: Edit › Options ▸ (Apply filter to tree panel, Apply filter to class panel, Only show folders
+  in tree panel: they are about cMUD's class panel, which aMUD does not have), View › Toolbars › Customize, View ›
+  Panels › Show dock panels and Class panel (the editor's panels do not dock), View › Show › Styles (no style
+  settings) and View › Show default packages (aMUD installs no default packages). Four are left out because what cMUD
+  does with them is not documented (to be revisited): File › View Package (perhaps a package file shown without
+  adding it to the session), Edit › New › New child setting, Edit › Reset Priorities (perhaps the class's priorities
+  renumbered in tree order) and Editor › Refresh Script. Auto Update and Show advanced tabs are aMUD's reading of
+  cMUD's names (cMUD's help does not describe them either).
+* **Reformat script** (`ScriptFormatter`, cMUD's Ctrl-M): a zScript script laid out as indented lines — each statement
+  on a line of its own, and the `{}` blocks of commands that run script (`#IF` and its `#ELSE`/`#ELSEIF`, `#LOOP`,
+  `#FORALL`, the script of `#TRIGGER` or `#ALIAS`...) opened at the end of the line, their statements indented by two
+  spaces, closed on a line of their own. Patterns, strings, string lists (`#VAR x {a|b}`), expressions and alias
+  arguments are kept as written, and comments stay. The parser's syntax tree says which braces hold script, and the
+  result is parsed again and compared with the original, so a script with syntax errors (or one the layout would
+  change) is left alone. cMUD's pretty-printing options (`pp…`) are not applied; Lua is not reformatted.
 * **Toolbar**: New ▾ (⌘N; every kind), **Save changes** (⌘S), Revert, Delete (Delete / ⌘⌫, asks first), **Check Syntax**
   (cMUD's Ctrl-K: the selected setting's scripts and patterns, its unsaved draft included, are checked with
   `ScriptCheck`; the status bar shows the first problem and the caret goes to it in the script editor), move up/down
@@ -1200,6 +1247,16 @@ transcript is how you check what happened.
   the Pattern wizard, the Script wizard, Compiled Code, XML, a filtered tree) with no binding errors; and cMUD's
   sample packages from `references/` (skipped when absent) imported through `CmudImportService` and opened in the
   editor: every panel renders, every script compiles without errors, and renders of each kind are written;
+* the package editor's menu bar (`PackageEditorMenuTests`): cMUD's menus and items by name, no item without a command
+  or submenu, the left-out items absent, no F-keys and no shortcut on Delete Setting; switches as check items and
+  choices as radio items whose marks follow the editor; Enabled, copy/cut/paste as XML (the focused text box keeps its
+  own copy), Import XML, Export Selection to XML, Export XML (All) and Save Package As, New Window/Module/Map Module in
+  tabs of their own, Package Properties, hiding toolbars and panels and Restore default layout, Show only this class,
+  Sort by Name/Priority (the tree only, a setting added while sorted, the selection kept), Use script wizard, Show
+  advanced tabs, Auto Update off until Refresh, load and save the script, Reformat script (the formatter's cases:
+  statements, nested blocks, `#ELSE`, comments, string lists and patterns kept, errors left alone), Check spelling with
+  the suggestions, Execute script, the Editor switches on the script editors and the find bar, Auto spell checking as
+  the preference, and in a session the report, the online help and Execute script reaching the MUD;
 * smoke tests of `MainWindow` with the docked map panel, the map panel on its own (`Support/MapHostWindow`) and
   `RoomPropertiesWindow`;
 * `DockLayoutTests`: the default layout (output in the middle, the map at the right when the profile has a map, the
@@ -1378,13 +1435,16 @@ and appends the flood measurements to `flood-timing.txt`.
   cMUD; typed commands, alarms and timers still run during a yield.
 * Package editor: no undo beyond Revert (the Pattern wizard has its own Undo/Redo); cMUD's "Convert step" and dragging
   wizard steps are not there (Move up/down are); the Compiled Code tab shows the parsed tree, not cMUD's byte code;
-  drag and drop works within the tree only (not between editor windows).
+  drag and drop works within the tree only (not between editor windows). Its menu bar leaves out View Package, New
+  child setting, Reset Priorities and Refresh Script (what cMUD does with them is not documented) and the items about
+  cMUD's class panel, docking panels, toolbar customising, styles and default packages; the Editor menu's switches and
+  the toolbars and panels shown are not saved between runs (only Auto spell checking is, as a preference).
 * Output: selection highlight covers
   text runs only (not the trailing end-of-line area); blink is not animated. Scroll bar is in logical-line units
   (wrapped lines count as one). With word wrap off, long lines are cut (no horizontal scrolling).
 * Sessions are tabs of one window; they cannot be torn off into their own windows. The sessions list has no folders.
-  Spell checking has no auto-correct list, and the script editor underlines misspelled words without offering
-  suggestions. MXP `<FRAME>`'s Left/Top/Width/Height and Scrolling are not used; Pueblo is not supported. `sessions.db` is read heuristically (its schema is not documented); the Windows and Linux sound
+  Spell checking has no auto-correct list, and the script editor's underlines offer no suggestions (Editor › Check
+  spelling… does). MXP `<FRAME>`'s Left/Top/Width/Height and Scrolling are not used; Pueblo is not supported. `sessions.db` is read heuristically (its schema is not documented); the Windows and Linux sound
   players and credential stores are written against the platform APIs but only the macOS ones were run.
 * Mapper:
   * edit mode has no keyboard creation; bends do not move with rooms that are dragged; the zone list and the favourites

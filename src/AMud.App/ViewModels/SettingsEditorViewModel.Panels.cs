@@ -321,10 +321,13 @@ public sealed partial class SettingsEditorViewModel
         if (path is not null) ExportTo(path);
     }
 
-    /// <summary>What Export writes: the selected class, else the package tab's settings.</summary>
-    public (string Name, IReadOnlyList<SettingItem> Items) ExportTarget()
+    /// <summary>
+    /// What Export writes: the selected class, else the package tab's settings (always the tab's with
+    /// <paramref name="selectedClass"/> false: File › Save Package As, Export XML (All)).
+    /// </summary>
+    public (string Name, IReadOnlyList<SettingItem> Items) ExportTarget(bool selectedClass = true)
     {
-        if (Selected is ClassNodeViewModel { IsNew: false } c) return (c.Label, [c.Folder]);
+        if (selectedClass && Selected is ClassNodeViewModel { IsNew: false } c) return (c.Label, [c.Folder]);
         return SelectedPackage switch
         {
             { Kind: PackageTabKind.Package, Node: { } n } => (n.Label, n.Folder.Children.ToList()),
@@ -333,9 +336,9 @@ public sealed partial class SettingsEditorViewModel
         };
     }
 
-    public bool ExportTo(string path)
+    public bool ExportTo(string path, bool selectedClass = true)
     {
-        var (name, items) = ExportTarget();
+        var (name, items) = ExportTarget(selectedClass);
         try
         {
             PackageExport.Export(items, path, name);
@@ -455,9 +458,10 @@ public sealed partial class SettingsEditorViewModel
     {
         IEnumerable<SettingNodeViewModel> roots;
         var scope = ScopeChildren();
-        if (ShowClassFolders) roots = scope;
+        if (ShowClassFolders) roots = SortOrder == TreeSortOrder.None ? scope : Sorted(scope);
         else
-            roots = Walk(scope).Where(n => !n.IsClass && n.IsFilteredIn && IsShown(n)).ToList();
+            roots = Sorted(Walk(scope).Where(n => !n.IsClass && n.IsFilteredIn && IsShown(n)).ToList());
+        if (SortOrder != TreeSortOrder.None) ResortTree();
         if (!ReferenceEquals(roots, TreeRoots)) TreeRoots = roots;
     }
 
@@ -537,6 +541,19 @@ public sealed partial class SettingsEditorViewModel
         OnPropertyChanged(nameof(ExternalChangeText));
         _xmlEdited = false;
         XmlError = null;
+        RebuildTabs();
+        OnPropertyChanged(nameof(PatternWizard));
+        OnPropertyChanged(nameof(ScriptWizard));
+        OnPropertyChanged(nameof(HasSelectionValue));
+        OnPropertyChanged(nameof(IsSelectionInSharedPackage));
+        NotifySelectionCommands();
+        RefreshPanels();
+    }
+
+    /// <summary>The bottom tabs of the selected setting (Compiled Code and XML with View › Show advanced tabs).</summary>
+    private void RebuildTabs()
+    {
+        var newValue = Selected;
         var tabs = new List<EditorTabItem>();
         if (newValue is not null)
         {
@@ -549,17 +566,12 @@ public sealed partial class SettingsEditorViewModel
             }));
             if (newValue is TriggerNodeViewModel) tabs.Add(new EditorTabItem(EditorTab.Pattern, "Pattern"));
             if (newValue is ScriptedNodeViewModel) tabs.Add(new EditorTabItem(EditorTab.Wizard, "Wizard"));
-            if (newValue.CompiledSource is not null) tabs.Add(new EditorTabItem(EditorTab.Compiled, "Compiled Code"));
-            tabs.Add(new EditorTabItem(EditorTab.Xml, "XML"));
+            if (ShowAdvancedTabs && newValue.CompiledSource is not null) tabs.Add(new EditorTabItem(EditorTab.Compiled, "Compiled Code"));
+            if (ShowAdvancedTabs) tabs.Add(new EditorTabItem(EditorTab.Xml, "XML"));
         }
         var previous = ActiveTab?.Tab;
         AvailableTabs = tabs;
         ActiveTab = tabs.FirstOrDefault(t => t.Tab == previous && t.Tab is EditorTab.Compiled or EditorTab.Xml) ?? tabs.FirstOrDefault();
-        OnPropertyChanged(nameof(PatternWizard));
-        OnPropertyChanged(nameof(ScriptWizard));
-        OnPropertyChanged(nameof(HasSelectionValue));
-        OnPropertyChanged(nameof(IsSelectionInSharedPackage));
-        RefreshPanels();
     }
 
     public bool HasSelectionValue => Selected is not null;

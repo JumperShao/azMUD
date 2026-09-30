@@ -26,6 +26,21 @@ public sealed class SettingsEditorOptions
 
     /// <summary>Opens the command reference at a topic (F1 in the script editor).</summary>
     public Action<string?>? ShowHelp { get; init; }
+
+    /// <summary>Searches the online cMUD help for a topic (Help › Getting Started, Package Editor).</summary>
+    public Action<string?>? ShowOnlineHelp { get; init; }
+
+    /// <summary>Runs a script in the session (Editor › Execute script).</summary>
+    public Action<string, ScriptLanguage>? RunScript { get; init; }
+
+    /// <summary>Opens the Syntax and Compatibility Report of the session (File › Compatibility Report).</summary>
+    public Action? ShowScriptCheck { get; init; }
+
+    /// <summary>The spell checker for Editor › Check spelling (default <see cref="AMud.App.Spelling.SpellCheckers.Default"/>).</summary>
+    public Func<AMud.App.Spelling.ISpellChecker>? SpellChecker { get; init; }
+
+    /// <summary>Saves the <c>SpellCheckEditor</c> preference (Editor › Auto spell checking).</summary>
+    public Action<bool>? SaveSpellChecking { get; init; }
 }
 
 /// <summary>
@@ -59,6 +74,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         _save = save;
         Options = options ?? new SettingsEditorOptions();
         Assistance = new AMud.App.Scripting.ScriptAssistance(() => Profile, showHelp: Options.ShowHelp);
+        EditorSettings = new AMud.App.Controls.ScriptEditorSettings { SaveSpellChecking = Options.SaveSpellChecking };
         _refreshTimer = new DispatcherTimer(Options.LiveRefreshInterval, DispatcherPriority.Background, (_, _) => FlushExternalChanges());
         _refreshTimer.Stop();
         KindFilters = Enum.GetValues<SettingKind>().Select(k => new KindFilterViewModel(k, this)).ToList();
@@ -79,6 +95,9 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
     /// variables and the script's locals.
     /// </summary>
     public AMud.App.Scripting.ScriptAssistance Assistance { get; }
+
+    /// <summary>The Editor menu's switches for the window's script editors (highlighting, line numbers, word wrap...).</summary>
+    public AMud.App.Controls.ScriptEditorSettings EditorSettings { get; }
 
     /// <summary>The top level of the settings tree (the whole profile).</summary>
     public ObservableCollection<SettingNodeViewModel> Nodes { get; }
@@ -242,7 +261,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
     /// A setting changed outside the editor (<c>ClientSession.SettingsChanged</c>): null = anything. Changes are
     /// coalesced and applied at most once per <see cref="SettingsEditorOptions.LiveRefreshInterval"/>: a changed setting
     /// refreshes only its node (a variable set by every prompt stays cheap); a new, deleted or moved setting, or null,
-    /// reconciles the tree.
+    /// reconciles the tree. With View › Auto Update off they wait for View › Refresh (or Save).
     /// </summary>
     public void QueueExternalChange(SettingItem? item)
     {
@@ -253,7 +272,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         }
         if (item is null) _pendingFull = true;
         else _pending.Add(item);
-        if (!_refreshTimer.IsEnabled) _refreshTimer.Start();
+        if (AutoUpdate && !_refreshTimer.IsEnabled) _refreshTimer.Start();
     }
 
     /// <summary>Applies the queued outside changes now (the timer does this).</summary>
@@ -326,9 +345,20 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
     [RelayCommand]
     public void Add(SettingKind kind)
     {
-        var parentNode = Selected as ClassNodeViewModel ?? Selected?.Parent ?? CurrentClass ?? SelectedPackage?.Node;
+        var node = InsertNew(SettingFactory.New(kind));
+        if (node is TriggerNodeViewModel && !HideWizard) SelectTab(EditorTab.Pattern);
+        StatusText = $"New {node.KindName.ToLowerInvariant()}: not saved yet.";
+    }
+
+    /// <summary>
+    /// Adds <paramref name="item"/> (not in the profile yet) to the tree as a new setting that joins the live settings on
+    /// Save: after the selected setting, else at the end of the selected class (the class selector's, the package tab's),
+    /// or at the top level with <paramref name="topLevel"/>. The new node is selected.
+    /// </summary>
+    internal SettingNodeViewModel InsertNew(SettingItem item, bool topLevel = false)
+    {
+        var parentNode = topLevel ? null : Selected as ClassNodeViewModel ?? Selected?.Parent ?? CurrentClass ?? SelectedPackage?.Node;
         var siblings = parentNode?.Children ?? Nodes;
-        var item = SettingFactory.New(kind);
         // Insert after the selected leaf, else append to the class.
         var index = Selected is not null && Selected is not ClassNodeViewModel && Selected.Parent == parentNode
             ? siblings.IndexOf(Selected) + 1
@@ -347,8 +377,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         if (IsFiltering) ClearFilters();
         else ApplyFilter();
         Selected = node;
-        if (node is TriggerNodeViewModel && !HideWizard) SelectTab(EditorTab.Pattern);
-        StatusText = $"New {node.KindName.ToLowerInvariant()}: not saved yet.";
+        return node;
     }
 
     private bool HasSelection() => Selected is not null;

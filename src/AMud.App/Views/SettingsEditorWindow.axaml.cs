@@ -7,18 +7,23 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using AvaloniaEdit;
 
 namespace AMud.App.Views;
 
 /// <summary>
-/// The package editor window (<see cref="SettingsEditorViewModel"/>). Code-behind is view glue: keyboard shortcuts
-/// (⌘S save, ⌘F search, ⌘N new, Delete, ⌘↑/⌘↓ move, ⌘1–⌘5 tabs, Ctrl-K syntax check, Esc clears the search), the kind filter's ⌘-click,
-/// dragging settings between classes, and the script editor's caret for the status bar.
+/// The package editor window (<see cref="SettingsEditorViewModel"/>). Code-behind is view glue: the menu bar
+/// (<see cref="PackageEditorMenu"/>) and its actions that need the view (the clipboard, the find bar, the panels), keyboard
+/// shortcuts (⌘S save, ⌘F search, ⌘N new, Delete, ⌘↑/⌘↓ move, ⌘1–⌘5 tabs, Ctrl-K syntax check, Esc clears the search), the
+/// kind filter's ⌘-click, dragging settings between classes, and the script editor's caret for the status bar.
 /// </summary>
-public partial class SettingsEditorWindow : Window
+public partial class SettingsEditorWindow : Window, IPackageEditorActions
 {
+    private const double DefaultTreeWidth = 310;
+
     private static readonly DataFormat<string> SettingFormat = DataFormat.CreateInProcessFormat<string>("amud-setting-node");
 
     private SettingNodeViewModel? _dragNode;
@@ -162,7 +167,82 @@ public partial class SettingsEditorWindow : Window
             vm.CloseRequested += (_, _) => Close();
             vm.CaretRequested += (_, request) => Avalonia.Threading.Dispatcher.UIThread.Post(() => FocusScriptAt(request),
                 Avalonia.Threading.DispatcherPriority.Loaded);
+            vm.SetClipboardText = text => Clipboard?.SetTextAsync(text) ?? Task.CompletedTask;
+            vm.GetClipboardText = () => Clipboard?.TryGetTextAsync() ?? Task.FromResult<string?>(null);
+            vm.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName is nameof(SettingsEditorViewModel.ShowTreePanel) or nameof(SettingsEditorViewModel.ShowEditorPanel)) LayoutPanels();
+            };
+            vm.LayoutRestored += (_, _) =>
+            {
+                _treeWidth = DefaultTreeWidth;
+                LayoutPanels();
+            };
+            NativeMenu.SetMenu(this, PackageEditorMenu.Build(vm, this, this));
+            LayoutPanels();
         }
+    }
+
+    // ------------------------------------------------------------------ the menu's actions
+
+    private double _treeWidth = DefaultTreeWidth;
+
+    /// <summary>View › Panels: the tree and editor columns (the tree keeps its width while hidden).</summary>
+    private void LayoutPanels()
+    {
+        if (ViewModel is not { } vm) return;
+        var columns = PanelsGrid.ColumnDefinitions;
+        if (columns[1].Width is { IsAbsolute: true, Value: > 0 } width) _treeWidth = width.Value;
+        columns[1].Width = !vm.ShowTreePanel ? new GridLength(0)
+            : vm.ShowEditorPanel ? new GridLength(_treeWidth) : new GridLength(1, GridUnitType.Star);
+        columns[2].Width = vm.ShowTreePanel && vm.ShowEditorPanel ? new GridLength(5) : new GridLength(0);
+        columns[3].Width = vm.ShowEditorPanel ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        PanelsSplitter.IsVisible = vm.ShowTreePanel && vm.ShowEditorPanel;
+    }
+
+    /// <summary>The width of the tree panel (tests).</summary>
+    internal GridLength TreeColumnWidth => PanelsGrid.ColumnDefinitions[1].Width;
+
+    private Visual? FocusedVisual => FocusManager?.GetFocusedElement() as Visual;
+
+    /// <summary>The script editor (AvaloniaEdit) that has the focus, or null.</summary>
+    private TextEditor? FocusedTextEditor => FocusedVisual?.FindAncestorOfType<TextEditor>(includeSelf: true);
+
+    public async Task CutAsync()
+    {
+        if (FocusedVisual is TextBox box) box.Cut();
+        else if (FocusedTextEditor is { } editor) editor.Cut();
+        else if (ViewModel is { } vm && vm.CutSettingCommand.CanExecute(null)) await vm.CutSettingCommand.ExecuteAsync(null);
+    }
+
+    public async Task CopyAsync()
+    {
+        if (FocusedVisual is TextBox box) box.Copy();
+        else if (FocusedTextEditor is { } editor) editor.Copy();
+        else if (ViewModel is { } vm && vm.CopySettingCommand.CanExecute(null)) await vm.CopySettingCommand.ExecuteAsync(null);
+    }
+
+    public async Task PasteAsync()
+    {
+        if (FocusedVisual is TextBox box) box.Paste();
+        else if (FocusedTextEditor is { } editor) editor.Paste();
+        else if (ViewModel is { } vm) await vm.PasteSettingCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>The script editor Find, Find Again and Replace work in: the focused one, else the first one shown.</summary>
+    internal ScriptEditor? CurrentScriptEditor =>
+        FocusedVisual?.FindAncestorOfType<ScriptEditor>(includeSelf: true)
+        ?? this.GetVisualDescendants().OfType<ScriptEditor>().FirstOrDefault(ed => ed.IsEffectivelyVisible);
+
+    public void FindInScript(bool replace)
+    {
+        if (CurrentScriptEditor is { } editor) editor.OpenFind(replace);
+        else if (ViewModel is { } vm) vm.StatusText = "Select a setting with a script to find in it.";
+    }
+
+    public void FindAgainInScript()
+    {
+        if (CurrentScriptEditor is { } editor) editor.FindNext();
     }
 
     /// <summary>

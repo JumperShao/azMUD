@@ -34,7 +34,10 @@ public sealed record EditorMarker(int Offset, int Length, string Message, bool I
 /// With a <see cref="ScriptAssistance"/> (the inherited <see cref="AssistanceProperty"/>, set by the package editor) a
 /// zScript or Lua script gets cMUD's editor help: a completion list while typing <c>#</c>, <c>%</c>, <c>@</c>, <c>$</c> or
 /// <c>zs.</c> names (Ctrl+Space opens it anywhere), the syntax of the command or function the caret is in under the
-/// text, folding of <c>{}</c> blocks, the matching brace highlighted, and F1 for the reference at the caret.
+/// text, folding of <c>{}</c> blocks, the matching brace highlighted, and F1 for the reference at the caret. The
+/// window's <see cref="ScriptEditorSettings"/> (the inherited <see cref="SettingsProperty"/>: the package editor's Editor
+/// menu) switch the highlighting, completion while typing, the hint line, line numbers, folding and word wrap, and
+/// <see cref="OpenFind"/> / <see cref="FindNext"/> are the menu's Find, Replace and Find Again (AvaloniaEdit's search panel).
 /// </remarks>
 public sealed class ScriptEditor : UserControl
 {
@@ -81,6 +84,17 @@ public sealed class ScriptEditor : UserControl
     public static ScriptAssistance? GetAssistance(AvaloniaObject element) => element.GetValue(AssistanceProperty);
 
     public static void SetAssistance(AvaloniaObject element, ScriptAssistance? value) => element.SetValue(AssistanceProperty, value);
+
+    /// <summary>
+    /// The Editor menu's switches (highlighting, completion, tips, line numbers, folding, word wrap, spelling) for the
+    /// script editors below the element it is set on (the package editor window): inherited, like <see cref="AssistanceProperty"/>.
+    /// </summary>
+    public static readonly AttachedProperty<ScriptEditorSettings?> SettingsProperty =
+        AvaloniaProperty.RegisterAttached<ScriptEditor, AvaloniaObject, ScriptEditorSettings?>("Settings", inherits: true);
+
+    public static ScriptEditorSettings? GetSettings(AvaloniaObject element) => element.GetValue(SettingsProperty);
+
+    public static void SetSettings(AvaloniaObject element, ScriptEditorSettings? value) => element.SetValue(SettingsProperty, value);
 
     private readonly TextEditor _editor;
     private readonly MarkerRenderer _markers;
@@ -172,6 +186,68 @@ public sealed class ScriptEditor : UserControl
     /// <summary>The script help, when this is a script (not XML) and the package editor supplies it.</summary>
     private ScriptAssistance? Assistance => HighlightingName is { Length: > 0 } ? null : GetValue(AssistanceProperty);
 
+    /// <summary>The window's Editor menu switches, or null (everything on, as the properties say).</summary>
+    private ScriptEditorSettings? Settings => GetValue(SettingsProperty);
+
+    private ScriptEditorSettings? _settings;
+    private bool _attached;
+
+    /// <summary>The line numbers are shown (tests): <see cref="ShowLineNumbers"/> and the Editor menu's switch.</summary>
+    internal bool LineNumbersShown => _editor.ShowLineNumbers;
+
+    /// <summary>The text wraps (tests).</summary>
+    internal bool WrapsWords => _editor.WordWrap;
+
+    /// <summary>The text is highlighted (tests).</summary>
+    internal bool IsHighlighted => _editor.SyntaxHighlighting is not null;
+
+    /// <summary>The find bar (AvaloniaEdit's search panel) is open (tests).</summary>
+    internal bool IsFindOpen => _editor.SearchPanel is { IsOpened: true };
+
+    /// <summary>Edit › Find in the script: opens the find bar (with the replace field for <paramref name="replace"/>).</summary>
+    public void OpenFind(bool replace)
+    {
+        if (_editor.SearchPanel is not { } search) return;
+        search.IsReplaceMode = replace && !IsReadOnly;
+        search.Open();
+        if (_editor.TextArea.Selection is { IsEmpty: false, IsMultiline: false } selection) search.SearchPattern = selection.GetText();
+    }
+
+    /// <summary>Closes the find bar (tests).</summary>
+    internal void CloseFind() => _editor.SearchPanel?.Close();
+
+    /// <summary>Find Again: the next match of the find bar's text (the find bar opens when it has none yet).</summary>
+    public void FindNext()
+    {
+        if (_editor.SearchPanel is not { } search) return;
+        if (string.IsNullOrEmpty(search.SearchPattern)) OpenFind(replace: false);
+        else search.FindNext();
+    }
+
+    /// <summary>Refresh the rendering after the Editor menu's switches changed.</summary>
+    private void ApplySettings()
+    {
+        var s = Settings;
+        _editor.ShowLineNumbers = ShowLineNumbers && (s?.ShowLineNumbers ?? true);
+        _editor.WordWrap = WordWrap || (s?.WordWrap ?? false);
+        ApplyHighlighting();
+        var folds = HighlightingName is not { Length: > 0 } && (s?.ShowFolding ?? true) && _attached;
+        if (folds && _folding is null)
+        {
+            _folding = FoldingManager.Install(_editor.TextArea);
+            UpdateFoldings();
+        }
+        else if (!folds && _folding is not null)
+        {
+            FoldingManager.Uninstall(_folding);
+            _folding = null;
+        }
+        UpdateHint();
+        _editor.TextArea.TextView.InvalidateLayer(KnownLayer.Selection);
+    }
+
+    private void OnSettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => ApplySettings();
+
     /// <summary>Focuses the text and puts the caret at <paramref name="offset"/>.</summary>
     public void FocusAt(int offset)
     {
@@ -189,8 +265,9 @@ public sealed class ScriptEditor : UserControl
     {
         base.OnAttachedToVisualTree(e);
         ScriptHighlighting.Changed += OnHighlightingChanged;
-        ApplyHighlighting();
-        if (HighlightingName is not { Length: > 0 } && _folding is null) _folding = FoldingManager.Install(_editor.TextArea);
+        _attached = true;
+        Subscribe(Settings);
+        ApplySettings();
         UpdateFoldings();
     }
 
@@ -198,6 +275,8 @@ public sealed class ScriptEditor : UserControl
     {
         base.OnDetachedFromVisualTree(e);
         ScriptHighlighting.Changed -= OnHighlightingChanged;
+        _attached = false;
+        Subscribe(null);
         _foldTimer.Stop();
         _completion?.Close();
         if (_folding is { } folding)
@@ -209,10 +288,18 @@ public sealed class ScriptEditor : UserControl
 
     private void OnHighlightingChanged() => Dispatcher.UIThread.Post(ApplyHighlighting);
 
+    private void Subscribe(ScriptEditorSettings? settings)
+    {
+        if (ReferenceEquals(settings, _settings)) return;
+        if (_settings is { } old) old.PropertyChanged -= OnSettingsChanged;
+        _settings = settings;
+        if (settings is not null) settings.PropertyChanged += OnSettingsChanged;
+    }
+
     private void ApplyHighlighting()
     {
-        _editor.SyntaxHighlighting = HighlightingName is { Length: > 0 } name
-            ? HighlightingManager.Instance.GetDefinition(name)
+        _editor.SyntaxHighlighting = Settings is { SyntaxHighlighting: false } ? null
+            : HighlightingName is { Length: > 0 } name ? HighlightingManager.Instance.GetDefinition(name)
             : ScriptHighlighting.For(Language);
         // cMUD's stxBackground and stxText (Preferences › General › Editor colours); the theme's without them.
         if (HighlightingName is not { Length: > 0 } && ScriptHighlighting.Background is { } back) _editor.Background = back;
@@ -252,9 +339,13 @@ public sealed class ScriptEditor : UserControl
             ApplyHighlighting();
             UpdateFoldings();
         }
-        else if (change.Property == ShowLineNumbersProperty) _editor.ShowLineNumbers = ShowLineNumbers;
+        else if (change.Property == ShowLineNumbersProperty || change.Property == WordWrapProperty) ApplySettings();
         else if (change.Property == IsReadOnlyProperty) _editor.IsReadOnly = IsReadOnly;
-        else if (change.Property == WordWrapProperty) _editor.WordWrap = WordWrap;
+        else if (change.Property == SettingsProperty)
+        {
+            if (_attached) Subscribe(Settings);
+            ApplySettings();
+        }
         else if (change.Property == MarkersProperty || change.Property == ErrorBrushProperty || change.Property == WarningBrushProperty)
             _editor.TextArea.TextView.InvalidateLayer(KnownLayer.Selection);
         else if (change.Property == AssistanceProperty) UpdateHint();
@@ -283,7 +374,7 @@ public sealed class ScriptEditor : UserControl
 
     private void OnTextEntered(object? sender, TextInputEventArgs e)
     {
-        if (IsReadOnly || Assistance is null || string.IsNullOrEmpty(e.Text)) return;
+        if (IsReadOnly || Assistance is null || string.IsNullOrEmpty(e.Text) || Settings is { ShowCompletion: false }) return;
         if (_completion is not null) return; // the open list filters itself as the word grows
         var c = e.Text[^1];
         if (char.IsLetter(c) || c == '.') ShowCompletion(explicitRequest: false);
@@ -346,7 +437,7 @@ public sealed class ScriptEditor : UserControl
 
     private void UpdateHint()
     {
-        var hint = Assistance is { } help && !IsReadOnly ? help.SignatureAt(_editor.Text, _editor.TextArea.Caret.Offset, Language) : null;
+        var hint = Assistance is { } help && !IsReadOnly && Settings is not { ShowSyntaxTips: false } ? help.SignatureAt(_editor.Text, _editor.TextArea.Caret.Offset, Language) : null;
         _hintText.Text = hint?.Text;
         _hintBar.IsVisible = hint is not null;
     }

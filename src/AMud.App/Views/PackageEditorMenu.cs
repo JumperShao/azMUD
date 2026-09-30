@@ -1,0 +1,250 @@
+using System.Windows.Input;
+using AMud.App.Controls;
+using AMud.App.Services;
+using AMud.App.ViewModels;
+using AMud.Core.Model;
+using Avalonia.Controls;
+using Avalonia.Input;
+using CommunityToolkit.Mvvm.Input;
+
+namespace AMud.App.Views;
+
+/// <summary>Package editor menu actions that need the view (the focused text, the find bar), implemented by <see cref="SettingsEditorWindow"/>.</summary>
+public interface IPackageEditorActions
+{
+    /// <summary>Edit › Cut: the focused text's selection, else the selected setting (as XML).</summary>
+    Task CutAsync();
+
+    Task CopyAsync();
+
+    Task PasteAsync();
+
+    /// <summary>View › Find: the search box.</summary>
+    void FocusSearch();
+
+    /// <summary>Editor › Find, Replace: the find bar of the script editor.</summary>
+    void FindInScript(bool replace);
+
+    /// <summary>Editor › Find Again.</summary>
+    void FindAgainInScript();
+}
+
+/// <summary>
+/// The package editor window's menu bar, laid out as cMUD's Package Editor menus (File, Edit, View, Editor, Help). As
+/// <see cref="MainMenu"/>: a NativeMenu (the macOS menu bar while the editor is the key window; rendered in the window by
+/// <see cref="NativeMenuBar"/> on Windows and Linux) whose items are bound to the view model's commands, with check
+/// marks refreshed as a menu opens.
+/// </summary>
+/// <remarks>
+/// <para>Shortcuts keep to keys the script editors do not need: ⌘ on macOS, Ctrl elsewhere; no F-keys (they are macros
+/// in cMUD), and Delete Setting has none (the Delete key deletes in the tree only).</para>
+/// <para>cMUD items aMUD does not have are left out rather than shown disabled: View Package, New child setting, Reset
+/// Priorities and Refresh Script (what cMUD does with them is not documented), Edit › Options (it is about cMUD's class
+/// panel), View › Toolbars › Customize, View › Panels › Show dock panels and Class panel (the editor's panels do not
+/// dock and there is no class panel), View › Show › Styles (aMUD has no style settings) and View › Show default
+/// packages (aMUD installs no default packages).</para>
+/// </remarks>
+public static class PackageEditorMenu
+{
+    private static readonly KeyModifiers Primary = PlatformInfo.IsMacOS ? KeyModifiers.Meta : KeyModifiers.Control;
+
+    public static NativeMenu Build(SettingsEditorViewModel vm, IPackageEditorActions view, Window? lifetime = null)
+    {
+        var checks = new List<(NativeMenuItem Item, Func<bool> Value)>();
+        NativeMenuItem Check(string header, ICommand command, Func<bool> value, object? parameter = null, bool radio = false, KeyGesture? gesture = null)
+        {
+            var item = new NativeMenuItem(header)
+            {
+                Command = command, CommandParameter = parameter, Gesture = gesture, IsChecked = value(),
+                ToggleType = radio ? MenuItemToggleType.Radio : MenuItemToggleType.CheckBox,
+            };
+            checks.Add((item, value));
+            return item;
+        }
+        void RefreshChecks()
+        {
+            foreach (var (item, value) in checks) item.IsChecked = value();
+        }
+        NativeMenu Menu(params NativeMenuItemBase[] items)
+        {
+            var menu = new NativeMenu();
+            foreach (var item in items) menu.Add(item);
+            menu.Opening += (_, _) => RefreshChecks();
+            return menu;
+        }
+        NativeMenuItem New(string header, SettingKind kind) => new(header) { Command = vm.AddCommand, CommandParameter = kind };
+        NativeMenuItem NewObject(string header, ClassObjectType type) => new(header) { Command = vm.AddObjectCommand, CommandParameter = type };
+        NativeMenuItem Show(string header, SettingKind? kind) =>
+            Check(header, vm.ShowKindCommand, () => vm.IsShowingOnly(kind), kind?.ToString() ?? "All", radio: true);
+        NativeMenuItemSeparator Separator() => new();
+        var editor = vm.EditorSettings;
+
+        // ---------------------------------------------------------------- File
+        var file = Menu(
+            Item("New Package…", vm.NewPackageCommand),
+            // cMUD's Open loads a package file into its own tab (aMUD's Load Package…).
+            Item("Open…", vm.LoadPackageCommand, Gesture(Key.O)),
+            Item("Save", vm.SaveCommand, Gesture(Key.S)),
+            Item("Save Package As…", vm.SavePackageAsCommand),
+            Separator(),
+            // cMUD's Remove Package takes the package off the session's list (aMUD's Unload).
+            Item("Remove Package", vm.UnloadPackageCommand),
+            Separator(),
+            Item("Import XML…", vm.ImportXmlCommand),
+            Item("Export XML (All)…", vm.ExportAllXmlCommand),
+            Separator(),
+            Item("Compatibility Report", vm.ShowCompatibilityReportCommand),
+            Separator(),
+            Item("Close", vm.CloseCommand, Gesture(Key.W)));
+
+        // ---------------------------------------------------------------- Edit
+        var newMenu = Menu(
+            New("New class", SettingKind.Class),
+            Separator(),
+            New("New Alias", SettingKind.Alias),
+            New("New Variable", SettingKind.Variable),
+            New("New Function", SettingKind.Function),
+            New("New Path", SettingKind.Path),
+            New("New Trigger", SettingKind.Trigger),
+            New("New Button", SettingKind.Button),
+            New("New Menu", SettingKind.Menu),
+            New("New Statusbar", SettingKind.StatusBar),
+            New("New Event", SettingKind.Event),
+            New("New Direction", SettingKind.Direction),
+            Separator(),
+            // aMUD's other kinds (cMUD's New menu leaves them to the toolbar).
+            New("New Macro", SettingKind.Macro),
+            New("New Alarm", SettingKind.Alarm),
+            New("New Gauge", SettingKind.Gauge),
+            New("New Tab Word", SettingKind.TabWord),
+            New("New Location", SettingKind.Location),
+            Separator(),
+            NewObject("New Window", ClassObjectType.Window),
+            NewObject("New Module", ClassObjectType.Module),
+            NewObject("New Map Module", ClassObjectType.Map));
+        var edit = Menu(
+            Item("Cut", new AsyncRelayCommand(view.CutAsync), Gesture(Key.X)),
+            Item("Copy", new AsyncRelayCommand(view.CopyAsync), Gesture(Key.C)),
+            Item("Paste", new AsyncRelayCommand(view.PasteAsync), Gesture(Key.V)),
+            Separator(),
+            Check("Enabled", vm.ToggleEnabledCommand, () => vm.Selected?.Enabled == true),
+            Item("Export Selection to XML…", vm.ExportSelectionXmlCommand),
+            Submenu("New", newMenu),
+            Item("Delete Setting", vm.DeleteCommand),
+            Separator(),
+            Item("Package Properties…", vm.ShowPackagePropertiesCommand));
+
+        // ---------------------------------------------------------------- View
+        var toolbars = Menu(
+            Check("Filter", vm.ToggleFilterToolbarCommand, () => vm.ShowFilterToolbar),
+            Check("Main Toolbar", vm.ToggleMainToolbarCommand, () => vm.ShowMainToolbar),
+            Check("Search", vm.ToggleSearchToolbarCommand, () => vm.ShowSearchToolbar),
+            Check("Packages", vm.TogglePackagesToolbarCommand, () => vm.ShowPackagesToolbar),
+            Check("Save Change", vm.ToggleSaveToolbarCommand, () => vm.ShowSaveToolbar));
+        var panels = Menu(
+            Check("Tree panel", vm.ToggleTreePanelCommand, () => vm.ShowTreePanel),
+            Check("Editor panel", vm.ToggleEditorPanelCommand, () => vm.ShowEditorPanel));
+        var show = Menu(
+            Show("All", null),
+            Check("Show only this class", vm.ToggleShowOnlyThisClassCommand, () => vm.CurrentClass is not null),
+            Separator(),
+            Show("Classes", SettingKind.Class),
+            Show("Aliases", SettingKind.Alias),
+            Show("Variables", SettingKind.Variable),
+            Show("Functions", SettingKind.Function),
+            Show("Paths", SettingKind.Path),
+            Show("Triggers", SettingKind.Trigger),
+            Show("Alarms", SettingKind.Alarm),
+            Show("Events", SettingKind.Event),
+            Show("Macros", SettingKind.Macro),
+            Show("Buttons", SettingKind.Button),
+            Show("Menus", SettingKind.Menu),
+            Separator(),
+            Show("Status Lines", SettingKind.StatusBar),
+            Show("Gauges", SettingKind.Gauge),
+            Show("Directions", SettingKind.Direction),
+            Show("Locations", SettingKind.Location),
+            Show("Tab Words", SettingKind.TabWord));
+        var viewMenu = Menu(
+            Item("Find", new RelayCommand(view.FocusSearch), Gesture(Key.F)),
+            Separator(),
+            // cMUD's Group by class: the settings in their class folders (off: a flat list), the filter bar's top button.
+            Check("Group by class", vm.ToggleClassFoldersCommand, () => vm.ShowClassFolders),
+            Submenu("Toolbars", toolbars),
+            Submenu("Panels", panels),
+            Separator(),
+            Submenu("Show", show),
+            // A choice (or neither: the settings' own order), so radio items.
+            Check("Sort by Name", vm.SortByCommand, () => vm.SortOrder == TreeSortOrder.Name, TreeSortOrder.Name, radio: true),
+            Check("Sort by Priority", vm.SortByCommand, () => vm.SortOrder == TreeSortOrder.Priority, TreeSortOrder.Priority, radio: true),
+            Separator(),
+            Check("Use script wizard", vm.ToggleScriptWizardCommand, () => vm.UseScriptWizard),
+            Check("Show hidden classes", vm.ToggleHiddenCommand, () => vm.ShowHidden),
+            // cMUD's options panels: the More/Less panel under the editor.
+            Check("Show options panels", vm.ToggleOptionsPanelCommand, () => vm.IsMorePanelVisible),
+            Check("Show advanced tabs", vm.ToggleAdvancedTabsCommand, () => vm.ShowAdvancedTabs),
+            Separator(),
+            Check("Auto Update", vm.ToggleAutoUpdateCommand, () => vm.AutoUpdate),
+            Item("Restore default layout", vm.RestoreDefaultLayoutCommand),
+            Item("Refresh", vm.RefreshCommand));
+
+        // ---------------------------------------------------------------- Editor
+        var editorMenu = Menu(
+            Item("Load script from file…", vm.LoadScriptFromFileCommand),
+            Item("Save script to file…", vm.SaveScriptToFileCommand),
+            Separator(),
+            // cMUD's Ctrl-M; on macOS ⌘M is Minimize, so it has no shortcut there.
+            Item("Reformat script", vm.ReformatScriptCommand, PlatformInfo.IsMacOS ? null : Gesture(Key.M)),
+            Item("Check syntax", vm.CheckSyntaxCommand, Gesture(Key.K)),
+            // cMUD's Ctrl-L.
+            Item("Check spelling…", vm.CheckSpellingCommand, Gesture(Key.L)),
+            Item("Execute script", vm.ExecuteScriptCommand),
+            Separator(),
+            Item("Find…", new RelayCommand(() => view.FindInScript(replace: false)), Gesture(Key.F, KeyModifiers.Shift)),
+            Item("Find Again", new RelayCommand(view.FindAgainInScript), Gesture(Key.G)),
+            Item("Replace…", new RelayCommand(() => view.FindInScript(replace: true)),
+                PlatformInfo.IsMacOS ? Gesture(Key.F, KeyModifiers.Alt) : Gesture(Key.H)),
+            Separator(),
+            Check("Auto spell checking", editor.ToggleAutoSpellCheckingCommand, () => editor.AutoSpellChecking),
+            Check("Syntax Highlighting", editor.ToggleSyntaxHighlightingCommand, () => editor.SyntaxHighlighting),
+            Separator(),
+            Check("Show code completion", editor.ToggleShowCompletionCommand, () => editor.ShowCompletion),
+            Check("Show syntax tips", editor.ToggleShowSyntaxTipsCommand, () => editor.ShowSyntaxTips),
+            Check("Show line numbers", editor.ToggleShowLineNumbersCommand, () => editor.ShowLineNumbers),
+            Check("Show folding", editor.ToggleShowFoldingCommand, () => editor.ShowFolding),
+            Check("Word wrap", editor.ToggleWordWrapCommand, () => editor.WordWrap));
+
+        // ---------------------------------------------------------------- Help
+        var help = Menu(
+            Item("Contents", vm.ShowHelpContentsCommand),
+            new NativeMenuItem("Getting Started") { Command = vm.ShowOnlineHelpCommand, CommandParameter = "Getting Started" },
+            new NativeMenuItem("Package Editor") { Command = vm.ShowOnlineHelpCommand, CommandParameter = "Package Editor" });
+
+        // Check marks also follow changes made while a menu is closed (the in-window menu bar shows them at once).
+        void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => RefreshChecks();
+        vm.PropertyChanged += OnChanged;
+        editor.PropertyChanged += OnChanged;
+        if (lifetime is not null)
+            lifetime.Closed += (_, _) =>
+            {
+                vm.PropertyChanged -= OnChanged;
+                editor.PropertyChanged -= OnChanged;
+            };
+
+        return
+        [
+            Submenu("File", file),
+            Submenu("Edit", edit),
+            Submenu("View", viewMenu),
+            Submenu("Editor", editorMenu),
+            Submenu("Help", help),
+        ];
+    }
+
+    private static KeyGesture Gesture(Key key, KeyModifiers extra = KeyModifiers.None) => new(key, Primary | extra);
+
+    private static NativeMenuItem Item(string header, ICommand command, KeyGesture? gesture = null) =>
+        new(header) { Command = command, Gesture = gesture };
+
+    private static NativeMenuItem Submenu(string header, NativeMenu menu) => new(header) { Menu = menu };
+}
