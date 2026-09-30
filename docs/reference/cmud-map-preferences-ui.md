@@ -391,6 +391,19 @@ exist, as in the Preferences window. aMUD's own options go after cMUD's on their
 Not in the window: `iMapDirChar` (the MapDir character stays on Preferences › Scripting › Special Characters, where
 cMUD has it), the recall and start locations (Actions menu), the view state.
 
+## Answers from the user (October 2026)
+
+- **Applying**: cMUD's Map Preferences apply changes as they are made (no OK or Cancel). aMUD keeps its explicit OK /
+  Apply / Cancel (the user's standing rule for aMUD), which this window will follow.
+- **Use Room ID value instead of vNum**: scripting functions use the room key (the ID field) instead of the vNum, i.e.
+  the switch behind `%roommode` 1 (see `cmud_ref_roomnumbers.txt`: the room key is the unique database key the mapper
+  assigns; the vNum is unique within a zone and normally the MUD's number).
+- **Track session window changes**: several sessions can share one map, each with its own tracked location; with this on
+  the map follows (tracks) the location of whichever session window is active. The status bar's "Select tracking
+  location" drop-down chooses it by hand. aMUD already keeps one location per session on a shared map (each session tab
+  has its own map panel); what it lacks is the drop-down to view another session's location in the same panel.
+- **Overall Hue**: pre-defined colour schemes for the map.
+
 ## Open questions
 
 1. **Truncated names**: the categories are almost certainly Appearance, Configuration, Interface and Speedwalking (the
@@ -405,10 +418,10 @@ cMUD has it), the recall and start locations (Actions menu), the view state.
 4. **AutoDoor and AlwaysConnect**: if Auto Door creation is `AutoDoor` and Only autoconnect using keypad is
    `AlwaysConnect`, aMUD's Map Properties uses both keys for other options ("Open doors while walking", "Always link to
    an existing room in that direction"). Should aMUD move its options to keys of its own?
-5. **Unclear options**: Track session window changes, Use Room ID value instead of vNum, Room Description changes,
+5. **Unclear options** (Track session window changes and Use Room ID value instead of vNum are answered above): Room Description changes,
    Single character exits, Match partial room name, Complex prompt against Auto Prompt detect, and what -1 means for a
    paragraph number. What does each do in cMUD?
 6. **Door strings**: are the two door strings the map's Door and Locked Door link kinds (so they belong to the map),
    and is `%1` the direction even when the link has a door name?
-7. **Hue**: what are Overall Hue's choices, and does the hue tint the whole map?
-8. **Buttons**: does the window really have no OK and Cancel (changes applied as they are made)?
+7. **Hue** (answered: pre-defined colour schemes): which schemes, and what colours each sets?
+8. **Buttons** (answered: yes, changes apply as they are made).

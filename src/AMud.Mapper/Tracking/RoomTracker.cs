@@ -72,10 +72,16 @@ public sealed record TrackResult(TrackOutcome Outcome, MapRoom? Room, PendingMov
 /// <summary>Options for <see cref="RoomTracker"/>.</summary>
 public sealed class TrackerOptions
 {
-    /// <summary>Use the MUD's room number to identify rooms (cMUD "Use vNum to match rooms", on by default).</summary>
+    /// <summary>
+    /// Use the MUD's room number to identify rooms (cMUD's "Use vNum to match rooms" on the Map Preferences' Speedwalking
+    /// page; on by default). Off, rooms are found by the links walked and their names only (vnums are still recorded).
+    /// </summary>
     public bool UseVnumMatching { get; set; } = true;
 
-    /// <summary>In Map mode, store the MUD's vnum on matched rooms that do not have it yet (cMUD 3 GMCP behaviour).</summary>
+    /// <summary>
+    /// Store the MUD's vnum on rooms that do not have a real one yet (cMUD 3 GMCP behaviour): in Map mode, and in Follow
+    /// mode on each step confirmed along a link (in Fast mode only when moving one step at a time).
+    /// </summary>
     public bool UpdateVnums { get; set; } = true;
 
     /// <summary>Also compare descriptions when matching by name.</summary>
@@ -135,6 +141,8 @@ public sealed class RoomTracker
     private int _currentRoomId = -1;
     private int _forcedRoomId = -1;
     private int _ignoreRoomInfo;
+    // Fast moves sent whose room output has not arrived yet: the room each reached, and whether it was sent on its own.
+    private readonly Queue<(int RoomId, bool Single)> _fastInFlight = new();
     private MapperMode _mode = MapperMode.Follow;
 
     public RoomTracker(MapDatabase db, DirectionTable? directions = null, MapEditor? editor = null)
@@ -338,6 +346,7 @@ public sealed class RoomTracker
     {
         if (roomId != -1 && Database.GetRoom(roomId) is null) return false;
         if (clearQueue) ClearQueue();
+        _fastInFlight.Clear(); // room output still on its way belongs to where we were
         ChangeRoom(roomId, RoomChangeReason.Teleported, null);
         return true;
     }
@@ -380,6 +389,9 @@ public sealed class RoomTracker
         if (Options.FastMoves && Mode == MapperMode.Follow && _queue.Count == 0 && PendingLook is null)
         {
             LastObservation = observation;
+            // cMUD: "In Fast mode, the vNum will only update if you move one step at a time."
+            if (_fastInFlight.TryDequeue(out var step) && step.Single && Database.GetRoom(step.RoomId) is { } reached)
+                UpdateVnumOnWalk(reached, observation);
             return new TrackResult(TrackOutcome.Stayed, CurrentRoom);
         }
         if (_ignoreRoomInfo > 0 && Mode != MapperMode.Off)
@@ -538,6 +550,9 @@ public sealed class RoomTracker
     private TrackResult Finish(TrackResult result, MapRoom room, RoomObservation obs, MapExit? via, int previous)
     {
         if (Mode == MapperMode.Map) UpdateRoomFromObservation(room, obs);
+        // cMUD v3: "automatically update the vNum of rooms on your existing maps as you walk around in Map mode and Safe or
+        // Slow speedwalking mode" (help, GMCP Support): a step confirmed along a link records the MUD's number.
+        else if (Mode == MapperMode.Follow && result.Outcome == TrackOutcome.Moved && via is not null) UpdateVnumOnWalk(room, obs);
         if (room.Id != previous)
             ChangeRoom(room.Id, result.Outcome == TrackOutcome.Created ? RoomChangeReason.Created
                 : result.Outcome == TrackOutcome.Relocated ? RoomChangeReason.Relocated : RoomChangeReason.Moved, via);
@@ -669,6 +684,22 @@ public sealed class RoomTracker
             Editor.SetProperty(room, nameof(MapRoom.Flags), room.Flags | RoomFlags.RealVnum);
         }
         if (obs.Flags is { } userFlags && room.UserString != userFlags) Editor.SetProperty(room, nameof(MapRoom.UserString), userFlags);
+    }
+
+    /// <summary>
+    /// Records the MUD's room number on <paramref name="room"/> while walking in Follow mode, as cMUD does: when the room has
+    /// no real vnum yet (<see cref="RoomFlags.RealVnum"/>), its name matches the MUD's, and no other room of its zone has
+    /// that number. The room gets the RealVnum flag, so the number is trusted from then on.
+    /// </summary>
+    private void UpdateVnumOnWalk(MapRoom room, RoomObservation obs)
+    {
+        if (!Options.UpdateVnums || obs.Vnum is not { } v || (room.Flags & RoomFlags.RealVnum) != 0) return;
+        if (obs.Name is not { Length: > 0 } || !NameMatches(room, obs)) return;
+        if (Database.RoomsByVnum(v).Any(r => r.ZoneId == room.ZoneId && r.Id != room.Id)) return;
+        using var scope = RecordScope();
+        using var group = Editor.Group("Room vnum");
+        if (room.Vnum != v) Editor.SetProperty(room, nameof(MapRoom.Vnum), v);
+        Editor.SetProperty(room, nameof(MapRoom.Flags), room.Flags | RoomFlags.RealVnum);
     }
 
     /// <summary>"Reload exits": adds the observed exits the room lacks and removes the unexplored stubs it no longer lists.</summary>
@@ -838,7 +869,18 @@ public sealed class RoomTracker
         {
             // Fast: the move is taken as made, along the map's link, without waiting for the MUD. Nothing is queued.
             if (move.ExpectedRoomId >= 0 && move.ExpectedRoomId != _currentRoomId)
+            {
+                // A step sent while another is still in flight is part of a run: its room output is not attributed.
+                var single = _fastInFlight.Count == 0;
+                if (!single)
+                {
+                    var run = _fastInFlight.ToArray();
+                    _fastInFlight.Clear();
+                    foreach (var (roomId, _) in run) _fastInFlight.Enqueue((roomId, false));
+                }
+                _fastInFlight.Enqueue((move.ExpectedRoomId, single));
                 ChangeRoom(move.ExpectedRoomId, RoomChangeReason.Moved, move.Exit);
+            }
             return;
         }
         _ignoreRoomInfo = 0; // a new move: the MUD's room output is tracked again (see IgnoreRoomInfo)

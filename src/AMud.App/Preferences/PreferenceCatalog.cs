@@ -1351,6 +1351,10 @@ public sealed partial class PreferenceCatalog
             "in Follow mode the directions you type move the map as they are sent, too, without room matching (GMCP included). " +
             "Safe: the steps are sent in bursts, and the map moves only as the MUD confirms each room; a blocked step stops it. " +
             "Slow: one step at a time, the next only when the MUD has confirmed the last.") with { Choices = [new("", "The map's default (MapSpeed)"), new("Fast", "Fast"), new("Safe", "Safe"), new("Slow", "Slow")] });
+        l.Add(M("MapUseVnum", walking, "vnummatch", "Use vNum to match rooms", PreferenceKind.Bool, "1",
+            "cMUD's Speedwalking option: the MUD's room numbers (GMCP, a vnum pattern) identify the room you are in; only numbers the MUD " +
+            "gave are trusted outright. Off: the mapper follows the links you walk and the room names. Either way, walking records the " +
+            "MUD's numbers on rooms that lack them (Safe and Slow; Fast when moving one step at a time)."));
         l.Add(M("MapSafeBurst", walking, "walk.burst", "Safe mode: steps sent before waiting", PreferenceKind.Integer, "0",
             "A Safe walk sends this many steps, then the next ones once the MUD has confirmed them. 0: every step at once.")
             with { Min = 0, Max = 1000, Unit = "steps" });

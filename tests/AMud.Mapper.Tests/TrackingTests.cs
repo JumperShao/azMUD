@@ -136,6 +136,59 @@ public sealed class TrackingTests
     }
 
     [Fact]
+    public void Walking_in_Follow_mode_records_the_muds_vnum_as_cMUD_does()
+    {
+        // cMUD v3: rooms of old maps get the MUD's vnum as you walk them (Safe and Slow; Fast one step at a time).
+        var room2 = _map.Database.GetRoom(2)!;
+        room2.Vnum = 7; // a zMUD-era per-zone number
+        Tracker.SetCurrentRoom(1);
+        Tracker.NotifyMove("e");
+        Tracker.OnRoomInfo(Room("Room 2", vnum: 32001));
+        Assert.Equal(2, Tracker.CurrentRoomId);
+        Assert.Equal(32001, room2.Vnum);
+        Assert.True(room2.Flags.HasFlag(RoomFlags.RealVnum));
+
+        // Not when the name disagrees (the map may be wrong about the link), nor over a real vnum.
+        Tracker.NotifyMove("s");
+        Tracker.OnRoomInfo(Room("Somewhere else", vnum: 32002));
+        Assert.Equal(105, _map.Database.GetRoom(5)!.Vnum);
+        Tracker.SetCurrentRoom(1);
+        Tracker.NotifyMove("e");
+        Tracker.OnRoomInfo(Room("Room 2", vnum: 32009));
+        Assert.Equal(32001, room2.Vnum);
+
+        // Fast: one step at a time updates; the room output of several steps sent together does not.
+        _map.WalkMode = 0;
+        var room3 = _map.Database.GetRoom(3)!;
+        Tracker.NotifyMove("e"); // 2 -> 3
+        Tracker.OnRoomInfo(Room("Room 3", vnum: 32003));
+        Assert.Equal(32003, room3.Vnum);
+        Tracker.NotifyMove("s"); // 3 -> 6
+        Tracker.NotifyMove("s"); // 6 -> 9
+        Tracker.NotifyMove("w"); // 9 -> 8
+        Tracker.OnRoomInfo(Room("Room 6", vnum: 32006));
+        Tracker.OnRoomInfo(Room("Room 9", vnum: 32009));
+        Tracker.OnRoomInfo(Room("Room 8", vnum: 32008));
+        Assert.Equal(106, _map.Database.GetRoom(6)!.Vnum);
+        Assert.Equal(109, _map.Database.GetRoom(9)!.Vnum);
+        Assert.Equal(108, _map.Database.GetRoom(8)!.Vnum);
+        // One step on its own again: it updates the room that step reached.
+        Tracker.NotifyMove("w"); // 8 -> 7
+        Tracker.OnRoomInfo(Room("Room 7", vnum: 32007));
+        Assert.Equal(32007, _map.Database.GetRoom(7)!.Vnum);
+    }
+
+    [Fact]
+    public void Without_vnum_matching_the_room_is_followed_by_its_links_and_name()
+    {
+        Tracker.Options.UseVnumMatching = false;
+        Tracker.SetCurrentRoom(1);
+        Tracker.NotifyMove("e");
+        Tracker.OnRoomInfo(Room("Room 2", vnum: 109)); // room 9's number: not used
+        Assert.Equal(2, Tracker.CurrentRoomId);
+    }
+
+    [Fact]
     public void A_vnum_loaded_from_the_mud_still_wins_over_the_link()
     {
         // RealVnum: the number came from the MUD (GMCP), so it identifies the room even when the map's link disagrees.
