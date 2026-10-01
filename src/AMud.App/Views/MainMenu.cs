@@ -23,6 +23,8 @@ public interface IEditActions
     void SelectAll();
     /// <summary>Edit › Clear: deletes the command line's selection (the whole line without one).</summary>
     void Clear();
+    /// <summary>View › Scroll Up/Down One Line: the active session's output by <paramref name="rowsUp"/> rows (cMUD's Ctrl-Up/Down).</summary>
+    void ScrollOutput(int rowsUp);
     void Minimize();
     void Zoom();
 }
@@ -170,6 +172,11 @@ public static class MainMenu
             Check("Freeze Output", vm.ToggleFreezeCommand, nameof(MainWindowViewModel.IsFrozen), () => vm.IsFrozen),
             Check("Sounds", vm.ToggleSoundsCommand, nameof(MainWindowViewModel.SoundsOn), () => vm.SoundsOn),
             Separator(),
+            // cMUD's Ctrl-Up and Ctrl-Down: the keys are the command line's (on an empty line; with text typed they search the
+            // history by its start), so the items have none.
+            Item("Scroll Up One Line", new RelayCommand(() => edit.ScrollOutput(1))),
+            Item("Scroll Down One Line", new RelayCommand(() => edit.ScrollOutput(-1))),
+            Separator(),
             Item("Bigger Text", vm.IncreaseFontSizeCommand, Gesture(Key.OemPlus)),
             Item("Smaller Text", vm.DecreaseFontSizeCommand, Gesture(Key.OemMinus)),
             Item("Actual Size", vm.ResetFontSizeCommand, Gesture(Key.D0)));
@@ -199,17 +206,18 @@ public static class MainMenu
 
         // ---------------------------------------------------------------- Actions
         // cMUD's quick-create keys (Ctrl-A, Ctrl-Y, Ctrl-K, Ctrl-E) are menu commands here: plain Ctrl letters are macros.
+        // Speedwalk to Path and Make Button keep cMUD's Ctrl-S and Ctrl-B (⌘S, ⌘B on macOS).
         var actions = Menu(
             Item("Make Alias…", vm.MakeAliasCommand),
             Item("Record Alias", vm.RecordAliasCommand),
             Separator(),
             Item("Record Path", vm.RecordPathCommand),
-            Item("Speedwalk to Path…", vm.SpeedwalkToPathCommand),
+            Item("Speedwalk to Path…", vm.SpeedwalkToPathCommand, Gesture(Key.S)),
             Separator(),
             Item("Simple Trigger Wizard…", vm.NewTriggerWizardCommand),
             Item("Make Trigger…", vm.MakeTriggerCommand),
             Item("Define Macro Key…", vm.DefineMacroCommand),
-            Item("Make Button…", vm.MakeButtonCommand),
+            Item("Make Button…", vm.MakeButtonCommand, Gesture(Key.B)),
             Item("Add Tab Word…", vm.AddTabWordCommand),
             Item("Define Status Bar…", vm.DefineStatusBarCommand),
             Separator(),
@@ -237,7 +245,8 @@ public static class MainMenu
             Submenu("Map", map),
             Item("Room Properties…", vm.RoomPropertiesCommand),
             Separator(),
-            Item("Command History…", vm.CommandHistoryCommand),
+            // cMUD's Ctrl-H; ⌘H hides the application on macOS, so there it is ⌘Y (Safari's and Finder's history key).
+            Item("Command History…", vm.CommandHistoryCommand, PlatformInfo.IsMacOS ? Gesture(Key.Y) : Gesture(Key.H)),
             Item("Script Debugger", vm.ShowDebuggerCommand, Gesture(Key.D, KeyModifiers.Alt)),
             Item("Status Window", vm.ShowStatusWindowCommand),
             Separator(),

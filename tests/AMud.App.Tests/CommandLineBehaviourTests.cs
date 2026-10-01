@@ -156,6 +156,34 @@ public class CommandLineBehaviourTests
         window.Close();
     }
 
+    [AvaloniaFact]
+    public void Ctrl_Up_and_Down_scroll_the_output_one_line_while_nothing_is_typed()
+    {
+        var vm = Ui.CreateMainViewModel(new FakeSessionFactory(p => new FakeMudSession(p)));
+        for (var i = 0; i < 400; i++) vm.Active.Output.Append(new StyledLine($"line {i}"));
+        var window = new MainWindow { DataContext = vm, Width = 900, Height = 600 };
+        window.Show();
+        Ui.Drain();
+        var view = window.ActiveView!;
+        view.CommandInput.Focus();
+        Ui.Drain();
+
+        window.KeyPress(Key.Up, RawInputModifiers.Control, PhysicalKey.ArrowUp, null);
+        Ui.Drain();
+        Assert.True(view.Output.Main.IsScrolledBack); // cMUD's Ctrl-Up: one line back
+        window.KeyPress(Key.Down, RawInputModifiers.Control, PhysicalKey.ArrowDown, null);
+        Ui.Drain();
+        Assert.False(view.Output.Main.IsScrolledBack);
+
+        // With text typed the keys search the history by it, and the output stays.
+        view.CommandInput.Text = "lo";
+        Ui.Drain();
+        window.KeyPress(Key.Up, RawInputModifiers.Control, PhysicalKey.ArrowUp, null);
+        Ui.Drain();
+        Assert.False(view.Output.Main.IsScrolledBack);
+        window.Close();
+    }
+
     [Fact]
     public void Preferences_DefaultToDarkAndKeepingTheCommandSelected()
     {

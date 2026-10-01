@@ -403,6 +403,13 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
                 view.Output.ScrollToEnd();
                 e.Handled = true;
                 return;
+            // cMUD's Ctrl-Up and Ctrl-Down (⌘ too on macOS): the output by one line while nothing is typed. With text typed
+            // the command line searches the history by it (CommandTextBox).
+            case Key.Up or Key.Down when (e.KeyModifiers == KeyModifiers.Control || e.KeyModifiers == Primary)
+                                          && string.IsNullOrEmpty(view.CommandInput.Text) && (floating || IsCommandLineOrOutputFocused(view)):
+                view.Output.ScrollLines(e.Key == Key.Up ? 1 : -1);
+                e.Handled = true;
+                return;
             case Key.Home when e.KeyModifiers == Primary:
                 view.Output.ScrollToHome();
                 e.Handled = true;
@@ -489,6 +496,8 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         else input.Clear();
         input.Focus();
     }
+
+    public void ScrollOutput(int rowsUp) => ActiveView?.Output.ScrollLines(rowsUp);
 
     public void Minimize() => WindowState = WindowState.Minimized;
 
