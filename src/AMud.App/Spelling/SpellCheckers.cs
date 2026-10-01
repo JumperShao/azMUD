@@ -80,7 +80,18 @@ public sealed class HunspellSpellChecker : ISpellChecker
 
     public bool Check(string word) => _personal.Contains(word) || _ignored.Contains(word) || _words.Check(word);
 
-    public IReadOnlyList<string> Suggest(string word) => _words.Suggest(word).Take(8).ToList();
+    public IReadOnlyList<string> Suggest(string word) => _words.Suggest(word, SuggestOptions).Take(8).ToList();
+
+    /// <summary>
+    /// The suggestion search's time budget. The library's default is short enough that a busy machine (a script running,
+    /// the output flooding) cuts the search off before the best suggestion: "helo" gave only "hole". A suggestion is asked
+    /// for on a right-click, so a second at most is fine.
+    /// </summary>
+    private static readonly QueryOptions SuggestOptions = new()
+    {
+        TimeLimitSuggestGlobal = TimeSpan.FromSeconds(1),
+        TimeLimitSuggestStep = TimeSpan.FromMilliseconds(500),
+    };
 
     public void Learn(string word)
     {
