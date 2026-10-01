@@ -271,6 +271,17 @@ public sealed class ScriptEditor : UserControl
     private void OnSettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => ApplySettings();
 
     /// <summary>Focuses the text and puts the caret at <paramref name="offset"/>.</summary>
+    /// <summary>Where the caret is in the script.</summary>
+    public int CaretOffset => _editor.TextArea.Caret.Offset;
+
+    /// <summary>Types <paramref name="text"/> at <paramref name="offset"/> (one undo step) and puts the caret after it.</summary>
+    public void InsertAt(int offset, string text)
+    {
+        offset = Math.Clamp(offset, 0, _editor.Document.TextLength);
+        _editor.Document.Insert(offset, text);
+        FocusAt(offset + text.Length);
+    }
+
     public void FocusAt(int offset)
     {
         _editor.TextArea.Caret.Offset = Math.Clamp(offset, 0, _editor.Document.TextLength);

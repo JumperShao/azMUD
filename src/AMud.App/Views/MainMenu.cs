@@ -54,7 +54,7 @@ public static class MainMenu
     /// </summary>
     /// <remarks>
     /// cMUD items aMUD does not have are left out rather than shown disabled: Print Setup (the print dialog has it), the
-    /// thesaurus, the database, FTP, the Editor (cMUD's plain file editor), the colour picker, the message log, Windows
+    /// thesaurus, the database, FTP, the Editor (cMUD's plain file editor), the message log, Windows
     /// themes, and the licence and update items.
     /// </remarks>
     public static NativeMenu BuildWindowMenu(MainWindowViewModel vm, IEditActions edit, Window? lifetime = null)
@@ -219,6 +219,8 @@ public static class MainMenu
             Item("Define Macro Key…", vm.DefineMacroCommand),
             Item("Make Button…", vm.MakeButtonCommand, Gesture(Key.B)),
             Item("Add Tab Word…", vm.AddTabWordCommand),
+            // cMUD's Ctrl-I "pick color" (⌘I on macOS).
+            Item("Pick Colour…", vm.PickColorCommand, Gesture(Key.I)),
             Item("Define Status Bar…", vm.DefineStatusBarCommand),
             Separator(),
             Item("Tick Timer…", vm.ShowTickTimerCommand),

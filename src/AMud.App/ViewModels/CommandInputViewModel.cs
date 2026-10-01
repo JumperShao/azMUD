@@ -113,6 +113,16 @@ public sealed partial class CommandInputViewModel(Action<string> submit, int his
         TextReplaceRequested?.Invoke(this, new CommandLineReplace(text, selectAll));
     }
 
+    /// <summary>Inserts <paramref name="text"/> at the caret (the colour picker); the caret goes after it.</summary>
+    public void InsertAtCaret(string text)
+    {
+        _candidates = null;
+        var caret = Math.Clamp(Caret, 0, Text.Length);
+        Text = Text[..caret] + text + Text[caret..];
+        Caret = caret + text.Length;
+        TextReplaceRequested?.Invoke(this, new CommandLineReplace(Text, false, Caret));
+    }
+
     public void SubmitText(string text)
     {
         var result = Submit(text);

@@ -683,7 +683,7 @@ search the history by it), text size); Options
 (General…, Colours…, Fonts…, Sounds… — the Preferences window at that page —, Theme ▸ Dark/Light/Follow the System,
 Parse (Ctrl+R), Lua Command Line, Enable Triggers (#IGNORE), Session Properties…, Map Preferences…, Set Up
 Auto-Login…, MSP Sounds…); Actions (Make Alias…, Record Alias (#RECORD), Record Path, Speedwalk to Path… (cMUD's Ctrl-S:
-⌘S / Ctrl+S), Simple Trigger Wizard…, Make Trigger…, Define Macro Key…, Make Button… (cMUD's Ctrl-B: ⌘B / Ctrl+B), Add Tab Word…, Define Status Bar…, Tick Timer… (its
+⌘S / Ctrl+S), Simple Trigger Wizard…, Make Trigger…, Define Macro Key…, Make Button… (cMUD's Ctrl-B: ⌘B / Ctrl+B), Add Tab Word…, Pick Colour… (cMUD's Ctrl-I "pick color": ⌘I / Ctrl+I; `ColorPickerViewModel`: zMUD's sixteen colours, the HTML names and sliders; a named colour is inserted at the caret as its name, any other as `$RRGGBB`; the package editor's Edit › Insert Colour… does the same in a script), Define Status Bar…, Tick Timer… (its
 preferences), Sync Timer (#TS), Send File To Server… (the lines sent as they are), Execute Script… (a zScript or `.lua`
 file run in the session)); Tools (AutoMapper, Map ▸ (Mapper Window, Stay on Top, Dock at Top, Map Edit Mode, Open/New/Save/Import Map, Export Map
 Image), Room Properties…, Command History… (cMUD's Ctrl-H; ⌘Y on macOS, where ⌘H hides the application), Script Debugger, Status Window, Statistics… (`SessionStatistics`:
@@ -703,7 +703,7 @@ show (a class with the sub-menu option, `#CLASS name {menu}`, or the class of a 
 the class. Choosing an item runs its script as the right-click menu does (%caption is its caption). The menu follows the
 active tab and is rebuilt when its menus, classes or buttons change (`MainWindowViewModel.ScriptMenusChanged`) and as
 it opens, so captions such as `HP @hp` show the values then. cMUD items aMUD does not have are left out rather than shown
-disabled (Print Setup, the thesaurus, the database, FTP, the Editor (cMUD's plain file editor), the colour picker, the
+disabled (Print Setup, the thesaurus, the database, FTP, the Editor (cMUD's plain file editor), the
 message log, Windows themes, the licence and update items). Check marks are refreshed as a menu opens. On Windows and Linux, where the menu shortcuts use Ctrl,
 cMUD's Ctrl+R and Ctrl+K belong to the command line, so Reconnect is Ctrl+Shift+R and Empty Scrollback is Ctrl+J (cMUD's
 "clear window"). The window icon is

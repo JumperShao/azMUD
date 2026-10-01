@@ -135,6 +135,12 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
             return w;
         });
 
+    public Task<string?> PickColorAsync(ColorPickerViewModel picker) => PickColorAsync(picker, Owner);
+
+    /// <summary>The colour picker over <paramref name="over"/> (the package editor's own window, for its scripts).</summary>
+    public static async Task<string?> PickColorAsync(ColorPickerViewModel picker, Window over) =>
+        await new ColorPickerWindow { DataContext = picker }.ShowDialog<string?>(over);
+
     public async Task ShowDefineMacroAsync(DefineMacroViewModel macro)
     {
         var dialog = new DefineMacroWindow { DataContext = macro };

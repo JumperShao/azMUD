@@ -40,6 +40,10 @@ public static class Colors
     /// <summary>True if <paramref name="name"/> is one of the basic zMUD colour names.</summary>
     public static bool TryGetDosIndex(string name, out int index) => DosNames.TryGetValue(name.Trim(), out index);
 
+    /// <summary>The HTML colour names and their colours, by name (the <c>grey</c> spellings left out).</summary>
+    public static IEnumerable<KeyValuePair<string, RgbColor>> HtmlColors =>
+        Html.Where(p => !p.Key.Contains("grey", StringComparison.Ordinal)).OrderBy(p => p.Key, StringComparer.Ordinal);
+
     /// <summary>Looks up an HTML colour name (<c>gold</c>, <c>aliceblue</c>...).</summary>
     public static bool TryGetHtml(string name, out RgbColor color) => Html.TryGetValue(name.Trim(), out color);
 

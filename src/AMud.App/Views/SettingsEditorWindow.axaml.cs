@@ -367,6 +367,35 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
         else if (ViewModel is { } vm) await vm.PasteSettingCommand.ExecuteAsync(null);
     }
 
+    /// <summary>
+    /// Edit › Insert Colour…: the colour picker over the editor, and its colour's name or <c>$RRGGBB</c> typed at the caret
+    /// of the text box or script that had the focus (else the script shown first). The word at the caret is the colour
+    /// first shown.
+    /// </summary>
+    public async Task InsertColorAsync()
+    {
+        var box = FocusedVisual as TextBox;
+        var script = box is null ? CurrentScriptEditor : null;
+        if (box is null && script is null)
+        {
+            if (ViewModel is { } vm) vm.StatusText = "Click in a script or a field to insert a colour there.";
+            return;
+        }
+        var text = box?.Text ?? script!.Text ?? "";
+        var caret = Math.Clamp(box?.CaretIndex ?? script!.CaretOffset, 0, text.Length);
+        var start = caret;
+        while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] is '$' or '#')) start--;
+        var picked = await WindowService.PickColorAsync(new ColorPickerViewModel(text[start..caret]), this);
+        if (string.IsNullOrEmpty(picked)) return;
+        if (box is not null)
+        {
+            box.Focus();
+            box.CaretIndex = caret;
+            box.SelectedText = picked;
+        }
+        else script!.InsertAt(caret, picked);
+    }
+
     /// <summary>The script editor Find, Find Again and Replace work in: the focused one, else the first one shown.</summary>
     internal ScriptEditor? CurrentScriptEditor =>
         FocusedVisual?.FindAncestorOfType<ScriptEditor>(includeSelf: true)

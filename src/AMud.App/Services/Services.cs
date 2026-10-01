@@ -60,6 +60,9 @@ public interface IWindowService
     /// <summary>Actions › Define Macro Key…: press a key, type its command, Save or Cancel (modal).</summary>
     Task ShowDefineMacroAsync(DefineMacroViewModel macro) => Task.CompletedTask;
 
+    /// <summary>cMUD's colour picker: the colour name or <c>$RRGGBB</c> to insert, or null (cancelled).</summary>
+    Task<string?> PickColorAsync(ColorPickerViewModel picker) => Task.FromResult<string?>(null);
+
     /// <summary>Ctrl+Shift+Enter on the command line: cMUD's command editor, Send or Cancel (modal).</summary>
     Task ShowCommandEditorAsync(CommandEditorViewModel editor) => Task.CompletedTask;
 

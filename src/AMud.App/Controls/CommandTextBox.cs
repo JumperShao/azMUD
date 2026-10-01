@@ -65,7 +65,7 @@ public sealed partial class CommandTextBox : TextBox
 
     private void OnReplaceRequested(object? sender, CommandLineReplace e)
     {
-        SetText(e.Text, e.Text.Length);
+        SetText(e.Text, e.Caret ?? e.Text.Length);
         if (e.SelectAll) SelectAll();
     }
 
