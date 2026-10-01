@@ -14,6 +14,9 @@ public enum MapPreferenceStore
     /// <summary>The displayed zone, in the map database (its grid spacing).</summary>
     Zone,
 
+    /// <summary>A link kind of the map database (the door strings are the Door and Locked Door kinds' scripts).</summary>
+    LinkKind,
+
     /// <summary>The session's profile (a <see cref="PreferenceCatalog"/> preference, <c>%pref</c>).</summary>
     Session,
 }
@@ -57,6 +60,12 @@ public static class MapPreferenceCatalog
 
     /// <summary>The ids of the displayed zone's grid spacing (<c>ZoneTbl.GridXInc</c>, <c>GridYInc</c>).</summary>
     public const string GridXId = "GridXInc", GridYId = "GridYInc";
+
+    /// <summary>
+    /// The ids of the door strings (Strings and Doors): the scripts of the map's Door and Locked Door link kinds
+    /// (<see cref="MapDatabase.DoorKind"/>), saved in the map database (<c>ExitKindTbl.Script</c>), not the <c>.ini</c>.
+    /// </summary>
+    public const string DoorStringId = "DoorString", LockedDoorStringId = "LockedDoorString";
 
     /// <summary>The categories and their tabs, in order.</summary>
     public static IReadOnlyList<(string Category, string[] Pages)> Layout { get; } =
@@ -111,7 +120,7 @@ public static class MapPreferenceCatalog
             new(Amud, true, "DragSelect", "AlwaysConnect"),
             new("Grid of the zone {zone}", true, GridXId, GridYId)),
         new("Strings and Doors", "Strings and Doors",
-            new(null, false, "DefDoor", "SendDoorDir"),
+            new(null, false, DoorStringId, LockedDoorStringId, "DefDoor", "SendDoorDir"),
             new(null, false, "LookCommand"),
             new(Amud, true, "AutoDoor")),
         new("Speedwalking", "Speedwalking",
@@ -129,6 +138,30 @@ public static class MapPreferenceCatalog
         Spacing(GridXId, "Grid X spacing", "View › Grid › X spacing"),
         Spacing(GridYId, "Grid Y spacing", "View › Grid › Y spacing"),
     ];
+
+    /// <summary>The door strings: the Door and Locked Door link kinds' scripts (cMUD's labels).</summary>
+    public static IReadOnlyList<PreferenceDefinition> LinkKindOptions { get; } =
+    [
+        new(DoorStringId, "Strings and Doors", "Strings and Doors", "The door string", PreferenceKind.Text, "open %1")
+        {
+            Scope = PreferenceScope.Profile,
+            Help = "The door string is sent to open doors during walking. Use %1 for the direction of the door, and %2 for the door name. " +
+                   "It is the map's Door link kind's script (Edit › Link Kinds).",
+            Keywords = "door string open door command script link kind ExitKindTbl",
+            AllowEmpty = true,
+        },
+        new(LockedDoorStringId, "Strings and Doors", "Strings and Doors", "Command send to unlock and open locked door", PreferenceKind.Text, "unlock %1;open %1")
+        {
+            Scope = PreferenceScope.Profile,
+            Help = "Sent to unlock and open a locked door during walking (%1 the direction, %2 the door name). " +
+                   "It is the map's Locked Door link kind's script (Edit › Link Kinds).",
+            Keywords = "locked door string unlock command script link kind ExitKindTbl",
+            AllowEmpty = true,
+        },
+    ];
+
+    /// <summary>The link kind a door string edits on <paramref name="db"/> (null: the map has no such kind).</summary>
+    public static MapExitKind? DoorKindOf(string id, MapDatabase db) => db.DoorKind(locked: id == LockedDoorStringId);
 
     /// <summary>The <c>.ini</c> option with this id (its key), or null.</summary>
     public static MapIniOption? IniOption(string id) => IniOptions.FirstOrDefault(o => string.Equals(o.Definition.Id, id, StringComparison.OrdinalIgnoreCase));

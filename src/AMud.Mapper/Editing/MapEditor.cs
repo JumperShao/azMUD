@@ -714,6 +714,36 @@ public sealed class MapEditor
         return true;
     }
 
+    // ------------------------------------------------------------------ link kinds
+
+    /// <summary>
+    /// Adds a link kind (<c>ExitKindTbl</c>, a custom exit type): a normal line by default; <paramref name="flags"/> as the
+    /// table's (<see cref="MapExitKind.DoorFlag"/>, <see cref="MapExitKind.LockedFlag"/>). One undo step.
+    /// </summary>
+    public MapExitKind AddExitKind(string name, int flags = 0, string script = "")
+    {
+        var kind = new MapExitKind
+        {
+            Id = Database.AllocateId("ExitKindTbl"), Name = name, Flags = flags, Script = script, Modified = MapDatabase.Timestamp(),
+        };
+        Execute(new AddRecordEdit<MapExitKind>(Database.ExitKinds, kind, "Add link kind"));
+        return kind;
+    }
+
+    /// <summary>
+    /// Removes a link kind; the links of that kind become Normal Exit links (kind 0). Kind 0 itself cannot be removed.
+    /// One undo step. Returns false when there is no such kind (or it is kind 0).
+    /// </summary>
+    public bool RemoveExitKind(int kindId)
+    {
+        if (kindId == 0 || Database.ExitKinds.Get(kindId) is not { } kind) return false;
+        using var g = Group("Remove link kind");
+        foreach (var exit in Database.Exits.Where(e => e.KindId == kindId).ToList()) SetProperty(exit, nameof(MapExit.KindId), 0);
+        foreach (var child in Database.ExitKinds.Where(k => k.ParentId == kindId).ToList()) SetProperty(child, nameof(MapExitKind.ParentId), kind.ParentId);
+        Execute(new RemoveRecordEdit<MapExitKind>(Database.ExitKinds, kind, "Remove link kind"));
+        return true;
+    }
+
     // ------------------------------------------------------------------ favourites
 
     /// <summary>

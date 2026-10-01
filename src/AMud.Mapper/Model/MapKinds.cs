@@ -54,7 +54,10 @@ public sealed class MapExitKind : MapRecord
     public string Name { get => _name; set => Set(ref _name, value ?? ""); }
     public string Description { get => _desc; set => Set(ref _desc, value ?? ""); }
 
-    /// <summary>Commands sent before traversing a link of this kind, <c>%1</c> = door name (e.g. <c>open %1</c>).</summary>
+    /// <summary>
+    /// Commands sent before traversing a link of this kind (e.g. <c>open %1</c>): <c>%1</c> = the direction of the door,
+    /// <c>%2</c> = the door name (the map's default door name when the link has none). The door strings of Map Preferences.
+    /// </summary>
     public string Script { get => _script; set => Set(ref _script, value ?? ""); }
 
     /// <summary>Line style (<c>Style</c>).</summary>

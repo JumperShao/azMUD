@@ -41,6 +41,8 @@
         <MenuItem Header="Find Room" Command="{Binding FindRoomCommand}" InputGesture="Ctrl+F" IsEnabled="{Binding HasMap}" />
         <Separator />
         <MenuItem Header="Portals…" Command="{Binding ShowPortalsCommand}" IsEnabled="{Binding HasMap}" />
+        <!-- Custom exit types (ExitKindTbl); cMUD made them in zMapper. -->
+        <MenuItem Header="Link Kinds…" Command="{Binding ShowLinkKindsCommand}" IsEnabled="{Binding HasMap}" />
         <MenuItem Header="Room Properties…" Command="{Binding RoomPropertiesCommand}" InputGesture="Ctrl+P" IsEnabled="{Binding HasMap}" />
         <MenuItem Header="Map Properties…" Command="{Binding ShowMapPropertiesCommand}" InputGesture="Ctrl+O" IsEnabled="{Binding HasMap}" />
       </MenuItem>

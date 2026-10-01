@@ -71,6 +71,7 @@ public sealed partial class MapPreferencesViewModel : PreferencePagesViewModel, 
         if (MapPreferenceCatalog.IniOption(id) is { } ini) return (ini.Definition, MapPreferenceStore.Ini);
         if (MapPreferenceCatalog.ZoneOptions.FirstOrDefault(d => d.Id == id) is { } zone)
             return _context.Zone is null ? null : (zone, MapPreferenceStore.Zone);
+        if (MapPreferenceCatalog.LinkKindOptions.FirstOrDefault(d => d.Id == id) is { } door) return (door, MapPreferenceStore.LinkKind);
         return Service.Catalog.Find(id) is { } d ? (d, MapPreferenceStore.Session) : null;
     }
 
@@ -145,6 +146,7 @@ public sealed partial class MapPreferencesViewModel : PreferencePagesViewModel, 
         MapPreferenceStore.Ini when IniName is null => full ? "Saved with the map (not saved to a file yet): every session that uses this map" : "saved with the map",
         MapPreferenceStore.Ini => full ? $"Saved in {IniName}: every session that uses this map" : $"saved in {IniName}",
         MapPreferenceStore.Zone => $"{(full ? "Saved" : "saved")} with the zone {ZoneName}, in the map",
+        MapPreferenceStore.LinkKind => $"{(full ? "Saved" : "saved")} in the map, as its door link kinds' scripts (Edit › Link Kinds)",
         _ when Profile is null => full ? "Saved with the session: open one to change these" : "saved with the session (none is open)",
         _ => full ? "Saved with this session" : "saved with this session",
     };
@@ -165,6 +167,7 @@ public sealed partial class MapPreferencesViewModel : PreferencePagesViewModel, 
         MapPreferenceStore.Zone => _context.Zone is { } zone
             ? MapPreferenceCatalog.SpacingValue(d.Id == MapPreferenceCatalog.GridXId ? zone.GridXInc : zone.GridYInc)
             : null,
+        MapPreferenceStore.LinkKind => Map is { } m ? MapPreferenceCatalog.DoorKindOf(d.Id, m.Database)?.Script : null,
         _ => Profile is { } p ? Service.Stored(d, p) : null,
     };
 
@@ -178,7 +181,9 @@ public sealed partial class MapPreferencesViewModel : PreferencePagesViewModel, 
 
     public override string? ReadOnlyReason(PreferenceDefinition d) => StoreOf(d) switch
     {
-        MapPreferenceStore.Ini when Map is null => "No map is open: open one to change the map's preferences.",
+        MapPreferenceStore.Ini or MapPreferenceStore.LinkKind when Map is null => "No map is open: open one to change the map's preferences.",
+        MapPreferenceStore.LinkKind when MapPreferenceCatalog.DoorKindOf(d.Id, Map!.Database) is null =>
+            $"The map has no {(d.Id == MapPreferenceCatalog.LockedDoorStringId ? "locked door" : "door")} link kind: add one in Edit › Link Kinds.",
         MapPreferenceStore.Session when Profile is null => "No session is open: these are saved with a session.",
         _ => null,
     };
@@ -191,6 +196,8 @@ public sealed partial class MapPreferencesViewModel : PreferencePagesViewModel, 
         {
             MapPreferenceStore.Ini => $"ini: {d.Id}",
             MapPreferenceStore.Zone => $"zone: {d.Id}",
+            MapPreferenceStore.LinkKind => "link kind: " + ((Map is { } m ? MapPreferenceCatalog.DoorKindOf(d.Id, m.Database)?.Name : null)
+                                                            ?? (d.Id == MapPreferenceCatalog.LockedDoorStringId ? "Locked Door" : "Door")),
             _ => $"%pref({d.Id})",
         };
         // cMUD's own preferences (Slow walking) are cMUD's even on a tab where cMUD's window does not have them.
@@ -260,6 +267,11 @@ public sealed partial class MapPreferencesViewModel : PreferencePagesViewModel, 
                 m.Editor.SetProperty(zone, nameof(MapZone.GridYInc), y);
             }
         }
+        var doors = drafts.Where(d => StoreOf(d.Definition) == MapPreferenceStore.LinkKind).ToList();
+        if (doors.Count > 0 && Map is { } dm)
+            using (dm.Editor.Group("Door strings"))
+                foreach (var (d, value, _) in doors)
+                    if (MapPreferenceCatalog.DoorKindOf(d.Id, dm.Database) is { } kind) dm.Editor.SetProperty(kind, nameof(MapExitKind.Script), value.Trim());
         var session = drafts.Where(d => StoreOf(d.Definition) == MapPreferenceStore.Session).ToList();
         if (session.Count > 0 && Profile is { } profile)
             Service.Apply(session.Select(d => new PreferenceEdit(d.Definition, profile, d.Raw)));

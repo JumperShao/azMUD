@@ -216,6 +216,19 @@ public sealed partial class MapperViewModel
         return await Dialogs.ShowPortalsAsync(portals);
     }
 
+    /// <summary>
+    /// Edit › Link Kinds: the map's custom exit types (<see cref="LinkKindsViewModel"/>); the map is redrawn in the kinds'
+    /// looks when they are applied.
+    /// </summary>
+    [RelayCommand]
+    public async Task<bool> ShowLinkKindsAsync()
+    {
+        if (!RequireMap() || Dialogs is null) return false;
+        var applied = await Dialogs.ShowLinkKindsAsync(new LinkKindsViewModel(_map!));
+        if (applied) View.Invalidate();
+        return applied;
+    }
+
     /// <summary>Edit › Map Properties (Ctrl-O): Map Preferences at Appearance (cMUD's one window for both).</summary>
     [RelayCommand]
     public async Task<bool> ShowMapPropertiesAsync() => RequireMap() && await ShowMapPreferencesAsync(MapPreferenceCatalog.AppearancePath);

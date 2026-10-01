@@ -66,9 +66,9 @@ public class MapperMenuTests
         Assert.Equal(["File", "Edit", "View", "Zone", "Actions", "Config", "Help"], Headers(panel.Menu));
         Assert.Equal(["New", "Open…", "Save As…", "---", "Off", "Follow", "Map", "---", "Exit"], Headers(Top(panel, "File")));
         Assert.Equal(["Move…", "Move Rooms to Zone…", "Merge Rooms", "---", "Delete", "---", "Add Link", "Add Room", "---", "Find Room", "---",
-            "Portals…", "Room Properties…", "Map Properties…"], Headers(Top(panel, "Edit")));
+            "Portals…", "Link Kinds…", "Room Properties…", "Map Properties…"], Headers(Top(panel, "Edit")));
         Assert.Equal(["Toolbars", "Grid", "Show Panels", "Drag to Select Rooms", "---", "Zoom In", "Zoom Out", "Normal Size", "---",
-            "Center on Selected Room", "Center on Current Room", "---", "Spreadsheet View…", "---", "Stay on Top"], Headers(Top(panel, "View")));
+            "Center on Selected Room", "Center on Current Room", "---", "Spreadsheet View…", "Room Properties Pane", "---", "Stay on Top"], Headers(Top(panel, "View")));
         Assert.Equal(["Main Toolbar", "Draw", "Tracking", "Room Name", "Zone"], Headers(Item(panel, "View", "Toolbars")));
         Assert.Equal(["Grid", "Snap to Grid"], Headers(Item(panel, "View", "Grid"))); // X/Y spacing: Map Properties
         Assert.Equal(["New Zone…", "---", "Rename…", "Delete Zone…", "---", "Zone Script…", "Keyboard Creation", "Refresh"], Headers(Top(panel, "Zone")));

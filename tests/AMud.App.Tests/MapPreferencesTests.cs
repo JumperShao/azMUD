@@ -83,8 +83,8 @@ public class MapPreferencesTests
             "ColorvNum", "RealCol", "FontName", "FontSize", "FontStyle", "FontCol", "Color", "RoomCol", "LineCol", "BelowCol", "AboveCol",
             "SelectCol", "GridCol", "PromptStepSafe", "PromptStepSlow", "BlankPrompt", "DoubleSpeed", "WalkRefresh", "ShowPath", "WarnWalk",
             "WarnWalkSteps",
-            // Added with the shared maps (October 2026).
-            "TrackWindow",
+            // Added with the shared maps and the door strings (October 2026).
+            "TrackWindow", "DoorString", "LockedDoorString",
         ];
         // Preferences › Mapper (Room capture, Failed moves, Walking and display) and Protocols › GMCP room data, with
         // cMUD's Slow walking options (also on Preferences › Scripting).
@@ -111,7 +111,7 @@ public class MapPreferencesTests
         Assert.Equal(["MapFailures"], byTab["Configuration/Failed moves"]);
         Assert.Equal(["Snap", "ShowOutput", "AutoConnect", "AutoConnectKeypad", "ConnectStub", "RoomHint", "DragSelect", "AlwaysConnect",
             "GridXInc", "GridYInc"], byTab["Interface/Interface"]);
-        Assert.Equal(["DefDoor", "SendDoorDir", "LookCommand", "AutoDoor"], byTab["Strings and Doors/Strings and Doors"]);
+        Assert.Equal(["DoorString", "LockedDoorString", "DefDoor", "SendDoorDir", "LookCommand", "AutoDoor"], byTab["Strings and Doors/Strings and Doors"]);
         Assert.Equal(["MapWalkMode", "MapStepConfirm", "DoubleSpeed", "WalkRefresh", "ShowPath", "SaveDoorPath", "WarnWalk", "MapUseVnum",
             "MapSafeBurst", "WarnWalkSteps", "MapRecordVnums", "WalkTimeout", "AbortWalk"], byTab["Speedwalking/Speedwalking"]);
 
