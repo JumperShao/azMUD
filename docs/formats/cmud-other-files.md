@@ -85,16 +85,17 @@ and saving writes only the keys an edit changed).
 | Key | 2021 | Map Preferences label (page) | Meaning | aMUD |
 |---|---|---|---|---|
 | `MaxSteps` | 0 | "Maximum steps in Safe mode" (Speedwalking) | A Safe walk sends this many steps, then waits for their rooms; 0 = all at once | **Used**: the default of the session's Safe-mode burst (`MapperSettings.SafeWalkBurst`, preference `MapSafeBurst`, key `walk.burst`), which overrides it when set |
-| `DoubleSpeed` | 1 | "Speedwalk when double-click on room" (Speedwalking) | Double-clicking a room walks there | **Used** (`MapViewModel.WalkOnDoubleClick`) |
+| `DoubleSpeed` | 1 | "Speedwalk when double-click on room" (Speedwalking) | Double-clicking a room walks there | **Used** (`MapViewModel.WalkOnDoubleClick`; edited in Map Preferences since October 2026) |
 | `MapSpeed` | 1 | Speedwalking Mode: FAST / SAFE / SLOW | `%walkmode` | **Used** (0 Fast, 1 Safe, 2 Slow; INFERRED order) |
 | `AutoCenter` | 0 | "Center map after every movement" (Speedwalking) | | read |
-| `WalkRefresh` | 0 | "Update map on each step" (Speedwalking) | Redraw the map after each walk step | read (aMUD always redraws) |
-| `ShowPath` | 1 | "Highlight speedwalk path" (Speedwalking) | | read (the path is always highlighted) |
+| `WalkRefresh` | 0 | "Update map on each step" (Speedwalking) | Redraw (scroll) the map at each walk step | **Used** (October 2026), INFERRED meaning: on, the map view scrolls with the marker at every step of a Safe or Slow walk; off, the marker moves and the view scrolls to it when the walk ends (`MapViewModel.HoldFollow`) |
+| `ShowPath` | 1 | "Highlight speedwalk path" (Speedwalking) | The walk's rooms and links are highlighted | **Used** (October 2026; `#PATHHIGH` highlights either way) |
 | `SaveDoorPath` | 0 | "Add door commands to Saved Paths" (Speedwalking) | Door commands go into the speedwalk strings of saved paths | **Used** (`PathOptions.DoorCommandsInSpeedwalk`) |
-| `WarnWalk` | 1 | "Warn about long speedwalks" (Speedwalking) | | read, not used |
-| `PromptStepSafe` | 0 | "Wait for prompt in SAFE speedwalking" (Configuration › MUD Prompt) | A Safe step counts as done at the next prompt | read, not used |
-| `PromptStepSlow` | 1 | "Wait for prompt in SLOW speedwalking" (MUD Prompt) | Slow walking sends the next step when the prompt arrives (the `#OK` help: "the next step will be sent to the MUD when the MUD Prompt is received") | read, not used (aMUD's Slow walk steps on the room) |
-| `BlankPrompt` | 1 | "Allow blank line to trigger speedwalking as prompt" (MUD Prompt) | | read, not used |
+| `WarnWalk` | 1 | "Warn about long speedwalks" (Speedwalking) | Ask before a long walk | **Used** (October 2026): a walk started from the map with more than `WarnWalkSteps` steps asks first; cMUD's limit is not known |
+| `WarnWalkSteps` | – | aMUD's own key ("A long speedwalk has more than", Speedwalking) | The step count `WarnWalk` warns above (50 by default) | **Used** (aMUD only; cMUD ignores it) |
+| `PromptStepSafe` | 0 | "Wait for prompt in SAFE speedwalking" (Configuration › MUD Prompt) | A Safe walk's next burst waits for the prompt | **Used** (October 2026): a Safe walk sending bursts (`MaxSteps`) sends the next one on the prompt after the last room is confirmed (`MapWalker.WaitForPromptSafe`) |
+| `PromptStepSlow` | 1 | "Wait for prompt in SLOW speedwalking" (MUD Prompt) | Slow walking sends the next step when the prompt arrives (the `#OK` help: "the next step will be sent to the MUD when the MUD Prompt is received") | **Used** (October 2026): the next step goes on the prompt after the room is confirmed (`MapWalker.WaitForPromptSlow`); no prompt within the Slow walking timeout, it goes anyway |
+| `BlankPrompt` | 1 | "Allow blank line to trigger speedwalking as prompt" (MUD Prompt) | A blank line counts as the prompt for the two waits | **Used** (October 2026) |
 | `DefDoor` | `door` | "Default door name if %2 is not defined" (Strings and Doors) | `%2` of a door script when the link has no door name | **Used** (`PathOptions.DefaultDoorName`, in walks and `%pathfrom`) |
 | `SendDoorDir` | 0 | "Only send door command, do not send direction" (Strings and Doors) | After opening a door, do not send the move itself (INFERRED; the key's name reads the other way) | **Used** (October 2026: `PathOptions.DoorCommandOnly`) |
 | `AutoDoor` | 1 | "Auto Door creation" (Strings and Doors) | Create a door when the MUD reports one (INFERRED from the dialog: it is the page's only other door check box). aMUD reads it as "send door commands while walking" (`PathOptions.SendDoorCommands`), a doubtful reading | used (as the walk's door commands) |
@@ -104,8 +105,8 @@ and saving writes only the keys an edit changed).
 | `DrawDoNotEnter` | 1 | "Draw X in Do Not Enter rooms" (General) | | **Used** |
 | `DrawPaused` | 1 | "Draw symbol in Pause rooms" (General) | | read, not used |
 | `TrackWindow` | 1 | "Track session window changes" (General) | The map follows the session window that has focus | read, not used |
-| `ColorvNum`, `RealCol` | 1, 8421504 | "Color rooms without Real vNum" + colour (General) | Fill rooms without flag 1024 (cmud-map-dbm.md §4.1) in this colour | read, not used |
-| `FontName`, `FontSize`, `FontStyle`, `FontCol` | Segoe UI, 9, 0, 0 | "Set Map Font" (General) | Map label font | **Used** |
+| `ColorvNum`, `RealCol` | 1, 8421504 | "Color rooms without Real vNum" + colour (General) | Fill rooms without flag 1024 (cmud-map-dbm.md §4.1) in this colour | **Used** (October 2026: over the room's own and its kind's colour) |
+| `FontName`, `FontSize`, `FontStyle`, `FontCol` | Segoe UI, 9, 0, 0 | "Set Map Font" (General) | Map label font. `FontStyle` is INFERRED to be Delphi's `TFontStyles` as a number (1 bold, 2 italic, 4 underline, 8 strikeout) | **Used** (edited in Map Preferences since October 2026; bold and italic are drawn, underline and strikeout kept) |
 | `FillAbove`, `FillBelow` | 0, 1 | "Solid above", "Solid below" (Appearance › Colors) | Shade the levels above and below | **Used** |
 | `Snap` | 1 | "Snap to grid" (Interface) | | **Used** |
 | `ShowOutput` | 1 | "Output room info when offline" (Interface) | Print the room's name and description when moving on the map offline | **Used** (October 2026: the room's name, description and exits as local lines) |
@@ -132,7 +133,15 @@ room (`#RECALL`), and the room the map was left in. The 2021 file has `StartRoom
 `[Colors]`: `TColor` integers in BGR; negative values are Windows system colours (`0xFF0000nn`). Keys: `MapHue` (-1 or
 hue; "Overall Hue" / "Fine tune Hue"), `Color` (background), `RoomCol`, `LineCol`, `SelectCol` (255 = red), `AboveCol`,
 `BelowCol`, `GridCol`, `HighlightColor`, `DimColor`. The dialog's "Marker color" is the location object's colour in the
-package (cmud-package-pkg.md §4.10).
+package (cmud-package-pkg.md §4.10). Since October 2026 aMUD's Map Preferences edits `Color`, `RoomCol`, `LineCol`,
+`SelectCol`, `AboveCol`, `BelowCol` and `GridCol` (writing only the keys changed, so a map that never set one keeps
+following aMUD's theme); `MapHue`, `HighlightColor` and `DimColor` are kept, not used.
+
+`MapHue`: the user said Overall Hue picks one of cMUD's predefined colour schemes, but the list of schemes and what each
+sets are not known (the screenshot shows "Red" and a Fine tune Hue of -1). One clue: both samples have `MapHue=142` with
+blue colours, and 142 on Windows' 0–239 hue scale is 213°, the hue of their `Color` (214°), `AboveCol` (212°), `BelowCol`
+(213°) and `GridCol` (213°). So a scheme probably tints the background, the level shades and the grid with one hue,
+which Fine tune Hue sets directly (INFERRED). aMUD leaves the hue out until the schemes are known.
 
 `[Config]`: a list of `.zfg` paths used with this map, each followed by `=` (2021: the full Windows path and
 `aardwolf.zfg=`).

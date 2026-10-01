@@ -227,8 +227,15 @@ which is already a real dialog here.
   apply; without one each command is reported to the tracker and sent. Fast then jumps the marker to the destination;
   Safe lets the MUD's room data move it. **Slow** sends one step and waits for the room to be confirmed (room data or
   `#OK`) before the next; a failure message pauses the walk (▶ resends the step, cMUD `#STEP`), as does a step not
-  confirmed within the slow-walk timeout (or the step is confirmed, per the preferences). The path is highlighted until
-  you arrive, teleport or leave it; `#PATHHIGH` highlights are shown when no walk is running.
+  confirmed within the slow-walk timeout (or the step is confirmed, per the preferences). With the map's Wait for prompt
+  in SLOW (SAFE) speedwalking, the next step (burst) goes on the prompt after the room is confirmed (`SessionMapper`
+  reports prompts, prompt lines and, with Allow blank line…, blank lines to `MapWalker.OnPrompt`; no prompt within the
+  timeout, it goes anyway). Automatic step confirmation (`MapStepConfirm`) decides what confirms a Safe or Slow step:
+  the room's name, the first line of its description, or only `#OK`. A walk longer than the map's `WarnWalkSteps`
+  asks first (Warn about long speedwalks; `SessionMapper.ConfirmLongWalk`, `WalkResult.Confirming`). The path is
+  highlighted until you arrive, teleport or leave it (Highlight speedwalk path, `ShowPath`); `#PATHHIGH` highlights are
+  shown when no walk is running. With Update map on each step off (cMUD's default) the view does not scroll during a
+  Safe or Slow walk and goes to the marker at its end (`MapViewModel.HoldFollow`).
 
 `MapperViewModel` wraps Mapper.UI's `MapViewModel`. `MapPanel` hosts the Mapper.UI `MapView` with:
 
@@ -249,7 +256,9 @@ which is already a real dialog here.
     Panels (the nearby pane), Drag to Select Rooms (`DragSelect`: off, a drag on empty space
     in edit mode scrolls the map), Zoom In, Zoom Out, Normal Size (100%), Center on Selected Room, Center on Current
     Room, Spreadsheet View… (the rooms of the zone, or of every zone, sorted by any column and filtered; double-click a
-    room for Room Properties, Show on Map centres it). cMUD's X spacing and Y spacing are text boxes inside its Grid
+    room for Room Properties, Show on Map centres it; in Map mode or with Edit map on, the vnum, name, short name,
+    level and position cells are edited as drafts that Save Changes writes as one undo step, Revert drops, and closing
+    asks about). cMUD's X spacing and Y spacing are text boxes inside its Grid
     menu; here they are in Map Preferences › Interface, and they set the displayed zone's grid (cMUD 3 keeps the grid per zone);
   * **Zone**: New Zone…, Rename…, Delete Zone… (asks first; the zone's rooms and labels go, child zones move up, links
     from other zones become unexplored exits; one undo step), Zone Script…, Keyboard Creation (Map mode, then the keypad's
@@ -379,12 +388,14 @@ look, search and OK / Apply / Cancel. Edit › Map Properties… opens it at App
 Configuration › Room Name, ⋯ › Map Preferences… and Options › Map Preferences… at Appearance; the Preferences window's
 Mapper category and GMCP room data are pages whose button opens it. It holds the map's options (the `.ini`'s: room
 names and numbers, tested links, Do Not Enter marks, level shading, the grid, Snap, Drag to Select, ConnectStub,
-AlwaysConnect, AutoDoor, SaveDoorPath and the look command, of which OK or Apply writes only the changed keys,
+AlwaysConnect, AutoDoor, SaveDoorPath and the look command; since October 2026 the map's colours, Set Map Font, Color
+rooms without Real vNum, the prompt waits and the speedwalking switches, all redrawn at once through
+`MapService.PreferencesChanged`; of which OK or Apply writes only the changed keys,
 `MapPreferences.SaveChanges`; and the displayed zone's X and Y spacing, one undo step) and the session's (per profile,
 in `Profile.Options` as `amud.mapper.*` and `amud.gmcp.room.*`, `%pref` as before, which `SessionMapper.ReloadSettings`
 reads again after a change): the room capture method and cMUD's text-capture configuration (with "Use the last room's
 colour" for the name colour), the GMCP room paths, the failure messages (one pattern per line), the walk mode, the
-Safe burst, vnum matching and recording, the slow-walk timeout (`WalkTimeout`) and "a timeout aborts the walk"
+automatic step confirmation, the Safe burst, vnum matching and recording, the slow-walk timeout (`WalkTimeout`) and "a timeout aborts the walk"
 (`AbortWalk`), both also on Preferences › Scripting › Slow walking, and **use cMUD colours**. Each tab says at the top
 whether it is saved in the map's `.ini` (every session that uses the map) or with the session. **Zone Properties** edit the name, parent zone (Up zone and
 cMUD's zone tree), background colour and grid spacing/colour as one undo step.
@@ -1952,7 +1963,8 @@ and appends the flood measurements to `flood-timing.txt`.
   * the map menu has no Print, Relink Link (undocumented in cMUD), Customize or Lock Toolbars; Keyboard Creation has no
     up/down keys; the map's preferences, the recall and start locations reach other sessions sharing the map when they open it
     again;
-  * slow walks send the next step on the room confirmation, not on the following prompt (`PromptStepSlow`).
+  * the map's Overall Hue (its colour schemes are not known) and the Pause room symbol are not there; links are drawn
+    in their kinds' colours and styles, but there is no editor for the link kinds.
 * Network backpressure: a server that sends faster than the UI thread can parse builds up a queue (memory, output
   latency). The UI stays responsive, but the queue is unbounded.
 * Preferences: the registry has the preferences aMUD implements; the others of cMUD's `%pref` list only read back what
