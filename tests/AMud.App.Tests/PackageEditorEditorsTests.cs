@@ -1,8 +1,11 @@
+using AMud.App.Services;
 using AMud.App.Tests.Support;
 using AMud.App.ViewModels;
 using AMud.App.Views;
 using AMud.Core.Mapping;
 using AMud.Core.Model;
+using AMud.Import;
+using AMud.Import.Cmud;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -14,15 +17,18 @@ namespace AMud.App.Tests;
 
 /// <summary>
 /// The package editor's own editors, as cMUD's: the path editor (direction buttons, the trashcan, Reverse, Expand,
-/// Collapse and the keypad) and the variable editor (string lists and database records in a table).
+/// Collapse and the keypad), the variable editor (string lists and database records in a table), and the package
+/// properties with Save Package As.
 /// </summary>
 public class PackageEditorEditorsTests
 {
     private sealed class Rig
     {
-        public Rig(params SettingItem[] items)
+        public Rig(params SettingItem[] items) : this(new Profile { Name = "Editors" }, items) { }
+
+        public Rig(Profile profile, params SettingItem[] items)
         {
-            Profile = new Profile { Name = "Editors" };
+            Profile = profile;
             foreach (var item in items) Profile.Root.Add(item);
             Editor = new SettingsEditorViewModel(Profile, _ => { }, () => Saves++);
         }
@@ -216,7 +222,132 @@ public class PackageEditorEditorsTests
 
         rig.Select<VariableNodeViewModel>("gold");
         Ui.Drain();
-        Assert.Empty(window.GetVisualDescendants().OfType<ListBox>().Where(l => l.Name == "VariableRows" && l.IsEffectivelyVisible));
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<ListBox>(), l => l.Name == "VariableRows" && l.IsEffectivelyVisible);
         window.Close();
+    }
+
+    // ------------------------------------------------------------------ package properties and Save Package As
+
+    /// <summary>A session with the package <c>combat.pkg</c> (one alias) loaded from <paramref name="dir"/>.</summary>
+    private static (Rig Rig, string File) LoadedPackage(TempDir dir)
+    {
+        var file = dir.File("combat.pkg");
+        var package = new Profile { Name = "combat" };
+        package.Root.Add(new Alias { Name = "fb", Script = "cast fireball" });
+        PackageExport.WriteFile(package, file);
+        var session = new Profile { Name = "Session" };
+        PackageLoader.SetPaths(session, [file]);
+        PackageLoader.LoadAll(session);
+        var rig = new Rig(session);
+        rig.Editor.SelectedPackage = rig.Editor.Packages.Single(p => p.IsLoadedPackage);
+        return (rig, file);
+    }
+
+    [AvaloniaFact]
+    public void Package_properties_rename_a_package_and_give_it_a_version_and_description_saved_with_its_file()
+    {
+        using var dir = new TempDir();
+        var (rig, file) = LoadedPackage(dir);
+        var editor = rig.Editor;
+        var properties = editor.CreatePackageProperties();
+        Assert.Equal("combat", properties.Name);
+        Assert.Equal(file, properties.File);
+        Assert.Contains("Load order: 1 of 1", properties.Details);
+
+        properties.Name = "My Combat Package";
+        properties.Version = "2.1";
+        properties.Description = "Fireballs and more";
+        properties.SaveCommand.Execute(null);
+        Assert.True(editor.IsDirty); // an unsaved edit, as any other
+        Assert.Equal("My Combat Package", editor.SelectedPackage!.Name); // the tab shows the package's name...
+        Assert.Equal("combat", editor.SelectedPackage.Node!.Folder.Name); // ...and its module keeps its own (cMUD's example)
+        Assert.Equal("combat", SettingsImporter.Import(file).Metadata?.Name ?? "combat"); // not written yet
+
+        editor.Save();
+        Assert.False(editor.IsDirty);
+        var written = SettingsImporter.Import(file).Metadata!;
+        Assert.Equal(("My Combat Package", "2.1", "Fireballs and more"), (written.Name, written.Version, written.Description));
+        Assert.Equal("cast fireball", Assert.Single(SettingsImporter.Import(file).Profile.All<Alias>()).Script);
+        Assert.Equal("2.1", editor.CreatePackageProperties().Version);
+    }
+
+    [AvaloniaFact]
+    public void Package_properties_Cancel_and_Revert_leave_them_as_they_were()
+    {
+        using var dir = new TempDir();
+        var (rig, _) = LoadedPackage(dir);
+        var properties = rig.Editor.CreatePackageProperties();
+        properties.Name = "Renamed";
+        properties.CancelCommand.Execute(null);
+        Assert.False(rig.Editor.IsDirty);
+        Assert.Equal("combat", rig.Editor.SelectedPackage!.Name);
+
+        properties = rig.Editor.CreatePackageProperties();
+        properties.Version = "3";
+        properties.SaveCommand.Execute(null);
+        Assert.True(rig.Editor.IsDirty);
+        rig.Editor.Revert();
+        Assert.False(rig.Editor.IsDirty);
+        Assert.Equal("", rig.Editor.CreatePackageProperties().Version);
+    }
+
+    [AvaloniaFact]
+    public void The_session_tab_edits_the_sessions_own_package_properties()
+    {
+        var rig = new Rig(new Alias { Name = "eb" });
+        rig.Editor.SelectedPackage = rig.Editor.Packages.Single(p => p.Kind == PackageTabKind.Session);
+        var properties = rig.Editor.CreatePackageProperties();
+        Assert.Equal("Editors", properties.Name);
+        Assert.False(properties.HasFile);
+        properties.Description = "My Aardwolf scripts";
+        properties.SaveCommand.Execute(null);
+        rig.Editor.Save();
+        Assert.Equal(1, rig.Saves);
+        Assert.Equal("My Aardwolf scripts", rig.Profile.TryGetCmudData()!.Package!.Description);
+        Assert.Contains("Description: My Aardwolf scripts", rig.Editor.PackageProperties());
+    }
+
+    [AvaloniaFact]
+    public void Save_Package_As_switches_a_loaded_package_to_the_new_file()
+    {
+        using var dir = new TempDir();
+        var (rig, file) = LoadedPackage(dir);
+        var editor = rig.Editor;
+        var copy = dir.File("mycombat.pkg");
+        Assert.True(editor.SavePackageAsTo(copy));
+        Assert.Equal(copy, editor.SelectedPackage!.File);
+        Assert.Equal([copy], PackageLoader.GetPaths(rig.Profile));
+        Assert.Equal(1, rig.Saves); // the package list is saved with the session
+        Assert.Equal("cast fireball", Assert.Single(SettingsImporter.Import(copy).Profile.All<Alias>()).Script);
+
+        // Save writes the package's edits to the new file; the old one is left as it was.
+        ((AliasNodeViewModel)editor.AllNodes().Single(n => n.Label == "fb")).Script = "cast lightning";
+        editor.Save();
+        Assert.Equal("cast lightning", Assert.Single(SettingsImporter.Import(copy).Profile.All<Alias>()).Script);
+        Assert.Equal("cast fireball", Assert.Single(SettingsImporter.Import(file).Profile.All<Alias>()).Script);
+
+        // The session loads it from there the next time.
+        var reloaded = new Profile { Name = "Session" };
+        PackageLoader.SetPaths(reloaded, PackageLoader.GetPaths(rig.Profile));
+        Assert.Empty(PackageLoader.LoadAll(reloaded));
+        Assert.Equal(copy, PackageLoader.Loaded(reloaded).Single().GetExtension(PackageLoader.PackageExtension));
+    }
+
+    [AvaloniaFact]
+    public void The_Package_Properties_window_edits_and_saves_the_changes()
+    {
+        using var dir = new TempDir();
+        var (rig, _) = LoadedPackage(dir);
+        var properties = rig.Editor.CreatePackageProperties();
+        var window = new PackagePropertiesWindow { DataContext = properties };
+        window.Show();
+        Ui.Drain();
+        Named<TextBox>(window, "PackageVersionBox").Text = "1.5";
+        Assert.Equal("1.5", properties.Version);
+        Assert.Contains("combat.pkg", window.GetVisualDescendants().OfType<SelectableTextBlock>().Single(t => t.IsEffectivelyVisible).Text);
+        properties.SaveCommand.Execute(null);
+        Ui.Drain();
+        Assert.False(window.IsVisible);
+        Assert.Equal("1.5", rig.Editor.PackageMetadataOf(rig.Editor.SelectedPackage!.Node!.Folder).Version);
     }
 }

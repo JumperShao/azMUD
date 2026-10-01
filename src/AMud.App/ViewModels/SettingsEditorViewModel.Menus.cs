@@ -46,21 +46,6 @@ public sealed partial class SettingsEditorViewModel
 
     // ------------------------------------------------------------------ File
 
-    /// <summary>
-    /// File › Save Package As: the package tab's settings (every setting for All) written to a new file, as a cMUD package,
-    /// cMUD XML or an aMUD package. cMUD then uses the new file for the package; aMUD's session keeps loading the package
-    /// from where it was, so this is an export of the whole tab (Export… writes the selected class).
-    /// </summary>
-    [RelayCommand]
-    private async Task SavePackageAs()
-    {
-        if (PickSaveFile is null) return;
-        var (name, _) = ExportTarget(selectedClass: false);
-        var path = await PickSaveFile($"Save {name} As", name + ".pkg",
-            [new FileFilter("cMUD package", "*.pkg"), XmlFilter, new FileFilter("aMUD package", "*.json")]);
-        if (path is not null) ExportTo(path, selectedClass: false);
-    }
-
     /// <summary>File › Export XML (All): the package tab's settings as one cMUD XML file.</summary>
     [RelayCommand]
     private async Task ExportAllXml()
@@ -206,46 +191,6 @@ public sealed partial class SettingsEditorViewModel
         if (Packages.FirstOrDefault(p => ReferenceEquals(p.Node, node)) is { } tab) SelectedPackage = tab;
         Selected = node;
         StatusText = $"New {node.KindName.ToLowerInvariant()}: not saved yet.";
-    }
-
-    /// <summary>
-    /// Edit › Package Properties: what the package tab is (cMUD's properties screen; aMUD's packages have no description
-    /// or version to edit).
-    /// </summary>
-    [RelayCommand]
-    private async Task ShowPackageProperties()
-    {
-        var text = PackageProperties();
-        if (Ask is null) StatusText = text.ReplaceLineEndings(" · ");
-        else await Ask(text, ["Close"]);
-    }
-
-    /// <summary>The Package Properties text of the selected package tab.</summary>
-    public string PackageProperties()
-    {
-        var tab = SelectedPackage ?? Packages[0];
-        var nodes = tab switch
-        {
-            { Kind: PackageTabKind.Package, Node: { } n } => [n],
-            { Kind: PackageTabKind.Session } => Nodes.Where(n => !IsPackageNode(n)).ToList(),
-            _ => Nodes.ToList(),
-        };
-        var all = Walk(nodes).ToList();
-        var sb = new StringBuilder();
-        sb.AppendLine($"Package: {tab.Name}");
-        sb.AppendLine("Kind: " + tab switch
-        {
-            { Kind: PackageTabKind.All } => "every setting of the session and its packages",
-            { Kind: PackageTabKind.Session } => "the session's own settings (saved with the session)",
-            { IsLoadedPackage: true } => "a shared package (Save writes it back)",
-            { Node: { } n } => n.KindName.ToLowerInvariant() + " in the session",
-            _ => "",
-        });
-        if (tab.File is { } file) sb.AppendLine($"File: {file}");
-        if (tab.IsLoadedPackage && tab.Node is { } module && PackageLoader.Loaded(Profile).ToList() is var loaded && loaded.IndexOf(module.Folder) is var at and >= 0)
-            sb.AppendLine($"Load order: {at + 1} of {loaded.Count}");
-        sb.Append($"Contents: {all.Count(n => !n.IsClass)} settings in {all.Count(n => n.IsClass)} classes");
-        return sb.ToString();
     }
 
     // ------------------------------------------------------------------ View: toolbars and panels

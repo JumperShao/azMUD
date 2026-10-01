@@ -165,6 +165,25 @@ public static class PackageLoader
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
 
+    /// <summary>
+    /// After Save Package As: the profile's package list names <paramref name="newFile"/> where it named the package
+    /// (its library name, or <paramref name="oldFile"/>), relative to the session folder when it is inside it. Added when
+    /// the package was not on the list.
+    /// </summary>
+    public static void ReplaceEntry(Profile profile, ClassFolder module, string? oldFile, string newFile, string? sessionDirectory = null, PackageLibrary? library = null)
+    {
+        var entry = sessionDirectory is not null && AppPaths.IsInside(newFile, sessionDirectory)
+            ? Path.GetRelativePath(sessionDirectory, newFile)
+            : newFile;
+        var paths = GetPaths(profile).ToList();
+        var at = paths.FindIndex(p => IsLibraryReference(p)
+            ? string.Equals(p, module.Name, StringComparison.OrdinalIgnoreCase) && (oldFile is null || AppPaths.IsInside(oldFile, (library ?? PackageLibrary.Default).Directory))
+            : string.Equals(SafeResolve(p, sessionDirectory, library), oldFile, AppPaths.PathComparison));
+        if (at >= 0) paths[at] = entry;
+        else paths.Add(entry);
+        SetPaths(profile, paths);
+    }
+
     /// <summary>Removes the loaded package called <paramref name="name"/> (or loaded from that file). False if none is.</summary>
     public static bool Unload(Profile profile, string name)
     {
