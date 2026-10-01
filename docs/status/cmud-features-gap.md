@@ -30,8 +30,8 @@ Features (§1–§18, one row per feature):
 
 | Status | Rows | of which planned or in progress |
 |---|---:|---:|
-| Implemented | 177 | 2 |
-| Partial | 43 | 1 |
+| Implemented | 190 | 2 |
+| Partial | 30 | 1 |
 | Missing | 6 | 0 |
 | N/A | 14 | – |
 | In progress (new code, no cMUD equivalent) | 2 | 2 |
@@ -41,18 +41,18 @@ Preferences (§19, one row per cMUD `%pref` ID; details and scopes in §19):
 
 | Status | IDs |
 |---|---:|
-| Implemented | 215 |
-| Partial | 27 |
-| Missing | 33 |
+| Implemented | 227 |
+| Partial | 24 |
+| Missing | 24 |
 | N/A | 50 |
 | **Total** | **325** |
 
 Another 50 preferences have no `%pref` ID, and the map file's `.ini` preferences are listed separately in §19.17.
 
-In short, the scripting engine, the protocols, import and the mapper core are close to cMUD. The largest gaps are all
-in the user interface: the package editor (cMUD's pretty-printing options, undo), windows (customizable
-toolbars, a window's own settings) and the command line (auto-correct). Since September 2026 aMUD has a preferences framework like cMUD's: a registry
-of 186 preferences under cMUD's `%pref` IDs where cMUD has
+In short, the scripting engine, the protocols, import and the mapper core are close to cMUD. The largest gaps left are
+in the user interface: customizable toolbars and menus, a capture window's own settings, auto-correct, and the
+database window. Since September 2026 aMUD has a preferences framework like cMUD's: a registry
+of the preferences under cMUD's `%pref` IDs where cMUD has
 one, on 11 categories of a Preferences window with a search, "All sessions" values that each session can override, and
 `%pref` stored and re-applied per cMUD's rules (§19). What is left are the options aMUD has no feature for (auto-correct,
 Pueblo). Since late September 2026 aMUD also has cMUD's
@@ -491,9 +491,9 @@ aMUD's own (`RestoreWindow`, `RestoreSessions`, `WindowMaximized`, `MXPTags`, `M
 
 | aMUD status | IDs |
 |---|---:|
-| Implemented | 215 |
-| Partial | 27 |
-| Missing | 33 |
+| Implemented | 227 |
+| Partial | 24 |
+| Missing | 24 |
 | N/A | 50 |
 
 A further 50 options have no `%pref` ID (19 implemented, 9 partial, 16 missing, 6 N/A): 18 from the help pages, 31
