@@ -13,13 +13,21 @@ public enum WindowUnit
     Characters,
 }
 
-/// <summary>A #MAKEWINDOW coordinate: pixels, a percentage of the screen or characters.</summary>
-public readonly record struct WindowCoordinate(double Value, WindowUnit Unit)
+/// <summary>
+/// A #MAKEWINDOW coordinate: pixels, a percentage of the screen or characters. <paramref name="FromEnd"/>: an MXP
+/// &lt;FRAME&gt; position given as a negative number, measured from the right (or bottom) edge.
+/// </summary>
+public readonly record struct WindowCoordinate(double Value, WindowUnit Unit, bool FromEnd = false)
 {
-    /// <summary>Parses <c>200</c>, <c>50%</c> or <c>10c</c>; null for anything else.</summary>
-    public static WindowCoordinate? Parse(string? text)
+    /// <summary>
+    /// Parses <c>200</c>, <c>50%</c> or <c>10c</c>; null for anything else. With <paramref name="allowNegative"/> (an MXP
+    /// frame's Left and Top) a negative value is <see cref="FromEnd"/>.
+    /// </summary>
+    public static WindowCoordinate? Parse(string? text, bool allowNegative = false)
     {
         var t = text?.Trim() ?? "";
+        if (allowNegative && t.StartsWith('-'))
+            return Parse(t[1..]) is { } fromEnd ? fromEnd with { FromEnd = true } : null;
         if (t.Length == 0) return null;
         var unit = WindowUnit.Pixels;
         if (t.EndsWith('%'))
@@ -86,7 +94,15 @@ public sealed record MakeWindowOptions
     /// Reads the options as <c>SessionUi.OpenWindow</c> gets them from the engine (keys lower case, flags with an empty
     /// value). cMUD's spelling <c>persistant</c> and the correct <c>persistent</c> are both accepted.
     /// </summary>
-    public static MakeWindowOptions Parse(IReadOnlyDictionary<string, string> options)
+    public static MakeWindowOptions Parse(IReadOnlyDictionary<string, string> options) => Parse(options, mxpFrame: false);
+
+    /// <summary>
+    /// MXP's &lt;FRAME&gt; has #MAKEWINDOW's options (Name, Title, Internal, Align, Left, Top, Width, Height, Scrolling,
+    /// Floating): read as #MAKEWINDOW's, with the MXP spec's negative Left and Top measured from the right and bottom.
+    /// </summary>
+    public static MakeWindowOptions ParseFrame(IReadOnlyDictionary<string, string> attributes) => Parse(attributes, mxpFrame: true);
+
+    private static MakeWindowOptions Parse(IReadOnlyDictionary<string, string> options, bool mxpFrame)
     {
         string? Get(string key) => options.FirstOrDefault(kv => string.Equals(kv.Key.Trim(), key, StringComparison.OrdinalIgnoreCase)).Value;
         bool Has(string key) => options.Keys.Any(k => string.Equals(k.Trim(), key, StringComparison.OrdinalIgnoreCase));
@@ -105,8 +121,8 @@ public sealed record MakeWindowOptions
             Internal = Flag("internal"),
             Align = align,
             Floating = Flag("floating"),
-            Left = WindowCoordinate.Parse(Get("left")),
-            Top = WindowCoordinate.Parse(Get("top")),
+            Left = WindowCoordinate.Parse(Get("left"), mxpFrame),
+            Top = WindowCoordinate.Parse(Get("top"), mxpFrame),
             Width = WindowCoordinate.Parse(Get("width")),
             Height = WindowCoordinate.Parse(Get("height")),
             Title = Get("title") is { Length: > 0 } title ? title.Trim().Trim('"') : null,
@@ -125,10 +141,12 @@ public sealed record MakeWindowOptions
         var width = Width?.Resolve(screenWidth, charWidth) ?? defaultWidth;
         var height = Height?.Resolve(screenHeight, charHeight) ?? defaultHeight;
         var placed = Left is not null || Top is not null; // one given: the other is the screen's edge
+        static double Position(WindowCoordinate? c, double extent, double charExtent) => c is not { } v ? 0
+            : v.FromEnd ? Math.Max(0, extent - v.Resolve(extent, charExtent)) : v.Resolve(extent, charExtent);
         return new WindowBounds
         {
-            X = placed ? screenX + (Left?.Resolve(screenWidth, charWidth) ?? 0) : double.NaN,
-            Y = placed ? screenY + (Top?.Resolve(screenHeight, charHeight) ?? 0) : double.NaN,
+            X = placed ? screenX + Position(Left, screenWidth, charWidth) : double.NaN,
+            Y = placed ? screenY + Position(Top, screenHeight, charHeight) : double.NaN,
             Width = Math.Max(80, width),
             Height = Math.Max(40, height),
         };

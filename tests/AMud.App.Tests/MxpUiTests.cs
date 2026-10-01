@@ -1,3 +1,4 @@
+using AMud.App.Docking;
 using AMud.App.Tests.Support;
 using AMud.App.ViewModels;
 using AMud.Client.Mxp;
@@ -50,6 +51,51 @@ public class MxpUiTests
         Assert.DoesNotContain("row one", TransportHarness.Lines(tab));
 
         await Receive(h, tab, Secure + "<FRAME Name=Map Action=CLOSE>\r\n", () => tab.FindNamedWindow("Map") is null, "the frame closed");
+    }
+
+    [AvaloniaFact]
+    public async Task Frames_take_their_size_and_position()
+    {
+        var (h, tab) = await Connect();
+        await using var _ = h;
+        tab.Layout.ScreenArea = () => (0, 0, 1600, 1000, 1);
+        tab.Layout.MainArea = () => (1000, 700);
+
+        // Floating at Left/Top, Width × Height (pixels, % of the screen, characters); a negative Left from the right edge.
+        await Receive(h, tab, Secure + "<FRAME Name=Chat Left=100 Top=10% Width=400 Height=200 Scrolling=no>\r\n",
+            () => tab.FindNamedWindow("Chat") is not null, "the Chat frame");
+        var chat = tab.FindNamedWindow("Chat")!;
+        var floating = tab.Layout.WindowOf(tab.Layout.WindowTool(chat)!)!;
+        Assert.Equal((100d, 100d, 400d, 200d), (floating.X, floating.Y, floating.Width, floating.Height));
+        Assert.False(chat.IsScrolling);
+        await Receive(h, tab, Secure + "<FRAME Name=Corner Left=-300 Top=0 Width=300 Height=50%>\r\n",
+            () => tab.FindNamedWindow("Corner") is not null, "the Corner frame");
+        var corner = tab.Layout.WindowOf(tab.Layout.WindowTool(tab.FindNamedWindow("Corner")!)!)!;
+        Assert.Equal((1300d, 0d, 300d, 500d), (corner.X, corner.Y, corner.Width, corner.Height));
+
+        // Internal: docked at its edge, its Width beside the output or its Height above it (a share of the tab).
+        await Receive(h, tab, Secure + "<FRAME Name=Side Internal Align=Right Width=30%>\r\n",
+            () => tab.FindNamedWindow("Side") is not null, "the Side frame");
+        var side = tab.Layout.WindowTool(tab.FindNamedWindow("Side")!)!;
+        Assert.Equal(DockIds.Right, tab.Layout.DockIdOf(side));
+        Assert.Equal(0.3, tab.Layout.DockProportionOf(side), 3);
+        await Receive(h, tab, Secure + "<FRAME Name=Banner Internal Align=Top Height=140>\r\n",
+            () => tab.FindNamedWindow("Banner") is not null, "the Banner frame");
+        var banner = tab.Layout.WindowTool(tab.FindNamedWindow("Banner")!)!;
+        Assert.Equal(DockIds.Top, tab.Layout.DockIdOf(banner));
+        Assert.Equal(0.2, tab.Layout.DockProportionOf(banner), 3);
+    }
+
+    [Fact]
+    public void Frame_attributes_parse_as_MakeWindow_options_with_negative_positions()
+    {
+        var o = MakeWindowOptions.ParseFrame(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            { ["name"] = "Map", ["left"] = "-20c", ["top"] = "-10%", ["width"] = "20c", ["height"] = "10%", ["scrolling"] = "no" });
+        Assert.Equal(new WindowCoordinate(20, WindowUnit.Characters, FromEnd: true), o.Left);
+        Assert.False(o.Scrolling);
+        var b = o.Bounds(0, 0, 1000, 800, 8, 16);
+        Assert.Equal((840d, 720d, 160d, 80d), (b.X, b.Y, b.Width, b.Height));
+        Assert.Null(MakeWindowOptions.Parse(new Dictionary<string, string> { ["left"] = "-20" }).Left); // #MAKEWINDOW: no negatives
     }
 
     [AvaloniaFact]

@@ -482,6 +482,37 @@ public sealed class SessionLayout : ObservableObject
         RaiseChanged();
     }
 
+    /// <summary>
+    /// The size of the tab's dock area in device-independent units (an internal MXP frame's size is a share of it). Set
+    /// by the view; tests and a tab not shown yet use 1000×700.
+    /// </summary>
+    public Func<(double Width, double Height)?>? MainArea { get; set; }
+
+    /// <summary>
+    /// MXP &lt;FRAME Internal Width Height&gt;: the docked tool's dock takes the frame's size from its split (the width beside
+    /// the output, the height above or below it; pixels, a percentage of the tab or characters), and its neighbours share
+    /// the rest as before. The dock's other tabs, if any, get the same size.
+    /// </summary>
+    public void SizeDocked(SessionTool tool, WindowCoordinate? width, WindowCoordinate? height, double charWidth, double charHeight)
+    {
+        if (_frozen || Locate(tool) is not { Window: null, Hidden: false, Dock: IDock dock } || dock.Owner is not IProportionalDock split) return;
+        var horizontal = split.Orientation == Orientation.Horizontal;
+        if ((horizontal ? width : height) is not { } size) return;
+        var (areaWidth, areaHeight) = MainArea?.Invoke() is { Width: > 0, Height: > 0 } area ? area : (1000, 700);
+        var extent = horizontal ? areaWidth : areaHeight;
+        var share = Math.Clamp(size.Resolve(extent, horizontal ? charWidth : charHeight) / extent, 0.05, 0.9);
+        var siblings = (split.VisibleDockables ?? []).Where(d => d is not IProportionalDockSplitter && !ReferenceEquals(d, dock)).ToList();
+        var others = siblings.Sum(d => double.IsFinite(d.Proportion) ? d.Proportion : 0);
+        foreach (var sibling in siblings)
+            if (double.IsFinite(sibling.Proportion) && others > 0) sibling.Proportion = sibling.Proportion / others * (1 - share);
+        dock.Proportion = share;
+        RaiseChanged();
+    }
+
+    /// <summary>The share of its split the docked tool's dock has (NaN when not docked; tests).</summary>
+    internal double DockProportionOf(SessionTool tool) =>
+        Locate(tool) is { Window: null, Hidden: false, Dock: IDock dock } ? dock.Proportion : double.NaN;
+
     // ------------------------------------------------------------------ save / restore
 
     /// <summary>
