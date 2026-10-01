@@ -280,6 +280,12 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
     }
 
     /// <summary>Shows a modeless tool window for <paramref name="key"/>, re-activating it if already open.</summary>
+    public void ShowMcpEditor(McpEditorViewModel editor)
+    {
+        var window = new McpEditorWindow { DataContext = editor };
+        window.Show(owner);
+    }
+
     public void ShowLogViewer(LogViewerViewModel log)
     {
         var window = new LogViewerWindow { DataContext = log };

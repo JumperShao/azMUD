@@ -120,6 +120,21 @@ public sealed class ClientSessionOptions
     public bool EnableMcp { get; set; } = true;
 
     /// <summary>
+    /// cMUD's <c>DoPueblo</c>: Pueblo emulation, the subset of Pueblo's HTML that cMUD reads in its MXP engine
+    /// (<see cref="Mxp.MxpProcessor.Pueblo"/>). Needs <see cref="EnableMxp"/>.
+    /// </summary>
+    public bool EnablePueblo { get; set; } = true;
+
+    /// <summary>
+    /// cMUD's <c>PuebloDetect</c>: "This world is Pueblo … enhanced" from the MUD is answered with
+    /// <c>PUEBLOCLIENT 2.01</c> and turns Pueblo emulation on (cMUD does it with a trigger that runs #PUEBLO).
+    /// </summary>
+    public bool DetectPueblo { get; set; } = true;
+
+    /// <summary>cMUD's <c>PuebloPopup</c>: Pueblo's <c>&lt;xch_pane&gt;</c> may open windows.</summary>
+    public bool PuebloPopups { get; set; } = true;
+
+    /// <summary>
     /// How many displayed lines the session keeps for scripts (<see cref="ClientSession.RecentLines"/>: #CAPTURE n,
     /// #SCROLL, %line(n)). 0 keeps none.
     /// </summary>

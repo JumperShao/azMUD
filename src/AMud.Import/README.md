@@ -27,7 +27,7 @@ IReadOnlyList<DirectionSetting> dirs = r.Directions;      // shorthand for profi
 | aMUD native JSON | `"format": "amud-profile"`, `.json` | `NativeProfileSerializer` |
 | cMUD session folder | directory containing a `.pkg` | `CmudSessionImporter` |
 | mapper `.ini` | `.ini` | options only |
-| zMUD binary `.mud` | binary content | throws `UnsupportedFormatException` (convert it in cMUD first) |
+| zMUD binary `.MUD` settings | binary content (`ZMudSettingsFile.LooksLikeMud`) | `ZMudSettingsReader` (converted from zMUD, with a Compatibility Report) |
 
 Fatal problems throw `SettingsImportException` (or a subclass). Everything else is an `ImportWarning` with a severity
 (`Info` = relies on an inferred/unverified encoding, `Warning` = not exactly representable, `Error` = skipped) and a stable
@@ -157,6 +157,18 @@ runs its Compatibility Report (KB 2786). aMUD's text reader offers the same for 
   `SpecialAliasEvent(name)` names the cMUD event that replaced a zMUD special alias (`atconnect` → `onConnect`). The
   App's Tools › Check Scripts (the package-wide Compatibility Report) uses both, beside its own zScript parse of each
   script.
+
+### zMUD settings files (`.MUD`)
+
+`ZMudSettingsFile.Read(path)` decodes a zMUD binary settings file (docs/formats/zmud-mud-file.md; both layouts seen in
+the files shipped with zMUD 7.21): classes, macros, aliases, variables, paths, triggers, directions, buttons and the
+status line. `ZMudSettingsReader.ReadFile(path)` (what `SettingsImporter.Import` uses for `SettingsFormat.ZMudSettings`)
+converts them as cMUD does when it converts a `.MUD`: `|` class paths nest, aliases get Auto Append, the special aliases
+become events, scripts go through `ZMudScriptConverter`, `[expr]` values become `(expr)`, macros get zMUD key names,
+type-2 triggers become alarms, and the result has a Compatibility Report. Option bytes with values no sample has are
+reported as `unverified-bits` Info warnings; the child windows, colours, speed menu, tab completion and preferences at
+the end of the file are not read (an Info warning says so). Detection is by content (`ZMudSettingsFile.LooksLikeMud`),
+so the extension does not matter; a binary `.mud` that is not one of the known layouts throws `UnsupportedFormatException`.
 
 ## Session folders
 

@@ -3195,6 +3195,7 @@ Entry layout:
 
 - Sends the Pueblo emulation acknowledgement to the MUD.
 - It is used internally by the trigger that responds to "This MUD is Pueblo Enhanced", and can be used manually.
+- aMUD: sends `PUEBLOCLIENT 2.01 md5="…"` (cMUD's version) and turns Pueblo emulation on in the session (unless `DoPueblo` is off); the client's own detection (`PuebloDetect`) does the same without a trigger.
 
 ### #PW
 

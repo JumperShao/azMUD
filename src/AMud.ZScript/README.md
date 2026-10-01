@@ -405,7 +405,6 @@ The commands create and use the Core settings model directly:
 | A statement that waits for a dialog function (`%prompt`...) runs again when the dialog is answered. | Side effects earlier in the same statement (e.g. `%pop` before the `%prompt`) happen twice. |
 | Dialog functions cannot wait in host evaluations (`Evaluate`: gauges, expression triggers) or in `Run`. | An open dialog gives an empty result and a warning there. |
 | Trigger patterns using `%t` that the host has already compiled are not recompiled when the directions change. | `CompiledPattern` can only report variable dependencies; the engine's own pattern cache does follow direction changes. |
-| `#PUEBLO` sends the Pueblo acknowledgement only. | The client has no Pueblo HTML mode; MXP covers the same tags when the MUD offers it. |
 | MCP (`%mcp`) negotiates only the `mcp-negotiate` package. | Other packages' messages are still received and kept for `%mcp`; scripts answer them with #SEND. |
 | `#STYLE` fonts and sizes only reach the UI for system styles (0-4). | A `StyledLine` run has no font; user styles apply colours and attributes. |
 | `#DEFAULT` cannot change the class character (position 10). | Class paths always use `/` (the Core settings model has no class character). |

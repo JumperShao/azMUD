@@ -404,7 +404,7 @@ public class PreferencesTests
             "TabExpandAliases", "TabOutputWords", "ForceLower", "HistoryNum", "HistoryMinLength", "BellColumn", "ColumnNum",
             "ScrollOnInput", "HistoryPrefix", "CommandLinePosition"], Ids("User Interface/Command line"));
         Assert.Equal(["CharMode", "LocalEcho", "KeypadNav"], Ids("Session/Keyboard"));
-        Assert.Equal(["DoVT100", "DoMCP", "TelnetOptions", "DoMXP", "DoMCCP", "DoNAWS", "DoEOR", "TermType"], Ids("Session/Emulation").Take(8));
+        Assert.Equal(["DoVT100", "DoMCP", "DoPueblo", "TelnetOptions", "DoMXP", "DoMCCP", "DoNAWS", "DoEOR", "TermType"], Ids("Session/Emulation").Take(9));
         Assert.Equal(["SpellCheck", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst", "SpellCheckEditor"], Ids("User Interface/Spelling"));
         Assert.Equal(["Toolbar1", "Toolbar2", "Toolbar3", "Toolbar4", "DefButtonWidth", "DefButtonHeight", "ButtonBarStyle"], Ids("User Interface/Buttons"));
         Assert.Equal(["LogCommands", "LogAfterTrig", "LogANSI", "LogTimestamps", "SaveScrollback", "LogGagged"], Ids("Session/Logging"));
@@ -414,8 +414,8 @@ public class PreferencesTests
         Assert.Equal(["AutoConnect", "ConnTime", "ConnTime2", "ConnTimeout", "ConnTimer"], Ids("Network/Connection").Take(5));
         Assert.Equal(["ANSIBold", "ANSIUnderline", "ANSIBlink", "ANSIReverse", "ANSIStrike"], Ids("ANSI Colors/Attributes"));
         Assert.Equal(["DoMSP", "EchoMSP", "InlineMSP", "DownloadSound", "DownloadPlay", "SoundURL"], Ids("MSP/Sound Protocol (MSP) Options"));
-        Assert.Equal(["ReportRelocate", "MXPCommandMenu", "MXPStatus", "DownloadImage", "MXPGauges", "MXPStatbar", "MXPDebug"],
-            Ids("MXP/MXP/HTML Options").Take(7));
+        Assert.Equal(["ReportRelocate", "PuebloDetect", "PuebloPopup", "MXPCommandMenu", "MXPStatus", "DownloadImage", "MXPGauges", "MXPStatbar", "MXPDebug"],
+            Ids("MXP/MXP/HTML Options").Take(9));
         Assert.Equal(["iComChar", "ComCharEn", "iSepChar", "SepCharEn"], Ids("Scripting/Special Characters").Take(4));
         Assert.Equal(["iLineQuoteChar", "LineQuoteCharEn", "iHistChar"], Ids("Scripting/Special Characters").SkipWhile(id => id != "iLineQuoteChar").Take(3));
         // cMUD's pretty printing after the syntax editor colours, in %pref's order.

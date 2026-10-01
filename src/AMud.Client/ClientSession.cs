@@ -124,7 +124,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         {
             if (IsConnected) _telnet.SendData(Encoding.GetBytes(reply));
         };
-        _mcp = new McpSession(line => SendRaw(line + "\r\n"));
+        _mcp = CreateMcp();
 
         Triggers = new TriggerProcessor(this, _time, new AnsiEncoder(Options.Ansi.Palette, Options.Ansi.BoldAsBright));
         Alarms = new AlarmScheduler(this, _time);
@@ -411,7 +411,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         _msdp.Clear();
         _colorCodes = ColorCodeTranslator.For(Profile);
         ResetPromptState();
-        _mcp = new McpSession(line => SendRaw(line + "\r\n"));
+        _mcp = CreateMcp();
         _connectedAt = _time.GetUtcNow();
         Statistics.Connections++;
 
@@ -734,6 +734,9 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             }
         }
         if (Options.EnableMsp && ExtractMsp(line)) gagged = true;
+        if (Options.DetectPueblo && Options.EnablePueblo && !IsPuebloActive && line.Text.Contains("Pueblo", StringComparison.OrdinalIgnoreCase)
+            && PuebloBanner.IsMatch(line.Text))
+            StartPueblo();
         Statistics.LinesReceived++;
         // cMUD's LogAfterTrig off: the log gets the line before the triggers change it.
         var beforeTriggers = Options.LogAfterTriggers || Log is null || gagged ? null : (received ?? line).Clone();
@@ -882,6 +885,28 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     /// <inheritdoc />
     public void ControlMedia(string command) => MediaCommand?.Invoke(this, command);
 
+    /// <summary>True once Pueblo emulation is on for this connection (detected, or #PUEBLO).</summary>
+    public bool IsPuebloActive => _mxp is { Pueblo: true };
+
+    /// <summary>
+    /// #PUEBLO and the detection of "This world is Pueblo … enhanced": sends <c>PUEBLOCLIENT 2.01</c> and turns Pueblo
+    /// emulation on (MXP's engine reads Pueblo's tags from then on), unless <c>DoPueblo</c> or <c>DoMXP</c> is off.
+    /// </summary>
+    public void StartPueblo()
+    {
+        SendRaw(PuebloReply.Text());
+        if (!Options.EnablePueblo) return;
+        ActivateMxp();
+        if (_mxp is null) return;
+        _mxp.Pueblo = true;
+        _mxp.PuebloPopups = Options.PuebloPopups;
+        Diagnostic?.Invoke(this, "Pueblo emulation on");
+    }
+
+    /// <summary>cMUD's Pueblo detection trigger: "This world is Pueblo * enhanced" (the version optional).</summary>
+    private static readonly System.Text.RegularExpressions.Regex PuebloBanner =
+        new(@"^\s*This world is Pueblo\b.*\benhanced", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     /// <inheritdoc />
     public IReadOnlyDictionary<string, string> MxpEntities => _mxp?.Entities ?? new Dictionary<string, string>();
 
@@ -890,6 +915,25 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
 
     /// <inheritdoc />
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> McpData => _mcp.Data;
+
+    /// <summary>
+    /// The server sent text to edit (MCP <c>dns-org-mud-moo-simpleedit</c>); answer with <see cref="SendMcpEdit"/>, or
+    /// do nothing to discard it. Raised on the thread that reads from the network.
+    /// </summary>
+    public event EventHandler<McpEditRequest>? McpEditRequested;
+
+    /// <summary>Sends edited text back to the server (MCP <c>dns-org-mud-moo-simpleedit-set</c>).</summary>
+    public void SendMcpEdit(McpEditRequest request, string content)
+    {
+        if (IsConnected) _mcp.SendSimpleEdit(request, content);
+    }
+
+    private McpSession CreateMcp()
+    {
+        var mcp = new McpSession(line => SendRaw(line + "\r\n"));
+        mcp.EditRequested += request => McpEditRequested?.Invoke(this, request);
+        return mcp;
+    }
 
     /// <summary>
     /// #DEBUGFILE: logs incoming data as received to <paramref name="rawPath"/> (replay it with <see cref="ReplayData"/>)

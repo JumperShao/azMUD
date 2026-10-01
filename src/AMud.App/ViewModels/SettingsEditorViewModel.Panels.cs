@@ -208,7 +208,7 @@ public sealed partial class SettingsEditorViewModel
     private async Task LoadPackage()
     {
         if (PickFile is null) return;
-        var path = await PickFile("Load Package", [new FileFilter("cMUD packages and exports", ["*.pkg", "*.xml", "*.txt", "*.json"])]);
+        var path = await PickFile("Load Package", [new FileFilter("cMUD packages and exports, zMUD settings", ["*.pkg", "*.xml", "*.txt", "*.json", "*.mud"])]);
         if (path is null) return;
         try
         {

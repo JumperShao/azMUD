@@ -414,6 +414,7 @@ public sealed partial class SessionViewModel
         c.MediaCommand += OnMediaCommand;
         c.Bell += OnBell;
         c.MxpTagReceived += OnMxpTag;
+        c.McpEditRequested += OnMcpEditRequested;
         c.Triggers.Fired += OnTriggerFired;
         if (client.Scripting is { } scripting)
         {
@@ -444,6 +445,7 @@ public sealed partial class SessionViewModel
             c.MediaCommand -= OnMediaCommand;
             c.Bell -= OnBell;
             c.MxpTagReceived -= OnMxpTag;
+            c.McpEditRequested -= OnMcpEditRequested;
             c.Triggers.Fired -= OnTriggerFired;
         }
         _featureClient = null;
@@ -498,6 +500,22 @@ public sealed partial class SessionViewModel
     private void OnMediaCommand(object? sender, string command) => _sound?.Command(command);
 
     private void OnBell(object? sender, EventArgs e) => _sound?.Beep();
+
+    /// <summary>MCP simpleedit: opens the editor; Save sends the text back on this session's connection.</summary>
+    private void OnMcpEditRequested(object? sender, AMud.Client.Mcp.McpEditRequest request)
+    {
+        if (sender is not AMud.Client.ClientSession client) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            var editor = new McpEditorViewModel(request, SessionName, client.SendMcpEdit);
+            McpEditors.Add(editor);
+            editor.CloseRequested += (_, _) => McpEditors.Remove(editor);
+            Shell.Windows.ShowMcpEditor(editor);
+        });
+    }
+
+    /// <summary>The MCP editors open for this session.</summary>
+    public List<McpEditorViewModel> McpEditors { get; } = new();
 
     private void OnSoundProblem(string message) => Dispatcher.UIThread.Post(() => StatusText = message);
 

@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using AMud.Core.Model;
 using AMud.Core.Scripting;
 using AMud.Core.Text;
@@ -198,9 +196,9 @@ internal static partial class CommandRegistrations
         });
         Reg("PUEBLO", c =>
         {
-            // The Pueblo client acknowledgement ("PUEBLOCLIENT version md5=checksum"), as Pueblo clients send it.
-            var checksum = Convert.ToHexStringLower(MD5.HashData(Encoding.UTF8.GetBytes(Guid.NewGuid().ToString())));
-            c.Host.SendRaw($"PUEBLOCLIENT 2.50 md5=\"{checksum}\"\r\n");
+            // The Pueblo client acknowledgement ("PUEBLOCLIENT 2.01 md5=checksum"); a client session also turns Pueblo
+            // emulation on, as cMUD's detection trigger does.
+            c.Host.StartPueblo();
             return Flow.Normal;
         });
 

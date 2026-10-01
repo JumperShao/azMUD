@@ -146,6 +146,9 @@ public sealed partial class SessionViewModel
             o.Proxy = ConnectionPreferences.ProxyFor(p, profile);
             telnet.EnableGmcp = p.GetBool("DoGMCP", profile);
             o.EnableMcp = p.GetBool("DoMCP", profile);
+            o.EnablePueblo = p.GetBool("DoPueblo", profile);
+            o.DetectPueblo = p.GetBool("PuebloDetect", profile);
+            o.PuebloPopups = p.GetBool("PuebloPopup", profile);
             o.Ansi.Vt100 = p.GetBool("DoVT100", profile); // read by the parser as text arrives
             o.EnableMxp = telnet.EnableMxp = p.GetBool("DoMXP", profile);
             o.EnableMsp = telnet.EnableMsp = p.GetBool("DoMSP", profile);

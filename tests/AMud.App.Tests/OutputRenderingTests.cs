@@ -106,6 +106,69 @@ public class OutputRenderingTests
     }
 
     [AvaloniaFact]
+    public async Task A_click_on_an_image_map_sends_the_link_with_the_coordinates()
+    {
+        // MXP: <SEND href="go"><IMAGE map.png ISMAP></SEND>: a click sends "go?X,Y", X and Y on the image.
+        using var dir = new TempDir();
+        WritePng(Path.Combine(dir.Path, "images", "map.png"), 40, 30);
+        WritePng(Path.Combine(dir.Path, "images", "wide.png"), 800, 40);
+        var images = new SessionImages(() => dir.Path, () => false, new InlineImageCache());
+        var buffer = new OutputBuffer(100);
+        var link = AMud.Client.Mxp.MxpLink.ForSend(["go"]).Format();
+        StyledLine MapLine(InlineImage image)
+        {
+            var l = new StyledLine("Map: ");
+            l.Append(InlineImage.Placeholder.ToString(), TextStyle.Default with { Image = image, Link = link });
+            return l;
+        }
+        var line = MapLine(new InlineImage("map.png") { IsMap = true });
+        buffer.Append(line);
+        var (view, window) = Show(buffer, width: 400, configure: v => v.ImageSource = images);
+        await Ui.WaitUntil(() => images.Get(new InlineImage("map.png")) is not null, what: "the image loaded");
+        Ui.Drain();
+        window.UpdateLayout();
+        var clicked = new List<string>();
+        view.LinkClicked += (_, e) => clicked.Add(e.Link);
+
+        var textLeft = view.Padding.Left + view.Gutter;
+        var bottom = window.Height - view.Padding.Bottom;
+        var box = view.CharacterBounds(line, 5);
+        Assert.Equal(40, box.Width, 1);
+        void Click(double x, double y)
+        {
+            var at = new Point(textLeft + box.Left + x, bottom - box.Height + y);
+            window.MouseDown(at, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(at, Avalonia.Input.MouseButton.Left);
+            Ui.Drain();
+        }
+        Click(10.5, 5.5);
+        Click(35.5, 25.5); // the right half too (past the character's middle)
+        Assert.Equal([AMud.Client.Mxp.MxpLink.ForSend(["go?10,5"]).Format(), AMud.Client.Mxp.MxpLink.ForSend(["go?35,25"]).Format()], clicked);
+
+        // A plain image in a link sends the link as it is.
+        clicked.Clear();
+        buffer.Append(MapLine(new InlineImage("map.png")));
+        Ui.Drain();
+        window.UpdateLayout();
+        Click(10.5, 5.5);
+        Assert.Equal([link], clicked);
+
+        // Made smaller to fit the line: the coordinates are the image's at the size MXP asked for.
+        clicked.Clear();
+        var wide = MapLine(new InlineImage("wide.png") { IsMap = true });
+        buffer.Append(wide);
+        await Ui.WaitUntil(() => images.Get(new InlineImage("wide.png")) is not null, what: "the wide image loaded");
+        Ui.Drain();
+        window.UpdateLayout();
+        box = view.CharacterBounds(wide, 5);
+        Assert.True(box.Width < 400);
+        Click(box.Width / 2, 1.5);
+        var x = int.Parse(AMud.Client.Mxp.MxpLink.Parse(Assert.Single(clicked)).Commands[0].Split('?', ',')[1]);
+        Assert.InRange(x, 395, 405);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Mxp_W_and_H_size_the_image_and_a_wrapped_line_shrinks_it()
     {
         using var dir = new TempDir();

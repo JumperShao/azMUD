@@ -807,6 +807,7 @@ public sealed class MudTextView : Control
         List<(int Start, int Length, IBrush? Brush)>? blinks = null;
         List<LinkSpan>? links = null;
         Dictionary<int, ImageRun>? images = null;
+        Dictionary<int, ImageRun>? maps = null;
         var pos = 0;
         foreach (var (run, s) in OutputUrls.Segments(line, DetectUrls))
         {
@@ -823,7 +824,11 @@ public sealed class MudTextView : Control
                 if (s.Link is not null) (links ??= []).Add(new LinkSpan(pos, len, s.Link));
                 if (s.Has(TextAttributes.Blink)) (blinks ??= []).Add((pos, len, bg));
                 if (s.Image is { } image)
-                    for (var i = 0; i < len; i++) (images ??= [])[pos + i] = MakeImageRun(image, props, width);
+                    for (var i = 0; i < len; i++)
+                    {
+                        var imageRun = (images ??= [])[pos + i] = MakeImageRun(image, props, width);
+                        if (image.IsMap && s.Link is not null) (maps ??= [])[pos + i] = imageRun;
+                    }
             }
             pos += len;
         }
@@ -846,7 +851,7 @@ public sealed class MudTextView : Control
                 foreach (var r in layout.HitTestTextRange(start, length))
                     blinkRects.Add((r, brush));
         }
-        return new LineLayout(layout, rects?.ToArray(), links?.ToArray(), blinkRects?.ToArray(), images is not null);
+        return new LineLayout(layout, rects?.ToArray(), links?.ToArray(), blinkRects?.ToArray(), images is not null) { Maps = maps };
     }
 
     /// <summary>
@@ -869,12 +874,14 @@ public sealed class MudTextView : Control
             if (h <= 0) h = _rowHeight;
         }
         var room = maxWidth - 2 * image.HSpace;
+        var scale = 1.0;
         if (WordWrap && w > room && room > 1)
         {
+            scale = w / room;
             h *= room / w;
             w = room;
         }
-        return new ImageRun(bitmap, new Size(Math.Max(1, w), Math.Max(1, h)), image, props, _baseline);
+        return new ImageRun(bitmap, new Size(Math.Max(1, w), Math.Max(1, h)), image, props, _baseline) { Scale = scale };
     }
 
     /// <summary>A TextLayout of <paramref name="text"/> (with the run overrides that fall in it, moved to its start).</summary>
@@ -944,6 +951,15 @@ public sealed class MudTextView : Control
         private readonly Size _outer = new(size.Width + 2 * image.HSpace, size.Height + 2 * image.VSpace);
 
         public override TextRunProperties? Properties => properties;
+
+        /// <summary>The MXP image.</summary>
+        public InlineImage Image => image;
+
+        /// <summary>The size it is drawn at (without HSpace and VSpace).</summary>
+        public Size ImageSize => size;
+
+        /// <summary>The size MXP asked for over the size drawn (above 1 when it was made smaller to fit the line).</summary>
+        public double Scale { get; init; } = 1;
 
         public override Size Size => _outer;
 
@@ -1222,7 +1238,7 @@ public sealed class MudTextView : Control
             return;
         }
         if (!point.Properties.IsLeftButtonPressed) return;
-        if (HitTest(point.Position, out var link) is not { } pos) return;
+        if (HitTest(point.Position, out var link, imageMaps: true) is not { } pos) return;
 
         if (e.ClickCount == 2) SelectWord(pos);
         else if (e.ClickCount >= 3) SelectLine(pos);
@@ -1322,7 +1338,7 @@ public sealed class MudTextView : Control
         return a <= b ? (a, b) : (b, a);
     }
 
-    private OutputPosition? HitTest(Point p, out string? link)
+    private OutputPosition? HitTest(Point p, out string? link, bool imageMaps = false)
     {
         link = null;
         if (_visible.Count == 0) return null;
@@ -1337,11 +1353,42 @@ public sealed class MudTextView : Control
                 foreach (var l in links)
                     if (hit.TextPosition >= l.Start && hit.TextPosition < l.Start + l.Length)
                         link = l.Link;
+            if (imageMaps && v.Layout.Maps is { } maps && v.Layout.Links is { } mapLinks
+                && ImageMapClick(v.Layout, maps, mapLinks, new Point(p.X - TextLeft + HorizontalOffset, p.Y - v.Top)) is { } mapLink)
+                link = mapLink;
             var col = hit.Column;
             return new OutputPosition(v.Index, Math.Clamp(col, 0, GetItem(v.Index)?.Length ?? 0));
         }
         var top = _visible[^1];
         return new OutputPosition(top.Index, 0);
+    }
+
+    /// <summary>
+    /// A click on an image map (MXP <c>&lt;IMAGE ISMAP&gt;</c> in a link): the link with the click's coordinates on the
+    /// image appended (<see cref="AMud.Client.Mxp.MxpLink.WithImageMapClick"/>), in the image's pixels at the size MXP
+    /// asked for; null when <paramref name="local"/> is not on one.
+    /// </summary>
+    private string? ImageMapClick(LineLayout layout, Dictionary<int, ImageRun> maps, LinkSpan[] links, Point local)
+    {
+        foreach (var (position, run) in maps)
+        {
+            if (layout.Layout.HitTestTextRange(position, 1).FirstOrDefault() is not { Width: > 0 } cell) continue;
+            var image = run.Image;
+            var size = run.ImageSize;
+            var left = cell.X + image.HSpace;
+            // The run stands on the row's baseline, which is the text's unless the image reaches higher.
+            var rowBaseline = Math.Max(_baseline, run.Baseline);
+            var top = cell.Y + rowBaseline - run.Baseline + image.VSpace;
+            if (local.X < left || local.X >= left + size.Width || local.Y < top || local.Y >= top + size.Height) continue;
+            foreach (var l in links)
+            {
+                if (position < l.Start || position >= l.Start + l.Length) continue;
+                var x = (int)Math.Floor((local.X - left) * run.Scale);
+                var y = (int)Math.Floor((local.Y - top) * run.Scale);
+                return AMud.Client.Mxp.MxpLink.WithImageMapClick(l.Link, Math.Max(0, x), Math.Max(0, y));
+            }
+        }
+        return null;
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -1375,6 +1422,9 @@ public sealed class MudTextView : Control
 
         /// <summary>The line has inline images (laid out again when one loads).</summary>
         public bool HasImages { get; } = hasImages;
+
+        /// <summary>The image maps (MXP <c>ISMAP</c> images in links) by text position.</summary>
+        public Dictionary<int, ImageRun>? Maps { get; init; }
         public double Height { get; } = layout.Height;
         public int Rows { get; } = Math.Max(1, layout.RowHeights.Count);
         public int LastUsed { get; set; }

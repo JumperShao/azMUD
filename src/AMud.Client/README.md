@@ -241,7 +241,7 @@ gagged it).
 | `ControlMedia(command)` | #MEDIA: raises `MediaCommand`. |
 | `RecentLines` | The last `Options.RecentLineCount` (1000) lines displayed, oldest first (#CAPTURE n, #SCROLL, %line). |
 | `MxpEntities`, `ConnectedAt` | The MXP processor's entities (%mud), the time the connection opened (%ctime). |
-| `McpData` | MCP 2.1 (`McpSession`, `Options.EnableMcp`): the server's `#$#mcp` is answered with an authentication key and `mcp-negotiate`; out-of-band `#$#` lines are not displayed, `#$"` lines are shown without the prefix, messages (multi-line values joined with new lines) are kept by name for %mcp, and `mcp-negotiate` has the server's packages under `list`. |
+| `McpData` | MCP 2.1 (`McpSession`, `Options.EnableMcp`): the server's `#$#mcp` is answered with an authentication key and `mcp-negotiate`; out-of-band `#$#` lines are not displayed, `#$"` lines are shown without the prefix, messages (multi-line values joined with new lines) are kept by name for %mcp, and `mcp-negotiate` has the server's packages under `list`. The client also negotiates `dns-org-mud-moo-simpleedit` 1.0: a `-content` message raises `McpEditRequested` (an `McpEditRequest`: reference, name, type, the lines joined with `\n`; raised on the network thread) and `SendMcpEdit(request, text)` answers with `-set` (a `string` is sent as one line). |
 
 `TriggerProcessor` (`ITriggerControl`) also has `GagNextLines` (#GAG n: the following lines are gagged), `GagBlankLines`
 (#GAGSPACE: the blank lines that follow are gagged until a line with text) and `ProcessLine` (#FIRE). An MXP trigger's
@@ -284,6 +284,9 @@ cMUD `#ALARM` time patterns:
   - `mxp:send?cmd=..&cmd=..&hint=..&prompt=1&expire=..`
   - `mxp:url?href=..&hint=..`
 
+  `MxpLink.WithImageMapClick(link, x, y)` is the link of a click on an image map (an `ISMAP` image in the link):
+  `?x,y` appended to each command, or to the URL.
+
   Any other value (from OSC 8) is a plain URL.
 - `<DEST>` text goes to `WindowLineAdded`. If nothing handles that event, the text is shown in the
   main output.
@@ -297,6 +300,14 @@ cMUD `#ALARM` time patterns:
   `W`, `H`, `HSpace`, `VSpace`, `Align`, `ISMAP`) in its style and the element styles around it (inside `<SEND>` it is the
   link); the display finds or downloads the file. A deferred link's command and the captures (`<VAR>`, the room tags)
   leave it out. The tag is also passed on (`MxpTagReceived`).
+- **Pueblo** (cMUD's emulation, help "Pueblo Emulation"): with `Options.DetectPueblo` (`PuebloDetect`) a line "This world is
+  Pueblo … enhanced" is answered with `PUEBLOCLIENT 2.01 md5="…"` (`PuebloReply`) and, with `Options.EnablePueblo`
+  (`DoPueblo`) and MXP allowed, turns `MxpProcessor.Pueblo` on (`StartPueblo`, also #PUEBLO; MXP is activated without a
+  telnet negotiation). Then `</xch_mudtext>` or `<IMG xch_mode=html>` switch to Pueblo's HTML, read as MXP's secure
+  mode, and `<xch_mudtext>` or `xch_mode=text` back to plain text; `<A xch_cmd=.. xch_hint=..>` is a `<SEND>` link,
+  `<IMG SRC=.. WIDTH HEIGHT ISMAP>` an `<IMAGE>` (a full URL is split into `URL` and `FName`), `<FONT fgcolor bgcolor>`
+  colours, `<xch_pane name action title>` a `<FRAME>` when `Options.PuebloPopups` allows (`PuebloPopup`), and
+  `<xch_page>` is ignored. The MUD's new lines stay line breaks (Pueblo's HTML layout is not done) and `xch_sound` is not read.
 - `Options.Mxp` (`MxpDisplayOptions`) is the user's MXP preferences, shared by the session's interpreters and read as
   text arrives: `UnderlineLinks` (cMUD's `MXPUnderline`), `ShowTags` (`MXPDebug`: each tag is also shown, in
   `DebugStyle`), the elements switched off (their tags are ignored, their text shown plainly) and the line tags' properties

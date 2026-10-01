@@ -547,6 +547,25 @@ public class MxpProcessorTests
     }
 
     [Fact]
+    public void An_image_map_in_a_send_link_appends_the_click_coordinates()
+    {
+        // MXP: "<SEND href="go"><IMAGE map.gif ISMAP></SEND>": a click at 10,20 on the image sends "go?10,20".
+        var p = new Probe();
+        var line = p.Line(Secure + "<SEND href=\"go\"><IMAGE map.gif ISMAP></SEND>");
+        var style = line.StyleAt(line.Text.IndexOf(InlineImage.Placeholder));
+        Assert.True(style.Image!.IsMap);
+        Assert.Equal(["go?10,20"], MxpLink.Parse(MxpLink.WithImageMapClick(style.Link!, 10, 20)).Commands);
+
+        // Every command of a menu link; a URL gets the coordinates as an HTML image map's; other text is unchanged.
+        var menu = MxpLink.ForSend(["look", "go"], ["Look", "Go"]).Format();
+        var clicked = MxpLink.Parse(MxpLink.WithImageMapClick(menu, 3, 4));
+        Assert.Equal(["look?3,4", "go?3,4"], clicked.Commands);
+        Assert.Equal(["Look", "Go"], clicked.Hints);
+        Assert.Equal("http://mud.example/map?3,4", MxpLink.Parse(MxpLink.WithImageMapClick(MxpLink.ForUrl("http://mud.example/map").Format(), 3, 4)).Url);
+        Assert.Equal("http://x/y?3,4", MxpLink.WithImageMapClick("http://x/y", 3, 4));
+    }
+
+    [Fact]
     public void Dest_sends_text_to_a_window_without_losing_it()
     {
         var p = new Probe().Feed(Secure + "Main <DEST Tells>Bob tells you hi</DEST>text\n");

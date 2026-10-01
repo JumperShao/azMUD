@@ -100,6 +100,19 @@ public sealed class MxpProcessor : ITextSink
 
     public MxpMode DefaultMode => _defaultMode;
 
+    /// <summary>
+    /// Pueblo emulation (cMUD's Pueblo subset in its MXP engine; help, "Pueblo Emulation"), turned on when the MUD says it
+    /// is Pueblo-enhanced: <c>&lt;/xch_mudtext&gt;</c> (or <c>&lt;IMG xch_mode=html&gt;</c>) starts HTML, which is read in
+    /// secure mode, and <c>&lt;xch_mudtext&gt;</c> (<c>xch_mode=text</c>) goes back to plain text; <c>&lt;A xch_cmd=..
+    /// xch_hint=..&gt;</c> is an MXP <c>&lt;SEND&gt;</c> link; <c>&lt;IMG SRC=.. ISMAP&gt;</c> an <c>&lt;IMAGE&gt;</c>;
+    /// <c>&lt;FONT fgcolor bgcolor&gt;</c> colours; <c>&lt;xch_pane&gt;</c> a <c>&lt;FRAME&gt;</c> (when
+    /// <see cref="PuebloPopups"/> allows it); <c>&lt;xch_page&gt;</c> is ignored.
+    /// </summary>
+    public bool Pueblo { get; set; }
+
+    /// <summary>cMUD's <c>PuebloPopup</c>: Pueblo's <c>&lt;xch_pane&gt;</c> may open windows (frames).</summary>
+    public bool PuebloPopups { get; set; } = true;
+
     /// <summary>Entities defined by the MUD (excluding the standard HTML ones).</summary>
     public IReadOnlyDictionary<string, string> Entities => _entities;
 
@@ -520,8 +533,68 @@ public sealed class MxpProcessor : ITextSink
             // An element switched off (cMUD's Elements page): the tag is ignored, its content is plain text.
             if (_owner is null && display.IsDisabled(tag.Name)) return;
         }
+        if (Pueblo && PuebloTag(tag, secure)) return;
         if (tag.IsClosing) Close(tag, raw, secure);
         else Open(tag, raw, secure);
+    }
+
+    /// <summary>Pueblo's own tags (see <see cref="Pueblo"/>); false for the tags MXP reads.</summary>
+    private bool PuebloTag(MxpTag tag, bool secure)
+    {
+        switch (tag.Name.ToUpperInvariant())
+        {
+            case "XCH_MUDTEXT":
+                // </xch_mudtext> starts Pueblo HTML; <xch_mudtext> goes back to the MUD's plain text.
+                PuebloHtml(!tag.IsClosing);
+                return true;
+            case "XCH_PAGE":
+                return true; // Pueblo's page commands (clear, ...): ignored, as cMUD does
+            case "IMG" when !tag.IsClosing:
+            {
+                var a = tag.Resolve(["src", "alt"], ["ismap"]);
+                switch (a.GetValueOrDefault("xch_mode")?.Trim().ToLowerInvariant())
+                {
+                    case "html" or "purehtml": PuebloHtml(false); break;
+                    case "text": PuebloHtml(true); break;
+                }
+                if (!secure || a.GetValueOrDefault("src")?.Trim() is not { Length: > 0 } src) return true;
+                var slash = src.LastIndexOf('/');
+                var isUrl = src.Contains("://", StringComparison.Ordinal);
+                var image = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["fname"] = isUrl ? src[(slash + 1)..] : src,
+                };
+                if (isUrl) image["url"] = src[..(slash + 1)];
+                foreach (var (from, to) in new[] { ("width", "w"), ("height", "h"), ("hspace", "hspace"), ("vspace", "vspace"), ("align", "align") })
+                    if (a.TryGetValue(from, out var v)) image[to] = v;
+                if (a.ContainsKey("ismap")) image["ismap"] = "";
+                EmitImage(image);
+                return true;
+            }
+            case "XCH_PANE" when !tag.IsClosing:
+            {
+                if (!secure || !PuebloPopups) return true;
+                var a = tag.Resolve(["name", "action"], []);
+                var frame = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["name"] = a.GetValueOrDefault("name") ?? "",
+                    ["action"] = a.GetValueOrDefault("action") ?? "open",
+                };
+                if (a.TryGetValue("title", out var title)) frame["title"] = title;
+                if (a.ContainsKey("internal")) frame["internal"] = "";
+                Frame(frame);
+                TagReceived?.Invoke(new MxpTagEventArgs("FRAME", frame));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Pueblo's text modes: HTML is read as MXP's secure mode, the MUD's plain text as open mode.</summary>
+    private void PuebloHtml(bool plain)
+    {
+        _defaultMode = _lineMode = plain ? MxpMode.Open : MxpMode.Secure;
+        _markupOnLine = true;
     }
 
     private void Literal(string raw) => Emit("<" + raw + ">", _markupStyle);
@@ -612,7 +685,12 @@ public sealed class MxpProcessor : ITextSink
                 Push(new Entry(name, EntryKind.Style) { Style = ColorStyle(a.GetValueOrDefault("fore"), a.GetValueOrDefault("back")) }, secure);
                 break;
             case "FONT":
-                Push(new Entry(name, EntryKind.Style) { Style = ColorStyle(a.GetValueOrDefault("color"), a.GetValueOrDefault("back")) }, secure);
+                // Pueblo's FONT has fgcolor and bgcolor (cMUD supports them beside MXP's color and back).
+                Push(new Entry(name, EntryKind.Style)
+                {
+                    Style = ColorStyle(a.GetValueOrDefault("color") ?? (Pueblo ? a.GetValueOrDefault("fgcolor") : null),
+                        a.GetValueOrDefault("back") ?? (Pueblo ? a.GetValueOrDefault("bgcolor") : null)),
+                }, secure);
                 break;
             case "SMALL" or "TT":
                 Push(new Entry(name, EntryKind.Style), secure);
@@ -646,12 +724,21 @@ public sealed class MxpProcessor : ITextSink
                 Push(entry, secure);
                 break;
             }
+            case "A" when Pueblo && a.GetValueOrDefault("xch_cmd") is { Length: > 0 } xchCmd:
+                // Pueblo: <A xch_cmd="look" xch_hint="Look around"> is MXP's <SEND href="look" hint="Look around">.
+                Push(new Entry(name, EntryKind.Send)
+                {
+                    Attributes = a,
+                    Style = LinkStyle(SendLink(Decode(xchCmd)!, Decode(a.GetValueOrDefault("xch_hint") ?? a.GetValueOrDefault("hint")), false, null)),
+                }, secure);
+                break;
             case "A":
             {
                 var href = Decode(a.GetValueOrDefault("href"));
                 var entry = new Entry(name, EntryKind.Url) { Attributes = a };
                 if (string.IsNullOrEmpty(href)) entry.Deferred = new();
-                else entry.Style = LinkStyle(MxpLink.ForUrl(href, Decode(a.GetValueOrDefault("hint")), a.GetValueOrDefault("expire")).Format());
+                else entry.Style = LinkStyle(MxpLink.ForUrl(href, Decode(a.GetValueOrDefault("hint") ?? (Pueblo ? a.GetValueOrDefault("xch_hint") : null)),
+                    a.GetValueOrDefault("expire")).Format());
                 Push(entry, secure);
                 break;
             }
