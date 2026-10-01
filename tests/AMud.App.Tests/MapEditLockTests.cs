@@ -54,7 +54,7 @@ public sealed class MapEditLockTests
                  {
                      ("Edit", "Move…"), ("Edit", "Move Rooms to Zone…"), ("Edit", "Merge Rooms"), ("Edit", "Delete"), ("Edit", "Add Link"),
                      ("Edit", "Add Room"), ("Edit", "Portals…"), ("Edit", "Link Kinds…"), ("Zone", "New Zone…"), ("Zone", "Rename…"),
-                     ("Zone", "Delete Zone…"), ("Zone", "Keyboard Creation"), ("Actions", "Look (Reload Room Info)"),
+                     ("Zone", "Delete Zone…"), ("Zone", "Keyboard Creation"),
                  })
         {
             var item = Item(panel, menu, header);
@@ -64,8 +64,8 @@ public sealed class MapEditLockTests
         // What does not change the map stays enabled.
         foreach (var (menu, header) in new[] { ("Edit", "Find Room"), ("Edit", "Room Properties…"), ("Actions", "Set Current Position"), ("Actions", "Find Location on MUD") })
             Assert.True(Item(panel, menu, header).IsEnabled, $"{menu} › {header}");
-        // The toolbar's Refresh current room (#LOOK writes the room) is disabled too.
-        Assert.False(panel.FindControl<Button>("RefreshButton")!.IsEffectivelyEnabled);
+        // Refresh current room (#LOOK) stays: with the map locked it only finds where you are (below).
+        Assert.True(panel.FindControl<Button>("RefreshButton")!.IsEffectivelyEnabled);
 
         // The commands themselves do nothing (keys and scripts reach them without the menus).
         await vm.MoveSelectionToZoneAsync();
@@ -213,6 +213,37 @@ public sealed class MapEditLockTests
         map.Tracker.NotifyMove("nw");
         map.Tracker.OnRoomInfo(new RoomObservation { Name = "A Room Not On The Map", Description = "New." });
         Assert.Equal(rooms + 1, db.Rooms.Count);
+    }
+
+    [AvaloniaFact]
+    public async Task Refresh_with_Edit_map_off_and_the_marker_on_the_wrong_room_only_finds_the_room()
+    {
+        // The user's session (October 2026): Follow mode, Edit map off, the marker on another room than the player's;
+        // Refresh current room (#LOOK) renamed that room and gave it the player's room's exits. Now: the map is unchanged,
+        // byte for byte, and the marker moves to the room the MUD describes.
+        await using var h = await LoopbackHarness.StartAsync();
+        var vm = h.MapperView;
+        var map = h.Mapper.Map!;
+        var file = map.Database.FilePath!;
+        Assert.False(vm.EditMode);
+        var before = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file)));
+        var changes = 0;
+        map.Database.Changed += (_, _) => changes++;
+        var square = h.Key(1001); // where the loopback character is
+        var tower = h.Key(1014);  // Tower Top: another name, an exit down
+        h.Mapper.Teleport(tower);
+        var window = new MapHostWindow { DataContext = vm };
+        window.Show();
+        Ui.Drain();
+        window.Panel.FindControl<Button>("RefreshButton")!.Command!.Execute(null);
+        await Ui.WaitUntil(() => map.CurrentRoomId == square, what: "the marker found in Town Square");
+        Assert.Equal("Tower Top", map.Database.GetRoom(tower)!.Name);
+        Assert.Contains("only finds where you are", vm.ActionText);
+        Assert.Equal(0, changes);
+        Assert.False(map.Database.HasChanges);
+        Assert.True(h.Mapper.Save());
+        Assert.Equal(before, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))));
+        window.Close();
     }
 
     [AvaloniaFact]

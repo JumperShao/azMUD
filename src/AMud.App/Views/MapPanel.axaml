@@ -113,7 +113,7 @@
         <MenuItem Header="Set Start Location" Command="{Binding SetStartLocationCommand}" IsEnabled="{Binding HasMap}" />
         <MenuItem Header="Clear Start Location" Command="{Binding ClearStartLocationCommand}" IsEnabled="{Binding HasStartLocation}" />
         <Separator />
-        <MenuItem Header="Look (Reload Room Info)" Command="{Binding LookRoomCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
+        <MenuItem Header="Look (Reload Room Info)" Command="{Binding LookRoomCommand}" IsEnabled="{Binding HasMap}" />
         <MenuItem Header="Find Location on MUD" Command="{Binding FindLocationCommand}" IsEnabled="{Binding HasMap}" />
       </MenuItem>
       <MenuItem Header="Config">
@@ -144,7 +144,7 @@
 
     <!-- cMUD's Main Toolbar in the order of its mapper.tbz (docs/formats/cmud-other-files.md §4), | = separator:
          Off, Follow, Map | Search map for room (the room search over the map, Ctrl-F; cMUD's #FIND is Actions › Find
-         Location on MUD), Refresh current room (#LOOK: it writes the room, so it needs Edit map), Set current location ▾,
+         Location on MUD), Refresh current room (#LOOK: with Edit map off it only re-locates), Set current location ▾,
          Room properties |
          Fast, Safe, Slow | Up zone | Zoom In, Zoom Out ▾ | Edit map. The groups wrap as a whole when the panel is narrow. -->
     <Border x:Name="MainToolbar" DockPanel.Dock="Top" Classes="mapBar" IsVisible="{Binding ShowMainToolbar}">
@@ -167,8 +167,8 @@
                   ToolTip.Tip="Search map for room (Ctrl-F)">
             <PathIcon Data="{StaticResource MapIconFind}" />
           </Button>
-          <Button x:Name="RefreshButton" Classes="mapIcon" Command="{Binding LookRoomCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.ShowOnDisabled="True"
-                  ToolTip.Tip="Refresh current room: read it again from the MUD (#LOOK; needs Edit map)">
+          <Button x:Name="RefreshButton" Classes="mapIcon" Command="{Binding LookRoomCommand}" IsEnabled="{Binding HasMap}"
+                  ToolTip.Tip="Refresh current room: look, and read the room again (#LOOK; with Edit map off it only finds where you are)">
             <PathIcon Data="{StaticResource MapIconRefresh}" />
           </Button>
           <Button x:Name="SetLocationButton" Classes="mapIcon splitMain" Command="{Binding SetTrackerLocationCommand}" IsEnabled="{Binding HasMap}"

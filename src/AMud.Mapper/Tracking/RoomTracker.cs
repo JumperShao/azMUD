@@ -580,7 +580,9 @@ public sealed class RoomTracker
     {
         var room = CurrentRoom;
         if (room is null) return FindFromLook(obs);
-        if (!Editor.CanWrite) return new TrackResult(TrackOutcome.Stayed, room); // #LOOK writes the room: not while the map is locked
+        // With the map locked (Edit map off), #LOOK writes nothing: it only finds where you are, as #FIND does. (A session
+        // in Follow mode with the marker on the wrong room once renamed that room and gave it the other room's exits.)
+        if (!Editor.CanWrite) return FindFromLook(obs);
         // The MUD's number is another room's real vnum: the marker is on the wrong room (two rooms of the same name), and
         // writing this text into it would corrupt the map. Find the room it describes instead, as #FIND does.
         if (obs.Vnum is { } seen && Database.RoomsByVnum(seen).Any(r => r.Id != room.Id && (r.Flags & RoomFlags.RealVnum) != 0))

@@ -71,7 +71,7 @@ public class MapperToolbarTests
         Assert.Equal("Mapper off", tips[0]);
         Assert.Equal("Mapper follow mode", tips[1]);
         Assert.StartsWith("Mapper map mode", tips[2]);
-        Assert.Equal(["Search map for room (Ctrl-F)", "Refresh current room: read it again from the MUD (#LOOK; needs Edit map)",
+        Assert.Equal(["Search map for room (Ctrl-F)", "Refresh current room: look, and read the room again (#LOOK; with Edit map off it only finds where you are)",
             "Set current location: the tracker chosen in ▾ is now in the selected room", "Choose the tracker Set current location moves",
             "Room properties: the selected room, else the current room (Ctrl-P)", "Fast speedwalk mode", "Safe speedwalk mode", "Slow speedwalk mode"],
             tips[3..11]);
@@ -360,7 +360,7 @@ public class MapperToolbarTests
 
         window.MouseMove(CentreOf(window, Find<Button>(window, "RefreshButton")));
         Ui.Drain();
-        Assert.Equal("Refresh current room: read it again from the MUD (#LOOK; needs Edit map)", status.Text);
+        Assert.Equal("Refresh current room: look, and read the room again (#LOOK; with Edit map off it only finds where you are)", status.Text);
         window.MouseMove(CentreOf(window, Find<RadioButton>(window, "WalkSlowButton")));
         Ui.Drain();
         Assert.Equal("Slow speedwalk mode", status.Text);

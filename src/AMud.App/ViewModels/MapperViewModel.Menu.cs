@@ -675,7 +675,9 @@ public sealed partial class MapperViewModel
     [RelayCommand]
     private void LookRoom()
     {
-        if (RequireEditable() && _mapper?.Look(MapLookMode.Reload) == true) ActionText = "Looking: the current room is read again from the MUD's answer.";
+        if (RequireMap() && _mapper?.Look(MapLookMode.Reload) == true)
+            ActionText = CanEditMap ? "Looking: the current room is read again from the MUD's answer."
+                : "Looking: the map is locked, so the MUD's answer only finds where you are (turn on Edit map to reload the room).";
     }
 
     /// <summary>Actions › Find location on MUD, cMUD's <c>#FIND</c>: sends the look command and locates the room on the map.</summary>
