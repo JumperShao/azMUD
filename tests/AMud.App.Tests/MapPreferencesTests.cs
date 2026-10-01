@@ -104,7 +104,7 @@ public class MapPreferencesTests
         Assert.Equal(["MapCaptureName", "MapNameLine", "MapVnumPattern", "MapNameAfterPrompt", "MapNamePeriod", "MapNameProperCase", "MapNameColor",
             "MapNamePattern"], byTab["Configuration/Room Name"]);
         Assert.Equal(["MapCaptureDesc"], byTab["Configuration/Room Description"]);
-        Assert.Equal(["MapExitPattern", "MapExitsFirst"], byTab["Configuration/Room Exits"]);
+        Assert.Equal(["MapExitsMultiline", "MapExitsInPrompt", "MapExitsInName", "MapExitPattern", "MapExitsFirst"], byTab["Configuration/Room Exits"]);
         Assert.Equal(["MapAutoPrompt", "MapPromptChar", "MapPromptPattern", "PromptStepSafe", "PromptStepSlow", "BlankPrompt", "MapBlankLineEnds"],
             byTab["Configuration/MUD Prompt"]);
         Assert.Equal("MapCapture", byTab["Configuration/Room data"][0]);

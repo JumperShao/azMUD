@@ -102,6 +102,7 @@ public static class MapPreferenceCatalog
         new("Configuration", "Room Description",
             new MapPreferenceGroup(null, false, "MapCaptureDesc")),
         new("Configuration", "Room Exits",
+            new(null, false, "MapExitsMultiline", "MapExitsInPrompt", "MapExitsInName"),
             new(null, false, "MapExitPattern"),
             new(Amud, true, "MapExitsFirst")),
         new("Configuration", "MUD Prompt",

@@ -80,6 +80,39 @@ public sealed class TextCaptureOptions
     /// <summary>Exits come before the description (some MUDs show exits right after the name).</summary>
     public bool ExitsBeforeDescription { get; set; }
 
+    /// <summary>
+    /// cMUD's "Multiline Exits": the exit list goes on over the lines after the exit line, as a list wrapped onto the next
+    /// line (an opening bracket not closed yet: <c>[Exits: north east</c> / <c>south west]</c>) or one exit per line
+    /// (<c>Obvious exits:</c> / <c>North - Town Square</c>: the first word of each line that starts with a direction). The
+    /// exit line then does not end the room; the paragraph's end does (a prompt or a blank line).
+    /// </summary>
+    public bool MultiLineExits { get; set; }
+
+    /// <summary>
+    /// cMUD's "Exit in Prompt": the exits are in the MUD prompt that ends the room (<c>&lt;100hp Exits: NE&gt;</c>), found
+    /// with <see cref="PromptExits"/>. A paragraph without an exit line is then a room when its prompt shows exits.
+    /// </summary>
+    public bool ExitsInPrompt { get; set; }
+
+    /// <summary>The exits in a prompt (group 1 = the exit list); <see cref="DefaultPromptExitPattern"/> by default.</summary>
+    public Regex PromptExits { get; set; } = new(DefaultPromptExitPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>The default <see cref="PromptExits"/>: the word "exit" or "exits", then the list up to a closing bracket.</summary>
+    public const string DefaultPromptExitPattern = @"\bexits?\s*[:\-]?\s*([^>\])}|]*)";
+
+    /// <summary>
+    /// cMUD's "Exit in Room Name": the exits are at the end of the room name line, in brackets
+    /// (<c>Market Street (n, e, s)</c>, <c>Market Street [Exits: n e]</c>), found with <see cref="NameExits"/> and taken
+    /// off the name. A paragraph without an exit line is then a room when its name line shows exits.
+    /// </summary>
+    public bool ExitsInName { get; set; }
+
+    /// <summary>The exits at the end of a name line (group 1 = the exit list); <see cref="DefaultNameExitPattern"/> by default.</summary>
+    public Regex NameExits { get; set; } = new(DefaultNameExitPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>The default <see cref="NameExits"/>: a bracketed list at the end of the line, "Exits:" optional.</summary>
+    public const string DefaultNameExitPattern = @"\s*[\[(<{]\s*(?:obvious\s+)?(?:exits?\s*[:\-]?\s*)?([^\])>}]*?)\s*[\])>}]\s*\.?\s*$";
+
     /// <summary>Optional explicit prompt regex. If null, <c>isPrompt</c> and cMUD's prompt heuristic are used.</summary>
     public Regex? Prompt { get; set; }
 
@@ -134,14 +167,16 @@ public sealed class ParagraphRoomCapture(TextCaptureOptions? options = null) : I
         if (!isPrompt && Options.ExitLine.IsMatch(line))
         {
             _paragraph.Add((line, color));
-            if (!Options.ExitsBeforeDescription) EndParagraph();
+            // Multiline Exits: the list may go on over the next lines; the paragraph's end ends the room.
+            if (!Options.ExitsBeforeDescription && !Options.MultiLineExits) EndParagraph();
             return;
         }
         var prompt = isPrompt || IsPromptLine(line);
         if (prompt || (Options.BlankLineEndsParagraph && line.Trim().Length == 0))
         {
-            // A prompt line may carry text before the prompt; the paragraph ends here either way.
-            EndParagraph();
+            // A prompt line may carry text before the prompt; the paragraph ends here either way (with Exit in Prompt,
+            // the prompt's exits are the room's).
+            EndParagraph(prompt ? line : null);
             return;
         }
         _paragraph.Add((line, color));
@@ -160,20 +195,25 @@ public sealed class ParagraphRoomCapture(TextCaptureOptions? options = null) : I
         }
     }
 
-    private void EndParagraph()
+    private void EndParagraph(string? prompt = null)
     {
         if (_paragraph.Count == 0) return;
         var lines = _paragraph.ToList();
         _paragraph.Clear();
         if (Options.IsExpectingRoom is { } expecting && !expecting()) return;
-        var obs = Parse(lines);
+        var obs = Parse(lines, prompt);
         if (obs is not null) RoomDetected?.Invoke(this, obs);
     }
 
-    /// <summary>Parses a paragraph into a room, or null when it contains no exit line.</summary>
-    public RoomObservation? Parse(IReadOnlyList<string> lines) => Parse(lines.Select(l => (l, (RgbColor?)null)).ToList());
+    /// <summary>
+    /// Parses a paragraph into a room, or null when it has no exits: no exit line, and (with
+    /// <see cref="TextCaptureOptions.ExitsInName"/> / <see cref="TextCaptureOptions.ExitsInPrompt"/>) none in the name line
+    /// or in <paramref name="prompt"/>, the prompt that ended the paragraph.
+    /// </summary>
+    public RoomObservation? Parse(IReadOnlyList<string> lines, string? prompt = null) =>
+        Parse(lines.Select(l => (l, (RgbColor?)null)).ToList(), prompt);
 
-    private RoomObservation? Parse(IReadOnlyList<(string Text, RgbColor? Color)> lines)
+    private RoomObservation? Parse(IReadOnlyList<(string Text, RgbColor? Color)> lines, string? prompt)
     {
         var exitIndex = -1;
         Match? exitMatch = null;
@@ -185,7 +225,37 @@ public sealed class ParagraphRoomCapture(TextCaptureOptions? options = null) : I
             exitMatch = m;
             break;
         }
-        if (exitIndex < 0) return null;
+        // Multiline Exits: the lines after the exit line that go on with the list.
+        var exitEnd = exitIndex + 1;
+        string? exitText = null;
+        if (exitIndex >= 0)
+        {
+            exitText = exitMatch!.Groups.Count > 1 && exitMatch.Groups[1].Success ? exitMatch.Groups[1].Value : lines[exitIndex].Text;
+            if (Options.MultiLineExits)
+            {
+                var open = Unclosed(lines[exitIndex].Text);
+                for (; exitEnd < lines.Count; exitEnd++)
+                {
+                    var next = lines[exitEnd].Text.Trim();
+                    if (next.Length == 0) break;
+                    if (open)
+                    {
+                        exitText += " " + next;
+                        open = Unclosed(lines[exitIndex].Text + " " + string.Join(" ", lines.Skip(exitIndex + 1).Take(exitEnd - exitIndex).Select(l => l.Text)));
+                        continue;
+                    }
+                    if (FirstDirectionWord(next) is not { } word) break;
+                    exitText += " " + word;
+                }
+                // The bracket that closes the wrapped list (not a door's own brackets).
+                exitText = exitText.Trim().TrimEnd('.').Trim();
+                while (exitText.Length > 0 && exitText[^1] is ']' or ')' or '>' or '}' && Balance(exitText) < 0) exitText = exitText[..^1].TrimEnd();
+            }
+        }
+        // Exit in Prompt: a paragraph without an exit line takes the prompt's exits.
+        if (exitText is null && Options.ExitsInPrompt && prompt is not null && Options.PromptExits.Match(prompt) is { Success: true } pm)
+            exitText = pm.Groups.Count > 1 ? pm.Groups[1].Value : pm.Value;
+        if (exitText is null && !Options.ExitsInName) return null;
 
         var nameIndex = -1;
         string? name = null;
@@ -221,10 +291,19 @@ public sealed class ParagraphRoomCapture(TextCaptureOptions? options = null) : I
                 if (nameIndex >= 0) name = lines[nameIndex].Text.Trim();
             }
             if (nameIndex < 0 || string.IsNullOrWhiteSpace(name)) return null;
+            // Exit in Room Name: the bracketed list at the end of the name line is the exits (when there is no exit
+            // line), and is taken off the name either way.
+            if (Options.ExitsInName && Options.NameExits.Match(name!) is { Success: true, Index: > 0 } nm)
+            {
+                exitText ??= nm.Groups.Count > 1 ? nm.Groups[1].Value : nm.Value;
+                name = name![..nm.Index].Trim();
+            }
             if (Options.NameAfterPrompt) name = StripLeadingPrompt(name!);
             if (Options.NameEndsWithPeriod && !name!.EndsWith('.')) return null;
             if (Options.NameProperCase && !char.IsUpper(name![0])) return null;
         }
+
+        if (exitText is null) return null; // no exits anywhere: not a room
 
         int? vnum = null;
         if (Options.VnumInName is { } vr && name is not null && vr.Match(lines[nameIndex].Text) is { Success: true } vm &&
@@ -237,19 +316,41 @@ public sealed class ParagraphRoomCapture(TextCaptureOptions? options = null) : I
         string? desc = null;
         if (Options.CaptureDescription)
         {
-            var (from, to) = Options.ExitsBeforeDescription ? (exitIndex + 1, lines.Count) : (nameIndex + 1, exitIndex);
+            var (from, to) = exitIndex < 0 ? (nameIndex + 1, lines.Count)
+                : Options.ExitsBeforeDescription ? (exitEnd, lines.Count) : (nameIndex + 1, exitIndex);
             // Blank lines around the description (a MUD that leaves a blank line before its exit line, with
             // BlankLineEndsParagraph off) are not part of it.
             while (from < to && lines[from].Text.Trim().Length == 0) from++;
             while (to > from && lines[to - 1].Text.Trim().Length == 0) to--;
             if (to > from) desc = string.Join("\r\n", lines.Skip(from).Take(to - from).Select(l => l.Text));
         }
-        var exitText = exitMatch!.Groups.Count > 1 && exitMatch.Groups[1].Success ? exitMatch.Groups[1].Value : lines[exitIndex].Text;
         if (nameIndex >= 0) LastNameColor = lines[nameIndex].Color;
         return new RoomObservation
         {
             Name = name, Description = desc, Vnum = vnum, Exits = ExitParser.Parse(exitText), Source = "Text",
         };
+    }
+
+    /// <summary>True when <paramref name="text"/> opens more brackets than it closes (a list that goes on).</summary>
+    private static bool Unclosed(string text) => Balance(text) > 0;
+
+    /// <summary>Brackets opened minus brackets closed.</summary>
+    private static int Balance(string text)
+    {
+        var depth = 0;
+        foreach (var c in text)
+        {
+            if (c is '[' or '(' or '{' or '<') depth++;
+            else if (c is ']' or ')' or '}' or '>') depth--;
+        }
+        return depth;
+    }
+
+    /// <summary>The first word of a line when it is a direction (one exit per line: <c>North - Town Square</c>), else null.</summary>
+    private static string? FirstDirectionWord(string line)
+    {
+        var word = line.TrimStart('-', '*', ' ', '\t').Split([' ', '\t', '-', ':', ',', '.'], 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        return word is not null && AMud.Mapper.Model.MapDirs.TryParse(word, out var dir) && AMud.Mapper.Model.MapDirs.IsStandard(dir) ? word : null;
     }
 
     /// <summary>Removes a prompt printed in front of the room name on the same line.</summary>
