@@ -124,7 +124,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         {
             if (IsConnected) _telnet.SendData(Encoding.GetBytes(reply));
         };
-        _mcp = new McpSession(line => SendRaw(line + "\r\n"));
+        _mcp = CreateMcp();
 
         Triggers = new TriggerProcessor(this, _time, new AnsiEncoder(Options.Ansi.Palette, Options.Ansi.BoldAsBright));
         Alarms = new AlarmScheduler(this, _time);
@@ -411,7 +411,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         _msdp.Clear();
         _colorCodes = ColorCodeTranslator.For(Profile);
         ResetPromptState();
-        _mcp = new McpSession(line => SendRaw(line + "\r\n"));
+        _mcp = CreateMcp();
         _connectedAt = _time.GetUtcNow();
         Statistics.Connections++;
 
@@ -890,6 +890,25 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
 
     /// <inheritdoc />
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> McpData => _mcp.Data;
+
+    /// <summary>
+    /// The server sent text to edit (MCP <c>dns-org-mud-moo-simpleedit</c>); answer with <see cref="SendMcpEdit"/>, or
+    /// do nothing to discard it. Raised on the thread that reads from the network.
+    /// </summary>
+    public event EventHandler<McpEditRequest>? McpEditRequested;
+
+    /// <summary>Sends edited text back to the server (MCP <c>dns-org-mud-moo-simpleedit-set</c>).</summary>
+    public void SendMcpEdit(McpEditRequest request, string content)
+    {
+        if (IsConnected) _mcp.SendSimpleEdit(request, content);
+    }
+
+    private McpSession CreateMcp()
+    {
+        var mcp = new McpSession(line => SendRaw(line + "\r\n"));
+        mcp.EditRequested += request => McpEditRequested?.Invoke(this, request);
+        return mcp;
+    }
 
     /// <summary>
     /// #DEBUGFILE: logs incoming data as received to <paramref name="rawPath"/> (replay it with <see cref="ReplayData"/>)

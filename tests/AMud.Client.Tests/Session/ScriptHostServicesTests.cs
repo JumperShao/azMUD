@@ -171,6 +171,53 @@ public class ScriptHostServicesTests
     }
 
     [Fact]
+    public async Task Mcp_simpleedit_asks_for_an_editor_and_sends_the_text_back_with_set()
+    {
+        await using var h = new SessionHarness();
+        await h.ConnectAsync();
+        var requests = new List<McpEditRequest>();
+        h.Session.McpEditRequested += (_, r) => requests.Add(r);
+        h.Receive("#$#mcp version: 2.1 to: 2.1\r\n");
+        await h.WaitForSentAsync("#$#mcp-negotiate-end");
+        var key = System.Text.RegularExpressions.Regex.Match(h.Sent, @"authentication-key: (\S+)").Groups[1].Value;
+        // The client says it supports simpleedit 1.0.
+        Assert.Contains($"#$#mcp-negotiate-can {key} package: dns-org-mud-moo-simpleedit min-version: 1.0 max-version: 1.0", h.Sent);
+
+        h.Receive($"#$#dns-org-mud-moo-simpleedit-content {key} reference: #123.description name: \"Room description\" type: string-list content*: \"\" _data-tag: 7\r\n" +
+                  "#$#* 7 content: A small room.\r\n#$#* 7 content: It is dark.\r\n#$#: 7\r\n");
+        var request = Assert.Single(requests);
+        Assert.Equal(new McpEditRequest("#123.description", "Room description", "string-list", "A small room.\nIt is dark."), request);
+        Assert.Empty(h.Texts); // out of band
+
+        h.Session.SendMcpEdit(request, "A small room.\nIt is \"very\" dark.\nThe end.");
+        await h.WaitForSentAsync("#$#: ");
+        var set = h.Sent[h.Sent.IndexOf("#$#dns-org-mud-moo-simpleedit-set", StringComparison.Ordinal)..];
+        var tag = System.Text.RegularExpressions.Regex.Match(set, @"_data-tag: (\S+)").Groups[1].Value;
+        Assert.Equal(
+            $"#$#dns-org-mud-moo-simpleedit-set {key} reference: #123.description type: string-list content*: \"\" _data-tag: {tag}\r\n" +
+            $"#$#* {tag} content: A small room.\r\n#$#* {tag} content: It is \"very\" dark.\r\n#$#* {tag} content: The end.\r\n#$#: {tag}\r\n", set);
+    }
+
+    [Fact]
+    public void Mcp_simpleedit_strings_are_one_line_and_values_are_quoted()
+    {
+        var sent = new List<string>();
+        var mcp = new McpSession(sent.Add, "k");
+        McpEditRequest? request = null;
+        mcp.EditRequested += r => request = r;
+        mcp.Process("#$#mcp version: 2.1 to: 2.1");
+        mcp.Process("#$#dns-org-mud-moo-simpleedit-content k reference: \"#5.name x\" name: Name type: string content*: \"\" _data-tag: 1");
+        mcp.Process("#$#* 1 content: The Box");
+        mcp.Process("#$#: 1");
+        Assert.True(request!.IsSingleLine);
+        sent.Clear();
+        mcp.SendSimpleEdit(request, "The\nBig Box");
+        Assert.Equal("#$#dns-org-mud-moo-simpleedit-set k reference: \"#5.name x\" type: string content*: \"\" _data-tag: " + sent[0].Split("_data-tag: ")[1], sent[0]);
+        Assert.Equal(3, sent.Count);
+        Assert.EndsWith(" content: The Big Box", sent[1]);
+    }
+
+    [Fact]
     public void Mcp_messages_with_a_wrong_key_are_ignored()
     {
         var sent = new List<string>();

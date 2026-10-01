@@ -54,6 +54,9 @@ public interface IWindowService
     /// <summary>File › View Log…: a log in its colours, in a window of its own.</summary>
     void ShowLogViewer(LogViewerViewModel log) { }
 
+    /// <summary>MCP simpleedit: text the MUD sent to edit, in a window of its own (Save sends it back, Cancel discards).</summary>
+    void ShowMcpEditor(McpEditorViewModel editor) { }
+
     /// <summary>Options › MSP Sounds…: the sounds the MUD asked for, with Save and Cancel.</summary>
     Task ShowSoundListAsync(SoundListViewModel sounds) => Task.CompletedTask;
 

@@ -15,9 +15,24 @@ public enum McpLineResult
 }
 
 /// <summary>
+/// A <c>dns-org-mud-moo-simpleedit-content</c> message: text the server wants edited. The edited text goes back with
+/// <see cref="McpSession.SendSimpleEdit"/> (<c>dns-org-mud-moo-simpleedit-set</c>).
+/// </summary>
+/// <param name="Reference">The server's reference for the text (<c>#123.description</c>), sent back unchanged.</param>
+/// <param name="Name">A name for the editor's title.</param>
+/// <param name="Type"><c>string</c> (one line), <c>string-list</c> (lines) or <c>moo-code</c> (a MOO program's lines).</param>
+/// <param name="Content">The text, lines joined with <c>\n</c>.</param>
+public sealed record McpEditRequest(string Reference, string Name, string Type, string Content)
+{
+    /// <summary>A single-line value (<c>type: string</c>): new lines are not allowed in it.</summary>
+    public bool IsSingleLine => Type.Equals("string", StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>
 /// The client side of MCP 2.1 (the MUD Client Protocol used by MOOs). The server starts it with
 /// <c>#$#mcp version: 2.1 to: 2.1</c>; the client answers with its authentication key and negotiates the packages it
-/// supports (only <c>mcp-negotiate</c>). Every message received is kept by name (<see cref="Data"/>, zScript's
+/// supports: <c>mcp-negotiate</c> and <c>dns-org-mud-moo-simpleedit</c> (the server's "edit this text" messages raise
+/// <see cref="EditRequested"/>; the edited text goes back with <see cref="SendSimpleEdit"/>). Every message received is kept by name (<see cref="Data"/>, zScript's
 /// <c>%mcp</c>); multi-line values (<c>key*: ""</c> with a <c>_data-tag</c>) are joined with new lines. The packages the
 /// server announces with <c>mcp-negotiate-can</c> are listed under the <c>list</c> key of <c>mcp-negotiate</c>.
 /// </summary>
@@ -34,6 +49,14 @@ public sealed class McpSession
         Send = send;
         AuthenticationKey = authenticationKey ?? Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
     }
+
+    /// <summary>The simpleedit package (version 1.0).</summary>
+    public const string SimpleEditPackage = "dns-org-mud-moo-simpleedit";
+
+    /// <summary>Raised when the server sends text to edit (<c>dns-org-mud-moo-simpleedit-content</c>).</summary>
+    public event Action<McpEditRequest>? EditRequested;
+
+    private int _tag;
 
     /// <summary>Sends a line (without line ending) to the server.</summary>
     public Action<string> Send { get; }
@@ -97,6 +120,7 @@ public sealed class McpSession
         _serverPackages.Clear();
         Send($"#$#mcp authentication-key: {AuthenticationKey} version: 2.1 to: 2.1");
         Send($"#$#mcp-negotiate-can {AuthenticationKey} package: mcp-negotiate min-version: 1.0 max-version: 2.0");
+        Send($"#$#mcp-negotiate-can {AuthenticationKey} package: {SimpleEditPackage} min-version: 1.0 max-version: 1.0");
         Send($"#$#mcp-negotiate-end {AuthenticationKey}");
         Store("mcp", values);
     }
@@ -134,6 +158,31 @@ public sealed class McpSession
             _data["mcp-negotiate"] = negotiate;
         }
         _data[name] = values;
+        if (name.Equals(SimpleEditPackage + "-content", StringComparison.OrdinalIgnoreCase))
+            EditRequested?.Invoke(new McpEditRequest(values.GetValueOrDefault("reference") ?? "", values.GetValueOrDefault("name") ?? "",
+                values.GetValueOrDefault("type") ?? "string-list", values.GetValueOrDefault("content") ?? ""));
+    }
+
+    /// <summary>
+    /// Sends edited text back (<c>dns-org-mud-moo-simpleedit-set</c>): the request's reference and type, and the content
+    /// as a multi-line value, one <c>#$#*</c> line per line (a <c>string</c> is sent as one line).
+    /// </summary>
+    public void SendSimpleEdit(McpEditRequest request, string content)
+    {
+        if (!IsActive) return;
+        var lines = content.Replace("\r\n", "\n").Split('\n');
+        if (request.IsSingleLine) lines = [string.Join(' ', lines)];
+        var tag = $"{Environment.TickCount64 & 0xFFFFFF:x}{++_tag}";
+        Send($"#$#{SimpleEditPackage}-set {AuthenticationKey} reference: {Quote(request.Reference)} type: {Quote(request.Type)} content*: \"\" _data-tag: {tag}");
+        foreach (var line in lines) Send($"#$#* {tag} content: {line}");
+        Send($"#$#: {tag}");
+    }
+
+    /// <summary>A value as MCP writes it: bare when it is a simple word, otherwise quoted with <c>\</c> escapes.</summary>
+    internal static string Quote(string value)
+    {
+        if (value.Length > 0 && value.All(c => c > ' ' && c != '"' && c != '\\' && c != ':' && c < 127)) return value;
+        return "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
     }
 
     /// <summary>

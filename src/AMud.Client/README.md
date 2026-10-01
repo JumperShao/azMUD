@@ -241,7 +241,7 @@ gagged it).
 | `ControlMedia(command)` | #MEDIA: raises `MediaCommand`. |
 | `RecentLines` | The last `Options.RecentLineCount` (1000) lines displayed, oldest first (#CAPTURE n, #SCROLL, %line). |
 | `MxpEntities`, `ConnectedAt` | The MXP processor's entities (%mud), the time the connection opened (%ctime). |
-| `McpData` | MCP 2.1 (`McpSession`, `Options.EnableMcp`): the server's `#$#mcp` is answered with an authentication key and `mcp-negotiate`; out-of-band `#$#` lines are not displayed, `#$"` lines are shown without the prefix, messages (multi-line values joined with new lines) are kept by name for %mcp, and `mcp-negotiate` has the server's packages under `list`. |
+| `McpData` | MCP 2.1 (`McpSession`, `Options.EnableMcp`): the server's `#$#mcp` is answered with an authentication key and `mcp-negotiate`; out-of-band `#$#` lines are not displayed, `#$"` lines are shown without the prefix, messages (multi-line values joined with new lines) are kept by name for %mcp, and `mcp-negotiate` has the server's packages under `list`. The client also negotiates `dns-org-mud-moo-simpleedit` 1.0: a `-content` message raises `McpEditRequested` (an `McpEditRequest`: reference, name, type, the lines joined with `\n`; raised on the network thread) and `SendMcpEdit(request, text)` answers with `-set` (a `string` is sent as one line). |
 
 `TriggerProcessor` (`ITriggerControl`) also has `GagNextLines` (#GAG n: the following lines are gagged), `GagBlankLines`
 (#GAGSPACE: the blank lines that follow are gagged until a line with text) and `ProcessLine` (#FIRE). An MXP trigger's

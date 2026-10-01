@@ -328,6 +328,11 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
         return Task.CompletedTask;
     }
 
+    /// <summary>The MCP simpleedit editors shown.</summary>
+    public List<McpEditorViewModel> McpEditors { get; } = new();
+
+    public void ShowMcpEditor(McpEditorViewModel editor) => McpEditors.Add(editor);
+
     /// <summary>The reports shown (the Compatibility Report after an import).</summary>
     public List<ReportViewModel> Reports { get; } = new();
 
