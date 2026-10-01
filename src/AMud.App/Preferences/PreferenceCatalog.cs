@@ -87,7 +87,7 @@ public sealed partial class PreferenceCatalog
             "TabExpandAliases", "TabOutputWords", "ForceLower", "HistoryNum", "HistoryMinLength", "BellColumn", "ColumnNum",
         ],
         ["Session/Keyboard"] = ["CharMode", "LocalEcho"],
-        ["User Interface/Window options"] = ["AutoFront", "AutoCopySelection"],
+        ["User Interface/Window options"] = ["AutoFront", "Activity", "AutoCopySelection"],
         ["User Interface/Buttons"] = ["Toolbar1", "Toolbar2", "Toolbar3", "Toolbar4", "DefButtonWidth", "DefButtonHeight"],
         ["User Interface/Spelling"] =["SpellCheck", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst"],
         ["Session/Emulation"] = ["DoVT100", "DoMCP", "TelnetOptions", "DoMXP", "DoMCCP", "DoNAWS", "DoEOR", "TermType"],
@@ -354,6 +354,16 @@ public sealed partial class PreferenceCatalog
             Help = "A named window (#WIN, #CAPTURE, MXP <DEST>) that receives text comes to the front: its tab is selected, an " +
                    "Auto Hide window flies out and a floating window is raised. The command line keeps the keyboard.",
             Keywords = "activity front window tab capture autohide",
+        });
+        l.Add(new("Activity", "User Interface", "Window options", "Update main icon with status", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            AppStorage = AppSlot.Value("Activity"),
+            Target = PreferenceTarget.App,
+            Help = "The app's icon shows the sessions' activity: on macOS the Dock icon's badge counts the sessions with new text you " +
+                   "have not seen; elsewhere the window icon has the shown tab's dot (green new text, red disconnected, yellow " +
+                   "reconnected). The tabs always show theirs. Off: MUD activity leaves the icon alone (a script's %iconstate still shows).",
+            Keywords = "activity icon dock badge status unread taskbar",
         });
         l.Add(new("AutoCopySelection", "User Interface", "Window options", "Automatically copy highlighted text to clipboard", PreferenceKind.Bool, "1")
         {

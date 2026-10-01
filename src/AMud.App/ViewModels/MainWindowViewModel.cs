@@ -955,6 +955,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         if (e.Profile is null) MacrosChangedForPreferences();
         if (e.Profile is null && (e.Targets & PreferenceTarget.CommandLine) != 0) ApplyClockPreferences();
         foreach (var session in Sessions) session.OnPreferencesChanged(e);
+        if (e.Profile is null && (e.Targets & PreferenceTarget.App) != 0) OnActivityChanged(); // Activity: the icon and the Dock badge
     }
 
     /// <summary>The clock and column number follow their preferences; the clock's timer runs only while it is shown.</summary>

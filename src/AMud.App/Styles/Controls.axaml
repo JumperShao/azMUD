@@ -448,6 +448,25 @@
   <Style Selector="Ellipse.connection.connected.reconnected">
     <Setter Property="Fill" Value="{DynamicResource ReconnectedBrush}" />
   </Style>
+  <!-- cMUD's red tab icon: the connection is gone (not offline, not connecting). -->
+  <Style Selector="Ellipse.connection.lost">
+    <Setter Property="Fill" Value="{DynamicResource ConnectionLostBrush}" />
+  </Style>
+  <!-- cMUD's green tab icon: new text you have not seen (a brighter, larger dot; the caption is bold too). -->
+  <Style Selector="Ellipse.connection.connected.unread">
+    <Setter Property="Fill" Value="{DynamicResource UnreadBrush}" />
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Height" Value="10" />
+  </Style>
+  <Style Selector="Button.sessionTab.unread TextBlock">
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <!-- cMUD's bolt: a connection is being made. -->
+  <Style Selector="TextBlock.connectingBolt">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="Foreground" Value="{DynamicResource ReconnectedBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
   <Style Selector="TextBlock.passwordMode">
     <Setter Property="Foreground" Value="{DynamicResource PasswordModeBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />

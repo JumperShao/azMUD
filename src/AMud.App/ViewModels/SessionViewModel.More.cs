@@ -276,6 +276,7 @@ public sealed partial class SessionViewModel
         }
         _reconnect?.Cancel();
         LocalLine($"The MUD moved the connection to {host}:{port} (MXP <RELOCATE>).");
+        BeginConnecting();
         session.Connect(host, port);
     }
 }

@@ -31,7 +31,11 @@
             </ContextMenu>
           </Button.ContextMenu>
           <StackPanel Orientation="Horizontal" Spacing="6">
-            <Ellipse Classes="connection" Classes.connected="{Binding IsConnected}" Classes.reconnected="{Binding WasAutoReconnected}" />
+            <Panel VerticalAlignment="Center" ToolTip.Tip="{Binding ActivityText}">
+              <Ellipse Classes="connection" Classes.connected="{Binding IsConnected}" Classes.reconnected="{Binding WasAutoReconnected}"
+                       Classes.lost="{Binding IsConnectionLost}" IsVisible="{Binding !IsConnecting}" />
+              <TextBlock Classes="connectingBolt" Text="⚡" IsVisible="{Binding IsConnecting}" />
+            </Panel>
             <Ellipse Classes="iconState" Fill="{Binding IconStateBrush}" IsVisible="{Binding HasIconState}" />
             <TextBlock Text="{Binding TabCaption}" VerticalAlignment="Center" MaxWidth="260" TextTrimming="CharacterEllipsis" />
             <Button x:Name="MergeButton" Classes="tabClose" Command="{Binding MergeIntoMainWindowCommand}"

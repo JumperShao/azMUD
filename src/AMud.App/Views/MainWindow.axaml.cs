@@ -102,6 +102,7 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         vm.IconStateChanged += OnIconStateChanged;
         vm.PropertyChanged += OnWindowPreferenceChanged;
         vm.Clipboard = this;
+        vm.IsAppInFront = () => AppActivation.IsActive;
         ApplyWindowPreferences();
     }
 
@@ -124,7 +125,11 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         if (e.PropertyName is nameof(MainWindowViewModel.IsStayOnTop) or nameof(MainWindowViewModel.WindowAlpha)) ApplyWindowPreferences();
     }
 
-    private void OnAppActivationChanged(object? sender, EventArgs e) => ApplyWindowPreferences();
+    private void OnAppActivationChanged(object? sender, EventArgs e)
+    {
+        ApplyWindowPreferences();
+        ViewModel?.OnAppActivated(); // the tabs shown are seen (Activity)
+    }
 
     protected override void OnOpened(EventArgs e)
     {
@@ -520,11 +525,16 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
 
     // ------------------------------------------------------------------ %iconstate
 
-    /// <summary>The window icon shows the active tab's %iconstate as a coloured badge (2 green, 3 red, 4 yellow).</summary>
+    /// <summary>
+    /// The window icon shows the active tab's %iconstate, or with <c>Activity</c> its activity, as a coloured badge (2 green,
+    /// 3 red, 4 yellow); the Dock icon's badge counts the sessions with new text.
+    /// </summary>
     private void OnIconStateChanged(object? sender, EventArgs e)
     {
-        if (ViewModel is not { } vm || _baseIcon is null) return;
-        var state = vm.Active.IconState;
+        if (ViewModel is not { } vm) return;
+        DockBadge.Set(vm.DockBadgeText);
+        if (_baseIcon is null) return;
+        var state = vm.Active.EffectiveIconState;
         if (state is < 2 or > 4)
         {
             Icon = _baseIcon;
@@ -532,7 +542,7 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         }
         if (!_stateIcons.TryGetValue(state, out var icon))
         {
-            icon = BadgeIcon(vm.Active.IconStateBrush);
+            icon = BadgeIcon(SessionViewModel.BrushForIconState(state));
             if (icon is null) return;
             _stateIcons[state] = icon;
         }

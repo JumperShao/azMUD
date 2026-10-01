@@ -239,7 +239,10 @@ public sealed partial class SessionViewModel
 
     public bool HasIconState => IconState is >= 2 and <= 4;
 
-    public IBrush IconStateBrush => IconState switch
+    public IBrush IconStateBrush => BrushForIconState(IconState);
+
+    /// <summary>The colour of an icon state: 2 green, 3 red, 4 yellow (else none).</summary>
+    public static IBrush BrushForIconState(int state) => state switch
     {
         2 => Brushes.LimeGreen,
         3 => Brushes.Red,

@@ -44,6 +44,8 @@
       <SolidColorBrush x:Key="ConnectedBrush" Color="#2EA043" />
       <SolidColorBrush x:Key="ReconnectedBrush" Color="#C99A06" />
       <SolidColorBrush x:Key="DisconnectedBrush" Color="#A0A0A0" />
+      <SolidColorBrush x:Key="ConnectionLostBrush" Color="#CF222E" />
+      <SolidColorBrush x:Key="UnreadBrush" Color="#1A7F37" />
       <SolidColorBrush x:Key="PasswordModeBrush" Color="#D29922" />
 
       <!-- Mapper -->
@@ -175,6 +177,8 @@
       <SolidColorBrush x:Key="ConnectedBrush" Color="#3FB950" />
       <SolidColorBrush x:Key="ReconnectedBrush" Color="#E3B341" />
       <SolidColorBrush x:Key="DisconnectedBrush" Color="#6E6E6E" />
+      <SolidColorBrush x:Key="ConnectionLostBrush" Color="#F85149" />
+      <SolidColorBrush x:Key="UnreadBrush" Color="#56D364" />
       <SolidColorBrush x:Key="PasswordModeBrush" Color="#E3B341" />
 
       <SolidColorBrush x:Key="MapBackgroundBrush" Color="#161616" />

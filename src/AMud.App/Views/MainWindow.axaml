@@ -125,7 +125,7 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:SessionViewModel">
-            <Button Classes="sessionTab" Classes.active="{Binding IsShown}"
+            <Button Classes="sessionTab" Classes.active="{Binding IsShown}" Classes.unread="{Binding HasUnread}"
                     Command="{Binding SelectTabCommand}" ToolTip.Tip="{Binding ConnectionText}">
               <Button.ContextMenu>
                 <ContextMenu>
@@ -135,7 +135,12 @@
                 </ContextMenu>
               </Button.ContextMenu>
               <StackPanel Orientation="Horizontal" Spacing="6">
-                <Ellipse Classes="connection" Classes.connected="{Binding IsConnected}" Classes.reconnected="{Binding WasAutoReconnected}" />
+                <!-- cMUD's tab icons: new text, disconnected (red), reconnected (yellow), connecting (a bolt). -->
+                <Panel VerticalAlignment="Center" ToolTip.Tip="{Binding ActivityText}">
+                  <Ellipse Classes="connection" Classes.connected="{Binding IsConnected}" Classes.reconnected="{Binding WasAutoReconnected}"
+                           Classes.unread="{Binding HasUnread}" Classes.lost="{Binding IsConnectionLost}" IsVisible="{Binding !IsConnecting}" />
+                  <TextBlock Classes="connectingBolt" Text="⚡" IsVisible="{Binding IsConnecting}" />
+                </Panel>
                 <Ellipse Classes="iconState" Fill="{Binding IconStateBrush}" IsVisible="{Binding HasIconState}" />
                 <TextBlock Text="{Binding TabCaption}" VerticalAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis" />
                 <Button Classes="tabClose" Content="×" Command="{Binding CloseTabCommand}"
