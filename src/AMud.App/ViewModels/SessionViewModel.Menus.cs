@@ -202,6 +202,9 @@ public sealed partial class SessionViewModel
     /// <summary>Tools › Status Window (#STWIN's window): opens it where it was.</summary>
     public void ShowStatusWindow() => Layout.Show(Layout.StatusWindow);
 
+    /// <summary>Tools › Room Properties Pane, the map's View › Room Properties Pane: the dockable pane of the current room.</summary>
+    public void ShowRoomPane() => Layout.Show(Layout.RoomPane);
+
     /// <summary>Tools › Statistics: what the session has received and sent, its settings and its buffer, as a report.</summary>
     public async Task ShowStatistics()
     {

@@ -247,6 +247,9 @@ public sealed partial class MainWindowViewModel
     private void ShowStatusWindow() => _active.ShowStatusWindow();
 
     [RelayCommand]
+    private void ShowRoomPane() => _active.ShowRoomPane();
+
+    [RelayCommand]
     private Task Statistics() => _active.ShowStatistics();
 
     // ------------------------------------------------------------------ Layout

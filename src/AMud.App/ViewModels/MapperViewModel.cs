@@ -38,7 +38,26 @@ public sealed partial class MapperViewModel : ViewModelBase
         _editRoom = editRoom;
         View.PropertyChanged += OnViewPropertyChanged;
         View.RoomsDeleting += OnRoomsDeleting;
+        RoomPane = new RoomPaneViewModel
+        {
+            CenterOnRoom = id =>
+            {
+                FollowCurrentRoom = false;
+                View.CenterOnRoom(id);
+                View.Select(id);
+            },
+            ShowProperties = EditRoomAsync,
+        };
     }
+
+    /// <summary>The dockable Room Properties pane of this session (it follows the session's current room).</summary>
+    public RoomPaneViewModel RoomPane { get; }
+
+    /// <summary>Opens the Room Properties pane (View › Room Properties Pane; the session tab docks it).</summary>
+    public Action? ShowRoomPane { get; set; }
+
+    [RelayCommand]
+    private void OpenRoomPane() => ShowRoomPane?.Invoke();
 
     /// <summary>What the map view draws (zone, level, zoom, current room, path highlight).</summary>
     public MapViewModel View { get; } = new();
@@ -400,6 +419,7 @@ public sealed partial class MapperViewModel : ViewModelBase
         }
         _mapper = mapper;
         WatchRegistry(mapper);
+        RoomPane.Attach(mapper);
         if (mapper is not null)
         {
             mapper.ConfirmLongWalk = _confirmLongWalk ??= ConfirmLongWalkAsync;

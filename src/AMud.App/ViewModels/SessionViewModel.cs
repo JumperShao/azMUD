@@ -91,6 +91,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             Mapper.IsStayOnTop = Layout.IsStayOnTop(Layout.Map);
         };
         Mapper.StayOnTopToggled = ToggleMapStayOnTop;
+        Mapper.ShowRoomPane = ShowRoomPane;
         // The trackers of Set current location / Select tracking location: the other sessions on the same map.
         Mapper.SessionMappers = () => Shell.Sessions.Select(s => s.SessionMapper).OfType<SessionMapper>();
         // Map Preferences › Track session window changes: the map follows the active session on a shared map.

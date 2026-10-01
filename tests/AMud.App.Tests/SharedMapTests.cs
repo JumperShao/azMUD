@@ -293,7 +293,7 @@ public sealed class SharedMapTests
             who.Map!.OnRoomInfo(new RoomObservation { Name = name, Vnum = vnum });
         }
         Assert.Equal(Key(1012), a.Map.CurrentRoomId);
-        Assert.Equal(Key(1011), b.Map.CurrentRoomId);
+        Assert.Equal(Key(1011), b.Map!.CurrentRoomId);
         Assert.Equal(0, changes);
         Assert.False(db.HasChanges);
         Assert.True(a.Save());

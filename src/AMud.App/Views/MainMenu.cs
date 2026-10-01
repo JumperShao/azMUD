@@ -244,6 +244,7 @@ public static class MainMenu
             Check("AutoMapper", vm.ToggleMapperPanelCommand, nameof(MainWindowViewModel.IsMapperVisible), () => vm.IsMapperVisible, Gesture(Key.M, KeyModifiers.Shift)),
             Submenu("Map", map),
             Item("Room Properties…", vm.RoomPropertiesCommand),
+            Item("Room Properties Pane", vm.ShowRoomPaneCommand),
             Separator(),
             // cMUD's Ctrl-H; ⌘H hides the application on macOS, so there it is ⌘Y (Safari's and Finder's history key).
             Item("Command History…", vm.CommandHistoryCommand, PlatformInfo.IsMacOS ? Gesture(Key.Y) : Gesture(Key.H)),

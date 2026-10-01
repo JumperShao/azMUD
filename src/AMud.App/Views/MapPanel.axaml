@@ -75,6 +75,8 @@
         <MenuItem Header="Center on Current Room" Command="{Binding CenterOnMeCommand}" InputGesture="Ctrl+W" IsEnabled="{Binding HasMap}" />
         <Separator />
         <MenuItem Header="Spreadsheet View…" Command="{Binding ShowSpreadsheetCommand}" IsEnabled="{Binding HasMap}" />
+        <!-- cMUD 3's Room Properties docked (below the map, as the help suggests): the current room and the compass. -->
+        <MenuItem Header="Room Properties Pane" Command="{Binding OpenRoomPaneCommand}" />
         <Separator />
         <!-- cMUD's window Stay on Top: the map in its own window, above aMUD's other windows (floats a docked map first). -->
         <MenuItem Header="Stay on Top" ToggleType="CheckBox" IsChecked="{Binding IsStayOnTop, Mode=OneWay}"

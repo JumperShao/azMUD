@@ -1084,6 +1084,28 @@ public sealed class SessionMapper : IDisposable
         return Map.SetCurrentRoom(roomId);
     }
 
+    /// <summary>
+    /// The Room Properties pane's compass (cMUD 3: "a graphical compass that can be clicked on to move around the game"):
+    /// connected, the move is sent to the MUD as if typed (aliases apply; the link's own command when it has one, else the
+    /// direction's), and the tracker follows it as it follows any move. Offline, the current room moves along the map's
+    /// link that way (nothing is made, whatever the mode). False when there is no map, or offline with no link.
+    /// </summary>
+    public bool SendMove(MapDir direction)
+    {
+        if (Map is not { } map) return false;
+        var exit = map.CurrentRoomId >= 0 ? map.Database.FindExit(map.CurrentRoomId, direction) : null;
+        var command = exit is { Command.Length: > 0 } ? exit.Command : map.Directions.CommandFor(direction);
+        if (Client is { IsConnected: true } client)
+        {
+            client.SubmitInput(command);
+            if (AutoNotifyMoves && client.CommandProcessor is null) map.NotifyMove(command); // as a typed line is reported
+            return true;
+        }
+        if (exit is { IsStub: false } && map.Database.GetRoom(exit.ToId) is { } to) return Teleport(to.Id);
+        Status($"No link {direction.LongName()} from here on the map.");
+        return false;
+    }
+
     /// <summary>Stops the walk and its highlight (the commands already sent are not recalled).</summary>
     public void EndWalk() => _walker?.Stop();
 

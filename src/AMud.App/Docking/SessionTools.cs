@@ -20,6 +20,8 @@ public enum ToolKind
     StatusWindow,
     /// <summary>The script debugger (#DEBUG).</summary>
     Debugger,
+    /// <summary>The Room Properties pane (the current room and the compass).</summary>
+    RoomPane,
 }
 
 /// <summary>Where a tool goes when it is opened and has no remembered place (and after Layout › Reset Layout).</summary>
@@ -49,6 +51,7 @@ public static class ToolIds
     /// <summary>The id of button bar <paramref name="number"/> (1 is <see cref="ButtonBar"/>, as before there were four).</summary>
     public static string ButtonBarOf(int number) => number <= 1 ? ButtonBar : ButtonBar + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public const string Debugger = "debugger";
+    public const string RoomPane = "roomproperties";
     public const string WindowPrefix = "window:";
 
     /// <summary>The id of the named window <paramref name="name"/> (names are matched case-insensitively, as scripts do).</summary>
@@ -168,6 +171,18 @@ public sealed class StatusWindowTool(StatusWindowViewModel window) : SessionTool
     public override ToolKind Kind => ToolKind.StatusWindow;
     public override object Content => Window;
     public override ToolHome Home => ToolHome.StatusWindow;
+}
+
+/// <summary>
+/// The Room Properties pane (cMUD 3's dockable Room Properties: "dock the Room Properties window below the mapper"): the
+/// current room and the compass. It opens docked at the right, with the map.
+/// </summary>
+public sealed class RoomPaneTool(RoomPaneViewModel pane) : SessionTool(ToolIds.RoomPane, "Room Properties")
+{
+    public RoomPaneViewModel Pane { get; } = pane;
+    public override ToolKind Kind => ToolKind.RoomPane;
+    public override object Content => Pane;
+    public override ToolHome Home => ToolHome.Right;
 }
 
 /// <summary>The script debugger (#DEBUG, Window › Script Debugger); it opens in its own window.</summary>
