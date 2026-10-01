@@ -89,11 +89,12 @@ public sealed class AppDataMigration(string legacyDirectory, string home, ICrede
 
         // Preferences and crash logs.
         var prefs = Path.Combine(_legacy, "preferences.json");
-        if (File.Exists(prefs)) CopyFile(prefs, Path.Combine(_home, AppPaths.PreferencesFileName));
+        var own = string.Equals(_home, Path.GetFullPath(AppPaths.Home), AppPaths.PathComparison);
+        if (File.Exists(prefs)) CopyFile(prefs, own ? AppPaths.PreferencesFile : Path.Combine(_home, AppPaths.PreferencesFileName));
         var crashes = Path.Combine(_legacy, "crashes");
         if (Directory.Exists(crashes))
             foreach (var file in Directory.EnumerateFiles(crashes).Where(f => !Path.GetFileName(f).StartsWith("running-", StringComparison.OrdinalIgnoreCase)))
-                CopyFile(file, Path.Combine(_home, AppPaths.CrashFolderName, Path.GetFileName(file)));
+                CopyFile(file, Path.Combine(own ? AppPaths.CrashDirectory : Path.Combine(_home, AppPaths.CrashFolderName), Path.GetFileName(file)));
 
         // The --loopback world's map went to loopback/; it now lives in its session folder.
         var loopback = Path.Combine(_legacy, "loopback");

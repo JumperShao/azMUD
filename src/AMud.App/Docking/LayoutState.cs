@@ -173,7 +173,7 @@ public sealed class FileLayoutStore : ILayoutStore
     public static string NamedFolder(Profile profile) => Path.Combine(SessionFolders.PathsFor(profile).Directory, "layouts");
 
     /// <summary>The application-wide default layout file.</summary>
-    public static string DefaultFile => Path.Combine(AppPaths.Home, "layouts", "default.json");
+    public static string DefaultFile => Path.Combine(AppPaths.ConfigDirectory, "layouts", "default.json");
 
     public IReadOnlyList<string> NamedLayouts(Profile profile)
     {

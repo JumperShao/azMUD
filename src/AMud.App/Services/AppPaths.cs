@@ -21,6 +21,9 @@ namespace AMud.App.Services;
 ///     package.pkg | package.amud.json, plus any assets
 ///   crash/                       crash and error logs
 /// </code>
+/// On Linux the same tree follows the XDG Base Directory specification (<see cref="Xdg"/>): the data in
+/// <c>~/.local/share/amud</c>, <c>aMUD.json</c> and <c>layouts/</c> in <c>~/.config/amud</c>, <c>crash/</c> in
+/// <c>~/.local/state/amud</c> (or where the <c>XDG_*_HOME</c> variables say), unless <c>~/.aMUD</c> already exists.
 /// Passwords are never in these files: they go to the macOS Keychain, the Windows Credential Manager or the Secret
 /// Service (<see cref="CredentialProfileStore"/>).
 /// </summary>
@@ -39,9 +42,47 @@ public static class AppPaths
 
     private static string? _home;
 
-    /// <summary>The root of aMUD's data: <c>$AMUD_HOME</c>, else <c>~/.aMUD</c>. Read once per process.</summary>
-    public static string Home => _home ??= ResolveHome(Environment.GetEnvironmentVariable(HomeVariable),
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+    /// <summary>
+    /// The root of aMUD's data: <c>$AMUD_HOME</c>; else on Linux the XDG data folder (<see cref="Xdg"/>); else
+    /// <c>~/.aMUD</c>. Read once per process.
+    /// </summary>
+    public static string Home => _home ??= Layout.Data;
+
+    private static XdgLayout? _layout;
+
+    /// <summary>Where the data, the preferences and the crash logs go (one folder, or the XDG folders on Linux).</summary>
+    private static XdgLayout Layout => _layout ??= OperatingSystem.IsLinux() && !IsHomeOverridden
+        ? Xdg(Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Directory.Exists)
+        : XdgLayout.Single(ResolveHome(Environment.GetEnvironmentVariable(HomeVariable), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+
+    /// <summary>The data, preferences and state (crash logs) folders.</summary>
+    public sealed record XdgLayout(string Data, string Config, string State)
+    {
+        /// <summary>Everything in one folder (<c>~/.aMUD</c>, <c>$AMUD_HOME</c>).</summary>
+        public static XdgLayout Single(string home) => new(home, home, home);
+    }
+
+    /// <summary>
+    /// Linux, the XDG Base Directory specification: sessions and packages in <c>$XDG_DATA_HOME/amud</c>
+    /// (<c>~/.local/share/amud</c>), the preferences in <c>$XDG_CONFIG_HOME/amud</c> (<c>~/.config/amud</c>), crash logs in
+    /// <c>$XDG_STATE_HOME/amud</c> (<c>~/.local/state/amud</c>); a relative XDG value is ignored, as the spec says. An
+    /// existing <c>~/.aMUD</c> (a build before October 2026) keeps being used, all in one folder.
+    /// </summary>
+    public static XdgLayout Xdg(Func<string, string?> env, string userProfile, Func<string, bool> directoryExists)
+    {
+        if (string.IsNullOrEmpty(userProfile)) userProfile = Path.GetTempPath();
+        var legacy = Path.Combine(userProfile, HomeFolderName);
+        if (directoryExists(legacy)) return XdgLayout.Single(legacy);
+        string Base(string variable, string fallback) =>
+            env(variable) is { Length: > 0 } v && Path.IsPathRooted(v) ? v : Path.Combine(userProfile, fallback);
+        return new XdgLayout(
+            Path.Combine(Base("XDG_DATA_HOME", Path.Combine(".local", "share")), XdgFolderName),
+            Path.Combine(Base("XDG_CONFIG_HOME", ".config"), XdgFolderName),
+            Path.Combine(Base("XDG_STATE_HOME", Path.Combine(".local", "state")), XdgFolderName));
+    }
+
+    /// <summary>aMUD's folder name inside the XDG folders (lower case, as Linux programs name theirs).</summary>
+    public const string XdgFolderName = "amud";
 
     /// <summary>True when <c>AMUD_HOME</c> chose <see cref="Home"/> (the legacy-data migration is then skipped).</summary>
     public static bool IsHomeOverridden => Environment.GetEnvironmentVariable(HomeVariable) is { Length: > 0 };
@@ -66,7 +107,10 @@ public static class AppPaths
     public static string DataDirectory => Home;
 
     /// <summary>App preferences (<see cref="JsonPreferencesStore"/>).</summary>
-    public static string PreferencesFile => Path.Combine(Home, PreferencesFileName);
+    public static string PreferencesFile => Path.Combine(Layout.Config, PreferencesFileName);
+
+    /// <summary>The preferences' folder: <see cref="Home"/>, or <c>$XDG_CONFIG_HOME/amud</c> on Linux.</summary>
+    public static string ConfigDirectory => Layout.Config;
 
     /// <summary>The session folders (<see cref="NativeProfileStore"/>).</summary>
     public static string SessionsDirectory => Path.Combine(Home, SessionsFolderName);
@@ -75,7 +119,7 @@ public static class AppPaths
     public static string PackagesDirectory => Path.Combine(Home, PackagesFolderName);
 
     /// <summary>Crash and error logs (<see cref="CrashReporter"/>).</summary>
-    public static string CrashDirectory => Path.Combine(Home, CrashFolderName);
+    public static string CrashDirectory => Path.Combine(Layout.State, CrashFolderName);
 
     /// <summary>
     /// Where aMUD kept its data before the <c>~/.aMUD</c> layout: <c>ApplicationData/aMUD</c>
@@ -103,9 +147,12 @@ public static class AppPaths
     public static void EnsureHome(string? home = null)
     {
         home ??= Home;
+        var own = string.Equals(Path.GetFullPath(home), Path.GetFullPath(Home), PathComparison);
         try
         {
-            foreach (var dir in new[] { home, Path.Combine(home, SessionsFolderName), Path.Combine(home, PackagesFolderName), Path.Combine(home, CrashFolderName) })
+            // The real data folder: the preferences and crash folders are where the layout puts them (XDG on Linux).
+            foreach (var dir in new[] { home, Path.Combine(home, SessionsFolderName), Path.Combine(home, PackagesFolderName),
+                         own ? Path.GetDirectoryName(PreferencesFile)! : home, own ? CrashDirectory : Path.Combine(home, CrashFolderName) })
                 Directory.CreateDirectory(dir);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

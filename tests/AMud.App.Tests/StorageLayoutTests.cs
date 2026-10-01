@@ -35,6 +35,30 @@ public class StorageLayoutTests
     }
 
     [Fact]
+    public void Linux_follows_the_XDG_directories_unless_dot_aMUD_already_exists()
+    {
+        var home = "/home/someone";
+        var none = new Dictionary<string, string?>();
+        var xdg = AppPaths.Xdg(none.GetValueOrDefault, home, _ => false);
+        Assert.Equal("/home/someone/.local/share/amud", xdg.Data);
+        Assert.Equal("/home/someone/.config/amud", xdg.Config);
+        Assert.Equal("/home/someone/.local/state/amud", xdg.State);
+
+        var env = new Dictionary<string, string?>
+        {
+            ["XDG_DATA_HOME"] = "/data", ["XDG_CONFIG_HOME"] = "/cfg", ["XDG_STATE_HOME"] = "relative/ignored",
+        };
+        var custom = AppPaths.Xdg(env.GetValueOrDefault, home, _ => false);
+        Assert.Equal("/data/amud", custom.Data);
+        Assert.Equal("/cfg/amud", custom.Config);
+        Assert.Equal("/home/someone/.local/state/amud", custom.State); // a relative value is ignored (the spec)
+
+        // An existing ~/.aMUD (an earlier build's) keeps everything in it.
+        var legacy = AppPaths.Xdg(env.GetValueOrDefault, home, d => d == "/home/someone/.aMUD");
+        Assert.Equal(AppPaths.XdgLayout.Single("/home/someone/.aMUD"), legacy);
+    }
+
+    [Fact]
     public void CrashReporter_WritesToTheCrashFolder()
     {
         using var reporter = new CrashReporter(AppPaths.CrashDirectory);
