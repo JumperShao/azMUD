@@ -14,17 +14,27 @@ public sealed record HelpTopic(string Title, string Book, string Body, string? A
 }
 
 /// <summary>
-/// aMUD's cMUD-compatible command reference: the documents of <c>docs/reference</c> (commands, functions, the language
-/// and the mapper), embedded in the app and split into topics at their headings, for #HELP and Help › Commands and Functions.
-/// Topics are found as cMUD finds commands: by name or any abbreviation at least as long as the minimum one.
+/// aMUD's help: the user guide (<c>docs/guide/amud-user-guide.md</c>: getting started, importing, the mapper, the
+/// differences from cMUD) and the cMUD-compatible command reference (the documents of <c>docs/reference</c>: commands,
+/// functions, the language and the mapper), embedded in the app and split into topics at their headings, for #HELP and the
+/// Help menu. Topics are found as cMUD finds commands: by name or any abbreviation at least as long as the minimum one. A
+/// topic links to others with Markdown links, <c>[text](topic title)</c>, and with a <c>#command</c> or <c>%function</c>
+/// in backticks (<see cref="FindExact"/>).
 /// </summary>
 public sealed partial class HelpLibrary
 {
     /// <summary>cMUD's online knowledge base, for topics the reference does not have.</summary>
     public const string OnlineUrl = "https://www.zuggsoft.com/kb/cmud";
 
+    /// <summary>The user guide's book name.</summary>
+    public const string GuideBook = "Guide";
+
+    /// <summary>The guide's first topic (Help › Contents).</summary>
+    public const string WelcomeTopic = "Welcome to aMUD";
+
     private static readonly (string Resource, string Book)[] Books =
     [
+        ("Help.amud-user-guide.md", GuideBook),
         ("Help.zscript-commands.md", "Commands"),
         ("Help.zscript-functions.md", "Functions"),
         ("Help.zscript-language.md", "Language"),
@@ -52,7 +62,13 @@ public sealed partial class HelpLibrary
     /// The topic for <paramref name="query"/>: a command (<c>#al</c>, <c>alias</c>, <c>#ALIAS</c>) or function
     /// (<c>%len</c>, <c>len</c>), else the first topic whose title contains the words, else null.
     /// </summary>
-    public HelpTopic? Find(string query)
+    public HelpTopic? Find(string query) => FindExact(query) ?? Search(query.Trim()).FirstOrDefault();
+
+    /// <summary>
+    /// The topic <paramref name="query"/> names: a title (any case), a command by any abbreviation from the minimum one, or
+    /// a function; null when none does (no text search). Topic links are resolved this way.
+    /// </summary>
+    public HelpTopic? FindExact(string query)
     {
         var q = query.Trim();
         if (q.Length == 0) return null;
@@ -70,9 +86,7 @@ public sealed partial class HelpLibrary
             if (match is not null) return match;
         }
         var function = q.StartsWith('%') ? q : "%" + q;
-        var fn = Topics.FirstOrDefault(t => t.Book == "Functions" && string.Equals(t.Title, function, StringComparison.OrdinalIgnoreCase));
-        if (fn is not null) return fn;
-        return Search(q).FirstOrDefault();
+        return Topics.FirstOrDefault(t => t.Book == "Functions" && string.Equals(t.Title, function, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Topics whose title (first) or text contains every word of <paramref name="text"/>.</summary>

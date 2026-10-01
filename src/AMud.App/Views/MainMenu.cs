@@ -372,6 +372,11 @@ public static class MainMenu
         var help = Menu(
             Help("Contents", null),
             Help("Search…", null),
+            // aMUD's own user guide.
+            Help("Getting Started", "Getting started"),
+            Help("Importing from cMUD and zMUD", "Importing from cMUD and zMUD"),
+            Help("Differences from cMUD", "Differences from cMUD"),
+            Separator(),
             Help("Language Reference", "zScript language reference"),
             Help("Mapper Reference", "cMUD automapper"),
             Separator(),

@@ -913,12 +913,19 @@ attributes, definition, line tag, flag), each with cMUD's checkbox (off: its tag
 kept in the session's `MXPDisabledElements`), and the entities (a PRIVATE one's value hidden), filtered by origin; it
 reads them again when it is shown and on Refresh.
 
-**Help** (`HelpLibrary`, `HelpWindow`; #HELP [topic], Help › Commands and Functions, F1 / ⇧⌘?) — `docs/reference`
-(commands, functions, language, mapper) is embedded and split into topics at its headings. #HELP finds a topic as
-cMUD finds commands (`#al` and `alias` both find #ALIAS; `len` finds %len), else searches the text. The window has a
-search box, the topic list and the topic rendered from its Markdown (headings, lists, tables, code, bold, italics);
-"Search the online cMUD help" opens zuggsoft's knowledge base (`https://www.zuggsoft.com/kb/cmud?search=…`), which is
-also used when the reference is missing.
+**Help** (`HelpLibrary`, `HelpViewModel`, `HelpWindow`; #HELP [topic], the Help menu, F1 / ⇧⌘?) — aMUD's user guide
+(`docs/guide/amud-user-guide.md`: Welcome, Getting started, the sessions list, importing from cMUD and zMUD, the command
+line, the mapper, packages, preferences, the differences from cMUD and where the data is) and `docs/reference`
+(commands, functions, language, mapper) are embedded and split into topics at their headings; Help › Contents opens
+the guide's Welcome, and Help › Getting Started, Importing from cMUD and zMUD and Differences from cMUD its topics.
+#HELP finds a topic as cMUD finds commands (`#al` and `alias` both find #ALIAS; `len` finds %len), else searches the
+text. The window has a search box, the topic list and the topic rendered from its Markdown (headings, lists, tables,
+code, bold, italics). **Links**: a Markdown link `[text](topic title)` and a `#command` or `%function` in backticks
+that has a topic (`HelpLibrary.FindExact`) are drawn as links (the theme's link colour, underlined); a click opens the
+topic, clearing a search that hides it. **Back and Forward** (the buttons over the topic; ⌘[ and ⌘] on macOS,
+Alt+Left and Alt+Right elsewhere) go through the topics read, as a browser does (a new topic drops the ones after
+it; the search's first match is not a step). "Search the online cMUD help" opens zuggsoft's knowledge base
+(`https://www.zuggsoft.com/kb/cmud?search=…`), which is also used when the reference is missing.
 
 **Package editor** (`SettingsEditorWindow`, `SettingsEditorViewModel`; View › All Settings, ⇧⌘E, #EDITOR) —
 modelled on cMUD's Package Editor (its layout and workflow, restyled to the aMUD theme, dark or light):

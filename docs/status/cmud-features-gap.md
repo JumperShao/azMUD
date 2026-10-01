@@ -400,7 +400,7 @@ Reset Layout restores the default, and cMUD's `.xly` layouts are imported (App R
 | Feature | cMUD behaviour | aMUD status | Evidence | Suggested work (size) |
 |---|---|---|---|---|
 | Command and function reference | Quick-reference pane (F1), `#HELP` | **Implemented** (search, topic list, Markdown) | `src/AMud.App/Services/HelpLibrary.cs`, `Views/HelpWindow.axaml` | – |
-| Full help system | About 14,000 topics, related topics, back and forward, links between topics | **Partial**: the reference topics only; no links, related topics or history; a link to the online KB | `HelpLibrary.cs` (`OnlineUrl`) | Back and forward, topic links, and user-guide topics for aMUD itself (M) |
+| Full help system | About 14,000 topics, related topics, back and forward, links between topics | **Implemented** (October 2026), with aMUD's own topics in place of cMUD's 14,000: the user guide (`docs/guide/amud-user-guide.md`: Welcome, Getting started, the sessions list, importing from cMUD and zMUD, the command line, the mapper, packages, preferences, the differences from cMUD, where the data is) and the zScript reference, searchable; links between topics (`[text](topic)` and every `#command` or `%function` in backticks that has a topic), which also stand in for the related-topics lists; Back and Forward (buttons, ⌘[ ⌘] or Alt+Left/Right); Help › Contents opens the guide; a link to the online KB for the rest | `HelpLibrary.cs` (`FindExact`, `OnlineUrl`), `HelpViewModel.cs`, `Views/HelpWindow.axaml`, `docs/guide/amud-user-guide.md`; `HelpTests`, `ScriptUiFeatureTests` | – |
 | Help updates and offline viewer | "Get Updates" from the online KB | **N/A**: a Zuggsoft service; aMUD links to the online KB | – | – |
 
 ## 17. Protocols and emulation
@@ -949,7 +949,8 @@ the section of this page it comes from.
   October 2026.
 - ~~MXP `<FRAME>`/`<RELOCATE>` and the MXP preferences, the MSP sound list and the MXP tag table~~ (done, September 2026,
   §17, §19.13, §19.14). FRAME's sizes and positions followed in October 2026.
-- Help navigation and topic links (M, §16).
+- ~~Help navigation and topic links~~ (done, October 2026, §16): Back and Forward, links between topics, and the user
+  guide.
 - ~~Anti-spam, colour syntax on paste, program sounds, the other fonts, line spacing and wrap indent~~ (done, September
   2026, §19; the program sounds were already there). The editor font followed in October 2026.
 - ~~The special-character switches (`*CharEn`)~~ (done, September 2026, §19.16; the class, database and line-quote
