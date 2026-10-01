@@ -141,27 +141,17 @@ public sealed partial class SessionViewModel
 
     private void OnMxpTag(object? sender, MxpTagEventArgs tag)
     {
-        if (tag.Tag is "FRAME" or "RELOCATE")
-        {
-            OnMxpUiTag(tag); // SessionViewModel.More.cs
-            return;
-        }
-        if (tag.Tag != "IMAGE") return;
-        var name = tag["FNAME"] ?? tag["fname"] ?? tag.Attributes.FirstOrDefault(a => a.Key.Equals("fname", StringComparison.OrdinalIgnoreCase)).Value;
-        var url = tag.Attributes.FirstOrDefault(a => a.Key.Equals("url", StringComparison.OrdinalIgnoreCase)).Value;
-        if (!ImageDownloadsAllowed) url = null; // cMUD's DownloadImage off: only images on disk
-        if (string.IsNullOrWhiteSpace(name) && string.IsNullOrWhiteSpace(url)) return;
-        string source;
-        if (!string.IsNullOrWhiteSpace(url))
-            source = string.IsNullOrWhiteSpace(name) ? url : url.TrimEnd('/') + "/" + name.TrimStart('/');
-        else
-        {
-            var folder = ProfileDirectory;
-            source = Path.IsPathRooted(name!) ? name! : Path.Combine(folder, "images", name!);
-            if (!File.Exists(source)) source = Path.Combine(folder, name!);
-        }
-        ShowImage(source);
+        // MXP <IMAGE> is drawn in the line (InlineImages); #IMAGE keeps cMUD's popup pane.
+        if (tag.Tag is "FRAME" or "RELOCATE") OnMxpUiTag(tag); // SessionViewModel.More.cs
     }
+
+    private AMud.App.Output.SessionImages? _inlineImages;
+
+    /// <summary>
+    /// The output's inline images (MXP &lt;IMAGE&gt;): files in the session folder (its <c>images</c> folder first), or
+    /// downloaded from the tag's URL while cMUD's <c>DownloadImage</c> is on, through the app's image cache.
+    /// </summary>
+    public AMud.App.Output.SessionImages InlineImages => _inlineImages ??= new AMud.App.Output.SessionImages(() => ProfileDirectory, () => ImageDownloadsAllowed);
 
     // ------------------------------------------------------------------ #STYLE
 
@@ -249,7 +239,10 @@ public sealed partial class SessionViewModel
 
     public bool HasIconState => IconState is >= 2 and <= 4;
 
-    public IBrush IconStateBrush => IconState switch
+    public IBrush IconStateBrush => BrushForIconState(IconState);
+
+    /// <summary>The colour of an icon state: 2 green, 3 red, 4 yellow (else none).</summary>
+    public static IBrush BrushForIconState(int state) => state switch
     {
         2 => Brushes.LimeGreen,
         3 => Brushes.Red,

@@ -517,7 +517,33 @@ public class MxpProcessorTests
         Assert.Equal("Open", p.Tags[3]["action"]);
         Assert.True(p.Tags[3].HasFlag("floating"));
         Assert.Equal("4000", p.Tags[4]["port"]);
-        Assert.Empty(p.Lines);
+        // The image is in the text (drawn inline); the other tags leave nothing.
+        Assert.Equal(InlineImage.Placeholder.ToString(), Assert.Single(p.Lines).Text);
+    }
+
+    [Fact]
+    public void Image_is_an_inline_run_with_its_attributes()
+    {
+        var p = new Probe();
+        var line = p.Line(Secure + "A map: <IMAGE castle.png URL=\"http://mud.example/img/\" T=maps W=64 H=48 HSPACE=2 VSPACE=3 ALIGN=Middle ISMAP> there");
+        var at = line.Text.IndexOf(InlineImage.Placeholder);
+        Assert.Equal("A map: ￼ there", line.Text);
+        var image = line.StyleAt(at).Image!;
+        Assert.Equal(new InlineImage("castle.png", "http://mud.example/img/", "maps")
+            { Width = 64, Height = 48, HSpace = 2, VSpace = 3, Align = "middle", IsMap = true }, image);
+        Assert.Null(line.StyleAt(0).Image);
+        Assert.Null(line.StyleAt(at + 1).Image);
+
+        // Inside a link the image is the link; a deferred link's command leaves the image out.
+        var link = p.Line(Secure + "<SEND><IMAGE door.png>open door</SEND>");
+        Assert.NotNull(link.StyleAt(0).Image);
+        Assert.NotNull(link.StyleAt(0).Link);
+        Assert.Equal(["open door"], LinkOf(link, "open").Commands);
+
+        // No file and no URL: nothing.
+        Assert.Equal("x", p.Line(Secure + "<IMAGE>x").Text);
+        // Not in open mode (IMAGE is a secure tag).
+        Assert.DoesNotContain(InlineImage.Placeholder, p.Line("<IMAGE a.png>").Text);
     }
 
     [Fact]

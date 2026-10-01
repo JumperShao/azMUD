@@ -242,9 +242,24 @@ public sealed partial class SessionViewModel
         if (FindNamedWindow(name) is not { } window || Layout.WindowTool(window) is not { } tool) return;
         if (tag["title"] is { Length: > 0 } title) tool.Title = title;
         if (!isNew) return;
-        var align = (tag["align"] ?? "").Trim().ToLowerInvariant();
-        if (tag.HasFlag("floating") || !tag.HasFlag("internal")) Layout.Float(tool); // cMUD: INTERNAL docks it to the MUD window
-        else Layout.DockAt(tool, right: align is "left" or "right");
+        var options = AMud.App.Docking.MakeWindowOptions.ParseFrame(tag.Attributes);
+        if (options.Scrolling is { } scrolling) window.IsScrolling = scrolling;
+        var font = Display.OutputFontSize > 0 ? Display.OutputFontSize : 13;
+        var (charWidth, charHeight) = (font * 0.6, font * 1.3);
+        if (options.Internal && !options.Floating)
+        {
+            // cMUD: INTERNAL docks it to the MUD window, at the edge Align names, its Width (beside) or Height (above, below).
+            Layout.DockAt(tool, options.Align switch
+            {
+                AMud.App.Docking.WindowAlign.Right => AMud.App.Docking.DockIds.Right,
+                AMud.App.Docking.WindowAlign.Top => AMud.App.Docking.DockIds.Top,
+                _ => AMud.App.Docking.DockIds.Bottom,
+            });
+            Layout.SizeDocked(tool, options.Width, options.Height, charWidth, charHeight);
+        }
+        else if (options.FloatsWindow && (options.Left ?? options.Top ?? options.Width ?? options.Height) is not null)
+            Layout.ApplyWindowOptions(window, options with { Internal = false }, keepPlace: false, charWidth, charHeight); // at its Left/Top, Width × Height
+        else Layout.Float(tool);
     }
 
     private async Task RelocateAsync(MxpTagEventArgs tag)
@@ -261,6 +276,7 @@ public sealed partial class SessionViewModel
         }
         _reconnect?.Cancel();
         LocalLine($"The MUD moved the connection to {host}:{port} (MXP <RELOCATE>).");
+        BeginConnecting();
         session.Connect(host, port);
     }
 }

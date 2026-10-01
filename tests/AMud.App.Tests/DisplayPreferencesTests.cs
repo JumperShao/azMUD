@@ -9,6 +9,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 
 namespace AMud.App.Tests;
 
@@ -78,6 +79,41 @@ public class DisplayPreferencesTests
         vm.Prefs.Set("WrapIndent", null, "5");
         vm.Prefs.Set("VerticalAdjust", null, "2");
         Assert.Equal((5, 2.0), (tab.WrapIndent, tab.LineSpacing));
+    }
+
+    [AvaloniaFact]
+    public void The_editor_font_is_every_script_editors()
+    {
+        using var vm = Ui.CreateMainViewModel(new FakeSessionFactory(p => new FakeMudSession(p)));
+        try
+        {
+            var editor = new ScriptEditor { Text = "#SAY hello" };
+            var window = new Window { Content = editor, Width = 500, Height = 300 };
+            window.Show();
+            Ui.Drain();
+            Assert.Equal(ScriptEditorFont.DefaultSize, editor.FontSize); // 0: the editors' own size
+            Assert.Equal(new FontFamily(AMud.App.Services.PlatformInfo.DefaultMonospaceFont), editor.FontFamily); // empty: the monospace font
+
+            vm.Prefs.Set("EditorFontName", null, "Courier New");
+            vm.Prefs.Set("EditorFontSize", null, "18");
+            Ui.Drain();
+            Assert.Equal("Courier New", editor.FontFamily.Name);
+            Assert.Equal(18, editor.FontSize);
+            var inner = editor.GetVisualDescendants().OfType<AvaloniaEdit.TextEditor>().Single();
+            Assert.Equal(18, inner.FontSize); // the text area takes it
+            Assert.Equal(("Courier New", 18d), ScriptEditorFont.Current);
+
+            // The Styles › General page lists them after the status window's.
+            var prefs = vm.CreatePreferencesViewModel();
+            Assert.True(prefs.ShowPage("Styles/General"));
+            Assert.Equal(["EditorFontName", "EditorFontSize"], prefs.VisibleItems.Select(i => i.Definition.Id).TakeLast(2));
+            window.Close();
+        }
+        finally
+        {
+            vm.Prefs.Set("EditorFontName", null, "");
+            vm.Prefs.Set("EditorFontSize", null, "0");
+        }
     }
 
     [AvaloniaFact]

@@ -13,6 +13,8 @@ internal static class Program
         // First: crash logs for exceptions nothing else caught, and a marker that tells the next launch when this run
         // ended abnormally (see CrashReporter). Plain .NET code, so it is safe before Avalonia starts.
         var crashes = CrashReporter.Install();
+        // The Dock icon's badge (Activity); set only once the app runs, so it is the real NSApp's (not the tests').
+        if (OperatingSystem.IsMacOS()) AMud.App.Views.DockBadge.Host = new AMud.App.Views.MacDockBadge();
         var code = BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         crashes.Stop(); // a normal exit only: after a crash the marker must stay for the next launch
         return code;

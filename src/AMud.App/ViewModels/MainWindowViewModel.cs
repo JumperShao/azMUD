@@ -945,6 +945,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         Display.AutoCopySelection = Prefs.GetBool("AutoCopySelection", null);
         // The package editor's colours (cMUD's stx IDs).
         AMud.App.Controls.ScriptHighlighting.Apply(AMud.App.Controls.ScriptHighlighting.PreferenceIds.ToDictionary(id => id, id => Prefs.Get(id, null)));
+        // cMUD's editor font (the Text Editor style): every script editor's.
+        AMud.App.Controls.ScriptEditorFont.Apply(Prefs.Get("EditorFontName", null), Prefs.GetInt("EditorFontSize", null));
     }
 
     /// <summary>Preferences changed (the Preferences window, %pref, a menu): every consumer applies them.</summary>
@@ -955,6 +957,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         if (e.Profile is null) MacrosChangedForPreferences();
         if (e.Profile is null && (e.Targets & PreferenceTarget.CommandLine) != 0) ApplyClockPreferences();
         foreach (var session in Sessions) session.OnPreferencesChanged(e);
+        if (e.Profile is null && (e.Targets & PreferenceTarget.App) != 0) OnActivityChanged(); // Activity: the icon and the Dock badge
     }
 
     /// <summary>The clock and column number follow their preferences; the clock's timer runs only while it is shown.</summary>

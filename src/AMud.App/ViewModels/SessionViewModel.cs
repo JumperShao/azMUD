@@ -243,6 +243,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         if (_session is null) return;
         _reconnect?.Cancel(); // a countdown in progress: this is its try, now
         LocalLine($"Reconnecting to {_session.Profile.Host}:{_session.Profile.Port}…");
+        BeginConnecting();
         _session.Connect(_session.Profile.Host, _session.Profile.Port);
     }
 
@@ -504,6 +505,8 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         CloseSession();
         _session = null;
         IsConnected = false;
+        IsConnecting = false;
+        HasUnread = false;
         Input.IsPasswordMode = false;
 
         if (AMud.App.Preferences.PreferenceService.MigrateProfile(profile)) Shell.Library.MarkDirty(profile);
@@ -538,6 +541,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             return;
         }
         LocalLine($"Connecting to {profile.Name} ({profile.Host}:{profile.Port})…");
+        BeginConnecting();
         session.Connect(profile.Host, profile.Port);
         if (TerminalColumns > 0) session.SetWindowSize(TerminalColumns, TerminalRows);
     }
@@ -624,6 +628,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         s.Connected += (_, _) => Enqueue(s, () =>
         {
             IsConnected = true;
+            EndConnecting();
             if (TerminalColumns > 0) s.SetWindowSize(TerminalColumns, TerminalRows);
             PlayPreferenceSound("ConnectSound");
         });
@@ -631,6 +636,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         {
             if (IsConnected) PlayPreferenceSound("DisconnectSound");
             IsConnected = false;
+            EndConnecting();
             Input.IsPasswordMode = false;
             LocalLine($"--- Disconnected{(string.IsNullOrEmpty(reason) ? "" : ": " + reason)} ---");
             ReconnectCommand.NotifyCanExecuteChanged();
@@ -707,6 +713,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     private void AppendOutput(List<StyledLine> batch)
     {
         Output.AppendRange(batch);
+        NoteActivity(batch); // SessionViewModel.Activity.cs
         if (Debugger.IsEnabled && Debugger.ShowSessionText)
             foreach (var line in batch)
                 if (!line.IsLocal) Debugger.Add(DebugKind.Text, line.Text);
@@ -1167,7 +1174,11 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         return true;
     }
 
-    partial void OnIsConnectedChanged(bool value) => Shell.Activity.SetConnected(this, value);
+    partial void OnIsConnectedChanged(bool value)
+    {
+        Shell.Activity.SetConnected(this, value);
+        RaiseActivity(); // SessionViewModel.Activity.cs
+    }
 
     partial void OnTerminalColumnsChanged(int value) => ScheduleNaws();
     partial void OnTerminalRowsChanged(int value) => ScheduleNaws();

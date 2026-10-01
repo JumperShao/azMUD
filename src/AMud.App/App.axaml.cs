@@ -35,6 +35,7 @@ public partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         Resources["MonospaceFontFamily"] = new FontFamily(PlatformInfo.DefaultMonospaceFont);
+        AMud.App.Controls.ScriptEditorFont.Apply(null, 0); // the editors' font until the preferences give theirs
         DockSetup.Configure();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)

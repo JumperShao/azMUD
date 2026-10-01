@@ -407,6 +407,30 @@ public sealed class MxpProcessor : ITextSink
         Route(text, style);
     }
 
+    /// <summary>
+    /// &lt;IMAGE&gt;: an <see cref="InlineImage.Placeholder"/> in the text, where the display draws the image (in the
+    /// element styles, so an image inside &lt;SEND&gt; is a link). Captures (&lt;VAR&gt;, room tags) do not get it.
+    /// </summary>
+    private void EmitImage(IReadOnlyDictionary<string, string> a)
+    {
+        var file = Decode(a.GetValueOrDefault("fname"))?.Trim() ?? "";
+        var url = Decode(a.GetValueOrDefault("url"))?.Trim();
+        if (file.Length == 0 && string.IsNullOrEmpty(url)) return;
+        static int? Pixels(string? v) => int.TryParse(v?.Trim().TrimEnd('p', 'x', 'P', 'X'), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n > 0 ? Math.Min(n, 4096) : null;
+        var image = new InlineImage(file, string.IsNullOrEmpty(url) ? null : url, a.GetValueOrDefault("t") is { Length: > 0 } t ? t.Trim() : null)
+        {
+            Width = Pixels(a.GetValueOrDefault("w")),
+            Height = Pixels(a.GetValueOrDefault("h")),
+            HSpace = Pixels(a.GetValueOrDefault("hspace")) ?? 0,
+            VSpace = Pixels(a.GetValueOrDefault("vspace")) ?? 0,
+            Align = a.GetValueOrDefault("align")?.Trim().ToLowerInvariant() is { Length: > 0 } align ? align : null,
+            IsMap = a.ContainsKey("ismap"),
+        };
+        var style = _markupStyle;
+        foreach (var e in _stack) style = e.Style.Apply(style, _options.Palette);
+        Route(InlineImage.Placeholder.ToString(), style with { Image = image });
+    }
+
     /// <summary>Sends styled text to the innermost deferred element, the current window, or the main output.</summary>
     private void Route(string text, TextStyle style)
     {
@@ -653,7 +677,11 @@ public sealed class MxpProcessor : ITextSink
                 Frame(a);
                 TagReceived?.Invoke(new MxpTagEventArgs(name, a));
                 break;
-            case "USER" or "PASSWORD" or "IMAGE" or "GAUGE" or "STAT" or "RELOCATE":
+            case "IMAGE":
+                TagReceived?.Invoke(new MxpTagEventArgs(name, a));
+                EmitImage(a);
+                break;
+            case "USER" or "PASSWORD" or "GAUGE" or "STAT" or "RELOCATE":
                 TagReceived?.Invoke(new MxpTagEventArgs(name, a));
                 break;
             case "DEST":
@@ -1157,7 +1185,8 @@ public sealed class MxpProcessor : ITextSink
         return -1;
     }
 
-    private static string PlainText(List<(string Text, TextStyle Style)> segments) => string.Concat(segments.Select(s => s.Text));
+    // An image in a link's text (<SEND><IMAGE …></SEND>) is not part of the command.
+    private static string PlainText(List<(string Text, TextStyle Style)> segments) => string.Concat(segments.Where(s => s.Style.Image is null).Select(s => s.Text));
 
     private static MxpStyle ColorStyle(string? fore, string? back) => new(
         MxpColors.TryParse(fore, out var f) ? f : null,

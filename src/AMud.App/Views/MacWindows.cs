@@ -182,6 +182,34 @@ internal static class MacWindows
 
     private static IntPtr _lastOperation;
 
+    /// <summary>
+    /// The Dock icon's badge (<c>[[NSApp dockTile] setBadgeLabel:]</c>): <paramref name="label"/>, or none for null or "".
+    /// Only for the real app (the headless platform has no <c>NSApp</c>): <see cref="DockBadge"/> calls it.
+    /// </summary>
+    public static bool SetDockBadge(string? label)
+    {
+        if (!Available.Value) return false;
+        var pool = PoolPush();
+        try
+        {
+            var app = Send(GetClass("NSApplication"), Selector("sharedApplication"));
+            if (app == IntPtr.Zero) return false;
+            var tile = Send(app, Selector("dockTile"));
+            if (tile == IntPtr.Zero) return false;
+            Send(tile, Selector("setBadgeLabel:"), string.IsNullOrEmpty(label) ? IntPtr.Zero : NSString(label));
+            Send(tile, Selector("display"));
+            return true;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or SEHException)
+        {
+            return false;
+        }
+        finally
+        {
+            PoolPop(pool);
+        }
+    }
+
     /// <summary>An autoreleased <c>NSString</c> for a .NET string.</summary>
     private static IntPtr NSString(string text) =>
         SendUtf8(GetClass("NSString"), Selector("stringWithUTF8String:"), Encoding.UTF8.GetBytes(text + "\0"));

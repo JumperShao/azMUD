@@ -32,7 +32,7 @@ client session gets both script engines (see *Scripting* below).
 | `Controls/` | `ButtonCanvas` (buttons at their Left and Top: Auto Position off, floating buttons), `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size, the VT100 status panes and full screen), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper: highlighting with the editor colour preferences, error underlines, caret, completion, the hint line, folding with indentation guides, brace matching, F1), `StyledTextBlock` (a `StyledLine` in a `TextBlock` with clickable MXP links: status items, the status window), `KeyCaptureBox` (the map control is `AMud.Mapper.UI.MapView`) |
 | `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`, `SessionViewModel.AutoLog.cs`, `SessionViewModel.Preferences.cs`, `SessionViewModel.Reconnect.cs` (auto-reconnect), `SessionViewModel.Output.cs` (timestamps, links, the output's right-click menu), `SessionViewModel.CommandLine.cs` (the parse toggle, F1, Ctrl+K, the history and window Tab expansions), `SessionViewModel.Debugger.cs` (the debugger's sources), `SessionViewModel.Layouts.cs` (Load/Save Layout), `SessionViewModel.Windows.cs` (#MAKEWINDOW, a capture window's command line and status bar), `SessionViewModel.QuickCreate.cs` (a trigger or alias from the selection, Define Macro, Record Path): one tab), `DefineMacroViewModel`, `CommandLineClock` (the command line's clock and the column number), `ExportSettingsViewModel` (File › Export Settings), `ScriptCheck` + `ScriptCheckViewModel` (the syntax check and the Syntax and Compatibility Report; + `SettingsEditorViewModel.SyntaxCheck.cs`: Ctrl-K in the editor), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `AutoLogWizardViewModel` (+ `IAutoLogDialogs`), `SettingsEditorViewModel` (+ `.Panels.cs`: tabs, filters, packages, XML; `.Undo.cs`: Undo and Redo) + `SettingNodes.cs` (one node VM per `SettingKind`, drafts) + `SettingEditorSupport.cs` (`SettingFactory`, `SettingSnapshot`), `CompiledCode.cs` (`ScriptAnalysis`, `LuaSyntax`, `AstPrinter`), `PatternWizardViewModel`, `TriggerTesterViewModel` (+ `PatternTesting`: the Test Pattern tab), `ScriptWizardViewModel` (+ the step view models), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`; + `.Features.cs`: location markers, Merge Rooms, favourites, room and zone scripts, image export; + `.Menu.cs`: the map panel's cMUD menus), `MapperWindows.cs` (`MapPropertiesViewModel`, `PortalsViewModel`, `RoomListViewModel`: Map Properties, Portals, the spreadsheet view), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MoveRoomsViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `ReportViewModel` (a text report to copy or save: the Compatibility Report), `PreferencesViewModel` (+ `PreferenceItems.cs`: one editor view model per kind of value, the category nodes), `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`, `ButtonStateViewModel`), `ButtonBarViewModel` (one of the four bars; + `ButtonStackViewModel`, `ButtonBarGaugeViewModel`, `ButtonAppearance`: cMUD's button options), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`, `StatusWindowViewModel`), `SessionViewModel.StatusBar.cs` (MXP gauges and stats, the timers, the button bars, the named windows' display) |
 | `Docking/` | `SessionLayout` (a tab's dock layout: the output document and the tools around it), `SessionTools` (the dockables: `OutputDocument`, `MapTool`, `NamedWindowTool`, `StatusStripTool`, `StatusWindowTool`, four `ButtonBarTool`s, `DebuggerTool`; tool and dock ids), `SessionDockFactory` (Dock's factory per tab), `LayoutState` (the saved layout, `ILayoutStore`, `FileLayoutStore`, `MemoryLayoutStore`, source-generated JSON; named layouts and the default layout), `MakeWindowOptions` (#MAKEWINDOW's options and coordinates), `CmudLayoutImport` (cMUD `.xly` files), `DockSetup` (app-wide Dock settings) |
-| `Views/` | `SessionView` (one tab's content: a `DockControl`), `OutputDocumentView` (find bar, output, #MESSAGE, #IMAGE, command line), the tool views (`NamedWindowView`, `StatusStripView`, `StatusWindowView`, `ButtonBarView`, `DebuggerView`; the map is `MapPanel`), `DockViewLocator` (builds them), `ToolHostWindow` (a floating tool's window), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `HelpWindow`, `SettingsEditorWindow` (+ `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `TriggerTesterView`, `ScriptWizardView`), `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `MapPropertiesWindow`, `PortalsWindow`, `RoomListWindow`, `PreferencesWindow`, `ReportWindow`, `ExportSettingsWindow`, `ScriptCheckWindow`, `DefineMacroWindow`), `MapPanel` (mapper menu bar, main toolbar, zone row, Draw toolbar, nearby pane, room search, map, status bar with the tracker, hints and direction queue; docked or floating), `MainMenu` and `PackageEditorMenu` (the NativeMenu builders of the session window and the package editor; + `ScriptMenuBar`: the session window's Scripts menu), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
+| `Views/` | `SessionView` (one tab's content: a `DockControl`), `OutputDocumentView` (find bar, output, #MESSAGE, #IMAGE, command line), the tool views (`NamedWindowView`, `StatusStripView`, `StatusWindowView`, `ButtonBarView`, `DebuggerView`; the map is `MapPanel`), `DockViewLocator` (builds them), `ToolHostWindow` (a floating tool's window), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `HelpWindow`, `SettingsEditorWindow` (+ `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `TriggerTesterView`, `ScriptWizardView`), `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `MapPropertiesWindow`, `PortalsWindow`, `RoomListWindow`, `PreferencesWindow`, `ReportWindow`, `ExportSettingsWindow`, `ScriptCheckWindow`, `DefineMacroWindow`, `WindowOptionsWindow`), `MapPanel` (mapper menu bar, main toolbar, zone row, Draw toolbar, nearby pane, room search, map, status bar with the tracker, hints and direction queue; docked or floating), `MainMenu` and `PackageEditorMenu` (the NativeMenu builders of the session window and the package editor; + `ScriptMenuBar`: the session window's Scripts menu), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
 | `Services/` | `IProfileStore` + `NativeProfileStore` (session folders, AMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`SessionPaths`/`SessionFolders` (where data lives), `AppDataMigration` (the old app-data folder), `PackageLibrary` (shared packages), `PackageExport` (writing a package back, exports), `PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles`, `CrashReporter` (crash and error logs, the abnormal-exit notice), `BackgroundActivity` (no App Nap while connected), `CmudConfigColors` (an imported package's window colours from its `config` rows) |
 | `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark), the dock chrome's `Dock*` tokens included; `Controls.axaml` — control styles referencing those resources; `Dock.axaml` — the dock chrome (tool menu, document tabs, floating windows, splitters); `ToolbarIcons.axaml` — the main toolbar's icons; `EditorIcons.axaml` — the package editor's setting-kind and toolbar icons |
 | `Assets/` | `Highlighting/ZScript.xshd`, `Highlighting/Lua.xshd` for the script editor; `aMUD.png` (a copy of `build/icon/png/aMUD-256.png`), the window icon |
@@ -146,9 +146,9 @@ which is already a real dialog here.
 | `SaveSettings` (#SAVE) | saves the profile through the `ProfileLibrary`. |
 | `ReplaceLine`, `RemoveLines` (#PSUB/#PCOL with YStart/YEnd, #GAG -n) | the line of `RecentLines` takes the edit in place (so a second edit and %line see it) and the output redraws it; #GAG -n removes the lines from the output. Both are queued behind the session's pending output, so they find lines shown a moment ago. |
 | `SetFrozen` (#FREEZE, View › Freeze Output) | the output stops scrolling (the split pane shows the live text, the indicator says "❄ Frozen", the status bar FROZEN); sending a command does not unfreeze it, scrolling to the end does. |
-| `SetWordWrap` (#WRAP [col]) | word wrap off (lines are cut at the right edge) or at a column, per session. |
-| `ShowImage` (#IMAGE, MXP `<IMAGE>`) | an image pane at the top right of the output (× closes it). `ImageLoader` loads local files and http(s) URLs in the background, at most 16 MB and 8192 px a side; MXP `FName` is looked up in the profile's `images/` or folder, `URL` + `FName` downloaded. |
-| `SetIconState` (%iconstate) | a coloured dot on the tab and a badge on the window icon (2 green, 3 red, 4 yellow; macOS shows the Dock icon from the bundle, so there only the tab shows it). |
+| `SetWordWrap` (#WRAP [col]) | word wrap off (long lines scroll sideways) or at a column, per session. |
+| `ShowImage` (#IMAGE) | cMUD's popup: an image pane at the top right of the output (× closes it). `ImageLoader` loads local files and http(s) URLs in the background, at most 16 MB and 8192 px a side. MXP `<IMAGE>` is drawn in the line instead (see Output). |
+| `SetIconState` (%iconstate) | a coloured dot on the tab and a badge on the window icon (2 green, 3 red, 4 yellow; macOS shows the Dock icon from the bundle, so there only the tab shows it; the Dock's badge is `Activity`'s, see Sessions and tabs). |
 | `ClipboardText` (%clip) | the Avalonia clipboard; reading waits (a nested dispatcher frame, at most 1 s) because the clipboard API is asynchronous. |
 | `LaunchProgram` (#LAUNCH) | never runs a program: the command line is searched for a URL, a folder or a document (absolute or relative to the profile folder) that is not an executable type and has no execute bit, which the system's default handler opens (`#LAUNCH "notepad.exe notes.txt"` opens notes.txt). Otherwise false. |
 | `EditSetting` (#EDITOR) | the settings editor with the item selected (hidden classes are shown when it is in one). |
@@ -476,8 +476,29 @@ window's position and size (cMUD's `WindowLeft`, `WindowTop`, `WindowWidth`, `Wi
 saved as it closes and applied before it opens (`Views/WindowPlacement`, `RestoreWindow`, on by default); a position no
 screen shows any more is not used.
 
+**Activity on the tabs** (`SessionViewModel.Activity.cs`; cMUD's tab icons) — the dot is brighter and the caption bold
+while the MUD has sent text you have not seen (the tab was not shown, or aMUD was not in front: `AppActivation`; local
+lines do not count), red when the connection is gone, yellow after an automatic reconnect, and a bolt while a connection
+is being made; its hint says which. cMUD's "Update main icon with status" (`Activity`, User Interface › Window options, on
+by default) puts it on the app's icon: the macOS Dock icon's badge counts the sessions with new text
+(`MainWindowViewModel.DockBadgeText`, `Views/DockBadge` with `MacWindows.SetDockBadge`, `[[NSApp dockTile]
+setBadgeLabel:]`; only the real app sets the host, not the tests), and elsewhere the window icon has the shown tab's state
+(`SessionViewModel.EffectiveIconState`: a script's %iconstate first, then green new text, red disconnected, yellow
+reconnected).
+
 **Output (`MudTextView`)** — renders `StyledLine` runs with fg/bg, bold, italic, underline, strikethrough, reverse,
-faint (blink is static); default fg/bg come from the theme. Only visible lines are laid out (bottom-up from an
+faint and blink (hidden every other 500 ms, `BlinkInterval`, while a blinking line is on screen; the timer stops when
+none is); default fg/bg come from the theme. MXP `<IMAGE>` is an inline image: the MXP processor puts U+FFFC in the
+line with the image in its style (`TextStyle.Image`, `InlineImage`: `FName`, `URL`, `T`, `W`, `H`, `HSpace`, `VSpace`,
+`Align`, `ISMAP`), and a line with images is laid out from a text source (`LineSource`) that gives a `DrawableTextRun`
+(`ImageRun`) for each, at `W`×`H` (one of them keeps the aspect ratio; neither: the image's size; made smaller to fit a
+wrapped line), on the baseline or as `Align` says. The images come from `Output/InlineImages.cs`: `SessionImages` finds
+the file in the session folder's `images/` (the `T` subfolder first) or the folder, else (with `DownloadImage`) the URL
+(`URL` + `T` + `FName`), and `InlineImageCache.Shared` reads each once through `ImageLoader` (its 16 MB and 8192 px
+limits), keeps 256 images or 32M pixels (least recently used out) and does not retry a failed one; a line is laid out
+again when its image arrives. Copying leaves the image out; the line's text (triggers, logs) has U+FFFC. With word wrap
+off the long lines scroll sideways (`ScrollHorizontally`; `MudOutputView`'s horizontal scroll bar shows while a line on
+screen is wider than the view; Shift and the wheel or a sideways swipe), the timestamp column staying put. Only visible lines are laid out (bottom-up from an
 anchor line); one `TextLayout` is cached per line for the current wrap width and pruned when stale. Word wrap at
 the control width or a fixed column. Scrollback capacity is configurable (default 20 000 lines). Auto-scroll at
 the bottom; scrolling up locks the view (row-accurate), shows a "▼ N new lines below" button and, zMUD-style, a
@@ -610,7 +631,9 @@ Objective-C runtime: the user's languages and learned words), elsewhere Hunspell
 (`HunspellSpellChecker`, embedded; loaded when first needed). `SpellCheckEditor` (off by default) underlines misspelled
 words in the script editor's quoted text and comments (`ScriptSpellingRenderer`, an AvaloniaEdit background renderer).
 The command line has its own font (cMUD's `InputFontName`/`InputFontSize`; empty: the output's) and the status window
-too (`StatusFontName`/`StatusFontSize`). Pasting text that was copied from the output (`OutputClipboard` keeps its
+too (`StatusFontName`/`StatusFontSize`), and so do the script editors (cMUD's Text Editor style, `EditorFontName`/
+`EditorFontSize`: the package editor's script boxes, its XML view and the other `ScriptEditor`s, through the app resources
+`Controls/ScriptEditorFont` sets; empty or 0: the monospace font at 14). Pasting text that was copied from the output (`OutputClipboard` keeps its
 colours while the clipboard holds it) with the session's colour syntax on (`ColorSyntax`, ANSI Colors › Color Syntax, with
 the codes `colstxFore0..15`/`colstxBack0..7` and the commands `colsyxFore`/`colsyxBack`/`colsyxReset`) inserts the MUD's
 colour codes for its colours (`SessionViewModel.ColorSyntaxPaste`, `ColorSyntaxEncoder`, the same encoder as
@@ -827,8 +850,11 @@ off, the client logs each line as the MUD sent it, before the triggers change it
 HTML of older clients), links that open in the browser, and Find (⌘F).
 
 **MXP** (`SessionViewModel.More.cs`) — besides the tags in the `SessionUi` table: `<FRAME>` opens a frame as a named
-window (Title is the tool's title; Internal frames dock at the right for Align left/right, else at the bottom
-(`SessionLayout.DockAt`); the others float), Action=Close closes it, and Action=Redirect (handled by the MXP processor)
+window, its attributes read as #MAKEWINDOW's options (`MakeWindowOptions.ParseFrame`; a negative Left or Top counts from
+the right or bottom edge): Title is the tool's title; Internal frames dock at the right for Align left/right, above the
+output for top, else below (`SessionLayout.DockAt`), their dock taking the frame's Width (beside the output) or Height
+(above or below) as a share of the tab (`SessionLayout.SizeDocked`, `MainArea`); the others float, at Left/Top with
+Width × Height when given (`ApplyWindowOptions`); Scrolling=no hides the scroll bar. Action=Close closes it, and Action=Redirect (handled by the MXP processor)
 sends the text that follows there until `_top` or `_previous`. `<RELOCATE host port>` asks Connect / Stay (cMUD's
 `ReportRelocate`; off, it moves at once) and connects there. The MXP page of the preferences: `MXPUnderline`,
 `MXPCommandMenu` (off: a link's command is sent as it is), `ExpandMXP` (a typed line starting with a tag is shown as #MXP
@@ -1457,11 +1483,14 @@ its tab and window; `scrolling=no` hides its scroll bar; `persistant` keeps the 
 layout or where it was when it closed (a script's #CLOSE remembers a floating window's place too), unless `force` is
 given. A window opened without options goes to its home, as #WIN's do.
 
-**A capture window's command line and status bar** (cMUD's Window Options: "by default, the new window will not have a
-command line or status bar"). A named window's right-click menu has Show/Hide Command Line and Show/Hide Status Bar: the
-command line (a `CommandTextBox` with its own history) runs what is typed in the session, as the main command line does;
-the status bar is the session's status strip (its #STATUS items and gauges). Both are kept per window name in the
-profile (`amud.window.<name>.commandline`, `amud.window.<name>.statusbar`) and come back when the window opens again.
+**A capture window's Window Options** (cMUD's: "by default, the new window will not have a command line or status
+bar. You can change these options … by right-clicking the window and selecting Window Options"). A named window's
+right-click menu has Show/Hide Command Line and Show/Hide Status Bar: the command line (a `CommandTextBox` with its own
+history) runs what is typed in the session, as the main command line does; the status bar is the session's status strip
+(its #STATUS items and gauges). Its Window Options… (`WindowOptionsViewModel`, `Views/WindowOptionsWindow`; Save or Cancel)
+also sets how many lines it keeps (else the session's `MemChild`), word wrap and timestamps (as the session's windows,
+always or never). All are kept per window name in the profile (`amud.window.<name>.commandline`, `.statusbar`,
+`.scrollback`, `.wordwrap`, `.timestamps`) and come back when the window opens again.
 Typing in it stays in it (the main window only moves the focus to its own command line when no other command line has
 it).
 
@@ -1677,8 +1706,8 @@ transcript is how you check what happened.
   capture method, failure messages);
 * the sessions, logging, MXP and display pass: Open Offline (no connection, onLoad and the scripts), icons and notes in
   the sessions dialog, composite sessions and reopening the tabs and the window bounds (`SessionsOfflineRestoreTests`);
-  the MSP sound list (`SoundListTests`); FRAME, RELOCATE, the MXP preferences and the debugger's MXP tab against a real
-  session (`MxpUiTests`); the fonts, line spacing and wrap indent (a render with the rows' positions), LogAfterTrig,
+  the MSP sound list (`SoundListTests`); FRAME (with its sizes and positions), RELOCATE, the MXP preferences and the debugger's MXP tab against a real
+  session (`MxpUiTests`); the fonts (the editor font in a script editor too), line spacing and wrap indent (a render with the rows' positions), LogAfterTrig,
   the anti-spam, colour syntax on paste, the special-character switches and the log viewer (`DisplayPreferencesTests`);
   Hunspell with the bundled dictionary, the macOS checker, the command-line rules, the underlines and suggestions in
   `CommandTextBox`, and the editor's rules (`SpellingTests`);
@@ -1845,6 +1874,15 @@ transcript is how you check what happened.
 * `UnsavedEditsTests`: closing a tab with unsaved editor edits (Cancel keeps it, Save and Discard close it), no question
   without edits, quitting with several tabs, and the main window's close button;
 * `FloatingKeysTests`: typing and Enter in a floating capture window reaching the command line, a macro and Backspace;
+* `OutputRenderingTests`: an inline image drawn in its line at its size once loaded (its pixels in the frame), MXP's
+  `W`/`H` and a wrapped line shrinking it, the files found on disk first and downloaded only with `DownloadImage` (the
+  `T` subfolder, escaping, `..` refused), the cache downloading once through a fake HTTP handler, remembering a failure
+  and dropping the least recently used, a MUD's `<IMAGE>` inline in a session's output, the sideways scrolling with word
+  wrap off (the scroll bar, the clamp, back to none with wrap on) and blinking text (the timer, the hidden phase's pixels,
+  stopped when no blinking line is shown);
+* `ActivityIndicatorTests`: new text in a tab not shown (or with aMUD in the background) until it is shown, local lines
+  not counting, the Dock badge's count and `Activity` off; the bolt while reconnecting and the red dot when the
+  connection is lost, %iconstate winning; the tab strip's classes and the Dock badge host in the main window;
 * `OutputFeatureTests`: `OutputBuffer.Replace`/`Remove`, #PSUB on a displayed line and #GAG -1 through a trigger, #FREEZE
   and #WRAP in the window, find (incremental, next/previous, wrap, case, regex, invalid patterns) and its highlight and
   reveal in the window, text/ANSI/HTML formatting and CF_HTML, Save Scrollback, styled selection, `ImageLoader` (local
@@ -1871,7 +1909,8 @@ transcript is how you check what happened.
   new session, the file store's named and default layouts; #MAKEWINDOW's options parsed as the help describes, the help's
   example floating at the upper right, internal windows at the right and the top, the title, `scrolling=no`, persistant
   places kept and `force`; a capture window's command line and status bar (the menu, sending, kept in the profile) in the
-  main window; the status window dark with light text in aMUD Dark, silver with black text in cMUD's scheme, and dark
+  main window; its Window Options (Cancel changing nothing, Save giving it its own scrollback, word wrap and timestamps,
+  kept in the profile and back with the window, the dialog rendered); the status window dark with light text in aMUD Dark, silver with black text in cMUD's scheme, and dark
   again;
 * `QuickCreateTests`: Create Trigger from Selection (the Pattern Wizard filled in, saved only by Save), from This Line,
   Create Alias from Selection and Actions › Make Alias, Define Macro (a new key, an existing key's command changed, Cancel)
@@ -1946,7 +1985,8 @@ and appends the flood measurements to `flood-timing.txt`.
 * Buttons: Auto Position off (cMUD's Top and Left) is not honoured (buttons are placed in order), cMUD's built-in
   images are not available (a button naming one shows no image), and the Value expression does not drive the state.
   Gauges without a Toolbar option are drawn in the status strip rather than on bar 1.
-* Scripting UI: #IMAGE shows one image at a time in a pane, not inline in the text. %iconstate cannot change the macOS Dock icon (the tab shows it). #AFK uses the default password
+* Scripting UI: #IMAGE shows one image at a time in a pane (cMUD's popup). MXP images are inline, but `ISMAP` image maps
+  do not send the click's coordinates and Pueblo's `<IMG>` is not read. %iconstate cannot change the macOS Dock icon (the tab shows it). #AFK uses the default password
   prompt loop. What scripts change in a loaded package (`#VAR` in its class) is not saved to its file (the package
   editor's Save writes its edits back). MSP pause/resume is not
   available with Windows MIDI.
@@ -1963,8 +2003,10 @@ and appends the flood measurements to `flood-timing.txt`.
   cMUD's class panel, docking panels, toolbar customising, styles and default packages; the Editor menu's switches and
   the toolbars and panels shown are not saved between runs (only Auto spell checking is, as a preference).
 * Output: selection highlight covers
-  text runs only (not the trailing end-of-line area); blink is not animated. Scroll bar is in logical-line units
-  (wrapped lines count as one). With word wrap off, long lines are cut (no horizontal scrolling).
+  text runs only (not the trailing end-of-line area). Scroll bar is in logical-line units (wrapped lines count as
+  one). The view is redrawn whole while a blinking line is on screen (Avalonia invalidates a control, not rows). The
+  sideways scroll position is not kept (cMUD's `HorzPos`). A capture window's settings (triggers, aliases) are not its
+  own: the window-owned settings of a cMUD package run for the whole session.
 * Session windows: a torn-off session is a window of its own, not a pane that docks beside the main window's output as
   cMUD's MDI windows can (side by side in one window: tiling, `AutoTile`); a session window's view is built again by Dock
   when it moves (the output returns to its end, a docked panel's view is new; the command line's text carries over);
@@ -1972,7 +2014,7 @@ and appends the flood measurements to `flood-timing.txt`.
   through its own layout (composite sessions and `RestoreSessions` included), and one that is the only session then leaves
   an empty tab in the main window. The sessions list has no folders.
   Spell checking has no auto-correct list, and the script editor's underlines offer no suggestions (Editor › Check
-  spelling… does). MXP `<FRAME>`'s Left/Top/Width/Height and Scrolling are not used; Pueblo is not supported. `sessions.db` is read heuristically (its schema is not documented); the Windows and Linux sound
+  spelling… does). Pueblo is not supported. `sessions.db` is read heuristically (its schema is not documented); the Windows and Linux sound
   players and credential stores are written against the platform APIs but only the macOS ones were run.
 * Mapper:
   * bends do not move with rooms that are dragged; the zone list and the favourites

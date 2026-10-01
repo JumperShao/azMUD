@@ -116,7 +116,7 @@ control on this page) here.
 |---|---|---|---|---|
 | Automatically bring to front window with activity | checkbox | [ ] | `AutoFront` | `AutoFront` |
 | Use ALT for docking | checkbox | [ ] | `ALTDock` | — ("Not currently used in CMUD") |
-| Update main icon with status | checkbox | [x] | `Activity` | — (always: the tab dot) |
+| Update main icon with status | checkbox | [x] | `Activity` | `Activity` (the Dock badge; the tabs always show their state) |
 | *(gap)* | | | | |
 | Show session output | checkbox | [x] | (none known) | — |
 | Automatically copy highlighted text to clipboard | checkbox | [x] | (none known) | `AutoCopySelection` (aMUD's ID) |
@@ -127,7 +127,7 @@ aMUD adds on this tab: `ThemeName`, `ShowSessionsOnStartup`, `RestoreWindow`, `R
 `LockLayout`, `StayOnTop` and `Alpha` (cMUD's system-menu Stay on Top and Transparency; `Alpha` is cMUD's `%pref` ID, with
 no control on any page), and the hidden window bounds, which only scripts read.
 
-**Not implemented in aMUD**: Use ALT for docking (N/A), Update main icon with status (switch), Show session output
+**Not implemented in aMUD**: Use ALT for docking (N/A), Show session output
 (meaning unclear: probably the session window's output pane), Show Close button on window tabs (switch).
 
 ### Back[ups] (screenshot 04; the tab name is truncated)
@@ -218,7 +218,8 @@ their ESC[5~ and ESC[6~ and the numeric keypad its application codes (ESC O p…
 | Show delta time | checkbox | [ ] | `DeltaTime` | `DeltaTime` |
 | Timestamp forma[t] (truncated) | text | hh:nn:ssa/p | (none listed) | `TimeFormat` (default hh:nn:ss) |
 
-aMUD adds on this tab: `MemChild` (a cMUD ID with no control here), `ShowTimeWindows`.
+aMUD adds on this tab: `MemChild` (a cMUD ID with no control here; a capture window's Window Options can give it a number
+of its own), `ShowTimeWindows`.
 
 **Not implemented in aMUD**: Refresh Amount (N/A), Scrollbars (switch).
 
@@ -437,7 +438,7 @@ cMUD's `%pref` IDs for these are the older ones: `InputFontName`, `InputFontSize
 the `stx…` IDs (Syntax Editor).
 
 **How aMUD shows it.** aMUD has no style tree. Its Styles category has tabs named after the tree's folders: **General**
-(the command-line and status window fonts, the status window colours), **Session** (the output font and line spacing,
+(the command-line, status window and text editor fonts, the status window colours), **Session** (the output font and line spacing,
 the default text and background colours, information messages, command echo and its style, selected text, web links),
 **Syntax Editor** (the nine `stx…` colours, then a **Pretty printing** group with cMUD's `ppSpaceBefore`, `ppCapCom`,
 `ppExpandCom`, `ppLowerFunc`, `ppAlignBlock`, `ppSingleBlock` and `ppIndent`, in `%pref`'s order: cMUD 3.34's window
@@ -445,7 +446,7 @@ shows no control for them, so their labels are zMUD's Pretty Printing page's, an
 aMUD's), and aMUD's **Schemes** tab (`Scheme`: cMUD 2's colour schemes).
 
 **Not implemented in aMUD**: the style tree and per-style editor; per-style Bold, Underline, Italic, Hot spot and "Use
-default font"; the Text Editor and Debugger window styles (`EditorFontName`, `EditorFontSize`); a Timestamp style of
+default font"; the Text Editor style's colours (its font is `EditorFontName`, `EditorFontSize`) and the Debugger window style; a Timestamp style of
 its own (`#STYLE 3` sets its colour); User styles; MXP styles; the syntax styles of the other languages; the
 `stxAlias`, `stxTrigWildcard`, `stxTrigSaved`, `stxTrigRange`, `stxTrigSelection`, `stxTrigAnchor` and `stxWindow`
 colours; the pretty-printing options `ppMouseEval`, `ppMouseVar` and `ppClickVar` (a variable's or an expression's
@@ -560,7 +561,7 @@ sound classes). The tab has no preferences, so aMUD hides it.
 | Popup Pueblo windows | checkbox | [x] | `PuebloPopup` | — |
 | *right column:* Allow commands in MXP menus | checkbox | [x] | `MXPCommandMenu` | `MXPCommandMenu` |
 | Allow MXP in Status Window | checkbox | [x] | `MXPStatus` | `MXPStatus` |
-| Allow Image downloads | checkbox | [x] | `DownloadImage` | `DownloadImage` |
+| Allow Image downloads | checkbox | [x] | `DownloadImage` | `DownloadImage` (the inline images' URLs) |
 | Automatic Gauges | checkbox | [x] | `MXPGauges` | `MXPGauges` |
 | Automatic Stat Bar | checkbox | [x] | `MXPStatbar` | `MXPStatbar` |
 | Debug MXP | checkbox | [ ] | `MXPDebug` | `MXPDebug` |

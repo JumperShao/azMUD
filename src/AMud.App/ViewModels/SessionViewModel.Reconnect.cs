@@ -162,6 +162,7 @@ public sealed partial class SessionViewModel
     private void TryReconnect()
     {
         if (_session is null) return;
+        BeginConnecting();
         if (_session is ClientMudSession client) _ = client.Client.ReconnectAsync();
         else _session.Connect(_session.Profile.Host, _session.Profile.Port);
     }

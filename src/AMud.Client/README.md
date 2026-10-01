@@ -293,6 +293,10 @@ cMUD `#ALARM` time patterns:
 - `<FRAME name Action=REDIRECT>` sends the text that follows to that window (through `WindowLine`, as `<DEST>`) until a
   redirect to `_top` (the main output) or `_previous` (the frame before), or until the frame is closed
   (`MxpProcessor.RedirectFrame`); every FRAME is also passed on (`MxpTagReceived`) for the UI to open or close the window.
+- `<IMAGE>` puts `InlineImage.Placeholder` (U+FFFC) in the text, with the image (`TextStyle.Image`: `FName`, `URL`, `T`,
+  `W`, `H`, `HSpace`, `VSpace`, `Align`, `ISMAP`) in its style and the element styles around it (inside `<SEND>` it is the
+  link); the display finds or downloads the file. A deferred link's command and the captures (`<VAR>`, the room tags)
+  leave it out. The tag is also passed on (`MxpTagReceived`).
 - `Options.Mxp` (`MxpDisplayOptions`) is the user's MXP preferences, shared by the session's interpreters and read as
   text arrives: `UnderlineLinks` (cMUD's `MXPUnderline`), `ShowTags` (`MXPDebug`: each tag is also shown, in
   `DebugStyle`), the elements switched off (their tags are ignored, their text shown plainly) and the line tags' properties

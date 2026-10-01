@@ -304,6 +304,18 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
         return Task.CompletedTask;
     }
 
+    /// <summary>The Window Options dialogs shown; <see cref="EditWindowOptions"/> changes them and presses Save or Cancel.</summary>
+    public List<WindowOptionsViewModel> WindowOptions { get; } = new();
+
+    public Action<WindowOptionsViewModel>? EditWindowOptions { get; set; }
+
+    public Task ShowWindowOptionsAsync(WindowOptionsViewModel options)
+    {
+        WindowOptions.Add(options);
+        EditWindowOptions?.Invoke(options);
+        return Task.CompletedTask;
+    }
+
     /// <summary>The command editors shown; <see cref="EditCommandEditor"/> edits the text and presses Send or Cancel.</summary>
     public List<CommandEditorViewModel> CommandEditors { get; } = new();
 

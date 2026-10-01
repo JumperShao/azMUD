@@ -123,7 +123,7 @@ public class WindowFeaturesTests
         var prefs = vm.CreatePreferencesViewModel();
         Assert.True(prefs.ShowPage("User Interface/Window options"));
         var ids = prefs.VisibleItems.Select(i => i.Definition.Id).ToList();
-        Assert.Equal(["AutoFront", "AutoCopySelection"], ids.Take(2));
+        Assert.Equal(["AutoFront", "Activity", "AutoCopySelection"], ids.Take(3)); // cMUD's order (its unused ALTDock left out)
         Assert.Equal(["StayOnTop", "Alpha"], ids.TakeLast(2));
         Assert.Equal("Automatically bring to front window with activity", prefs.Item("AutoFront")!.Label);
         Assert.Equal("0", vm.Prefs.Get("AutoFront", null)); // cMUD: "Default is disabled"

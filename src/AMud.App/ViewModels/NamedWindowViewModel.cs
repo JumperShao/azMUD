@@ -23,6 +23,9 @@ public sealed partial class NamedWindowViewModel(string name, int capacity, Acti
 
     public OutputBuffer Output { get; } = new(capacity);
 
+    /// <summary>Where the inline images of its lines come from (the session's).</summary>
+    [ObservableProperty] public partial IInlineImageSource? Images { get; set; }
+
     /// <summary>Web addresses in its text are links (the session's <c>UrlLinks</c> preference).</summary>
     [ObservableProperty] public partial bool DetectUrls { get; set; } = true;
 
@@ -67,8 +70,30 @@ public sealed partial class NamedWindowViewModel(string name, int capacity, Acti
     /// <summary>The window has a status bar of its own: the session's status bar items and gauges.</summary>
     [ObservableProperty] public partial bool HasStatusBar { get; set; }
 
-    /// <summary>Raised when <see cref="HasCommandLine"/> or <see cref="HasStatusBar"/> is changed from the window's menu.</summary>
+    /// <summary>Its text is word-wrapped (Window Options; off, long lines scroll sideways).</summary>
+    [ObservableProperty] public partial bool WordWrap { get; set; } = true;
+
+    /// <summary>The lines it keeps (Window Options), or 0 for the session's child-window scrollback (<c>MemChild</c>).</summary>
+    [ObservableProperty] public partial int ScrollbackLines { get; set; }
+
+    /// <summary>Its timestamps (Window Options): "1" always, "0" never, "" as the session's (<c>ShowTimeWindows</c>).</summary>
+    [ObservableProperty] public partial string Timestamps { get; set; } = "";
+
+    /// <summary>Raised when its Window Options are changed (the menu's switches, or the dialog's Save).</summary>
     public event Action<NamedWindowViewModel>? OptionsChanged;
+
+    /// <summary>Opens the Window Options dialog (the session shows it).</summary>
+    public Func<NamedWindowViewModel, Task>? EditOptions { get; set; }
+
+    /// <summary>Window Options…: the dialog with all the window's options.</summary>
+    [RelayCommand]
+    public async Task OpenOptions()
+    {
+        if (EditOptions is { } edit) await edit(this);
+    }
+
+    /// <summary>The options were changed (the dialog's Save): the session applies and keeps them.</summary>
+    internal void RaiseOptionsChanged() => OptionsChanged?.Invoke(this);
 
     /// <summary>What the window's command line sends to (the session's command processor).</summary>
     public Action<NamedWindowViewModel, string>? Submit { get; set; }
@@ -104,6 +129,8 @@ public sealed partial class NamedWindowViewModel(string name, int capacity, Acti
             ToolTip: "Window Options: a command line of this window's own"),
         new AMud.App.Controls.OutputMenuEntry(HasStatusBar ? "Hide Status Bar" : "Show Status Bar", ToggleStatusBar,
             ToolTip: "Window Options: the status bar under this window"),
+        new AMud.App.Controls.OutputMenuEntry("Window Options…", () => _ = OpenOptions(),
+            ToolTip: "This window's command line, status bar, scrollback, word wrap and timestamps"),
     ]);
 
     [RelayCommand]

@@ -103,6 +103,7 @@ public partial class SessionView : UserControl
         vm.Layout.PropertyChanged += OnLayoutPropertyChanged;
         vm.Layout.ToolRemoved += OnToolRemoved;
         vm.Layout.ScreenArea = ScreenArea;
+        vm.Layout.MainArea = () => DockHost.Bounds is { Width: > 0, Height: > 0 } b ? (b.Width, b.Height) : null;
         IsVisible = vm.IsShown;
         DockHost.Layout = vm.Layout.Root;
         vm.Layout.Factory.WindowOpened += OnWindowOpened;

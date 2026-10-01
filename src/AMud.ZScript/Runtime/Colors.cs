@@ -7,7 +7,7 @@ namespace AMud.ZScript.Runtime;
 public readonly record struct ColorSpec(RgbColor? Foreground, RgbColor? Background, TextAttributes Attributes, bool Bright)
 {
     /// <summary>Applies the specification to a style.</summary>
-    public TextStyle Apply(TextStyle s) => new(Foreground ?? s.Foreground, Background ?? s.Background, s.Attributes | Attributes) { Link = s.Link };
+    public TextStyle Apply(TextStyle s) => new(Foreground ?? s.Foreground, Background ?? s.Background, s.Attributes | Attributes) { Link = s.Link, Image = s.Image };
 }
 
 /// <summary>

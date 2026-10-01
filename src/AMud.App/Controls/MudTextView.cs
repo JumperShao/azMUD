@@ -8,6 +8,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Media.Immutable;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Utilities;
@@ -128,6 +129,13 @@ public sealed class MudTextView : Control
     public static readonly StyledProperty<bool> UnderlineLinksProperty =
         AvaloniaProperty.Register<MudTextView, bool>(nameof(UnderlineLinks), true);
 
+    /// <summary>Where the lines' inline images (MXP &lt;IMAGE&gt;) come from; null: their places stay blank.</summary>
+    public static readonly StyledProperty<IInlineImageSource?> ImageSourceProperty =
+        AvaloniaProperty.Register<MudTextView, IInlineImageSource?>(nameof(ImageSource));
+
+    /// <summary>How often blinking text (ANSI blink, <c>ANSIBlink</c>) turns on or off.</summary>
+    public static TimeSpan BlinkInterval { get; set; } = TimeSpan.FromMilliseconds(500);
+
     public static readonly DirectProperty<MudTextView, bool> IsScrolledBackProperty =
         AvaloniaProperty.RegisterDirect<MudTextView, bool>(nameof(IsScrolledBack), o => o.IsScrolledBack);
 
@@ -150,6 +158,15 @@ public sealed class MudTextView : Control
     private string? _hoverLink;
     private double _layoutWidth = -1;
     private int _frame;
+    private double _baseline;
+
+    // Word wrap off: how far the text is scrolled to the left, and the widest line drawn last.
+    private double _hOffset, _hExtent;
+
+    // Blinking text: hidden in every other phase while a line on screen has some.
+    private Avalonia.Threading.DispatcherTimer? _blinkTimer;
+    private bool _blinkHidden;
+    private IInlineImageSource? _imageSubscribed;
 
     // Scroll state: when not following, _anchor is the bottom-most visible item and _rowsBelow is how many of
     // its wrapped rows are hidden below the bottom edge.
@@ -203,6 +220,62 @@ public sealed class MudTextView : Control
     public OutputMatch? CurrentMatch { get => GetValue(CurrentMatchProperty); set => SetValue(CurrentMatchProperty, value); }
     public IBrush? SearchHighlightBrush { get => GetValue(SearchHighlightBrushProperty); set => SetValue(SearchHighlightBrushProperty, value); }
     public IBrush? CurrentMatchBrush { get => GetValue(CurrentMatchBrushProperty); set => SetValue(CurrentMatchBrushProperty, value); }
+    public IInlineImageSource? ImageSource { get => GetValue(ImageSourceProperty); set => SetValue(ImageSourceProperty, value); }
+
+    // ---------------------------------------------------------------- horizontal scrolling (word wrap off)
+
+    /// <summary>With word wrap off: how far the text is scrolled to the left, in pixels (0 with word wrap on).</summary>
+    public double HorizontalOffset => WordWrap ? 0 : _hOffset;
+
+    /// <summary>The width of the widest line drawn last (its text only), in pixels.</summary>
+    public double HorizontalExtent => _hExtent;
+
+    /// <summary>The width the text is shown in (the control's, less the padding and the timestamp column).</summary>
+    public double HorizontalViewport => Math.Max(1, Bounds.Width - Padding.Left - Padding.Right - Gutter);
+
+    /// <summary>The largest <see cref="HorizontalOffset"/>: the widest line's end at the right edge.</summary>
+    public double HorizontalMaximum => WordWrap ? 0 : Math.Max(0, _hExtent - HorizontalViewport);
+
+    /// <summary>With word wrap off, scrolls the text sideways to <paramref name="offset"/> pixels (clamped).</summary>
+    public void ScrollHorizontally(double offset)
+    {
+        var clamped = Math.Clamp(offset, 0, HorizontalMaximum);
+        if (Math.Abs(clamped - _hOffset) < 0.01) return;
+        _hOffset = clamped;
+        ScrollChanged();
+    }
+
+    // ---------------------------------------------------------------- blinking text
+
+    /// <summary>Blinking text is in its hidden phase (tests).</summary>
+    internal bool IsBlinkHidden => _blinkHidden;
+
+    /// <summary>The blink timer runs: a line on screen has blinking text (tests).</summary>
+    internal bool IsBlinking => _blinkTimer?.IsEnabled == true;
+
+    /// <summary>Turns blinking text on or off (the timer's tick; tests call it).</summary>
+    internal void BlinkTick()
+    {
+        _blinkHidden = !_blinkHidden;
+        InvalidateVisual();
+    }
+
+    /// <summary>Starts the blink timer while a line on screen blinks and stops it (text shown) when none does.</summary>
+    private void UpdateBlinkTimer(bool blinking)
+    {
+        if (blinking)
+        {
+            if (_blinkTimer is null)
+            {
+                _blinkTimer = new Avalonia.Threading.DispatcherTimer { Interval = BlinkInterval };
+                _blinkTimer.Tick += (_, _) => BlinkTick();
+            }
+            if (!_blinkTimer.IsEnabled) _blinkTimer.Start();
+            return;
+        }
+        _blinkTimer?.Stop();
+        _blinkHidden = false;
+    }
 
     /// <summary>
     /// #FREEZE: the view stays where it is while text keeps arriving (as if scrolled back); requests to jump to the end
@@ -422,7 +495,7 @@ public sealed class MudTextView : Control
             if (e > s) sb.Append(text, s, e - s);
             if (l != end.Line) sb.Append('\n');
         }
-        return sb.ToString();
+        return sb.Replace(InlineImage.Placeholder.ToString(), "").ToString(); // an image is not text
     }
 
     public async Task<bool> CopySelectionAsync() => await CopySelectionAsync(timestamps: false);
@@ -454,9 +527,22 @@ public sealed class MudTextView : Control
             ClearLayouts();
             ScrollChanged();
         }
+        else if (change.Property == ImageSourceProperty)
+        {
+            SubscribeImages(VisualRoot is not null ? ImageSource : null);
+            ClearLayouts();
+            ScrollChanged();
+        }
+        else if (change.Property == WordWrapProperty)
+        {
+            _hOffset = 0;
+            ClearLayouts();
+            if (!_follow) ClampTop();
+            ScrollChanged();
+        }
         else if (change.Property == ForegroundProperty || change.Property == BackgroundProperty ||
                  change.Property == LinkForegroundProperty || change.Property == PaddingProperty ||
-                 change.Property == WrapColumnProperty || change.Property == WordWrapProperty ||
+                 change.Property == WrapColumnProperty ||
                  change.Property == ShowTimestampsProperty || change.Property == DeltaTimestampsProperty ||
                  change.Property == TimestampFormatProperty || change.Property == TimestampForegroundProperty ||
                  change.Property == DetectUrlsProperty || change.Property == WrapIndentProperty || change.Property == UnderlineLinksProperty)
@@ -476,13 +562,37 @@ public sealed class MudTextView : Control
     {
         base.OnAttachedToVisualTree(e);
         Subscribe(Buffer);
+        SubscribeImages(ImageSource);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
         Subscribe(null);
+        SubscribeImages(null);
+        UpdateBlinkTimer(false);
         ClearLayouts();
+    }
+
+    private void SubscribeImages(IInlineImageSource? source)
+    {
+        if (ReferenceEquals(_imageSubscribed, source)) return;
+        if (_imageSubscribed is not null) _imageSubscribed.ImagesChanged -= OnImagesChanged;
+        _imageSubscribed = source;
+        if (source is not null) source.ImagesChanged += OnImagesChanged;
+    }
+
+    /// <summary>An image loaded: the lines with images are laid out again at its size.</summary>
+    private void OnImagesChanged(object? sender, EventArgs e)
+    {
+        foreach (var key in _layouts.Where(kv => kv.Value.HasImages).Select(kv => kv.Key).ToList())
+        {
+            _layouts[key].Layout.Dispose();
+            _layouts[key].Stamp?.Dispose();
+            _layouts.Remove(key);
+        }
+        if (!_follow) ClampTop();
+        ScrollChanged();
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
@@ -625,6 +735,7 @@ public sealed class MudTextView : Control
             double.PositiveInfinity, double.NaN, 0, 0, null, null);
         _charWidth = Math.Max(1, probe.WidthIncludingTrailingWhitespace / 10);
         _rowHeight = Math.Max(1, probe.Height + LineSpacing);
+        _baseline = probe.Baseline;
     }
 
     private void ClearLayouts()
@@ -669,13 +780,15 @@ public sealed class MudTextView : Control
         var text = Sanitize(line.Text);
         var overrides = new List<ValueSpan<TextRunProperties>>(line.Runs.Count);
         List<(int Start, int Length, IBrush Brush)>? backgrounds = null;
+        List<(int Start, int Length, IBrush? Brush)>? blinks = null;
         List<LinkSpan>? links = null;
+        Dictionary<int, ImageRun>? images = null;
         var pos = 0;
         foreach (var (run, s) in OutputUrls.Segments(line, DetectUrls))
         {
             var len = run.Length;
             if (len == 0) continue;
-            if (s.Attributes != TextAttributes.None || !s.Foreground.IsDefault || !s.Background.IsDefault || s.Link is not null)
+            if (s.Attributes != TextAttributes.None || !s.Foreground.IsDefault || !s.Background.IsDefault || s.Link is not null || s.Image is not null)
             {
                 var (fg, bg) = ResolveBrushes(s);
                 var typeface = _typefaces[(s.Has(TextAttributes.Bold) ? 1 : 0) + (s.Has(TextAttributes.Italic) ? 2 : 0)];
@@ -684,11 +797,14 @@ public sealed class MudTextView : Control
                 overrides.Add(new ValueSpan<TextRunProperties>(pos, len, props));
                 if (bg is not null) (backgrounds ??= []).Add((pos, len, bg));
                 if (s.Link is not null) (links ??= []).Add(new LinkSpan(pos, len, s.Link));
+                if (s.Has(TextAttributes.Blink)) (blinks ??= []).Add((pos, len, bg));
+                if (s.Image is { } image)
+                    for (var i = 0; i < len; i++) (images ??= [])[pos + i] = MakeImageRun(image, props, width);
             }
             pos += len;
         }
 
-        var layout = WrappedText.Build(this, text, overrides, width);
+        var layout = WrappedText.Build(this, text, overrides, width, images);
 
         List<(Rect, IBrush)>? rects = null;
         if (backgrounds is not null)
@@ -698,11 +814,48 @@ public sealed class MudTextView : Control
                 foreach (var r in layout.HitTestTextRange(start, length))
                     rects.Add((r, brush));
         }
-        return new LineLayout(layout, rects?.ToArray(), links?.ToArray());
+        List<(Rect, IBrush?)>? blinkRects = null;
+        if (blinks is not null)
+        {
+            blinkRects = [];
+            foreach (var (start, length, brush) in blinks)
+                foreach (var r in layout.HitTestTextRange(start, length))
+                    blinkRects.Add((r, brush));
+        }
+        return new LineLayout(layout, rects?.ToArray(), links?.ToArray(), blinkRects?.ToArray(), images is not null);
+    }
+
+    /// <summary>
+    /// An image's run: the loaded image (or a blank of the size MXP asked for, one character without one, while it loads),
+    /// at MXP's <c>W</c> and <c>H</c> (one of them keeps the aspect ratio), made smaller to fit a wrapped line.
+    /// </summary>
+    private ImageRun MakeImageRun(InlineImage image, TextRunProperties props, double maxWidth)
+    {
+        var bitmap = ImageSource?.Get(image);
+        double w = image.Width ?? 0, h = image.Height ?? 0;
+        if (bitmap is { Size: { Width: > 0, Height: > 0 } natural })
+        {
+            if (w <= 0 && h <= 0) (w, h) = (natural.Width, natural.Height);
+            else if (w <= 0) w = natural.Width * h / natural.Height;
+            else if (h <= 0) h = natural.Height * w / natural.Width;
+        }
+        else
+        {
+            if (w <= 0) w = h > 0 ? h : _charWidth;
+            if (h <= 0) h = _rowHeight;
+        }
+        var room = maxWidth - 2 * image.HSpace;
+        if (WordWrap && w > room && room > 1)
+        {
+            h *= room / w;
+            w = room;
+        }
+        return new ImageRun(bitmap, new Size(Math.Max(1, w), Math.Max(1, h)), image, props, _baseline);
     }
 
     /// <summary>A TextLayout of <paramref name="text"/> (with the run overrides that fall in it, moved to its start).</summary>
-    private TextLayout MakeLayout(string text, int offset, List<ValueSpan<TextRunProperties>> overrides, double width, bool wrap)
+    private TextLayout MakeLayout(string text, int offset, List<ValueSpan<TextRunProperties>> overrides, double width, bool wrap,
+        Dictionary<int, ImageRun>? images = null)
     {
         List<ValueSpan<TextRunProperties>>? spans = null;
         if (overrides.Count > 0)
@@ -715,11 +868,77 @@ public sealed class MudTextView : Control
                 if (end > start) spans.Add(new ValueSpan<TextRunProperties>(start - offset, end - start, o.Value));
             }
         }
+        Dictionary<int, ImageRun>? here = null;
+        if (images is not null)
+            foreach (var (at, run) in images)
+                if (at >= offset && at < offset + text.Length) (here ??= [])[at - offset] = run;
+        if (here is not null)
+        {
+            // Images: a text source with the image runs (a row is as tall as its tallest image).
+            var defaults = new GenericTextRunProperties(_typefaces[0], FontSize, null, Foreground);
+            var paragraph = new GenericTextParagraphProperties(FlowDirection.LeftToRight, TextAlignment.Left, true, false, defaults,
+                wrap ? TextWrapping.Wrap : TextWrapping.NoWrap, double.NaN, 0, 0);
+            return new TextLayout(new LineSource(text, spans ?? [], defaults, here), paragraph, TextTrimming.None,
+                wrap ? width : double.PositiveInfinity, double.PositiveInfinity, 0);
+        }
         var lineHeight = LineSpacing != 0 ? _rowHeight : double.NaN;
         return new TextLayout(text, _typefaces[0], FontSize, Foreground, TextAlignment.Left,
             wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
             TextTrimming.None, null, FlowDirection.LeftToRight, wrap ? width : double.PositiveInfinity, double.PositiveInfinity, lineHeight, 0, 0,
             null, spans is { Count: > 0 } ? spans : null);
+    }
+
+    /// <summary>A line's text for a layout with images: its styled runs, and an <see cref="ImageRun"/> for each image.</summary>
+    private sealed class LineSource(string text, List<ValueSpan<TextRunProperties>> spans, TextRunProperties defaults,
+        Dictionary<int, ImageRun> images) : ITextSource
+    {
+        public Avalonia.Media.TextFormatting.TextRun? GetTextRun(int textSourceIndex)
+        {
+            if (textSourceIndex >= text.Length) return new TextEndOfParagraph();
+            if (images.TryGetValue(textSourceIndex, out var image)) return image;
+            var props = defaults;
+            var end = text.Length;
+            foreach (var s in spans)
+            {
+                if (textSourceIndex >= s.Start && textSourceIndex < s.Start + s.Length)
+                {
+                    props = s.Value;
+                    end = Math.Min(end, s.Start + s.Length);
+                }
+                else if (s.Start > textSourceIndex) end = Math.Min(end, s.Start);
+            }
+            foreach (var at in images.Keys)
+                if (at > textSourceIndex) end = Math.Min(end, at);
+            return new TextCharacters(text.AsMemory(textSourceIndex, end - textSourceIndex), props);
+        }
+    }
+
+    /// <summary>An inline image in a line's layout: one character wide in the text, drawn at its size.</summary>
+    private sealed class ImageRun(Bitmap? bitmap, Size size, InlineImage image, TextRunProperties properties, double textBaseline)
+        : DrawableTextRun
+    {
+        private readonly Size _outer = new(size.Width + 2 * image.HSpace, size.Height + 2 * image.VSpace);
+
+        public override TextRunProperties? Properties => properties;
+
+        public override Size Size => _outer;
+
+        /// <summary>
+        /// Where the text's baseline crosses it: at its bottom (MXP's default and <c>bottom</c>), with its top at the text's
+        /// top (<c>top</c>), or through its middle (<c>middle</c>).
+        /// </summary>
+        public override double Baseline => image.Align switch
+        {
+            "top" => Math.Min(_outer.Height, textBaseline),
+            "middle" or "center" => _outer.Height / 2 + textBaseline * 0.35,
+            _ => _outer.Height,
+        };
+
+        public override void Draw(DrawingContext drawingContext, Point origin)
+        {
+            if (bitmap is null) return;
+            drawingContext.DrawImage(bitmap, new Rect(origin.X + image.HSpace, origin.Y + image.VSpace, size.Width, size.Height));
+        }
     }
 
     private static string Sanitize(string text)
@@ -813,6 +1032,11 @@ public sealed class MudTextView : Control
         var skipRows = _follow ? 0 : _rowsBelow;
         var gutter = Gutter;
         var y = bounds.Height - padding.Bottom;
+        var hOffset = HorizontalOffset;
+        // Word wrap off: the text scrolls sideways under the timestamp column, clipped to the text area.
+        var textArea = new Rect(padding.Left + gutter, 0, Math.Max(0, bounds.Width - padding.Left - gutter), bounds.Height);
+        var extent = 0.0;
+        var blinking = false;
 
         while (index >= buffer.FirstIndex && y > 0)
         {
@@ -830,30 +1054,64 @@ public sealed class MudTextView : Control
                 skipRows = 0;
             }
             var top = y - layout.Height + hidden;
-            var origin = new Point(padding.Left + gutter, top);
+            var origin = new Point(padding.Left + gutter - hOffset, top);
+            extent = Math.Max(extent, layout.Layout.Width);
+            blinking |= layout.Blinks is not null;
 
-            if (layout.Backgrounds is { } bgs)
-                foreach (var (rect, brush) in bgs) context.FillRectangle(brush, rect.Translate(origin));
-
-            if (SearchPattern is { } pattern) DrawMatches(context, pattern, index, line, layout, origin);
-
-            if (selection is var (selStart, selEnd) && index >= selStart.Line && index <= selEnd.Line && SelectionBrush is { } selBrush)
-            {
-                var s = index == selStart.Line ? selStart.Column : 0;
-                var e = index == selEnd.Line ? selEnd.Column : line.Length;
-                if (e > s)
-                    foreach (var r in layout.Layout.HitTestTextRange(s, e - s))
-                        context.FillRectangle(selBrush, r.Translate(origin));
-            }
-
-            layout.Layout.Draw(context, origin);
             if (gutter > 0) DrawTimestamp(context, line, index, layout, new Point(padding.Left, top));
+            using (hOffset > 0 ? context.PushClip(textArea) : default(DrawingContext.PushedState?))
+                DrawLine(context, index, line, layout, origin, selection);
             _visible.Add(new VisibleLine(index, layout, top));
             y = top;
             index--;
         }
 
         if (_layouts.Count > 4000) PruneLayouts();
+        UpdateBlinkTimer(blinking);
+        if (Math.Abs(extent - _hExtent) > 0.5)
+        {
+            _hExtent = extent;
+            if (!WordWrap)
+            {
+                if (_hOffset > HorizontalMaximum) _hOffset = HorizontalMaximum;
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => ScrollStateChanged?.Invoke(this, EventArgs.Empty));
+            }
+        }
+    }
+
+    /// <summary>One line: its backgrounds, find matches and selection, the text, and (hidden phase) its blinking text covered.</summary>
+    private void DrawLine(DrawingContext context, long index, StyledLine line, LineLayout layout, Point origin,
+        (OutputPosition, OutputPosition)? selection)
+    {
+        if (layout.Backgrounds is { } bgs)
+            foreach (var (rect, brush) in bgs) context.FillRectangle(brush, rect.Translate(origin));
+
+        if (SearchPattern is { } pattern) DrawMatches(context, pattern, index, line, layout, origin);
+
+        IBrush? selBrush = null;
+        var (s, e) = (0, 0);
+        if (selection is var (selStart, selEnd) && index >= selStart.Line && index <= selEnd.Line && SelectionBrush is { } brushForSelection)
+        {
+            s = index == selStart.Line ? selStart.Column : 0;
+            e = index == selEnd.Line ? selEnd.Column : line.Length;
+            if (e > s)
+            {
+                selBrush = brushForSelection;
+                foreach (var r in layout.Layout.HitTestTextRange(s, e - s))
+                    context.FillRectangle(selBrush, r.Translate(origin));
+            }
+        }
+
+        layout.Layout.Draw(context, origin);
+
+        if (_blinkHidden && layout.Blinks is { } blinks)
+        {
+            // The hidden phase: the blinking text is covered by what is behind it (its background, else the view's).
+            foreach (var (rect, brush) in blinks) context.FillRectangle(brush ?? Background ?? Brushes.Black, rect.Translate(origin));
+            if (selBrush is not null)
+                foreach (var r in layout.Layout.HitTestTextRange(s, e - s))
+                    context.FillRectangle(selBrush, r.Translate(origin));
+        }
     }
 
     /// <summary>The line's timestamp in the column left of its first row (laid out once per line and kept with it).</summary>
@@ -907,6 +1165,17 @@ public sealed class MudTextView : Control
     {
         base.OnPointerWheelChanged(e);
         if (IsLive) return; // bubble to the host, which scrolls the main view
+        if (!WordWrap)
+        {
+            // Word wrap off: a sideways swipe (or Shift and the wheel) scrolls the long lines.
+            var dx = e.KeyModifiers.HasFlag(KeyModifiers.Shift) && e.Delta.X == 0 ? e.Delta.Y : e.Delta.X;
+            if (dx != 0) ScrollHorizontally(_hOffset - dx * 3 * CharWidth);
+            if (dx != 0 && (e.Delta.Y == 0 || e.KeyModifiers.HasFlag(KeyModifiers.Shift)))
+            {
+                e.Handled = true;
+                return;
+            }
+        }
         _wheelAccumulator += e.Delta.Y * 3;
         var rows = (int)Math.Truncate(_wheelAccumulator);
         _wheelAccumulator -= rows;
@@ -1039,7 +1308,7 @@ public sealed class MudTextView : Control
         foreach (var v in _visible)
         {
             if (p.Y < v.Top) continue;
-            var hit = v.Layout.Layout.HitTestPoint(new Point(p.X - TextLeft, p.Y - v.Top));
+            var hit = v.Layout.Layout.HitTestPoint(new Point(p.X - TextLeft + HorizontalOffset, p.Y - v.Top));
             if (hit.IsInside && v.Layout.Links is { } links)
                 foreach (var l in links)
                     if (hit.TextPosition >= l.Start && hit.TextPosition < l.Start + l.Length)
@@ -1070,11 +1339,18 @@ public sealed class MudTextView : Control
 
     private readonly record struct VisibleLine(long Index, LineLayout Layout, double Top);
 
-    private sealed class LineLayout(WrappedText layout, (Rect Rect, IBrush Brush)[]? backgrounds, LinkSpan[]? links)
+    private sealed class LineLayout(WrappedText layout, (Rect Rect, IBrush Brush)[]? backgrounds, LinkSpan[]? links,
+        (Rect Rect, IBrush? Brush)[]? blinks = null, bool hasImages = false)
     {
         public WrappedText Layout { get; } = layout;
         public (Rect Rect, IBrush Brush)[]? Backgrounds { get; } = backgrounds;
         public LinkSpan[]? Links { get; } = links;
+
+        /// <summary>Where the blinking text is, and what is behind it (null: the view's background).</summary>
+        public (Rect Rect, IBrush? Brush)[]? Blinks { get; } = blinks;
+
+        /// <summary>The line has inline images (laid out again when one loads).</summary>
+        public bool HasImages { get; } = hasImages;
         public double Height { get; } = layout.Height;
         public int Rows { get; } = Math.Max(1, layout.RowHeights.Count);
         public int LastUsed { get; set; }
@@ -1103,7 +1379,11 @@ public sealed class MudTextView : Control
             if (rest is not null) rows.AddRange(rest.TextLines.Select(l => l.Height));
             RowHeights = rows;
             Height = first.Height + (rest?.Height ?? 0);
+            Width = Math.Max(first.WidthIncludingTrailingWhitespace, rest is null ? 0 : indent + rest.WidthIncludingTrailingWhitespace);
         }
+
+        /// <summary>The width of its widest row.</summary>
+        public double Width { get; }
 
         /// <summary>How far the wrapped rows are indented (0 without a wrap indent).</summary>
         public double Indent { get; }
@@ -1113,17 +1393,18 @@ public sealed class MudTextView : Control
         /// <summary>The height of each row, top to bottom.</summary>
         public IReadOnlyList<double> RowHeights { get; }
 
-        public static WrappedText Build(MudTextView view, string text, List<ValueSpan<TextRunProperties>> overrides, double width)
+        public static WrappedText Build(MudTextView view, string text, List<ValueSpan<TextRunProperties>> overrides, double width,
+            Dictionary<int, ImageRun>? images = null)
         {
-            var full = view.MakeLayout(text, 0, overrides, width, view.WordWrap);
+            var full = view.MakeLayout(text, 0, overrides, width, view.WordWrap, images);
             var indentColumns = view.WrapIndent;
             if (!view.WordWrap || indentColumns <= 0 || full.TextLines.Count < 2) return new WrappedText(full, null, text.Length, 0);
             var indent = Math.Min(indentColumns * view._charWidth, Math.Max(0, width - view._charWidth * 10));
             var split = full.TextLines[0].Length;
             if (split <= 0 || split >= text.Length || indent <= 0) return new WrappedText(full, null, text.Length, 0);
             full.Dispose();
-            var first = view.MakeLayout(text[..split], 0, overrides, width, wrap: false);
-            var rest = view.MakeLayout(text[split..], split, overrides, Math.Max(view._charWidth, width - indent), wrap: true);
+            var first = view.MakeLayout(text[..split], 0, overrides, width, wrap: false, images);
+            var rest = view.MakeLayout(text[split..], split, overrides, Math.Max(view._charWidth, width - indent), wrap: true, images);
             return new WrappedText(first, rest, split, indent);
         }
 
