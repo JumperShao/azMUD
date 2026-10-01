@@ -211,7 +211,7 @@ public class PreferencesTests
         Assert.Equal(12_345, p.GetInt("MemMain", null));
         Assert.Equal(64, p.GetInt("HistoryNum", null));
         Assert.False(p.GetBool("AutoClear", null)); // KeepInputSelected is AutoClear's inverse
-        Assert.True(p.GetBool("WarnUndefinedVars", null));
+        // (WarnUndefinedVariables in the file is the retired hint's: it still loads, and does nothing.)
         Assert.False(p.GetBool("KeypadNav", null));
         // The v2 wrap column is cMUD's AutoWrap off + WrapCol.
         Assert.False(p.GetBool("AutoWrap", null));

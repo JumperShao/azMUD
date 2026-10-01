@@ -1063,15 +1063,6 @@ public sealed partial class PreferenceCatalog
             Target = PreferenceTarget.Scripting,
             Help = "cMUD treats | as the string-list separator and needs || and && (or OR and AND). Turn this on for old zMUD scripts.",
         });
-        l.Add(new("WarnUndefinedVars", "Scripting", "General Scripting", "Warn when typed text expands an undefined @variable", PreferenceKind.Bool, "0")
-        {
-            Aliases = ["WarnUndefinedVariables"],
-            Scope = PreferenceScope.ProfileWithAppDefault,
-            AppStorage = AppBool(p => p.WarnUndefinedVariables, (p, v) => p.WarnUndefinedVariables = v, false),
-            ProfileStorage = ProfileSlot.Option(Pref("WarnUndefinedVars")),
-            Target = PreferenceTarget.Scripting,
-            Help = "someone@example.com sends amud.com when there is no @example variable, as in cMUD; type ~@ for a literal @. The hint shows the escaped line.",
-        });
 
         void Special(string id, string label, char def, Func<ScriptSyntaxOptions, char> get, Action<ScriptSyntaxOptions, char> set, string help) =>
             l.Add(new(id, "Scripting", "Special Characters", label, PreferenceKind.Char, def.ToString())

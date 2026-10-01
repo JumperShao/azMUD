@@ -81,7 +81,6 @@ current line and the running setting.
 | `bool IsRecordingPath`, `string RecordedPath`, `StartPathRecording()`, `StopPathRecording()` | Path recording (#MARK and the recorded `3n2e` that #PATH saves), for the app's Record Path. |
 | `event Action<string> Diagnostic` | Syntax and runtime errors (these are also shown through the host). |
 | `int PendingScripts` | The number of suspended scripts (`#WAIT`, threads, dialogs, long scripts that yielded). |
-| `bool WarnUndefinedVariables` | Off by default, as in cMUD. When on, text typed on the command line that expands an `@variable` that does not exist echoes one line: `@example is not a variable, so it expanded to nothing. To send a literal @, type ~@: someone~@example.com`. The expansion itself does not change (cMUD expands `@name` even inside an e-mail address; see the `%expand` example in its help). Only the typed line is checked, not the aliases or functions it runs. |
 | `InputHistory History` | The command-line history (`#HISTORY`, `#H-`/`#H+`, `#HISTLOAD`/`#HISTSAVE`, `!!`): every line given to `ProcessInput`, oldest first. |
 | `const ZMudCompatOption`, `static bool IsZMudCompatible(Profile)` | The profile option of the `zMUDCompat` preference (`pref.zMUDCompat`) and whether it is on (zMUD's single `\|`/`&` operators; see `ZScriptOptions`). |
 | `char HistoryChar`, `FocusChar`, `MapDirChar` | The command-line history (`!`), window focus (`:`) and map direction (`>`) characters (`#DEFAULT` positions 4, 7 and 9, `%pref(iHistChar)`...). |

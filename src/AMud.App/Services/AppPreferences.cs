@@ -39,8 +39,8 @@ public sealed class AppPreferences
     public bool ScrollToEndOnInput { get; set; } = true;
 
     /// <summary>
-    /// Show a hint when typed text expands an <c>@variable</c> that does not exist (<c>someone@example.com</c> sends
-    /// <c>amud.com</c>, as in cMUD; <c>~@</c> sends a literal @). Off by default, as cMUD says nothing.
+    /// No longer used (October 2026): the hint for typed text expanding an undefined <c>@variable</c>. Text sent to the
+    /// MUD now keeps such an <c>@name</c>, as cMUD does. Kept so older preference files load.
     /// </summary>
     public bool WarnUndefinedVariables { get; set; }
 

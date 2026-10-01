@@ -136,12 +136,6 @@ internal sealed class ExecutionFrame
 
     public int Depth { get; }
 
-    /// <summary>
-    /// Set on the root frame of command-line input when <see cref="ZScriptEngine.WarnUndefinedVariables"/> is on: the
-    /// <c>@variables</c> the typed text referred to that do not exist (for the hint shown afterwards).
-    /// </summary>
-    public List<string>? UndefinedVariables { get; set; }
-
     public List<LoopState> Loops { get; } = new();
 
     /// <summary>Set by #RETURN / #RESULT.</summary>

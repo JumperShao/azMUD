@@ -113,7 +113,6 @@ public sealed partial class SessionViewModel
             if (client is not null) client.Options.LocalEcho = p.GetBool("EchoCom", profile);
             if (engine is not null && profile is not null)
             {
-                engine.WarnUndefinedVariables = p.GetBool("WarnUndefinedVars", profile);
                 engine.SmartCommandLine = p.GetBool("SmartCom", profile); // cMUD's Smart command line
                 engine.SendDelay = p.GetInt("SendDelay", profile);
                 engine.History.Capacity = p.GetInt("HistoryNum", null);

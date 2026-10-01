@@ -131,14 +131,7 @@ internal sealed class Evaluator
     private ZValue ReadVariable(string path, ExecutionFrame f, bool textContext)
     {
         var v = _engine.Variables.Find(path, f);
-        if (v is null)
-        {
-            // Only text typed on the command line itself (the root frame), not the aliases and functions it runs.
-            if (f.UndefinedVariables is { } undefined && !undefined.Contains(path, StringComparer.OrdinalIgnoreCase)
-                && _engine.FindFunction(path, f) is null)
-                undefined.Add(path);
-            return ZValue.Null;
-        }
+        if (v is null) return ZValue.Null;
         return v.Type switch
         {
             // aMUD expression variable: evaluated on each read.
@@ -427,12 +420,21 @@ internal sealed class Evaluator
                     RenderInto(sb, b.Inner, f, mud);
                     if (mud) sb.Append('}');
                     break;
+                case ExprPart { Expression: VariableExpr v } when mud && IsUndefined(v, f):
+                    // Text sent to the MUD keeps an @name that is no variable, as cMUD does: "say someone@example.com" sends
+                    // just that (a #command's arguments still expand it to nothing).
+                    sb.Append(_engine.Profile.Syntax.VariableChar).Append(v.Path).Append(KeysText(v.Keys, f));
+                    break;
                 case ExprPart e:
                     sb.Append(Eval(e.Expression, f, textContext: true).AsString());
                     break;
             }
         }
     }
+
+    /// <summary>No variable (local or session) and no function answers to <paramref name="v"/>'s name.</summary>
+    private bool IsUndefined(VariableExpr v, ExecutionFrame f) =>
+        v.Path.Length > 0 && !char.IsAsciiDigit(v.Path[0]) && _engine.Variables.Find(v.Path, f) is null && _engine.FindFunction(v.Path, f) is null;
 
     /// <summary>The value of a template: the typed value of a single reference, else the expanded string.</summary>
     public ZValue TemplateValue(TextTemplate t, ExecutionFrame f)

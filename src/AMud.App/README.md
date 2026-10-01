@@ -632,10 +632,9 @@ between the output and the command line, and Paste sends the clipboard. `LocalEc
 Control is cMUD's Ctrl and plain ⌃-keys stay macros — sends Ctrl+key's control code at once from anywhere. **`AnyMacro`**
 (off): macros on typing keys (letters, digits, punctuation, Space) run only when it is on
 (`ProfileKeyMacroHandler.AllowAnyKey`).
-Typed text expands `@variables` as in cMUD, also inside words: `someone@example.com` sends `amud.com` when there is no
-`@example` (the cMUD help's `%expand` example does the same to `zugg@zuggsoft`), and `~@` sends a literal `@`. The
-preference "Warn when typed text expands an undefined @variable" (off by default) shows a one-line hint with the
-escaped line (`ZScriptEngine.WarnUndefinedVariables`; aliases and scripts are not checked, only the typed line).
+Text sent to the MUD expands `@variables` that exist, also inside words (the cMUD help's `%expand` example:
+`zugg@zuggsoft`), and keeps an `@name` that is no variable, as cMUD does: `say someone@example.com` sends just that.
+A #command's arguments still expand an undefined variable to nothing; `~@` always sends a literal `@`.
 Typing anywhere in the window focuses it. The view model tracks the text (`Text`) and can replace it (`SetText`, #INPUT).
 
 **Spelling, fonts and colour syntax on the command line** — cMUD's as-you-type spell checking (User Interface ›

@@ -292,7 +292,7 @@ Nothing missing.
 | Delay between sending editor lines | number | 0 | (none known) | — |
 | Default scripting language | choice | zScript | (none known) | — |
 
-aMUD adds `zMUDCompat` (a cMUD ID with no control here) and `WarnUndefinedVars`.
+aMUD adds `zMUDCompat` (a cMUD ID with no control here).
 
 **Not implemented in aMUD**: Show information messages, Show trigger debug messages, Do not display password text
 (switch), Allow wildcards within {} trigger patterns (switch), Output compatible string lists, Delay between sending editor lines, Default scripting language.
