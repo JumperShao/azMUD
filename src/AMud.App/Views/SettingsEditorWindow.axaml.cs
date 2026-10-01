@@ -63,6 +63,11 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
         };
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(TextInputEvent, OnWindowTextInput, RoutingStrategies.Tunnel);
+        // The variable editor's table: the row typed in is the one its buttons work on.
+        AddHandler(GotFocusEvent, (_, e) =>
+        {
+            if (e.Source is Control { DataContext: VariableRowViewModel row }) row.Owner.SelectedRow = row;
+        }, RoutingStrategies.Bubble);
         // Leaving a text field ends its typing: typing into it again is an Undo step of its own.
         AddHandler(LostFocusEvent, (_, _) => ViewModel?.EndTyping(), RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerPressedEvent, (_, e) => LastModifiers = e.KeyModifiers, RoutingStrategies.Tunnel, handledEventsToo: true);

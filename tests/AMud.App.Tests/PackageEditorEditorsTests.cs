@@ -14,7 +14,7 @@ namespace AMud.App.Tests;
 
 /// <summary>
 /// The package editor's own editors, as cMUD's: the path editor (direction buttons, the trashcan, Reverse, Expand,
-/// Collapse and the keypad).
+/// Collapse and the keypad) and the variable editor (string lists and database records in a table).
 /// </summary>
 public class PackageEditorEditorsTests
 {
@@ -125,6 +125,98 @@ public class PackageEditorEditorsTests
         Named<Button>(window, "PathTrashButton").Command!.Execute(null);
         Ui.Drain();
         Assert.Equal("ne", node.Speedwalk);
+        window.Close();
+    }
+
+    // ------------------------------------------------------------------ the variable editor
+
+    [AvaloniaFact]
+    public void A_string_list_is_edited_in_a_table_with_a_blank_row_to_add_to_the_end()
+    {
+        var variable = new Variable { Name = "foods", Type = VariableType.StringList, Value = "bread|water" };
+        var rig = new Rig(variable);
+        var node = rig.Select<VariableNodeViewModel>("foods");
+        Assert.True(node.ShowTable);
+        Assert.Equal(["bread", "water", ""], node.Rows.Select(r => r.Value));
+        Assert.Equal(["1", "2", ""], node.Rows.Select(r => r.Number));
+        Assert.True(node.Rows[^1].IsNew);
+        Assert.Equal("2 items", node.RowsSummary);
+
+        node.Rows[^1].Value = "cheese, aged"; // typing into the blank row adds an item, and a new blank row follows
+        Assert.Equal("bread|water|cheese, aged", node.Value);
+        Assert.Equal(4, node.Rows.Count);
+        Assert.True(node.Rows[^1].IsNew);
+        node.Rows[0].Value = "rye|bread"; // an item with the separator is quoted
+        Assert.Equal("\"rye|bread\"|water|cheese, aged", node.Value);
+        Assert.Equal("bread|water", variable.Value); // drafts until Save
+
+        node.SelectedRow = node.Rows[1];
+        node.MoveRowUpCommand.Execute(null);
+        Assert.Equal("water|\"rye|bread\"|cheese, aged", node.Value);
+        node.DeleteRowCommand.Execute(null);
+        Assert.Equal("\"rye|bread\"|cheese, aged", node.Value);
+        node.SelectedRow = node.Rows[0];
+        node.InsertRowCommand.Execute(null);
+        node.SelectedRow!.Value = "salt";
+        Assert.Equal("salt|\"rye|bread\"|cheese, aged", node.Value);
+        Assert.False(node.MoveRowUpCommand.CanExecute(null)); // the first row
+
+        rig.Editor.Save();
+        Assert.Equal(["salt", "rye|bread", "cheese, aged"], AMud.ZScript.Runtime.ZFormat.ParseList(variable.Value).Select(v => v.AsString()));
+    }
+
+    [AvaloniaFact]
+    public void A_database_record_is_edited_as_keys_and_values()
+    {
+        var variable = new Variable { Name = "stats", Type = VariableType.Record, Value = "hp=100|mana=50" };
+        var rig = new Rig(variable);
+        var node = rig.Select<VariableNodeViewModel>("stats");
+        Assert.True(node.IsRecord);
+        Assert.Equal(["hp", "mana", ""], node.Rows.Select(r => r.Key));
+        Assert.Equal("2 keys", node.RowsSummary);
+        node.Rows[1].Value = "75";
+        node.Rows[^1].Key = "moves";
+        node.Rows[^2].Value = "200";
+        Assert.Equal("hp=100|mana=75|moves=200", node.Value);
+
+        // The text and the table follow each other; the type decides which is shown.
+        node.ShowAsText = true;
+        Assert.True(node.ShowText);
+        node.Value = "hp=1";
+        node.ShowAsText = false;
+        Assert.Equal(["hp", ""], node.Rows.Select(r => r.Key));
+        node.Type = VariableType.Auto;
+        Assert.False(node.HasTable);
+        Assert.True(node.ShowText);
+
+        // Undo goes back through the edits, and the rows follow.
+        rig.Editor.Undo();
+        Assert.Equal(VariableType.Record, node.Type);
+        Assert.Equal(["hp", ""], node.Rows.Select(r => r.Key));
+    }
+
+    [AvaloniaFact]
+    public void The_variable_panel_shows_the_table_for_lists_and_records()
+    {
+        var rig = new Rig(new Variable { Name = "foods", Type = VariableType.StringList, Value = "bread|water" },
+            new Variable { Name = "gold", Value = "120" });
+        rig.Select<VariableNodeViewModel>("foods");
+        var window = Open(rig.Editor);
+        var rows = Named<ListBox>(window, "VariableRows");
+        Assert.Equal(3, rows.ItemCount);
+        foreach (var name in new[] { "VariableInsertButton", "VariableDeleteButton", "VariableUpButton", "VariableDownButton" })
+            Assert.NotNull(Named<Button>(window, name));
+
+        // Typing in a row selects it for the buttons.
+        var second = rows.GetVisualDescendants().OfType<TextBox>().Where(t => t.IsEffectivelyVisible).ElementAt(1);
+        second.Focus();
+        Ui.Drain();
+        var node = (VariableNodeViewModel)rig.Editor.Selected!;
+        Assert.Same(node.Rows[1], node.SelectedRow);
+
+        rig.Select<VariableNodeViewModel>("gold");
+        Ui.Drain();
+        Assert.Empty(window.GetVisualDescendants().OfType<ListBox>().Where(l => l.Name == "VariableRows" && l.IsEffectivelyVisible));
         window.Close();
     }
 }

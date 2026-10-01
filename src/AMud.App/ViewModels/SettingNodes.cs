@@ -885,8 +885,75 @@ public sealed class TriggerConditionViewModel(TriggerNodeViewModel owner, int in
     }
 }
 
-public sealed class VariableNodeViewModel(Variable model, SettingsEditorViewModel owner) : SettingNodeViewModel(model, owner)
+/// <summary>
+/// A row of the variable editor's table (cMUD's string list and database record editors): an item of a string list, or
+/// a key and its value. The last row is blank: typing into it adds a row (<see cref="IsNew"/>).
+/// </summary>
+public sealed partial class VariableRowViewModel(VariableNodeViewModel owner, string key, string value, bool isNew) : ViewModelBase
 {
+    private string _key = key;
+    private string _value = value;
+
+    public VariableNodeViewModel Owner { get; } = owner;
+
+    private bool _isNew = isNew;
+
+    /// <summary>The blank row at the end, where a new item is typed.</summary>
+    public bool IsNew
+    {
+        get => _isNew;
+        internal set
+        {
+            if (!SetProperty(ref _isNew, value)) return;
+            OnPropertyChanged(nameof(KeyPlaceholder));
+            OnPropertyChanged(nameof(ValuePlaceholder));
+        }
+    }
+
+    /// <summary>What the blank row's boxes say.</summary>
+    public string KeyPlaceholder => IsNew ? "new key…" : "";
+
+    public string ValuePlaceholder => IsNew ? (Owner.IsRecord ? "its value" : "type to add an item…") : "";
+
+    /// <summary>The row's number (cMUD numbers the rows; the new row has none).</summary>
+    [ObservableProperty] public partial string Number { get; internal set; } = "";
+
+    /// <summary>The key (database records).</summary>
+    public string Key
+    {
+        get => _key;
+        set
+        {
+            if (!SetProperty(ref _key, value ?? "")) return;
+            Owner.RowEdited(this);
+        }
+    }
+
+    /// <summary>The item (string lists) or the key's value (records).</summary>
+    public string Value
+    {
+        get => _value;
+        set
+        {
+            if (!SetProperty(ref _value, value ?? "")) return;
+            Owner.RowEdited(this);
+        }
+    }
+}
+
+/// <summary>
+/// A variable. A string list or a database record (cMUD's String list and Database record types) is edited in a table,
+/// as cMUD's variable editor does: one row per item, or a key and a value per row, with insert, delete and move, and a
+/// blank last row to add to the end. <see cref="ShowAsText"/> shows the value as text instead.
+/// </summary>
+public sealed partial class VariableNodeViewModel(Variable model, SettingsEditorViewModel owner) : SettingNodeViewModel(model, owner)
+{
+    private readonly ObservableCollection<VariableRowViewModel> _rows = [];
+    private (string Value, VariableType Type)? _rowsSource; // what the rows were read from (null: not read yet)
+    private bool _writingRows;
+    private bool _showAsText;
+    private VariableRowViewModel? _selectedRow;
+
     private Variable M => (Variable)Current;
 
     public override string Label => Name.Length == 0 ? "(unnamed variable)" : Name;
@@ -902,43 +969,204 @@ public sealed class VariableNodeViewModel(Variable model, SettingsEditorViewMode
     public VariableType Type
     {
         get => M.Type;
+        set => Set<Variable, VariableType>(m => m.Type, (m, v) => m.Type = v, value);
+    }
+
+    /// <summary>A database record: the table has a Key column.</summary>
+    public bool IsRecord => M.Type == VariableType.Record;
+
+    /// <summary>The value is edited in the table: a string list or a database record (and not <see cref="ShowAsText"/>).</summary>
+    public bool ShowTable => M.Type is VariableType.StringList or VariableType.Record && !_showAsText;
+
+    /// <summary>The value as text: every other type, or a list or record with "Edit as text".</summary>
+    public bool ShowText => !ShowTable;
+
+    /// <summary>The type has a table (string list, database record): the switch between the table and the text is shown.</summary>
+    public bool HasTable => M.Type is VariableType.StringList or VariableType.Record;
+
+    /// <summary>aMUD's "Edit as text": the list or record as its text (<c>a|b|c</c>, <c>key=value|…</c>).</summary>
+    public bool ShowAsText
+    {
+        get => _showAsText;
         set
         {
-            if (Set<Variable, VariableType>(m => m.Type, (m, v) => m.Type = v, value)) OnPropertyChanged(nameof(ValueItems));
+            if (_showAsText == value) return;
+            _showAsText = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ShowTable));
+            OnPropertyChanged(nameof(ShowText));
+            if (!value) RebuildRows();
         }
     }
 
-    /// <summary>The items of a string list, or the keys and values of a record (database variable), for the value view.</summary>
-    public IReadOnlyList<string> ValueItems
+    /// <summary>The table's rows, the blank new row last.</summary>
+    public ObservableCollection<VariableRowViewModel> Rows
     {
         get
         {
-            try
-            {
-                return M.Type switch
-                {
-                    VariableType.StringList => AMud.ZScript.Runtime.ZFormat.ParseList(M.Value).Select(v => v.ToString() ?? "").ToList(),
-                    VariableType.Record => AMud.ZScript.Runtime.ZFormat.ParseRecord(M.Value).Select(p => $"{p.Key} = {p.Value}").ToList(),
-                    _ => [],
-                };
-            }
-            catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException)
-            {
-                return [];
-            }
+            if (_rowsSource is null) RebuildRows();
+            return _rows;
         }
     }
 
-    public bool HasValueItems => ValueItems.Count > 0;
+    /// <summary>The row the insert, delete and move buttons work on (the one last typed in).</summary>
+    public VariableRowViewModel? SelectedRow
+    {
+        get => _selectedRow;
+        set
+        {
+            if (SetProperty(ref _selectedRow, value)) NotifyRowCommands();
+        }
+    }
 
-    public string ValueItemsHeader => M.Type == VariableType.Record ? $"{ValueItems.Count} keys" : $"{ValueItems.Count} items";
+    /// <summary>"3 items", "2 keys".</summary>
+    public string RowsSummary
+    {
+        get
+        {
+            var count = Rows.Count(r => !r.IsNew);
+            return IsRecord ? $"{count} key{(count == 1 ? "" : "s")}" : $"{count} item{(count == 1 ? "" : "s")}";
+        }
+    }
 
+    /// <summary>Reads the rows from the value (after it changed other than through the table).</summary>
+    internal void RebuildRows()
+    {
+        if (_writingRows || _rowsSource == (M.Value, M.Type)) return;
+        _rowsSource = (M.Value, M.Type);
+        _rows.Clear();
+        if (HasTable)
+        {
+            try
+            {
+                if (IsRecord)
+                    foreach (var (key, value) in AMud.ZScript.Runtime.ZFormat.ParseRecord(M.Value)) _rows.Add(new VariableRowViewModel(this, key, value.AsString(), false));
+                else
+                    foreach (var item in AMud.ZScript.Runtime.ZFormat.ParseList(M.Value)) _rows.Add(new VariableRowViewModel(this, "", item.AsString(), false));
+            }
+            catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException)
+            {
+                _rows.Clear();
+            }
+            _rows.Add(new VariableRowViewModel(this, "", "", true));
+        }
+        _selectedRow = null;
+        Renumber();
+        OnPropertyChanged(nameof(SelectedRow));
+        NotifyRowCommands();
+    }
+
+    /// <summary>A row was typed in: the value is written from the table (the new row becomes an item, and a new blank row follows).</summary>
+    internal void RowEdited(VariableRowViewModel row)
+    {
+        if (row.IsNew)
+        {
+            row.IsNew = false;
+            Rows.Add(new VariableRowViewModel(this, "", "", true));
+        }
+        SelectedRow = row;
+        WriteRows();
+    }
+
+    /// <summary>The value written from the rows (cMUD's string list and record formats, quoting what needs it).</summary>
+    private void WriteRows()
+    {
+        var rows = Rows.Where(r => !r.IsNew).ToList();
+        var text = IsRecord
+            ? AMud.ZScript.Runtime.ZFormat.FormatRecord(new AMud.ZScript.Runtime.ZRecord(rows.Where(r => r.Key.Trim().Length > 0)
+                .Select(r => new KeyValuePair<string, AMud.ZScript.Runtime.ZValue>(r.Key.Trim(), AMud.ZScript.Runtime.ZValue.FromString(r.Value)))))
+            : AMud.ZScript.Runtime.ZFormat.FormatList(new AMud.ZScript.Runtime.ZList(rows.Select(r => r.Value)));
+        _writingRows = true;
+        try { Value = text; }
+        finally { _writingRows = false; }
+        _rowsSource = (M.Value, M.Type);
+        Renumber();
+    }
+
+    private void Renumber()
+    {
+        var n = 0;
+        foreach (var row in _rows) row.Number = row.IsNew ? "" : (++n).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        OnPropertyChanged(nameof(RowsSummary));
+    }
+
+    private void NotifyRowCommands()
+    {
+        DeleteRowCommand.NotifyCanExecuteChanged();
+        MoveRowUpCommand.NotifyCanExecuteChanged();
+        MoveRowDownCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>A row edit by a button: an Undo step of its own.</summary>
+    private void RowCommand(Action change)
+    {
+        Owner.EndTyping();
+        change();
+        WriteRows();
+        Owner.EndTyping();
+    }
+
+    /// <summary>cMUD's +: a blank row before the selected one (at the end without one).</summary>
+    [RelayCommand]
+    private void InsertRow()
+    {
+        var at = SelectedRow is { IsNew: false } s ? Rows.IndexOf(s) : Rows.Count - 1;
+        var row = new VariableRowViewModel(this, "", "", false);
+        RowCommand(() => Rows.Insert(Math.Max(0, at), row));
+        SelectedRow = row;
+    }
+
+    private bool CanChangeRow() => SelectedRow is { IsNew: false };
+
+    /// <summary>cMUD's −: the selected row is deleted.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangeRow))]
+    private void DeleteRow()
+    {
+        if (SelectedRow is not { IsNew: false } row) return;
+        var at = Rows.IndexOf(row);
+        RowCommand(() => Rows.Remove(row));
+        SelectedRow = Rows.Count > 1 ? Rows[Math.Min(at, Rows.Count - 2)] : null;
+    }
+
+    private bool CanMoveUp() => SelectedRow is { IsNew: false } row && Rows.IndexOf(row) > 0;
+
+    private bool CanMoveDown() => SelectedRow is { IsNew: false } row && Rows.IndexOf(row) < Rows.Count - 2;
+
+    /// <summary>The selected row one place up (cMUD drags the number to reorder).</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveUp))]
+    private void MoveRowUp() => MoveRow(-1);
+
+    /// <summary>The selected row one place down.</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveDown))]
+    private void MoveRowDown() => MoveRow(1);
+
+    private void MoveRow(int by)
+    {
+        if (SelectedRow is not { IsNew: false } row) return;
+        var at = Rows.IndexOf(row);
+        var to = at + by;
+        if (to < 0 || to > Rows.Count - 2) return;
+        RowCommand(() => Rows.Move(at, to));
+        NotifyRowCommands();
+    }
+
+    /// <summary>The value changed other than through the table (the text, the type, XML, Undo): the rows follow.</summary>
     protected override void OnEdited()
     {
-        OnPropertyChanged(nameof(ValueItems));
-        OnPropertyChanged(nameof(HasValueItems));
-        OnPropertyChanged(nameof(ValueItemsHeader));
+        OnPropertyChanged(nameof(IsRecord));
+        OnPropertyChanged(nameof(ShowTable));
+        OnPropertyChanged(nameof(ShowText));
+        OnPropertyChanged(nameof(HasTable));
+        RebuildRows();
     }
+
+    protected override void AfterContentReplaced()
+    {
+        base.AfterContentReplaced();
+        RebuildRows();
+    }
+
+    protected override void OnRefreshed() => RebuildRows();
 
     public string? DefaultValue
     {
