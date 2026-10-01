@@ -91,7 +91,6 @@ public sealed class MapRenderer
 
         var linePx = Math.Clamp(s.Scale * 10, 1, 2.5);
         var defaultLinePen = new Pen(Brush(settings.LineColor), linePx);
-        var dashedPen = new Pen(Brush(settings.LineColor), linePx) { DashStyle = new DashStyle([3, 3], 0) };
         var pathSet = s.PathRoomIds.Count > 0 ? s.PathRoomIds as ISet<int> ?? s.PathRoomIds.ToHashSet() : null;
 
         // Links first, rooms on top. Link labels that would overlap an earlier one are skipped (zone edges of
@@ -101,45 +100,57 @@ public sealed class MapRenderer
         var linkLabels = new List<(FormattedText Text, Point At)>();
         var linkLabelPx = FontSizePx(settings.FontSize * 0.85, s);
         var arrows = new Dictionary<IBrush, (StreamGeometry G, StreamGeometryContext C)>();
-        var doors = new Dictionary<uint, (StreamGeometry G, StreamGeometryContext C)>();
+        var doors = new Dictionary<(uint Fill, uint Border), (StreamGeometry G, StreamGeometryContext C)>();
+        var pens = new Dictionary<(LinkLook, double), (IPen? Outer, IPen? Inner)>();
+        (IPen? Outer, IPen? Inner) PensOf(LinkLook look, double px)
+        {
+            if (!pens.TryGetValue((look, px), out var p)) pens[(look, px)] = p = LinkPens(look, px, settings, bg);
+            return p;
+        }
         if (cache is not null)
         {
             using (ctx.PushTransform(MapToScreen(s, viewport)))
-                foreach (var ((color, untested), geometry) in cache.Links)
+                foreach (var (look, geometry) in cache.Links)
                 {
-                    var pen = new Pen(Brush(color is { } c ? Color.FromUInt32(c) : settings.LineColor), linePx / s.Scale);
-                    if (untested && settings.ShowTested) pen.DashStyle = new DashStyle([3, 3], 0);
-                    ctx.DrawGeometry(null, pen, geometry);
+                    var (outer, inner) = PensOf(look, linePx / s.Scale);
+                    if (outer is not null) ctx.DrawGeometry(null, outer, geometry);
+                    if (inner is not null) ctx.DrawGeometry(null, inner, geometry);
                 }
         }
         foreach (var link in level.Links)
         {
             if (!link.Bounds.Intersects(cull)) continue;
-            var pen = link.Untested && settings.ShowTested ? dashedPen
-                : link.Color is { } c ? new Pen(Brush(c), linePx) : defaultLinePen;
+            var (pen, innerPen) = PensOf(LinkLook.Of(link), linePx);
             var highlighted = false;
             if (pathSet is not null && pathSet.Contains(link.Exit.FromId) && pathSet.Contains(link.Exit.ToId))
             {
                 pen = new Pen(Brush(settings.PathColor), linePx * 2);
+                innerPen = null;
                 highlighted = true;
             }
             var pts = link.Points;
             if (s.SelectedExitIds.Count > 0 && (s.SelectedExitIds.Contains(link.Exit.Id) || link.Exit.ReverseId >= 0 && s.SelectedExitIds.Contains(link.Exit.ReverseId)))
             {
                 pen = new Pen(Brush(settings.SelectColor), linePx * 2.5);
+                innerPen = null;
                 highlighted = true;
             }
             if (cache is null || highlighted)
-                for (var i = 0; i + 1 < pts.Length; i++)
-                    ctx.DrawLine(pen, ToScreen(pts[i], s, viewport), ToScreen(pts[i + 1], s, viewport));
-            if (link.OneWay && pts.Length >= 2 && pen.Brush is { } arrowBrush)
+                foreach (var linePen in new[] { pen, innerPen })
+                {
+                    if (linePen is null) continue;
+                    for (var i = 0; i + 1 < pts.Length; i++)
+                        ctx.DrawLine(linePen, ToScreen(pts[i], s, viewport), ToScreen(pts[i + 1], s, viewport));
+                }
+            if (link.OneWay && pts.Length >= 2 && pen?.Brush is { } arrowBrush)
                 AddArrow(Batch(arrows, arrowBrush), ToScreen(pts[^2], s, viewport), ToScreen(pts[^1], s, viewport), s.Scale);
-            foreach (var (at, fill, _) in link.Doors) AddDoor(Batch(doors, fill.ToUInt32()), ToScreen(at, s, viewport), s.Scale);
+            foreach (var (at, fill, _, border) in link.Doors)
+                AddDoor(Batch(doors, (fill.ToUInt32(), (border ?? settings.LineColor).ToUInt32())), ToScreen(at, s, viewport), s.Scale);
             if (link.Label is { Length: > 0 } label && (link.TargetZoneId is null || settings.ShowZoneLinkLabels) && linkLabelPx >= MinTextPixels)
             {
                 var end = ToScreen(pts[^1], s, viewport);
                 if (end.X < -200 || end.Y < -50 || end.X > viewport.Width + 200 || end.Y > viewport.Height + 50) continue;
-                var text = Text(label, settings.FontFamily, linkLabelPx, FontStyle.Normal, FontWeight.Normal, settings.TextColor);
+                var text = Text(label, settings.FontFamily, linkLabelPx, MapFontStyle(settings), MapFontWeight(settings), settings.TextColor);
                 var dir = link.Exit.Direction.Delta();
                 var pos = new Point(end.X + (dir.Dx < 0 ? -text.Width - 2 : dir.Dx > 0 ? 2 : -text.Width / 2),
                                     end.Y + (dir.Dy < 0 ? -text.Height : dir.Dy > 0 ? 0 : -text.Height / 2));
@@ -151,10 +162,10 @@ public sealed class MapRenderer
             gc.Dispose();
             ctx.DrawGeometry(brush, null, g);
         }
-        foreach (var (fill, (g, gc)) in doors)
+        foreach (var ((fill, border), (g, gc)) in doors)
         {
             gc.Dispose();
-            ctx.DrawGeometry(Brush(Color.FromUInt32(fill)), defaultLinePen, g);
+            ctx.DrawGeometry(Brush(Color.FromUInt32(fill)), new Pen(Brush(Color.FromUInt32(border)), linePx), g);
         }
         foreach (var (text, at) in linkLabels) ctx.DrawText(text, at);
 
@@ -186,7 +197,7 @@ public sealed class MapRenderer
             if (room.Label is { Length: > 0 } && roomLabelPx >= MinTextPixels) DrawRoomLabel(ctx, room, r, s, settings);
             if (settings.ShowRoomNumbers && r.Width > 18)
             {
-                var num = Text(room.Room.Vnum.ToString(CultureInfo.InvariantCulture), settings.FontFamily, Math.Max(6, r.Height * 0.35), FontStyle.Normal, FontWeight.Normal, settings.TextColor);
+                var num = Text(room.Room.Vnum.ToString(CultureInfo.InvariantCulture), settings.FontFamily, Math.Max(6, r.Height * 0.35), MapFontStyle(settings), MapFontWeight(settings), settings.TextColor);
                 ctx.DrawText(num, new Point(r.Center.X - num.Width / 2, r.Center.Y - num.Height / 2));
             }
             if (s.SelectedRoomIds.Contains(room.Room.Id)) ctx.DrawRectangle(null, selectPen, r.Inflate(1));
@@ -409,7 +420,7 @@ public sealed class MapRenderer
     /// <summary>Rooms and link lines of a level as paths in map units, one per colour (built once per geometry).</summary>
     private sealed class LevelCache
     {
-        public readonly List<((uint? Color, bool Untested) Key, StreamGeometry Geometry)> Links = new();
+        public readonly List<(LinkLook Look, StreamGeometry Geometry)> Links = new();
         public readonly List<(uint Fill, StreamGeometry Geometry)> Rooms = new();
         public StreamGeometry AllRooms = new();
     }
@@ -432,11 +443,11 @@ public sealed class MapRenderer
     {
         if (_caches.TryGetValue(level, out var cache)) return cache;
         cache = new LevelCache();
-        var links = new Dictionary<(uint?, bool), StreamGeometryContext>();
-        var linkGeometries = new Dictionary<(uint?, bool), StreamGeometry>();
+        var links = new Dictionary<LinkLook, StreamGeometryContext>();
+        var linkGeometries = new Dictionary<LinkLook, StreamGeometry>();
         foreach (var link in level.Links)
         {
-            var key = (link.Color?.ToUInt32(), link.Untested);
+            var key = LinkLook.Of(link);
             if (!links.TryGetValue(key, out var gc))
             {
                 var g = new StreamGeometry();
@@ -522,6 +533,47 @@ public sealed class MapRenderer
             ctx.DrawLine(pen, inset.TopRight, inset.BottomLeft);
         }
     }
+
+    // ------------------------------------------------------------------ link kinds (ExitKindTbl)
+
+    /// <summary>What a link is drawn with: its kind's colour, line style and inner line, and whether it is untested.</summary>
+    private readonly record struct LinkLook(uint? Color, bool Untested, LinkLineStyle Style, int InnerWidth, uint? InnerColor)
+    {
+        public static LinkLook Of(LinkVisual link) =>
+            new(link.Color?.ToUInt32(), link.Untested, link.Style, link.InnerWidth, link.InnerColor?.ToUInt32());
+    }
+
+    /// <summary>
+    /// The pens of a link kind at a line thickness: the line in the kind's colour and style (dashed while untested, with
+    /// ShowTested; none for a clear line), and for a kind with an inner line, a wider line with the inner line over it.
+    /// </summary>
+    private (IPen? Outer, IPen? Inner) LinkPens(LinkLook look, double thickness, MapRenderSettings settings, Color background)
+    {
+        if (look.Style == LinkLineStyle.Clear) return (null, null);
+        var color = look.Color is { } c ? Color.FromUInt32(c) : settings.LineColor;
+        var dashes = look.Untested && settings.ShowTested ? [3, 3] : DashesOf(look.Style);
+        if (look.InnerWidth <= 0)
+            return (new Pen(Brush(color), thickness) { DashStyle = dashes is null ? null : new DashStyle(dashes, 0) }, null);
+        // A double line: the inner width is in pixels at 100% zoom, and grows with the zoom as the line's thickness does.
+        var inner = thickness * look.InnerWidth;
+        var outer = new Pen(Brush(color), inner + thickness * 2) { DashStyle = dashes is null ? null : new DashStyle(dashes, 0) };
+        var innerColor = look.InnerColor is { } ic ? Color.FromUInt32(ic) : background;
+        return (outer, new Pen(Brush(innerColor), inner) { DashStyle = dashes is null ? null : new DashStyle(dashes, 0) });
+    }
+
+    /// <summary>The dash pattern of a line style (in line thicknesses), or null for a solid line.</summary>
+    public static double[]? DashesOf(LinkLineStyle style) => style switch
+    {
+        LinkLineStyle.Dash => [6, 3],
+        LinkLineStyle.Dot => [1, 2],
+        LinkLineStyle.DashDot => [6, 2, 1, 2],
+        LinkLineStyle.DashDotDot => [6, 2, 1, 2, 1, 2],
+        _ => null,
+    };
+
+    private static FontStyle MapFontStyle(MapRenderSettings settings) => settings.FontItalic ? FontStyle.Italic : FontStyle.Normal;
+
+    private static FontWeight MapFontWeight(MapRenderSettings settings) => settings.FontBold ? FontWeight.Bold : FontWeight.Normal;
 
     private static StreamGeometry Triangle(Point a, Point b, Point c)
     {
@@ -612,7 +664,8 @@ public sealed class MapRenderer
         var st = room.LabelStyle;
         var color = LabelColor(st, settings);
         var text = Text(room.Label!, settings.FontFamily, FontSizePx(settings.FontSize, s),
-            st?.IsItalic == true ? FontStyle.Italic : FontStyle.Normal, st?.IsBold == true ? FontWeight.Bold : FontWeight.Normal, color);
+            st?.IsItalic == true || settings.FontItalic ? FontStyle.Italic : FontStyle.Normal,
+            st?.IsBold == true || settings.FontBold ? FontWeight.Bold : FontWeight.Normal, color);
         var (dx, dy, _) = room.LabelDir.Delta();
         var x = dx < 0 ? r.Left - text.Width - 2 : dx > 0 ? r.Right + 2 : r.Center.X - text.Width / 2;
         var y = dy < 0 ? r.Top - text.Height - 1 : dy > 0 ? r.Bottom + 1 : r.Center.Y - text.Height / 2;

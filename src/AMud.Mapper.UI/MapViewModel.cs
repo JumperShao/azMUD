@@ -30,6 +30,7 @@ public sealed partial class MapViewModel : INotifyPropertyChanged
     private ZoneGeometry? _geometry;
     private MapRenderSettings _settings = new();
     private bool _followCurrentRoom = true;
+    private bool _holdFollow;
     private RoomTracker? _tracker;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -145,8 +146,24 @@ public sealed partial class MapViewModel : INotifyPropertyChanged
             if (_currentRoomId == value) return;
             _currentRoomId = value;
             OnPropertyChanged();
-            if (_followCurrentRoom && value >= 0) CenterOnRoom(value);
+            if (_followCurrentRoom && !_holdFollow && value >= 0) CenterOnRoom(value);
             Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// The view does not scroll to <see cref="CurrentRoomId"/> while this is set, even with <see cref="FollowCurrentRoom"/>
+    /// (a walk with cMUD's "Update map on each step" off); clearing it scrolls to the current room.
+    /// </summary>
+    public bool HoldFollow
+    {
+        get => _holdFollow;
+        set
+        {
+            if (_holdFollow == value) return;
+            _holdFollow = value;
+            OnPropertyChanged();
+            if (!value && _followCurrentRoom && _currentRoomId >= 0) CenterOnRoom(_currentRoomId);
         }
     }
 

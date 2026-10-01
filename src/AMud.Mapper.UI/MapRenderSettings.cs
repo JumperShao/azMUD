@@ -48,6 +48,18 @@ public sealed class MapRenderSettings
     /// <summary>Label size in points at <see cref="ReferenceScale"/> (cMUD <c>FontSize</c>).</summary>
     public double FontSize { get; set; } = 9;
 
+    /// <summary>The map font is bold (cMUD <c>FontStyle</c> bit 1).</summary>
+    public bool FontBold { get; set; }
+
+    /// <summary>The map font is italic (cMUD <c>FontStyle</c> bit 2).</summary>
+    public bool FontItalic { get; set; }
+
+    /// <summary>Colour rooms the MUD has not given a number yet (cMUD <c>ColorvNum</c>: room flag 1024 unset) in <see cref="RealVnumColor"/>.</summary>
+    public bool ColorRoomsWithoutRealVnum { get; set; }
+
+    /// <summary>The fill of <see cref="ColorRoomsWithoutRealVnum"/> (cMUD <c>RealCol</c>, grey).</summary>
+    public Color RealVnumColor { get; set; } = Color.FromRgb(128, 128, 128);
+
     /// <summary>Draw the background grid (cMUD <c>ShowGrid</c>).</summary>
     public bool ShowGrid { get; set; }
 
@@ -129,6 +141,10 @@ public sealed class MapRenderSettings
             ShowRoomNumbers = p.ShowRoomNum,
             UseRoomName = p.UseRoomName,
             FontSize = p.FontSize > 0 ? p.FontSize : 9,
+            FontBold = (p.FontStyle & MapPreferences.FontBold) != 0,
+            FontItalic = (p.FontStyle & MapPreferences.FontItalic) != 0,
+            ColorRoomsWithoutRealVnum = p.ColorRoomsWithoutRealVnum,
+            RealVnumColor = p.RealVnumColor.IsNone ? Color.FromRgb(128, 128, 128) : ToColor(p.RealVnumColor),
             Background = palette.Background,
             GridColor = palette.Grid,
             TextColor = palette.Text,
