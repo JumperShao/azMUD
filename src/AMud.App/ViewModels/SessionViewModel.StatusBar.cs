@@ -298,7 +298,7 @@ public sealed partial class SessionViewModel
     /// <summary>A named window's display: the session's selection colour and its timestamps (<c>ShowTimeWindows</c>).</summary>
     private void ApplyWindowDisplay(NamedWindowViewModel window)
     {
-        window.ShowTimestamps = WindowTimestamps;
+        window.ShowTimestamps = window.Timestamps switch { "1" => true, "0" => false, _ => WindowTimestamps }; // its Window Options first
         window.DeltaTimestamps = DeltaTimestamps;
         window.TimestampFormat = TimestampFormat;
         window.TimestampForeground = TimestampForeground;

@@ -46,7 +46,7 @@ public sealed partial class SessionViewModel
         {
             Output.Capacity = p.GetInt("MemMain", profile);
             var child = p.GetInt("MemChild", profile);
-            foreach (var window in NamedWindows) window.Output.Capacity = child;
+            foreach (var window in NamedWindows) window.Output.Capacity = window.ScrollbackLines > 0 ? window.ScrollbackLines : child; // a window's own (Window Options)
             // Only a real change re-lays out the output.
             var fontName = p.Get("OutputFontName", profile);
             if (_preferredFontName != fontName)

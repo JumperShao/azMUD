@@ -63,6 +63,9 @@ public interface IWindowService
     /// <summary>Ctrl+Shift+Enter on the command line: cMUD's command editor, Send or Cancel (modal).</summary>
     Task ShowCommandEditorAsync(CommandEditorViewModel editor) => Task.CompletedTask;
 
+    /// <summary>A capture window's right-click › Window Options…: its options, Save or Cancel (modal).</summary>
+    Task ShowWindowOptionsAsync(WindowOptionsViewModel options) => Task.CompletedTask;
+
     /// <summary>
     /// File › Print: prints an HTML page (the output's HTML export) through the platform: the system print dialog on
     /// macOS, the default browser (which prints it) elsewhere. <paramref name="pageBackground"/> fills the pages when the

@@ -6,7 +6,8 @@ namespace AMud.App.ViewModels;
 /// <summary>
 /// cMUD's child windows: #MAKEWINDOW's options on the dock system (an internal window docks at an edge, a window with a
 /// position or size floats there, <c>title</c>, <c>scrolling</c>, <c>persistant</c>, <c>force</c>), and a capture
-/// window's own command line and status bar (its Window Options), kept per window name in the profile.
+/// window's Window Options (its own command line and status bar, scrollback, word wrap and timestamps), kept per window
+/// name in the profile.
 /// </summary>
 public sealed partial class SessionViewModel
 {
@@ -32,31 +33,59 @@ public sealed partial class SessionViewModel
         Layout.ApplyWindowOptions(named, parsed, keepPlace: keep, charWidth: font * 0.6, charHeight: font * 1.3);
     }
 
-    /// <summary>Sets up a new named window: its command line (into the session) and status bar, from the profile's options.</summary>
+    /// <summary>
+    /// Sets up a new named window: its command line (into the session) and status bar, and its other Window Options
+    /// (scrollback, word wrap, timestamps), from the profile's options.
+    /// </summary>
     private void ConfigureNamedWindow(NamedWindowViewModel window)
     {
         window.Submit = SubmitFromWindow;
         window.Status = StatusStrip;
         window.Images = InlineImages;
+        window.EditOptions = EditWindowOptionsAsync;
         if (_session?.Profile is { } profile)
         {
-            window.HasCommandLine = profile.Options.GetValueOrDefault(WindowOptionKey(window.Name, "commandline")) == "1";
-            window.HasStatusBar = profile.Options.GetValueOrDefault(WindowOptionKey(window.Name, "statusbar")) == "1";
+            string? Option(string option) => profile.Options.GetValueOrDefault(WindowOptionKey(window.Name, option));
+            window.HasCommandLine = Option("commandline") == "1";
+            window.HasStatusBar = Option("statusbar") == "1";
+            window.WordWrap = Option("wordwrap") != "0";
+            window.ScrollbackLines = int.TryParse(Option("scrollback"), out var lines) && lines > 0 ? lines : 0;
+            window.Timestamps = Option("timestamps") switch { "1" => "1", "0" => "0", _ => "" };
         }
+        ApplyWindowScrollback(window);
+        ApplyWindowDisplay(window);
         window.OptionsChanged += SaveWindowOptions;
+    }
+
+    /// <summary>The lines a window keeps: its own (Window Options), else the session's child-window scrollback (<c>MemChild</c>).</summary>
+    private void ApplyWindowScrollback(NamedWindowViewModel window) =>
+        window.Output.Capacity = window.ScrollbackLines > 0 ? window.ScrollbackLines : Shell.Prefs.GetInt("MemChild", _session?.Profile);
+
+    /// <summary>Window Options…: the window's options in a dialog; Save applies and keeps them, Cancel changes nothing.</summary>
+    internal async Task EditWindowOptionsAsync(NamedWindowViewModel window)
+    {
+        var options = new WindowOptionsViewModel(window, Shell.Prefs.GetInt("MemChild", _session?.Profile));
+        await Shell.Windows.ShowWindowOptionsAsync(options);
+        if (!options.Saved || FindNamedWindow(window.Name) is not { } open || !ReferenceEquals(open, window)) return;
+        ApplyWindowScrollback(window);
+        ApplyWindowDisplay(window);
+        window.RaiseOptionsChanged();
     }
 
     /// <summary>A window's Window Options changed: kept in the profile for the next time it opens.</summary>
     private void SaveWindowOptions(NamedWindowViewModel window)
     {
         if (_session?.Profile is not { } profile) return;
-        Set(WindowOptionKey(window.Name, "commandline"), window.HasCommandLine);
-        Set(WindowOptionKey(window.Name, "statusbar"), window.HasStatusBar);
+        Set(WindowOptionKey(window.Name, "commandline"), window.HasCommandLine ? "1" : null);
+        Set(WindowOptionKey(window.Name, "statusbar"), window.HasStatusBar ? "1" : null);
+        Set(WindowOptionKey(window.Name, "wordwrap"), window.WordWrap ? null : "0");
+        Set(WindowOptionKey(window.Name, "scrollback"), window.ScrollbackLines > 0 ? window.ScrollbackLines.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
+        Set(WindowOptionKey(window.Name, "timestamps"), window.Timestamps.Length > 0 ? window.Timestamps : null);
         Shell.Library.MarkDirty(profile);
 
-        void Set(string key, bool on)
+        void Set(string key, string? value)
         {
-            if (on) profile.Options[key] = "1";
+            if (value is not null) profile.Options[key] = value;
             else profile.Options.Remove(key);
         }
     }

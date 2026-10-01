@@ -223,6 +223,82 @@ public class WindowGapsTests
         Assert.Empty(errors.Errors);
     }
 
+    [AvaloniaFact]
+    public async Task Window_Options_set_a_capture_windows_scrollback_word_wrap_and_timestamps()
+    {
+        await using var h = TransportHarness.Create();
+        var vm = h.ViewModel;
+        var tab = await h.ConnectAsync("Chat");
+        vm.Prefs.Set("MemChild", tab.Session!.Profile, "300");
+        tab.Input.Submit("#WIN chat {Bob: hi}");
+        Ui.Drain();
+        var chat = tab.FindNamedWindow("chat")!;
+        Assert.Equal(300, chat.Output.Capacity); // the session's MemChild
+        Assert.True(chat.WordWrap);
+        Assert.Contains(chat.MenuFor(null).Entries, e => e.Caption == "Window Options…");
+
+        // Cancel changes nothing.
+        h.Windows.EditWindowOptions = o =>
+        {
+            o.OwnScrollback = true;
+            o.ScrollbackLines = 150;
+            o.CancelCommand.Execute(null);
+        };
+        await chat.OpenOptions();
+        var dialog = Assert.Single(h.Windows.WindowOptions);
+        Assert.Equal(300, dialog.SessionScrollback);
+        Assert.Equal(300, chat.Output.Capacity);
+        Assert.False(tab.Session.Profile.Options.ContainsKey(SessionViewModel.WindowOptionKey("chat", "scrollback")));
+
+        // Save: its own scrollback, no word wrap, timestamps always.
+        for (var i = 0; i < 260; i++) tab.WindowText("chat", new AMud.Core.Text.StyledLine($"line {i}"));
+        h.Windows.EditWindowOptions = o =>
+        {
+            o.OwnScrollback = true;
+            o.ScrollbackLines = 200;
+            o.WordWrap = false;
+            o.TimestampIndex = 1;
+            o.HasCommandLine = true;
+            o.SaveCommand.Execute(null);
+        };
+        await chat.OpenOptions();
+        Assert.Equal(200, chat.Output.Capacity);
+        Assert.Equal(200, chat.Output.Count); // the oldest went
+        Assert.False(chat.WordWrap);
+        Assert.True(chat.ShowTimestamps);
+        Assert.True(chat.HasCommandLine);
+        var options = tab.Session.Profile.Options;
+        Assert.Equal("200", options[SessionViewModel.WindowOptionKey("chat", "scrollback")]);
+        Assert.Equal("0", options[SessionViewModel.WindowOptionKey("chat", "wordwrap")]);
+        Assert.Equal("1", options[SessionViewModel.WindowOptionKey("chat", "timestamps")]);
+
+        // The session's MemChild no longer applies to it; other windows follow it.
+        vm.Prefs.Set("MemChild", tab.Session.Profile, "500");
+        tab.Input.Submit("#WIN other {x}");
+        Ui.Drain();
+        Assert.Equal(200, chat.Output.Capacity);
+        Assert.Equal(500, tab.FindNamedWindow("other")!.Output.Capacity);
+
+        // The options come back with the window; the view wraps as it says.
+        tab.CloseNamedWindow("chat");
+        tab.Input.Submit("#WIN chat {again}");
+        Ui.Drain();
+        var again = tab.FindNamedWindow("chat")!;
+        Assert.Equal((200, false, "1", true), (again.Output.Capacity, again.WordWrap, again.Timestamps, again.ShowTimestamps));
+        tab.CloseNamedWindow("other"); // the chat tab is the one shown
+        using var errors = new BindingErrors();
+        var window = Show(vm);
+        var view = window.GetVisualDescendants().OfType<NamedWindowView>().First(v => ReferenceEquals(v.DataContext, again));
+        Assert.False(view.Output.Main.WordWrap);
+        var dialogWindow = new WindowOptionsWindow { DataContext = new WindowOptionsViewModel(again, 500) };
+        dialogWindow.Show();
+        Ui.Drain();
+        UiShots.Save(dialogWindow, "window-options.png");
+        dialogWindow.Close();
+        window.Close();
+        Assert.Empty(errors.Errors);
+    }
+
     // ------------------------------------------------------------------ the status window's colours
 
     [AvaloniaFact]
