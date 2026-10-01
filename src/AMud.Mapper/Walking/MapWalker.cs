@@ -43,12 +43,18 @@ public sealed class WalkEndedEventArgs(MapPath path, WalkEndReason reason) : Eve
 /// <item><b>Fast</b>: every step is sent at once and the marker jumps to the destination; the MUD's output is ignored
 /// (a locked door or a lag spike desyncs the map).</item>
 /// <item><b>Safe</b>: the steps are sent in bursts (<see cref="SafeBurst"/>; all at once by default); the marker moves only
-/// as the MUD confirms each room, and a blocked step stops the walk.</item>
+/// as the MUD confirms each room, and a blocked step stops the walk. With <see cref="WaitForPromptSafe"/> the next burst
+/// goes on the prompt after the last one is confirmed.</item>
 /// <item><b>Slow</b>: one step is sent, and the next only when the tracker confirms the room (room data, or <c>#OK</c>).
 /// A failed step (failure message, <c>#NODIR</c>) or a step that is not confirmed within <see cref="SlowTimeout"/>
 /// pauses the walk (cMUD <c>#STOP</c>: the step is repeated by <see cref="Resume"/>, cMUD <c>#STEP</c>); with
-/// <see cref="TimeoutAbortsWalk"/> off, a timed-out step is confirmed instead (<c>#OK</c>).</item>
+/// <see cref="TimeoutAbortsWalk"/> off, a timed-out step is confirmed instead (<c>#OK</c>). With
+/// <see cref="WaitForPromptSlow"/> the next step goes on the prompt after the room is confirmed.</item>
 /// </list>
+/// The host reports prompts with <see cref="OnPrompt"/>. A prompt wait that gets no prompt within <see cref="SlowTimeout"/>
+/// sends the next step anyway (the last one was confirmed). Fast walks never wait. While a Safe or Slow walk is in progress
+/// the tracker's <see cref="RoomTracker.Speedwalking"/> is set, so its steps are confirmed as
+/// <see cref="TrackerOptions.StepConfirmation"/> says.
 /// Sending is left to the host (<see cref="Start"/>'s callback), which reports each movement to the tracker.
 /// Single-threaded like the tracker: the timeout is marshalled through <c>post</c>.
 /// </summary>
@@ -61,6 +67,7 @@ public sealed class MapWalker : IDisposable
     private ITimer? _timer;
     private int _stepVersion;
     private bool _teleporting;
+    private bool _awaitingPrompt;
 
     public MapWalker(RoomTracker tracker, TimeProvider? time = null, Action<Action>? post = null)
     {
@@ -103,6 +110,15 @@ public sealed class MapWalker : IDisposable
     /// <summary>Slow walk: a timed-out step pauses the walk (cMUD default); off = it is confirmed.</summary>
     public bool TimeoutAbortsWalk { get; set; } = true;
 
+    /// <summary>Safe walk: the next burst is sent on the prompt after the last one is confirmed (cMUD <c>PromptStepSafe</c>).</summary>
+    public bool WaitForPromptSafe { get; set; }
+
+    /// <summary>Slow walk: the next step is sent on the prompt after the room is confirmed (cMUD <c>PromptStepSlow</c>).</summary>
+    public bool WaitForPromptSlow { get; set; }
+
+    /// <summary>The last step was confirmed and the next waits for the MUD's prompt (<see cref="OnPrompt"/>).</summary>
+    public bool IsWaitingForPrompt => _awaitingPrompt;
+
     /// <summary>The walk started, advanced, paused or resumed.</summary>
     public event EventHandler? Changed;
 
@@ -125,7 +141,9 @@ public sealed class MapWalker : IDisposable
         _send = send;
         IsPaused = false;
         PauseReason = null;
+        _awaitingPrompt = false;
         StepsSent = StepsConfirmed = 0;
+        _tracker.Speedwalking = mode != WalkMode.Fast;
         _tracker.CurrentRoomChanged += OnRoomChanged;
         _tracker.MovesCancelled += OnMovesCancelled;
         Changed?.Invoke(this, EventArgs.Empty);
@@ -167,6 +185,7 @@ public sealed class MapWalker : IDisposable
         if (!IsWalking || IsPaused) return;
         IsPaused = true;
         PauseReason = reason;
+        _awaitingPrompt = false; // Resume sends the next step at once
         StopTimer();
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -183,7 +202,20 @@ public sealed class MapWalker : IDisposable
             if (StepsSent > StepsConfirmed && !_tracker.Queue.Any()) StepsSent = StepsConfirmed;
             if (StepsSent == StepsConfirmed) SendNext();
         }
+        else if (Mode == WalkMode.Safe && StepsSent == StepsConfirmed) SendBurst();
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// The MUD's prompt arrived (or, with cMUD's <c>BlankPrompt</c>, a blank line): a walk waiting for it after a confirmed
+    /// step sends the next one. Anything else ignores it (Fast walks, a step still in flight).
+    /// </summary>
+    public void OnPrompt()
+    {
+        if (!IsWalking || !_awaitingPrompt || IsPaused) return;
+        _awaitingPrompt = false;
+        StopTimer();
+        SendAfterConfirmation();
     }
 
     /// <summary>Stops the walk (the commands already sent are not recalled).</summary>
@@ -239,9 +271,29 @@ public sealed class MapWalker : IDisposable
         if (Mode == WalkMode.Slow && StepsConfirmed == StepsSent)
         {
             StopTimer();
-            if (!IsPaused) SendNext();
+            if (!IsPaused) Advance();
         }
-        else if (Mode == WalkMode.Safe && StepsConfirmed == StepsSent && !IsPaused) SendBurst();
+        else if (Mode == WalkMode.Safe && StepsConfirmed == StepsSent && !IsPaused) Advance();
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Every step sent is confirmed: the next goes now, or on the prompt (<see cref="WaitForPromptSafe"/>, <see cref="WaitForPromptSlow"/>).</summary>
+    private void Advance()
+    {
+        if (StepsSent >= Path!.Steps.Count) return;
+        if (Mode == WalkMode.Slow ? WaitForPromptSlow : Mode == WalkMode.Safe && WaitForPromptSafe)
+        {
+            _awaitingPrompt = true;
+            StartTimer(); // no prompt in time: the walk goes on
+            return;
+        }
+        SendAfterConfirmation();
+    }
+
+    private void SendAfterConfirmation()
+    {
+        if (Mode == WalkMode.Slow) SendNext();
+        else if (Mode == WalkMode.Safe) SendBurst();
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -286,7 +338,15 @@ public sealed class MapWalker : IDisposable
 
     private void OnTimeout(int version)
     {
-        if (version != _stepVersion || !IsWalking || Mode != WalkMode.Slow || StepsSent <= StepsConfirmed) return;
+        if (version != _stepVersion || !IsWalking) return;
+        if (_awaitingPrompt)
+        {
+            // The prompt did not come; the step was confirmed, so the walk goes on.
+            _awaitingPrompt = false;
+            SendAfterConfirmation();
+            return;
+        }
+        if (Mode != WalkMode.Slow || StepsSent <= StepsConfirmed) return;
         if (TimeoutAbortsWalk)
         {
             // The move may still arrive: drop it from the queue so it cannot be matched to a later room.
@@ -315,6 +375,8 @@ public sealed class MapWalker : IDisposable
         StopTimer();
         _tracker.CurrentRoomChanged -= OnRoomChanged;
         _tracker.MovesCancelled -= OnMovesCancelled;
+        _tracker.Speedwalking = false;
+        _awaitingPrompt = false;
         Path = null;
         IsPaused = false;
         PauseReason = null;
