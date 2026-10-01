@@ -1232,6 +1232,20 @@ public sealed partial class PreferenceCatalog
             Help = "cMUD's connect timeout: how long a connection attempt may take (through the proxy and the TLS handshake too).",
             Keywords = "connect timeout",
         });
+        l.Add(new("KeychainAccess", "Network", "Connection", "macOS: how aMUD reaches the saved passwords in the Keychain", PreferenceKind.Choice, "tool")
+        {
+            Choices =
+            [
+                new("tool", "Through Apple's security tool: no Keychain prompts (testing builds)"),
+                new("app", "Per app: only aMUD may read them (needs a Developer ID-signed build)"),
+            ],
+            AppStorage = AppSlot.Value("KeychainAccess"),
+            Target = PreferenceTarget.App,
+            Help = "aMUD's builds are signed without an Apple Developer ID, so per app every new build is a stranger to the Keychain " +
+                   "and asks once. Through the security tool no build asks, but any program running as you could read the passwords " +
+                   "with that tool. Switching keeps the passwords; the first read of each may ask once.",
+            Keywords = "keychain password prompt security developer id",
+        });
         Proxy(l);
         l.Add(new("PromptTimeout", "Session", "Prompt", "A line without a newline is a prompt after", PreferenceKind.Integer, "250")
         {

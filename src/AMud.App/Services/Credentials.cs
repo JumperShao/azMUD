@@ -42,7 +42,7 @@ public static class CredentialStores
 
     public static ICredentialStore CreateDefault()
     {
-        if (OperatingSystem.IsMacOS()) return new KeychainCredentialStore();
+        if (OperatingSystem.IsMacOS()) return new MacCredentialStore();
         if (OperatingSystem.IsWindows()) return new WindowsCredentialStore();
         if (OperatingSystem.IsLinux()) return new SecretToolCredentialStore();
         return new UnavailableCredentialStore();
@@ -88,6 +88,152 @@ public sealed class MemoryCredentialStore : ICredentialStore
 }
 
 /// <summary>
+/// macOS: the Keychain through the security tool (<see cref="SecurityToolCredentialStore"/>, no prompts for new builds) or
+/// per app (<see cref="KeychainCredentialStore"/>, the access list and partition of the signed app). The preference
+/// <c>KeychainAccess</c> chooses; the tool is the default while aMUD's builds are signed without an Apple Team ID (each
+/// build is a new partition). Both read the same items, in either's form, so switching loses no password (the first read
+/// of each after a switch may ask once).
+/// </summary>
+public sealed class MacCredentialStore(ICredentialStore? tool = null, ICredentialStore? perApp = null) : ICredentialStore
+{
+    private readonly ICredentialStore _tool = tool ?? new SecurityToolCredentialStore();
+    private readonly ICredentialStore _perApp = perApp ?? new KeychainCredentialStore();
+
+    /// <summary>Per app (true) or through the security tool (false, the default).</summary>
+    public bool PerApp { get; set; }
+
+    private ICredentialStore Current => PerApp ? _perApp : _tool;
+
+    public bool IsAvailable => Current.IsAvailable;
+    public string Name => Current.Name;
+    public string? Get(string key) => Current.Get(key);
+    public bool Set(string key, string secret) => Current.Set(key, secret);
+    public void Delete(string key) => Current.Delete(key);
+    public bool LastReadDenied => Current.LastReadDenied;
+}
+
+/// <summary>
+/// The macOS login keychain through Apple's <c>/usr/bin/security</c> tool (service <c>aMUD</c>, account = the key). Items
+/// the tool creates trust the tool itself (and its Apple partition), so every aMUD build reads them without the Keychain
+/// asking. A build signed without an Apple Team ID (aMUD's local signing) gets a partition of its own exact build
+/// (<c>cdhash:</c>), so with the framework API (<see cref="KeychainCredentialStore"/>) each new build asked once. The
+/// price, which the user chose (October 2026): any program running as the user can read aMUD's passwords with the same
+/// tool. The password is never on a command line: it is written through <c>security -i</c>'s standard input, and stored
+/// base64 behind <see cref="Prefix"/> so it reads back exactly (the tool prints a password with non-ASCII bytes as hex).
+/// An item an earlier build saved through the framework is read once (the Keychain asks for the tool that one time) and
+/// saved again this way.
+/// </summary>
+public sealed class SecurityToolCredentialStore(string service = CredentialStores.Service, string tool = "/usr/bin/security") : ICredentialStore
+{
+    /// <summary>Marks a password stored by this store: base64 of its UTF-8 bytes follows.</summary>
+    internal const string Prefix = "amud1:";
+
+    private const int NotFound = 44; // errSecItemNotFound, as the tool's exit code
+
+    public bool IsAvailable => OperatingSystem.IsMacOS() && File.Exists(tool);
+
+    public string Name => "macOS Keychain";
+
+    public bool LastReadDenied { get; private set; }
+
+    public string? Get(string key)
+    {
+        LastReadDenied = false;
+        if (!IsAvailable) return null;
+        var (exit, output) = Run(["find-generic-password", "-s", service, "-a", key, "-w"], input: null);
+        if (exit == NotFound) return null;
+        if (exit != 0)
+        {
+            LastReadDenied = true; // there is an item, but the Keychain's prompt was denied or could not be shown
+            return null;
+        }
+        var value = output.TrimEnd('\n', '\r');
+        if (value.StartsWith(Prefix, StringComparison.Ordinal))
+        {
+            try { return Encoding.UTF8.GetString(Convert.FromBase64String(value[Prefix.Length..])); }
+            catch (FormatException) { return null; }
+        }
+        // Saved by an earlier build through the framework: as the tool prints it, then saved again in this store's form.
+        var secret = Legacy(value);
+        Set(key, secret);
+        return secret;
+    }
+
+    /// <summary>
+    /// A password an earlier build saved: the tool prints it as it is, or, when it has bytes that are not printable ASCII,
+    /// as hex. Hex is taken only when it decodes to UTF-8 with such characters (an ASCII password that looks like hex
+    /// stays as it is).
+    /// </summary>
+    internal static string Legacy(string printed)
+    {
+        if (printed.Length == 0 || printed.Length % 2 != 0 || !printed.All(Uri.IsHexDigit)) return printed;
+        try
+        {
+            var bytes = Convert.FromHexString(printed);
+            if (bytes.All(b => b is >= 0x20 and < 0x7F)) return printed; // all printable: the tool would have printed it as is
+            return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException) { return printed; }
+    }
+
+    public bool Set(string key, string secret)
+    {
+        if (!IsAvailable) return false;
+        var stored = Prefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(secret));
+        // Delete first, so the item is the tool's (an item an earlier build made keeps that build's access list).
+        Run(["delete-generic-password", "-s", service, "-a", key], input: null);
+        var hex = Convert.ToHexString(Encoding.ASCII.GetBytes(stored));
+        var (exit, _) = Run(["-i"], $"add-generic-password -U -s {Quote(service)} -a {Quote(key)} -X {hex}\n");
+        return exit == 0 && Run(["find-generic-password", "-s", service, "-a", key], input: null).Exit == 0;
+    }
+
+    public void Delete(string key)
+    {
+        if (!IsAvailable) return;
+        Run(["delete-generic-password", "-s", service, "-a", key], input: null);
+    }
+
+    /// <summary>A word for <c>security -i</c>'s command line (the keys are aMUD's: letters, digits, dots and dashes).</summary>
+    private static string Quote(string word) => "\"" + word.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+
+    private (int Exit, string Output) Run(IReadOnlyList<string> args, string? input)
+    {
+        var start = new ProcessStartInfo(tool)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            RedirectStandardInput = input is not null,
+            UseShellExecute = false,
+            StandardOutputEncoding = Encoding.UTF8,
+        };
+        foreach (var a in args) start.ArgumentList.Add(a);
+        try
+        {
+            using var process = Process.Start(start);
+            if (process is null) return (-1, "");
+            if (input is not null)
+            {
+                process.StandardInput.Write(input);
+                process.StandardInput.Close();
+            }
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            _ = process.StandardError.ReadToEndAsync();
+            // The Keychain may be asking the user (the first read of an earlier build's item): give them time.
+            if (!process.WaitForExit(TimeSpan.FromMinutes(2)))
+            {
+                try { process.Kill(); } catch (InvalidOperationException) { }
+                return (-1, "");
+            }
+            return (process.ExitCode, stdout.Result);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        {
+            return (-1, "");
+        }
+    }
+}
+
+/// <summary>
 /// The macOS login keychain, through Security.framework's generic-password API: service <c>aMUD</c>, account = the key.
 /// The password never appears on a command line.
 /// </summary>
@@ -119,7 +265,14 @@ public sealed class KeychainCredentialStore(string service = CredentialStores.Se
         {
             var bytes = new byte[length];
             Marshal.Copy(data, bytes, 0, (int)length);
-            return Encoding.UTF8.GetString(bytes);
+            var value = Encoding.UTF8.GetString(bytes);
+            // Saved through the security tool (SecurityToolCredentialStore): base64 behind its prefix.
+            if (value.StartsWith(SecurityToolCredentialStore.Prefix, StringComparison.Ordinal))
+            {
+                try { return Encoding.UTF8.GetString(Convert.FromBase64String(value[SecurityToolCredentialStore.Prefix.Length..])); }
+                catch (FormatException) { return null; }
+            }
+            return value;
         }
         finally
         {

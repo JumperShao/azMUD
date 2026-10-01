@@ -10,6 +10,9 @@
 # build as a different app and asks the user (for the login keychain's password) before it may read a password an
 # earlier build saved. A build signed with the same certificate every time keeps the same designated requirement
 # (identifier "com.amud.client" and certificate leaf = H"…"), so the Keychain trusts the next build as it did the last.
+# That is the access list only: without an Apple Team ID each build is still a partition of its own (cdhash:…), so an
+# item a build saved through Security.framework asks once more for every new build. aMUD therefore reaches the Keychain
+# through /usr/bin/security by default (KeychainAccess = tool; SecurityToolCredentialStore), which no build is asked for.
 #
 # The identity is a self-signed code-signing certificate in a keychain of its own, outside the repository and outside
 # the login keychain: $AMUD_SIGNING_DIR (default ~/.aMUD-signing)/aMUD-signing.keychain-db, whose random password is in

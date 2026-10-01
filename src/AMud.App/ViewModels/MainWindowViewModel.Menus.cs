@@ -286,6 +286,12 @@ public sealed partial class MainWindowViewModel
     private void ToggleLockButtons() => AreButtonsLocked = !AreButtonsLocked;
 
     /// <summary>Applies Layout › Lock Layout to every tab (and raises the menus' check marks).</summary>
+    /// <summary>macOS: the Keychain through the security tool or per app (<c>%pref(KeychainAccess)</c>).</summary>
+    private void ApplyKeychainPreference()
+    {
+        if (Library.Credentials is AMud.App.Services.MacCredentialStore mac) mac.PerApp = Prefs.Get("KeychainAccess", null) == "app";
+    }
+
     private void ApplyLayoutPreferences()
     {
         foreach (var tab in Sessions) tab.Layout.IsLocked = IsLayoutLocked;

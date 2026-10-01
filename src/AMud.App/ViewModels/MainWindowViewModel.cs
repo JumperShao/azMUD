@@ -55,6 +55,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _clockTimer = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromSeconds(1), Avalonia.Threading.DispatcherPriority.Background,
             (_, _) => Clock.Update(Time.GetLocalNow()));
         ApplyClockPreferences();
+        ApplyKeychainPreference();
         _active = NewTab();
         Sessions.Add(_active);
         MainTabs.Add(_active);
@@ -955,6 +956,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         if (e.Profile is null) ApplyDisplayPreferences();
         if (e.Profile is null) ApplyLayoutPreferences();
         if (e.Profile is null) MacrosChangedForPreferences();
+        if (e.Profile is null) ApplyKeychainPreference();
         if (e.Profile is null && (e.Targets & PreferenceTarget.CommandLine) != 0) ApplyClockPreferences();
         foreach (var session in Sessions) session.OnPreferencesChanged(e);
         if (e.Profile is null && (e.Targets & PreferenceTarget.App) != 0) OnActivityChanged(); // Activity: the icon and the Dock badge

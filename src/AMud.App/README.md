@@ -789,8 +789,9 @@ saves it and waits. Transient settings (loaded packages) are never written; pass
 **Passwords** — `Profile.Password` never reaches a profile file. `CredentialProfileStore` wraps the profile store:
 with "save password" on, the password goes to the platform's `ICredentialStore` under a stable id
 (`Profile.Options["amud.credentialId"]`) and comes back when profiles load; turning it off deletes it. The stores are
-the macOS login keychain (Security.framework's generic-password API, service `aMUD`; the password is never on a
-command line), the Windows Credential Manager (`advapi32` Cred*), and on Linux `secret-tool` (the secret goes through
+the macOS login keychain (service `aMUD`, `MacCredentialStore`: by default through Apple's `/usr/bin/security` tool,
+`SecurityToolCredentialStore`, or per app through Security.framework, `KeychainCredentialStore`, as
+`%pref(KeychainAccess)` chooses; the password is never on a command line), the Windows Credential Manager (`advapi32` Cred*), and on Linux `secret-tool` (the secret goes through
 stdin); without one, passwords are kept only while aMUD runs. A password found in an older profile file is moved to
 the store and the file rewritten without it.
 
@@ -1347,8 +1348,15 @@ it elsewhere (tests, portable installs). `AppPaths` is the single source of trut
   one in a step.
 * **Passwords** stay in the macOS Keychain, the Windows Credential Manager or the Secret Service. They are read when a
   session connects or its details are shown (`CredentialProfileStore.EnsurePassword`), never at startup, and written only
-  when they change. The Keychain asks the user before a build it does not trust reads an item (each ad-hoc-signed build
-  is a new identity; builds signed with `build/macos-signing.sh`'s local identity all keep one); when that prompt is denied (`ICredentialStore.LastReadDenied`), the store asks no more that run,
+  when they change. Per app, the Keychain asks the user before a build it does not trust reads an item: each
+  ad-hoc-signed build is a new identity, and even builds signed with `build/macos-signing.sh`'s one local identity are a
+  new *partition* each (without an Apple Team ID the partition is the build's own `cdhash:`), so each new build asked
+  once. So by default (`KeychainAccess` = `tool`, Preferences › Network › Connection) aMUD goes through the security
+  tool, whose items every build reads without a prompt (any program running as the user can read them with the tool
+  too: the user's choice while builds have no Developer ID). The tool's items hold `amud1:` + base64 (the tool prints a
+  password with non-ASCII bytes as hex); an item an earlier build saved per app is read once (the Keychain asks for the
+  tool that once) and saved again the tool's way. With a Developer ID-signed build, `KeychainAccess` = `app` keeps
+  passwords to aMUD alone; both modes read the other's items. when that prompt is denied (`ICredentialStore.LastReadDenied`), the store asks no more that run,
   the password stays unknown rather than empty (so no save deletes it), the sessions list says so under the password,
   and a password typed again is saved as a new entry, which this build created and may read (the old entry is left
   alone, since changing or deleting it would ask again; Keychain Access can remove it).
