@@ -766,13 +766,37 @@ public sealed class MudTextView : Control
             ClearLayouts();
             _layoutWidth = width;
         }
-        if (!_layouts.TryGetValue(line, out var layout))
+        var signature = Signature(line);
+        if (!_layouts.TryGetValue(line, out var layout) || layout.Signature != signature)
         {
+            // A line already drawn can change after it was laid out (a prompt that gets the command typed after it, a
+            // #COLOR or #SUB on a shown line): its layout is made again.
+            if (layout is not null)
+            {
+                layout.Layout.Dispose();
+                layout.Stamp?.Dispose();
+            }
             layout = BuildLayout(line, width);
+            layout.Signature = signature;
             _layouts[line] = layout;
         }
         layout.LastUsed = _frame;
         return layout;
+    }
+
+    /// <summary>Tests: the line has a layout and it was made from the line as it is now (not before a later change).</summary>
+    internal bool IsLaidOutAsItIs(StyledLine line) => _layouts.TryGetValue(line, out var l) && l.Signature == Signature(line);
+
+    /// <summary>What a line's layout is made from: each run's text and style (cheap, no allocation).</summary>
+    internal static int Signature(StyledLine line)
+    {
+        var hash = new HashCode();
+        foreach (var run in line.Runs)
+        {
+            hash.Add(run.Text);
+            hash.Add(run.Style);
+        }
+        return hash.ToHashCode();
     }
 
     private LineLayout BuildLayout(StyledLine line, double width)
@@ -1354,6 +1378,9 @@ public sealed class MudTextView : Control
         public double Height { get; } = layout.Height;
         public int Rows { get; } = Math.Max(1, layout.RowHeights.Count);
         public int LastUsed { get; set; }
+
+        /// <summary>The line's <see cref="MudTextView.Signature"/> when it was laid out.</summary>
+        public int Signature { get; set; }
 
         /// <summary>The timestamp's layout, made when first drawn.</summary>
         public TextLayout? Stamp { get; set; }
