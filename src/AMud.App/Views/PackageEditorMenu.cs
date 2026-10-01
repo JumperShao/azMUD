@@ -256,7 +256,8 @@ public static class PackageEditorMenu
         ];
     }
 
-    private static KeyGesture Gesture(Key key, KeyModifiers extra = KeyModifiers.None) => new(key, Primary | extra);
+    /// <summary>A shortcut with ⌘ on macOS, Ctrl elsewhere (shown as ⌘X / Ctrl+X; the tree's right-click menu too).</summary>
+    internal static KeyGesture Gesture(Key key, KeyModifiers extra = KeyModifiers.None) => new(key, Primary | extra);
 
     private static NativeMenuItem Item(string header, ICommand command, KeyGesture? gesture = null) =>
         new(header) { Command = command, Gesture = gesture };

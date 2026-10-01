@@ -11,7 +11,8 @@ internal readonly record struct DraftState(SettingItem? Draft, string? BaseFinge
 /// The package editor's Undo and Redo (Edit › Undo ⌘Z, Redo ⇧⌘Z). They work on the unsaved edits only, so Save still
 /// commits and Revert still throws everything away: each step is the editor as it was before one edit — the tree (which
 /// setting is where, the new, moved and deleted ones) and the nodes' drafts — and Undo puts it back, Redo the state
-/// Undo left. Steps: New (a setting, class, window or module), Delete, Cut, Move Up/Down, a drag (move or copy), Paste
+/// Undo left. Steps: New (a setting, class, window or module), Delete, Cut, Move Up/Down, a drag (move or copy) and the
+/// tree menu's Copy to / Move to, Paste
 /// and Import XML (all their settings, one step), and each change of a setting's field; typing into one field is one
 /// step until another field, another setting or another edit comes. Undo works across selection changes: it selects the
 /// setting it changed. Save and Revert clear both stacks (cMUD's help documents no undo for settings, only a text

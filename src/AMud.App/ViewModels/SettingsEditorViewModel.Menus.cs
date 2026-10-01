@@ -41,6 +41,8 @@ public sealed partial class SettingsEditorViewModel
         ReformatScriptCommand.NotifyCanExecuteChanged();
         CheckSpellingCommand.NotifyCanExecuteChanged();
         ExecuteScriptCommand.NotifyCanExecuteChanged();
+        OpenInNewTabCommand.NotifyCanExecuteChanged();
+        ShowOnlyThisClassCommand.NotifyCanExecuteChanged();
     }
 
     // ------------------------------------------------------------------ File
@@ -155,6 +157,7 @@ public sealed partial class SettingsEditorViewModel
     {
         if (Selected is not { } node || SetClipboardText is null) return;
         await SetClipboardText(XmlFor(node));
+        ClipboardHasSettings = true;
         StatusText = $"Copied {node.Label} as XML.";
     }
 
@@ -164,6 +167,7 @@ public sealed partial class SettingsEditorViewModel
     {
         if (Selected is not { } node || SetClipboardText is null) return;
         await SetClipboardText(XmlFor(node));
+        ClipboardHasSettings = true;
         using (UndoGroup("Cut")) DeleteNode(node);
         StatusText = $"Cut {node.Label}: removed when you save.";
     }

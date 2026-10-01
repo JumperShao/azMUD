@@ -143,7 +143,7 @@ public sealed partial class SettingsEditorViewModel
     {
         var nodes = tab switch
         {
-            { Kind: PackageTabKind.Package, Node: { } n } => [n],
+            { Kind: PackageTabKind.Package or PackageTabKind.Class, Node: { } n } => [n],
             { Kind: PackageTabKind.Session } => Nodes.Where(n => !IsPackageNode(n)).ToList(),
             _ => Nodes.ToList(),
         };
