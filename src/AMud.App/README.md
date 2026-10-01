@@ -727,7 +727,14 @@ them), the session folder found next to `sessions.db` when the recorded Windows 
 heuristic (every table with a host column) for other files; sessions whose name is already in the list are
 skipped, passwords go to the credential store. Persisted via `IProfileStore` → `NativeProfileStore`, one session folder
 per profile (`~/.aMUD/sessions/<session>/session.amud.json`, see *Where aMUD keeps your data*). A "Demo World" profile
-is created on first run. **Folders** (cMUD's "Using folders"; `SessionsViewModel.Folders.cs`): New Folder (also in
+is created on first run. **Prompt for password** (cMUD's Edit Session › Character option; `SessionProtection`, the profile's
+`amud.promptPassword`, imported from `sessions.db`'s `PromptPass`): a checkbox under the password, a draft like the other
+fields and only with a password. A protected session's properties are hidden behind Unlock… in the list, and Connect,
+Open Offline, Duplicate and Delete ask first (once while the list is open); File › Open Recent, the Dock menu, `#SESSION`,
+`--connect`, `RestoreSessions` and a composite's members ask too (`MainWindowViewModel.ConfirmSessionAccessAsync`). The
+check is Touch ID or the Mac's password (`MacLocalAuthentication`: LocalAuthentication's `LAContext` through the
+Objective-C runtime, its reply in a global Objective-C block), else the session's password in a popup, as cMUD asks.
+**Folders** (cMUD's "Using folders"; `SessionsViewModel.Folders.cs`): New Folder (also in
 the list's right-click menu) makes a folder in the one shown; a session dragged onto a folder, or moved with its
 right-click Move to Folder ▸, goes in it, and onto ".." out of it (saved at once: the folder is the profile's
 `amud.listFolder` option, `SessionListFolders`, not part of the draft); a double-click opens a folder; a folder's

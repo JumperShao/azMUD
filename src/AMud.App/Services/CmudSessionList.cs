@@ -6,8 +6,9 @@ namespace AMud.App.Services;
 /// <summary>One entry of cMUD's global session list.</summary>
 /// <param name="LastConnected">When cMUD last connected it (Last Connected), if recorded.</param>
 /// <param name="TotalSeconds">How long cMUD has had it connected (Total Time).</param>
+/// <param name="PromptPassword">cMUD's "Prompt for password" (see <see cref="SessionProtection"/>).</param>
 public sealed record CmudSessionEntry(string Name, string Host, int Port, string? Character, string? Password, string? Folder,
-    DateTime? LastConnected = null, long TotalSeconds = 0);
+    DateTime? LastConnected = null, long TotalSeconds = 0, bool PromptPassword = false);
 
 /// <summary>
 /// Reads cMUD's global session list (<c>sessions.db</c>, in cMUD's data folder) so the sessions dialog can bring the
@@ -19,7 +20,8 @@ public static class CmudSessionList
     /// <summary>The sessions in the file.</summary>
     /// <exception cref="InvalidDataException">The file is not an SQLite 3 database or has no session table.</exception>
     public static IReadOnlyList<CmudSessionEntry> Read(string path) =>
-        CmudSessionsDb.Read(path).Select(s => new CmudSessionEntry(s.Name, s.Host, s.Port, s.Character, s.Password, s.Folder, s.LastConnected, s.TotalSeconds)).ToList();
+        CmudSessionsDb.Read(path).Select(s => new CmudSessionEntry(s.Name, s.Host, s.Port, s.Character, s.Password, s.Folder, s.LastConnected, s.TotalSeconds,
+            s.PromptPassword)).ToList();
 
     /// <summary>
     /// Adds a profile for every entry whose name is not in <paramref name="library"/> yet (a saved password goes to the
@@ -41,6 +43,7 @@ public static class CmudSessionList
             // cMUD's Last Connected and Total Time carry on.
             if (e.LastConnected is { } last) SessionPlayTime.SetLastConnected(profile, new DateTimeOffset(DateTime.SpecifyKind(last, DateTimeKind.Local)));
             if (e.TotalSeconds > 0) SessionPlayTime.SetTotal(profile, TimeSpan.FromSeconds(e.TotalSeconds));
+            if (e.PromptPassword) SessionProtection.SetEnabled(profile, true);
             added.Add(library.Add(profile));
         }
         return added;

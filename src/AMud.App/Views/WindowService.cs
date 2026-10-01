@@ -45,6 +45,9 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
             };
         }
         var dialog = new SessionsWindow { DataContext = vm };
+        // "Prompt for password": Touch ID or the Mac's password, else the session's password in a popup over the list.
+        vm.Unlock = (profile, access) => SessionProtection.UnlockAsync(profile, library.EnsurePassword(profile), access, shell?.SystemAuthenticator,
+            caption => ScriptDialogs.CreatePrompt(caption, null, password: true).ShowDialog<string?>(dialog));
         vm.PickFile = async (title, filters) =>
         {
             var files = await dialog.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions

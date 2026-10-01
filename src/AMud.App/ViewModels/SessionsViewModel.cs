@@ -57,6 +57,46 @@ public sealed partial class SessionsViewModel : ViewModelBase
 
     public bool HasSelection => SelectedProfile is not null;
 
+    // ------------------------------------------------------------------ Prompt for password
+
+    private readonly HashSet<Profile> _unlocked = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Asks for a protected session (Touch ID or the system password, else its password); true when it may be opened or
+    /// edited. Set by whoever opens the list; without it the session's password is asked in <see cref="Prompt"/>.
+    /// </summary>
+    public Func<Profile, SessionAccess, Task<bool>>? Unlock { get; set; }
+
+    /// <summary>The details are shown (a session is selected and not locked).</summary>
+    public bool ShowDetails => SelectedProfile is { IsLocked: false };
+
+    /// <summary>The selected session is protected: "Unlock…" instead of its details.</summary>
+    public bool ShowLocked => SelectedProfile is { IsLocked: true };
+
+    /// <summary>Unlock… (or a double-click on a locked session): asks, then shows the details.</summary>
+    [RelayCommand]
+    private Task UnlockSelected() => _selected is { } item ? EnsureUnlockedAsync(item, SessionAccess.Edit) : Task.CompletedTask;
+
+    /// <summary>True when <paramref name="item"/> is not locked, or was unlocked now (it stays unlocked while the list is open).</summary>
+    private async Task<bool> EnsureUnlockedAsync(ProfileItemViewModel item, SessionAccess access)
+    {
+        if (!item.IsLocked) return true;
+        var password = _library.EnsurePassword(item.Profile);
+        var allowed = Unlock is { } unlock ? await unlock(item.Profile, access)
+            : await SessionProtection.UnlockAsync(item.Profile, password, access, null, Prompt is { } prompt ? caption => prompt(caption, "") : null);
+        if (!allowed)
+        {
+            StatusText = $"{item.Profile.Name} is protected: the password was not given.";
+            return false;
+        }
+        _unlocked.Add(item.Profile);
+        item.IsLocked = false;
+        OnPropertyChanged(nameof(ShowDetails));
+        OnPropertyChanged(nameof(ShowLocked));
+        NotifyCommands();
+        return true;
+    }
+
     /// <summary>The selected session's draft has edits that are not saved.</summary>
     public bool HasUnsavedChanges => _selected is { HasChanges: true } && Profiles.Contains(_selected);
 
@@ -92,8 +132,10 @@ public sealed partial class SessionsViewModel : ViewModelBase
     {
         if (item is { IsNew: false })
         {
-            item.LoadStoredPassword(_library.EnsurePassword(item.Profile));
+            var password = _library.EnsurePassword(item.Profile);
+            item.LoadStoredPassword(password);
             item.PasswordUnreadable = _library.IsPasswordUnreadable(item.Profile);
+            item.IsLocked = SessionProtection.IsProtected(item.Profile, password) && !_unlocked.Contains(item.Profile);
         }
         if (_selected is not null) _selected.PropertyChanged -= OnItemChanged;
         _selected = item;
@@ -103,6 +145,8 @@ public sealed partial class SessionsViewModel : ViewModelBase
         OnPropertyChanged(nameof(SelectedProfile));
         OnPropertyChanged(nameof(SelectedEntry));
         OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(ShowDetails));
+        OnPropertyChanged(nameof(ShowLocked));
         OnPropertyChanged(nameof(HasUnsavedChanges));
         NotifyCommands();
     }
@@ -182,7 +226,7 @@ public sealed partial class SessionsViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private async Task Duplicate()
     {
-        if (!await ResolveChangesAsync() || _selected is not { } source) return;
+        if (!await ResolveChangesAsync() || _selected is not { } source || !await EnsureUnlockedAsync(source, SessionAccess.Edit)) return;
         var src = source.Profile;
         var copy = new Profile
         {
@@ -210,7 +254,7 @@ public sealed partial class SessionsViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private async Task Delete()
     {
-        if (_selected is not { } item) return;
+        if (_selected is not { } item || !await EnsureUnlockedAsync(item, SessionAccess.Edit)) return;
         if (!item.IsNew)
         {
             var answer = Ask is null ? 0
@@ -270,6 +314,7 @@ public sealed partial class SessionsViewModel : ViewModelBase
     private async Task Connect()
     {
         if (!await ResolveChangesAsync() || _selected is not { IsNew: false } item || item.Profile.Host.Length == 0 && !item.IsComposite) return;
+        if (!await EnsureUnlockedAsync(item, SessionAccess.Open)) return;
         Finish(item.Profile, offline: false);
     }
 
@@ -283,6 +328,7 @@ public sealed partial class SessionsViewModel : ViewModelBase
     private async Task OpenOffline()
     {
         if (!await ResolveChangesAsync() || _selected is not { IsNew: false } item) return;
+        if (!await EnsureUnlockedAsync(item, SessionAccess.Open)) return;
         Finish(item.Profile, offline: true);
     }
 
@@ -357,7 +403,7 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
     private int _port;
     private string? _character, _password, _mapFile, _icon;
     private string _notes = "";
-    private bool _savePassword, _autoLogin, _detectLogin;
+    private bool _savePassword, _autoLogin, _detectLogin, _promptPassword;
 
     public ProfileItemViewModel(Profile profile, ICredentialStore? credentials = null, SessionsViewModel? owner = null, bool isNew = false)
     {
@@ -375,10 +421,10 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
 
     /// <summary>The values a draft compares with (what was loaded or last saved).</summary>
     private readonly record struct Fields(string Name, string Host, int Port, string Encoding, string? Character, string? Password,
-        bool SavePassword, bool AutoLogin, bool DetectLogin, string? MapFile, string? Icon, string Notes);
+        bool SavePassword, bool AutoLogin, bool DetectLogin, string? MapFile, string? Icon, string Notes, bool PromptPassword);
 
     private Fields Current => new(_name, _host, _port, _encoding, _character, _password, _savePassword, _autoLogin, _detectLogin, _mapFile,
-        _icon, _notes);
+        _icon, _notes, _promptPassword);
 
     /// <summary>Something differs from the saved session (always true for a draft that was never saved).</summary>
     public bool HasChanges => IsNew || Current != _loaded;
@@ -398,6 +444,7 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
         _mapFile = p.MapFile;
         _icon = p.SessionIcon;
         _notes = SessionNotes.Get(p);
+        _promptPassword = SessionProtection.IsEnabled(p);
         _iconImage = null;
         _iconLoadedFor = null;
         _loaded = Current;
@@ -435,6 +482,7 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
         if (IsNew || now.MapFile != was.MapFile) p.MapFile = now.MapFile;
         if (IsNew || now.Icon != was.Icon) p.SessionIcon = now.Icon;
         if (IsNew || now.Notes != was.Notes) SessionNotes.Set(p, now.Notes);
+        if (IsNew || now.PromptPassword != was.PromptPassword) SessionProtection.SetEnabled(p, now.PromptPassword);
         if (now.AutoLogin != (IsNew ? AutoLog.IsEnabled(p) : was.AutoLogin)) AutoLog.SetEnabled(p, now.AutoLogin);
         if (now.DetectLogin) AutoLog.DetectOnNextConnection(p);
         IsNew = false;
@@ -507,9 +555,34 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
         get => _password;
         set
         {
-            if (Set(ref _password, string.IsNullOrEmpty(value) ? null : value)) OnAutoLogChanged();
+            if (!Set(ref _password, string.IsNullOrEmpty(value) ? null : value)) return;
+            OnAutoLogChanged();
+            OnPropertyChanged(nameof(CanPromptPassword));
         }
     }
+
+    /// <summary>
+    /// cMUD's "Prompt for password": "When a password is set for this session, enabling this option will require that the
+    /// password be entered into a popup window before this session can be edited or opened" (Touch ID or the Mac's password
+    /// on macOS). Saved with Save.
+    /// </summary>
+    public bool PromptPassword
+    {
+        get => _promptPassword;
+        set => Set(ref _promptPassword, value);
+    }
+
+    /// <summary>Only a session with a password can be protected.</summary>
+    public bool CanPromptPassword => !string.IsNullOrEmpty(_password);
+
+    /// <summary>The session is protected and not unlocked yet: its details are hidden until Unlock.</summary>
+    public bool IsLocked
+    {
+        get => _isLocked;
+        set => SetProperty(ref _isLocked, value);
+    }
+
+    private bool _isLocked;
 
     /// <summary>Save the password (in the macOS Keychain, the Windows Credential Manager or the Secret Service).</summary>
     public bool SavePassword

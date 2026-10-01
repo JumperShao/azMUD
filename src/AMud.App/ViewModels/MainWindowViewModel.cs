@@ -379,10 +379,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
         if (connectIndex >= 0 && connectIndex + 1 < args.Count && Library.Find(args[connectIndex + 1]) is { } profile)
         {
-            ConnectTo(profile);
+            if (await ConfirmSessionAccessAsync(profile, SessionAccess.Open)) ConnectTo(profile);
             return;
         }
-        if (RestoreOpenSessions()) return; // RestoreSessions: the tabs open when aMUD last quit
+        if (await RestoreOpenSessionsAsync()) return; // RestoreSessions: the tabs open when aMUD last quit
         if (Preferences.ShowSessionsOnStartup) await ShowSessionsAsync();
     }
 
@@ -421,6 +421,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             profile = Library.Find(target)
                       ?? Library.Profiles.FirstOrDefault(p => string.Equals(p.Character, target, StringComparison.OrdinalIgnoreCase));
             if (profile is null) return false;
+            // "Prompt for password": a protected session opens once the user has authenticated.
+            if (SessionProtection.IsProtected(profile, Library.EnsurePassword(profile)))
+            {
+                _ = OpenSessionAsync(new SessionChoice(profile));
+                return true;
+            }
         }
         else profile = new Profile { Name = $"{target}:{port}", Host = target, Port = port.Value };
         ConnectTo(profile);
@@ -438,7 +444,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         SessionChoice? choice;
         try { choice = await Windows.ChooseSessionAsync(); }
         finally { IsSessionsListOpen = false; }
-        if (choice is not null && !_disposed) OpenSession(choice); // MainWindowViewModel.Sessions.cs
+        // The list asked for the chosen session's password already; a composite's protected members are asked now.
+        if (choice is not null && !_disposed) await OpenSessionAsync(choice, unlocked: choice.Profile);
     }
 
     /// <summary>Options › Set Up Auto-Login: detects the active session's login now (see <see cref="AutoLog"/>).</summary>

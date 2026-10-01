@@ -29,11 +29,46 @@ public sealed partial class MainWindowViewModel
             .Select(p => p.Profile)
             .ToList();
 
-    /// <summary>Open Recent › a session: opens it (connected).</summary>
+    /// <summary>Open Recent › a session: opens it (connected), asking first when it has "Prompt for password".</summary>
     [RelayCommand]
-    private void OpenRecent(Profile? profile)
+    private async Task OpenRecent(Profile? profile)
     {
         if (profile is null || !Library.Profiles.Contains(profile)) return;
-        OpenSession(new SessionChoice(profile));
+        await OpenSessionAsync(new SessionChoice(profile));
+    }
+
+    // ------------------------------------------------------------------ Prompt for password
+
+    /// <summary>Touch ID or the system password for protected sessions (macOS); null: the session's password is asked.</summary>
+    public ISystemAuthenticator? SystemAuthenticator { get; set; }
+
+    /// <summary>
+    /// cMUD's "Prompt for password": true when <paramref name="profile"/> may be opened or edited (it is not protected, or
+    /// the user authenticated: Touch ID or the system password, else the session's password in a popup).
+    /// </summary>
+    public async Task<bool> ConfirmSessionAccessAsync(Profile profile, SessionAccess access)
+    {
+        var password = Library.EnsurePassword(profile);
+        if (!SessionProtection.IsProtected(profile, password)) return true;
+        var allowed = await SessionProtection.UnlockAsync(profile, password, access, SystemAuthenticator,
+            Dialogs is { } dialogs ? caption => dialogs.PromptAsync(caption, null, password: true) : null);
+        if (!allowed) StatusText = $"{profile.Name} is protected: it was not {(access == SessionAccess.Open ? "opened" : "unlocked")}.";
+        return allowed;
+    }
+
+    /// <summary>
+    /// Opens what the sessions list (or Open Recent, the Dock menu) chose, asking first for each protected session in it
+    /// (<paramref name="unlocked"/>: the one the sessions list already unlocked). A composite opens the members allowed.
+    /// </summary>
+    public async Task<IReadOnlyList<SessionViewModel>> OpenSessionAsync(SessionChoice choice, Profile? unlocked = null)
+    {
+        var members = IsComposite(choice.Profile)
+            ? CompositeMembers(choice.Profile).Select(m => Library.Find(m.Name)).OfType<Profile>().ToList()
+            : [choice.Profile];
+        var denied = new HashSet<Profile>(ReferenceEqualityComparer.Instance);
+        foreach (var member in members)
+            if (!ReferenceEquals(member, unlocked) && !await ConfirmSessionAccessAsync(member, SessionAccess.Open)) denied.Add(member);
+        if (_disposed || denied.Count == members.Count && members.Count > 0) return [];
+        return OpenSession(choice, p => !denied.Contains(p));
     }
 }

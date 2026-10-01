@@ -84,7 +84,16 @@
 
     <!-- Details of the selected profile -->
     <ScrollViewer Grid.Row="0" Grid.Column="1" Padding="20,16">
-      <Panel IsVisible="{Binding HasSelection}">
+      <Panel>
+      <!-- cMUD's "Prompt for password": a protected session's details stay hidden until it is unlocked. -->
+      <StackPanel x:Name="LockedPanel" IsVisible="{Binding ShowLocked}" Spacing="10" Margin="0,24,0,0" HorizontalAlignment="Center">
+        <TextBlock Classes="sectionHeader" Text="{Binding SelectedProfile.Name, FallbackValue=''}" HorizontalAlignment="Center" />
+        <TextBlock Classes="detail" Text="This session is protected: unlock it to see or change its properties." TextWrapping="Wrap"
+                   HorizontalAlignment="Center" />
+        <Button x:Name="UnlockButton" Content="Unlock…" Command="{Binding UnlockSelectedCommand}" HorizontalAlignment="Center" Classes="accent"
+                ToolTip.Tip="Touch ID or your Mac's password (elsewhere, the session's password)" />
+      </StackPanel>
+      <Panel IsVisible="{Binding ShowDetails}">
       <StackPanel DataContext="{Binding SelectedProfile}" x:DataType="vm:ProfileItemViewModel" Spacing="10">
         <TextBlock Classes="sectionHeader" Text="{Binding Name}" />
         <TextBlock Classes="detail" Text="{Binding CompositeSummary}" IsVisible="{Binding IsComposite}" TextWrapping="Wrap"
@@ -123,6 +132,8 @@
 
           <StackPanel Grid.Row="6" Grid.Column="1" Spacing="4">
             <CheckBox IsChecked="{Binding SavePassword}" IsEnabled="{Binding CanSavePassword}" Content="{Binding SavePasswordText}" />
+            <CheckBox x:Name="PromptPasswordBox" IsChecked="{Binding PromptPassword}" IsEnabled="{Binding CanPromptPassword}" Content="Prompt for password"
+                      ToolTip.Tip="Ask before this session is opened or its properties are shown: Touch ID or your Mac's password (elsewhere, the session's password)" />
             <TextBlock Classes="detail" Text="{Binding PasswordNote}" TextWrapping="Wrap" IsVisible="{Binding PasswordUnreadable}" />
           </StackPanel>
 
@@ -160,6 +171,7 @@
                    MinHeight="64" MaxHeight="160" PlaceholderText="Shown under the list when the session is selected" />
         </Grid>
       </StackPanel>
+      </Panel>
       </Panel>
     </ScrollViewer>
 
