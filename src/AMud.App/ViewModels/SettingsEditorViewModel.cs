@@ -48,6 +48,9 @@ public sealed class SettingsEditorOptions
     /// <summary>Saves the <c>SpellCheckEditor</c> preference (Editor › Auto spell checking).</summary>
     public Action<bool>? SaveSpellChecking { get; init; }
 
+    /// <summary>How Editor › Reformat script lays scripts out (cMUD's <c>pp…</c> preferences); null: the defaults.</summary>
+    public Func<AMud.App.Scripting.ScriptFormatOptions>? FormatOptions { get; init; }
+
     /// <summary>cMUD's default packages (the <c>DefPackages</c> preference): hidden unless View › Show default packages.</summary>
     public Func<IReadOnlyList<string>>? DefaultPackages { get; init; }
 }

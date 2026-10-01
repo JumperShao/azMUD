@@ -521,6 +521,48 @@ public class PackageEditorMenuTests
     [AvaloniaFact]
     public void The_formatter_leaves_scripts_with_errors_alone() => Assert.Null(ScriptFormatter.Format("#if (@a) {b"));
 
+    [AvaloniaTheory]
+    // ppSpaceBefore (on by default, as zMUD's) and off
+    [InlineData("#show %concat(a,%upper(b))", "", "#show %concat( a, %upper( b))")]
+    [InlineData("#show %concat( a, b)", "space-", "#show %concat(a,b)")]
+    // ppCapCom, ppExpandCom (the #ELSE of an #IF too), ppLowerFunc
+    [InlineData("#if (@a) {#sh %LEN(x)}\n#else {#sh no}", "cap", "#IF (@a) {\n  #SH %LEN( x)\n}\n#ELSE {\n  #SH no\n}")]
+    [InlineData("#tr {x} {#sh hi}", "expand", "#trigger {x} {\n  #show hi\n}")]
+    [InlineData("#tr {x} {#sh hi}", "expand cap", "#TRIGGER {x} {\n  #SHOW hi\n}")]
+    [InlineData("say %UPPER(a)", "lower", "say %upper( a)")]
+    // ppAlignBlock off: the } indented with the block; ppSingleBlock: one command stays on the line; ppIndent
+    [InlineData("#if (@a) {one;two} {three}", "align-", "#if (@a) {\n  one\n  two\n  } {\n  three\n  }")]
+    [InlineData("#if (@a) {#say hi} {one;two}", "single", "#if (@a) {#say hi} {\n  one\n  two\n}")]
+    [InlineData("#if (@a) {#if (@b) {x}}", "single", "#if (@a) {\n  #if (@b) {x}\n}")]
+    [InlineData("#if (@a) {one;two}", "indent4", "#if (@a) {\n    one\n    two\n}")]
+    // Patterns keep their spelling whatever the options.
+    [InlineData("#tr {%W(%d) %Upper(x)} {#show %Upper(x)}", "lower", "#tr {%W(%d) %Upper(x)} {\n  #show %upper( x)\n}")]
+    public void The_formatter_applies_the_pretty_printing_options(string script, string options, string expected)
+    {
+        var words = options.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var o = new ScriptFormatOptions
+        {
+            SpaceBeforeArguments = !words.Contains("space-"),
+            CapitalizeCommands = words.Contains("cap"),
+            ExpandCommands = words.Contains("expand"),
+            LowercaseFunctions = words.Contains("lower"),
+            AlignBlocks = !words.Contains("align-"),
+            SingleLineBlocks = words.Contains("single"),
+            Indent = words.Contains("indent4") ? 4 : 2,
+        };
+        Assert.Equal(expected, ScriptFormatter.Format(script, o));
+    }
+
+    [AvaloniaFact]
+    public void Reformat_script_uses_the_pretty_printing_preferences()
+    {
+        var options = new ScriptFormatOptions { CapitalizeCommands = true, Indent = 3 };
+        var rig = new Rig(new SettingsEditorOptions { FormatOptions = () => options }, new Alias { Name = "eb", Script = "#if (@hungry) {eat bread}" });
+        var node = (AliasNodeViewModel)rig.Select("eb");
+        rig.Editor.ReformatScriptCommand.Execute(null);
+        Assert.Equal("#IF (@hungry) {\n   eat bread\n}", node.Script);
+    }
+
     private sealed class FakeSpelling : ISpellChecker
     {
         public string Name => "fake";

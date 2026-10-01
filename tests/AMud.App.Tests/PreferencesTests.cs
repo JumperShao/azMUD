@@ -417,6 +417,10 @@ public class PreferencesTests
         Assert.Equal(["ReportRelocate", "MXPCommandMenu", "MXPStatus", "DownloadImage", "MXPGauges", "MXPStatbar", "MXPDebug"],
             Ids("MXP/MXP/HTML Options").Take(7));
         Assert.Equal(["iComChar", "ComCharEn", "iSepChar", "SepCharEn"], Ids("Scripting/Special Characters").Take(4));
+        Assert.Equal(["iLineQuoteChar", "LineQuoteCharEn", "iHistChar"], Ids("Scripting/Special Characters").SkipWhile(id => id != "iLineQuoteChar").Take(3));
+        // cMUD's pretty printing after the syntax editor colours, in %pref's order.
+        Assert.Equal(["ppSpaceBefore", "ppCapCom", "ppExpandCom", "ppLowerFunc", "ppAlignBlock", "ppSingleBlock", "ppIndent"],
+            Ids("Styles/Syntax Editor").SkipWhile(id => id.StartsWith("stx", StringComparison.Ordinal)));
         // cMUD's labels where aMUD has the same option.
         Assert.Equal("Auto-clear command line", prefs.Item("AutoClear")!.Label);
         Assert.Equal("Maximum lines to save in scrollback window", prefs.Item("MemMain")!.Label);
