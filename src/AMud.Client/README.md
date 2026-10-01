@@ -284,6 +284,9 @@ cMUD `#ALARM` time patterns:
   - `mxp:send?cmd=..&cmd=..&hint=..&prompt=1&expire=..`
   - `mxp:url?href=..&hint=..`
 
+  `MxpLink.WithImageMapClick(link, x, y)` is the link of a click on an image map (an `ISMAP` image in the link):
+  `?x,y` appended to each command, or to the URL.
+
   Any other value (from OSC 8) is a plain URL.
 - `<DEST>` text goes to `WindowLineAdded`. If nothing handles that event, the text is shown in the
   main output.

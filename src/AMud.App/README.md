@@ -496,7 +496,9 @@ wrapped line), on the baseline or as `Align` says. The images come from `Output/
 the file in the session folder's `images/` (the `T` subfolder first) or the folder, else (with `DownloadImage`) the URL
 (`URL` + `T` + `FName`), and `InlineImageCache.Shared` reads each once through `ImageLoader` (its 16 MB and 8192 px
 limits), keeps 256 images or 32M pixels (least recently used out) and does not retry a failed one; a line is laid out
-again when its image arrives. Copying leaves the image out; the line's text (triggers, logs) has U+FFFC. With word wrap
+again when its image arrives. An `ISMAP` image inside a link is an image map: a click on it sends the link with the
+click's coordinates on the image appended (`?X,Y`, `MxpLink.WithImageMapClick`; in the image's pixels at the size MXP
+asked for, so a shrunk image gives the same numbers). Copying leaves the image out; the line's text (triggers, logs) has U+FFFC. With word wrap
 off the long lines scroll sideways (`ScrollHorizontally`; `MudOutputView`'s horizontal scroll bar shows while a line on
 screen is wider than the view; Shift and the wheel or a sideways swipe), the timestamp column staying put. Only visible lines are laid out (bottom-up from an
 anchor line); one `TextLayout` is cached per line for the current wrap width and pruned when stale. Word wrap at
@@ -1990,8 +1992,8 @@ and appends the flood measurements to `flood-timing.txt`.
 * Buttons: Auto Position off (cMUD's Top and Left) is not honoured (buttons are placed in order), cMUD's built-in
   images are not available (a button naming one shows no image), and the Value expression does not drive the state.
   Gauges without a Toolbar option are drawn in the status strip rather than on bar 1.
-* Scripting UI: #IMAGE shows one image at a time in a pane (cMUD's popup). MXP images are inline, but `ISMAP` image maps
-  do not send the click's coordinates and Pueblo's `<IMG>` is not read. %iconstate cannot change the macOS Dock icon (the tab shows it). #AFK uses the default password
+* Scripting UI: #IMAGE shows one image at a time in a pane (cMUD's popup). MXP images (and `ISMAP` image maps) are inline,
+  but Pueblo's `<IMG>` is not read. %iconstate cannot change the macOS Dock icon (the tab shows it). #AFK uses the default password
   prompt loop. What scripts change in a loaded package (`#VAR` in its class) is not saved to its file (the package
   editor's Save writes its edits back). MSP pause/resume is not
   available with Windows MIDI.

@@ -109,6 +109,21 @@ public sealed record MxpLink(MxpLinkKind Kind, IReadOnlyList<string> Commands, I
         return new MxpLink(isSend ? MxpLinkKind.Send : MxpLinkKind.Url, commands, hints, prompt, expire, url);
     }
 
+    /// <summary>
+    /// The link of a click on an image map (MXP <c>&lt;IMAGE ... ISMAP&gt;</c> inside <c>&lt;SEND&gt;</c>): the click's
+    /// coordinates on the image are appended to the link as <c>?X,Y</c> (MXP spec, "Images"): to each command of a send
+    /// link (<c>go</c> → <c>go?10,20</c>), or to a URL as an HTML image map does. Any other link is returned unchanged.
+    /// </summary>
+    public static string WithImageMapClick(string link, int x, int y)
+    {
+        var suffix = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"?{x},{y}");
+        var parsed = Parse(link);
+        if (parsed.Kind == MxpLinkKind.Send)
+            return (parsed with { Commands = parsed.Commands.Select(c => c + suffix).ToList() }).Format();
+        if (!link.StartsWith("mxp:", StringComparison.Ordinal)) return link + suffix;
+        return (parsed with { Url = parsed.Url + suffix }).Format();
+    }
+
     /// <summary>True if <paramref name="link"/> was created by MXP with the given expire name (null = any named or unnamed MXP link).</summary>
     public static bool IsExpiredBy(string link, string? expireName)
     {
