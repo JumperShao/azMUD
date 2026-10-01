@@ -21,7 +21,8 @@ namespace AMud.App.ViewModels;
 /// its menu (<see cref="StateMenu"/>) selects a state and runs that state's command; a click (<c>#BUTTON n</c>) moves to
 /// the next state. The state number is written to <see cref="Button.Variable"/>, and a script changing the variable
 /// changes the state. A multi-state button without states behaves like a push button. A toggle button keeps 1/0 in its
-/// variable.
+/// variable. cMUD's Value (<see cref="ButtonAppearance.ValueExpression"/>, #BUTTON's Value-expression) is an expression
+/// that sets the state whenever the session's values change: 0 off, non-zero on, or a multi-state button's state number.
 /// <para>
 /// The appearance follows the imported button options (<see cref="ButtonAppearance"/>): the button and text colours,
 /// the image (a file in the session folder or its <c>images</c> folder; cMUD's built-in images are not available), the
@@ -35,6 +36,7 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
     private readonly Func<string, string>? _expand;
     private readonly Action<string, string>? _setVariable;
     private readonly Action<string>? _menuCaption;
+    private readonly Func<string, string?>? _evaluate;
     private IReadOnlyList<ButtonMenuItemViewModel>? _menuItems;
     private readonly IReadOnlyList<string> _stateCaptions;
     private readonly IReadOnlyList<string> _stateScripts;
@@ -43,9 +45,11 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
     private readonly ButtonLook _look;
 
     public ButtonBarItemViewModel(Button model, Action<string, ScriptLanguage> run, Func<string, string>? expand = null,
-        Action<string, string>? setVariable = null, Action<string>? menuCaption = null, ButtonLook? look = null)
+        Action<string, string>? setVariable = null, Action<string>? menuCaption = null, ButtonLook? look = null,
+        Func<string, string?>? evaluate = null)
     {
         Model = model;
+        _evaluate = evaluate;
         _run = run;
         _expand = expand;
         _setVariable = setVariable;
@@ -74,6 +78,7 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
         if (model.GetExtension("button.image") is { Length: > 0 } image) Image = _look.LoadImage?.Invoke(image.Trim());
         Foreground = Brush(model.GetExtension("button.textColor"));
         ReadVariable();
+        RefreshValue();
     }
 
     // ------------------------------------------------------------------ appearance
@@ -231,6 +236,20 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
         if (Model.ToolTip?.IndexOfAny(['@', '%', '$']) >= 0) OnPropertyChanged(nameof(ToolTip));
     }
 
+    /// <summary>cMUD's Value: the expression that sets the button's state, or null.</summary>
+    public string? ValueExpression => ButtonAppearance.ValueExpression(Model);
+
+    /// <summary>
+    /// Evaluates the Value expression (the session's values may have changed) and shows the state it gives: a toggle is
+    /// on for a non-zero value, a multi-state button shows that state. A button without one, or an expression that does
+    /// not evaluate, keeps its state.
+    /// </summary>
+    public void RefreshValue()
+    {
+        if (ValueExpression is not { } expression || _evaluate is null || Model.Type is not (ButtonType.Toggle or ButtonType.MultiState)) return;
+        if (_evaluate(expression) is { } value) Apply(value);
+    }
+
     /// <summary>The bar is being rebuilt.</summary>
     public void Detach() => _menuItems = null;
 
@@ -245,7 +264,11 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
 
     private void Apply(string? value)
     {
-        if (!int.TryParse(value?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)) n = 0;
+        var text = value?.Trim() ?? "";
+        int n;
+        if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i)) n = i;
+        else if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) n = (int)Math.Truncate(d);
+        else n = 0;
         if (Model.IsToggle) IsOn = n != 0;
         else if (StateCount > 0) State = Math.Clamp(n, 0, StateCount);
     }

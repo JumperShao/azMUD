@@ -221,6 +221,23 @@ public static class ButtonAppearance
     public static bool IsAutoPosition(SettingItem item) =>
         item.GetExtension("button.autoPos") is not { } a || a.Trim().Length == 0 || PreferenceValues.ParseBool(a) != false;
 
+    /// <summary>
+    /// cMUD's Value expression ("an expression to determine the current button state ... 0 is off, 1 is on. For
+    /// multistate buttons, this numeric expression sets the button state"): #BUTTON's Value-expression and Lua's
+    /// <c>boolval</c> (<c>button.value</c>), or the XML <c>&lt;expr&gt;</c> kept from cMUD's export; null when it has none.
+    /// </summary>
+    public static string? ValueExpression(SettingItem item) =>
+        new[] { item.GetExtension("button.value"), item.GetExtension("button.expr"), item.GetExtension("xml:expr") }
+            .FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim();
+
+    /// <summary>Sets the Value expression (where it came from: the XML element for a button read from cMUD's XML).</summary>
+    public static void SetValueExpression(SettingItem item, string? expression)
+    {
+        expression = string.IsNullOrWhiteSpace(expression) ? null : expression.Trim();
+        var key = item.GetExtension("xml:expr") is not null ? "xml:expr" : item.GetExtension("button.expr") is not null ? "button.expr" : "button.value";
+        item.SetExtension(key, expression);
+    }
+
     /// <summary>Auto Position on (the Left and Top stay, unused) or off.</summary>
     public static void SetAutoPosition(SettingItem item, bool on) => item.SetExtension("button.autoPos", on ? null : "false");
 

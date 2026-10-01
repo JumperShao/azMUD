@@ -200,7 +200,8 @@ public sealed partial class SessionViewModel
                         break;
                     case Button b:
                         if (ButtonAppearance.Flag(b, "button.showBar") == false) break;
-                        var item = new ButtonBarItemViewModel(b, RunScript, ExpandCaption, SetButtonVariable, caption => MenuCaption = caption, _buttonLook);
+                        var item = new ButtonBarItemViewModel(b, RunScript, ExpandCaption, SetButtonVariable, caption => MenuCaption = caption, _buttonLook,
+                            EvaluateButtonValue);
                         Buttons.Add(item);
                         if (ButtonAppearance.IsFloating(b)) floating.Add(item);
                         else bars[(ButtonAppearance.BarNumber(b) ?? 1) - 1].Add(item);

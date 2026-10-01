@@ -1167,7 +1167,9 @@ Stacked (under the previous button) and Align Right, and the tooltip. Push and t
 captions), multi-state buttons as cMUD numbers them — 0 the master state, 1.. the states of the "on caption",
 "off command" and on-colour string lists; the button shows the current state's caption and colour, its menu picks a
 state and runs its command, `#BUTTON n` moves to the next, the number goes to the state variable and a script changing
-the variable changes the state — separators, menu buttons listing the class's `MenuItem`s with sub-menus; captions,
+the variable changes the state; cMUD's **Value** expression (#BUTTON's Value-expression, Lua's `boolval`, the XML's
+`<expr>`; `ButtonAppearance.ValueExpression`, the package editor's Value field) sets a toggle's (0 off, non-zero on) or a
+multi-state button's state each time the session's values change (with the status bar's refresh) — separators, menu buttons listing the class's `MenuItem`s with sub-menus; captions,
 tooltips and menu captions are expanded with zScript. Auto Position off (`button.autoPos` false: #BUTTON's AutoPos
 "if blank, then the AutoPosition option is selected", the XML's `autopos`) puts a button at its Left and Top
 (`button.left`, `button.top`) on its bar (`ButtonBarViewModel.Positioned`, laid out by `Controls/ButtonCanvas`, which
@@ -1987,8 +1989,8 @@ and appends the flood measurements to `flood-timing.txt`.
   moves it); `%autohide` leaves floating windows alone; closed windows' contents are not kept (a restored named window
   starts empty, as in cMUD). cMUD layouts are imported from `.xly` files; cMUD's toolbar layout (`.tbz`) is not.
 
-* Buttons: Auto Position off (cMUD's Top and Left) is not honoured (buttons are placed in order), cMUD's built-in
-  images are not available (a button naming one shows no image), and the Value expression does not drive the state.
+* Buttons: cMUD's built-in images are not available (a button naming one shows no image). A Value expression sets the
+  state shown but does not write the button's variable (cMUD's help does not say whether it does).
   Gauges without a Toolbar option are drawn in the status strip rather than on bar 1.
 * Scripting UI: #IMAGE shows one image at a time in a pane (cMUD's popup). MXP images are inline, but `ISMAP` image maps
   do not send the click's coordinates and Pueblo's `<IMG>` is not read. %iconstate cannot change the macOS Dock icon (the tab shows it). #AFK uses the default password
