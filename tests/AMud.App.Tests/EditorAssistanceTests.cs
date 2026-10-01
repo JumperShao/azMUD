@@ -216,6 +216,9 @@ public class EditorAssistanceTests
         var (window, editor) = EditorWindow(Assistance(help: t => helpTopic = t), text);
         editor.RefreshFoldings();
         Assert.Equal(2, editor.Foldings.Count);
+        // The indentation guides: under the #if, beside each block's statements.
+        Assert.True(editor.IndentGuidesShown);
+        Assert.Equal([[], [0], [], [0], []], editor.IndentGuides);
         editor.Editor.TextArea.Caret.Offset = text.IndexOf('{') + 1;
         Ui.Drain();
         Assert.Equal((text.IndexOf('{'), (int?)text.IndexOf("} {", StringComparison.Ordinal)), editor.BraceMatch!.Value);
@@ -225,6 +228,14 @@ public class EditorAssistanceTests
         Assert.Equal("#wait", helpTopic);
         window.Close();
     }
+
+    [Theory]
+    [InlineData("a\n  b\n    c\n  d\ne", "|0|0,2|0|")]
+    [InlineData("#if (@a) {\n  one\n\n  two\n  }", "|0|0|0|0")]
+    [InlineData("#loop 3 {\n\t#say %i\n}", "|0|")]
+    [InlineData("  a\n    b\nc", "|2|")]
+    public void Indentation_guides_follow_the_enclosing_lines(string text, string expected) =>
+        Assert.Equal(expected, string.Join("|", AMud.App.Scripting.ScriptText.IndentGuides(text).Select(g => string.Join(",", g))));
 
     [AvaloniaFact]
     public void The_package_editor_gives_its_script_editors_the_help_and_F1_opens_the_reference_window()

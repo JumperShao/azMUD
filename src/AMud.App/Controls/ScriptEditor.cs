@@ -34,7 +34,7 @@ public sealed record EditorMarker(int Offset, int Length, string Message, bool I
 /// With a <see cref="ScriptAssistance"/> (the inherited <see cref="AssistanceProperty"/>, set by the package editor) a
 /// zScript or Lua script gets cMUD's editor help: a completion list while typing <c>#</c>, <c>%</c>, <c>@</c>, <c>$</c> or
 /// <c>zs.</c> names (Ctrl+Space opens it anywhere), the syntax of the command or function the caret is in under the
-/// text, folding of <c>{}</c> blocks, the matching brace highlighted, and F1 for the reference at the caret; and cMUD's
+/// text, folding of <c>{}</c> blocks with indentation guides, the matching brace highlighted, and F1 for the reference at the caret; and cMUD's
 /// variable and alias links: hovering over <c>@var</c> (an alias, a function...) shows its value, and ⌘-click (Ctrl+click
 /// on Windows and Linux; F12 at the caret) opens that setting (<see cref="ScriptAssistance.LinkAt"/>). The
 /// window's <see cref="ScriptEditorSettings"/> (the inherited <see cref="SettingsProperty"/>: the package editor's Editor
@@ -102,6 +102,7 @@ public sealed class ScriptEditor : UserControl
     private readonly MarkerRenderer _markers;
     private readonly BraceRenderer _braces;
     private readonly LinkRenderer _links;
+    private readonly IndentGuideRenderer _guides;
     private readonly Border _hintBar;
     private readonly TextBlock _hintText;
     private readonly DispatcherTimer _foldTimer;
@@ -135,6 +136,8 @@ public sealed class ScriptEditor : UserControl
         _editor.TextArea.AddHandler(KeyDownEvent, OnEditorKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _markers = new MarkerRenderer(this);
         _braces = new BraceRenderer(this);
+        _guides = new IndentGuideRenderer(this);
+        _editor.TextArea.TextView.BackgroundRenderers.Add(_guides);
         _editor.TextArea.TextView.BackgroundRenderers.Add(_markers);
         _editor.TextArea.TextView.BackgroundRenderers.Add(_braces);
         _editor.TextArea.TextView.BackgroundRenderers.Add(new AMud.App.Spelling.ScriptSpellingRenderer(_editor)); // SpellCheckEditor
@@ -191,6 +194,12 @@ public sealed class ScriptEditor : UserControl
     /// <summary>The folded blocks the editor offers (tests).</summary>
     internal IReadOnlyList<(int Start, int End)> Foldings =>
         _folding?.AllFoldings.Select(f => (f.StartOffset, f.EndOffset)).ToList() ?? [];
+
+    /// <summary>The indentation guides are drawn (tests): a script, with Show folding on.</summary>
+    internal bool IndentGuidesShown => _guides.IsShown;
+
+    /// <summary>The columns of the guides drawn on each line (tests).</summary>
+    internal IReadOnlyList<IReadOnlyList<int>> IndentGuides => _guides.Guides;
 
     /// <summary>The brace at the caret and its partner, as highlighted (tests), or null.</summary>
     internal (int Brace, int? Partner)? BraceMatch => _braces.Match;
@@ -256,6 +265,7 @@ public sealed class ScriptEditor : UserControl
         }
         UpdateHint();
         _editor.TextArea.TextView.InvalidateLayer(KnownLayer.Selection);
+        _editor.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
     }
 
     private void OnSettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => ApplySettings();
@@ -599,6 +609,56 @@ public sealed class ScriptEditor : UserControl
                 if (offset < 0 || offset >= document.TextLength) continue;
                 foreach (var rect in BackgroundGeometryBuilder.GetRectsForSegment(textView, new TextSegment { StartOffset = offset, Length = 1 }))
                     drawingContext.DrawRectangle(brush, null, rect.Inflate(new Thickness(0.5, 0)), 2, 2);
+            }
+        }
+    }
+
+    /// <summary>
+    /// cMUD's indentation guides, drawn with the folding (Show folding): a faint line down from under the start of each line
+    /// that encloses indented ones (<see cref="ScriptText.IndentGuides"/>).
+    /// </summary>
+    private sealed class IndentGuideRenderer(ScriptEditor owner) : IBackgroundRenderer
+    {
+        private string? _text;
+        private IReadOnlyList<IReadOnlyList<int>> _guides = [];
+
+        public KnownLayer Layer => KnownLayer.Background;
+
+        public bool IsShown => owner.HighlightingName is not { Length: > 0 } && (owner.Settings?.ShowFolding ?? true);
+
+        public IReadOnlyList<IReadOnlyList<int>> Guides
+        {
+            get
+            {
+                var text = owner._editor.Text;
+                if (!ReferenceEquals(text, _text))
+                {
+                    _text = text;
+                    _guides = ScriptText.IndentGuides(text, owner._editor.Options.IndentationSize);
+                }
+                return _guides;
+            }
+        }
+
+        public void Draw(TextView textView, DrawingContext drawingContext)
+        {
+            if (!IsShown || textView.VisualLines.Count == 0) return;
+            var guides = Guides;
+            var brush = owner.FindBrush("ScriptIndentGuideBrush") ?? new SolidColorBrush(Color.FromArgb(0x30, 0x80, 0x80, 0x80));
+            var pen = new Pen(brush, 1);
+            var space = textView.WideSpaceWidth;
+            foreach (var line in textView.VisualLines)
+            {
+                var number = line.FirstDocumentLine.LineNumber - 1;
+                if (number < 0 || number >= guides.Count || guides[number].Count == 0) continue;
+                var top = line.VisualTop - textView.ScrollOffset.Y;
+                var bottom = top + line.Height;
+                foreach (var column in guides[number])
+                {
+                    var x = Math.Round(column * space - textView.ScrollOffset.X) + 0.5;
+                    if (x < 0) continue;
+                    drawingContext.DrawLine(pen, new Point(x, top), new Point(x, bottom));
+                }
             }
         }
     }

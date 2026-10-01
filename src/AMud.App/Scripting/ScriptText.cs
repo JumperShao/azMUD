@@ -235,4 +235,43 @@ public static class ScriptText
         }
         return null;
     }
+
+    /// <summary>
+    /// The indentation guides of each line (cMUD's editor draws them with its folding): the columns of the lines that
+    /// enclose it, that is of each earlier line less indented than it that no line at that indent or less has closed
+    /// since. A guide runs down from under the start of <c>#IF (…) {</c> beside the block's statements and stops at the
+    /// line that closes it. A blank line takes the guides of the next line that is not blank. Tabs count
+    /// <paramref name="tabSize"/> columns.
+    /// </summary>
+    public static IReadOnlyList<IReadOnlyList<int>> IndentGuides(string text, int tabSize = 2)
+    {
+        var lines = text.Split('\n');
+        var result = new IReadOnlyList<int>[lines.Length];
+        var open = new List<int>(); // the indents of the enclosing lines, innermost last
+        int? Indent(string line)
+        {
+            var column = 0;
+            foreach (var c in line)
+            {
+                if (c == ' ') column++;
+                else if (c == '\t') column += tabSize - column % Math.Max(1, tabSize);
+                else if (c != '\r') return column;
+            }
+            return null; // blank
+        }
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (Indent(lines[i]) is not { } indent) continue;
+            while (open.Count > 0 && open[^1] >= indent) open.RemoveAt(open.Count - 1);
+            result[i] = open.ToArray();
+            open.Add(indent);
+        }
+        IReadOnlyList<int> next = [];
+        for (var i = lines.Length - 1; i >= 0; i--)
+        {
+            if (result[i] is null) result[i] = next;
+            else next = result[i];
+        }
+        return result;
+    }
 }

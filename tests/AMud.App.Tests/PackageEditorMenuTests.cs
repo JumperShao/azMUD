@@ -615,6 +615,7 @@ public class PackageEditorMenuTests
         Assert.False(script.WrapsWords);
         Assert.True(script.IsHighlighted);
         Assert.NotEmpty(script.Foldings);
+        Assert.True(script.IndentGuidesShown);
 
         Run(Find(bar, "Editor", "Show line numbers"));
         Run(Find(bar, "Editor", "Word wrap"));
@@ -624,6 +625,7 @@ public class PackageEditorMenuTests
         Assert.True(script.WrapsWords);
         Assert.False(script.IsHighlighted);
         Assert.Empty(script.Foldings);
+        Assert.False(script.IndentGuidesShown); // they go with the folding
         Assert.False(Find(bar, "Editor", "Show line numbers").IsChecked);
         Assert.True(Find(bar, "Editor", "Word wrap").IsChecked);
 
