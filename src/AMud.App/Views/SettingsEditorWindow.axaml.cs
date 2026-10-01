@@ -243,6 +243,8 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
     private void OnTreeKeyDown(object? sender, KeyEventArgs e)
     {
         if (ViewModel is not { } vm || e.Source is TextBox) return;
+        // Keys in the right-click menu (its Copy to / Move to picker has a tree of its own) route through the tree too.
+        if ((e.Source as Visual)?.FindAncestorOfType<TreeView>(includeSelf: true) != Tree) return;
         var delete = e.Key == Key.Delete || (e.Key == Key.Back && (e.KeyModifiers == CommandModifier || e.KeyModifiers == KeyModifiers.None));
         if (delete && vm.DeleteCommand.CanExecute(null))
         {
@@ -303,6 +305,7 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
                 LayoutPanels();
             };
             NativeMenu.SetMenu(this, PackageEditorMenu.Build(vm, this, this));
+            TreeHost.ContextMenu = PackageEditorTreeMenu.Build(vm, this);
             LayoutPanels();
         }
     }
@@ -323,6 +326,9 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
         columns[3].Width = vm.ShowEditorPanel ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         PanelsSplitter.IsVisible = vm.ShowTreePanel && vm.ShowEditorPanel;
     }
+
+    /// <summary>The tree's right-click menu (<see cref="PackageEditorTreeMenu"/>).</summary>
+    internal ContextMenu? TreeMenu => TreeHost.ContextMenu;
 
     /// <summary>The width of the tree panel (tests).</summary>
     internal GridLength TreeColumnWidth => PanelsGrid.ColumnDefinitions[1].Width;

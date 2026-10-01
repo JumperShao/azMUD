@@ -426,6 +426,9 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         if (!node.IsNew) _deleted.Add(node.Model);
         MarkStructure(FolderOf(node.Parent));
         node.Parent?.ChildrenChanged();
+        // A class opened in a tab of its own (the tree menu's Open in new tab) loses its tab.
+        var gone = Walk([node]).ToHashSet();
+        if (_openedClasses.RemoveAll(gone.Contains) > 0) RefreshPackages();
         Selected = siblings.Count > 0 ? siblings[Math.Min(index, siblings.Count - 1)] : node.Parent;
         ApplyFilter();
     }
@@ -739,7 +742,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         while (top.Parent is not null) top = top.Parent;
         if (IsHiddenDefault(top)) ShowDefaultPackages = true;
         if (!node.IsFilteredIn) ClearFilters();
-        if (SelectedPackage?.Contains(top) == false) SelectedPackage = Packages[0];
+        if (!InTab(node)) SelectedPackage = Packages[0];
         if (CurrentClass is { } scope && !IsInside(node, scope)) CurrentClass = null;
         for (var p = node.Parent; p is not null; p = p.Parent) p.IsExpanded = true;
         Selected = node;

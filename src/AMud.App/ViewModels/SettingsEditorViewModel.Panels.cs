@@ -47,10 +47,18 @@ public sealed partial class KindFilterViewModel(SettingKind kind, SettingsEditor
     public void Toggle(bool additive = false) => owner.ToggleKindFilter(this, additive);
 }
 
-public enum PackageTabKind { All, Session, Package }
+/// <summary>
+/// The kinds of package tab: All, the session's own settings, a package, or a class opened in a tab of its own (the tree
+/// menu's Open in new tab).
+/// </summary>
+public enum PackageTabKind { All, Session, Package, Class }
 
-/// <summary>A package tab: All, the session's own settings, or a package (a loaded package or a window/module object).</summary>
-public sealed partial class PackageTabViewModel(string name, PackageTabKind kind, ClassNodeViewModel? node) : ViewModelBase
+/// <summary>
+/// A package tab: All, the session's own settings, a package (a loaded package or a window/module object), or a class
+/// opened with the tree menu's Open in new tab (<paramref name="close"/> closes it).
+/// </summary>
+public sealed partial class PackageTabViewModel(string name, PackageTabKind kind, ClassNodeViewModel? node, Action<PackageTabViewModel>? close = null)
+    : ViewModelBase
 {
     public string Name { get; } = name;
 
@@ -67,15 +75,23 @@ public sealed partial class PackageTabViewModel(string name, PackageTabKind kind
     {
         PackageTabKind.All => "Every setting of the session and its packages",
         PackageTabKind.Session => "The session's own settings",
+        PackageTabKind.Class => $"{Node?.KindName} {Node?.ClassPath}/{Name}, opened in a tab of its own (✕ closes it)",
         _ when IsLoadedPackage => $"Package {Name}: {File}",
         _ => $"{Node?.KindName} {Name}",
     };
 
-    /// <summary>The top-level node belongs to this tab.</summary>
+    /// <summary>A class opened in a tab of its own: the tab has a ✕ that closes it.</summary>
+    public bool IsClosable => Kind == PackageTabKind.Class;
+
+    [RelayCommand]
+    private void Close() => close?.Invoke(this);
+
+    /// <summary>The top-level node belongs to this tab (a class tab: the top-level node the class is in).</summary>
     public bool Contains(SettingNodeViewModel top) => Kind switch
     {
         PackageTabKind.All => true,
         PackageTabKind.Session => !SettingsEditorViewModel.IsPackageNode(top),
+        PackageTabKind.Class => Node is not null && ReferenceEquals(top, SettingsEditorViewModel.TopOf(Node)),
         _ => ReferenceEquals(top, Node),
     };
 
@@ -134,6 +150,9 @@ public sealed partial class SettingsEditorViewModel
         if (packages.Any(p => string.Equals(p.Name, session, StringComparison.OrdinalIgnoreCase))) session += " (session)";
         var tabs = new List<PackageTabViewModel> { new("All", PackageTabKind.All, null), new(session, PackageTabKind.Session, null) };
         tabs.AddRange(packages);
+        // The classes opened in tabs of their own, while they are in the tree (not deleted, not in a hidden default package).
+        _openedClasses.RemoveAll(c => !ReferenceEquals(NodeOf(c.Model), c) || IsHiddenDefault(TopOf(c)));
+        tabs.AddRange(_openedClasses.Select(c => new PackageTabViewModel(c.Label, PackageTabKind.Class, c, CloseTab)));
         var same = tabs.Count == Packages.Count && tabs.Zip(Packages).All(p => p.First.Kind == p.Second.Kind && ReferenceEquals(p.First.Node, p.Second.Node) && p.First.Name == p.Second.Name);
         if (same) return;
         Packages.Clear();
@@ -371,6 +390,7 @@ public sealed partial class SettingsEditorViewModel
         return SelectedPackage switch
         {
             { Kind: PackageTabKind.Package, Node: { } n } => (n.Label, n.Folder.Children.ToList()),
+            { Kind: PackageTabKind.Class, Node: { IsNew: false } opened } => (opened.Label, [opened.Folder]),
             { Kind: PackageTabKind.Session } => (Profile.Name, Profile.Root.Children.Where(i => _map.TryGetValue(i, out var node) && !IsPackageNode(node)).ToList()),
             _ => (Profile.Name, Profile.Root.Children.ToList()),
         };
@@ -633,7 +653,7 @@ public sealed partial class SettingsEditorViewModel
     private IEnumerable<SettingNodeViewModel> ScopeChildren()
     {
         if (CurrentClass is { } c) return c.Children;
-        if (SelectedPackage is { Kind: PackageTabKind.Package, Node: { } n })
+        if (SelectedPackage is { Kind: PackageTabKind.Package or PackageTabKind.Class, Node: { } n })
         {
             if (_packageRoot.Count != 1 || !ReferenceEquals(_packageRoot[0], n))
             {
@@ -648,11 +668,22 @@ public sealed partial class SettingsEditorViewModel
 
     private readonly ObservableCollection<SettingNodeViewModel> _packageRoot = [];
 
-    private bool InScope(SettingNodeViewModel node)
+    private bool InScope(SettingNodeViewModel node) => InTab(node) && (CurrentClass is null || IsInside(node, CurrentClass));
+
+    /// <summary>The node is in the selected package tab (a class tab: the class or inside it).</summary>
+    private bool InTab(SettingNodeViewModel node)
+    {
+        var top = TopOf(node);
+        if (!(SelectedPackage?.Contains(top) ?? true) || IsHiddenDefault(top)) return false;
+        return SelectedPackage is not { Kind: PackageTabKind.Class, Node: { } c } || ReferenceEquals(node, c) || IsInside(node, c);
+    }
+
+    /// <summary>The top-level node <paramref name="node"/> is in (itself at the top level).</summary>
+    internal static SettingNodeViewModel TopOf(SettingNodeViewModel node)
     {
         var top = node;
         while (top.Parent is not null) top = top.Parent;
-        return (SelectedPackage?.Contains(top) ?? true) && !IsHiddenDefault(top) && (CurrentClass is null || IsInside(node, CurrentClass));
+        return top;
     }
 
     /// <summary>The class selector ("(root)" and the classes of the package tab).</summary>
@@ -692,7 +723,8 @@ public sealed partial class SettingsEditorViewModel
                 Add(c.Children, depth + 1);
             }
         }
-        Add(Nodes.Where(n => (SelectedPackage?.Contains(n) ?? true) && !IsHiddenDefault(n)), 0);
+        Add(SelectedPackage is { Kind: PackageTabKind.Class, Node: { } opened } ? new SettingNodeViewModel[] { opened }
+            : Nodes.Where(n => (SelectedPackage?.Contains(n) ?? true) && !IsHiddenDefault(n)), 0);
         OnPropertyChanged(nameof(SelectedClassChoice));
     }
 
