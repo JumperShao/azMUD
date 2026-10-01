@@ -107,6 +107,68 @@ public class ButtonBarTests
     }
 
     [AvaloniaFact]
+    public void The_Value_expression_sets_a_toggle_or_multi_state_buttons_state()
+    {
+        // cMUD: "Value: specifies an expression to determine the current button state ... 0 is off, 1 is on. For multistate
+        // buttons, this numeric expression sets the button state."
+        var values = new Dictionary<string, string> { ["(@hp < 100)"] = "1", ["@mode"] = "2" };
+        var toggle = new Button { Caption = "Healthy", Type = ButtonType.Toggle, OffCaption = "Hurt" };
+        toggle.SetExtension("button.value", "(@hp < 100)");
+        var t = new ButtonBarItemViewModel(toggle, (_, _) => { }, evaluate: e => values.GetValueOrDefault(e));
+        Assert.Equal("(@hp < 100)", t.ValueExpression);
+        Assert.True(t.IsOn);
+        Assert.Equal("Hurt", t.Caption);
+        values["(@hp < 100)"] = "0";
+        t.RefreshValue();
+        Assert.False(t.IsOn);
+        values.Remove("(@hp < 100)"); // an expression that does not evaluate leaves the state
+        t.RefreshValue();
+        Assert.False(t.IsOn);
+
+        var multi = new Button { Caption = "Mode", Type = ButtonType.MultiState, OffCaption = "One|Two|Three" };
+        multi.SetExtension("xml:expr", "@mode"); // cMUD's XML <expr>
+        var m = new ButtonBarItemViewModel(multi, (_, _) => { }, evaluate: e => values.GetValueOrDefault(e));
+        Assert.Equal(2, m.State);
+        Assert.Equal("Two", m.Caption);
+        values["@mode"] = "3.0";
+        m.RefreshValue();
+        Assert.Equal(3, m.State);
+        // A push button has no state to set.
+        var push = new Button { Caption = "Look" };
+        push.SetExtension("button.value", "1");
+        Assert.Null(Record.Exception(() => new ButtonBarItemViewModel(push, (_, _) => { }, evaluate: _ => throw new InvalidOperationException()).RefreshValue()));
+    }
+
+    [AvaloniaFact]
+    public async Task A_buttons_Value_expression_follows_the_sessions_variables_and_is_edited_in_the_package_editor()
+    {
+        await using var h = TransportHarness.Create();
+        var tab = await h.ConnectAsync("ButtonValue");
+        // #BUTTON id caption on-command on-caption off-command Value-expression variable
+        tab.Input.Submit("#VAR casting 0;#BUTTON 1 {Idle} {} {Casting} {} {@casting} {}");
+        Ui.Drain();
+        await Ui.WaitUntil(() => tab.Buttons.Any(b => b.Model.Caption == "Idle"), what: "the button");
+        var button = tab.Buttons.Single(b => b.Model.Caption == "Idle");
+        button.Model.Type = ButtonType.Toggle;
+        tab.RefreshStatusStrip();
+        button = tab.Buttons.Single(b => b.Model.Caption == "Idle");
+        Assert.Equal("@casting", button.ValueExpression);
+        Assert.False(button.IsOn);
+        tab.Input.Submit("#VAR casting 1");
+        Ui.Drain();
+        await Ui.WaitUntil(() => tab.Buttons.Single(b => b.Model.Caption == "Idle").IsOn, what: "the button to follow @casting");
+        Assert.Equal("Casting", tab.Buttons.Single(b => b.Model.Caption == "Idle").Caption);
+
+        // The package editor's Value field.
+        var editor = new SettingsEditorViewModel(tab.Session!.Profile, _ => { }, () => { });
+        var node = editor.AllNodes().OfType<ButtonNodeViewModel>().Single(n => n.Caption == "Idle");
+        Assert.Equal("@casting", node.ValueExpression);
+        node.ValueExpression = "(@casting > 0)";
+        editor.Save();
+        Assert.Equal("(@casting > 0)", ButtonAppearance.ValueExpression(button.Model));
+    }
+
+    [AvaloniaFact]
     public void MultiState_ShowsTheCurrentStatesCaptionAndColour_AndItsMenuPicksAState()
     {
         var profile = new Profile();

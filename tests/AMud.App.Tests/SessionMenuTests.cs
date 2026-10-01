@@ -47,7 +47,7 @@ public class SessionMenuTests
 
         // cMUD's items, by name.
         var file = Submenu(bar, "File").Items.OfType<NativeMenuItem>().Select(i => i.Header).ToList();
-        foreach (var header in new[] { "New Connection…", "Open Session…", "Save Session As…", "Reconnect", "Disconnect", "Close Window", "Close All",
+        foreach (var header in new[] { "New Connection…", "Open Session…", "Open Recent", "Save Session As…", "Reconnect", "Disconnect", "Close Window", "Close All",
                      "Import from zMUD or cMUD…", "Import from PuTTY…", "New Log…", "Append Log…", "Log", "Close Log", "Save Buffer…" })
             Assert.Contains(header, file);
         var view = Submenu(bar, "View").Items.OfType<NativeMenuItem>().Select(i => i.Header).ToList();
@@ -56,7 +56,7 @@ public class SessionMenuTests
             Assert.Contains(header, view);
         var actions = Submenu(bar, "Actions").Items.OfType<NativeMenuItem>().Select(i => i.Header).ToList();
         foreach (var header in new[] { "Make Alias…", "Record Alias", "Record Path", "Speedwalk to Path…", "Simple Trigger Wizard…", "Make Trigger…",
-                     "Define Macro Key…", "Make Button…", "Add Tab Word…", "Define Status Bar…", "Tick Timer…", "Sync Timer", "Send File To Server…",
+                     "Define Macro Key…", "Make Button…", "Add Tab Word…", "Pick Colour…", "Define Status Bar…", "Tick Timer…", "Sync Timer", "Send File To Server…",
                      "Execute Script…" })
             Assert.Contains(header, actions);
         var layout = Submenu(bar, "Layout").Items.OfType<NativeMenuItem>().Select(i => i.Header).ToList();

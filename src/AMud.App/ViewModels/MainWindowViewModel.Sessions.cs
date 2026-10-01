@@ -37,14 +37,20 @@ public sealed partial class MainWindowViewModel
     /// Opens what the sessions list chose: the session (connected, or offline), or each member of a composite session in
     /// its own tab. Returns the tabs opened.
     /// </summary>
-    public IReadOnlyList<SessionViewModel> OpenSession(SessionChoice choice)
+    public IReadOnlyList<SessionViewModel> OpenSession(SessionChoice choice) => OpenSession(choice, null);
+
+    /// <summary>As <see cref="OpenSession(SessionChoice)"/>, opening only the sessions <paramref name="allow"/> lets through.</summary>
+    private IReadOnlyList<SessionViewModel> OpenSession(SessionChoice choice, Func<Profile, bool>? allow)
     {
-        if (!IsComposite(choice.Profile)) return [ConnectTo(choice.Profile, connect: !choice.Offline)];
+        if (!IsComposite(choice.Profile)) return allow?.Invoke(choice.Profile) == false ? [] : [ConnectTo(choice.Profile, connect: !choice.Offline)];
         var tabs = new List<SessionViewModel>();
         var missing = new List<string>();
         foreach (var (name, offline) in CompositeMembers(choice.Profile))
         {
-            if (Library.Find(name) is { } member && !IsComposite(member)) tabs.Add(ConnectTo(member, connect: !offline && !choice.Offline));
+            if (Library.Find(name) is { } member && !IsComposite(member))
+            {
+                if (allow?.Invoke(member) != false) tabs.Add(ConnectTo(member, connect: !offline && !choice.Offline));
+            }
             else missing.Add(name);
         }
         if (missing.Count > 0)
@@ -116,12 +122,13 @@ public sealed partial class MainWindowViewModel
     /// At startup, with <c>RestoreSessions</c> on: opens the tabs that were open when aMUD quit (connected ones connect,
     /// the others open offline) and activates the one that was active. False when there was nothing to open.
     /// </summary>
-    private bool RestoreOpenSessions()
+    private async Task<bool> RestoreOpenSessionsAsync()
     {
         if (!Prefs.GetBool("RestoreSessions", null) || Preferences.OpenSessions.Count == 0) return false;
         var tabs = new List<SessionViewModel>();
         foreach (var (name, offline) in ParseEntries(Preferences.OpenSessions))
-            if (Library.Find(name) is { } profile && !IsComposite(profile))
+            if (Library.Find(name) is { } profile && !IsComposite(profile)
+                && await ConfirmSessionAccessAsync(profile, SessionAccess.Open) && !_disposed) // "Prompt for password"
                 tabs.Add(ConnectTo(profile, connect: !offline));
         if (tabs.Count == 0) return false;
         Activate(tabs[Math.Clamp(Preferences.ActiveSession, 0, tabs.Count - 1)]);

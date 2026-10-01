@@ -48,7 +48,8 @@ public interface ICommandLineController
 }
 
 /// <summary>A request from the controller to replace the command-line text (#INPUT, macros).</summary>
-public readonly record struct CommandLineReplace(string Text, bool SelectAll);
+/// <param name="Caret">Where the caret goes (null: the end).</param>
+public readonly record struct CommandLineReplace(string Text, bool SelectAll, int? Caret = null);
 
 /// <summary>A controller that can change the command line itself; the <c>CommandTextBox</c> applies the requests.</summary>
 public interface ICommandLineEditor

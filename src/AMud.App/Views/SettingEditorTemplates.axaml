@@ -444,6 +444,9 @@
           <TextBlock Classes="fieldLabel" Text="Variable:" />
           <TextBox Classes="mono" Text="{Binding Variable}" Width="120" PlaceholderText="(optional)" Margin="0,0,14,4"
                    ToolTip.Tip="Variable holding the button state (toggle on/off, multi-state index)" />
+          <TextBlock Classes="fieldLabel" Text="Value:" />
+          <TextBox Classes="mono" Text="{Binding ValueExpression}" Width="140" PlaceholderText="(optional)" Margin="0,0,14,4"
+                   ToolTip.Tip="An expression that sets the button's state whenever values change: 0 is off, 1 is on; for a multi-state button, the state number" />
           <TextBlock Classes="fieldLabel" Text="Tooltip:" />
           <TextBox Text="{Binding ToolTip}" Width="180" Margin="0,0,0,4" />
         </WrapPanel>

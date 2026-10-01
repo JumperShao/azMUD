@@ -77,6 +77,12 @@ public sealed class AppPreferences
     /// <summary>The index in <see cref="OpenSessions"/> of the tab that was active.</summary>
     public int ActiveSession { get; set; }
 
+    /// <summary>The sessions list's folders (<see cref="SessionListFolders"/> paths), so an empty one is kept too.</summary>
+    public List<string> SessionFolders { get; set; } = [];
+
+    /// <summary>The sessions list's View › Show All: every session, whatever folder it is in.</summary>
+    public bool SessionsShowAll { get; set; }
+
     /// <summary>The registry's other application-wide values, by preference id (case-insensitive), canonical strings.</summary>
     public Dictionary<string, string> Values
     {
@@ -89,6 +95,7 @@ public sealed class AppPreferences
         var copy = (AppPreferences)MemberwiseClone();
         copy._values = new Dictionary<string, string>(_values, StringComparer.OrdinalIgnoreCase);
         copy.OpenSessions = [.. OpenSessions];
+        copy.SessionFolders = [.. SessionFolders];
         return copy;
     }
 }

@@ -65,7 +65,7 @@ public sealed partial class CommandTextBox : TextBox
 
     private void OnReplaceRequested(object? sender, CommandLineReplace e)
     {
-        SetText(e.Text, e.Text.Length);
+        SetText(e.Text, e.Caret ?? e.Text.Length);
         if (e.SelectAll) SelectAll();
     }
 
@@ -82,6 +82,8 @@ public sealed partial class CommandTextBox : TextBox
                 return controller.OpenEditor(text);
 
             case Key.Enter when !mods.HasFlag(KeyModifiers.Shift):
+                // Auto Correct: the last word typed is corrected before the line is sent.
+                if (CaretIndex == text.Length && AutoCorrectAt(text.Length)) text = Text ?? "";
                 var result = controller.Submit(text);
                 SetText(result.Text, result.Text.Length);
                 if (result.SelectAll) SelectAll();

@@ -212,6 +212,10 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private Task AddTabWord() => _active.AddTabWord();
 
+    /// <summary>Actions › Pick Colour… (cMUD's Ctrl-I): a colour's name or code into the command line.</summary>
+    [RelayCommand]
+    private Task PickColor() => _active.PickColor();
+
     /// <summary>Actions › Tick Timer: the tick timer's preferences (its interval, warning and command) for the session.</summary>
     [RelayCommand]
     private Task ShowTickTimer() => ShowPreferencesAsync("Scripting/Tick timer", sessionScope: true);

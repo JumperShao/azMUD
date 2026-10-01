@@ -49,6 +49,57 @@ public sealed class CommandLineSpelling
     /// <summary>The session whose aliases, variables and functions count (null: none).</summary>
     public Func<Profile?>? ProfileSource { get; set; }
 
+    /// <summary>cMUD's <c>AutoCorrect</c>: words of <see cref="AutoCorrections"/> are replaced as they are typed.</summary>
+    public bool AutoCorrect { get; set; }
+
+    /// <summary>The auto-correct list (the <c>AutoCorrectList</c> preference): typo → correction.</summary>
+    public IReadOnlyDictionary<string, string> AutoCorrections { get; set; } = new Dictionary<string, string>();
+
+    /// <summary>Adds a typo and its correction to the list (the suggestions' Auto-Correct menu); set by the session.</summary>
+    public Action<string, string>? AddAutoCorrection { get; set; }
+
+    /// <summary>
+    /// Auto-correct (cMUD's Auto Correct): when the word that ends at <paramref name="end"/> (where a space or punctuation
+    /// was just typed, or the end of the line at Enter) is in the list, the text with it replaced and how far the text
+    /// after it moved; null when nothing is replaced. Only words the spell checker would check are corrected (not
+    /// #commands, @variables, speedwalks, addresses…), and not the first word with <see cref="IgnoreFirst"/>.
+    /// </summary>
+    public (string Text, int Shift)? Correct(string text, int end)
+    {
+        if (!Enabled || !AutoCorrect || AutoCorrections.Count == 0 || end <= 0 || end > text.Length) return null;
+        var tokenStart = end;
+        while (tokenStart > 0 && !char.IsWhiteSpace(text[tokenStart - 1]) && text[tokenStart - 1] != ';') tokenStart--;
+        if (tokenStart == end) return null;
+        var token = text[tokenStart..end];
+        if (token[0] is '#' or '%' or '@' or '$' or '.' or '!' or '>' or '`' or '~' or ':' or '<' or '{' or '(' or '[') return null;
+        if (token.Contains("://", StringComparison.Ordinal) || token.StartsWith("www.", StringComparison.OrdinalIgnoreCase)
+            || token.Contains('@') || token.Contains('/') || token.Contains('\\') || token.Contains('_') || token.Any(char.IsDigit))
+            return null;
+        // The word: the letters (and inner apostrophes) that end the token, as Check splits it.
+        var wordEnd = end;
+        while (wordEnd > tokenStart && !char.IsLetter(text[wordEnd - 1])) wordEnd--;
+        if (wordEnd != end && text[wordEnd..end].Any(c => c != '\'' && !char.IsPunctuation(c))) return null;
+        var wordStart = wordEnd;
+        while (wordStart > tokenStart && (char.IsLetter(text[wordStart - 1]) || text[wordStart - 1] == '\'' && wordStart - 1 > tokenStart && char.IsLetter(text[wordStart - 2])))
+            wordStart--;
+        if (wordStart == wordEnd) return null;
+        if (IgnoreFirst && IsFirstWord(text, tokenStart)) return null;
+        var word = text[wordStart..wordEnd];
+        if (AutoCorrectList.Find(AutoCorrections, word) is not { } correction || correction == word) return null;
+        return (text[..wordStart] + correction + text[wordEnd..], correction.Length - word.Length);
+    }
+
+    /// <summary>True when the token at <paramref name="start"/> is the first word of its command.</summary>
+    private static bool IsFirstWord(string text, int start)
+    {
+        for (var i = start - 1; i >= 0; i--)
+        {
+            if (text[i] is ';' or '\n') return true;
+            if (!char.IsWhiteSpace(text[i])) return false;
+        }
+        return true;
+    }
+
     /// <summary>The misspelled words of <paramref name="text"/>, in order.</summary>
     public IReadOnlyList<Misspelling> Check(string text)
     {

@@ -76,6 +76,9 @@ public sealed partial class PreferenceCatalog
     /// cMUD's order of the options on a page, where the definitions' order differs: the ids listed come first, in this
     /// order, and the page's other preferences (aMUD's own) follow in the order they are defined.
     /// </summary>
+    /// <summary>aMUD's <c>AutoCorrectList</c>: the auto-correct list (<see cref="AMud.App.Spelling.AutoCorrectList"/>).</summary>
+    public const string AutoCorrectListId = "AutoCorrectList";
+
     /// <summary>aMUD's <c>CommandLinePosition</c>: "bottom" (cMUD's) or "top".</summary>
     public const string CommandLinePositionId = "CommandLinePosition";
 
@@ -83,13 +86,13 @@ public sealed partial class PreferenceCatalog
     {
         ["User Interface/Command line"] =
         [
-            "AutoClear", "WrapCommand", "MacroOverride", "CtrlAlt", "Clock", "TwentyFourhr", "ShowTickTimer", "AnyMacro", "CharMacros",
+            "SmartCom", "AutoClear", "WrapCommand", "MacroOverride", "CtrlAlt", "Clock", "TwentyFourhr", "ShowTickTimer", "AnyMacro", "CharMacros",
             "TabExpandAliases", "TabOutputWords", "ForceLower", "HistoryNum", "HistoryMinLength", "BellColumn", "ColumnNum",
         ],
         ["Session/Keyboard"] = ["CharMode", "LocalEcho"],
         ["User Interface/Window options"] = ["AutoFront", "Activity", "AutoCopySelection"],
         ["User Interface/Buttons"] = ["Toolbar1", "Toolbar2", "Toolbar3", "Toolbar4", "DefButtonWidth", "DefButtonHeight"],
-        ["User Interface/Spelling"] =["SpellCheck", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst"],
+        ["User Interface/Spelling"] = ["SpellCheck", "AutoCorrect", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst"],
         ["Session/Emulation"] = ["DoVT100", "DoMCP", "DoPueblo", "TelnetOptions", "DoMXP", "DoMCCP", "DoNAWS", "DoEOR", "TermType"],
         ["Session/Scrollback"] = ["MemMain", "MemChild", "SplitScroll", "ShowTime", "DeltaTime", TimestampFormatId],
         ["Session/Logging"] = ["LogCommands", "LogAfterTrig", "LogANSI", "LogTimestamps", "SaveScrollback"],
@@ -120,7 +123,7 @@ public sealed partial class PreferenceCatalog
         {
             ["User Interface/Command line"] = [("AnyMacro", null), ("HistoryNum", null), ("ScrollOnInput", null)],
             ["Session/Keyboard"] = [("KeypadNav", null)],
-            ["User Interface/Spelling"] = [("SpellCommands", null), ("SpellCheckEditor", null)],
+            ["User Interface/Spelling"] = [("SpellCommands", null), ("SpellCheckEditor", null), (AutoCorrectListId, null)],
             ["User Interface/Window options"] =
                 [("AutoCopySelection", null), ("ThemeName", null), ("ShowSessionsOnStartup", null), ("AutoSaveLayout", null), ("StayOnTop", null)],
             ["User Interface/Buttons"] = [("DefButtonWidth", null), ("ButtonBarStyle", null)],
@@ -843,6 +846,17 @@ public sealed partial class PreferenceCatalog
                    "Keys macOS itself reserves (Mission Control's ⌃↑ ⌃↓ ⌃← ⌃→, F11, the media keys) never reach any app: free them in " +
                    "System Settings › Keyboard › Keyboard Shortcuts.",
             Keywords = "macro key shortcut menu",
+        });
+        l.Add(new("SmartCom", "User Interface", "Command line", "Smart command line", PreferenceKind.Bool, "1")
+        {
+            IsCmud = true,
+            Scope = PreferenceScope.Profile,
+            ProfileStorage = ProfileSlot.Option(Pref("SmartCom")),
+            Target = PreferenceTarget.Scripting,
+            Help = "A typed line that does not compile and does not start with a #command or an alias is sent to the MUD as typed " +
+                   "(say {grin} is text, not a script error), and name: sends to a window only when one of that name is open. " +
+                   "Off: the command line is always parsed as a script.",
+            Keywords = "smart parse verbatim command line",
         });
         l.Add(new("AutoClear", "User Interface", "Command line", "Auto-clear command line", PreferenceKind.Bool, "0")
         {

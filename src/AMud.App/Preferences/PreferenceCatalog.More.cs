@@ -1,4 +1,5 @@
 using AMud.App.Services;
+using AMud.App.Spelling;
 using AMud.Client.Mxp;
 using AMud.Core.Model;
 using static AMud.App.Preferences.PreferenceValues;
@@ -217,6 +218,15 @@ public sealed partial class PreferenceCatalog
                    "@variables, $locals and speedwalks are skipped.",
             Keywords = "spell spelling dictionary",
         });
+        l.Add(new("AutoCorrect", "User Interface", "Spelling", "Auto Correct", PreferenceKind.Bool, "0")
+        {
+            IsCmud = true,
+            AppStorage = AppSlot.Value("AutoCorrect"),
+            Target = PreferenceTarget.CommandLine,
+            Help = "Words in the auto-correct list (below) are replaced on the command line as you type the space or punctuation " +
+                   "after them, and the last word when you press Enter. A misspelled word's right-click menu adds to the list.",
+            Keywords = "autocorrect auto-correct correct typo replace",
+        });
         l.Add(new("IgnoreFirst", "User Interface", "Spelling", "Ignore first word", PreferenceKind.Bool, "0")
         {
             IsCmud = true,
@@ -259,6 +269,21 @@ public sealed partial class PreferenceCatalog
             Target = PreferenceTarget.App,
             Help = "Misspelled words in quoted text and comments are underlined (the commands and names in scripts are not words to check).",
             Keywords = "spell spelling dictionary",
+        });
+
+        l.Add(new(AutoCorrectListId, "User Interface", "Spelling", "Auto-correct list", PreferenceKind.MultilineText, AutoCorrectList.DefaultText.ReplaceLineEndings("\n"))
+        {
+            AllowEmpty = true,
+            Placeholder = "teh=the\ndont=don't",
+            AppStorage = AppSlot.Value(AutoCorrectListId),
+            Target = PreferenceTarget.CommandLine,
+            Validate = v => v.Split('\n').FirstOrDefault(l => l.Trim().Length > 0 && !l.TrimStart().StartsWith("//", StringComparison.Ordinal)
+                                                              && AutoCorrectList.Parse(l).Count == 0) is { } bad
+                ? $"“{bad.Trim()}” is not typo=correction."
+                : null,
+            Help = "Used by Auto Correct: one typo=correction per line (the typo is one word; Teh and TEH are corrected as Teh → The, " +
+                   "TEH → THE). aMUD starts with common typing slips; Reset puts them back.",
+            Keywords = "autocorrect auto-correct list typo",
         });
 
         // ---------------------------------------------------------- Session › Anti spam

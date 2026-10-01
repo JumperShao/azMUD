@@ -118,6 +118,17 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     public bool WarnUndefinedVariables { get; set; }
 
     /// <summary>
+    /// cMUD's Smart command line (<c>SmartCom</c>, on by default): "the command line will perform additional checks to
+    /// determine if a script is being entered, or if the line should be sent to the MUD verbatim. If disabled, then the
+    /// command line is always parsed as if it were a CMUD script." The checks (cMUD 3's change log, the help says no more):
+    /// a line that does not compile, whose first word is neither a #command nor an alias, is sent to the MUD as typed
+    /// instead of reporting the error ("say {oops" says "{oops"); and <c>name:</c> only sends to a window when a window of
+    /// that name is open ("tell bob:)" goes to the MUD). Off: the error is reported and <c>name:</c> always names a window.
+    /// Spaces, quotes and <c>&amp;xxx</c> in MUD text are kept either way.
+    /// </summary>
+    public bool SmartCommandLine { get; set; } = true;
+
+    /// <summary>
     /// cMUD's <c>SendDelay</c> ("Delay between sending lines"): milliseconds between the steps of a speedwalk
     /// (<c>.3n2e</c>, <c>.path</c>). 0 (cMUD's default) sends them all at once; otherwise the script waits for the walk.
     /// </summary>
@@ -500,6 +511,12 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
             return Task.CompletedTask;
         }
         var script = GetScript(input, chars);
+        // The smart command line: a line that does not compile and is not a script (no #command or alias first) is MUD text.
+        if (script.HasErrors && SmartCommandLine && !StartsWithCommandOrAlias(input, chars))
+        {
+            SendCommand(input, null);
+            return Task.CompletedTask;
+        }
         ReportDiagnostics(script, null);
         var frame = RootFrame(context ?? new ScriptContext());
         frame.OutputWindow = window;
@@ -508,6 +525,17 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
         var run = Track(RunRootAsync(script.Root, frame));
         if (frame.UndefinedVariables is { Count: > 0 } undefined) HintUndefinedVariables(input, undefined, chars.Escape);
         return run;
+    }
+
+    /// <summary>True when the line's first word is a #command or an alias (the smart command line then reports a syntax error).</summary>
+    private bool StartsWithCommandOrAlias(string input, SyntaxChars chars)
+    {
+        var line = input.TrimStart();
+        if (line.Length == 0) return false;
+        if (line[0] == chars.Command) return true;
+        var end = 0;
+        while (end < line.Length && !char.IsWhiteSpace(line[end]) && line[end] != chars.Separator) end++;
+        return end > 0 && FindAlias(line[..end]) is not null;
     }
 
     /// <summary>
@@ -536,7 +564,7 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
         while (end < input.Length && input[end] != fc && !char.IsWhiteSpace(input[end])) end++;
         if (end == start || end >= input.Length || input[end] != fc) return false;
         var name = input[start..end];
-        if (!IsOpenWindow(name, exact: true)) return false;
+        if (SmartCommandLine && !IsOpenWindow(name, exact: true)) return false; // the smart command line's check
         input = input[(end + 1)..];
         if (!string.Equals(name, State.CurrentWindow(Profile), StringComparison.OrdinalIgnoreCase)) window = name;
         else focus = false;

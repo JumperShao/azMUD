@@ -3,6 +3,7 @@ using AMud.App.Tests.Support;
 using AMud.App.ViewModels;
 using AMud.App.Views;
 using AMud.Core.Model;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 
@@ -154,5 +155,70 @@ public class QuickCreateTests
         await tab.RecordPath();
         Assert.False(tab.IsRecordingPath);
         Assert.Single(tab.Session.Profile.All<PathSetting>());
+    }
+
+    [Fact]
+    public void The_colour_picker_names_named_colours_and_codes_the_others()
+    {
+        var picker = new ColorPickerViewModel();
+        Assert.Equal("red", picker.Value); // zMUD's red first
+        picker.SelectedSwatch = ColorPickerViewModel.Basic.Single(c => c.Name == "high,cyan");
+        Assert.Equal(("high,cyan", 0, 255, 255), (picker.Value, picker.Red, picker.Green, picker.Blue));
+        picker.SelectedSwatch = ColorPickerViewModel.Named.Single(c => c.Name == "gold");
+        Assert.Equal(("gold", "$FFD700"), (picker.Value, picker.Hex));
+        // cMUD 3: "Color Picker now uses $RRGGBB color values for un-named colors".
+        picker.Red = 0x12;
+        Assert.Equal("$12D700", picker.Value);
+        Assert.Null(picker.SelectedSwatch);
+        picker.Hex = "#000080"; // a colour that has a name gets it
+        Assert.Equal("blue", picker.Value);
+        picker.Hex = "aliceblue";
+        Assert.Equal("aliceblue", picker.Value);
+        Assert.Contains(ColorPickerViewModel.Named, c => c.Name == "aliceblue");
+        Assert.DoesNotContain(ColorPickerViewModel.Named, c => c.Name.Contains("grey"));
+        // The colour at the caret is the one first shown.
+        Assert.Equal("gold", new ColorPickerViewModel("gold").Value);
+        Assert.Equal("$102030", new ColorPickerViewModel("$102030").Value);
+        picker.Value = "bold,gold";
+        picker.InsertCommand.Execute(null);
+        Assert.Equal("bold,gold", picker.Result);
+        picker.CancelCommand.Execute(null);
+        Assert.Null(picker.Result);
+    }
+
+    [AvaloniaFact]
+    public async Task Pick_Colour_inserts_the_colour_at_the_command_lines_caret()
+    {
+        await using var h = TransportHarness.Create();
+        var tab = await h.ConnectAsync("Colours");
+        tab.Input.SetText("#COLOR ;look");
+        tab.Input.CaretMoved(7);
+        h.Windows.EditColorPicker = p =>
+        {
+            p.SelectedSwatch = ColorPickerViewModel.Named.Single(c => c.Name == "orange");
+            p.InsertCommand.Execute(null);
+        };
+        await h.ViewModel.PickColorCommand.ExecuteAsync(null);
+        Assert.Equal("#COLOR orange;look", tab.Input.Text);
+        Assert.Equal(13, tab.Input.Caret);
+        // Cancel inserts nothing; the word at the caret is what the picker starts on.
+        h.Windows.EditColorPicker = p => p.CancelCommand.Execute(null);
+        await tab.PickColor();
+        Assert.Equal("orange", h.Windows.ColorPickers[^1].Value);
+        Assert.Equal("#COLOR orange;look", tab.Input.Text);
+    }
+
+    [AvaloniaFact]
+    public void The_colour_picker_window_closes_with_the_colour_to_insert()
+    {
+        var picker = new ColorPickerViewModel();
+        var window = new ColorPickerWindow { DataContext = picker };
+        string? closedWith = "unset";
+        window.Closed += (_, _) => closedWith = picker.Result;
+        window.Show();
+        window.FindControl<ListBox>("NamedList")!.SelectedItem = ColorPickerViewModel.Named.Single(c => c.Name == "teal");
+        Assert.Equal("teal", window.FindControl<TextBox>("ValueBox")!.Text);
+        window.FindControl<Avalonia.Controls.Button>("InsertButton")!.Command!.Execute(null);
+        Assert.Equal("teal", closedWith);
     }
 }

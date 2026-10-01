@@ -170,6 +170,11 @@ public class PreferenceConsumerTests
 
         p.Set("WarnUndefinedVars", null, "1");
         Assert.True(engine.WarnUndefinedVariables);
+        Assert.True(engine.SmartCommandLine); // cMUD's Smart command line, on by default, per session
+        p.Set("SmartCom", profile, "0");
+        Assert.False(engine.SmartCommandLine);
+        p.Set("SmartCom", profile, null);
+        Assert.True(engine.SmartCommandLine);
 
         p.Set("iComChar", profile, "/");
         Assert.Equal('/', profile.Syntax.CommandChar);

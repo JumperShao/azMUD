@@ -25,6 +25,7 @@ public sealed partial class SessionViewModel
         _playing = (profile, now);
         SessionPlayTime.SetLastConnected(profile, now);
         MarkPlayTimeDirty(profile);
+        Shell.NotifyRecentSessionsChanged(); // File › Open Recent, the Dock menu
     }
 
     /// <summary>Adds the connection's time so far to its profile's total (once; the connection ended or the session closes).</summary>

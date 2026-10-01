@@ -99,7 +99,7 @@ public class PackageEditorMenuTests
 
         Assert.Equal(["New Package…", "Open…", "Save", "Save Package As…", "Remove Package", "Import XML…", "Export XML (All)…", "Compatibility Report", "Close"],
             Headers(Submenu(bar, "File")));
-        Assert.Equal(["Undo", "Redo", "Cut", "Copy", "Paste", "Enabled", "Export Selection to XML…", "New", "Delete Setting", "Package Properties…"], Headers(Submenu(bar, "Edit")));
+        Assert.Equal(["Undo", "Redo", "Cut", "Copy", "Paste", "Insert Colour…", "Enabled", "Export Selection to XML…", "New", "Delete Setting", "Package Properties…"], Headers(Submenu(bar, "Edit")));
         var newMenu = Headers(Submenu(Submenu(bar, "Edit"), "New"));
         foreach (var header in new[] { "New class", "New Alias", "New Variable", "New Function", "New Path", "New Trigger", "New Button", "New Menu",
                      "New Statusbar", "New Event", "New Direction", "New Window", "New Module", "New Map Module" })

@@ -112,6 +112,36 @@ public sealed partial class SessionViewModel
         return (nl >= 0 ? t[..nl] : t).TrimEnd();
     }
 
+    // ------------------------------------------------------------------ colour picker
+
+    /// <summary>
+    /// Actions › Pick Colour… (cMUD's Ctrl-I "pick color"): the colour's name, or <c>$RRGGBB</c> for an unnamed one, goes
+    /// in on the command line where the caret is (for <c>#COLOR</c>, <c>#CW</c>, <c>%ansi</c>…). The colour under the caret
+    /// is the one first shown.
+    /// </summary>
+    [RelayCommand]
+    public async Task PickColor()
+    {
+        var picker = new ColorPickerViewModel(WordAtCaret(Input.Text, Input.Caret));
+        if (await Shell.Windows.PickColorAsync(picker) is { Length: > 0 } value)
+        {
+            Input.InsertAtCaret(value);
+            StatusText = $"Colour {value} inserted.";
+        }
+    }
+
+    /// <summary>The word (letters, digits, <c>$</c>, <c>#</c>) the caret is at or just after.</summary>
+    private static string WordAtCaret(string text, int caret)
+    {
+        caret = Math.Clamp(caret, 0, text.Length);
+        static bool Part(char c) => char.IsLetterOrDigit(c) || c is '$' or '#';
+        var start = caret;
+        while (start > 0 && Part(text[start - 1])) start--;
+        var end = caret;
+        while (end < text.Length && Part(text[end])) end++;
+        return text[start..end];
+    }
+
     // ------------------------------------------------------------------ Define Macro
 
     /// <summary>Actions › Define Macro Key…: press a key, type its command, Save (cMUD's Ctrl-K).</summary>

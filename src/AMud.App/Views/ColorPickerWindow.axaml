@@ -1,0 +1,66 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AMud.App.ViewModels"
+        x:Class="AMud.App.Views.ColorPickerWindow"
+        x:DataType="vm:ColorPickerViewModel"
+        Title="Pick Colour"
+        Width="560" Height="560" MinWidth="420" MinHeight="420"
+        WindowStartupLocation="CenterOwner">
+  <!-- cMUD's colour picker (Ctrl-I "pick color"): the colour's name, or $RRGGBB for an unnamed one, goes in at the caret. -->
+  <Window.Resources>
+    <DataTemplate x:Key="SwatchTemplate" x:DataType="vm:PickerColor">
+      <Border Width="22" Height="22" CornerRadius="3" Background="{Binding Brush}" BorderBrush="#40FFFFFF" BorderThickness="1"
+              ToolTip.Tip="{Binding Name}" />
+    </DataTemplate>
+  </Window.Resources>
+  <DockPanel Margin="18">
+    <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,12,0,0">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <Border Width="48" Height="48" CornerRadius="6" Background="{Binding Preview}" BorderBrush="#40FFFFFF" BorderThickness="1"
+                VerticalAlignment="Top" />
+        <Grid Grid.Column="1" ColumnDefinitions="56,*,40" RowDefinitions="Auto,Auto,Auto" RowSpacing="2">
+          <TextBlock Classes="fieldLabel" Text="Red" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Minimum="0" Maximum="255" Value="{Binding Red}" />
+          <TextBlock Grid.Column="2" Classes="detail" Text="{Binding Red}" VerticalAlignment="Center" />
+          <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Green" VerticalAlignment="Center" />
+          <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="255" Value="{Binding Green}" />
+          <TextBlock Grid.Row="1" Grid.Column="2" Classes="detail" Text="{Binding Green}" VerticalAlignment="Center" />
+          <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Blue" VerticalAlignment="Center" />
+          <Slider Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="255" Value="{Binding Blue}" />
+          <TextBlock Grid.Row="2" Grid.Column="2" Classes="detail" Text="{Binding Blue}" VerticalAlignment="Center" />
+        </Grid>
+        <StackPanel Grid.Column="2" Spacing="4" Width="130">
+          <TextBlock Classes="fieldLabel" Text="Colour" />
+          <TextBox x:Name="HexBox" Classes="mono" Text="{Binding Hex}" ToolTip.Tip="$RRGGBB, #RRGGBB or a colour name" />
+        </StackPanel>
+      </Grid>
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Left" Classes="fieldLabel" Text="Insert" VerticalAlignment="Center" Margin="0,0,10,0" />
+        <TextBox x:Name="ValueBox" Classes="mono" Text="{Binding Value}"
+                 ToolTip.Tip="What goes in at the caret: the colour's name, or $RRGGBB (add bold, or a background: red,blue)" />
+      </DockPanel>
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
+        <Button x:Name="InsertButton" Content="Insert" Command="{Binding InsertCommand}" IsDefault="True" Classes="accent" />
+      </StackPanel>
+    </StackPanel>
+    <TextBlock DockPanel.Dock="Top" Classes="fieldLabel" Text="zMUD colours" />
+    <ListBox DockPanel.Dock="Top" x:Name="BasicList" ItemsSource="{x:Static vm:ColorPickerViewModel.Basic}" SelectedItem="{Binding SelectedSwatch}"
+             ItemTemplate="{StaticResource SwatchTemplate}" Background="Transparent" Margin="0,4,0,10">
+      <ListBox.ItemsPanel>
+        <ItemsPanelTemplate>
+          <WrapPanel />
+        </ItemsPanelTemplate>
+      </ListBox.ItemsPanel>
+    </ListBox>
+    <TextBlock DockPanel.Dock="Top" Classes="fieldLabel" Text="Named colours" />
+    <ListBox x:Name="NamedList" ItemsSource="{x:Static vm:ColorPickerViewModel.Named}" SelectedItem="{Binding SelectedSwatch}"
+             ItemTemplate="{StaticResource SwatchTemplate}" Background="Transparent" Margin="0,4,0,0">
+      <ListBox.ItemsPanel>
+        <ItemsPanelTemplate>
+          <WrapPanel />
+        </ItemsPanelTemplate>
+      </ListBox.ItemsPanel>
+    </ListBox>
+  </DockPanel>
+</Window>

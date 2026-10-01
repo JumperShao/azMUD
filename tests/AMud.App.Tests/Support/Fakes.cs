@@ -297,6 +297,18 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
 
     public Action<DefineMacroViewModel>? EditDefineMacro { get; set; }
 
+    /// <summary>The colour pickers shown; <see cref="EditColorPicker"/> picks a colour and presses Insert or Cancel.</summary>
+    public List<ColorPickerViewModel> ColorPickers { get; } = new();
+
+    public Action<ColorPickerViewModel>? EditColorPicker { get; set; }
+
+    public Task<string?> PickColorAsync(ColorPickerViewModel picker)
+    {
+        ColorPickers.Add(picker);
+        EditColorPicker?.Invoke(picker);
+        return Task.FromResult(picker.Result);
+    }
+
     public Task ShowDefineMacroAsync(DefineMacroViewModel macro)
     {
         DefineMacros.Add(macro);

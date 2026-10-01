@@ -903,8 +903,16 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         UpdateTimers();
         if ((_session as ClientMudSession)?.Scripting is not { } scripting) return;
         StatusStrip.Refresh(_session!.Profile, scripting.TryExpand, scripting.TryEvaluate);
-        foreach (var b in Buttons) b.RefreshCaption();
+        foreach (var b in Buttons)
+        {
+            b.RefreshCaption();
+            b.RefreshValue(); // cMUD's Value expression
+        }
     }
+
+    /// <summary>A button's Value expression, evaluated by the session's scripting (null: no session or an error).</summary>
+    private string? EvaluateButtonValue(string expression) =>
+        (_session as ClientMudSession)?.Scripting is { } scripting ? scripting.TryEvaluate(expression) : null;
 
     /// <summary>ESC: stops every running script of the session.</summary>
     public void AbortScripts()

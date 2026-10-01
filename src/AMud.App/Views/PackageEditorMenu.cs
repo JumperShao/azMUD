@@ -33,6 +33,9 @@ public interface IPackageEditorActions
 
     /// <summary>Editor › Find Again.</summary>
     void FindAgainInScript();
+
+    /// <summary>Edit › Insert Colour… (cMUD's colour picker): a colour's name or <c>$RRGGBB</c> at the caret of the focused script or box.</summary>
+    Task InsertColorAsync() => Task.CompletedTask;
 }
 
 /// <summary>
@@ -136,6 +139,7 @@ public static class PackageEditorMenu
             Item("Cut", new AsyncRelayCommand(view.CutAsync), Gesture(Key.X)),
             Item("Copy", new AsyncRelayCommand(view.CopyAsync), Gesture(Key.C)),
             Item("Paste", new AsyncRelayCommand(view.PasteAsync), Gesture(Key.V)),
+            Item("Insert Colour…", new AsyncRelayCommand(view.InsertColorAsync)),
             Separator(),
             Check("Enabled", vm.ToggleEnabledCommand, () => vm.Selected?.Enabled == true),
             Item("Export Selection to XML…", vm.ExportSelectionXmlCommand),

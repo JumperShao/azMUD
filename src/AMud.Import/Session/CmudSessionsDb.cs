@@ -15,8 +15,9 @@ namespace AMud.Import.Session;
 /// name next to <c>sessions.db</c> when that exists, else the recorded value.</param>
 /// <param name="LastConnected">When the session last connected (<c>chardb.LastTime</c>, cMUD's local time), if recorded.</param>
 /// <param name="TotalSeconds">How long it has been connected in all (<c>chardb.Secs</c>, cMUD's Total Time), 0 if not recorded.</param>
+/// <param name="PromptPassword">Edit Session's "Prompt for password" (<c>chardb.PromptPass</c>, <c>Y</c>/<c>N</c> in the 2021 file).</param>
 public sealed record CmudSessionRecord(string Name, string Host, int Port, string? Character, string? Password, string? PackagePath, string? Folder,
-    DateTime? LastConnected = null, long TotalSeconds = 0);
+    DateTime? LastConnected = null, long TotalSeconds = 0, bool PromptPassword = false);
 
 /// <summary>
 /// Reads cMUD's global session list, <c>sessions.db</c> in cMUD's data folder. cMUD 3.x's schema (VERIFIED from the
@@ -81,7 +82,8 @@ public static class CmudSessionsDb
             var package = Blank(Text(Get(row, "Filename")));
             var last = Time(Get(row, "LastTime"));
             var seconds = Int(Get(row, "Secs")) is { } secs and > 0 ? secs : 0;
-            result.Add(new CmudSessionRecord(title, host, port, character, password, package, SessionFolder(package, dataFolder), last, seconds));
+            var prompt = Text(Get(row, "PromptPass"))?.Trim().ToUpperInvariant() is "Y" or "YES" or "T" or "TRUE" or "1" or "-1";
+            result.Add(new CmudSessionRecord(title, host, port, character, password, package, SessionFolder(package, dataFolder), last, seconds, prompt));
         }
         return result;
     }

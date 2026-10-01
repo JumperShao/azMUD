@@ -53,7 +53,11 @@ public partial class App : Application
             var windows = new WindowService(window, library);
             var vm = new MainWindowViewModel(library, SessionFactory, windows, ImportService, new JsonPreferencesStore());
             window.DataContext = vm;
+            // "Prompt for password" asks Touch ID or the Mac's password (LocalAuthentication) where there is one.
+            vm.SystemAuthenticator = MacLocalAuthentication.TryCreate();
             NativeMenu.SetMenu(this, MainMenu.BuildApplicationMenu(vm));
+            // The Dock icon's menu: the recent sessions (aMUD's stand-in for cMUD's desktop session icons).
+            if (PlatformInfo.IsMacOS) NativeDock.SetMenu(this, MainMenu.BuildDockMenu(vm));
             // cMUD's WindowLeft/Top/Width/Height: the window opens where it was (RestoreWindow).
             WindowPlacement.Restore(window, vm.Prefs);
             window.Closing += (_, e) =>

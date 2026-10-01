@@ -1290,6 +1290,13 @@ public sealed class ButtonNodeViewModel(Button model, SettingsEditorViewModel ow
         set => Set<Button, string?>(m => m.ToolTip, (m, v) => m.ToolTip = v, string.IsNullOrEmpty(value) ? null : value);
     }
 
+    /// <summary>cMUD's Value: an expression that sets the button's state (0 off, 1 on; a multi-state button's state number).</summary>
+    public string? ValueExpression
+    {
+        get => ButtonAppearance.ValueExpression(M);
+        set => Set<Button, string?>(ButtonAppearance.ValueExpression, ButtonAppearance.SetValueExpression, string.IsNullOrWhiteSpace(value) ? null : value);
+    }
+
     public string? OffCaption
     {
         get => M.OffCaption;

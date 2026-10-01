@@ -23,7 +23,7 @@ client session gets both script engines (see *Scripting* below).
 | --- | --- |
 | `Session/` | `IMudSession` (UI-facing session adapter), `ISessionFactory`, `ClientMudSession` + `ClientSessionFactory` (real AMud.Client sessions), `AutoLog` + `AutoLogDetector` (cMUD's AutoLog class and login detection), `AvaloniaScriptDispatcher` (UI thread = script thread), `LoopbackMud` (in-process scripted GMCP MUD + matching map, for `--loopback`, tests and the tour), `DemoSession` (fake MUD) + `DemoAnsi` |
 | `Sound/` | `ISoundPlayer` / `ISoundPlayback` with `MacSoundPlayer` (`afplay`, `NSBeep`), `WindowsSoundPlayer` (winmm MCI, `MessageBeep`), `LinuxSoundPlayer` (`ffplay`/`paplay`/`pw-play`/`aplay`) and `NullSoundPlayer`; `SoundManager` (MSP/MXP rules, #PLAY, #BEEP, #MEDIA, downloads); `SoundList` (cMUD's MSP Sounds list) |
-| `Spelling/` | `ISpellChecker` with `MacSpellChecker` (`NSSpellChecker` through the Objective-C runtime) and `HunspellSpellChecker` (WeCantSpell.Hunspell, the bundled en_US dictionary in `Dictionaries/`, SCOWL's permissive licence beside it); `CommandLineSpelling` (cMUD's command-line rules); `ScriptSpellingRenderer` (the script editor's underlines) |
+| `Spelling/` | `ISpellChecker` with `MacSpellChecker` (`NSSpellChecker` through the Objective-C runtime) and `HunspellSpellChecker` (WeCantSpell.Hunspell, the bundled en_US dictionary in `Dictionaries/`, SCOWL's permissive licence beside it); `CommandLineSpelling` (cMUD's command-line rules and Auto Correct); `AutoCorrectList` (the auto-correct list and its defaults); `ScriptSpellingRenderer` (the script editor's underlines) |
 | `Preferences/` | the preferences registry: `PreferenceDefinition` (id, category, page, kind, default, scope, storage, target, timing), `PreferenceCatalog` (every preference, under cMUD's `%pref` IDs), `PreferenceService` (values, the session → All sessions → default fallback, change notification, `%pref`, profile migration), `ColorSchemes` (`ColorScheme`, `ColorSchemeLibrary`: the built-in and saved colour schemes), `PreferenceSecrets` (secret preferences in the credential store: the proxy passwords), `ConnectionPreferences` (the proxy preferences as the client's `ProxySettings`); see *Preferences* |
 | `Scripting/` | `SessionScripting` (a session's zScript + Lua engines, per-profile folders), `ZScriptBridge` (Lua's `IZScriptBridge` over `ZScriptEngine`), `ScriptAssistance` (the script editor's code completion, hints and F1 topic; + `ScriptLinks.cs`: the links from names to settings), `ScriptText` (code and string/comment masks, foldable blocks, indentation guides, brace matching), `ScriptFormatter` (Reformat script, with `ScriptFormatOptions`: cMUD's `pp…` preferences) |
 | `Mapping/` | `SessionMapper`: one session ↔ its map (open/create/save, GMCP/MXP/text room data, failure messages, movement, mapper events, Fast/Safe/Slow walking, per-profile `MapperSettings`) |
@@ -574,7 +574,11 @@ while something urgent is sent. **F1** opens the command reference at the word a
 line's first word; `CommandInputViewModel.HelpTopicAtCaret`); a macro on F1 wins. **Ctrl+R** toggles parsing (cMUD's
 "toggle parsing", also Options › Parse, `#VERBATIM`, `%pref(DoParse)`): with parsing off the line goes to the MUD
 as typed, a "No parse" badge sits left of the command line, its border turns amber and the status bar says NO PARSE
-(`SessionViewModel.IsParsing` follows `ZScriptEngine.ParsingChanged`). **Ctrl+K** checks the line's syntax with the
+(`SessionViewModel.IsParsing` follows `ZScriptEngine.ParsingChanged`). The **Smart command line** (cMUD's `SmartCom`,
+Preferences › User Interface › Command line, per session, on; `ZScriptEngine.SmartCommandLine`): a line that does not
+compile and whose first word is neither a #command nor an alias goes to the MUD as typed instead of reporting the error
+(cMUD 3's change log), and `name:` sends to a window only while one of that name is open; off, the line is always
+parsed as a script. Spaces, quotes and `&xxx` in MUD text are kept either way. **Ctrl+K** checks the line's syntax with the
 parser (the session's special characters; Lua in the Lua command line): the status bar shows the first problem and the
 caret goes to it. cMUD's **clock** is at the right of the command line (`Clock`, on by default; `TwentyFourhr`, off: a
 12-hour clock with am/pm; `CommandLineClock`), the status bar shows the caret's **column** (`ColumnNum`, off by default),
@@ -632,6 +636,11 @@ dictionary.txt` with Hunspell) and Ignore. The checker is macOS's `NSSpellChecke
 Objective-C runtime: the user's languages and learned words), elsewhere Hunspell with the bundled en_US dictionary
 (`HunspellSpellChecker`, embedded; loaded when first needed). `SpellCheckEditor` (off by default) underlines misspelled
 words in the script editor's quoted text and comments (`ScriptSpellingRenderer`, an AvaloniaEdit background renderer).
+Auto Correct (`AutoCorrect`, off by default as in cMUD) replaces a word of the auto-correct list as the space or
+punctuation after it is typed (`OnTextInput`) and the last word at Enter, in the case it was typed (Teh → The, TEH → THE),
+skipping script syntax as the checker does and the first word with `IgnoreFirst`. The list is the `AutoCorrectList`
+preference (one `typo=correction` per line, on the Spelling page; `AutoCorrectList.DefaultText` is the common slips aMUD
+starts with), and a misspelled word's Auto-Correct submenu replaces it and adds the pair to the list.
 The command line has its own font (cMUD's `InputFontName`/`InputFontSize`; empty: the output's) and the status window
 too (`StatusFontName`/`StatusFontSize`), and so do the script editors (cMUD's Text Editor style, `EditorFontName`/
 `EditorFontSize`: the package editor's script boxes, its XML view and the other `ScriptEditor`s, through the app resources
@@ -680,7 +689,7 @@ search the history by it), text size); Options
 (General…, Colours…, Fonts…, Sounds… — the Preferences window at that page —, Theme ▸ Dark/Light/Follow the System,
 Parse (Ctrl+R), Lua Command Line, Enable Triggers (#IGNORE), Session Properties…, Map Preferences…, Set Up
 Auto-Login…, MSP Sounds…); Actions (Make Alias…, Record Alias (#RECORD), Record Path, Speedwalk to Path… (cMUD's Ctrl-S:
-⌘S / Ctrl+S), Simple Trigger Wizard…, Make Trigger…, Define Macro Key…, Make Button… (cMUD's Ctrl-B: ⌘B / Ctrl+B), Add Tab Word…, Define Status Bar…, Tick Timer… (its
+⌘S / Ctrl+S), Simple Trigger Wizard…, Make Trigger…, Define Macro Key…, Make Button… (cMUD's Ctrl-B: ⌘B / Ctrl+B), Add Tab Word…, Pick Colour… (cMUD's Ctrl-I "pick color": ⌘I / Ctrl+I; `ColorPickerViewModel`: zMUD's sixteen colours, the HTML names and sliders; a named colour is inserted at the caret as its name, any other as `$RRGGBB`; the package editor's Edit › Insert Colour… does the same in a script), Define Status Bar…, Tick Timer… (its
 preferences), Sync Timer (#TS), Send File To Server… (the lines sent as they are), Execute Script… (a zScript or `.lua`
 file run in the session)); Tools (AutoMapper, Map ▸ (Mapper Window, Stay on Top, Dock at Top, Map Edit Mode, Open/New/Save/Import Map, Export Map
 Image), Room Properties…, Command History… (cMUD's Ctrl-H; ⌘Y on macOS, where ⌘H hides the application), Script Debugger, Status Window, Statistics… (`SessionStatistics`:
@@ -700,7 +709,7 @@ show (a class with the sub-menu option, `#CLASS name {menu}`, or the class of a 
 the class. Choosing an item runs its script as the right-click menu does (%caption is its caption). The menu follows the
 active tab and is rebuilt when its menus, classes or buttons change (`MainWindowViewModel.ScriptMenusChanged`) and as
 it opens, so captions such as `HP @hp` show the values then. cMUD items aMUD does not have are left out rather than shown
-disabled (Print Setup, the thesaurus, the database, FTP, the Editor (cMUD's plain file editor), the colour picker, the
+disabled (Print Setup, the thesaurus, the database, FTP, the Editor (cMUD's plain file editor), the
 message log, Windows themes, the licence and update items). Check marks are refreshed as a menu opens. On Windows and Linux, where the menu shortcuts use Ctrl,
 cMUD's Ctrl+R and Ctrl+K belong to the command line, so Reconnect is Ctrl+Shift+R and Empty Scrollback is Ctrl+J (cMUD's
 "clear window"). The window icon is
@@ -724,7 +733,24 @@ them), the session folder found next to `sessions.db` when the recorded Windows 
 heuristic (every table with a host column) for other files; sessions whose name is already in the list are
 skipped, passwords go to the credential store. Persisted via `IProfileStore` → `NativeProfileStore`, one session folder
 per profile (`~/.aMUD/sessions/<session>/session.amud.json`, see *Where aMUD keeps your data*). A "Demo World" profile
-is created on first run. Each session shows its **icon** (cMUD's Image file, `Profile.SessionIcon`: an image file,
+is created on first run. **Prompt for password** (cMUD's Edit Session › Character option; `SessionProtection`, the profile's
+`amud.promptPassword`, imported from `sessions.db`'s `PromptPass`): a checkbox under the password, a draft like the other
+fields and only with a password. A protected session's properties are hidden behind Unlock… in the list, and Connect,
+Open Offline, Duplicate and Delete ask first (once while the list is open); File › Open Recent, the Dock menu, `#SESSION`,
+`--connect`, `RestoreSessions` and a composite's members ask too (`MainWindowViewModel.ConfirmSessionAccessAsync`). The
+check is Touch ID or the Mac's password (`MacLocalAuthentication`: LocalAuthentication's `LAContext` through the
+Objective-C runtime, its reply in a global Objective-C block), else the session's password in a popup, as cMUD asks.
+**Folders** (cMUD's "Using folders"; `SessionsViewModel.Folders.cs`): New Folder (also in
+the list's right-click menu) makes a folder in the one shown; a session dragged onto a folder, or moved with its
+right-click Move to Folder ▸, goes in it, and onto ".." out of it (saved at once: the folder is the profile's
+`amud.listFolder` option, `SessionListFolders`, not part of the draft); a double-click opens a folder; a folder's
+right-click menu renames or deletes it (its sessions and folders move to the folder above; cMUD's help does not say
+what its delete does); **Show All** lists every session wherever it is. The folder list and Show All are kept in the
+preferences (`AppPreferences.SessionFolders`, `SessionsShowAll`), so an empty folder stays; a new session goes in the
+folder shown, and selecting a session opens its folder. cMUD's own folders are not imported from `sessions.db`
+(`FolderIndex` and `RecKind` are in its schema, but no sample has a folder). **File › Open Recent** and, on macOS, the
+**Dock icon's menu** (`MainMenu.BuildDockMenu`, Avalonia's `NativeDock`) stand in for cMUD's desktop session icons:
+the ten sessions connected last (cMUD's Last Connected), newest first, then Sessions…; choosing one opens it. Each session shows its **icon** (cMUD's Image file, `Profile.SessionIcon`: an image file,
 absolute or in the session's folder, 32×32; Browse… picks one; cMUD's built-in image names such as `cmudicon` show the
 session's initial, `SessionIcons`) and has **notes** (cMUD's Notes tab: `amud.notes`, an imported session folder's
 description until edited, `SessionNotes`), edited in the details and shown under the list when it is selected (a
@@ -902,12 +928,19 @@ attributes, definition, line tag, flag), each with cMUD's checkbox (off: its tag
 kept in the session's `MXPDisabledElements`), and the entities (a PRIVATE one's value hidden), filtered by origin; it
 reads them again when it is shown and on Refresh.
 
-**Help** (`HelpLibrary`, `HelpWindow`; #HELP [topic], Help › Commands and Functions, F1 / ⇧⌘?) — `docs/reference`
-(commands, functions, language, mapper) is embedded and split into topics at its headings. #HELP finds a topic as
-cMUD finds commands (`#al` and `alias` both find #ALIAS; `len` finds %len), else searches the text. The window has a
-search box, the topic list and the topic rendered from its Markdown (headings, lists, tables, code, bold, italics);
-"Search the online cMUD help" opens zuggsoft's knowledge base (`https://www.zuggsoft.com/kb/cmud?search=…`), which is
-also used when the reference is missing.
+**Help** (`HelpLibrary`, `HelpViewModel`, `HelpWindow`; #HELP [topic], the Help menu, F1 / ⇧⌘?) — aMUD's user guide
+(`docs/guide/amud-user-guide.md`: Welcome, Getting started, the sessions list, importing from cMUD and zMUD, the command
+line, the mapper, packages, preferences, the differences from cMUD and where the data is) and `docs/reference`
+(commands, functions, language, mapper) are embedded and split into topics at their headings; Help › Contents opens
+the guide's Welcome, and Help › Getting Started, Importing from cMUD and zMUD and Differences from cMUD its topics.
+#HELP finds a topic as cMUD finds commands (`#al` and `alias` both find #ALIAS; `len` finds %len), else searches the
+text. The window has a search box, the topic list and the topic rendered from its Markdown (headings, lists, tables,
+code, bold, italics). **Links**: a Markdown link `[text](topic title)` and a `#command` or `%function` in backticks
+that has a topic (`HelpLibrary.FindExact`) are drawn as links (the theme's link colour, underlined); a click opens the
+topic, clearing a search that hides it. **Back and Forward** (the buttons over the topic; ⌘[ and ⌘] on macOS,
+Alt+Left and Alt+Right elsewhere) go through the topics read, as a browser does (a new topic drops the ones after
+it; the search's first match is not a step). "Search the online cMUD help" opens zuggsoft's knowledge base
+(`https://www.zuggsoft.com/kb/cmud?search=…`), which is also used when the reference is missing.
 
 **Package editor** (`SettingsEditorWindow`, `SettingsEditorViewModel`; View › All Settings, ⇧⌘E, #EDITOR) —
 modelled on cMUD's Package Editor (its layout and workflow, restyled to the aMUD theme, dark or light):
@@ -1190,7 +1223,9 @@ Stacked (under the previous button) and Align Right, and the tooltip. Push and t
 captions), multi-state buttons as cMUD numbers them — 0 the master state, 1.. the states of the "on caption",
 "off command" and on-colour string lists; the button shows the current state's caption and colour, its menu picks a
 state and runs its command, `#BUTTON n` moves to the next, the number goes to the state variable and a script changing
-the variable changes the state — separators, menu buttons listing the class's `MenuItem`s with sub-menus; captions,
+the variable changes the state; cMUD's **Value** expression (#BUTTON's Value-expression, Lua's `boolval`, the XML's
+`<expr>`; `ButtonAppearance.ValueExpression`, the package editor's Value field) sets a toggle's (0 off, non-zero on) or a
+multi-state button's state each time the session's values change (with the status bar's refresh) — separators, menu buttons listing the class's `MenuItem`s with sub-menus; captions,
 tooltips and menu captions are expanded with zScript. Auto Position off (`button.autoPos` false: #BUTTON's AutoPos
 "if blank, then the AutoPosition option is selected", the XML's `autopos`) puts a button at its Left and Top
 (`button.left`, `button.top`) on its bar (`ButtonBarViewModel.Positioned`, laid out by `Controls/ButtonCanvas`, which
@@ -2024,8 +2059,8 @@ and appends the flood measurements to `flood-timing.txt`.
   moves it); `%autohide` leaves floating windows alone; closed windows' contents are not kept (a restored named window
   starts empty, as in cMUD). cMUD layouts are imported from `.xly` files; cMUD's toolbar layout (`.tbz`) is not.
 
-* Buttons: Auto Position off (cMUD's Top and Left) is not honoured (buttons are placed in order), cMUD's built-in
-  images are not available (a button naming one shows no image), and the Value expression does not drive the state.
+* Buttons: cMUD's built-in images are not available (a button naming one shows no image). A Value expression sets the
+  state shown but does not write the button's variable (cMUD's help does not say whether it does).
   Gauges without a Toolbar option are drawn in the status strip rather than on bar 1.
 * Scripting UI: #IMAGE shows one image at a time in a pane (cMUD's popup). MXP images (and `ISMAP` image maps) are inline,
   but Pueblo's `<IMG>` is not read. %iconstate cannot change the macOS Dock icon (the tab shows it). #AFK uses the default password
@@ -2054,9 +2089,8 @@ and appends the flood measurements to `flood-timing.txt`.
   when it moves (the output returns to its end, a docked panel's view is new; the command line's text carries over);
   Window › Stay on Top and Transparency apply to the main window only; a session reopens in its own window only
   through its own layout (composite sessions and `RestoreSessions` included), and one that is the only session then leaves
-  an empty tab in the main window. The sessions list has no folders.
-  Spell checking has no auto-correct list, and the script editor's underlines offer no suggestions (Editor › Check
-  spelling… does). Pueblo is not supported. `sessions.db` is read heuristically (its schema is not documented); the Windows and Linux sound
+  an empty tab in the main window.
+  The script editor's spelling underlines offer no suggestions (Editor › Check spelling… does). Pueblo is not supported. `sessions.db` is read heuristically (its schema is not documented); the Windows and Linux sound
   players and credential stores are written against the platform APIs but only the macOS ones were run.
 * Mapper:
   * bends do not move with rooms that are dragged; the zone list and the favourites

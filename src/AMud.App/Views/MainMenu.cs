@@ -54,7 +54,7 @@ public static class MainMenu
     /// </summary>
     /// <remarks>
     /// cMUD items aMUD does not have are left out rather than shown disabled: Print Setup (the print dialog has it), the
-    /// thesaurus, the database, FTP, the Editor (cMUD's plain file editor), the colour picker, the message log, Windows
+    /// thesaurus, the database, FTP, the Editor (cMUD's plain file editor), the message log, Windows
     /// themes, and the licence and update items.
     /// </remarks>
     public static NativeMenu BuildWindowMenu(MainWindowViewModel vm, IEditActions edit, Window? lifetime = null)
@@ -92,9 +92,15 @@ public static class MainMenu
         NativeMenuItemSeparator Separator() => new();
 
         // ---------------------------------------------------------------- File
+        // Open Recent: the sessions connected last (aMUD's stand-in for cMUD's desktop session icons), rebuilt as it opens.
+        var recent = new NativeMenu();
+        void RebuildRecent() => FillRecent(recent, vm);
+        RebuildRecent();
+        recent.Opening += (_, _) => RebuildRecent();
         var file = Menu(
             Item("New Connection…", vm.NewSessionCommand, Gesture(Key.N)),
             Item("Open Session…", vm.ConnectCommand, Gesture(Key.O)),
+            Submenu("Open Recent", recent),
             Item("Save Session As…", vm.SaveSessionAsCommand),
             Separator(),
             // Ctrl+R is cMUD's parse toggle, so on Windows and Linux Reconnect takes Ctrl+Shift+R.
@@ -219,6 +225,8 @@ public static class MainMenu
             Item("Define Macro Key…", vm.DefineMacroCommand),
             Item("Make Button…", vm.MakeButtonCommand, Gesture(Key.B)),
             Item("Add Tab Word…", vm.AddTabWordCommand),
+            // cMUD's Ctrl-I "pick color" (⌘I on macOS).
+            Item("Pick Colour…", vm.PickColorCommand, Gesture(Key.I)),
             Item("Define Status Bar…", vm.DefineStatusBarCommand),
             Separator(),
             Item("Tick Timer…", vm.ShowTickTimerCommand),
@@ -364,6 +372,11 @@ public static class MainMenu
         var help = Menu(
             Help("Contents", null),
             Help("Search…", null),
+            // aMUD's own user guide.
+            Help("Getting Started", "Getting started"),
+            Help("Importing from cMUD and zMUD", "Importing from cMUD and zMUD"),
+            Help("Differences from cMUD", "Differences from cMUD"),
+            Separator(),
             Help("Language Reference", "zScript language reference"),
             Help("Mapper Reference", "cMUD automapper"),
             Separator(),
@@ -412,6 +425,8 @@ public static class MainMenu
             RefreshChecks();
         }
         void OnSessionsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => RebuildWindow();
+        void OnRecentChanged(object? sender, EventArgs e) => RebuildRecent();
+        vm.RecentSessionsChanged += OnRecentChanged;
         vm.PropertyChanged += OnPropertyChanged;
         vm.PanelsChanged += OnPanelsChanged;
         vm.Sessions.CollectionChanged += OnSessionsChanged;
@@ -419,6 +434,7 @@ public static class MainMenu
             lifetime.Closed += (_, _) =>
             {
                 vm.PropertyChanged -= OnPropertyChanged;
+                vm.RecentSessionsChanged -= OnRecentChanged;
                 vm.PanelsChanged -= OnPanelsChanged;
                 vm.Sessions.CollectionChanged -= OnSessionsChanged;
                 vm.MacrosChanged -= OnMacrosChanged;
@@ -438,6 +454,37 @@ public static class MainMenu
         ];
         ScriptMenuBar.Attach(vm, bar, lifetime); // the session's #MENU items and menu classes, while it has some
         return bar;
+    }
+
+    /// <summary>The recent sessions as items of <paramref name="menu"/> (the sessions list when there are none yet).</summary>
+    private static void FillRecent(NativeMenu menu, MainWindowViewModel vm)
+    {
+        menu.Items.Clear();
+        var recent = vm.RecentSessions();
+        foreach (var profile in recent)
+            menu.Items.Add(new NativeMenuItem(profile.Name) { Command = vm.OpenRecentCommand, CommandParameter = profile });
+        if (recent.Count == 0) menu.Items.Add(new NativeMenuItem("No Recent Sessions: Open Session…") { Command = vm.ConnectCommand });
+    }
+
+    /// <summary>
+    /// The Dock icon's menu (macOS; cMUD's desktop session icons open a session directly): the recent sessions, then the
+    /// sessions list. AppKit adds the window list, Options and Quit.
+    /// </summary>
+    public static NativeMenu BuildDockMenu(MainWindowViewModel vm)
+    {
+        var menu = new NativeMenu();
+        void Rebuild()
+        {
+            menu.Items.Clear();
+            foreach (var profile in vm.RecentSessions())
+                menu.Items.Add(new NativeMenuItem(profile.Name) { Command = vm.OpenRecentCommand, CommandParameter = profile });
+            if (menu.Items.Count > 0) menu.Items.Add(new NativeMenuItemSeparator());
+            menu.Items.Add(new NativeMenuItem("Sessions…") { Command = vm.ConnectCommand });
+        }
+        Rebuild();
+        vm.RecentSessionsChanged += (_, _) => Rebuild();
+        menu.Opening += (_, _) => Rebuild();
+        return menu;
     }
 
     private static KeyGesture Gesture(Key key, KeyModifiers extra = KeyModifiers.None) => new(key, Primary | extra);

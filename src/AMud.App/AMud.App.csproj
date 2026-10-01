@@ -36,6 +36,7 @@
     <!-- Assets/aMUD.png is a copy of build/icon/png/aMUD-256.png: the window icon on Windows and Linux. -->
     <AvaloniaResource Include="Assets\**" />
     <!-- The command reference (#HELP, Help › Command Reference) is docs/reference, embedded. -->
+    <EmbeddedResource Include="..\..\docs\guide\amud-user-guide.md" LogicalName="Help.amud-user-guide.md" />
     <EmbeddedResource Include="..\..\docs\reference\zscript-commands.md" LogicalName="Help.zscript-commands.md" />
     <EmbeddedResource Include="..\..\docs\reference\zscript-functions.md" LogicalName="Help.zscript-functions.md" />
     <EmbeddedResource Include="..\..\docs\reference\zscript-language.md" LogicalName="Help.zscript-language.md" />

@@ -44,7 +44,7 @@ All of these can be changed per session (Preferences > Scripting > Special Chara
 | `&` | Database char | `&Field` = a field of the current record (`%rec`). In trigger patterns, `&var` captures into a variable (§9.1). |
 | `` ` `` | Line quote char | At the start of a line, sends the whole line to the MUD verbatim |
 
-The **Smart Command Line** preference (default on) lets text typed at the command line be sent verbatim when it does not look like a script. The heuristics are UNVERIFIED. This applies to the command line only, not to stored scripts.
+The **Smart Command Line** preference (default on) lets text typed at the command line be sent verbatim when it does not look like a script. The help does not describe the checks; cMUD 3's change log does: a line that "doesn't compile and the first word isn't an alias or command" is "sent to the MUD verbatim instead of displaying the parse error message", and the smart command line "no longer strips spaces or quotes unless the first word on the command line is a valid alias (or command)" and keeps `&xxx` text. aMUD also treats `name:` as a window only when that window is open. This applies to the command line only, not to stored scripts.
 
 ## 3. Lexical structure and statements
 

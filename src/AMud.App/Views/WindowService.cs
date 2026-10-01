@@ -33,7 +33,21 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
         {
             DefaultPackages = shell?.Prefs.Get("DefPackages", null).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [],
         };
+        if (shell is not null)
+        {
+            // cMUD's folders and Show All, kept in the preferences.
+            vm.LoadFolders(shell.Preferences.SessionFolders, shell.Preferences.SessionsShowAll);
+            vm.SaveFolders = (folders, showAll) =>
+            {
+                shell.Preferences.SessionFolders = [.. folders];
+                shell.Preferences.SessionsShowAll = showAll;
+                shell.SavePreferences();
+            };
+        }
         var dialog = new SessionsWindow { DataContext = vm };
+        // "Prompt for password": Touch ID or the Mac's password, else the session's password in a popup over the list.
+        vm.Unlock = (profile, access) => SessionProtection.UnlockAsync(profile, library.EnsurePassword(profile), access, shell?.SystemAuthenticator,
+            caption => ScriptDialogs.CreatePrompt(caption, null, password: true).ShowDialog<string?>(dialog));
         vm.PickFile = async (title, filters) =>
         {
             var files = await dialog.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
@@ -134,6 +148,12 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
             };
             return w;
         });
+
+    public Task<string?> PickColorAsync(ColorPickerViewModel picker) => PickColorAsync(picker, Owner);
+
+    /// <summary>The colour picker over <paramref name="over"/> (the package editor's own window, for its scripts).</summary>
+    public static async Task<string?> PickColorAsync(ColorPickerViewModel picker, Window over) =>
+        await new ColorPickerWindow { DataContext = picker }.ShowDialog<string?>(over);
 
     public async Task ShowDefineMacroAsync(DefineMacroViewModel macro)
     {
