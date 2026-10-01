@@ -162,9 +162,37 @@ public sealed partial class PortalsViewModel : ViewModelBase
             : $"missing room {roomId}";
 }
 
-/// <summary>A room of the spreadsheet view.</summary>
-public sealed record RoomRow(MapRoom Room, string Zone, int Exits)
+/// <summary>The cells of the spreadsheet view that can be edited.</summary>
+public enum RoomField
 {
+    Vnum,
+    Name,
+    ShortName,
+    Level,
+    Position,
+}
+
+/// <summary>
+/// A room of the spreadsheet view. The plain properties are the room as stored (sorting and filtering use them); the
+/// <c>…Cell</c> properties are what the cells show and edit: the room's value, or the edit not saved yet
+/// (<see cref="RoomListViewModel.SaveChanges"/>).
+/// </summary>
+public sealed class RoomRow : ObservableObject
+{
+    private readonly RoomListViewModel? _owner;
+
+    public RoomRow(MapRoom room, string zone, int exits, RoomListViewModel? owner = null)
+    {
+        Room = room;
+        Zone = zone;
+        Exits = exits;
+        _owner = owner;
+    }
+
+    public MapRoom Room { get; }
+    public string Zone { get; }
+    public int Exits { get; }
+
     public int Key => Room.Id;
     public int Vnum => Room.Vnum;
     public string Name => Room.Name.Length > 0 ? Room.Name : "(unnamed)";
@@ -178,17 +206,78 @@ public sealed record RoomRow(MapRoom Room, string Zone, int Exits)
     public string LevelText => Level.ToString("+0;-0;0", CultureInfo.InvariantCulture);
     public string PositionText => string.Create(CultureInfo.InvariantCulture, $"{X}, {Y}");
     public string ExitsText => Exits.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>The cells can be edited (Map mode or Edit map; see <see cref="RoomListViewModel.CanEdit"/>).</summary>
+    public bool CanEdit => _owner?.CanEdit == true;
+
+    /// <summary>The cells are read only.</summary>
+    public bool IsReadOnly => !CanEdit;
+
+    public string VnumCell { get => Cell(RoomField.Vnum); set => SetCell(RoomField.Vnum, value); }
+    public string NameCell { get => Cell(RoomField.Name); set => SetCell(RoomField.Name, value); }
+    public string ShortNameCell { get => Cell(RoomField.ShortName); set => SetCell(RoomField.ShortName, value); }
+    public string LevelCell { get => Cell(RoomField.Level); set => SetCell(RoomField.Level, value); }
+    public string PositionCell { get => Cell(RoomField.Position); set => SetCell(RoomField.Position, value); }
+
+    /// <summary>The row has edits not saved yet (shown in bold).</summary>
+    public bool IsChanged => _owner?.HasEdits(Key) == true;
+
+    public Avalonia.Media.FontWeight Weight => IsChanged ? Avalonia.Media.FontWeight.Bold : Avalonia.Media.FontWeight.Normal;
+
+    /// <summary>The room's value of a cell, as the cell shows it.</summary>
+    public string Stored(RoomField field) => field switch
+    {
+        RoomField.Vnum => VnumText,
+        RoomField.Name => Room.Name,
+        RoomField.ShortName => Room.ShortName,
+        RoomField.Level => Room.Z.ToString(CultureInfo.InvariantCulture),
+        _ => PositionText,
+    };
+
+    private string Cell(RoomField field) => _owner?.Draft(Key, field) ?? Stored(field);
+
+    private void SetCell(RoomField field, string? value)
+    {
+        if (_owner is null || !_owner.SetDraft(this, field, value ?? "")) return;
+        OnPropertyChanged(field switch
+        {
+            RoomField.Vnum => nameof(VnumCell),
+            RoomField.Name => nameof(NameCell),
+            RoomField.ShortName => nameof(ShortNameCell),
+            RoomField.Level => nameof(LevelCell),
+            _ => nameof(PositionCell),
+        });
+        OnPropertyChanged(nameof(IsChanged));
+        OnPropertyChanged(nameof(Weight));
+    }
+
+    /// <summary>The cells' editability or values changed (the mapper's mode, a save, a revert).</summary>
+    internal void Refresh()
+    {
+        OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(IsReadOnly));
+        OnPropertyChanged(nameof(VnumCell));
+        OnPropertyChanged(nameof(NameCell));
+        OnPropertyChanged(nameof(ShortNameCell));
+        OnPropertyChanged(nameof(LevelCell));
+        OnPropertyChanged(nameof(PositionCell));
+        OnPropertyChanged(nameof(IsChanged));
+        OnPropertyChanged(nameof(Weight));
+    }
 }
 
 /// <summary>
 /// View › Spreadsheet view: the rooms as a table (the displayed zone, or every zone), sorted by any column (click its
 /// header) and filtered by text. Double-click a room (or Properties…) for its Room Properties; Show on Map centres the map
-/// on it. cMUD edits the cells in place; here a room is edited in Room Properties (one undo step), and the list follows.
+/// on it. As in cMUD, the cells (vnum, name, short name, level, position) are edited in place, but only while the map can
+/// be edited (Map mode, or Edit map on; never by Follow mode's tracking) and only as drafts: Save Changes writes them all
+/// as one undo step, Revert drops them, and closing with drafts asks first.
 /// </summary>
 public sealed partial class RoomListViewModel : ViewModelBase
 {
     private readonly MapService _map;
     private readonly int _zoneId;
+    private readonly Dictionary<int, Dictionary<RoomField, string>> _drafts = new();
 
     public RoomListViewModel(MapService map, int zoneId)
     {
@@ -221,7 +310,30 @@ public sealed partial class RoomListViewModel : ViewModelBase
 
     [ObservableProperty] public partial bool SortDescending { get; set; }
 
+    /// <summary>
+    /// The cells can be edited: the mapper is in Map mode or the map is unlocked (Edit map), as the map panel says. Off, the
+    /// cells are read only and drafts already typed wait (they cannot be saved until editing is allowed again).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EditHint))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    public partial bool CanEdit { get; set; }
+
+    /// <summary>Why the cells are read only, or how edits are kept.</summary>
+    public string EditHint => CanEdit
+        ? HasChanges ? $"{ChangeCount} change{(ChangeCount == 1 ? "" : "s")} not saved: Save Changes writes them (one undo step)." : "Edit a cell, then Save Changes."
+        : "Read only: switch the map to Map mode or Edit map to edit the cells.";
+
+    /// <summary>Why the last save stored nothing, or null.</summary>
+    [ObservableProperty] public partial string? Error { get; set; }
+
     public string Summary => Rows.Count == 1 ? "1 room" : $"{Rows.Count} rooms";
+
+    /// <summary>Edits typed and not saved.</summary>
+    public bool HasChanges => _drafts.Count > 0;
+
+    /// <summary>The cells changed and not saved.</summary>
+    public int ChangeCount => _drafts.Values.Sum(d => d.Count);
 
     /// <summary>Opens a room's Room Properties (set by the mapper panel).</summary>
     public Func<int, Task<bool>>? EditRoom { get; set; }
@@ -229,11 +341,19 @@ public sealed partial class RoomListViewModel : ViewModelBase
     /// <summary>Centres the map on a room and selects it (set by the mapper panel).</summary>
     public Action<int>? ShowRoom { get; set; }
 
+    /// <summary>Asks whether to drop the edits not saved when the window closes (set by the mapper panel); null: they are dropped.</summary>
+    public Func<Task<bool>>? ConfirmDiscard { get; set; }
+
     public event Action? CloseRequested;
 
     partial void OnAllZonesChanged(bool value) => Refresh();
 
     partial void OnFilterChanged(string value) => Refresh();
+
+    partial void OnCanEditChanged(bool value)
+    {
+        foreach (var row in Rows) row.Refresh();
+    }
 
     /// <summary>Sorts by <paramref name="column"/> (again: the other way round).</summary>
     [RelayCommand]
@@ -249,7 +369,7 @@ public sealed partial class RoomListViewModel : ViewModelBase
         Refresh();
     }
 
-    /// <summary>Reads the rooms again (after an edit).</summary>
+    /// <summary>Reads the rooms again (after an edit). Drafts not saved are kept.</summary>
     public void Refresh()
     {
         var keep = Selected?.Key;
@@ -261,7 +381,7 @@ public sealed partial class RoomListViewModel : ViewModelBase
                                      || r.ShortName.Contains(q, StringComparison.CurrentCultureIgnoreCase)
                                      || r.Vnum.ToString(CultureInfo.InvariantCulture) == q
                                      || r.Id.ToString(CultureInfo.InvariantCulture) == q);
-        var rows = rooms.Select(r => new RoomRow(r, db.Zones.Get(r.ZoneId)?.Name ?? "", db.ExitsFrom(r.Id).Count)).ToList();
+        var rows = rooms.Select(r => new RoomRow(r, db.Zones.Get(r.ZoneId)?.Name ?? "", db.ExitsFrom(r.Id).Count, this)).ToList();
         IEnumerable<RoomRow> sorted = SortColumn switch
         {
             "Key" => rows.OrderBy(r => r.Key),
@@ -281,6 +401,121 @@ public sealed partial class RoomListViewModel : ViewModelBase
         OnPropertyChanged(nameof(Summary));
     }
 
+    // ------------------------------------------------------------------ editing the cells
+
+    /// <summary>The draft of a cell, or null when it shows the room's value.</summary>
+    public string? Draft(int roomId, RoomField field) =>
+        _drafts.TryGetValue(roomId, out var cells) && cells.TryGetValue(field, out var v) ? v : null;
+
+    /// <summary>True when a room has drafts.</summary>
+    public bool HasEdits(int roomId) => _drafts.ContainsKey(roomId);
+
+    /// <summary>
+    /// Types <paramref name="value"/> into a cell (a draft until <see cref="SaveChanges"/>; the room's own value drops the draft).
+    /// False when the cells are read only.
+    /// </summary>
+    public bool SetDraft(RoomRow row, RoomField field, string value)
+    {
+        if (!CanEdit) return false;
+        Error = null;
+        if (value == row.Stored(field))
+        {
+            if (_drafts.TryGetValue(row.Key, out var cells) && cells.Remove(field) && cells.Count == 0) _drafts.Remove(row.Key);
+        }
+        else
+        {
+            if (!_drafts.TryGetValue(row.Key, out var cells)) _drafts[row.Key] = cells = new Dictionary<RoomField, string>();
+            cells[field] = value;
+        }
+        OnChangesChanged();
+        return true;
+    }
+
+    private void OnChangesChanged()
+    {
+        OnPropertyChanged(nameof(HasChanges));
+        OnPropertyChanged(nameof(ChangeCount));
+        OnPropertyChanged(nameof(EditHint));
+        SaveCommand.NotifyCanExecuteChanged();
+        RevertCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanSave() => CanEdit && HasChanges;
+
+    /// <summary>
+    /// Save Changes: checks every draft (whole numbers for the vnum and level, "x, y" for the position) and writes them as
+    /// one undo step. Nothing is written when one is wrong (<see cref="Error"/> says which), or while the cells are read only.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanSave))]
+    private void Save() => SaveChanges();
+
+    /// <summary>Save Changes (see <see cref="SaveCommand"/>); false when nothing was written.</summary>
+    public bool SaveChanges()
+    {
+        Error = null;
+        if (!CanEdit || !HasChanges) return false;
+        var db = _map.Database;
+        var edits = new List<(MapRoom Room, string Property, object Value)>();
+        foreach (var (roomId, cells) in _drafts)
+        {
+            if (db.GetRoom(roomId) is not { IsDeleted: false } room) continue; // deleted meanwhile
+            foreach (var (field, text) in cells)
+            {
+                var label = $"{(room.Name.Length > 0 ? room.Name : "Room " + room.Id)} ({room.Id})";
+                switch (field)
+                {
+                    case RoomField.Vnum when int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var vnum):
+                        edits.Add((room, nameof(MapRoom.Vnum), vnum));
+                        break;
+                    case RoomField.Level when int.TryParse(text.Trim().TrimStart('+'), NumberStyles.Integer, CultureInfo.InvariantCulture, out var z):
+                        edits.Add((room, nameof(MapRoom.Z), z));
+                        break;
+                    case RoomField.Position when ParsePosition(text) is var (x, y):
+                        edits.Add((room, nameof(MapRoom.X), x));
+                        edits.Add((room, nameof(MapRoom.Y), y));
+                        break;
+                    case RoomField.Name:
+                        edits.Add((room, nameof(MapRoom.Name), text.Trim()));
+                        break;
+                    case RoomField.ShortName:
+                        edits.Add((room, nameof(MapRoom.ShortName), text.Trim()));
+                        break;
+                    case RoomField.Position:
+                        Error = $"{label}: the position must be two whole numbers, x and y (\"240, -120\").";
+                        return false;
+                    default:
+                        Error = $"{label}: the {(field == RoomField.Vnum ? "vnum" : "level")} must be a whole number.";
+                        return false;
+                }
+            }
+        }
+        using (_map.Editor.Group("Spreadsheet edits"))
+            foreach (var (room, property, value) in edits) _map.Editor.SetProperty(room, property, value);
+        _drafts.Clear();
+        OnChangesChanged();
+        Refresh();
+        return true;
+    }
+
+    /// <summary>Revert: drops the edits not saved.</summary>
+    [RelayCommand(CanExecute = nameof(HasChanges))]
+    private void Revert()
+    {
+        _drafts.Clear();
+        Error = null;
+        OnChangesChanged();
+        foreach (var row in Rows) row.Refresh();
+    }
+
+    private static (int X, int Y)? ParsePosition(string text)
+    {
+        var parts = text.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 2
+               && int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var x)
+               && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var y)
+            ? (x, y) : null;
+    }
+
     private bool HasSelection() => Selected is not null;
 
     /// <summary>Room Properties for the selected room (double-click); the list is read again afterwards.</summary>
@@ -297,6 +532,17 @@ public sealed partial class RoomListViewModel : ViewModelBase
         if (Selected is { } row) ShowRoom?.Invoke(row.Key);
     }
 
+    /// <summary>Closes the view; with edits not saved it asks first (<see cref="ConfirmDiscard"/>). False when it stays open.</summary>
     [RelayCommand]
-    private void Close() => CloseRequested?.Invoke();
+    private Task Close() => TryCloseAsync();
+
+    /// <summary>Close (see <see cref="CloseCommand"/>); false when it stays open.</summary>
+    public async Task<bool> TryCloseAsync()
+    {
+        if (HasChanges && ConfirmDiscard is { } confirm && !await confirm()) return false;
+        _drafts.Clear();
+        OnChangesChanged();
+        CloseRequested?.Invoke();
+        return true;
+    }
 }
