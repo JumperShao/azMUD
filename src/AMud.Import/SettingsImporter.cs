@@ -6,13 +6,15 @@ using AMud.Import.Package;
 using AMud.Import.Session;
 using AMud.Import.Text;
 using AMud.Import.Xml;
+using AMud.Import.ZMud;
 
 namespace AMud.Import;
 
 /// <summary>
 /// Single entry point for importing settings. Detects the format from the file header, content and extension:
 /// cMUD <c>.pkg</c> (SQLite 3), legacy SQLite 2 packages (rejected with <see cref="UnsupportedLegacyPackageException"/>),
-/// cMUD XML, zMUD/cMUD text scripts, aMUD native JSON, cMUD mapper <c>.ini</c> files, and whole cMUD session folders.
+/// cMUD XML, zMUD/cMUD text scripts, zMUD binary <c>.MUD</c> settings files, aMUD native JSON, cMUD mapper <c>.ini</c> files,
+/// and whole cMUD session folders.
 /// </summary>
 public static class SettingsImporter
 {
@@ -32,6 +34,7 @@ public static class SettingsImporter
             SettingsFormat.ZScriptText => ZScriptTextReader.ReadFile(path, packageOptions?.ZMudSource == true),
             SettingsFormat.NativeJson => ImportNative(path),
             SettingsFormat.CmudIni => ImportIni(path),
+            SettingsFormat.ZMudSettings => ZMudSettingsReader.ReadFile(path),
             _ => throw new UnsupportedFormatException(Directory.Exists(path)
                 ? $"{path} is not a cMUD session folder (no .pkg file)."
                 : $"{Path.GetFileName(path)}: unrecognised settings format.", path),
@@ -52,12 +55,13 @@ public static class SettingsImporter
         }
 
         var ext = Path.GetExtension(path).ToLowerInvariant();
-        var head = ReadHead(path, 64 * 1024, out var binary);
+        var head = ReadHead(path, 64 * 1024, out var binary, out var bytes);
         if (binary)
         {
+            if (ZMudSettingsFile.LooksLikeMud(bytes)) return SettingsFormat.ZMudSettings;
             if (ext == ".mud")
                 throw new UnsupportedFormatException(
-                    $"{Path.GetFileName(path)} is a zMUD binary settings file; open it in cMUD (which converts it to a .pkg) and import that.", path);
+                    $"{Path.GetFileName(path)} is not a zMUD settings file aMUD can read (its header is not one of the known layouts); open it in cMUD, which converts it to a .pkg, and import that.", path);
             return SettingsFormat.Unknown;
         }
         if (ext == ".ini") return SettingsFormat.CmudIni;
@@ -79,12 +83,13 @@ public static class SettingsImporter
         return new UnsupportedLegacyPackageException(path, header);
     }
 
-    private static string ReadHead(string path, int max, out bool binary)
+    private static string ReadHead(string path, int max, out bool binary, out byte[] bytes)
     {
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         var buf = new byte[Math.Min(max, Math.Max(0, (int)Math.Min(fs.Length, max)))];
-        var n = fs.Read(buf, 0, buf.Length);
+        var n = fs.ReadAtLeast(buf, buf.Length, throwOnEndOfStream: false);
         binary = buf.AsSpan(0, n).IndexOf((byte)0) >= 0;
+        bytes = n == buf.Length ? buf : buf[..n];
         return Encoding.UTF8.GetString(buf, 0, n);
     }
 

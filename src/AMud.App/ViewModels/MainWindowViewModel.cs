@@ -466,7 +466,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
         var path = await Windows.PickFileAsync("Import cMUD settings",
         [
-            new FileFilter("cMUD packages, exports and sessions", "*.pkg", "*.xml", "*.txt", "*.ini", "*.json"),
+            new FileFilter("cMUD packages, exports and sessions, zMUD settings", "*.pkg", "*.xml", "*.txt", "*.ini", "*.json", "*.mud"),
             new FileFilter("All files", "*"),
         ]);
         if (path is null) return;

@@ -38,7 +38,7 @@ public sealed class SettingsImporterTests
 
         var mud = TempFiles.NewPath(".mud");
         File.WriteAllBytes(mud, [1, 0, 2, 0, 3]);
-        Assert.Contains("zMUD binary", Assert.Throws<UnsupportedFormatException>(() => SettingsImporter.Import(mud)).Message);
+        Assert.Contains("not a zMUD settings file aMUD can read", Assert.Throws<UnsupportedFormatException>(() => SettingsImporter.Import(mud)).Message);
 
         var junk = TempFiles.NewPath(".dat");
         File.WriteAllText(junk, "just some words");

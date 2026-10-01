@@ -22,6 +22,8 @@ public enum SettingsFormat
     CmudSessionFolder,
     /// <summary>A cMUD mapper preferences file (<c>.ini</c>).</summary>
     CmudIni,
+    /// <summary>A zMUD binary settings file (<c>*.MUD</c>), converted as cMUD converts one (docs/formats/zmud-mud-file.md).</summary>
+    ZMudSettings,
 }
 
 /// <summary>The outcome of an import: the profile, the cMUD data Core cannot hold, and any warnings.</summary>

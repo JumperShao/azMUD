@@ -120,7 +120,7 @@ public sealed class PackageLibrary(string directory)
             case SettingsFormat.NativeJson:
                 CopyAtomic(file, Path.Combine(target, NativeFileName));
                 break;
-            case SettingsFormat.CmudXml or SettingsFormat.ZScriptText:
+            case SettingsFormat.CmudXml or SettingsFormat.ZScriptText or SettingsFormat.ZMudSettings:
                 var imported = SettingsImporter.Import(file);
                 NativeProfileStore.WriteAtomic(Path.Combine(target, NativeFileName), NativeProfileSerializer.Serialize(imported.Profile));
                 File.Copy(file, Path.Combine(target, "original" + Path.GetExtension(file).ToLowerInvariant()), overwrite: true);

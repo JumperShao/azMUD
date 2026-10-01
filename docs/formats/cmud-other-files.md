@@ -353,7 +353,7 @@ The form is one command per setting, using the normal creation syntax (see `docs
 
 The per-command syntax (option lists `{prompt|nocr|case|...}`, `#VAR name value default`, `#COND` state options `{Type|Param=n}`) is the same in cMUD. The zMUD dialect differences listed in `docs/reference/zscript-language.md` apply (`[]`, `<>`, `%%1`, `|`/`&` operators, `./` vs `/` class paths). The exact layout zMUD writes (the order of settings, and quoting of the default and options arguments) is **UNVERIFIED**, because no sample export is available.
 
-The zMUD binary settings file (`*.MUD`) and its inheritance from `DEFAULT.MUD` (**future**): cMUD converts a `*.MUD` file to `*.pkg` automatically when it is set as a session's primary file. The zMUD import wizard then enables the "Auto append" option on imported aliases (help, "Aliases (Auto-append)"). The binary layout is not documented here.
+The zMUD binary settings file (`*.MUD`) and its inheritance from `DEFAULT.MUD`: cMUD converts a `*.MUD` file to `*.pkg` automatically when it is set as a session's primary file. The zMUD import wizard then enables the "Auto append" option on imported aliases (help, "Aliases (Auto-append)"). The binary layout is in [`zmud-mud-file.md`](zmud-mud-file.md); aMUD reads it (`AMud.Import/ZMud`) but does not merge `DEFAULT.MUD` in.
 
 ## 8. cMUD's data folder (`My Games/CMUD/`)
 
