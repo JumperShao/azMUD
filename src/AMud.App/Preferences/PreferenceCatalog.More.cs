@@ -135,6 +135,24 @@ public sealed partial class PreferenceCatalog
             Target = PreferenceTarget.StatusBar,
             Help = "0: the output font's size.",
         });
+        l.Add(new("EditorFontName", "Styles", "General", "Text editor: font", PreferenceKind.Font, "")
+        {
+            IsCmud = true,
+            AllowEmpty = true, Placeholder = "the monospace font",
+            AppStorage = AppSlot.Value("EditorFontName"),
+            Target = PreferenceTarget.App,
+            Help = "cMUD's Text Editor style: the package editor's script boxes, its XML view and the other script editors. " +
+                   "Empty: the monospace font.",
+            Keywords = "editor script font package",
+        });
+        l.Add(new("EditorFontSize", "Styles", "General", "Text editor: font size", PreferenceKind.Integer, "0")
+        {
+            IsCmud = true,
+            Min = 0, Max = 48, Unit = "pt",
+            AppStorage = AppSlot.Value("EditorFontSize"),
+            Target = PreferenceTarget.App,
+            Help = "0: the editors' own size (14).",
+        });
         l.Add(new("VerticalAdjust", "Styles", "Session", "Default session text: vertical space adjust", PreferenceKind.Integer, "0")
         {
             IsCmud = true,

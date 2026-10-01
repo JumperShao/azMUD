@@ -674,8 +674,13 @@
     <Setter Property="FontSize" Value="15" />
     <Setter Property="Margin" Value="0,0,0,8" />
   </Style>
-  <Style Selector="TextBox.mono, c|KeyCaptureBox, c|ScriptEditor">
+  <Style Selector="TextBox.mono, c|KeyCaptureBox">
     <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+  </Style>
+  <!-- cMUD's editor font (EditorFontName, EditorFontSize; ScriptEditorFont sets the resources). -->
+  <Style Selector="c|ScriptEditor">
+    <Setter Property="FontFamily" Value="{DynamicResource ScriptEditorFontFamily}" />
+    <Setter Property="FontSize" Value="{DynamicResource ScriptEditorFontSize}" />
   </Style>
   <Style Selector="Border.panel">
     <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
