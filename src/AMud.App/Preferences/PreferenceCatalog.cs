@@ -1541,7 +1541,8 @@ public sealed partial class PreferenceCatalog
         l.Add(M("MapPromptPattern", prompt, "capture.prompt.pattern", "Prompt trigger pattern", PreferenceKind.Text, "",
             "Always a regular expression (cMUD's PERL Regular Expression). A trigger's #TAG prompt works too.", formerly: "Prompt pattern") with { Validate = ValidRegex });
         l.Add(M("MapBlankLineEnds", prompt, "capture.prompt.blank", "A blank line ends the room", PreferenceKind.Bool, Bool(defaults.BlankLineEndsParagraph),
-            "cMUD's \"Allow blank line to trigger speedwalking as prompt\" (BlankPrompt): here a blank line ends the room's paragraph for the capture; it does not step a walk."));
+            "For the text capture, a blank line ends the room's paragraph, as a prompt does. (Allow blank line to trigger speedwalking " +
+            "as prompt, above, is cMUD's option for the walks' prompt waits.)"));
 
         l.Add(M("MapFailures", MapPreferenceCatalog.FailedMovesPage, "failures", "Messages that cancel a move", PreferenceKind.MultilineText,
             string.Join("\n", MoveFailureDetector.DefaultPatterns),
@@ -1556,6 +1557,13 @@ public sealed partial class PreferenceCatalog
             "Safe: the steps are sent in bursts, and the map moves only as the MUD confirms each room; a blocked step stops it. " +
             "Slow: one step at a time, the next only when the MUD has confirmed the last.", category: walking, formerly: "Walk mode")
             with { Choices = [new("", "The map's default (MapSpeed)"), new("Fast", "Fast"), new("Safe", "Safe"), new("Slow", "Slow")] });
+        l.Add(M("MapStepConfirm", walking, "walk.confirm", "Automatic step confirmation", PreferenceKind.Choice, nameof(StepConfirmation.Name),
+            "What confirms each step of a Safe or Slow walk in Follow mode. Match first line of room Description: the room's description " +
+            "(its name when the MUD sends no description); Match Room Name: its name (and number, with Use vNum to match rooms); Disable: only " +
+            "#OK confirms a step (a trigger of your own, or a Slow walk's timeout). Fast walks ignore the MUD's output; Map mode always reads it.",
+            category: walking)
+            with { Choices = [new(nameof(StepConfirmation.Description), "Match first line of room Description"), new(nameof(StepConfirmation.Name), "Match Room Name"),
+                new(nameof(StepConfirmation.None), "Disable automatic confirmation")] });
         l.Add(M("MapUseVnum", walking, "vnummatch", "Use vNum to match rooms", PreferenceKind.Bool, "1",
             "The MUD's room numbers (GMCP, a vnum pattern) identify the room you are in; only numbers the MUD " +
             "gave are trusted outright. Off: the mapper follows the links you walk and the room names.", category: walking));

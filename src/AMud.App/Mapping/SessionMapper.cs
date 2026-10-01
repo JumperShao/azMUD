@@ -30,6 +30,9 @@ public enum WalkResult
     NotConnected,
     UnknownLocation,
     NoPath,
+
+    /// <summary>A long walk waits for the user to confirm it (Map Preferences › Speedwalking › Warn about long speedwalks).</summary>
+    Confirming,
 }
 
 /// <summary>
@@ -628,6 +631,7 @@ public sealed class SessionMapper : IDisposable
         if (Map is not { } map) return;
         if (_settings.WalkMode is { } walkMode) map.WalkMode = (int)walkMode;
         map.Tracker.Options.UseVnumMatching = _settings.UseVnumMatching;
+        map.Tracker.Options.StepConfirmation = _settings.StepConfirmation;
         map.Tracker.Options.UpdateVnumsWhileFollowing = _settings.RecordVnumsWhileFollowing;
         var options = _settings.ToTextCaptureOptions(ResolveColor);
         // Report rooms even without a queued move: "look" and the first room after connecting locate the player
@@ -744,8 +748,9 @@ public sealed class SessionMapper : IDisposable
         // #TAG room data is complete on the prompt.
         Map?.CompleteTaggedRoom();
         if (TextCaptureActive) _capture!.ProcessLine(prompt, isPrompt: true);
-        if (_gmcpRooms || !_tags.HasData) return;
-        if (_tags.Complete() is { } obs) Track(obs);
+        if (!_gmcpRooms && _tags.HasData && _tags.Complete() is { } obs) Track(obs);
+        // A walk waiting for the prompt after a confirmed step goes on (after the room the prompt completed).
+        _walker?.OnPrompt();
     }
 
     /// <summary>
@@ -761,10 +766,17 @@ public sealed class SessionMapper : IDisposable
             _capture?.Reset();
             return;
         }
-        if (!TextCaptureActive) return;
         var isPrompt = _lastPrompt is not null && text == _lastPrompt;
-        if (isPrompt || _capture!.IsPromptLine(text)) map.CompleteTaggedRoom();
-        _capture!.ProcessLine(line, isPrompt);
+        var capturing = TextCaptureActive;
+        if (capturing)
+        {
+            if (isPrompt || _capture!.IsPromptLine(text)) map.CompleteTaggedRoom();
+            _capture!.ProcessLine(line, isPrompt);
+        }
+        // The prompt waits of Safe and Slow walks: a prompt that arrives as a line (or the capture's prompt line), and with
+        // cMUD's BlankPrompt a blank line.
+        if (isPrompt || capturing && _capture!.IsPromptLine(text) || map.Preferences.BlankPrompt && text.Trim().Length == 0)
+            _walker?.OnPrompt();
     }
 
     /// <summary>Feeds a room observation to the tracker (also used for a first room in an empty map in Map mode).</summary>
@@ -954,7 +966,15 @@ public sealed class SessionMapper : IDisposable
     /// string goes through the session input (so aliases and speedwalk processing apply); without one each command is
     /// sent in turn and reported to the tracker.
     /// </summary>
-    public WalkResult WalkTo(int roomId)
+    public WalkResult WalkTo(int roomId) => WalkTo(roomId, confirmed: false);
+
+    /// <summary>
+    /// Asks whether to walk a long path (<see cref="WalkResult.Confirming"/>): Map Preferences › Speedwalking › Warn about long
+    /// speedwalks, for walks longer than the map's <c>WarnWalkSteps</c>. Null: no warning. Set by the map panel.
+    /// </summary>
+    public Func<string, Task<bool>>? ConfirmLongWalk { get; set; }
+
+    private WalkResult WalkTo(int roomId, bool confirmed)
     {
         if (Map is not { } map) return Report(WalkResult.NoMap, "No map is open.");
         if (Client is not { IsConnected: true } client) return Report(WalkResult.NotConnected, "Not connected.");
@@ -968,11 +988,19 @@ public sealed class SessionMapper : IDisposable
         if (path is null || path.Steps.Count == 0)
             return Report(WalkResult.NoPath, $"No path to {target?.Name ?? "room " + roomId}.");
 
+        if (!confirmed && map.Preferences.WarnWalk && path.Steps.Count > map.Preferences.WarnWalkSteps && ConfirmLongWalk is { } ask)
+        {
+            _ = ConfirmThenWalkAsync(ask, roomId, $"The walk to {target?.Name ?? "room " + roomId} is {path.Steps.Count} steps long. Walk there?");
+            return WalkResult.Confirming;
+        }
+
         var mode = WalkMode;
         var walker = _walker!;
         walker.SlowTimeout = TimeSpan.FromMilliseconds(_settings.SlowWalkTimeoutMs);
         walker.TimeoutAbortsWalk = _settings.TimeoutAbortsWalk;
         walker.SafeBurst = _settings.SafeWalkBurst ?? map.Preferences.MaxSteps; // the session's burst, else the map's MaxSteps
+        walker.WaitForPromptSafe = map.Preferences.PromptStepSafe;
+        walker.WaitForPromptSlow = map.Preferences.PromptStepSlow;
         Status($"Walking to {target?.Name ?? "room " + roomId} ({path.Steps.Count} steps, {mode.ToString().ToLowerInvariant()}).");
         walker.Start(path, mode, steps => SendSteps(map, client, path, steps, mode));
         return WalkResult.Started;
@@ -999,6 +1027,13 @@ public sealed class SessionMapper : IDisposable
                 map.NotifyMove(command);
                 client.SubmitInput(command.Replace(';', '\n'));
             }
+    }
+
+    /// <summary>Walks once the user agrees (the path is found again: the character may have moved meanwhile).</summary>
+    private async Task ConfirmThenWalkAsync(Func<string, Task<bool>> ask, int roomId, string question)
+    {
+        if (await ask(question)) WalkTo(roomId, confirmed: true);
+        else Status("Walk cancelled.");
     }
 
     /// <summary>Pauses a Slow walk (cMUD <c>#PAUSE</c>).</summary>
