@@ -112,6 +112,10 @@ public sealed partial class MapperViewModel
         return true;
     }
 
+    /// <summary>File › Print: the shown zone and level to the system print dialog (<see cref="PrintMapAsync"/>).</summary>
+    [RelayCommand]
+    private Task PrintMap() => PrintMapAsync();
+
     /// <summary>File › Off / Follow / Map: the mapper mode.</summary>
     [RelayCommand]
     private void SetMode(string? mode)

@@ -226,6 +226,74 @@ public sealed partial class MapperViewModel
         return path is null ? null : ExportImage(path);
     }
 
+    /// <summary>
+    /// Prints an HTML page through the platform (the system print dialog on macOS, the browser elsewhere); the session tab
+    /// hands it File › Print's path (<see cref="Services.IWindowService.PrintHtmlAsync"/>).
+    /// </summary>
+    public Func<string, string, AMud.Core.Text.RgbColor?, Task<string>>? PrintHtml { get; set; }
+
+    /// <summary>The widest a printed map image is, in points (a page's printable width, A4 or Letter with margins).</summary>
+    public const double PrintWidth = 520;
+
+    /// <summary>
+    /// File › Print (cMUD's mapper File › Print): the shown zone and level rendered as an image, as Export Map Image does,
+    /// on a page with the zone's name and level, to the system print dialog (the output's print path, File › Print). The
+    /// image fits the page's width; its colours are the view's, and the page is the map's background.
+    /// Returns what happened, or null when there was nothing to print.
+    /// </summary>
+    public async Task<string?> PrintMapAsync()
+    {
+        if (_map is null || View.Zone is not { } zone || PrintHtml is null)
+        {
+            ActionText = "Open a map to print it.";
+            return null;
+        }
+        var name = zone.Name.Length > 0 ? zone.Name : "Zone " + zone.Id;
+        var file = Path.Combine(Path.GetTempPath(), $"amud-map-print-{Guid.NewGuid():N}.png");
+        string html;
+        try
+        {
+            MapImageExporter.RenderZoneToPng(View, file, maxSize: 3000);
+            html = MapPrintPage(name, View.Level, await File.ReadAllBytesAsync(file), View.Settings.Background);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            ActionText = "The map could not be printed: " + ex.Message;
+            return null;
+        }
+        finally
+        {
+            try { File.Delete(file); }
+            catch (IOException) { }
+        }
+        var bg = View.Settings.Background;
+        ActionText = await PrintHtml(html, $"{name} (level {View.Level})", new AMud.Core.Text.RgbColor(bg.R, bg.G, bg.B));
+        return ActionText;
+    }
+
+    /// <summary>The page File › Print prints: a title line and the map image (a data URI, scaled to <see cref="PrintWidth"/>).</summary>
+    public static string MapPrintPage(string zone, int level, byte[] png, Avalonia.Media.Color background)
+    {
+        int width = 0, height = 0;
+        if (png.Length >= 24) // the PNG header's IHDR width and height (big-endian)
+        {
+            width = png[16] << 24 | png[17] << 16 | png[18] << 8 | png[19];
+            height = png[20] << 24 | png[21] << 16 | png[22] << 8 | png[23];
+        }
+        var scale = width > PrintWidth ? PrintWidth / width : 1;
+        var w = Math.Max(1, (int)Math.Round(width * scale));
+        var h = Math.Max(1, (int)Math.Round(height * scale));
+        var luminance = 0.299 * background.R + 0.587 * background.G + 0.114 * background.B;
+        var text = luminance < 128 ? "#E6E6E6" : "#202020";
+        var bg = $"#{background.R:X2}{background.G:X2}{background.B:X2}";
+        var title = System.Net.WebUtility.HtmlEncode($"{zone} — level {level}");
+        return "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>" + title + "</title></head>\n" +
+               $"<body style=\"background:{bg};color:{text};font-family:-apple-system,Helvetica,Arial,sans-serif\">\n" +
+               $"<p style=\"font-size:11pt;font-weight:bold;margin:0 0 6pt 0\">{title}</p>\n" +
+               $"<img src=\"data:image/png;base64,{Convert.ToBase64String(png)}\" width=\"{w}\" height=\"{h}\" alt=\"{title}\">\n" +
+               "</body></html>\n";
+    }
+
     /// <summary>Writes the shown zone and level to <paramref name="path"/> as PNG; returns the path, or null on failure.</summary>
     public string? ExportImage(string path)
     {

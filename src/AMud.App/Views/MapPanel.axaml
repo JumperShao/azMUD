@@ -11,13 +11,14 @@
        dock tool: docked in the main window or floating in its own window, so the menus are in the panel, not the OS menu
        bar. -->
   <DockPanel>
-    <!-- cMUD's mapper menus, in cMUD's order. Items aMUD cannot have (Print, Lock Toolbars, Customize toolbars, Relink
-         Link, the configuration wizard) are left out; see the App README (Mapper). -->
+    <!-- cMUD's mapper menus, in cMUD's order. Items aMUD cannot have (Lock Toolbars, Customize toolbars, Relink
+         Link) are left out; see the App README (Mapper). -->
     <Menu x:Name="MapMenu" DockPanel.Dock="Top" Classes="mapMenu">
       <MenuItem Header="File">
         <MenuItem Header="New" Command="{Binding NewMapCommand}" />
         <MenuItem Header="Open…" Command="{Binding OpenMapCommand}" />
         <MenuItem Header="Save As…" Command="{Binding SaveMapAsCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Print…" Command="{Binding PrintMapCommand}" IsEnabled="{Binding HasMap}" />
         <Separator />
         <MenuItem Header="Off" ToggleType="Radio" GroupName="MapperMode" IsChecked="{Binding IsModeOff, Mode=OneWay}"
                   Command="{Binding SetModeCommand}" CommandParameter="Off" IsEnabled="{Binding HasMap}" />
