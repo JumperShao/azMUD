@@ -30,6 +30,7 @@ public class MapOptionsTests
     public async Task Appearance_colours_and_font_are_written_to_the_ini_and_the_map_draws_with_them()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var map = h.Mapper.Map!;
         var underline = map.Preferences.Clone();
         underline.FontStyle = 4; // underline, which aMUD does not draw, survives a change of style
@@ -39,7 +40,7 @@ public class MapOptionsTests
 
         var vm = Preferences(h);
         vm.ShowPage("Appearance/General");
-        Assert.Equal(["", "", "", "Set Map Font", "aMUD options"], vm.Groups.Select(g => g.Title));
+        Assert.Equal(["", "", "", "", "Set Map Font", "aMUD options"], vm.Groups.Select(g => g.Title));
         ((BoolPreferenceItem)vm.Item("ColorvNum")!).IsChecked = true;
         ((ColorPreferenceItem)vm.Item("RealCol")!).Text = "#00FF00";
         ((FontPreferenceItem)vm.Item("FontName")!).Text = "Menlo";
@@ -280,6 +281,7 @@ public class MapOptionsTests
     public async Task The_spreadsheet_window_shows_editable_cells_and_Save_Changes()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         using var errors = new BindingErrors();
         var map = h.Mapper.Map!;
         var list = new RoomListViewModel(map, h.MapperView.View.ZoneId);

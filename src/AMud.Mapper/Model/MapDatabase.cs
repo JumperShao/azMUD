@@ -396,6 +396,17 @@ public sealed class MapDatabase
         ExitsFrom(roomId).FirstOrDefault(e => e.Direction == dir && e.Command.Length == 0)
         ?? ExitsFrom(roomId).FirstOrDefault(e => e.Direction == dir);
 
+    /// <summary>
+    /// The map's Door link kind (<paramref name="locked"/>: its Locked Door kind): the first kind, by id, that is a door
+    /// (and locked, or not). cMUD's Map Preferences › Strings and Doors edits these two kinds' scripts (the door strings).
+    /// Null when the map has none.
+    /// </summary>
+    public MapExitKind? DoorKind(bool locked) =>
+        ExitKinds.OrderBy(k => k.Id).FirstOrDefault(k => k.IsDoor && k.IsLocked == locked);
+
+    /// <summary>How many links (exit halves) use link kind <paramref name="kindId"/>.</summary>
+    public int LinksOfKind(int kindId) => Exits.Count(e => e.KindId == kindId);
+
     /// <summary>The first exit of <paramref name="roomId"/> whose command override equals <paramref name="command"/>.</summary>
     public MapExit? FindExitByCommand(int roomId, string command) =>
         ExitsFrom(roomId).FirstOrDefault(e => e.Command.Length > 0 && e.Command.Equals(command.Trim(), StringComparison.OrdinalIgnoreCase));

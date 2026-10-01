@@ -1612,6 +1612,13 @@ public sealed partial class PreferenceCatalog
             "A regular expression for the exit line, keyword included; group 1 is the exit list. The mapper finds rooms by their exit line.",
             formerly: "Exit line pattern") with { Validate = ValidRegex, AllowEmpty = false });
         l.Add(M("MapExitsFirst", "Room Exits", "capture.exits.first", "Exits come before the description", PreferenceKind.Bool, Bool(defaults.ExitsBeforeDescription)));
+        l.Add(M("MapExitsMultiline", "Room Exits", "capture.exits.multiline", "Multiline Exits", PreferenceKind.Bool, Bool(defaults.MultiLineExits),
+            "The exit list goes on over the lines after the exit line: a list wrapped onto the next line, or one exit per line " +
+            "(North - The Church). The room then ends with its paragraph (a prompt or a blank line), not with the exit line."));
+        l.Add(M("MapExitsInPrompt", "Room Exits", "capture.exits.prompt", "Exit in Prompt", PreferenceKind.Bool, Bool(defaults.ExitsInPrompt),
+            "The exits are in the MUD prompt after the room (<100hp Exits: north, south>): a room text without an exit line takes them."));
+        l.Add(M("MapExitsInName", "Room Exits", "capture.exits.name", "Exit in Room Name", PreferenceKind.Bool, Bool(defaults.ExitsInName),
+            "The exits are in brackets at the end of the room name line (Market Street (n, e, s)); they are taken off the name."));
         const string prompt = "MUD Prompt";
         l.Add(M("MapAutoPrompt", prompt, "capture.prompt.auto", "Auto Prompt detect", PreferenceKind.Bool, Bool(defaults.AutoPromptDetect),
             "Lines such as text>, [text] or mostly numbers are taken for prompts.", formerly: "Detect the prompt automatically"));

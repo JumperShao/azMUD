@@ -83,6 +83,8 @@ public class MapPreferencesTests
             "ColorvNum", "RealCol", "FontName", "FontSize", "FontStyle", "FontCol", "Color", "RoomCol", "LineCol", "BelowCol", "AboveCol",
             "SelectCol", "GridCol", "PromptStepSafe", "PromptStepSlow", "BlankPrompt", "DoubleSpeed", "WalkRefresh", "ShowPath", "WarnWalk",
             "WarnWalkSteps",
+            // Added with the shared maps and the door strings (October 2026).
+            "TrackWindow", "DoorString", "LockedDoorString",
         ];
         // Preferences › Mapper (Room capture, Failed moves, Walking and display) and Protocols › GMCP room data, with
         // cMUD's Slow walking options (also on Preferences › Scripting).
@@ -95,21 +97,21 @@ public class MapPreferencesTests
             shown.Order(StringComparer.OrdinalIgnoreCase));
 
         // On their tabs, cMUD's options first (in cMUD's order), then aMUD's own.
-        Assert.Equal(["ShowTested", "ShowRoomNum", "DrawDoNotEnter", "ColorvNum", "RealCol", "FontName", "FontSize", "FontStyle", "FontCol",
+        Assert.Equal(["ShowTested", "ShowRoomNum", "DrawDoNotEnter", "TrackWindow", "ColorvNum", "RealCol", "FontName", "FontSize", "FontStyle", "FontCol",
             "UseRoomName", "ShowGrid"], byTab["Appearance/General"]);
         Assert.Equal(["Color", "RoomCol", "LineCol", "BelowCol", "AboveCol", "SelectCol", "FillBelow", "FillAbove", "GridCol", "MapCmudColors"],
             byTab["Appearance/Colors"]);
         Assert.Equal(["MapCaptureName", "MapNameLine", "MapVnumPattern", "MapNameAfterPrompt", "MapNamePeriod", "MapNameProperCase", "MapNameColor",
             "MapNamePattern"], byTab["Configuration/Room Name"]);
         Assert.Equal(["MapCaptureDesc"], byTab["Configuration/Room Description"]);
-        Assert.Equal(["MapExitPattern", "MapExitsFirst"], byTab["Configuration/Room Exits"]);
+        Assert.Equal(["MapExitsMultiline", "MapExitsInPrompt", "MapExitsInName", "MapExitPattern", "MapExitsFirst"], byTab["Configuration/Room Exits"]);
         Assert.Equal(["MapAutoPrompt", "MapPromptChar", "MapPromptPattern", "PromptStepSafe", "PromptStepSlow", "BlankPrompt", "MapBlankLineEnds"],
             byTab["Configuration/MUD Prompt"]);
         Assert.Equal("MapCapture", byTab["Configuration/Room data"][0]);
         Assert.Equal(["MapFailures"], byTab["Configuration/Failed moves"]);
         Assert.Equal(["Snap", "ShowOutput", "AutoConnect", "AutoConnectKeypad", "ConnectStub", "RoomHint", "DragSelect", "AlwaysConnect",
             "GridXInc", "GridYInc"], byTab["Interface/Interface"]);
-        Assert.Equal(["DefDoor", "SendDoorDir", "LookCommand", "AutoDoor"], byTab["Strings and Doors/Strings and Doors"]);
+        Assert.Equal(["DoorString", "LockedDoorString", "DefDoor", "SendDoorDir", "LookCommand", "AutoDoor"], byTab["Strings and Doors/Strings and Doors"]);
         Assert.Equal(["MapWalkMode", "MapStepConfirm", "DoubleSpeed", "WalkRefresh", "ShowPath", "SaveDoorPath", "WarnWalk", "MapUseVnum",
             "MapSafeBurst", "WarnWalkSteps", "MapRecordVnums", "WalkTimeout", "AbortWalk"], byTab["Speedwalking/Speedwalking"]);
 
@@ -195,6 +197,7 @@ public class MapPreferencesTests
     public async Task Apply_and_OK_store_the_maps_options_in_its_ini_and_the_sessions_in_the_profile()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var map = h.Mapper.Map!;
         var ini = Path.ChangeExtension(map.Database.FilePath!, ".ini");
         var zone = h.MapperView.View.Zone!;

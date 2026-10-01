@@ -173,11 +173,13 @@ public class MapperEditingTests
         // Room context menu: colour and kind pickers, link from the selected room, delete.
         mapper.View.Select(library.Id);
         items = RightClick(window, panel, At(window, panel, 0, 0));
-        MapPanel.Click(Children(Find(items, "Colour")).Single(i => i.Header as string == "Red"));
+        // aMUD's own editing items are in the Edit submenu, after cMUD's Properties.
+        var more = Children(Find(items, "Edit")).ToList();
+        MapPanel.Click(Children(Find(more, "Colour")).Single(i => i.Header as string == "Red"));
         Assert.Equal((255, 0, 0), (market.Color.R, market.Color.G, market.Color.B));
-        Assert.Contains(Children(Find(items, "Kind")), i => i.IsChecked);
-        Assert.Contains(items, i => i.Header as string == "Link from Library");
-        Assert.Contains(Children(Find(items, "Unlink")), i => (i.Header as string)!.StartsWith("east → Spice Market"));
+        Assert.Contains(Children(Find(more, "Kind")), i => i.IsChecked);
+        Assert.Contains(more, i => i.Header as string == "Link from Library");
+        Assert.Contains(Children(Find(more, "Unlink")), i => (i.Header as string)!.StartsWith("east → Spice Market"));
         MapPanel.Click(Find(items, "Delete Room"));
         Assert.Null(f.Db.GetRoom(market.Id));
         mapper.UndoCommand.Execute(null);
@@ -262,7 +264,7 @@ public class MapperEditingTests
             m.Level = 1;
             m.OffsetX = 240;
         };
-        MapPanel.Click(Find(RightClick(window, panel, At(window, panel, 0, 0)), "Move…"));
+        MapPanel.Click(Find(Children(Find(RightClick(window, panel, At(window, panel, 0, 0)), "Edit")), "Move…"));
         await Ui.WaitUntil(() => market.Z == 1, what: "room moved to level 1");
         Assert.Equal((960, 480), (market.X, market.Y));
         Assert.Equal(1, mapper.View.Level);
@@ -279,7 +281,7 @@ public class MapperEditingTests
         Ui.Drain();
         mapper.View.SelectRooms([market.Id, spice.Id]);
         f.Windows.EditMoveRooms = m => m.Level = -1;
-        MapPanel.Click(Find(RightClick(window, panel, At(window, panel, 0, 0)), "Move 2 Rooms…"));
+        MapPanel.Click(Find(Children(Find(RightClick(window, panel, At(window, panel, 0, 0)), "Edit")), "Move 2 Rooms…"));
         await Ui.WaitUntil(() => spice.Z == -1, what: "selection moved to level -1");
         Assert.Equal((-1, -1), (market.Z, spice.Z));
         Assert.Equal("Move 2 Rooms", f.Windows.MoveDialogs[^1].Title);
@@ -368,6 +370,7 @@ public class MapperEditingTests
         using var f = new Fixture();
         var (window, _) = await f.OpenAsync(1001);
         var mapper = f.Mapper;
+        mapper.EditMode = true; // Edit map on: the test changes the map
         var town = mapper.View.Zone!;
 
         // Zone Properties: name, background, grid, one undo step.

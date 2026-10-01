@@ -44,6 +44,13 @@ public sealed partial class WindowService : IMapperDialogs
         return await dialog.ShowDialog<bool>(MapperOwner());
     }
 
+    public async Task<bool> ShowLinkKindsAsync(LinkKindsViewModel kinds)
+    {
+        var dialog = new LinkKindsWindow { DataContext = kinds };
+        kinds.CloseRequested += accepted => dialog.Close(accepted);
+        return await dialog.ShowDialog<bool>(MapperOwner());
+    }
+
     /// <summary>The spreadsheet view, modeless (Room Properties opens over it); the task ends when it closes.</summary>
     public Task ShowRoomListAsync(RoomListViewModel rooms)
     {

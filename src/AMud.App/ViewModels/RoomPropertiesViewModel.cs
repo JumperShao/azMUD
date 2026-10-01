@@ -491,8 +491,17 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
         CloseRequested?.Invoke(true);
     }
 
+    /// <summary>
+    /// The room can be changed: the map is unlocked (Edit map on, the master switch for every change). Otherwise the
+    /// window shows the room read only: Apply is disabled and OK with changes says why nothing was written.
+    /// </summary>
+    public bool CanEdit => _map.Editor.CanWrite;
+
+    /// <summary>The window shows the room read only (<see cref="CanEdit"/> false).</summary>
+    public bool IsReadOnly => !CanEdit;
+
     /// <summary>Applies the changes (one undo step) and keeps the window open.</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanEdit))]
     private void ApplyChanges() => Apply();
 
     [RelayCommand]
@@ -505,6 +514,12 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
     public bool Apply()
     {
         Error = null;
+        if (!CanEdit)
+        {
+            if (!HasChanges) return true; // nothing to write: OK just closes
+            Error = AMud.Mapper.Editing.MapLockedException.DefaultMessage;
+            return false;
+        }
         if (Collect(out var error) is not { } edits)
         {
             Error = error;

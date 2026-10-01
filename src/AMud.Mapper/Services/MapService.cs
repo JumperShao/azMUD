@@ -989,6 +989,18 @@ public sealed class MapService : IMapService
     /// <summary>Raised when <see cref="Locked"/> changes.</summary>
     public event EventHandler? LockedChanged;
 
+    /// <summary>
+    /// Makes <see cref="Locked"/> the master switch for every change to the map (the App's sessions do: "if we're not in
+    /// edit mode, we can't edit the map"): while locked, the editor refuses every edit (<see cref="MapLockedException"/>),
+    /// undo and redo do nothing, and Map mode, <c>#LOOK</c> and vnum recording write nothing. Off (a standalone service, as
+    /// cMUD's scripts see <c>%maplocked</c>): the lock is only the map view's.
+    /// </summary>
+    public bool EnforceLock
+    {
+        get => Editor.WriteGuard is not null;
+        set => Editor.WriteGuard = value ? () => !_locked : null;
+    }
+
     bool? IMapService.MapLocked { get => Locked; set { if (value is { } v) Locked = v; } }
 
     /// <summary><c>%parsemode</c>: 0 full, 1 brief, 2 look (see <see cref="TrackerOptions.ParseMode"/>).</summary>

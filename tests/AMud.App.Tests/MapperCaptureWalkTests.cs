@@ -119,6 +119,7 @@ public class MapperCaptureWalkTests
     public async Task SlowWalk_PausesOnAFailedStep_ResumeRepeatsIt_ClearStops()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var map = h.Mapper.Map!;
         // The map has a link the MUD does not: north-east from the Town Square straight to the Library.
         map.Editor.LinkRooms(h.Key(1001), MapDir.NorthEast, h.Key(1012));

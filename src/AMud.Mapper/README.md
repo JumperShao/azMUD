@@ -365,7 +365,7 @@ one; Fast walks never wait), `BlankPrompt` (the App counts a blank line as that 
 `WarnWalkSteps` (the App asks before a longer walk), `WalkRefresh` (`MapViewModel.HoldFollow` during Safe and Slow walks
 when off), `ShowPath`, `ColorvNum`/`RealCol` (`MapRenderSettings.ColorRoomsWithoutRealVnum`: rooms without
 `RoomFlags.RealVnum` are filled with `RealCol`) and `FontStyle` (bold and italic, `MapRenderSettings.FontBold`/`FontItalic`).
-`DrawPaused` and `TrackWindow` are read and kept. `MapService.PreferencesChanged` is raised whenever the preferences are
+`DrawPaused` is read and kept; `TrackWindow` is the App's (a map panel on a shared map follows the active session). `MapService.PreferencesChanged` is raised whenever the preferences are
 applied, so views redraw.
 
 A walk's steps are confirmed as cMUD's Automatic step confirmation says (`TrackerOptions.StepConfirmation`, the

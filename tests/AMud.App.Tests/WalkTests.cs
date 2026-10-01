@@ -119,12 +119,14 @@ public class WalkTests
         window.MouseUp(centre, MouseButton.Right);
         Ui.Drain();
         var items = panel.ContextMenuItems.ToList();
-        Assert.Contains(items, i => (string?)i.Header == "Walk Here");
-        Assert.Contains(items, i => (string?)i.Header == "Set as Current Room");
-        Assert.Contains(items, i => (string?)i.Header == "Room Properties…");
-        Assert.Contains(items, i => (string?)i.Header == "Delete Room");
+        // cMUD's room menu (MapEditLockTests checks its order).
+        Assert.Contains(items, i => (string?)i.Header == "Speedwalk to room");
+        Assert.Contains(items, i => (string?)i.Header == "Set Current Position");
+        Assert.Contains(items, i => (string?)i.Header == "Properties");
+        Assert.Contains(items, i => (string?)i.Header == "Delete Room" && !i.IsEnabled); // the map is locked
 
-        // Room properties: rename + Do Not Enter, applied as one undo step.
+        // Room properties: rename + Do Not Enter, applied as one undo step (with Edit map on).
+        h.MapperView.EditMode = true;
         h.Windows.EditRoomDialog = dialog =>
         {
             dialog.Name = "Tavern Alley";
@@ -141,11 +143,12 @@ public class WalkTests
         Assert.Equal("Tavern Lane", room.Name);
         Assert.False(room.DoNotEnter);
 
-        MapPanel.Click(items.First(i => (string?)i.Header == "Walk Here"));
+        MapPanel.Click(items.First(i => (string?)i.Header == "Speedwalk to room"));
         await Ui.WaitUntil(() => h.CurrentVnum == 1010, what: "walk via context menu");
 
-        // Delete + undo.
-        MapPanel.Click(panel.ContextMenuItems.First(i => (string?)i.Header == "Delete Room"));
+        // Delete + undo (the menu opened again, now that the map is unlocked).
+        var again = MapPanel.RoomItems(h.MapperView, new AMud.Mapper.UI.MapContextEventArgs(room, default, new Point(room.X, room.Y)));
+        MapPanel.Click(again.OfType<MenuItem>().First(i => (string?)i.Header == "Delete Room"));
         Assert.Null(h.Mapper.Map.Database.GetRoom(room.Id));
         h.MapperView.UndoCommand.Execute(null);
         Assert.NotNull(h.Mapper.Map.Database.GetRoom(room.Id));

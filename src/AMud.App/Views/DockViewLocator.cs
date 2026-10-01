@@ -22,6 +22,7 @@ public sealed class DockViewLocator : IDataTemplate
         ButtonBarTool buttons => new ButtonBarView { DataContext = buttons.Bar },
         StatusWindowTool window => new StatusWindowView { DataContext = window.Window },
         DebuggerTool debugger => new DebuggerView { DataContext = debugger.Debugger },
+        RoomPaneTool pane => new RoomPaneView { DataContext = pane.Pane },
         _ => null,
     };
 }

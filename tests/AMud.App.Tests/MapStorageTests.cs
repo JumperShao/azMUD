@@ -85,6 +85,7 @@ public class MapStorageTests
         // Saving the session's map never touches cMUD's.
         using var mapper = Mapper("aard", folder);
         Assert.True(mapper.Open(target.MapFile!));
+        mapper.Map!.Locked = false; // Edit map on
         mapper.Map!.SetRoomProperty(mapper.Map.Database.Rooms.First().Id, "note", "changed");
         Assert.True(mapper.Save());
         mapper.Close();
@@ -170,6 +171,7 @@ public class MapStorageTests
         // An edit in one is visible in the other at once (the views listen to the shared database).
         var changes = 0;
         b.Map.Database.Changed += (_, _) => changes++;
+        a.Map.Locked = false; // Edit map on
         a.Map.SetRoomProperty(square, "note", "meet here");
         Assert.Equal("meet here", b.Map.GetRoomProperty(square, "note"));
         Assert.True(changes > 0);
@@ -198,6 +200,7 @@ public class MapStorageTests
         using var b = new SessionMapper(new Profile { Name = "b" }) { Registry = registry };
         a.Open(path);
         b.Open(path);
+        a.Map!.Locked = false; // Edit map on
         a.Map!.SetRoomProperty(a.Map.Database.Rooms.First().Id, "note", "x");
         Assert.True(a.Save());
         Assert.True(b.Save()); // nothing left to write
@@ -219,6 +222,7 @@ public class MapStorageTests
         Assert.True(mapper.Open(path));
         Assert.True(mapper.Lease!.IsReadOnly);
         Assert.Contains(status, s => s.Contains("another copy of aMUD"));
+        mapper.Map!.Locked = false; // Edit map on
         mapper.Map!.SetRoomProperty(mapper.Map.Database.Rooms.First().Id, "note", "x");
         mapper.Close();
         Assert.Equal(0, registry.SaveCount(path));

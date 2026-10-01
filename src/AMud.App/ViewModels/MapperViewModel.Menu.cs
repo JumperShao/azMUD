@@ -69,6 +69,15 @@ public sealed partial class MapperViewModel
         return false;
     }
 
+    /// <summary>A map is open and may be changed (Edit map on); otherwise the status says why nothing happens.</summary>
+    private bool RequireEditable()
+    {
+        if (!RequireMap()) return false;
+        if (CanEditMap) return true;
+        ActionText = AMud.Mapper.Editing.MapLockedException.DefaultMessage;
+        return false;
+    }
+
     private void RefreshMenuState()
     {
         OnPropertyChanged(nameof(IsModeOff));
@@ -103,6 +112,10 @@ public sealed partial class MapperViewModel
         return true;
     }
 
+    /// <summary>File › Print: the shown zone and level to the system print dialog (<see cref="PrintMapAsync"/>).</summary>
+    [RelayCommand]
+    private Task PrintMap() => PrintMapAsync();
+
     /// <summary>File › Off / Follow / Map: the mapper mode.</summary>
     [RelayCommand]
     private void SetMode(string? mode)
@@ -121,7 +134,7 @@ public sealed partial class MapperViewModel
     [RelayCommand]
     private async Task MoveSelectionAsync()
     {
-        if (!RequireMap()) return;
+        if (!RequireEditable()) return;
         if (View.SelectedRoomIds.Count == 0)
         {
             ActionText = "Select the rooms to move first.";
@@ -137,7 +150,7 @@ public sealed partial class MapperViewModel
     [RelayCommand]
     public async Task<bool> MoveSelectionToZoneAsync()
     {
-        if (!RequireMap() || Dialogs is null) return false;
+        if (!RequireEditable() || Dialogs is null) return false;
         if (View.SelectedRoomIds.Count == 0)
         {
             ActionText = "Select the rooms to move to another zone first.";
@@ -158,7 +171,7 @@ public sealed partial class MapperViewModel
     [RelayCommand]
     private void MergeSelection()
     {
-        if (!RequireMap()) return;
+        if (!RequireEditable()) return;
         if (TargetRoomId is var room and >= 0) MergeRooms(room);
         else ActionText = "Select the rooms to merge first.";
     }
@@ -170,14 +183,13 @@ public sealed partial class MapperViewModel
     [RelayCommand]
     private void AddLink()
     {
-        if (!RequireMap()) return;
+        if (!RequireEditable()) return;
         if (View.SelectedRoomIds.Count != 2)
         {
             ActionText = "Select two rooms to link (Shift-click the second), or drag from a room's edge to another room in edit mode.";
             return;
         }
         var ids = View.SelectedRoomIds.ToList();
-        if (!EditMode) EditMode = true;
         ActionText = LinkRoomsBetween(ids[0], ids[1]) is not null ? "Rooms linked." : "The rooms could not be linked.";
     }
 
@@ -185,8 +197,7 @@ public sealed partial class MapperViewModel
     [RelayCommand]
     private void AddRoomTool()
     {
-        if (!RequireMap()) return;
-        EditMode = true;
+        if (!RequireEditable()) return;
         Tool = MapEditTool.AddRoom;
         ActionText = "Click on the map where the new room goes.";
     }
@@ -211,9 +222,22 @@ public sealed partial class MapperViewModel
     [RelayCommand]
     public async Task<bool> ShowPortalsAsync()
     {
-        if (!RequireMap() || Dialogs is null) return false;
+        if (!RequireEditable() || Dialogs is null) return false;
         var portals = new PortalsViewModel(_map!, TargetRoomId);
         return await Dialogs.ShowPortalsAsync(portals);
+    }
+
+    /// <summary>
+    /// Edit › Link Kinds: the map's custom exit types (<see cref="LinkKindsViewModel"/>); the map is redrawn in the kinds'
+    /// looks when they are applied.
+    /// </summary>
+    [RelayCommand]
+    public async Task<bool> ShowLinkKindsAsync()
+    {
+        if (!RequireEditable() || Dialogs is null) return false;
+        var applied = await Dialogs.ShowLinkKindsAsync(new LinkKindsViewModel(_map!));
+        if (applied) View.Invalidate();
+        return applied;
     }
 
     /// <summary>Edit › Map Properties (Ctrl-O): Map Preferences at Appearance (cMUD's one window for both).</summary>
@@ -438,7 +462,7 @@ public sealed partial class MapperViewModel
     /// The spreadsheet view's cells can be edited: the mapper is in Map mode, or the map is unlocked (Edit map). Follow mode's
     /// tracking never writes the map; the spreadsheet writes only what is typed, on Save Changes.
     /// </summary>
-    public bool CanEditSpreadsheet => _map is not null && (Mode == MapperMode.Map || EditMode);
+    public bool CanEditSpreadsheet => CanEditMap;
 
     /// <summary>The open spreadsheet views follow the mapper's mode and Edit map.</summary>
     private void RefreshSpreadsheets()
@@ -452,7 +476,7 @@ public sealed partial class MapperViewModel
     [RelayCommand]
     public async Task<MapZone?> NewZoneAsync()
     {
-        if (!RequireMap() || Dialogs is null) return null;
+        if (!RequireEditable() || Dialogs is null) return null;
         var name = await Dialogs.PromptTextAsync("New Zone", "Name of the new zone:", "");
         if (name is null || name.Trim().Length == 0) return null;
         var zone = _map!.Editor.AddZone(name.Trim(), View.Zone?.ParentId ?? -1);
@@ -465,7 +489,7 @@ public sealed partial class MapperViewModel
     [RelayCommand]
     public async Task<bool> RenameZoneAsync()
     {
-        if (!RequireMap() || View.Zone is not { } zone || Dialogs is null) return false;
+        if (!RequireEditable() || View.Zone is not { } zone || Dialogs is null) return false;
         var name = await Dialogs.PromptTextAsync("Rename Zone", "New name of the zone:", zone.Name);
         if (name is null || name.Trim().Length == 0 || name.Trim() == zone.Name) return false;
         _map!.Editor.SetProperty(zone, nameof(MapZone.Name), name.Trim());
@@ -477,7 +501,7 @@ public sealed partial class MapperViewModel
     [RelayCommand]
     public async Task<bool> DeleteZoneAsync()
     {
-        if (!RequireMap() || View.Zone is not { } zone || Dialogs is null) return false;
+        if (!RequireEditable() || View.Zone is not { } zone || Dialogs is null) return false;
         var rooms = _map!.Database.RoomsInZone(zone.Id).Count;
         var question = $"Delete the zone {zone.Name} and its {(rooms == 1 ? "room" : $"{rooms} rooms")}? Links into it from other " +
                        "zones become unexplored exits. Edit › Undo brings it back.";
@@ -509,7 +533,7 @@ public sealed partial class MapperViewModel
     [RelayCommand]
     private void ToggleKeyboardCreation()
     {
-        if (!KeyboardCreation && !RequireMap()) return;
+        if (!KeyboardCreation && !RequireEditable()) return;
         KeyboardCreation = !KeyboardCreation;
     }
 
@@ -521,6 +545,11 @@ public sealed partial class MapperViewModel
     public bool KeyboardMove(MapDir dir)
     {
         if (!KeyboardCreation || _map is null) return false;
+        if (!CanEditMap)
+        {
+            ActionText = AMud.Mapper.Editing.MapLockedException.DefaultMessage;
+            return false;
+        }
         if (_map.Database.GetRoom(_map.CurrentRoomId) is not { } from)
         {
             ActionText = "Keyboard creation needs a current room: right-click a room › Set as Current Room, or add one.";
@@ -646,7 +675,9 @@ public sealed partial class MapperViewModel
     [RelayCommand]
     private void LookRoom()
     {
-        if (RequireMap() && _mapper?.Look(MapLookMode.Reload) == true) ActionText = "Looking: the current room is read again from the MUD's answer.";
+        if (RequireMap() && _mapper?.Look(MapLookMode.Reload) == true)
+            ActionText = CanEditMap ? "Looking: the current room is read again from the MUD's answer."
+                : "Looking: the map is locked, so the MUD's answer only finds where you are (turn on Edit map to reload the room).";
     }
 
     /// <summary>Actions › Find location on MUD, cMUD's <c>#FIND</c>: sends the look command and locates the room on the map.</summary>

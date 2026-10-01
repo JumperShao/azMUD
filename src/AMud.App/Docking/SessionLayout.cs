@@ -55,6 +55,7 @@ public sealed class SessionLayout : ObservableObject
         ButtonBars = session.ButtonBars.Select(b => new ButtonBarTool(b)).ToList();
         ButtonBar = ButtonBars[0];
         Debugger = new DebuggerTool(session.Debugger);
+        RoomPane = new RoomPaneTool(session.Mapper.RoomPane);
 
         Factory.DockableClosing += OnDockableClosing;
         Factory.DockableClosed += OnDockableClosed;
@@ -111,6 +112,9 @@ public sealed class SessionLayout : ObservableObject
 
     public DebuggerTool Debugger { get; }
 
+    /// <summary>The Room Properties pane.</summary>
+    public RoomPaneTool RoomPane { get; }
+
     /// <summary>
     /// Every tool of the tab: the fixed ones (button bars 2 to 4 only while they have buttons or are open), then the
     /// named windows in the order they were created.
@@ -119,6 +123,7 @@ public sealed class SessionLayout : ObservableObject
         new SessionTool[] { Map, StatusStrip, StatusWindow }
             .Concat(ButtonBars.Where(b => b.Bar.Number == 1 || b.Bar.HasButtons || Locate(b) is not null))
             .Append(Debugger)
+            .Append(RoomPane)
             .Concat(_session.NamedWindows.Select(WindowTool).OfType<SessionTool>());
 
     /// <summary>Tools shown whenever they have something to show (the strips and the status window), unless closed.</summary>
@@ -141,6 +146,7 @@ public sealed class SessionLayout : ObservableObject
         ToolIds.StatusStrip => StatusStrip,
         ToolIds.StatusWindow => StatusWindow,
         ToolIds.Debugger => Debugger,
+        ToolIds.RoomPane => RoomPane,
         _ when ButtonBars.FirstOrDefault(b => b.Id == id) is { } bar => bar,
         _ => _windowTools.GetValueOrDefault(id),
     };
@@ -160,7 +166,7 @@ public sealed class SessionLayout : ObservableObject
         {
             if (_locked == value) return;
             _locked = value;
-            foreach (var tool in new SessionTool[] { Map, StatusStrip, StatusWindow, Debugger }.Concat(ButtonBars).Concat(_windowTools.Values)) tool.SetLocked(value);
+            foreach (var tool in new SessionTool[] { Map, StatusStrip, StatusWindow, Debugger, RoomPane }.Concat(ButtonBars).Concat(_windowTools.Values)) tool.SetLocked(value);
             OnPropertyChanged();
         }
     }
@@ -1112,6 +1118,7 @@ public sealed class SessionLayout : ObservableObject
     {
         ToolKind.Map => new WindowBounds { Width = 640, Height = 520 },
         ToolKind.Debugger => new WindowBounds { Width = 760, Height = 460 },
+        ToolKind.RoomPane => new WindowBounds { Width = 440, Height = 360 },
         ToolKind.StatusStrip or ToolKind.ButtonBar => new WindowBounds { Width = 520, Height = 90 },
         ToolKind.StatusWindow => new WindowBounds { Width = 260, Height = 300 },
         _ => new WindowBounds { Width = 520, Height = 320 },

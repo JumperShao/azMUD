@@ -64,11 +64,11 @@ public class MapperMenuTests
         var window = Show(h.MapperView);
         var panel = window.Panel;
         Assert.Equal(["File", "Edit", "View", "Zone", "Actions", "Config", "Help"], Headers(panel.Menu));
-        Assert.Equal(["New", "Open…", "Save As…", "---", "Off", "Follow", "Map", "---", "Exit"], Headers(Top(panel, "File")));
+        Assert.Equal(["New", "Open…", "Save As…", "Print…", "---", "Off", "Follow", "Map", "---", "Exit"], Headers(Top(panel, "File")));
         Assert.Equal(["Move…", "Move Rooms to Zone…", "Merge Rooms", "---", "Delete", "---", "Add Link", "Add Room", "---", "Find Room", "---",
-            "Portals…", "Room Properties…", "Map Properties…"], Headers(Top(panel, "Edit")));
+            "Portals…", "Link Kinds…", "Room Properties…", "Map Properties…"], Headers(Top(panel, "Edit")));
         Assert.Equal(["Toolbars", "Grid", "Show Panels", "Drag to Select Rooms", "---", "Zoom In", "Zoom Out", "Normal Size", "---",
-            "Center on Selected Room", "Center on Current Room", "---", "Spreadsheet View…", "---", "Stay on Top"], Headers(Top(panel, "View")));
+            "Center on Selected Room", "Center on Current Room", "---", "Spreadsheet View…", "Room Properties Pane", "---", "Stay on Top"], Headers(Top(panel, "View")));
         Assert.Equal(["Main Toolbar", "Draw", "Tracking", "Room Name", "Zone"], Headers(Item(panel, "View", "Toolbars")));
         Assert.Equal(["Grid", "Snap to Grid"], Headers(Item(panel, "View", "Grid"))); // X/Y spacing: Map Properties
         Assert.Equal(["New Zone…", "---", "Rename…", "Delete Zone…", "---", "Zone Script…", "Keyboard Creation", "Refresh"], Headers(Top(panel, "Zone")));
@@ -177,6 +177,7 @@ public class MapperMenuTests
     public async Task Save_as_copies_the_map_and_switches_the_session_to_the_copy()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var map = h.Mapper.Map!;
         var original = map.Database.FilePath!;
         File.WriteAllText(Path.ChangeExtension(original, ".ini"), "[Options]\r\nShowRoomNum=1\r\n");
@@ -204,6 +205,7 @@ public class MapperMenuTests
     public async Task Edit_menu_moves_merges_links_and_adds_rooms()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var vm = h.MapperView;
         var map = h.Mapper.Map!;
         var db = map.Database;
@@ -241,10 +243,13 @@ public class MapperMenuTests
         Assert.Equal(a.Id, db.FindExit(b.Id, MapDir.West)!.ToId);
         Assert.True(vm.EditMode);
 
-        // Add Room: edit mode with the Room tool.
+        // Add Room: the Room tool, with Edit map on (with it off, Add Room does nothing: Edit map is the master switch).
         vm.EditMode = false;
         vm.AddRoomToolCommand.Execute(null);
-        Assert.True(vm.EditMode);
+        Assert.False(vm.EditMode);
+        Assert.False(vm.IsAddRoomTool);
+        vm.EditMode = true;
+        vm.AddRoomToolCommand.Execute(null);
         Assert.True(vm.IsAddRoomTool);
 
         // Move…: the Move dialog for the selection; Room Properties…: the selected room's.
@@ -272,6 +277,7 @@ public class MapperMenuTests
     public async Task Portals_are_listed_renamed_switched_off_removed_and_added_as_one_undo_step()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var vm = h.MapperView;
         var map = h.Mapper.Map!;
         var temple = h.Key(1003);
@@ -314,6 +320,7 @@ public class MapperMenuTests
     public async Task Map_properties_opens_map_preferences_and_saves_to_the_maps_ini_with_the_zones_grid_spacing()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var vm = h.MapperView;
         var map = h.Mapper.Map!;
         var ini = Path.ChangeExtension(map.Database.FilePath!, ".ini");
@@ -418,6 +425,7 @@ public class MapperMenuTests
     public async Task Spreadsheet_view_lists_sorts_and_filters_rooms_and_opens_one()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var vm = h.MapperView;
         var map = h.Mapper.Map!;
         var zoneRooms = map.Database.RoomsInZone(vm.View.ZoneId).Count;
@@ -453,6 +461,7 @@ public class MapperMenuTests
     public async Task Zone_menu_adds_renames_and_deletes_zones()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var vm = h.MapperView;
         var map = h.Mapper.Map!;
         h.Windows.TextAnswers.Enqueue("Harbour District");
@@ -488,6 +497,7 @@ public class MapperMenuTests
     public async Task Keyboard_creation_moves_along_links_and_creates_rooms_from_the_keypad()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var vm = h.MapperView;
         var map = h.Mapper.Map!;
         var square = h.Key(1001);
@@ -589,6 +599,7 @@ public class MapperMenuTests
     public async Task Look_and_find_send_the_maps_look_command()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var vm = h.MapperView;
         var map = h.Mapper.Map!;
         vm.LookRoomCommand.Execute(null);
@@ -680,6 +691,7 @@ public class MapperMenuTests
     public async Task The_menu_bar_and_the_new_dialogs_render_without_binding_errors()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var map = h.Mapper.Map!;
         map.Editor.SetPortal("pray", h.Key(1003));
         using var errors = new BindingErrors();

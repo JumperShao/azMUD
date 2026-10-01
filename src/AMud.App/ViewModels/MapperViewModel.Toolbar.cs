@@ -208,22 +208,30 @@ public sealed partial class MapperViewModel
     [ObservableProperty] public partial MapTracker? SelectedTracker { get; set; }
 
     /// <summary>
-    /// "Select tracking location" in the status bar: the map shows the chosen tracker's room (this session's: centred and
-    /// followed again). Choosing one in Set current location's drop-down does not move the view (the selected room stays
-    /// in sight).
+    /// "Select tracking location" in the status bar: the map shows the chosen tracker's room. This session's, or another
+    /// session's on the shared map, is then the map's tracked location: the view follows it (centred and kept in sight)
+    /// until another is chosen (<see cref="ViewTracker"/>). A marker's room is shown once. Choosing one in Set current
+    /// location's drop-down does not move the view (the selected room stays in sight).
     /// </summary>
     public void ShowTracker(MapTracker? value)
     {
         if (value is null) return;
-        if (value.Kind == MapTrackerKind.Session)
+        switch (value.Kind)
         {
-            CenterOnMe();
-            return;
-        }
-        if (TrackerRoom(value) is var room and >= 0)
-        {
-            FollowCurrentRoom = false;
-            View.CenterOnRoom(room);
+            case MapTrackerKind.Session:
+                ViewTracker(null);
+                CenterOnMe();
+                break;
+            case MapTrackerKind.OtherSession:
+                ViewTracker(value.Session);
+                break;
+            default:
+                if (TrackerRoom(value) is var room and >= 0)
+                {
+                    FollowCurrentRoom = false;
+                    View.CenterOnRoom(room);
+                }
+                break;
         }
     }
 
@@ -252,8 +260,12 @@ public sealed partial class MapperViewModel
             SelectedTracker = null; // the new list's instance below (the records are equal, so it would not be set)
             OnPropertyChanged(nameof(Trackers));
         }
-        // The same tracker (records compare by value) from the list shown, else this session.
-        SelectedTracker = _trackers.FirstOrDefault(t => t == selected) ?? _trackers.FirstOrDefault();
+        // The same tracker (records compare by value) from the list shown, else the one the view follows, else this session.
+        SelectedTracker = _trackers.FirstOrDefault(t => t == selected)
+                          ?? _trackers.FirstOrDefault(t => t.Kind == MapTrackerKind.OtherSession && ReferenceEquals(t.Session, _viewed))
+                          ?? _trackers.FirstOrDefault();
+        WatchTrackers(_trackers.Where(t => t.Kind == MapTrackerKind.OtherSession).Select(t => t.Session?.Map?.Tracker).OfType<RoomTracker>());
+        RefreshLocations(); // the other sessions on the map are drawn as markers
     }
 
     private static string TrackerName(SessionMapper mapper) =>
@@ -268,11 +280,18 @@ public sealed partial class MapperViewModel
             : _mapper?.Profile.Active<LocationSetting>().FirstOrDefault(l => string.Equals(l.Name, tracker.Name, StringComparison.OrdinalIgnoreCase))?.RoomId ?? -1,
     };
 
-    /// <summary>The Set current location drop-down: chooses the tracker (the button then moves it).</summary>
+    /// <summary>
+    /// The Set current location drop-down: chooses the tracker (the button then moves it). This session or another
+    /// session on the map also becomes the map's tracked location: the view follows it from its next move on, without
+    /// scrolling away from the room selected to move it to.
+    /// </summary>
     [RelayCommand]
     private void SelectTracker(MapTracker? tracker)
     {
-        if (tracker is not null) SelectedTracker = tracker;
+        if (tracker is null) return;
+        SelectedTracker = tracker;
+        if (tracker.Kind == MapTrackerKind.OtherSession) ViewTracker(tracker.Session, center: false);
+        else if (tracker.Kind == MapTrackerKind.Session) ViewTracker(null, center: false);
     }
 
     /// <summary>

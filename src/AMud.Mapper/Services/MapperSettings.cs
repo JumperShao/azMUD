@@ -68,6 +68,15 @@ public sealed class MapperSettings
 
     public bool ExitsBeforeDescription { get; set; }
 
+    /// <summary>cMUD's Multiline Exits: the exit list goes on over the lines after the exit line.</summary>
+    public bool MultiLineExits { get; set; }
+
+    /// <summary>cMUD's Exit in Prompt: the exits are in the MUD prompt that ends the room.</summary>
+    public bool ExitsInPrompt { get; set; }
+
+    /// <summary>cMUD's Exit in Room Name: the exits are at the end of the room name line.</summary>
+    public bool ExitsInName { get; set; }
+
     /// <summary>Regular expression matching the MUD prompt; empty = automatic.</summary>
     public string PromptPattern { get; set; } = "";
 
@@ -147,6 +156,9 @@ public sealed class MapperSettings
         c.CaptureDescription = d.CaptureDescription;
         c.ExitPattern = d.ExitPattern;
         c.ExitsBeforeDescription = d.ExitsBeforeDescription;
+        c.MultiLineExits = d.MultiLineExits;
+        c.ExitsInPrompt = d.ExitsInPrompt;
+        c.ExitsInName = d.ExitsInName;
         c.PromptPattern = d.PromptPattern;
         c.PromptChar = d.PromptChar;
         c.AutoPromptDetect = d.AutoPromptDetect;
@@ -173,6 +185,9 @@ public sealed class MapperSettings
         CaptureDescription = CaptureDescription,
         ExitLine = Regex(ExitPattern) ?? Regex(TextCaptureOptions.DefaultExitPattern)!,
         ExitsBeforeDescription = ExitsBeforeDescription,
+        MultiLineExits = MultiLineExits,
+        ExitsInPrompt = ExitsInPrompt,
+        ExitsInName = ExitsInName,
         Prompt = Regex(PromptPattern),
         PromptChar = PromptChar.Trim().Length > 0 ? PromptChar.Trim()[0] : null,
         AutoPromptDetect = AutoPromptDetect,
@@ -298,6 +313,9 @@ public sealed class MapperSettings
         s.CaptureDescription = B("capture.desc", s.CaptureDescription);
         s.ExitPattern = S("capture.exits.pattern", s.ExitPattern);
         s.ExitsBeforeDescription = B("capture.exits.first", s.ExitsBeforeDescription);
+        s.MultiLineExits = B("capture.exits.multiline", s.MultiLineExits);
+        s.ExitsInPrompt = B("capture.exits.prompt", s.ExitsInPrompt);
+        s.ExitsInName = B("capture.exits.name", s.ExitsInName);
         s.PromptPattern = S("capture.prompt.pattern", s.PromptPattern);
         s.PromptChar = S("capture.prompt.char", s.PromptChar);
         s.AutoPromptDetect = B("capture.prompt.auto", s.AutoPromptDetect);
@@ -333,6 +351,9 @@ public sealed class MapperSettings
         Put("capture.desc", B(CaptureDescription));
         Put("capture.exits.pattern", ExitPattern);
         Put("capture.exits.first", B(ExitsBeforeDescription));
+        Put("capture.exits.multiline", B(MultiLineExits));
+        Put("capture.exits.prompt", B(ExitsInPrompt));
+        Put("capture.exits.name", B(ExitsInName));
         Put("capture.prompt.pattern", PromptPattern);
         Put("capture.prompt.char", PromptChar);
         Put("capture.prompt.auto", B(AutoPromptDetect));

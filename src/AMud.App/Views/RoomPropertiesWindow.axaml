@@ -533,6 +533,11 @@
       </Grid>
     </Border>
 
+    <!-- The map is locked (Edit map off): the room is shown read only. -->
+    <Border DockPanel.Dock="Top" x:Name="ReadOnlyBar" Classes="notice" IsVisible="{Binding IsReadOnly}" Margin="12,6,12,0">
+      <TextBlock Classes="noticeText" Text="Read only: turn on Edit map to change the room." />
+    </Border>
+
     <!-- The status bar: the map, the hint of the control under the pointer (or why OK was refused), OK / Apply / Cancel -->
     <Border DockPanel.Dock="Bottom" Classes="rpStatus">
       <DockPanel>

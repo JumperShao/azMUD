@@ -26,6 +26,9 @@ public interface IMapperDialogs
     /// <summary>Shows the Portals dialog; true if the changes were applied.</summary>
     Task<bool> ShowPortalsAsync(PortalsViewModel portals);
 
+    /// <summary>Shows the Link Kinds dialog (custom exit types); true if the changes were applied.</summary>
+    Task<bool> ShowLinkKindsAsync(LinkKindsViewModel kinds) => Task.FromResult(false);
+
     /// <summary>Shows the spreadsheet view (the room list) until it is closed.</summary>
     Task ShowRoomListAsync(RoomListViewModel rooms);
 

@@ -413,6 +413,8 @@ public sealed class SessionMapper : IDisposable
 
         // Direction settings (Profile.Active<DirectionSetting>) over the map's DirTbl, and the location markers; cMUD keeps
         // the character's location marker on the current room.
+        // Edit map (the map unlocked) is the master switch for every change to the map, whatever makes it.
+        map.EnforceLock = true;
         var markers = map.ApplyProfile(Profile);
         map.RemoveLocation(LocationName); // the session's own marker is the current room, not a marker
         map.Tracker.Mode = _mode;
@@ -451,7 +453,31 @@ public sealed class SessionMapper : IDisposable
             map.OnRoomInfo(obs);
         }
         StartAutoSave();
+        if (lease is not null)
+        {
+            // A shared map: the map's .ini preferences are the same for every session on it, and the other sessions'
+            // map panels list and draw this session's location.
+            map.PreferencesChanged += OnMapPreferencesChanged;
+            Registry.PreferencesApplied += OnSharedPreferencesApplied;
+        }
         MapChanged?.Invoke(this, EventArgs.Empty);
+        if (lease is not null) Registry.NotifySessionsChanged(lease.Path);
+    }
+
+    /// <summary>This session applied new <c>.ini</c> preferences to the shared map: the other sessions on it apply them too.</summary>
+    private void OnMapPreferencesChanged(object? sender, EventArgs e)
+    {
+        if (_lease is { } lease && Map is { } map) Registry.NotifyPreferencesApplied(lease.Path, map.Preferences, this);
+    }
+
+    /// <summary>Another session on the same map applied new <c>.ini</c> preferences (Map Preferences, <c>#CONFIG</c>).</summary>
+    private void OnSharedPreferencesApplied(string path, MapPreferences preferences, object source)
+    {
+        if (ReferenceEquals(source, this) || _lease is not { } lease || Map is not { } map ||
+            !string.Equals(lease.Path, path, AppPaths.PathComparison)) return;
+        var walkMode = map.WalkMode; // %walkmode is the session's
+        map.ApplyPreferences(preferences.Clone());
+        map.WalkMode = walkMode;
     }
 
     /// <summary>
@@ -588,6 +614,8 @@ public sealed class SessionMapper : IDisposable
         if (map is null) return;
         StopAutoSave();
         if (save && _lease is null) Save();
+        map.PreferencesChanged -= OnMapPreferencesChanged;
+        Registry.PreferencesApplied -= OnSharedPreferencesApplied;
         map.Tracker.CurrentRoomChanged -= OnRoomChanged;
         map.Tracker.RoomCreated -= OnRoomCreated;
         RememberLocation(map, map.CurrentRoomId);
@@ -621,6 +649,7 @@ public sealed class SessionMapper : IDisposable
         _folderUse = null;
         _tags.Complete();
         MapChanged?.Invoke(this, EventArgs.Empty);
+        if (lease is not null) Registry.NotifySessionsChanged(lease.Path);
     }
 
     /// <summary>Rebuilds the failure detector and the text capture from <see cref="Settings"/>.</summary>
@@ -657,7 +686,7 @@ public sealed class SessionMapper : IDisposable
     private void OnTextRoom(object? sender, RoomObservation obs)
     {
         // The tracker already has the room (Attach); in an empty map in Map mode, the first room is created here.
-        if (Map is { } map && map.Tracker.Mode == MapperMode.Map && map.NumRooms == 0) CreateFirstRoom(map, obs);
+        if (Map is { } map && map.Tracker.Mode == MapperMode.Map && map.Editor.CanWrite && map.NumRooms == 0) CreateFirstRoom(map, obs);
     }
 
     private void StartAutoSave()
@@ -1055,6 +1084,28 @@ public sealed class SessionMapper : IDisposable
         if (Map is null) return false;
         EndWalk();
         return Map.SetCurrentRoom(roomId);
+    }
+
+    /// <summary>
+    /// The Room Properties pane's compass (cMUD 3: "a graphical compass that can be clicked on to move around the game"):
+    /// connected, the move is sent to the MUD as if typed (aliases apply; the link's own command when it has one, else the
+    /// direction's), and the tracker follows it as it follows any move. Offline, the current room moves along the map's
+    /// link that way (nothing is made, whatever the mode). False when there is no map, or offline with no link.
+    /// </summary>
+    public bool SendMove(MapDir direction)
+    {
+        if (Map is not { } map) return false;
+        var exit = map.CurrentRoomId >= 0 ? map.Database.FindExit(map.CurrentRoomId, direction) : null;
+        var command = exit is { Command.Length: > 0 } ? exit.Command : map.Directions.CommandFor(direction);
+        if (Client is { IsConnected: true } client)
+        {
+            client.SubmitInput(command);
+            if (AutoNotifyMoves && client.CommandProcessor is null) map.NotifyMove(command); // as a typed line is reported
+            return true;
+        }
+        if (exit is { IsStub: false } && map.Database.GetRoom(exit.ToId) is { } to) return Teleport(to.Id);
+        Status($"No link {direction.LongName()} from here on the map.");
+        return false;
     }
 
     /// <summary>Stops the walk and its highlight (the commands already sent are not recalled).</summary>

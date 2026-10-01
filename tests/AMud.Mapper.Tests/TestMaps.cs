@@ -150,16 +150,38 @@ internal static class TestMaps
         return path;
     }
 
-    /// <summary>Path of a reference map if it exists locally (never copied into the repo).</summary>
+    /// <summary>
+    /// A temporary copy of a reference file (a cMUD map, its <c>.ini</c> and <c>.zfg</c> beside it) if it exists locally
+    /// (never copied into the repo), or null. The files in <c>references/</c> are never opened in place: a test that
+    /// saved, or a bug that wrote while following, would change the user's own maps.
+    /// </summary>
     public static string? Reference(string fileName)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
             var candidate = Path.Combine(dir.FullName, "references", fileName);
-            if (File.Exists(candidate)) return candidate;
+            if (File.Exists(candidate)) return CopyOfReference(candidate);
             dir = dir.Parent;
         }
         return null;
+    }
+
+    /// <summary>Copies <paramref name="source"/> (and its <c>.ini</c>, if any) into a fresh temporary folder, removed when the run ends.</summary>
+    public static string CopyOfReference(string source)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "amud-mapper-tests", "refs-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var copy = Path.Combine(folder, Path.GetFileName(source));
+        File.Copy(source, copy);
+        var ini = Path.ChangeExtension(source, ".ini");
+        if (!string.Equals(ini, source, StringComparison.OrdinalIgnoreCase) && File.Exists(ini)) File.Copy(ini, Path.ChangeExtension(copy, ".ini"));
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            try { Directory.Delete(folder, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        };
+        return copy;
     }
 }

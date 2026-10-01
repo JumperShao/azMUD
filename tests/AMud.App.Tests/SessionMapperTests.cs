@@ -72,6 +72,7 @@ public class SessionMapperTests
         // The map lacks the Library: walking into it in Map mode creates it.
         await using var h = await LoopbackHarness.StartAsync();
         var map = h.Mapper.Map!;
+        map.Locked = false; // Edit map on, to take the Library off the map
         map.Editor.DeleteRoom(h.Key(1012));
         var events = new List<string>();
         h.Client.EventRaised += (_, e) => events.Add(e.Name);
@@ -114,6 +115,7 @@ public class SessionMapperTests
     {
         await using var h = await LoopbackHarness.StartAsync();
         var map = h.Mapper.Map!;
+        map.Locked = false; // Edit map on
         map.SetRoomProperty(h.Key(1001), "note", "fountain");
         Assert.True(map.Database.HasChanges);
         h.ViewModel.DisconnectCommand.Execute(null);
@@ -222,12 +224,29 @@ public class SessionMapperTests
         mapper.Close(save: false);
     }
 
+    /// <summary>
+    /// A temporary copy of a reference map (with its <c>.ini</c>) if it exists locally, or null: the user's maps in
+    /// <c>references/</c> are never opened in place.
+    /// </summary>
     internal static string? FindReference(string name)
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
             var candidate = Path.Combine(dir.FullName, "references", name);
-            if (File.Exists(candidate)) return candidate;
+            if (!File.Exists(candidate)) continue;
+            var folder = Path.Combine(Path.GetTempPath(), "amud-app-tests-refs-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            var copy = Path.Combine(folder, name);
+            File.Copy(candidate, copy);
+            var ini = Path.ChangeExtension(candidate, ".ini");
+            if (File.Exists(ini)) File.Copy(ini, Path.ChangeExtension(copy, ".ini"));
+            AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+            {
+                try { Directory.Delete(folder, recursive: true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            };
+            return copy;
         }
         return null;
     }
