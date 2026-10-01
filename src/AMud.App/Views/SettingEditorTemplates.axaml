@@ -7,7 +7,8 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:vm="using:AMud.App.ViewModels"
                     xmlns:v="using:AMud.App.Views"
-                    xmlns:c="using:AMud.App.Controls">
+                    xmlns:c="using:AMud.App.Controls"
+                    xmlns:map="using:AMud.Core.Mapping">
 
   <!-- ================================================================== Name / Language row -->
   <v:NodeTemplateSelector x:Key="PrimarySelector">
@@ -201,10 +202,40 @@
         <c:ScriptEditor Grid.Row="3" Text="{Binding OnDisableScript}" Language="{Binding ScriptLanguage}" />
       </Grid>
     </DataTemplate>
+    <!-- cMUD's path editor: the speedwalk, the direction buttons, the trashcan, Reverse, Expand and Collapse, Enable Keypad. -->
     <DataTemplate x:Key="PathNodeViewModel" x:DataType="vm:PathNodeViewModel">
       <StackPanel Margin="12" Spacing="8">
         <TextBlock Classes="fieldLabel" Text="Speedwalk" />
-        <TextBox Classes="mono" Text="{Binding Speedwalk}" PlaceholderText="3n2e(enter portal)s" />
+        <TextBox Name="SpeedwalkBox" Classes="mono" Text="{Binding Speedwalk}" CaretIndex="{Binding SpeedwalkCaret}" PlaceholderText="3n2e(enter portal)s" />
+        <StackPanel Orientation="Horizontal" Spacing="18">
+          <Grid Classes="pathPad" ColumnDefinitions="38,38,38" RowDefinitions="30,30,30" ColumnSpacing="3" RowSpacing="3">
+            <Button Grid.Row="0" Grid.Column="0" Content="NW" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.NorthWest}" ToolTip.Tip="Add north-west at the caret" />
+            <Button Grid.Row="0" Grid.Column="1" Content="N" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.North}" ToolTip.Tip="Add north at the caret" />
+            <Button Grid.Row="0" Grid.Column="2" Content="NE" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.NorthEast}" ToolTip.Tip="Add north-east at the caret" />
+            <Button Grid.Row="1" Grid.Column="0" Content="W" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.West}" ToolTip.Tip="Add west at the caret" />
+            <Button Grid.Row="1" Grid.Column="1" Name="PathTrashButton" Command="{Binding DeleteDirectionCommand}"
+                    ToolTip.Tip="Take the direction before the caret off (one less of a counted one: 3n becomes 2n)">
+              <PathIcon Data="{StaticResource EditorIconDelete}" Width="13" Height="13" />
+            </Button>
+            <Button Grid.Row="1" Grid.Column="2" Content="E" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.East}" ToolTip.Tip="Add east at the caret" />
+            <Button Grid.Row="2" Grid.Column="0" Content="SW" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.SouthWest}" ToolTip.Tip="Add south-west at the caret" />
+            <Button Grid.Row="2" Grid.Column="1" Content="S" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.South}" ToolTip.Tip="Add south at the caret" />
+            <Button Grid.Row="2" Grid.Column="2" Content="SE" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.SouthEast}" ToolTip.Tip="Add south-east at the caret" />
+          </Grid>
+          <Grid Classes="pathPad" RowDefinitions="30,30" RowSpacing="3" VerticalAlignment="Top">
+            <Button Width="38" Content="U" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.Up}" ToolTip.Tip="Add up at the caret" />
+            <Button Grid.Row="1" Width="38" Content="D" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.Down}" ToolTip.Tip="Add down at the caret" />
+          </Grid>
+          <StackPanel Spacing="6" VerticalAlignment="Top">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Name="PathReverseButton" Content="Reverse" Command="{Binding ReversePathCommand}" ToolTip.Tip="The way back: 2nh becomes l2s" />
+              <Button Name="PathExpandButton" Content="Expand" Command="{Binding ExpandPathCommand}" ToolTip.Tip="Write the counts out: 3n becomes nnn" />
+              <Button Name="PathCollapseButton" Content="Collapse" Command="{Binding CollapsePathCommand}" ToolTip.Tip="Count the repeated steps: nnn becomes 3n" />
+            </StackPanel>
+            <CheckBox Name="PathKeypadBox" Content="Enable keypad" IsChecked="{Binding KeypadEnabled}"
+                      ToolTip.Tip="The keypad keys add their directions where the caret is in the speedwalk (8 north, 7 north-west… - up, + down)" />
+          </StackPanel>
+        </StackPanel>
         <TextBlock Classes="detail" TextWrapping="Wrap" Text="Run it with .name (or ..name to walk it backwards)." />
       </StackPanel>
     </DataTemplate>

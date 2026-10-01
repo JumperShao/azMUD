@@ -808,6 +808,12 @@ public sealed partial class SettingsEditorViewModel
         SelectTab(tab);
     }
 
+    /// <summary>
+    /// The path editor's Enable Keypad (cMUD's): the keypad keys add directions to the speedwalk being edited. Off by
+    /// default, so keypad digits type counts; it lasts while the editor is open and applies to every path.
+    /// </summary>
+    public bool PathKeypadEnabled { get; set; }
+
     /// <summary>cMUD's More/Less options panel; stays open while other settings are selected.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(MoreLabel), nameof(IsMorePanelVisible))]

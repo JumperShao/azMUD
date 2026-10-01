@@ -1129,8 +1129,15 @@ public sealed class EventNodeViewModel(EventSetting model, SettingsEditorViewMod
     }
 }
 
-public sealed class PathNodeViewModel(PathSetting model, SettingsEditorViewModel owner) : SettingNodeViewModel(model, owner)
+/// <summary>
+/// A path (cMUD's path editor): the speedwalk, with the direction buttons, the trashcan, Reverse, Expand and Collapse,
+/// and the keypad adding directions where the caret is (<see cref="SettingsEditorViewModel.PathKeypadEnabled"/>). Each
+/// button is an Undo step of its own.
+/// </summary>
+public sealed partial class PathNodeViewModel(PathSetting model, SettingsEditorViewModel owner) : SettingNodeViewModel(model, owner)
 {
+    private int _caret;
+
     private PathSetting M => (PathSetting)Current;
 
     public override string Label => Name.Length == 0 ? "(unnamed path)" : Name;
@@ -1141,6 +1148,103 @@ public sealed class PathNodeViewModel(PathSetting model, SettingsEditorViewModel
     {
         get => M.Speedwalk;
         set => Set<PathSetting, string>(m => m.Speedwalk, (m, v) => m.Speedwalk = v, value ?? "");
+    }
+
+    /// <summary>The caret in the speedwalk box: where the buttons and the keypad add and delete directions.</summary>
+    public int SpeedwalkCaret
+    {
+        get => Math.Clamp(_caret, 0, Speedwalk.Length);
+        set => SetProperty(ref _caret, value);
+    }
+
+    /// <summary>cMUD's Enable Keypad: the keypad keys add their directions to the speedwalk (for every path of the editor).</summary>
+    public bool KeypadEnabled
+    {
+        get => Owner.PathKeypadEnabled;
+        set
+        {
+            if (Owner.PathKeypadEnabled == value) return;
+            Owner.PathKeypadEnabled = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>The session's speedwalk directions (its <c>#DIR</c> settings, or cMUD's English directions).</summary>
+    private AMud.ZScript.Runtime.DirectionTable Directions => AMud.ZScript.Runtime.DirectionTable.For(Owner.Profile);
+
+    /// <summary>A path edit by a button: an Undo step of its own, the caret at <paramref name="caret"/>.</summary>
+    private void Change(string path, int caret)
+    {
+        Owner.EndTyping();
+        Speedwalk = path;
+        Owner.EndTyping();
+        SpeedwalkCaret = caret;
+    }
+
+    /// <summary>A direction button: that direction's speedwalk character goes in at the caret (<c>(in)</c> without one).</summary>
+    [RelayCommand]
+    public void AddDirection(Direction direction)
+    {
+        var step = Directions.StepFor(direction);
+        var at = SpeedwalkCaret;
+        Change(Speedwalk.Insert(at, step), at + step.Length);
+    }
+
+    /// <summary>The trashcan: the direction before the caret is taken off (one less of a counted one).</summary>
+    [RelayCommand]
+    public void DeleteDirection()
+    {
+        var (path, caret) = Directions.DeleteStepBefore(Speedwalk, SpeedwalkCaret);
+        if (path != Speedwalk) Change(path, caret);
+    }
+
+    /// <summary>Reverse: the way back (<c>2nh</c> becomes <c>l2s</c>).</summary>
+    [RelayCommand]
+    public void ReversePath()
+    {
+        var path = Directions.Reverse(Speedwalk);
+        Change(path, path.Length);
+    }
+
+    /// <summary>Expand: <c>3n</c> becomes <c>nnn</c>.</summary>
+    [RelayCommand]
+    public void ExpandPath()
+    {
+        var path = Directions.ExpandCounts(Speedwalk);
+        Change(path, path.Length);
+    }
+
+    /// <summary>Collapse: <c>nnn</c> becomes <c>3n</c>.</summary>
+    [RelayCommand]
+    public void CollapsePath()
+    {
+        var path = Directions.CollapseCounts(Speedwalk);
+        Change(path, path.Length);
+    }
+
+    /// <summary>The keypad's directions (zMUD's: 8 north… 7 north-west, - up, + down), as the path editor's keypad adds them.</summary>
+    public static Direction? KeypadDirection(Avalonia.Input.Key key) => key switch
+    {
+        Avalonia.Input.Key.NumPad8 => Direction.North,
+        Avalonia.Input.Key.NumPad2 => Direction.South,
+        Avalonia.Input.Key.NumPad4 => Direction.West,
+        Avalonia.Input.Key.NumPad6 => Direction.East,
+        Avalonia.Input.Key.NumPad7 => Direction.NorthWest,
+        Avalonia.Input.Key.NumPad9 => Direction.NorthEast,
+        Avalonia.Input.Key.NumPad1 => Direction.SouthWest,
+        Avalonia.Input.Key.NumPad3 => Direction.SouthEast,
+        Avalonia.Input.Key.Subtract => Direction.Up,
+        Avalonia.Input.Key.Add => Direction.Down,
+        _ => null,
+    };
+
+    /// <summary>A key pressed in the speedwalk box: with the keypad enabled, a keypad direction goes in. True when it did.</summary>
+    public bool HandleKeypad(Avalonia.Input.Key key, int caret)
+    {
+        if (!KeypadEnabled || KeypadDirection(key) is not { } direction) return false;
+        SpeedwalkCaret = caret;
+        AddDirection(direction);
+        return true;
     }
 }
 
