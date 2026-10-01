@@ -734,6 +734,9 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             }
         }
         if (Options.EnableMsp && ExtractMsp(line)) gagged = true;
+        if (Options.DetectPueblo && Options.EnablePueblo && !IsPuebloActive && line.Text.Contains("Pueblo", StringComparison.OrdinalIgnoreCase)
+            && PuebloBanner.IsMatch(line.Text))
+            StartPueblo();
         Statistics.LinesReceived++;
         // cMUD's LogAfterTrig off: the log gets the line before the triggers change it.
         var beforeTriggers = Options.LogAfterTriggers || Log is null || gagged ? null : (received ?? line).Clone();
@@ -881,6 +884,28 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
 
     /// <inheritdoc />
     public void ControlMedia(string command) => MediaCommand?.Invoke(this, command);
+
+    /// <summary>True once Pueblo emulation is on for this connection (detected, or #PUEBLO).</summary>
+    public bool IsPuebloActive => _mxp is { Pueblo: true };
+
+    /// <summary>
+    /// #PUEBLO and the detection of "This world is Pueblo … enhanced": sends <c>PUEBLOCLIENT 2.01</c> and turns Pueblo
+    /// emulation on (MXP's engine reads Pueblo's tags from then on), unless <c>DoPueblo</c> or <c>DoMXP</c> is off.
+    /// </summary>
+    public void StartPueblo()
+    {
+        SendRaw(PuebloReply.Text());
+        if (!Options.EnablePueblo) return;
+        ActivateMxp();
+        if (_mxp is null) return;
+        _mxp.Pueblo = true;
+        _mxp.PuebloPopups = Options.PuebloPopups;
+        Diagnostic?.Invoke(this, "Pueblo emulation on");
+    }
+
+    /// <summary>cMUD's Pueblo detection trigger: "This world is Pueblo * enhanced" (the version optional).</summary>
+    private static readonly System.Text.RegularExpressions.Regex PuebloBanner =
+        new(@"^\s*This world is Pueblo\b.*\benhanced", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <inheritdoc />
     public IReadOnlyDictionary<string, string> MxpEntities => _mxp?.Entities ?? new Dictionary<string, string>();

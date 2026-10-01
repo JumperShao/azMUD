@@ -215,6 +215,13 @@ public class PreferenceConsumerTests
         Assert.False(telnet.EnableMxp);
         p.Set("DoMCP", null, "0");
         Assert.False(s.Client.Client.Options.EnableMcp);
+        Assert.True(s.Client.Client.Options.EnablePueblo && s.Client.Client.Options.DetectPueblo && s.Client.Client.Options.PuebloPopups);
+        p.Set("DoPueblo", null, "0");
+        p.Set("PuebloDetect", null, "0");
+        p.Set("PuebloPopup", s.Session!.Profile, "0");
+        Assert.False(s.Client.Client.Options.EnablePueblo);
+        Assert.False(s.Client.Client.Options.DetectPueblo);
+        Assert.False(s.Client.Client.Options.PuebloPopups);
         p.Set("PromptTimeout", null, "600");
         Assert.Equal(TimeSpan.FromMilliseconds(600), s.Client.Client.Options.PromptTimeout);
     }

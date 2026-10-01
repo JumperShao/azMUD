@@ -342,7 +342,7 @@ public sealed class UiCommandTests : ScriptTestBase, IDisposable
     {
         Run("#SENDSB 200 \"test\";#PUEBLO;#MEDIA next");
         Assert.Equal((200, "test"), Host.Subnegotiations.Single());
-        Assert.Matches("^PUEBLOCLIENT 2\\.50 md5=\"[0-9a-f]{32}\"\r\n$", Host.SentRaw.Single());
+        Assert.Matches("^PUEBLOCLIENT 2\\.01 md5=\"[0-9a-f]{32}\"\r\n$", Host.SentRaw.Single());
         Assert.Equal(["next"], Host.MediaCommands);
         Run("#SENDSB 300 x");
         Assert.Contains(Host.Errors, e => e.Contains("not a telnet option number"));

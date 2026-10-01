@@ -90,7 +90,7 @@ public sealed partial class PreferenceCatalog
         ["User Interface/Window options"] = ["AutoFront", "Activity", "AutoCopySelection"],
         ["User Interface/Buttons"] = ["Toolbar1", "Toolbar2", "Toolbar3", "Toolbar4", "DefButtonWidth", "DefButtonHeight"],
         ["User Interface/Spelling"] =["SpellCheck", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst"],
-        ["Session/Emulation"] = ["DoVT100", "DoMCP", "TelnetOptions", "DoMXP", "DoMCCP", "DoNAWS", "DoEOR", "TermType"],
+        ["Session/Emulation"] = ["DoVT100", "DoMCP", "DoPueblo", "TelnetOptions", "DoMXP", "DoMCCP", "DoNAWS", "DoEOR", "TermType"],
         ["Session/Scrollback"] = ["MemMain", "MemChild", "SplitScroll", "ShowTime", "DeltaTime", TimestampFormatId],
         ["Session/Logging"] = ["LogCommands", "LogAfterTrig", "LogANSI", "LogTimestamps", "SaveScrollback"],
         ["Scripting/Special Characters"] =
@@ -106,7 +106,7 @@ public sealed partial class PreferenceCatalog
         ["ANSI Colors/Foreground Colors"] = [.. Enumerable.Range(0, 16).Select(n => $"ForeCol{n}")],
         ["ANSI Colors/Background Colors"] = [.. Enumerable.Range(0, 8).Select(n => $"BackCol{n}"), "LockBack"],
         ["MSP/Sound Protocol (MSP) Options"] = ["DoMSP", "EchoMSP", "InlineMSP", "DownloadSound", "DownloadPlay", "SoundURL"],
-        ["MXP/MXP/HTML Options"] = ["ReportRelocate", "MXPCommandMenu", "MXPStatus", "DownloadImage", "MXPGauges", "MXPStatbar", "MXPDebug"],
+        ["MXP/MXP/HTML Options"] = ["ReportRelocate", "PuebloDetect", "PuebloPopup", "MXPCommandMenu", "MXPStatus", "DownloadImage", "MXPGauges", "MXPStatbar", "MXPDebug"],
     };
 
     /// <summary>
@@ -138,6 +138,7 @@ public sealed partial class PreferenceCatalog
             ["ANSI Colors/Color Syntax"] = [("colsyxFore", null), ("colstxFore0", null), ("colstxBack0", null)],
             ["Sounds/Sounds"] = [("BeepSound", null), ("SoundDir", null)],
             ["MSP/Sound Protocol (MSP) Options"] = [("DownloadSound", null)],
+            ["MXP/MXP/HTML Options"] = [("PuebloDetect", "Pueblo emulation"), ("MXPCommandMenu", null)],
             ["Protocols/GMCP"] = [("GmcpModulesAdd", null), ("GmcpMerge", null), ("GmcpVitalsGauges", null), ("GmcpMedia", null)],
         };
 
@@ -1328,6 +1329,10 @@ public sealed partial class PreferenceCatalog
             timing: PreferenceTiming.Immediately) with { Keywords = "vt100 vt102 terminal cursor scroll region status bar keypad" });
         l.Add(Switch("DoMCP", true, "Emulation", "MCP Emulation", "Answer MCP 2.1 when the MUD starts it; its out-of-band lines are not shown.",
             timing: PreferenceTiming.Immediately));
+        l.Add(Switch("DoPueblo", true, "Emulation", "Pueblo emulation",
+            "The subset of Pueblo's HTML that cMUD reads (links with xch_cmd, <IMG>, xch_mudtext, xch_pane), in the MXP engine, once the " +
+            "MUD says it is Pueblo-enhanced (MXP › Auto-detect Pueblo) or #PUEBLO turns it on. Needs MXP/HTML.",
+            timing: PreferenceTiming.Immediately));
         l.Add(new("TermType", "Session", "Emulation", "Terminal Type", PreferenceKind.Text, "XTERM-256COLOR")
         {
             IsCmud = true,
@@ -1426,6 +1431,12 @@ public sealed partial class PreferenceCatalog
             timing: PreferenceTiming.Immediately, target: PreferenceTarget.StatusBar, category: "MXP"));
         l.Add(Switch("MXPStatus", true, mxp, "Allow MXP in Status Window", "Off: MXP tags in #STWIN (and #STATUS) items are shown as text.",
             timing: PreferenceTiming.Immediately, target: PreferenceTarget.StatusBar, category: "MXP"));
+        l.Add(Switch("PuebloDetect", true, mxp, "Auto-detect Pueblo",
+            "\"This world is Pueblo … enhanced\" from the MUD is answered with PUEBLOCLIENT 2.01 (as #PUEBLO does) and turns Pueblo " +
+            "emulation on. Off: only #PUEBLO does.", timing: PreferenceTiming.Immediately, category: "MXP"));
+        l.Add(Switch("PuebloPopup", true, mxp, "Popup Pueblo windows",
+            "Pueblo's <xch_pane> may open windows (as MXP frames). Off: the MUD cannot open windows that way.",
+            timing: PreferenceTiming.Immediately, category: "MXP"));
         const string msp = "Sound Protocol (MSP) Options";
         l.Add(Switch("DoMSP", true, msp, "Enable Sound Protocol (MSP)", "Telnet option 90 and the !!SOUND and !!MUSIC triggers.",
                 target: PreferenceTarget.Protocols | PreferenceTarget.Sound, category: "MSP")

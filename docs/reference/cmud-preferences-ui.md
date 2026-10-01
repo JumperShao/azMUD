@@ -167,7 +167,7 @@ looks like a colour button (the bar's background colour?); its purpose is **unkn
 | VT102 emulation | checkbox | [x] | `DoVT100` | `DoVT100` |
 | MrTerm emulation | checkbox | [ ] | `DoMrTerm` | — (N/A) |
 | MCP Emulation | checkbox | [x] | `DoMCP` | `DoMCP` |
-| Pueblo emulation | checkbox | [x] | `DoPueblo` | — (`#PUEBLO` only) |
+| Pueblo emulation | checkbox | [x] | `DoPueblo` | `DoPueblo` (Pueblo's HTML subset once detected or `#PUEBLO`) |
 | ATCP emulation | checkbox | [ ] | `DoATCP` | — (N/A: superseded by GMCP) |
 | GMCP emulation | checkbox | [x] | (none listed) | `DoGMCP` (on the Protocols › GMCP tab) |
 | Emulate control codes | checkbox | [x] | `ControlCodes` | — (always) |
@@ -184,7 +184,7 @@ looks like a colour button (the bar's background colour?); its purpose is **unkn
 
 aMUD adds on this tab: `DoCharset`, `DoMSDP`, `DoMSSP`, `TelnetExtraOptions`.
 
-**Not implemented in aMUD**: ANSI Color (switch), MrTerm emulation (N/A), Pueblo emulation (switch),
+**Not implemented in aMUD**: ANSI Color (switch), MrTerm emulation (N/A),
 ATCP emulation (N/A), Emulate control codes (switch), Display control codes, a separate MSP telnet switch, Strict
 Telnet (N/A), Send lowercase terminal type.
 
@@ -556,9 +556,9 @@ sound classes). The tab has no preferences, so aMUD hides it.
 | Show unknown tags | checkbox | [ ] | (none known) | — |
 | Report <RELOCATE> usage | checkbox | [x] | `ReportRelocate` | `ReportRelocate` (asks before moving) |
 | Capture MXP | checkbox | [x] | (none known) | — |
-| *Pueblo emulation (group):* Auto-detect Pueblo | checkbox | [x] | `PuebloDetect` | — |
+| *Pueblo emulation (group):* Auto-detect Pueblo | checkbox | [x] | `PuebloDetect` | `PuebloDetect` (answers `PUEBLOCLIENT 2.01`) |
 | Hide image-map clicks | checkbox | [x] | `PuebloImagemap` | — |
-| Popup Pueblo windows | checkbox | [x] | `PuebloPopup` | — |
+| Popup Pueblo windows | checkbox | [x] | `PuebloPopup` | `PuebloPopup` (`<xch_pane>` frames) |
 | *right column:* Allow commands in MXP menus | checkbox | [x] | `MXPCommandMenu` | `MXPCommandMenu` |
 | Allow MXP in Status Window | checkbox | [x] | `MXPStatus` | `MXPStatus` |
 | Allow Image downloads | checkbox | [x] | `DownloadImage` | `DownloadImage` (the inline images' URLs) |
@@ -569,8 +569,8 @@ sound classes). The tab has no preferences, so aMUD hides it.
 The `%pref` list also has `MXPUnderline` and `ExpandMXP` just before `ReportRelocate`; cMUD 3.34 shows no control for
 them. aMUD keeps both on this tab.
 
-**Not implemented in aMUD**: Enable Local MXP/HTML, Force remote MXP, Show unknown tags, Capture MXP, and the Pueblo
-group.
+**Not implemented in aMUD**: Enable Local MXP/HTML, Force remote MXP, Show unknown tags, Capture MXP, and Hide
+image-map clicks.
 
 ### MXP Eleme[nts] (screenshots 29, 30)
 

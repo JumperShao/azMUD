@@ -304,6 +304,12 @@ public interface IClientHost
     void ControlMedia(string command) { }
 
     /// <summary>
+    /// #PUEBLO: sends the Pueblo client acknowledgement (<see cref="PuebloReply.Text"/>) and, in a client session, turns
+    /// Pueblo emulation on (cMUD's Pueblo HTML subset in the MXP engine).
+    /// </summary>
+    void StartPueblo() => SendRaw(PuebloReply.Text());
+
+    /// <summary>
     /// The most recent lines shown in the main output window, oldest first (as many as the host keeps): #CAPTURE n,
     /// #SCROLL, %line(n). Empty when the host keeps none.
     /// </summary>
@@ -400,4 +406,18 @@ public interface IAlarmControl
     bool Suspend(Alarm alarm);
 
     bool Resume(Alarm alarm);
+}
+
+/// <summary>The Pueblo client acknowledgement a client sends when the MUD says it is Pueblo-enhanced.</summary>
+public static class PuebloReply
+{
+    /// <summary>The Pueblo version cMUD reports (help, "Pueblo Emulation": <c>PUEBLOCLIENT 2.01</c>).</summary>
+    public const string Version = "2.01";
+
+    /// <summary>
+    /// <c>PUEBLOCLIENT 2.01 md5="checksum"</c> and a line ending: the Pueblo protocol's reply, with the checksum a Pueblo
+    /// client adds (random here; servers use it only to tell clients apart).
+    /// </summary>
+    public static string Text() =>
+        $"PUEBLOCLIENT {Version} md5=\"{Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(Guid.NewGuid().ToByteArray()))}\"\r\n";
 }

@@ -300,6 +300,14 @@ cMUD `#ALARM` time patterns:
   `W`, `H`, `HSpace`, `VSpace`, `Align`, `ISMAP`) in its style and the element styles around it (inside `<SEND>` it is the
   link); the display finds or downloads the file. A deferred link's command and the captures (`<VAR>`, the room tags)
   leave it out. The tag is also passed on (`MxpTagReceived`).
+- **Pueblo** (cMUD's emulation, help "Pueblo Emulation"): with `Options.DetectPueblo` (`PuebloDetect`) a line "This world is
+  Pueblo … enhanced" is answered with `PUEBLOCLIENT 2.01 md5="…"` (`PuebloReply`) and, with `Options.EnablePueblo`
+  (`DoPueblo`) and MXP allowed, turns `MxpProcessor.Pueblo` on (`StartPueblo`, also #PUEBLO; MXP is activated without a
+  telnet negotiation). Then `</xch_mudtext>` or `<IMG xch_mode=html>` switch to Pueblo's HTML, read as MXP's secure
+  mode, and `<xch_mudtext>` or `xch_mode=text` back to plain text; `<A xch_cmd=.. xch_hint=..>` is a `<SEND>` link,
+  `<IMG SRC=.. WIDTH HEIGHT ISMAP>` an `<IMAGE>` (a full URL is split into `URL` and `FName`), `<FONT fgcolor bgcolor>`
+  colours, `<xch_pane name action title>` a `<FRAME>` when `Options.PuebloPopups` allows (`PuebloPopup`), and
+  `<xch_page>` is ignored. The MUD's new lines stay line breaks (Pueblo's HTML layout is not done) and `xch_sound` is not read.
 - `Options.Mxp` (`MxpDisplayOptions`) is the user's MXP preferences, shared by the session's interpreters and read as
   text arrives: `UnderlineLinks` (cMUD's `MXPUnderline`), `ShowTags` (`MXPDebug`: each tag is also shown, in
   `DebugStyle`), the elements switched off (their tags are ignored, their text shown plainly) and the line tags' properties

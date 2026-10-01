@@ -868,6 +868,9 @@ sends the text that follows there until `_top` or `_previous`. `<RELOCATE host p
 shows it), `DownloadImage`, `MXPDebug`, and aMUD's `MXPTags` (cMUD's Tags page: `20 gag`, `21 fore=red back=navy`,
 `22 window=Chat`, `23 off`) and `MXPDisabledElements`; they reach the client's `ClientSessionOptions.Mxp`
 (`MxpDisplayOptions`), shared by its MXP interpreters.
+Pueblo: `DoPueblo` (Session › Emulation), `PuebloDetect` and `PuebloPopup` (the MXP page's Pueblo emulation group)
+set `ClientSessionOptions.EnablePueblo`, `DetectPueblo` and `PuebloPopups`; a Pueblo `<xch_pane>` arrives as a `FRAME`
+tag, so it opens frames as MXP's does.
 
 **Packages** (`PackageLoader`) — a profile can list extra `.pkg` (or XML/text export) files or library packages
 (`Profile.Options["amud.packages"]`, managed in the package editor; the sessions dialog only lists them): each is read with AMud.Import when the session
