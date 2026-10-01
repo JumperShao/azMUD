@@ -308,14 +308,17 @@ Two columns, each a text box of one character and an **Enabled** check box. The 
 | Parameter Char: | char + checkbox | % | [x] | `iParamChar`, `ParamCharEn` | both |
 | Focus Char: | char + checkbox | : | [x] | `iFocusChar`, `FocusCharEn` | both |
 | Class Char: | char + checkbox | / | [x] | `iClassChar`, `ClassCharEn` | `ClassCharEn` only |
-| *right column:* Line Quote Char: | char + checkbox | ` | [x] | (none listed) | `iLineQuoteChar` (no switch) |
+| *right column:* Line Quote Char: | char + checkbox | ` | [x] | (none listed) | `iLineQuoteChar`, `LineQuoteCharEn` (aMUD's IDs) |
 | History Char: | char + checkbox | ! | [x] | `iHistChar`, `HistCharEn` | both |
 | Quote Char: | char + checkbox | ~ | [x] | `iQuoteChar`, `QuoteCharEn` | both |
 | Database Char: | char + checkbox | & | [x] | `iDBChar`, `DBCharEn` | `DBCharEn` only |
 | Movement Char: | char + checkbox | . | [x] | `iMoveChar`, `MoveCharEn` | both |
 | MapDir Char: | char + checkbox | > | [x] | `iMapDirChar`, `MapDirCharEn` | both |
 
-**Not implemented in aMUD**: changing the Class Char and the Database Char (fixed), a switch for the Line Quote Char.
+Switched off, a character is plain text on the command line; stored scripts keep it, as cMUD's help says. The Class
+Char's switch ends `@class/name` at the slash, the Database Char's makes `&field` plain text.
+
+**Not implemented in aMUD**: changing the Class Char and the Database Char (fixed).
 
 ### Slow walki[ng] (screenshot 15)
 
@@ -436,13 +439,18 @@ the `stx…` IDs (Syntax Editor).
 **How aMUD shows it.** aMUD has no style tree. Its Styles category has tabs named after the tree's folders: **General**
 (the command-line and status window fonts, the status window colours), **Session** (the output font and line spacing,
 the default text and background colours, information messages, command echo and its style, selected text, web links),
-**Syntax Editor** (the nine `stx…` colours), and aMUD's **Schemes** tab (`Scheme`: cMUD 2's colour schemes).
+**Syntax Editor** (the nine `stx…` colours, then a **Pretty printing** group with cMUD's `ppSpaceBefore`, `ppCapCom`,
+`ppExpandCom`, `ppLowerFunc`, `ppAlignBlock`, `ppSingleBlock` and `ppIndent`, in `%pref`'s order: cMUD 3.34's window
+shows no control for them, so their labels are zMUD's Pretty Printing page's, and the two zMUD did not have are
+aMUD's), and aMUD's **Schemes** tab (`Scheme`: cMUD 2's colour schemes).
 
 **Not implemented in aMUD**: the style tree and per-style editor; per-style Bold, Underline, Italic, Hot spot and "Use
 default font"; the Text Editor and Debugger window styles (`EditorFontName`, `EditorFontSize`); a Timestamp style of
 its own (`#STYLE 3` sets its colour); User styles; MXP styles; the syntax styles of the other languages; the
 `stxAlias`, `stxTrigWildcard`, `stxTrigSaved`, `stxTrigRange`, `stxTrigSelection`, `stxTrigAnchor` and `stxWindow`
-colours; the palette and font dialog buttons (aMUD has its own palette flyout and a font name box).
+colours; the pretty-printing options `ppMouseEval`, `ppMouseVar` and `ppClickVar` (a variable's or an expression's
+value on hover, a double-click to edit a variable); the palette and font dialog buttons (aMUD has its own palette
+flyout and a font name box).
 
 ## 6. ANSI Colors
 

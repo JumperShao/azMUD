@@ -27,8 +27,11 @@ text ──Lexer──► statements ──ScriptParser──► AST (ScriptBloc
 
 - **Syntax/**: `Lexer` (statement splitting, comments, continuation lines, argument tokens), `ScriptParser`
   (commands, assignments, speedwalk, text, templates, expressions), `Ast`, `ScriptDiagnostic` (errors with
-  offset/line/column). `ParsedScript` is cached by text and special characters. Argument sub-trees (blocks,
-  expressions, templates) are parsed lazily, depending on the command's parameter kinds.
+  offset/line/column). `ParsedScript` is cached by text and special characters (`SyntaxChars`; on the command line
+  a character switched off with cMUD's `*CharEn` never matches, the class character of `@class/name` and the database
+  character of `&field` included). Argument sub-trees (blocks, expressions, templates) are parsed lazily, depending on
+  the command's parameter kinds. `ScriptStyle` respells command and function names for the package editor's Reformat
+  (cMUD's `ppCapCom`, `ppExpandCom`, `ppLowerFunc`, `ppSpaceBefore`) without changing what a script does.
 - **Commands/**: `CommandTable.Data.cs` is the full cMUD table (250 commands), with minimum abbreviations and
   parameter kinds, generated from the documentation. The handlers are registered in `*Commands.cs`. Unknown commands and
   the n/a ones (`NotApplicable`: "not supported on this platform" plus the reason) report an error and never reach the MUD.
@@ -40,7 +43,8 @@ text ──Lexer──► statements ──ScriptParser──► AST (ScriptBloc
     `#WAITFOR` and threads continue through `IClientHost.Schedule`; a statement waiting for a dialog continues when
     the dialog task completes (`ExecutionFrame` keeps the dialog results it replays). `Abort` stops every frame
     started before it (an abort generation and a cancellation token the waits register on).
-  - Services: `Evaluator`, `Speedwalker`, `Directions` (the `DirectionTable` built from `DirectionSetting`s),
+  - Services: `Evaluator`, `Speedwalker`, `Directions` (the `DirectionTable` built from `DirectionSetting`s, with the
+    package editor's path operations: `ExpandCounts`, `CollapseCounts`, `DeleteStepBefore`, `StepFor`),
     `Dialogs` (pick-list and button parsing), `DisplayText` (ANSI and MXP-lite to `StyledLine`), `Colors`,
     `ScriptFiles` (the `#FILE` slots), `TickTimer`, `PatternService` (the cache of `CompiledPattern`s), `ClientState`
     (the command history, named windows, debugger watches, display toggles, sections), `GlobalStore` (`%setglobal`),
