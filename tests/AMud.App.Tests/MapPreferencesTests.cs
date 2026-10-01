@@ -83,6 +83,8 @@ public class MapPreferencesTests
             "ColorvNum", "RealCol", "FontName", "FontSize", "FontStyle", "FontCol", "Color", "RoomCol", "LineCol", "BelowCol", "AboveCol",
             "SelectCol", "GridCol", "PromptStepSafe", "PromptStepSlow", "BlankPrompt", "DoubleSpeed", "WalkRefresh", "ShowPath", "WarnWalk",
             "WarnWalkSteps",
+            // Added with the shared maps (October 2026).
+            "TrackWindow",
         ];
         // Preferences › Mapper (Room capture, Failed moves, Walking and display) and Protocols › GMCP room data, with
         // cMUD's Slow walking options (also on Preferences › Scripting).
@@ -95,7 +97,7 @@ public class MapPreferencesTests
             shown.Order(StringComparer.OrdinalIgnoreCase));
 
         // On their tabs, cMUD's options first (in cMUD's order), then aMUD's own.
-        Assert.Equal(["ShowTested", "ShowRoomNum", "DrawDoNotEnter", "ColorvNum", "RealCol", "FontName", "FontSize", "FontStyle", "FontCol",
+        Assert.Equal(["ShowTested", "ShowRoomNum", "DrawDoNotEnter", "TrackWindow", "ColorvNum", "RealCol", "FontName", "FontSize", "FontStyle", "FontCol",
             "UseRoomName", "ShowGrid"], byTab["Appearance/General"]);
         Assert.Equal(["Color", "RoomCol", "LineCol", "BelowCol", "AboveCol", "SelectCol", "FillBelow", "FillAbove", "GridCol", "MapCmudColors"],
             byTab["Appearance/Colors"]);

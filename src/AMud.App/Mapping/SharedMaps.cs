@@ -17,6 +17,10 @@ namespace AMud.App.Mapping;
 /// the map is saved and dropped when the last lease is released (<see cref="MapLease.Release"/>). Saves go through the
 /// entry (<see cref="MapLease.Save"/>), one at a time, and only write when there are changes, so two sessions never
 /// write the file at once and an unchanged map is not rewritten.</para>
+/// <para><b>Sessions on a map.</b> Each <see cref="SessionMapper"/> on a shared map announces itself
+/// (<see cref="SessionsChanged"/>) so the map panels can list and draw the other sessions' locations, and the map's
+/// <c>.ini</c> preferences one session applies (Map Preferences, <c>#CONFIG</c>) are handed to the others
+/// (<see cref="PreferencesApplied"/>): the <c>.ini</c> belongs to the map, so every session on it uses the same.</para>
 /// <para><b>Other processes.</b> While a map is open, a lock file <c>&lt;map&gt;.amud-lock</c> next to it names this
 /// process. When another running aMUD already holds the map, the map opens read-only in this one: it is not saved, and
 /// <see cref="MapLease.Warning"/> says so, rather than two processes overwriting each other's changes. A lock left by a
@@ -55,6 +59,48 @@ public sealed class SharedMapRegistry
 
     /// <summary>Raised after a shared map was written (the path); tests count saves with it.</summary>
     public event Action<string>? Saved;
+
+    /// <summary>
+    /// Raised (the map's path) just before a shared map is written, inside the entry's save gate: one writer at a time,
+    /// whichever session (or thread) asked. Tests check with it that saves never overlap.
+    /// </summary>
+    public event Action<string>? Writing;
+
+    /// <summary>
+    /// Raised (the map's path) when a session attached the map or let it go: the map panels read the other sessions on
+    /// the map again (their trackers and location markers).
+    /// </summary>
+    public event Action<string>? SessionsChanged;
+
+    /// <summary>A session attached or let go of the map at <paramref name="path"/> (see <see cref="SessionsChanged"/>).</summary>
+    public void NotifySessionsChanged(string path) => SessionsChanged?.Invoke(KeyOf(path));
+
+    /// <summary>
+    /// Raised when a session applied new <c>.ini</c> preferences to its map (the path and the preferences): the other
+    /// sessions on the same map apply them too (<see cref="SessionMapper"/>).
+    /// </summary>
+    public event Action<string, MapPreferences, object>? PreferencesApplied;
+
+    /// <summary>
+    /// <paramref name="source"/> applied <paramref name="preferences"/> to the map at <paramref name="path"/>: hands them
+    /// to the other sessions on it. A session applying them in turn does not hand them on again.
+    /// </summary>
+    public void NotifyPreferencesApplied(string path, MapPreferences preferences, object source)
+    {
+        var key = KeyOf(path);
+        Entry? entry;
+        lock (_entries) _entries.TryGetValue(key, out entry);
+        if (entry is null || entry.SharingPreferences) return;
+        entry.SharingPreferences = true;
+        try
+        {
+            PreferencesApplied?.Invoke(key, preferences, source);
+        }
+        finally
+        {
+            entry.SharingPreferences = false;
+        }
+    }
 
     /// <summary>A lease on the map at <paramref name="path"/>: the one already open, else loaded on a worker thread.</summary>
     public async Task<MapLease> AcquireAsync(string path)
@@ -108,6 +154,7 @@ public sealed class SharedMapRegistry
         lock (e.SaveGate)
         {
             if (e.ReadOnly || !e.Database.HasChanges) return false;
+            Writing?.Invoke(e.Path);
             e.Database.Save();
             e.Saves++;
             saved = true;
@@ -144,6 +191,7 @@ public sealed class SharedMapRegistry
         public int Saves;
         public string? Warning;
         public bool ReadOnly;
+        public bool SharingPreferences;
         private bool _ownsLock;
 
         private string LockFile => Path + LockSuffix;

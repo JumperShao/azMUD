@@ -78,7 +78,7 @@ public static class MapPreferenceCatalog
     public static IReadOnlyList<MapPreferenceTab> Tabs { get; } =
     [
         new("Appearance", "General",
-            new(null, false, "ShowTested", "ShowRoomNum"), new(null, false, "DrawDoNotEnter"),
+            new(null, false, "ShowTested", "ShowRoomNum"), new(null, false, "DrawDoNotEnter"), new(null, false, "TrackWindow"),
             new(null, false, "ColorvNum", "RealCol"),
             new("Set Map Font", false, "FontName", "FontSize", "FontStyle", "FontCol"),
             new(Amud, true, "UseRoomName", "ShowGrid")),
@@ -168,6 +168,9 @@ public static class MapPreferenceCatalog
             "The rooms' numbers (vnums) on the map.", "Show room numbers (vnums)");
         Switch("DrawDoNotEnter", "Appearance", "General", "Draw X in Do Not Enter rooms", p => p.DrawDoNotEnter, (p, v) => p.DrawDoNotEnter = v,
             formerly: "Mark Do Not Enter rooms");
+        Switch("TrackWindow", "Appearance", "General", "Track session window changes", p => p.TrackWindow, (p, v) => p.TrackWindow = v,
+            "When several sessions share this map, the map follows the location of whichever session window is active. " +
+            "The status bar's Select tracking location chooses one by hand.", "follow active session shared map tracker");
         Switch("UseRoomName", "Appearance", "General", "Show room names on the map", p => p.UseRoomName, (p, v) => p.UseRoomName = v);
         Switch("ShowGrid", "Appearance", "General", "Show the grid", p => p.ShowGrid, (p, v) => p.ShowGrid = v,
             "Edit mode always shows it. Also View › Grid › Grid.");

@@ -228,8 +228,10 @@ public sealed partial class MapperViewModel : ViewModelBase
         get
         {
             if (_map is null) return EmptyText.Split('\n')[0];
-            if (CurrentRoom is not { } r) return "Location unknown";
-            return $"{RoomName} · vnum {r.Vnum} · {RoomZone}";
+            // Following another session on the shared map: its name first.
+            var who = _viewed is { } viewed ? TrackerName(viewed) + ": " : "";
+            if (CurrentRoom is not { } r) return who + "Location unknown";
+            return $"{who}{RoomName} · vnum {r.Vnum} · {RoomZone}";
         }
     }
 
@@ -397,6 +399,7 @@ public sealed partial class MapperViewModel : ViewModelBase
             if (_mapper.ConfirmLongWalk == _confirmLongWalk) _mapper.ConfirmLongWalk = null;
         }
         _mapper = mapper;
+        WatchRegistry(mapper);
         if (mapper is not null)
         {
             mapper.ConfirmLongWalk = _confirmLongWalk ??= ConfirmLongWalkAsync;
@@ -472,6 +475,7 @@ public sealed partial class MapperViewModel : ViewModelBase
             _map.PreferencesChanged -= OnMapPreferencesChanged;
         }
         _map = map;
+        DropViewedSession(); // another session's location is followed on this map only
         View.Attach(null);
         View.PathRoomIds = [];
         View.EditMode = false;

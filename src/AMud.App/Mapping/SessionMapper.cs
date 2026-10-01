@@ -451,7 +451,31 @@ public sealed class SessionMapper : IDisposable
             map.OnRoomInfo(obs);
         }
         StartAutoSave();
+        if (lease is not null)
+        {
+            // A shared map: the map's .ini preferences are the same for every session on it, and the other sessions'
+            // map panels list and draw this session's location.
+            map.PreferencesChanged += OnMapPreferencesChanged;
+            Registry.PreferencesApplied += OnSharedPreferencesApplied;
+        }
         MapChanged?.Invoke(this, EventArgs.Empty);
+        if (lease is not null) Registry.NotifySessionsChanged(lease.Path);
+    }
+
+    /// <summary>This session applied new <c>.ini</c> preferences to the shared map: the other sessions on it apply them too.</summary>
+    private void OnMapPreferencesChanged(object? sender, EventArgs e)
+    {
+        if (_lease is { } lease && Map is { } map) Registry.NotifyPreferencesApplied(lease.Path, map.Preferences, this);
+    }
+
+    /// <summary>Another session on the same map applied new <c>.ini</c> preferences (Map Preferences, <c>#CONFIG</c>).</summary>
+    private void OnSharedPreferencesApplied(string path, MapPreferences preferences, object source)
+    {
+        if (ReferenceEquals(source, this) || _lease is not { } lease || Map is not { } map ||
+            !string.Equals(lease.Path, path, AppPaths.PathComparison)) return;
+        var walkMode = map.WalkMode; // %walkmode is the session's
+        map.ApplyPreferences(preferences.Clone());
+        map.WalkMode = walkMode;
     }
 
     /// <summary>
@@ -588,6 +612,8 @@ public sealed class SessionMapper : IDisposable
         if (map is null) return;
         StopAutoSave();
         if (save && _lease is null) Save();
+        map.PreferencesChanged -= OnMapPreferencesChanged;
+        Registry.PreferencesApplied -= OnSharedPreferencesApplied;
         map.Tracker.CurrentRoomChanged -= OnRoomChanged;
         map.Tracker.RoomCreated -= OnRoomCreated;
         RememberLocation(map, map.CurrentRoomId);
@@ -621,6 +647,7 @@ public sealed class SessionMapper : IDisposable
         _folderUse = null;
         _tags.Complete();
         MapChanged?.Invoke(this, EventArgs.Empty);
+        if (lease is not null) Registry.NotifySessionsChanged(lease.Path);
     }
 
     /// <summary>Rebuilds the failure detector and the text capture from <see cref="Settings"/>.</summary>

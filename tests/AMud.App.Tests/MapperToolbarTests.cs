@@ -308,12 +308,16 @@ public class MapperToolbarTests
         Assert.Equal(tavern, other.Map.CurrentRoomId);
         Assert.Equal(market, map.CurrentRoomId);
         Assert.Contains("Alt is now in", vm.ActionText);
-        // Choosing it in the status bar shows its room (this session's map stops following its own).
+        // Choosing it in the status bar shows its room, and the map follows it (its location is the map's tracked one).
         var tavernRoom = map.Database.GetRoom(tavern)!;
         vm.View.CenterOnRoom(market);
         vm.ShowTracker(vm.SelectedTracker);
-        Assert.False(vm.FollowCurrentRoom);
+        Assert.True(vm.FollowCurrentRoom);
+        Assert.Same(other, vm.ViewedSession);
+        Assert.Equal(tavern, vm.View.CurrentRoomId);
         Assert.Equal(new Point(tavernRoom.X, tavernRoom.Y), vm.View.Center);
+        vm.ShowTracker(vm.Trackers[0]); // this session's again
+        Assert.Null(vm.ViewedSession);
 
         // A marker: moved as #LOCATION moves it, and drawn there.
         vm.SelectedTracker = vm.Trackers.Single(t => t.Kind == MapTrackerKind.Marker);

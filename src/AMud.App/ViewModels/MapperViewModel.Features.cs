@@ -64,6 +64,7 @@ public sealed partial class MapperViewModel
             if (_map.Database.GetRoom(room) is null) continue;
             markers.Add(MapLocationMarker.FromRgb(loc.Name, room, loc.Color));
         }
+        markers.AddRange(SessionMarkers()); // the other sessions on a shared map
         if (!markers.SequenceEqual(View.Locations)) View.Locations = markers;
     }
 

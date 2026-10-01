@@ -76,8 +76,8 @@ public sealed class MapPreferences
     public int ParseMode { get; set; }
 
     // The keys below are named after Map Preferences' labels (docs/formats/cmud-other-files.md §2; INFERRED from the
-    // key names and the dialog's check boxes). aMUD uses them all except DrawPaused and TrackWindow, which are read so
-    // they survive (every key is kept on save anyway).
+    // key names and the dialog's check boxes). aMUD uses them all except DrawPaused, which is read so it survives (every
+    // key is kept on save anyway).
 
     /// <summary>
     /// Speedwalking › "Maximum steps in Safe mode" (<c>MaxSteps</c>): a Safe walk sends this many steps, then waits for
@@ -137,7 +137,10 @@ public sealed class MapPreferences
     /// <summary>Appearance › "Draw symbol in Pause rooms" (<c>DrawPaused</c>). Not used by aMUD yet.</summary>
     public bool DrawPaused { get; set; } = true;
 
-    /// <summary>Appearance › "Track session window changes" (<c>TrackWindow</c>). Not used by aMUD yet.</summary>
+    /// <summary>
+    /// Appearance › "Track session window changes" (<c>TrackWindow</c>): on a map several sessions share, the map follows
+    /// the location of whichever session window is active (the App's map panel, <c>MapperViewModel.OnActiveSessionChanged</c>).
+    /// </summary>
     public bool TrackWindow { get; set; } = true;
 
     /// <summary>Appearance › "Color rooms without Real vNum" (<c>ColorvNum</c>, room flag 1024 unset) in <see cref="RealVnumColor"/>.</summary>

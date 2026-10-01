@@ -93,6 +93,9 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         Mapper.StayOnTopToggled = ToggleMapStayOnTop;
         // The trackers of Set current location / Select tracking location: the other sessions on the same map.
         Mapper.SessionMappers = () => Shell.Sessions.Select(s => s.SessionMapper).OfType<SessionMapper>();
+        // Map Preferences › Track session window changes: the map follows the active session on a shared map.
+        Mapper.ActiveSessionMapper = () => Shell.Active.SessionMapper;
+        Shell.ActiveSessionChanged += OnShellActiveSessionChanged;
         LocalStyle = DefaultLocalStyle;
         SubscribeDisplay();
         Input.PropertyChanged += (_, e) =>
@@ -1256,6 +1259,10 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         _session = null;
         if (_editor is { IsDirty: true }) Shell.Library.Save(_editor.Profile);
         Display.PropertyChanged -= OnDisplayChanged;
+        Shell.ActiveSessionChanged -= OnShellActiveSessionChanged;
+        Mapper.Attach(null);
         Debugger.Dispose();
     }
+
+    private void OnShellActiveSessionChanged(object? sender, EventArgs e) => Mapper.OnActiveSessionChanged();
 }
