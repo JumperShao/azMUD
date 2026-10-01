@@ -7,6 +7,7 @@ namespace AMud.ZScript;
 /// special character of the command line can be switched off, so a MUD that uses it for its own purposes gets it as
 /// plain text. As cMUD says, they only affect what is typed on the command line; stored scripts always use the default
 /// characters. The switches are the profile's <c>pref.&lt;id&gt;</c> options (<c>0</c> is off; missing is on).
+/// <c>LineQuoteCharEn</c> is aMUD's: cMUD's page has an Enabled box beside the Line Quote Char but no <c>%pref</c> ID for it.
 /// </summary>
 public sealed partial class ZScriptEngine
 {
@@ -15,7 +16,10 @@ public sealed partial class ZScriptEngine
 
     /// <summary>The ids of the switches, as <c>%pref</c> and the Preferences window know them.</summary>
     public static IReadOnlyList<string> SpecialCharSwitches { get; } =
-        ["ComCharEn", "SepCharEn", "VarCharEn", "ParamCharEn", "FocusCharEn", "ClassCharEn", "MoveCharEn", "HistCharEn", "QuoteCharEn", "MapDirCharEn", "DBCharEn"];
+        [
+            "ComCharEn", "SepCharEn", "VarCharEn", "ParamCharEn", "FocusCharEn", "ClassCharEn", "MoveCharEn", "HistCharEn", "QuoteCharEn", "MapDirCharEn",
+            "DBCharEn", "LineQuoteCharEn",
+        ];
 
     /// <summary>True unless the profile switched the special character <paramref name="id"/> (<c>ComCharEn</c>...) off.</summary>
     public bool SpecialCharEnabled(string id) =>
@@ -36,6 +40,9 @@ public sealed partial class ZScriptEngine
             Param = Pick("ParamCharEn", chars.Param),
             Speedwalk = Pick("MoveCharEn", chars.Speedwalk),
             Escape = Pick("QuoteCharEn", chars.Escape),
+            Direct = Pick("LineQuoteCharEn", chars.Direct),
+            Class = Pick("ClassCharEn", chars.Class),
+            Database = Pick("DBCharEn", chars.Database),
         };
         return result == chars ? chars : result;
     }

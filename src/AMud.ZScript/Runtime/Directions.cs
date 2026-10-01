@@ -309,4 +309,152 @@ public sealed class DirectionTable
         steps.Reverse();
         return string.Concat(steps);
     }
+
+    // ------------------------------------------------------------------ the path editor (cMUD's Expand, Collapse, trashcan)
+
+    /// <summary>One step of a speedwalk: <see cref="Count"/> times a direction character or a <c>(command)</c>.</summary>
+    private readonly record struct Step(int Start, int End, int Count, string Body, bool IsDirection);
+
+    /// <summary>
+    /// The steps of a speedwalk segment <c>s[start..end)</c>: counted directions and <c>(commands)</c>; anything else
+    /// (white space) is a step of its own that is not a direction.
+    /// </summary>
+    private static List<Step> Steps(string s, int start, int end)
+    {
+        var steps = new List<Step>();
+        var i = start;
+        while (i < end)
+        {
+            var from = i;
+            var count = 0;
+            while (i < end && char.IsAsciiDigit(s[i]))
+            {
+                count = Math.Min(999, count * 10 + (s[i] - '0'));
+                i++;
+            }
+            if (i >= end)
+            {
+                steps.Add(new Step(from, end, 1, s[from..end], false)); // a count with nothing after it
+                break;
+            }
+            if (i == from) count = 1;
+            if (s[i] == '(' && s.IndexOf(')', i, end - i) is var close and >= 0)
+            {
+                steps.Add(new Step(from, close + 1, count, s[i..(close + 1)], true));
+                i = close + 1;
+                continue;
+            }
+            var isDirection = !char.IsWhiteSpace(s[i]) && s[i] != '(';
+            steps.Add(new Step(from, i + 1, isDirection ? count : 1, isDirection ? s[i].ToString() : s[from..(i + 1)], isDirection));
+            i++;
+        }
+        return steps;
+    }
+
+    /// <summary>The <c>;</c>-separated segments of a path (outside parentheses), as ranges.</summary>
+    private static List<(int Start, int End)> Segments(string path)
+    {
+        var result = new List<(int, int)>();
+        var depth = 0;
+        var start = 0;
+        for (var i = 0; i < path.Length; i++)
+        {
+            if (path[i] == '(') depth++;
+            else if (path[i] == ')' && depth > 0) depth--;
+            else if (path[i] == ';' && depth == 0)
+            {
+                result.Add((start, i));
+                start = i + 1;
+            }
+        }
+        result.Add((start, path.Length));
+        return result;
+    }
+
+    /// <summary>Rewrites each speedwalk segment of <paramref name="path"/> (other segments, such as <c>open door</c>, stay).</summary>
+    private string MapSpeedwalks(string path, Func<List<Step>, string> rewrite)
+    {
+        var sb = new StringBuilder();
+        var pos = 0;
+        foreach (var (start, end) in Segments(path))
+        {
+            sb.Append(path, pos, start - pos); // the ';' before the segment
+            var segment = path[start..end];
+            sb.Append(IsSpeedwalk(segment.Trim()) ? rewrite(Steps(path, start, end)) : segment);
+            pos = end;
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>cMUD's Expand: every count written out (<c>3n2e</c> → <c>nnnee</c>, <c>2(open)</c> → <c>(open)(open)</c>).</summary>
+    public string ExpandCounts(string path) => MapSpeedwalks(path, steps =>
+    {
+        var sb = new StringBuilder();
+        foreach (var step in steps)
+            for (var k = 0; k < (step.IsDirection ? step.Count : 1); k++) sb.Append(step.Body);
+        return sb.ToString();
+    });
+
+    /// <summary>cMUD's Collapse: the same step repeated becomes one counted step (<c>nnnee</c> → <c>3n2e</c>, <c>2nn</c> → <c>3n</c>).</summary>
+    public string CollapseCounts(string path) => MapSpeedwalks(path, steps =>
+    {
+        var sb = new StringBuilder();
+        for (var i = 0; i < steps.Count;)
+        {
+            var step = steps[i];
+            if (!step.IsDirection)
+            {
+                sb.Append(step.Body);
+                i++;
+                continue;
+            }
+            var count = step.Count;
+            var j = i + 1;
+            while (j < steps.Count && steps[j].IsDirection && steps[j].Body == step.Body && count + steps[j].Count <= 999) count += steps[j++].Count;
+            if (count > 1) sb.Append(count);
+            sb.Append(step.Body);
+            i = j;
+        }
+        return sb.ToString();
+    });
+
+    /// <summary>
+    /// cMUD's trashcan: the direction before <paramref name="caret"/> is taken off the path. A counted direction loses one
+    /// (<c>3n</c> → <c>2n</c>, <c>2n</c> → <c>n</c>); an uncounted one, or a <c>(command)</c>, is deleted. Outside a speedwalk
+    /// it deletes the character before the caret, as Backspace. Returns the path and where the caret goes.
+    /// </summary>
+    public (string Path, int Caret) DeleteStepBefore(string path, int caret)
+    {
+        caret = Math.Clamp(caret, 0, path.Length);
+        if (caret == 0) return (path, 0);
+        var (start, end) = Segments(path).First(s => caret >= s.Start && caret <= s.End);
+        if (!IsSpeedwalk(path[start..end].Trim())) return (path.Remove(caret - 1, 1), caret - 1);
+        var step = Steps(path, start, end).LastOrDefault(s => s.IsDirection && s.End <= caret);
+        if (step.Body is null) return (path.Remove(caret - 1, 1), caret - 1);
+        var replacement = step.Count switch
+        {
+            > 2 => (step.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + step.Body,
+            2 => step.Body,
+            _ => "",
+        };
+        var result = path[..step.Start] + replacement + path[step.End..];
+        return (result, caret + replacement.Length - (step.End - step.Start));
+    }
+
+    /// <summary>
+    /// The speedwalk text for one step in <paramref name="direction"/>: the character of the direction that maps to it
+    /// (<c>n</c>, <c>h</c> for north-west in cMUD's English directions), or the direction's name in parentheses when the
+    /// profile has none (<c>(in)</c>).
+    /// </summary>
+    public string StepFor(Direction direction)
+    {
+        if (_byChar.Values.FirstOrDefault(d => d.MapDirection == direction) is { } def) return def.Char.ToString();
+        return "(" + direction switch
+        {
+            Direction.North => "n", Direction.NorthEast => "ne", Direction.East => "e", Direction.SouthEast => "se",
+            Direction.South => "s", Direction.SouthWest => "sw", Direction.West => "w", Direction.NorthWest => "nw",
+            Direction.Up => "u", Direction.Down => "d", Direction.In => "in", Direction.Out => "out",
+            _ => direction.ToString().ToLowerInvariant(),
+        } + ")";
+    }
 }

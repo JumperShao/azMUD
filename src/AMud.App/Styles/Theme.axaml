@@ -88,9 +88,10 @@
       <SolidColorBrush x:Key="EditorMatchBrush" Color="#2E8B3E" />
       <SolidColorBrush x:Key="EditorNoMatchBrush" Color="#C62828" />
       <SolidColorBrush x:Key="EditorWarningBrush" Color="#C77700" />
-      <!-- Script editor: the matching brace, the parameter hint under the editor, folding markers -->
+      <!-- Script editor: the matching brace, the indentation guides, the parameter hint under the editor, folding markers -->
       <SolidColorBrush x:Key="ScriptBraceMatchBrush" Color="#502F6FD0" />
       <SolidColorBrush x:Key="ScriptBraceMismatchBrush" Color="#60C62828" />
+      <SolidColorBrush x:Key="ScriptIndentGuideBrush" Color="#26000000" />
       <SolidColorBrush x:Key="ScriptHintBackgroundBrush" Color="#EEF2F8" />
       <SolidColorBrush x:Key="ScriptHintForegroundBrush" Color="#2A3A50" />
       <SolidColorBrush x:Key="WizardPart0Brush" Color="#F6A623" />
@@ -215,9 +216,10 @@
       <SolidColorBrush x:Key="EditorMatchBrush" Color="#3FB950" />
       <SolidColorBrush x:Key="EditorNoMatchBrush" Color="#FF6B6B" />
       <SolidColorBrush x:Key="EditorWarningBrush" Color="#E3B341" />
-      <!-- Script editor: the matching brace, the parameter hint under the editor, folding markers -->
+      <!-- Script editor: the matching brace, the indentation guides, the parameter hint under the editor, folding markers -->
       <SolidColorBrush x:Key="ScriptBraceMatchBrush" Color="#605A8FE8" />
       <SolidColorBrush x:Key="ScriptBraceMismatchBrush" Color="#70E05050" />
+      <SolidColorBrush x:Key="ScriptIndentGuideBrush" Color="#2EFFFFFF" />
       <SolidColorBrush x:Key="ScriptHintBackgroundBrush" Color="#1E2633" />
       <SolidColorBrush x:Key="ScriptHintForegroundBrush" Color="#C8D6EA" />
       <SolidColorBrush x:Key="WizardPart0Brush" Color="#C98410" />

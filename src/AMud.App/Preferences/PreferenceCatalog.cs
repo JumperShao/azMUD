@@ -96,7 +96,7 @@ public sealed partial class PreferenceCatalog
         ["Scripting/Special Characters"] =
         [
             "iComChar", "ComCharEn", "iSepChar", "SepCharEn", "iVarChar", "VarCharEn", "iParamChar", "ParamCharEn", "iFocusChar", "FocusCharEn",
-            "ClassCharEn", "iLineQuoteChar", "iHistChar", "HistCharEn", "iQuoteChar", "QuoteCharEn", "DBCharEn", "iMoveChar", "MoveCharEn",
+            "ClassCharEn", "iLineQuoteChar", "LineQuoteCharEn", "iHistChar", "HistCharEn", "iQuoteChar", "QuoteCharEn", "DBCharEn", "iMoveChar", "MoveCharEn",
             "iMapDirChar", "MapDirCharEn",
         ],
         ["Scripting/Slow walking"] = ["AbortWalk", "WalkTimeout"],
@@ -132,6 +132,7 @@ public sealed partial class PreferenceCatalog
             ["Network/Proxy server"] = [("ProxyHost", "SOCKS"), ("TelnetHost", "Telnet")],
             ["Network/Connection"] = [("ConnTimeout", null), ("UseTls", null)],
             ["Styles/General"] = [("StatusFontName", null)],
+            ["Styles/Syntax Editor"] = [("ppSpaceBefore", "Pretty printing")],
             ["Styles/Session"] = [("MessageColor", null)],
             ["ANSI Colors/Background Colors"] = [("LockBack", null)],
             ["ANSI Colors/Color Syntax"] = [("colsyxFore", null), ("colstxFore0", null), ("colstxBack0", null)],
@@ -442,6 +443,35 @@ public sealed partial class PreferenceCatalog
                 Help = help,
                 Keywords = "syntax highlighting script editor colour color",
             });
+        // cMUD's pretty printing (the pp IDs of %pref, in their order; zMUD's Pretty Printing page): what Editor › Reformat
+        // script does. ppMouseEval, ppMouseVar and ppClickVar come between ppSingleBlock and ppIndent in cMUD's list.
+        void Pretty(string id, string label, string def, string help) =>
+            l.Add(new(id, "Styles", "Syntax Editor", label, PreferenceKind.Bool, def)
+            {
+                IsCmud = true,
+                AppStorage = AppSlot.Value(id),
+                Target = PreferenceTarget.App,
+                Help = help,
+                Keywords = "pretty printing reformat script format",
+            });
+        Pretty("ppSpaceBefore", "Add space before function arguments", "1",
+            "Reformat writes %function( arg1, arg2) with a space before each argument; off, %function(arg1,arg2).");
+        Pretty("ppCapCom", "Auto capitalize #command names", "0", "Reformat writes #coMMands as #COMMANDS.");
+        Pretty("ppExpandCom", "Auto expand command names", "0", "Reformat writes abbreviated commands with their full names (#tr becomes #trigger).");
+        Pretty("ppLowerFunc", "Auto lowercase function names", "0", "Reformat writes %FunCtionS as %functions.");
+        Pretty("ppAlignBlock", "Align closing braces with their command", "1",
+            "Reformat puts the } that closes a block under the start of its command; off, it is indented with the block (cMUD does not describe the option).");
+        Pretty("ppSingleBlock", "Keep single-command blocks on one line", "0",
+            "Reformat leaves {#SAY hi} on its command's line when the block holds one command (cMUD does not describe the option).");
+        l.Add(new("ppIndent", "Styles", "Syntax Editor", "Indent Amount", PreferenceKind.Integer, "2")
+        {
+            IsCmud = true,
+            Min = 0, Max = 16, Unit = "spaces",
+            AppStorage = AppSlot.Value("ppIndent"),
+            Target = PreferenceTarget.App,
+            Help = "How many spaces Reformat indents the commands of a block (#IF, #LOOP...) by.",
+            Keywords = "pretty printing reformat script format indent",
+        });
     }
 
     /// <summary>

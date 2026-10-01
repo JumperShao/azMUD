@@ -106,6 +106,16 @@
     <Style Selector="Border.editorHeader Button.nav:disabled PathIcon">
       <Setter Property="Opacity" Value="0.35" />
     </Style>
+    <!-- The path editor's direction buttons (SettingEditorTemplates: PathNodeViewModel). -->
+    <Style Selector="Grid.pathPad Button">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="11.5" />
+    </Style>
     <Style Selector="MenuItem PathIcon.kindIcon">
       <Setter Property="Width" Value="16" />
       <Setter Property="Height" Value="16" />

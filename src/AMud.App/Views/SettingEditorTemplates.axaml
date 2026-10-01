@@ -7,7 +7,8 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:vm="using:AMud.App.ViewModels"
                     xmlns:v="using:AMud.App.Views"
-                    xmlns:c="using:AMud.App.Controls">
+                    xmlns:c="using:AMud.App.Controls"
+                    xmlns:map="using:AMud.Core.Mapping">
 
   <!-- ================================================================== Name / Language row -->
   <v:NodeTemplateSelector x:Key="PrimarySelector">
@@ -165,15 +166,42 @@
     <DataTemplate x:Key="ScriptedNodeViewModel" x:DataType="vm:ScriptedNodeViewModel">
       <c:ScriptEditor Text="{Binding Script}" Language="{Binding Language}" Markers="{Binding ScriptMarkers}" />
     </DataTemplate>
+    <!--
+      cMUD's variable editor: the value as text, or for a string list or a database record a table (a row per item, or a
+      key and its value per row) with insert, delete and move, and a blank last row to add to the end.
+    -->
     <DataTemplate x:Key="VariableNodeViewModel" x:DataType="vm:VariableNodeViewModel">
-      <Grid ColumnDefinitions="*,Auto">
-        <TextBox Classes="mono" Text="{Binding Value}" AcceptsReturn="True" TextWrapping="Wrap" VerticalAlignment="Stretch"
-                 VerticalContentAlignment="Top" BorderThickness="0" />
-        <Border Grid.Column="1" Width="240" BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="1,0,0,0"
-                IsVisible="{Binding HasValueItems}">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="8,4" IsVisible="{Binding HasTable}"
+                BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="0,0,0,1">
           <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Classes="detail" Margin="8,6" Text="{Binding ValueItemsHeader}" />
-            <ListBox ItemsSource="{Binding ValueItems}" Background="Transparent">
+            <CheckBox DockPanel.Dock="Right" Name="VariableAsTextBox" Content="Edit as text" IsChecked="{Binding ShowAsText}"
+                      ToolTip.Tip="Show the value as its text (a|b|c, key=value|…) instead of the table" />
+            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding ShowTable}">
+              <Button Name="VariableInsertButton" Classes="small" Content="+" Command="{Binding InsertRowCommand}"
+                      ToolTip.Tip="Insert a row before the selected one" />
+              <Button Name="VariableDeleteButton" Classes="small" Content="−" Command="{Binding DeleteRowCommand}"
+                      ToolTip.Tip="Delete the selected row" />
+              <Button Name="VariableUpButton" Classes="small" Command="{Binding MoveRowUpCommand}" ToolTip.Tip="Move the selected row up">
+                <PathIcon Data="{StaticResource EditorIconMoveUp}" Width="10" Height="10" />
+              </Button>
+              <Button Name="VariableDownButton" Classes="small" Command="{Binding MoveRowDownCommand}" ToolTip.Tip="Move the selected row down">
+                <PathIcon Data="{StaticResource EditorIconMoveDown}" Width="10" Height="10" />
+              </Button>
+              <TextBlock Classes="detail" Text="{Binding RowsSummary}" VerticalAlignment="Center" Margin="8,0,0,0" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Panel>
+          <TextBox Classes="mono" Text="{Binding Value}" AcceptsReturn="True" TextWrapping="Wrap" VerticalAlignment="Stretch"
+                   VerticalContentAlignment="Top" BorderThickness="0" IsVisible="{Binding ShowText}" />
+          <DockPanel IsVisible="{Binding ShowTable}">
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="44,Auto,*" Margin="8,6,8,2">
+              <TextBlock Classes="detail" Text="#" HorizontalAlignment="Right" Margin="0,0,10,0" />
+              <TextBlock Grid.Column="1" Classes="fieldLabel" Text="Key" Width="206" IsVisible="{Binding IsRecord}" />
+              <TextBlock Grid.Column="2" Classes="fieldLabel" Text="Value" />
+            </Grid>
+            <ListBox Name="VariableRows" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Background="Transparent">
               <ListBox.Styles>
                 <Style Selector="ListBoxItem">
                   <Setter Property="Padding" Value="8,1" />
@@ -181,14 +209,19 @@
                 </Style>
               </ListBox.Styles>
               <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="x:String">
-                  <TextBlock Classes="mono" FontFamily="{DynamicResource MonospaceFontFamily}" FontSize="12" Text="{Binding}" TextTrimming="CharacterEllipsis" />
+                <DataTemplate x:DataType="vm:VariableRowViewModel">
+                  <Grid ColumnDefinitions="44,Auto,*">
+                    <TextBlock Classes="detail" Text="{Binding Number}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBox Grid.Column="1" Classes="mono" Width="200" Margin="0,0,6,0" Text="{Binding Key}" PlaceholderText="{Binding KeyPlaceholder}"
+                             IsVisible="{Binding Owner.IsRecord}" />
+                    <TextBox Grid.Column="2" Classes="mono" Text="{Binding Value}" PlaceholderText="{Binding ValuePlaceholder}" />
+                  </Grid>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
           </DockPanel>
-        </Border>
-      </Grid>
+        </Panel>
+      </DockPanel>
     </DataTemplate>
     <DataTemplate x:Key="ClassNodeViewModel" x:DataType="vm:ClassNodeViewModel">
       <Grid RowDefinitions="Auto,*,Auto,*" Margin="0">
@@ -201,10 +234,40 @@
         <c:ScriptEditor Grid.Row="3" Text="{Binding OnDisableScript}" Language="{Binding ScriptLanguage}" />
       </Grid>
     </DataTemplate>
+    <!-- cMUD's path editor: the speedwalk, the direction buttons, the trashcan, Reverse, Expand and Collapse, Enable Keypad. -->
     <DataTemplate x:Key="PathNodeViewModel" x:DataType="vm:PathNodeViewModel">
       <StackPanel Margin="12" Spacing="8">
         <TextBlock Classes="fieldLabel" Text="Speedwalk" />
-        <TextBox Classes="mono" Text="{Binding Speedwalk}" PlaceholderText="3n2e(enter portal)s" />
+        <TextBox Name="SpeedwalkBox" Classes="mono" Text="{Binding Speedwalk}" CaretIndex="{Binding SpeedwalkCaret}" PlaceholderText="3n2e(enter portal)s" />
+        <StackPanel Orientation="Horizontal" Spacing="18">
+          <Grid Classes="pathPad" ColumnDefinitions="38,38,38" RowDefinitions="30,30,30" ColumnSpacing="3" RowSpacing="3">
+            <Button Grid.Row="0" Grid.Column="0" Content="NW" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.NorthWest}" ToolTip.Tip="Add north-west at the caret" />
+            <Button Grid.Row="0" Grid.Column="1" Content="N" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.North}" ToolTip.Tip="Add north at the caret" />
+            <Button Grid.Row="0" Grid.Column="2" Content="NE" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.NorthEast}" ToolTip.Tip="Add north-east at the caret" />
+            <Button Grid.Row="1" Grid.Column="0" Content="W" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.West}" ToolTip.Tip="Add west at the caret" />
+            <Button Grid.Row="1" Grid.Column="1" Name="PathTrashButton" Command="{Binding DeleteDirectionCommand}"
+                    ToolTip.Tip="Take the direction before the caret off (one less of a counted one: 3n becomes 2n)">
+              <PathIcon Data="{StaticResource EditorIconDelete}" Width="13" Height="13" />
+            </Button>
+            <Button Grid.Row="1" Grid.Column="2" Content="E" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.East}" ToolTip.Tip="Add east at the caret" />
+            <Button Grid.Row="2" Grid.Column="0" Content="SW" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.SouthWest}" ToolTip.Tip="Add south-west at the caret" />
+            <Button Grid.Row="2" Grid.Column="1" Content="S" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.South}" ToolTip.Tip="Add south at the caret" />
+            <Button Grid.Row="2" Grid.Column="2" Content="SE" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.SouthEast}" ToolTip.Tip="Add south-east at the caret" />
+          </Grid>
+          <Grid Classes="pathPad" RowDefinitions="30,30" RowSpacing="3" VerticalAlignment="Top">
+            <Button Width="38" Content="U" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.Up}" ToolTip.Tip="Add up at the caret" />
+            <Button Grid.Row="1" Width="38" Content="D" Command="{Binding AddDirectionCommand}" CommandParameter="{x:Static map:Direction.Down}" ToolTip.Tip="Add down at the caret" />
+          </Grid>
+          <StackPanel Spacing="6" VerticalAlignment="Top">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Name="PathReverseButton" Content="Reverse" Command="{Binding ReversePathCommand}" ToolTip.Tip="The way back: 2nh becomes l2s" />
+              <Button Name="PathExpandButton" Content="Expand" Command="{Binding ExpandPathCommand}" ToolTip.Tip="Write the counts out: 3n becomes nnn" />
+              <Button Name="PathCollapseButton" Content="Collapse" Command="{Binding CollapsePathCommand}" ToolTip.Tip="Count the repeated steps: nnn becomes 3n" />
+            </StackPanel>
+            <CheckBox Name="PathKeypadBox" Content="Enable keypad" IsChecked="{Binding KeypadEnabled}"
+                      ToolTip.Tip="The keypad keys add their directions where the caret is in the speedwalk (8 north, 7 north-west… - up, + down)" />
+          </StackPanel>
+        </StackPanel>
         <TextBlock Classes="detail" TextWrapping="Wrap" Text="Run it with .name (or ..name to walk it backwards)." />
       </StackPanel>
     </DataTemplate>

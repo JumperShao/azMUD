@@ -831,6 +831,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         },
         SaveSpellChecking = on => Shell.Prefs.Set("SpellCheckEditor", null, AMud.App.Preferences.PreferenceValues.Bool(on)),
         DefaultPackages = () => Shell.Prefs.Get("DefPackages", null).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+        FormatOptions = () => AMud.App.Scripting.ScriptFormatOptions.From(Shell.Prefs),
     };
 
     private void DetachScripting()

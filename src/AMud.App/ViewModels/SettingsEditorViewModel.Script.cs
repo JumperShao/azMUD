@@ -69,7 +69,10 @@ public sealed partial class SettingsEditorViewModel
         }
     }
 
-    /// <summary>Editor › Reformat script: the zScript laid out as indented multi-line code (<see cref="ScriptFormatter"/>).</summary>
+    /// <summary>
+    /// Editor › Reformat script: the zScript laid out as indented multi-line code (<see cref="ScriptFormatter"/>), with the
+    /// pretty-printing preferences (<see cref="SettingsEditorOptions.FormatOptions"/>).
+    /// </summary>
     [RelayCommand(CanExecute = nameof(HasScript))]
     public void ReformatScript()
     {
@@ -79,7 +82,7 @@ public sealed partial class SettingsEditorViewModel
             StatusText = "Reformat works on zScript scripts.";
             return;
         }
-        if (ScriptFormatter.Format(node.Script) is not { } formatted)
+        if (ScriptFormatter.Format(node.Script, Options.FormatOptions?.Invoke()) is not { } formatted)
         {
             StatusText = "The script has syntax errors (Check syntax shows them), so it was not reformatted.";
             return;

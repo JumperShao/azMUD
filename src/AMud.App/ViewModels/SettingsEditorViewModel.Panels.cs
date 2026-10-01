@@ -129,7 +129,7 @@ public sealed partial class SettingsEditorViewModel
         var selected = SelectedPackage;
         _defaultPackages = Options.DefaultPackages?.Invoke() ?? [];
         var packages = Nodes.Where(n => IsPackageNode(n) && !IsHiddenDefault(n)).Cast<ClassNodeViewModel>()
-            .Select(c => new PackageTabViewModel(c.Label, PackageTabKind.Package, c)).ToList();
+            .Select(c => new PackageTabViewModel(PackageTabName(c), PackageTabKind.Package, c)).ToList();
         var session = Profile.Name.Length > 0 ? Profile.Name : "Session";
         if (packages.Any(p => string.Equals(p.Name, session, StringComparison.OrdinalIgnoreCase))) session += " (session)";
         var tabs = new List<PackageTabViewModel> { new("All", PackageTabKind.All, null), new(session, PackageTabKind.Session, null) };
@@ -807,6 +807,12 @@ public sealed partial class SettingsEditorViewModel
         if (!ReferenceEquals(Selected, node)) Selected = node;
         SelectTab(tab);
     }
+
+    /// <summary>
+    /// The path editor's Enable Keypad (cMUD's): the keypad keys add directions to the speedwalk being edited. Off by
+    /// default, so keypad digits type counts; it lasts while the editor is open and applies to every path.
+    /// </summary>
+    public bool PathKeypadEnabled { get; set; }
 
     /// <summary>cMUD's More/Less options panel; stays open while other settings are selected.</summary>
     [ObservableProperty]

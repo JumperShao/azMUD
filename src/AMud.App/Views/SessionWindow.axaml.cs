@@ -206,6 +206,7 @@ public partial class SessionWindow : Window, IEditActions
     public void Paste() => Main.Paste();
     public void SelectAll() => Main.SelectAll();
     public void Clear() => Main.Clear();
+    public void ScrollOutput(int rowsUp) => Main.ScrollOutput(rowsUp);
     public void Minimize() => WindowState = WindowState.Minimized;
     public void Zoom() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 }

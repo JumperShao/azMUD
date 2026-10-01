@@ -317,6 +317,9 @@ public sealed class MudOutputView : UserControl
 
     public void ScrollToEnd() => Main.ScrollToEnd();
     public void PageUp() => Main.PageUp();
+
+    /// <summary>Scrolls the output by <paramref name="rowsUp"/> rows (towards older output when positive): cMUD's Ctrl-Up and Ctrl-Down.</summary>
+    public void ScrollLines(int rowsUp) => Main.ScrollRows(rowsUp);
     public void PageDown() => Main.PageDown();
     public void ScrollToHome() => Main.ScrollToHome();
 

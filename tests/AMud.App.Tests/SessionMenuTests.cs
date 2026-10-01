@@ -66,6 +66,32 @@ public class SessionMenuTests
     }
 
     [AvaloniaFact]
+    public void cMUDs_other_keyboard_shortcuts_are_on_their_menu_items()
+    {
+        var vm = Ui.CreateMainViewModel(new FakeSessionFactory(p => new FakeMudSession(p)));
+        var window = Show(vm);
+        var bar = NativeMenu.GetMenu(window)!;
+        NativeMenuItem Item(string menu, string header) => Submenu(bar, menu).Items.OfType<NativeMenuItem>().Single(i => i.Header == header);
+        var primary = PlatformInfo.IsMacOS ? Avalonia.Input.KeyModifiers.Meta : Avalonia.Input.KeyModifiers.Control;
+        // cMUD's Ctrl-B, Ctrl-S and Ctrl-H (⌘H hides the application on macOS, so ⌘Y there).
+        Assert.Equal(new Avalonia.Input.KeyGesture(Avalonia.Input.Key.B, primary), Item("Actions", "Make Button…").Gesture);
+        Assert.Equal(new Avalonia.Input.KeyGesture(Avalonia.Input.Key.S, primary), Item("Actions", "Speedwalk to Path…").Gesture);
+        Assert.Equal(new Avalonia.Input.KeyGesture(PlatformInfo.IsMacOS ? Avalonia.Input.Key.Y : Avalonia.Input.Key.H, primary),
+            Item("Tools", "Command History…").Gesture);
+        // Ctrl-Up and Ctrl-Down: View's items scroll the output one line (the keys are the command line's).
+        for (var i = 0; i < 400; i++) vm.Active.Output.Append(new AMud.Core.Text.StyledLine($"line {i}"));
+        Ui.Drain();
+        var output = window.ActiveView!.Output.Main;
+        Item("View", "Scroll Up One Line").Command!.Execute(null);
+        Ui.Drain();
+        Assert.True(output.IsScrolledBack);
+        Item("View", "Scroll Down One Line").Command!.Execute(null);
+        Ui.Drain();
+        Assert.False(output.IsScrolledBack);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task The_toolbar_has_cMUDs_buttons_and_they_open_what_cMUDs_do()
     {
         using var errors = new BindingErrors();

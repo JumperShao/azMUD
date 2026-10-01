@@ -62,6 +62,12 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
             if (e.Property == BoundsProperty || e.Property == TextBlock.TextProperty) HideTitleWhenTrimmed();
         };
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(TextInputEvent, OnWindowTextInput, RoutingStrategies.Tunnel);
+        // The variable editor's table: the row typed in is the one its buttons work on.
+        AddHandler(GotFocusEvent, (_, e) =>
+        {
+            if (e.Source is Control { DataContext: VariableRowViewModel row }) row.Owner.SelectedRow = row;
+        }, RoutingStrategies.Bubble);
         // Leaving a text field ends its typing: typing into it again is an Undo step of its own.
         AddHandler(LostFocusEvent, (_, _) => ViewModel?.EndTyping(), RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerPressedEvent, (_, e) => LastModifiers = e.KeyModifiers, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -200,6 +206,23 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
             // cMUD's F3–F11: show one kind (View › Show). A macro's key box captures F-keys, and F3 in a script is its Find Next.
             e.Handled = vm.ShowKindForFunctionKey(e.Key - Key.F1 + 1);
         }
+        else if (vm.Selected is PathNodeViewModel path && FocusedVisual is TextBox { Name: "SpeedwalkBox" } box
+                 && (e.KeyModifiers & ~KeyModifiers.Shift) == KeyModifiers.None && path.HandleKeypad(e.Key, box.CaretIndex))
+        {
+            // The path editor's Enable Keypad: the key's direction goes in at the caret, and its digit is not typed.
+            _swallowKeypadText = true;
+            e.Handled = true;
+        }
+    }
+
+    private bool _swallowKeypadText;
+
+    /// <summary>The text of a keypad key that added a direction to the path is not typed into the speedwalk box.</summary>
+    private void OnWindowTextInput(object? sender, TextInputEventArgs e)
+    {
+        if (!_swallowKeypadText) return;
+        _swallowKeypadText = false;
+        if (e.Text is { Length: 1 } t && (char.IsAsciiDigit(t[0]) || t[0] is '+' or '-')) e.Handled = true;
     }
 
     /// <summary>⌘Z / Ctrl+Z: false (undo); ⇧⌘Z / Ctrl+Shift+Z, and Ctrl+Y on Windows and Linux (cMUD's): true (redo); else null.</summary>

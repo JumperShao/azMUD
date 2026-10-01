@@ -297,11 +297,13 @@ public sealed partial class PreferenceCatalog
             ("ParamCharEn", "Parameter Char enabled"), ("FocusCharEn", "Focus Char enabled"), ("ClassCharEn", "Class Char (/) enabled"),
             ("MoveCharEn", "Movement Char enabled"), ("HistCharEn", "History Char enabled"), ("QuoteCharEn", "Quote Char enabled"),
             ("MapDirCharEn", "MapDir Char enabled"), ("DBCharEn", "Database Char (&) enabled"),
+            // aMUD's: cMUD's page has an Enabled box beside the Line Quote Char, but no %pref ID for it.
+            ("LineQuoteCharEn", "Line Quote Char enabled"),
         ];
         foreach (var (id, label) in switches)
             l.Add(new(id, "Scripting", "Special Characters", label, PreferenceKind.Bool, "1")
             {
-                IsCmud = true,
+                IsCmud = id != "LineQuoteCharEn",
                 Scope = PreferenceScope.Profile,
                 ProfileStorage = new(p => p.Options.TryGetValue(PrefKey(id), out var v) ? v : null,
                     (p, v) =>
@@ -310,9 +312,13 @@ public sealed partial class PreferenceCatalog
                         else p.Options[PrefKey(id)] = v;
                     }),
                 Target = PreferenceTarget.Scripting,
-                Help = id is "ClassCharEn" or "DBCharEn"
-                    ? "Kept for cMUD: aMUD's command line does not use this character on its own."
-                    : "Off: typed on the command line, the character is plain text (stored scripts are not affected).",
+                Help = id switch
+                {
+                    "ClassCharEn" => "Off: typed on the command line, @class/name is the variable class followed by the text /name (stored scripts are not affected).",
+                    "DBCharEn" => "Off: typed on the command line, &field is plain text rather than a database field (stored scripts are not affected).",
+                    "LineQuoteCharEn" => "Off: a line typed with the Line Quote Char first is parsed like any other (stored scripts are not affected).",
+                    _ => "Off: typed on the command line, the character is plain text (stored scripts are not affected).",
+                },
                 Keywords = "disable special character",
             });
 

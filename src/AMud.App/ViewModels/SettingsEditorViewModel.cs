@@ -48,6 +48,9 @@ public sealed class SettingsEditorOptions
     /// <summary>Saves the <c>SpellCheckEditor</c> preference (Editor › Auto spell checking).</summary>
     public Action<bool>? SaveSpellChecking { get; init; }
 
+    /// <summary>How Editor › Reformat script lays scripts out (cMUD's <c>pp…</c> preferences); null: the defaults.</summary>
+    public Func<AMud.App.Scripting.ScriptFormatOptions>? FormatOptions { get; init; }
+
     /// <summary>cMUD's default packages (the <c>DefPackages</c> preference): hidden unless View › Show default packages.</summary>
     public Func<IReadOnlyList<string>>? DefaultPackages { get; init; }
 }
@@ -334,7 +337,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
 
     private void UpdateDirty()
     {
-        IsDirty = _structureDirty || _modified.Count > 0 || _xmlEdited;
+        IsDirty = _structureDirty || _modified.Count > 0 || _xmlEdited || _packageDrafts.Count > 0;
         OnPropertyChanged(nameof(Summary));
     }
 
@@ -571,6 +574,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
 
         if (structure) _changed(null);
         else foreach (var item in committed) _changed(item);
+        CommitPackageMetadata(); // the package properties: the session's are saved with it, a package's with its file
         _save();
 
         // Edited packages go back to their files, each backed up before its first overwrite (PackageExport.BackUp).
@@ -637,6 +641,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         _deleted.Clear();
         _orderEdited.Clear();
         _touchedPackages.Clear();
+        _packageDrafts.Clear();
         _structureDirty = false;
         BuildTree();
         foreach (var n in AllNodes()) n.IsExpanded = expanded.Contains(n.Model);
