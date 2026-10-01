@@ -413,6 +413,8 @@ public sealed class SessionMapper : IDisposable
 
         // Direction settings (Profile.Active<DirectionSetting>) over the map's DirTbl, and the location markers; cMUD keeps
         // the character's location marker on the current room.
+        // Edit map (the map unlocked) is the master switch for every change to the map, whatever makes it.
+        map.EnforceLock = true;
         var markers = map.ApplyProfile(Profile);
         map.RemoveLocation(LocationName); // the session's own marker is the current room, not a marker
         map.Tracker.Mode = _mode;
@@ -684,7 +686,7 @@ public sealed class SessionMapper : IDisposable
     private void OnTextRoom(object? sender, RoomObservation obs)
     {
         // The tracker already has the room (Attach); in an empty map in Map mode, the first room is created here.
-        if (Map is { } map && map.Tracker.Mode == MapperMode.Map && map.NumRooms == 0) CreateFirstRoom(map, obs);
+        if (Map is { } map && map.Tracker.Mode == MapperMode.Map && map.Editor.CanWrite && map.NumRooms == 0) CreateFirstRoom(map, obs);
     }
 
     private void StartAutoSave()

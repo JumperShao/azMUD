@@ -197,6 +197,7 @@ public class MapPreferencesTests
     public async Task Apply_and_OK_store_the_maps_options_in_its_ini_and_the_sessions_in_the_profile()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var map = h.Mapper.Map!;
         var ini = Path.ChangeExtension(map.Database.FilePath!, ".ini");
         var zone = h.MapperView.View.Zone!;

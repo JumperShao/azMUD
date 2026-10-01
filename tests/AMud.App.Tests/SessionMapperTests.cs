@@ -72,6 +72,7 @@ public class SessionMapperTests
         // The map lacks the Library: walking into it in Map mode creates it.
         await using var h = await LoopbackHarness.StartAsync();
         var map = h.Mapper.Map!;
+        map.Locked = false; // Edit map on, to take the Library off the map
         map.Editor.DeleteRoom(h.Key(1012));
         var events = new List<string>();
         h.Client.EventRaised += (_, e) => events.Add(e.Name);
@@ -114,6 +115,7 @@ public class SessionMapperTests
     {
         await using var h = await LoopbackHarness.StartAsync();
         var map = h.Mapper.Map!;
+        map.Locked = false; // Edit map on
         map.SetRoomProperty(h.Key(1001), "note", "fountain");
         Assert.True(map.Database.HasChanges);
         h.ViewModel.DisconnectCommand.Execute(null);

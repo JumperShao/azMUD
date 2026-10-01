@@ -48,6 +48,7 @@ public class MapperFeaturesTests
     public async Task Merge_rooms_merges_the_selection_or_the_stacked_rooms_as_one_undo_step()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var map = h.Mapper.Map!;
         var square = map.Database.GetRoom(h.Key(1001))!;
         var copy = map.Editor.AddRoom(square.ZoneId, square.X, square.Y, square.Z, "Town Square (copy)");
@@ -73,7 +74,7 @@ public class MapperFeaturesTests
         vm.View.Center = new Avalonia.Point(square.X, square.Y);
         Ui.Drain();
         var menu = RoomMenu(window, window.Panel);
-        var merge = menu.First(i => (string?)i.Header == "Merge Stacked Rooms");
+        var merge = menu.First(i => (string?)i.Header == "Merge rooms"); // cMUD's room menu
         Assert.True(merge.IsEnabled);
         MapPanel.Click(merge);
         // The room under the pointer (the one drawn on top) is kept and the other merged into it.
@@ -96,6 +97,7 @@ public class MapperFeaturesTests
     public async Task Favourites_are_added_shown_walked_to_renamed_and_removed()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var vm = h.MapperView;
         var temple = h.Key(1003);
         h.Windows.TextAnswers.Enqueue("The Temple");
@@ -140,6 +142,7 @@ public class MapperFeaturesTests
     public async Task Room_properties_edit_the_description_exits_script_and_flags()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var map = h.Mapper.Map!;
         var market = map.Database.GetRoom(h.Key(1004))!;
         var dialog = new RoomPropertiesViewModel(map, market, h.Mapper);
@@ -197,6 +200,7 @@ public class MapperFeaturesTests
     public async Task Zone_scripts_run_on_entering_a_zone_with_onZoneEnter()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var map = h.Mapper.Map!;
         var market = map.Database.GetRoom(h.Key(1004))!;
         var bazaar = map.Editor.AddZone("Bazaar");

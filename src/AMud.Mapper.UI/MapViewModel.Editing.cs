@@ -151,8 +151,11 @@ public sealed partial class MapViewModel
 
     private bool _walkOnDoubleClick = true;
 
-    /// <summary>True when editing is possible (an editor, a map and a displayed zone).</summary>
-    public bool CanEdit => _editor is not null && _database is not null && Zone is not null;
+    /// <summary>
+    /// True when editing is possible: an editor whose map is writable (the App's Edit map switch, the master switch for
+    /// every change), a map and a displayed zone.
+    /// </summary>
+    public bool CanEdit => _editor is { CanWrite: true } && _database is not null && Zone is not null;
 
     /// <summary>Selected links (exit ids).</summary>
     public IReadOnlyCollection<int> SelectedExitIds => _selectedExits;

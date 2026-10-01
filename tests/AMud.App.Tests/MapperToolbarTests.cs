@@ -71,8 +71,10 @@ public class MapperToolbarTests
         Assert.Equal("Mapper off", tips[0]);
         Assert.Equal("Mapper follow mode", tips[1]);
         Assert.StartsWith("Mapper map mode", tips[2]);
-        Assert.Equal(["Search map for room", "Refresh current room", "Set current location", "Select the tracker to set", "Room properties",
-            "Fast speedwalk mode", "Safe speedwalk mode", "Slow speedwalk mode"], tips[3..11]);
+        Assert.Equal(["Search map for room (Ctrl-F)", "Refresh current room: read it again from the MUD (#LOOK; needs Edit map)",
+            "Set current location: the tracker chosen in ▾ is now in the selected room", "Choose the tracker Set current location moves",
+            "Room properties: the selected room, else the current room (Ctrl-P)", "Fast speedwalk mode", "Safe speedwalk mode", "Slow speedwalk mode"],
+            tips[3..11]);
         Assert.StartsWith("Up zone", tips[11]);
         Assert.Equal(["Zoom in", "Zoom out"], tips[12..14]);
         Assert.StartsWith("Zoom: 100%", tips[14]);
@@ -145,15 +147,16 @@ public class MapperToolbarTests
     public async Task Search_refresh_up_zone_and_room_properties_buttons()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var vm = h.MapperView;
         var window = Show(vm);
 
-        // Search map for room is #FIND, Refresh current room #LOOK: both send the look command and read the answer.
-        var sent = h.Mud.Received.Count(c => c == "look");
+        // Search map for room opens the room search over the map; Refresh current room is #LOOK: it sends the look command
+        // and reads the answer into the room (with Edit map on).
         Click(window, Find<Button>(window, "FindButton"));
-        await Ui.WaitUntil(() => h.Mud.Received.Count(c => c == "look") > sent, what: "#FIND's look sent");
-        Assert.Contains("Finding your location", vm.ActionText);
-        sent = h.Mud.Received.Count(c => c == "look");
+        Assert.True(vm.IsSearchOpen);
+        vm.CloseSearchCommand.Execute(null);
+        var sent = h.Mud.Received.Count(c => c == "look");
         Click(window, Find<Button>(window, "RefreshButton"));
         await Ui.WaitUntil(() => h.Mud.Received.Count(c => c == "look") > sent, what: "#LOOK's look sent");
         Assert.Contains("read again", vm.ActionText);
@@ -349,6 +352,7 @@ public class MapperToolbarTests
     public async Task The_status_bar_shows_the_hovered_buttons_hint_and_the_direction_queue()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Refresh current room is enabled only with Edit map on
         var vm = h.MapperView;
         var window = Show(vm);
         var status = Find<TextBlock>(window, "StatusLineText");
@@ -356,7 +360,7 @@ public class MapperToolbarTests
 
         window.MouseMove(CentreOf(window, Find<Button>(window, "RefreshButton")));
         Ui.Drain();
-        Assert.Equal("Refresh current room", status.Text);
+        Assert.Equal("Refresh current room: read it again from the MUD (#LOOK; needs Edit map)", status.Text);
         window.MouseMove(CentreOf(window, Find<RadioButton>(window, "WalkSlowButton")));
         Ui.Drain();
         Assert.Equal("Slow speedwalk mode", status.Text);

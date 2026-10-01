@@ -29,20 +29,20 @@
         <MenuItem Header="Exit" Command="{Binding ExitCommand}" />
       </MenuItem>
       <MenuItem Header="Edit">
-        <MenuItem Header="Move…" Command="{Binding MoveSelectionCommand}" InputGesture="Ctrl+M" IsEnabled="{Binding HasMap}" />
-        <MenuItem Header="Move Rooms to Zone…" Command="{Binding MoveSelectionToZoneCommand}" IsEnabled="{Binding HasMap}" />
-        <MenuItem Header="Merge Rooms" Command="{Binding MergeSelectionCommand}" InputGesture="Ctrl+G" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Move…" Command="{Binding MoveSelectionCommand}" InputGesture="Ctrl+M" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
+        <MenuItem Header="Move Rooms to Zone…" Command="{Binding MoveSelectionToZoneCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
+        <MenuItem Header="Merge Rooms" Command="{Binding MergeSelectionCommand}" InputGesture="Ctrl+G" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
         <Separator />
-        <MenuItem Header="Delete" Command="{Binding DeleteSelectionCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Delete" Command="{Binding DeleteSelectionCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
         <Separator />
-        <MenuItem Header="Add Link" Command="{Binding AddLinkCommand}" IsEnabled="{Binding HasMap}" />
-        <MenuItem Header="Add Room" Command="{Binding AddRoomToolCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Add Link" Command="{Binding AddLinkCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
+        <MenuItem Header="Add Room" Command="{Binding AddRoomToolCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
         <Separator />
         <MenuItem Header="Find Room" Command="{Binding FindRoomCommand}" InputGesture="Ctrl+F" IsEnabled="{Binding HasMap}" />
         <Separator />
-        <MenuItem Header="Portals…" Command="{Binding ShowPortalsCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Portals…" Command="{Binding ShowPortalsCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
         <!-- Custom exit types (ExitKindTbl); cMUD made them in zMapper. -->
-        <MenuItem Header="Link Kinds…" Command="{Binding ShowLinkKindsCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Link Kinds…" Command="{Binding ShowLinkKindsCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
         <MenuItem Header="Room Properties…" Command="{Binding RoomPropertiesCommand}" InputGesture="Ctrl+P" IsEnabled="{Binding HasMap}" />
         <MenuItem Header="Map Properties…" Command="{Binding ShowMapPropertiesCommand}" InputGesture="Ctrl+O" IsEnabled="{Binding HasMap}" />
       </MenuItem>
@@ -85,14 +85,14 @@
                   Command="{Binding ToggleStayOnTopCommand}" />
       </MenuItem>
       <MenuItem Header="Zone">
-        <MenuItem Header="New Zone…" Command="{Binding NewZoneCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="New Zone…" Command="{Binding NewZoneCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
         <Separator />
-        <MenuItem Header="Rename…" Command="{Binding RenameZoneCommand}" IsEnabled="{Binding HasMap}" />
-        <MenuItem Header="Delete Zone…" Command="{Binding DeleteZoneCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Rename…" Command="{Binding RenameZoneCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
+        <MenuItem Header="Delete Zone…" Command="{Binding DeleteZoneCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
         <Separator />
         <MenuItem Header="Zone Script…" Command="{Binding EditZoneScriptOfViewCommand}" IsEnabled="{Binding HasMap}" />
         <MenuItem Header="Keyboard Creation" ToggleType="CheckBox" IsChecked="{Binding KeyboardCreation, Mode=OneWay}"
-                  Command="{Binding ToggleKeyboardCreationCommand}" IsEnabled="{Binding HasMap}" />
+                  Command="{Binding ToggleKeyboardCreationCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
         <MenuItem Header="Refresh" Command="{Binding RefreshCommand}" IsEnabled="{Binding HasMap}" />
       </MenuItem>
       <MenuItem Header="Actions">
@@ -112,7 +112,7 @@
         <MenuItem Header="Set Start Location" Command="{Binding SetStartLocationCommand}" IsEnabled="{Binding HasMap}" />
         <MenuItem Header="Clear Start Location" Command="{Binding ClearStartLocationCommand}" IsEnabled="{Binding HasStartLocation}" />
         <Separator />
-        <MenuItem Header="Look (Reload Room Info)" Command="{Binding LookRoomCommand}" IsEnabled="{Binding HasMap}" />
+        <MenuItem Header="Look (Reload Room Info)" Command="{Binding LookRoomCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
         <MenuItem Header="Find Location on MUD" Command="{Binding FindLocationCommand}" IsEnabled="{Binding HasMap}" />
       </MenuItem>
       <MenuItem Header="Config">
@@ -142,7 +142,9 @@
     </Menu>
 
     <!-- cMUD's Main Toolbar in the order of its mapper.tbz (docs/formats/cmud-other-files.md §4), | = separator:
-         Off, Follow, Map | Search map for room (#FIND), Refresh current room (#LOOK), Set current location ▾, Room properties |
+         Off, Follow, Map | Search map for room (the room search over the map, Ctrl-F; cMUD's #FIND is Actions › Find
+         Location on MUD), Refresh current room (#LOOK: it writes the room, so it needs Edit map), Set current location ▾,
+         Room properties |
          Fast, Safe, Slow | Up zone | Zoom In, Zoom Out ▾ | Edit map. The groups wrap as a whole when the panel is narrow. -->
     <Border x:Name="MainToolbar" DockPanel.Dock="Top" Classes="mapBar" IsVisible="{Binding ShowMainToolbar}">
       <WrapPanel x:Name="ToolbarGroups">
@@ -160,22 +162,23 @@
         </StackPanel>
         <StackPanel x:Name="RoomGroup" Classes="mapGroup">
           <Rectangle Classes="mapSep" />
-          <Button x:Name="FindButton" Classes="mapIcon" Command="{Binding FindLocationCommand}" IsEnabled="{Binding HasMap}"
-                  ToolTip.Tip="Search map for room">
+          <Button x:Name="FindButton" Classes="mapIcon" Command="{Binding FindRoomCommand}" IsEnabled="{Binding HasMap}"
+                  ToolTip.Tip="Search map for room (Ctrl-F)">
             <PathIcon Data="{StaticResource MapIconFind}" />
           </Button>
-          <Button x:Name="RefreshButton" Classes="mapIcon" Command="{Binding LookRoomCommand}" IsEnabled="{Binding HasMap}" ToolTip.Tip="Refresh current room">
+          <Button x:Name="RefreshButton" Classes="mapIcon" Command="{Binding LookRoomCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.ShowOnDisabled="True"
+                  ToolTip.Tip="Refresh current room: read it again from the MUD (#LOOK; needs Edit map)">
             <PathIcon Data="{StaticResource MapIconRefresh}" />
           </Button>
           <Button x:Name="SetLocationButton" Classes="mapIcon splitMain" Command="{Binding SetTrackerLocationCommand}" IsEnabled="{Binding HasMap}"
-                  ToolTip.Tip="Set current location">
+                  ToolTip.Tip="Set current location: the tracker chosen in ▾ is now in the selected room">
             <PathIcon Data="{StaticResource MapIconLocation}" />
           </Button>
-          <Button x:Name="TrackerMenuButton" Classes="mapIcon mapDrop" IsEnabled="{Binding HasMap}" ToolTip.Tip="Select the tracker to set">
+          <Button x:Name="TrackerMenuButton" Classes="mapIcon mapDrop" IsEnabled="{Binding HasMap}" ToolTip.Tip="Choose the tracker Set current location moves">
             <PathIcon Data="{StaticResource MapIconDropDown}" />
           </Button>
           <Button x:Name="RoomPropertiesButton" Classes="mapIcon" Command="{Binding RoomPropertiesCommand}" IsEnabled="{Binding HasTargetRoom}"
-                  ToolTip.Tip="Room properties">
+                  ToolTip.Tip="Room properties: the selected room, else the current room (Ctrl-P)">
             <PathIcon Data="{StaticResource MapIconRoomProperties}" />
           </Button>
         </StackPanel>
@@ -212,7 +215,7 @@
         <StackPanel x:Name="EditGroup" Classes="mapGroup">
           <Rectangle Classes="mapSep" />
           <ToggleButton x:Name="EditMapButton" Classes="mapIcon" IsChecked="{Binding EditMode}" IsEnabled="{Binding HasMap}"
-                        ToolTip.Tip="Edit map: unlock the map to move, link and draw rooms (the Draw toolbar)">
+                        ToolTip.Tip="Edit map: unlock the map. Nothing changes the map while it is off (automapping in Map mode included)">
             <PathIcon Data="{StaticResource MapIconEdit}" />
           </ToggleButton>
         </StackPanel>

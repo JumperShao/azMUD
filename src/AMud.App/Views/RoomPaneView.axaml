@@ -65,10 +65,15 @@
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
           <Button x:Name="MoreButton" Content="More…" Command="{Binding ShowPropertiesCommand}" ToolTip.Tip="Every page of Room Properties" />
           <Button x:Name="RevertButton" Content="Revert" Command="{Binding RevertCommand}" ToolTip.Tip="Drops the changes not applied" />
-          <Button x:Name="ApplyButton" Content="Apply" Command="{Binding ApplyCommand}" Classes="accent" ToolTip.Tip="Writes the changes (one undo step)" />
+          <Button x:Name="ApplyButton" Content="Apply" Command="{Binding ApplyCommand}" Classes="accent" ToolTip.Tip="Writes the changes (one undo step); needs Edit map"
+                  ToolTip.ShowOnDisabled="True" />
         </StackPanel>
-        <TextBlock x:Name="HeldText" Text="{Binding HeldText}" Classes="caption" TextWrapping="Wrap" VerticalAlignment="Center"
-                   Foreground="{DynamicResource EditorWarningBrush}" />
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock x:Name="HeldText" Text="{Binding HeldText}" Classes="caption" TextWrapping="Wrap"
+                     Foreground="{DynamicResource EditorWarningBrush}" IsVisible="{Binding IsHeld}" />
+          <TextBlock x:Name="ReadOnlyText" Text="{Binding ReadOnlyText}" Classes="caption" TextWrapping="Wrap"
+                     IsVisible="{Binding ReadOnlyText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
       </DockPanel>
 
       <!-- The compass (cMUD 3: "a graphical compass that can be clicked on to move around the game"), the key and zone -->
@@ -126,12 +131,12 @@
 
       <!-- The Description page: name and short name, description, notes -->
       <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,120">
-        <TextBox x:Name="NameBox" Text="{Binding Name}" PlaceholderText="Room name" ToolTip.Tip="The room's name" />
-        <TextBox Grid.Column="1" x:Name="ShortNameBox" Text="{Binding ShortName}" PlaceholderText="Short name" Margin="6,0,0,0"
+        <TextBox x:Name="NameBox" Text="{Binding Name}" IsReadOnly="{Binding !CanEdit}" PlaceholderText="Room name" ToolTip.Tip="The room's name" />
+        <TextBox Grid.Column="1" x:Name="ShortNameBox" Text="{Binding ShortName}" IsReadOnly="{Binding !CanEdit}" PlaceholderText="Short name" Margin="6,0,0,0"
                  ToolTip.Tip="The short name: the room's label, and an ID for #WALK and %roomid" />
-        <TextBox Grid.Row="1" Grid.ColumnSpan="2" x:Name="DescriptionBox" Classes="multi" Text="{Binding Description}" Margin="0,6,0,0"
+        <TextBox Grid.Row="1" Grid.ColumnSpan="2" x:Name="DescriptionBox" Classes="multi" Text="{Binding Description}" IsReadOnly="{Binding !CanEdit}" Margin="0,6,0,0"
                  PlaceholderText="Description" />
-        <TextBox Grid.Row="2" Grid.ColumnSpan="2" x:Name="NotesBox" Classes="multi" Text="{Binding Notes}" Margin="0,6,0,0" Height="54"
+        <TextBox Grid.Row="2" Grid.ColumnSpan="2" x:Name="NotesBox" Classes="multi" Text="{Binding Notes}" IsReadOnly="{Binding !CanEdit}" Margin="0,6,0,0" Height="54"
                  PlaceholderText="Notes" ToolTip.Tip="The room's notes" />
       </Grid>
     </DockPanel>

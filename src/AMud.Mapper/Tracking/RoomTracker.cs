@@ -543,7 +543,7 @@ public sealed class RoomTracker
         // 4. Unknown territory.
         if (target is null && move is not null)
         {
-            if (Mode == MapperMode.Map && from is not null)
+            if (Mapping && from is not null)
                 return CreateOrConnect(move, from, exit, observation);
             var located = LocateByText(observation);
             if (located is not null)
@@ -560,14 +560,14 @@ public sealed class RoomTracker
         var result = new TrackResult(outcome, target, move, mismatch);
 
         // In Map mode, record a newly discovered link (e.g. vnum match without an existing exit).
-        if (Mode == MapperMode.Map && move is not null && from is not null && target.Id != from.Id &&
+        if (Mapping && move is not null && from is not null && target.Id != from.Id &&
             (exit is null || exit.IsStub) && move.Portal is null)
         {
             using (RecordScope())
                 exit = CreateLink(move, from, target, observation, exit);
             result = result with { Outcome = TrackOutcome.Moved };
         }
-        else if (exit is not null && !exit.Tested && Mode == MapperMode.Map && exit.ToId == target.Id)
+        else if (exit is not null && !exit.Tested && Mapping && exit.ToId == target.Id)
         {
             using (RecordScope()) Editor.SetProperty(exit, nameof(MapExit.Tested), true);
         }
@@ -580,6 +580,7 @@ public sealed class RoomTracker
     {
         var room = CurrentRoom;
         if (room is null) return FindFromLook(obs);
+        if (!Editor.CanWrite) return new TrackResult(TrackOutcome.Stayed, room); // #LOOK writes the room: not while the map is locked
         // The MUD's number is another room's real vnum: the marker is on the wrong room (two rooms of the same name), and
         // writing this text into it would corrupt the map. Find the room it describes instead, as #FIND does.
         if (obs.Vnum is { } seen && Database.RoomsByVnum(seen).Any(r => r.Id != room.Id && (r.Flags & RoomFlags.RealVnum) != 0))
@@ -622,7 +623,7 @@ public sealed class RoomTracker
 
     private TrackResult Finish(TrackResult result, MapRoom room, RoomObservation obs, MapExit? via, int previous)
     {
-        if (Mode == MapperMode.Map) UpdateRoomFromObservation(room, obs);
+        if (Mapping) UpdateRoomFromObservation(room, obs);
         // cMUD v3: "automatically update the vNum of rooms on your existing maps as you walk around in Map mode and Safe or
         // Slow speedwalking mode" (help, GMCP Support): a step confirmed along a link records the MUD's number.
         else if (Mode == MapperMode.Follow && result.Outcome == TrackOutcome.Moved && via is not null) UpdateVnumOnWalk(room, obs);
@@ -686,7 +687,7 @@ public sealed class RoomTracker
     /// </summary>
     public int AutoConnect(MapRoom room, int cameFromId = -1, bool exitsObserved = false)
     {
-        if (Mode != MapperMode.Map || Options.AutoConnect == AutoConnectMode.None || room.Zone is not { } zone) return 0;
+        if (!Mapping || Options.AutoConnect == AutoConnectMode.None || room.Zone is not { } zone) return 0;
         using var scope = RecordScope();
         using var group = Editor.Group("Auto connect");
         var linked = 0;
@@ -802,7 +803,7 @@ public sealed class RoomTracker
     /// </summary>
     private void UpdateVnumOnWalk(MapRoom room, RoomObservation obs)
     {
-        if (!Options.UpdateVnumsWhileFollowing || obs.Vnum is not { } v || (room.Flags & RoomFlags.RealVnum) != 0) return;
+        if (!Options.UpdateVnumsWhileFollowing || !Editor.CanWrite || obs.Vnum is not { } v || (room.Flags & RoomFlags.RealVnum) != 0) return;
         if (obs.Name is not { Length: > 0 } || !NameMatches(room, obs)) return;
         if (Database.RoomsByVnum(v).Any(r => r.ZoneId == room.ZoneId && r.Id != room.Id)) return;
         using var scope = RecordScope();
@@ -1034,7 +1035,7 @@ public sealed class RoomTracker
             if (target is not { ForceEntry: true }) return;
             _queue.RemoveAt(0);
             QueueChanged?.Invoke(this, EventArgs.Empty);
-            if (exit is { Tested: false } && Mode == MapperMode.Map && exit.ToId == target.Id)
+            if (exit is { Tested: false } && Mapping && exit.ToId == target.Id)
                 using (RecordScope()) Editor.SetProperty(exit, nameof(MapExit.Tested), true);
             var via = exit is not null && exit.ToId == target.Id ? exit : null;
             _forcedRoomId = target.Id;
@@ -1051,6 +1052,12 @@ public sealed class RoomTracker
     }
 
     private IDisposable RecordScope() => new RecordUndoScope(Editor, Options.RecordUndo);
+
+    /// <summary>
+    /// Map mode with the map writable: rooms and links are made and updated as you move. With the map locked (the App's
+    /// Edit map off, the master switch for every change) Map mode tracks as Follow mode does and writes nothing.
+    /// </summary>
+    private bool Mapping => Mode == MapperMode.Map && Editor.CanWrite;
 
     private sealed class RecordUndoScope : IDisposable
     {

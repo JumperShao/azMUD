@@ -55,6 +55,7 @@ public sealed class SharedMapTests
         var market = db.RoomsByVnum(1004).Single().Id;
         a.Teleport(square);
         b.Teleport(tavern);
+        a.Map.Locked = false; // Edit map on in Ann's session (Bob's switches on with Map mode below)
 
         // An edit in Ann's panel is in Bob's at once (his view redraws).
         var redraws = 0;

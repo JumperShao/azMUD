@@ -81,6 +81,11 @@ public sealed partial class MapperViewModel
     public int MergeRooms(int roomId)
     {
         if (_map?.Database.GetRoom(roomId) is not { } room) return 0;
+        if (!CanEditMap)
+        {
+            ActionText = AMud.Mapper.Editing.MapLockedException.DefaultMessage;
+            return 0;
+        }
         var others = TargetRooms(roomId).Where(id => id != roomId).ToList();
         if (others.Count == 0)
             others = _map.Database.RoomsAt(room.ZoneId, room.X, room.Y, room.Z).Where(r => r.Id != roomId).Select(r => r.Id).ToList();
@@ -100,7 +105,7 @@ public sealed partial class MapperViewModel
     /// <summary>The room menu offers Merge Rooms: a selection of several rooms, or rooms stacked on this one.</summary>
     public bool CanMergeRooms(int roomId)
     {
-        if (_map?.Database.GetRoom(roomId) is not { } room) return false;
+        if (_map?.Database.GetRoom(roomId) is not { } room || !CanEditMap) return false;
         return TargetRooms(roomId).Count > 1 || _map.Database.RoomsAt(room.ZoneId, room.X, room.Y, room.Z).Count(r => r.Id != roomId) > 0;
     }
 
@@ -126,7 +131,7 @@ public sealed partial class MapperViewModel
     /// <summary>"Add To Favorites" (room menu): asks for a name (the room's name by default) and adds the room.</summary>
     public async Task<MapFavorite?> AddToFavoritesAsync(int roomId)
     {
-        if (_map?.Database.GetRoom(roomId) is not { } room) return null;
+        if (_map?.Database.GetRoom(roomId) is not { } room || !RequireEditable()) return null;
         var name = room.Name.Length > 0 ? room.Name : "Room " + room.Id;
         if (Dialogs is not null)
         {
@@ -142,7 +147,7 @@ public sealed partial class MapperViewModel
     /// <summary>Favourites › New Folder…: a folder to sort favourites into.</summary>
     public async Task<MapFavorite?> AddFavoriteFolderAsync()
     {
-        if (_map is null || Dialogs is null) return null;
+        if (_map is null || Dialogs is null || !RequireEditable()) return null;
         var name = await Dialogs.PromptTextAsync("New Folder", "Name of the favourites folder:", "");
         return name is { Length: > 0 } && name.Trim().Length > 0 ? _map.Editor.AddFavoriteFolder(name.Trim()) : null;
     }
@@ -167,7 +172,7 @@ public sealed partial class MapperViewModel
     /// <summary>Rename (the favourite's context menu).</summary>
     public async Task<bool> RenameFavoriteAsync(FavoriteItem? item)
     {
-        if (item is null || _map is null || Dialogs is null) return false;
+        if (item is null || _map is null || Dialogs is null || !RequireEditable()) return false;
         var name = await Dialogs.PromptTextAsync("Rename Favourite", "New name:", item.Name);
         return name is { Length: > 0 } && name.Trim().Length > 0 && _map.Editor.RenameFavorite(item.Favorite.Id, name.Trim());
     }
@@ -176,7 +181,7 @@ public sealed partial class MapperViewModel
     [RelayCommand]
     public void RemoveFavorite(FavoriteItem? item)
     {
-        if (item is null || _map is null) return;
+        if (item is null || _map is null || !RequireEditable()) return;
         _map.Editor.RemoveFavorite(item.Favorite.Id);
         ActionText = $"{item.Name} removed from the favourites.";
     }

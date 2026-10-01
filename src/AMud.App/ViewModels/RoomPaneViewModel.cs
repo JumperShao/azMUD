@@ -142,6 +142,8 @@ public sealed partial class RoomPaneViewModel : ViewModelBase
         OnPropertyChanged(nameof(ZoneText));
         OnPropertyChanged(nameof(EmptyText));
         OnPropertyChanged(nameof(HasChanges));
+        OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(ReadOnlyText));
         ApplyCommand.NotifyCanExecuteChanged();
         RevertCommand.NotifyCanExecuteChanged();
         ShowPropertiesCommand.NotifyCanExecuteChanged();
@@ -211,11 +213,27 @@ public sealed partial class RoomPaneViewModel : ViewModelBase
         return edits;
     }
 
+    /// <summary>The fields can be changed: the map is unlocked (Edit map on, the master switch for every change).</summary>
+    public bool CanEdit => _map?.Editor.CanWrite == true;
+
+    /// <summary>Why the fields are read only (Edit map off), or null.</summary>
+    public string? ReadOnlyText => _room is not null && !CanEdit ? "Read only: turn on Edit map to change the room." : null;
+
+    /// <summary>The map was locked or unlocked (the map panel says so).</summary>
+    public void RefreshEditState()
+    {
+        OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(ReadOnlyText));
+        ApplyCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanApply() => HasChanges && CanEdit;
+
     /// <summary>Writes the draft (one undo step), then follows the current room again.</summary>
-    [RelayCommand(CanExecute = nameof(HasChanges))]
+    [RelayCommand(CanExecute = nameof(CanApply))]
     private void Apply()
     {
-        if (_room is not { } room || _map is null) return;
+        if (_room is not { } room || _map is null || !CanEdit) return;
         var edits = Edits(room);
         if (edits.Count > 0)
         {

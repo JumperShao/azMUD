@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using AMud.App.Mapping;
+using AMud.Mapper.Editing;
 using AMud.Mapper.Model;
 using AMud.Mapper.Services;
 using AMud.Mapper.Tracking;
@@ -525,6 +526,7 @@ public sealed partial class MapperViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasNoMap));
         OnPropertyChanged(nameof(EmptyText));
         OnPropertyChanged(nameof(EditMode));
+        RefreshEditState();
         OnPropertyChanged(nameof(RoomKinds));
         RefreshStatus();
         RefreshQueue();
@@ -616,6 +618,7 @@ public sealed partial class MapperViewModel : ViewModelBase
                 break;
             case nameof(MapViewModel.EditMode):
                 OnPropertyChanged(nameof(EditMode));
+                RefreshEditState();
                 RefreshSpreadsheets();
                 break;
             case nameof(MapViewModel.Tool):
@@ -717,9 +720,9 @@ public sealed partial class MapperViewModel : ViewModelBase
         if (!FollowCurrentRoom) OnPropertyChanged(nameof(FollowCurrentRoom));
     }
 
-    private bool CanUndo() => _map?.Editor.CanUndo == true;
+    private bool CanUndo() => CanEditMap && _map!.Editor.CanUndo;
 
-    private bool CanRedo() => _map?.Editor.CanRedo == true;
+    private bool CanRedo() => CanEditMap && _map!.Editor.CanRedo;
 
     [RelayCommand(CanExecute = nameof(CanUndo))]
     private void Undo() => _map?.Editor.Undo();
@@ -741,7 +744,7 @@ public sealed partial class MapperViewModel : ViewModelBase
     /// <summary>Deletes a room (undoable).</summary>
     public void DeleteRoom(int roomId)
     {
-        if (_map?.Database.GetRoom(roomId) is null) return;
+        if (_map?.Database.GetRoom(roomId) is null || !CanEditMap) return;
         if (_map.CurrentRoomId == roomId) _mapper?.Teleport(-1);
         View.Select(-1);
         _map.Editor.DeleteRoom(roomId);
@@ -807,6 +810,31 @@ public sealed partial class MapperViewModel : ViewModelBase
     [RelayCommand]
     private void ToggleEditMode() => EditMode = !EditMode;
 
+    /// <summary>What a command that changes the map says while the map is locked.</summary>
+    public const string LockedHint = "Turn on Edit map to change the map";
+
+    /// <summary>
+    /// The map may be changed: a map is open and Edit map is on (the map unlocked, <c>%maplocked</c> off). The master switch
+    /// for every change, whatever makes it: the menus, the toolbars, the context menus, the keys, dragging, Room Properties,
+    /// the spreadsheet, Map mode's automapping and scripts (<see cref="AMud.Mapper.Services.MapService.EnforceLock"/>).
+    /// </summary>
+    public bool CanEditMap => _map is not null && EditMode;
+
+    /// <summary>The tooltip of a command that changes the map: null while it can, else <see cref="LockedHint"/>.</summary>
+    public string? EditLockTip => CanEditMap ? null : LockedHint;
+
+    /// <summary>The commands that change the map read <see cref="CanEditMap"/> again.</summary>
+    private void RefreshEditState()
+    {
+        OnPropertyChanged(nameof(CanEditMap));
+        OnPropertyChanged(nameof(EditLockTip));
+        OnPropertyChanged(nameof(CanEditSpreadsheet));
+        UndoCommand.NotifyCanExecuteChanged();
+        RedoCommand.NotifyCanExecuteChanged();
+        DeleteSelectionCommand.NotifyCanExecuteChanged();
+        RoomPane.RefreshEditState();
+    }
+
     public static IReadOnlyList<MapEditTool> Tools { get; } = [MapEditTool.Select, MapEditTool.AddRoom, MapEditTool.AddLabel];
 
     public MapEditTool Tool
@@ -839,7 +867,7 @@ public sealed partial class MapperViewModel : ViewModelBase
     /// <summary>The standard room colours (for the colour picker).</summary>
     public IReadOnlyList<RoomColorChoice> RoomColors => RoomColorChoice.Standard;
 
-    private bool HasSelection() => View.SelectedRoomIds.Count + View.SelectedExitIds.Count + View.SelectedLabelIds.Count > 0;
+    private bool HasSelection() => CanEditMap && View.SelectedRoomIds.Count + View.SelectedExitIds.Count + View.SelectedLabelIds.Count > 0;
 
     /// <summary>Deletes the selected rooms, links and labels (one undo step).</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
@@ -899,7 +927,7 @@ public sealed partial class MapperViewModel : ViewModelBase
     /// </summary>
     public async Task<bool> MoveRoomsAsync(int roomId)
     {
-        if (_map is null || Dialogs is null) return false;
+        if (_map is null || Dialogs is null || !CanEditMap) return false;
         var rooms = TargetRooms(roomId);
         IReadOnlyList<int> labels = View.SelectedRoomIds.Contains(roomId) ? View.SelectedLabelIds.ToList() : [];
         var vm = new MoveRoomsViewModel(_map, rooms, labels, View.ZoneId, View.Level);
@@ -911,7 +939,7 @@ public sealed partial class MapperViewModel : ViewModelBase
     /// <summary>Asks for the door name of a link and sets it on both halves.</summary>
     public async Task EditDoorNameAsync(int exitId)
     {
-        if (_map?.Database.Exits.Get(exitId) is not { } exit || Dialogs is null) return;
+        if (_map?.Database.Exits.Get(exitId) is not { } exit || Dialogs is null || !CanEditMap) return;
         var name = await Dialogs.PromptTextAsync("Door Name", "Name of the door (used as %1 in the open-door command):", exit.DoorName);
         if (name is not null) View.SetDoorName(exitId, name);
     }
@@ -919,7 +947,7 @@ public sealed partial class MapperViewModel : ViewModelBase
     /// <summary>Asks for the text of a new label at a map position.</summary>
     public async Task<MapLabel?> AddLabelAsync(Point map)
     {
-        if (Dialogs is null) return null;
+        if (Dialogs is null || !CanEditMap) return null;
         var text = await Dialogs.PromptTextAsync("Add Label", "Label text:", "");
         return text is { Length: > 0 } ? View.AddLabel(map, text) : null;
     }
@@ -927,7 +955,7 @@ public sealed partial class MapperViewModel : ViewModelBase
     /// <summary>Asks for a label's new text (empty deletes it).</summary>
     public async Task EditLabelAsync(int labelId)
     {
-        if (_map?.Database.Labels.Get(labelId) is not { } label || Dialogs is null) return;
+        if (_map?.Database.Labels.Get(labelId) is not { } label || Dialogs is null || !CanEditMap) return;
         var text = await Dialogs.PromptTextAsync("Edit Label", "Label text (empty deletes the label):", label.Text);
         if (text is not null) View.SetLabelText(labelId, text);
     }
@@ -940,7 +968,7 @@ public sealed partial class MapperViewModel : ViewModelBase
     /// <summary>"Move Rooms to Zone › New Zone…": asks for a name, creates the zone and moves the rooms (one undo step).</summary>
     public async Task<MapZone?> MoveRoomsToNewZoneAsync(int roomId)
     {
-        if (_map is null || Dialogs is null) return null;
+        if (_map is null || Dialogs is null || !CanEditMap) return null;
         var rooms = TargetRooms(roomId);
         var name = await Dialogs.PromptTextAsync("New Zone", "Name of the new zone:", "");
         if (name is not { Length: > 0 } || name.Trim().Length == 0) return null;
@@ -958,6 +986,11 @@ public sealed partial class MapperViewModel : ViewModelBase
     public async Task<bool> EditZoneAsync(int? zoneId = null)
     {
         if (_map?.Database.Zones.Get(zoneId ?? View.ZoneId) is not { } zone || Dialogs is null) return false;
+        if (!CanEditMap)
+        {
+            ActionText = MapLockedException.DefaultMessage;
+            return false;
+        }
         var vm = new ZonePropertiesViewModel(_map, zone);
         if (!await Dialogs.ShowZonePropertiesAsync(vm)) return false;
         RefreshZones();

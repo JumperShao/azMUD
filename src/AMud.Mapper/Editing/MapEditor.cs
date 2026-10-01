@@ -31,9 +31,26 @@ public sealed class MapEditor
     /// <summary>Raised when the undo/redo state changes.</summary>
     public event EventHandler? UndoStateChanged;
 
-    /// <summary>Applies an edit and records it for undo.</summary>
+    /// <summary>
+    /// The edit lock (the App's Edit map switch, <c>%maplocked</c>): while it returns false nothing may change the map
+    /// through this editor, so <see cref="Execute"/> throws <see cref="MapLockedException"/> and <see cref="Undo"/> and
+    /// <see cref="Redo"/> do nothing. Null (a standalone editor): always writable.
+    /// </summary>
+    public Func<bool>? WriteGuard { get; set; }
+
+    /// <summary>True when the map may be changed (<see cref="WriteGuard"/>).</summary>
+    public bool CanWrite => WriteGuard?.Invoke() ?? true;
+
+    /// <summary>Throws <see cref="MapLockedException"/> when the map is locked (<see cref="CanWrite"/> false).</summary>
+    public void EnsureWritable()
+    {
+        if (!CanWrite) throw new MapLockedException();
+    }
+
+    /// <summary>Applies an edit and records it for undo. Throws <see cref="MapLockedException"/> while the map is locked.</summary>
     public void Execute(IMapEdit edit)
     {
+        EnsureWritable();
         using (Database.BeginBatch()) edit.Apply(Database);
         Record(edit);
     }
@@ -79,7 +96,7 @@ public sealed class MapEditor
 
     public bool Undo()
     {
-        if (_undo.Count == 0 || _groups.Count > 0) return false;
+        if (_undo.Count == 0 || _groups.Count > 0 || !CanWrite) return false;
         var e = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
         using (Database.BeginBatch()) e.Revert(Database);
@@ -90,7 +107,7 @@ public sealed class MapEditor
 
     public bool Redo()
     {
-        if (_redo.Count == 0 || _groups.Count > 0) return false;
+        if (_redo.Count == 0 || _groups.Count > 0 || !CanWrite) return false;
         var e = _redo[^1];
         _redo.RemoveAt(_redo.Count - 1);
         using (Database.BeginBatch()) e.Apply(Database);
@@ -595,6 +612,73 @@ public sealed class MapEditor
         SetProperty(e, nameof(MapExit.Flags), from.ZoneId != to.ZoneId ? e.Flags | ExitFlags.ZoneStub : e.Flags & ~ExitFlags.ZoneStub);
     }
 
+    // ------------------------------------------------------------------ cut, copy, paste
+
+    /// <summary>
+    /// Paste after Copy (the room menu): copies of <paramref name="roomIds"/> in zone <paramref name="zoneId"/>, shifted so
+    /// the first room lands on (<paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>) and the others keep their
+    /// places around it, with the links between them (their kinds, door names and commands) copied too; links to rooms
+    /// outside the copy are not. The copies keep the rooms' text, kind, colour, size, cost and flags, but not the MUD's
+    /// room number (vnum 0 and no real-vnum flag: two rooms with one vnum would confuse the tracker). One undo step. Returns
+    /// the new rooms (the first is the first room's copy). How cMUD copies rooms is not documented: INFERRED.
+    /// </summary>
+    public IReadOnlyList<MapRoom> CopyRooms(IReadOnlyList<int> roomIds, int zoneId, int x, int y, int z)
+    {
+        var rooms = roomIds.Distinct().Select(id => Database.GetRoom(id)).OfType<MapRoom>().ToList();
+        if (rooms.Count == 0 || Database.Zones.Get(zoneId) is null) return [];
+        using var g = Group(rooms.Count == 1 ? "Paste room" : "Paste rooms");
+        var anchor = rooms[0];
+        var copies = new Dictionary<int, MapRoom>();
+        foreach (var r in rooms)
+        {
+            var c = AddRoom(zoneId, x + r.X - anchor.X, y + r.Y - anchor.Y, z + r.Z - anchor.Z, r.Name, r.Description, 0);
+            SetProperty(c, nameof(MapRoom.ShortName), r.ShortName);
+            SetProperty(c, nameof(MapRoom.KindId), r.KindId);
+            SetProperty(c, nameof(MapRoom.Color), r.Color);
+            SetProperty(c, nameof(MapRoom.Width), r.Width);
+            SetProperty(c, nameof(MapRoom.Height), r.Height);
+            SetProperty(c, nameof(MapRoom.Cost), r.Cost);
+            SetProperty(c, nameof(MapRoom.LabelDir), r.LabelDir);
+            SetProperty(c, nameof(MapRoom.Flags), r.Flags & ~RoomFlags.RealVnum);
+            copies[r.Id] = c;
+        }
+        var exitCopies = new Dictionary<int, MapExit>();
+        foreach (var r in rooms)
+            foreach (var e in Database.ExitsFrom(r.Id).Where(e => !e.IsStub && copies.ContainsKey(e.ToId)).ToList())
+            {
+                var c = AddExit(copies[r.Id].Id, copies[e.ToId].Id, e.Direction, e.ArrivalDirection, e.Command, e.Tested);
+                SetProperty(c, nameof(MapExit.KindId), e.KindId);
+                SetProperty(c, nameof(MapExit.DoorName), e.DoorName);
+                SetProperty(c, nameof(MapExit.Flags), e.Flags);
+                exitCopies[e.Id] = c;
+            }
+        foreach (var (originalId, copy) in exitCopies)
+            if (Database.Exits.Get(originalId) is { } original && exitCopies.TryGetValue(original.ReverseId, out var reverse))
+                SetProperty(copy, nameof(MapExit.ReverseId), reverse.Id);
+        return rooms.Select(r => copies[r.Id]).ToList();
+    }
+
+    /// <summary>
+    /// Paste after Cut: moves <paramref name="roomIds"/> to zone <paramref name="zoneId"/> so the first room lands on
+    /// (<paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>), the others keeping their places around it; their
+    /// links go with them. One undo step.
+    /// </summary>
+    public void PlaceRooms(IReadOnlyList<int> roomIds, int zoneId, int x, int y, int z)
+    {
+        var rooms = roomIds.Distinct().Select(id => Database.GetRoom(id)).OfType<MapRoom>().ToList();
+        if (rooms.Count == 0 || Database.Zones.Get(zoneId) is null) return;
+        using var g = Group(rooms.Count == 1 ? "Move room" : "Move rooms");
+        var anchor = rooms[0];
+        int dx = x - anchor.X, dy = y - anchor.Y, dz = z - anchor.Z;
+        if (rooms.Any(r => r.ZoneId != zoneId)) MoveRoomsToZone(rooms.Select(r => r.Id).ToList(), zoneId);
+        foreach (var r in rooms)
+        {
+            SetProperty(r, nameof(MapRoom.X), r.X + dx);
+            SetProperty(r, nameof(MapRoom.Y), r.Y + dy);
+            SetProperty(r, nameof(MapRoom.Z), r.Z + dz);
+        }
+    }
+
     // ------------------------------------------------------------------ levels
 
     /// <summary>
@@ -836,4 +920,11 @@ public sealed class MapEditor
         Execute(new AddRecordEdit<MapExit>(Database.Exits, exit, "Add exit"));
         return exit;
     }
+}
+
+/// <summary>An edit was refused because the map is locked (the App's Edit map switch is off, <c>%maplocked</c>).</summary>
+public sealed class MapLockedException() : InvalidOperationException(DefaultMessage)
+{
+    /// <summary>What the user is told.</summary>
+    public const string DefaultMessage = "The map is locked: turn on Edit map to change it.";
 }

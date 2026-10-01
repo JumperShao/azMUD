@@ -21,6 +21,7 @@ public sealed class LinkKindsTests
     public async Task Link_Kinds_adds_edits_and_removes_kinds_as_one_undo_step()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var map = h.Mapper.Map!;
         var db = map.Database;
         var link = db.FindExit(h.Key(1001), MapDir.East)!;
@@ -84,6 +85,7 @@ public sealed class LinkKindsTests
     public async Task The_door_strings_are_the_door_kinds_scripts_saved_in_the_map()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var map = h.Mapper.Map!;
         var db = map.Database;
         var vm = Preferences(h);

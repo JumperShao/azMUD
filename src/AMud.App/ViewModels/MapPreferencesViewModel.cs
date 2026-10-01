@@ -182,6 +182,9 @@ public sealed partial class MapPreferencesViewModel : PreferencePagesViewModel, 
     public override string? ReadOnlyReason(PreferenceDefinition d) => StoreOf(d) switch
     {
         MapPreferenceStore.Ini or MapPreferenceStore.LinkKind when Map is null => "No map is open: open one to change the map's preferences.",
+        // The door strings and the zone's grid are in the map database: Edit map is the master switch for changing it.
+        MapPreferenceStore.LinkKind or MapPreferenceStore.Zone when Map is { Editor.CanWrite: false } =>
+            "Saved in the map: turn on Edit map to change it.",
         MapPreferenceStore.LinkKind when MapPreferenceCatalog.DoorKindOf(d.Id, Map!.Database) is null =>
             $"The map has no {(d.Id == MapPreferenceCatalog.LockedDoorStringId ? "locked door" : "door")} link kind: add one in Edit › Link Kinds.",
         MapPreferenceStore.Session when Profile is null => "No session is open: these are saved with a session.",

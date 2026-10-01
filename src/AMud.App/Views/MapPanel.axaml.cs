@@ -313,15 +313,24 @@ public partial class MapPanel : UserControl
     private void OnMapContextRequested(object? sender, MapContextEventArgs e)
     {
         if (ViewModel is not { } vm) return;
-        var items = vm.EditMode ? EditItems(vm, e) : ViewItems(vm, e);
-        items.Add(new Separator());
-        items.Add(Item(vm.UndoText, () => vm.UndoCommand.Execute(null), vm.UndoCommand.CanExecute(null)));
-        items.Add(Item(vm.RedoText, () => vm.RedoCommand.Execute(null), vm.RedoCommand.CanExecute(null)));
-        items.Add(new Separator());
-        items.Add(Item("Centre on My Location", () => vm.CenterOnMeCommand.Execute(null)));
-        items.Add(Item("Zoom to Fit", () => vm.ZoomToFitCommand.Execute(null)));
-        items.Add(Item("Zone Overview", () => vm.ZoneOverviewCommand.Execute(null)));
-        items.Add(Check("Edit Mode", vm.EditMode, () => vm.EditMode = !vm.EditMode));
+        List<Control> items;
+        if (e.Room is not null)
+        {
+            // cMUD's room menu, in its order (the same with the map locked: what changes the map is greyed out).
+            items = RoomItems(vm, e, this.TryFindResource("MapIconRoomProperties", out var icon) ? icon as Geometry : null);
+        }
+        else
+        {
+            items = vm.EditMode ? EditItems(vm, e) : [];
+            if (items.Count > 0) items.Add(new Separator());
+            items.Add(Item(vm.UndoText, () => vm.UndoCommand.Execute(null), vm.UndoCommand.CanExecute(null)));
+            items.Add(Item(vm.RedoText, () => vm.RedoCommand.Execute(null), vm.RedoCommand.CanExecute(null)));
+            items.Add(new Separator());
+            items.Add(Item("Centre on My Location", () => vm.CenterOnMeCommand.Execute(null)));
+            items.Add(Item("Zoom to Fit", () => vm.ZoomToFitCommand.Execute(null)));
+            items.Add(Item("Zone Overview", () => vm.ZoneOverviewCommand.Execute(null)));
+            items.Add(Check("Edit Map", vm.EditMode, () => vm.EditMode = !vm.EditMode));
+        }
 
         var menu = new ContextMenu { ItemsSource = items, Placement = PlacementMode.Pointer };
         menu.Closed += (_, _) => MapCanvas.ContextMenu = null;
@@ -329,25 +338,104 @@ public partial class MapPanel : UserControl
         menu.Open(MapCanvas);
     }
 
-    /// <summary>The view-mode menu: walking and teleporting, room properties, delete.</summary>
-    private static List<Control> ViewItems(MapperViewModel vm, MapContextEventArgs e)
+    /// <summary>
+    /// cMUD's room menu, in cMUD's order: Set Current Position, Center | Cut, Copy, Paste | Speedwalk to room, Save path to
+    /// room, Highlight path | Add to favorites, Set portal, Merge rooms (Ctrl+G), Execute Room Script, Delete Room (Del) |
+    /// Label ▸ (None | the eight sides | Middle) | Properties (Ctrl+P). What changes the map (Cut, Paste, Add to favorites,
+    /// Set portal, Merge rooms, Delete Room, Label) is disabled while Edit map is off, its tooltip saying so. aMUD's own
+    /// editing items follow Properties in one submenu, then Edit Map.
+    /// </summary>
+    internal static List<Control> RoomItems(MapperViewModel vm, MapContextEventArgs e, Geometry? propertiesIcon = null)
     {
         var items = new List<Control>();
-        if (e.Room is not { } room) return items;
-        vm.View.Select(room.Id);
+        var view = vm.View;
+        if (e.Room is not { } room || vm.Map is not { } map) return items;
+        var db = map.Database;
         var id = room.Id;
-        items.Add(Header(RoomTitle(room)));
+        var linkFrom = view.SelectedRoomId;
+        if (!view.SelectedRoomIds.Contains(id)) view.Select(id);
+        var targets = vm.TargetRooms(id);
+        var edit = vm.CanEditMap;
+        var at = e.MapPosition;
+        MenuItem Edit(string header, Action action, bool enabled = true, KeyGesture? key = null)
+        {
+            var item = Item(header, action, enabled && edit);
+            if (key is not null) item.InputGesture = key;
+            if (!edit)
+            {
+                ToolTip.SetTip(item, MapperViewModel.LockedHint);
+                ToolTip.SetShowOnDisabled(item, true);
+            }
+            return item;
+        }
+
+        items.Add(Item("Set Current Position", () => vm.Teleport(id)));
+        items.Add(Item("Center", () => vm.CenterOnRoom(id)));
         items.Add(new Separator());
-        items.Add(Item("Walk Here", () => vm.WalkTo(id)));
-        items.Add(Item("Set as Current Room", () => vm.Teleport(id)));
-        items.Add(Item("Room Properties…", () => _ = vm.EditRoomAsync(id)));
-        items.Add(Item("Add to Favourites…", () => _ = vm.AddToFavoritesAsync(id)));
+        items.Add(Edit("Cut", () => vm.CutRooms(id)));
+        items.Add(Item("Copy", () => vm.CopyRooms(id)));
+        items.Add(Edit("Paste", () => vm.PasteRooms(at), vm.HasRoomClipboard));
+        items.Add(new Separator());
+        items.Add(Item("Speedwalk to room", () => vm.WalkTo(id)));
+        items.Add(Item("Save path to room", () => _ = vm.SavePathToRoomAsync(id)));
+        items.Add(Item("Highlight path", () => vm.HighlightPathTo(id)));
+        items.Add(new Separator());
+        items.Add(Edit("Add to favorites", () => _ = vm.AddToFavoritesAsync(id)));
+        items.Add(Edit("Set portal", () => _ = vm.SetPortalAsync(id)));
+        items.Add(Edit("Merge rooms", () => vm.MergeRooms(id), vm.CanMergeRooms(id) || !edit, new KeyGesture(Key.G, KeyModifiers.Control)));
         items.Add(Item("Execute Room Script", () => vm.ExecuteRoomScript(id)));
-        items.Add(Item("Delete Room", () => vm.DeleteRoom(id)));
+        items.Add(Edit(targets.Count > 1 ? $"Delete {targets.Count} Rooms" : "Delete Room", () => vm.DeleteSelectionCommand.Execute(null),
+            key: new KeyGesture(Key.Delete)));
+        items.Add(new Separator());
+        var labels = new List<Control>();
+        foreach (var (text, position) in MapperViewModel.LabelPositions)
+        {
+            if (position == MapDir.North || position == MapDir.Other) labels.Add(new Separator());
+            var pos = position;
+            var radio = Radio(text, room.LabelDir == pos || pos == MapDir.None && room.LabelDir is not (>= MapDir.North and <= MapDir.NorthWest or MapDir.Other),
+                () => vm.SetLabelPosition(id, pos));
+            radio.IsEnabled = edit;
+            labels.Add(radio);
+        }
+        var label = Submenu("Label", labels);
+        label.IsEnabled = edit;
+        if (!edit)
+        {
+            ToolTip.SetTip(label, MapperViewModel.LockedHint);
+            ToolTip.SetShowOnDisabled(label, true);
+        }
+        items.Add(label);
+        items.Add(new Separator());
+        var properties = Item("Properties", () => _ = vm.EditRoomAsync(id));
+        properties.InputGesture = new KeyGesture(Key.P, KeyModifiers.Control);
+        if (propertiesIcon is not null) properties.Icon = new PathIcon { Data = propertiesIcon, Width = 14, Height = 14 };
+        items.Add(properties);
+
+        // aMUD's own editing items, after cMUD's.
+        var more = new List<Control>
+        {
+            Submenu("Colour", vm.RoomColors.Select(c => (Control)Swatch(c, () => vm.SetRoomColor(id, c.Color)))),
+            Submenu("Kind", vm.RoomKinds.Select(k => (Control)Check(k.Name.Length > 0 ? k.Name : $"Kind {k.Id}", room.KindId == k.Id, () => vm.SetRoomKind(id, k.Id)))),
+        };
+        if (linkFrom >= 0 && linkFrom != id && db.GetRoom(linkFrom) is { } from)
+            more.Add(Item($"Link from {RoomTitle(from)}", () => vm.LinkRoomsBetween(linkFrom, id)));
+        var exits = db.ExitsFrom(id).ToList();
+        if (exits.Count > 0) more.Add(Submenu("Unlink", exits.Select(x => (Control)Item(ExitTitle(db, x), () => vm.DeleteLink(x.Id)))));
+        var zones = vm.Zones.Where(z => z.Id != room.ZoneId).Select(z => (Control)Item(z.Name, () => vm.MoveRoomsToZone(id, z.Id))).ToList();
+        zones.Insert(0, Item("New Zone…", () => _ = vm.MoveRoomsToNewZoneAsync(id)));
+        if (zones.Count > 1) zones.Insert(1, new Separator());
+        more.Add(Submenu("Move to Zone", zones));
+        more.Add(Item(targets.Count > 1 ? $"Move {targets.Count} Rooms…" : "Move…", () => _ = vm.MoveRoomsAsync(id)));
+        foreach (var c in more) c.IsEnabled = edit;
+        more.Add(new Separator());
+        more.Add(Item("Edit Room Script…", () => vm.EditRoomScript(id))); // the session's settings, not the map
+        items.Add(new Separator());
+        items.Add(Submenu("Edit", more));
+        items.Add(Check("Edit Map", vm.EditMode, () => vm.EditMode = !vm.EditMode));
         return items;
     }
 
-    /// <summary>The edit-mode menu for a room, a link, a label or empty space.</summary>
+    /// <summary>The edit-mode menu for a link, a label or empty space.</summary>
     private static List<Control> EditItems(MapperViewModel vm, MapContextEventArgs e)
     {
         var items = new List<Control>();
@@ -355,40 +443,6 @@ public partial class MapPanel : UserControl
         var map = vm.Map;
         if (map is null) return items;
         var db = map.Database;
-
-        if (e.Room is { } room)
-        {
-            var id = room.Id;
-            var linkFrom = view.SelectedRoomId;
-            if (!view.SelectedRoomIds.Contains(id)) view.Select(id);
-            var targets = vm.TargetRooms(id);
-            var plural = targets.Count > 1 ? $" ({targets.Count} rooms)" : "";
-            items.Add(Header(RoomTitle(room) + plural));
-            items.Add(new Separator());
-            items.Add(Item("Walk Here", () => vm.WalkTo(id)));
-            items.Add(Item("Set as Current Room", () => vm.Teleport(id)));
-            items.Add(Item("Room Properties…", () => _ = vm.EditRoomAsync(id)));
-            items.Add(Submenu("Colour", vm.RoomColors.Select(c => (Control)Swatch(c, () => vm.SetRoomColor(id, c.Color)))));
-            items.Add(Submenu("Kind", vm.RoomKinds.Select(k => (Control)Check(k.Name.Length > 0 ? k.Name : $"Kind {k.Id}", room.KindId == k.Id, () => vm.SetRoomKind(id, k.Id)))));
-            if (linkFrom >= 0 && linkFrom != id && db.GetRoom(linkFrom) is { } from)
-                items.Add(Item($"Link from {RoomTitle(from)}", () => vm.LinkRoomsBetween(linkFrom, id)));
-            var exits = db.ExitsFrom(id).ToList();
-            if (exits.Count > 0)
-                items.Add(Submenu("Unlink", exits.Select(x => (Control)Item(ExitTitle(db, x), () => vm.DeleteLink(x.Id)))));
-            var zones = vm.Zones.Where(z => z.Id != room.ZoneId).Select(z => (Control)Item(z.Name, () => vm.MoveRoomsToZone(id, z.Id))).ToList();
-            zones.Insert(0, Item("New Zone…", () => _ = vm.MoveRoomsToNewZoneAsync(id)));
-            if (zones.Count > 1) zones.Insert(1, new Separator());
-            items.Add(Submenu("Move to Zone", zones));
-            items.Add(Item(targets.Count > 1 ? $"Move {targets.Count} Rooms…" : "Move…", () => _ = vm.MoveRoomsAsync(id)));
-            items.Add(Item(targets.Count > 1 ? $"Merge {targets.Count} Rooms" : "Merge Stacked Rooms", () => vm.MergeRooms(id), vm.CanMergeRooms(id)));
-            items.Add(new Separator());
-            items.Add(Item("Add to Favourites…", () => _ = vm.AddToFavoritesAsync(id)));
-            items.Add(Item("Edit Room Script…", () => vm.EditRoomScript(id)));
-            items.Add(Item("Execute Room Script", () => vm.ExecuteRoomScript(id)));
-            items.Add(new Separator());
-            items.Add(Item(targets.Count > 1 ? $"Delete {targets.Count} Rooms" : "Delete Room", () => vm.DeleteSelectionCommand.Execute(null)));
-            return items;
-        }
 
         if (e.Exit is { } exit)
         {
@@ -440,6 +494,7 @@ public partial class MapPanel : UserControl
 
         var at = e.MapPosition;
         items.Add(Item("Add Room Here", () => vm.CreateRoomAt(at)));
+        if (vm.HasRoomClipboard) items.Add(Item("Paste Here", () => vm.PasteRooms(at)));
         items.Add(Item("Add Label Here…", () => _ = vm.AddLabelAsync(at)));
         items.Add(Item("Zone Properties…", () => _ = vm.EditZoneAsync()));
         items.Add(Item("Zone Script…", () => vm.EditZoneScript()));

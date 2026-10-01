@@ -68,6 +68,7 @@ public sealed class RoomPaneTests
     public async Task Changes_are_a_draft_that_holds_the_pane_until_applied_as_one_undo_step()
     {
         await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // Edit map on: the test changes the map
         var pane = h.MapperView.RoomPane;
         var map = h.Mapper.Map!;
         var square = map.Database.GetRoom(h.Key(1001))!;
