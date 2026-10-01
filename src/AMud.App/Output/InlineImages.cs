@@ -49,7 +49,7 @@ public sealed class InlineImageCache
         if (_entries.TryGetValue(source, out var entry))
         {
             entry.LastUsed = ++_tick;
-            if (entry.Loading is not null && loaded is not null) entry.Loading.Add(loaded);
+            if (entry.Loading is not null && loaded is not null && !entry.Loading.Contains(loaded)) entry.Loading.Add(loaded); // once per caller
             return entry.Bitmap;
         }
         entry = new Entry { LastUsed = ++_tick, Loading = loaded is null ? [] : [loaded] };
@@ -112,7 +112,9 @@ public sealed class SessionImages(Func<string?> folder, Func<bool> downloadsAllo
 
     public event EventHandler? ImagesChanged;
 
-    public Bitmap? Get(InlineImage image) => Resolve(image) is { } source ? _cache.Get(source, () => ImagesChanged?.Invoke(this, EventArgs.Empty)) : null;
+    public Bitmap? Get(InlineImage image) => Resolve(image) is { } source ? _cache.Get(source, _loaded ??= () => ImagesChanged?.Invoke(this, EventArgs.Empty)) : null;
+
+    private Action? _loaded; // one delegate, so a source loading is told to this session once
 
     /// <summary>The path or URL the image is read from, or null when it is not on disk and may not be downloaded.</summary>
     public string? Resolve(InlineImage image)

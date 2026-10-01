@@ -118,8 +118,8 @@ public class ActivityIndicatorTests
             var tabs = window.FindControl<ItemsControl>("SessionTabs")!;
             var buttons = tabs.GetVisualDescendants().OfType<Avalonia.Controls.Button>().Where(b => b.Classes.Contains("sessionTab")).ToList();
             Assert.Equal(2, buttons.Count);
-            Assert.True(buttons[0].Classes.Contains("unread"));
-            Assert.False(buttons[1].Classes.Contains("unread"));
+            Assert.Contains("unread", buttons[0].Classes);
+            Assert.DoesNotContain("unread", buttons[1].Classes);
             var dot = buttons[0].GetVisualDescendants().OfType<Ellipse>().First(e => e.Classes.Contains("connection"));
             Assert.Contains("unread", dot.Classes);
             using (var frame = window.CaptureRenderedFrame()) TestShots.Save(frame!, "tab-unread.png");
@@ -127,7 +127,7 @@ public class ActivityIndicatorTests
             vm.Activate(one);
             Ui.Drain();
             Assert.Equal("", DockBadge.Label);
-            Assert.False(buttons[0].Classes.Contains("unread"));
+            Assert.DoesNotContain("unread", buttons[0].Classes);
             window.Close();
             Assert.Empty(errors.Errors);
         }
