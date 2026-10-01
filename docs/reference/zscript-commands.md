@@ -48,7 +48,7 @@ The special characters can be changed in Preferences > Scripting > Special Chara
 
 Local variables use `$` (`$name`). The help does not list `$` as a configurable special character.
 
-The "Smart command line" preference is on by default: "the command line will perform additional checks to determine if a script is being entered, or if the line should be sent to the MUD verbatim. If disabled, then the command line is always parsed as if it were a CMUD script." The help does not describe the heuristics (UNVERIFIED). `#VERBATIM` toggles command-line parsing entirely.
+The "Smart command line" preference is on by default: "the command line will perform additional checks to determine if a script is being entered, or if the line should be sent to the MUD verbatim. If disabled, then the command line is always parsed as if it were a CMUD script." The help does not describe the heuristics; cMUD 3's change log says a line that does not compile and does not start with an alias or command is sent to the MUD verbatim instead of reporting the parse error, and that spaces and quotes are only stripped when the first word is an alias or command. `#VERBATIM` toggles command-line parsing entirely.
 
 ### 1.2 Command name resolution and abbreviations
 

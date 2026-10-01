@@ -43,6 +43,50 @@ public sealed class CommandProcessorTests : ScriptTestBase
     }
 
     [Fact]
+    public void SmartCommandLine_SendsALineThatDoesNotCompileAsTyped_UnlessItIsAScript()
+    {
+        // cMUD 3: "When using the smart command line and the command line doesn't compile and the first word isn't an alias
+        // or command, then the resulting command line is sent to the MUD verbatim instead of displaying the parse error".
+        SetVar("x", "expanded");
+        Input("say {oops");
+        Input("say @x {y;n");
+        Assert.Equal(["say {oops", "say @x {y;n"], Host.Sent);
+        Assert.Empty(Host.Errors);
+        // "no longer strips spaces or quotes" and keeps &xxx text.
+        Host.Sent.Clear();
+        Input("say  hi   \"there\" &foo");
+        Assert.Equal(["say  hi   \"there\" &foo"], Host.Sent);
+
+        // A #command or an alias first: it is a script, and the error is shown.
+        Host.Sent.Clear();
+        Input("#say {oops");
+        Assert.Single(Host.Errors);
+        Run("#alias greet {say hi %1}");
+        Host.Errors.Clear();
+        Input("greet {oops");
+        Assert.Single(Host.Errors); // the alias still runs, as a script would
+
+        // Off: "the command line is always parsed as if it were a CMUD script".
+        Engine.SmartCommandLine = false;
+        Host.Errors.Clear();
+        Input("say {oops");
+        Assert.Single(Host.Errors);
+    }
+
+    [Fact]
+    public void SmartCommandLine_OnlyTreatsNameColonAsAWindowWhenTheWindowIsOpen()
+    {
+        Input("tell bob:)");
+        Input("chat:hello");
+        Assert.Equal(["tell bob:)", "chat:hello"], Host.Sent);
+        // Off, name: always names a window (no window is open here, so the text is not sent as typed).
+        Engine.SmartCommandLine = false;
+        Host.Sent.Clear();
+        Input("chat:hello");
+        Assert.DoesNotContain("chat:hello", Host.Sent);
+    }
+
+    [Fact]
     public void DirectCharSendsVerbatim()
     {
         Input("`#say @x;y");

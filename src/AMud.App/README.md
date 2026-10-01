@@ -572,7 +572,11 @@ while something urgent is sent. **F1** opens the command reference at the word a
 line's first word; `CommandInputViewModel.HelpTopicAtCaret`); a macro on F1 wins. **Ctrl+R** toggles parsing (cMUD's
 "toggle parsing", also Options › Parse, `#VERBATIM`, `%pref(DoParse)`): with parsing off the line goes to the MUD
 as typed, a "No parse" badge sits left of the command line, its border turns amber and the status bar says NO PARSE
-(`SessionViewModel.IsParsing` follows `ZScriptEngine.ParsingChanged`). **Ctrl+K** checks the line's syntax with the
+(`SessionViewModel.IsParsing` follows `ZScriptEngine.ParsingChanged`). The **Smart command line** (cMUD's `SmartCom`,
+Preferences › User Interface › Command line, per session, on; `ZScriptEngine.SmartCommandLine`): a line that does not
+compile and whose first word is neither a #command nor an alias goes to the MUD as typed instead of reporting the error
+(cMUD 3's change log), and `name:` sends to a window only while one of that name is open; off, the line is always
+parsed as a script. Spaces, quotes and `&xxx` in MUD text are kept either way. **Ctrl+K** checks the line's syntax with the
 parser (the session's special characters; Lua in the Lua command line): the status bar shows the first problem and the
 caret goes to it. cMUD's **clock** is at the right of the command line (`Clock`, on by default; `TwentyFourhr`, off: a
 12-hour clock with am/pm; `CommandLineClock`), the status bar shows the caret's **column** (`ColumnNum`, off by default),
