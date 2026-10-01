@@ -79,6 +79,34 @@ public class CommandLineParityTests
     }
 
     [AvaloniaFact]
+    public void The_sent_command_stays_selected_after_switching_to_another_window_and_back()
+    {
+        var (window, box, input, sent) = CommandLine();
+        input.KeepSelected = true;
+        Send(window, box, "cast heal");
+        Assert.Equal("cast heal", box.SelectedText);
+
+        // Another window takes the keyboard (as switching apps or windows does), then this one gets it back.
+        var other = new Window { Content = new TextBox(), Width = 200, Height = 100 };
+        other.Show();
+        other.Activate();
+        ((TextBox)other.Content!).Focus();
+        Ui.Drain();
+        Assert.False(box.IsFocused);
+        Assert.Equal("cast heal", box.SelectedText); // not cleared while away
+        window.Activate();
+        box.Focus();
+        Ui.Drain();
+        Assert.Equal("cast heal", box.SelectedText);
+        Press(window, Key.Enter); // Enter sends it again
+        Assert.Equal(["cast heal", "cast heal"], sent);
+        Type(window, box, "x"); // typing replaces it
+        Assert.Equal("x", box.Text);
+        other.Close();
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Prefix_recall_can_be_switched_off()
     {
         var (window, box, input, _) = CommandLine();

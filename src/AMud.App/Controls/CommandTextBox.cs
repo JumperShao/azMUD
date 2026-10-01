@@ -22,6 +22,30 @@ public sealed partial class CommandTextBox : TextBox
         AcceptsReturn = true;
         TextWrapping = Avalonia.Media.TextWrapping.Wrap;
         MaxLines = 8;
+        // The kept command stays selected while another window (or app) has the keyboard, so Enter resends it and typing
+        // replaces it when the user comes back (cMUD's AutoClear off).
+        ClearSelectionOnLostFocus = false;
+    }
+
+    private (string Text, int Start, int End)? _selectionWhenLeft;
+
+    protected override void OnLostFocus(FocusChangedEventArgs e)
+    {
+        _selectionWhenLeft = (Text ?? "", SelectionStart, SelectionEnd);
+        base.OnLostFocus(e);
+    }
+
+    protected override void OnGotFocus(FocusChangedEventArgs e)
+    {
+        base.OnGotFocus(e);
+        // Switching apps and back with the keyboard (⌘Tab, ⌘`) can still reset it: put back what was selected, if the text
+        // is the same and nothing was selected in between.
+        if (_selectionWhenLeft is { } was && was.Text == (Text ?? "") && was.Start != was.End && SelectionStart == SelectionEnd)
+        {
+            SelectionStart = was.Start;
+            SelectionEnd = was.End;
+        }
+        _selectionWhenLeft = null;
     }
 
     protected override Type StyleKeyOverride => typeof(TextBox);
