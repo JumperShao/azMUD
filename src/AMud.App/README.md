@@ -298,16 +298,25 @@ which is already a real dialog here.
     Cmd on macOS): Ctrl-F find, Ctrl-G merge, Ctrl-M move, Ctrl-O map properties, Ctrl-P room properties, Ctrl-Q centre
     on the selected room, Ctrl-W centre on the current room. Ctrl-Z stays Undo (Move Rooms to Zone has no key).
 
-  Left out rather than shown disabled: File › Print (the map cannot be printed; Tools › Map › Export Map Image… writes a
-  PNG), View › Toolbars › Customize and View › Lock Toolbars (the toolbars are fixed), Edit › Relink Link (cMUD's help
-  names it, Ctrl-R, but does not say what it does; a link's end is moved by dragging it).
-  Keyboard Creation has no keys for up and down (cMUD's help does not say which it uses). Other sessions sharing a map
-  read its changed map preferences, recall and start locations when they open it again;
+  File › Print prints the shown zone and level through the system print dialog (the image Export Map Image writes, on a
+  page with the zone and level, through `IWindowService.PrintHtmlAsync`). Left out rather than shown disabled: View ›
+  Toolbars › Customize and View › Lock Toolbars (the toolbars are fixed), Edit › Relink Link (cMUD's help names it,
+  Ctrl-R, but does not say what it does; a link's end is moved by dragging it). Edit › Link Kinds (aMUD's; cMUD made
+  them in zMapper) edits the map's custom exit types. Keyboard Creation has no keys for up and down (cMUD's help does
+  not say which it uses). The map's `.ini` preferences one session applies reach the other sessions sharing the map at
+  once;
+* the **room menu** (right-click a room) is cMUD's, in its order: Set Current Position, Center; Cut, Copy, Paste;
+  Speedwalk to room, Save path to room (a `#PATH`), Highlight path; Add to favorites, Set portal, Merge rooms, Execute
+  Room Script, Delete Room; Label ▸ (None, the eight sides, Middle); Properties; then aMUD's editing items in an Edit
+  submenu (`MapPanel.RoomItems`, `MapperViewModel.RoomMenu.cs`);
+* the **Room Properties pane** (Tools › Room Properties Pane, View › Room Properties Pane; `RoomPaneTool`): the current
+  room's Description page with cMUD 3's compass, whose buttons send the moves (`SessionMapper.SendMove`);
 * the **main toolbar**, cMUD's in the order of its `mapper.tbz` (docs/formats/cmud-other-files.md §4; | is a separator):
   icon buttons (`Styles/ToolbarIcons.axaml`, `MapIcon*`: single-colour silhouettes in `ToolbarIconBrush`, the pressed
   one tinted in `ToolbarActiveBrush`), each with cMUD's hint as its tooltip:
   **Mapper off**, **Mapper follow mode**, **Mapper map mode** (radio buttons, the mode's pressed) | **Search map for
-  room** (`#FIND`: the look command, then the room is located on the map), **Refresh current room** (`#LOOK`), **Set
+  room** (the room search over the map, Ctrl-F; cMUD's `#FIND` is Actions › Find Location on MUD), **Refresh current
+  room** (`#LOOK`; with Edit map off it only locates the room), **Set
   current location** ▾ (moves the tracker chosen in its drop-down, this session by default, to the selected room: this
   session is Set as Current Room, another session sharing the map moves in its own map, a `#LOCATION` marker moves as
   `#LOCATION name room` moves it), **Room properties** (the selected room's, else the current room's; disabled with
@@ -359,7 +368,10 @@ which is already a real dialog here.
   location markers (`MapImageExporter.RenderZoneToPng(MapViewModel, …)`).
 
 **Edit mode** is cMUD's unlocked map: it is `!%maplocked`, so switching the mapper to Map mode unlocks it and Follow mode
-locks it, as in cMUD, and the toolbar's Edit map (or Tools › Map › Map Edit Mode) sets it in any mode. Drag rooms (snapped to the zone grid; the
+locks it, as in cMUD, and the toolbar's Edit map (or Tools › Map › Map Edit Mode) sets it in any mode. It is the master
+switch for every change to the map (the user's rule): with it off the session's map editor refuses every edit
+(`MapService.EnforceLock`, `MapLockedException`), undo does nothing, Map mode makes no rooms, `#LOOK` only finds the room,
+scripts get "The map is locked", and every command that would change the map is greyed out with that hint. Drag rooms (snapped to the zone grid; the
 whole selection moves), drag from a room's edge to another room to link them, drag labels, drag on empty space to
 select, use the Room and Text tools, double-click a room or label to edit it, Delete to delete. A selected link shows
 handles: double-click a link (or Add Bend Here) to add a bend, drag a bend to move it (snapped to half the grid), click
@@ -1661,7 +1673,7 @@ transcript is how you check what happened.
   (the Move dialog without binding errors);
 * the map panel's toolbars (`MapperToolbarTests`): the main toolbar's buttons in the order of cMUD's `mapper.tbz`
   with cMUD's hints, icons, one row at 400 pixels and wrapping by groups when narrower; the mode, speedwalk and Edit
-  map buttons pressed as the view model says and setting it (real clicks); Search map for room (`#FIND`), Refresh
+  map buttons pressed as the view model says and setting it (real clicks); Search map for room (the room search), Refresh
   (`#LOOK`), Up zone, Room properties (disabled without a room); the Zoom Out sizes with the current one checked and a
   zoom that is none of them slotted in (3243%), Zoom In/Out stepping through them; the zone row's ▲ ▼ and "Lvl";
   the trackers (this session first, another session on the shared map, a marker) and Set current location moving each;
@@ -2019,20 +2031,17 @@ and appends the flood measurements to `flood-timing.txt`.
 * Mapper:
   * bends do not move with rooms that are dragged; the zone list and the favourites
     are flat lists, not cMUD's drag-and-drop trees (favourites can be moved between folders by scripts only,
-    `MapEditor.MoveFavorite`); choosing another tracker in the status bar shows its room once but the map does not keep
-    following it (it follows this session), other sessions on a shared map are not drawn as markers, and cMUD's "Track
-    session window changes" has no option (each session has its own map panel, so the map shown is the active
-    session's); Room
+    `MapEditor.MoveFavorite`); Room
     Properties' Exits page edits a link's command and door name (its directions, one-way and door kind are in the link's
-    menu); the map cannot be printed (Export Map Image… writes a PNG);
-  * the text capture has no multi-line exits, exits in the prompt or exits in the name line (so the configuration
-    wizard cannot propose them); of cMUD's binary `.zfg` configuration files only the prompt pattern is read; the
-    wizard's live capture sends the move without aliases; Auto Door creation and editing the door strings are not there;
-  * the map menu has no Print, Relink Link (undocumented in cMUD), Customize or Lock Toolbars; Keyboard Creation has no
-    up/down keys; the map's preferences, the recall and start locations reach other sessions sharing the map when they open it
-    again;
-  * the map's Overall Hue (its colour schemes are not known) and the Pause room symbol are not there; links are drawn
-    in their kinds' colours and styles, but there is no editor for the link kinds.
+    menu);
+  * the configuration wizard cannot propose Multiline Exits, Exit in Prompt or Exit in Room Name (set them in Map
+    Preferences); of cMUD's binary `.zfg` configuration files only the prompt pattern is read; the wizard's live capture
+    sends the move without aliases; Auto Door creation is not there;
+  * the map menu has no Relink Link (undocumented in cMUD), Customize or Lock Toolbars; Keyboard Creation has no up/down
+    keys; how cMUD's room menu copies and pastes rooms is not documented (aMUD copies the rooms and the links between
+    them, without their vnums);
+  * the map's Overall Hue (its colour schemes are not known) and the Pause room symbol are not there; links are always
+    centred on the room edge.
 * Network backpressure: a server that sends faster than the UI thread can parse builds up a queue (memory, output
   latency). The UI stays responsive, but the queue is unbounded.
 * Preferences: the registry has the preferences aMUD implements; the others of cMUD's `%pref` list only read back what
