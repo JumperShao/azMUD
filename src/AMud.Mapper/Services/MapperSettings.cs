@@ -99,6 +99,12 @@ public sealed class MapperSettings
     /// </summary>
     public bool UseVnumMatching { get; set; } = true;
 
+    /// <summary>
+    /// cMUD's "Automatic step confirmation" (Map Preferences › Speedwalking; kept in cMUD's <c>.zfg</c>, so per session
+    /// here): what confirms a step of a Safe or Slow walk (<see cref="TrackerOptions.StepConfirmation"/>).
+    /// </summary>
+    public StepConfirmation StepConfirmation { get; set; } = StepConfirmation.Name;
+
     /// <summary>Record the MUD's vnums while walking in Follow mode (<c>TrackerOptions.UpdateVnumsWhileFollowing</c>; off by default).</summary>
     public bool RecordVnumsWhileFollowing { get; set; }
 
@@ -303,6 +309,7 @@ public sealed class MapperSettings
         s.TimeoutAbortsWalk = B("walk.timeoutaborts", s.TimeoutAbortsWalk);
         if (int.TryParse(Get("walk.burst"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var burst)) s.SafeWalkBurst = Math.Clamp(burst, 0, 1000);
         s.UseVnumMatching = B("vnummatch", s.UseVnumMatching);
+        if (Enum.TryParse<StepConfirmation>(Get("walk.confirm"), true, out var confirm) && Enum.IsDefined(confirm)) s.StepConfirmation = confirm;
         s.RecordVnumsWhileFollowing = B("vnumrecord", s.RecordVnumsWhileFollowing);
         s.UseCmudColors = B("cmudcolors", s.UseCmudColors);
         return s;
@@ -338,6 +345,7 @@ public sealed class MapperSettings
         if (SafeWalkBurst is { } burst) Put("walk.burst", I(burst));
         else options.Remove(KeyPrefix + "walk.burst");
         Put("vnummatch", B(UseVnumMatching));
+        Put("walk.confirm", StepConfirmation.ToString());
         Put("vnumrecord", B(RecordVnumsWhileFollowing));
         Put("cmudcolors", B(UseCmudColors));
     }

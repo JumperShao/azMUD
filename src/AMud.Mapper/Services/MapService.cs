@@ -64,7 +64,11 @@ public sealed class MapService : IMapService
         Tracker.Options.AutoConnectKeypadOnly = preferences.AutoConnectKeypad;
         Tracker.Options.ParseMode = preferences.ParseMode is >= 0 and <= 2 ? preferences.ParseMode : 0;
         Tracker.Options.FastMoves = WalkMode == 0;
+        PreferencesChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>Raised when <see cref="ApplyPreferences"/> changed the preferences (Map Preferences, <c>#CONFIG</c>): the views redraw.</summary>
+    public event EventHandler? PreferencesChanged;
 
     public MapDatabase Database { get; }
     public MapEditor Editor { get; }

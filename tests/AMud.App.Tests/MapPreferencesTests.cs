@@ -79,6 +79,10 @@ public class MapPreferencesTests
             "ConnectStub", "AlwaysConnect", "AutoDoor", "SaveDoorPath", "LookCommand", "GridXInc", "GridYInc",
             // Added with the Auto Connect, door and interface options (October 2026).
             "ShowOutput", "AutoConnect", "AutoConnectKeypad", "RoomHint", "DefDoor", "SendDoorDir",
+            // Added with the appearance and speedwalking options (October 2026).
+            "ColorvNum", "RealCol", "FontName", "FontSize", "FontStyle", "FontCol", "Color", "RoomCol", "LineCol", "BelowCol", "AboveCol",
+            "SelectCol", "GridCol", "PromptStepSafe", "PromptStepSlow", "BlankPrompt", "DoubleSpeed", "WalkRefresh", "ShowPath", "WarnWalk",
+            "WarnWalkSteps",
         ];
         // Preferences › Mapper (Room capture, Failed moves, Walking and display) and Protocols › GMCP room data, with
         // cMUD's Slow walking options (also on Preferences › Scripting).
@@ -91,20 +95,23 @@ public class MapPreferencesTests
             shown.Order(StringComparer.OrdinalIgnoreCase));
 
         // On their tabs, cMUD's options first (in cMUD's order), then aMUD's own.
-        Assert.Equal(["ShowTested", "ShowRoomNum", "DrawDoNotEnter", "UseRoomName", "ShowGrid"], byTab["Appearance/General"]);
-        Assert.Equal(["FillBelow", "FillAbove", "MapCmudColors"], byTab["Appearance/Colors"]);
+        Assert.Equal(["ShowTested", "ShowRoomNum", "DrawDoNotEnter", "ColorvNum", "RealCol", "FontName", "FontSize", "FontStyle", "FontCol",
+            "UseRoomName", "ShowGrid"], byTab["Appearance/General"]);
+        Assert.Equal(["Color", "RoomCol", "LineCol", "BelowCol", "AboveCol", "SelectCol", "FillBelow", "FillAbove", "GridCol", "MapCmudColors"],
+            byTab["Appearance/Colors"]);
         Assert.Equal(["MapCaptureName", "MapNameLine", "MapVnumPattern", "MapNameAfterPrompt", "MapNamePeriod", "MapNameProperCase", "MapNameColor",
             "MapNamePattern"], byTab["Configuration/Room Name"]);
         Assert.Equal(["MapCaptureDesc"], byTab["Configuration/Room Description"]);
         Assert.Equal(["MapExitPattern", "MapExitsFirst"], byTab["Configuration/Room Exits"]);
-        Assert.Equal(["MapAutoPrompt", "MapPromptChar", "MapPromptPattern", "MapBlankLineEnds"], byTab["Configuration/MUD Prompt"]);
+        Assert.Equal(["MapAutoPrompt", "MapPromptChar", "MapPromptPattern", "PromptStepSafe", "PromptStepSlow", "BlankPrompt", "MapBlankLineEnds"],
+            byTab["Configuration/MUD Prompt"]);
         Assert.Equal("MapCapture", byTab["Configuration/Room data"][0]);
         Assert.Equal(["MapFailures"], byTab["Configuration/Failed moves"]);
         Assert.Equal(["Snap", "ShowOutput", "AutoConnect", "AutoConnectKeypad", "ConnectStub", "RoomHint", "DragSelect", "AlwaysConnect",
             "GridXInc", "GridYInc"], byTab["Interface/Interface"]);
         Assert.Equal(["DefDoor", "SendDoorDir", "LookCommand", "AutoDoor"], byTab["Strings and Doors/Strings and Doors"]);
-        Assert.Equal(["MapWalkMode", "SaveDoorPath", "MapUseVnum", "MapSafeBurst", "MapRecordVnums", "WalkTimeout", "AbortWalk"],
-            byTab["Speedwalking/Speedwalking"]);
+        Assert.Equal(["MapWalkMode", "MapStepConfirm", "DoubleSpeed", "WalkRefresh", "ShowPath", "SaveDoorPath", "WarnWalk", "MapUseVnum",
+            "MapSafeBurst", "WarnWalkSteps", "MapRecordVnums", "WalkTimeout", "AbortWalk"], byTab["Speedwalking/Speedwalking"]);
 
         // cMUD's labels, and aMUD's own options marked; the IDs say where the value is kept.
         Assert.Equal("Show untested links as gray", vm.Item("ShowTested")!.Label);
@@ -140,7 +147,8 @@ public class MapPreferencesTests
         Assert.Equal("Saved with this session.", vm.Item("MapCmudColors")!.SourceNote);
         Assert.Equal("", vm.Item("FillBelow")!.SourceNote);
         vm.ShowPage("Speedwalking");
-        Assert.StartsWith("Saved with this session. Add door commands to Saved Paths: saved in ", vm.ScopeText);
+        Assert.StartsWith("Saved with this session. Speedwalk when double-click on room, Update map on each step, Highlight speedwalk path, " +
+                          "Add door commands to Saved Paths, Warn about long speedwalks, A long speedwalk has more than: saved in ", vm.ScopeText);
         Assert.Equal($"Saved in {ini}.", vm.Item("SaveDoorPath")!.SourceNote);
         Assert.Contains("Preferences › Scripting › Slow walking", vm.Item("WalkTimeout")!.SourceNote);
         vm.ShowPage("Interface");

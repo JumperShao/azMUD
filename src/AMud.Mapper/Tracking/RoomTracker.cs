@@ -82,9 +82,32 @@ public enum AutoConnectMode
     AllDirections,
 }
 
+/// <summary>
+/// cMUD's "Automatic step confirmation" (Map Preferences › Speedwalking): what the MUD must show to confirm a step of a
+/// Safe or Slow walk in Follow mode (<see cref="TrackerOptions.StepConfirmation"/>).
+/// </summary>
+public enum StepConfirmation
+{
+    /// <summary>"Match first line of room Description": the step's room is recognised by its description's first line.</summary>
+    Description,
+
+    /// <summary>"Match Room Name" (cMUD's default): the step's room is recognised by its name (and vnum).</summary>
+    Name,
+
+    /// <summary>"Disable automatic confirmation": only <c>#OK</c> confirms a step (a trigger of your own, the Slow walk timeout).</summary>
+    None,
+}
+
 /// <summary>Options for <see cref="RoomTracker"/>.</summary>
 public sealed class TrackerOptions
 {
+    /// <summary>
+    /// What confirms a step of a Safe or Slow walk in Follow mode (cMUD's Automatic step confirmation; while
+    /// <see cref="RoomTracker.Speedwalking"/>). Map mode always takes the MUD's room data, and moves outside a walk are
+    /// tracked as usual.
+    /// </summary>
+    public StepConfirmation StepConfirmation { get; set; } = StepConfirmation.Name;
+
     /// <summary>
     /// Use the MUD's room number to identify rooms (cMUD's "Use vNum to match rooms" on the Map Preferences' Speedwalking
     /// page; on by default). Off, rooms are found by the links walked and their names only (vnums are still recorded).
@@ -205,6 +228,12 @@ public sealed class RoomTracker
 
     /// <summary>Room observations still to be skipped (<see cref="IgnoreRoomInfo"/>).</summary>
     public int IgnoredRoomInfo => _ignoreRoomInfo;
+
+    /// <summary>
+    /// A Safe or Slow walk is in progress (set by <see cref="Walking.MapWalker"/>): its steps are confirmed as
+    /// <see cref="TrackerOptions.StepConfirmation"/> says.
+    /// </summary>
+    public bool Speedwalking { get; set; }
 
     /// <summary>Raised when <see cref="Mode"/> changes.</summary>
     public event EventHandler? ModeChanged;
@@ -430,6 +459,12 @@ public sealed class RoomTracker
             LastObservation = observation;
             return new TrackResult(TrackOutcome.Stayed, CurrentRoom);
         }
+        // Automatic step confirmation disabled: during a walk only #OK confirms the step waiting in the queue.
+        if (StepRule == StepConfirmation.None && _queue.Count > 0 && observation.Source != "#OK")
+        {
+            LastObservation = observation;
+            return new TrackResult(TrackOutcome.Stayed, CurrentRoom);
+        }
         var forced = _forcedRoomId;
         _forcedRoomId = -1;
         var result = Identify(observation, forced);
@@ -474,13 +509,13 @@ public sealed class RoomTracker
         var mismatch = false;
         if (target is null && expected is not null)
         {
-            if (NameMatches(expected, observation)) target = expected;
+            if (StepMatches(expected, observation)) target = expected;
             else
             {
                 // Several links in that direction? Pick one whose destination matches.
                 var alt = move is null ? null : Database.ExitsFrom(fromId)
                     .Where(e => !e.IsStub && e != exit && (e.Direction == move.Direction || e.Command.Equals(move.Command, StringComparison.OrdinalIgnoreCase)))
-                    .Select(e => Database.GetRoom(e.ToId)).FirstOrDefault(r => r is not null && NameMatches(r, observation));
+                    .Select(e => Database.GetRoom(e.ToId)).FirstOrDefault(r => r is not null && StepMatches(r, observation));
                 if (alt is not null) target = alt;
                 else
                 {
@@ -906,6 +941,24 @@ public sealed class RoomTracker
         }
         return candidates[0];
     }
+
+    /// <summary>The step confirmation in force: the option during a Safe or Slow walk in Follow mode, else by name.</summary>
+    private StepConfirmation StepRule =>
+        Speedwalking && Mode == MapperMode.Follow ? Options.StepConfirmation : StepConfirmation.Name;
+
+    /// <summary>
+    /// Whether the room a move leads to is the one the MUD shows: by name, or during a walk that matches descriptions by
+    /// the first line of the description (by name when either has none).
+    /// </summary>
+    private bool StepMatches(MapRoom room, RoomObservation obs)
+    {
+        if (StepRule == StepConfirmation.Description && FirstLine(obs.Description) is { Length: > 0 } seen && FirstLine(room.Description) is { Length: > 0 } known)
+            return string.Equals(Normalize(seen), Normalize(known), StringComparison.OrdinalIgnoreCase);
+        return NameMatches(room, obs);
+    }
+
+    private static string? FirstLine(string? text) =>
+        text?.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0);
 
     private bool NameMatches(MapRoom room, RoomObservation obs)
     {

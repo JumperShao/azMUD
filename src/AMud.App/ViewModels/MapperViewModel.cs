@@ -263,7 +263,7 @@ public sealed partial class MapperViewModel : ViewModelBase
 
     public bool IsWalkPaused => _mapper?.Walker?.IsPaused == true;
 
-    /// <summary>"Walking to X · slow · 2/5", with the pause reason.</summary>
+    /// <summary>"Walking to X · slow · 2/5", with the pause reason, or "waiting for the prompt" (Wait for prompt in SAFE/SLOW speedwalking).</summary>
     public string WalkText
     {
         get
@@ -271,7 +271,8 @@ public sealed partial class MapperViewModel : ViewModelBase
             if (_mapper?.Walker is not { Path: { } path } walker) return "";
             var target = _map?.Database.GetRoom(path.Rooms[^1]);
             var text = $"→ {target?.Name ?? "room " + path.Rooms[^1]} · {walker.Mode.ToString().ToLowerInvariant()} · {walker.StepsConfirmed}/{path.Steps.Count}";
-            return walker.IsPaused ? text + $" · paused ({walker.PauseReason ?? "paused"})" : text;
+            return walker.IsPaused ? text + $" · paused ({walker.PauseReason ?? "paused"})"
+                : walker.IsWaitingForPrompt ? text + " · waiting for the prompt" : text;
         }
     }
 
@@ -393,10 +394,12 @@ public sealed partial class MapperViewModel : ViewModelBase
             _mapper.WalkChanged -= OnWalkChanged;
             _mapper.ModeChanged -= OnModeChanged;
             _mapper.SettingsChanged -= OnSettingsChanged;
+            if (_mapper.ConfirmLongWalk == _confirmLongWalk) _mapper.ConfirmLongWalk = null;
         }
         _mapper = mapper;
         if (mapper is not null)
         {
+            mapper.ConfirmLongWalk = _confirmLongWalk ??= ConfirmLongWalkAsync;
             mapper.MapChanged += OnMapChanged;
             mapper.WalkChanged += OnWalkChanged;
             mapper.ModeChanged += OnModeChanged;
@@ -423,6 +426,7 @@ public sealed partial class MapperViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(Mode));
         RefreshMenuState();
+        RefreshSpreadsheets();
     }
 
     private void OnSettingsChanged(object? sender, EventArgs e)
@@ -437,12 +441,23 @@ public sealed partial class MapperViewModel : ViewModelBase
     {
         RefreshPath();
         RefreshQueue();
+        // Map Preferences › Speedwalking › Update map on each step (WalkRefresh) off: the view waits for the walk's end.
+        View.HoldFollow = _mapper?.Walker is { IsWalking: true, Mode: not MapWalkMode.Fast } && _map?.Preferences.WalkRefresh == false;
     }
 
-    /// <summary>The walk path (while walking), else the rooms highlighted by <c>#PATHHIGH</c>.</summary>
+    /// <summary>
+    /// The walk path while walking (with Map Preferences › Speedwalking › Highlight speedwalk path, <c>ShowPath</c>), else the
+    /// rooms highlighted by <c>#PATHHIGH</c>.
+    /// </summary>
     private void RefreshPath() =>
-        View.PathRoomIds = _mapper?.ActiveWalk is { } walk ? walk.Rooms.ToHashSet()
+        View.PathRoomIds = _mapper?.ActiveWalk is { } walk && _map?.Preferences.ShowPath != false ? walk.Rooms.ToHashSet()
             : _map?.HighlightedRooms is { Count: > 0 } high ? high.ToHashSet() : [];
+
+    private Func<string, Task<bool>>? _confirmLongWalk;
+
+    /// <summary>Warn about long speedwalks: asks before a long walk (no dialogs: it walks).</summary>
+    private Task<bool> ConfirmLongWalkAsync(string question) =>
+        Dialogs is { } dialogs ? dialogs.ConfirmAsync("Long speedwalk", question, "Walk") : Task.FromResult(true);
 
     private void SetMap(MapService? map)
     {
@@ -454,6 +469,7 @@ public sealed partial class MapperViewModel : ViewModelBase
             _map.Tracker.QueueChanged -= OnQueueChanged;
             _map.PathHighlighted -= OnPathHighlighted;
             _map.LockedChanged -= OnLockedChanged;
+            _map.PreferencesChanged -= OnMapPreferencesChanged;
         }
         _map = map;
         View.Attach(null);
@@ -470,6 +486,7 @@ public sealed partial class MapperViewModel : ViewModelBase
             map.Tracker.QueueChanged += OnQueueChanged;
             map.PathHighlighted += OnPathHighlighted;
             map.LockedChanged += OnLockedChanged;
+            map.PreferencesChanged += OnMapPreferencesChanged;
             View.EditMode = !map.Locked;
             RestoreViewState();
         }
@@ -498,6 +515,13 @@ public sealed partial class MapperViewModel : ViewModelBase
     }
 
     private void OnPathHighlighted(object? sender, EventArgs e) => RefreshPath();
+
+    /// <summary>The map's .ini changed (Map Preferences, #CONFIG): its colours, font and walking switches apply at once.</summary>
+    private void OnMapPreferencesChanged(object? sender, EventArgs e)
+    {
+        RefreshRenderSettings();
+        RefreshPath();
+    }
 
     private void OnLockedChanged(object? sender, EventArgs e)
     {
@@ -568,6 +592,7 @@ public sealed partial class MapperViewModel : ViewModelBase
                 break;
             case nameof(MapViewModel.EditMode):
                 OnPropertyChanged(nameof(EditMode));
+                RefreshSpreadsheets();
                 break;
             case nameof(MapViewModel.Tool):
                 OnPropertyChanged(nameof(Tool));

@@ -399,11 +399,15 @@ public sealed partial class MapperViewModel
         View.CenterOnRoom(room);
     }
 
-    /// <summary>View › Spreadsheet view: the rooms as a sortable table; double-click one for its properties.</summary>
+    /// <summary>
+    /// View › Spreadsheet view: the rooms as a sortable table; double-click one for its properties. Its cells can be edited
+    /// while the map can (<see cref="CanEditSpreadsheet"/>), as drafts saved by its Save Changes.
+    /// </summary>
     [RelayCommand]
     public async Task<RoomListViewModel?> ShowSpreadsheetAsync()
     {
         if (!RequireMap() || Dialogs is null) return null;
+        var dialogs = Dialogs;
         var list = new RoomListViewModel(_map!, View.ZoneId)
         {
             EditRoom = EditRoomAsync,
@@ -413,9 +417,33 @@ public sealed partial class MapperViewModel
                 View.CenterOnRoom(id);
                 View.Select(id);
             },
+            ConfirmDiscard = () => dialogs.ConfirmAsync("Spreadsheet view", "Discard the changes that were not saved?", "Discard"),
+            CanEdit = CanEditSpreadsheet,
         };
-        await Dialogs.ShowRoomListAsync(list);
+        _roomLists.Add(list);
+        try
+        {
+            await dialogs.ShowRoomListAsync(list);
+        }
+        finally
+        {
+            _roomLists.Remove(list);
+        }
         return list;
+    }
+
+    private readonly List<RoomListViewModel> _roomLists = [];
+
+    /// <summary>
+    /// The spreadsheet view's cells can be edited: the mapper is in Map mode, or the map is unlocked (Edit map). Follow mode's
+    /// tracking never writes the map; the spreadsheet writes only what is typed, on Save Changes.
+    /// </summary>
+    public bool CanEditSpreadsheet => _map is not null && (Mode == MapperMode.Map || EditMode);
+
+    /// <summary>The open spreadsheet views follow the mapper's mode and Edit map.</summary>
+    private void RefreshSpreadsheets()
+    {
+        foreach (var list in _roomLists) list.CanEdit = CanEditSpreadsheet;
     }
 
     // ================================================================== Zone

@@ -79,10 +79,13 @@ public static class MapPreferenceCatalog
     [
         new("Appearance", "General",
             new(null, false, "ShowTested", "ShowRoomNum"), new(null, false, "DrawDoNotEnter"),
+            new(null, false, "ColorvNum", "RealCol"),
+            new("Set Map Font", false, "FontName", "FontSize", "FontStyle", "FontCol"),
             new(Amud, true, "UseRoomName", "ShowGrid")),
         new("Appearance", "Colors",
+            new(null, false, "Color", "RoomCol", "LineCol", "BelowCol", "AboveCol", "SelectCol"),
             new(null, false, "FillBelow", "FillAbove"),
-            new(Amud, true, "MapCmudColors")),
+            new(Amud, true, "GridCol", "MapCmudColors")),
         new("Configuration", "Room Name",
             new(null, false, "MapCaptureName", "MapNameLine", "MapVnumPattern"), new(null, false, "MapNameAfterPrompt"),
             new(null, false, "MapNamePeriod", "MapNameProperCase"),
@@ -93,7 +96,8 @@ public static class MapPreferenceCatalog
             new(null, false, "MapExitPattern"),
             new(Amud, true, "MapExitsFirst")),
         new("Configuration", "MUD Prompt",
-            new(null, false, "MapAutoPrompt"), new(null, false, "MapPromptChar", "MapPromptPattern", "MapBlankLineEnds")),
+            new(null, false, "MapAutoPrompt"), new(null, false, "MapPromptChar", "MapPromptPattern", "PromptStepSafe", "PromptStepSlow", "BlankPrompt"),
+            new(Amud, true, "MapBlankLineEnds")),
         new("Configuration", RoomDataPage,
             new(null, true, "MapCapture"), new("GMCP room data", true, "GmcpRoomPackage"),
             new(null, true, "GmcpRoomMaxNum", "GmcpRoomNum", "GmcpRoomName", "GmcpRoomZone", "GmcpRoomTerrain", "GmcpRoomDesc", "GmcpRoomExits",
@@ -111,8 +115,9 @@ public static class MapPreferenceCatalog
             new(null, false, "LookCommand"),
             new(Amud, true, "AutoDoor")),
         new("Speedwalking", "Speedwalking",
-            new(null, false, "MapWalkMode"), new(null, false, "SaveDoorPath", "MapUseVnum"), new(null, false, "MapSafeBurst"),
-            new(Amud, true, "MapRecordVnums", "WalkTimeout", "AbortWalk")),
+            new(null, false, "MapWalkMode"), new(null, false, "MapStepConfirm"),
+            new(null, false, "DoubleSpeed", "WalkRefresh", "ShowPath", "SaveDoorPath", "WarnWalk", "MapUseVnum"), new(null, false, "MapSafeBurst"),
+            new(Amud, true, "WarnWalkSteps", "MapRecordVnums", "WalkTimeout", "AbortWalk")),
     ];
 
     /// <summary>The map's <c>.ini</c> options aMUD edits (the ones Edit › Map Properties had), with cMUD's labels.</summary>
@@ -144,6 +149,8 @@ public static class MapPreferenceCatalog
     {
         var defaults = new MapPreferences();
         var list = new List<MapIniOption>();
+        void Colour(string key, string category, string page, string label, Func<MapPreferences, CmudColor> get, Action<MapPreferences, CmudColor> set,
+            string help, bool allowEmpty = false) => AddColour(list, defaults, key, category, page, label, get, set, help, allowEmpty);
         void Switch(string key, string category, string page, string label, Func<MapPreferences, bool> get, Action<MapPreferences, bool> set,
             string help = "", string formerly = "") =>
             list.Add(new MapIniOption(
@@ -164,6 +171,58 @@ public static class MapPreferenceCatalog
         Switch("UseRoomName", "Appearance", "General", "Show room names on the map", p => p.UseRoomName, (p, v) => p.UseRoomName = v);
         Switch("ShowGrid", "Appearance", "General", "Show the grid", p => p.ShowGrid, (p, v) => p.ShowGrid = v,
             "Edit mode always shows it. Also View › Grid › Grid.");
+        Switch("ColorvNum", "Appearance", "General", "Color rooms without Real vNum", p => p.ColorRoomsWithoutRealVnum, (p, v) => p.ColorRoomsWithoutRealVnum = v,
+            "Rooms whose number the MUD has not given yet (GMCP, a vnum pattern) are drawn in the colour below, whatever their own " +
+            "colour, so you can see which rooms still need a visit.", "real vnum gmcp");
+        Colour("RealCol", "Appearance", "General", "Color of rooms without Real vNum", p => p.RealVnumColor, (p, v) => p.RealVnumColor = v,
+            "The colour Color rooms without Real vNum uses (cMUD: grey).");
+        list.Add(new MapIniOption(
+            new PreferenceDefinition("FontName", "Appearance", "General", "Font", PreferenceKind.Font, defaults.FontName)
+            {
+                Scope = PreferenceScope.Profile,
+                Help = "The font of room names, room numbers and labels without a style of their own (cMUD's Set Map Font). " +
+                       "A font this computer does not have falls back to the system's.",
+                Keywords = "map ini FontName font set map font",
+            },
+            p => p.FontName, (p, v) => p.FontName = v));
+        list.Add(new MapIniOption(
+            new PreferenceDefinition("FontSize", "Appearance", "General", "Size", PreferenceKind.Integer, Int(defaults.FontSize))
+            {
+                Scope = PreferenceScope.Profile,
+                Min = 4, Max = 72, Unit = "pt",
+                Help = "The size at 100% zoom; it grows and shrinks with the zoom.",
+                Keywords = "map ini FontSize font size",
+            },
+            p => Int(Math.Clamp(p.FontSize, 4, 72)), (p, v) => p.FontSize = int.Parse(v, CultureInfo.InvariantCulture)));
+        list.Add(new MapIniOption(
+            new PreferenceDefinition("FontStyle", "Appearance", "General", "Font style", PreferenceKind.Choice, "0")
+            {
+                Scope = PreferenceScope.Profile,
+                Choices = [new("0", "Regular"), new("1", "Bold"), new("2", "Italic"), new("3", "Bold italic")],
+                Help = "Saved as the map's FontStyle, a number (1 bold, 2 italic, as Windows keeps a font's style). A label's own style adds to it.",
+                Keywords = "map ini FontStyle font style bold italic",
+            },
+            p => Int(p.FontStyle & (MapPreferences.FontBold | MapPreferences.FontItalic)),
+            // Underline and strikeout, which aMUD does not draw, are kept.
+            (p, v) => p.FontStyle = (p.FontStyle & ~(MapPreferences.FontBold | MapPreferences.FontItalic)) | int.Parse(v, CultureInfo.InvariantCulture)));
+        Colour("FontCol", "Appearance", "General", "Color", p => p.FontColor, (p, v) => p.FontColor = v,
+            "The text colour. With the app theme, cMUD's default (black) follows the theme; any other colour is kept.");
+        Colour("Color", "Appearance", "Colors", "Background color", p => p.Background, (p, v) => p.Background = v,
+            "The map's background. Empty (cMUD's none): the window's, which in aMUD follows the app theme. A background of its own " +
+            "draws the whole map in cMUD's colours.", allowEmpty: true);
+        Colour("RoomCol", "Appearance", "Colors", "Room color", p => p.RoomColor, (p, v) => p.RoomColor = v,
+            "Rooms with no colour of their own or of their room kind.");
+        Colour("LineCol", "Appearance", "Colors", "Line color", p => p.LineColor, (p, v) => p.LineColor = v,
+            "Links whose link kind has no colour of its own.");
+        Colour("BelowCol", "Appearance", "Colors", "Level below color", p => p.BelowColor, (p, v) => p.BelowColor = v,
+            "The rooms of the level below, with Solid below.");
+        Colour("AboveCol", "Appearance", "Colors", "Level above color", p => p.AboveColor, (p, v) => p.AboveColor = v,
+            "The rooms of the level above, with Solid above.");
+        Colour("SelectCol", "Appearance", "Colors", "Selected color", p => p.SelectColor, (p, v) => p.SelectColor = v,
+            "Selected rooms and links, and drag previews.");
+        Colour("GridCol", "Appearance", "Colors", "Grid color", p => p.GridColor, (p, v) => p.GridColor = v,
+            "The grid (Show the grid, and edit mode). The map's GridCol key, which cMUD's window has no control for; a zone's own " +
+            "grid colour wins.");
         Switch("FillBelow", "Appearance", "Colors", "Solid below", p => p.FillBelow, (p, v) => p.FillBelow = v,
             "Shades the level below.", "Shade the level below");
         Switch("FillAbove", "Appearance", "Colors", "Solid above", p => p.FillAbove, (p, v) => p.FillAbove = v,
@@ -231,7 +290,52 @@ public static class MapPreferenceCatalog
             "A walk sends a door link's command before it goes through (the map's AutoDoor key; cMUD's window suggests the key is its Auto Door creation).");
         Switch("SaveDoorPath", "Speedwalking", "Speedwalking", "Add door commands to Saved Paths", p => p.SaveDoorPath, (p, v) => p.SaveDoorPath = v,
             "The speedwalk paths the map makes (%pathfrom) include the door commands.", "Put the door commands in speedwalk paths");
+        Switch("DoubleSpeed", "Speedwalking", "Speedwalking", "Speedwalk when double-click on room", p => p.DoubleSpeed, (p, v) => p.DoubleSpeed = v,
+            "Off: a double-click only selects the room; Walk Here in its menu still walks.", "double click walk");
+        Switch("WalkRefresh", "Speedwalking", "Speedwalking", "Update map on each step", p => p.WalkRefresh, (p, v) => p.WalkRefresh = v,
+            "On: while a Safe or Slow walk goes, the map scrolls with you at every step. Off: the marker moves, and the map scrolls to it " +
+            "when the walk ends (a Fast walk jumps there at once either way). The key (WalkRefresh) is matched to this option by its name.",
+            "scroll follow");
+        Switch("ShowPath", "Speedwalking", "Speedwalking", "Highlight speedwalk path", p => p.ShowPath, (p, v) => p.ShowPath = v,
+            "The rooms and links of the walk in progress are highlighted. #PATHHIGH highlights rooms either way.");
+        Switch("WarnWalk", "Speedwalking", "Speedwalking", "Warn about long speedwalks", p => p.WarnWalk, (p, v) => p.WarnWalk = v,
+            "A walk you start from the map with more steps than the limit below asks first (#WALK in scripts does not).");
+        list.Add(new MapIniOption(
+            new PreferenceDefinition("WarnWalkSteps", "Speedwalking", "Speedwalking", "A long speedwalk has more than", PreferenceKind.Integer, Int(defaults.WarnWalkSteps))
+            {
+                Scope = PreferenceScope.Profile,
+                Min = 1, Max = 10_000, Unit = "steps",
+                Help = "For Warn about long speedwalks. cMUD's limit is not known; aMUD keeps this in the map's .ini under its own key.",
+                Keywords = "map ini WarnWalkSteps long walk warn",
+            },
+            p => Int(p.WarnWalkSteps), (p, v) => p.WarnWalkSteps = int.Parse(v, CultureInfo.InvariantCulture)));
+        Switch("PromptStepSafe", "Configuration", "MUD Prompt", "Wait for prompt in SAFE speedwalking", p => p.PromptStepSafe, (p, v) => p.PromptStepSafe = v,
+            "A Safe walk that sends its steps in bursts (Maximum steps in Safe mode) sends the next burst when the prompt follows " +
+            "the last room, not at once. No prompt within the Slow walking timeout: the walk goes on.");
+        Switch("PromptStepSlow", "Configuration", "MUD Prompt", "Wait for prompt in SLOW speedwalking", p => p.PromptStepSlow, (p, v) => p.PromptStepSlow = v,
+            "A Slow walk sends the next step when the prompt follows the room, not as soon as the room is recognised. No prompt within " +
+            "the Slow walking timeout: the walk goes on.");
+        Switch("BlankPrompt", "Configuration", "MUD Prompt", "Allow blank line to trigger speedwalking as prompt", p => p.BlankPrompt, (p, v) => p.BlankPrompt = v,
+            "For the two waits above, a blank line counts as the prompt (for MUDs without one).");
         return list;
+    }
+
+    /// <summary>A colour of the map's <c>.ini</c> (a <c>TColor</c> there, <c>#RRGGBB</c> in the editor; empty = cMUD's none).</summary>
+    private static void AddColour(List<MapIniOption> list, MapPreferences defaults, string key, string category, string page, string label,
+        Func<MapPreferences, CmudColor> get, Action<MapPreferences, CmudColor> set, string help, bool allowEmpty)
+    {
+        string Hex(CmudColor c) => c.ToHex() ?? (allowEmpty ? "" : get(defaults).ToHex() ?? "#000000");
+        list.Add(new MapIniOption(
+            new PreferenceDefinition(key, category, page, label, PreferenceKind.Color, Hex(get(defaults)))
+            {
+                Scope = PreferenceScope.Profile,
+                AllowEmpty = allowEmpty,
+                Placeholder = allowEmpty ? "the theme's" : null,
+                Help = help,
+                Keywords = "map ini colour color " + key,
+            },
+            p => Hex(get(p)),
+            (p, v) => set(p, PreferenceValues.ParseColor(v) is { } c ? CmudColor.FromRgb(c.R, c.G, c.B) : CmudColor.None)));
     }
 
     private static string AutoConnectValue(AutoConnectMode mode) => mode switch

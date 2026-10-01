@@ -37,13 +37,42 @@ public sealed class RoomVisual
     public List<MapDir> Loops { get; } = new();
 }
 
+/// <summary>
+/// The line style of a link kind (<c>ExitKindTbl.Style</c>). INFERRED to be Delphi's <c>TPenStyle</c> (cMUD is written in
+/// Delphi; every sample map has 0): 0 solid, 1 dashes, 2 dots, 3 dash-dot, 4 dash-dot-dot, 5 clear (not drawn). Other
+/// values draw solid.
+/// </summary>
+public enum LinkLineStyle
+{
+    Solid = 0,
+    Dash = 1,
+    Dot = 2,
+    DashDot = 3,
+    DashDotDot = 4,
+    Clear = 5,
+}
+
 /// <summary>A link (both halves of a pair) or a stub, in map units.</summary>
 public sealed class LinkVisual
 {
     public required MapExit Exit { get; init; }
     public required Point[] Points { get; init; }
     public required Rect Bounds { get; init; }
+
+    /// <summary>The link kind's colour (<c>ExitKindTbl.Color</c>), or null for the map's line colour.</summary>
     public Color? Color { get; init; }
+
+    /// <summary>The link kind's line style (<c>ExitKindTbl.Style</c>).</summary>
+    public LinkLineStyle Style { get; init; }
+
+    /// <summary>
+    /// The link kind's inner line (<c>ExitKindTbl.InnerWidth</c>, pixels at 100%; 0 = none), drawn along the middle of a
+    /// wider line in <see cref="InnerColor"/>: a double line, such as a road (INFERRED from the column names).
+    /// </summary>
+    public int InnerWidth { get; init; }
+
+    /// <summary>The inner line's colour (<c>ExitKindTbl.InnerColor</c>), or null for the map's background.</summary>
+    public Color? InnerColor { get; init; }
     /// <summary>Arrowhead at the last point (one-way link).</summary>
     public bool OneWay { get; init; }
     /// <summary>Drawn dashed when untested links are shown (cMUD ShowTested).</summary>
@@ -54,8 +83,8 @@ public sealed class LinkVisual
     public string? Label { get; init; }
     /// <summary>Destination zone for zone links (double-click opens it).</summary>
     public int? TargetZoneId { get; init; }
-    /// <summary>Door markers: position and fill.</summary>
-    public List<(Point At, Color Fill, bool Locked)> Doors { get; } = new();
+    /// <summary>Door markers: position, fill (<c>ExitKindTbl.FillColor</c>) and border (<c>DoorColor</c>; null = the line colour).</summary>
+    public List<(Point At, Color Fill, bool Locked, Color? Border)> Doors { get; } = new();
 }
 
 /// <summary>A DrawTbl label.</summary>
@@ -133,7 +162,10 @@ public sealed class ZoneGeometry
             var offset = depth * 16.0;
             var rect = new Rect(room.X - w / 2.0 + offset, room.Y - h / 2.0 + offset, w, h);
             var kind = db.RoomKinds.Get(room.KindId);
-            var fill = !room.Color.IsNone ? MapRenderSettings.ToColor(room.Color)
+            // Color rooms without Real vNum (ColorvNum): the rooms whose number the MUD has not given yet stand out,
+            // whatever their own colour.
+            var fill = settings.ColorRoomsWithoutRealVnum && (room.Flags & RoomFlags.RealVnum) == 0 ? settings.RealVnumColor
+                : !room.Color.IsNone ? MapRenderSettings.ToColor(room.Color)
                 : kind is not null && !kind.Color.IsNone ? MapRenderSettings.ToColor(kind.Color)
                 : settings.RoomColor;
             string? label = null;
@@ -215,6 +247,9 @@ public sealed class ZoneGeometry
         var start = Edge(from.Bounds, dir);
         var kind = exit.Kind;
         Color? lineColor = kind is not null && !kind.Color.IsNone ? MapRenderSettings.ToColor(kind.Color) : null;
+        var style = StyleOf(kind);
+        var innerWidth = kind is { InnerWidth: > 0 } ? Math.Min(kind.InnerWidth, 20) : 0;
+        Color? innerColor = kind is not null && !kind.InnerColor.IsNone ? MapRenderSettings.ToColor(kind.InnerColor) : null;
 
         if (exit.IsLoop)
         {
@@ -241,6 +276,7 @@ public sealed class ZoneGeometry
             var visual = new LinkVisual
             {
                 Exit = exit, Points = [start, end], Bounds = BoundsOf([start, end]), Color = lineColor, IsStub = true,
+                Style = style, InnerWidth = innerWidth, InnerColor = innerColor,
                 Untested = !exit.Tested, Label = label, TargetZoneId = targetZone,
                 OneWay = false,
             };
@@ -265,6 +301,7 @@ public sealed class ZoneGeometry
         var link = new LinkVisual
         {
             Exit = exit, Points = points.ToArray(), Bounds = BoundsOf(points), Color = lineColor,
+            Style = style, InnerWidth = innerWidth, InnerColor = innerColor,
             OneWay = reverse is null, Untested = !exit.Tested && (reverse?.Tested ?? false) == false,
         };
         var bothDoors = exit.Kind is { IsDoor: true } && reverse?.Kind is { IsDoor: true };
@@ -273,7 +310,7 @@ public sealed class ZoneGeometry
             // A two-sided door: one marker in the middle of the link.
             var mid = Midpoint(points);
             var doorKind = exit.Kind!.IsLocked || !reverse!.Kind!.IsLocked ? exit.Kind : reverse.Kind!;
-            link.Doors.Add((mid, DoorFill(doorKind), doorKind.IsLocked));
+            link.Doors.Add((mid, DoorFill(doorKind), doorKind.IsLocked, DoorBorder(doorKind)));
         }
         else
         {
@@ -300,11 +337,18 @@ public sealed class ZoneGeometry
         var d = Distance(from, towards);
         var t = d <= 0 ? 0 : Math.Min(0.5, 30 / d);
         var at = new Point(from.X + (towards.X - from.X) * t, from.Y + (towards.Y - from.Y) * t);
-        link.Doors.Add((at, DoorFill(kind), kind.IsLocked));
+        link.Doors.Add((at, DoorFill(kind), kind.IsLocked, DoorBorder(kind)));
     }
 
     private static Color DoorFill(MapExitKind kind) =>
         !kind.FillColor.IsNone ? MapRenderSettings.ToColor(kind.FillColor) : (kind.IsLocked ? Colors.Black : Colors.White);
+
+    /// <summary>The door marker's border: the kind's <c>DoorColor</c> (INFERRED from the name), or null for the line colour.</summary>
+    private static Color? DoorBorder(MapExitKind kind) => kind.DoorColor.IsNone ? null : MapRenderSettings.ToColor(kind.DoorColor);
+
+    /// <summary>A link kind's line style (<see cref="LinkLineStyle"/>; unknown values are solid).</summary>
+    public static LinkLineStyle StyleOf(MapExitKind? kind) =>
+        kind is not null && Enum.IsDefined(typeof(LinkLineStyle), kind.Style) ? (LinkLineStyle)kind.Style : LinkLineStyle.Solid;
 
     private static Point Midpoint(IReadOnlyList<Point> points)
     {

@@ -76,8 +76,8 @@ public sealed class MapPreferences
     public int ParseMode { get; set; }
 
     // The keys below are named after Map Preferences' labels (docs/formats/cmud-other-files.md §2; INFERRED from the
-    // key names and the dialog's check boxes). aMUD uses MaxSteps and DoubleSpeed; the others are read so they survive
-    // (every key is kept on save anyway) and are there for the features that will use them.
+    // key names and the dialog's check boxes). aMUD uses them all except DrawPaused and TrackWindow, which are read so
+    // they survive (every key is kept on save anyway).
 
     /// <summary>
     /// Speedwalking › "Maximum steps in Safe mode" (<c>MaxSteps</c>): a Safe walk sends this many steps, then waits for
@@ -88,19 +88,41 @@ public sealed class MapPreferences
     /// <summary>Speedwalking › "Speedwalk when double-click on room" (<c>DoubleSpeed</c>).</summary>
     public bool DoubleSpeed { get; set; } = true;
 
-    /// <summary>Speedwalking › "Warn about long speedwalks" (<c>WarnWalk</c>). Not used by aMUD yet.</summary>
+    /// <summary>
+    /// Speedwalking › "Warn about long speedwalks" (<c>WarnWalk</c>): a walk started from the map with more than
+    /// <see cref="WarnWalkSteps"/> steps asks first.
+    /// </summary>
     public bool WarnWalk { get; set; } = true;
 
-    /// <summary>Speedwalking › "Update map on each step" (<c>WalkRefresh</c>). aMUD always redraws each step.</summary>
+    /// <summary>
+    /// How many steps make a walk long for <see cref="WarnWalk"/>. cMUD's limit is not known, so this is aMUD's own key
+    /// (<c>WarnWalkSteps</c>, 50 by default).
+    /// </summary>
+    public int WarnWalkSteps { get; set; } = DefaultWarnWalkSteps;
+
+    /// <summary>The default of <see cref="WarnWalkSteps"/>.</summary>
+    public const int DefaultWarnWalkSteps = 50;
+
+    /// <summary>
+    /// Speedwalking › "Update map on each step" (<c>WalkRefresh</c>, INFERRED key): the map view scrolls with the marker at
+    /// every step of a Safe or Slow walk; off (cMUD's default), the marker moves but the view is scrolled to it only when
+    /// the walk ends.
+    /// </summary>
     public bool WalkRefresh { get; set; }
 
-    /// <summary>MUD Prompt › "Wait for prompt in SAFE speedwalking" (<c>PromptStepSafe</c>). Not used by aMUD yet.</summary>
+    /// <summary>
+    /// MUD Prompt › "Wait for prompt in SAFE speedwalking" (<c>PromptStepSafe</c>): a Safe walk sends its next burst of
+    /// steps on the prompt after the last one is confirmed, not at once.
+    /// </summary>
     public bool PromptStepSafe { get; set; }
 
-    /// <summary>MUD Prompt › "Wait for prompt in SLOW speedwalking" (<c>PromptStepSlow</c>). Not used by aMUD yet.</summary>
+    /// <summary>
+    /// MUD Prompt › "Wait for prompt in SLOW speedwalking" (<c>PromptStepSlow</c>): a Slow walk sends its next step on the
+    /// prompt after the room is confirmed, not at once.
+    /// </summary>
     public bool PromptStepSlow { get; set; } = true;
 
-    /// <summary>MUD Prompt › "Allow blank line to trigger speedwalking as prompt" (<c>BlankPrompt</c>). Not used by aMUD yet.</summary>
+    /// <summary>MUD Prompt › "Allow blank line to trigger speedwalking as prompt" (<c>BlankPrompt</c>): for the prompt waits, a blank line is a prompt.</summary>
     public bool BlankPrompt { get; set; } = true;
 
     /// <summary>Interface › Auto Connect "All directions" (with <see cref="AutoConnect"/>) vs "Not diagonals" (<c>AutoDiag</c>; INFERRED).</summary>
@@ -129,9 +151,25 @@ public sealed class MapPreferences
     /// <c>&lt;x&gt;</c>, <c>&lt;y&gt;</c>, <c>\n</c>, @vars, %funcs (<see cref="RoomHintTemplate"/>). Empty: aMUD's own tooltip.
     /// </summary>
     public string RoomHint { get; set; } = "";
+    /// <summary>Appearance › Set Map Font: the font of room names and labels (<c>FontName</c>).</summary>
     public string FontName { get; set; } = "Segoe UI";
+
+    /// <summary>The map font's size in points (<c>FontSize</c>).</summary>
     public int FontSize { get; set; } = 9;
+
+    /// <summary>
+    /// The map font's style (<c>FontStyle</c>): Delphi's <c>TFontStyles</c> as a number (INFERRED: 1 bold, 2 italic,
+    /// 4 underline, 8 strikeout; every sample has 0).
+    /// </summary>
     public int FontStyle { get; set; }
+
+    /// <summary>Flag of <see cref="FontStyle"/>: bold.</summary>
+    public const int FontBold = 1;
+
+    /// <summary>Flag of <see cref="FontStyle"/>: italic.</summary>
+    public const int FontItalic = 2;
+
+    /// <summary>The map font's colour (<c>FontCol</c>, black).</summary>
     public CmudColor FontColor { get; set; } = new(0);
 
     // [Colors]
@@ -251,6 +289,7 @@ public sealed class MapPreferences
         p.MaxSteps = Math.Max(0, I("Options.MaxSteps", p.MaxSteps));
         p.DoubleSpeed = B("Options.DoubleSpeed", p.DoubleSpeed);
         p.WarnWalk = B("Options.WarnWalk", p.WarnWalk);
+        p.WarnWalkSteps = Math.Max(1, I("Options.WarnWalkSteps", p.WarnWalkSteps));
         p.WalkRefresh = B("Options.WalkRefresh", p.WalkRefresh);
         p.PromptStepSafe = B("Options.PromptStepSafe", p.PromptStepSafe);
         p.PromptStepSlow = B("Options.PromptStepSlow", p.PromptStepSlow);
@@ -320,6 +359,7 @@ public sealed class MapPreferences
             ["Options.MaxSteps"] = I(MaxSteps),
             ["Options.DoubleSpeed"] = B(DoubleSpeed),
             ["Options.WarnWalk"] = B(WarnWalk),
+            ["Options.WarnWalkSteps"] = I(WarnWalkSteps),
             ["Options.WalkRefresh"] = B(WalkRefresh),
             ["Options.PromptStepSafe"] = B(PromptStepSafe),
             ["Options.PromptStepSlow"] = B(PromptStepSlow),

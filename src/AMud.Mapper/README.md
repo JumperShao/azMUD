@@ -358,9 +358,24 @@ door command in place of the move, `PathOptions.DoorCommandOnly`), `AutoConnect`
 four or eight compass ones, when neither has a link that way; with `ConnectStub` only to a neighbour with a stub back;
 by default only for Keyboard Creation's rooms; never in Follow mode), `ShowOutput` (the App shows the room when moving
 on the map offline), `RoomHint` (`RoomHintTemplate.Format`: `<name>`, `<id>`, `<vnum>`, `<x>`, `<y>`, `\n` and a caller's
-@var/%func expansion; the map view's `MapViewModel.RoomHint`) and `LookCommand`/`MapSpeed`/`ParseMode`; it reads and
-keeps `WarnWalk`, `WalkRefresh`, `PromptStepSafe`, `PromptStepSlow`, `BlankPrompt`, `DrawPaused`, `TrackWindow` and
-`ColorvNum`/`RealCol` for the features that will use them.
+@var/%func expansion; the map view's `MapViewModel.RoomHint`) and `LookCommand`/`MapSpeed`/`ParseMode`. Since October
+2026 also: `PromptStepSafe`/`PromptStepSlow` (`MapWalker.WaitForPromptSafe`/`WaitForPromptSlow`: after a confirmed step
+the next one goes on the prompt the host reports with `MapWalker.OnPrompt`, or after the Slow walking timeout without
+one; Fast walks never wait), `BlankPrompt` (the App counts a blank line as that prompt), `WarnWalk` with aMUD's own
+`WarnWalkSteps` (the App asks before a longer walk), `WalkRefresh` (`MapViewModel.HoldFollow` during Safe and Slow walks
+when off), `ShowPath`, `ColorvNum`/`RealCol` (`MapRenderSettings.ColorRoomsWithoutRealVnum`: rooms without
+`RoomFlags.RealVnum` are filled with `RealCol`) and `FontStyle` (bold and italic, `MapRenderSettings.FontBold`/`FontItalic`).
+`DrawPaused` and `TrackWindow` are read and kept. `MapService.PreferencesChanged` is raised whenever the preferences are
+applied, so views redraw.
+
+A walk's steps are confirmed as cMUD's Automatic step confirmation says (`TrackerOptions.StepConfirmation`, the
+session's `MapperSettings.StepConfirmation`, key `walk.confirm`): while `RoomTracker.Speedwalking` (set by `MapWalker`
+for Safe and Slow walks) and in Follow mode, `Name` recognises the step's room by its name (and vnum), `Description` by
+the first line of its description (the name when either has none), and `None` ignores the MUD's rooms until `#OK`. As
+with names, a room whose first line differs is still taken for the step (the map is trusted, `NameMismatch` reports it).
+
+Links are drawn in their `ExitKindTbl` kind's look (`LinkVisual.Color`, `Style`, `InnerWidth`, `InnerColor`, and the door
+marker's `Border` from `DoorColor`); the readings are INFERRED (docs/formats/cmud-map-dbm.md §6).
 
 `CmudMapperConfigFile` reads cMUD's binary mapper configuration (`.zfg`): the version byte, seven int32 paragraph/line
 numbers, the exit keyword and the prompt trigger pattern (uint16-length strings) and the PERL flag of the 2021
