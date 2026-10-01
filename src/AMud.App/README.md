@@ -23,7 +23,7 @@ client session gets both script engines (see *Scripting* below).
 | --- | --- |
 | `Session/` | `IMudSession` (UI-facing session adapter), `ISessionFactory`, `ClientMudSession` + `ClientSessionFactory` (real AMud.Client sessions), `AutoLog` + `AutoLogDetector` (cMUD's AutoLog class and login detection), `AvaloniaScriptDispatcher` (UI thread = script thread), `LoopbackMud` (in-process scripted GMCP MUD + matching map, for `--loopback`, tests and the tour), `DemoSession` (fake MUD) + `DemoAnsi` |
 | `Sound/` | `ISoundPlayer` / `ISoundPlayback` with `MacSoundPlayer` (`afplay`, `NSBeep`), `WindowsSoundPlayer` (winmm MCI, `MessageBeep`), `LinuxSoundPlayer` (`ffplay`/`paplay`/`pw-play`/`aplay`) and `NullSoundPlayer`; `SoundManager` (MSP/MXP rules, #PLAY, #BEEP, #MEDIA, downloads); `SoundList` (cMUD's MSP Sounds list) |
-| `Spelling/` | `ISpellChecker` with `MacSpellChecker` (`NSSpellChecker` through the Objective-C runtime) and `HunspellSpellChecker` (WeCantSpell.Hunspell, the bundled en_US dictionary in `Dictionaries/`, SCOWL's permissive licence beside it); `CommandLineSpelling` (cMUD's command-line rules); `ScriptSpellingRenderer` (the script editor's underlines) |
+| `Spelling/` | `ISpellChecker` with `MacSpellChecker` (`NSSpellChecker` through the Objective-C runtime) and `HunspellSpellChecker` (WeCantSpell.Hunspell, the bundled en_US dictionary in `Dictionaries/`, SCOWL's permissive licence beside it); `CommandLineSpelling` (cMUD's command-line rules and Auto Correct); `AutoCorrectList` (the auto-correct list and its defaults); `ScriptSpellingRenderer` (the script editor's underlines) |
 | `Preferences/` | the preferences registry: `PreferenceDefinition` (id, category, page, kind, default, scope, storage, target, timing), `PreferenceCatalog` (every preference, under cMUD's `%pref` IDs), `PreferenceService` (values, the session → All sessions → default fallback, change notification, `%pref`, profile migration), `ColorSchemes` (`ColorScheme`, `ColorSchemeLibrary`: the built-in and saved colour schemes), `PreferenceSecrets` (secret preferences in the credential store: the proxy passwords), `ConnectionPreferences` (the proxy preferences as the client's `ProxySettings`); see *Preferences* |
 | `Scripting/` | `SessionScripting` (a session's zScript + Lua engines, per-profile folders), `ZScriptBridge` (Lua's `IZScriptBridge` over `ZScriptEngine`), `ScriptAssistance` (the script editor's code completion, hints and F1 topic; + `ScriptLinks.cs`: the links from names to settings), `ScriptText` (code and string/comment masks, foldable blocks, indentation guides, brace matching), `ScriptFormatter` (Reformat script, with `ScriptFormatOptions`: cMUD's `pp…` preferences) |
 | `Mapping/` | `SessionMapper`: one session ↔ its map (open/create/save, GMCP/MXP/text room data, failure messages, movement, mapper events, Fast/Safe/Slow walking, per-profile `MapperSettings`) |
@@ -630,6 +630,11 @@ dictionary.txt` with Hunspell) and Ignore. The checker is macOS's `NSSpellChecke
 Objective-C runtime: the user's languages and learned words), elsewhere Hunspell with the bundled en_US dictionary
 (`HunspellSpellChecker`, embedded; loaded when first needed). `SpellCheckEditor` (off by default) underlines misspelled
 words in the script editor's quoted text and comments (`ScriptSpellingRenderer`, an AvaloniaEdit background renderer).
+Auto Correct (`AutoCorrect`, off by default as in cMUD) replaces a word of the auto-correct list as the space or
+punctuation after it is typed (`OnTextInput`) and the last word at Enter, in the case it was typed (Teh → The, TEH → THE),
+skipping script syntax as the checker does and the first word with `IgnoreFirst`. The list is the `AutoCorrectList`
+preference (one `typo=correction` per line, on the Spelling page; `AutoCorrectList.DefaultText` is the common slips aMUD
+starts with), and a misspelled word's Auto-Correct submenu replaces it and adds the pair to the list.
 The command line has its own font (cMUD's `InputFontName`/`InputFontSize`; empty: the output's) and the status window
 too (`StatusFontName`/`StatusFontSize`), and so do the script editors (cMUD's Text Editor style, `EditorFontName`/
 `EditorFontSize`: the package editor's script boxes, its XML view and the other `ScriptEditor`s, through the app resources
@@ -2013,8 +2018,7 @@ and appends the flood measurements to `flood-timing.txt`.
   Window › Stay on Top and Transparency apply to the main window only; a session reopens in its own window only
   through its own layout (composite sessions and `RestoreSessions` included), and one that is the only session then leaves
   an empty tab in the main window. The sessions list has no folders.
-  Spell checking has no auto-correct list, and the script editor's underlines offer no suggestions (Editor › Check
-  spelling… does). Pueblo is not supported. `sessions.db` is read heuristically (its schema is not documented); the Windows and Linux sound
+  The script editor's spelling underlines offer no suggestions (Editor › Check spelling… does). Pueblo is not supported. `sessions.db` is read heuristically (its schema is not documented); the Windows and Linux sound
   players and credential stores are written against the platform APIs but only the macOS ones were run.
 * Mapper:
   * bends do not move with rooms that are dragged; the zone list and the favourites

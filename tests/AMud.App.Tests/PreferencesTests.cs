@@ -53,7 +53,7 @@ public class PreferencesTests
         Assert.Equal(PreferenceScope.Profile, catalog["zMUDCompat"].Scope);
         Assert.Equal(PreferenceScope.App, catalog["HistoryNum"].Scope);
         Assert.Equal(PreferenceScope.ProfileWithAppDefault, catalog["ForeCol4"].Scope);
-        Assert.Null(catalog.Find("AutoCorrect")); // not implemented: the engine keeps it as pref.AutoCorrect
+        Assert.Null(catalog.Find("JScript")); // not implemented: the engine keeps it as pref.JScript
     }
 
     [Fact]
@@ -168,9 +168,9 @@ public class PreferencesTests
             Assert.Equal("0", profile.FindVariable("compat")!.Value);
             Assert.True(AMud.ZScript.ZScriptEngine.IsZMudCompatible(profile));
             // An id the registry does not know is kept by the engine, as before.
-            s.Input.Submit("#CALL %pref(AutoCorrect, 0);#VAR clock %pref(AutoCorrect)");
+            s.Input.Submit("#CALL %pref(JScript, 0);#VAR clock %pref(JScript)");
             Ui.Drain();
-            Assert.Equal("0", profile.Options["pref.AutoCorrect"]);
+            Assert.Equal("0", profile.Options["pref.JScript"]);
             Assert.Equal("0", profile.FindVariable("clock")!.Value);
             store.Save(h.ViewModel.Preferences);
         }
@@ -405,7 +405,8 @@ public class PreferencesTests
             "ScrollOnInput", "HistoryPrefix", "CommandLinePosition"], Ids("User Interface/Command line"));
         Assert.Equal(["CharMode", "LocalEcho", "KeypadNav"], Ids("Session/Keyboard"));
         Assert.Equal(["DoVT100", "DoMCP", "TelnetOptions", "DoMXP", "DoMCCP", "DoNAWS", "DoEOR", "TermType"], Ids("Session/Emulation").Take(8));
-        Assert.Equal(["SpellCheck", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst", "SpellCheckEditor"], Ids("User Interface/Spelling"));
+        Assert.Equal(["SpellCheck", "AutoCorrect", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst", "SpellCheckEditor", "AutoCorrectList"],
+            Ids("User Interface/Spelling"));
         Assert.Equal(["Toolbar1", "Toolbar2", "Toolbar3", "Toolbar4", "DefButtonWidth", "DefButtonHeight", "ButtonBarStyle"], Ids("User Interface/Buttons"));
         Assert.Equal(["LogCommands", "LogAfterTrig", "LogANSI", "LogTimestamps", "SaveScrollback", "LogGagged"], Ids("Session/Logging"));
         Assert.Equal(["WordWrap", "AutoWrap", "WrapCol", "WrapIndent"], Ids("Session/Word wrap"));

@@ -113,6 +113,29 @@ public sealed partial class CommandTextBox
         if (change.Property == TextProperty || change.Property == SpellingProperty || change.Property == PasswordCharProperty) QueueRecheck();
     }
 
+    // ------------------------------------------------------------------ auto-correct
+
+    protected override void OnTextInput(TextInputEventArgs e)
+    {
+        base.OnTextInput(e);
+        // cMUD's Auto Correct: a space or punctuation after a word of the list replaces the word.
+        if (e.Text is { Length: > 0 } typed && IsWordBreak(typed[^1]) && CaretIndex > 0) AutoCorrectAt(CaretIndex - 1);
+    }
+
+    private static bool IsWordBreak(char c) => c != '\'' && (char.IsWhiteSpace(c) || char.IsPunctuation(c) || char.IsSymbol(c));
+
+    /// <summary>Corrects the word that ends at <paramref name="end"/> (auto-correct on, not a password); true when it did.</summary>
+    internal bool AutoCorrectAt(int end)
+    {
+        if (Spelling is not { Enabled: true, AutoCorrect: true } spelling || PasswordChar != default) return false;
+        var text = Text ?? "";
+        if (spelling.Correct(text, end) is not { } corrected) return false;
+        var caret = CaretIndex;
+        Text = corrected.Text;
+        CaretIndex = Math.Clamp(caret >= end ? caret + corrected.Shift : caret, 0, corrected.Text.Length);
+        return true;
+    }
+
     // ------------------------------------------------------------------ paste
 
     private async void OnPastingFromClipboard(object? sender, RoutedEventArgs e)
@@ -162,6 +185,22 @@ public sealed partial class CommandTextBox
         }
         if (suggestions.Count == 0)
             menu.Items.Add(new MenuItem { Header = word.IsName ? $"No {word.Word[..1]}-name “{word.Word[1..]}”" : "No suggestions", IsEnabled = false });
+        else if (spelling.AddAutoCorrection is { } add)
+        {
+            // Addict's AutoCorrect menu: the word is replaced, and from now on corrected as it is typed.
+            var auto = new MenuItem { Header = "Auto-Correct" };
+            foreach (var s in suggestions)
+            {
+                var item = new MenuItem { Header = s };
+                item.Click += (_, _) =>
+                {
+                    add(word.Word, s);
+                    Replace(word, s);
+                };
+                auto.Items.Add(item);
+            }
+            menu.Items.Add(auto);
+        }
         if (!word.IsName)
         {
             menu.Items.Add(new Separator());

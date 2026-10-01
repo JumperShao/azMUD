@@ -98,7 +98,7 @@ opens Help instead of Reference (N/A), Server-based Tab completion (its behaviou
 | Control | Type | Value | cMUD ID | aMUD |
 |---|---|---|---|---|
 | Enable spell checking | checkbox | [x] | `SpellCheck` | `SpellCheck` |
-| Auto Correct (indented) | checkbox | [ ] | `AutoCorrect` | — |
+| Auto Correct (indented) | checkbox | [ ] | `AutoCorrect` | `AutoCorrect` (the list is aMUD's `AutoCorrectList`) |
 | Spellcheck Commands (indented) | checkbox | [ ] | `SpellCommands` | `SpellCommands` |
 | Spellcheck Functions | checkbox | [ ] | `SpellFunctions` | `SpellFunctions` |
 | Spellcheck Variables | checkbox | [ ] | `SpellVars` | `SpellVars` |
@@ -106,9 +106,10 @@ opens Help instead of Reference (N/A), Server-based Tab completion (its behaviou
 | Ignore first word | checkbox | [ ] | `IgnoreFirst` | `IgnoreFirst` |
 
 The indented options only apply while spell checking is on. aMUD adds `SpellCheckEditor` (a cMUD ID that has no
-control on this page) here.
+control on this page) and `AutoCorrectList` (the auto-correct list; cMUD's spell checker, Addict 4, kept it in its
+user dictionary) here.
 
-**Not implemented in aMUD**: Auto Correct.
+**Not implemented in aMUD**: nothing on this page.
 
 ### Window options (screenshot 03)
 

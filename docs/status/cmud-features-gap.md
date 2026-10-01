@@ -50,12 +50,11 @@ Preferences (§19, one row per cMUD `%pref` ID; details and scopes in §19):
 Another 50 preferences have no `%pref` ID, and the map file's `.ini` preferences are listed separately in §19.17.
 
 In short, the scripting engine, the protocols, import and the mapper core are close to cMUD. The largest gaps left are
-in the user interface: customizable toolbars and menus, a capture window's own settings, auto-correct, and the
+in the user interface: customizable toolbars and menus, a capture window's own settings, and the
 database window. Since September 2026 aMUD has a preferences framework like cMUD's: a registry
 of the preferences under cMUD's `%pref` IDs where cMUD has
 one, on 11 categories of a Preferences window with a search, "All sessions" values that each session can override, and
-`%pref` stored and re-applied per cMUD's rules (§19). What is left are the options aMUD has no feature for (auto-correct,
-Pueblo). Since late September 2026 aMUD also has cMUD's
+`%pref` stored and re-applied per cMUD's rules (§19). What is left are the options aMUD has no feature for (Pueblo). Since late September 2026 aMUD also has cMUD's
 auto-reconnect, the timestamp column, #MENU items and MXP link menus in the output's context menu, clickable web
 addresses, File › Import's zMUD conversion with the Compatibility Report, dockable and floating panes with per-session
 layouts, and cMUD's status bar (coloured items, clickable gauges, MXP gauges and stats, the status window, the timers),
@@ -223,7 +222,7 @@ The planned **cMUD-style package editor redesign** covers most of the rows marke
 | Tab completion from screen words | Words from the output that start with the typed text; Tab cycles through them; Shift+Tab uses only the output | **Implemented** (Tab and Shift+Tab cycle forwards) | `src/AMud.App/Input/WordCompletionIndex.cs`, `CommandInputViewModel.Complete` | – |
 | Tab completion words | `#TAB` words with values ("zugg" → "tell zugg"), alias expansion with Tab, `name:` + Tab focuses a window | **Implemented**: Tab completes from the TabWord settings first, then the output; values work, and alias expansion with "Expand Aliases with tab completion" (off by default, as in cMUD: "feature is now OFF by default"; §19.2, October 2026); `name:` + Tab (the focus character) focuses that session and clears the line, and `!k` + Tab (`!3`, `!!`) puts the matching history command on the line for editing (September 2026) | `Complete` in `src/AMud.App/ViewModels/CommandInputViewModel.cs` (`TabCompletionTests`, `CommandLineParityTests`) | – |
 | Server-assisted tab completion | Asks the remote shell (cMUD 3's change log: "Added: Server-based tab completion (for linux shell connections)"; "Pressing the Right-arrow key at the end of the command line will activate local tab completion (used when server-based tab completion is enabled)") | **Missing** (unclear, October 2026): cMUD 3.34's Command line page has the switch (§19.2), but no help page says what is sent or how the shell's answer reaches the command line, so it is left until that is known | – | Find out what cMUD sends (S–M) |
-| Spell checking | Spell checking as you type, auto-correct, personal dictionary, checks for #commands, @variables and aliases | **Partial** (September 2026): as-you-type checking of the command line (`SpellCheck`, on by default as in cMUD): misspelled words get a wavy underline and a right-click offers suggestions, Learn (the personal dictionary) and Ignore; #commands, %functions, @variables, $locals, speedwalks, numbers and addresses are skipped, or checked against what exists with `SpellCommands`, `SpellFunctions`, `SpellVars` and `SpellAliases`; `IgnoreFirst`. On macOS the system's spell checker (`NSSpellChecker` through the Objective-C runtime), elsewhere Hunspell (WeCantSpell.Hunspell) with the bundled en_US dictionary (SCOWL, permissive licence in `Spelling/Dictionaries`). No auto-correct list | `src/AMud.App/Spelling/` (`ISpellChecker`, `MacSpellChecker`, `HunspellSpellChecker`, `CommandLineSpelling`), `CommandTextBox.Spelling.cs`; `SpellingTests` | Auto-correct (S) |
+| Spell checking | Spell checking as you type, auto-correct, personal dictionary, checks for #commands, @variables and aliases | **Implemented** (September 2026; auto-correct October 2026): as-you-type checking of the command line (`SpellCheck`, on by default as in cMUD): misspelled words get a wavy underline and a right-click offers suggestions, Auto-Correct (a suggestion that also joins the auto-correct list), Learn (the personal dictionary) and Ignore; #commands, %functions, @variables, $locals, speedwalks, numbers and addresses are skipped, or checked against what exists with `SpellCommands`, `SpellFunctions`, `SpellVars` and `SpellAliases`; `IgnoreFirst`. Auto Correct (`AutoCorrect`, off by default as in cMUD) replaces a word of the auto-correct list when the space or punctuation after it is typed, and the last word at Enter, keeping its case (Teh → The); script syntax is never corrected. The list is aMUD's `AutoCorrectList` (one `typo=correction` per line, on the Spelling page), starting with about 115 common typing slips; cMUD's spell checker (Addict 4) kept its list in the user dictionary (`<user>.adu`) and what it shipped with is not known. On macOS the system's spell checker (`NSSpellChecker` through the Objective-C runtime), elsewhere Hunspell (WeCantSpell.Hunspell) with the bundled en_US dictionary (SCOWL, permissive licence in `Spelling/Dictionaries`) | `src/AMud.App/Spelling/` (`ISpellChecker`, `MacSpellChecker`, `HunspellSpellChecker`, `CommandLineSpelling`, `AutoCorrectList`), `CommandTextBox.Spelling.cs`; `SpellingTests` | – |
 | F1 help | F1 shows the quick reference for the command or function on the command line | **Implemented** (September 2026): F1 (and Help › Commands and Functions) opens the reference at the word at the caret (`#al`, `%len`), else the line's first word; a macro on F1 runs instead, as macros come first in cMUD | `CommandInputViewModel.HelpTopicAtCaret`, `SessionViewModel.ShowHelpForCommandLine`; `CommandLineParityTests` | – |
 | Lua mode | Ctrl-backtick switches the command line to Lua | **Implemented** | `ToggleLuaMode` in `src/AMud.App/ViewModels/SessionViewModel.Features.cs`; `LuaScriptEngine.ExecuteCommandLine` | – |
 | Password masking | Hides the text while the server turns echo off | **Implemented** | `IsPasswordMode` in `CommandInputViewModel.cs` | – |
@@ -595,7 +594,7 @@ take the option names of the 3.34 window where they differ.
 | Preference (`%pref` ID) | What it does | cMUD | Scope | aMUD |
 |---|---|---|---|---|
 | `SpellCheck` | Spell checking as you type in the command line | Page | G → App | **Implemented**: User Interface › Spelling (on by default, as in cMUD): underlines, suggestions, Learn and Ignore (§7) |
-| `AutoCorrect` | Replaces words from the auto-correct list | Page | G → App | **Missing** |
+| `AutoCorrect` | Replaces words from the auto-correct list | Page | G → App | **Implemented** (October 2026): User Interface › Spelling, off by default; the list is aMUD's `AutoCorrectList` on the same page (§7) |
 | `SpellCommands`, `SpellFunctions`, `SpellVars`, `SpellAliases` | Also checks #commands, %functions, @variables and the first word as an alias | Page | G → App | **Implemented**: User Interface › Spelling: a #command or %function aMUD (or the session) does not know, an @variable the session does not have, and a first word that is neither an alias nor a word are underlined (4 IDs) |
 | `IgnoreFirst` | Skips the first word | Page | G → App | **Implemented**: User Interface › Spelling |
 
@@ -945,8 +944,8 @@ the section of this page it comes from.
 - Database window (L, §14) and reading cMUD database files (M).
 - ~~`LogAfterTrig` and an ANSI log viewer~~ (done, September 2026, §12, §19.5): File › View Log… for text, ANSI and HTML.
 - ~~Spell checking in the command line and the editor~~ (done, September 2026, §7, §19.3): the macOS spell checker or
-  Hunspell with a bundled en_US dictionary; the editor's Check spelling with suggestions followed in October 2026.
-  Left: auto-correct (S).
+  Hunspell with a bundled en_US dictionary; the editor's Check spelling with suggestions and auto-correct followed in
+  October 2026.
 - ~~MXP `<FRAME>`/`<RELOCATE>` and the MXP preferences, the MSP sound list and the MXP tag table~~ (done, September 2026,
   §17, §19.13, §19.14). FRAME's sizes and positions followed in October 2026.
 - Help navigation and topic links (M, §16).

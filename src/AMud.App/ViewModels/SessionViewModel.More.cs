@@ -125,6 +125,16 @@ public sealed partial class SessionViewModel
         spelling.CheckAliases = p.GetBool("SpellAliases", null);
         spelling.CheckCommands = p.GetBool("SpellCommands", null);
         spelling.CheckFunctions = p.GetBool("SpellFunctions", null);
+        spelling.AutoCorrect = p.GetBool("AutoCorrect", null);
+        spelling.AutoCorrections = AMud.App.Spelling.AutoCorrectList.Parse(p.Get(PreferenceCatalog.AutoCorrectListId, null));
+        spelling.AddAutoCorrection = (typo, correction) =>
+        {
+            // The new entry replaces one for the same typo; the rest of the list (and its comments) is kept as it is.
+            var lines = p.Get(PreferenceCatalog.AutoCorrectListId, null).Split('\n')
+                .Where(l => !AMud.App.Spelling.AutoCorrectList.Parse(l).ContainsKey(typo)).ToList();
+            lines.Add($"{typo}={correction}");
+            p.Set(PreferenceCatalog.AutoCorrectListId, null, string.Join("\n", lines));
+        };
         // A new object makes the command line check again with the new options.
         CommandLineSpelling = null;
         CommandLineSpelling = spelling;
