@@ -322,7 +322,11 @@ public class StayOnTopTests
         Assert.Contains("trafficLights", chrome.Classes);
         Assert.Equal(28, header.Bounds.Height);
         Assert.Equal(0, header.TranslatePoint(default, host)!.Value.Y);
-        Assert.True(title.TranslatePoint(default, host)!.Value.X >= 70);
+        // The title is centred in the bar (as a macOS window title), well clear of the traffic lights, and level with them.
+        var titleAt = title.TranslatePoint(default, host)!.Value;
+        Assert.True(titleAt.X >= 84, $"title at {titleAt.X}: too close to the traffic lights");
+        Assert.InRange(titleAt.X + title.Bounds.Width / 2, host.Bounds.Width / 2 - 50, host.Bounds.Width / 2 + 50);
+        Assert.InRange(titleAt.Y + title.Bounds.Height / 2, 13, 17);
         var pin = Pin(host);
         Assert.InRange(pin.TranslatePoint(default, host)!.Value.Y, 2, 12); // centred in the header
         using (var frame = host.CaptureRenderedFrame()) TestShots.Save(frame!, "map-floating-titlebar.png");

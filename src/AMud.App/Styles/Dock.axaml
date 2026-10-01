@@ -141,7 +141,17 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="ToolChromeControl.windowTitleBar.trafficLights /template/ Grid#PART_Grip > Grid">
-    <Setter Property="Margin" Value="72,0,8,0" />
+    <Setter Property="Margin" Value="84,0,8,0" />
+  </Style>
+  <!-- The title centred in the bar, as a macOS window title, and level with the traffic lights. -->
+  <Style Selector="ToolChromeControl.windowTitleBar /template/ Grid#PART_Grip > Grid > Panel">
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ToolChromeControl.windowTitleBar /template/ TextBlock#PART_Title">
+    <Setter Property="Margin" Value="0,2,0,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
 
   <!-- A floating window's Stay on Top pin (Views/ToolHostWindow adds it to the tool header, before ▾): a push pin in the
