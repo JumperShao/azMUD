@@ -107,6 +107,9 @@ public sealed class MudOutputView : UserControl
     public static readonly StyledProperty<bool> UnderlineLinksProperty =
         MudTextView.UnderlineLinksProperty.AddOwner<MudOutputView>();
 
+    public static readonly StyledProperty<IInlineImageSource?> ImageSourceProperty =
+        MudTextView.ImageSourceProperty.AddOwner<MudOutputView>();
+
     /// <summary>A finished selection goes to the clipboard (cMUD's "Automatically copy highlighted text to clipboard").</summary>
     public static readonly StyledProperty<bool> AutoCopySelectionProperty =
         AvaloniaProperty.Register<MudOutputView, bool>(nameof(AutoCopySelection));
@@ -149,7 +152,7 @@ public sealed class MudOutputView : UserControl
 
     private readonly Grid _grid;
     private readonly RowsPane _statusTop, _statusBottom, _screen;
-    private readonly ScrollBar _scrollBar;
+    private readonly ScrollBar _scrollBar, _hScrollBar;
     private readonly GridSplitter _splitter;
     private readonly Button _moreBelow;
     private bool _splitShown;
@@ -175,6 +178,7 @@ public sealed class MudOutputView : UserControl
             view.Bind(MudTextView.LineSpacingProperty, this.GetObservable(LineSpacingProperty));
             view.Bind(MudTextView.WrapIndentProperty, this.GetObservable(WrapIndentProperty));
             view.Bind(MudTextView.UnderlineLinksProperty, this.GetObservable(UnderlineLinksProperty));
+            view.Bind(MudTextView.ImageSourceProperty, this.GetObservable(ImageSourceProperty));
             view.SelectionCompleted += (_, _) =>
             {
                 if (AutoCopySelection && HasSelection) CopyInBackground(CopySelectionAsync());
@@ -200,6 +204,9 @@ public sealed class MudOutputView : UserControl
         {
             if (Buffer is { } b) Main.ScrollToLine(b.FirstIndex + (long)Math.Round(e.NewValue));
         };
+        // Word wrap off: the long lines scroll sideways (shown only while a line on screen is wider than the view).
+        _hScrollBar = new ScrollBar { Orientation = Orientation.Horizontal, Minimum = 0, AllowAutoHide = true, Visibility = ScrollBarVisibility.Auto, Maximum = 0 };
+        _hScrollBar.Scroll += (_, e) => Main.ScrollHorizontally(e.NewValue);
 
         _moreBelow = new Button
         {
@@ -230,6 +237,8 @@ public sealed class MudOutputView : UserControl
         };
         Add(_statusTop.Host, 0, 0, 2);
         Add(Main, 1, 0);
+        _hScrollBar.VerticalAlignment = VerticalAlignment.Bottom;
+        Add(_hScrollBar, 1, 0);
         Add(_scrollBar, 1, 1);
         Add(_moreBelow, 1, 0);
         Add(_splitter, 2, 0, 2);
@@ -299,6 +308,7 @@ public sealed class MudOutputView : UserControl
     public double LineSpacing { get => GetValue(LineSpacingProperty); set => SetValue(LineSpacingProperty, value); }
     public int WrapIndent { get => GetValue(WrapIndentProperty); set => SetValue(WrapIndentProperty, value); }
     public bool UnderlineLinks { get => GetValue(UnderlineLinksProperty); set => SetValue(UnderlineLinksProperty, value); }
+    public IInlineImageSource? ImageSource { get => GetValue(ImageSourceProperty); set => SetValue(ImageSourceProperty, value); }
     public IOutputMenuProvider? MenuProvider { get => GetValue(MenuProviderProperty); set => SetValue(MenuProviderProperty, value); }
 
     /// <summary>Raised when the output (main or live pane) is right-clicked.</summary>
@@ -462,8 +472,17 @@ public sealed class MudOutputView : UserControl
         _scrollBar.LargeChange = viewport;
         _scrollBar.Value = Main.ScrollValue;
         _scrollBar.IsEnabled = max > viewport;
+        var hMax = Main.HorizontalMaximum;
+        _hScrollBar.Maximum = hMax;
+        _hScrollBar.ViewportSize = Main.HorizontalViewport;
+        _hScrollBar.LargeChange = Main.HorizontalViewport * 0.9;
+        _hScrollBar.SmallChange = Math.Max(1, Main.CharWidth * 4);
+        _hScrollBar.Value = Main.HorizontalOffset;
         UpdateTerminalSize();
     }
+
+    /// <summary>The scroll bar for long lines while word wrap is off (tests).</summary>
+    internal ScrollBar HorizontalScrollBar => _hScrollBar;
 
     private void UpdateTerminalSize()
     {

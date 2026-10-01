@@ -37,6 +37,7 @@ public sealed partial class SessionViewModel
     {
         window.Submit = SubmitFromWindow;
         window.Status = StatusStrip;
+        window.Images = InlineImages;
         if (_session?.Profile is { } profile)
         {
             window.HasCommandLine = profile.Options.GetValueOrDefault(WindowOptionKey(window.Name, "commandline")) == "1";

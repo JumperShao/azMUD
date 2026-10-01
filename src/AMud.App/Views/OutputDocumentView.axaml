@@ -128,6 +128,7 @@
                        LineSpacing="{Binding LineSpacing}"
                        WrapIndent="{Binding WrapIndent}"
                        UnderlineLinks="{Binding UnderlineLinks}"
+                       ImageSource="{Binding InlineImages}"
                        MenuProvider="{Binding}"
                        Frozen="{Binding IsFrozen}"
                        SearchPattern="{Binding Find.Pattern}"

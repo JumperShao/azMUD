@@ -34,6 +34,7 @@
                      LineSpacing="{Binding Display.LineSpacing}"
                      WrapIndent="{Binding Display.WrapIndent}"
                      UnderlineLinks="{Binding Display.UnderlineLinks}"
+                     ImageSource="{Binding Images}"
                      AutoCopySelection="{Binding Display.AutoCopySelection}"
                      MenuProvider="{Binding}"
                      LinkCommand="{Binding LinkCommand}" />

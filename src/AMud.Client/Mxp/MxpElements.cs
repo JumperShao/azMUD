@@ -109,7 +109,7 @@ internal readonly record struct MxpStyle(RgbColor? Fore = null, RgbColor? Back =
         if (IsEmpty) return s;
         var fg = Fore ?? s.Foreground;
         if (High) fg = Brighten(fg, palette);
-        return new TextStyle(fg, Back ?? s.Background, s.Attributes | Add) { Link = Link ?? s.Link };
+        return new TextStyle(fg, Back ?? s.Background, s.Attributes | Add) { Link = Link ?? s.Link, Image = s.Image };
     }
 
     private static RgbColor Brighten(RgbColor c, AnsiPalette palette)

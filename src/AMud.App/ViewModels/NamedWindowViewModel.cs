@@ -23,6 +23,9 @@ public sealed partial class NamedWindowViewModel(string name, int capacity, Acti
 
     public OutputBuffer Output { get; } = new(capacity);
 
+    /// <summary>Where the inline images of its lines come from (the session's).</summary>
+    [ObservableProperty] public partial IInlineImageSource? Images { get; set; }
+
     /// <summary>Web addresses in its text are links (the session's <c>UrlLinks</c> preference).</summary>
     [ObservableProperty] public partial bool DetectUrls { get; set; } = true;
 
