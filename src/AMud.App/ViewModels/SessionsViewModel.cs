@@ -24,7 +24,10 @@ public sealed partial class SessionsViewModel : ViewModelBase
     {
         _library = library;
         Profiles = new ObservableCollection<ProfileItemViewModel>(library.Profiles.Select(p => new ProfileItemViewModel(p, library.Credentials, this)));
-        Select(Profiles.FirstOrDefault(p => ReferenceEquals(p.Profile, current)) ?? Profiles.FirstOrDefault());
+        Profiles.CollectionChanged += (_, _) => RefreshEntries();
+        RefreshEntries();
+        Select(Profiles.FirstOrDefault(p => ReferenceEquals(p.Profile, current)) ?? Entries.OfType<ProfileItemViewModel>().FirstOrDefault()
+            ?? Profiles.FirstOrDefault());
     }
 
     public ObservableCollection<ProfileItemViewModel> Profiles { get; }
@@ -95,7 +98,10 @@ public sealed partial class SessionsViewModel : ViewModelBase
         if (_selected is not null) _selected.PropertyChanged -= OnItemChanged;
         _selected = item;
         if (item is not null) item.PropertyChanged += OnItemChanged;
+        if (item is not null) _selectedFolder = null;
+        RevealSelected(); // SessionsViewModel.Folders.cs
         OnPropertyChanged(nameof(SelectedProfile));
+        OnPropertyChanged(nameof(SelectedEntry));
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(HasUnsavedChanges));
         NotifyCommands();
@@ -194,6 +200,7 @@ public sealed partial class SessionsViewModel : ViewModelBase
 
     private void AddDraft(Profile profile)
     {
+        if (!ShowAll) SessionListFolders.Set(profile, CurrentFolder); // a new session goes in the folder shown
         var item = new ProfileItemViewModel(profile, _library.Credentials, this, isNew: true);
         Profiles.Add(item);
         Select(item);

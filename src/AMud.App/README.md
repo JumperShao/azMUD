@@ -727,7 +727,17 @@ them), the session folder found next to `sessions.db` when the recorded Windows 
 heuristic (every table with a host column) for other files; sessions whose name is already in the list are
 skipped, passwords go to the credential store. Persisted via `IProfileStore` → `NativeProfileStore`, one session folder
 per profile (`~/.aMUD/sessions/<session>/session.amud.json`, see *Where aMUD keeps your data*). A "Demo World" profile
-is created on first run. Each session shows its **icon** (cMUD's Image file, `Profile.SessionIcon`: an image file,
+is created on first run. **Folders** (cMUD's "Using folders"; `SessionsViewModel.Folders.cs`): New Folder (also in
+the list's right-click menu) makes a folder in the one shown; a session dragged onto a folder, or moved with its
+right-click Move to Folder ▸, goes in it, and onto ".." out of it (saved at once: the folder is the profile's
+`amud.listFolder` option, `SessionListFolders`, not part of the draft); a double-click opens a folder; a folder's
+right-click menu renames or deletes it (its sessions and folders move to the folder above; cMUD's help does not say
+what its delete does); **Show All** lists every session wherever it is. The folder list and Show All are kept in the
+preferences (`AppPreferences.SessionFolders`, `SessionsShowAll`), so an empty folder stays; a new session goes in the
+folder shown, and selecting a session opens its folder. cMUD's own folders are not imported from `sessions.db`
+(`FolderIndex` and `RecKind` are in its schema, but no sample has a folder). **File › Open Recent** and, on macOS, the
+**Dock icon's menu** (`MainMenu.BuildDockMenu`, Avalonia's `NativeDock`) stand in for cMUD's desktop session icons:
+the ten sessions connected last (cMUD's Last Connected), newest first, then Sessions…; choosing one opens it. Each session shows its **icon** (cMUD's Image file, `Profile.SessionIcon`: an image file,
 absolute or in the session's folder, 32×32; Browse… picks one; cMUD's built-in image names such as `cmudicon` show the
 session's initial, `SessionIcons`) and has **notes** (cMUD's Notes tab: `amud.notes`, an imported session folder's
 description until edited, `SessionNotes`), edited in the details and shown under the list when it is selected (a
@@ -2019,7 +2029,7 @@ and appends the flood measurements to `flood-timing.txt`.
   when it moves (the output returns to its end, a docked panel's view is new; the command line's text carries over);
   Window › Stay on Top and Transparency apply to the main window only; a session reopens in its own window only
   through its own layout (composite sessions and `RestoreSessions` included), and one that is the only session then leaves
-  an empty tab in the main window. The sessions list has no folders.
+  an empty tab in the main window.
   The script editor's spelling underlines offer no suggestions (Editor › Check spelling… does). Pueblo is not supported. `sessions.db` is read heuristically (its schema is not documented); the Windows and Linux sound
   players and credential stores are written against the platform APIs but only the macOS ones were run.
 * Mapper:

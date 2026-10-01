@@ -33,6 +33,17 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
         {
             DefaultPackages = shell?.Prefs.Get("DefPackages", null).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [],
         };
+        if (shell is not null)
+        {
+            // cMUD's folders and Show All, kept in the preferences.
+            vm.LoadFolders(shell.Preferences.SessionFolders, shell.Preferences.SessionsShowAll);
+            vm.SaveFolders = (folders, showAll) =>
+            {
+                shell.Preferences.SessionFolders = [.. folders];
+                shell.Preferences.SessionsShowAll = showAll;
+                shell.SavePreferences();
+            };
+        }
         var dialog = new SessionsWindow { DataContext = vm };
         vm.PickFile = async (title, filters) =>
         {

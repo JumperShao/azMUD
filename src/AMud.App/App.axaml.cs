@@ -54,6 +54,8 @@ public partial class App : Application
             var vm = new MainWindowViewModel(library, SessionFactory, windows, ImportService, new JsonPreferencesStore());
             window.DataContext = vm;
             NativeMenu.SetMenu(this, MainMenu.BuildApplicationMenu(vm));
+            // The Dock icon's menu: the recent sessions (aMUD's stand-in for cMUD's desktop session icons).
+            if (PlatformInfo.IsMacOS) NativeDock.SetMenu(this, MainMenu.BuildDockMenu(vm));
             // cMUD's WindowLeft/Top/Width/Height: the window opens where it was (RestoreWindow).
             WindowPlacement.Restore(window, vm.Prefs);
             window.Closing += (_, e) =>
