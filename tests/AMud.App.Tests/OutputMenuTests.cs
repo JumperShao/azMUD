@@ -194,4 +194,35 @@ public class OutputMenuTests
         Assert.Equal(view.SelectedText, copied);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void Scrolling_back_into_the_split_keeps_the_screen_where_it_was()
+    {
+        var buffer = new OutputBuffer(1000);
+        for (var i = 0; i < 300; i++) buffer.Append(new StyledLine($"line {i}"));
+        var view = new MudOutputView { Buffer = buffer, FontFamily = FontFamily.Default, FontSize = 13, SplitScrollback = true };
+        var window = new Window { Content = view, Width = 600, Height = 400 };
+        window.Show();
+        Ui.Drain();
+        var before = view.Main.GetVisibleLines().Select(l => l.Text).ToList();
+        Assert.Equal("line 299", before[^1]);
+
+        view.ScrollLines(3); // the first wheel step
+        Ui.Drain();
+        Assert.True(view.Live.IsVisible); // split
+        var top = view.Main.GetVisibleLines().Select(l => l.Text).ToList();
+        var live = view.Live.GetVisibleLines().Select(l => l.Text).ToList();
+        Assert.Equal("line 299", live[^1]); // the live pane: the newest output
+        // The upper pane shows what was on screen, three rows further back, not the bottom of the buffer again.
+        var shift = before.IndexOf(top[^1]);
+        Assert.True(shift >= 0 && shift < before.Count - live.Count, $"upper pane ends at {top[^1]}, live pane starts at {live[0]}");
+        Assert.Equal(before[0], top[3]);
+
+        view.ScrollLines(-3); // back down the same three rows: the screen it started from, so the split closes
+        Ui.Drain();
+        Assert.False(view.Main.IsScrolledBack);
+        Assert.False(view.Live.IsVisible);
+        Assert.Equal("line 299", view.Main.GetVisibleLines()[^1].Text); // following the end again
+        window.Close();
+    }
 }

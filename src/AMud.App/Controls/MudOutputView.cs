@@ -263,7 +263,7 @@ public sealed class MudOutputView : UserControl
         AddHandler(PointerWheelChangedEvent, (_, e) =>
         {
             if (e.Handled) return;
-            Main.ScrollRows((int)Math.Round(e.Delta.Y * 3));
+            ScrollMain((int)Math.Round(e.Delta.Y * 3));
             e.Handled = true;
         });
 
@@ -329,8 +329,32 @@ public sealed class MudOutputView : UserControl
     public void PageUp() => Main.PageUp();
 
     /// <summary>Scrolls the output by <paramref name="rowsUp"/> rows (towards older output when positive): cMUD's Ctrl-Up and Ctrl-Down.</summary>
-    public void ScrollLines(int rowsUp) => Main.ScrollRows(rowsUp);
-    public void PageDown() => Main.PageDown();
+    public void ScrollLines(int rowsUp) => ScrollMain(rowsUp);
+
+    public void PageDown()
+    {
+        Main.PageDown();
+        CloseSplitAtTheEnd();
+    }
+
+    /// <summary>Scrolls the scrollback; scrolling down into the live pane's rows ends the split.</summary>
+    private void ScrollMain(int rowsUp)
+    {
+        Main.ScrollRows(rowsUp);
+        if (rowsUp < 0) CloseSplitAtTheEnd();
+    }
+
+    /// <summary>
+    /// The upper pane is the live pane's height further back than the screen it came from, so it meets the live pane's
+    /// lines that many rows before the end: there the split closes and the output follows again.
+    /// </summary>
+    private void CloseSplitAtTheEnd()
+    {
+        if (!_splitShown || Frozen || Main.RowHeight <= 0) return;
+        var splitter = double.IsNaN(_splitter.Height) ? 0 : _splitter.Height;
+        var liveRows = (int)Math.Round((_grid.RowDefinitions[LiveRow].ActualHeight + splitter) / Main.RowHeight);
+        if (Main.IsWithinRowsOfEnd(liveRows)) Main.ScrollToEnd();
+    }
     public void ScrollToHome() => Main.ScrollToHome();
 
     public async Task<bool> CopySelectionAsync() =>
@@ -515,8 +539,13 @@ public sealed class MudOutputView : UserControl
         var liveRow = _grid.RowDefinitions[LiveRow];
         if (show)
         {
-            var height = _liveHeight > 0 ? _liveHeight : Math.Max(Main.RowHeight * 5, Bounds.Height * 0.3);
-            liveRow.Height = new GridLength(Math.Min(height, Bounds.Height * 0.7));
+            var height = Math.Min(_liveHeight > 0 ? _liveHeight : Math.Max(Main.RowHeight * 5, Bounds.Height * 0.3), Bounds.Height * 0.7);
+            liveRow.Height = new GridLength(height);
+            // The screen stays as it was: the live pane now covers the bottom rows (showing the newest output), so the
+            // scrollback moves up by as many rows and its rows stay where they were on screen, instead of the first
+            // wheel step bringing the bottom of the buffer back into the upper pane.
+            var splitter = double.IsNaN(_splitter.Height) ? 0 : _splitter.Height;
+            if (Main.RowHeight > 0 && !Frozen) Main.ScrollRows((int)Math.Round((height + splitter) / Main.RowHeight));
         }
         else
         {

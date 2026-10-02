@@ -329,6 +329,16 @@ public sealed class MudTextView : Control
 
     // ---------------------------------------------------------------- scrolling API
 
+    /// <summary>The view's bottom is at most <paramref name="rows"/> wrapped rows above the end of the output.</summary>
+    public bool IsWithinRowsOfEnd(int rows)
+    {
+        if (_follow || Buffer is not { } buffer) return true;
+        var below = _rowsBelow;
+        var last = LastItemIndex(buffer);
+        for (var i = _anchor + 1; i <= last && below <= rows; i++) below += RowsOf(i);
+        return below <= rows;
+    }
+
     /// <summary>Scrolls by wrapped rows; positive = towards older output.</summary>
     public void ScrollRows(int rowsUp)
     {
