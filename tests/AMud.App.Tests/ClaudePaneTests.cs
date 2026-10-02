@@ -63,7 +63,7 @@ public class ClaudePaneTests(ITestOutputHelper output)
             what: "the pane docked in the editor, its message box focused");
         Assert.Equal(EditorPanePlacement.Right, window.ClaudeDock!.Placement);
         Assert.False(tab.Layout.IsOpen(tab.Layout.Claude)); // not the session window's
-        Assert.Equal("Food", tab.ClaudeChat.TargetClass);
+        Assert.Equal("Food", tab.ClaudeChat.SelectedClass);
         // The editor's own panels still work (they kept their names and their data context).
         Assert.Same(editor, window.FindControl<TreeView>("Tree")!.DataContext);
         Assert.True(window.FindControl<TreeView>("Tree")!.IsEffectivelyVisible);

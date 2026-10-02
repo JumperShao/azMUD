@@ -132,13 +132,16 @@ you. Without it you see none of this.
 - In the package editor, click **✦ Ask Claude…** (or Edit › Ask Claude…, or right-click the tree). The Claude pane opens
   docked in the editor, about the class and setting you selected. `#CLAUDE` and Tools › Claude Assistant open it in the
   session window; `#CLAUDE make an alias that eats bread` also sends the message.
-- Say what you want, for example "when I'm hungry, eat bread from my bag", and press Enter (⇧Enter for a new line). Claude
-  reads aMUD's command reference, your settings, your variables and the recent output, checks what it writes with aMUD's
-  own compilers, and tests it.
-- Its answer is a card listing the settings with an explanation of each. **Add to package** puts the ticked ones in the
-  package editor as new, unsaved settings: Save keeps them, Revert throws them away. **Discard** drops them.
-- Keep the conversation going ("make it eat two") until you start a **New chat**. The header picks the class new settings
-  go in and the model; **Cancel** stops Claude.
+- Say what you want, for example "when I'm hungry, eat bread from my bag", or what to fix ("my heal alias casts the
+  wrong spell"), and press Enter (⇧Enter for a new line). Claude reads aMUD's command reference, your settings, your
+  variables and the recent output, checks what it writes with aMUD's own compilers, and tests it.
+- Its answer is a card: each setting is **New**, a **Change** to one of yours (shown as before and after) or a
+  **Delete**, with an explanation. Claude picks the class of a new setting (you can change it on the card). **Apply
+  changes** (or **Add to package**) puts the ticked ones in the package editor as unsaved changes: Save keeps them, Undo or
+  Revert takes them back. **Discard** drops them.
+- Keep the conversation going ("make it eat two"). The title at the top lists your conversations with this session: go
+  back to one, or start a new one with the bubble button; the old ones stay. **⋯** picks the model and effort for this
+  chat; **Cancel** stops Claude.
 
 What Claude may do:
 
@@ -152,7 +155,9 @@ What Claude may do:
 
 Your messages, the session's recent output, its variables and its settings are sent to Anthropic through Claude Code.
 Preferences › Agents (shown only when Claude Code is installed) can keep the output to yourself ("Let Claude see the
-scrollback"), and sets the model, the effort, and how long a silent Claude is given before it is stopped.
+scrollback"), and sets the model, the effort, the language of new settings (zScript, or Lua: Claude is expected to write
+Lua more reliably than zScript, while zScript keeps new settings consistent with cMUD and your existing packages), and
+how long a silent Claude is given before it is stopped.
 
 ## Preferences
 
