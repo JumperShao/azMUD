@@ -196,18 +196,19 @@ public class OutputMenuTests
     }
 
     [AvaloniaFact]
-    public void Scrolling_back_into_the_split_keeps_the_screen_where_it_was()
+    public async Task Scrolling_back_into_the_split_keeps_the_screen_where_it_was()
     {
         var buffer = new OutputBuffer(1000);
         for (var i = 0; i < 300; i++) buffer.Append(new StyledLine($"line {i}"));
         var view = new MudOutputView { Buffer = buffer, FontFamily = FontFamily.Default, FontSize = 13, SplitScrollback = true };
         var window = new Window { Content = view, Width = 600, Height = 400 };
         window.Show();
-        Ui.Drain();
+        await Ui.WaitUntil(() => view.Main.Bounds.Height > 100 && view.Main.GetVisibleLines().Count > 5, what: "the output laid out");
         var before = view.Main.GetVisibleLines().Select(l => l.Text).ToList();
         Assert.Equal("line 299", before[^1]);
 
         view.ScrollLines(3); // the first wheel step
+        await Ui.WaitUntil(() => view.Live.IsVisible && view.Live.Bounds.Height > 0 && view.Live.GetVisibleLines().Count > 0, what: "the split laid out");
         Ui.Drain();
         Assert.True(view.Live.IsVisible); // split
         var top = view.Main.GetVisibleLines().Select(l => l.Text).ToList();
@@ -220,6 +221,7 @@ public class OutputMenuTests
         Assert.InRange(N(top[0]), N(before[0]) - 4, N(before[0]) - 2); // three rows back (a part-shown row either way)
 
         view.ScrollLines(-3); // back down the same three rows: the screen it started from, so the split closes
+        await Ui.WaitUntil(() => !view.Live.IsVisible, what: "the split closed");
         Ui.Drain();
         Assert.False(view.Main.IsScrolledBack);
         Assert.False(view.Live.IsVisible);
