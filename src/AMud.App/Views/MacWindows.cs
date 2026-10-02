@@ -62,6 +62,23 @@ internal static class MacWindows
     [DllImport(ObjC, EntryPoint = "objc_msgSend")]
     private static extern IntPtr SendColor(IntPtr receiver, IntPtr selector, double r, double g, double b, double a);
 
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")]
+    private static extern void SendPoint(IntPtr receiver, IntPtr selector, CGPoint point);
+
+    // A CGRect result: in registers on arm64; through the _stret variant on x86_64 (a 32-byte struct).
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")]
+    private static extern CGRect SendReturnRect(IntPtr receiver, IntPtr selector);
+
+    [DllImport(ObjC, EntryPoint = "objc_msgSend_stret")]
+    private static extern void SendReturnRectStret(out CGRect result, IntPtr receiver, IntPtr selector);
+
+    private static CGRect Frame(IntPtr view)
+    {
+        if (RuntimeInformation.ProcessArchitecture == Architecture.Arm64) return SendReturnRect(view, Selector("frame"));
+        SendReturnRectStret(out var rect, view, Selector("frame"));
+        return rect;
+    }
+
     [DllImport(ObjC, EntryPoint = "objc_autoreleasePoolPush")]
     private static extern IntPtr PoolPush();
 
@@ -72,6 +89,12 @@ internal static class MacWindows
     private struct CGSize
     {
         public double Width, Height;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CGPoint
+    {
+        public double X, Y;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -95,6 +118,40 @@ internal static class MacWindows
     }
 
     /// <summary>Sets the whole window's opacity, its title bar too (<c>alphaValue</c>, 0–1).</summary>
+    /// <summary>
+    /// Moves the traffic lights (close, minimise, zoom) to <paramref name="left"/> points from the window's left edge and
+    /// centres them in the top <paramref name="barHeight"/> points: the toolbar's middle, as apps with a tall unified
+    /// toolbar have them, instead of AppKit's spot for a plain title bar. The buttons' container is made as tall as the
+    /// bar (Electron's trafficLightPosition does the same). AppKit lays the buttons out again on resizes and full screen,
+    /// so callers apply it again then; nothing is done in full screen, where the system shows its own.
+    /// </summary>
+    public static bool PlaceTrafficLights(Window window, double barHeight, double left)
+    {
+        if (!Available.Value || window.WindowState == WindowState.FullScreen) return false;
+        var ns = NSWindowOf(window);
+        if (ns == IntPtr.Zero) return false;
+        var close = Send(ns, Selector("standardWindowButton:"), 0);
+        var mini = Send(ns, Selector("standardWindowButton:"), 1);
+        var zoom = Send(ns, Selector("standardWindowButton:"), 2);
+        if (close == IntPtr.Zero || mini == IntPtr.Zero || zoom == IntPtr.Zero) return false;
+        var container = Send(Send(close, Selector("superview")), Selector("superview")); // NSTitlebarContainerView
+        var frameView = container == IntPtr.Zero ? IntPtr.Zero : Send(container, Selector("superview"));
+        if (frameView == IntPtr.Zero) return false;
+        var button = Frame(close);
+        var spacing = Frame(mini).X - button.X;
+        if (button.Height <= 0 || spacing <= 0) return false;
+        // The container spans the bar: the buttons sit at its bottom edge, so it is as tall as the gap above them plus them.
+        var top = Math.Max(0, Math.Round((barHeight - button.Height) / 2));
+        var height = button.Height + top;
+        var whole = Frame(frameView);
+        var bar = Frame(container);
+        SendRect(container, Selector("setFrame:"), new CGRect { X = bar.X, Y = whole.Height - height, Width = bar.Width, Height = height });
+        var i = 0;
+        foreach (var b in new[] { close, mini, zoom })
+            SendPoint(b, Selector("setFrameOrigin:"), new CGPoint { X = left + spacing * i++, Y = 0 });
+        return true;
+    }
+
     public static bool SetAlpha(Window window, double alpha)
     {
         var ns = NSWindowOf(window);

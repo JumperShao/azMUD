@@ -36,6 +36,21 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         AddHandler(TextInputEvent, OnPreviewTextInput, RoutingStrategies.Tunnel);
         Opened += (_, _) => FocusTypingTarget();
         Activated += (_, _) => OnMainActivated(); // MainWindow.SessionWindows.cs
+        if (PlatformInfo.IsMacOS)
+        {
+            // The traffic lights in the toolbar's middle, a little in from the edge (AppKit puts them back on layout).
+            Opened += (_, _) => PlaceTrafficLights();
+            Resized += (_, _) => PlaceTrafficLights();
+            Activated += (_, _) => PlaceTrafficLights();
+            PropertyChanged += (_, e) =>
+            {
+                if (e.Property == WindowStateProperty) Dispatcher.UIThread.Post(PlaceTrafficLights, DispatcherPriority.Background);
+            };
+            TitleBar.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == BoundsProperty) PlaceTrafficLights();
+            };
+        }
         AttachTabDragging();
         _baseIcon = Icon;
         SessionsFlyout.Opening += (_, _) => FillSessionsFlyout();
@@ -153,6 +168,14 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
     }
 
     private void OnInputFocusRequested(object? sender, EventArgs e) => FocusCommandLine();
+
+    /// <summary>Left inset of the traffic lights in the toolbar (points), as apps with a unified toolbar have them.</summary>
+    internal const double TrafficLightsLeft = 20;
+
+    private void PlaceTrafficLights()
+    {
+        if (TitleBar.IsVisible && TitleBar.Bounds.Height > 0) MacWindows.PlaceTrafficLights(this, TitleBar.Bounds.Height, TrafficLightsLeft);
+    }
 
     private void FocusCommandLine() => Dispatcher.UIThread.Post(() => ActiveView?.Document?.CommandInput.Focus(), DispatcherPriority.Input);
 

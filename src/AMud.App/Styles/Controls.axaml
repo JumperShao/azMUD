@@ -364,7 +364,7 @@
   </Style>
   <!-- macOS: leave room for the traffic lights when the client area is extended into the title bar. -->
   <Style Selector="Window.mac Border.titleBar">
-    <Setter Property="Padding" Value="74,0,0,0" />
+    <Setter Property="Padding" Value="88,0,0,0" />
   </Style>
   <Style Selector="Border.titleBar TextBlock.title">
     <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}" />
