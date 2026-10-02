@@ -205,6 +205,12 @@ public sealed record PreferenceDefinition
     public bool Hidden { get; init; }
 
     /// <summary>
+    /// Listed in the Preferences window only while this optional feature is there (<see cref="PreferenceCatalog.ClaudeFeature"/>:
+    /// the Claude Code CLI); null for always. <c>%pref</c> reads and writes it either way.
+    /// </summary>
+    public string? Feature { get; init; }
+
+    /// <summary>
     /// The mapper's: edited in Map Preferences (<see cref="Category"/> and <see cref="Page"/> are its tab, see
     /// <see cref="MapPreferenceCatalog"/>), not in the Preferences window. <c>%pref</c> reads and writes it as any other.
     /// </summary>

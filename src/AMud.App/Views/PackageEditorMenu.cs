@@ -107,6 +107,9 @@ public static class PackageEditorMenu
             Item("Close", vm.CloseCommand, Gesture(Key.W)));
 
         // ---------------------------------------------------------------- Edit
+        // Ask Claude… only while Claude Code is installed (hidden, not disabled, otherwise).
+        var askClaude = new NativeMenuItem("Ask Claude…") { Command = vm.AskClaudeCommand, IsVisible = vm.IsClaudeAvailable };
+        var askClaudeSeparator = new NativeMenuItemSeparator { IsVisible = vm.IsClaudeAvailable };
         var newMenu = Menu(
             New("New class", SettingKind.Class),
             Separator(),
@@ -146,7 +149,9 @@ public static class PackageEditorMenu
             Submenu("New", newMenu),
             Item("Delete Setting", vm.DeleteCommand),
             Separator(),
-            Item("Package Properties…", vm.ShowPackagePropertiesCommand));
+            Item("Package Properties…", vm.ShowPackagePropertiesCommand),
+            askClaudeSeparator,
+            askClaude);
 
         // ---------------------------------------------------------------- View
         var toolbars = Menu(
@@ -240,7 +245,12 @@ public static class PackageEditorMenu
             new NativeMenuItem("Package Editor") { Command = vm.ShowOnlineHelpCommand, CommandParameter = "Package Editor" });
 
         // Check marks also follow changes made while a menu is closed (the in-window menu bar shows them at once).
-        void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => RefreshChecks();
+        void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            RefreshChecks();
+            if (e.PropertyName is nameof(SettingsEditorViewModel.IsClaudeAvailable) or null or "")
+                askClaude.IsVisible = askClaudeSeparator.IsVisible = vm.IsClaudeAvailable;
+        }
         vm.PropertyChanged += OnChanged;
         editor.PropertyChanged += OnChanged;
         if (lifetime is not null)

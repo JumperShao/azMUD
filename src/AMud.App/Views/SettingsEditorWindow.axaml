@@ -287,6 +287,17 @@
               </StackPanel>
             </Button>
           </StackPanel>
+          <!-- Only while Claude Code is installed: the Claude pane, docked in this window, about the selected class and setting. -->
+          <StackPanel Orientation="Horizontal" IsVisible="{Binding IsClaudeAvailable}">
+            <Border Classes="toolbarSeparator" />
+            <Button Name="AskClaudeButton" Command="{Binding AskClaudeCommand}"
+                    ToolTip.Tip="Ask Claude to write or fix settings: opens the Claude pane here, about the selected class and setting">
+              <StackPanel Classes="toolButton">
+                <PathIcon Data="{StaticResource EditorIconClaude}" />
+                <TextBlock Text="Ask Claude…" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
         </StackPanel>
         <!-- macOS: the window title, in the title bar's free space (it does not take clicks, so they drag the window). -->
         <TextBlock Name="WindowTitleText" Classes="windowTitle" Text="{Binding Title}" IsVisible="{x:Static svc:PlatformInfo.IsMacOS}" />

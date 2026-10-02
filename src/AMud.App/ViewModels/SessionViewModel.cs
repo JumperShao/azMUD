@@ -400,6 +400,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             _editor = new SettingsEditorViewModel(profile, OnSettingsChanged, () => Shell.Library.Save(profile), EditorOptions());
         else
             _editor.Sync();
+        _ = Shell.Claude.Refresh(); // is Claude Code (still) installed? In the background; Ask Claude follows.
         Shell.Windows.ShowSettingsEditor(_editor);
         return _editor;
     }
@@ -717,6 +718,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
 
     private void AppendOutput(List<StyledLine> batch)
     {
+        MarkPasswordLines(batch); // SessionViewModel.Claude.cs: masked for Claude
         Output.AppendRange(batch);
         NoteActivity(batch); // SessionViewModel.Activity.cs
         if (Debugger.IsEnabled && Debugger.ShowSessionText)
@@ -844,7 +846,20 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         SaveSpellChecking = on => Shell.Prefs.Set("SpellCheckEditor", null, AMud.App.Preferences.PreferenceValues.Bool(on)),
         DefaultPackages = () => Shell.Prefs.Get("DefPackages", null).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
         FormatOptions = () => AMud.App.Scripting.ScriptFormatOptions.From(Shell.Prefs),
+        Claude = Shell.Claude,
+        AskClaude = (classPath, setting) => AskClaude(null, classPath, setting),
+        ClaudeChat = () => ClaudeChat,
+        ClaudePaneState = () => Shell.Preferences.Values.GetValueOrDefault(EditorClaudePaneKey),
+        SaveClaudePaneState = state =>
+        {
+            if (Shell.Preferences.Values.GetValueOrDefault(EditorClaudePaneKey) == state) return;
+            Shell.Preferences.Values[EditorClaudePaneKey] = state;
+            Shell.SavePreferences();
+        },
     };
+
+    /// <summary>Where the package editor window's Claude pane was (the app preferences' value).</summary>
+    internal const string EditorClaudePaneKey = "EditorClaudePane";
 
     private void DetachScripting()
     {

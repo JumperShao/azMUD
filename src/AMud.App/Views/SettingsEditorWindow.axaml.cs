@@ -307,7 +307,54 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
             NativeMenu.SetMenu(this, PackageEditorMenu.Build(vm, this, this));
             TreeHost.ContextMenu = PackageEditorTreeMenu.Build(vm, this);
             LayoutPanels();
+            vm.ShowClaudePane = ShowClaudePane;
+            // The pane was open here last time: open it again (the editor is laid out in a dock only once Claude is used).
+            if (vm.IsClaudeAvailable && vm.Options.ClaudePaneState?.Invoke() is { } state
+                && !state.StartsWith(nameof(AMud.App.Docking.EditorPanePlacement.Closed), StringComparison.Ordinal)
+                && !state.StartsWith(nameof(AMud.App.Docking.EditorPanePlacement.Floating), StringComparison.Ordinal))
+                EnsureClaudeDock();
         }
+    }
+
+    // ------------------------------------------------------------------ the Claude pane
+
+    private AMud.App.Docking.EditorDockLayout? _claudeDock;
+    private Dock.Avalonia.Controls.DockControl? _claudeDockHost;
+    private readonly Avalonia.Controls.Recycling.ControlRecycling _claudeRecycling = new();
+
+    /// <summary>The window's dock layout with the Claude pane (made the first time: until then the editor has no dock).</summary>
+    internal AMud.App.Docking.EditorDockLayout? ClaudeDock => _claudeDock;
+
+    private AMud.App.Docking.EditorDockLayout? EnsureClaudeDock()
+    {
+        if (_claudeDock is not null) return _claudeDock;
+        if (ViewModel is not { } vm || vm.Options.ClaudeChat?.Invoke() is not { } chat || PanelsGrid.Parent is not Panel parent) return null;
+        // The editor's panels become the dock's document (the same controls, still bound to the editor); the Claude pane
+        // docks beside them, auto-hides or floats.
+        var index = parent.Children.IndexOf(PanelsGrid);
+        parent.Children.RemoveAt(index);
+        PanelsGrid.DataContext = vm;
+        _claudeDock = new AMud.App.Docking.EditorDockLayout(PanelsGrid, chat, vm.Options.ClaudePaneState?.Invoke());
+        _claudeDockHost = new Dock.Avalonia.Controls.DockControl { InitializeLayout = false, InitializeFactory = false };
+        Avalonia.Controls.Recycling.ControlRecyclingDataTemplate.SetControlRecycling(_claudeDockHost, _claudeRecycling);
+        parent.Children.Insert(index, _claudeDockHost);
+        _claudeDockHost.Layout = _claudeDock.Root;
+        _claudeDock.Factory.HostWindowFactory = () => new ToolHostWindow(this, _claudeRecycling);
+        _claudeDock.Changed += (_, _) => vm.Options.SaveClaudePaneState?.Invoke(_claudeDock.State);
+        Closed += (_, _) =>
+        {
+            vm.Options.SaveClaudePaneState?.Invoke(_claudeDock.State);
+            foreach (var window in _claudeDock.Root.Windows?.ToList() ?? []) window.Exit();
+        };
+        return _claudeDock;
+    }
+
+    /// <summary>Ask Claude in this window: the pane docked here (where it was last), in front.</summary>
+    private bool ShowClaudePane()
+    {
+        if (EnsureClaudeDock() is not { } dock) return false;
+        dock.Present();
+        return true;
     }
 
     // ------------------------------------------------------------------ the menu's actions

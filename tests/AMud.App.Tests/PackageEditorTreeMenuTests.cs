@@ -129,7 +129,7 @@ public class PackageEditorTreeMenuTests
     }
 
     private static List<string> Headers(ContextMenu menu) =>
-        menu.Items.Select(i => i is Separator ? "-" : (string)((MenuItem)i!).Header!).ToList();
+        menu.Items.OfType<Control>().Where(i => i.IsVisible).Select(i => i is Separator ? "-" : (string)((MenuItem)i).Header!).ToList(); // hidden: Ask Claude… without Claude Code
 
     // ------------------------------------------------------------------ the menu
 

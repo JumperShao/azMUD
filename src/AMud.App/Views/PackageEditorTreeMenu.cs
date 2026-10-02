@@ -42,6 +42,9 @@ public static class PackageEditorTreeMenu
         menu.Classes.Add("treeMenu");
 
         var enabled = new MenuItem { Header = "Enabled", ToggleType = MenuItemToggleType.CheckBox, Command = vm.ToggleEnabledCommand };
+        var askSeparator = new Separator { IsVisible = vm.IsClaudeAvailable };
+        var ask = Item("Ask Claude…", vm.AskClaudeCommand, "EditorIconClaude");
+        ask.IsVisible = vm.IsClaudeAvailable;
         var copyTo = Picker(menu, vm, "Copy to…", move: false);
         var moveTo = Picker(menu, vm, "Move to…", move: true);
         foreach (var item in new Control[]
@@ -61,6 +64,9 @@ public static class PackageEditorTreeMenu
                      Item("Export Selection to XML", vm.ExportSelectionXmlCommand, "EditorIconExport"),
                      new Separator(),
                      Item("Execute script", vm.ExecuteScriptCommand, "EditorIconExecute"),
+                     // aMUD's: only while Claude Code is installed.
+                     askSeparator,
+                     ask,
                  })
             menu.Items.Add(item);
 
@@ -69,6 +75,7 @@ public static class PackageEditorTreeMenu
         void Refresh()
         {
             enabled.IsChecked = vm.Selected?.Enabled == true;
+            ask.IsVisible = askSeparator.IsVisible = vm.IsClaudeAvailable;
             copyTo.IsEnabled = moveTo.IsEnabled = vm.Selected is not null;
         }
         void OnNodeChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -85,6 +92,7 @@ public static class PackageEditorTreeMenu
         void OnEditorChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(SettingsEditorViewModel.Selected)) Watch();
+            else if (e.PropertyName == nameof(SettingsEditorViewModel.IsClaudeAvailable)) Refresh();
         }
         vm.PropertyChanged += OnEditorChanged;
         if (lifetime is not null)

@@ -52,6 +52,9 @@ public partial class App : Application
             var window = new MainWindow();
             var windows = new WindowService(window, library);
             var vm = new MainWindowViewModel(library, SessionFactory, windows, ImportService, new JsonPreferencesStore());
+            // The Claude assistant, when Claude Code is installed: looked for in the background (PATH, the login shell, the
+            // usual install folders).
+            vm.Claude = AMud.App.Claude.ClaudeIntegration.CreateDefault();
             window.DataContext = vm;
             // "Prompt for password" asks Touch ID or the Mac's password (LocalAuthentication) where there is one.
             vm.SystemAuthenticator = MacLocalAuthentication.TryCreate();

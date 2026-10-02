@@ -33,6 +33,7 @@ client session gets both script engines (see *Scripting* below).
 | `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`, `SessionViewModel.AutoLog.cs`, `SessionViewModel.Preferences.cs`, `SessionViewModel.Reconnect.cs` (auto-reconnect), `SessionViewModel.Output.cs` (timestamps, links, the output's right-click menu), `SessionViewModel.CommandLine.cs` (the parse toggle, F1, Ctrl+K, the history and window Tab expansions), `SessionViewModel.Debugger.cs` (the debugger's sources), `SessionViewModel.Layouts.cs` (Load/Save Layout), `SessionViewModel.Windows.cs` (#MAKEWINDOW, a capture window's command line and status bar), `SessionViewModel.QuickCreate.cs` (a trigger or alias from the selection, Define Macro, Record Path): one tab), `DefineMacroViewModel`, `CommandLineClock` (the command line's clock and the column number), `ExportSettingsViewModel` (File › Export Settings), `ScriptCheck` + `ScriptCheckViewModel` (the syntax check and the Syntax and Compatibility Report; + `SettingsEditorViewModel.SyntaxCheck.cs`: Ctrl-K in the editor), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `AutoLogWizardViewModel` (+ `IAutoLogDialogs`), `SettingsEditorViewModel` (+ `.Panels.cs`: tabs, filters, packages, XML; `.Undo.cs`: Undo and Redo; `.TreeMenu.cs`: the tree's right-click menu, with `DestinationPickerViewModel` for its Copy to / Move to) + `SettingNodes.cs` (one node VM per `SettingKind`, drafts) + `SettingEditorSupport.cs` (`SettingFactory`, `SettingSnapshot`), `CompiledCode.cs` (`ScriptAnalysis`, `LuaSyntax`, `AstPrinter`), `PatternWizardViewModel`, `TriggerTesterViewModel` (+ `PatternTesting`: the Test Pattern tab), `ScriptWizardViewModel` (+ the step view models), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`; + `.Features.cs`: location markers, Merge Rooms, favourites, room and zone scripts, image export; + `.Menu.cs`: the map panel's cMUD menus), `MapperWindows.cs` (`MapPropertiesViewModel`, `PortalsViewModel`, `RoomListViewModel`: Map Properties, Portals, the spreadsheet view), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MoveRoomsViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `ReportViewModel` (a text report to copy or save: the Compatibility Report), `PreferencesViewModel` (+ `PreferenceItems.cs`: one editor view model per kind of value, the category nodes), `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`, `ButtonStateViewModel`), `ButtonBarViewModel` (one of the four bars; + `ButtonStackViewModel`, `ButtonBarGaugeViewModel`, `ButtonAppearance`: cMUD's button options), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`, `StatusWindowViewModel`), `SessionViewModel.StatusBar.cs` (MXP gauges and stats, the timers, the button bars, the named windows' display) |
 | `Docking/` | `SessionLayout` (a tab's dock layout: the output document and the tools around it), `SessionTools` (the dockables: `OutputDocument`, `MapTool`, `NamedWindowTool`, `StatusStripTool`, `StatusWindowTool`, four `ButtonBarTool`s, `DebuggerTool`; tool and dock ids), `SessionDockFactory` (Dock's factory per tab), `LayoutState` (the saved layout, `ILayoutStore`, `FileLayoutStore`, `MemoryLayoutStore`, source-generated JSON; named layouts and the default layout), `MakeWindowOptions` (#MAKEWINDOW's options and coordinates), `CmudLayoutImport` (cMUD `.xly` files), `DockSetup` (app-wide Dock settings) |
 | `Views/` | `SessionView` (one tab's content: a `DockControl`), `OutputDocumentView` (find bar, output, #MESSAGE, #IMAGE, command line), the tool views (`NamedWindowView`, `StatusStripView`, `StatusWindowView`, `ButtonBarView`, `DebuggerView`; the map is `MapPanel`), `DockViewLocator` (builds them), `ToolHostWindow` (a floating tool's window), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `HelpWindow`, `SettingsEditorWindow` (+ `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `TriggerTesterView`, `ScriptWizardView`, `PackageEditorTreeMenu` and `SettingDestinationPicker`: the tree's right-click menu), `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `MapPropertiesWindow`, `PortalsWindow`, `RoomListWindow`, `PreferencesWindow`, `ReportWindow`, `ExportSettingsWindow`, `ScriptCheckWindow`, `McpEditorWindow`, `DefineMacroWindow`, `WindowOptionsWindow`), `MapPanel` (mapper menu bar, main toolbar, zone row, Draw toolbar, nearby pane, room search, map, status bar with the tracker, hints and direction queue; docked or floating), `MainMenu` and `PackageEditorMenu` (the NativeMenu builders of the session window and the package editor; + `ScriptMenuBar`: the session window's Scripts menu), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
+| `Claude/` | the Claude assistant (see *The Claude assistant*): `ClaudeLocator` + `ClaudeIntegration` (finding `claude`), `ClaudeArguments` (the command line), `ClaudeRunner` (`IClaudeRunner`, `ClaudeProcessRunner`: stream-json), `McpBridge` + `McpBridgeHost` (the relay and its Unix domain socket), `AmudMcpServer` (the tools), `ClaudeContext` (the snapshot, `ScrollbackMasker`), `ClaudeReference` (the documentation), `ClaudeProposals` (proposals to settings), `ClaudeSimulator` (the sandbox), `ClaudeLiveSession` (Allow / Deny for the live session), `ClaudePrompts` |
 | `Services/` | `IProfileStore` + `NativeProfileStore` (session folders, AMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`SessionPaths`/`SessionFolders` (where data lives), `AppDataMigration` (the old app-data folder), `PackageLibrary` (shared packages), `PackageExport` (writing a package back, exports), `PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles`, `CrashReporter` (crash and error logs, the abnormal-exit notice), `BackgroundActivity` (no App Nap while connected), `CmudConfigColors` (an imported package's window colours from its `config` rows) |
 | `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark), the dock chrome's `Dock*` tokens included; `Controls.axaml` — control styles referencing those resources; `Dock.axaml` — the dock chrome (tool menu, document tabs, floating windows, splitters); `ToolbarIcons.axaml` — the main toolbar's icons; `EditorIcons.axaml` — the package editor's setting-kind, toolbar and right-click menu icons |
 | `Assets/` | `Highlighting/ZScript.xshd`, `Highlighting/Lua.xshd` for the script editor; `aMUD.png` (a copy of `build/icon/png/aMUD-256.png`), the window icon |
@@ -1625,6 +1626,131 @@ and overlay layers, which aMUD does not use (the overlays are replaced by an emp
 reports these as IL2104 ("Dock.Avalonia and Dock.Avalonia.Themes.Fluent produced trim warnings"); the trimmed app runs
 without binding errors (`--smoke-test`, the screenshot tour).
 
+## The Claude assistant (`Claude/`)
+
+aMUD's own (cMUD has nothing like it): when the Claude Code CLI (`claude`) is installed, a chat pane lets the user
+describe what they want ("when I'm hungry, eat bread from my bag") and Claude writes the aliases, triggers, macros,
+variables, event handlers, functions, buttons or alarms, checks them with aMUD's own compilers, tests them in a sandbox
+and proposes them. Proposals become **unsaved drafts** in the package editor only when the user clicks Add to package,
+and only Save keeps them. Without `claude` none of it is shown: no button, no menu item, no Agents page (and `#CLAUDE`
+says so).
+
+### Finding `claude`
+
+`ClaudeLocator` looks in order: the process's PATH (PATHEXT on Windows); the user's login shell,
+`$SHELL -lc 'command -v claude'` with a 3-second timeout (a GUI app started from the Dock gets
+`/usr/bin:/bin:/usr/sbin:/sbin`, not the shell's PATH); `where claude` on Windows; the installers' folders
+(`~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin`, npm's); last the same shell interactive
+(`-ilc`, for a PATH set only in `.zshrc`). `ClaudeIntegration` searches once at startup in the background and caches the path; opening the
+package editor checks again (the cached file, cheaply; a full search at most every 30 s while it was not found), off the UI
+thread. `IsAvailable` shows and hides everything (`MainWindowViewModel.IsClaudeAvailable`,
+`SettingsEditorViewModel.IsClaudeAvailable`).
+
+### The command line
+
+Built from the flags `claude --help` lists (Claude Code 2.1.280; `ClaudeArguments`), the prompt on stdin:
+
+```
+claude -p --output-format stream-json --verbose
+  --mcp-config <private folder>/mcp.json --strict-mcp-config
+  --tools "" --allowedTools mcp__amud__get_reference,…,mcp__amud__propose_settings
+  --disallowedTools Bash,BashOutput,KillShell,Edit,MultiEdit,Write,Read,NotebookEdit,NotebookRead,Glob,Grep,LS,WebFetch,WebSearch,Task,Agent,TodoWrite,PowerShell,REPL,Skill,SlashCommand
+  --permission-mode dontAsk --permission-prompts none --disable-slash-commands
+  --append-system-prompt <aMUD's instructions>
+  --session-id <uuid>            (the first message; later ones: --resume <uuid>)
+  [--model <ClaudeModel>] [--effort <ClaudeEffort>]
+```
+
+`--tools ""` takes away every built-in tool (no shell, no files, no web), `--strict-mcp-config` the user's own MCP
+servers, and `--allowedTools` lets aMUD's tools run without a prompt; `--permission-prompts none` refuses whatever would
+ask. The CLI has no `--max-turns`: a turn is stopped after `ClaudeTimeout` minutes without a sign of life (the time the
+user takes over Allow/Deny does not count) and the server answers at most 60 tool calls. `--json-schema` is not used: the
+answer is the `propose_settings` tool call, whose errors go back to Claude in the same turn. Claude runs in `~/.aMUD/claude`
+(empty, aMUD's), so no project's files or `CLAUDE.md` are picked up; the conversation is kept by Claude Code as any
+session (`--resume` needs it), and New chat starts another. The environment gets `MCP_TOOL_TIMEOUT=600000`, so a tool
+call can wait for the user's answer.
+
+### The MCP transport
+
+Claude Code starts MCP servers as child processes on stdio; the tools need the running app. So the server in
+`mcp.json` is aMUD itself in relay mode, `aMUD --mcp-bridge <socket>` (`Program.Main`, before anything else starts:
+no window, no crash reporter): it connects to a **Unix domain socket** the app listens on, sends a one-time token, and
+copies stdin and stdout to and from the socket (`McpBridge.RunRelay`). Unix domain sockets work the same on macOS, Linux
+and Windows 10 1803+, need no port, and are files: each turn gets a folder of its own in the temp folder (0700 on macOS
+and Linux), holding the socket and `mcp.json`. The token (32 random bytes) is passed to the relay in its environment
+through `mcp.json`, never on a command line; the app accepts one connection and only with the token
+(`McpBridgeHost`), and deletes the folder when the turn ends. A development build run by `dotnet` gets `DOTNET_ROOT` (and
+the assembly) passed on; the packaged app is self-contained.
+
+### The tools and the permission model
+
+`AmudMcpServer` (JSON-RPC 2.0, one message per line: `initialize`, `tools/list`, `tools/call`, `ping`):
+
+| Tool | What it does | Permission |
+|---|---|---|
+| `get_reference(topic?, search?)` | the overview of writing settings, a topic (`#TRIGGER`, `%left`, "9.1 Pattern syntax") or a search, from #HELP's reference (`HelpLibrary`) and the Lua API (AMud.Lua's README, embedded); a topic is cut at 16 000 characters, a search lists 40 | reads |
+| `get_session_info` | the session, the MUD's host, GMCP (the packages received, with a sample), the mapper, the special characters, zMUD compatibility, the classes | reads |
+| `get_scrollback(lines, colors, filter)` | the recent output, oldest first, at most 1000 lines and 60 000 characters, colours as `[red]text[/]`; masked (below); nothing when the session's `ClaudeScrollback` is off | reads |
+| `get_variables(filter)` | names and values: 300 at most, 40 000 characters, values cut at 400; a name with pass/pwd/secret/token shows `(hidden)` | reads |
+| `list_settings(kind, class)`, `get_setting(name, kind)` | the settings as edited in the package editor (drafts included) | reads |
+| `check_script(script, language)`, `check_pattern(pattern, regex, case_sensitive, verbatim, test_lines)` | aMUD's zScript parser or Lua compiler (`ScriptCheck`), its pattern compiler (`ScriptAnalysis.CompilePattern`), and which test lines match with what captures | runs aMUD's compilers |
+| `simulate(settings?, steps, mud_lines, typed_input, variables)` | the sandbox, below | free: nothing reaches the session |
+| `send_to_mud(commands, reason)` | sends lines to the MUD as they are (no aliases, no #commands, no input triggers) | **asks the user, every time** |
+| `run_in_session(actions, reason)` | a typed command, an alias, a macro, a button, a menu item, an event, a function or a script, in the live session | **asks the user, every time** |
+| `propose_settings(settings, summary)` | the answer: checked (`ClaudeProposals`); errors go back to Claude, the last valid proposal is a card in the pane | nothing changes until Add to package and Save |
+
+The **sandbox** (`ClaudeSimulator`) is a new, throwaway `ClientSession` per simulation: a deep copy of the session's
+settings as edited (drafts included; without the saved password or the character, so no auto-login runs) plus the
+settings being tested, its own zScript and Lua engines on a thread of their own, and an `InMemoryTransport` instead of
+the network. The steps feed it lines "from the MUD" and lines "typed"; the result is what it showed (after the triggers:
+substitutions, gags, colours, `#ECHO`, named windows) and every command it would have sent (the transport's bytes,
+telnet negotiation left out). Its data folder is a temporary one, deleted afterwards; the zScript engine's HTTP is
+refused; it has no user interface (no dialogs, no programs, no sounds) and no map. The pane shows each simulation.
+
+The **live session** is reached only through `ClaudeLiveSession`: `send_to_mud` and `run_in_session` resolve their
+actions against the live settings (an alias shows its script, a macro its key and script, an event its handlers),
+refuse at once when the session is not connected or the MUD is asking for a password, and otherwise put an Allow /
+Deny card in the pane showing exactly what will run and Claude's reason. The tool call waits for the click (the pane
+comes to the front); there is no "always allow". Allow runs exactly the actions shown, in order, echoes them in the output
+(`✦ Claude, allowed by you: …`) and returns what the session showed in the next 1.5 s (at most 5 s, 100 lines); Deny, New
+chat, Cancel or the run ending refuses and nothing runs. Scripts cannot answer for the user: `#CLAUDE` only posts a
+message, and the answer comes only from the card's buttons.
+
+**Masking** (`ScrollbackMasker`): lines shown while the MUD had input hidden (telnet echo off, the session's password
+mode, remembered per line as they are appended) are replaced by a note; the text after `Password:` on a line, a line of the
+user's own input right after a password prompt, and the session's saved password anywhere are masked; the same password
+is masked in simulations.
+
+### The pane (`ClaudeChatViewModel`, `Views/ClaudeChatView.axaml`)
+
+A session dock tool (`ClaudeTool`, Tools › Claude Assistant, Layout › Panels; docked at the right by default, it floats,
+auto-hides and is saved with the layout like the others), and dockable in the **package editor window** too
+(`EditorDockLayout`: the editor's panels become the document of a small dock layout the first time Claude is used there;
+the pane docks at the right or the bottom, auto-hides or floats; where it was is kept in the app preferences,
+`EditorClaudePane`). Ask Claude… in the editor (the toolbar's ✦ button, Edit › Ask Claude…, the tree's menu) opens it
+docked in the editor, about the selected class and setting; `#CLAUDE [text]` and Tools › Claude Assistant open the
+session window's. Either way the pane comes to the front (an Auto Hide pane flies out, a floating one becomes the key
+window) with the keyboard in the message box. Enter sends, ⇧Enter is a new line. A conversation goes on across messages
+(`--resume`) until New chat; Cancel kills the CLI. Claude's text and a line of what it is doing come in as it works;
+proposals (tick, Add to package, Discard), simulations and confirmations are cards. The header picks the class new
+settings go in and the model for this chat; the small print says what is sent to Claude, and the model in use.
+
+**Preferences › Agents › Claude** (aMUD's own page, listed only while `claude` is installed; `PreferenceDefinition.Feature`
+with `PreferencesContext.FeatureAvailable`), each with an All sessions value and a session's own, read and written by
+`%pref`: `ClaudeModel` (Default, or the aliases `claude --help` names: opus, sonnet, fable, or Other: `ClaudeModelOther`,
+any model id), `ClaudeEffort` (Default, low, medium, high, xhigh, max: `--effort`), `ClaudeScrollback` (Let Claude see the
+scrollback, on by default) and `ClaudeTimeout` (minutes without a sign of life, 3).
+
+### The UI thread
+
+Nothing of Claude's work waits on the UI thread except copies: the turn runs in `Task.Run` (the process, the bridge's
+socket and files, reading the stream); the snapshot copies the lines, variables and settings, and the masking and
+formatting happen on the bridge's thread when Claude asks; the sandbox's copy of the settings is made (on the UI thread,
+briefly) only when the first simulation of a turn needs it; the tools run on the bridge's thread; progress reaches the
+pane in batches of at most about 30 a second. `ClaudeChatViewModel.LongestUiThreadMs` keeps the longest UI-thread part:
+with 2000 settings and 1000 lines of output it is under 15 ms on an M-series Mac (the snapshot about 9 ms), and every
+reading tool answers while the UI thread is blocked (`ClaudePaneTests`).
+
 ## Crash reports and abnormal exits
 
 `CrashReporter` (`Services/`) is installed first thing in `Program.Main`, before Avalonia starts. It writes to
@@ -1721,6 +1847,13 @@ transcript is how you check what happened.
 `tests/AMud.App.Tests` (xunit v3 + Avalonia.Headless.XUnit, which runs the real `App` styles headless with Skia):
 
 * the dispatcher;
+* the Claude assistant, with a fake runner (the real `claude` is never run): finding `claude` with a fake shell and file
+  system and the command line (`ClaudeDetectionTests`); the MCP server fed JSON-RPC, with its caps and masking
+  (`ClaudeMcpServerTests`); proposals into settings (`ClaudeProposalTests`); the sandbox, which never touches the live
+  transport or profile, and the live gate, through which every live tool goes (Deny sends nothing, Allow exactly what
+  was shown; `ClaudeSandboxTests`); the pane, Ask Claude, `#CLAUDE`, drafts with Save and Revert, Allow/Deny, a script
+  that cannot approve, the Agents page (`ClaudeAssistantUiTests`); the pane docked in the editor window and the work kept
+  off the UI thread (`ClaudePaneTests`);
 * output batching and ordering, from worker threads and from the UI thread;
 * the flood measurement;
 * `SessionMapper` with a real `ClientSession`: GMCP through `LoopbackMud`, MXP tags through `ReceiveData`, Map mode,

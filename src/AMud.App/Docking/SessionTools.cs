@@ -22,6 +22,8 @@ public enum ToolKind
     Debugger,
     /// <summary>The Room Properties pane (the current room and the compass).</summary>
     RoomPane,
+    /// <summary>The Claude assistant's chat (aMUD's own).</summary>
+    Claude,
 }
 
 /// <summary>Where a tool goes when it is opened and has no remembered place (and after Layout › Reset Layout).</summary>
@@ -52,6 +54,7 @@ public static class ToolIds
     public static string ButtonBarOf(int number) => number <= 1 ? ButtonBar : ButtonBar + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public const string Debugger = "debugger";
     public const string RoomPane = "roomproperties";
+    public const string Claude = "claude";
     public const string WindowPrefix = "window:";
 
     /// <summary>The id of the named window <paramref name="name"/> (names are matched case-insensitively, as scripts do).</summary>
@@ -183,6 +186,19 @@ public sealed class RoomPaneTool(RoomPaneViewModel pane) : SessionTool(ToolIds.R
     public override ToolKind Kind => ToolKind.RoomPane;
     public override object Content => Pane;
     public override ToolHome Home => ToolHome.Right;
+}
+
+/// <summary>
+/// The Claude assistant (Tools › Claude Assistant, the package editor's Ask Claude, #CLAUDE): a conversation with Claude
+/// Code about the session's settings. It opens docked at the right.
+/// </summary>
+public sealed class ClaudeTool(ClaudeChatViewModel chat) : SessionTool(ToolIds.Claude, "Claude")
+{
+    public ClaudeChatViewModel Chat { get; } = chat;
+    public override ToolKind Kind => ToolKind.Claude;
+    public override object Content => Chat;
+    public override ToolHome Home => ToolHome.Right;
+    public override string MenuTitle => "Claude Assistant";
 }
 
 /// <summary>The script debugger (#DEBUG, Window › Script Debugger); it opens in its own window.</summary>

@@ -248,6 +248,8 @@ public static class MainMenu
             Item("Save Map", vm.SaveMapCommand, Gesture(Key.S, KeyModifiers.Alt)),
             Item("Import Map…", vm.ImportMapCommand),
             Item("Export Map Image…", vm.ExportMapImageCommand));
+        // aMUD's Claude assistant: only while Claude Code is installed (hidden, not disabled, otherwise).
+        var claudeAssistant = new NativeMenuItem("Claude Assistant") { Command = vm.ShowClaudeAssistantCommand, IsVisible = vm.IsClaudeAvailable };
         var tools = Menu(
             Check("AutoMapper", vm.ToggleMapperPanelCommand, nameof(MainWindowViewModel.IsMapperVisible), () => vm.IsMapperVisible, Gesture(Key.M, KeyModifiers.Shift)),
             Submenu("Map", map),
@@ -258,6 +260,7 @@ public static class MainMenu
             Item("Command History…", vm.CommandHistoryCommand, PlatformInfo.IsMacOS ? Gesture(Key.Y) : Gesture(Key.H)),
             Item("Script Debugger", vm.ShowDebuggerCommand, Gesture(Key.D, KeyModifiers.Alt)),
             Item("Status Window", vm.ShowStatusWindowCommand),
+            claudeAssistant,
             Separator(),
             Item("Statistics…", vm.StatisticsCommand),
             Item("Check Scripts…", vm.CheckScriptsCommand));
@@ -274,6 +277,7 @@ public static class MainMenu
             var named = false;
             foreach (var tool in layout.Tools)
             {
+                if (tool is ClaudeTool && !vm.IsClaudeAvailable) continue; // only while Claude Code is installed
                 if (tool is NamedWindowTool && !named)
                 {
                     named = true;
@@ -353,6 +357,7 @@ public static class MainMenu
             window.Items.Add(Help("Reference", null));
             window.Items.Add(Item("Script Debugger", vm.ShowDebuggerCommand));
             window.Items.Add(Item("Mapper Window", vm.FloatMapperCommand));
+            if (vm.IsClaudeAvailable) window.Items.Add(Item("Claude Assistant", vm.ShowClaudeAssistantCommand));
             // cMUD lists the session windows, numbered.
             var tabs = vm.Sessions.Where(s => s.HasSession).ToList();
             if (tabs.Count > 0) window.Items.Add(Separator());
@@ -419,6 +424,12 @@ public static class MainMenu
                 if (e.PropertyName == property || e.PropertyName == nameof(MainWindowViewModel.Active)) item.IsChecked = value();
             if (e.PropertyName is nameof(MainWindowViewModel.Active) or nameof(MainWindowViewModel.SessionName)
                 or nameof(MainWindowViewModel.IsActiveDetached)) RebuildWindow();
+            if (e.PropertyName == nameof(MainWindowViewModel.IsClaudeAvailable))
+            {
+                claudeAssistant.IsVisible = vm.IsClaudeAvailable;
+                RebuildPanels();
+                RebuildWindow();
+            }
         }
         void OnPanelsChanged(object? sender, EventArgs e)
         {

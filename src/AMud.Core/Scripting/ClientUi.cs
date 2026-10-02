@@ -221,6 +221,13 @@ public interface IClientUi
     bool ShowHelp(string? topic) => false;
 
     /// <summary>
+    /// aMUD's #CLAUDE: brings the Claude assistant's pane to the front with the keyboard in its message box, and with
+    /// <paramref name="text"/> sends it to Claude as the next message. It only opens the conversation: whatever Claude then
+    /// wants to run in the session still needs the user's Allow. Returns false when Claude Code is not installed.
+    /// </summary>
+    bool AskClaude(string? text) => false;
+
+    /// <summary>
     /// #STYLE n definition: changes a system style (0 default text, 1 information messages, 2 command echo,
     /// 3 timestamps, 4 URLs). <paramref name="definition"/> has the keys <c>fore</c>, <c>back</c> (colour names or
     /// #RRGGBB), <c>font</c>, <c>size</c>, and the flags <c>bold</c>, <c>italic</c>, <c>underlined</c>, <c>eolfilled</c> ("1").

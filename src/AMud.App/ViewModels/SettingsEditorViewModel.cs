@@ -53,6 +53,20 @@ public sealed class SettingsEditorOptions
 
     /// <summary>cMUD's default packages (the <c>DefPackages</c> preference): hidden unless View › Show default packages.</summary>
     public Func<IReadOnlyList<string>>? DefaultPackages { get; init; }
+
+    /// <summary>The Claude Code CLI (Ask Claude is shown while it is installed); null: never.</summary>
+    public AMud.App.Claude.ClaudeIntegration? Claude { get; init; }
+
+    /// <summary>Ask Claude…: opens the session's Claude pane with a class path and the selected setting as context.</summary>
+    public Action<string?, string?>? AskClaude { get; init; }
+
+    /// <summary>The session's Claude conversation, for the pane docked in the editor window (null: the session window's only).</summary>
+    public Func<ClaudeChatViewModel?>? ClaudeChat { get; init; }
+
+    /// <summary>Where the editor window's Claude pane was (<see cref="AMud.App.Docking.EditorDockLayout.State"/>), and saving it.</summary>
+    public Func<string?>? ClaudePaneState { get; init; }
+
+    public Action<string>? SaveClaudePaneState { get; init; }
 }
 
 /// <summary>
@@ -96,6 +110,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         RefreshPackages();
         SelectedPackage = Packages[0];
         Selected = FirstVisible();
+        InitClaude();
     }
 
     public Profile Profile { get; }

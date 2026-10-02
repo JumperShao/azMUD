@@ -204,6 +204,14 @@ internal static partial class CommandRegistrations
 
         // ------------------------------------------------------------------ help and styles
         Reg("HELP", Help);
+        Reg("CLAUDE", c =>
+        {
+            // aMUD's: the Claude assistant's pane (and a message for Claude). It cannot approve anything Claude asks to run.
+            var text = c.Count == 0 ? null : string.Join(' ', Enumerable.Range(0, c.Count).Select(c.Text)).Trim();
+            if (c.Ui?.AskClaude(string.IsNullOrEmpty(text) ? null : text) != true)
+                c.Echo("Claude is not available: install Claude Code (the claude command) to use #CLAUDE and the Claude assistant.");
+            return Flow.Normal;
+        });
 
         // ------------------------------------------------------------------ cannot exist here
         const string wsh = "the Microsoft Script Control (Windows Script Host: VBScript, JScript) is a Windows-only ActiveX component; use #LUA or zScript";
