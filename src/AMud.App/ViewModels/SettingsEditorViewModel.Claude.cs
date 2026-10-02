@@ -74,7 +74,13 @@ public sealed partial class SettingsEditorViewModel
             foreach (var n in nodes)
             {
                 if (n is ClassNodeViewModel c) Walk(c.Children, path.Length == 0 ? c.Current.Name : path + "/" + c.Current.Name);
-                else list.Add(ClaudeContextSnapshot.Describe(n.Current, path));
+                else
+                {
+                    // A copy of the setting as edited, under its node's id (an update finds the node by it).
+                    var copy = n.Current.Clone(newIds: false);
+                    copy.Id = n.Model.Id;
+                    list.Add(ClaudeContextSnapshot.DescribeWithItem(copy, path));
+                }
             }
         }
         Walk(Nodes, "");
@@ -121,30 +127,67 @@ public sealed partial class SettingsEditorViewModel
     }
 
     /// <summary>
-    /// Add to package: <paramref name="settings"/> become new settings in the tree (copies), each in its class; classes that
-    /// do not exist are created (new too). One Undo step; nothing is saved until Save. Returns how many were added.
+    /// Apply (the Claude pane's proposal card): new settings become new settings in the tree (copies), each in its class,
+    /// classes that do not exist being created (new too); a change becomes the setting's draft, and a new class moves it
+    /// there; a deletion deletes it. All of it is one Undo step and nothing is saved until Save. Returns what was done.
     /// </summary>
-    public int AddClaudeDrafts(IReadOnlyList<ProposedSetting> settings)
+    public string ApplyClaudeChanges(IReadOnlyList<ProposedSetting> settings)
     {
-        if (settings.Count == 0) return 0;
+        if (settings.Count == 0) return "Nothing to apply.";
         SettingNodeViewModel? first = null;
         var topLevel = false;
-        using (UndoGroup("Add Claude's settings"))
+        int added = 0, changed = 0, deleted = 0;
+        var missing = new List<string>();
+        using (UndoGroup("Claude's changes"))
         {
             foreach (var proposed in settings)
             {
-                var (parent, missing) = FindClassNode(proposed.ClassPath);
-                SettingItem item = proposed.Item.Clone(newIds: true);
-                // The classes that are not there yet: new ones, around the setting.
-                for (var i = missing.Count - 1; i >= 0; i--)
+                switch (proposed.Action)
                 {
-                    var folder = new ClassFolder { Name = missing[i] };
-                    folder.Add(item);
-                    item = folder;
+                    case ProposalAction.Add:
+                    {
+                        var (parent, absent) = FindClassNode(proposed.ClassPath);
+                        SettingItem item = proposed.Item.Clone(newIds: true);
+                        // The classes that are not there yet: new ones, around the setting.
+                        for (var i = absent.Count - 1; i >= 0; i--)
+                        {
+                            var folder = new ClassFolder { Name = absent[i] };
+                            folder.Add(item);
+                            item = folder;
+                        }
+                        var node = InsertDraft(item, parent);
+                        topLevel |= parent is null;
+                        first ??= FirstLeaf(node);
+                        added++;
+                        break;
+                    }
+                    case ProposalAction.Update:
+                    {
+                        if (NodeById(proposed.TargetId) is not { } node || node.Model.GetType() != proposed.Item.GetType())
+                        {
+                            missing.Add(ScriptCheck.Describe(proposed.Before ?? proposed.Item));
+                            break;
+                        }
+                        node.ApplyContent(proposed.Item); // the draft: the live setting changes on Save
+                        if (PathOf(node.Parent) != proposed.ClassPath)
+                        {
+                            var target = EnsureClassNode(proposed.ClassPath);
+                            MoveTo(node, target);
+                            topLevel |= target is null;
+                        }
+                        first ??= node;
+                        changed++;
+                        break;
+                    }
+                    case ProposalAction.Delete:
+                        if (NodeById(proposed.TargetId) is { } gone)
+                        {
+                            DeleteNode(gone);
+                            deleted++;
+                        }
+                        else missing.Add(ScriptCheck.Describe(proposed.Item));
+                        break;
                 }
-                var node = InsertDraft(item, parent);
-                topLevel |= parent is null;
-                first ??= FirstLeaf(node);
             }
         }
         if (topLevel) RefreshPackages();
@@ -155,14 +198,38 @@ public sealed partial class SettingsEditorViewModel
             for (var p = first.Parent; p is not null; p = p.Parent) p.IsExpanded = true;
             Selected = first;
         }
-        StatusText = $"{settings.Count} setting{(settings.Count == 1 ? "" : "s")} from Claude added: not saved yet (Save keeps them, Revert throws them away).";
-        return settings.Count;
+        var parts = new List<string>();
+        if (added > 0) parts.Add($"{added} added");
+        if (changed > 0) parts.Add($"{changed} changed");
+        if (deleted > 0) parts.Add($"{deleted} deleted");
+        var done = parts.Count == 0 ? "Nothing was applied" : $"In the package editor: {string.Join(", ", parts)}, not saved yet (Save keeps it, Undo or Revert takes it back)";
+        StatusText = done + ".";
+        return done + "." + (missing.Count > 0 ? $" Not found any more (changed or deleted meanwhile): {string.Join(", ", missing)}." : "");
 
         static SettingNodeViewModel FirstLeaf(SettingNodeViewModel node)
         {
             while (node is ClassNodeViewModel { Children.Count: > 0 } c) node = c.Children[0];
             return node;
         }
+    }
+
+    /// <summary>The node of the setting with this id (its live setting's, or a new one's), or null.</summary>
+    private SettingNodeViewModel? NodeById(string? id) =>
+        id is null ? null : AllNodes().FirstOrDefault(n => n.Model.Id == id);
+
+    /// <summary>The class node of <paramref name="path"/>, creating the classes that are missing (as new ones); null: the top level.</summary>
+    private ClassNodeViewModel? EnsureClassNode(string path)
+    {
+        var (node, absent) = FindClassNode(path);
+        foreach (var name in absent) node = (ClassNodeViewModel)InsertDraft(new ClassFolder { Name = name }, node);
+        return node;
+    }
+
+    /// <summary>New settings only (see <see cref="ApplyClaudeChanges"/>); how many were added.</summary>
+    public int AddClaudeDrafts(IReadOnlyList<ProposedSetting> settings)
+    {
+        ApplyClaudeChanges(settings);
+        return settings.Count(s => s.Action == ProposalAction.Add);
     }
 
     /// <summary>The deepest class node on <paramref name="path"/> (null: the top level) and the names below it that are missing.</summary>

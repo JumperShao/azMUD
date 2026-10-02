@@ -203,7 +203,7 @@ public class ClaudeMcpServerTests
             ]}
             """);
         Assert.False(good.IsError);
-        Assert.Contains("Accepted 2 settings", good.Text);
+        Assert.Contains("Accepted (2 to add)", good.Text);
         Assert.Contains("There is already a alias \"eb\" in Food", good.Text); // a duplicate is a warning
         Assert.Same(server.Proposal, proposed);
         Assert.Equal("Eat when hungry.", proposed!.Summary);

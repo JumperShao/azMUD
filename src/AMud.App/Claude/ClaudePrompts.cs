@@ -20,25 +20,46 @@ public static class ClaudePrompts
         - send_to_mud and run_in_session act on the user's REAL session. The user must approve each request, every time.
           Use them only when a live test is really needed and say why in "reason". If the user denies, do not ask again
           for the same thing.
-        - Give new or changed settings with propose_settings (one call with all of them, each with an explanation). Fix
-          any errors it reports and call it again. The user reviews proposals before anything is added; added settings
-          stay unsaved drafts until the user saves them in the package editor.
+        - Give your settings with propose_settings (one call with all of them, each with an explanation): action add for a
+          new one, update (with the id list_settings shows; only the fields that change) to fix or change one of the
+          user's settings, delete to remove one. Prefer updating a setting to adding a second one that does the same.
+          Fix any errors it reports and call it again. The user reviews each change (a before/after for updates) before
+          anything happens; accepted changes stay unsaved drafts until the user saves them in the package editor.
+        - Choose the class of a new setting yourself: the class the user names, else an existing class (list_settings
+          shows them) where it fits with similar settings, else a new class with a short clear name. Do not put
+          settings at the top level unless the user's own settings are kept there.
         - Questions that need no settings: just answer.
         Keep replies short and plain: what you propose, and how to use it.
         """;
 
     /// <summary>
-    /// The user's message with what the pane knows: the class new settings should go in and the setting selected in the
-    /// package editor, when they changed since the last message (or always on the first).
+    /// <see cref="System"/> with the language the user chose for new settings (the <c>ClaudeLanguage</c> preference):
+    /// existing settings keep theirs unless the user asks for a conversion, and a request may name another.
     /// </summary>
-    public static string Turn(string message, string? targetClass, string? selectedSetting, bool first)
+    public static string SystemFor(AMud.Core.Model.ScriptLanguage language) => System + "\n" + (language == AMud.Core.Model.ScriptLanguage.Lua
+        ? """
+          Language: write new settings in Lua (language "lua"; the zs object reaches zScript: get_reference search "zs").
+          When you change an existing setting, keep its language unless the user asks to convert it. If the user asks for
+          zScript in a request, use zScript for it.
+          """
+        : """
+          Language: write new settings in zScript (language "zscript"), as cMUD does and the user's packages are. When you
+          change an existing setting, keep its language unless the user asks to convert it. If the user asks for Lua in a
+          request, use Lua for it.
+          """);
+
+    /// <summary>
+    /// The user's message with what the pane knows: the class and the setting selected in the package editor, when they
+    /// changed since the last message.
+    /// </summary>
+    public static string Turn(string message, string? selectedClass, string? selectedSetting)
     {
         var sb = new StringBuilder();
-        if (first || targetClass is not null || selectedSetting is not null)
+        if (!string.IsNullOrEmpty(selectedClass) || !string.IsNullOrEmpty(selectedSetting))
         {
             sb.AppendLine("[aMUD context]");
-            sb.AppendLine($"New settings go in class: {(string.IsNullOrEmpty(targetClass) ? "(top level)" : targetClass)}");
-            if (!string.IsNullOrEmpty(selectedSetting)) sb.AppendLine($"Selected in the package editor: {selectedSetting}");
+            if (!string.IsNullOrEmpty(selectedClass)) sb.AppendLine($"Class selected in the package editor: {selectedClass}");
+            if (!string.IsNullOrEmpty(selectedSetting)) sb.AppendLine($"Setting selected in the package editor: {selectedSetting}");
             sb.AppendLine("[/aMUD context]");
             sb.AppendLine();
         }

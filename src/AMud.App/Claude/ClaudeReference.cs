@@ -124,9 +124,12 @@ public sealed class ClaudeReference
         - Check every pattern with check_pattern, against real lines from get_scrollback.
 
         ## propose_settings: the fields of a setting
-        - kind: alias | trigger | macro | variable | event | function | button | alarm
-        - explanation: one or two sentences for the user (required).
-        - class: the class path (Combat/Healing); omit it to use the class the user chose. Classes that do not exist are created.
+        - action: add (the default) | update (change setting "id": give only the fields that change) | delete (remove "id")
+        - id: for update and delete, the setting's id from list_settings or get_setting
+        - kind: alias | trigger | macro | variable | event | function | button | alarm (for update, it may be left out)
+        - explanation: one or two sentences for the user (required): what it does, or what the change does and why.
+        - class: the class path (Combat/Healing). Choose it: the class the user names, an existing one that fits, or a new
+          one (created). For update, giving a class moves the setting there.
         - language: zscript (default) | lua
         - alias: name (the command typed), script; options.regex; parameters [$target, ...] (named arguments)
         - trigger: pattern, script; name (an optional ID); options: regex, case_sensitive, prompt (also fire on prompts),
@@ -142,7 +145,7 @@ public sealed class ClaudeReference
         - options.enabled: false adds it switched off.
 
         ## Working method
-        1. get_session_info, then list_settings (the user's conventions; avoid duplicates) and get_variables.
+        1. get_session_info, then list_settings (the user's conventions, the classes, settings to fix) and get_variables.
         2. get_scrollback for the exact text the MUD sends (match it, colours too if it matters).
         3. Write the settings; check_script each script and check_pattern each pattern (test_lines from the scrollback).
         4. Call propose_settings once with all of them. If it reports errors, fix them and call it again.
