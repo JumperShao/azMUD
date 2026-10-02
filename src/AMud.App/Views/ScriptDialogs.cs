@@ -48,6 +48,22 @@ public static class ScriptDialogs
         {
             if (!multiple && list.SelectedIndex >= 0) window.Close((IReadOnlyList<int>)[list.SelectedIndex]);
         };
+        // Enter accepts, as the OK button (the default button) does; the list would take the key for itself otherwise.
+        // A single pick takes the highlighted item; a multiple pick what is ticked. Esc still cancels.
+        list.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            if (e.Key is not (Key.Enter or Key.Return) || e.KeyModifiers != KeyModifiers.None) return;
+            e.Handled = true;
+            if (multiple) window.Close((IReadOnlyList<int>)list.Selection.SelectedIndexes.OrderBy(i => i).ToList());
+            else if (list.SelectedIndex >= 0) window.Close((IReadOnlyList<int>)[list.SelectedIndex]);
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        // The list has the keyboard from the start (arrows choose, Enter accepts), on the preselected item or the first.
+        window.Opened += (_, _) =>
+        {
+            if (!multiple && list.SelectedIndex < 0 && items.Count > 0) list.SelectedIndex = 0;
+            list.Focus();
+            if (list.ContainerFromIndex(Math.Max(0, list.SelectedIndex)) is { } item) item.Focus();
+        };
         window.Content = Layout(caption is { Length: > 0 } ? new TextBlock { Text = caption, TextWrapping = TextWrapping.Wrap } : null, list, Buttons(ok, cancel));
         return window;
     }

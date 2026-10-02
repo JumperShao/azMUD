@@ -227,4 +227,30 @@ public class ScriptingUiTests
             frame.Save(Path.Combine(dir, name), PngBitmapEncoderOptions.Default);
         }
     }
+
+    [AvaloniaFact]
+    public async Task The_pick_dialog_accepts_with_Enter_and_cancels_with_Escape()
+    {
+        var owner = new Window { Width = 400, Height = 300 };
+        owner.Show();
+        var items = new[] { new AMud.Core.Scripting.PickItem("north", "north"), new AMud.Core.Scripting.PickItem("south", "south") };
+
+        // Enter on the highlighted item (the list has the keyboard from the start; Down moves to "south").
+        var dialog = AMud.App.Views.ScriptDialogs.CreatePick("Which way?", items, multiple: false);
+        var shown = dialog.ShowDialog<IReadOnlyList<int>?>(owner);
+        Ui.Drain();
+        dialog.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+        dialog.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        Ui.Drain();
+        Assert.Equal([1], await shown.WaitAsync(TimeSpan.FromSeconds(5))); // (a dialog that ignores Enter never closes)
+
+        // Escape cancels.
+        dialog = AMud.App.Views.ScriptDialogs.CreatePick("Which way?", items, multiple: false);
+        shown = dialog.ShowDialog<IReadOnlyList<int>?>(owner);
+        Ui.Drain();
+        dialog.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Ui.Drain();
+        Assert.Null(await shown.WaitAsync(TimeSpan.FromSeconds(5)));
+        owner.Close();
+    }
 }

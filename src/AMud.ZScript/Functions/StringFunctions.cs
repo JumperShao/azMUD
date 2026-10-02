@@ -244,7 +244,10 @@ internal static partial class FunctionRegistrations
         {
             var attr = long.Parse(words[0], CultureInfo.InvariantCulture);
             if (words.Count == 2) attr |= (long.Parse(words[1], CultureInfo.InvariantCulture) & 7) << 4;
-            return Colors.ToAnsi(Colors.FromAttribute(attr));
+            // A colour number is the whole colour, as cMUD shows it: what an earlier code turned on (the bold of a bright
+            // colour) is reset first, so %ansi(12)Hello%ansi(4)World shows World in plain red, not bright.
+            var code = Colors.ToAnsi(Colors.FromAttribute(attr));
+            return code.StartsWith("\u001b[0", StringComparison.Ordinal) || code.Length == 0 ? code : "\u001b[0;" + code[2..];
         }
         if (words.Any(w => w is "default" or "def" or "reset" or "norm" or "normal") && words.Count == 1) return "\u001b[0m";
         return Colors.TryParse(string.Join(',', words), out var spec) ? Colors.ToAnsi(spec) : "";

@@ -246,6 +246,21 @@ public sealed class OutputCommandTests : ScriptTestBase
     {
         Run("#say %cr%ansi(4)\"[ \"%ansi(12)\"No Results\"%ansi(4)\" ]\"");
         Assert.Equal(["", "[ No Results ]"], Host.Echoes);
+        // A colour number is the whole colour: after the bright %ansi(12), %ansi(4) is plain red again (not bold).
+        var runs = Host.EchoLines[^1].Runs;
+        Assert.True(runs.Single(r => r.Text.Contains("No Results")).Style.Has(AMud.Core.Text.TextAttributes.Bold));
+        Assert.False(runs.Single(r => r.Text.Contains(" ]")).Style.Has(AMud.Core.Text.TextAttributes.Bold));
+    }
+
+    [Fact]
+    public void A_colour_number_resets_what_an_earlier_one_turned_on_so_each_word_is_highlighted()
+    {
+        // The user's cMUD function: the first letter of each word in colour 4, the rest in 4 xor 8 = 12.
+        Run("#FUNCTION ansiHighlight(Input,Color) {#RETURN %subregex($Input,\"\\b(\\w)\",%concat(%ansi($Color),\"\\1\",%ansi(%bitxor($Color,8))))}");
+        Run("#say @ansiHighlight(\"Hello World\", 4)");
+        var runs = Host.EchoLines[^1].Runs.Where(r => r.Text.Length > 0).ToList();
+        Assert.Equal(["H", "ello ", "W", "orld"], runs.Select(r => r.Text));
+        Assert.Equal([false, true, false, true], runs.Select(r => r.Style.Has(AMud.Core.Text.TextAttributes.Bold)));
     }
 }
 
