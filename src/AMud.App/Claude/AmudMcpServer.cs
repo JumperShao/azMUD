@@ -195,12 +195,18 @@ public sealed class AmudMcpServer
             ["type"] = "object",
             ["properties"] = new JsonObject
             {
+                ["action"] = new JsonObject
+                {
+                    ["type"] = "string", ["enum"] = new JsonArray("add", "update", "delete"),
+                    ["description"] = "add (default): a new setting; update: change the existing setting \"id\" (give only the fields that change); delete: remove setting \"id\"",
+                },
+                ["id"] = Prop("string", "for update and delete: the setting's id from list_settings or get_setting"),
                 ["kind"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray([.. ClaudeProposals.Kinds.Select(k => (JsonNode?)k)]) },
                 ["name"] = Prop("string", "alias name, variable/function name, macro key (F1, CTRL-A), event name, trigger ID (optional)"),
                 ["pattern"] = Prop("string", "trigger pattern (zScript pattern syntax, or a regex with options.regex); alarm time (*5, +10, 10:30)"),
                 ["script"] = Prop("string", "the commands (zScript unless language is lua)"),
                 ["language"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("zscript", "lua") },
-                ["class"] = Prop("string", "class path such as Combat/Healing; omit for the class the user chose"),
+                ["class"] = Prop("string", "class path such as Combat/Healing: an existing class that fits, the one the user named, or a new one (created); for update, giving one moves the setting"),
                 ["value"] = Prop("string", "variable value"),
                 ["caption"] = Prop("string", "button caption"),
                 ["parameters"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["description"] = "named parameters ($target) of an alias, function or event" },
@@ -209,9 +215,9 @@ public sealed class AmudMcpServer
                     ["type"] = "object",
                     ["description"] = "trigger: regex, case_sensitive, prompt, newline, repeat, stop, verbatim, input, color; alias: regex; variable: type; button: toggle, off_caption, off_script; any: enabled, priority",
                 },
-                ["explanation"] = Prop("string", "one or two sentences for the user: what it does and how to use it"),
+                ["explanation"] = Prop("string", "one or two sentences for the user: what it does and how to use it (for update and delete: what changes and why)"),
             },
-            ["required"] = new JsonArray("kind", "explanation"),
+            ["required"] = new JsonArray("explanation"),
         };
         return
         [
@@ -236,15 +242,20 @@ public sealed class AmudMcpServer
             Tool("get_variables", "The session's variables and their values (long values are cut).",
                 Schema(new JsonObject { ["filter"] = Prop("string", "only variables whose name contains this") })),
             Tool("list_settings",
-                "The settings that exist (as edited in the package editor): kind, name or pattern, class. Use it to avoid " +
-                "duplicates and to follow the user's naming and class conventions.",
+                "The settings that exist (as edited in the package editor): id, kind, name or pattern, class. Use it to find " +
+                "settings to fix (update them by id), to avoid duplicates and to follow the user's naming and class conventions.",
                 Schema(new JsonObject
                 {
                     ["kind"] = Prop("string", "alias, trigger, macro, variable, event, function, button, alarm, class..."),
                     ["class"] = Prop("string", "only this class path and its sub-classes"),
                 })),
-            Tool("get_setting", "One existing setting in full (its script and options), by name, pattern, key or caption.",
-                Schema(new JsonObject { ["name"] = Prop("string", "the name"), ["kind"] = Prop("string", "its kind, if several share the name") }, "name")),
+            Tool("get_setting", "One existing setting in full (its id, script and options), by id, or by name, pattern, key or caption.",
+                Schema(new JsonObject
+                {
+                    ["id"] = Prop("string", "the id from list_settings"),
+                    ["name"] = Prop("string", "the name"),
+                    ["kind"] = Prop("string", "its kind, if several share the name"),
+                })),
             Tool("check_script",
                 "Checks a script with aMUD's real compiler (the zScript parser or the Lua compiler): errors, warnings and zMUD-only constructs.",
                 Schema(new JsonObject
@@ -329,8 +340,9 @@ public sealed class AmudMcpServer
                     ["wait_ms"] = Prop("integer", "how long to collect the output (default 1500, at most 5000)"),
                 }, "actions", "reason")),
             Tool("propose_settings",
-                "Your answer: the settings to add, each with an explanation. aMUD checks them; errors come back for you to fix " +
-                "(call again with the corrected list). The user reviews them before anything is saved; nothing is sent to the MUD.",
+                "Your answer: the settings to add, change (action update, by id) or delete, each with an explanation. aMUD checks " +
+                "them; errors come back for you to fix (call again with the corrected list). The user sees each change as a " +
+                "before/after and decides; nothing is saved or sent to the MUD by this.",
                 Schema(new JsonObject
                 {
                     ["settings"] = new JsonObject { ["type"] = "array", ["items"] = setting },
@@ -358,7 +370,7 @@ public sealed class AmudMcpServer
                 "get_scrollback" => Scrollback(args),
                 "get_variables" => Result(Variables(Str(args, "filter"))),
                 "list_settings" => Result(ListSettings(Str(args, "kind"), Str(args, "class"))),
-                "get_setting" => GetSetting(Str(args, "name") ?? "", Str(args, "kind")),
+                "get_setting" => GetSetting(Str(args, "id"), Str(args, "name"), Str(args, "kind")),
                 "check_script" => CheckScript(Str(args, "script") ?? "", Str(args, "language")),
                 "check_pattern" => CheckPattern(args),
                 "simulate" => Simulate(args),
@@ -478,6 +490,7 @@ public sealed class AmudMcpServer
                 sb.AppendLine("… (more: narrow it with kind or class)");
                 break;
             }
+            if (s.Id.Length > 0) sb.Append(_context.ShortId(s)).Append("  ");
             sb.Append(s.Kind).Append(' ').Append(Cut(s.Name, 120));
             if (s.Kind == "trigger" && s.Fields.FirstOrDefault(f => f.Key == "pattern").Value is { } pattern && pattern != s.Name) sb.Append("  pattern=").Append(Cut(pattern, 120));
             if (s.ClassPath.Length > 0) sb.Append("  [").Append(s.ClassPath).Append(']');
@@ -489,15 +502,19 @@ public sealed class AmudMcpServer
         return count == 0 ? "No settings match." : sb.ToString();
     }
 
-    private JsonObject GetSetting(string name, string? kind)
+    private JsonObject GetSetting(string? id, string? name, string? kind)
     {
-        var matches = _context.Settings.Where(s => string.Equals(s.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)
+        List<ClaudeSettingInfo> matches;
+        if (id is { Length: > 0 }) matches = _context.FindById(id) is { } found ? [found] : [];
+        else if (name is { Length: > 0 })
+            matches = _context.Settings.Where(s => string.Equals(s.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)
                                                    && (kind is null || string.Equals(s.Kind, kind, StringComparison.OrdinalIgnoreCase))).ToList();
-        if (matches.Count == 0) return Result($"No setting \"{name}\". list_settings shows what there is.", isError: true);
+        else return Result("Give the setting's id or name.", isError: true);
+        if (matches.Count == 0) return Result($"No setting \"{id ?? name}\". list_settings shows what there is.", isError: true);
         var sb = new StringBuilder();
         foreach (var s in matches.Take(5))
         {
-            sb.AppendLine($"{s.Kind} \"{s.Name}\"" + (s.ClassPath.Length > 0 ? $" in {s.ClassPath}" : "") + (s.Enabled ? "" : " (disabled)"));
+            sb.AppendLine($"{s.Kind} \"{s.Name}\"" + (s.Id.Length > 0 ? $" (id {_context.ShortId(s)})" : "") + (s.ClassPath.Length > 0 ? $" in {s.ClassPath}" : "") + (s.Enabled ? "" : " (disabled)"));
             foreach (var (key, value) in s.Fields) sb.AppendLine($"  {key}: {Cut(value, 2000)}");
             if (s.Script is { } script)
             {
@@ -567,15 +584,18 @@ public sealed class AmudMcpServer
     private JsonObject Simulate(JsonObject args)
     {
         if (_simulator is null) return Result("Simulation is not available here.", isError: true);
-        IReadOnlyList<(SettingItem, string)> settings;
+        IReadOnlyList<ProposedSetting> proposed;
         if (args["settings"] is JsonArray { Count: > 0 })
         {
             var result = ClaudeProposals.Validate(new JsonObject { ["settings"] = args["settings"]!.DeepClone() }, _context);
             if (!result.IsValid)
                 return Result("The settings to simulate are not valid:\n- " + string.Join("\n- ", result.Errors), isError: true);
-            settings = result.Settings.Select(p => (p.Item, p.ClassPath)).ToList();
+            proposed = result.Settings;
         }
-        else settings = Proposal?.Settings.Select(p => (p.Item, p.ClassPath)).ToList() ?? [];
+        else proposed = Proposal?.Settings ?? [];
+        // Changed and deleted settings leave the sandbox's copy first; added and changed ones go in.
+        var settings = proposed.Where(p => p.Action != ProposalAction.Delete).Select(p => (p.Item, p.ClassPath)).ToList();
+        var removed = proposed.Select(p => p.TargetId).OfType<string>().ToList();
 
         var steps = new List<SimulationStep>();
         if (args["mud_lines"] is JsonArray mud)
@@ -598,8 +618,8 @@ public sealed class AmudMcpServer
             foreach (var (name, value) in vars)
                 if (ClaudeProposals.Text(value) is { } text) variables[name] = text;
         }
-        var title = settings.Count == 0 ? "Simulation (the session's settings)" : $"Simulation ({settings.Count} setting{(settings.Count == 1 ? "" : "s")})";
-        var simulation = _simulator.Run(settings, steps, variables, title);
+        var title = proposed.Count == 0 ? "Simulation (the session's settings)" : $"Simulation ({proposed.Count} change{(proposed.Count == 1 ? "" : "s")})";
+        var simulation = _simulator.Run(settings, steps, variables, title, removed);
         SimulationRan?.Invoke(simulation);
         return Result(simulation.ToText(Flag(args, "colors")));
     }
@@ -687,7 +707,8 @@ public sealed class AmudMcpServer
         LastProposalErrors = [];
         Proposed?.Invoke(result);
         var warnings = result.Settings.SelectMany(s => s.Warnings.Select(w => $"{ScriptCheck.Describe(s.Item)}: {w}")).ToList();
-        return Result($"Accepted {result.Settings.Count} setting{(result.Settings.Count == 1 ? "" : "s")}; the user will review them." +
+        var counts = string.Join(", ", result.Settings.GroupBy(s => s.Action).Select(g => $"{g.Count()} to {g.Key.ToString().ToLowerInvariant()}"));
+        return Result($"Accepted ({counts}); the user will review each one." +
                       (warnings.Count > 0 ? "\nWarnings (shown to the user; fix them with another propose_settings if you can):\n- " + string.Join("\n- ", warnings) : "") +
                       "\nNow end with a one-line summary.");
     }

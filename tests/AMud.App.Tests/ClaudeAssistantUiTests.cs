@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using AMud.App.Claude;
 using AMud.App.Preferences;
 using AMud.App.Tests.Support;
+using AMud.App.Controls;
 using AMud.App.ViewModels;
 using AMud.App.Views;
 using AMud.Core.Model;
@@ -129,22 +130,21 @@ public class ClaudeAssistantUiTests
         editor.AskClaudeCommand.Execute(null);
         await Ui.WaitUntil(() => rig.InputFocused, what: "the message box focused");
         Assert.True(rig.Tab.Layout.IsOpen(rig.Tab.Layout.Claude));
-        Assert.Equal("Food", rig.Chat.TargetClass);
+        Assert.Equal("Food", rig.Chat.SelectedClass);
         Assert.Contains("alias \"eb\"", rig.Chat.SelectedSetting);
-        Assert.Contains("Food", rig.Chat.ClassChoices);
 
         // The first message carries the context.
         rig.Chat.InputText = "make it eat two";
         rig.Chat.SendCommand.Execute(null);
         await Ui.WaitUntil(() => rig.Chat.IsIdle && rig.Runner.Requests.Count == 1, what: "the turn");
         var request = rig.Runner.Requests[0];
-        Assert.Contains("New settings go in class: Food", request.Prompt);
-        Assert.Contains("Selected in the package editor: alias \"eb\" (Food)", request.Prompt);
+        Assert.Contains("Class selected in the package editor: Food", request.Prompt);
+        Assert.Contains("Setting selected in the package editor: alias \"eb\" (Food)", request.Prompt);
         Assert.EndsWith("make it eat two", request.Prompt);
         Assert.False(request.Resume);
-        Assert.Equal(ClaudePrompts.System, request.SystemPrompt);
+        Assert.Equal(ClaudePrompts.SystemFor(ScriptLanguage.ZScript), request.SystemPrompt);
         Assert.Contains(rig.Chat.Items.OfType<ChatMessageViewModel>(), m => m.IsAssistant && m.Text == "OK");
-        Assert.Equal("Model: claude-test", rig.Chat.ModelCaption);
+        Assert.Equal("claude-test", rig.Chat.ModelCaption);
     }
 
     [AvaloniaFact]
@@ -195,9 +195,9 @@ public class ClaudeAssistantUiTests
         Assert.Equal("Eat when hungry.", card.Summary);
         Assert.Empty(rig.Profile.All<Trigger>()); // nothing yet
 
-        card.AddToPackage();
+        card.Apply();
         Assert.False(card.IsPending);
-        Assert.Contains("unsaved drafts", card.Outcome);
+        Assert.Contains("2 added, not saved yet", card.Outcome);
         var editor = rig.Harness.Windows.SettingsEditors[^1];
         Assert.True(editor.IsDirty);
         var trigger = editor.AllNodes().Single(n => n.Current is Trigger);
@@ -216,7 +216,7 @@ public class ClaudeAssistantUiTests
         await rig.Chat.SendAsync("again");
         var second = rig.Chat.Items.OfType<ChatProposalViewModel>().Last();
         second.Settings[1].IsIncluded = false; // only the trigger
-        second.AddToPackage();
+        second.Apply();
         Assert.Equal(2, editor.AllNodes().Count(n => n.Current is Trigger));
         editor.Revert();
         Assert.Single(rig.Profile.All<Trigger>());
@@ -224,7 +224,7 @@ public class ClaudeAssistantUiTests
         await rig.Chat.SendAsync("once more");
         var third = rig.Chat.Items.OfType<ChatProposalViewModel>().Last();
         third.Discard();
-        Assert.False(third.AddToPackageCommand.CanExecute(null));
+        Assert.False(third.ApplyCommand.CanExecute(null));
         Assert.False(editor.IsDirty);
     }
 
@@ -365,7 +365,7 @@ public class ClaudeAssistantUiTests
         var prefs = vm.CreatePreferencesViewModel();
         Assert.Contains(prefs.Nodes, n => n.Category == "Agents");
         Assert.True(prefs.ShowPage("Agents/Claude"));
-        Assert.Equal(["ClaudeModel", "ClaudeModelOther", "ClaudeEffort", "ClaudeScrollback", "ClaudeTimeout"], prefs.VisibleItems.Select(i => i.Definition.Id));
+        Assert.Equal(["ClaudeModel", "ClaudeModelOther", "ClaudeEffort", "ClaudeLanguage", "ClaudeScrollback", "ClaudeTimeout"], prefs.VisibleItems.Select(i => i.Definition.Id));
     }
 
     [AvaloniaFact]
@@ -424,6 +424,179 @@ public class ClaudeAssistantUiTests
         box.SelectionStart = box.SelectionEnd = 0;
         rig.Window.SelectAll();
         Assert.Equal("write me a trigger", box.SelectedText);
+        Assert.False(rig.Window.ActiveView!.Output.HasSelection);
+    }
+
+    // ------------------------------------------------------------------ changes to existing settings
+
+    /// <summary>A turn that proposes <paramref name="json"/> (the settings array).</summary>
+    private static void Proposes(Rig rig, string json) =>
+        rig.Runner.Turn = (request, progress, _) =>
+        {
+            var (text, isError) = FakeClaudeRunner.Call(request.Server, "propose_settings", JsonNode.Parse(json)!.AsObject());
+            Assert.False(isError, text);
+            progress?.Report(new ClaudeEvent(ClaudeEventKind.Text, "Here."));
+            return Task.FromResult(new ClaudeRunResult(true, "Here.", null));
+        };
+
+    [AvaloniaFact]
+    public async Task A_change_shows_its_before_and_after_and_Apply_makes_it_an_undoable_draft()
+    {
+        await using var rig = await Rig.StartAsync();
+        var eb = (Alias)rig.Profile.Root.FindClass("Food")!.Children[0];
+        Proposes(rig, $$"""
+            {"settings":[{"action":"update","id":"{{eb.Id}}","script":"get bread bag\neat bread","explanation":"Takes the bread out of the bag first."}]}
+            """);
+        await rig.Chat.SendAsync("eb should take the bread out of my bag");
+        var card = Assert.Single(rig.Chat.Items.OfType<ChatProposalViewModel>());
+        Assert.Equal("Proposed: 1 change", card.Heading);
+        Assert.Equal("Apply changes", card.ApplyCaption);
+        var row = Assert.Single(card.Settings);
+        Assert.Equal("Change", row.ActionLabel);
+        Assert.Equal(
+            [new DiffLine(DiffKind.Added, "get bread bag"), new DiffLine(DiffKind.Same, "eat bread")],
+            row.ScriptDiff);
+        Assert.Equal("eat bread", eb.Script); // nothing happens before Apply
+
+        card.Apply();
+        Assert.False(card.IsPending);
+        Assert.Contains("1 changed", card.Outcome);
+        var editor = rig.Harness.Windows.SettingsEditors[^1];
+        var node = editor.AllNodes().Single(n => ReferenceEquals(n.Model, eb));
+        Assert.True(node.IsModified);
+        Assert.Equal("get bread bag\neat bread", ((Alias)node.Current).Script);
+        Assert.Equal("eat bread", eb.Script); // a draft: the live alias changes on Save
+        editor.Undo();
+        Assert.False(editor.AllNodes().Single(n => ReferenceEquals(n.Model, eb)).IsModified);
+        editor.Redo();
+        editor.Save();
+        Assert.Equal("get bread bag\neat bread", eb.Script);
+    }
+
+    [AvaloniaFact]
+    public async Task A_deletion_is_an_unsaved_deletion_and_the_card_can_change_a_new_settings_class()
+    {
+        await using var rig = await Rig.StartAsync();
+        var eb = (Alias)rig.Profile.Root.FindClass("Food")!.Children[0];
+        Proposes(rig, $$"""
+            {"settings":[
+              {"action":"delete","id":"{{eb.Id}}","explanation":"The new trigger does it."},
+              {"kind":"trigger","pattern":"^You are hungry","script":"eat bread","class":"Food","explanation":"Eats when hungry."}]}
+            """);
+        await rig.Chat.SendAsync("replace eb with a trigger");
+        var card = Assert.Single(rig.Chat.Items.OfType<ChatProposalViewModel>());
+        Assert.Equal("Proposed: 1 new, 1 deletion", card.Heading);
+        Assert.False(card.Settings[0].CanEditClass);
+        card.Settings[1].ClassPath = "Snacks/Hunger"; // the user's choice of class over Claude's
+        card.Apply();
+        var editor = rig.Harness.Windows.SettingsEditors[^1];
+        Assert.DoesNotContain(editor.AllNodes(), n => ReferenceEquals(n.Model, eb));
+        Assert.NotNull(rig.Profile.FindAlias("eb")); // until Save
+        Assert.Equal("Snacks/Hunger", SettingsEditorViewModel.PathOf(editor.AllNodes().Single(n => n.Current is Trigger).Parent));
+        editor.Save();
+        Assert.Null(rig.Profile.FindAlias("eb"));
+        Assert.Equal("Snacks/Hunger", Assert.Single(rig.Profile.All<Trigger>()).ClassPath);
+    }
+
+    // ------------------------------------------------------------------ conversations, model, effort, language
+
+    [AvaloniaFact]
+    public async Task Conversations_are_kept_and_can_be_switched_and_a_new_one_does_not_lose_the_old()
+    {
+        await using var rig = await Rig.StartAsync();
+        await rig.Chat.SendAsync("first question about triggers");
+        var first = rig.Chat.Current;
+        Assert.Equal("first question about triggers", first.Title);
+        Assert.Equal(first.Title, rig.Chat.Title);
+
+        rig.Chat.NewChatCommand.Execute(null);
+        Assert.Equal(2, rig.Chat.Conversations.Count);
+        Assert.True(rig.Chat.Current.IsEmpty);
+        Assert.Equal(ClaudeConversation.UntitledTitle, rig.Chat.Title);
+        rig.Chat.NewChatCommand.Execute(null); // an empty one is reused
+        Assert.Equal(2, rig.Chat.Conversations.Count);
+        await rig.Chat.SendAsync("second question");
+        Assert.Same(rig.Chat.Conversations[0], rig.Chat.Current); // the most recent first
+
+        // Back to the first: its messages, and the next message continues its CLI conversation.
+        rig.Chat.OpenConversationCommand.Execute(first);
+        Assert.Same(first, rig.Chat.Current);
+        Assert.Contains(rig.Chat.Items.OfType<ChatMessageViewModel>(), m => m.IsUser && m.Text == "first question about triggers");
+        await rig.Chat.SendAsync("and a follow-up");
+        Assert.Equal((first.Id, true), (rig.Runner.Requests[^1].SessionId, rig.Runner.Requests[^1].Resume));
+
+        // The header's menu lists them, the current one ticked.
+        var pane = rig.Pane ?? await OpenPane(rig);
+        pane.BuildConversationsMenu();
+        var items = pane.ConversationsMenu.Items.OfType<MenuItem>().ToList();
+        Assert.Equal($"{first.Title}  ·  {first.WhenText}", items[0].Header); // the one used last first
+        Assert.True(items.Single(i => i.ToggleType == MenuItemToggleType.Radio && ReferenceEquals(i.CommandParameter, first)).IsChecked);
+        Assert.Contains(items, i => (string?)i.Header == "New conversation");
+
+        // Kept with the session: a new pane (aMUD started again) has them, newest first.
+        var again = new ClaudeChatViewModel(rig.Chat.Host);
+        Assert.Equal(["first question about triggers", "second question"], again.Conversations.Select(c => c.Title));
+        Assert.Contains(again.Conversations[0].Items.OfType<ChatMessageViewModel>(), m => m.IsUser && m.Text == "and a follow-up");
+
+        rig.Chat.DeleteConversationCommand.Execute(first);
+        Assert.DoesNotContain(first, rig.Chat.Conversations);
+    }
+
+    [AvaloniaFact]
+    public async Task The_more_menu_sets_the_model_and_effort_and_the_language_preference_reaches_Claude()
+    {
+        await using var rig = await Rig.StartAsync();
+        var pane = await OpenPane(rig);
+        pane.BuildMoreMenu();
+        var model = pane.MoreMenu.Items.OfType<MenuItem>().Single(i => (string?)i.Header == "Model");
+        var effort = pane.MoreMenu.Items.OfType<MenuItem>().Single(i => (string?)i.Header == "Effort");
+        Assert.True(model.Items.OfType<MenuItem>().Single(i => (string?)i.Header == "Default").IsChecked);
+        model.Items.OfType<MenuItem>().Single(i => (string?)i.Header == "Sonnet").Command!.Execute(rig.Chat.ModelChoices.Single(m => m.Value == "sonnet"));
+        rig.Chat.ChooseEffortCommand.Execute(ClaudeChatViewModel.EffortLevels.Single(e => e.Value == "high"));
+        Assert.Equal("Sonnet · high effort", rig.Chat.ModelCaption);
+        Assert.Equal(6, effort.Items.Count);
+
+        rig.Tab.Preference(AMud.App.Preferences.PreferenceCatalog.ClaudeLanguageId, "lua");
+        await rig.Chat.SendAsync("an alias please");
+        var request = rig.Runner.Requests[^1];
+        Assert.Equal(("sonnet", "high"), (request.Model, request.Effort));
+        Assert.Contains("write new settings in Lua", request.SystemPrompt);
+        rig.Tab.Preference(AMud.App.Preferences.PreferenceCatalog.ClaudeLanguageId, "zscript");
+        await rig.Chat.SendAsync("another");
+        Assert.Contains("write new settings in zScript", rig.Runner.Requests[^1].SystemPrompt);
+    }
+
+    private static async Task<ClaudeChatView> OpenPane(Rig rig)
+    {
+        rig.Tab.AskClaude();
+        await Ui.WaitUntil(() => rig.Pane is not null, what: "the pane");
+        return rig.Pane!;
+    }
+
+    [AvaloniaFact]
+    public async Task Claudes_Markdown_reply_is_rendered_and_its_text_can_be_selected_and_copied()
+    {
+        await using var rig = await Rig.StartAsync();
+        rig.Runner.Turn = (_, progress, _) =>
+        {
+            progress?.Report(new ClaudeEvent(ClaudeEventKind.Text, "Use `eb` to **eat**.\n\n```zscript\nget bread bag\n```"));
+            return Task.FromResult(new ClaudeRunResult(true, "", null));
+        };
+        var pane = await OpenPane(rig);
+        await rig.Chat.SendAsync("how do I eat?");
+        await Ui.WaitUntil(() => pane.GetVisualDescendants().OfType<MarkdownTextBlock>().Any(), what: "the reply rendered");
+        var paragraph = pane.GetVisualDescendants().OfType<MarkdownTextBlock>().First(t => t.IsEffectivelyVisible);
+        var shown = string.Concat(paragraph.Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text));
+        Assert.Equal("Use eb to eat.", shown); // no backticks, no asterisks
+        Assert.Contains(pane.GetVisualDescendants().OfType<SelectableTextBlock>(), t => t.Text == "get bread bag");
+
+        // The window's Edit › Select All and Copy act on the text that has the keyboard.
+        paragraph.Focus();
+        Ui.Drain();
+        rig.Window.SelectAll();
+        Assert.Equal("Use eb to eat.", paragraph.SelectedText);
+        await rig.Window.CopyAsync();
+        await Ui.WaitUntil(() => rig.Window.Clipboard!.TryGetTextAsync().GetAwaiter().GetResult() == "Use eb to eat.", what: "the reply's text copied");
         Assert.False(rig.Window.ActiveView!.Output.HasSelection);
     }
 }

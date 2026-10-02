@@ -79,6 +79,15 @@
   <!-- Ask Claude (the Claude assistant): a large four-point sparkle with a small one below it. -->
   <StreamGeometry x:Key="EditorIconClaude">F1 M10,1.5 C10.7,7.1 12.6,9 18.5,9.8 C12.6,10.6 10.7,12.5 10,18.1 C9.3,12.5 7.4,10.6 1.5,9.8 C7.4,9 9.3,7.1 10,1.5 Z M18.4,13.2 C18.75,15.75 19.65,16.65 22.5,17 C19.65,17.35 18.75,18.25 18.4,20.8 C18.05,18.25 17.15,17.35 14.3,17 C17.15,16.65 18.05,15.75 18.4,13.2 Z</StreamGeometry>
 
+  <!-- More (a menu of options): three dots in a row. -->
+  <StreamGeometry x:Key="EditorIconMore">F1 M3,12 A2.2,2.2 0 1 1 7.4,12 A2.2,2.2 0 1 1 3,12 Z M9.8,12 A2.2,2.2 0 1 1 14.2,12 A2.2,2.2 0 1 1 9.8,12 Z M16.6,12 A2.2,2.2 0 1 1 21,12 A2.2,2.2 0 1 1 16.6,12 Z</StreamGeometry>
+
+  <!-- A drop-down's chevron. -->
+  <StreamGeometry x:Key="EditorIconChevronDown">F1 M4.6,8.2 L12,15.6 L19.4,8.2 L21.2,10 L12,19.2 L2.8,10 Z</StreamGeometry>
+
+  <!-- A new conversation: a speech bubble with a plus. -->
+  <StreamGeometry x:Key="EditorIconNewChat">F0 M5,3 H19 A3,3 0 0 1 22,6 V15 A3,3 0 0 1 19,18 H10 L5.5,21.8 V18 H5 A3,3 0 0 1 2,15 V6 A3,3 0 0 1 5,3 Z M10.9,6.5 V9.4 H8 V11.6 H10.9 V14.5 H13.1 V11.6 H16 V9.4 H13.1 V6.5 Z</StreamGeometry>
+
   <StreamGeometry x:Key="EditorIconCheckSyntax">F0 M2,12 A10,10 0 1 1 22,12 A10,10 0 1 1 2,12 Z M6.4,12.4 L8.3,10.5 L10.8,13 L15.9,7.9 L17.8,9.8 L10.8,16.8 Z</StreamGeometry>
 
   <!-- The wizards (Pattern Wizard, Script Wizard): a magic wand with its tip apart, and three sparkles. -->

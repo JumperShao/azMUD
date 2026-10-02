@@ -95,6 +95,11 @@ public sealed partial class SessionViewModel
 
         public TimeSpan Timeout => TimeSpan.FromMinutes(Math.Max(1, owner.Shell.Prefs.GetInt(PreferenceCatalog.ClaudeTimeoutId, Profile)));
 
+        public ScriptLanguage PreferredLanguage => PreferenceCatalog.ClaudeLanguage(owner.Shell.Prefs, Profile);
+
+        /// <summary>The session folder's <c>claude-conversations.json</c> (none without a session).</summary>
+        public string? ConversationsFile => Profile is { } p ? Path.Combine(AMud.App.Services.AppPaths.SessionDirectory(p), "claude-conversations.json") : null;
+
         public void ShowPane() => owner.ShowClaudePane();
 
         public ILiveSessionHost? Live => owner._session is null ? null : this;
@@ -122,10 +127,11 @@ public sealed partial class SessionViewModel
                 ScrollbackSource = ShareScrollback ? ScrollbackSource(owner.Output.FirstIndex) : () => null,
                 Variables = variables,
                 Settings = editor?.ClaudeSettings()
-                           ?? profile?.Root.Descendants().Where(i => i is not ClassFolder).Select(i => ClaudeContextSnapshot.Describe(i, i.ClassPath)).ToList()
+                           ?? profile?.Root.Descendants().Where(i => i is not ClassFolder).Select(i => ClaudeContextSnapshot.DescribeWithItem(i.Clone(newIds: false), i.ClassPath)).ToList()
                            ?? [],
                 Classes = ClassPaths(),
                 TargetClass = targetClass,
+                DefaultLanguage = PreferredLanguage,
             };
         }
 
@@ -179,11 +185,10 @@ public sealed partial class SessionViewModel
             return Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ClaudeChatViewModel.Timed(f)).GetAwaiter().GetResult();
         }
 
-        public string AddToPackage(IReadOnlyList<ProposedSetting> settings)
+        public string ApplyToPackage(IReadOnlyList<ProposedSetting> settings)
         {
-            if (owner.OpenSettingsEditor() is not { } editor) return "There is no session to add them to: open one first.";
-            var added = editor.AddClaudeDrafts(settings);
-            return $"Added {added} setting{(added == 1 ? "" : "s")} to the package editor as unsaved drafts: Save there keeps them.";
+            if (owner.OpenSettingsEditor() is not { } editor) return "There is no session to change: open one first.";
+            return editor.ApplyClaudeChanges(settings);
         }
 
         // ------------------------------------------------------------------ the live session (behind Allow / Deny)

@@ -12,8 +12,10 @@ public sealed record ClaudeScrollbackLine(string Text, string Colored);
 public sealed record ClaudeVariableInfo(string Name, string Value, string Type, string ClassPath);
 
 /// <summary>A setting as Claude sees it (<c>list_settings</c>, <c>get_setting</c>): its kind, name, class and fields.</summary>
+/// <param name="Id">The setting's own id (<see cref="SettingItem.Id"/>): how an update or delete names it.</param>
+/// <param name="Item">A detached copy of the setting as edited (an update starts from it); null for a description only.</param>
 public sealed record ClaudeSettingInfo(string Kind, string Name, string ClassPath, bool Enabled, string? Language, string? Script,
-    IReadOnlyList<KeyValuePair<string, string>> Fields);
+    IReadOnlyList<KeyValuePair<string, string>> Fields, string Id = "", SettingItem? Item = null);
 
 /// <summary>The session as Claude sees it (<c>get_session_info</c>).</summary>
 public sealed record ClaudeSessionInfo(string SessionName, string Host, int Port, bool Connected, bool GmcpActive,
@@ -61,8 +63,53 @@ public sealed partial class ClaudeContextSnapshot
     /// <summary>Where new settings go unless a proposal names a class ("" = the top level).</summary>
     public string TargetClass { get; init; } = "";
 
+    /// <summary>The language new settings are written in unless the proposal says otherwise (the <c>ClaudeLanguage</c> preference).</summary>
+    public ScriptLanguage DefaultLanguage { get; init; } = ScriptLanguage.ZScript;
+
     /// <summary>Settings are checked with zMUD's operators (the session's zMUD compatibility).</summary>
     public bool ZMudCompatible => Session.ZMudCompatible;
+
+    private Dictionary<ClaudeSettingInfo, string>? _shortIds;
+
+    /// <summary>
+    /// The id Claude sees for a setting: the start of its id, as long as it takes to be unique (8 characters or more), so
+    /// list_settings stays short; <see cref="FindById"/> takes it or the whole id.
+    /// </summary>
+    public string ShortId(ClaudeSettingInfo setting)
+    {
+        if (_shortIds is null)
+        {
+            var map = new Dictionary<ClaudeSettingInfo, string>(ReferenceEqualityComparer.Instance);
+            var all = Settings.Where(x => x.Id.Length > 0).ToList();
+            foreach (var x in all)
+            {
+                var length = Math.Min(8, x.Id.Length);
+                while (length < x.Id.Length && all.Any(y => !ReferenceEquals(x, y) && y.Id.StartsWith(x.Id[..length], StringComparison.Ordinal))) length++;
+                map[x] = x.Id[..length];
+            }
+            _shortIds = map;
+        }
+        return _shortIds.TryGetValue(setting, out var id) ? id : setting.Id;
+    }
+
+    /// <summary>The setting with this id (the whole id, or the start <see cref="ShortId"/> gives when it is unique); null when none.</summary>
+    public ClaudeSettingInfo? FindById(string id)
+    {
+        id = id.Trim();
+        if (id.Length == 0) return null;
+        var exact = Settings.FirstOrDefault(x => x.Id == id);
+        if (exact is not null) return exact;
+        var matches = Settings.Where(x => x.Id.Length > 0 && x.Id.StartsWith(id, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+        return matches.Count == 1 && id.Length >= 6 ? matches[0] : null;
+    }
+
+    /// <summary>The name a kind has for Claude (<c>alias</c>, <c>statusbar</c>…).</summary>
+    public static string KindName(SettingKind kind) => kind switch
+    {
+        SettingKind.StatusBar => "statusbar",
+        SettingKind.TabWord => "tabword",
+        var k => k.ToString().ToLowerInvariant(),
+    };
 
     /// <summary>The settings of <paramref name="kind"/> (any when null) in <paramref name="classPath"/> and its sub-classes (any when null).</summary>
     public IEnumerable<ClaudeSettingInfo> SettingsOf(string? kind, string? classPath) =>
@@ -144,12 +191,7 @@ public sealed partial class ClaudeContextSnapshot
                 break;
         }
         F("comment", item.Comment);
-        var kind = item.Kind switch
-        {
-            SettingKind.StatusBar => "statusbar",
-            SettingKind.TabWord => "tabword",
-            var k => k.ToString().ToLowerInvariant(),
-        };
+        var kind = KindName(item.Kind);
         var name = item switch
         {
             Trigger t when t.Name.Length == 0 => t.Pattern,
@@ -157,8 +199,12 @@ public sealed partial class ClaudeContextSnapshot
             EventSetting e when e.Name.Length == 0 => e.EventName,
             _ => item.Name,
         };
-        return new ClaudeSettingInfo(kind, name, classPath, item.Enabled, language, script, fields);
+        return new ClaudeSettingInfo(kind, name, classPath, item.Enabled, language, script, fields, item.Id);
     }
+
+    /// <summary><see cref="Describe"/> with the setting itself kept (a detached copy: updates start from it).</summary>
+    public static ClaudeSettingInfo DescribeWithItem(SettingItem detached, string classPath) =>
+        Describe(detached, classPath) with { Item = detached };
 
     /// <summary>A variable name that probably holds a secret.</summary>
     public static bool IsSecretName(string name) => SecretName().IsMatch(name);

@@ -2,13 +2,17 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AMud.App.ViewModels"
              xmlns:v="using:AMud.App.Views"
+             xmlns:c="using:AMud.App.Controls"
+             xmlns:cl="using:AMud.App.Claude"
              x:Class="AMud.App.Views.ClaudeChatView"
              x:DataType="vm:ClaudeChatViewModel">
   <!--
-    The Claude assistant (a dock tool, ClaudeChatViewModel): the conversation, newest at the bottom, with Claude's replies,
-    what it is doing, and cards for its proposals (Add to package / Discard), its sandbox simulations and its requests to
-    act in the live session (Allow / Deny: the request waits for the answer). The message box at the bottom: Enter sends,
-    ⇧Enter starts a new line. The small print says what is sent to Claude.
+    The Claude assistant (a dock tool, ClaudeChatViewModel). The header: the conversation's title (a menu of the session's
+    conversations, to go back to one or start another), New conversation, and ⋯ (the model and the effort for this chat).
+    The conversation, newest at the bottom: Claude's replies in Markdown, what it is doing, and cards for its proposals
+    (new settings, changes as before/after, deletions: Apply / Discard), its sandbox simulations and its requests to act in
+    the live session (Allow / Deny: the request waits for the answer). The message box at the bottom: Enter sends,
+    ⇧Enter starts a new line. The small print says the model and what is sent to Claude.
   -->
   <UserControl.Styles>
     <Style Selector="Border.chatCard">
@@ -30,9 +34,8 @@
       <Setter Property="Margin" Value="40,6,0,2" />
       <Setter Property="HorizontalAlignment" Value="Right" />
     </Style>
-    <Style Selector="SelectableTextBlock.assistant">
+    <Style Selector="c|MarkdownView.assistant">
       <Setter Property="Margin" Value="0,6,0,2" />
-      <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.activity">
       <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
@@ -46,10 +49,10 @@
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="Margin" Value="0,4" />
     </Style>
-    <Style Selector="TextBlock.note">
+    <Style Selector="SelectableTextBlock.note">
       <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
       <Setter Property="FontSize" Value="11.5" />
-      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="Margin" Value="0,4" />
     </Style>
     <Style Selector="TextBlock.cardHeading">
@@ -78,15 +81,24 @@
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="Margin" Value="0,6,0,0" />
     </Style>
-    <Style Selector="TextBlock.simMarker">
+    <Style Selector="TextBlock.simMarker, TextBlock.diffMarker">
       <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
       <Setter Property="FontSize" Value="10.5" />
-      <Setter Property="Width" Value="64" />
       <Setter Property="VerticalAlignment" Value="Top" />
       <Setter Property="Margin" Value="0,1,6,0" />
     </Style>
-    <Style Selector="SelectableTextBlock.simSent">
-      <Setter Property="Foreground" Value="{DynamicResource EditorAccentBrush}" />
+    <Style Selector="TextBlock.simMarker">
+      <Setter Property="Width" Value="64" />
+    </Style>
+    <Style Selector="TextBlock.diffMarker">
+      <Setter Property="Width" Value="12" />
+      <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+    </Style>
+    <Style Selector="SelectableTextBlock.simSent, SelectableTextBlock.added, TextBlock.added">
+      <Setter Property="Foreground" Value="{DynamicResource ConnectedBrush}" />
+    </Style>
+    <Style Selector="SelectableTextBlock.removed, TextBlock.removed">
+      <Setter Property="Foreground" Value="{DynamicResource ErrorForegroundBrush}" />
     </Style>
     <Style Selector="SelectableTextBlock.simInput">
       <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
@@ -96,13 +108,55 @@
       <Setter Property="FontSize" Value="10.5" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
-    <Style Selector="Border.chatHeader ComboBox">
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="MinHeight" Value="24" />
+    <!-- The action of a proposed setting: New, Change, Delete. -->
+    <Style Selector="Border.badge">
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="5,0" />
+      <Setter Property="Margin" Value="0,0,6,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ConnectedBrush}" />
+    </Style>
+    <Style Selector="Border.badge TextBlock">
+      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="Foreground" Value="{DynamicResource ConnectedBrush}" />
+    </Style>
+    <Style Selector="Border.badge.change">
+      <Setter Property="BorderBrush" Value="{DynamicResource EditorAccentBrush}" />
+    </Style>
+    <Style Selector="Border.badge.change TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource EditorAccentBrush}" />
+    </Style>
+    <Style Selector="Border.badge.delete">
+      <Setter Property="BorderBrush" Value="{DynamicResource ErrorForegroundBrush}" />
+    </Style>
+    <Style Selector="Border.badge.delete TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource ErrorForegroundBrush}" />
+    </Style>
+    <Style Selector="TextBox.classBox">
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Padding" Value="5,1" />
+      <Setter Property="MinWidth" Value="90" />
+    </Style>
+    <!-- The header: quiet, borderless buttons. -->
+    <Style Selector="Border.chatHeader Button">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="Border.chatHeader Button:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource EditorFilterCheckedBrush}" />
     </Style>
     <Style Selector="Border.chatHeader PathIcon">
-      <Setter Property="Width" Value="12" />
-      <Setter Property="Height" Value="12" />
+      <Setter Property="Width" Value="13" />
+      <Setter Property="Height" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+    </Style>
+    <Style Selector="Border.chatHeader PathIcon.chevron">
+      <Setter Property="Width" Value="8" />
+      <Setter Property="Height" Value="8" />
     </Style>
   </UserControl.Styles>
 
@@ -112,10 +166,10 @@
         <Border Classes="userMessage" IsVisible="{Binding IsUser}">
           <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" />
         </Border>
-        <SelectableTextBlock Classes="assistant" Text="{Binding Text}" IsVisible="{Binding IsAssistant}" />
+        <c:MarkdownView Classes="assistant" Markdown="{Binding Markdown}" IsVisible="{Binding IsAssistant}" />
         <TextBlock Classes="activity" Text="{Binding Text}" IsVisible="{Binding IsActivity}" />
         <SelectableTextBlock Classes="error" Text="{Binding Text}" IsVisible="{Binding IsError}" />
-        <TextBlock Classes="note" Text="{Binding Text}" IsVisible="{Binding IsNote}" />
+        <SelectableTextBlock Classes="note" Text="{Binding Text}" IsVisible="{Binding IsNote}" />
       </Panel>
     </DataTemplate>
 
@@ -130,21 +184,60 @@
           <ItemsControl ItemsSource="{Binding Settings}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:ChatProposedSettingViewModel">
-                <StackPanel Margin="0,6,0,0" Spacing="2">
+                <StackPanel Margin="0,8,0,0" Spacing="3">
                   <DockPanel>
                     <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsIncluded}" IsEnabled="{Binding $parent[ItemsControl].((vm:ChatProposalViewModel)DataContext).IsPending}"
-                              ToolTip.Tip="Add this one" MinWidth="0" Padding="4,0" VerticalAlignment="Center" />
+                              ToolTip.Tip="Include this one" MinWidth="0" Padding="4,0" VerticalAlignment="Center" />
+                    <Border DockPanel.Dock="Left" Classes="badge" Classes.change="{Binding IsUpdate}" Classes.delete="{Binding IsDelete}">
+                      <TextBlock Text="{Binding ActionLabel}" />
+                    </Border>
                     <v:KindIcon DockPanel.Dock="Left" Kind="{Binding Kind}" Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center" />
-                    <TextBlock DockPanel.Dock="Right" Classes="detail" Text="{Binding ClassText}" VerticalAlignment="Center" Margin="6,0,0,0" />
                     <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
                       <Run Text="{Binding KindName}" FontWeight="SemiBold" />
                       <Run Text=" " />
                       <Run Text="{Binding Title}" />
                     </TextBlock>
                   </DockPanel>
+                  <!-- The class: Claude's choice, which can be changed here before applying. -->
+                  <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding CanEditClass}">
+                    <TextBlock Classes="detail" Text="Class:" VerticalAlignment="Center" />
+                    <TextBox Classes="classBox" Text="{Binding ClassPath}" PlaceholderText="(top level)"
+                             IsEnabled="{Binding $parent[ItemsControl].((vm:ChatProposalViewModel)DataContext).IsPending}"
+                             ToolTip.Tip="The class it goes in (Combat/Healing); a class that does not exist is created" />
+                  </StackPanel>
                   <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" />
+                  <!-- New: its script. Delete: what goes. -->
                   <Border Classes="codeBlock" IsVisible="{Binding HasScript}">
-                    <SelectableTextBlock Classes="code" Text="{Binding Script}" />
+                    <SelectableTextBlock Classes="code" Classes.removed="{Binding IsDelete}" Text="{Binding Script}" />
+                  </Border>
+                  <!-- Change: the fields before → after, and the script line by line. -->
+                  <ItemsControl ItemsSource="{Binding FieldChanges}" IsVisible="{Binding HasFieldChanges}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="cl:FieldChange">
+                        <Grid ColumnDefinitions="Auto,*" Margin="0,2,0,0">
+                          <TextBlock Classes="detail" Text="{Binding Field}" Width="72" VerticalAlignment="Top" />
+                          <StackPanel Grid.Column="1">
+                            <SelectableTextBlock Classes="code removed" Text="{Binding Before, StringFormat='− {0}'}" />
+                            <SelectableTextBlock Classes="code added" Text="{Binding After, StringFormat='+ {0}'}" />
+                          </StackPanel>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Border Classes="codeBlock" IsVisible="{Binding HasScriptDiff}">
+                    <StackPanel>
+                      <TextBlock Classes="smallPrint" Text="Script" Margin="0,0,0,2" />
+                      <ItemsControl ItemsSource="{Binding ScriptDiff}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="cl:DiffLine">
+                            <DockPanel>
+                              <TextBlock DockPanel.Dock="Left" Classes="diffMarker" Classes.removed="{Binding IsRemoved}" Classes.added="{Binding IsAdded}" Text="{Binding Marker}" />
+                              <SelectableTextBlock Classes="code" Classes.removed="{Binding IsRemoved}" Classes.added="{Binding IsAdded}" Text="{Binding Text}" />
+                            </DockPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
                   </Border>
                   <TextBlock Classes="warning" Text="{Binding Warnings}" IsVisible="{Binding HasWarnings}" />
                 </StackPanel>
@@ -152,8 +245,8 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
           <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0" IsVisible="{Binding IsPending}">
-            <Button Classes="accent" Content="Add to package" Command="{Binding AddToPackageCommand}"
-                    ToolTip.Tip="The ticked settings become new unsaved settings in the package editor; Save there keeps them" />
+            <Button Classes="accent" Content="{Binding ApplyCaption}" Command="{Binding ApplyCommand}"
+                    ToolTip.Tip="The ticked ones go into the package editor as unsaved changes; Save there keeps them, Undo takes them back" />
             <Button Content="Discard" Command="{Binding DiscardCommand}" />
           </StackPanel>
           <TextBlock Classes="outcome" Text="{Binding Outcome}" IsVisible="{Binding !IsPending}" />
@@ -222,23 +315,31 @@
 
   <Panel>
     <DockPanel IsVisible="{Binding IsAvailable}">
-      <!-- New chat, the class new settings go in, the model for this chat. -->
+      <!-- The conversation (a menu of the session's conversations), New conversation, and ⋯ (model, effort). -->
       <Border DockPanel.Dock="Top" Classes="mapToolbar chatHeader">
-        <!-- The boxes share what the pane's width leaves after the labels and New chat (nothing overlaps when it is narrow). -->
-        <Grid ColumnDefinitions="Auto,*,Auto,*,Auto" ColumnSpacing="6">
-          <TextBlock Text="Class:" VerticalAlignment="Center" Classes="detail" />
-          <ComboBox Grid.Column="1" Name="ClassBox" ItemsSource="{Binding ClassChoices}" SelectedItem="{Binding TargetClass}" MinWidth="0"
-                    HorizontalAlignment="Stretch" ToolTip.Tip="The class new settings go in (empty: the top level)" />
-          <TextBlock Grid.Column="2" Text="Model:" VerticalAlignment="Center" Classes="detail" />
-          <ComboBox Grid.Column="3" Name="ModelBox" ItemsSource="{Binding ModelChoices}" SelectedItem="{Binding SelectedModel}" MinWidth="0"
-                    HorizontalAlignment="Stretch" ToolTip.Tip="The model for this chat (Preferences › Agents sets the default)" />
-          <Button Grid.Column="4" Name="NewChatButton" Command="{Binding NewChatCommand}" ToolTip.Tip="Start a new conversation (Claude forgets this one)">
-            <StackPanel Orientation="Horizontal" Spacing="5">
-              <PathIcon Data="{StaticResource EditorIconNew}" />
-              <TextBlock Text="New chat" />
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
+            <Button Name="NewChatButton" Command="{Binding NewChatCommand}" ToolTip.Tip="New conversation (this one stays in the list)">
+              <PathIcon Data="{StaticResource EditorIconNewChat}" />
+            </Button>
+            <Button Name="MoreButton" ToolTip.Tip="Model and effort for this chat">
+              <PathIcon Data="{StaticResource EditorIconMore}" />
+              <Button.Flyout>
+                <MenuFlyout Placement="BottomEdgeAlignedRight" />
+              </Button.Flyout>
+            </Button>
+          </StackPanel>
+          <Button Name="ConversationsButton" HorizontalAlignment="Left" HorizontalContentAlignment="Left"
+                  ToolTip.Tip="Your conversations in this session: go back to one, or start a new one">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="260" VerticalAlignment="Center" />
+              <PathIcon Classes="chevron" Data="{StaticResource EditorIconChevronDown}" VerticalAlignment="Center" />
             </StackPanel>
+            <Button.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedLeft" />
+            </Button.Flyout>
           </Button>
-        </Grid>
+        </DockPanel>
       </Border>
 
       <!-- The message box, the status and the small print. -->
@@ -248,11 +349,11 @@
             <ProgressBar DockPanel.Dock="Left" IsIndeterminate="True" Width="40" MinWidth="40" Height="4" VerticalAlignment="Center" Margin="0,0,8,0" />
             <TextBlock Classes="detail" Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
           </DockPanel>
-          <DockPanel IsVisible="{Binding HasSelectedSetting}">
-            <Button DockPanel.Dock="Right" Command="{Binding ClearSelectedSettingCommand}" Padding="4,1" ToolTip.Tip="Leave the selected setting out">
+          <DockPanel IsVisible="{Binding HasContext}">
+            <Button DockPanel.Dock="Right" Command="{Binding ClearContextCommand}" Padding="4,1" ToolTip.Tip="Leave the package editor's selection out">
               <PathIcon Data="{StaticResource EditorIconCancel}" Width="8" Height="8" />
             </Button>
-            <TextBlock Classes="detail" Text="{Binding SelectedSetting, StringFormat='About: {0}'}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <TextBlock Classes="detail" Text="{Binding ContextText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
           </DockPanel>
           <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Vertical" Spacing="4" Margin="6,0,0,0" VerticalAlignment="Bottom">
@@ -260,17 +361,17 @@
               <Button Name="CancelButton" Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" ToolTip.Tip="Stop Claude" />
             </StackPanel>
             <TextBox Name="InputBox" Text="{Binding InputText}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="160"
-                     PlaceholderText="Describe what you want (e.g. “when I'm hungry, eat bread from my bag”) — Enter sends, ⇧Enter new line" />
+                     PlaceholderText="Describe what you want, or what to fix (e.g. “when I'm hungry, eat bread from my bag”) — Enter sends, ⇧Enter new line" />
           </DockPanel>
-          <TextBlock Classes="smallPrint" Text="{Binding ModelCaption}" />
+          <TextBlock Name="ModelCaptionText" Classes="smallPrint" Text="{Binding ModelCaption}" />
           <TextBlock Classes="smallPrint" Text="{Binding PrivacyNote}" />
         </StackPanel>
       </Border>
 
       <ScrollViewer Name="Scroller" HorizontalScrollBarVisibility="Disabled" Padding="10,4,10,4">
         <StackPanel>
-          <TextBlock Classes="note" Text="Ask Claude to write or fix aliases, triggers, macros and more. It can read the session and test its settings in a sandbox; anything for your real session waits for your Allow."
-                     TextWrapping="Wrap" TextAlignment="Center" Margin="12,16" />
+          <TextBlock Classes="smallPrint" Text="Ask Claude to write new aliases, triggers, macros and more, or to fix the ones you have. It can read the session and test its settings in a sandbox; anything for your real session waits for your Allow."
+                     TextWrapping="Wrap" TextAlignment="Center" Margin="12,16" HorizontalAlignment="Center" />
           <ItemsControl Name="ItemList" ItemsSource="{Binding Items}" />
         </StackPanel>
       </ScrollViewer>

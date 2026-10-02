@@ -421,7 +421,7 @@ public class PreferencesTests
         Assert.Equal(["iComChar", "ComCharEn", "iSepChar", "SepCharEn"], Ids("Scripting/Special Characters").Take(4));
         Assert.Equal(["iLineQuoteChar", "LineQuoteCharEn", "iHistChar"], Ids("Scripting/Special Characters").SkipWhile(id => id != "iLineQuoteChar").Take(3));
         // aMUD's Agents page: the Claude assistant's model, effort, scrollback sharing and timeout.
-        Assert.Equal(["ClaudeModel", "ClaudeModelOther", "ClaudeEffort", "ClaudeScrollback", "ClaudeTimeout"], Ids("Agents/Claude"));
+        Assert.Equal(["ClaudeModel", "ClaudeModelOther", "ClaudeEffort", "ClaudeLanguage", "ClaudeScrollback", "ClaudeTimeout"], Ids("Agents/Claude"));
         // cMUD's pretty printing after the syntax editor colours, in %pref's order.
         Assert.Equal(["ppSpaceBefore", "ppCapCom", "ppExpandCom", "ppLowerFunc", "ppAlignBlock", "ppSingleBlock", "ppIndent"],
             Ids("Styles/Syntax Editor").SkipWhile(id => id.StartsWith("stx", StringComparison.Ordinal)));

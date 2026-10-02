@@ -1692,12 +1692,12 @@ the assembly) passed on; the packaged app is self-contained.
 | `get_session_info` | the session, the MUD's host, GMCP (the packages received, with a sample), the mapper, the special characters, zMUD compatibility, the classes | reads |
 | `get_scrollback(lines, colors, filter)` | the recent output, oldest first, at most 1000 lines and 60 000 characters, colours as `[red]text[/]`; masked (below); nothing when the session's `ClaudeScrollback` is off | reads |
 | `get_variables(filter)` | names and values: 300 at most, 40 000 characters, values cut at 400; a name with pass/pwd/secret/token shows `(hidden)` | reads |
-| `list_settings(kind, class)`, `get_setting(name, kind)` | the settings as edited in the package editor (drafts included) | reads |
+| `list_settings(kind, class)`, `get_setting(id or name, kind)` | the settings as edited in the package editor (drafts included), each with its id (the start of `SettingItem.Id`, long enough to be unique) | reads |
 | `check_script(script, language)`, `check_pattern(pattern, regex, case_sensitive, verbatim, test_lines)` | aMUD's zScript parser or Lua compiler (`ScriptCheck`), its pattern compiler (`ScriptAnalysis.CompilePattern`), and which test lines match with what captures | runs aMUD's compilers |
 | `simulate(settings?, steps, mud_lines, typed_input, variables)` | the sandbox, below | free: nothing reaches the session |
 | `send_to_mud(commands, reason)` | sends lines to the MUD as they are (no aliases, no #commands, no input triggers) | **asks the user, every time** |
 | `run_in_session(actions, reason)` | a typed command, an alias, a macro, a button, a menu item, an event, a function or a script, in the live session | **asks the user, every time** |
-| `propose_settings(settings, summary)` | the answer: checked (`ClaudeProposals`); errors go back to Claude, the last valid proposal is a card in the pane | nothing changes until Add to package and Save |
+| `propose_settings(settings, summary)` | the answer: each entry adds a setting, **updates** one (by its id; only the fields given change, the rest, the language included, stay) or **deletes** one; checked (`ClaudeProposals`: an unknown id, a different kind or a change that changes nothing is an error too); errors go back to Claude, the last valid proposal is a card in the pane | nothing changes until Apply and Save |
 
 The **sandbox** (`ClaudeSimulator`) is a new, throwaway `ClientSession` per simulation: a deep copy of the session's
 settings as edited (drafts included; without the saved password or the character, so no auto-login runs) plus the
@@ -1732,14 +1732,32 @@ docked in the editor, about the selected class and setting; `#CLAUDE [text]` and
 session window's. Either way the pane comes to the front (an Auto Hide pane flies out, a floating one becomes the key
 window) with the keyboard in the message box. Enter sends, ⇧Enter is a new line. A conversation goes on across messages
 (`--resume`) until New chat; Cancel kills the CLI. Claude's text and a line of what it is doing come in as it works;
-proposals (tick, Add to package, Discard), simulations and confirmations are cards. The header picks the class new
-settings go in and the model for this chat; the small print says what is sent to Claude, and the model in use.
+proposals, simulations and confirmations are cards. Claude's text is Markdown, rendered by `Controls/MarkdownView`
+(`MarkdownParser`: headings, lists, quotes, tables, fenced code with its language and a Copy button, inline `code`, bold,
+italic, links), every part selectable (Edit › Select All and Copy act on the text that has the keyboard).
+
+A proposal card lists each setting with its action: **New** (its script; the class Claude chose, which can be changed on
+the card: Claude picks an existing class that fits, the one the user named, or a new one), **Change** (the fields before
+→ after and the script line by line, `ClaudeDiff`) or **Delete**. **Apply changes** (Add to package when it only adds)
+puts the ticked ones in the package editor as one Undo step (`SettingsEditorViewModel.ApplyClaudeChanges`): new settings
+as new drafts, changes as the setting's draft (and a move when the class changed), deletions as unsaved deletions; Save
+keeps them, Undo or Revert takes them back. Nothing changes before the click.
+
+The header is the current **conversation**'s title: its menu lists the session's conversations (the most recent first,
+each with when it was used) to go back to one (the next message continues it with `--resume`), New conversation and
+Delete this conversation; the bubble button starts a new one, keeping the others. Conversations are kept in the session
+folder (`claude-conversations.json`: titles, CLI ids and the messages; the cards of an earlier run come back as notes),
+at most 30. **⋯** holds the model and effort for this chat (radio items; a new conversation starts with the preferences'),
+and the caption under the message box names the model in use and the effort. The package editor's selection when Ask
+Claude was chosen is shown above the message box ("About: alias eb (Food)") and sent as context with the next message.
 
 **Preferences › Agents › Claude** (aMUD's own page, listed only while `claude` is installed; `PreferenceDefinition.Feature`
 with `PreferencesContext.FeatureAvailable`), each with an All sessions value and a session's own, read and written by
 `%pref`: `ClaudeModel` (Default, or the aliases `claude --help` names: opus, sonnet, fable, or Other: `ClaudeModelOther`,
-any model id), `ClaudeEffort` (Default, low, medium, high, xhigh, max: `--effort`), `ClaudeScrollback` (Let Claude see the
-scrollback, on by default) and `ClaudeTimeout` (minutes without a sign of life, 3).
+any model id), `ClaudeEffort` (Default, low, medium, high, xhigh, max: `--effort`), `ClaudeLanguage` (the language of new
+settings: zScript, the default, or Lua; passed in the appended system prompt and the default of `propose_settings`;
+changes keep a setting's own language unless the user asks to convert it, and a request may ask for the other),
+`ClaudeScrollback` (Let Claude see the scrollback, on by default) and `ClaudeTimeout` (minutes without a sign of life, 3).
 
 ### The UI thread
 
@@ -1853,7 +1871,8 @@ transcript is how you check what happened.
   transport or profile, and the live gate, through which every live tool goes (Deny sends nothing, Allow exactly what
   was shown; `ClaudeSandboxTests`); the pane, Ask Claude, `#CLAUDE`, drafts with Save and Revert, Allow/Deny, a script
   that cannot approve, the Agents page (`ClaudeAssistantUiTests`); the pane docked in the editor window and the work kept
-  off the UI thread (`ClaudePaneTests`);
+  off the UI thread (`ClaudePaneTests`); changes and deletions of existing settings by id, the language preference and the
+  diff (`ClaudeEditTests`); the Markdown parser and view (`MarkdownTests`);
 * output batching and ordering, from worker threads and from the UI thread;
 * the flood measurement;
 * `SessionMapper` with a real `ClientSession`: GMCP through `LoopbackMud`, MXP tags through `ReceiveData`, Map mode,

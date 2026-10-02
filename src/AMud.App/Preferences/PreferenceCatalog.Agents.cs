@@ -16,6 +16,11 @@ public sealed partial class PreferenceCatalog
     public const string ClaudeEffortId = "ClaudeEffort";
     public const string ClaudeScrollbackId = "ClaudeScrollback";
     public const string ClaudeTimeoutId = "ClaudeTimeout";
+    public const string ClaudeLanguageId = "ClaudeLanguage";
+
+    /// <summary>The language Claude writes new settings in (<c>ClaudeLanguage</c>).</summary>
+    public static AMud.Core.Model.ScriptLanguage ClaudeLanguage(PreferenceService prefs, AMud.Core.Model.Profile? profile) =>
+        prefs.Get(ClaudeLanguageId, profile) == "lua" ? AMud.Core.Model.ScriptLanguage.Lua : AMud.Core.Model.ScriptLanguage.ZScript;
 
     /// <summary>The <c>ClaudeModel</c> value that means "the model in <c>ClaudeModelOther</c>".</summary>
     public const string OtherModel = "other";
@@ -73,6 +78,12 @@ public sealed partial class PreferenceCatalog
                 new("xhigh", "Extra high"), new("max", "Max"),
             ],
             Help = "How hard Claude thinks before it answers (Claude Code's --effort): more is slower and costs more.",
+        });
+        l.Add(Claude(ClaudeLanguageId, "Language of new settings", PreferenceKind.Choice, "zscript") with
+        {
+            Choices = [new("zscript", "zScript (matches cMUD and your existing packages)"), new("lua", "Lua")],
+            Help = "Claude is expected to write Lua more reliably than zScript; zScript keeps new settings consistent with cMUD and your existing packages. Changes to an existing setting keep its language, and a request can ask for the other one.",
+            Keywords = "claude assistant ai agent language lua zscript",
         });
         l.Add(Claude(ClaudeScrollbackId, "Let Claude see the scrollback", PreferenceKind.Bool, "1") with
         {

@@ -17,8 +17,11 @@ public class ClaudeProposalTests
         TargetClass = target,
     };
 
-    private static (SettingItem? Item, string ClassPath, List<string> Errors, List<string> Warnings) Convert(string json, ClaudeContextSnapshot? context = null) =>
-        ClaudeProposals.Convert(ClaudeProposals.Read(JsonNode.Parse(json)!.AsObject()), context ?? Context());
+    private static (SettingItem? Item, string ClassPath, List<string> Errors, List<string> Warnings) Convert(string json, ClaudeContextSnapshot? context = null)
+    {
+        var c = ClaudeProposals.Convert(ClaudeProposals.Read(JsonNode.Parse(json)!.AsObject()), context ?? Context());
+        return (c.Item, c.ClassPath, c.Errors, c.Warnings.ToList());
+    }
 
     [Fact]
     public void A_trigger_with_its_options()

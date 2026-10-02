@@ -140,11 +140,15 @@ public sealed class ClaudeSimulator
     /// Runs <paramref name="steps"/> with <paramref name="settings"/> (each with its class path) added to a copy of the
     /// base profile. Blocks the calling thread (the MCP server's) until done; never touches the UI thread.
     /// </summary>
+    /// <param name="removed">Ids of the session's settings to take out first (the ones being changed or deleted).</param>
     public SimulationResult Run(IReadOnlyList<(SettingItem Item, string ClassPath)> settings, IReadOnlyList<SimulationStep> steps,
-        IReadOnlyDictionary<string, string>? variables = null, string title = "Simulation")
+        IReadOnlyDictionary<string, string>? variables = null, string title = "Simulation", IReadOnlyCollection<string>? removed = null)
     {
         var lines = new List<SimulationLine>();
         var profile = CopyForSandbox(_base.Value);
+        if (removed is { Count: > 0 })
+            foreach (var old in profile.Root.Descendants().Where(i => removed.Contains(i.Id)).ToList())
+                old.Parent?.Remove(old);
         foreach (var (item, classPath) in settings)
         {
             var folder = classPath.Length == 0 ? profile.Root : profile.Root.ResolveClass(classPath, create: true)!;
@@ -153,7 +157,8 @@ public sealed class ClaudeSimulator
         if (variables is not null)
             foreach (var (name, value) in variables)
                 profile.GetOrCreateVariable(name.TrimStart('@')).Value = value;
-        if (settings.Count > 0) lines.Add(new SimulationLine(SimulationLineKind.Note, $"Testing {settings.Count} proposed setting{(settings.Count == 1 ? "" : "s")} with the session's other settings."));
+        var changes = settings.Count + (removed?.Count(id => settings.All(s => s.Item.Id != id)) ?? 0);
+        if (changes > 0) lines.Add(new SimulationLine(SimulationLineKind.Note, $"Testing {changes} proposed change{(changes == 1 ? "" : "s")} with the session's other settings."));
 
         var dataDirectory = Path.Combine(Path.GetTempPath(), "amud-sim-" + Guid.NewGuid().ToString("N")[..12]);
         Directory.CreateDirectory(dataDirectory);
