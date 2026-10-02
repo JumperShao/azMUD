@@ -12,7 +12,7 @@
     names all come from it. Release builds from a tag override it: dotnet publish -p:Version=1.2.3 (see build/).
   -->
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Product>aMUD</Product>
     <Company>aMUD</Company>
     <Copyright>Copyright © aMUD contributors</Copyright>
