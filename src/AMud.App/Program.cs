@@ -10,6 +10,12 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // Claude's MCP server (Claude/McpBridge.cs): this process only relays Claude Code's stdio to the running aMUD's
+        // socket. Before anything else: no window, no crash reporter, no Avalonia.
+        if (args is [AMud.App.Claude.McpBridge.Flag, var socket, ..])
+            return AMud.App.Claude.McpBridge.RunRelay(socket, Console.OpenStandardInput(), Console.OpenStandardOutput(),
+                Environment.GetEnvironmentVariable(AMud.App.Claude.McpBridge.TokenVariable));
+
         // First: crash logs for exceptions nothing else caught, and a marker that tells the next launch when this run
         // ended abnormally (see CrashReporter). Plain .NET code, so it is safe before Avalonia starts.
         var crashes = CrashReporter.Install();
