@@ -1454,7 +1454,9 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
                 var named = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 for (var i = 0; i < handler.Parameters.Count; i++)
                     named[handler.Parameters[i].TrimStart('$', '%', '@')] = i < args.Length ? args[i] : "";
-                RunScript(handler.Script, handler.Language, new ScriptContext { Args = all, Named = named, Source = handler });
+                // Raised while a line's triggers run (a trigger's #RAISEEVENT): the handlers run on that line, as in cMUD, so
+                // their #SUB, #GAG, #COLOR change the line that raised it.
+                RunScript(handler.Script, handler.Language, new ScriptContext { Args = all, Named = named, Source = handler, Line = _currentContext });
             }
         }
         EventRaised?.Invoke(this, new ScriptEventArgs(name, args));

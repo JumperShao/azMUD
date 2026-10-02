@@ -205,6 +205,26 @@ public class TriggerOrderTests
         window.Close();
     }
 
+    [AvaloniaFact]
+    public async Task An_event_a_trigger_raises_changes_the_triggering_line_with_sub_gag_and_color()
+    {
+        // cMUD: the handlers of an event raised from a trigger run on that line (the user's spellup tags were #SUBbed there).
+        var h = TransportHarness.Create();
+        await using var _ = h;
+        var tab = await h.ConnectAsync("Events", p =>
+        {
+            p.Root.Add(new Trigger { Pattern = "^AFFON (%d)$", Script = "#RAISEEVENT onAffOn %1" });
+            p.Root.Add(new EventSetting { EventName = "onAffOn", Script = "#SUB {Spell %1 is up}" });
+            p.Root.Add(new Trigger { Pattern = "^AFFOFF (%d)$", Script = "#RAISEEVENT onAffOff %1" });
+            p.Root.Add(new EventSetting { EventName = "onAffOff", Script = "#GAG" });
+        });
+        h.ServerSend(tab, "AFFON 12\r\nAFFOFF 7\r\nAfter.\r\n");
+        await Ui.WaitUntil(() => TransportHarness.Lines(tab).Contains("After."));
+        var lines = TransportHarness.Lines(tab);
+        Assert.Contains("Spell 12 is up", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("AFFON", StringComparison.Ordinal) || l.StartsWith("AFFOFF", StringComparison.Ordinal));
+    }
+
     /// <summary>A holder so the tuple can carry the tab (keeps the helpers' signatures short).</summary>
     private sealed record SessionViewModelRef(AMud.App.ViewModels.SessionViewModel Tab);
 }
