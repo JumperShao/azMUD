@@ -44,12 +44,18 @@ public sealed class TelnetSessionOptions
     /// <summary>
     /// Option numbers with no built-in handling that are agreed to anyway: the server's WILL x is answered DO x and its
     /// DO x is answered WILL x, so a custom protocol's subnegotiations (<c>IAC SB x ... IAC SE</c>) reach Telnet
-    /// triggers and #SENDSB can answer them. Options aMUD handles itself (ECHO, SGA, TTYPE, NAWS, CHARSET, EOR, MCCP,
+    /// triggers and #SENDSB can answer them. Options aMUD handles itself (ECHO, SGA, TTYPE, NEW-ENVIRON, NAWS, CHARSET, EOR, MCCP,
     /// GMCP, MSDP, MSSP, MSP, MXP) are not affected: their <c>Enable*</c> switches decide.
     /// </summary>
     public HashSet<byte> ExtraOptions { get; } = [];
 
     public bool EnableTerminalType { get; set; } = true;
+
+    /// <summary>
+    /// NEW-ENVIRON (option 39) with the MUD New-Environ Standard (MNES): the server may ask for CLIENT_NAME,
+    /// CLIENT_VERSION, TERMINAL_TYPE, MTTS and CHARSET. On, the MTTS flags include <see cref="MttsFlags.Mnes"/>.
+    /// </summary>
+    public bool EnableNewEnviron { get; set; } = true;
     public bool EnableNaws { get; set; } = true;
     public bool EnableCharset { get; set; } = true;
     public bool EnableEndOfRecord { get; set; } = true;
@@ -91,7 +97,7 @@ public sealed class TelnetSessionOptions
         var c = new TelnetSessionOptions
         {
             ClientName = ClientName, ClientVersion = ClientVersion, TerminalType = TerminalType, Mtts = Mtts,
-            EnableTerminalType = EnableTerminalType, EnableNaws = EnableNaws, EnableCharset = EnableCharset,
+            EnableTerminalType = EnableTerminalType, EnableNewEnviron = EnableNewEnviron, EnableNaws = EnableNaws, EnableCharset = EnableCharset,
             EnableEndOfRecord = EnableEndOfRecord, EnableMccp2 = EnableMccp2, EnableMccp1 = EnableMccp1,
             EnableMccp3 = EnableMccp3, EnableGmcp = EnableGmcp, EnableMsdp = EnableMsdp, EnableMssp = EnableMssp,
             EnableMsp = EnableMsp, EnableMxp = EnableMxp, MaxSubnegotiationLength = MaxSubnegotiationLength,

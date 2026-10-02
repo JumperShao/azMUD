@@ -41,7 +41,7 @@ public class TelnetNegotiationTests
     [Theory]
     [InlineData(99)]
     [InlineData(TelnetOption.Linemode)]
-    [InlineData(TelnetOption.NewEnviron)]
+    [InlineData(5)] // STATUS
     public void Unknown_options_are_refused(byte option)
     {
         var p = new TelnetProbe();
@@ -97,8 +97,8 @@ public class TelnetNegotiationTests
 
         Assert.Equal("AMUD", Next());
         Assert.Equal("XTERM-256COLOR", Next());
-        Assert.Equal("MTTS 269", Next()); // ANSI(1) + UTF-8(4) + 256(8) + TRUECOLOR(256)
-        Assert.Equal("MTTS 269", Next()); // repeated: end of list
+        Assert.Equal("MTTS 781", Next()); // ANSI(1) + UTF-8(4) + 256(8) + TRUECOLOR(256) + MNES(512)
+        Assert.Equal("MTTS 781", Next()); // repeated: end of list
         Assert.Equal("AMUD", Next());     // and around again
     }
 
@@ -106,7 +106,71 @@ public class TelnetNegotiationTests
     public void Mtts_reports_ssl_on_secure_connections()
     {
         var p = new TelnetProbe(secure: true);
-        Assert.Equal(269 + 2048, p.Session.MttsValue);
+        Assert.Equal(781 + 2048, p.Session.MttsValue);
+    }
+
+    private const byte EnvIs = 0, EnvSend = 1, EnvVar = 0, EnvValue = 1;
+
+    /// <summary>A NEW-ENVIRON IS reply's variables (name, value or null).</summary>
+    private static List<(string Name, string? Value)> EnvReply(byte[] o)
+    {
+        Assert.Equal(new byte[] { IAC, SB, TelnetOption.NewEnviron, EnvIs }, o[..4]);
+        Assert.Equal(new byte[] { IAC, SE }, o[^2..]);
+        var list = new List<(string, string?)>();
+        var body = o[4..^2];
+        for (var i = 0; i < body.Length;)
+        {
+            i++; // VAR / USERVAR
+            var name = new System.Text.StringBuilder();
+            while (i < body.Length && body[i] > 3) name.Append((char)body[i++]);
+            string? value = null;
+            if (i < body.Length && body[i] == EnvValue)
+            {
+                i++;
+                var v = new System.Text.StringBuilder();
+                while (i < body.Length && body[i] > 3) v.Append((char)body[i++]);
+                value = v.ToString();
+            }
+            list.Add((name.ToString(), value));
+        }
+        return list;
+    }
+
+    [Fact]
+    public void New_environ_answers_the_MNES_variables_with_aMUDs_name_and_version()
+    {
+        var p = new TelnetProbe();
+        p.Receive(IAC, DO, TelnetOption.NewEnviron);
+        Assert.Equal(new byte[] { IAC, WILL, TelnetOption.NewEnviron }, p.TakeOutput());
+
+        // SEND with no names: every variable.
+        p.Receive(IAC, SB, TelnetOption.NewEnviron, EnvSend, IAC, SE);
+        var all = EnvReply(p.TakeOutput());
+        Assert.Equal(["CLIENT_NAME", "CLIENT_VERSION", "TERMINAL_TYPE", "MTTS", "CHARSET"], all.Select(v => v.Name));
+        Assert.Equal("aMUD", all[0].Value);
+        Assert.Equal(TelnetSessionOptions.DefaultClientVersion, all[1].Value);
+        Assert.Matches(@"^\d+\.\d+\.\d+", all[1].Value!);
+        Assert.Equal("XTERM-256COLOR", all[2].Value);
+        Assert.Equal("781", all[3].Value);
+        Assert.Equal("UTF-8", all[4].Value);
+
+        // SEND VAR "CLIENT_VERSION" VAR "IPADDRESS": the one asked for, and an unknown one without a value.
+        var ask = new List<byte> { IAC, SB, TelnetOption.NewEnviron, EnvSend, EnvVar };
+        ask.AddRange("CLIENT_VERSION"u8.ToArray());
+        ask.Add(EnvVar);
+        ask.AddRange("IPADDRESS"u8.ToArray());
+        ask.AddRange([IAC, SE]);
+        p.Receive([.. ask]);
+        Assert.Equal([("CLIENT_VERSION", TelnetSessionOptions.DefaultClientVersion), ("IPADDRESS", null)], EnvReply(p.TakeOutput()));
+    }
+
+    [Fact]
+    public void New_environ_can_be_switched_off_and_MTTS_then_leaves_out_MNES()
+    {
+        var p = new TelnetProbe(new TelnetSessionOptions { EnableNewEnviron = false });
+        p.Receive(IAC, DO, TelnetOption.NewEnviron);
+        Assert.Equal(new byte[] { IAC, WONT, TelnetOption.NewEnviron }, p.TakeOutput());
+        Assert.Equal(269, p.Session.MttsValue);
     }
 
     [Fact]

@@ -129,7 +129,7 @@ public sealed class TelnetSession : IDisposable
     public bool IsEnabled(byte option, OptionSide side) => Negotiator.IsEnabled(option, side);
 
     /// <summary>The MTTS bit vector reported to the server.</summary>
-    public int MttsValue => (int)(_options.Mtts | (_isSecure ? MttsFlags.Ssl : 0));
+    public int MttsValue => (int)(_options.Mtts | (_isSecure ? MttsFlags.Ssl : 0) | (_options.EnableNewEnviron ? MttsFlags.Mnes : 0));
 
     // ------------------------------------------------------------------ receive
 
@@ -300,6 +300,9 @@ public sealed class TelnetSession : IDisposable
             case TelnetOption.TerminalType when payload.Length > 0 && payload[0] == TtypeSend:
                 if (IsEnabled(TelnetOption.TerminalType, OptionSide.Local)) SendTerminalType();
                 break;
+            case TelnetOption.NewEnviron when payload.Length > 0 && payload[0] == EnvSend:
+                if (IsEnabled(TelnetOption.NewEnviron, OptionSide.Local)) SendEnvironment(payload[1..]);
+                break;
             case TelnetOption.Charset when payload.Length > 0 && _options.EnableNegotiation:
                 HandleCharset(payload);
                 break;
@@ -386,7 +389,7 @@ public sealed class TelnetSession : IDisposable
     /// <see cref="AcceptUnknownOption"/> only apply to the others.
     /// </summary>
     public static bool HasBuiltInHandling(byte option) => option is TelnetOption.Echo or TelnetOption.SuppressGoAhead
-        or TelnetOption.TerminalType or TelnetOption.Naws or TelnetOption.Charset or TelnetOption.EndOfRecord
+        or TelnetOption.TerminalType or TelnetOption.NewEnviron or TelnetOption.Naws or TelnetOption.Charset or TelnetOption.EndOfRecord
         or TelnetOption.Mccp1 or TelnetOption.Mccp2 or TelnetOption.Mccp3 or TelnetOption.Gmcp or TelnetOption.Msdp
         or TelnetOption.Mssp or TelnetOption.Msp or TelnetOption.Mxp;
 
@@ -415,6 +418,7 @@ public sealed class TelnetSession : IDisposable
         {
             TelnetOption.SuppressGoAhead => true,
             TelnetOption.TerminalType => _options.EnableTerminalType,
+            TelnetOption.NewEnviron => _options.EnableNewEnviron,
             TelnetOption.Naws => _options.EnableNaws,
             TelnetOption.Charset => _options.EnableCharset,
             TelnetOption.Mxp => _options.EnableMxp,
@@ -455,6 +459,63 @@ public sealed class TelnetSession : IDisposable
                 break;
         }
         OptionChanged?.Invoke(option, side, enabled);
+    }
+
+    private const byte EnvIs = 0, EnvSend = 1, EnvVar = 0, EnvValue = 1, EnvEsc = 2, EnvUserVar = 3;
+
+    /// <summary>The variables MNES defines, as aMUD reports them.</summary>
+    internal IReadOnlyList<(string Name, string Value)> EnvironmentVariables() =>
+    [
+        ("CLIENT_NAME", _options.ClientName),
+        ("CLIENT_VERSION", _options.ClientVersion),
+        ("TERMINAL_TYPE", _options.TerminalType),
+        ("MTTS", MttsValue.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        ("CHARSET", (_options.Mtts & MttsFlags.Utf8) != 0 ? "UTF-8" : "ASCII"),
+    ];
+
+    /// <summary>
+    /// NEW-ENVIRON SEND: <c>IS</c> with the variables asked for (all of them when the list is empty). A name aMUD does not
+    /// know is answered with no value, as RFC 1572 says.
+    /// </summary>
+    private void SendEnvironment(ReadOnlySpan<byte> request)
+    {
+        var known = EnvironmentVariables();
+        var asked = new List<(byte Kind, string Name)>();
+        for (var i = 0; i < request.Length;)
+        {
+            var kind = request[i++];
+            if (kind is not (EnvVar or EnvUserVar)) continue;
+            var name = new StringBuilder();
+            while (i < request.Length && request[i] is not (EnvVar or EnvUserVar))
+            {
+                if (request[i] == EnvEsc && i + 1 < request.Length) i++;
+                name.Append((char)request[i++]);
+            }
+            asked.Add((kind, name.ToString()));
+        }
+        var reply = new List<byte> { EnvIs };
+        void Add(byte kind, string name, string? value)
+        {
+            reply.Add(kind);
+            AddEscaped(name);
+            if (value is null) return;
+            reply.Add(EnvValue);
+            AddEscaped(value);
+        }
+        void AddEscaped(string text)
+        {
+            foreach (var b in Encoding.UTF8.GetBytes(text))
+            {
+                if (b is EnvVar or EnvValue or EnvEsc or EnvUserVar) reply.Add(EnvEsc);
+                reply.Add(b);
+            }
+        }
+        if (asked.Count == 0 || asked.All(a => a.Name.Length == 0))
+            foreach (var (name, value) in known) Add(EnvVar, name, value);
+        else
+            foreach (var (kind, name) in asked)
+                Add(kind, name, known.FirstOrDefault(k => string.Equals(k.Name, name, StringComparison.Ordinal)).Value);
+        SendSubnegotiation(TelnetOption.NewEnviron, reply.ToArray());
     }
 
     private void SendTerminalType()
