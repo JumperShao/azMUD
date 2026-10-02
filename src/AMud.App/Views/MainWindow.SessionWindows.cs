@@ -198,7 +198,7 @@ public partial class MainWindow
 
     private bool IsAnyWindowActive() =>
         IsActive || _sessionWindows.Values.Any(w => w.IsActive) || OwnedWindows.Any(w => w.IsActive)
-        || _sessionWindows.Values.Any(w => w.OwnedWindows.Any(o => o.IsActive));
+        || ToolHostWindow.Open.Any(w => w.IsActive) || _sessionWindows.Values.Any(w => w.OwnedWindows.Any(o => o.IsActive));
 
     // ------------------------------------------------------------------ tearing tabs off, and merging them back
 

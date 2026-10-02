@@ -130,9 +130,11 @@ public class DockLayoutTests
         Assert.Null(layout.Root.VisibleDockables!.OfType<IDock>().SelectMany(Shape).FirstOrDefault(id => id == DockIds.Right)); // the dock went
         var host = Assert.IsType<ToolHostWindow>(layout.WindowOf(layout.Map)!.Host);
         Assert.True(host.IsVisible);
-        Assert.Same(window, host.Owner);
+        // Not an owned window (an owned one is always in front of the main window, as if pinned): it belongs to it.
+        Assert.Null(host.Owner);
+        Assert.Same(window, host.MainOwner);
         Assert.Equal($"Map — {h.Profile.Name}", host.Title);
-        Assert.Contains(host, window.OwnedWindows);
+        Assert.Contains(host, ToolHostWindow.Of(window));
         var floatingPanel = window.ActiveView!.MapPanel!; // the map's view is now in the window
         Assert.Same(host, TopLevel.GetTopLevel(floatingPanel));
         Assert.Same(vm.Mapper, floatingPanel.DataContext);
@@ -264,7 +266,7 @@ public class DockLayoutTests
         Assert.Equal(480, restoredHost.Width);
         Assert.Equal(300, restoredHost.Height);
         Assert.Equal("tells — Saved", restoredHost.Title);
-        Assert.Same(window, restoredHost.Owner);
+        Assert.Same(window, restoredHost.MainOwner);
 
         // Text goes to the restored window.
         again.Input.Submit("#WIN tells {Carol tells you: hi}");
@@ -350,7 +352,7 @@ public class DockLayoutTests
         Assert.Same(DockOf(chat), DockOf(layout.WindowTool(vm.FindNamedWindow("tells")!)!));
         Assert.True(layout.IsFloating(layout.Debugger)); // the debugger's home is its own window
         Assert.Single(layout.Windows);
-        Assert.Single(window.OwnedWindows.OfType<ToolHostWindow>(), w => w.IsVisible);
+        Assert.Single(ToolHostWindow.Of(window), w => w.IsVisible);
         window.Close();
     }
 

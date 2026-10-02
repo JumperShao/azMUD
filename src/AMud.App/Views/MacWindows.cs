@@ -117,6 +117,17 @@ internal static class MacWindows
         };
     }
 
+    /// <summary>Diagnostics (DevControl's @windows): the window's AppKit level and its place front to back.</summary>
+    public static string Describe(Window window)
+    {
+        var ns = NSWindowOf(window);
+        if (ns == IntPtr.Zero) return "no NSWindow";
+        var level = (long)Send(ns, Selector("level"));
+        var order = (long)Send(ns, Selector("orderedIndex"));
+        var parent = Send(ns, Selector("parentWindow"));
+        return $"level={level} order={order} childWindow={(parent != IntPtr.Zero)}";
+    }
+
     /// <summary>Sets the whole window's opacity, its title bar too (<c>alphaValue</c>, 0–1).</summary>
     /// <summary>
     /// Moves the traffic lights (close, minimise, zoom) to <paramref name="left"/> points from the window's left edge and

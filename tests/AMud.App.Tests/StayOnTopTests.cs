@@ -242,7 +242,7 @@ public class StayOnTopTests
         Ui.Drain();
         var host = Assert.IsType<ToolHostWindow>(layout.WindowOf(layout.Map)!.Host);
         // Owned by the main window (so it is in front of it and goes with it), and pinned.
-        Assert.Same(window, host.Owner);
+        Assert.Same(window, host.MainOwner);
         Assert.True(host.IsStayOnTop);
         try
         {

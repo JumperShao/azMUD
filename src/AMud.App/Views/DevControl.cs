@@ -156,6 +156,18 @@ internal static class DevControl
             case "@shot":
                 Save(main, Path.Combine(shots, Arg(1) + ".png"), main.RenderScaling);
                 break;
+            case "@ui":
+                Log("C", $"ui {line[4..].Trim()}: {vm.Active.ExecuteUiCommand(line[4..].Trim())}"); // a menu command by name (#CMD's list)
+                break;
+            case "@activate":
+                main.Activate(); // as clicking the main window does
+                break;
+            case "@windows":
+                // Each open window: title, owner, Topmost, active, and on macOS the AppKit level and front-to-back order.
+                if (desktop is not null)
+                    foreach (var w in desktop.Windows)
+                        Log("W", $"{w.Title} | owner={(w.Owner as Window)?.Title ?? "-"} | topmost={w.Topmost} | active={w.IsActive} | {MacWindows.Describe(w)}");
+                break;
             case "@wait":
                 await Task.Delay(int.Parse(Arg(1), CultureInfo.InvariantCulture));
                 break;

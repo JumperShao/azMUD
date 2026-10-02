@@ -34,7 +34,7 @@ public sealed partial class WindowService : IMapperDialogs
     {
         var dialog = new MapPreferencesWindow { DataContext = preferences };
         preferences.CloseRequested += accepted => dialog.Close(accepted);
-        return await dialog.ShowDialog<bool>(Owner.OwnedWindows.FirstOrDefault(w => w.IsActive) ?? Owner);
+        return await dialog.ShowDialog<bool>(ToolHostWindow.Of(Owner).FirstOrDefault(w => w.IsActive) ?? Owner.OwnedWindows.FirstOrDefault(w => w.IsActive) ?? Owner);
     }
 
     public async Task<bool> ShowPortalsAsync(PortalsViewModel portals)
@@ -85,5 +85,5 @@ public sealed partial class WindowService : IMapperDialogs
     }
 
     /// <summary>The active floating tool window (the floating map) when there is one, else the main window.</summary>
-    private Window MapperOwner() => Owner.OwnedWindows.OfType<ToolHostWindow>().FirstOrDefault(w => w.IsActive) ?? Owner;
+    private Window MapperOwner() => ToolHostWindow.Of(Owner).FirstOrDefault(w => w.IsActive) ?? Owner;
 }

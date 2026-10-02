@@ -51,10 +51,27 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
         TemplateAppliedEvent.AddClassHandler<ToolChromeControl>((chrome, e) => StayOnTopButton.AddTo(chrome, e.NameScope));
     }
 
+    /// <summary>
+    /// The floating tool windows that are open. They are not owned windows (an owned window is always in front of its
+    /// owner, as if pinned), so they are listed here: <see cref="MainOwner"/> closing closes its own.
+    /// </summary>
+    public static IReadOnlyList<ToolHostWindow> Open => OpenWindows;
+
+    private static readonly List<ToolHostWindow> OpenWindows = [];
+
+    /// <summary>The floating tool windows of <paramref name="main"/> (the main window, or a session's own).</summary>
+    public static IEnumerable<ToolHostWindow> Of(Window main) => OpenWindows.Where(w => ReferenceEquals(w.MainOwner, main)).ToList();
+
     public ToolHostWindow(Window owner, IControlRecycling recycling)
     {
         AppActivation.Ensure();
         MainOwner = owner;
+        Opened += (_, _) => { if (!OpenWindows.Contains(this)) OpenWindows.Add(this); };
+        Closed += (_, _) =>
+        {
+            OpenWindows.Remove(this);
+            _mainOwner.Closed -= OnOwnerClosed;
+        };
         Icon = owner.Icon;
         MinWidth = 160;
         MinHeight = 60;
@@ -84,7 +101,24 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
     /// The owner: the main window, or the session's own window (<see cref="SessionWindow"/>) while the session is in one;
     /// changed while the window is hidden, as its session moves between them.
     /// </summary>
-    public Window MainOwner { get; internal set; }
+    public Window MainOwner
+    {
+        get => _mainOwner;
+        internal set
+        {
+            // Its main window closing closes it too (it is not owned, so AppKit does not).
+            if (_mainOwner is { } old) old.Closed -= OnOwnerClosed;
+            _mainOwner = value;
+            value.Closed += OnOwnerClosed;
+        }
+    }
+
+    private Window _mainOwner = null!;
+
+    private void OnOwnerClosed(object? sender, EventArgs e)
+    {
+        if (IsVisible) Close();
+    }
 
     /// <summary>The session whose panel this window shows.</summary>
     public AMud.App.ViewModels.SessionViewModel? Session { get; init; }
@@ -104,7 +138,9 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
             shown.Factory?.OnWindowOpened(shown);
             if (shown.Title is { Length: > 0 } title) Title = title;
         }
-        Show(MainOwner);
+        // Not owned: it layers as any window (behind the main window when that is clicked); Stay on Top
+        // (IsStayOnTop) keeps it in front of aMUD's windows.
+        Show();
     }
 
     /// <inheritdoc cref="IsStayOnTopProperty"/>
