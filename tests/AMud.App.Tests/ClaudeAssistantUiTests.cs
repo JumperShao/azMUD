@@ -6,7 +6,9 @@ using AMud.App.ViewModels;
 using AMud.App.Views;
 using AMud.Core.Model;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input.Platform;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using MenuItem = Avalonia.Controls.MenuItem;
@@ -392,5 +394,36 @@ public class ClaudeAssistantUiTests
         Assert.Contains(ScrollbackMasker.HiddenLine, scrollback);
         Assert.DoesNotContain("pw-12345", scrollback);
         Assert.Contains("weak", scrollback);
+    }
+
+    [AvaloniaFact]
+    public async Task Copy_and_Select_All_in_the_chat_box_stay_in_the_chat_box()
+    {
+        await using var rig = await Rig.StartAsync();
+        rig.Tab.Output.Append(new AMud.Core.Text.StyledLine("scrollback text"));
+        rig.Tab.Input.SubmitText("look"); // the command line keeps "look", selected
+        rig.Tab.Input.SubmitText("#CLAUDE");
+        await Ui.WaitUntil(() => rig.InputFocused, what: "the chat box has the keyboard");
+        var box = rig.Pane!.FindControl<TextBox>("InputBox")!;
+        box.Text = "write me a trigger";
+        Ui.Drain();
+        await rig.Window.Clipboard!.SetTextAsync("before");
+
+        // The text box's own Select All key (the headless platform's is Ctrl+A) is not taken by the session.
+        rig.Window.KeyPress(Key.A, RawInputModifiers.Control, PhysicalKey.A, "a");
+        Ui.Drain();
+        Assert.Equal("write me a trigger", box.SelectedText); // the chat box's text, not the scrollback
+        Assert.False(rig.Window.ActiveView!.Output.HasSelection);
+
+        // ⌘C and ⌘A come through the menu's Edit commands on macOS: they act on the chat box.
+        await rig.Window.CopyAsync();
+        await Ui.WaitUntil(() => rig.Window.Clipboard!.TryGetTextAsync().GetAwaiter().GetResult() == "write me a trigger",
+            what: "the chat box's text copied");
+
+        // The menu's Edit › Select All acts on the chat box too.
+        box.SelectionStart = box.SelectionEnd = 0;
+        rig.Window.SelectAll();
+        Assert.Equal("write me a trigger", box.SelectedText);
+        Assert.False(rig.Window.ActiveView!.Output.HasSelection);
     }
 }

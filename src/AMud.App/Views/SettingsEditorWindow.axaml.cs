@@ -409,6 +409,7 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
     public async Task CopyAsync()
     {
         if (FocusedVisual is TextBox box) box.Copy();
+        else if (FocusedVisual is SelectableTextBlock text) text.Copy(); // the Claude chat's messages
         else if (FocusedTextEditor is { } editor) editor.Copy();
         else if (ViewModel is { } vm && vm.CopySettingCommand.CanExecute(null)) await vm.CopySettingCommand.ExecuteAsync(null);
     }

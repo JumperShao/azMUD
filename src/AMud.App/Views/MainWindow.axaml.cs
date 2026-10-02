@@ -306,8 +306,10 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
     {
         if (ViewModel is not { } vm || ActiveView is not { Document: not null } view) return;
         var session = vm.Active;
-        // A floating window's own text boxes (the map's search) keep their keys.
+        // A floating window's own text boxes (the map's search) keep their keys, and so does a text box docked in this
+        // window that isn't the session's (the Claude chat box, a tool's search): ⌘C/⌘A/⌘V are its own there.
         if (floating && IsTextBoxFocused(source)) return;
+        if (!floating && OtherTextFocused(source, view) is not null) return;
 
         // cMUD's character mode: Shift+Tab moves between the output and the command line; while the output has the
         // keyboard, keys go to the MUD as they are pressed.
@@ -463,10 +465,49 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
 
     // ------------------------------------------------------------------ edit actions
 
-    public void Cut() => ActiveView?.Document?.CommandInput.Cut();
+    /// <summary>
+    /// The text control that has the keyboard when it isn't the session's own (its command line or find bar): a text box
+    /// or a selectable text docked in a tool (the Claude chat), in this window or a floating one. Edit › Cut, Copy, Paste
+    /// and Select All act on it then, not on the output and the command line.
+    /// </summary>
+    private Control? OtherTextFocused(TopLevel? source = null, SessionView? view = null)
+    {
+        view ??= ActiveView;
+        source ??= ActiveTopLevel();
+        if (source?.FocusManager?.GetFocusedElement() is not Control focused) return null;
+        if (view?.Document is not null && (ReferenceEquals(focused, view.CommandInput) || ReferenceEquals(focused, view.FindTextBox))) return null;
+        return focused switch
+        {
+            TextBox => focused,
+            SelectableTextBlock => focused,
+            _ => focused.FindAncestorOfType<AvaloniaEdit.TextEditor>(includeSelf: true),
+        };
+    }
+
+    /// <summary>The aMUD window that is active (this one, a session's own window, or a floating one), else this.</summary>
+    private TopLevel ActiveTopLevel() =>
+        (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
+            ?.Windows.FirstOrDefault(w => w.IsActive) ?? this;
+
+    public void Cut()
+    {
+        switch (OtherTextFocused())
+        {
+            case TextBox box: box.Cut(); return;
+            case AvaloniaEdit.TextEditor editor: editor.Cut(); return;
+            case not null: return;
+        }
+        ActiveView?.Document?.CommandInput.Cut();
+    }
 
     public async Task CopyAsync()
     {
+        switch (OtherTextFocused())
+        {
+            case TextBox box: box.Copy(); return;
+            case SelectableTextBlock text: text.Copy(); return;
+            case AvaloniaEdit.TextEditor editor: editor.Copy(); return;
+        }
         if (ActiveView is not { Document: not null } view) return;
         if (!string.IsNullOrEmpty(view.CommandInput.SelectedText)) view.CommandInput.Copy();
         else await view.Output.CopySelectionAsync();
@@ -484,6 +525,12 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
 
     public void Paste()
     {
+        switch (OtherTextFocused())
+        {
+            case TextBox box: box.Paste(); return;
+            case AvaloniaEdit.TextEditor editor: editor.Paste(); return;
+            case not null: return;
+        }
         if (ActiveView is not { Document: not null } view) return;
         // Character mode (cMUD: "added a Paste option"): the clipboard's text goes to the MUD as if typed.
         if (view.Document.IsCharTyping && ViewModel is { } vm)
@@ -510,6 +557,12 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
 
     public void SelectAll()
     {
+        switch (OtherTextFocused())
+        {
+            case TextBox box: box.SelectAll(); return;
+            case SelectableTextBlock text: text.SelectAll(); return;
+            case AvaloniaEdit.TextEditor editor: editor.SelectAll(); return;
+        }
         if (ActiveView is not { Document: not null } view) return;
         if (view.CommandInput.IsFocused && !string.IsNullOrEmpty(view.CommandInput.Text)) view.CommandInput.SelectAll();
         else view.Output.SelectAll();
