@@ -216,7 +216,8 @@ public class OutputMenuTests
         // The upper pane shows what was on screen, three rows further back, not the bottom of the buffer again.
         var shift = before.IndexOf(top[^1]);
         Assert.True(shift >= 0 && shift < before.Count - live.Count, $"upper pane ends at {top[^1]}, live pane starts at {live[0]}");
-        Assert.Equal(before[0], top[3]);
+        static int N(string line) => int.Parse(line["line ".Length..], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(N(top[0]), N(before[0]) - 4, N(before[0]) - 2); // three rows back (a part-shown row either way)
 
         view.ScrollLines(-3); // back down the same three rows: the screen it started from, so the split closes
         Ui.Drain();
