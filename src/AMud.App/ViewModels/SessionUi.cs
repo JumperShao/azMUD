@@ -201,6 +201,14 @@ internal sealed class SessionUi(SessionViewModel owner, ClientMudSession session
         return true;
     }
 
+    /// <summary>#CLAUDE: the Claude pane (and the message), when Claude Code is installed. It can only post a message.</summary>
+    public bool AskClaude(string? text)
+    {
+        if (!owner.Shell.IsClaudeAvailable) return false;
+        OnUi(() => owner.AskClaude(text), requireCurrent: false);
+        return true;
+    }
+
     public void SetSystemStyle(int style, IReadOnlyDictionary<string, string> definition) => OnUi(() => owner.SetSystemStyle(style, definition));
 
     /// <summary>

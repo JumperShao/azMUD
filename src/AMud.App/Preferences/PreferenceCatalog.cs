@@ -44,6 +44,8 @@ public sealed partial class PreferenceCatalog
         ("MXP", ["MXP/HTML Options", "MXP Elements", "MXP Entities", "MXP Tags"]),
         ("Protocols", ["GMCP", "General GSL", "GSL Colors", "GSL Variables", "GSL Values", "GMCP room data"]),
         ("SSH", ["General", "Algorithms", "Terminal", "Environment"]),
+        // aMUD's: the Claude assistant, shown only while Claude Code is installed (PreferenceCatalog.Agents.cs).
+        ("Agents", ["Claude"]),
         ("Mapper", ["Map Preferences"]),
     ];
 
@@ -51,7 +53,7 @@ public sealed partial class PreferenceCatalog
     public static IReadOnlySet<string> AmudPages { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "User Interface/Package editor", "Scripting/Tick timer", "Styles/Schemes", "Protocols/GMCP room data",
-        "Mapper", "Mapper/Map Preferences",
+        "Mapper", "Mapper/Map Preferences", "Agents", "Agents/Claude",
     };
 
     /// <summary>
@@ -277,6 +279,7 @@ public sealed partial class PreferenceCatalog
         Sounds(list);
         Mapper(list);
         More(list); // the sessions, logging, MXP, font, spelling and special-character additions (PreferenceCatalog.More.cs)
+        Agents(list); // the Claude assistant (PreferenceCatalog.Agents.cs)
         Definitions = InWindowOrder(list);
         foreach (var d in list)
         {

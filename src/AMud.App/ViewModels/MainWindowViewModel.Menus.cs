@@ -253,6 +253,10 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void ShowRoomPane() => _active.ShowRoomPane();
 
+    /// <summary>Tools › Claude Assistant: the active tab's Claude pane, the keyboard in its message box.</summary>
+    [RelayCommand]
+    private void ShowClaudeAssistant() => _active.AskClaude();
+
     [RelayCommand]
     private Task Statistics() => _active.ShowStatistics();
 

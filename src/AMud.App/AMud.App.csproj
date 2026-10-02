@@ -41,6 +41,8 @@
     <EmbeddedResource Include="..\..\docs\reference\zscript-functions.md" LogicalName="Help.zscript-functions.md" />
     <EmbeddedResource Include="..\..\docs\reference\zscript-language.md" LogicalName="Help.zscript-language.md" />
     <EmbeddedResource Include="..\..\docs\reference\zmud-mapper.md" LogicalName="Help.zmud-mapper.md" />
+    <!-- The Lua API, for Claude's get_reference only (Claude/ClaudeReference.cs). -->
+    <EmbeddedResource Include="..\AMud.Lua\README.md" LogicalName="Claude.lua-api.md" />
     <!-- Spell checking off macOS: Hunspell with SCOWL's en_US dictionary (licence: Spelling/Dictionaries/LICENSE-en_US.txt). -->
     <EmbeddedResource Include="Spelling\Dictionaries\en_US.dic" LogicalName="Spelling.en_US.dic" />
     <EmbeddedResource Include="Spelling\Dictionaries\en_US.aff" LogicalName="Spelling.en_US.aff" />

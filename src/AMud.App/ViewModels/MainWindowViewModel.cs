@@ -112,6 +112,34 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>Where each session's dock layout is saved (its <c>layout.json</c>; tests keep them in memory).</summary>
     public ILayoutStore Layouts { get; set; } = new FileLayoutStore();
 
+    private AMud.App.Claude.ClaudeIntegration _claude = AMud.App.Claude.ClaudeIntegration.Disabled;
+
+    /// <summary>
+    /// The Claude Code CLI, when it is installed (the Claude assistant: the chat pane, Ask Claude, #CLAUDE, Preferences ›
+    /// Agents). Never available until the app sets the real one; tests set one with a fake runner.
+    /// </summary>
+    public AMud.App.Claude.ClaudeIntegration Claude
+    {
+        get => _claude;
+        set
+        {
+            if (ReferenceEquals(_claude, value)) return;
+            _claude.PropertyChanged -= OnClaudeChanged;
+            _claude = value;
+            value.PropertyChanged += OnClaudeChanged;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsClaudeAvailable));
+        }
+    }
+
+    /// <summary>Claude Code is installed: the menus show the Claude assistant.</summary>
+    public bool IsClaudeAvailable => _claude.IsAvailable;
+
+    private void OnClaudeChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AMud.App.Claude.ClaudeIntegration.IsAvailable)) OnPropertyChanged(nameof(IsClaudeAvailable));
+    }
+
     // ------------------------------------------------------------------ tabs
 
     /// <summary>The session tabs, in order.</summary>
@@ -790,6 +818,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             FontFamilies = () => FontManager.Current.SystemFonts.Select(f => f.Name).Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList(),
             OpenUri = Windows.OpenUri,
             OpenMapPreferences = page => tab.Mapper.ShowMapPreferencesAsync(page),
+            FeatureAvailable = feature => feature == AMud.App.Preferences.PreferenceCatalog.ClaudeFeature && Claude.IsAvailable,
         };
     }
 

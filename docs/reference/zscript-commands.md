@@ -5417,3 +5417,24 @@ These are cases where the syntax-checker DB, which still carries zMUD-era text, 
 | `#LOOK` | optional look command argument | no arguments |
 | `#MAKEROOM`, `#DESCRIBE`, `#SENDGMCP` | p1/p2 marked required | help shows optional/no-arg forms |
 
+---
+
+## 6. aMUD extensions
+
+Commands aMUD adds; cMUD 3.34 does not have them.
+
+### #CLAUDE
+
+**Syntax:** `#CLAUDE [text]`
+
+- **Min. abbreviation:** `#CLAUDE`
+- **Params:** p1 `String` (optional) — a message for Claude
+
+**Semantics**
+
+- Brings the Claude assistant's pane to the front, with the keyboard in its message box. With *text*, sends it to Claude as the next message of the conversation (while Claude is still answering, it waits in the message box).
+- Needs the Claude Code command-line tool (`claude`). Without it, the command prints that Claude is not available and does nothing.
+- It only opens the conversation. Whatever Claude then wants to send to the MUD or run in the session (an alias, a macro, a script…) still waits for the user's Allow in the pane; a script calling `#CLAUDE` cannot approve anything.
+
+**Examples:** `#CLAUDE`, `#CLAUDE write a trigger that eats bread when I'm hungry`
+

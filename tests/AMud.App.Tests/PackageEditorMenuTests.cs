@@ -70,7 +70,8 @@ public class PackageEditorMenuTests
     private static IEnumerable<NativeMenuItem> AllItems(NativeMenu menu) =>
         menu.Items.OfType<NativeMenuItem>().Where(i => i is not NativeMenuItemSeparator).SelectMany(i => i.Menu is { } sub ? AllItems(sub).Prepend(i) : [i]);
 
-    private static List<string?> Headers(NativeMenu menu) => menu.Items.OfType<NativeMenuItem>().Where(i => i is not NativeMenuItemSeparator).Select(i => i.Header).ToList();
+    // Hidden items (Ask Claude… without Claude Code) are not part of the menu the user sees.
+    private static List<string?> Headers(NativeMenu menu) => menu.Items.OfType<NativeMenuItem>().Where(i => i is not NativeMenuItemSeparator && i.IsVisible).Select(i => i.Header).ToList();
 
     private static NativeMenuItem Find(NativeMenu bar, params string[] path)
     {

@@ -124,6 +124,36 @@ class folders. As in cMUD, a setting's changes are a draft until you click **Sav
 
 See also: [Importing from cMUD and zMUD](Importing from cMUD and zMUD).
 
+## The Claude assistant
+
+If Claude Code (Anthropic's `claude` command-line tool) is installed and you are logged in, aMUD can write settings for
+you. Without it you see none of this.
+
+- In the package editor, click **✦ Ask Claude…** (or Edit › Ask Claude…, or right-click the tree). The Claude pane opens
+  docked in the editor, about the class and setting you selected. `#CLAUDE` and Tools › Claude Assistant open it in the
+  session window; `#CLAUDE make an alias that eats bread` also sends the message.
+- Say what you want, for example "when I'm hungry, eat bread from my bag", and press Enter (⇧Enter for a new line). Claude
+  reads aMUD's command reference, your settings, your variables and the recent output, checks what it writes with aMUD's
+  own compilers, and tests it.
+- Its answer is a card listing the settings with an explanation of each. **Add to package** puts the ticked ones in the
+  package editor as new, unsaved settings: Save keeps them, Revert throws them away. **Discard** drops them.
+- Keep the conversation going ("make it eat two") until you start a **New chat**. The header picks the class new settings
+  go in and the model; **Cancel** stops Claude.
+
+What Claude may do:
+
+- **Read** your session: the reference, your settings, your variables and the recent output (lines shown while the MUD
+  asked for a password are hidden, and your saved password is masked).
+- **Test in a sandbox** whenever it likes: a throwaway copy of your settings runs against lines it pretends came from the
+  MUD. The pane shows what the sandbox displayed and what it *would* have sent. Nothing reaches your session or the MUD.
+- **Act in your real session only with your permission**, every time: sending a command to the MUD, or running an alias,
+  macro, button, event, function or script. The pane shows exactly what would run and why, with **Allow** and **Deny**,
+  and Claude waits for you. There is no "always allow", and scripts (including `#CLAUDE`) cannot answer for you.
+
+Your messages, the session's recent output, its variables and its settings are sent to Anthropic through Claude Code.
+Preferences › Agents (shown only when Claude Code is installed) can keep the output to yourself ("Let Claude see the
+scrollback"), and sets the model, the effort, and how long a silent Claude is given before it is stopped.
+
 ## Preferences
 
 aMUD's Preferences (⌘, on a Mac; Options › General… elsewhere) follow cMUD's: the same categories and pages, the same

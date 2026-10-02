@@ -11,7 +11,7 @@ namespace AMud.App.Views;
 /// </summary>
 public sealed class DockViewLocator : IDataTemplate
 {
-    public bool Match(object? data) => data is SessionTool or OutputDocument;
+    public bool Match(object? data) => data is SessionTool or OutputDocument or EditorDocument;
 
     public Control? Build(object? data) => data switch
     {
@@ -23,6 +23,9 @@ public sealed class DockViewLocator : IDataTemplate
         StatusWindowTool window => new StatusWindowView { DataContext = window.Window },
         DebuggerTool debugger => new DebuggerView { DataContext = debugger.Debugger },
         RoomPaneTool pane => new RoomPaneView { DataContext = pane.Pane },
+        ClaudeTool claude => new ClaudeChatView { DataContext = claude.Chat },
+        // The package editor's panels, as they are (they keep their own data context: the editor).
+        EditorDocument editor => editor.View as Control,
         _ => null,
     };
 }

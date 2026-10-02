@@ -282,6 +282,7 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | #ELSE | `#ELSE {cmds}` after an `#IF` |
 | #ELSEIF | `#ELSEIF (cond) {cmds}` after an `#IF` |
 | #GMCP | same as `#SENDGMCP` |
+| #CLAUDE | `#CLAUDE [text]`: the Claude assistant's pane, with an optional message for Claude (aMUD's own) |
 | #ZAP | same as `#DISCONNECT` (zMUD) |
 
 ## Functions

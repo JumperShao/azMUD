@@ -30,6 +30,12 @@ public sealed class PreferencesContext(PreferenceService service, Profile? sessi
     /// (<see cref="PreferenceCatalog.LinkPages"/>); nothing when null.
     /// </summary>
     public Func<string?, Task>? OpenMapPreferences { get; init; }
+
+    /// <summary>
+    /// Whether an optional feature is there (<see cref="PreferenceDefinition.Feature"/>: the Agents page needs Claude Code);
+    /// none are when null.
+    /// </summary>
+    public Func<string, bool>? FeatureAvailable { get; init; }
 }
 
 /// <summary>
@@ -51,7 +57,8 @@ public sealed partial class PreferencesViewModel : PreferencePagesViewModel, IPr
     public PreferencesViewModel(PreferencesContext context, string? page = null, bool sessionScope = false)
     {
         _context = context;
-        foreach (var d in context.Service.Catalog.Definitions.Where(d => !d.Hidden && !d.MapPreference))
+        foreach (var d in context.Service.Catalog.Definitions.Where(d => !d.Hidden && !d.MapPreference
+                     && (d.Feature is null || context.FeatureAvailable?.Invoke(d.Feature) == true)))
             _items[d] = PreferenceItemViewModel.Create(this, d);
         var nodes = PreferenceCatalog.Layout
             .Select(c => new PreferencePageNode(c.Category, null,
