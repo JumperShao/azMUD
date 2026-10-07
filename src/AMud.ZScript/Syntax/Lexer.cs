@@ -18,6 +18,22 @@ namespace AMud.ZScript.Syntax;
 /// </remarks>
 internal static class Lexer
 {
+    /// <summary>
+    /// In text sent to the MUD, a separator followed by punctuation is part of a smiley (<c>;)</c>, <c>;-)</c>, <c>;P</c>
+    /// is not), as in cMUD ("putting some punctuation after the ; might cause CMUD to think you are sending a 'smiley'"):
+    /// <c>say hi ;)</c> sends <c>say hi ;)</c>. Punctuation that starts a statement of its own (the command, speedwalk,
+    /// escape, variable and direct characters, quotes, braces, %, $, !, /) still separates.
+    /// </summary>
+    internal static bool IsSmiley(string s, int pos, int end, SyntaxChars chars)
+    {
+        if (pos + 1 >= end) return false;
+        var next = s[pos + 1];
+        if (!(char.IsPunctuation(next) || char.IsSymbol(next))) return false;
+        if (next == chars.Command || next == chars.Speedwalk || next == chars.Escape || next == chars.Variable || next == chars.Direct
+            || next == chars.Quote || next == chars.Param || next == chars.Separator) return false;
+        return next is not ('{' or '}' or '"' or '$' or '!' or '/' or '&' or '[' or '<');
+    }
+
     public static List<(int Start, int End)> SplitStatements(string s, int start, int end, SyntaxChars chars, DiagnosticBag diags)
     {
         var result = new List<(int, int)>();
@@ -81,7 +97,7 @@ internal static class Lexer
                     pos = p > 0 ? p + 1 : pos + 1;
                     continue;
                 }
-                if (c == chars.Separator)
+                if (c == chars.Separator && !(isCommand is false && IsSmiley(s, pos, end, chars)))
                 {
                     stmtEnd = pos;
                     break;

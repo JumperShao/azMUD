@@ -215,6 +215,19 @@ public sealed class CommandProcessorTests : ScriptTestBase
     }
 
     [Fact]
+    public void A_smiley_is_text_but_a_separator_before_a_command_still_splits()
+    {
+        // cMUD: "putting some punctuation after the ; might cause CMUD to think you are sending a 'smiley'".
+        Input("say hi there ;)");
+        Input("say wink;-) and ;( and ;]");
+        Input("say a;say b");            // a letter after it: two commands
+        Input("say a;#echo local;say c"); // a #command after it: still a separator
+        Input("say a;.2n");               // a speedwalk after it
+        Assert.Equal(["say hi there ;)", "say wink;-) and ;( and ;]", "say a", "say b", "say a", "say c", "say a", "n", "n"], Host.Sent);
+        Assert.Contains("local", Host.Echoes);
+    }
+
+    [Fact]
     public void SpeedwalkNotifiesMapper()
     {
         Host.FakeMap = new FakeMap();
