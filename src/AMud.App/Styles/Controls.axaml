@@ -508,6 +508,13 @@
   <Style Selector="Border.inputArea Button.commandLineTool.off PathIcon">
     <Setter Property="Opacity" Value="0.35" />
   </Style>
+  <Style Selector="Border.inputArea Button.commandLineTool Line.strike">
+    <Setter Property="Stroke" Value="{DynamicResource EditorWarningBrush}" />
+    <Setter Property="StrokeThickness" Value="2" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
   <Style Selector="Border.inputArea Button.commandLineTool TextBlock">
     <Setter Property="FontSize" Value="12" />
     <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
@@ -1054,10 +1061,6 @@
     <Setter Property="FontWeight" Value="Bold" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <Style Selector="c|CommandTextBox.verbatim">
-    <Setter Property="BorderBrush" Value="{DynamicResource EditorWarningBrush}" />
-    <Setter Property="BorderThickness" Value="2" />
   </Style>
   <!-- cMUD's command-line clock. -->
   <Style Selector="TextBlock.commandClock">

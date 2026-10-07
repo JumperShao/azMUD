@@ -33,11 +33,6 @@
         <Border DockPanel.Dock="Left" Classes="luaBadge" IsVisible="{Binding IsLuaMode}" ToolTip.Tip="Lua command line (Ctrl+` returns to zScript)">
           <TextBlock Text="Lua" />
         </Border>
-        <!-- Ctrl+R (cMUD's parse toggle): parsing is off, lines go to the MUD as typed. -->
-        <Border DockPanel.Dock="Left" Classes="verbatimBadge" x:Name="VerbatimBadge" IsVisible="{Binding IsVerbatim}"
-                ToolTip.Tip="Parsing is off: the command line is sent as typed (Ctrl+R turns it on)">
-          <TextBlock Text="No parse" />
-        </Border>
         <!-- cMUD's character mode (Preferences › Session › Keyboard): the output has the keyboard, keys go to the MUD. -->
         <Border DockPanel.Dock="Left" Classes="verbatimBadge" x:Name="CharModeBadge" IsVisible="{Binding IsCharTyping}"
                 ToolTip.Tip="{Binding CharTypingTip}">
@@ -56,9 +51,11 @@
             </Button.Flyout>
           </Button>
           <Button x:Name="ParseButton" Classes="commandLineTool" Classes.off="{Binding IsVerbatim}" Command="{Binding ToggleParsingCommand}"
-                  ToolTip.Tip="Parse the command line (Ctrl+R, Options › Parse): dimmed, lines are sent as typed">
+                  ToolTip.Tip="Parse the command line (Ctrl+R, Options › Parse): struck out, lines are sent to the MUD as typed">
             <Panel>
               <PathIcon Data="{StaticResource CommandLineIconParse}" IsVisible="{Binding !IsLuaMode}" />
+              <!-- Ctrl+R off: the icon is struck out, as cMUD crosses it out (no other badge). -->
+              <Line x:Name="ParseStrike" Classes="strike" StartPoint="1,15" EndPoint="15,1" IsVisible="{Binding IsVerbatim}" />
               <TextBlock Classes="lua" Text="Lua" IsVisible="{Binding IsLuaMode}" />
             </Panel>
           </Button>
@@ -70,7 +67,6 @@
         <c:CommandTextBox x:Name="CommandLine"
                           Controller="{Binding Input}"
                           Classes.lua="{Binding IsLuaMode}"
-                          Classes.verbatim="{Binding IsVerbatim}"
                           TextWrapping="{Binding CommandLineWrapping}"
                           PasswordChar="{Binding Input.PasswordChar}"
                           PlaceholderText="{Binding InputWatermark}"

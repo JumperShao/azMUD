@@ -224,8 +224,10 @@ public class CommandLineParityTests
         Assert.True(h.ViewModel.IsVerbatim);
         Assert.False(tab.Client!.Scripting!.ZScript.ParsingEnabled);
         var view = window.ActiveView!;
-        Assert.True(view.Document!.FindControl<Border>("VerbatimBadge")!.IsVisible);
-        Assert.Contains("verbatim", view.CommandInput.Classes);
+        // The command line's parse icon is struck out; no other badge (the user's choice).
+        Assert.True(view.Document!.FindControl<Avalonia.Controls.Shapes.Line>("ParseStrike")!.IsVisible);
+        Assert.Null(view.Document.FindControl<Border>("VerbatimBadge"));
+        using (var frame = window.CaptureRenderedFrame()) TestShots.Save(frame!, "parse-off-strike.png");
         Assert.Contains("Parsing is off", tab.InputWatermark);
 
         // Sent as typed: the #command reaches the MUD.

@@ -14,8 +14,6 @@
       <StackPanel Grid.Column="4" Orientation="Horizontal">
         <TextBlock Classes="statusBadge" Margin="12,0,0,0" Text="LUA" IsVisible="{Binding IsLuaMode}"
                    ToolTip.Tip="The command line runs Lua (Ctrl+`)" />
-        <TextBlock Classes="statusBadge" Margin="12,0,0,0" Text="NO PARSE" IsVisible="{Binding IsVerbatim}"
-                   ToolTip.Tip="Parsing is off: the command line is sent as typed (Ctrl+R, #VERBATIM)" />
         <TextBlock x:Name="PathRecording" Classes="statusBadge" Margin="12,0,0,0" Text="{Binding RecordingPathText}"
                    IsVisible="{Binding IsRecordingPath}"
                    ToolTip.Tip="Actions › Record Path (#MARK): choose Record Path again to save the directions as a path" />
