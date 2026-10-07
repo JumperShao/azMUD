@@ -240,14 +240,17 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
 
     // ------------------------------------------------------------------ commands
 
-    private bool CanReconnect() => _session is not null && !IsConnected;
+    /// <summary>Reconnect: while connected too (the connection is dropped and made again), as in cMUD.</summary>
+    private bool CanReconnect() => _session is not null;
 
     [RelayCommand(CanExecute = nameof(CanReconnect))]
     private void Reconnect()
     {
         if (_session is null) return;
         _reconnect?.Cancel(); // a countdown in progress: this is its try, now
-        LocalLine($"Reconnecting to {_session.Profile.Host}:{_session.Profile.Port}…");
+        LocalLine(IsConnected
+            ? $"Dropping the connection and reconnecting to {_session.Profile.Host}:{_session.Profile.Port}…"
+            : $"Reconnecting to {_session.Profile.Host}:{_session.Profile.Port}…");
         BeginConnecting();
         _session.Connect(_session.Profile.Host, _session.Profile.Port);
     }

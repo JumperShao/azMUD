@@ -231,4 +231,20 @@ public class AutoReconnectTests
         h.Advance(15);
         Assert.Equal(1, h.Connections);
     }
+
+    [AvaloniaFact]
+    public async Task Reconnect_while_connected_drops_the_connection_and_connects_again()
+    {
+        await using var h = new Harness();
+        var tab = await h.ConnectAsync();
+        var first = h.Last;
+        Assert.True(tab.ReconnectCommand.CanExecute(null)); // not greyed out while connected
+        Assert.True(h.ViewModel.ReconnectCommand.CanExecute(null));
+
+        tab.ReconnectCommand.Execute(null);
+        await Ui.WaitUntil(() => h.Connections == 2 && tab.IsConnected, what: "connected again");
+        await Ui.WaitUntil(() => first.IsDisposed, what: "the old connection closed");
+        Assert.NotSame(first, h.Last);
+        Assert.False(tab.IsReconnectPending); // no automatic reconnect started on top of it
+    }
 }
