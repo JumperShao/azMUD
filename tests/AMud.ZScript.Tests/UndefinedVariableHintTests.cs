@@ -10,10 +10,12 @@ public class UndefinedVariableHintTests : ScriptTestBase
     [Fact]
     public void Text_to_the_MUD_keeps_an_at_name_that_is_no_variable()
     {
-        Input("say someone@example.com");
-        Input("someone@example.com");
+        // An e-mail address (the test account's, from .env, else a placeholder): @domain is no variable.
+        var email = TestAccount.Email;
+        Input("say " + email);
+        Input(email);
         Input("tell @who hi @who.name");
-        Assert.Equal(["say someone@example.com", "someone@example.com", "tell @who hi @who.name"], Host.Sent);
+        Assert.Equal(["say " + email, email, "tell @who hi @who.name"], Host.Sent);
         Assert.Empty(Host.Echoes); // nothing to warn about
     }
 
@@ -24,10 +26,11 @@ public class UndefinedVariableHintTests : ScriptTestBase
         Input("kill @target");
         Run("#FUNCTION hello {#RETURN hi}");
         Input("say @hello()");
-        Input("someone~@example.com"); // the escape still works
+        var email = TestAccount.Email;
+        Input(email.Replace("@", "~@", StringComparison.Ordinal)); // the escape still works
         Run("#ALIAS greet {say @nobody to @target}"); // an alias body's text too
         Input("greet");
-        Assert.Equal(["kill orc", "say hi", "someone@example.com", "say @nobody to orc"], Host.Sent);
+        Assert.Equal(["kill orc", "say hi", email, "say @nobody to orc"], Host.Sent);
     }
 
     [Fact]
