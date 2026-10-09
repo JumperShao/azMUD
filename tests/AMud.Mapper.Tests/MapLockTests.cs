@@ -46,7 +46,7 @@ public sealed class MapLockTests
         });
         Assert.Equal(5, map.CurrentRoomId); // found, as #FIND finds it
         Assert.Equal("Room 1", db.GetRoom(1)!.Name);
-        Assert.Empty(db.ExitsFrom(1).Where(e => e.Direction is MapDir.Up or MapDir.Down));
+        Assert.DoesNotContain(db.ExitsFrom(1), e => e.Direction is MapDir.Up or MapDir.Down);
         Assert.Equal(0, changes);
         Assert.False(db.HasChanges);
         map.Save();

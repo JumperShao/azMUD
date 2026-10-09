@@ -177,9 +177,10 @@ public sealed class EditorDockLayout
         _dock = dock;
         var main = Main;
         if (bottom != (main.Orientation == Orientation.Vertical)) main.Orientation = bottom ? Orientation.Vertical : Orientation.Horizontal;
-        foreach (var sibling in main.VisibleDockables!.Where(d => d is not IProportionalDockSplitter)) sibling.Proportion = 1 - _proportion;
-        Factory.InsertDockable(main, Factory.CreateProportionalDockSplitter(), main.VisibleDockables.Count);
-        Factory.InsertDockable(main, dock, main.VisibleDockables.Count);
+        var dockables = main.VisibleDockables ??= Factory.CreateList<IDockable>();
+        foreach (var sibling in dockables.Where(d => d is not IProportionalDockSplitter)) sibling.Proportion = 1 - _proportion;
+        Factory.InsertDockable(main, Factory.CreateProportionalDockSplitter(), dockables.Count);
+        Factory.InsertDockable(main, dock, dockables.Count);
         Factory.AddDockable(dock, Claude);
         dock.ActiveDockable = Claude;
         Changed?.Invoke(this, EventArgs.Empty);
@@ -238,10 +239,11 @@ public sealed class EditorDockLayout
         {
             // The dock goes before it is empty, then the splitter beside it.
             Factory.RemoveDockable(dock, true);
-            foreach (var splitter in main.VisibleDockables!.OfType<IProportionalDockSplitter>().ToList())
-                if (main.VisibleDockables.IndexOf(splitter) == main.VisibleDockables.Count - 1 || main.VisibleDockables.Count <= 2)
+            var dockables = main.VisibleDockables ?? [];
+            foreach (var splitter in dockables.OfType<IProportionalDockSplitter>().ToList())
+                if (dockables.IndexOf(splitter) == dockables.Count - 1 || dockables.Count <= 2)
                     Factory.RemoveDockable(splitter, false);
-            foreach (var sibling in main.VisibleDockables) sibling.Proportion = double.NaN;
+            foreach (var sibling in dockables) sibling.Proportion = double.NaN;
         }
         else if (Claude.Owner is IDock owner) Factory.RemoveDockable(Claude, true);
         _dock = null;

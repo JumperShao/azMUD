@@ -226,7 +226,7 @@ public class CommandLineParityTests
         var view = window.ActiveView!;
         // The command line's parse icon is struck out; no other badge (the user's choice).
         Assert.True(view.Document!.FindControl<Avalonia.Controls.Shapes.Line>("ParseStrike")!.IsVisible);
-        Assert.Null(view.Document.FindControl<Border>("VerbatimBadge"));
+        Assert.Null(view.Document!.FindControl<Border>("VerbatimBadge"));
         using (var frame = window.CaptureRenderedFrame()) TestShots.Save(frame!, "parse-off-strike.png");
         Assert.Contains("Parsing is off", tab.InputWatermark);
 

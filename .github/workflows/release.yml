@@ -1,0 +1,99 @@
+name: Release
+
+# Publishing a GitHub release (tag vX.Y.Z) builds aMUD for every target and attaches the packages to that release:
+#   macOS:   aMUD-<v>-macos-universal.dmg (+ .zip), aMUD-<v>-macos-arm64.dmg, aMUD-<v>-macos-x64.dmg
+#   Windows: aMUD-<v>-win-x64.zip, aMUD-<v>-win-arm64.zip
+#   Linux:   aMUD-<v>-linux-x64.tar.gz, aMUD-<v>-linux-arm64.tar.gz
+# The version comes from the tag (v0.2.6 -> 0.2.6). Run it by hand (Actions › Release › Run workflow) to rebuild an
+# existing release's packages; files of the same name are replaced.
+#
+# macOS builds here are ad-hoc signed: the stable local identity (build/macos-signing.sh) lives only on the developer's
+# Mac. Gatekeeper treats the app as unidentified (right-click › Open the first time); passwords still work without
+# Keychain prompts (KeychainAccess = tool). A Developer ID would go in repository secrets and package-macos.sh --sign.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and attach to (e.g. v0.2.6)'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 'true'
+  NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  package:
+    name: Package (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos
+            os: macos-latest
+          - name: windows
+            os: windows-latest
+          - name: linux
+            os: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Version from tag
+        shell: bash
+        run: |
+          version="${TAG#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::The tag '$TAG' is not vX.Y.Z"; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Package macOS (universal .dmg and .zip, plus per-architecture .dmg)
+        if: matrix.name == 'macos'
+        run: |
+          build/package-macos.sh --version "$VERSION" --adhoc --zip
+          build/package-macos.sh --version "$VERSION" --adhoc --per-arch
+
+      - name: Package Windows (x64, arm64 .zip)
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: ./build/package-windows.ps1 -Version $env:VERSION
+
+      - name: Package Linux (x64, arm64 .tar.gz)
+        if: matrix.name == 'linux'
+        run: build/package-linux.sh --version "$VERSION"
+
+      - name: Attach to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          files=(artifacts/macos/*.dmg artifacts/macos/*.zip artifacts/windows/*.zip artifacts/linux/*.tar.gz artifacts/linux/*.AppImage)
+          if [ ${#files[@]} -eq 0 ]; then echo "::error::no packages were built"; exit 1; fi
+          printf '%s\n' "${files[@]}"
+          gh release upload "$TAG" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
