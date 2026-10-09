@@ -221,7 +221,7 @@ public sealed class FileLayoutStore : ILayoutStore
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private static string NamedFile(Profile profile, string name) => Path.Combine(NamedFolder(profile), AppPaths.SafeName(name.Trim()) + ".json");
+    private static string NamedFile(Profile profile, string name) => AppPaths.ExistingEntry(NamedFolder(profile), AppPaths.SafeName(name.Trim()) + ".json");
 
     private static string? ReadName(string path) => Read(path)?.Name;
 

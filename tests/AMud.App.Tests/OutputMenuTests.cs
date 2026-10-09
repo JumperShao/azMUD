@@ -225,7 +225,8 @@ public class OutputMenuTests
         Ui.Drain();
         Assert.False(view.Main.IsScrolledBack);
         Assert.False(view.Live.IsVisible);
-        Assert.Equal("line 299", view.Main.GetVisibleLines()[^1].Text); // following the end again
+        // Following the end again (after the next layout pass).
+        await Ui.WaitUntil(() => view.Main.GetVisibleLines() is { Count: > 0 } shown && shown[^1].Text == "line 299", what: "the view at the end");
         window.Close();
     }
 }

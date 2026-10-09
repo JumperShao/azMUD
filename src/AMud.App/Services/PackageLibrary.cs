@@ -57,7 +57,7 @@ public sealed class PackageLibrary(string directory)
     public string Directory { get; } = Path.GetFullPath(directory);
 
     /// <summary>The folder a package called <paramref name="name"/> has (or would have).</summary>
-    public string DirectoryFor(string name) => Path.Combine(Directory, AppPaths.SafeName(name));
+    public string DirectoryFor(string name) => AppPaths.ExistingEntry(Directory, AppPaths.SafeName(name));
 
     /// <summary>The packages in the library, by name.</summary>
     public IReadOnlyList<LibraryPackage> List()

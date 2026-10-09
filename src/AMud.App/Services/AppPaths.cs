@@ -180,6 +180,27 @@ public static class AppPaths
         return stem;
     }
 
+    /// <summary>
+    /// <paramref name="name"/> in <paramref name="folder"/>, matched without regard to case as cMUD's names are: the entry
+    /// that exists (a file or a folder, however its case), else the path as given. On a case-sensitive file system (Linux)
+    /// "COMBAT" then finds the "combat" package, and saving "Combat" replaces it instead of making a second.
+    /// </summary>
+    public static string ExistingEntry(string folder, string name)
+    {
+        var path = Path.Combine(folder, name);
+        if (!OperatingSystem.IsLinux() || File.Exists(path) || System.IO.Directory.Exists(path)) return path;
+        try
+        {
+            if (!System.IO.Directory.Exists(folder)) return path;
+            return System.IO.Directory.EnumerateFileSystemEntries(folder)
+                .FirstOrDefault(e => string.Equals(Path.GetFileName(e), name, StringComparison.OrdinalIgnoreCase)) ?? path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return path;
+        }
+    }
+
     /// <summary>File-name comparison of this platform's usual file systems (case-insensitive on macOS and Windows).</summary>
     public static StringComparison PathComparison { get; } =
         OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;

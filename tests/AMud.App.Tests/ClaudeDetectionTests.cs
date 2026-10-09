@@ -37,6 +37,7 @@ public class ClaudeDetectionTests
     [Fact]
     public void Found_on_the_PATH_first_without_running_a_shell()
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix PATH and install folders; Windows_uses_PATHEXT_then_where covers Windows");
         var env = new FakeEnvironment { Variables = { ["PATH"] = "/usr/bin:/opt/tools/bin", ["SHELL"] = "/bin/zsh" }, Executables = { "/opt/tools/bin/claude" } };
         Assert.Equal("/opt/tools/bin/claude", ClaudeLocator.Locate(env));
         Assert.Empty(env.Runs);
@@ -59,6 +60,7 @@ public class ClaudeDetectionTests
     [Fact]
     public void An_alias_or_a_failed_shell_falls_back_to_the_install_folders()
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix PATH and install folders; Windows_uses_PATHEXT_then_where covers Windows");
         var env = new FakeEnvironment
         {
             Variables = { ["PATH"] = "/usr/bin", ["SHELL"] = "/bin/bash" },
@@ -106,6 +108,7 @@ public class ClaudeDetectionTests
     [AvaloniaFact]
     public async Task The_integration_caches_the_path_and_searches_again_only_after_a_while()
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix PATH and install folders; Windows_uses_PATHEXT_then_where covers Windows");
         var env = new FakeEnvironment { Variables = { ["PATH"] = "/usr/bin", ["SHELL"] = "/bin/zsh" } };
         var time = new ManualTimeProvider(DateTimeOffset.Parse("2026-10-03T12:00:00Z"));
         var claude = new ClaudeIntegration(env, _ => new FakeClaudeRunner(), time);

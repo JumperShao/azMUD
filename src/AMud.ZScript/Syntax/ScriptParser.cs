@@ -61,12 +61,32 @@ public sealed class ScriptParser
     internal static ScriptParser Standalone { get; } = new("");
 
     /// <summary>Parses a whole script.</summary>
+    /// <summary>The deepest nesting of braces, parentheses and brackets a script may have (far beyond any real script).</summary>
+    internal const int MaxNesting = 1000;
+
+    /// <summary>The deepest nesting of {}, () and [] in <paramref name="text"/> (escaped characters are skipped).</summary>
+    internal static int NestingDepth(string text, char escape)
+    {
+        int depth = 0, max = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c == escape) i++;
+            else if (c is '{' or '(' or '[') max = Math.Max(max, ++depth);
+            else if (c is '}' or ')' or ']' && depth > 0) depth--;
+        }
+        return max;
+    }
+
     public static ParsedScript Parse(string text, SyntaxChars? chars = null, bool zmudLogicalOperators = false)
     {
         var p = new ScriptParser(text, chars) { ZMudLogicalOperators = zmudLogicalOperators };
         ScriptBlock root;
         try
         {
+            // The same limit on every platform: how much stack a thread has differs (Linux gives far more than macOS),
+            // so the stack guard alone would let a script parse on one and not on another.
+            if (NestingDepth(text, (chars ?? SyntaxChars.Default).Escape) > MaxNesting) throw new ZScriptRuntimeException(StackGuard.Message);
             root = p.ParseBlock(0, text.Length);
         }
         catch (ZScriptRuntimeException ex) when (ex.Message == StackGuard.Message)

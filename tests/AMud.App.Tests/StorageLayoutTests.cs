@@ -37,6 +37,7 @@ public class StorageLayoutTests
     [Fact]
     public void Linux_follows_the_XDG_directories_unless_dot_aMUD_already_exists()
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "the XDG folders are Linux's (and Windows paths use \\)");
         var home = "/home/someone";
         var none = new Dictionary<string, string?>();
         var xdg = AppPaths.Xdg(none.GetValueOrDefault, home, _ => false);

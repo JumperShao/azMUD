@@ -201,7 +201,8 @@ public class TriggerOrderTests
         for (var i = tab.Output.FirstIndex; i < tab.Output.EndIndex; i++)
             if (tab.Output[i].Text.EndsWith("> eq", StringComparison.Ordinal)) line = tab.Output[i];
         var view = window.ActiveView!.Output.Main;
-        Assert.True(view.IsLaidOutAsItIs(line!), "the prompt line is drawn as it was before the command was added");
+        // Drawn as it is now (after the next render pass; a slow machine may need more than one).
+        await Ui.WaitUntil(() => view.IsLaidOutAsItIs(line!), what: "the prompt line drawn as it is, with the command");
         window.Close();
     }
 
