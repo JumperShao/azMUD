@@ -7,7 +7,7 @@
 #
 # Options:
 #   --universal | --per-arch | --arch arm64|x64   bundle layout (default: --universal)
-#   --version X        version to stamp (default: <Version> from Directory.Build.props)
+#   --version X        version to stamp (default: from git tags, MinVer; see Directory.Build.props)
 #   --sign IDENTITY    codesign identity, e.g. "Developer ID Application: Name (TEAMID)". A real identity also enables
 #                      the hardened runtime with build/macos/aMUD.entitlements.
 #                      Default: the local signing identity of build/macos-signing.sh when it exists (the same code
@@ -90,7 +90,8 @@ if [ -z "$SIGN_ID" ]; then
 fi
 
 if [ -z "$VERSION" ]; then
-  VERSION="$(dotnet msbuild "$PROJECT" -getProperty:Version -nologo | tr -d '[:space:]')"
+  # From git tags (MinVer, see Directory.Build.props): 1.2.3 on a tagged commit, else 1.2.4-alpha.0.N.
+  VERSION="$(dotnet msbuild "$PROJECT" -restore -t:MinVer -getProperty:MinVerVersion -nologo | tr -d '[:space:]')"
 fi
 SHORT_VERSION="${VERSION%%-*}"      # CFBundleShortVersionString must be numeric (1.2.3)
 SHORT_VERSION="${SHORT_VERSION%%+*}"

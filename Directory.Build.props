@@ -8,13 +8,22 @@
   </PropertyGroup>
 
   <!--
-    The single version source. The About dialog, the macOS Info.plist, the Windows file version and the package
-    names all come from it. Release builds from a tag override it: dotnet publish -p:Version=1.2.3 (see build/).
+    The version comes from git tags (MinVer): a build of the commit tagged v1.2.3 is 1.2.3; a build 3 commits later is
+    1.2.4-alpha.0.3, so a development build is never taken for a release. The About dialog, the macOS Info.plist, the
+    Windows file version, the package names and what MUDs are told (GMCP Core.Hello, MXP <VERSION>, MNES) all follow it.
+    Release: publish a GitHub release tagged vX.Y.Z (.github/workflows/release.yml builds and attaches the packages).
+    Builds need the tags: a clone with full history (CI checks out with fetch-depth 0).
   -->
   <PropertyGroup>
-    <Version>0.2.6</Version>
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+    <MinVerMinimumMajorMinor>0.2</MinVerMinimumMajorMinor>
+    <MinVerDefaultPreReleaseIdentifiers>alpha.0</MinVerDefaultPreReleaseIdentifiers>
     <Product>aMUD</Product>
     <Company>aMUD</Company>
     <Copyright>Copyright © aMUD contributors</Copyright>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MinVer" Version="6.0.0" PrivateAssets="all" />
+  </ItemGroup>
 </Project>

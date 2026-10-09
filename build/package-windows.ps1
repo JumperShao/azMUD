@@ -36,7 +36,8 @@ function Invoke-Native([string] $exe, [string[]] $arguments) {
 }
 
 if (-not $Version) {
-    $Version = (& dotnet msbuild $project -getProperty:Version -nologo).Trim()
+    # From git tags (MinVer, see Directory.Build.props): 1.2.3 on a tagged commit, else 1.2.4-alpha.0.N.
+    $Version = (& dotnet msbuild $project -restore -t:MinVer -getProperty:MinVerVersion -nologo).Trim()
 }
 $r2r = if ($NoReadyToRun) { 'false' } else { 'true' }
 $trim = if ($NoTrim) { 'false' } else { 'true' }

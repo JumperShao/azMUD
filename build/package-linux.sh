@@ -37,7 +37,8 @@ for a in $ARCHS; do case "$a" in x64|arm64) ;; *) echo "unsupported arch: $a" >&
 
 log() { printf '\n==> %s\n' "$*"; }
 if [ -z "$VERSION" ]; then
-  VERSION="$(dotnet msbuild "$PROJECT" -getProperty:Version -nologo | tr -d '[:space:]')"
+  # From git tags (MinVer, see Directory.Build.props): 1.2.3 on a tagged commit, else 1.2.4-alpha.0.N.
+  VERSION="$(dotnet msbuild "$PROJECT" -restore -t:MinVer -getProperty:MinVerVersion -nologo | tr -d '[:space:]')"
 fi
 log "aMUD $VERSION for linux ($ARCHS; ReadyToRun=$R2R; trimmed=$TRIM)"
 mkdir -p "$OUT"
