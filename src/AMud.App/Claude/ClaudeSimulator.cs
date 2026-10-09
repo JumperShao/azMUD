@@ -192,6 +192,20 @@ public sealed class ClaudeSimulator
                 Thread.Sleep(20);
             }
             WaitQuiet(() => lastActivity, gate, deadline);
+            // What the scripts sent reaches the transport through the connection's writer, after the script thread is
+            // done: wait until the bytes written stop changing too (a slow machine is still writing when output is quiet).
+            var written = transport.Written.Length;
+            var stableSince = DateTime.UtcNow;
+            while (DateTime.UtcNow < deadline && DateTime.UtcNow - stableSince < Quiet)
+            {
+                Thread.Sleep(15);
+                var now = transport.Written.Length;
+                if (now != written)
+                {
+                    written = now;
+                    stableSince = DateTime.UtcNow;
+                }
+            }
         }
         ZScriptEngine? zscript = null;
         LuaScriptEngine? lua = null;

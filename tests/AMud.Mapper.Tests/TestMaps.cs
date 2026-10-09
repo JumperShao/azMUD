@@ -17,6 +17,10 @@ internal static class TestMaps
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         c.Open();
+        // A throwaway test map: no flush to disk per statement. The builders insert row by row, each its own commit, and
+        // a flush costs ~0.1 s on CI's Windows machines (the map tests took 12 minutes there instead of 40 s).
+        Exec(c, "PRAGMA synchronous=OFF");
+        Exec(c, "PRAGMA journal_mode=MEMORY");
         return c;
     }
 

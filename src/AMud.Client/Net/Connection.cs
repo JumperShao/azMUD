@@ -139,10 +139,25 @@ public sealed class Connection : IAsyncDisposable
         catch (OperationCanceledException) when (link.Cancellation.IsCancellationRequested)
         {
         }
+        catch (Exception ex) when (!link.IsClosed && IsReset(ex))
+        {
+            // The server closed with bytes of ours unread (telnet replies, a command): Windows (and some servers) then
+            // reset the connection instead of closing it cleanly. To the user it is the MUD closing the connection.
+            await CloseAsync(link, DisconnectReason.RemoteClosed, null).ConfigureAwait(false);
+        }
         catch (Exception ex)
         {
             await CloseAsync(link, link.IsClosed ? DisconnectReason.LocalRequest : DisconnectReason.Error, ex).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>A connection reset (or aborted) by the other side, however the transport wraps it.</summary>
+    private static bool IsReset(Exception ex)
+    {
+        for (var e = ex; e is not null; e = e.InnerException)
+            if (e is System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.ConnectionReset or System.Net.Sockets.SocketError.ConnectionAborted })
+                return true;
+        return false;
     }
 
     private async Task WriteLoopAsync(Link link)

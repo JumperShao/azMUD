@@ -106,7 +106,14 @@ public class SessionMapperTests
         h.ViewModel.Input.Submit("n");
         await Ui.WaitUntil(() => map.NumRooms == 2, what: "second room");
         // The room is created before the tracker moves onto it: wait for the move too.
-        await Ui.WaitUntil(() => map.Database.GetRoom(map.CurrentRoomId)?.Name == "North Road", what: "moved into the new room");
+        try { await Ui.WaitUntil(() => map.Database.GetRoom(map.CurrentRoomId)?.Name == "North Road", what: "moved into the new room"); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // What the tracker saw, for a failure on another platform.
+            var rooms = string.Join(", ", map.Database.Rooms.Select(r => $"{r.Id}:'{r.Name}'"));
+            Assert.Fail($"{ex.Message} Current room {map.CurrentRoomId} ('{map.Database.GetRoom(map.CurrentRoomId)?.Name}'); rooms: {rooms}; " +
+                        $"output: {string.Join(" | ", Enumerable.Range(0, h.ViewModel.Output.Count).Select(i => h.ViewModel.Output[h.ViewModel.Output.FirstIndex + i].Text).TakeLast(12))}");
+        }
         Assert.True(h.MapperView.HasMap);
     }
 
