@@ -178,6 +178,7 @@ public sealed partial class MapperViewModel : ViewModelBase
             if (_mapper is null || _mapper.Mode == value) return;
             _mapper.Mode = value;
             OnPropertyChanged();
+            if (value == MapperMode.Map) OfferConfigWizard();
         }
     }
 
@@ -804,6 +805,7 @@ public sealed partial class MapperViewModel : ViewModelBase
             }
             if (!value) View.Tool = MapEditTool.Select;
             OnPropertyChanged();
+            if (value) OfferConfigWizard();
         }
     }
 

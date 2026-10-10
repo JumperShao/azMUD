@@ -695,6 +695,24 @@ public sealed partial class MapperViewModel
     /// <summary><see cref="AMud.Core.Model.Profile.Options"/> key of the configuration wizard's last move command.</summary>
     public const string WizardCommandOptionKey = "amud.mapper.wizard.command";
 
+    /// <summary>Profile option set once the wizard has been offered on entering Map or edit mode.</summary>
+    public const string WizardOfferedOptionKey = "amud.mapper.wizard.offered";
+
+    /// <summary>
+    /// cMUD: entering Map mode (or editing the map) the first time on a session whose mapper has not been configured
+    /// opens the configuration wizard. Offered once per session (Cancel keeps the settings as they are; Config ›
+    /// New Configuration opens it again); a session with mapper settings of its own is not asked.
+    /// </summary>
+    private void OfferConfigWizard()
+    {
+        if (_mapper is not { } mapper || Dialogs is null) return;
+        var options = mapper.Profile.Options;
+        if (options.ContainsKey(WizardOfferedOptionKey) || options.ContainsKey(MapperSettings.KeyPrefix + "capture")) return;
+        options[WizardOfferedOptionKey] = "1";
+        SaveProfile?.Invoke();
+        _ = RunConfigWizardAsync(reconfigure: false);
+    }
+
     private static readonly IReadOnlyList<FileFilter> LogFileFilters =
         [new("Logs", "*.log", "*.txt", "*.ans", "*.htm", "*.html"), new("All files", "*")];
 

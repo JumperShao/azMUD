@@ -49,6 +49,26 @@ public class MapperConfigWizardTests
     private static Role[] Roles(MapperConfigWizardViewModel w) => w.Lines.Select(l => l.Role).ToArray();
 
     [AvaloniaFact]
+    public void Entering_Map_mode_the_first_time_on_an_unconfigured_session_offers_the_wizard_once()
+    {
+        var profile = AMud.App.Session.LoopbackMud.CreateProfile();
+        var mapper = new SessionMapper(profile);
+        var windows = new FakeWindowService();
+        var panel = new MapperViewModel { Dialogs = windows };
+        panel.Attach(mapper);
+        panel.Mode = MapperMode.Map;
+        Assert.Single(windows.ConfigWizards); // cMUD's Automapper Setup Wizard; cancelled here
+        Assert.Equal("1", profile.Options[MapperViewModel.WizardOfferedOptionKey]);
+        panel.Mode = MapperMode.Follow;
+        panel.Mode = MapperMode.Map;
+        Assert.Single(windows.ConfigWizards); // once
+
+        var (configured, _, configuredWindows) = Offline(); // a session with mapper settings of its own
+        configured.Mode = MapperMode.Map;
+        Assert.Empty(configuredWindows.ConfigWizards);
+    }
+
+    [AvaloniaFact]
     public async Task Pasted_Aardwolf_text_is_proposed_by_the_name_colour_the_exits_and_the_prompt_and_Finish_stores_it()
     {
         var (panel, mapper, windows) = Offline();
