@@ -116,6 +116,12 @@ public sealed partial class SettingsEditorViewModel
 
     public ObservableCollection<PackageTabViewModel> Packages { get; } = [];
 
+    /// <summary>
+    /// A class is open in a tab of its own (the tree menu's Open in new tab): the tab strip shows, for its ✕. The packages
+    /// themselves are chosen with the toolbar's Package box and the tree, so the strip is otherwise hidden.
+    /// </summary>
+    public bool HasClassTabs => Packages.Any(p => p.IsClosable);
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSharedPackage), nameof(SharedPackageNote))]
     [NotifyCanExecuteChangedFor(nameof(UnloadPackageCommand), nameof(MovePackageUpCommand), nameof(MovePackageDownCommand))]

@@ -98,6 +98,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         Profile = profile;
         _changed = changed;
         _save = save;
+        Packages.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasClassTabs));
         Options = options ?? new SettingsEditorOptions();
         Assistance = new AMud.App.Scripting.ScriptAssistance(() => Profile, showHelp: Options.ShowHelp) { OpenSetting = OpenLink };
         EditorSettings = new AMud.App.Controls.ScriptEditorSettings { SaveSpellChecking = Options.SaveSpellChecking };

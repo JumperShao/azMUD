@@ -242,6 +242,49 @@
           <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding ShowPackagesToolbar}">
             <TextBlock Classes="toolbarLabel" Text="Package:" Margin="4,0" VerticalAlignment="Center" />
             <ComboBox ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}" MinWidth="140" FontSize="12" MinHeight="26" />
+            <!-- The package actions (load, create, the shared library, load order, unload, export). -->
+            <Button Name="PackagesButton" Content="Packages ▾" FontSize="12" MinHeight="26" ToolTip.Tip="Load, create, order, unload and export packages">
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedRight">
+                  <StackPanel Classes="packageButtons" Spacing="6" Width="300">
+
+                <Button Content="Load Package…" Command="{Binding LoadPackageCommand}" ToolTip.Tip="Load a package file into this session (#LOAD); it is added to the package library" />
+                <Button Content="New Package…" Command="{Binding NewPackageCommand}" ToolTip.Tip="Create a package in the shared library and load it" />
+                <Button Name="LibraryButton" Content="Library ▾" ToolTip.Tip="The shared package library">
+                  <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedLeft">
+                      <StackPanel Width="300" Spacing="6">
+                        <TextBlock Text="Package library" FontWeight="SemiBold" />
+                        <TextBlock Classes="detail" Text="The library is empty. Load or create a package to add one." IsVisible="{Binding !HasLibraryPackages}" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding LibraryPackages}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:LibraryPackageItemViewModel">
+                              <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                                <StackPanel>
+                                  <TextBlock Text="{Binding Name}" />
+                                  <TextBlock Classes="detail" Text="{Binding Detail}" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Load" Command="{Binding LoadCommand}" Padding="8,2" />
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
+                <Button Command="{Binding MovePackageUpCommand}" ToolTip.Tip="Move the selected package up the session's package list (load order)">
+                  <PathIcon Data="{StaticResource EditorIconMoveUp}" />
+                </Button>
+                <Button Command="{Binding MovePackageDownCommand}" ToolTip.Tip="Move the selected package down the session's package list">
+                  <PathIcon Data="{StaticResource EditorIconMoveDown}" />
+                </Button>
+                <Button Content="Unload" Command="{Binding UnloadPackageCommand}" ToolTip.Tip="Unload the selected package from this session (#UNLOAD)" />
+                <Button Content="Export…" Command="{Binding ExportCommand}" ToolTip.Tip="Export the selected class or package as .pkg or .xml" />
+                          </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
           </StackPanel>
         </StackPanel>
         <StackPanel Name="ToolbarLeft" DockPanel.Dock="Left" Orientation="Horizontal">
@@ -304,44 +347,9 @@
       </DockPanel>
     </Border>
 
-    <!-- Package tabs: All / the session / each package -->
-    <Border DockPanel.Dock="Top" Classes="packageStrip">
+    <!-- Classes opened in a tab of their own (Open in new tab), with their ✕: shown only while there is one. -->
+    <Border DockPanel.Dock="Top" Classes="packageStrip" IsVisible="{Binding HasClassTabs}">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Classes="packageButtons" Margin="8,0,0,3" IsVisible="{Binding ShowPackagesToolbar}">
-                <Button Content="Load Package…" Command="{Binding LoadPackageCommand}" ToolTip.Tip="Load a package file into this session (#LOAD); it is added to the package library" />
-                <Button Content="New Package…" Command="{Binding NewPackageCommand}" ToolTip.Tip="Create a package in the shared library and load it" />
-                <Button Name="LibraryButton" Content="Library ▾" ToolTip.Tip="The shared package library">
-                  <Button.Flyout>
-                    <Flyout Placement="BottomEdgeAlignedLeft">
-                      <StackPanel Width="300" Spacing="6">
-                        <TextBlock Text="Package library" FontWeight="SemiBold" />
-                        <TextBlock Classes="detail" Text="The library is empty. Load or create a package to add one." IsVisible="{Binding !HasLibraryPackages}" TextWrapping="Wrap" />
-                        <ItemsControl ItemsSource="{Binding LibraryPackages}">
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:LibraryPackageItemViewModel">
-                              <Grid ColumnDefinitions="*,Auto" Margin="0,2">
-                                <StackPanel>
-                                  <TextBlock Text="{Binding Name}" />
-                                  <TextBlock Classes="detail" Text="{Binding Detail}" />
-                                </StackPanel>
-                                <Button Grid.Column="1" Content="Load" Command="{Binding LoadCommand}" Padding="8,2" />
-                              </Grid>
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                      </StackPanel>
-                    </Flyout>
-                  </Button.Flyout>
-                </Button>
-                <Button Command="{Binding MovePackageUpCommand}" ToolTip.Tip="Move the selected package up the session's package list (load order)">
-                  <PathIcon Data="{StaticResource EditorIconMoveUp}" />
-                </Button>
-                <Button Command="{Binding MovePackageDownCommand}" ToolTip.Tip="Move the selected package down the session's package list">
-                  <PathIcon Data="{StaticResource EditorIconMoveDown}" />
-                </Button>
-                <Button Content="Unload" Command="{Binding UnloadPackageCommand}" ToolTip.Tip="Unload the selected package from this session (#UNLOAD)" />
-                <Button Content="Export…" Command="{Binding ExportCommand}" ToolTip.Tip="Export the selected class or package as .pkg or .xml" />
-        </StackPanel>
         <ListBox Name="PackageTabs" Classes="strip" ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}">
           <ListBox.ItemsPanel>
             <ItemsPanelTemplate>

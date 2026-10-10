@@ -198,8 +198,13 @@ public class PackageEditorTreeMenuTests
 
             // A class opened in a tab of its own, with its ✕.
             rig.Select("nx");
+            Assert.False(rig.Editor.HasClassTabs); // no strip: the packages are chosen in the toolbar's box and the tree
+            Assert.False(rig.Window.FindControl<ListBox>("PackageTabs")!.IsEffectivelyVisible);
+            using (var frame = rig.Window.CaptureRenderedFrame()!) SettingsEditorRenderTests.Save(frame, $"editor-no-tab-strip-{variant}.png");
             rig.Editor.OpenInNewTab();
             Ui.Drain();
+            Assert.True(rig.Editor.HasClassTabs);
+            Assert.True(rig.Window.FindControl<ListBox>("PackageTabs")!.IsEffectivelyVisible);
             using (var frame = rig.Window.CaptureRenderedFrame()!) SettingsEditorRenderTests.Save(frame, $"tree-menu-class-tab-{variant}.png");
         }
         finally
