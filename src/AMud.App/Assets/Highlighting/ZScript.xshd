@@ -20,7 +20,7 @@
       <End>"</End>
     </Span>
     <Rule color="Command">\#[A-Za-z]+</Rule>
-    <Rule color="Variable">@\{?[A-Za-z_][\w.]*\}?|\$[A-Za-z_]\w*</Rule>
+    <Rule color="Variable">@\{[A-Za-z_][\w.]*\}|@[A-Za-z_][\w.]*|\$[A-Za-z_]\w*</Rule>
     <Rule color="Param">%-?\d+|%[A-Za-z_]\w*(?=\s*\()</Rule>
     <Rule color="Function">%[A-Za-z_]\w*</Rule>
     <Rule color="Number">\b\d+(\.\d+)?\b</Rule>
