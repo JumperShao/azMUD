@@ -20,7 +20,7 @@ public sealed partial class MapperViewModel
     public void CenterOnRoom(int roomId)
     {
         if (_map?.Database.GetRoom(roomId) is null) return;
-        FollowCurrentRoom = false;
+        View.PauseFollow();
         View.CenterOnRoom(roomId);
         View.Select(roomId);
     }

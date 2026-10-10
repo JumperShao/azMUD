@@ -43,7 +43,7 @@ public sealed partial class MapperViewModel : ViewModelBase
         {
             CenterOnRoom = id =>
             {
-                FollowCurrentRoom = false;
+                View.PauseFollow();
                 View.CenterOnRoom(id);
                 View.Select(id);
             },
@@ -216,7 +216,7 @@ public sealed partial class MapperViewModel : ViewModelBase
     private void ShowZone(int zoneId)
     {
         if (_map?.Database.Zones.Get(zoneId) is null) return;
-        if (View.CurrentRoom()?.ZoneId != zoneId) FollowCurrentRoom = false;
+        if (View.CurrentRoom()?.ZoneId != zoneId) View.PauseFollow();
         View.ShowZone(zoneId);
     }
 
@@ -230,7 +230,7 @@ public sealed partial class MapperViewModel : ViewModelBase
     [RelayCommand]
     private void ZoneOverview()
     {
-        FollowCurrentRoom = false;
+        View.PauseFollow();
         View.ZoomToZone(ViewportSize);
     }
 
@@ -384,7 +384,7 @@ public sealed partial class MapperViewModel : ViewModelBase
     private void ShowResult(RoomSearchResult? result)
     {
         if (result is null) return;
-        FollowCurrentRoom = false;
+        View.PauseFollow();
         View.CenterOnRoom(result.Room.Id);
         View.Select(result.Room.Id);
     }
@@ -710,7 +710,7 @@ public sealed partial class MapperViewModel : ViewModelBase
     [RelayCommand]
     private void ZoomToFit()
     {
-        FollowCurrentRoom = false;
+        View.PauseFollow();
         View.ZoomToFit(ViewportSize);
     }
 

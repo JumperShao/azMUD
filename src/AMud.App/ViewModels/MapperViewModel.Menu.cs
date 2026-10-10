@@ -476,7 +476,7 @@ public sealed partial class MapperViewModel
             ActionText = "Select a room first.";
             return;
         }
-        FollowCurrentRoom = false;
+        View.PauseFollow();
         View.CenterOnRoom(room);
     }
 
@@ -494,7 +494,7 @@ public sealed partial class MapperViewModel
             EditRoom = EditRoomAsync,
             ShowRoom = id =>
             {
-                FollowCurrentRoom = false;
+                View.PauseFollow();
                 View.CenterOnRoom(id);
                 View.Select(id);
             },

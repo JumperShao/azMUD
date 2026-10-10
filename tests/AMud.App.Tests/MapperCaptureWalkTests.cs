@@ -211,7 +211,8 @@ public class MapperCaptureWalkTests
         vm.SearchText = "1015"; // a vnum
         var lighthouse = Assert.Single(vm.SearchResults, r => r.Room.Vnum == 1015);
         vm.ShowResultCommand.Execute(lighthouse);
-        Assert.False(vm.FollowCurrentRoom);
+        Assert.True(vm.View.FollowPaused); // the view stays on the result until you move
+        Assert.True(vm.FollowCurrentRoom);
         Assert.Equal(lighthouse.Room.Id, vm.View.SelectedRoomId);
         Assert.Equal(new Avalonia.Point(lighthouse.Room.X, lighthouse.Room.Y), vm.View.Center);
 
@@ -220,6 +221,7 @@ public class MapperCaptureWalkTests
         vm.SearchText = "Lighthouse";
         vm.WalkToResultCommand.Execute(vm.SearchResults.Single());
         await Ui.WaitUntil(() => h.CurrentVnum == 1015, what: "walk to the search result");
+        Assert.False(vm.View.FollowPaused); // moving: the view follows again
 
         // The results panel in the window, with Show/Walk buttons per room.
         var window = new MapHostWindow { DataContext = vm, Width = 700, Height = 520 };

@@ -146,10 +146,22 @@ public sealed partial class MapViewModel : INotifyPropertyChanged
             if (_currentRoomId == value) return;
             _currentRoomId = value;
             OnPropertyChanged();
+            _followPaused = false; // a move ends browsing: the view goes with you again
             if (_followCurrentRoom && !_holdFollow && value >= 0) FollowRoom(value);
             Invalidate();
         }
     }
+
+    private bool _followPaused;
+
+    /// <summary>
+    /// Browsing away (another zone, a found room, Center): the view stays where it was put until the current room next
+    /// changes, then follows again. <see cref="FollowCurrentRoom"/> off is the lasting choice.
+    /// </summary>
+    public bool FollowPaused => _followPaused;
+
+    /// <summary>Stops following until the next move (see <see cref="FollowPaused"/>).</summary>
+    public void PauseFollow() => _followPaused = true;
 
     /// <summary>The size of the view showing the map (set by <see cref="MapView"/>; empty when it is not shown).</summary>
     public Size ViewportSize { get; set; }
@@ -187,7 +199,7 @@ public sealed partial class MapViewModel : INotifyPropertyChanged
             if (_holdFollow == value) return;
             _holdFollow = value;
             OnPropertyChanged();
-            if (!value && _followCurrentRoom && _currentRoomId >= 0) FollowRoom(_currentRoomId);
+            if (!value && _followCurrentRoom && !_followPaused && _currentRoomId >= 0) FollowRoom(_currentRoomId);
         }
     }
 

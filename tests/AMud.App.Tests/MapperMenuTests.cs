@@ -417,7 +417,7 @@ public class MapperMenuTests
         vm.FollowCurrentRoom = true;
         vm.View.Select(docks.Id);
         vm.CenterOnSelectedCommand.Execute(null);
-        Assert.False(vm.FollowCurrentRoom);
+        Assert.True(vm.View.FollowPaused); // until the next move
         Assert.Equal((docks.X, docks.Y), ((int)vm.View.Center.X, (int)vm.View.Center.Y));
     }
 

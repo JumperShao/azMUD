@@ -157,7 +157,7 @@ public sealed partial class MapperViewModel
     public void ShowFavorite(FavoriteItem? item)
     {
         if (item is null || item.IsFolder || _map?.Database.GetRoom(item.Favorite.RoomId) is null) return;
-        FollowCurrentRoom = false;
+        View.PauseFollow();
         View.CenterOnRoom(item.Favorite.RoomId);
         View.Select(item.Favorite.RoomId);
     }

@@ -79,7 +79,7 @@ public class SmokeTests
         mapper.ZoomOutCommand.Execute(null);
         Assert.Equal(scale, mapper.View.Scale, 6);
         mapper.ZoomToFitCommand.Execute(null);
-        Assert.False(mapper.FollowCurrentRoom);
+        Assert.True(mapper.View.FollowPaused);
 
         mapper.LevelUpCommand.Execute(null);
         Assert.Equal(1, mapper.View.Level); // Tower Top

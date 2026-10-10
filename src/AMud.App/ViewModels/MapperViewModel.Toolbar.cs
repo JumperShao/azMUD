@@ -228,7 +228,7 @@ public sealed partial class MapperViewModel
             default:
                 if (TrackerRoom(value) is var room and >= 0)
                 {
-                    FollowCurrentRoom = false;
+                    View.PauseFollow();
                     View.CenterOnRoom(room);
                 }
                 break;
@@ -451,7 +451,7 @@ public sealed partial class MapperViewModel
         if (room is null) return;
         if (room.Room.ZoneId != View.ZoneId || room.Room.Z != View.Level)
         {
-            FollowCurrentRoom = false;
+            View.PauseFollow();
             View.CenterOnRoom(room.Room.Id);
         }
         View.Select(room.Room.Id);

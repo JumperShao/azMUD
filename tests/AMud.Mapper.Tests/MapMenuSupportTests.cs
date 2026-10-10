@@ -280,4 +280,27 @@ public sealed class MapMenuSupportTests
         vm.CurrentRoomId = far.Id;
         Assert.Equal(2400, vm.Center.X, 0);
     }
+    [Fact]
+    public void A_move_into_another_zone_follows_and_a_move_ends_browsing()
+    {
+        var db = MapDatabase.Load(TestMaps.Grid());
+        var editor = new MapEditor(db);
+        var vm = new MapViewModel { Database = db, Editor = editor };
+        vm.ShowZone(1);
+        vm.ViewportSize = new Size(200, 200);
+        var other = editor.AddZone("Elsewhere");
+        var there = editor.AddRoom(other.Id, 0, 0, 0, "There", "");
+        vm.CurrentRoomId = 5;
+        vm.CurrentRoomId = there.Id; // #TELEPORT, a portal: another zone
+        Assert.Equal(other.Id, vm.ZoneId);
+
+        vm.ShowZone(1); // browsing another zone (as the zone list does)
+        vm.PauseFollow();
+        vm.CurrentRoomId = there.Id; // no move: the view stays
+        Assert.Equal(1, vm.ZoneId);
+        vm.CurrentRoomId = 5;
+        vm.CurrentRoomId = there.Id;
+        Assert.Equal(other.Id, vm.ZoneId);
+        Assert.False(vm.FollowPaused);
+    }
 }
