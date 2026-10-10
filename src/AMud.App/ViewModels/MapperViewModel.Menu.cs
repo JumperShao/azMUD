@@ -215,7 +215,64 @@ public sealed partial class MapperViewModel
     private async Task RoomPropertiesAsync()
     {
         if (!RequireMap()) return;
+        // A selected link (cMUD's link menu, Ctrl+P): its room's Exits page, on that link.
+        if (View.SelectedRoomIds.Count == 0 && View.SelectedExitIds.Count == 1 && _map!.Database.Exits.Get(View.SelectedExitIds.First()) is { } exit)
+        {
+            await EditRoomAsync(exit.FromId, exit.Id);
+            return;
+        }
         if (!await EditSelectedOrCurrentRoomAsync() && TargetRoomId < 0) ActionText = "Select a room first.";
+    }
+
+    /// <summary>The link Relink Link waits to reattach (-1: none).</summary>
+    public int RelinkExitId { get; private set; } = -1;
+
+    /// <summary>
+    /// Relink Link (cMUD's link menu, Ctrl+R): the next room clicked becomes the link's destination; a stub becomes a
+    /// link to it. Escape cancels.
+    /// </summary>
+    [RelayCommand]
+    public void StartRelink(int exitId)
+    {
+        if (_map?.Database.Exits.Get(exitId) is null || !RequireEditable()) return;
+        RelinkExitId = exitId;
+        ActionText = "Relink: click the room the link should lead to.";
+    }
+
+    /// <summary>Ctrl+R: relinks the selected link.</summary>
+    [RelayCommand]
+    private void RelinkSelection()
+    {
+        if (View.SelectedExitIds.Count == 1) StartRelink(View.SelectedExitIds.First());
+        else ActionText = "Select a link to relink.";
+    }
+
+    /// <summary>A room was clicked: the link waiting for Relink Link now leads there. False when none was waiting.</summary>
+    public bool FinishRelink(int roomId)
+    {
+        if (RelinkExitId < 0) return false;
+        var exitId = RelinkExitId;
+        RelinkExitId = -1;
+        if (_map?.Database.Exits.Get(exitId) is not { } exit || View.Geometry is not { } g || g.GetRoom(roomId) is not { } to ||
+            g.GetRoom(exit.FromId) is not { } from || roomId == exit.FromId)
+        {
+            ActionText = "Relink cancelled.";
+            return false;
+        }
+        var toward = AMud.Mapper.UI.MapViewModel.DirectionFromVector(from.Bounds.Center.X - to.Bounds.Center.X, from.Bounds.Center.Y - to.Bounds.Center.Y);
+        var done = exit.IsStub
+            ? View.LinkRooms(exit.FromId, exit.Direction, roomId, toward, twoWay: true) is not null
+            : View.MoveLinkEndTo(exit.Id, atTarget: true, roomId, to.Bounds.Center);
+        ActionText = done ? "Link relinked." : "The link could not be relinked.";
+        return done;
+    }
+
+    /// <summary>Escape: Relink Link is cancelled.</summary>
+    public void CancelRelink()
+    {
+        if (RelinkExitId < 0) return;
+        RelinkExitId = -1;
+        ActionText = "Relink cancelled.";
     }
 
     /// <summary>Edit › Portals: the map's portals.</summary>

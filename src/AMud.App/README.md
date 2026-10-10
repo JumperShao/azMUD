@@ -301,8 +301,10 @@ which is already a real dialog here.
 
   File › Print prints the shown zone and level through the system print dialog (the image Export Map Image writes, on a
   page with the zone and level, through `IWindowService.PrintHtmlAsync`). Left out rather than shown disabled: View ›
-  Toolbars › Customize and View › Lock Toolbars (the toolbars are fixed), Edit › Relink Link (cMUD's help names it,
-  Ctrl-R, but does not say what it does; a link's end is moved by dragging it). Edit › Link Kinds (aMUD's; cMUD made
+  Toolbars › Customize and View › Lock Toolbars (the toolbars are fixed). Relink Link (Ctrl-R) is on the link menu,
+  cMUD's (right-click a link or a stub: Delete link, Relink Link | One way, Door | Add bend, Delete bend | Properties,
+  then aMUD's Edit submenu): the next room clicked becomes the link's destination, a stub becoming a two-way link; Escape
+  cancels (INFERRED: cMUD's help does not say what it does). Properties opens the room's Exits page on that link. Edit › Link Kinds (aMUD's; cMUD made
   them in zMapper) edits the map's custom exit types. Keyboard Creation has no keys for up and down (cMUD's help does
   not say which it uses). The map's `.ini` preferences one session applies reach the other sessions sharing the map at
   once;
@@ -2264,7 +2266,7 @@ and appends the flood measurements to `flood-timing.txt`.
   * the configuration wizard cannot propose Multiline Exits, Exit in Prompt or Exit in Room Name (set them in Map
     Preferences); of cMUD's binary `.zfg` configuration files only the prompt pattern is read; the wizard's live capture
     sends the move without aliases; Auto Door creation is not there;
-  * the map menu has no Relink Link (undocumented in cMUD), Customize or Lock Toolbars; Keyboard Creation has no up/down
+  * the map menu has no Customize or Lock Toolbars; Relink Link (undocumented in cMUD) is aMUD's reading of it; Keyboard Creation has no up/down
     keys; how cMUD's room menu copies and pastes rooms is not documented (aMUD copies the rooms and the links between
     them, without their vnums);
   * the map's Overall Hue (its colour schemes are not known) and the Pause room symbol are not there; links are always

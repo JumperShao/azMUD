@@ -24,6 +24,7 @@ public partial class MapPanel : UserControl
         InitializeComponent();
         MapCanvas.WalkToRequested += (_, e) => ViewModel?.WalkTo(e.Room.Id);
         MapCanvas.RoomEditRequested += (_, e) => _ = ViewModel?.EditRoomAsync(e.Room.Id);
+        MapCanvas.RoomClicked += (_, e) => ViewModel?.FinishRelink(e.Room.Id);
         MapCanvas.LabelEditRequested += OnLabelEditRequested;
         MapCanvas.MapContextRequested += OnMapContextRequested;
         MapCanvas.SizeChanged += (_, e) =>
@@ -223,8 +224,8 @@ public partial class MapPanel : UserControl
 
     /// <summary>
     /// cMUD's mapper keys (Ctrl on every platform, as in cMUD, so they do not clash with the Cmd shortcuts on macOS):
-    /// Ctrl-F find, Ctrl-G merge, Ctrl-M move, Ctrl-O map properties, Ctrl-P room properties, Ctrl-Q centre on the selected
-    /// room, Ctrl-W centre on the current room (Ctrl-Z stays Undo on Windows and Linux, so Move Rooms to Zone has no key);
+    /// Ctrl-F find, Ctrl-G merge, Ctrl-M move, Ctrl-O map properties, Ctrl-P room (or link) properties, Ctrl-Q centre on the
+    /// selected room, Ctrl-R relink the selected link, Ctrl-W centre on the current room (Ctrl-Z stays Undo on Windows and Linux, so Move Rooms to Zone has no key);
     /// with Zone › Keyboard Creation on, the keypad's direction keys move and create rooms.
     /// </summary>
     private void OnPanelKeyDown(object? sender, KeyEventArgs e)
@@ -240,11 +241,18 @@ public partial class MapPanel : UserControl
                 Key.O => vm.ShowMapPropertiesCommand,
                 Key.P => vm.RoomPropertiesCommand,
                 Key.Q => vm.CenterOnSelectedCommand,
+                Key.R => vm.RelinkSelectionCommand,
                 Key.W => vm.CenterOnMeCommand,
                 _ => null,
             };
             if (command is null || !vm.HasMap) return;
             if (command.CanExecute(null)) command.Execute(null);
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && vm.RelinkExitId >= 0)
+        {
+            vm.CancelRelink();
             e.Handled = true;
             return;
         }
@@ -318,6 +326,10 @@ public partial class MapPanel : UserControl
         {
             // cMUD's room menu, in its order (the same with the map locked: what changes the map is greyed out).
             items = RoomItems(vm, e, this.TryFindResource("MapIconRoomProperties", out var icon) ? icon as Geometry : null);
+        }
+        else if (e.Exit is not null)
+        {
+            items = LinkItems(vm, e);
         }
         else
         {
@@ -435,7 +447,105 @@ public partial class MapPanel : UserControl
         return items;
     }
 
-    /// <summary>The edit-mode menu for a link, a label or empty space.</summary>
+    /// <summary>
+    /// cMUD's link menu (a link or a stub), in its order: Delete link (Del), Relink Link (Ctrl+R) | One way, Door |
+    /// Add bend, Delete bend | Properties (Ctrl+P). What changes the map is disabled while Edit map is off. aMUD's own
+    /// items (the door kind and name, the other half's one way, Straighten) follow in the Edit submenu.
+    /// </summary>
+    internal static List<Control> LinkItems(MapperViewModel vm, MapContextEventArgs e)
+    {
+        var items = new List<Control>();
+        var view = vm.View;
+        if (e.Exit is not { } exit || vm.Map is not { } map) return items;
+        var db = map.Database;
+        if (e.BendIndex is { } bend) view.SelectBend(exit.Id, bend);
+        else view.SelectExit(exit.Id);
+        var edit = vm.CanEditMap;
+        MenuItem Edit(string header, Action action, bool enabled = true, KeyGesture? key = null)
+        {
+            var item = Item(header, action, enabled && edit);
+            if (key is not null) item.InputGesture = key;
+            if (!edit)
+            {
+                ToolTip.SetTip(item, MapperViewModel.LockedHint);
+                ToolTip.SetShowOnDisabled(item, true);
+            }
+            return item;
+        }
+        MenuItem EditCheck(string header, bool isChecked, Action action, bool enabled = true)
+        {
+            var item = Edit(header, action, enabled);
+            item.ToggleType = MenuItemToggleType.CheckBox;
+            item.IsChecked = isChecked;
+            return item;
+        }
+        var reverse = db.Exits.Get(exit.ReverseId) is { } r && r.FromId == exit.ToId ? r : null;
+        var fromName = RoomTitle(db.GetRoom(exit.FromId));
+        var toName = exit.IsStub ? "(unexplored)" : RoomTitle(db.GetRoom(exit.ToId));
+        var drawn = view.LinkVisualOf(exit.Id) is not null;
+
+        items.Add(Edit("Delete link", () => vm.DeleteLink(exit.Id), key: new KeyGesture(Key.Delete)));
+        items.Add(Edit("Relink Link", () => vm.StartRelink(exit.Id), key: new KeyGesture(Key.R, KeyModifiers.Control)));
+        items.Add(new Separator());
+        items.Add(EditCheck("One way", reverse is null, () =>
+        {
+            if (reverse is null) vm.SetTwoWay(exit.Id);
+            else vm.SetOneWay(exit.Id);
+        }, !exit.IsStub));
+        var door = exit.Kind is { IsDoor: true } || exit.Kind is { IsLocked: true };
+        items.Add(EditCheck("Door", door, () => vm.SetDoor(exit.Id, door ? DoorKind.None : DoorKind.Door)));
+        items.Add(new Separator());
+        var at = e.MapPosition;
+        items.Add(Edit("Add bend", () => vm.AddBendAt(exit.Id, at), drawn));
+        items.Add(Edit("Delete bend", () =>
+        {
+            if (e.BendIndex is { } index) vm.RemoveBend(exit.Id, index);
+            else if (exit.Bends.Count > 0) vm.RemoveBend(exit.Id, NearestBend(exit, at));
+        }, drawn && exit.Bends.Count > 0));
+        items.Add(new Separator());
+        var properties = Item("Properties", () => _ = vm.EditRoomAsync(exit.FromId, exit.Id));
+        properties.InputGesture = new KeyGesture(Key.P, KeyModifiers.Control);
+        items.Add(properties);
+
+        // aMUD's own, after cMUD's.
+        var kind = exit.Kind is { IsLocked: true } ? DoorKind.Locked : door ? DoorKind.Door : DoorKind.None;
+        var more = new List<Control>
+        {
+            Header($"{fromName} {(reverse is null ? "→" : "↔")} {toName}"),
+            new Separator(),
+            Check("No Door", kind == DoorKind.None, () => vm.SetDoor(exit.Id, DoorKind.None)),
+            Check("Door", kind == DoorKind.Door, () => vm.SetDoor(exit.Id, DoorKind.Door)),
+            Check("Locked Door", kind == DoorKind.Locked, () => vm.SetDoor(exit.Id, DoorKind.Locked)),
+            Item(exit.DoorName.Length > 0 ? $"Door Name ({exit.DoorName})…" : "Door Name…", () => _ = vm.EditDoorNameAsync(exit.Id)),
+        };
+        if (reverse is not null)
+        {
+            more.Add(new Separator());
+            more.Add(Item($"One Way: {toName} → {fromName}", () => vm.SetOneWay(reverse.Id)));
+        }
+        if (drawn) more.Add(Item("Straighten Link", () => vm.StraightenLink(exit.Id), exit.Bends.Count > 0));
+        foreach (var c in more.OfType<MenuItem>().Skip(1)) c.IsEnabled = c.IsEnabled && edit;
+        items.Add(new Separator());
+        items.Add(Submenu("Edit", more));
+        items.Add(Check("Edit Map", vm.EditMode, () => vm.EditMode = !vm.EditMode));
+        return items;
+    }
+
+    /// <summary>The index of the bend nearest a map point.</summary>
+    private static int NearestBend(MapExit exit, Point at)
+    {
+        var best = 0;
+        var bestDistance = double.MaxValue;
+        for (var i = 0; i < exit.Bends.Count; i++)
+        {
+            var b = exit.Bends[i];
+            var d = (b.X - at.X) * (b.X - at.X) + (b.Y - at.Y) * (b.Y - at.Y);
+            if (d < bestDistance) (best, bestDistance) = (i, d);
+        }
+        return best;
+    }
+
+    /// <summary>The edit-mode menu for a label or empty space.</summary>
     private static List<Control> EditItems(MapperViewModel vm, MapContextEventArgs e)
     {
         var items = new List<Control>();
@@ -443,44 +553,6 @@ public partial class MapPanel : UserControl
         var map = vm.Map;
         if (map is null) return items;
         var db = map.Database;
-
-        if (e.Exit is { } exit)
-        {
-            if (e.BendIndex is { } bend) view.SelectBend(exit.Id, bend);
-            else view.SelectExit(exit.Id);
-            var reverse = db.Exits.Get(exit.ReverseId) is { } r && r.FromId == exit.ToId ? r : null;
-            var fromName = RoomTitle(db.GetRoom(exit.FromId));
-            var toName = exit.IsStub ? "(unexplored)" : RoomTitle(db.GetRoom(exit.ToId));
-            items.Add(Header($"{fromName} {(reverse is null ? "→" : "↔")} {toName}"));
-            items.Add(new Separator());
-            if (!exit.IsStub)
-            {
-                items.Add(Check($"One Way: {fromName} → {toName}", reverse is null, () => vm.SetOneWay(exit.Id)));
-                if (reverse is not null) items.Add(Item($"One Way: {toName} → {fromName}", () => vm.SetOneWay(reverse.Id)));
-                else items.Add(Item("Two Way", () => vm.SetTwoWay(exit.Id)));
-            }
-            var kind = exit.Kind is { IsLocked: true } ? DoorKind.Locked : exit.Kind is { IsDoor: true } ? DoorKind.Door : DoorKind.None;
-            items.Add(Submenu("Door",
-            [
-                Check("No Door", kind == DoorKind.None, () => vm.SetDoor(exit.Id, DoorKind.None)),
-                Check("Door", kind == DoorKind.Door, () => vm.SetDoor(exit.Id, DoorKind.Door)),
-                Check("Locked Door", kind == DoorKind.Locked, () => vm.SetDoor(exit.Id, DoorKind.Locked)),
-            ]));
-            items.Add(Item(exit.DoorName.Length > 0 ? $"Door Name ({exit.DoorName})…" : "Door Name…", () => _ = vm.EditDoorNameAsync(exit.Id)));
-            if (view.LinkVisualOf(exit.Id) is not null)
-            {
-                // Bends (MetaTbl) of a link drawn as a line: add one where the menu was opened, remove the one under
-                // the pointer, or all of them.
-                items.Add(new Separator());
-                var bendAt = e.MapPosition;
-                if (e.BendIndex is { } index) items.Add(Item("Remove Bend", () => vm.RemoveBend(exit.Id, index)));
-                else items.Add(Item("Add Bend Here", () => vm.AddBendAt(exit.Id, bendAt)));
-                items.Add(Item("Straighten Link", () => vm.StraightenLink(exit.Id), exit.Bends.Count > 0));
-            }
-            items.Add(new Separator());
-            items.Add(Item("Delete Link", () => vm.DeleteLink(exit.Id)));
-            return items;
-        }
 
         if (e.Label is { } label)
         {

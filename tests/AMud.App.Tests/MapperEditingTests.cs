@@ -75,13 +75,13 @@ public class MapperEditingTests
         window.MouseUp(new Point(2, window.Bounds.Height - 2), MouseButton.Middle);
     }
 
-    private static void Drag(Window window, Point from, Point to)
+    private static void Drag(Window window, Point from, Point to, RawInputModifiers modifiers = RawInputModifiers.None)
     {
         ResetClicks(window);
-        window.MouseDown(from, MouseButton.Left);
-        window.MouseMove(new Point((from.X + to.X) / 2, (from.Y + to.Y) / 2));
-        window.MouseMove(to);
-        window.MouseUp(to, MouseButton.Left);
+        window.MouseDown(from, MouseButton.Left, modifiers);
+        window.MouseMove(new Point((from.X + to.X) / 2, (from.Y + to.Y) / 2), modifiers);
+        window.MouseMove(to, modifiers);
+        window.MouseUp(to, MouseButton.Left, modifiers);
         Ui.Drain();
     }
 
@@ -101,6 +101,30 @@ public class MapperEditingTests
         ?? throw new Xunit.Sdk.XunitException($"No menu item '{header}' in: {string.Join(" / ", items.Select(i => i.Header))}");
 
     private static IEnumerable<MenuItem> Children(MenuItem item) => item.ItemsSource?.OfType<MenuItem>() ?? [];
+
+    [AvaloniaFact]
+    public async Task Relink_Link_turns_a_stub_into_a_link_to_the_room_clicked_next()
+    {
+        using var f = new Fixture();
+        var (window, _) = await f.OpenAsync(1004);
+        var mapper = f.Mapper;
+        mapper.EditMode = true;
+        var market = f.Room(1004);
+        var library = f.Room(1012);
+        var stub = mapper.Map!.Editor.AddStub(market.Id, MapDir.NorthWest);
+        mapper.View.SelectExit(stub.Id);
+        mapper.RelinkSelectionCommand.Execute(null); // Ctrl+R
+        Assert.Equal(stub.Id, mapper.RelinkExitId);
+        Assert.True(mapper.FinishRelink(library.Id));
+        Assert.Equal(-1, mapper.RelinkExitId);
+        var link = f.Db.FindExit(market.Id, MapDir.NorthWest)!;
+        Assert.Equal((library.Id, false), (link.ToId, link.IsStub));
+        Assert.True(link.ReverseId >= 0);
+        mapper.StartRelink(link.Id);
+        mapper.CancelRelink(); // Escape
+        Assert.False(mapper.FinishRelink(market.Id));
+        window.Close();
+    }
 
     [AvaloniaFact]
     public async Task EditMode_DragRooms_LinkFromEdge_OneWay_Door_Delete_Undo()
@@ -144,28 +168,34 @@ public class MapperEditingTests
         mapper.UndoCommand.Execute(null);
         Assert.Equal((480, 480), (market.Y, spice.Y));
 
-        // Drag from the Library's south-east corner to Spice Market's north-west corner: a diagonal two-way link.
-        Drag(window, At(window, panel, 6, -18), At(window, panel, 18, -6));
+        // Alt-drag from the Library's south-east corner to Spice Market's north-west corner: a diagonal two-way link.
+        Drag(window, At(window, panel, 6, -18), At(window, panel, 18, -6), RawInputModifiers.Alt);
         var link = f.Db.FindExit(library.Id, MapDir.SouthEast)!;
         Assert.Equal(spice.Id, link.ToId);
         Assert.Equal(MapDir.NorthWest, f.Db.Exits.Get(link.ReverseId)!.Direction);
 
-        // The link's context menu: one way, then two way again, a locked door with a name, delete.
+        // cMUD's link menu: Delete link, Relink Link | One way, Door | Add bend, Delete bend | Properties; aMUD's own in Edit.
         var items = RightClick(window, panel, At(window, panel, 12, -12));
-        Assert.Contains(items, i => i.Header as string == "Delete Link");
-        MapPanel.Click(Find(items, "One Way: Library → Spice Market"));
+        Assert.Equal(["Delete link", "Relink Link", "One way", "Door", "Add bend", "Delete bend", "Properties", "Edit", "Edit Map"],
+            items.Select(i => i.Header as string));
+        Assert.False(Find(items, "One way").IsChecked);
+        MapPanel.Click(Find(items, "One way"));
         Assert.Equal(-1, link.ReverseId);
         items = RightClick(window, panel, At(window, panel, 12, -12));
-        MapPanel.Click(Find(items, "Two Way"));
+        Assert.True(Find(items, "One way").IsChecked);
+        MapPanel.Click(Find(items, "One way"));
         Assert.NotEqual(-1, link.ReverseId);
+        MapPanel.Click(Find(RightClick(window, panel, At(window, panel, 12, -12)), "Door"));
+        Assert.Equal(1, link.KindId);
         items = RightClick(window, panel, At(window, panel, 12, -12));
-        MapPanel.Click(Children(Find(items, "Door")).Single(i => i.Header as string == "Locked Door"));
+        Assert.True(Find(items, "Door").IsChecked);
+        MapPanel.Click(Children(Find(items, "Edit")).Single(i => i.Header as string == "Locked Door"));
         Assert.Equal(2, link.KindId);
         Assert.Equal(2, f.Db.Exits.Get(link.ReverseId)!.KindId);
         f.Windows.TextAnswers.Enqueue("hatch");
-        MapPanel.Click(Find(RightClick(window, panel, At(window, panel, 12, -12)), "Door Name"));
+        MapPanel.Click(Find(Children(Find(RightClick(window, panel, At(window, panel, 12, -12)), "Edit")), "Door Name"));
         await Ui.WaitUntil(() => link.DoorName == "hatch", what: "door name");
-        MapPanel.Click(Find(RightClick(window, panel, At(window, panel, 12, -12)), "Delete Link"));
+        MapPanel.Click(Find(RightClick(window, panel, At(window, panel, 12, -12)), "Delete link"));
         Assert.Null(f.Db.FindExit(library.Id, MapDir.SouthEast));
         mapper.UndoCommand.Execute(null);
         Assert.NotNull(f.Db.FindExit(library.Id, MapDir.SouthEast));
@@ -209,10 +239,11 @@ public class MapperEditingTests
             Ui.Drain();
         }
 
-        // The link's menu: Add Bend Here puts a bend where the menu was opened (snapped to half the grid).
+        // The link's menu: Add bend puts a bend where the menu was opened (snapped to half the grid).
         var items = RightClick(window, panel, At(window, panel, 12, 4));
-        Assert.False(Find(items, "Straighten Link").IsEnabled);
-        MapPanel.Click(Find(items, "Add Bend Here"));
+        Assert.False(Find(Children(Find(items, "Edit")), "Straighten Link").IsEnabled);
+        Assert.False(Find(items, "Delete bend").IsEnabled);
+        MapPanel.Click(Find(items, "Add bend"));
         Assert.Equal([(840, 540)], link.Bends);
         Assert.True(link.MetaId > 0);
         Assert.Equal(link.MetaId, back.MetaId); // one MetaTbl row for both halves, as cMUD stores it
@@ -223,16 +254,15 @@ public class MapperEditingTests
         Assert.Equal([(840, 600)], link.Bends);
         Assert.Equal("Undo Move bend", mapper.UndoText);
 
-        // The bend's menu: Straighten Link (undo), Remove Bend (undo).
+        // The bend's menu: Straighten Link (undo), Delete bend (undo).
         items = RightClick(window, panel, At(window, panel, 12, 12));
-        MapPanel.Click(Find(items, "Straighten Link"));
+        MapPanel.Click(Find(Children(Find(items, "Edit")), "Straighten Link"));
         Assert.Empty(link.Bends);
         Assert.Equal((-1, -1), (link.MetaId, back.MetaId));
         mapper.UndoCommand.Execute(null);
         Assert.Equal([(840, 600)], link.Bends);
         items = RightClick(window, panel, At(window, panel, 12, 12));
-        Assert.DoesNotContain(items, i => i.Header as string == "Add Bend Here");
-        MapPanel.Click(Find(items, "Remove Bend"));
+        MapPanel.Click(Find(items, "Delete bend"));
         Assert.Empty(link.Bends);
         mapper.UndoCommand.Execute(null);
         CloseMenu();

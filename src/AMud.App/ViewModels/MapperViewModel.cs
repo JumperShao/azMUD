@@ -756,10 +756,18 @@ public sealed partial class MapperViewModel : ViewModelBase
     /// compass and Go To Room move it) is selected on the map; its Edit Scripts button closes it and opens the room's
     /// folder in the settings editor. True when changes were applied.
     /// </summary>
-    public async Task<bool> EditRoomAsync(int roomId)
+    public Task<bool> EditRoomAsync(int roomId) => EditRoomAsync(roomId, -1);
+
+    /// <summary>A room's properties; with <paramref name="exitId"/>, on its Exits page with that link selected.</summary>
+    public async Task<bool> EditRoomAsync(int roomId, int exitId)
     {
         if (_map?.Database.GetRoom(roomId) is not { } room || _editRoom is null) return false;
         var vm = new RoomPropertiesViewModel(_map, room, _mapper);
+        if (vm.Exits.FirstOrDefault(x => x.Exit?.Id == exitId) is { } link)
+        {
+            vm.SelectedPageIndex = 1; // Exits
+            vm.SelectedExit = link;
+        }
         vm.RoomShown += id => View.Select(id);
         var applied = await _editRoom(vm);
         if (applied) RefreshStatus();
