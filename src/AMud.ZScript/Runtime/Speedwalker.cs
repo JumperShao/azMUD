@@ -43,7 +43,48 @@ internal sealed class Speedwalker
     /// <summary>Runs a speedwalk statement.</summary>
     public void Run(string path, bool reverse, ExecutionFrame f)
     {
-        foreach (var cmd in Steps(path, reverse)) _engine.SendCommand(cmd, f);
+        var steps = Steps(path, reverse);
+        if (RunCommand is not null) SendRuns(steps, f);
+        else foreach (var cmd in steps) _engine.SendCommand(cmd, f);
+    }
+
+    /// <summary>Profile option of aMUD's speedwalk run command (Aardwolf's <c>run</c>).</summary>
+    public const string RunCommandOption = "pref.SpeedwalkRun";
+
+    /// <summary>
+    /// The MUD's own speedwalk command (<c>run</c>: <c>run 2n3s6e</c>), aMUD's: a speedwalk sends its directions as one
+    /// command instead of a line per step. <c>%1</c> marks where the path goes, else it follows a space. Null: not set.
+    /// </summary>
+    private string? RunCommand => _engine.Profile.Options.GetValueOrDefault(RunCommandOption)?.Trim() is { Length: > 0 } v ? v : null;
+
+    /// <summary>
+    /// Sends the steps with the run command: two or more directions in a row go as one run (<c>run 2n3s</c>), anything
+    /// else (a door, a single step) as itself. The mapper and #MARK still get every step.
+    /// </summary>
+    private void SendRuns(List<string> steps, ExecutionFrame f)
+    {
+        var run = RunCommand!;
+        var group = new List<string>();
+        void Flush()
+        {
+            if (group.Count == 1) _engine.SendCommand(group[0], f);
+            else if (group.Count > 1)
+            {
+                var path = _engine.Directions.Compress(group);
+                _engine.SendRaw(run.Contains("%1", StringComparison.Ordinal) ? run.Replace("%1", path, StringComparison.Ordinal) : run + " " + path, group, f);
+            }
+            group.Clear();
+        }
+        foreach (var step in steps)
+        {
+            if (_engine.Directions.FindByCommand(step) is not null) group.Add(step);
+            else
+            {
+                Flush();
+                _engine.SendCommand(step, f);
+            }
+        }
+        Flush();
     }
 
     /// <summary>
@@ -53,6 +94,11 @@ internal sealed class Speedwalker
     public async ValueTask<bool> RunAsync(string path, bool reverse, ExecutionFrame f)
     {
         var steps = Steps(path, reverse);
+        if (RunCommand is not null)
+        {
+            SendRuns(steps, f); // the MUD walks it: no delay between steps
+            return true;
+        }
         var delay = _engine.SendDelay;
         if (delay <= 0 || steps.Count < 2 || _engine.Host is not { } host)
         {

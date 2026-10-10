@@ -1058,6 +1058,18 @@ public sealed partial class PreferenceCatalog
                    "script waits for the walk, and #ABORT ALL stops it. The mapper's walks have their own modes (Fast, Safe, Slow).",
             Keywords = "speedwalk delay send lines",
         });
+        l.Add(new("SpeedwalkRun", "Scripting", "General Scripting", "Speedwalk run command", PreferenceKind.Text, "")
+        {
+            IsCmud = false,
+            AllowEmpty = true, Placeholder = "none (a line per step)",
+            Scope = PreferenceScope.Profile,
+            ProfileStorage = ProfileSlot.Option(Pref("SpeedwalkRun")),
+            Target = PreferenceTarget.Scripting,
+            Help = "aMUD's own: the MUD's speedwalk command (Aardwolf: run). Set, a speedwalk (.2n3s6e, a stored path, the mapper's Fast " +
+                   "and Safe walks) sends its directions as one command, run 2n3s6e, instead of a line per step; doors and other commands " +
+                   "are sent between the runs. %1 marks where the path goes (else after a space). The mapper still follows every step.",
+            Keywords = "run speedwalk aardwolf",
+        });
         l.Add(new("zMUDCompat", "Scripting", "General Scripting", "zMUD compatibility: single | and & are OR and AND", PreferenceKind.Bool, "0")
         {
             IsCmud = true,

@@ -862,6 +862,27 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
         }
     }
 
+    /// <summary>
+    /// Sends <paramref name="line"/> as one command that makes the moves <paramref name="moves"/> (the speedwalk run
+    /// command): the mapper and path recording are told about each move.
+    /// </summary>
+    internal void SendRaw(string line, IReadOnlyList<string> moves, ExecutionFrame? f)
+    {
+        if (f?.Capture is { } capture)
+        {
+            capture.Add(line);
+            return;
+        }
+        Push(LastCommands, line);
+        RecordedCommands?.Add(line);
+        Host?.Send(line);
+        foreach (var move in moves)
+        {
+            if (move.Trim() is { Length: > 0 } command) Host?.Map?.NotifyMove(command);
+            Speedwalk.OnCommandSent(move);
+        }
+    }
+
     internal static IEnumerable<string> SplitLines(string text)
     {
         if (text.IndexOfAny(['\r', '\n']) < 0)
