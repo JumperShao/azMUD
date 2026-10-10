@@ -154,6 +154,22 @@
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
 
+  <!-- A pane's own header row in the title bar (Views/ToolHeader: the Claude pane's), in place of the tool's title: on the
+       header's background, no rule under it, the buttons no taller than the bar; the empty parts drag the window. -->
+  <Style Selector="ToolChromeControl.windowTitleBar /template/ Border#PART_ToolHeaderSlot">
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="0,0,4,0" />
+  </Style>
+  <Style Selector="Border.mapToolbar.inToolHeader">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="Border.mapToolbar.inToolHeader Button, Border.mapToolbar.inToolHeader ToggleButton">
+    <Setter Property="Margin" Value="0,0,2,0" />
+    <Setter Property="Padding" Value="6,2" />
+  </Style>
+
   <!-- A floating window's Stay on Top pin (Views/ToolHostWindow adds it to the tool header, before ▾): a push pin in the
        toolbar icons' style (ToolbarIconBrush), leaning while off, upright in the accent colour while the window is on top. -->
   <Style Selector="ToggleButton.stayOnTop">

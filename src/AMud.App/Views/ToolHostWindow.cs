@@ -47,8 +47,13 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
 
     static ToolHostWindow()
     {
-        // Every tool header gets the pin; it shows in floating windows only (ToolChromeControl.IsFloating).
-        TemplateAppliedEvent.AddClassHandler<ToolChromeControl>((chrome, e) => StayOnTopButton.AddTo(chrome, e.NameScope));
+        // Every tool header gets the pin; it shows in floating windows only (ToolChromeControl.IsFloating). And the slot
+        // for a pane's own header row (ToolHeader), used while the header is a macOS window's title bar.
+        TemplateAppliedEvent.AddClassHandler<ToolChromeControl>((chrome, e) =>
+        {
+            StayOnTopButton.AddTo(chrome, e.NameScope);
+            ToolHeader.AddSlot(chrome, e.NameScope);
+        });
     }
 
     /// <summary>
@@ -214,17 +219,19 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
 
     /// <summary>
     /// macOS: the tool headers along the window's top edge are its title bar (28 high, as the traffic lights need), the
-    /// one at the left leaves room for the traffic lights.
+    /// one at the left leaves room for the traffic lights; a title bar takes in its pane's own header row when the pane
+    /// has one (<see cref="ToolHeader"/>: the Claude pane's), one row instead of two.
     /// </summary>
     internal void MarkTitleBars()
     {
-        foreach (var chrome in this.GetVisualDescendants().OfType<ToolChromeControl>())
+        foreach (var chrome in this.GetVisualDescendants().OfType<ToolChromeControl>().ToList())
         {
             var at = chrome.TranslatePoint(default, this);
             var top = at is { } p && Math.Abs(p.Y) < 1;
             var left = top && Math.Abs(at!.Value.X) < 1;
             if (chrome.Classes.Contains("windowTitleBar") != top) chrome.Classes.Set("windowTitleBar", top);
             if (chrome.Classes.Contains("trafficLights") != left) chrome.Classes.Set("trafficLights", left);
+            ToolHeader.Update(chrome, top);
         }
     }
 

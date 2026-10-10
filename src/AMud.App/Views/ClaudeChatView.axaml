@@ -9,6 +9,7 @@
   <!--
     The Claude assistant (a dock tool, ClaudeChatViewModel). The header: the conversation's title (a menu of the session's
     conversations, to go back to one or start another), New conversation, and ⋯ (the model and the effort for this chat).
+    On macOS the header is the title bar of the pane's floating window (ToolHeader).
     The conversation, newest at the bottom: Claude's replies in Markdown, what it is doing, and cards for its proposals
     (new settings, changes as before/after, deletions: Apply / Discard), its sandbox simulations and its requests to act in
     the live session (Allow / Deny: the request waits for the answer). The message box at the bottom: Enter sends,
@@ -138,25 +139,6 @@
       <Setter Property="MinHeight" Value="22" />
       <Setter Property="Padding" Value="5,1" />
       <Setter Property="MinWidth" Value="90" />
-    </Style>
-    <!-- The header: quiet, borderless buttons. -->
-    <Style Selector="Border.chatHeader Button">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="6,3" />
-      <Setter Property="MinHeight" Value="0" />
-    </Style>
-    <Style Selector="Border.chatHeader Button:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource EditorFilterCheckedBrush}" />
-    </Style>
-    <Style Selector="Border.chatHeader PathIcon">
-      <Setter Property="Width" Value="13" />
-      <Setter Property="Height" Value="13" />
-      <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
-    </Style>
-    <Style Selector="Border.chatHeader PathIcon.chevron">
-      <Setter Property="Width" Value="8" />
-      <Setter Property="Height" Value="8" />
     </Style>
   </UserControl.Styles>
 
@@ -315,8 +297,9 @@
 
   <Panel>
     <DockPanel IsVisible="{Binding IsAvailable}">
-      <!-- The conversation (a menu of the session's conversations), New conversation, and ⋯ (model, effort). -->
-      <Border DockPanel.Dock="Top" Classes="mapToolbar chatHeader">
+      <!-- The conversation (a menu of the session's conversations), New conversation, and ⋯ (model, effort). On macOS a
+           floating pane's row is its window's title bar (ToolHeader; the styles are in Styles/Controls.axaml). -->
+      <Border Name="HeaderBar" DockPanel.Dock="Top" Classes="mapToolbar chatHeader" IsVisible="{Binding IsAvailable}">
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
             <Button Name="NewChatButton" Command="{Binding NewChatCommand}" ToolTip.Tip="New conversation (this one stays in the list)">

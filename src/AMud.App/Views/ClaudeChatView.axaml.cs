@@ -20,6 +20,8 @@ public partial class ClaudeChatView : UserControl
     public ClaudeChatView()
     {
         InitializeComponent();
+        // A floating pane's header row is its window's title bar on macOS.
+        ToolHeader.SetHeader(this, HeaderBar);
         InputBox.AddHandler(KeyDownEvent, OnInputKeyDown, RoutingStrategies.Tunnel);
         AttachedToVisualTree += (_, _) => FocusIfRequested();
         LayoutUpdated += (_, _) => FocusIfRequested();

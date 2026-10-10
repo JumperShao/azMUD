@@ -142,6 +142,26 @@
     <Setter Property="Margin" Value="2,0,5,0" />
     <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
   </Style>
+  <!-- The Claude pane's header (Views/ClaudeChatView): quiet, borderless buttons. Here, not in the pane, as the row is
+       its floating window's title bar on macOS (Views/ToolHeader). -->
+  <Style Selector="Border.chatHeader Button">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="6,3" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="Border.chatHeader Button:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource EditorFilterCheckedBrush}" />
+  </Style>
+  <Style Selector="Border.chatHeader PathIcon">
+    <Setter Property="Width" Value="13" />
+    <Setter Property="Height" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+  </Style>
+  <Style Selector="Border.chatHeader PathIcon.chevron">
+    <Setter Property="Width" Value="8" />
+    <Setter Property="Height" Value="8" />
+  </Style>
   <!-- The map panel's toolbars (cMUD's AutoMapper window): icon buttons in groups, the zone row, the Draw toolbar. -->
   <Style Selector="Border.mapBar">
     <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
