@@ -15,6 +15,9 @@ namespace AMud.App.Views;
 /// </summary>
 public partial class OutputDocumentView : UserControl
 {
+    /// <summary>The last selection made was in the output (cMUD: Copy copies it, whatever the command line has selected).</summary>
+    public bool OutputSelectionIsLatest { get; private set; }
+
     private SessionViewModel? _subscribed;
 
     public OutputDocumentView()
@@ -25,6 +28,13 @@ public partial class OutputDocumentView : UserControl
         {
             if (ViewModel is { CharMode: true }) OutputView.Focus();
             else CommandLine.Focus();
+            // The output's selection is now the latest: Copy takes it, though the command line keeps its own selection.
+            OutputSelectionIsLatest = OutputView.HasSelection;
+        };
+        // Selecting in the command line again (typing, Enter selecting the command, Shift+arrows) makes it the latest.
+        CommandLine.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBox.SelectionStartProperty || e.Property == TextBox.SelectionEndProperty) OutputSelectionIsLatest = false;
         };
         // Character mode: a click on the output (text or not) makes it the typing target.
         OutputView.AddHandler(PointerPressedEvent, (_, e) =>

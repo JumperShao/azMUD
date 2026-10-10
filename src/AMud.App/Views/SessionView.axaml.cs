@@ -69,6 +69,9 @@ public partial class SessionView : UserControl
     /// <summary>The command line.</summary>
     public CommandTextBox CommandInput => RequireDocument().CommandInput;
 
+    /// <summary>Copy takes the output's selection: it was made after the command line's (or the command line has none).</summary>
+    public bool CopyFromOutput => Output.HasSelection && (RequireDocument().OutputSelectionIsLatest || string.IsNullOrEmpty(CommandInput.SelectedText));
+
     /// <summary>The find bar's text box.</summary>
     public TextBox FindTextBox => RequireDocument().FindTextBox;
 

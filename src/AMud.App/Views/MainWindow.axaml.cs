@@ -370,7 +370,7 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         if (!floating && view.FindTextBox.IsFocused) return;
 
         // Copy from the output when the command line has no selection of its own.
-        if (!floating && e.Key == Key.C && e.KeyModifiers == Primary && view.Output.HasSelection && string.IsNullOrEmpty(view.CommandInput.SelectedText))
+        if (!floating && e.Key == Key.C && e.KeyModifiers == Primary && view.CopyFromOutput)
         {
             _ = view.Output.CopySelectionAsync();
             e.Handled = true;
@@ -509,8 +509,8 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
             case AvaloniaEdit.TextEditor editor: editor.Copy(); return;
         }
         if (ActiveView is not { Document: not null } view) return;
-        if (!string.IsNullOrEmpty(view.CommandInput.SelectedText)) view.CommandInput.Copy();
-        else await view.Output.CopySelectionAsync();
+        if (view.CopyFromOutput) await view.Output.CopySelectionAsync();
+        else if (!string.IsNullOrEmpty(view.CommandInput.SelectedText)) view.CommandInput.Copy();
     }
 
     public async Task CopyAsync(OutputCopyFormat format)
