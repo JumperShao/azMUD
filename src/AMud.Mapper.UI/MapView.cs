@@ -200,7 +200,11 @@ public sealed class MapView : Control
             {
                 var label = room is null ? vm.HitTestLabel(p, size) : null;
                 var link = room is null && label is null ? vm.HitTestLink(p, size) : null;
-                if (room is not null) RoomEditRequested?.Invoke(this, new MapRoomEventArgs(room, p, e.KeyModifiers));
+                // A room walks in Map mode too (cMUD's "Allow speedwalking in Map mode", on by default); the room you
+                // are in, or with Speedwalk when double-click off, opens its properties.
+                if (room is not null && vm.WalkOnDoubleClick && room.Id != vm.CurrentRoomId)
+                    WalkToRequested?.Invoke(this, new MapRoomEventArgs(room, p, e.KeyModifiers));
+                else if (room is not null) RoomEditRequested?.Invoke(this, new MapRoomEventArgs(room, p, e.KeyModifiers));
                 else if (label is not null) LabelEditRequested?.Invoke(this, new MapLabelEventArgs(label, ToMap(p)));
                 else if (link is { IsStub: false } && vm.HitTestBend(p, size) is null) vm.AddBendAt(link.Exit.Id, ToMap(p)); // cMUD: Add Bend
                 else if (vm.Tool != MapEditTool.AddLabel && link is null) vm.CreateRoomAt(ToMap(p));

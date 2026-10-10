@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using AMud.Mapper.Editing;
 using AMud.Mapper.Model;
 using AMud.Mapper.UI;
 using Avalonia;
@@ -261,6 +262,44 @@ public sealed class RenderTests(ITestOutputHelper output)
         // Wheel zooms around the pointer.
         window.MouseWheel(centre, new Vector(0, 1));
         Assert.True(vm.Scale > 0.1);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Double_click_on_a_room_walks_in_edit_mode_too() => Ui(() =>
+    {
+        var db = MapDatabase.Load(TestMaps.Grid());
+        var vm = new MapViewModel { Database = db, FollowCurrentRoom = false, Editor = new MapEditor(db) };
+        vm.ShowZone(1);
+        vm.Scale = 0.1;
+        vm.Center = new Point(240, 240);
+        vm.EditMode = true;
+        var view = new MapView { ViewModel = vm };
+        var window = new Window { Width = 200, Height = 200, Content = view };
+        window.Show();
+        var walks = new List<int>();
+        var edits = new List<int>();
+        view.WalkToRequested += (_, e) => walks.Add(e.Room.Id);
+        view.RoomEditRequested += (_, e) => edits.Add(e.Room.Id);
+        void DoubleClick(Point p)
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                window.MouseDown(p, MouseButton.Left);
+                window.MouseUp(p, MouseButton.Left);
+            }
+        }
+
+        DoubleClick(new Point(100, 100));
+        Assert.Equal([5], walks); // cMUD: Allow speedwalking in Map mode
+        Assert.Empty(edits);
+        vm.CurrentRoomId = 5;
+        DoubleClick(new Point(100, 100));
+        Assert.Equal(5, Assert.Single(edits.Distinct())); // the room you are in: its properties (clicks may chain)
+        vm.WalkOnDoubleClick = false;
+        DoubleClick(new Point(100 + 24, 100));
+        Assert.Contains(6, edits); // Speedwalk when double-click off
+        Assert.Equal([5], walks);
         window.Close();
     });
 
