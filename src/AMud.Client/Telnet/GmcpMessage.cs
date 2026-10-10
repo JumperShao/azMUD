@@ -15,8 +15,23 @@ public readonly record struct GmcpMessage(string Package, string? Json)
         return new GmcpMessage(text[..split], json.Length == 0 ? null : json);
     }
 
-    /// <summary>Parses a raw GMCP payload (always UTF-8 per the GMCP specification).</summary>
-    public static GmcpMessage Parse(ReadOnlySpan<byte> payload) => Parse(Encoding.UTF8.GetString(payload));
+    /// <summary>
+    /// Parses a raw GMCP payload: UTF-8, as the GMCP specification says; a payload that is not valid UTF-8 is read as
+    /// Windows-1252 (Aardwolf sends room names such as "-=]·Sn00bie HQ·[=-" with Latin-1 bytes).
+    /// </summary>
+    public static GmcpMessage Parse(ReadOnlySpan<byte> payload)
+    {
+        try
+        {
+            return Parse(StrictUtf8.GetString(payload));
+        }
+        catch (DecoderFallbackException)
+        {
+            return Parse(AMud.Client.Ansi.TextEncodings.Resolve("windows-1252").GetString(payload));
+        }
+    }
+
+    private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, throwOnInvalidBytes: true);
 
     public override string ToString() => Json is null ? Package : $"{Package} {Json}";
 

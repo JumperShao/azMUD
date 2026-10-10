@@ -21,6 +21,15 @@ public sealed class GmcpRoomMappingTests
         """;
 
     [Fact]
+    public void Aardwolfs_coloured_room_names_are_read_without_their_ansi_codes()
+    {
+        // As Aardwolf sent it (2026-10-11): the name in colours, the room number and the area.
+        const string json = "{ \"num\": 22903, \"name\": \"\\u001b[1;31mThe Warzone\\u001b[0;37m\", \"zone\": \"manor3\", \"exits\": { \"n\": 35386 } }";
+        var room = GmcpRoomMapping.Default.Parse(json)!;
+        Assert.Equal(("The Warzone", 22903, "manor3"), (room.Name, room.Vnum, room.Zone));
+    }
+
+    [Fact]
     public void The_default_mapping_reads_the_ire_shape()
     {
         var obs = GmcpRoomMapping.Default.Parse(Ire)!;

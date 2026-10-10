@@ -16,7 +16,7 @@ namespace AMud.App.Views;
 
 /// <summary>
 /// Developer aid for recorded demos: <c>AMUD_DEVCONTROL_DIR=/dir</c> makes the app execute command files dropped into
-/// <c>/dir/inbox</c> (one at a time, in name order), append everything the MUD sends to <c>/dir/transcript.log</c>, and
+/// <c>/dir/inbox</c> (one at a time, in name order), append everything the MUD sends (text, prompts and GMCP) to <c>/dir/transcript.log</c>, and
 /// record the main window to <c>/dir/frames</c> (a PNG per changed frame, named by its Unix time in milliseconds). No
 /// screen-recording permission is needed because the window renders itself. See "DevControl" in the App README.
 /// </summary>
@@ -74,6 +74,7 @@ internal static class DevControl
                 s.PromptUpdated += (_, prompt) => { if (prompt is not null) Log("P", prompt.Text); };
                 s.Disconnected += (_, reason) => Log("D", reason ?? "");
                 s.EchoModeChanged += (_, password) => Log("E", "password mode " + password);
+                if (s is ClientMudSession { Client: { } client }) client.GmcpReceived += (_, m) => Log("G", m.Package + " " + m.Json); // which rooms send Room.Info
             }
 
             string? next = null;

@@ -71,10 +71,11 @@ public sealed class GmcpRoomMapping
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return null;
             int? vnum = First(root, Num) is { } n ? RoomNumber(AsInt(n)) : null;
-            var name = First(root, Name) is { } nm ? AsString(nm) : null;
-            var zone = First(root, Zone) is { } z ? AsString(z) : null;
+            // Aardwolf colours its room names (ESC[1;31mThe Warzone ESC[0;37m): the map stores the text.
+            var name = First(root, Name) is { } nm ? StripAnsi(AsString(nm)) : null;
+            var zone = First(root, Zone) is { } z ? StripAnsi(AsString(z)) : null;
             var terrain = First(root, Terrain) is { } t ? AsString(t) : null;
-            var desc = First(root, Description) is { } d ? AsString(d) : null;
+            var desc = First(root, Description) is { } d ? StripAnsi(AsString(d)) : null;
             var flags = First(root, Flags) is { } f ? AsFlags(f) : null;
             List<ObservedExit>? exits = null;
             if (First(root, Exits) is { } ex)
@@ -222,6 +223,10 @@ public sealed class GmcpRoomMapping
     }
 
     private static string? AsString(Found f) => Text(f);
+
+    /// <summary>The text without ANSI escape sequences (SGR colours and other CSI codes).</summary>
+    private static string? StripAnsi(string? s) =>
+        s is null || s.IndexOf('\u001b') < 0 ? s : System.Text.RegularExpressions.Regex.Replace(s, "\u001b\\[[0-9;?]*[ -/]*[@-~]", "");
 
     private static int? AsInt(Found f)
     {
