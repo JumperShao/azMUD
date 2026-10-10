@@ -22,6 +22,36 @@ public class MapperCaptureWalkTests
     private static int Moves(LoopbackHarness h, string command) => h.Mud.Received.Count(c => c == command);
 
     [AvaloniaFact]
+    public async Task With_GMCP_the_room_text_is_the_fallback_for_a_room_without_Room_Info()
+    {
+        var mud = new LoopbackMud();
+        mud.NoRoomInfo.Add(1012); // the Library sends no Room.Info (a maze room, say)
+        await using var h = await LoopbackHarness.StartAsync(mud: mud, configure: p =>
+            new MapperSettings { CaptureMethod = RoomCaptureMethod.Auto, NameColor = "bold yellow" }.Save(p.Options));
+        var map = h.Mapper.Map!;
+        await Ui.WaitUntil(() => h.Mapper.HasGmcpRoomData && h.CurrentVnum == 1001, what: "GMCP room on connect");
+
+        h.ViewModel.Input.Submit("east");
+        await Ui.WaitUntil(() => h.CurrentVnum == 1004, what: "GMCP room east");
+        Assert.Equal("GMCP", map.Tracker.LastObservation!.Source); // the text of the same room was not used as well
+        h.ViewModel.Input.Submit("north");
+        await Ui.WaitUntil(() => h.CurrentVnum == 1012, what: "text room north (no Room.Info)");
+        Assert.Equal("Text", map.Tracker.LastObservation!.Source);
+        Assert.Empty(map.Tracker.Queue);
+        h.ViewModel.Input.Submit("south");
+        await Ui.WaitUntil(() => h.CurrentVnum == 1004 && map.Tracker.LastObservation!.Source == "GMCP", what: "back on GMCP");
+        Assert.Empty(map.Tracker.Queue); // each move confirmed once
+
+        // GMCP only: no fallback.
+        h.Mapper.Settings = new MapperSettings { CaptureMethod = RoomCaptureMethod.Gmcp, NameColor = "bold yellow" };
+        h.ViewModel.Input.Submit("north");
+        await Ui.WaitUntil(() => Moves(h, "north") == 2);
+        await Task.Delay(200);
+        Ui.Drain();
+        Assert.Equal(1004, h.CurrentVnum);
+    }
+
+    [AvaloniaFact]
     public async Task TextCapture_WithoutGmcp_TracksRooms_AndFailureMessagesCancelMoves()
     {
         var mud = new LoopbackMud { UseGmcp = false };

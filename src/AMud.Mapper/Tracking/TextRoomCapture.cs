@@ -471,10 +471,16 @@ public sealed class MoveFailureDetector
 /// <summary>Wiring helpers.</summary>
 public static class RoomTrackerExtensions
 {
-    /// <summary>Connects a text capture to a tracker: detected rooms are fed to <see cref="RoomTracker.OnRoomInfo"/>.</summary>
-    public static IDisposable Attach(this RoomTracker tracker, IRoomTextCapture capture)
+    /// <summary>
+    /// Connects a text capture to a tracker: detected rooms are fed to <see cref="RoomTracker.OnRoomInfo"/> (those
+    /// <paramref name="accept"/> lets through, when given; the host can feed the others later).
+    /// </summary>
+    public static IDisposable Attach(this RoomTracker tracker, IRoomTextCapture capture, Func<RoomObservation, bool>? accept = null)
     {
-        void Handler(object? s, RoomObservation o) => tracker.OnRoomInfo(o);
+        void Handler(object? s, RoomObservation o)
+        {
+            if (accept is null || accept(o)) tracker.OnRoomInfo(o);
+        }
         capture.RoomDetected += Handler;
         tracker.AddCapture(capture);
         if (capture is ParagraphRoomCapture pc && pc.Options.IsExpectingRoom is null)

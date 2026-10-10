@@ -49,6 +49,9 @@ public sealed class LoopbackMud
     /// <summary>Send GMCP Room.Info (default on).</summary>
     public bool UseGmcp { get; init; } = true;
 
+    /// <summary>Rooms (by vnum) for which no Room.Info is sent, as a maze or a no-map room might (tests).</summary>
+    public HashSet<int> NoRoomInfo { get; } = new();
+
     /// <summary>
     /// Send the room (text and GMCP) when a client connects (default on). Off behaves like Aardwolf when a link-dead
     /// character reconnects: no room.info until the character moves (or a user trigger sends GMCP <c>request room</c>).
@@ -256,7 +259,7 @@ public sealed class LoopbackMud
     private void SendRoomInfo(InMemoryTransport t)
     {
         var room = Rooms[CurrentVnum];
-        if (UseGmcp)
+        if (UseGmcp && !NoRoomInfo.Contains(room.Vnum))
         {
             var json = new JsonObject
             {

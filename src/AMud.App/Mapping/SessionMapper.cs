@@ -202,15 +202,15 @@ public sealed class SessionMapper : IDisposable
         }
     }
 
-    /// <summary>True while plain-text room detection is used (the method is Text, or Auto without GMCP/MXP room data).</summary>
+    /// <summary>True while plain-text room detection is used (the method is Text, or Auto without MXP room tags).</summary>
     public bool TextCaptureActive => _capture is not null && _settings.CaptureMethod switch
     {
         RoomCaptureMethod.Text => true,
-        RoomCaptureMethod.Auto => !_gmcpRooms && !_mxpRooms,
+        RoomCaptureMethod.Auto => !_mxpRooms, // with GMCP, the fallback for rooms without Room.Info
         _ => false,
     };
 
-    /// <summary>The MUD sends GMCP room data on this connection (the text capture is then not used, unless the method is Text).</summary>
+    /// <summary>The MUD sends GMCP room data on this connection (in Auto, the text capture is then the fallback for rooms without it).</summary>
     public bool HasGmcpRoomData => _gmcpRooms;
 
     /// <summary>The last GMCP room (Room.Info) received on this connection (the configuration wizard shows it).</summary>
@@ -670,7 +670,7 @@ public sealed class SessionMapper : IDisposable
         // (the tracker only relocates on an exact name and description match, and never creates rooms without a move).
         options.IsExpectingRoom = () => true;
         _capture = new ParagraphRoomCapture(options);
-        _captureLink = map.Tracker.Attach(_capture); // also receives #NOMAP lines (IMapService.IgnoreLine)
+        _captureLink = map.Tracker.Attach(_capture, AcceptTextRoom); // also receives #NOMAP lines (IMapService.IgnoreLine)
         _capture.RoomDetected += OnTextRoom;
     }
 
@@ -686,8 +686,36 @@ public sealed class SessionMapper : IDisposable
     private RgbColor? ResolveColor(string spec) =>
         CmudColors.TryParse(spec, Client?.Options.Ansi.Palette ?? AnsiPalette.ZMud, out var c) ? c : MapperSettings.ParseHex(spec);
 
+    /// <summary>A GMCP room (Room.Info that parsed) arrived since the last prompt.</summary>
+    private bool _gmcpSincePrompt;
+
+    /// <summary>A room the text capture found on a GMCP connection, held until the prompt.</summary>
+    private RoomObservation? _pendingTextRoom;
+
+    /// <summary>
+    /// Auto on a connection with GMCP room data: the room text is the fallback for rooms that come without Room.Info
+    /// (or with one that cannot be read). The MUD sends Room.Info with the room, before the prompt (Aardwolf: just before
+    /// the room text), so a text room is held until the prompt and used only if no Room.Info came for it.
+    /// </summary>
+    private bool AcceptTextRoom(RoomObservation obs)
+    {
+        if (!_gmcpRooms || _settings.CaptureMethod == RoomCaptureMethod.Text) return true;
+        _pendingTextRoom = _gmcpSincePrompt ? null : obs;
+        return false;
+    }
+
+    /// <summary>The prompt: a held text room is used when no Room.Info came with it.</summary>
+    private void ResolveTextFallback()
+    {
+        var pending = _pendingTextRoom;
+        _pendingTextRoom = null;
+        if (pending is not null && !_gmcpSincePrompt) Track(pending);
+        _gmcpSincePrompt = false;
+    }
+
     private void OnTextRoom(object? sender, RoomObservation obs)
     {
+        if (_gmcpRooms && _settings.CaptureMethod != RoomCaptureMethod.Text) return; // held for the prompt (AcceptTextRoom)
         // The tracker already has the room (Attach); in an empty map in Map mode, the first room is created here.
         if (Map is { } map && map.Tracker.Mode == MapperMode.Map && map.Editor.CanWrite && map.NumRooms == 0) CreateFirstRoom(map, obs);
     }
@@ -722,6 +750,8 @@ public sealed class SessionMapper : IDisposable
         _gmcpRooms = false;
         _mxpRooms = false;
         LastGmcpRoom = null;
+        _gmcpSincePrompt = false;
+        _pendingTextRoom = null;
         _lastPrompt = null;
         _tags.Complete();
         _capture?.Reset();
@@ -747,10 +777,15 @@ public sealed class SessionMapper : IDisposable
         }
         var mapping = GmcpRoomMapping.Load(Profile.Options); // the profile's Room.Info field names (standard by default)
         if (!mapping.Matches(message.Package)) return;
-        _gmcpRooms = true; // GMCP room data supersedes MXP tags and text for this connection
+        _gmcpRooms = true; // GMCP room data supersedes MXP tags; in Auto the text is the fallback for rooms without it
         if (Map is null || message.Json is null) return;
         var obs = mapping.Parse(message.Json);
-        if (obs is not null) LastGmcpRoom = obs;
+        if (obs is not null)
+        {
+            LastGmcpRoom = obs;
+            _gmcpSincePrompt = true;
+            _pendingTextRoom = null; // the MUD's own room data, not the text
+        }
         if (obs is not null) Track(obs);
     }
 
@@ -783,6 +818,7 @@ public sealed class SessionMapper : IDisposable
         Map?.CompleteTaggedRoom();
         if (TextCaptureActive) _capture!.ProcessLine(prompt, isPrompt: true);
         if (!_gmcpRooms && _tags.HasData && _tags.Complete() is { } obs) Track(obs);
+        ResolveTextFallback();
         // A walk waiting for the prompt after a confirmed step goes on (after the room the prompt completed).
         _walker?.OnPrompt();
     }
@@ -806,6 +842,7 @@ public sealed class SessionMapper : IDisposable
         {
             if (isPrompt || _capture!.IsPromptLine(text)) map.CompleteTaggedRoom();
             _capture!.ProcessLine(line, isPrompt);
+            if (isPrompt || _capture.IsPromptLine(text)) ResolveTextFallback();
         }
         // The prompt waits of Safe and Slow walks: a prompt that arrives as a line (or the capture's prompt line), and with
         // cMUD's BlankPrompt a blank line.
