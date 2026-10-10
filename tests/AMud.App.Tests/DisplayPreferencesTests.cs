@@ -156,6 +156,25 @@ public class DisplayPreferencesTests
     }
 
     [AvaloniaFact]
+    public async Task Colour_syntax_pastes_256_colours_as_xterm_codes()
+    {
+        await using var h = TransportHarness.Create();
+        var tab = await h.ConnectAsync("Aard");
+        var profile = tab.Session!.Profile;
+        h.ViewModel.Prefs.Set("ColorSyntax", profile, "1");
+        var line = new StyledLine();
+        line.Append("R", new TextStyle(AnsiPalette.ZMud.Get256(202), RgbColor.Default));
+        line.Append("a", new TextStyle(AnsiPalette.ZMud.Get256(208), RgbColor.Default));
+        line.Append("g", new TextStyle(AnsiPalette.ZMud.Get256(240), RgbColor.Default));
+        line.Append("!", new TextStyle(AnsiPalette.ZMud[1], RgbColor.Default));
+        OutputClipboard.Remember("Rag!", [line]);
+        Assert.Equal("@x202R@x208a@x240g@r!", tab.ColorSyntaxPaste("Rag!")); // Aardwolf's @x000-@x255, then a DOS colour
+        h.ViewModel.Prefs.Set("colsyx256", profile, "{xN}");
+        Assert.Equal("{x202}R{x208}a{x240}g@r!", tab.ColorSyntaxPaste("Rag!"));
+        OutputClipboard.Clear();
+    }
+
+    [AvaloniaFact]
     public void The_command_line_pastes_the_transformed_text()
     {
         var box = new CommandTextBox { PasteTransform = t => "[" + t + "]" };

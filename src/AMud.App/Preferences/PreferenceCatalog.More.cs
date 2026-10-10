@@ -207,6 +207,9 @@ public sealed partial class PreferenceCatalog
             l.Add(SyntaxText($"colstxFore{dos}", $"Foreground color code: {DosColorNames[dos]}", "The MUD's code for this text colour.", "the package's code"));
         for (var dos = 0; dos < 8; dos++)
             l.Add(SyntaxText($"colstxBack{dos}", $"Background color code: {DosColorNames[dos]}", "The MUD's code for this background.", "none"));
+        l.Add(SyntaxText("colsyx256", "Syntax for a 256-colour foreground",
+            "aMUD's own: a colour outside the 16 (xterm's 256) as its number, N in three digits. Empty: the code prefix, x and N (Aardwolf's @x196).",
+            "the code prefix, x and N") with { IsCmud = false });
 
         // ---------------------------------------------------------- User Interface › Spelling
         l.Add(new("SpellCheck", "User Interface", "Spelling", "Enable spell checking", PreferenceKind.Bool, "1")
