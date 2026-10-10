@@ -49,6 +49,30 @@ public class MapperConfigWizardTests
     private static Role[] Roles(MapperConfigWizardViewModel w) => w.Lines.Select(l => l.Role).ToArray();
 
     [AvaloniaFact]
+    public void Choosing_GMCP_skips_the_text_and_turns_on_vnum_matching()
+    {
+        var current = new MapperSettings { UseVnumMatching = false };
+        var room = new AMud.Mapper.Tracking.RoomObservation { Name = "Sn00bie HQ", Vnum = 32418, Zone = "aylor" };
+        var w = new MapperConfigWizardViewModel(current, reconfigure: true,
+            new MapperConfigWizardHost { GmcpRooms = true, LastGmcpRoom = () => room });
+        Assert.Equal(RoomCaptureMethod.Auto, w.Method);
+        Assert.Contains("Sn00bie HQ", w.GmcpRoomText);
+        Assert.Contains("32418", w.GmcpRoomText);
+        w.Method = RoomCaptureMethod.Gmcp;
+        Assert.False(w.UsesText);
+        w.NextCommand.Execute(null);
+        Assert.True(w.IsSettingsStep); // nothing to mark
+        Assert.True(w.CheckOk);
+        Assert.Contains(w.Changes, c => c.Label == "Room data from" && c.After == "Gmcp");
+        Assert.Contains(w.Changes, c => c.Label == "Use vNum to match rooms" && c.After == "on");
+        w.BackCommand.Execute(null);
+        Assert.True(w.IsTextStep);
+        w.NextCommand.Execute(null);
+        w.FinishCommand.Execute(null);
+        Assert.Equal((RoomCaptureMethod.Gmcp, true), (w.Result!.CaptureMethod, w.Result.UseVnumMatching));
+    }
+
+    [AvaloniaFact]
     public void Entering_Map_mode_the_first_time_on_an_unconfigured_session_offers_the_wizard_once()
     {
         var profile = AMud.App.Session.LoopbackMud.CreateProfile();

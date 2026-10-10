@@ -49,6 +49,9 @@ public sealed class MapperConfigWizardHost
 
     /// <summary>Where the session takes room data from (the text settings apply only to text capture).</summary>
     public RoomCaptureMethod CaptureMethod { get; init; }
+
+    /// <summary>The last GMCP room (Room.Info) the session received on this connection, or null.</summary>
+    public Func<AMud.Mapper.Tracking.RoomObservation?>? LastGmcpRoom { get; init; }
 }
 
 /// <summary>A line of the wizard's room text, with the part of the room it is (highlighted as cMUD's wizard does).</summary>
@@ -139,6 +142,7 @@ public sealed partial class MapperConfigWizardViewModel : ViewModelBase
         _host = host ?? new MapperConfigWizardHost();
         IsReconfigure = reconfigure;
         MoveCommand = _host.LastCommand is { Length: > 0 } last ? last : "south";
+        Method = _host.CaptureMethod;
         DetectName = !reconfigure || current.CaptureName;
         DetectDescription = !reconfigure || current.CaptureDescription;
     }
@@ -186,8 +190,36 @@ public sealed partial class MapperConfigWizardViewModel : ViewModelBase
     private void Back()
     {
         Error = null;
-        if (Step > TextStep) Step--;
+        if (Step == SettingsStep && !UsesText) Step = TextStep; // no text was marked
+        else if (Step > TextStep) Step--;
     }
+
+    /// <summary>Where the mapper takes rooms from (Map Preferences › Configuration › Room data from).</summary>
+    public static IReadOnlyList<RoomCaptureMethod> Methods { get; } =
+        [RoomCaptureMethod.Auto, RoomCaptureMethod.Gmcp, RoomCaptureMethod.Mxp, RoomCaptureMethod.Text, RoomCaptureMethod.Scripts];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UsesText), nameof(MethodNote), nameof(HasMethodNote), nameof(MethodHelp))]
+    public partial RoomCaptureMethod Method { get; set; }
+
+    /// <summary>The room text is read (Auto, Text): the text steps apply.</summary>
+    public bool UsesText => Method is RoomCaptureMethod.Auto or RoomCaptureMethod.Text;
+
+    public string MethodHelp => Method switch
+    {
+        RoomCaptureMethod.Auto => "GMCP Room.Info when the MUD sends it, else MXP room tags, else the room text configured below.",
+        RoomCaptureMethod.Gmcp => "GMCP Room.Info only: rooms by their number, name, area and exits. Nothing to mark: Next shows the settings.",
+        RoomCaptureMethod.Mxp => "MXP room tags only (RName, RDesc, RExits, RNum). Nothing to mark: Next shows the settings.",
+        RoomCaptureMethod.Text => "The room text only, as configured below (cMUD's mapper configuration).",
+        _ => "Only what scripts tag with #TAG (and #OK). Nothing to mark: Next shows the settings.",
+    };
+
+    /// <summary>The last GMCP room the session received, described; null when there is none.</summary>
+    public string? GmcpRoomText => _host.LastGmcpRoom?.Invoke() is { } room
+        ? $"GMCP Room.Info: {Describe(room)}{(room.Vnum is { } n ? $", room number {n}" : "")}{(room.Zone is { Length: > 0 } z ? $", area {z}" : "")}."
+        : _host.GmcpRooms ? "The MUD sends GMCP room data." : null;
+
+    public bool HasGmcpRoomText => GmcpRoomText is not null;
 
     private bool CanNext() => Step switch
     {
@@ -200,7 +232,8 @@ public sealed partial class MapperConfigWizardViewModel : ViewModelBase
     private void Next()
     {
         Error = null;
-        if (Step == TextStep) GoToMarking();
+        if (Step == TextStep && !UsesText) GoToSettingsWithoutText();
+        else if (Step == TextStep) GoToMarking();
         else if (Step == MarkStep) GoToSettings();
     }
 
@@ -257,12 +290,9 @@ public sealed partial class MapperConfigWizardViewModel : ViewModelBase
     public bool CanLoadLogFile => _host.PickLogFile is not null && _host.ReadLog is not null;
 
     /// <summary>The session takes its rooms from somewhere other than the text: these settings apply to text capture only.</summary>
-    public string? MethodNote => _host.CaptureMethod switch
+    public string? MethodNote => Method switch
     {
-        RoomCaptureMethod.Gmcp => "This session takes its rooms from GMCP (Map Preferences › Configuration › Room data): these settings are used only if that changes to text capture.",
-        RoomCaptureMethod.Mxp => "This session takes its rooms from MXP room tags: these settings are used only if that changes to text capture.",
-        RoomCaptureMethod.Scripts => "This session takes its rooms from scripts (#TAG): these settings are used only if that changes to text capture.",
-        _ when _host.GmcpRooms => "The MUD sends GMCP room data, which the mapper uses in place of the text: these settings are for when it does not.",
+        RoomCaptureMethod.Auto when _host.GmcpRooms => "The MUD sends GMCP room data, which the mapper uses in place of the text: these settings are for when it does not.",
         _ => null,
     };
 
@@ -304,6 +334,8 @@ public sealed partial class MapperConfigWizardViewModel : ViewModelBase
             IsCapturing = false;
             SendAndCaptureCommand.NotifyCanExecuteChanged();
         }
+        OnPropertyChanged(nameof(GmcpRoomText));
+        OnPropertyChanged(nameof(HasGmcpRoomText));
     }
 
     /// <summary>Log File (cMUD's offline mode): reads a log's last lines into the text box, with their colours.</summary>
@@ -483,6 +515,7 @@ public sealed partial class MapperConfigWizardViewModel : ViewModelBase
         var baseline = IsReconfigure ? _current : _current.WithDefaultTextCapture();
         var roles = Roles;
         var derived = MapperConfigurator.Derive(_lines, roles, baseline, _host.ColorName, _host.Directions, _host.ResolveColor);
+        derived.CaptureMethod = Method;
         // cMUD: Use vNum to match rooms is "Enabled by default when doing a Config on a MUD using GMCP".
         if (_host.GmcpRooms) derived.UseVnumMatching = true;
         _derived = derived;
@@ -495,6 +528,28 @@ public sealed partial class MapperConfigWizardViewModel : ViewModelBase
             ? $"With these settings the mapper finds the room: {Describe(check.Room!)}."
             : string.Join(" ", check.Problems) + (check.Room is { } room ? $" (It finds: {Describe(room)}.)" : "") +
               " Go back to mark the lines again, or finish and adjust the settings in Map Preferences › Configuration.";
+        Step = SettingsStep;
+    }
+
+    /// <summary>GMCP, MXP or scripts: no text to mark; the settings are the current ones with the new source.</summary>
+    private void GoToSettingsWithoutText()
+    {
+        var derived = _current.Clone();
+        derived.CaptureMethod = Method;
+        // cMUD: Use vNum to match rooms is "Enabled by default when doing a Config on a MUD using GMCP".
+        if (Method == RoomCaptureMethod.Gmcp || _host.GmcpRooms) derived.UseVnumMatching = true;
+        _derived = derived;
+        Changes.Clear();
+        foreach (var change in Compare(_current, derived)) Changes.Add(change);
+        OnPropertyChanged(nameof(HasNoChanges));
+        CheckOk = Method != RoomCaptureMethod.Gmcp || _host.GmcpRooms;
+        CheckText = Method switch
+        {
+            RoomCaptureMethod.Gmcp when _host.GmcpRooms => "The MUD sends GMCP room data: the mapper follows it." + (GmcpRoomText is { } t && _host.LastGmcpRoom?.Invoke() is not null ? " " + t : ""),
+            RoomCaptureMethod.Gmcp => "No GMCP room data has arrived on this connection yet: the mapper finds no rooms until the MUD sends Room.Info.",
+            RoomCaptureMethod.Mxp => "The mapper reads the MXP room tags the MUD sends.",
+            _ => "The mapper takes rooms only from scripts (#TAG).",
+        };
         Step = SettingsStep;
     }
 
@@ -512,6 +567,7 @@ public sealed partial class MapperConfigWizardViewModel : ViewModelBase
         static string Text(string s, string empty) => s.Trim().Length == 0 ? empty : s;
         (string Label, Func<MapperSettings, string> Get)[] rows =
         [
+            ("Room data from", s => s.CaptureMethod.ToString()),
             ("Room Name", s => YesNo(s.CaptureName)),
             ("Room name colour", s => Text(s.NameColor, "any colour")),
             ("Name Start Line", s => s.NameLine.ToString(CultureInfo.InvariantCulture)),

@@ -76,6 +76,14 @@
       <!-- Step 1: the room text -->
       <DockPanel IsVisible="{Binding IsTextStep}">
         <StackPanel DockPanel.Dock="Top" Spacing="8">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="fieldLabel" Text="Room data from" VerticalAlignment="Center" />
+            <ComboBox ItemsSource="{x:Static vm:MapperConfigWizardViewModel.Methods}" SelectedItem="{Binding Method}" MinWidth="120"
+                      ToolTip.Tip="Where the mapper takes rooms from (Map Preferences › Configuration › Room data from)" />
+          </StackPanel>
+          <TextBlock Classes="detail" Text="{Binding MethodHelp}" TextWrapping="Wrap" />
+          <TextBlock Classes="detail" Text="{Binding GmcpRoomText}" TextWrapping="Wrap" IsVisible="{Binding HasGmcpRoomText}" />
+          <StackPanel Spacing="8" IsVisible="{Binding UsesText}">
           <TextBlock TextWrapping="Wrap"
                      Text="Stand in a room and enter a command that moves you out of it. Send and Capture sends it to the MUD once, and what the MUD shows up to the prompt comes into the box below, where you can edit it. Offline, paste the MUD's text into the box or load a log file." />
           <Grid ColumnDefinitions="Auto,170,Auto,Auto,64,Auto" ColumnSpacing="8">
@@ -95,8 +103,9 @@
           </DockPanel>
           <TextBlock Classes="detail" Text="{Binding CaptureStatus}" TextWrapping="Wrap"
                      IsVisible="{Binding CaptureStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          </StackPanel>
         </StackPanel>
-        <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,10,0,0">
+        <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,10,0,0" IsVisible="{Binding UsesText}">
           <TextBlock Classes="detail" Text="{Binding MethodNote}" TextWrapping="Wrap" IsVisible="{Binding HasMethodNote}" />
           <StackPanel Orientation="Horizontal" Spacing="16">
             <TextBlock Classes="fieldLabel" Text="Detect:" VerticalAlignment="Center" />
@@ -105,7 +114,7 @@
             <CheckBox Content="Room exits" IsChecked="True" IsEnabled="False" ToolTip.Tip="Always: the mapper finds rooms by their exit line" />
           </StackPanel>
         </StackPanel>
-        <TextBox Name="RoomTextBox" Text="{Binding Text}" AcceptsReturn="True" TextWrapping="NoWrap" Classes="mono" Margin="0,10,0,0"
+        <TextBox Name="RoomTextBox" Text="{Binding Text}" IsVisible="{Binding UsesText}" AcceptsReturn="True" TextWrapping="NoWrap" Classes="mono" Margin="0,10,0,0"
                  VerticalContentAlignment="Top" PlaceholderText="The MUD's text: the room name, its description, the exit line and the prompt" />
       </DockPanel>
 

@@ -812,6 +812,7 @@ public sealed partial class MapperViewModel
             Directions = _map?.Directions,
             LastCommand = mapper.Profile.Options.GetValueOrDefault(WizardCommandOptionKey),
             GmcpRooms = mapper.HasGmcpRoomData,
+            LastGmcpRoom = () => mapper.LastGmcpRoom,
             CaptureMethod = mapper.Settings.CaptureMethod,
         };
         var wizard = new MapperConfigWizardViewModel(mapper.Settings, reconfigure, host);

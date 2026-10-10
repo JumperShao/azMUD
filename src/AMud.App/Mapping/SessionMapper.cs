@@ -213,6 +213,9 @@ public sealed class SessionMapper : IDisposable
     /// <summary>The MUD sends GMCP room data on this connection (the text capture is then not used, unless the method is Text).</summary>
     public bool HasGmcpRoomData => _gmcpRooms;
 
+    /// <summary>The last GMCP room (Room.Info) received on this connection (the configuration wizard shows it).</summary>
+    public RoomObservation? LastGmcpRoom { get; private set; }
+
     /// <summary>Mapper mode; kept across map changes and stored in the profile.</summary>
     public MapperMode Mode
     {
@@ -718,6 +721,7 @@ public sealed class SessionMapper : IDisposable
     {
         _gmcpRooms = false;
         _mxpRooms = false;
+        LastGmcpRoom = null;
         _lastPrompt = null;
         _tags.Complete();
         _capture?.Reset();
@@ -746,6 +750,7 @@ public sealed class SessionMapper : IDisposable
         _gmcpRooms = true; // GMCP room data supersedes MXP tags and text for this connection
         if (Map is null || message.Json is null) return;
         var obs = mapping.Parse(message.Json);
+        if (obs is not null) LastGmcpRoom = obs;
         if (obs is not null) Track(obs);
     }
 
