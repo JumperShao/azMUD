@@ -107,6 +107,13 @@ public interface IMapService
     /// </summary>
     bool NotifyMove(string command);
 
+    /// <summary>
+    /// cMUD: a direction sent towards an exit that has its own command (an "other" link, such as north being
+    /// <c>enter underbrush</c>) sends that command instead, without an alias. The command to send for
+    /// <paramref name="command"/> from the room the next move starts in, or null to send it as it is.
+    /// </summary>
+    string? ExitCommandFor(string command) => null;
+
     /// <summary>Cancels the last pending move, or all of them (#NODIR [1], "You can't go that way").</summary>
     void CancelMove(bool all = false);
 

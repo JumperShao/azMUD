@@ -22,6 +22,28 @@ public class MapperCaptureWalkTests
     private static int Moves(LoopbackHarness h, string command) => h.Mud.Received.Count(c => c == command);
 
     [AvaloniaFact]
+    public async Task A_direction_towards_an_exit_with_its_own_command_sends_that_command()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        var map = h.Mapper.Map!;
+        await Ui.WaitUntil(() => h.CurrentVnum == 1001, what: "the start room");
+        // cMUD's map: room 37981's north exit is "enter underbrush"; here Town Square's north exit gets a command.
+        var square = map.Database.RoomsByVnum(1001).Single().Id;
+        await Ui.WaitUntil(() => map.CurrentRoomId == square, what: "Town Square on the map");
+        var north = map.Database.ExitsFrom(square).Single(x => x.Direction == MapDir.North);
+        h.MapperView.EditMode = true;
+        map.Editor.SetProperty(north, nameof(MapExit.Command), "enter gate");
+        h.MapperView.EditMode = false;
+        Assert.Equal("enter gate", map.ExitCommandFor("n"));
+        h.ViewModel.Input.Submit("n");
+        await Ui.WaitUntil(() => h.Mud.Received.Contains("enter gate"), what: "the exit's command sent");
+        Assert.DoesNotContain("n", h.Mud.Received);
+        Assert.Equal(north.Id, map.Tracker.Queue.Single().Exit?.Id); // the mapper expects that exit
+        h.ViewModel.Input.Submit("e"); // an exit without a command: sent as it is
+        await Ui.WaitUntil(() => h.Mud.Received.Contains("e"), what: "east sent as typed");
+    }
+
+    [AvaloniaFact]
     public async Task The_status_bar_shows_a_selected_room_until_a_move_selects_yours_again()
     {
         await using var h = await LoopbackHarness.StartAsync();

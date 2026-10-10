@@ -853,11 +853,14 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
                 capture.Add(line);
                 continue;
             }
-            Push(LastCommands, line);
-            RecordedCommands?.Add(line);
-            Host?.Send(line);
+            // cMUD: a direction towards an exit with its own command (north = "enter underbrush") sends that command.
+            var sent = Host?.Map?.ExitCommandFor(line) ?? line;
+            Push(LastCommands, sent);
+            RecordedCommands?.Add(sent);
+            if (ReferenceEquals(sent, line)) Host?.Send(sent);
+            else foreach (var part in sent.Split(';')) Host?.Send(part.Trim()); // an exit command may be several
             // The mapper decides what is a movement (it knows the exits of the expected room, portals...).
-            if (line.Trim() is { Length: > 0 } command) Host?.Map?.NotifyMove(command);
+            if (sent.Trim() is { Length: > 0 } command) Host?.Map?.NotifyMove(command);
             Speedwalk.OnCommandSent(line);
         }
     }

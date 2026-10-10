@@ -212,6 +212,22 @@ public sealed class MapService : IMapService
     /// A command is being sent: queues a move when it is a movement (a direction command, an exit command of the expected
     /// room, a portal command, <c>&gt;cmd</c>). Returns true if it was queued.
     /// </summary>
+    public string? ExitCommandFor(string command)
+    {
+        var text = command.Trim();
+        if (Tracker.Mode == MapperMode.Off || text.Length == 0 || Tracker.PredictedRoomId is not (var from and >= 0)) return null;
+        MapDir dir;
+        if (Directions.TryGetDirection(text, out var d)) dir = d;
+        else if (MapDirs.TryParse(text, out var md) && md.IsStandard()) dir = md;
+        else return null;
+        // A plain exit that way is followed as it is; otherwise the exit that way with a command of its own.
+        if (Tracker.FindMoveExit(from, text) is { IsStub: false } plain &&
+            (plain.Command.Length == 0 || Directions.TryGetDirection(plain.Command, out _))) return null;
+        var other = Database.ExitsFrom(from).FirstOrDefault(e => e.Direction == dir && !e.IsStub && e.Command.Trim().Length > 0 &&
+                                                                 !Directions.TryGetDirection(e.Command.Trim(), out _));
+        return other?.Command.Trim();
+    }
+
     public bool NotifyMove(string command)
     {
         // A new command ends the room text tagged so far (#TAG without a prompt tag).
