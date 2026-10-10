@@ -22,6 +22,23 @@ public class MapperCaptureWalkTests
     private static int Moves(LoopbackHarness h, string command) => h.Mud.Received.Count(c => c == command);
 
     [AvaloniaFact]
+    public async Task The_status_bar_shows_a_selected_room_until_a_move_selects_yours_again()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        var vm = h.MapperView;
+        var map = h.Mapper.Map!;
+        await Ui.WaitUntil(() => h.CurrentVnum == 1001, what: "the start room");
+        Assert.StartsWith("Town Square", vm.StatusText);
+        var library = map.Database.RoomsByVnum(1012).Single();
+        vm.View.Select(library.Id);
+        Assert.StartsWith("Library · vnum 1012", vm.StatusText); // cMUD: the selected room's details
+        h.ViewModel.Input.Submit("east");
+        await Ui.WaitUntil(() => h.CurrentVnum == 1004, what: "east");
+        Assert.Equal(map.CurrentRoomId, vm.View.SelectedRoomId); // moving selects your room
+        Assert.StartsWith("Market Street", vm.StatusText);
+    }
+
+    [AvaloniaFact]
     public async Task With_GMCP_the_room_text_is_the_fallback_for_a_room_without_Room_Info()
     {
         var mud = new LoopbackMud();

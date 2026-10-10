@@ -238,6 +238,9 @@ public sealed partial class MapperViewModel : ViewModelBase
 
     public MapRoom? CurrentRoom => _map?.Database.GetRoom(View.CurrentRoomId);
 
+    /// <summary>The one selected room, when it is not the current room (the status bar shows it, as cMUD's does).</summary>
+    public MapRoom? SelectedOtherRoom => View.SelectedRoomId is var id and >= 0 && id != View.CurrentRoomId ? _map?.Database.GetRoom(id) : null;
+
     public string RoomName => CurrentRoom is { } r ? (r.Name.Length > 0 ? r.Name : "(unnamed room)") : _map is null ? "" : "Location unknown";
 
     public string RoomVnum => CurrentRoom is { } r ? r.Vnum.ToString(CultureInfo.InvariantCulture) : "";
@@ -251,6 +254,9 @@ public sealed partial class MapperViewModel : ViewModelBase
             if (_map is null) return EmptyText.Split('\n')[0];
             // Following another session on the shared map: its name first.
             var who = _viewed is { } viewed ? TrackerName(viewed) + ": " : "";
+            // cMUD: a selected room other than yours shows its details; moving selects your room again.
+            if (SelectedOtherRoom is { } selected)
+                return $"{(selected.Name.Length > 0 ? selected.Name : "(unnamed room)")} · vnum {selected.Vnum} · {selected.Zone?.Name ?? ""}";
             if (CurrentRoom is not { } r) return who + "Location unknown";
             return $"{who}{RoomName} · vnum {r.Vnum} · {RoomZone}";
         }
@@ -631,6 +637,8 @@ public sealed partial class MapperViewModel : ViewModelBase
             case nameof(MapViewModel.SelectedRoomIds) or nameof(MapViewModel.SelectedExitIds) or nameof(MapViewModel.SelectedLabelIds):
                 DeleteSelectionCommand.NotifyCanExecuteChanged();
                 OnPropertyChanged(nameof(HasTargetRoom));
+                OnPropertyChanged(nameof(StatusText));
+                OnPropertyChanged(nameof(StatusLine));
                 break;
         }
     }

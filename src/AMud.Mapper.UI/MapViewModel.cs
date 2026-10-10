@@ -292,7 +292,12 @@ public sealed partial class MapViewModel : INotifyPropertyChanged
         CurrentRoomId = tracker.CurrentRoomId;
     }
 
-    private void OnTrackerMoved(object? sender, RoomChangedEventArgs e) => CurrentRoomId = e.CurrentRoomId;
+    private void OnTrackerMoved(object? sender, RoomChangedEventArgs e)
+    {
+        CurrentRoomId = e.CurrentRoomId;
+        // cMUD: moving selects the room you are in (a selection of several rooms being edited is kept).
+        if (e.CurrentRoomId >= 0 && !(_editMode && _selected.Count > 1) && SelectedRoomId != e.CurrentRoomId) Select(e.CurrentRoomId);
+    }
 
     /// <summary>Shows a zone (centred on its rooms, on the level with the most rooms or level 0).</summary>
     public void ShowZone(int zoneId)

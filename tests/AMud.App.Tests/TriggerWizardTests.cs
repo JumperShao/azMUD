@@ -173,6 +173,8 @@ public class TriggerWizardTests
         h.ServerSend(tab, line + "\r\n");
         var engine = tab.Client.Scripting!.ZScript;
         await Ui.WaitUntil(() => engine.GetVariable("gotmob").AsString() == "orc", what: "the trigger");
+        // The tester's recent lines are the output's: the line is shown after its trigger ran (on a slow machine, later).
+        await Ui.WaitUntil(() => Enumerable.Range(0, tab.Output.Count).Any(i => tab.Output[tab.Output.FirstIndex + i].Text == line), what: "the line shown");
 
         // The session's own compiler, as the trigger processor uses it (@mobs is the session's variable).
         var tested = TriggerTester.Test(tab.Client.Client.Triggers.PatternCompiler, pattern, TriggerPatternType.ZMud, trigger!.Flags, line);
