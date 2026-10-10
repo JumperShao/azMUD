@@ -11,8 +11,38 @@ public readonly record struct GmcpMessage(string Package, string? Json)
         text = text.Trim();
         var split = text.AsSpan().IndexOfAny(' ', '\t', '\n');
         if (split < 0) return new GmcpMessage(text, null);
-        var json = text[(split + 1)..].Trim();
+        var json = EscapeControlChars(text[(split + 1)..].Trim());
         return new GmcpMessage(text[..split], json.Length == 0 ? null : json);
+    }
+
+    /// <summary>
+    /// JSON with the control characters inside its strings escaped. Aardwolf sends coloured room names with raw ESC bytes
+    /// (<c>"name": "ESC[1;31mThe Warzone"</c>), which strict JSON parsers reject: unescaped, the message would be lost.
+    /// </summary>
+    public static string EscapeControlChars(string json)
+    {
+        var inString = false;
+        var escaped = false;
+        StringBuilder? sb = null;
+        for (var i = 0; i < json.Length; i++)
+        {
+            var c = json[i];
+            if (inString && !escaped && c < ' ')
+            {
+                sb ??= new StringBuilder(json.Length + 16).Append(json, 0, i);
+                sb.Append("\\u").Append(((int)c).ToString("x4", System.Globalization.CultureInfo.InvariantCulture));
+                continue;
+            }
+            if (inString)
+            {
+                if (escaped) escaped = false;
+                else if (c == '\\') escaped = true;
+                else if (c == '"') inString = false;
+            }
+            else if (c == '"') inString = true;
+            sb?.Append(c);
+        }
+        return sb?.ToString() ?? json;
     }
 
     /// <summary>

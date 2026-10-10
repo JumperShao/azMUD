@@ -23,4 +23,15 @@ public sealed class GmcpMessageTests
         var message = GmcpMessage.Parse(Encoding.UTF8.GetBytes("Comm.Channel.Text { \"text\": \"café ·\" }"));
         Assert.Equal("{ \"text\": \"café ·\" }", message.Json);
     }
+
+    [Fact]
+    public void Raw_control_characters_in_strings_are_escaped_so_the_json_parses()
+    {
+        // As Aardwolf sends a coloured room name: raw ESC bytes inside the string (not valid JSON as it stands).
+        var message = GmcpMessage.Parse("room.info { \"num\": 22903, \"name\": \"\u001b[1;31mThe Warzone\u001b[0;37m\",\n \"zone\": \"manor3\" }");
+        Assert.Equal("{ \"num\": 22903, \"name\": \"\\u001b[1;31mThe Warzone\\u001b[0;37m\",\n \"zone\": \"manor3\" }", message.Json);
+        using var doc = System.Text.Json.JsonDocument.Parse(message.Json!);
+        Assert.Equal("\u001b[1;31mThe Warzone\u001b[0;37m", doc.RootElement.GetProperty("name").GetString());
+        Assert.Equal("{\"a\":\"x\\\"\\u0007\"}", GmcpMessage.EscapeControlChars("{\"a\":\"x\\\"\u0007\"}")); // after an escaped quote
+    }
 }
