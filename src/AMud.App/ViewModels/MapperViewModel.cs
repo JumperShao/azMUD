@@ -670,7 +670,7 @@ public sealed partial class MapperViewModel : ViewModelBase
         if (_mapper is null || _map is null || View.ZoneId < 0) return;
         var c = View.Center;
         _mapper.Profile.Options[ViewStateOptionKey] = string.Create(CultureInfo.InvariantCulture,
-            $"zone={View.ZoneId};level={View.Level};scale={View.Scale:R};x={c.X:R};y={c.Y:R};follow={(View.FollowCurrentRoom ? 1 : 0)}");
+            $"zone={View.ZoneId};level={View.Level};scale={View.Scale:R};x={c.X:R};y={c.Y:R}");
     }
 
     private void RestoreViewState()
@@ -682,7 +682,8 @@ public sealed partial class MapperViewModel : ViewModelBase
         double D(string k, double d) => values.TryGetValue(k, out var v) && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var r) ? r : d;
         int I(string k, int d) => values.TryGetValue(k, out var v) && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var r) ? r : d;
 
-        View.FollowCurrentRoom = I("follow", 1) != 0;
+        // A session always starts following you (older versions saved follow=0 after browsing; it is ignored).
+        View.FollowCurrentRoom = true;
         if (View.FollowCurrentRoom && View.CurrentRoomId >= 0)
         {
             View.Scale = D("scale", View.Scale);

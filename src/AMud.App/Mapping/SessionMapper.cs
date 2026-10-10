@@ -704,13 +704,30 @@ public sealed class SessionMapper : IDisposable
         return false;
     }
 
-    /// <summary>The prompt: a held text room is used when no Room.Info came with it.</summary>
+    /// <summary>GMCP rooms received on this connection (a held text room is dropped when one arrives after it).</summary>
+    private int _gmcpRoomCount;
+
+    /// <summary>How long after the prompt a held text room waits for a late Room.Info.</summary>
+    internal static readonly TimeSpan TextFallbackDelay = TimeSpan.FromMilliseconds(150);
+
+    /// <summary>
+    /// The prompt: a held text room is used when no Room.Info came with it, after a short wait (the MUD's GMCP and its
+    /// text can reach the session in either order).
+    /// </summary>
     private void ResolveTextFallback()
     {
         var pending = _pendingTextRoom;
         _pendingTextRoom = null;
-        if (pending is not null && !_gmcpSincePrompt) Track(pending);
+        var gmcp = _gmcpSincePrompt;
         _gmcpSincePrompt = false;
+        if (pending is null || gmcp) return;
+        var count = _gmcpRoomCount;
+        ITimer? timer = null;
+        timer = _time.CreateTimer(_ => _dispatcher.Post(() =>
+        {
+            timer?.Dispose();
+            if (_gmcpRoomCount == count) Track(pending); // still no Room.Info for it
+        }), null, TextFallbackDelay, Timeout.InfiniteTimeSpan);
     }
 
     private void OnTextRoom(object? sender, RoomObservation obs)
@@ -784,6 +801,7 @@ public sealed class SessionMapper : IDisposable
         {
             LastGmcpRoom = obs;
             _gmcpSincePrompt = true;
+            _gmcpRoomCount++;
             _pendingTextRoom = null; // the MUD's own room data, not the text
         }
         if (obs is not null) Track(obs);

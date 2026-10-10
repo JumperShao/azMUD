@@ -160,11 +160,11 @@ public sealed class Connection : IAsyncDisposable
         }
     }
 
-    /// <summary>A connection reset (or aborted) by the other side, however the transport wraps it.</summary>
+    /// <summary>A connection reset, aborted or shut down (a broken pipe) by the other side, however the transport wraps it.</summary>
     private static bool IsReset(Exception ex)
     {
         for (var e = ex; e is not null; e = e.InnerException)
-            if (e is System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.ConnectionReset or System.Net.Sockets.SocketError.ConnectionAborted })
+            if (e is System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.ConnectionReset or System.Net.Sockets.SocketError.ConnectionAborted or System.Net.Sockets.SocketError.Shutdown })
                 return true;
         return false;
     }
@@ -187,6 +187,11 @@ public sealed class Connection : IAsyncDisposable
         }
         catch (OperationCanceledException) when (link.Cancellation.IsCancellationRequested)
         {
+        }
+        catch (Exception ex) when (!link.IsClosed && IsReset(ex))
+        {
+            // Writing (telnet replies, a command) as the server closes: a reset or broken pipe is the MUD closing.
+            await CloseAsync(link, DisconnectReason.RemoteClosed, null).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
