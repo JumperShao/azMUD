@@ -1157,6 +1157,9 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         Send(input);
     }
 
+    /// <summary>Data queued for the MUD and not yet written to the connection (0 when not connected).</summary>
+    public int PendingWrites => _connection?.PendingWrites ?? 0;
+
     public void Send(string text)
     {
         foreach (var line in text.Split('\n')) SendLine(line.TrimEnd('\r'));

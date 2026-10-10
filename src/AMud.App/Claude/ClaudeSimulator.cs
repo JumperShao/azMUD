@@ -192,6 +192,8 @@ public sealed class ClaudeSimulator
                 Thread.Sleep(20);
             }
             WaitQuiet(() => lastActivity, gate, deadline);
+            // Everything the scripts queued is written to the transport (a slow machine's writer runs late).
+            while (session.PendingWrites > 0 && DateTime.UtcNow < deadline) Thread.Sleep(5);
             // What the scripts sent reaches the transport through the connection's writer, after the script thread is
             // done: wait until the bytes written stop changing too (a slow machine is still writing when output is quiet).
             var written = transport.Written.Length;

@@ -106,8 +106,17 @@ public sealed class Connection : IAsyncDisposable
     public bool Send(ReadOnlyMemory<byte> data)
     {
         var link = _link;
-        return link is { IsClosed: false } && link.Outgoing.Writer.TryWrite(data.ToArray());
+        if (link is not { IsClosed: false }) return false;
+        Interlocked.Increment(ref _pendingWrites);
+        if (link.Outgoing.Writer.TryWrite(data.ToArray())) return true;
+        Interlocked.Decrement(ref _pendingWrites);
+        return false;
     }
+
+    private int _pendingWrites;
+
+    /// <summary>Chunks queued by <see cref="Send"/> and not yet written to the transport.</summary>
+    public int PendingWrites => _link is { IsClosed: false } ? Math.Max(0, Volatile.Read(ref _pendingWrites)) : 0;
 
     /// <summary>Closes the connection after trying briefly to flush queued data.</summary>
     public async Task DisconnectAsync()
@@ -165,7 +174,16 @@ public sealed class Connection : IAsyncDisposable
         try
         {
             await foreach (var data in link.Outgoing.Reader.ReadAllAsync(link.Cancellation.Token).ConfigureAwait(false))
-                await link.Transport.WriteAsync(data, link.Cancellation.Token).ConfigureAwait(false);
+            {
+                try
+                {
+                    await link.Transport.WriteAsync(data, link.Cancellation.Token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref _pendingWrites);
+                }
+            }
         }
         catch (OperationCanceledException) when (link.Cancellation.IsCancellationRequested)
         {
