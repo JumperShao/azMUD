@@ -82,6 +82,10 @@ internal sealed class Evaluator
                     : ZValue.FromString("&" + db.Field + KeysText(db.Keys, f));
             case IndirectVariableExpr iv:
                 return ApplyKeys(ReadVariable(Render(iv.Name, f).Trim(), f, textContext), iv.Keys, f);
+            case LocalExpr lo when textContext && !f.HasLocals:
+                // Text with no locals in reach ("say costs $text" typed at the command line): kept as written. cMUD
+                // expands only the locals a script defines.
+                return ZValue.FromString("$" + lo.Name + KeysText(lo.Keys, f));
             case LocalExpr lo:
                 return ApplyKeys(ReadLocal(lo.Name, f), lo.Keys, f);
             case ParamExpr p:

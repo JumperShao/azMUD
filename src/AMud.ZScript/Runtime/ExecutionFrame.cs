@@ -253,6 +253,9 @@ internal sealed class ExecutionFrame
 
     public bool IsLocalDefined(string name) => TryGetLocal(name, out _);
 
+    /// <summary>Whether any <c>$name</c> is defined here: a block scope's, the context's locals or named parameters.</summary>
+    public bool HasLocals => _scopes.Any(s => s.Count > 0) || Context.Locals.Count > 0 || Context.Named.Count > 0;
+
     /// <summary>Assigns <c>$name</c>: updates the scope that defines it, or defines it in the innermost scope.</summary>
     public void SetLocal(string name, ZValue value)
     {

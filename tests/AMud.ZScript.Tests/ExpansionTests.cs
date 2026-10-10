@@ -16,6 +16,15 @@ public sealed class ExpansionTests : ScriptTestBase
     }
 
     [Fact]
+    public void UndefinedLocalsInTextAreKeptAsTyped()
+    {
+        Run("clan costs $text and $5.00");
+        Assert.Equal("clan costs $text and $5.00", Host.Sent.Last());
+        Run("#local $text;$text = hi;clan $text");
+        Assert.Equal("clan hi", Host.Sent.Last());
+    }
+
+    [Fact]
     public void IndirectVariables()
     {
         Run("a = 123;b = a;#show @{@b}");
