@@ -256,4 +256,28 @@ public sealed class MapMenuSupportTests
         Assert.Equal((target.Id, false), (east.ToId, east.IsStub));
         window.Close();
     });
+    [Fact]
+    public void Follow_mode_scrolls_only_when_the_current_room_is_not_fully_visible()
+    {
+        var db = MapDatabase.Load(TestMaps.Grid());
+        var editor = new MapEditor(db);
+        var vm = new MapViewModel { Database = db, Editor = editor };
+        vm.ShowZone(1);
+        vm.Scale = 0.1;
+        vm.Center = new Point(240, 240);
+        vm.ViewportSize = new Size(200, 200);
+        var far = editor.AddRoom(1, 2400, 240, 0, "Far", "");
+        var edge = editor.AddRoom(1, 1200, 240, 0, "Edge", ""); // its box straddles the right edge (x 196)
+
+        vm.CurrentRoomId = 1; // visible: the view stays
+        Assert.Equal(new Point(240, 240), vm.Center);
+        vm.CurrentRoomId = 9;
+        Assert.Equal(new Point(240, 240), vm.Center);
+        vm.CurrentRoomId = edge.Id; // partly off-screen: centred
+        Assert.Equal(1200, vm.Center.X, 0);
+        vm.CurrentRoomId = 5; // off-screen again (the view is now around x 1200)
+        Assert.Equal(240, vm.Center.X, 0);
+        vm.CurrentRoomId = far.Id;
+        Assert.Equal(2400, vm.Center.X, 0);
+    }
 }

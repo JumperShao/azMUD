@@ -146,9 +146,33 @@ public sealed partial class MapViewModel : INotifyPropertyChanged
             if (_currentRoomId == value) return;
             _currentRoomId = value;
             OnPropertyChanged();
-            if (_followCurrentRoom && !_holdFollow && value >= 0) CenterOnRoom(value);
+            if (_followCurrentRoom && !_holdFollow && value >= 0) FollowRoom(value);
             Invalidate();
         }
+    }
+
+    /// <summary>The size of the view showing the map (set by <see cref="MapView"/>; empty when it is not shown).</summary>
+    public Size ViewportSize { get; set; }
+
+    /// <summary>
+    /// Follow mode: the current room is kept fully in view. A room already wholly visible leaves the view where it is;
+    /// one partly or wholly off-screen (or in another zone or level, or before the view has a size) is centred on.
+    /// </summary>
+    private void FollowRoom(int roomId)
+    {
+        if (IsFullyVisible(roomId)) return;
+        CenterOnRoom(roomId);
+    }
+
+    /// <summary>The room is on the displayed zone and level and wholly inside the view.</summary>
+    public bool IsFullyVisible(int roomId)
+    {
+        var viewport = ViewportSize;
+        if (viewport.Width <= 0 || viewport.Height <= 0 || _database?.GetRoom(roomId) is not { } room) return false;
+        if (room.ZoneId != _zoneId || room.Z != _level || State(viewport) is not { } s || s.Geometry.GetRoom(roomId) is not { } visual) return false;
+        var topLeft = MapRenderer.ToScreen(visual.Bounds.TopLeft, s, viewport);
+        var bottomRight = MapRenderer.ToScreen(visual.Bounds.BottomRight, s, viewport);
+        return new Rect(viewport).Contains(new Rect(topLeft, bottomRight));
     }
 
     /// <summary>
@@ -163,7 +187,7 @@ public sealed partial class MapViewModel : INotifyPropertyChanged
             if (_holdFollow == value) return;
             _holdFollow = value;
             OnPropertyChanged();
-            if (!value && _followCurrentRoom && _currentRoomId >= 0) CenterOnRoom(_currentRoomId);
+            if (!value && _followCurrentRoom && _currentRoomId >= 0) FollowRoom(_currentRoomId);
         }
     }
 

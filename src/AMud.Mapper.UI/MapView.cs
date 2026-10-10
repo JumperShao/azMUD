@@ -145,9 +145,14 @@ public sealed class MapView : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == BoundsProperty && ViewModel is { } shown) shown.ViewportSize = Bounds.Size;
         if (change.Property != ViewModelProperty) return;
         if (change.OldValue is MapViewModel old) old.Invalidated -= OnInvalidated;
-        if (change.NewValue is MapViewModel vm) vm.Invalidated += OnInvalidated;
+        if (change.NewValue is MapViewModel vm)
+        {
+            vm.Invalidated += OnInvalidated;
+            vm.ViewportSize = Bounds.Size;
+        }
     }
 
     private void OnInvalidated(object? sender, EventArgs e) => InvalidateVisual();
