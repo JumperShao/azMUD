@@ -138,7 +138,7 @@ public sealed class MapEditLockTests
         [
             "Set Current Position", "Center", "---", "Cut", "Copy", "Paste", "---", "Speedwalk to room", "Save path to room",
             "Highlight path", "---", "Add to favorites", "Set portal", "Merge rooms", "Execute Room Script", "Delete Room", "---",
-            "Label", "---", "Properties", "---", "Edit", "Edit Map",
+            "Label", "---", "Edit", "Edit Map", "---", "Properties", // Properties last, as in cMUD
         ], items.Select(Header));
         MenuItem Named(string header) => items.OfType<MenuItem>().Single(i => (string?)i.Header == header);
         Assert.Equal(["None", "---", "N", "NE", "E", "SE", "S", "SW", "W", "NW", "---", "Middle"], ((IEnumerable<Control>)Named("Label").ItemsSource!).Select(Header));
@@ -255,11 +255,14 @@ public sealed class MapEditLockTests
         var room = map.Database.GetRoom(h.Key(1001))!;
         var props = new RoomPropertiesViewModel(map, room, h.Mapper);
         Assert.True(props.IsReadOnly);
-        Assert.False(props.ApplyChangesCommand.CanExecute(null));
         props.Name = "Changed";
-        Assert.False(props.Apply());
+        props.DoNotEnter = true;                                       // a pick is written at once, when it can be
+        Assert.Contains("turn on Edit map", props.Error);
+        Assert.False(props.Commit());
         Assert.Contains("turn on Edit map", props.Error);
         Assert.Equal("Town Square", room.Name);
+        Assert.False(room.DoNotEnter);
+        Assert.False(map.Editor.CanUndo);
         var window = new RoomPropertiesWindow { DataContext = props };
         window.Show();
         Ui.Drain();

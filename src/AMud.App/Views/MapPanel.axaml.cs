@@ -353,9 +353,9 @@ public partial class MapPanel : UserControl
     /// <summary>
     /// cMUD's room menu, in cMUD's order: Set Current Position, Center | Cut, Copy, Paste | Speedwalk to room, Save path to
     /// room, Highlight path | Add to favorites, Set portal, Merge rooms (Ctrl+G), Execute Room Script, Delete Room (Del) |
-    /// Label ▸ (None | the eight sides | Middle) | Properties (Ctrl+P). What changes the map (Cut, Paste, Add to favorites,
-    /// Set portal, Merge rooms, Delete Room, Label) is disabled while Edit map is off, its tooltip saying so. aMUD's own
-    /// editing items follow Properties in one submenu, then Edit Map.
+    /// Label ▸ (None | the eight sides | Middle), aMUD's own editing items in one submenu, Edit Map, and Properties (Ctrl+P)
+    /// last, as in cMUD. What changes the map (Cut, Paste, Add to favorites, Set portal, Merge rooms, Delete Room, Label) is
+    /// disabled while Edit map is off, its tooltip saying so.
     /// </summary>
     internal static List<Control> RoomItems(MapperViewModel vm, MapContextEventArgs e, Geometry? propertiesIcon = null)
     {
@@ -417,11 +417,6 @@ public partial class MapPanel : UserControl
             ToolTip.SetShowOnDisabled(label, true);
         }
         items.Add(label);
-        items.Add(new Separator());
-        var properties = Item("Properties", () => _ = vm.EditRoomAsync(id));
-        properties.InputGesture = new KeyGesture(Key.P, KeyModifiers.Control);
-        if (propertiesIcon is not null) properties.Icon = new PathIcon { Data = propertiesIcon, Width = 14, Height = 14 };
-        items.Add(properties);
 
         // aMUD's own editing items, after cMUD's.
         var more = new List<Control>
@@ -444,13 +439,19 @@ public partial class MapPanel : UserControl
         items.Add(new Separator());
         items.Add(Submenu("Edit", more));
         items.Add(Check("Edit Map", vm.EditMode, () => vm.EditMode = !vm.EditMode));
+        // Properties is the menu's last item, as in cMUD.
+        items.Add(new Separator());
+        var properties = Item("Properties", () => _ = vm.EditRoomAsync(id));
+        properties.InputGesture = new KeyGesture(Key.P, KeyModifiers.Control);
+        if (propertiesIcon is not null) properties.Icon = new PathIcon { Data = propertiesIcon, Width = 14, Height = 14 };
+        items.Add(properties);
         return items;
     }
 
     /// <summary>
     /// cMUD's link menu (a link or a stub), in its order: Delete link (Del), Relink Link (Ctrl+R) | One way, Door |
-    /// Add bend, Delete bend | Properties (Ctrl+P). What changes the map is disabled while Edit map is off. aMUD's own
-    /// items (the door kind and name, the other half's one way, Straighten) follow in the Edit submenu.
+    /// Add bend, Delete bend, then aMUD's own items (the door kind and name, the other half's one way, Straighten) in the
+    /// Edit submenu, Edit Map, and Properties (Ctrl+P) last. What changes the map is disabled while Edit map is off.
     /// </summary>
     internal static List<Control> LinkItems(MapperViewModel vm, MapContextEventArgs e)
     {
@@ -502,10 +503,6 @@ public partial class MapPanel : UserControl
             if (e.BendIndex is { } index) vm.RemoveBend(exit.Id, index);
             else if (exit.Bends.Count > 0) vm.RemoveBend(exit.Id, NearestBend(exit, at));
         }, drawn && exit.Bends.Count > 0));
-        items.Add(new Separator());
-        var properties = Item("Properties", () => _ = vm.EditRoomAsync(exit.FromId, exit.Id));
-        properties.InputGesture = new KeyGesture(Key.P, KeyModifiers.Control);
-        items.Add(properties);
 
         // aMUD's own, after cMUD's.
         var kind = exit.Kind is { IsLocked: true } ? DoorKind.Locked : door ? DoorKind.Door : DoorKind.None;
@@ -528,6 +525,11 @@ public partial class MapPanel : UserControl
         items.Add(new Separator());
         items.Add(Submenu("Edit", more));
         items.Add(Check("Edit Map", vm.EditMode, () => vm.EditMode = !vm.EditMode));
+        // Properties last, as in cMUD's link menu.
+        items.Add(new Separator());
+        var properties = Item("Properties", () => _ = vm.EditRoomAsync(exit.FromId, exit.Id));
+        properties.InputGesture = new KeyGesture(Key.P, KeyModifiers.Control);
+        items.Add(properties);
         return items;
     }
 
