@@ -243,13 +243,22 @@ public sealed class MapView : Control
                 _pressBend = bend.Index;
                 vm.SelectBend(bend.Link.Exit.Id, bend.Index);
             }
+            // cMUD: dragging a stub links it to the room it is dropped on; dragging a room always moves it. (aMUD's own:
+            // Alt-drag from a room's edge links in that direction, where there is no stub to drag.)
+            else if (room is null && vm.HitTestLink(p, size) is { IsStub: true } stub &&
+                     vm.Database?.GetRoom(stub.Exit.FromId) is { } stubRoom)
+            {
+                _drag = Drag.Link;
+                _pressRoom = stubRoom;
+                _linkDir = stub.Exit.Direction;
+            }
             else if (vm.HitTestLinkEnd(p, size) is { } end)
             {
                 _drag = Drag.MoveLinkEnd;
                 _pressLink = end.Link;
                 _pressAtTarget = end.AtTarget;
             }
-            else if (vm.HitTestRoomEdge(p, size) is { } edge)
+            else if ((e.KeyModifiers & KeyModifiers.Alt) != 0 && vm.HitTestRoomEdge(p, size) is { } edge)
             {
                 _drag = Drag.Link;
                 _pressRoom = edge.Room;

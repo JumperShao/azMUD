@@ -267,12 +267,12 @@ public sealed class MapUiEditingTests(ITestOutputHelper output)
         window.KeyPress(Key.Z, RawInputModifiers.Control, PhysicalKey.Z, "z");
         Assert.Equal(240, db.GetRoom(5)!.X);
 
-        // Drag from room 4's south-east corner to room 8's north-west corner: a diagonal link.
-        window.MouseDown(new Point(82, 106), MouseButton.Left);
-        window.MouseMove(new Point(88, 112));
+        // Alt-drag from room 4's south-east corner to room 8's north-west corner: a diagonal link (without Alt, a move).
+        window.MouseDown(new Point(82, 106), MouseButton.Left, RawInputModifiers.Alt);
+        window.MouseMove(new Point(88, 112), RawInputModifiers.Alt);
         Assert.NotNull(vm.Interaction?.LinkPreview);
-        window.MouseMove(new Point(94, 118));
-        window.MouseUp(new Point(94, 118), MouseButton.Left);
+        window.MouseMove(new Point(94, 118), RawInputModifiers.Alt);
+        window.MouseUp(new Point(94, 118), MouseButton.Left, RawInputModifiers.Alt);
         var diagonal = db.FindExit(4, MapDir.SouthEast)!;
         Assert.Equal(8, diagonal.ToId);
         Assert.Equal(MapDir.NorthWest, db.Exits.Get(diagonal.ReverseId)!.Direction);

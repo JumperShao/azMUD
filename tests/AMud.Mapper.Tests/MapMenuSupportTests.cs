@@ -220,4 +220,40 @@ public sealed class MapMenuSupportTests
         Assert.Equal([1, 2, 3], vm.SelectedRoomIds.Order());
         window.Close();
     });
+    [Fact]
+    public Task Dragging_a_room_always_moves_it_and_dragging_a_stub_links_it() => Ui(() =>
+    {
+        var db = MapDatabase.Load(TestMaps.Grid());
+        var editor = new MapEditor(db);
+        var vm = new MapViewModel { Database = db, FollowCurrentRoom = false, Editor = editor, EditMode = true };
+        vm.ShowZone(1);
+        vm.Scale = 0.1;
+        vm.Center = new Point(240, 240);
+        var stub = editor.AddStub(3, MapDir.East);
+        var target = vm.CreateRoomAt(new Point(960, 0))!;
+        var window = new Window { Width = 200, Height = 200, Content = new MapView { ViewModel = vm } };
+        window.Show();
+        Point View(Point map) => new((map.X - 240) * 0.1 + 100, (map.Y - 240) * 0.1 + 100);
+        void DragFrom(Point from, Point to)
+        {
+            window.MouseDown(from, MouseButton.Left);
+            window.MouseMove(from + (to - from) / 2);
+            window.MouseMove(to);
+            window.MouseUp(to, MouseButton.Left);
+        }
+
+        // From room 5's east edge band (where aMUD used to start a link): a move.
+        var links = db.Exits.Count;
+        DragFrom(new Point(105, 100), new Point(165, 160));
+        Assert.NotEqual((240, 240), (db.GetRoom(5)!.X, db.GetRoom(5)!.Y));
+        Assert.Equal(links, db.Exits.Count);
+
+        // From the stub: room 3 is linked east to the room it is dropped on.
+        var stubLine = vm.Geometry!.GetLevel(0)!.Links.Single(l => l.IsStub && l.Exit.Id == stub.Id);
+        var mid = new Point((stubLine.Points[0].X + stubLine.Points[^1].X) / 2, (stubLine.Points[0].Y + stubLine.Points[^1].Y) / 2);
+        DragFrom(View(mid), View(new Point(target.X, target.Y)));
+        var east = db.ExitsFrom(3).Single(x => x.Direction == MapDir.East);
+        Assert.Equal((target.Id, false), (east.ToId, east.IsStub));
+        window.Close();
+    });
 }

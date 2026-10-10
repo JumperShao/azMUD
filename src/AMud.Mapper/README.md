@@ -449,8 +449,9 @@ worktree, in the main checkout above it.
   map instead of drawing a selection box.
 - `MapView` is the control that draws the view model. It handles drag to pan, wheel/pinch/trackpad zoom, PageUp/PageDown
   for levels, Home to centre, hover tooltips, Cmd+Z / Shift+Cmd+Z (Ctrl+Z / Ctrl+Y) for undo and redo, and Escape. In
-  edit mode, as in cMUD's map mode: drag a room to move it (or the selection), drag from a room's edge (the outer band of
-  the box; top = north, corners = diagonals) to another room to link them, drag labels, drag on empty space for a
+  edit mode, as in cMUD's map mode: drag a room to move it (or the selection; always a move, as in cMUD), drag a link stub
+  to another room to link them (aMUD's own: Alt-drag from a room's edge, the outer band of the box, top = north, corners
+  = diagonals, links in that direction where there is no stub), drag labels, drag on empty space for a
   rubber-band selection (Shift adds), click empty grid with the Room tool to add a room (or double-click with the Select
   tool), click with the Text tool to add a label, double-click a room or label to edit it, Delete to delete the
   selection. A selected link shows its handles (bends as circles, ends as squares; the hovered link shows its bends):

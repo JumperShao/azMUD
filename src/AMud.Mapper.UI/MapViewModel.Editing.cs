@@ -7,7 +7,7 @@ namespace AMud.Mapper.UI;
 /// <summary>The tools of the map's edit mode (cMUD's drawing toolbar).</summary>
 public enum MapEditTool
 {
-    /// <summary>Select, drag rooms and labels, drag from a room edge to link, rubber-band selection.</summary>
+    /// <summary>Select, drag rooms and labels, drag a stub to link it (Alt-drag from a room edge), rubber-band selection.</summary>
     Select,
 
     /// <summary>Click empty grid to add a room (cMUD's rectangle tool).</summary>
