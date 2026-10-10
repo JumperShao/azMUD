@@ -417,7 +417,7 @@ cMUD's zone tree), background colour and grid spacing/colour as one undo step.
 **Room Properties** (`RoomPropertiesWindow`, `RoomPropertiesViewModel`, `RoomExitItem`) follows cMUD 3's window: six
 pages behind icon tabs down the right (`Styles/RoomPropertiesIcons.axaml`, drawn in the toolbar icons' style), the page and
 the room in the header (the title bar on macOS, as in Preferences), and a status bar with the map object's name, the hint
-of the control under the pointer (`StatusHint.Text` on the controls, cMUD's hints) and OK / Apply / Cancel.
+of the control under the pointer (`StatusHint.Text` on the controls, cMUD's hints) and Close.
 **Description**: name, short name (`IDName`: the label and an ID for `#WALK`), description, notes, the room key, and
 cMUD's compass: its arrows (and up/down) show the neighbouring room's properties, the rose the room you are in.
 **Exits**: From/To, the links in cMUD's columns (To, Dir, DirTo, Name) with Go To Room, Add (an unexplored exit) and
@@ -432,10 +432,15 @@ the MUD's own) and **Force Entry**. **Contents**: the Database-module records of
 kept verbatim), listed by their reference with Delete and Move Up/Down; Add is off, as there is no Database module yet.
 **Script**: the room folder's OnEnable script, read only as in cMUD 3, with the room key and Edit Scripts for This Room,
 which closes the window and opens the folder in the settings editor.
-Unlike cMUD, which writes each change as it is made, the pages are a draft (aMUD's explicit Save/Cancel): OK or Apply
-writes them as **one undo step**, Cancel drops what was not applied, and moving to another room (the compass, Go To Room,
-Edit Scripts) with changes not applied asks first (Apply, Discard or Stay). The window is modal (cMUD's is a dockable
-window that follows the current room); the room it moves to is selected on the map. Shown disabled, as their storage in
+As in cMUD, each change is **written to the map as it is made** (no OK, Apply or Cancel; the map's Undo takes it back):
+a typed field `RoomPropertiesViewModel.CommitDelay` (350 ms) after the last keystroke, so that a word is one undo step, and
+a pick (a check box, the room type, a compass, a swatch, a link added or deleted) at once, as is anything pending before
+another room is shown and when the window closes; each write is **one undo step** ("Room properties"). While a field is
+invalid (a vnum that is not a number) nothing is written and the status bar says why; moving on drops it. While the map
+is locked the window is read only. The window is **not modal**, one per mapper (`MapperViewModel.EditRoomAsync` brings it
+to the front and shows the room asked for): clicking a room on the map (or a link: its room's Exits page) shows it in the
+window, and the room the window moves to (the compass, Go To Room) is selected on the map. A change made elsewhere (a
+script, the map, Undo) is shown at once, except in a field typed here and not written yet; the room deleted closes it. Shown disabled, as their storage in
 cMUD's map is not known: Null Link, Generate Name from Desc, Room Name at beginning/end of line and Pause when
 speedwalking; left out: the room border (brush and width) and a link's Offset, and cMUD's Exits tools `#` and the line.
 `MoveRoomsWindow` (Move…, cMUD's Move Selection) takes dX, dY and dZ (the compass buttons add a step; Use grid or Absolute map units); Apply moves now and Undo takes it back, each move one undo step.
@@ -2016,9 +2021,11 @@ transcript is how you check what happened.
   package properties (renamed, versioned and described, saved with the file; Cancel and Revert; the session's own; the
   window) and Save Package As switching a loaded package to the new file;
 * smoke tests of `MainWindow` with the docked map panel, the map panel on its own (`Support/MapHostWindow`) and
-  `RoomPropertiesWindow`; `RoomPropertiesTests`: every page's fields (rendered in dark and light), OK/Apply as one undo
-  step and Cancel, MUD Room Number, the Exits page's edits, the compass and the question about changes not applied,
-  Contents and the Script page's Edit Scripts;
+  `RoomPropertiesWindow`; `RoomPropertiesTests`: every page's fields (rendered in dark and light), changes written as they
+  are made (typed fields after the pause, picks at once, one undo step per write, an invalid field writes nothing), changes
+  made elsewhere shown and the room deleted closing the window, MUD Room Number, the Exits page's edits, the compass
+  writing what was typed first, Contents, the Script page's Edit Scripts, and the window, not modal, showing the room
+  selected on the map;
 * `DockLayoutTests`: the default layout (output in the middle, the map at the right when the profile has a map, the
   strips only with content, above and below the output, no document tabs), the welcome tab, floating the map (an owned
   window titled "Map — session", the same view model) and docking it back, the tool header menu (Float, Dock, Auto

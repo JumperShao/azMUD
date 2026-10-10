@@ -314,7 +314,7 @@ public sealed partial class RoomPaneViewModel : ViewModelBase
     private async Task ShowPropertiesAsync()
     {
         if (_room is null || ShowProperties is null) return;
-        if (await ShowProperties(_room.Id)) Load(_room, force: true);
+        await ShowProperties(_room.Id); // its changes reach the pane through the map (OnDatabaseChanged)
     }
 
     /// <summary>The compass's enabled state follows the connection.</summary>

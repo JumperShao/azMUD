@@ -30,8 +30,13 @@ public interface IWindowService
     /// <summary>Asks for a file to create; returns its path, or null if cancelled.</summary>
     Task<string?> PickSaveFileAsync(string title, string suggestedName, IReadOnlyList<FileFilter> filters);
 
-    /// <summary>Shows the Room Properties dialog; true if the changes were applied.</summary>
-    Task<bool> ShowRoomPropertiesAsync(RoomPropertiesViewModel room);
+    /// <summary>
+    /// Shows a Room Properties window, not modal, over the map (the mapper keeps one per map and retargets it). The window
+    /// closes on <see cref="RoomPropertiesViewModel.CloseRequested"/>, comes to the front on
+    /// <see cref="RoomPropertiesViewModel.ActivateRequested"/> and calls <see cref="RoomPropertiesViewModel.WindowClosed"/>
+    /// once closed.
+    /// </summary>
+    void ShowRoomProperties(RoomPropertiesViewModel room);
 
     Task ShowMessageAsync(string title, string message);
 

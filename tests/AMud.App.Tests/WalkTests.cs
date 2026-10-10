@@ -125,7 +125,7 @@ public class WalkTests
         Assert.Contains(items, i => (string?)i.Header == "Properties");
         Assert.Contains(items, i => (string?)i.Header == "Delete Room" && !i.IsEnabled); // the map is locked
 
-        // Room properties: rename + Do Not Enter, applied as one undo step (with Edit map on).
+        // Room properties: rename + Do Not Enter, written as they are made (with Edit map on); the rest when the window closes.
         h.MapperView.EditMode = true;
         h.Windows.EditRoomDialog = dialog =>
         {
@@ -139,7 +139,8 @@ public class WalkTests
         Assert.True(room.DoNotEnter);
         Assert.Equal("smells of ale", room.NoteText);
         Assert.True(h.MapperView.UndoCommand.CanExecute(null));
-        h.MapperView.UndoCommand.Execute(null);
+        h.MapperView.UndoCommand.Execute(null);                 // the colour and notes, written on closing
+        h.MapperView.UndoCommand.Execute(null);                 // the name with Do Not Enter
         Assert.Equal("Tavern Lane", room.Name);
         Assert.False(room.DoNotEnter);
 
@@ -163,14 +164,14 @@ public class WalkTests
         var map = AMud.Mapper.Services.MapService.Open(dir.File("m.dbm"));
         var room = map.Database.Rooms.First();
         var vm = new ViewModels.RoomPropertiesViewModel(map, room) { Vnum = "abc" };
-        Assert.False(vm.Apply());
+        Assert.False(vm.Commit());
         Assert.Contains("vnum", vm.Error);
         vm.Vnum = "42";
         vm.ColorText = "not a colour";
-        Assert.False(vm.Apply());
+        Assert.False(vm.Commit());
         vm.ColorText = "red";
         vm.Cost = "5";
-        Assert.True(vm.Apply());
+        Assert.True(vm.Commit());
         Assert.Equal(42, room.Vnum);
         Assert.Equal(5, room.Cost);
         Assert.False(room.Color.IsNone);
@@ -189,9 +190,8 @@ public class WalkTests
         var vm = new ViewModels.RoomPropertiesViewModel(map, room);
         Assert.Equal("2sa|6sa", vm.Contents);
         Assert.Equal(["record 2 of the sa database", "record 6 of the sa database"], vm.ContentItems.Select(i => i.Description));
-        vm.Contents = "1eq|3mo|odd";
+        vm.Contents = "1eq|3mo|odd";                                        // written at once
         Assert.Equal("\"odd\" (not a record reference)", vm.ContentItems[^1].Description);
-        Assert.True(vm.Apply());
         Assert.Equal("1eq|3mo|odd", room.Content);
         Assert.Equal("1eq|3mo|odd", map.GetRoomProperty(room.Id, "contents")); // what %roomcontents reads
         map.Editor.Undo();

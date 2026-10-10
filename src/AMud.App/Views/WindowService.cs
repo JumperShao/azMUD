@@ -222,12 +222,14 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
         return file?.TryGetLocalPath();
     }
 
-    public async Task<bool> ShowRoomPropertiesAsync(RoomPropertiesViewModel room)
+    /// <summary>Room Properties: an owned window, not modal (as cMUD's), so that rooms can be picked on the map while it is open.</summary>
+    public void ShowRoomProperties(RoomPropertiesViewModel room)
     {
-        var dialog = new RoomPropertiesWindow { DataContext = room };
-        room.CloseRequested += accepted => dialog.Close(accepted);
-        // Closed with the title bar's button after Apply: the changes applied count.
-        return await dialog.ShowDialog<bool>(MapperOwner()) || room.Accepted;
+        var window = new RoomPropertiesWindow { DataContext = room };
+        room.CloseRequested += window.Close;
+        room.ActivateRequested += window.Activate;
+        window.Closed += (_, _) => room.WindowClosed();
+        window.Show(MapperOwner());
     }
 
     public async Task ShowMessageAsync(string title, string message)

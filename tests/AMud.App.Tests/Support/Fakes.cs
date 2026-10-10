@@ -229,12 +229,13 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
 
     public string? PickResult { get; set; }
     public string? SaveResult { get; set; }
+    /// <summary>The Room Properties windows shown (one per opening; a window asked for again while open is reused).</summary>
     public List<RoomPropertiesViewModel> RoomDialogs { get; } = new();
 
-    /// <summary>What the room dialog does: apply the fields (true) or cancel.</summary>
-    public bool AcceptRoomDialog { get; set; } = true;
+    /// <summary>Leaves a Room Properties window open after <see cref="EditRoomDialog"/> (false: it is closed, as by the user).</summary>
+    public bool KeepRoomDialogOpen { get; set; }
 
-    /// <summary>Fills in the room dialog before it is applied ("the user types").</summary>
+    /// <summary>"The user types" into a Room Properties window when it opens (its changes are written as they are made).</summary>
     public Action<RoomPropertiesViewModel>? EditRoomDialog { get; set; }
 
     public Task<Profile?> ShowSessionsAsync()
@@ -266,11 +267,19 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
         return Task.FromResult(SaveResult);
     }
 
-    public Task<bool> ShowRoomPropertiesAsync(RoomPropertiesViewModel room)
+    public void ShowRoomProperties(RoomPropertiesViewModel room)
     {
         RoomDialogs.Add(room);
+        var closed = false;
+        void Close()
+        {
+            if (closed) return;
+            closed = true;
+            room.WindowClosed();
+        }
+        room.CloseRequested += Close; // what the window does
         EditRoomDialog?.Invoke(room);
-        return Task.FromResult(AcceptRoomDialog && room.Apply());
+        if (!KeepRoomDialogOpen) Close();
     }
 
     public Task ShowMessageAsync(string title, string message) => Task.CompletedTask;

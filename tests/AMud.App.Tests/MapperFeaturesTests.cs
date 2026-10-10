@@ -156,7 +156,7 @@ public class MapperFeaturesTests
         dialog.LabelPosition = MapDir.North;
         var east = dialog.Exits.First(x => x.DirectionText == "east");
         east.DoorName = "gate";
-        Assert.True(dialog.Apply());
+        Assert.True(dialog.Commit());
         // The script page shows the room folder's OnEnable (edited in the settings editor, as in cMUD 3).
         Assert.True(h.Mapper.SetRoomScript(market.Id, "#ADD visits 1"));
         dialog.RefreshScript();
@@ -176,8 +176,9 @@ public class MapperFeaturesTests
         h.ViewModel.Input.Submit("east");
         await Ui.WaitUntil(() => Var(h, "visits") == "1", what: "the room script on entry");
 
-        // The map edits are one undo step; the script lives in the settings.
-        map.Editor.Undo();
+        // The map edits are written as they are made (the picks at once, the typed fields together); the script lives in
+        // the settings.
+        while (map.Editor.CanUndo) map.Editor.Undo();
         Assert.False(market.ForceEntry);
         Assert.DoesNotContain("juggler", market.Description);
         Assert.Equal("#ADD visits 1", new RoomPropertiesViewModel(map, market, h.Mapper).RoomScript);

@@ -5,9 +5,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace AMud.App.ViewModels;
 
 /// <summary>
-/// A link of the room on the Exits page (cMUD's link list and Link Properties): one half of a link, owned by the room, as
-/// a draft. Nothing is written until the dialog is applied (<see cref="RoomPropertiesViewModel.Apply"/>). A new link
-/// (<see cref="Exit"/> null) is an unexplored stub in <see cref="Direction"/>.
+/// A link of the room on the Exits page (cMUD's link list and Link Properties): one half of a link, owned by the room.
+/// Room Properties writes a change to the map as it is made (<see cref="RoomPropertiesViewModel.Commit"/>; a typed name,
+/// label or door name shortly after the last keystroke). A new link (<see cref="Exit"/> null) is an unexplored stub in
+/// <see cref="Direction"/>, created when it is written.
 /// </summary>
 public sealed partial class RoomExitItem : ViewModelBase
 {
@@ -50,7 +51,7 @@ public sealed partial class RoomExitItem : ViewModelBase
     /// <summary>The map's link kinds (the Kind list).</summary>
     public IReadOnlyList<MapExitKind> Kinds => _kinds;
 
-    /// <summary>The link half, or null for a link added in the dialog (created on Apply).</summary>
+    /// <summary>The link half, or null for a link added in the window and not written yet.</summary>
     public MapExit? Exit { get; }
 
     public bool IsNew => Exit is null;
@@ -179,7 +180,7 @@ public sealed partial class RoomExitItem : ViewModelBase
     /// <summary>cMUD's Tested: the link was walked (untested links are drawn dashed).</summary>
     [ObservableProperty] public partial bool Tested { get; set; }
 
-    /// <summary>True when the draft differs from the link half.</summary>
+    /// <summary>True when the fields differ from the link half (not written yet).</summary>
     public bool IsChanged
     {
         get

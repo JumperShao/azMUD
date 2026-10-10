@@ -14,7 +14,9 @@ namespace AMud.App.Tests;
 
 /// <summary>
 /// Room Properties as cMUD 3 lays it out: six pages behind icon tabs down the right (Description, Exits, Appearance, Other,
-/// Contents, Script), the map and the hint in the status bar; OK/Apply write the draft as one undo step, Cancel drops it.
+/// Contents, Script), the map and the hint in the status bar; as in cMUD each change is written as it is made (a typed field
+/// after <see cref="RoomPropertiesViewModel.CommitDelay"/>, a pick at once), one undo step per write, and the window, not
+/// modal, shows the room selected on the map.
 /// </summary>
 public class RoomPropertiesTests
 {
@@ -119,66 +121,90 @@ public class RoomPropertiesTests
     }
 
     [AvaloniaFact]
-    public void Ok_and_Apply_are_one_undo_step_and_Cancel_changes_nothing()
+    public async Task Changes_are_written_as_they_are_made_one_undo_step_per_write()
     {
         using var f = new Fixture();
         var market = f.Room(1004);
         var vm = f.Dialog(1004);
-        var closed = new List<bool>();
-        vm.CloseRequested += closed.Add;
 
-        // Cancel: nothing is written.
-        vm.Name = "Bazaar";
-        vm.RoomWidth = 80;
-        vm.UserString = "x";
-        Assert.True(vm.HasChanges);
-        vm.CancelCommand.Execute(null);
-        Assert.Equal([false], closed);
-        Assert.Equal("Market Street", market.Name);
-        Assert.Equal(0, market.Width);
-        Assert.False(f.Map.Editor.CanUndo);
-
-        // Apply: one undo step, the window stays open with the fields as applied.
-        vm = f.Dialog(1004);
-        vm.CloseRequested += closed.Add;
+        // Typed fields: written together shortly after the last keystroke (no OK or Apply), as one undo step.
         vm.Name = "Bazaar";
         vm.ShortName = "baz";
         vm.RoomWidth = 80;
         vm.RoomHeight = 40;
-        vm.LabelPosition = MapDir.North;
         vm.UserInt = "12";
         vm.UserString = "flagged";
         vm.RoomHint = "Hint text";
         vm.Cost = "3";
-        vm.ReloadExits = true;
-        vm.ForceEntry = true;
         vm.ColorText = "#FF8000";
-        vm.ApplyChangesCommand.Execute(null);
+        Assert.True(vm.HasPendingChanges);
+        Assert.Equal("Market Street", market.Name);                     // not yet: the user may still be typing
+        await Ui.WaitUntil(() => market.Name == "Bazaar", what: "the typed fields written");
+        Assert.False(vm.HasPendingChanges);
         Assert.Null(vm.Error);
-        Assert.False(vm.HasChanges);
-        Assert.True(vm.Accepted);
-        Assert.Equal(("Bazaar", "baz", 80, 40, MapDir.North), (market.Name, market.ShortName, market.Width, market.Height, market.LabelDir));
+        Assert.Equal("Room Properties — Bazaar", vm.Title);
+        Assert.Equal(("Bazaar", "baz", 80, 40), (market.Name, market.ShortName, market.Width, market.Height));
         Assert.Equal((12, "flagged", "Hint text", 3), (market.UserInt, market.UserString, market.Hint, market.Cost));
-        Assert.True(market.ReloadExits && market.ForceEntry);
-        Assert.True((market.Flags & RoomFlags.RealVnum) != 0); // the other bits are kept
         Assert.Equal("Room properties", f.Map.Editor.UndoDescription);
         f.Map.Editor.Undo();
-        Assert.False(f.Map.Editor.CanUndo); // all of it was one step
-        Assert.Equal(("Market Street", "", 0, 0, MapDir.None), (market.Name, market.ShortName, market.Width, market.Height, market.LabelDir));
+        Assert.False(f.Map.Editor.CanUndo);                              // all of it was one step
+        Assert.Equal(("Market Street", "", 0, 0), (market.Name, market.ShortName, market.Width, market.Height));
         Assert.Equal((0, "", "", 0), (market.UserInt, market.UserString, market.Hint, market.Cost));
-        Assert.False(market.ReloadExits || market.ForceEntry);
+        Assert.Equal("Market Street", vm.Name);                          // the undo is shown
 
-        // OK: applies and closes; an invalid field refuses and says why.
-        vm = f.Dialog(1004);
-        vm.CloseRequested += closed.Add;
+        // A pick is written at once, with what was typed before it: one step.
+        vm.Name = "Spice Row";
+        vm.ReloadExits = true;
+        Assert.Equal("Spice Row", market.Name);
+        Assert.True(market.ReloadExits);
+        vm.LabelPosition = MapDir.North;
+        vm.ForceEntry = true;
+        Assert.Equal(MapDir.North, market.LabelDir);
+        Assert.True(market.ForceEntry);
+        Assert.True((market.Flags & RoomFlags.RealVnum) != 0);            // the other bits are kept
+        f.Map.Editor.Undo();                                              // Force Entry
+        f.Map.Editor.Undo();                                              // the label
+        Assert.Equal(("Spice Row", MapDir.None, false), (market.Name, market.LabelDir, market.ForceEntry));
+        f.Map.Editor.Undo();                                              // the name and Reload exits, together
+        Assert.Equal(("Market Street", false), (market.Name, market.ReloadExits));
+        Assert.False(f.Map.Editor.CanUndo);
+
+        // An invalid field writes nothing and says why, until it is fixed.
         vm.UserInt = "many";
-        vm.OkCommand.Execute(null);
+        Assert.False(vm.Commit());
         Assert.Contains("UserInt", vm.Error);
-        Assert.Single(closed);                 // still open
+        Assert.False(f.Map.Editor.CanUndo);
         vm.UserInt = "5";
-        vm.OkCommand.Execute(null);
-        Assert.True(closed[^1]);
+        Assert.True(vm.Commit());
+        Assert.Null(vm.Error);
         Assert.Equal(5, market.UserInt);
+    }
+
+    [AvaloniaFact]
+    public void Changes_made_elsewhere_are_shown_and_a_deleted_room_closes_the_window()
+    {
+        using var f = new Fixture();
+        var market = f.Room(1004);
+        var vm = f.Dialog(1004);
+        var closes = 0;
+        vm.CloseRequested += () => closes++;
+
+        // A script (or the map, or Undo) renames the room: the window shows it.
+        f.Map.Editor.SetProperty(market, nameof(MapRoom.Name), "Bazaar");
+        Assert.Equal("Bazaar", vm.Name);
+        Assert.Equal("Room Properties — Bazaar", vm.Title);
+
+        // Something typed here and not written yet is kept (and then written over only the field typed).
+        vm.Notes = "a juggler";
+        f.Map.Editor.SetProperty(market, nameof(MapRoom.Hint), "spices");
+        Assert.Equal("a juggler", vm.Notes);
+        Assert.True(vm.Commit());
+        Assert.Equal(("a juggler", "spices", "Bazaar"), (market.NoteText, market.Hint, market.Name));
+
+        // The room deleted: the window closes.
+        f.Map.Editor.DeleteRoom(market.Id);
+        Assert.Equal(1, closes);
+        vm.WindowClosed();
     }
 
     [AvaloniaFact]
@@ -189,8 +215,7 @@ public class RoomPropertiesTests
         Assert.True((market.Flags & RoomFlags.RealVnum) != 0);
         var vm = f.Dialog(1004);
         Assert.True(vm.MudRoomNumber);
-        vm.MudRoomNumber = false;
-        Assert.True(vm.Apply());
+        vm.MudRoomNumber = false;                                         // written at once
         Assert.Equal(RoomFlags.None, market.Flags & RoomFlags.RealVnum);
         Assert.False(new RoomPropertiesViewModel(f.Map, market).MudRoomNumber);
 
@@ -203,9 +228,12 @@ public class RoomPropertiesTests
         var box = Find<CheckBox>(window, "MudRoomNumberBox");
         Assert.False(box.IsChecked);
         box.IsChecked = true;
-        Find<Button>(window, "OkButton").Command!.Execute(null);
         Assert.True((market.Flags & RoomFlags.RealVnum) != 0);
         Assert.Equal(1004, market.Vnum);
+        // No OK, Apply or Cancel: Close (and Escape) close the window.
+        Assert.Null(window.FindControl<Button>("OkButton"));
+        Assert.True(Find<Button>(window, "CloseButton").IsCancel);
+        Find<Button>(window, "CloseButton").Command!.Execute(null);
         window.Close();
     }
 
@@ -223,50 +251,51 @@ public class RoomPropertiesTests
         vm.SelectedExit = east;
         Assert.Equal($"Spice Market ({spice.Id})", vm.ToText);
 
-        // One-way, a locked door with a name, a label, not drawn, a command; nothing is written before Apply.
-        east.IsOneWay = true;
-        east.IsLocked = true;
-        east.DoorName = "gate";
-        east.Label = "A";
-        east.DrawLink = false;
-        east.Command = "enter market";
+        // One-way and a locked door are written at once; a name, a label and a command when typed.
         var link = east.Exit!;
         Assert.NotNull(link.Reverse);
+        east.IsOneWay = true;
+        Assert.True(link.IsOneWay);
+        east.IsLocked = true;
+        Assert.Equal(2, link.KindId);                                     // locked door
         Assert.True(east.IsDoor);
-        // A new stub, and the north link deleted.
+        east.DoorName = "gate";
+        east.Label = "A";
+        east.Command = "enter market";
+        Assert.Equal("", link.DoorName);
+        Assert.True(vm.Commit());                                         // what the pause after typing does
+        Assert.Equal(("gate", "A", "enter market"), (link.DoorName, link.Label, link.Command));
+        Assert.Same(east, vm.SelectedExit);                               // the link being edited keeps its place
+        east.DrawLink = false;
+        Assert.Equal(ExitFlags.None, link.Flags & ExitFlags.DrawLink);
+
+        // A new stub (written at once, and selected), then the north link deleted.
         vm.AddLinkCommand.Execute(null);
         var added = vm.SelectedExit!;
-        Assert.True(added.IsNew);
+        Assert.False(added.IsNew);
+        Assert.Equal(MapDir.NorthEast, added.Direction);
+        Assert.True(added.Exit!.IsStub);
         added.Direction = MapDir.Up;
+        Assert.Contains(f.Map.Database.ExitsFrom(market.Id), x => x.Direction == MapDir.Up && x.IsStub);
         var north = vm.Exits.Single(x => x.Direction == MapDir.North);
         var northLink = north.Exit!;
         vm.SelectedExit = north;
         vm.DeleteLinkCommand.Execute(null);
-        Assert.Equal(3, vm.Exits.Count);
-        Assert.NotNull(f.Map.Database.Exits.Get(northLink.Id));
-        Assert.True(vm.Apply());
-
-        Assert.True(link.IsOneWay);
-        Assert.Equal(2, link.KindId);                     // locked door
-        Assert.Equal(("gate", "A", "enter market"), (link.DoorName, link.Label, link.Command));
-        Assert.Equal(ExitFlags.None, link.Flags & ExitFlags.DrawLink);
         Assert.Null(f.Map.Database.Exits.Get(northLink.Id));
-        Assert.Contains(f.Map.Database.ExitsFrom(market.Id), x => x.Direction == MapDir.Up && x.IsStub);
-        f.Map.Editor.Undo();                              // one step
-        Assert.False(link.IsOneWay);
-        Assert.Equal(0, link.KindId);
+        Assert.Equal(3, vm.Exits.Count);
+        f.Map.Editor.Undo();                                              // each was a step: the delete comes back
         Assert.NotNull(f.Map.Database.Exits.Get(northLink.Id));
-        Assert.DoesNotContain(f.Map.Database.ExitsFrom(market.Id), x => x.Direction == MapDir.Up);
+        Assert.Equal(4, vm.Exits.Count);                                  // and is shown
 
         // The From compass redraws the link (and the other half's arrival side follows).
         vm = f.Dialog(1004);
-        east = vm.Exits.Single(x => x.Direction == MapDir.East);
+        east = vm.Exits.Single(x => x.Exit == link);
+        east.IsOneWay = false;
         east.Direction = MapDir.NorthEast;
-        Assert.True(vm.Apply());
         Assert.Equal(MapDir.NorthEast, link.Direction);
         Assert.Equal(MapDir.NorthEast, link.Reverse!.ArrivalDirection);
 
-        // Go To Room: the dialog shows the destination.
+        // Go To Room: the window shows the destination.
         vm = f.Dialog(1004);
         vm.SelectedExit = vm.Exits.Single(x => x.Exit!.Id == link.Id);
         vm.GoToLinkedRoomCommand.Execute(null);
@@ -274,7 +303,7 @@ public class RoomPropertiesTests
     }
 
     [AvaloniaFact]
-    public void The_compass_shows_the_neighbour_and_asks_about_changes_not_applied()
+    public void The_compass_shows_the_neighbour_and_writes_what_was_typed_first()
     {
         using var f = new Fixture();
         var square = f.Room(1001);
@@ -289,42 +318,24 @@ public class RoomPropertiesTests
         Assert.Equal("Spice Market", vm.Name);
         Assert.Equal([f.Room(1005).Id], shown);
 
-        // A change not applied: the window asks. Stay keeps it; Discard drops it and goes; Apply writes it and goes.
+        // Typed and not written yet: written to the room it was typed for before the next is shown.
         vm.Name = "Pepper Market";
         vm.GoCommand.Execute(MapDir.West);
-        Assert.True(vm.IsConfirming);
-        Assert.Equal("Spice Market has changes that are not applied.", vm.ConfirmText);
-        vm.ConfirmStayCommand.Execute(null);
-        Assert.False(vm.IsConfirming);
-        Assert.Equal("Pepper Market", vm.Name);
-        vm.GoCommand.Execute(MapDir.West);
-        vm.ConfirmDiscardCommand.Execute(null);
         Assert.Equal("Market Street", vm.Name);
-        Assert.Equal("Spice Market", f.Room(1005).Name);
+        Assert.Equal("Pepper Market", f.Room(1005).Name);
 
         vm.Notes = "stalls";
         vm.GoToCurrentRoomCommand.Execute(null);                // the rose: the room the character is in
-        Assert.True(vm.IsConfirming);
-        vm.ConfirmApplyCommand.Execute(null);
         Assert.Same(square, vm.Room);
         Assert.Equal("stalls", f.Room(1004).NoteText);
         Assert.False(vm.GoToCurrentRoomCommand.CanExecute(null));
 
-        // The window's bar asks the same.
-        var window = new RoomPropertiesWindow { DataContext = vm };
-        window.Show();
-        Ui.Drain();
-        Assert.False(Find<Border>(window, "ConfirmBar").IsVisible);
-        vm.Name = "Fountain";
+        // An invalid field cannot be written: moving on drops it.
+        vm.Vnum = "abc";
         vm.GoCommand.Execute(MapDir.North);
-        Ui.Drain();
-        Assert.True(Find<Border>(window, "ConfirmBar").IsVisible);
-        using (var frame = window.CaptureRenderedFrame()!) MapperRenderTests.Save(frame, "room-properties-confirm.png");
-        Find<Button>(window, "ConfirmApplyButton").Command!.Execute(null);
-        Ui.Drain();
         Assert.Equal("North Road", vm.Name);
-        Assert.Equal("Fountain", square.Name);
-        window.Close();
+        Assert.Null(vm.Error);
+        Assert.Equal(1001, square.Vnum);
     }
 
     [AvaloniaFact]
@@ -341,11 +352,10 @@ public class RoomPropertiesTests
         vm.MoveContentUpCommand.Execute(null);
         Assert.Equal("2sa|odd|6sa", vm.Contents);
         Assert.Equal("odd", vm.SelectedContent!.Raw);
+        Assert.Equal("2sa|odd|6sa", market.Content);           // written at once
         vm.SelectedContent = vm.ContentItems[0];
         vm.DeleteContentCommand.Execute(null);
         Assert.Equal("odd|6sa", vm.Contents);
-        Assert.Equal("2sa|6sa|odd", market.Content);           // not before Apply
-        Assert.True(vm.Apply());
         Assert.Equal("odd|6sa", market.Content);
         Assert.Equal("odd|6sa", f.Map.GetRoomProperty(market.Id, "contents"));
     }
@@ -362,7 +372,7 @@ public class RoomPropertiesTests
         var editors = h.Windows.SettingsEditors.Count;
 
         RoomPropertiesViewModel? shown = null;
-        h.Windows.AcceptRoomDialog = false;
+        h.Windows.KeepRoomDialogOpen = true;                      // Edit Scripts closes it
         h.Windows.EditRoomDialog = dialog =>
         {
             shown = dialog;
@@ -370,9 +380,55 @@ public class RoomPropertiesTests
             Assert.True(dialog.CanEditScript);
             dialog.EditScriptsCommand.Execute(null);
         };
-        Assert.False(await h.MapperView.EditRoomAsync(temple));
+        Assert.True(await h.MapperView.EditRoomAsync(temple));
         Assert.True(shown!.OpenScriptEditor);
+        Assert.Null(h.MapperView.RoomProperties);                 // closed
         Assert.Equal(editors + 1, h.Windows.SettingsEditors.Count);   // at the room's folder
         Assert.Same(folder, h.Windows.SettingsEditors.Last().Selected!.Model);
+    }
+
+    [AvaloniaFact]
+    public async Task The_window_is_not_modal_and_shows_the_room_selected_on_the_map()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true;
+        var view = h.MapperView.View;
+        var map = h.Mapper.Map!;
+        var market = map.Database.GetRoom(h.Key(1004))!;
+        var spice = map.Database.GetRoom(h.Key(1005))!;
+        var temple = map.Database.GetRoom(h.Key(1003))!;
+        h.Windows.KeepRoomDialogOpen = true;
+
+        Assert.True(await h.MapperView.EditRoomAsync(market.Id));
+        var vm = Assert.Single(h.Windows.RoomDialogs);
+        Assert.Same(vm, h.MapperView.RoomProperties);
+
+        // Typed and then another room clicked on the map: written to the market, and the window shows the other room.
+        vm.Name = "Bazaar";
+        view.Select(spice.Id);
+        Assert.Same(spice, vm.Room);
+        Assert.Equal("Spice Market", vm.Name);
+        Assert.Equal("Bazaar", market.Name);
+        Assert.Equal("Room properties", map.Editor.UndoDescription);
+
+        // The window's compass selects the room on the map (and the map's selection does not loop back).
+        vm.GoCommand.Execute(MapDir.West);
+        Assert.Same(market, vm.Room);
+        Assert.Equal(market.Id, view.SelectedRoomId);
+
+        // Several rooms selected: the window stays on its room.
+        view.SelectRooms([spice.Id, temple.Id]);
+        Assert.Same(market, vm.Room);
+
+        // Room Properties again (another room): the same window, showing it.
+        Assert.True(await h.MapperView.EditRoomAsync(temple.Id));
+        Assert.Single(h.Windows.RoomDialogs);
+        Assert.Same(temple, vm.Room);
+
+        // Closed: the next opening is a new window.
+        vm.CloseCommand.Execute(null);
+        Assert.Null(h.MapperView.RoomProperties);
+        view.Select(spice.Id);
+        Assert.Same(temple, vm.Room);
     }
 }

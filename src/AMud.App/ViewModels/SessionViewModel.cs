@@ -60,7 +60,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         InitStatusBar();
         // Fallback refresh of the gauges and status items (variables normally trigger a refresh themselves).
         _statusTimer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => RefreshStatusStrip());
-        Mapper = new MapperViewModel(shell.Windows.ShowRoomPropertiesAsync)
+        Mapper = new MapperViewModel(shell.Windows.ShowRoomProperties)
         {
             OpenMapCommand = OpenMapCommand,
             NewMapCommand = NewMapCommand,

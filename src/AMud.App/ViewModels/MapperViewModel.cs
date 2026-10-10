@@ -26,7 +26,8 @@ public sealed partial class MapperViewModel : ViewModelBase
     /// <summary><see cref="AMud.Core.Model.Profile.Options"/> key of the per-profile view state (zone, level, zoom, scroll, follow).</summary>
     public const string ViewStateOptionKey = "amud.mapper.view";
 
-    private readonly Func<RoomPropertiesViewModel, Task<bool>>? _editRoom;
+    private readonly Action<RoomPropertiesViewModel>? _showRoomProperties;
+    private RoomPropertiesViewModel? _roomProperties;
     private SessionMapper? _mapper;
     private MapService? _map;
     private IReadOnlyList<MapZone> _zones = [];
@@ -34,10 +35,11 @@ public sealed partial class MapperViewModel : ViewModelBase
     private MapTheme _theme = MapTheme.Light;
     private bool _syncingLock;
 
-    public MapperViewModel(Func<RoomPropertiesViewModel, Task<bool>>? editRoom = null)
+    public MapperViewModel(Action<RoomPropertiesViewModel>? showRoomProperties = null)
     {
-        _editRoom = editRoom;
+        _showRoomProperties = showRoomProperties;
         View.PropertyChanged += OnViewPropertyChanged;
+        View.SelectionChanged += OnSelectionChanged;
         View.RoomsDeleting += OnRoomsDeleting;
         RoomPane = new RoomPaneViewModel
         {
@@ -492,6 +494,7 @@ public sealed partial class MapperViewModel : ViewModelBase
 
     private void SetMap(MapService? map)
     {
+        if (_roomProperties is { } open && open.Map != map) open.RequestClose(); // its map is no longer shown
         if (_map is not null)
         {
             SaveViewState();
@@ -761,27 +764,53 @@ public sealed partial class MapperViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Opens the Room Properties dialog; OK and Apply apply the changes as one undo step. The room the dialog shows (its
-    /// compass and Go To Room move it) is selected on the map; its Edit Scripts button closes it and opens the room's
-    /// folder in the settings editor. True when changes were applied.
+    /// Opens Room Properties for a room: a window that is not modal, one per mapper. Already open, it comes to the front
+    /// and shows the room. Its changes are written to the map as they are made (each one undo step); while it is open, the
+    /// room selected on the map is shown in it (<see cref="OnSelectionChanged"/>), and the room it moves to (its compass,
+    /// Go To Room) is selected on the map. Its Edit Scripts button closes it and opens the room's folder in the settings
+    /// editor. True when the window shows the room (a task for its callers, which used to wait for a modal dialog).
     /// </summary>
     public Task<bool> EditRoomAsync(int roomId) => EditRoomAsync(roomId, -1);
 
     /// <summary>A room's properties; with <paramref name="exitId"/>, on its Exits page with that link selected.</summary>
-    public async Task<bool> EditRoomAsync(int roomId, int exitId)
+    public Task<bool> EditRoomAsync(int roomId, int exitId)
     {
-        if (_map?.Database.GetRoom(roomId) is not { } room || _editRoom is null) return false;
-        var vm = new RoomPropertiesViewModel(_map, room, _mapper);
-        if (vm.Exits.FirstOrDefault(x => x.Exit?.Id == exitId) is { } link)
+        if (_map?.Database.GetRoom(roomId) is not { } room || _showRoomProperties is null) return Task.FromResult(false);
+        if (_roomProperties is { } open)
         {
-            vm.SelectedPageIndex = 1; // Exits
-            vm.SelectedExit = link;
+            open.Show(room.Id, exitId);
+            open.Activate();
+            return Task.FromResult(true);
         }
+        var vm = new RoomPropertiesViewModel(_map, room, _mapper);
+        vm.Show(room.Id, exitId);
         vm.RoomShown += id => View.Select(id);
-        var applied = await _editRoom(vm);
-        if (applied) RefreshStatus();
+        vm.Closed += () => OnRoomPropertiesClosed(vm);
+        _roomProperties = vm;
+        _showRoomProperties(vm);
+        return Task.FromResult(true);
+    }
+
+    /// <summary>The open Room Properties window's view model, or null.</summary>
+    public RoomPropertiesViewModel? RoomProperties => _roomProperties;
+
+    private void OnRoomPropertiesClosed(RoomPropertiesViewModel vm)
+    {
+        if (_roomProperties == vm) _roomProperties = null;
+        RefreshStatus();
         if (vm.OpenScriptEditor) EditRoomScript(vm.Room.Id);
-        return applied;
+    }
+
+    /// <summary>
+    /// The map's selection changed: an open Room Properties window shows the one room selected (or the room of the one link
+    /// selected, on that link), as cMUD's follows the map. The room it shows itself is selected already, so nothing loops.
+    /// </summary>
+    private void OnSelectionChanged(object? sender, EventArgs e)
+    {
+        if (_roomProperties is not { } open || _map is null) return;
+        if (View.SelectedRoomIds.Count == 1) open.Show(View.SelectedRoomIds.First());
+        else if (View.SelectedRoomIds.Count == 0 && View.SelectedExitIds.Count == 1 && _map.Database.Exits.Get(View.SelectedExitIds.First()) is { } exit)
+            open.Show(exit.FromId, exit.Id);
     }
 
     /// <summary>

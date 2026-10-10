@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using AMud.Mapper.Editing;
 using AMud.Mapper.Model;
 using AMud.Mapper.Services;
 using Avalonia.Media;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -20,16 +22,58 @@ public sealed record RoomPropertiesPage(string Name, string Tip)
 /// to the neighbouring room), Exits (the room's links with cMUD's Link Properties), Appearance (room type, size, fill
 /// colour, label position), Other (vnum, user values, cost, hint, the room flags), Contents (the Database module's
 /// cross-link) and Script (the room folder's OnEnable script, edited in the settings editor).
-/// <para>Unlike cMUD, which writes each change as it is made, the fields are a draft: OK or Apply writes them through the
-/// map editor as one undo step, Cancel drops what was not applied (aMUD's explicit Save/Cancel). Moving to another room
-/// (the compass, the Exits page's Go To Room) asks first when the room has changes not applied.</para>
+/// <para>As in cMUD, each change is written to the map as it is made, through the map editor (no OK, Apply or Cancel; the
+/// map's Undo takes a change back). A typed field (a name, the vnum, a link's command) is written
+/// <see cref="CommitDelay"/> after the last keystroke, so that a word is one undo step, not one per letter; a pick (a
+/// check box, the room type, a compass, a swatch, a link added or deleted) is written at once, as is anything still
+/// pending before another room is shown and when the window closes. Each write is one undo step ("Room properties").
+/// While a field is invalid (a vnum that is not a number) nothing is written and <see cref="Error"/> says why: the
+/// fields are written together, so the others wait too; moving to another room or closing drops what could not be
+/// written. While the map is locked (Edit map off) nothing is written and the window says so.</para>
+/// <para>The window is not modal: the mapper keeps one open (<see cref="MapperViewModel.EditRoomAsync(int, int)"/>) and
+/// shows the room selected on the map in it (<see cref="Show"/>). Changes made elsewhere (a room dragged, renamed by a
+/// script, Undo) are shown at once, except in a field changed here and not written yet; the window closes when its room
+/// is deleted.</para>
 /// </summary>
 public sealed partial class RoomPropertiesViewModel : ViewModelBase
 {
+    /// <summary>How long after the last keystroke a typed field is written.</summary>
+    public static TimeSpan CommitDelay { get; } = TimeSpan.FromMilliseconds(350);
+
+    /// <summary>The fields typed into: written <see cref="CommitDelay"/> after the last change.</summary>
+    private static readonly HashSet<string> TypedFields =
+    [
+        nameof(Name), nameof(ShortName), nameof(Description), nameof(Notes), nameof(RoomWidth), nameof(RoomHeight), nameof(ColorText),
+        nameof(Vnum), nameof(UserInt), nameof(Cost), nameof(UserString), nameof(RoomHint),
+    ];
+
+    /// <summary>The fields picked (check boxes, lists, compasses, the Contents buttons): written at once.</summary>
+    private static readonly HashSet<string> PickedFields =
+    [
+        nameof(Kind), nameof(LabelPosition), nameof(DoNotEnter), nameof(ReloadName), nameof(ReloadDescription), nameof(ReloadExits),
+        nameof(MudRoomNumber), nameof(ForceEntry), nameof(Contents),
+    ];
+
+    /// <summary>A link's typed fields; its other fields (the compasses, the kind, the switches) are written at once.</summary>
+    private static readonly HashSet<string> TypedExitFields = [nameof(RoomExitItem.Command), nameof(RoomExitItem.Label), nameof(RoomExitItem.DoorName)];
+
+    private static readonly HashSet<string> PickedExitFields =
+    [
+        nameof(RoomExitItem.Direction), nameof(RoomExitItem.ArrivalDirection), nameof(RoomExitItem.IsOneWay), nameof(RoomExitItem.KindId),
+        nameof(RoomExitItem.DrawLink), nameof(RoomExitItem.Tested),
+    ];
+
     private readonly MapService _map;
     private readonly AMud.App.Mapping.SessionMapper? _scripts;
     private readonly List<RoomExitItem> _deletedExits = [];
-    private Action? _pending;
+    private DispatcherTimer? _commitTimer;
+    private bool _loading;
+    private bool _committing;
+    private bool _closed;
+    private int _createdExitId = -1;
+
+    /// <summary>The fields changed here and not written yet (<c>Exits</c>: a link, or the list of links).</summary>
+    private readonly HashSet<string> _edited = [];
 
     public RoomPropertiesViewModel(MapService map, MapRoom room, AMud.App.Mapping.SessionMapper? scripts = null)
     {
@@ -41,7 +85,12 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
         SelectedPage = Pages[0];
         Room = room;
         Load(room);
+        map.Database.Changed += OnDatabaseChanged;
+        map.LockedChanged += OnLockedChanged;
     }
+
+    /// <summary>The map the room is in.</summary>
+    public MapService Map => _map;
 
     // ------------------------------------------------------------------ the window
 
@@ -83,11 +132,7 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(Title), nameof(RoomTitle), nameof(KeyText), nameof(ZoneText), nameof(ScriptKey))]
     public partial MapRoom Room { get; private set; }
 
-    partial void OnRoomChanged(MapRoom value)
-    {
-        OnPropertyChanged(nameof(FromText));
-        OnPropertyChanged(nameof(ConfirmText));
-    }
+    partial void OnRoomChanged(MapRoom value) => OnPropertyChanged(nameof(FromText));
 
     public string Title => $"Room Properties — {RoomTitle}";
 
@@ -105,54 +150,108 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
     /// <summary>The status bar's hint: what the control under the pointer is for (set by the window).</summary>
     [ObservableProperty] public partial string StatusHint { get; set; } = "";
 
-    /// <summary>Why OK or Apply was refused (an invalid field), shown in the status bar.</summary>
+    /// <summary>Why the fields were not written (an invalid field, the map locked), shown in the status bar.</summary>
     [ObservableProperty] public partial string? Error { get; set; }
 
-    /// <summary>Raised when another room is shown (the compass, Go To Room), so that the map can select it.</summary>
+    /// <summary>Raised when another room is shown from the window (the compass, Go To Room), so that the map can select it.</summary>
     public event Action<int>? RoomShown;
 
-    /// <summary>Shows the fields of <paramref name="room"/> (the draft is dropped).</summary>
+    /// <summary>
+    /// Shows the fields of <paramref name="room"/>, as the map has them (what was waiting to be written is dropped:
+    /// <see cref="Show"/> and <see cref="NavigateTo"/> write it first).
+    /// </summary>
     private void Load(MapRoom room)
     {
-        // The same room again (after Apply): the link shown stays selected.
-        var selected = room == Room && SelectedExit?.Exit is { } shown ? shown.Id : -1;
-        Room = room;
-        Error = null;
-        // Description
-        Name = room.Name;
-        ShortName = room.ShortName;
-        Description = room.Description.Replace("\r\n", "\n");
-        Notes = room.NoteText.Replace("\r\n", "\n");
-        // Exits
-        _deletedExits.Clear();
-        Exits.Clear();
-        foreach (var x in _map.Database.ExitsFrom(room.Id).OrderBy(x => x.Id)) Exits.Add(new RoomExitItem(x, _map.Database, ExitKinds));
-        SelectedExit = Exits.FirstOrDefault(x => x.Exit?.Id == selected) ?? Exits.FirstOrDefault();
-        OnPropertyChanged(nameof(HasExits));
-        // Appearance
-        Kind = Kinds.FirstOrDefault(k => k.Id == room.KindId);
-        RoomWidth = room.Width;
-        RoomHeight = room.Height;
-        ColorText = room.Color.ToHex() ?? "";
-        LabelPosition = room.LabelDir;
-        // Other
-        Vnum = room.Vnum.ToString(CultureInfo.InvariantCulture);
-        UserInt = room.UserInt.ToString(CultureInfo.InvariantCulture);
-        DoNotEnter = room.DoNotEnter;
-        Cost = room.DoNotEnter ? "0" : room.Cost.ToString(CultureInfo.InvariantCulture);
-        UserString = room.UserString;
-        RoomHint = room.Hint;
-        ReloadName = room.ReloadName;
-        ReloadDescription = room.ReloadDescription;
-        ReloadExits = room.ReloadExits;
-        MudRoomNumber = (room.Flags & RoomFlags.RealVnum) != 0;
-        ForceEntry = room.ForceEntry;
-        // Contents
-        Contents = room.Content;
+        _commitTimer?.Stop();
+        _edited.Clear();
+        HasPendingChanges = false;
+        LoadFields(room);
+    }
+
+    /// <summary>
+    /// Shows the fields of <paramref name="room"/>, except those changed here and not written yet (<see cref="_edited"/>:
+    /// a change made elsewhere meanwhile is shown in the others, and the write that follows changes only those).
+    /// </summary>
+    private void LoadFields(MapRoom room)
+    {
+        var same = room.Id == Room.Id;
+        _loading = true;
+        try
+        {
+            Room = room;
+            if (_edited.Count == 0) Error = null;
+            // The same room's name may have changed (Room is the same object).
+            OnPropertyChanged(nameof(Title));
+            OnPropertyChanged(nameof(RoomTitle));
+            OnPropertyChanged(nameof(FromText));
+            // Description
+            if (!_edited.Contains(nameof(Name))) Name = room.Name;
+            if (!_edited.Contains(nameof(ShortName))) ShortName = room.ShortName;
+            if (!_edited.Contains(nameof(Description))) Description = room.Description.Replace("\r\n", "\n");
+            if (!_edited.Contains(nameof(Notes))) Notes = room.NoteText.Replace("\r\n", "\n");
+            // Exits
+            if (!_edited.Contains(nameof(Exits))) LoadExits(same);
+            // Appearance
+            if (!_edited.Contains(nameof(Kind))) Kind = Kinds.FirstOrDefault(k => k.Id == room.KindId);
+            if (!_edited.Contains(nameof(RoomWidth))) RoomWidth = room.Width;
+            if (!_edited.Contains(nameof(RoomHeight))) RoomHeight = room.Height;
+            if (!_edited.Contains(nameof(ColorText))) ColorText = room.Color.ToHex() ?? "";
+            if (!_edited.Contains(nameof(LabelPosition))) LabelPosition = room.LabelDir;
+            // Other
+            if (!_edited.Contains(nameof(Vnum))) Vnum = room.Vnum.ToString(CultureInfo.InvariantCulture);
+            if (!_edited.Contains(nameof(UserInt))) UserInt = room.UserInt.ToString(CultureInfo.InvariantCulture);
+            if (!_edited.Contains(nameof(DoNotEnter)) && !_edited.Contains(nameof(Cost)))
+            {
+                DoNotEnter = room.DoNotEnter;
+                Cost = room.DoNotEnter ? "0" : room.Cost.ToString(CultureInfo.InvariantCulture);
+            }
+            if (!_edited.Contains(nameof(UserString))) UserString = room.UserString;
+            if (!_edited.Contains(nameof(RoomHint))) RoomHint = room.Hint;
+            if (!_edited.Contains(nameof(ReloadName))) ReloadName = room.ReloadName;
+            if (!_edited.Contains(nameof(ReloadDescription))) ReloadDescription = room.ReloadDescription;
+            if (!_edited.Contains(nameof(ReloadExits))) ReloadExits = room.ReloadExits;
+            if (!_edited.Contains(nameof(MudRoomNumber))) MudRoomNumber = (room.Flags & RoomFlags.RealVnum) != 0;
+            if (!_edited.Contains(nameof(ForceEntry))) ForceEntry = room.ForceEntry;
+            // Contents
+            if (!_edited.Contains(nameof(Contents))) Contents = room.Content;
+        }
+        finally
+        {
+            _loading = false;
+        }
         // Script
         RefreshScript();
         GoCommand.NotifyCanExecuteChanged();
         GoToCurrentRoomCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>
+    /// Lists the room's links. The same room again: the list is kept when it still matches the map (so that a link being
+    /// typed into keeps its place and focus), else rebuilt with the link shown still selected (or the link just added).
+    /// </summary>
+    private void LoadExits(bool sameRoom)
+    {
+        var links = _map.Database.ExitsFrom(Room.Id).OrderBy(x => x.Id).ToList();
+        if (sameRoom && _deletedExits.Count == 0 && Exits.Count == links.Count
+            && Exits.Zip(links).All(p => p.First.Exit == p.Second && !p.First.IsChanged))
+        {
+            OnPropertyChanged(nameof(ToText));
+            GoToLinkedRoomCommand.NotifyCanExecuteChanged();
+            return;
+        }
+        var selected = _createdExitId >= 0 ? _createdExitId : sameRoom && SelectedExit?.Exit is { } shown ? shown.Id : -1;
+        _createdExitId = -1;
+        _deletedExits.Clear();
+        foreach (var item in Exits) item.PropertyChanged -= OnExitEdited;
+        Exits.Clear();
+        foreach (var x in links)
+        {
+            var item = new RoomExitItem(x, _map.Database, ExitKinds);
+            item.PropertyChanged += OnExitEdited;
+            Exits.Add(item);
+        }
+        SelectedExit = Exits.FirstOrDefault(x => x.Exit?.Id == selected) ?? Exits.FirstOrDefault();
+        OnPropertyChanged(nameof(HasExits));
     }
 
     // ------------------------------------------------------------------ Description
@@ -175,7 +274,7 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
             .Select(x => _map.Database.GetRoom(x.ToId))
             .FirstOrDefault(r => r is not null);
 
-    /// <summary>The compass: shows the neighbouring room in that direction (asking first about changes not applied).</summary>
+    /// <summary>The compass: shows the neighbouring room in that direction.</summary>
     [RelayCommand(CanExecute = nameof(CanGo))]
     private void Go(MapDir direction)
     {
@@ -191,17 +290,34 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
     private bool CanGoToCurrentRoom() => _map.CurrentRoomId >= 0 && _map.CurrentRoomId != Room.Id && _map.Database.GetRoom(_map.CurrentRoomId) is not null;
 
     /// <summary>
-    /// Shows another room's properties. With changes not applied, the window asks first (<see cref="IsConfirming"/>):
-    /// Apply and go, Discard and go, or Stay.
+    /// Shows another room's properties from the window (the compass, Go To Room), writing what is pending first, and
+    /// raises <see cref="RoomShown"/> so that the map selects it.
     /// </summary>
     public void NavigateTo(int roomId)
     {
-        if (roomId == Room.Id || _map.Database.GetRoom(roomId) is not { } room) return;
-        Continue(() =>
+        if (roomId == Room.Id || _map.Database.GetRoom(roomId) is null) return;
+        Show(roomId);
+        RoomShown?.Invoke(roomId);
+    }
+
+    /// <summary>
+    /// Shows a room's properties (the room selected on the map, Room Properties for another room): what is pending is
+    /// written first (an invalid field is dropped). With <paramref name="exitId"/>, the Exits page with that link selected.
+    /// Does not raise <see cref="RoomShown"/>: the map already shows the room.
+    /// </summary>
+    public void Show(int roomId, int exitId = -1)
+    {
+        if (_closed || _map.Database.GetRoom(roomId) is not { } room) return;
+        if (room.Id != Room.Id)
         {
+            Commit();
             Load(room);
-            RoomShown?.Invoke(room.Id);
-        });
+        }
+        if (exitId >= 0 && Exits.FirstOrDefault(x => x.Exit?.Id == exitId) is { } link)
+        {
+            SelectedPageIndex = 1; // Exits
+            SelectedExit = link;
+        }
     }
 
     // ------------------------------------------------------------------ Exits
@@ -241,28 +357,32 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
 
     private bool CanGoToLinkedRoom() => SelectedExit?.Destination is { } to && to.Id != Room.Id;
 
-    /// <summary>Adds an unexplored exit (created on Apply) in the first direction the room has no link in.</summary>
+    /// <summary>Adds an unexplored exit (written at once) in the first direction the room has no link in.</summary>
     [RelayCommand]
     private void AddLink()
     {
         var used = Exits.Select(x => x.Direction).ToHashSet();
         var direction = MapDirs.Standard.FirstOrDefault(d => !used.Contains(d), MapDir.Other);
         var item = new RoomExitItem(Room.Id, direction, _map.Database, ExitKinds);
+        item.PropertyChanged += OnExitEdited;
         Exits.Add(item);
         SelectedExit = item;
         OnPropertyChanged(nameof(HasExits));
+        Edited(nameof(Exits), now: true);
     }
 
-    /// <summary>Deletes the selected link, both halves (on Apply).</summary>
+    /// <summary>Deletes the selected link, both halves (written at once).</summary>
     [RelayCommand(CanExecute = nameof(HasSelectedExit))]
     private void DeleteLink()
     {
         if (SelectedExit is not { } item) return;
         var index = Exits.IndexOf(item);
+        item.PropertyChanged -= OnExitEdited;
         Exits.Remove(item);
         if (!item.IsNew) _deletedExits.Add(item);
         SelectedExit = Exits.Count == 0 ? null : Exits[Math.Min(index, Exits.Count - 1)];
         OnPropertyChanged(nameof(HasExits));
+        Edited(nameof(Exits), now: true);
     }
 
     // ------------------------------------------------------------------ Appearance
@@ -286,10 +406,13 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
     /// <summary>The colour picker's swatches (cMUD's standard colours, and "Default").</summary>
     public IReadOnlyList<RoomColorChoice> Swatches => RoomColorChoice.Standard;
 
+    /// <summary>A swatch: the colour is written at once.</summary>
     [RelayCommand]
     private void PickColor(RoomColorChoice? choice)
     {
-        if (choice is not null) ColorText = choice.Color.ToHex() ?? "";
+        if (choice is null) return;
+        ColorText = choice.Color.ToHex() ?? "";
+        Commit();
     }
 
     /// <summary>Swatch for the colour field (transparent when blank or invalid).</summary>
@@ -415,111 +538,112 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
     public void RefreshScript() => RoomScript = (_scripts?.GetRoomScript(Room.Id) ?? MapScripts.EntryScript(Room.Script)).Replace("\r\n", "\n");
 
     /// <summary>
-    /// cMUD's Edit Scripts for This Room: closes the window (asking first about changes not applied) and opens the room's
-    /// folder in the settings editor.
+    /// cMUD's Edit Scripts for This Room: writes what is pending, closes the window and opens the room's folder in the
+    /// settings editor.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanEditScript))]
-    private void EditScripts() => Continue(() =>
+    private void EditScripts()
     {
+        Commit();
         OpenScriptEditor = true;
-        CloseRequested?.Invoke(Accepted);
-    });
-
-    // ------------------------------------------------------------------ changes not applied
-
-    /// <summary>The window asks what to do with the changes not applied (before showing another room, or closing for the script).</summary>
-    [ObservableProperty] public partial bool IsConfirming { get; private set; }
-
-    public string ConfirmText => $"{RoomTitle} has changes that are not applied.";
-
-    private void Continue(Action action)
-    {
-        if (!HasChanges)
-        {
-            action();
-            return;
-        }
-        _pending = action;
-        OnPropertyChanged(nameof(ConfirmText));
-        IsConfirming = true;
+        CloseRequested?.Invoke();
     }
 
-    /// <summary>Applies the changes, then goes on.</summary>
-    [RelayCommand]
-    private void ConfirmApply()
-    {
-        if (!Apply()) return; // an invalid field: stay (the error is shown)
-        IsConfirming = false;
-        Run();
-    }
-
-    /// <summary>Drops the changes, then goes on.</summary>
-    [RelayCommand]
-    private void ConfirmDiscard()
-    {
-        IsConfirming = false;
-        Run();
-    }
-
-    /// <summary>Stays on the room with its changes.</summary>
-    [RelayCommand]
-    private void ConfirmStay()
-    {
-        IsConfirming = false;
-        _pending = null;
-    }
-
-    private void Run()
-    {
-        var action = _pending;
-        _pending = null;
-        action?.Invoke();
-    }
-
-    // ------------------------------------------------------------------ OK, Apply, Cancel
-
-    /// <summary>True once changes were applied (OK or Apply).</summary>
-    public bool Accepted { get; private set; }
-
-    /// <summary>Raised to close the window (argument: something was applied).</summary>
-    public event Action<bool>? CloseRequested;
-
-    [RelayCommand]
-    private void Ok()
-    {
-        if (!Apply()) return;
-        CloseRequested?.Invoke(true);
-    }
+    // ------------------------------------------------------------------ writing the fields
 
     /// <summary>
     /// The room can be changed: the map is unlocked (Edit map on, the master switch for every change). Otherwise the
-    /// window shows the room read only: Apply is disabled and OK with changes says why nothing was written.
+    /// window shows the room read only, and a change typed says why it was not written.
     /// </summary>
     public bool CanEdit => _map.Editor.CanWrite;
 
     /// <summary>The window shows the room read only (<see cref="CanEdit"/> false).</summary>
     public bool IsReadOnly => !CanEdit;
 
-    /// <summary>Applies the changes (one undo step) and keeps the window open.</summary>
-    [RelayCommand(CanExecute = nameof(CanEdit))]
-    private void ApplyChanges() => Apply();
+    /// <summary>A field was changed here and is not written yet (waiting for <see cref="CommitDelay"/>, invalid, or the map locked).</summary>
+    public bool HasPendingChanges { get; private set; }
 
+    /// <summary>Raised to close the window (Edit Scripts, the room deleted, the map closed).</summary>
+    public event Action? CloseRequested;
+
+    /// <summary>Raised to bring the open window to the front (Room Properties asked for again).</summary>
+    public event Action? ActivateRequested;
+
+    /// <summary>Raised once the window has closed (after <see cref="WindowClosed"/> wrote what was pending).</summary>
+    public event Action? Closed;
+
+    /// <summary>The Close button.</summary>
     [RelayCommand]
-    private void Cancel() => CloseRequested?.Invoke(Accepted);
+    private void Close() => CloseRequested?.Invoke();
 
-    /// <summary>True when OK or Apply would change the map (or a field is invalid).</summary>
-    public bool HasChanges => Collect(out _) is not { } edits || edits.Count > 0;
+    /// <summary>Asks the window to close (the mapper's map closed or changed).</summary>
+    public void RequestClose() => CloseRequested?.Invoke();
 
-    /// <summary>Validates and applies the fields (one undo step). Returns false and sets <see cref="Error"/> on invalid input.</summary>
-    public bool Apply()
+    /// <summary>Asks the window to come to the front.</summary>
+    public void Activate() => ActivateRequested?.Invoke();
+
+    /// <summary>The window has closed: writes what is pending and stops listening to the map.</summary>
+    public void WindowClosed()
     {
-        Error = null;
-        if (!CanEdit)
+        if (_closed) return;
+        Commit();
+        _closed = true;
+        _commitTimer?.Stop();
+        _map.Database.Changed -= OnDatabaseChanged;
+        _map.LockedChanged -= OnLockedChanged;
+        Closed?.Invoke();
+    }
+
+    /// <summary>Notes a field of the room changed here: written at once (<paramref name="now"/>) or after <see cref="CommitDelay"/>.</summary>
+    private void Edited(string field, bool now)
+    {
+        if (_loading || _closed) return;
+        _edited.Add(field);
+        HasPendingChanges = true;
+        if (now)
         {
-            if (!HasChanges) return true; // nothing to write: OK just closes
-            Error = AMud.Mapper.Editing.MapLockedException.DefaultMessage;
+            Commit();
+            return;
+        }
+        if (_commitTimer is null)
+        {
+            _commitTimer = new DispatcherTimer { Interval = CommitDelay };
+            _commitTimer.Tick += (_, _) => Commit();
+        }
+        _commitTimer.Stop();
+        _commitTimer.Start();
+    }
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is not { } name) return;
+        if (TypedFields.Contains(name)) Edited(name, now: false);
+        else if (PickedFields.Contains(name)) Edited(name, now: true);
+    }
+
+    private void OnExitEdited(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not { } name) return;
+        if (TypedExitFields.Contains(name)) Edited(nameof(Exits), now: false);
+        else if (PickedExitFields.Contains(name)) Edited(nameof(Exits), now: true);
+    }
+
+    /// <summary>
+    /// Writes what was changed here now, as one undo step. Returns false and sets <see cref="Error"/> when a field is
+    /// invalid or the map is locked (nothing is written; it stays pending).
+    /// </summary>
+    public bool Commit()
+    {
+        _commitTimer?.Stop();
+        if (!HasPendingChanges || _closed) return true;
+        if (_map.Database.GetRoom(Room.Id) is null)
+        {
+            HasPendingChanges = false; // the room was deleted
+            _edited.Clear();
             return false;
         }
+        Error = null;
         if (Collect(out var error) is not { } edits)
         {
             Error = error;
@@ -527,16 +651,61 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
         }
         if (edits.Count > 0)
         {
+            if (!CanEdit)
+            {
+                Error = AMud.Mapper.Editing.MapLockedException.DefaultMessage;
+                return false;
+            }
             var editor = _map.Editor;
-            using (editor.Group("Room properties"))
-                foreach (var edit in edits) edit(editor);
+            _committing = true;
+            try
+            {
+                using (editor.Group("Room properties"))
+                    foreach (var edit in edits) edit(editor);
+            }
+            finally
+            {
+                _committing = false;
+            }
         }
-        Accepted = true;
-        Load(Room);
+        HasPendingChanges = false;
+        _edited.Clear();
+        // The fields are the map's now: only what follows from them is shown again (the title, the links' list), so that
+        // the field being typed into is left alone.
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(RoomTitle));
+        OnPropertyChanged(nameof(FromText));
+        LoadExits(sameRoom: true);
+        GoCommand.NotifyCanExecuteChanged();
         return true;
     }
 
-    /// <summary>The edits that apply the draft, in order; null (with the reason) when a field is invalid.</summary>
+    /// <summary>
+    /// A change to the map made elsewhere (a script, the map, Undo): shown, except in the fields changed here and not
+    /// written yet; the room deleted closes the window.
+    /// </summary>
+    private void OnDatabaseChanged(object? sender, MapChangedEventArgs e)
+    {
+        if (_committing || _closed) return;
+        if (_map.Database.GetRoom(Room.Id) is not { } room)
+        {
+            _commitTimer?.Stop();
+            HasPendingChanges = false;
+            _edited.Clear();
+            CloseRequested?.Invoke();
+            return;
+        }
+        if (e.Record is MapRoom other && other.Id != room.Id) return;
+        LoadFields(room);
+    }
+
+    private void OnLockedChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(IsReadOnly));
+    }
+
+    /// <summary>The edits that write the fields where they differ from the map, in order; null (with the reason) when a field is invalid.</summary>
     private List<Action<MapEditor>>? Collect(out string? error)
     {
         error = null;
@@ -592,16 +761,21 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
         if (!string.Equals(room.Content, Contents ?? "", StringComparison.Ordinal)) Set(room, nameof(MapRoom.Content), Contents ?? "");
         // Exits
         foreach (var item in _deletedExits) edits.Add(e => e.Unlink(item.Exit!.Id));
-        foreach (var item in Exits.Where(x => x.IsChanged)) edits.Add(e => ApplyExit(e, item));
+        foreach (var item in Exits.Where(x => x.IsChanged))
+            edits.Add(e =>
+            {
+                var exit = ApplyExit(e, item);
+                if (item.IsNew && item == SelectedExit) _createdExitId = exit.Id; // the link added stays selected
+            });
         return edits;
     }
 
     /// <summary>
-    /// Writes a link's draft. The direction and arrival side are this half's and set the other half's to match; the kind,
+    /// Writes a link's fields; returns the link half (created for a new link). The direction and arrival side are this half's and set the other half's to match; the kind,
     /// door name, label and Draw Link are the link's (both halves, as the link menu sets them); the command and Tested are
     /// this half's.
     /// </summary>
-    private void ApplyExit(MapEditor editor, RoomExitItem item)
+    private static MapExit ApplyExit(MapEditor editor, RoomExitItem item)
     {
         var command = item.Command.Trim();
         var exit = item.Exit ?? editor.AddStub(item.FromId, item.Direction, command);
@@ -628,6 +802,7 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
             editor.SetProperty(half, nameof(MapExit.Label), item.Label);
             editor.SetProperty(half, nameof(MapExit.Flags), With(half.Flags, ExitFlags.DrawLink, item.DrawLink));
         }
+        return exit;
     }
 
     private static RoomFlags With(RoomFlags flags, RoomFlags bit, bool on) => on ? flags | bit : flags & ~bit;

@@ -309,7 +309,7 @@ public class ExportSettingsTests
         public Task ShowPreferencesAsync(PreferencesViewModel preferences) => Task.CompletedTask;
         public Task<string?> PickFileAsync(string title, IReadOnlyList<FileFilter> filters) => Task.FromResult<string?>(null);
         public Task<string?> PickSaveFileAsync(string title, string suggestedName, IReadOnlyList<FileFilter> filters) => Task.FromResult<string?>(null);
-        public Task<bool> ShowRoomPropertiesAsync(RoomPropertiesViewModel room) => Task.FromResult(false);
+        public void ShowRoomProperties(RoomPropertiesViewModel room) { }
         public Task ShowMessageAsync(string title, string message) => Task.CompletedTask;
         public void OpenUri(Uri uri) { }
         public void Quit() { }
