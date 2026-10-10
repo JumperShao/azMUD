@@ -34,6 +34,12 @@ public sealed class RenderTests(ITestOutputHelper output)
         ? d
         : Path.Combine(Path.GetTempPath(), "amud-map-renders");
 
+    private static void Save(RenderTargetBitmap bmp, string name)
+    {
+        Directory.CreateDirectory(OutputDir);
+        bmp.Save(Path.Combine(OutputDir, name), PngBitmapEncoderOptions.Default);
+    }
+
     private static Task Ui(Action action) => HeadlessRenderApp.Session.Dispatch(action, CancellationToken.None);
 
     [Fact]
@@ -301,6 +307,34 @@ public sealed class RenderTests(ITestOutputHelper output)
         Assert.Contains(6, edits); // Speedwalk when double-click off
         Assert.Equal([5], walks);
         window.Close();
+    });
+
+    [Fact]
+    public Task An_exit_with_a_side_and_a_command_of_its_own_is_a_circle_on_that_side() => Ui(() =>
+    {
+        var db = MapDatabase.Load(TestMaps.Grid());
+        var editor = new MapEditor(db);
+        // cMUD's room 37981: north is "enter underbrush", drawn as a circle on the north side, not a line.
+        var north = db.ExitsFrom(5).Single(x => x.Direction == MapDir.North);
+        if (db.Exits.Get(north.ReverseId) is { } back) editor.SetProperty(back, nameof(MapExit.Direction), MapDir.Other); // "enter cave"
+        editor.SetProperty(north, nameof(MapExit.Command), "enter underbrush");
+        var vm = new MapViewModel { Database = db, FollowCurrentRoom = false };
+        vm.ShowZone(1);
+        vm.Scale = 0.2; // 24px rooms on a 48px grid: room 5's north edge at y 188
+        vm.Center = new Point(240, 240);
+        var settings = vm.Settings;
+        using (var bmp = MapImageExporter.Render(vm, new PixelSize(400, 400)))
+        {
+            Save(bmp, "other-side-circle.png");
+            Assert.Equal(settings.LineColor, Pixel(bmp, 200, 183)); // the circle just above the north edge
+            Assert.Equal(Colors.White, Pixel(bmp, 200, 172));       // no line up to room 2
+        }
+        vm.Select(5); // cMUD: the selected room's links in the selection colour
+        using (var bmp = MapImageExporter.Render(vm, new PixelSize(400, 400)))
+        {
+            Save(bmp, "other-side-circle-selected.png");
+            Assert.Equal(settings.SelectColor, Pixel(bmp, 200, 183));
+        }
     });
 
     [Fact]

@@ -35,6 +35,15 @@ public sealed class RoomVisual
     public MapStyle? LabelStyle { get; init; }
     /// <summary>Sides on which a self-loop is drawn as a small circle.</summary>
     public List<MapDir> Loops { get; } = new();
+
+    /// <summary>
+    /// cMUD's "other" links with a side: an exit with a direction and a command of its own (north = "enter underbrush"),
+    /// drawn as a circle on that side of the room instead of a line.
+    /// </summary>
+    public List<(MapDir Side, MapExit Exit)> OtherSides { get; } = new();
+
+    /// <summary>The "other" links without a direction (the dot at the lower right).</summary>
+    public List<MapExit> OtherExits { get; } = new();
 }
 
 /// <summary>
@@ -227,10 +236,18 @@ public sealed class ZoneGeometry
             if (dir == MapDir.Other || dir == MapDir.None)
             {
                 from.Markers |= RoomMarkers.Other;
+                from.OtherExits.Add(exit);
                 return;
             }
         }
         if (dir == MapDir.None) return;
+        // A side with a command of its own that is not a direction: cMUD draws a circle on that side, no line.
+        if (dir.IsCompass() && !exit.IsStub && !exit.IsLoop && exit.Command.Trim() is { Length: > 0 } command &&
+            !MapDirs.TryParse(command, out _))
+        {
+            from.OtherSides.Add((dir, exit));
+            return;
+        }
 
         var stub = exit.IsStub;
         if (dir == MapDir.Up)

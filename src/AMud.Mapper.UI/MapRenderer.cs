@@ -129,7 +129,9 @@ public sealed class MapRenderer
                 highlighted = true;
             }
             var pts = link.Points;
-            if (s.SelectedExitIds.Count > 0 && (s.SelectedExitIds.Contains(link.Exit.Id) || link.Exit.ReverseId >= 0 && s.SelectedExitIds.Contains(link.Exit.ReverseId)))
+            // cMUD: the links of the selected room are drawn in the selection colour too.
+            if (s.SelectedExitIds.Count > 0 && (s.SelectedExitIds.Contains(link.Exit.Id) || link.Exit.ReverseId >= 0 && s.SelectedExitIds.Contains(link.Exit.ReverseId)) ||
+                s.SelectedRoomIds.Count > 0 && (s.SelectedRoomIds.Contains(link.Exit.FromId) || !link.IsStub && s.SelectedRoomIds.Contains(link.Exit.ToId)))
             {
                 pen = new Pen(Brush(settings.SelectColor), linePx * 2.5);
                 innerPen = null;
@@ -498,8 +500,33 @@ public sealed class MapRenderer
         gc.EndFigure(true);
     }
 
+    /// <summary>A link that is selected, or a link of a selected room (either end).</summary>
+    private static bool IsSelectedLink(MapRenderState s, MapExit exit) =>
+        s.SelectedExitIds.Contains(exit.Id) || exit.ReverseId >= 0 && s.SelectedExitIds.Contains(exit.ReverseId) ||
+        s.SelectedRoomIds.Contains(exit.FromId) || s.SelectedRoomIds.Contains(exit.ToId);
+
+    /// <summary>cMUD's "other" links with a side: a circle just outside that side of the room.</summary>
+    private void DrawOtherSides(DrawingContext ctx, RoomVisual room, Rect r, MapRenderState s, MapRenderSettings settings)
+    {
+        if (room.OtherSides.Count == 0) return;
+        var rad = Math.Max(2, Math.Min(r.Width, r.Height) * 0.22);
+        foreach (var (side, exit) in room.OtherSides)
+        {
+            var edge = ZoneGeometry.Edge(r, side);
+            var (dx, dy) = side switch
+            {
+                MapDir.North => (0.0, -1.0), MapDir.NorthEast => (1.0, -1.0), MapDir.East => (1.0, 0.0), MapDir.SouthEast => (1.0, 1.0),
+                MapDir.South => (0.0, 1.0), MapDir.SouthWest => (-1.0, 1.0), MapDir.West => (-1.0, 0.0), _ => (-1.0, -1.0),
+            };
+            var length = Math.Sqrt(dx * dx + dy * dy);
+            var centre = length > 0 ? new Point(edge.X + dx / length * rad, edge.Y + dy / length * rad) : edge;
+            ctx.DrawEllipse(Brush(IsSelectedLink(s, exit) ? settings.SelectColor : settings.LineColor), null, centre, rad, rad);
+        }
+    }
+
     private void DrawMarkers(DrawingContext ctx, RoomVisual room, Rect r, MapRenderState s, MapRenderSettings settings)
     {
+        DrawOtherSides(ctx, room, r, s, settings);
         var m = room.Markers;
         if (m == RoomMarkers.None) return;
         // Up/down triangles sit inside the room: draw them in the room-border ink so they contrast with the room fill
@@ -523,7 +550,8 @@ public sealed class MapRenderer
         if ((m & RoomMarkers.Other) != 0)
         {
             var rad = Math.Max(1.5, size * 0.6);
-            ctx.DrawEllipse(lineInk, null, new Point(r.Right + rad * 0.2, r.Bottom + rad * 0.2), rad, rad);
+            var selected = room.OtherExits.Any(x => IsSelectedLink(s, x));
+            ctx.DrawEllipse(selected ? Brush(settings.SelectColor) : lineInk, null, new Point(r.Right + rad * 0.2, r.Bottom + rad * 0.2), rad, rad);
         }
         if ((m & RoomMarkers.DoNotEnter) != 0 && settings.DrawDoNotEnter)
         {
