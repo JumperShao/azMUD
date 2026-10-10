@@ -17,7 +17,7 @@ public interface IMapperDialogs
     /// <summary>Shows the Zone Properties dialog; true if the changes were applied.</summary>
     Task<bool> ShowZonePropertiesAsync(ZonePropertiesViewModel zone);
 
-    /// <summary>Shows the Move dialog (rooms to another level, optionally shifted); true if the rooms were moved.</summary>
+    /// <summary>Shows Move Selection (cMUD's dX/dY/dZ dialog) until it is closed; true if rooms were moved.</summary>
     Task<bool> ShowMoveRoomsAsync(MoveRoomsViewModel move);
 
     /// <summary>Shows Map Preferences (Edit › Map Properties, Config › Configuration Settings); true if closed with OK.</summary>
@@ -43,12 +43,16 @@ public interface IMapperDialogs
 }
 
 /// <summary>
-/// The Move dialog: moves rooms (the selection, with its selected labels) to another level and optionally shifts them
-/// east/south, as one undo step. Links to rooms left on the old level become cross-level links.
+/// cMUD's Move Selection dialog: moves rooms (the selection, with its selected labels) by dX (east), dY (south) and dZ
+/// (up a level), in grid steps (Use grid, the zone's spacing) or map units (Absolute). The compass buttons add one step
+/// in their direction; Apply moves the rooms and keeps the dialog open (the fields go back to 0), Undo takes back the
+/// dialog's last Apply, OK applies what is left and closes. Each move is one undo step; links to rooms left on the old
+/// level become cross-level links.
 /// </summary>
 public sealed partial class MoveRoomsViewModel : ViewModelBase
 {
     private readonly MapService _map;
+    private int _applied;
 
     public MoveRoomsViewModel(MapService map, IReadOnlyList<int> roomIds, IReadOnlyList<int> labelIds, int zoneId, int currentLevel)
     {
@@ -56,12 +60,9 @@ public sealed partial class MoveRoomsViewModel : ViewModelBase
         RoomIds = roomIds.Where(id => map.Database.GetRoom(id) is not null).ToList();
         LabelIds = labelIds;
         var levels = RoomIds.Select(id => map.Database.GetRoom(id)!.Z).Distinct().Order().ToList();
-        Level = levels.Count == 1 ? levels[0] : currentLevel;
         var zone = map.Database.Zones.Get(zoneId);
         GridX = zone?.GridXInc > 0 ? zone.GridXInc : MapZone.DefaultRoomSize;
         GridY = zone?.GridYInc > 0 ? zone.GridYInc : MapZone.DefaultRoomSize;
-        var zoneLevels = map.Database.RoomsInZone(zoneId).Select(r => r.Z).Distinct().Order();
-        LevelsText = "Levels in this zone: " + string.Join(", ", zoneLevels.Select(z => z.ToString("+0;-0;0", CultureInfo.InvariantCulture)));
         var from = levels.Count == 1 ? $"level {levels[0].ToString("+0;-0;0", CultureInfo.InvariantCulture)}" : $"{levels.Count} levels";
         Summary = RoomIds.Count == 1
             ? $"{RoomName(map.Database.GetRoom(RoomIds[0])!)} · on {from}"
@@ -72,44 +73,90 @@ public sealed partial class MoveRoomsViewModel : ViewModelBase
 
     public IReadOnlyList<int> LabelIds { get; }
 
-    public string Title => RoomIds.Count == 1 ? "Move Room" : $"Move {RoomIds.Count} Rooms";
+    public string Title => "Move Selection";
 
     public string Summary { get; }
 
-    public string LevelsText { get; }
-
-    /// <summary>The zone's grid spacing (the offsets' step).</summary>
+    /// <summary>The zone's grid spacing (a grid step in map units).</summary>
     public decimal GridX { get; }
 
     public decimal GridY { get; }
 
-    /// <summary>The level (Z) the rooms go to.</summary>
-    [ObservableProperty] public partial decimal? Level { get; set; }
+    /// <summary>East (negative: west): grid steps, or map units with <see cref="Absolute"/>.</summary>
+    [ObservableProperty] public partial decimal? DX { get; set; } = 0;
 
-    /// <summary>Shift east (negative: west), in map units.</summary>
-    [ObservableProperty] public partial decimal? OffsetX { get; set; } = 0;
+    /// <summary>South (negative: north): grid steps, or map units with <see cref="Absolute"/>.</summary>
+    [ObservableProperty] public partial decimal? DY { get; set; } = 0;
 
-    /// <summary>Shift south (negative: north), in map units.</summary>
-    [ObservableProperty] public partial decimal? OffsetY { get; set; } = 0;
+    /// <summary>Levels up (negative: down).</summary>
+    [ObservableProperty] public partial decimal? DZ { get; set; } = 0;
+
+    /// <summary>dX and dY are grid steps (cMUD's Use grid, the default).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Absolute))]
+    public partial bool UseGrid { get; set; } = true;
+
+    /// <summary>dX and dY are map units (cMUD's Absolute).</summary>
+    public bool Absolute
+    {
+        get => !UseGrid;
+        set => UseGrid = !value;
+    }
 
     [ObservableProperty] public partial string? Error { get; set; }
 
+    /// <summary>Rooms were moved (by Apply or OK).</summary>
     public bool Accepted { get; private set; }
 
+    /// <summary>Undo can take back an Apply.</summary>
+    public bool CanUndo => _applied > 0;
+
     public event Action<bool>? CloseRequested;
+
+    /// <summary>The compass buttons: one step in the direction (n, ne, e, se, s, sw, w, nw, up, down).</summary>
+    [RelayCommand]
+    private void Step(string direction)
+    {
+        var (x, y, z) = direction switch
+        {
+            "n" => (0, -1, 0), "ne" => (1, -1, 0), "e" => (1, 0, 0), "se" => (1, 1, 0),
+            "s" => (0, 1, 0), "sw" => (-1, 1, 0), "w" => (-1, 0, 0), "nw" => (-1, -1, 0),
+            "up" => (0, 0, 1), "down" => (0, 0, -1), _ => (0, 0, 0),
+        };
+        DX = (DX ?? 0) + x * (UseGrid ? 1 : GridX);
+        DY = (DY ?? 0) + y * (UseGrid ? 1 : GridY);
+        DZ = (DZ ?? 0) + z;
+    }
 
     [RelayCommand]
     private void Ok()
     {
         if (!Apply()) return;
-        Accepted = true;
-        CloseRequested?.Invoke(true);
+        CloseRequested?.Invoke(Accepted);
     }
 
     [RelayCommand]
-    private void Cancel() => CloseRequested?.Invoke(false);
+    private void Cancel() => CloseRequested?.Invoke(Accepted);
 
-    /// <summary>Validates and moves the rooms (one undo step). Returns false and sets <see cref="Error"/> on invalid input.</summary>
+    /// <summary>Apply: moves the rooms now and keeps the dialog open.</summary>
+    [RelayCommand]
+    private void ApplyNow() => Apply();
+
+    /// <summary>Undo: takes back the dialog's last Apply.</summary>
+    [RelayCommand(CanExecute = nameof(CanUndo))]
+    private void Undo()
+    {
+        if (_applied == 0 || !_map.Editor.Undo()) return;
+        _applied--;
+        Accepted = _applied > 0;
+        UndoCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanUndo));
+    }
+
+    /// <summary>
+    /// Validates and moves the rooms by the fields (one undo step), then sets them back to 0. Nothing to move is fine.
+    /// Returns false and sets <see cref="Error"/> on invalid input.
+    /// </summary>
     public bool Apply()
     {
         Error = null;
@@ -118,16 +165,24 @@ public sealed partial class MoveRoomsViewModel : ViewModelBase
             Error = "There are no rooms to move.";
             return false;
         }
-        if (Level is not { } level || level != Math.Round(level) || Math.Abs(level) > 1000)
+        if (Whole(DX) is not { } dx || Whole(DY) is not { } dy || Whole(DZ) is not { } dz || Math.Abs(dz) > 1000)
         {
-            Error = "The level must be a whole number between -1000 and 1000.";
+            Error = "dX, dY and dZ must be whole numbers (dZ between -1000 and 1000).";
             return false;
         }
-        var dx = (int)Math.Round(OffsetX ?? 0);
-        var dy = (int)Math.Round(OffsetY ?? 0);
-        _map.Editor.MoveObjectsToLevel(RoomIds, LabelIds, (int)level, dx, dy);
+        var x = (int)(UseGrid ? dx * GridX : dx);
+        var y = (int)(UseGrid ? dy * GridY : dy);
+        if (x == 0 && y == 0 && dz == 0) return true;
+        _map.Editor.MoveObjects(RoomIds, LabelIds, x, y, (int)dz);
+        _applied++;
+        Accepted = true;
+        DX = DY = DZ = 0;
+        UndoCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanUndo));
         return true;
     }
+
+    private static decimal? Whole(decimal? value) => value is { } v && v == Math.Round(v) && Math.Abs(v) <= 1_000_000 ? v : null;
 
     private static string RoomName(MapRoom room) => room.Name.Length > 0 ? room.Name : "Room " + room.Id;
 }

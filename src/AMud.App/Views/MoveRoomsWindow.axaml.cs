@@ -7,6 +7,6 @@ public partial class MoveRoomsWindow : Window
     public MoveRoomsWindow()
     {
         InitializeComponent();
-        Opened += (_, _) => LevelBox.Focus();
+        Opened += (_, _) => DxBox.Focus();
     }
 }

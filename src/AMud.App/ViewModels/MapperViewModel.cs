@@ -932,8 +932,8 @@ public sealed partial class MapperViewModel : ViewModelBase
     public bool StraightenLink(int exitId) => View.StraightenLink(exitId);
 
     /// <summary>
-    /// "Move…" (room menu): the Move dialog for the room, or the selection with its labels; the rooms go to another
-    /// level (optionally shifted) as one undo step, and the view shows that level with them still selected.
+    /// "Move…" (room menu, Ctrl+M): cMUD's Move Selection dialog for the room, or the selection with its labels; each
+    /// move is one undo step, and the view shows the room's new level with the rooms still selected.
     /// </summary>
     public async Task<bool> MoveRoomsAsync(int roomId)
     {
@@ -941,8 +941,9 @@ public sealed partial class MapperViewModel : ViewModelBase
         var rooms = TargetRooms(roomId);
         IReadOnlyList<int> labels = View.SelectedRoomIds.Contains(roomId) ? View.SelectedLabelIds.ToList() : [];
         var vm = new MoveRoomsViewModel(_map, rooms, labels, View.ZoneId, View.Level);
-        if (!await Dialogs.ShowMoveRoomsAsync(vm) || !vm.Accepted || vm.Level is not { } level) return false;
-        View.Level = (int)level;
+        await Dialogs.ShowMoveRoomsAsync(vm);
+        if (!vm.Accepted) return false;
+        if (_map.Database.GetRoom(roomId) is { } moved) View.Level = moved.Z; // the view follows the room to its level
         return true;
     }
 

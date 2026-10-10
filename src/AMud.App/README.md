@@ -438,7 +438,7 @@ Edit Scripts) with changes not applied asks first (Apply, Discard or Stay). The 
 window that follows the current room); the room it moves to is selected on the map. Shown disabled, as their storage in
 cMUD's map is not known: Null Link, Generate Name from Desc, Room Name at beginning/end of line and Pause when
 speedwalking; left out: the room border (brush and width) and a link's Offset, and cMUD's Exits tools `#` and the line.
-`MoveRoomsWindow` (Move…) takes the level and the shift and moves the rooms as one undo step.
+`MoveRoomsWindow` (Move…, cMUD's Move Selection) takes dX, dY and dZ (the compass buttons add a step; Use grid or Absolute map units); Apply moves now and Undo takes it back, each move one undo step.
 
 **Colours.** The map follows the app theme (light or dark): `MapPanel` reads the `Map*Brush` resources of
 `Styles/Theme.axaml` into a `MapTheme` when the theme changes. cMUD's own colours are used instead when the profile's

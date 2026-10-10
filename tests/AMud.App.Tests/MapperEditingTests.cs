@@ -291,18 +291,18 @@ public class MapperEditingTests
         mapper.View.Select(market.Id);
         f.Windows.EditMoveRooms = m =>
         {
-            m.Level = 1;
-            m.OffsetX = 240;
+            m.StepCommand.Execute("up");
+            m.StepCommand.Execute("e"); // one grid step east
         };
         MapPanel.Click(Find(Children(Find(RightClick(window, panel, At(window, panel, 0, 0)), "Edit")), "Move…"));
         await Ui.WaitUntil(() => market.Z == 1, what: "room moved to level 1");
-        Assert.Equal((960, 480), (market.X, market.Y));
+        Assert.Equal((720 + (int)f.Windows.MoveDialogs[^1].GridX, 480), (market.X, market.Y));
         Assert.Equal(1, mapper.View.Level);
         Assert.Equal("+1", mapper.LevelText);
         var dialog = f.Windows.MoveDialogs[^1];
-        Assert.Equal("Move Room", dialog.Title);
+        Assert.Equal("Move Selection", dialog.Title);
         Assert.Contains("Market Street", dialog.Summary);
-        Assert.Equal("Undo Move to level", mapper.UndoText);
+        Assert.Equal("Undo Move", mapper.UndoText);
         mapper.UndoCommand.Execute(null);
         Assert.Equal((720, 480, 0), (market.X, market.Y, market.Z));
 
@@ -310,11 +310,11 @@ public class MapperEditingTests
         mapper.View.Level = 0;
         Ui.Drain();
         mapper.View.SelectRooms([market.Id, spice.Id]);
-        f.Windows.EditMoveRooms = m => m.Level = -1;
+        f.Windows.EditMoveRooms = m => m.DZ = -1;
         MapPanel.Click(Find(Children(Find(RightClick(window, panel, At(window, panel, 0, 0)), "Edit")), "Move 2 Rooms…"));
         await Ui.WaitUntil(() => spice.Z == -1, what: "selection moved to level -1");
         Assert.Equal((-1, -1), (market.Z, spice.Z));
-        Assert.Equal("Move 2 Rooms", f.Windows.MoveDialogs[^1].Title);
+        Assert.Contains("2 rooms", f.Windows.MoveDialogs[^1].Summary);
         mapper.UndoCommand.Execute(null);
         Assert.Equal((0, 0), (market.Z, spice.Z));
         mapper.View.Level = 0;
@@ -324,10 +324,30 @@ public class MapperEditingTests
         Assert.Equal(0, market.Z);
 
         // Invalid input keeps the dialog open.
-        var invalid = new MoveRoomsViewModel(mapper.Map!, [market.Id], [], mapper.View.ZoneId, 0) { Level = 1.5m };
+        var invalid = new MoveRoomsViewModel(mapper.Map!, [market.Id], [], mapper.View.ZoneId, 0) { DZ = 1.5m };
         invalid.OkCommand.Execute(null);
         Assert.False(invalid.Accepted);
         Assert.NotNull(invalid.Error);
+
+        // Apply moves at once and keeps the dialog; Undo takes it back; Absolute steps are map units.
+        var live = new MoveRoomsViewModel(mapper.Map!, [market.Id], [], mapper.View.ZoneId, 0);
+        live.StepCommand.Execute("s");
+        live.StepCommand.Execute("s");
+        Assert.Equal(2, live.DY);
+        live.ApplyNowCommand.Execute(null);
+        Assert.Equal((720, 480 + 2 * (int)live.GridY), (market.X, market.Y));
+        Assert.Equal(0, live.DY);
+        Assert.True(live.UndoCommand.CanExecute(null));
+        live.UndoCommand.Execute(null);
+        Assert.Equal((720, 480), (market.X, market.Y));
+        Assert.False(live.UndoCommand.CanExecute(null));
+        live.Absolute = true;
+        live.StepCommand.Execute("nw");
+        Assert.Equal((-live.GridX, -live.GridY), (live.DX, live.DY));
+        live.DX = 10;
+        live.OkCommand.Execute(null);
+        Assert.Equal((730, 480 - (int)live.GridY), (market.X, market.Y));
+        Assert.True(live.Accepted);
         window.Close();
     }
 
@@ -520,7 +540,7 @@ public class MapperEditingTests
             var move = new MoveRoomsWindow { DataContext = new MoveRoomsViewModel(f.Mapper.Map!, rooms, [], f.Mapper.View.ZoneId, 0) };
             move.Show();
             Ui.Drain();
-            Assert.Equal("Move 2 Rooms", move.Title);
+            Assert.Equal("Move Selection", move.Title);
             using (var frame = move.CaptureRenderedFrame()!) MapperRenderTests.Save(frame, "mapper-move-rooms.png");
             move.Close();
         }
