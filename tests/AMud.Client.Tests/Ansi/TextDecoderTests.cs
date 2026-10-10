@@ -58,7 +58,7 @@ public class TextDecoderTests
     [InlineData("cp1252", 1252)]
     [InlineData("cp437", 437)]
     [InlineData("windows-1251", 1251)]
-    [InlineData("us-ascii", 20127)]
+    [InlineData("us-ascii", 1252)] // cMUD's "ASCII": the Windows ANSI code page, so 8-bit bytes are not "?"
     public void Encoding_names_resolve(string? name, int codePage)
     {
         Assert.Equal(codePage, TextEncodings.Resolve(name).CodePage);
@@ -75,5 +75,16 @@ public class TextDecoderTests
     {
         var decoder = new IncrementalTextDecoder(TextEncodings.Resolve("cp437"));
         Assert.Equal("╔═╗", decoder.Decode([0xC9, 0xCD, 0xBB]));
+    }
+
+    [Fact]
+    public void Ascii_decodes_the_8_bit_bytes_as_cmud_did_not_as_question_marks()
+    {
+        // Aardwolf's room "-=]·Sn00bie HQ·[=-" with the middle dot as byte 0xB7.
+        byte[] bytes = [.. "-=]"u8.ToArray(), 0xB7, .. "Sn00bie HQ"u8.ToArray(), 0xB7, .. "[=-"u8.ToArray()];
+        var decoder = new IncrementalTextDecoder(TextEncodings.Resolve("ascii"));
+        Assert.Equal("-=]·Sn00bie HQ·[=-", decoder.Decode(bytes));
+        // The default (UTF-8 with the Latin-1 fallback) reads the same bytes the same way.
+        Assert.Equal("-=]·Sn00bie HQ·[=-", new IncrementalTextDecoder(TextEncodings.Resolve(null)).Decode(bytes));
     }
 }

@@ -114,7 +114,9 @@ public static class TextEncodings
         {
             case "utf8" or "utf-8": return Utf8;
             case "latin1" or "latin-1" or "iso-8859-1" or "iso8859-1": return Encoding.Latin1;
-            case "ascii" or "us-ascii": return Encoding.ASCII;
+            // 7-bit ASCII would turn every byte above 127 into "?" (a room called -=]·Sn00bie HQ·[=- showed -=]?Sn00bie HQ?[=-).
+            // cMUD's "ASCII" was the Windows ANSI code page: Windows-1252, ASCII for the bytes below 128.
+            case "ascii" or "us-ascii": return TryCodePage(1252);
         }
         if (n.StartsWith("cp", StringComparison.Ordinal) && int.TryParse(n.AsSpan(2), out var cp)) return TryCodePage(cp);
         try
