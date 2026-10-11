@@ -346,7 +346,17 @@
             <TextBox Name="InputBox" Text="{Binding InputText}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="160"
                      PlaceholderText="Describe what you want, or what to fix (e.g. “when I'm hungry, eat bread from my bag”) — Enter sends, ⇧Enter new line" />
           </DockPanel>
-          <TextBlock Name="ModelCaptionText" Classes="smallPrint" Text="{Binding ModelCaption}" />
+          <!-- The model and effort, as a drop-down (the same choices as ⋯): visible where the user looks while writing. -->
+          <Button Name="ModelButton" Classes="modelPicker" HorizontalAlignment="Left" Padding="4,1"
+                  ToolTip.Tip="The model and the effort for this conversation">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <TextBlock Name="ModelCaptionText" Classes="smallPrint" Text="{Binding ModelCaption}" VerticalAlignment="Center" />
+              <PathIcon Data="{StaticResource EditorIconChevronDown}" Width="8" Height="8" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button.Flyout>
+              <MenuFlyout Placement="TopEdgeAlignedLeft" />
+            </Button.Flyout>
+          </Button>
           <TextBlock Classes="smallPrint" Text="{Binding PrivacyNote}" />
         </StackPanel>
       </Border>

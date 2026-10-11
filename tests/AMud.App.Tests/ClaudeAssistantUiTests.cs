@@ -555,6 +555,13 @@ public class ClaudeAssistantUiTests
         rig.Chat.ChooseEffortCommand.Execute(ClaudeChatViewModel.EffortLevels.Single(e => e.Value == "high"));
         Assert.Equal("Sonnet · high effort", rig.Chat.ModelCaption);
         Assert.Equal(6, effort.Items.Count);
+        // The drop-down under the message box shows the choice and offers the same menus.
+        var picker = pane.FindControl<Avalonia.Controls.Button>("ModelButton")!;
+        Assert.True(picker.IsEffectivelyVisible);
+        Assert.Equal("Sonnet · high effort", pane.FindControl<TextBlock>("ModelCaptionText")!.Text);
+        pane.BuildModelMenu();
+        Assert.Equal(["Model", "Effort"], pane.ModelMenu.Items.OfType<MenuItem>().Select(i => (string?)i.Header));
+        Assert.True(pane.ModelMenu.Items.OfType<MenuItem>().First().Items.OfType<MenuItem>().Single(i => (string?)i.Header == "Sonnet").IsChecked);
 
         rig.Tab.Preference(AMud.App.Preferences.PreferenceCatalog.ClaudeLanguageId, "lua");
         await rig.Chat.SendAsync("an alias please");

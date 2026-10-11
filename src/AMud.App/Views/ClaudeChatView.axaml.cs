@@ -27,6 +27,7 @@ public partial class ClaudeChatView : UserControl
         LayoutUpdated += (_, _) => FocusIfRequested();
         ((MenuFlyout)ConversationsButton.Flyout!).Opening += (_, _) => BuildConversationsMenu();
         ((MenuFlyout)MoreButton.Flyout!).Opening += (_, _) => BuildMoreMenu();
+        ((MenuFlyout)ModelButton.Flyout!).Opening += (_, _) => BuildModelMenu();
     }
 
     /// <summary>The header's conversations menu (tests read it).</summary>
@@ -98,10 +99,16 @@ public partial class ClaudeChatView : UserControl
     }
 
     /// <summary>⋯: the model and the effort for this chat, as radio items (Preferences › Agents sets the defaults).</summary>
-    internal void BuildMoreMenu()
+    /// <summary>The model drop-down under the message box: the same Model and Effort submenus as ⋯.</summary>
+    internal MenuFlyout ModelMenu => (MenuFlyout)ModelButton.Flyout!;
+
+    internal void BuildModelMenu() => FillChoices(ModelMenu.Items);
+
+    internal void BuildMoreMenu() => FillChoices(MoreMenu.Items);
+
+    private void FillChoices(ItemCollection items)
     {
         if (_vm is not { } vm) return;
-        var items = MoreMenu.Items;
         items.Clear();
         var model = new MenuItem { Header = "Model" };
         foreach (var choice in vm.ModelChoices)
