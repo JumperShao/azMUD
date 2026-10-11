@@ -294,7 +294,8 @@ public sealed class ZoneGeometry
             {
                 Exit = exit, Points = [start, end], Bounds = BoundsOf([start, end]), Color = lineColor, IsStub = true,
                 Style = style, InnerWidth = innerWidth, InnerColor = innerColor,
-                Untested = !exit.Tested, Label = label, TargetZoneId = targetZone,
+                // Solid: a stub is too short for the untested dashes (their last dash showed as a speck past its end).
+                Untested = false, Label = label, TargetZoneId = targetZone,
                 OneWay = false,
             };
             AddDoor(visual, exit, start, end);

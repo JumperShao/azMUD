@@ -347,6 +347,23 @@ public sealed class RenderTests(ITestOutputHelper output)
     });
 
     [Fact]
+    public Task A_stub_is_a_solid_line_with_nothing_past_its_end() => Ui(() =>
+    {
+        var db = MapDatabase.Load(TestMaps.Grid());
+        new MapEditor(db).AddStub(7, MapDir.South);
+        var vm = new MapViewModel { Database = db, FollowCurrentRoom = false };
+        vm.ShowZone(1);
+        vm.Scale = 0.2; // room 7's south edge at y 260; the stub (60 units) reaches y 272
+        vm.Center = new Point(240, 240);
+        vm.Settings.ShowTested = true; // untested links dashed: not the stubs (their last dash was a speck past the end)
+        vm.Invalidate();
+        using var bmp = MapImageExporter.Render(vm, new PixelSize(400, 400));
+        Save(bmp, "stub-solid.png");
+        Assert.All(Enumerable.Range(262, 9), y => Assert.NotEqual(Colors.White, Pixel(bmp, 152, y))); // solid all along
+        Assert.All(Enumerable.Range(274, 12), y => Assert.Equal(Colors.White, Pixel(bmp, 152, y)));   // nothing past it
+    });
+
+    [Fact]
     public Task The_grid_follows_ShowGrid_in_edit_mode_too() => Ui(() =>
     {
         var db = MapDatabase.Load(TestMaps.Grid());
