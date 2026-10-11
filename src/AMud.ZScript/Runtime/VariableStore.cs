@@ -163,8 +163,22 @@ internal sealed class VariableStore
         return null;
     }
 
-    private static Variable? ChildVariable(ClassFolder cls, string name) =>
-        cls.Children.OfType<Variable>().FirstOrDefault(v => string.Equals(BaseName(v.Name), name, StringComparison.OrdinalIgnoreCase));
+    private static Variable? ChildVariable(ClassFolder cls, string name)
+    {
+        // A loop rather than LINQ: this runs for every variable a trigger reads or assigns.
+        var children = cls.Children;
+        for (var i = 0; i < children.Count; i++)
+            if (children[i] is Variable v && SameBaseName(v.Name, name)) return v;
+        return null;
+    }
+
+    /// <summary><c>BaseName(settingName) == name</c> (case-insensitive) without allocating.</summary>
+    private static bool SameBaseName(string settingName, string name)
+    {
+        var p = settingName.IndexOf('(');
+        var span = p > 0 ? settingName.AsSpan(0, p).TrimEnd() : settingName.AsSpan();
+        return span.Equals(name, StringComparison.OrdinalIgnoreCase);
+    }
 
     // ------------------------------------------------------------------ reading
 

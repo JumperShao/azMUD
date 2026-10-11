@@ -123,6 +123,9 @@ public sealed class PatternCompiler
         public readonly Stack<string> Closers = new();
         public readonly List<string> Variables = new();
         public readonly List<string> CaptureVariables = new();
+
+        /// <summary>The output length right after the last <c>*</c>: a <c>*</c> right after it adds nothing (<c>***</c> is <c>.*</c>).</summary>
+        public int StarEnd = -1;
     }
 
     private void TranslateZMud(string p, int i, int end, StringBuilder sb, State st)
@@ -145,7 +148,9 @@ public sealed class PatternCompiler
                     }
                     continue;
                 case '*':
-                    sb.Append(".*");
+                    // .*.* matches what .* matches (there is no group between them), with far less backtracking.
+                    if (sb.Length != st.StarEnd) sb.Append(".*");
+                    st.StarEnd = sb.Length;
                     i++;
                     continue;
                 case '?':

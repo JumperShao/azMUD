@@ -311,6 +311,7 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
 
     private void InvalidateFor(SettingItem? item)
     {
+        if (item is not Variable) _statusItemsProfile = null; // a status item may have been added or removed
         switch (item)
         {
             case Alias:
@@ -930,7 +931,7 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     internal void ScheduleStatusRefresh()
     {
         if (State.StatusRefreshPending || Host is not { } host) return;
-        if (State.Watches.Count == 0 && !Profile.All<StatusBarItem>().Any()) return;
+        if (State.Watches.Count == 0 && !HasStatusItems()) return;
         State.StatusRefreshPending = true;
         var version = State.StatusVersion;
         host.Schedule(TimeSpan.Zero, () =>
@@ -940,6 +941,25 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
             RefreshWatches();
         });
     }
+
+    /// <summary>
+    /// True when the profile has status-line items (#STATUS). Remembered until a setting other than a variable changes:
+    /// variables are assigned all the time (every trigger's #VAR), and searching the whole settings tree each time
+    /// would cost more than the triggers themselves in a large profile.
+    /// </summary>
+    private bool HasStatusItems()
+    {
+        var profile = Profile;
+        if (!ReferenceEquals(_statusItemsProfile, profile))
+        {
+            _hasStatusItems = profile.All<StatusBarItem>().Any();
+            _statusItemsProfile = profile;
+        }
+        return _hasStatusItems;
+    }
+
+    private Profile? _statusItemsProfile;
+    private bool _hasStatusItems;
 
     /// <summary>
     /// Redraws the status bar: the status-line items (#STATUS) are expanded and joined with a space

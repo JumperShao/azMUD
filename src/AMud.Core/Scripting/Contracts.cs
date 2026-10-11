@@ -91,8 +91,12 @@ public sealed class ScriptContext
     public IReadOnlyList<string> Args { get; init; } = Array.Empty<string>();
 
     /// <summary>Named captures (cMUD &amp;name / regex (?&lt;name&gt;) / $param for events and aliases).</summary>
-    public IReadOnlyDictionary<string, string> Named { get; init; } =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    /// <remarks>Empty by default: one shared read-only instance, as most executions have none (and a context is created
+    /// for every trigger, alias and event that runs).</remarks>
+    public IReadOnlyDictionary<string, string> Named { get; init; } = NoNamed;
+
+    private static readonly IReadOnlyDictionary<string, string> NoNamed =
+        new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
 
     public LineContext? Line { get; init; }
 
@@ -171,6 +175,39 @@ public sealed record CompiledPattern(Regex Regex)
     /// before any script runs, and does not pass these groups in <see cref="ScriptContext.Named"/>.
     /// </summary>
     public IReadOnlyDictionary<string, string> VariableCaptures { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>
+    /// Text that every match of <see cref="Regex"/> contains (matched as the regex matches it: ignoring case when the
+    /// regex does), or null when none is known. With <see cref="RequiredAtStart"/>, the input must start with it.
+    /// </summary>
+    public string? RequiredText { get; init; }
+
+    /// <summary><see cref="RequiredText"/> must be at the start of the input (a pattern anchored with <c>^</c>).</summary>
+    public bool RequiredAtStart { get; init; }
+
+    /// <summary>
+    /// False when <paramref name="input"/> cannot match because it lacks <see cref="RequiredText"/>: a quick test that
+    /// lets the caller skip <see cref="Regex"/> for most lines. True means only that the regex must decide.
+    /// </summary>
+    /// <param name="input">The text the regex would be matched against.</param>
+    /// <param name="inputIsAscii">Whether <paramref name="input"/> is all ASCII, when the caller knows (null: tested here).</param>
+    /// <remarks>Ignoring case, the test is only made on ASCII text: there ordinal case folding is exactly the regex's
+    /// invariant one, which elsewhere also equates characters such as the Kelvin sign and <c>k</c>.</remarks>
+    public bool MayMatch(string input, bool? inputIsAscii = null)
+    {
+        if (RequiredText is not { Length: > 0 } text) return true;
+        var options = Regex.Options;
+        StringComparison comparison;
+        if ((options & RegexOptions.IgnoreCase) == 0) comparison = StringComparison.Ordinal;
+        else
+        {
+            if ((options & RegexOptions.CultureInvariant) == 0 || !(inputIsAscii ?? System.Text.Ascii.IsValid(input)) ||
+                !System.Text.Ascii.IsValid(text))
+                return true;
+            comparison = StringComparison.OrdinalIgnoreCase;
+        }
+        return RequiredAtStart ? input.StartsWith(text, comparison) : input.Contains(text, comparison);
+    }
 }
 
 /// <summary>Compiles a trigger pattern of a given type to a .NET regex.</summary>

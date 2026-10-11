@@ -1495,18 +1495,28 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             var all = new string[args.Length + 1];
             all[0] = string.Join(' ', args);
             args.CopyTo(all, 1);
-            foreach (var handler in handlers.ToList())
+            // The list is never changed: a handler that changes the settings makes HandlersFor build new lists.
+            foreach (var handler in handlers)
             {
                 if (!handler.IsEffectivelyEnabled || handler.Parent is null) continue;
-                var named = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                for (var i = 0; i < handler.Parameters.Count; i++)
-                    named[handler.Parameters[i].TrimStart('$', '%', '@')] = i < args.Length ? args[i] : "";
                 // Raised while a line's triggers run (a trigger's #RAISEEVENT): the handlers run on that line, as in cMUD, so
                 // their #SUB, #GAG, #COLOR change the line that raised it.
-                RunScript(handler.Script, handler.Language, new ScriptContext { Args = all, Named = named, Source = handler, Line = _currentContext });
+                var context = handler.Parameters.Count == 0
+                    ? new ScriptContext { Args = all, Source = handler, Line = _currentContext }
+                    : new ScriptContext { Args = all, Named = NamedParameters(handler, args), Source = handler, Line = _currentContext };
+                RunScript(handler.Script, handler.Language, context);
             }
         }
         EventRaised?.Invoke(this, new ScriptEventArgs(name, args));
+    }
+
+    /// <summary>An event handler's declared parameters bound to the event's arguments by position (missing ones are empty).</summary>
+    private static Dictionary<string, string> NamedParameters(EventSetting handler, string[] args)
+    {
+        var named = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < handler.Parameters.Count; i++)
+            named[handler.Parameters[i].TrimStart('$', '%', '@')] = i < args.Length ? args[i] : "";
+        return named;
     }
 
     private List<EventSetting>? HandlersFor(string name)

@@ -150,12 +150,10 @@ public sealed class GmcpStore
             var (parent, last) = Walk(segments, create: true)!.Value;
             if (Merge && node is JsonObject incoming && parent[last] is JsonObject existing)
             {
-                foreach (var name in incoming.Select(p => p.Key).ToList())
-                {
-                    var value = incoming[name];
-                    incoming.Remove(name);
-                    existing[name] = value;
-                }
+                // The values leave the parsed object (a node has one parent) all at once, then join the stored one.
+                var properties = incoming.ToArray();
+                incoming.Clear();
+                foreach (var (name, value) in properties) existing[name] = value;
             }
             else parent[last] = node;
             var merged = parent[last]?.ToJsonString() ?? "null";

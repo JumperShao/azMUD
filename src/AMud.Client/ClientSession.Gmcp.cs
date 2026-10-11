@@ -180,29 +180,36 @@ public sealed partial class ClientSession
         var update = _gmcpStore.Apply(message.Package, message.Json, _time.GetUtcNow());
         GmcpUpdated?.Invoke(this, update);
         var json = message.Json ?? "";
-        var info = TriggerInfo(message.Package, update.MergedJson, update.OldJson);
-        Triggers.ProcessGmcp(message.Package, json, GmcpTriggerPhase.BeforeClient, info);
+        // cMUD's trigger variables, only when there is a GMCP trigger to see them (most messages have none).
+        var info = Triggers.HasTriggersOfType(TriggerConditionType.Gmcp) ? TriggerInfo(message.Package, update.MergedJson, update.OldJson) : null;
+        if (info is not null) Triggers.ProcessGmcp(message.Package, json, GmcpTriggerPhase.BeforeClient, info);
 
         HandleStandardGmcp(message, update);
         GmcpReceived?.Invoke(this, message);
         RaiseEvent("onGMCP", message.Package, json);
         RaiseEvent("gmcp." + message.Package, message.Package, json);
 
-        Triggers.ProcessGmcp(message.Package, json, GmcpTriggerPhase.AfterClient, info);
+        // The handlers above may have added a GMCP trigger.
+        if (info is not null || Triggers.HasTriggersOfType(TriggerConditionType.Gmcp))
+            Triggers.ProcessGmcp(message.Package, json, GmcpTriggerPhase.AfterClient, info ?? TriggerInfo(message.Package, update.MergedJson, update.OldJson));
     }
 
     /// <summary>
     /// cMUD's GMCP trigger variables: module, package (the sub-package), message, data (the stored value after this
     /// message was merged in, as cMUD shows it) and olddata (the value before). <c>%0</c> is the raw payload.
     /// </summary>
-    private static Dictionary<string, string> TriggerInfo(string package, string data, string? old) => new(StringComparer.OrdinalIgnoreCase)
+    private static Dictionary<string, string> TriggerInfo(string package, string data, string? old)
     {
-        ["module"] = GmcpNames.Module(package),
-        ["package"] = GmcpNames.SubPackage(package),
-        ["message"] = GmcpNames.Message(package),
-        ["data"] = data,
-        ["olddata"] = old ?? "",
-    };
+        var s = GmcpNames.Split(package); // as GmcpNames.Module, SubPackage and Message, with one split
+        return new Dictionary<string, string>(5, StringComparer.OrdinalIgnoreCase)
+        {
+            ["module"] = s.Length > 0 ? s[0] : "",
+            ["package"] = s.Length > 2 ? string.Join('.', s[1..^1]) : "",
+            ["message"] = s.Length > 1 ? s[^1] : "",
+            ["data"] = data,
+            ["olddata"] = old ?? "",
+        };
+    }
 
     /// <summary>The client-side behaviour the GMCP standard defines, and the profile's opt-in conveniences.</summary>
     private void HandleStandardGmcp(GmcpMessage message, GmcpUpdate update)

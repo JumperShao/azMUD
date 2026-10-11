@@ -252,16 +252,21 @@ internal sealed class PredefinedVariables
         var root = GmcpTable(errors: false, path);
         if (GmcpTriggerInfo(f) is { } info)
         {
+            // Only the keys the path reads (%gmcp.char.vitals.hp reads none of them): data and olddata are decoded JSON.
             foreach (var key in (string[])["module", "package", "message"])
-                if (info.TryGetValue(key, out var text)) root[key] = text;
+                if (ReadsKey(key, path) && info.TryGetValue(key, out var text)) root[key] = text;
             foreach (var key in (string[])["data", "olddata"])
-                if (info.TryGetValue(key, out var json)) root[key] = Decode(json);
+                if (ReadsKey(key, path) && info.TryGetValue(key, out var json)) root[key] = Decode(json);
         }
         return ZValue.FromRecord(root);
     }
 
     /// <summary><c>%gmcp_errors</c>: the raw text of the GMCP messages whose data is not valid JSON, by package path.</summary>
     private ZValue GmcpErrors() => ZValue.FromRecord(GmcpTable(errors: true, null));
+
+    /// <summary>True when a top-level key of <c>%gmcp</c> is read by a path that starts with <paramref name="path"/> (null: any key).</summary>
+    private static bool ReadsKey(string key, IReadOnlyList<string>? path) =>
+        path is not { Count: > 0 } || key.Equals(path[0], StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The GMCP trigger variables the host passes as the "%gmcp" local (module, package, message, data, olddata).</summary>
     private static IReadOnlyDictionary<string, string>? GmcpTriggerInfo(ExecutionFrame f)
@@ -280,9 +285,14 @@ internal sealed class PredefinedVariables
         if (_e.Host is null) return root;
         foreach (var (package, json) in _e.Host.GmcpData)
         {
+            // %gmcp.char.vitals.hp: the other packages are skipped before their name is split or their data decoded.
+            if (path is not null && !MayBeOnPath(package, path)) continue;
             var parts = package.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (parts.Length == 0 || path is not null && !OnPath(parts, path)) continue;
-            var valid = json.Trim().Length == 0 || ZFormat.TryParseJson(json, out _);
+            // Decoded once, for the validity test and the value.
+            var blank = json.AsSpan().Trim().Length == 0;
+            ZValue parsed = default;
+            var valid = blank || ZFormat.TryParseJson(json, out parsed);
             if (errors == valid) continue;
             var node = root;
             for (var i = 0; i < parts.Length - 1; i++)
@@ -296,7 +306,7 @@ internal sealed class PredefinedVariables
                 }
                 else node = next.AsRecord();
             }
-            var value = !errors && ZFormat.TryParseJson(json, out var parsed) ? parsed : ZValue.FromString(json);
+            var value = !errors && !blank ? parsed : ZValue.FromString(json);
             // A sub-package already stored under this name (Char.Vitals before Char): keep it inside the new table.
             if (node[parts[^1]] is { Kind: ZValueKind.Record } existing && value.Kind == ZValueKind.Record)
                 foreach (var (k, v) in existing.AsRecord())
@@ -304,6 +314,19 @@ internal sealed class PredefinedVariables
             node[parts[^1]] = value;
         }
         return root;
+    }
+
+    /// <summary>
+    /// A quick test that the package's first segment is the path's first key (a necessary condition of
+    /// <see cref="OnPath"/>), without splitting the name.
+    /// </summary>
+    private static bool MayBeOnPath(string package, IReadOnlyList<string> path)
+    {
+        if (path.Count == 0) return true;
+        var name = package.AsSpan().Trim();
+        var dot = name.IndexOf('.');
+        var first = (dot < 0 ? name : name[..dot]).Trim();
+        return first.Length == 0 || first.Equals(path[0], StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>True when one of the two paths is a prefix of the other (case-insensitive).</summary>

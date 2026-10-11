@@ -49,8 +49,21 @@ public sealed class TriggerProcessor : ITriggerControl
     private readonly HashSet<Trigger> _evaluating = new(ReferenceEqualityComparer.Instance);
     private IPatternCompiler _compiler;
     private List<Trigger>? _triggers;
+
+    /// <summary>The states of the triggers of <see cref="Triggers"/> by position, so that the per-line loop does not look
+    /// each one up in <see cref="_states"/> (see <see cref="SlotState"/>).</summary>
+    private StateSlots? _slots;
+
+    /// <summary>Changes whenever a state is removed from <see cref="_states"/>, which makes the <see cref="_slots"/> stale.</summary>
+    private int _statesVersion;
     private int _gagLevel;
     private int _noTriggerDepth;
+
+    /// <summary>
+    /// Changes whenever compiled patterns are dropped from <see cref="_patterns"/>, so that the pattern a trigger state
+    /// remembers (<see cref="StateInfo.Pattern"/>) is looked up again.
+    /// </summary>
+    private int _patternEpoch;
 
     public TriggerProcessor(IClientHost host, TimeProvider? time = null, AnsiEncoder? encoder = null, IPatternCompiler? compiler = null)
     {
@@ -136,7 +149,10 @@ public sealed class TriggerProcessor : ITriggerControl
     public void OnVariableChanged(Variable variable)
     {
         if (_dependents.Remove(variable.Name, out var keys))
+        {
             foreach (var key in keys) _patterns.Remove(key);
+            _patternEpoch++;
+        }
         CheckExpressions();
     }
 
@@ -198,6 +214,17 @@ public sealed class TriggerProcessor : ITriggerControl
         }
     }
 
+    /// <summary>
+    /// True when a trigger has a state of <paramref name="type"/> (for example a GMCP trigger), so that the caller can
+    /// skip preparing what only such a trigger would use. Tested on each call: conditions can change at any time.
+    /// </summary>
+    public bool HasTriggersOfType(TriggerConditionType type)
+    {
+        foreach (var t in Triggers)
+            if (t.Parent is not null && HasStateOfType(t, type, type)) return true;
+        return false;
+    }
+
     /// <summary>A telnet subnegotiation of option <paramref name="option"/> (Telnet triggers with that Param); <c>%0</c> is the data.</summary>
     public void ProcessTelnet(int option, string data) => ProcessEvent(TriggerConditionType.Telnet, data, data, null, option);
 
@@ -205,7 +232,7 @@ public sealed class TriggerProcessor : ITriggerControl
     public void CheckExpressions()
     {
         if (IgnoreTriggers || _noTriggerDepth > 0) return;
-        foreach (var t in Triggers)
+        foreach (var t in ExpressionTriggers)
         {
             // _evaluating: an expression whose evaluation changes a variable (a function with #VAR) would otherwise
             // re-test itself from inside its own evaluation, recursing until the stack overflows.
@@ -214,31 +241,36 @@ public sealed class TriggerProcessor : ITriggerControl
             var index = st?.Index ?? 0;
             var (type, _) = StateType(t, index);
             if (type is not (TriggerConditionType.Expression or TriggerConditionType.LoopExpression)) continue;
-            Guard(t, () =>
-            {
-                st ??= GetOrCreateState(t);
-                bool value;
-                _evaluating.Add(t);
-                try
-                {
-                    value = EvaluateExpression(StatePattern(t, index), StateLanguage(t, index), null);
-                }
-                finally
-                {
-                    _evaluating.Remove(t);
-                }
-                if (index == 0)
-                {
-                    // #TRIGGER (expr): fires when the expression becomes true.
-                    var was = st.ExpressionWasTrue;
-                    st.ExpressionWasTrue = value;
-                    if (!value || was) return;
-                }
-                else if (!value || type == TriggerConditionType.LoopExpression) return; // loop expressions are line driven
-                FireState(t, st, null, null, advance: true);
-            });
+            CheckExpression(t, st, index, type);
         }
     }
+
+    /// <summary>Re-tests one trigger waiting in an Expression state (a method of its own, so that the closure is only
+    /// allocated for those triggers).</summary>
+    private void CheckExpression(Trigger t, StateInfo? st, int index, TriggerConditionType type) =>
+        Guard(t, () =>
+        {
+            st ??= GetOrCreateState(t);
+            bool value;
+            _evaluating.Add(t);
+            try
+            {
+                value = EvaluateExpression(StatePattern(t, index), StateLanguage(t, index), null);
+            }
+            finally
+            {
+                _evaluating.Remove(t);
+            }
+            if (index == 0)
+            {
+                // #TRIGGER (expr): fires when the expression becomes true.
+                var was = st.ExpressionWasTrue;
+                st.ExpressionWasTrue = value;
+                if (!value || was) return;
+            }
+            else if (!value || type == TriggerConditionType.LoopExpression) return; // loop expressions are line driven
+            FireState(t, st, null, null, advance: true);
+        });
 
     /// <summary>Current state index of <paramref name="trigger"/> (0 = waiting for its own pattern).</summary>
     public int GetState(Trigger trigger) => _states.TryGetValue(trigger, out var s) ? s.Index : 0;
@@ -274,13 +306,16 @@ public sealed class TriggerProcessor : ITriggerControl
 
     public void Reset(Trigger trigger)
     {
-        if (_states.Remove(trigger, out var s)) s.Timer?.Dispose();
+        if (!_states.Remove(trigger, out var s)) return;
+        s.Timer?.Dispose();
+        _statesVersion++;
     }
 
     public void ResetAll()
     {
         foreach (var s in _states.Values) s.Timer?.Dispose();
         _states.Clear();
+        _statesVersion++;
     }
 
     /// <summary>Fires the current state of <paramref name="trigger"/> regardless of its type and advances it.</summary>
@@ -324,7 +359,9 @@ public sealed class TriggerProcessor : ITriggerControl
         CompiledPattern? compiled;
         try
         {
-            compiled = TriggerTester.Compile(_compiler, pattern, type, caseSensitive, verbatim);
+            // With the text every match contains, so that most lines are ruled out by a text search (CompiledPattern.MayMatch).
+            // The regex is compiled to IL once the trigger has been tested a few times (StatePatternFor).
+            compiled = WithRequiredText(TriggerTester.Compile(_compiler, pattern, type, caseSensitive, verbatim));
         }
         catch (Exception ex) when (ex is ArgumentException or FormatException or NotSupportedException)
         {
@@ -343,11 +380,70 @@ public sealed class TriggerProcessor : ITriggerControl
         return compiled;
     }
 
+    /// <summary><paramref name="compiled"/> with <see cref="CompiledPattern.RequiredText"/> found in its regex (unless the compiler gave it).</summary>
+    private static CompiledPattern WithRequiredText(CompiledPattern compiled)
+    {
+        if (compiled.RequiredText is not null) return compiled;
+        var (text, atStart) = RegexLiterals.Find(compiled.Regex.ToString(), compiled.Regex.Options);
+        return text is null ? compiled : compiled with { RequiredText = text, RequiredAtStart = atStart };
+    }
+
     private void ClearPatterns()
     {
         _patterns.Clear();
         _dependents.Clear();
+        _patternEpoch++;
     }
+
+    /// <summary>
+    /// <see cref="GetPattern"/> for the active state of a trigger, remembered in its <see cref="StateInfo"/> so that the
+    /// per-line test does not hash the pattern text again (valid until the pattern, its options or the cache change).
+    /// </summary>
+    private CompiledPattern? StatePatternFor(StateInfo st, string pattern, TriggerPatternType type, bool caseSensitive, bool verbatim)
+    {
+        var options = (int)type | (caseSensitive ? 1 << 16 : 0) | (verbatim ? 1 << 17 : 0);
+        if (st.PatternEpoch == _patternEpoch && ReferenceEquals(st.PatternText, pattern) && st.PatternOptions == options) return st.Pattern;
+        var compiled = GetPattern(pattern, type, caseSensitive, verbatim);
+        st.PatternText = pattern;
+        st.PatternOptions = options;
+        st.Pattern = compiled;
+        st.PatternUses = 0;
+        st.PatternEpoch = _patternEpoch; // after GetPattern, which may have cleared a full cache
+        return compiled;
+    }
+
+    /// <summary>
+    /// The regex of the trigger state's pattern (<see cref="StatePatternFor"/>), about to run: once it has run a few times
+    /// (it is not ruled out by <see cref="CompiledPattern.MayMatch"/> on most lines, and it is not a temporary trigger
+    /// that fires once), it is compiled to IL (<see cref="CompiledRegexCache"/>).
+    /// </summary>
+    private Regex RegexToRun(StateInfo st, CompiledPattern compiled)
+    {
+        if (!ReferenceEquals(st.Pattern, compiled) || ++st.PatternUses != UsesBeforeCompiling) return compiled.Regex;
+        var upgraded = CompiledRegexCache.Upgrade(compiled, ref _compileBudget);
+        if (ReferenceEquals(upgraded, compiled))
+        {
+            if (CompiledRegexCache.CanUpgrade(compiled)) st.PatternUses--; // no budget left on this line: try again on the next
+            return compiled.Regex;
+        }
+        st.Pattern = upgraded;
+        // For the other triggers with the same pattern (they find the compiled regex in the shared cache).
+        var key = new PatternKey(st.PatternText!, (TriggerPatternType)(st.PatternOptions & 0xFFFF), (st.PatternOptions & 1 << 16) != 0,
+            (st.PatternOptions & 1 << 17) != 0);
+        if (_patterns.ContainsKey(key)) _patterns[key] = upgraded;
+        return upgraded.Regex;
+    }
+
+    /// <summary>How many times a trigger state runs its regex before it is compiled to IL.</summary>
+    private const int UsesBeforeCompiling = 8;
+
+    /// <summary>
+    /// How many regexes may be compiled to IL while processing one line or event: after a package is loaded, its
+    /// hundreds of triggers are compiled a few per line rather than all on the first line (each takes about half a millisecond).
+    /// </summary>
+    private const int CompilesPerLine = 4;
+
+    private int _compileBudget;
 
     /// <summary>The variable name of a dependency as written in a pattern (<c>@//Pkg/Class/name</c> → <c>name</c>).</summary>
     private static string VariableName(string dependency)
@@ -364,21 +460,39 @@ public sealed class TriggerProcessor : ITriggerControl
     private List<Trigger> Triggers => _triggers ??= _host.Profile.All<Trigger>()
         .Select((t, i) => (t, i)).OrderBy(x => x.t.Priority).ThenBy(x => x.i).Select(x => x.t).ToList();
 
+    /// <summary>
+    /// The triggers of <see cref="Triggers"/> (in order) with an Expression or LoopExpression state, which
+    /// <see cref="CheckExpressions"/> re-tests on every variable change. Found afresh each time (about 3 µs per change with
+    /// 1,000 triggers): a list kept until the next setting-change notification would miss a trigger made an Expression
+    /// trigger by code that does not notify, and the user prefers a stable session to the last microseconds.
+    /// </summary>
+    private IEnumerable<Trigger> ExpressionTriggers =>
+        Triggers.Where(t => HasStateOfType(t, TriggerConditionType.Expression, TriggerConditionType.LoopExpression));
+
     private void Process(LineContext ctx, LineKind kind, bool excludePrompt)
     {
         if (IgnoreTriggers || _noTriggerDepth > 0) return;
         var text = new LineText(ctx.Line, _encoder);
-        foreach (var trigger in Triggers)
+        _compileBudget = CompilesPerLine;
+        var triggers = Triggers;
+        var slots = _slots is { } current && ReferenceEquals(current.Triggers, triggers) ? current : _slots = new StateSlots(triggers);
+        for (var k = 0; k < triggers.Count; k++)
         {
+            var trigger = triggers[k];
             if (ctx.StopProcessing) break;
             if (trigger.Parent is null || !trigger.IsEffectivelyEnabled) continue;
-            Guard(trigger, () =>
+            // Not Guard(): a closure per trigger per line adds up (this loop runs for every line received).
+            try
             {
-                var st = GetOrCreateState(trigger);
+                var st = SlotState(slots, k, trigger);
                 if (st.Index > trigger.Conditions.Count) EnterState(trigger, st, 0);
                 if (kind == LineKind.Line && st.Index > 0) st.Lines++;
                 Evaluate(trigger, st, ctx, kind, excludePrompt, text, retry: true);
-            });
+            }
+            catch (Exception ex)
+            {
+                ReportFailure(trigger, ex);
+            }
         }
     }
 
@@ -386,35 +500,48 @@ public sealed class TriggerProcessor : ITriggerControl
     private bool ProcessEvent(TriggerConditionType type, string subject, string whole, LineContext? line, int? option)
     {
         if (IgnoreTriggers || _noTriggerDepth > 0) return false;
+        _compileBudget = CompilesPerLine;
         var fired = false;
         foreach (var trigger in Triggers)
         {
+            if (!HasStateOfType(trigger, type, type)) continue; // most triggers are line triggers
             if (trigger.Parent is null || !trigger.IsEffectivelyEnabled) continue;
-            Guard(trigger, () =>
+            try
             {
-                var st = GetOrCreateState(trigger);
-                if (st.Index > trigger.Conditions.Count) EnterState(trigger, st, 0);
-                var (stateType, param) = StateType(trigger, st.Index);
-                if (stateType != type || option is { } o && param != o) return;
-                var pattern = StatePattern(trigger, st.Index);
-                var cond = st.Index == 0 ? null : trigger.Conditions[st.Index - 1];
-                var flags = cond?.Flags ?? trigger.Flags;
-                if (type == TriggerConditionType.Gmcp && !InGmcpPhase(flags)) return;
-                Match? match = null;
-                CompiledPattern? compiled = null;
-                if (pattern.Length > 0)
-                {
-                    compiled = GetPattern(pattern, cond?.PatternType ?? trigger.PatternType, (flags & TriggerFlags.CaseSensitive) != 0,
-                        (flags & TriggerFlags.Verbatim) != 0);
-                    if (compiled is null) return;
-                    match = compiled.Regex.Match(subject);
-                    if (!match.Success) return;
-                }
-                fired = true;
-                FireState(trigger, st, line, match is null ? null : new MatchSet([match], compiled!), advance: true, null, whole);
-            });
+                ProcessEventTrigger(trigger, type, subject, whole, line, option, ref fired);
+            }
+            catch (Exception ex)
+            {
+                ReportFailure(trigger, ex);
+            }
         }
         return fired;
+    }
+
+    /// <summary>One protocol trigger (see <see cref="ProcessEvent"/>); <paramref name="fired"/> is set before its script runs.</summary>
+    private void ProcessEventTrigger(Trigger trigger, TriggerConditionType type, string subject, string whole, LineContext? line, int? option,
+        ref bool fired)
+    {
+        var st = GetOrCreateState(trigger);
+        if (st.Index > trigger.Conditions.Count) EnterState(trigger, st, 0);
+        var (stateType, param) = StateType(trigger, st.Index);
+        if (stateType != type || option is { } o && param != o) return;
+        var pattern = StatePattern(trigger, st.Index);
+        var cond = st.Index == 0 ? null : trigger.Conditions[st.Index - 1];
+        var flags = cond?.Flags ?? trigger.Flags;
+        if (type == TriggerConditionType.Gmcp && !InGmcpPhase(flags)) return;
+        Match? match = null;
+        CompiledPattern? compiled = null;
+        if (pattern.Length > 0)
+        {
+            compiled = StatePatternFor(st, pattern, cond?.PatternType ?? trigger.PatternType, (flags & TriggerFlags.CaseSensitive) != 0,
+                (flags & TriggerFlags.Verbatim) != 0);
+            if (compiled is null || !compiled.MayMatch(subject)) return;
+            match = RegexToRun(st, compiled).Match(subject);
+            if (!match.Success) return;
+        }
+        fired = true;
+        FireState(trigger, st, line, match is null ? null : new MatchSet([match], compiled!), advance: true, null, whole);
     }
 
     /// <summary>cMUD: a GMCP trigger with "Trigger on Prompt" fires before the client acts, any other one after.</summary>
@@ -431,14 +558,26 @@ public sealed class TriggerProcessor : ITriggerControl
         {
             action();
         }
-        catch (RegexMatchTimeoutException)
-        {
-            _host.Error($"Trigger \"{Describe(trigger)}\" timed out while matching; check its pattern.");
-        }
         catch (Exception ex)
         {
-            _host.Error($"Trigger \"{Describe(trigger)}\" failed: {ex.Message}");
+            ReportFailure(trigger, ex);
         }
+    }
+
+    private void ReportFailure(Trigger trigger, Exception ex)
+    {
+        if (ex is RegexMatchTimeoutException) _host.Error($"Trigger \"{Describe(trigger)}\" timed out while matching; check its pattern.");
+        else _host.Error($"Trigger \"{Describe(trigger)}\" failed: {ex.Message}");
+    }
+
+    /// <summary>True when the trigger's own pattern or one of its conditions is of type <paramref name="a"/> or <paramref name="b"/>.</summary>
+    private static bool HasStateOfType(Trigger t, TriggerConditionType a, TriggerConditionType b)
+    {
+        if (t.TriggerType == a || t.TriggerType == b) return true;
+        var conditions = t.Conditions;
+        for (var i = 0; i < conditions.Count; i++)
+            if (conditions[i].ConditionType == a || conditions[i].ConditionType == b) return true;
+        return false;
     }
 
     private static (TriggerConditionType Type, int Param) StateType(Trigger t, int index) =>
@@ -485,13 +624,13 @@ public sealed class TriggerProcessor : ITriggerControl
                 return;
             case TriggerConditionType.Reparse:
                 // Reached on a later line (e.g. via #STATE): test this line, then advance regardless.
-                FireOrAdvance(t, st, ctx, text, Match(t, cond, flags, text));
+                FireOrAdvance(t, st, ctx, text, Match(t, st, cond, flags, text));
                 return;
             case TriggerConditionType.Alarm or TriggerConditionType.Mxp or TriggerConditionType.Gmcp or TriggerConditionType.Telnet:
                 return; // fired by timers and protocol events
         }
 
-        var matches = Match(t, cond, flags, text);
+        var matches = Match(t, st, cond, flags, text);
         if (matches is not null)
         {
             switch (type)
@@ -550,7 +689,7 @@ public sealed class TriggerProcessor : ITriggerControl
     }
 
     /// <summary>Returns the matches for the state's pattern (all of them with RepeatMatches), or null if none.</summary>
-    private MatchSet? Match(Trigger t, TriggerCondition? cond, TriggerFlags flags, LineText text)
+    private MatchSet? Match(Trigger t, StateInfo st, TriggerCondition? cond, TriggerFlags flags, LineText text)
     {
         var pattern = cond?.Pattern ?? t.Pattern;
         if (pattern.Length == 0)
@@ -559,17 +698,21 @@ public sealed class TriggerProcessor : ITriggerControl
             return cond is null ? null : new MatchSet([System.Text.RegularExpressions.Match.Empty], null);
         }
 
-        var compiled = GetPattern(pattern, cond?.PatternType ?? t.PatternType, (flags & TriggerFlags.CaseSensitive) != 0,
+        var compiled = StatePatternFor(st, pattern, cond?.PatternType ?? t.PatternType, (flags & TriggerFlags.CaseSensitive) != 0,
             (flags & TriggerFlags.Verbatim) != 0);
         if (compiled is null) return null;
 
-        var input = (flags & TriggerFlags.MatchColor) != 0 ? text.Encoded : text.Plain;
+        var colored = (flags & TriggerFlags.MatchColor) != 0;
+        var input = colored ? text.Encoded : text.Plain;
+        // Most triggers cannot match most lines: a text search for the pattern's literal part is much cheaper than the regex.
+        if (!compiled.MayMatch(input, colored ? text.EncodedIsAscii : text.PlainIsAscii)) return null;
+        var regex = RegexToRun(st, compiled);
         if ((flags & TriggerFlags.RepeatMatches) == 0)
         {
-            var m = compiled.Regex.Match(input);
+            var m = regex.Match(input);
             return m.Success ? new MatchSet([m], compiled) : null;
         }
-        var all = compiled.Regex.Matches(input).ToList();
+        var all = regex.Matches(input).ToList();
         return all.Count > 0 ? new MatchSet(all, compiled) : null;
     }
 
@@ -661,7 +804,7 @@ public sealed class TriggerProcessor : ITriggerControl
         switch (cond.ConditionType)
         {
             case TriggerConditionType.Reparse when ctx is not null && text is not null:
-                FireOrAdvance(t, st, ctx, text, Match(t, cond, cond.Flags, text));
+                FireOrAdvance(t, st, ctx, text, Match(t, st, cond, cond.Flags, text));
                 break;
             case TriggerConditionType.Expression when EvaluateExpression(cond.Pattern, cond.Language, ctx):
                 FireState(t, st, ctx, null, advance: true, text);
@@ -751,6 +894,20 @@ public sealed class TriggerProcessor : ITriggerControl
         return st;
     }
 
+    /// <summary>
+    /// <see cref="GetOrCreateState"/> for the trigger at <paramref name="index"/> of <paramref name="slots"/>: the state is
+    /// remembered there until a state is removed (<see cref="Reset"/>), even by a script of an earlier trigger on the same line.
+    /// </summary>
+    private StateInfo SlotState(StateSlots slots, int index, Trigger t)
+    {
+        if (slots.Version != _statesVersion)
+        {
+            Array.Clear(slots.States);
+            slots.Version = _statesVersion;
+        }
+        return slots.States[index] ??= GetOrCreateState(t);
+    }
+
     private TimeSpan Elapsed(StateInfo st) =>
         TimeSpan.FromSeconds((double)((st.SuspendedAt ?? _time.GetTimestamp()) - st.EnteredAt) / _time.TimestampFrequency);
 
@@ -803,6 +960,14 @@ public sealed class TriggerProcessor : ITriggerControl
 
     private sealed record MatchSet(List<Match> Matches, CompiledPattern? Pattern);
 
+    /// <summary>The states of a trigger list by position (see <see cref="SlotState"/>).</summary>
+    private sealed class StateSlots(List<Trigger> triggers)
+    {
+        public List<Trigger> Triggers { get; } = triggers;
+        public StateInfo?[] States { get; } = new StateInfo?[triggers.Count];
+        public int Version { get; set; }
+    }
+
     private sealed class StateInfo
     {
         public int Index;
@@ -820,6 +985,13 @@ public sealed class TriggerProcessor : ITriggerControl
         public List<IReadOnlyList<string>> Captures = new();
         /// <summary>Last value of a state-0 expression trigger (they fire when it becomes true).</summary>
         public bool ExpressionWasTrue;
+        /// <summary>The compiled pattern last used by this trigger (<see cref="StatePatternFor"/>): its text, options and cache epoch.</summary>
+        public string? PatternText;
+        public int PatternOptions;
+        public int PatternEpoch = -1;
+        /// <summary>Tests of <see cref="Pattern"/> so far (it is compiled to IL after a few).</summary>
+        public int PatternUses;
+        public CompiledPattern? Pattern;
     }
 
     /// <summary>Lazily computed plain and ANSI-encoded text of a line, invalidated when a script runs.</summary>
@@ -828,8 +1000,16 @@ public sealed class TriggerProcessor : ITriggerControl
         private string? _plain;
         private string? _encoded;
         private int[]? _map;
+        private bool? _plainIsAscii;
+        private bool? _encodedIsAscii;
 
         public string Plain => _plain ??= line.Text;
+
+        /// <summary><see cref="Plain"/> is all ASCII (for <see cref="CompiledPattern.MayMatch"/>; tested once per line).</summary>
+        public bool PlainIsAscii => _plainIsAscii ??= System.Text.Ascii.IsValid(Plain);
+
+        /// <summary><see cref="Encoded"/> is all ASCII.</summary>
+        public bool EncodedIsAscii => _encodedIsAscii ??= System.Text.Ascii.IsValid(Encoded);
 
         public string Encoded
         {
@@ -854,6 +1034,8 @@ public sealed class TriggerProcessor : ITriggerControl
             _plain = null;
             _encoded = null;
             _map = null;
+            _plainIsAscii = null;
+            _encodedIsAscii = null;
         }
     }
 }
