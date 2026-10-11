@@ -268,6 +268,9 @@ public class MapperConfigWizardTests
             p.Options[SessionMapper.RoomOptionKey] = MapDatabase.Load(p.MapFile!).RoomsByVnum(1001).Single().Id.ToString();
         });
         await Ui.WaitUntil(() => h.CurrentVnum == 1001, what: "located in the town square");
+        // The location comes from the profile at once: wait for the MUD's own room text too, or the capture could take it.
+        await Ui.WaitUntil(() => Enumerable.Range(0, h.ViewModel.Output.Count).Any(i => h.ViewModel.Output[h.ViewModel.Output.FirstIndex + i].Text.Contains("Exits:")),
+            what: "the start room shown");
         var map = h.Mapper.Map!;
         // Map mode, and the room east of the square missing from the map: the wizard's move must not map it.
         h.MapperView.Mode = MapperMode.Map;
