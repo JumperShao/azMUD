@@ -65,6 +65,27 @@ public class SettingsEditorIconTests
     }
 
     [AvaloniaFact]
+    public void Closing_the_editor_hides_it_for_a_quick_reopening_until_it_is_closed_for_good()
+    {
+        var editor = new SettingsEditorViewModel(EveryKindProfile(), _ => { }, () => { });
+        var window = new SettingsEditorWindow { DataContext = editor, KeepWhenClosed = true };
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+        window.Show();
+        Ui.Drain();
+        window.Close(); // the user's close: hidden, the window and its tree kept
+        Ui.Drain();
+        Assert.False(window.IsVisible);
+        Assert.False(closed);
+        window.Show(); // opened again: the same window
+        Ui.Drain();
+        Assert.True(window.IsVisible);
+        window.KeepWhenClosed = false; // its session closing
+        window.Close();
+        Assert.True(closed);
+    }
+
+    [AvaloniaFact]
     public void Editor_HasTheSystemTitleBar_AndTheToolbarAsARowOfItsOwn()
     {
         var editor = new SettingsEditorViewModel(EveryKindProfile(), _ => { }, () => { });

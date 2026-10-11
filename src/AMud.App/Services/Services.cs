@@ -23,6 +23,9 @@ public interface IWindowService
 
     void ShowSettingsEditor(SettingsEditorViewModel editor);
 
+    /// <summary>Closes the editor's window for good (it is kept, hidden, when the user closes it), as its session closes.</summary>
+    void CloseSettingsEditor(SettingsEditorViewModel editor) { }
+
     Task ShowPreferencesAsync(PreferencesViewModel preferences);
 
     Task<string?> PickFileAsync(string title, IReadOnlyList<FileFilter> filters);

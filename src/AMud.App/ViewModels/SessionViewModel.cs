@@ -1292,6 +1292,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         CloseSession();
         _session = null;
         if (_editor is { IsDirty: true }) Shell.Library.Save(_editor.Profile);
+        if (_editor is not null) Shell.Windows.CloseSettingsEditor(_editor); // kept hidden while the session was open
         Display.PropertyChanged -= OnDisplayChanged;
         Shell.ActiveSessionChanged -= OnShellActiveSessionChanged;
         Mapper.Attach(null);

@@ -466,8 +466,19 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
         {
             e.Cancel = true;
             _ = vm.CloseCommand.ExecuteAsync(null);
+            return;
+        }
+        // Closed by the user: hidden, not destroyed, so opening the editor again is immediate (building the window and its
+        // tree takes a second or more with a few hundred settings). Quitting, or its owner closing, closes it for good.
+        if (KeepWhenClosed && e.CloseReason is not (WindowCloseReason.ApplicationShutdown or WindowCloseReason.OwnerWindowClosing or WindowCloseReason.OSShutdown))
+        {
+            e.Cancel = true;
+            Hide();
         }
     }
+
+    /// <summary>Closing hides the window for the next opening (set by the window service; tests close it for good).</summary>
+    public bool KeepWhenClosed { get; set; }
 
     // ------------------------------------------------------------------ drag and drop
 

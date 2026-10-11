@@ -72,11 +72,18 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
         return chosen is null ? null : vm.Choice ?? new SessionChoice(chosen);
     }
 
+    public void CloseSettingsEditor(SettingsEditorViewModel editor)
+    {
+        if (!_open.TryGetValue(editor, out var window)) return;
+        if (window is SettingsEditorWindow w) w.KeepWhenClosed = false;
+        window.Close();
+    }
+
     public void ShowSettingsEditor(SettingsEditorViewModel editor) =>
         ShowTool(editor, () =>
         {
             // Unsaved edits are not saved on close: the window asks Save / Discard / Cancel (SettingsEditorWindow.OnClosing).
-            var w = new SettingsEditorWindow { DataContext = editor };
+            var w = new SettingsEditorWindow { DataContext = editor, KeepWhenClosed = true };
             editor.Ask = (question, buttons) =>
                 ScriptDialogs.CreateYesNo(question, buttons.Select((b, i) => new DialogButton(b, IsDefault: i == 0)).ToList()).ShowDialog<int?>(w);
             editor.Prompt = (caption, initial) => ScriptDialogs.CreatePrompt(caption, initial, password: false).ShowDialog<string?>(w);
@@ -325,6 +332,7 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
     {
         if (_open.TryGetValue(key, out var existing))
         {
+            if (!existing.IsVisible) existing.Show(); // kept when closed (the package editor)
             existing.Activate();
             return;
         }
