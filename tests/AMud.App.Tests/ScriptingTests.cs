@@ -522,7 +522,7 @@ public class ScriptingTests
         var path = FindReference(relative);
         if (path is null)
         {
-            Assert.Skip($"references/{relative} is not present");
+            Assert.Skip($"testData/{relative} is not present");
             return;
         }
         var profile = AMud.App.Session.LoopbackMud.CreateProfile();
@@ -549,7 +549,7 @@ public class ScriptingTests
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
-            var candidate = Path.Combine(dir.FullName, "references", relative);
+            var candidate = Path.Combine(dir.FullName, "testData", relative);
             if (File.Exists(candidate)) return candidate;
         }
         return null;

@@ -139,8 +139,11 @@ public sealed class LevelGeometry
 /// </summary>
 public sealed class ZoneGeometry
 {
-    /// <summary>Length of a stub line in map units (a quarter of the grid spacing).</summary>
-    public const double StubLength = 60;
+    /// <summary>
+    /// A stub's length as a share of the gap between two adjacent rooms' edges: under half, so the stubs of two
+    /// neighbouring rooms that face each other never meet and read as a link unless the rooms are actually linked.
+    /// </summary>
+    public const double StubShare = 0.4;
 
     private readonly Dictionary<int, LevelGeometry> _levels = new();
     private readonly Dictionary<int, RoomVisual> _byRoom = new();
@@ -150,7 +153,16 @@ public sealed class ZoneGeometry
         Zone = zone;
         ZoneId = zoneId;
         Revision = revision;
+        // Rooms sit SpacingX/SpacingY apart, so the gap between neighbours' edges is the spacing less the room size.
+        var roomW = zone?.RoomWidth ?? MapZone.DefaultRoomSize;
+        var roomH = zone?.RoomHeight ?? MapZone.DefaultRoomSize;
+        StubX = StubShare * ((zone?.SpacingX ?? roomW * 2) - roomW);
+        StubY = StubShare * ((zone?.SpacingY ?? roomH * 2) - roomH);
     }
+
+    /// <summary>Horizontal and vertical reach of this zone's stubs in map units (diagonal stubs use both).</summary>
+    public double StubX { get; }
+    public double StubY { get; }
 
     public MapZone? Zone { get; }
     public int ZoneId { get; }
@@ -303,7 +315,7 @@ public sealed class ZoneGeometry
         if (stub || target is null || !sameLevel || !drawLink)
         {
             var (ux, uy) = Unit(dir);
-            var end = new Point(start.X + ux * StubLength, start.Y + uy * StubLength);
+            var end = new Point(start.X + ux * StubX, start.Y + uy * StubY);
             string? label = exit.Label.Length > 0 ? exit.Label : null;
             int? targetZone = null;
             if (targetRoom is not null && targetRoom.ZoneId != from.Room.ZoneId)

@@ -353,14 +353,35 @@ public sealed class RenderTests(ITestOutputHelper output)
         new MapEditor(db).AddStub(7, MapDir.South);
         var vm = new MapViewModel { Database = db, FollowCurrentRoom = false };
         vm.ShowZone(1);
-        vm.Scale = 0.2; // room 7's south edge at y 260; the stub (60 units) reaches y 272
+        vm.Scale = 0.2; // room 7's south edge at y 260; the stub (48 units) reaches y 269.6
         vm.Center = new Point(240, 240);
         vm.Settings.ShowTested = true; // untested links dashed: not the stubs (their last dash was a speck past the end)
         vm.Invalidate();
         using var bmp = MapImageExporter.Render(vm, new PixelSize(400, 400));
         Save(bmp, "stub-solid.png");
-        Assert.All(Enumerable.Range(262, 9), y => Assert.NotEqual(Colors.White, Pixel(bmp, 152, y))); // solid all along
-        Assert.All(Enumerable.Range(274, 12), y => Assert.Equal(Colors.White, Pixel(bmp, 152, y)));   // nothing past it
+        Assert.All(Enumerable.Range(262, 7), y => Assert.NotEqual(Colors.White, Pixel(bmp, 152, y))); // solid all along
+        Assert.All(Enumerable.Range(272, 12), y => Assert.Equal(Colors.White, Pixel(bmp, 152, y)));   // nothing past it
+    });
+
+    [Fact]
+    public Task Facing_stubs_of_adjacent_rooms_do_not_meet() => Ui(() =>
+    {
+        // Rooms 5 (240,240) and 8 (240,480) are neighbours but not linked: their facing stubs must leave a gap.
+        var db = MapDatabase.Load(TestMaps.Grid());
+        var editor = new MapEditor(db);
+        editor.AddStub(5, MapDir.South);
+        editor.AddStub(8, MapDir.North);
+        var vm = new MapViewModel { Database = db, FollowCurrentRoom = false };
+        vm.ShowZone(1);
+        vm.Scale = 0.5;
+        vm.Center = new Point(240, 360);
+        vm.Invalidate();
+        using var bmp = MapImageExporter.Render(vm, new PixelSize(400, 400));
+        Save(bmp, "stubs-facing.png");
+        // The gap between the rooms runs y 300..420 (pixels 170..230); each stub covers 48 of its 120 units.
+        Assert.NotEqual(Colors.White, Pixel(bmp, 200, 180));                                         // 5's stub
+        Assert.NotEqual(Colors.White, Pixel(bmp, 200, 220));                                         // 8's stub
+        Assert.All(Enumerable.Range(196, 9), y => Assert.Equal(Colors.White, Pixel(bmp, 200, y)));  // a clear gap
     });
 
     [Fact]
@@ -390,7 +411,7 @@ public sealed class RenderTests(ITestOutputHelper output)
         var aard = TestMaps.Reference(TestMaps.AardMap2009);
         if (aard is null)
         {
-            output.WriteLine("references/AardMap.dbm not present; skipped.");
+            output.WriteLine("testData/AardMap.dbm not present; skipped.");
             return;
         }
         Directory.CreateDirectory(OutputDir);

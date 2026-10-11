@@ -10,3 +10,4 @@ references/
 artifacts/
 .env
 .claude/worktrees/
+testData/

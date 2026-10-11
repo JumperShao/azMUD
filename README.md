@@ -179,8 +179,13 @@ untrimmed publish that follows a trimmed one would ship the trimmed framework im
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds the solution with warnings as errors and runs all tests
 on macOS, Windows and Ubuntu. It uploads the `.trx` results. The Avalonia tests are headless, so Linux needs no
-display or xvfb; `libSkiaSharp.so` needs only `libfontconfig1`. Tests that need `references/` skip themselves. For a
+display or xvfb; `libSkiaSharp.so` needs only `libfontconfig1`. Tests that need `testData/` skip themselves. For a
 `v*` tag, CI also runs the three package scripts with the tag's version and uploads the packages as artifacts.
+
+`testData/` is a static, read-only snapshot of `references/` for the tests (`cp -cR references/ testData/`; a map that
+a session has open is copied with `sqlite3 <map> ".backup <copy>"`). Like `references/`, it is local only and never
+committed: the maps and packages are the user's and the MUD's. The tests never read `references/`, whose maps change
+as the user plays.
 
 ## Layout
 

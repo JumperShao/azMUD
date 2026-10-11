@@ -22,7 +22,7 @@ namespace AMud.App.Tests;
 /// </summary>
 public class ButtonBarTests
 {
-    /// <summary>Buttons and gauges as cMUD exports them (forum XML exports in references/extracted/forum-xml).</summary>
+    /// <summary>Buttons and gauges as cMUD exports them (forum XML exports in testData/extracted/forum-xml).</summary>
     private const string ForumButtons = """
         <cmud>
           <button autosize="false" width="100" height="23" toolbar="2" color="red" priority="3006" id="366">

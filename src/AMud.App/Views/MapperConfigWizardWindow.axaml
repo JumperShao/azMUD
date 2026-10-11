@@ -161,6 +161,14 @@
             <TextBlock Text="{Binding CheckText}" TextWrapping="Wrap" Classes.errorText="{Binding !CheckOk}" />
           </StackPanel>
         </Border>
+        <Border DockPanel.Dock="Bottom" Classes="changes" Margin="0,10,0,0">
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10" RowDefinitions="Auto,Auto">
+            <TextBlock Classes="fieldLabel" VerticalAlignment="Center" Text="MUD run command (optional)" />
+            <TextBox Grid.Column="1" Name="RunCommandBox" Text="{Binding RunCommand}" PlaceholderText="none (a line per step)" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Classes="detail" TextWrapping="Wrap" Margin="0,4,0,0"
+                       Text="For MUDs with their own speedwalk command (Aardwolf: run). Set, #RUN temple or #RUN 2n6e sends the path as run 2n6e instead of a line per step (doors and other commands go between the runs; %1 marks where the path goes). Empty, #RUN walks as #WALK; #WALK itself never uses it." />
+          </Grid>
+        </Border>
         <Border Classes="changes" Margin="0,10,0,0">
           <Grid RowDefinitions="Auto,*">
             <Grid ColumnDefinitions="210,*,*" ColumnSpacing="10" Margin="0,0,0,6">

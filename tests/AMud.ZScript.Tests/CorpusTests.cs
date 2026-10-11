@@ -12,11 +12,11 @@ public sealed class CorpusFactAttribute : FactAttribute
 {
     public CorpusFactAttribute()
     {
-        if (Corpus.Packages.Count == 0) Skip = "The cMUD sample packages (references/Packages, references/aardwolf) are not available.";
+        if (Corpus.Packages.Count == 0) Skip = "The cMUD sample packages (testData/Packages, testData/aardwolf) are not available.";
     }
 }
 
-/// <summary>Scripts and patterns extracted from the real cMUD packages under references/ (never copied into the repo).</summary>
+/// <summary>Scripts and patterns extracted from the real cMUD packages under testData/ (never copied into the repo).</summary>
 public static class Corpus
 {
     public sealed record Item(string Package, long Id, int Kind, string Name, string Script, bool IsRegex, int Options);
@@ -34,7 +34,7 @@ public static class Corpus
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "AMud.slnx"))) dir = dir.Parent;
         if (dir is null) return [];
         var result = new List<string>();
-        foreach (var sub in new[] { "references/Packages", "references/aardwolf" })
+        foreach (var sub in new[] { "testData/Packages", "testData/aardwolf" })
         {
             var path = Path.Combine(dir.FullName, sub);
             if (!Directory.Exists(path)) continue;

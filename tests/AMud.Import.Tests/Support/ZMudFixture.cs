@@ -4,7 +4,7 @@ namespace AMud.Import.Tests.Support;
 
 /// <summary>
 /// Writes small synthetic zMUD <c>.MUD</c> files in the layout of docs/formats/zmud-mud-file.md, so the importer is tested
-/// without the zMUD samples (which are not redistributable and stay in references/).
+/// without the zMUD samples (which are not redistributable and stay in testData/).
 /// </summary>
 internal sealed class ZMudFixture
 {

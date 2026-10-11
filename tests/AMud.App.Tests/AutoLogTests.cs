@@ -368,10 +368,10 @@ public class AutoLogTests
         string? path = null;
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null && path is null; dir = dir.Parent)
         {
-            var candidate = Path.Combine(dir.FullName, "references", "aardwolf", "aardwolf.pkg");
+            var candidate = Path.Combine(dir.FullName, "testData", "aardwolf", "aardwolf.pkg");
             if (File.Exists(candidate)) path = candidate;
         }
-        Assert.SkipWhen(path is null, "references/aardwolf/aardwolf.pkg is not present");
+        Assert.SkipWhen(path is null, "testData/aardwolf/aardwolf.pkg is not present");
         var profile = CmudPackageReader.Read(path!).Profile;
         var cls = AutoLog.FindClass(profile);
         Assert.NotNull(cls);

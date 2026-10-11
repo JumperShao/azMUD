@@ -7,7 +7,7 @@ namespace AMud.Import.Tests;
 
 /// <summary>
 /// zMUD binary settings files (<c>*.MUD</c>, docs/formats/zmud-mud-file.md): synthetic files written in the documented
-/// layout, and the files shipped with zMUD 7.21 when they are in references/downloads/zmud721 (local only).
+/// layout, and the files shipped with zMUD 7.21 when they are in testData/downloads/zmud721 (local only).
 /// </summary>
 public sealed class ZMudMudFileTests
 {

@@ -8,7 +8,7 @@ using Xunit.Abstractions;
 namespace AMud.Mapper.Tests;
 
 /// <summary>
-/// Frame times while panning and zooming the largest zone of <c>references/AardMap.dbm</c> (skipped without it), rendered
+/// Frame times while panning and zooming the largest zone of <c>testData/AardMap.dbm</c> (skipped without it), rendered
 /// headlessly with Skia into a 1200×900 bitmap: drawing and rasterising, the whole cost of a frame. Results go to the
 /// test output and to <c>$AMUD_MAP_RENDER_DIR/map-performance.txt</c> (default <c>&lt;temp&gt;/amud-map-renders</c>).
 /// </summary>
@@ -25,7 +25,7 @@ public sealed class MapPerformanceTests(ITestOutputHelper output)
         var aard = TestMaps.Reference(TestMaps.AardMap2009);
         if (aard is null)
         {
-            output.WriteLine("references/AardMap.dbm not present; skipped.");
+            output.WriteLine("testData/AardMap.dbm not present; skipped.");
             return;
         }
         var db = MapDatabase.Load(aard);

@@ -752,6 +752,9 @@ public sealed partial class MapperViewModel
     /// <summary><see cref="AMud.Core.Model.Profile.Options"/> key of the configuration wizard's last move command.</summary>
     public const string WizardCommandOptionKey = "amud.mapper.wizard.command";
 
+    /// <summary>The session's speedwalk run command (Preferences › Scripting › Speedwalk run command; the speedwalker's option).</summary>
+    public const string RunCommandOptionKey = "pref.SpeedwalkRun";
+
     /// <summary>
     /// Finds a menu item of the map window by its captions (set by the map panel); null while no map panel is shown.
     /// </summary>
@@ -839,6 +842,7 @@ public sealed partial class MapperViewModel
             GmcpRooms = mapper.HasGmcpRoomData,
             LastGmcpRoom = () => mapper.LastGmcpRoom,
             CaptureMethod = mapper.Settings.CaptureMethod,
+            RunCommand = mapper.Profile.Options.GetValueOrDefault(RunCommandOptionKey),
         };
         var wizard = new MapperConfigWizardViewModel(mapper.Settings, reconfigure, host);
         await Dialogs.ShowMapperConfigWizardAsync(wizard);
@@ -849,6 +853,8 @@ public sealed partial class MapperViewModel
         }
         mapper.Settings = settings; // stored in the profile and applied
         if (wizard.UsedCommand is { } used) mapper.Profile.Options[WizardCommandOptionKey] = used;
+        if (wizard.RunCommand.Trim() is { Length: > 0 } run) mapper.Profile.Options[RunCommandOptionKey] = run;
+        else mapper.Profile.Options.Remove(RunCommandOptionKey);
         SaveProfile?.Invoke();
         RefreshMenuState();
         ActionText = "Mapper configured from the room text.";

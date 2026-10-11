@@ -226,37 +226,41 @@ internal static class TestMaps
     }
 
     /// <summary>
-    /// A temporary copy of a reference file (a cMUD map, its <c>.ini</c> and <c>.zfg</c> beside it) if it exists locally
-    /// (never copied into the repo), or null. The files in <c>references/</c> are never opened in place: a test that
-    /// saved, or a bug that wrote while following, would change the user's own maps.
-    /// </summary>
-    /// <summary>
-    /// cMUD's 2009 Aardwolf map as it was downloaded (28,882 rooms; never written to). Not references/AardMap.dbm: a
-    /// session may use that one as its live map, so its counts change as the user plays.
+    /// cMUD's 2009 Aardwolf map as it was downloaded (28,882 rooms). Not AardMap.dbm at the top: that is a snapshot of the
+    /// user's live copy, which their sessions have changed.
     /// </summary>
     public const string AardMap2009 = "aardwolf/AardMap.dbm";
 
+    /// <summary>
+    /// A temporary copy of a test data file (a cMUD map, its <c>.ini</c> beside it) if it exists locally, or null.
+    /// <c>testData/</c> is a static, read-only snapshot of the user's <c>references/</c> (local only, never committed: the
+    /// maps and packages are the user's and Aardwolf's), so the expected counts never move while the user plays; the
+    /// files are still never opened in place.
+    /// </summary>
     public static string? Reference(string fileName)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "references", fileName);
+            var candidate = Path.Combine(dir.FullName, "testData", fileName);
             if (File.Exists(candidate)) return CopyOfReference(candidate);
             dir = dir.Parent;
         }
         return null;
     }
 
-    /// <summary>Copies <paramref name="source"/> (and its <c>.ini</c>, if any) into a fresh temporary folder, removed when the run ends.</summary>
+    /// <summary>
+    /// Copies <paramref name="source"/> (and its <c>.ini</c>, if any) into a fresh temporary folder, removed when the run
+    /// ends. The copies are new, writable files (a File.Copy would keep testData's read-only mode).
+    /// </summary>
     public static string CopyOfReference(string source)
     {
         var folder = Path.Combine(Path.GetTempPath(), "amud-mapper-tests", "refs-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         var copy = Path.Combine(folder, Path.GetFileName(source));
-        File.Copy(source, copy);
+        File.WriteAllBytes(copy, File.ReadAllBytes(source));
         var ini = Path.ChangeExtension(source, ".ini");
-        if (!string.Equals(ini, source, StringComparison.OrdinalIgnoreCase) && File.Exists(ini)) File.Copy(ini, Path.ChangeExtension(copy, ".ini"));
+        if (!string.Equals(ini, source, StringComparison.OrdinalIgnoreCase) && File.Exists(ini)) File.WriteAllBytes(Path.ChangeExtension(copy, ".ini"), File.ReadAllBytes(ini));
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
             try { Directory.Delete(folder, recursive: true); }

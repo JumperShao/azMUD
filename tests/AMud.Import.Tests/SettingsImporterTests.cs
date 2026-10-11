@@ -119,7 +119,7 @@ public sealed class SettingsImporterTests
         Assert.Single(r.Locations);
         // cMUD keeps host/port in its global session list, which is not part of the folder.
         Assert.Contains(r.Warnings, w => w.Code == ImportWarningCodes.MissingConnection);
-        _out.WriteLine(SamplePackageTests.Summarize("references/aardwolf/ (session folder)", r));
+        _out.WriteLine(SamplePackageTests.Summarize("testData/aardwolf/ (session folder)", r));
         foreach (var w in r.Warnings) _out.WriteLine("  " + w);
     }
 

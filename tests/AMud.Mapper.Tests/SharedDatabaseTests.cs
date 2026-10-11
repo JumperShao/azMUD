@@ -95,13 +95,13 @@ public sealed class SharedDatabaseTests(ITestOutputHelper output)
         var source = TestMaps.Reference("Aardwolf.dbm");
         if (source is null)
         {
-            output.WriteLine("references/Aardwolf.dbm not present; skipped.");
+            output.WriteLine("testData/Aardwolf.dbm not present; skipped.");
             return;
         }
         // Never the reference file itself: a copy in a temp folder.
         var copy = TestMaps.TempPath("aardwolf-follow");
         Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-        File.Copy(source, copy);
+        File.WriteAllBytes(copy, File.ReadAllBytes(source));
         try
         {
             var hash = Hash(copy);

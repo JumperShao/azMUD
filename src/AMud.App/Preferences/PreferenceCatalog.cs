@@ -1065,9 +1065,10 @@ public sealed partial class PreferenceCatalog
             Scope = PreferenceScope.Profile,
             ProfileStorage = ProfileSlot.Option(Pref("SpeedwalkRun")),
             Target = PreferenceTarget.Scripting,
-            Help = "aMUD's own: the MUD's speedwalk command (Aardwolf: run). Set, a speedwalk (.2n3s6e, a stored path, the mapper's Fast " +
-                   "and Safe walks) sends its directions as one command, run 2n3s6e, instead of a line per step; doors and other commands " +
-                   "are sent between the runs. %1 marks where the path goes (else after a space). The mapper still follows every step.",
+            Help = "aMUD's own: the MUD's speedwalk command (Aardwolf: run), used by #RUN: #RUN temple or #RUN 2n3s6e sends the path as " +
+                   "one command, run 3en, instead of a line per step; doors and other commands are sent between the runs. %1 marks where " +
+                   "the path goes (else after a space). The mapper still follows every step. Empty: #RUN walks as #WALK. #WALK and " +
+                   "speedwalks (.2n3e) never use it.",
             Keywords = "run speedwalk aardwolf",
         });
         l.Add(new("zMUDCompat", "Scripting", "General Scripting", "zMUD compatibility: single | and & are OR and AND", PreferenceKind.Bool, "0")

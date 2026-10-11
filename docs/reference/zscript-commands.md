@@ -5438,3 +5438,20 @@ Commands aMUD adds; cMUD 3.34 does not have them.
 
 **Examples:** `#CLAUDE`, `#CLAUDE write a trigger that eats bread when I'm hungry`
 
+
+### #RUN
+
+**Syntax:** `#RUN roomkey [zone]` or `#RUN path`
+
+- **Min. abbreviation:** `#RUN`
+- **Params:** p1 `Name` — a room (as `#WALK`) or a speedwalk path; p2 `String` (optional) — the zone
+
+**Semantics**
+
+- As `#WALK`, but the path goes to the MUD with its own speedwalk command: the session's run command (Map Preferences › Speedwalking, the mapper configuration wizard, or Preferences › Scripting › Speedwalk run command), e.g. `run` makes `#RUN temple` send `run 3en`. Runs of two or more directions go as one command; doors, portals and other commands are sent between them as themselves.
+- `%1` in the run command marks where the path goes (`#%1` sends `#3en`); without it the path follows a space.
+- A path that is not a room (`#RUN 2n3s6e`, or a stored path's name) is sent the same way.
+- Without a run command it is `#WALK` (for a path: a speedwalk, a line per step). `#WALK` and speedwalks (`.2n3e`) never use the run command.
+- The mapper follows every step, as with `#WALK`. In Slow walk mode `#RUN` walks as a Safe walk when a run command is set (the MUD walks the whole run at once).
+
+**Examples:** `#RUN temple`, `#RUN 2n3s6e`

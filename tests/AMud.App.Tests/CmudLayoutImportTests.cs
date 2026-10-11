@@ -9,7 +9,7 @@ namespace AMud.App.Tests;
 /// <summary>cMUD's docking layout files (.xly, docs/formats/cmud-other-files.md §3) as aMUD layouts.</summary>
 public class CmudLayoutImportTests
 {
-    /// <summary>The shape of references/aardwolf/aardwolf.xly (attributes cut down to the ones read).</summary>
+    /// <summary>The shape of testData/aardwolf/aardwolf.xly (attributes cut down to the ones read).</summary>
     private const string Sample = """
         <?xml version="1.0"?>
         <Docking Version="8" FormPlacementInfo.Bounds="2;2;987;570">
@@ -101,10 +101,10 @@ public class CmudLayoutImportTests
         string? path = null;
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null && path is null; d = d.Parent)
         {
-            var candidate = Path.Combine(d.FullName, "references", "aardwolf", "aardwolf.xly");
+            var candidate = Path.Combine(d.FullName, "testData", "aardwolf", "aardwolf.xly");
             if (File.Exists(candidate)) path = candidate;
         }
-        Assert.SkipWhen(path is null, "references/aardwolf/aardwolf.xly is not present");
+        Assert.SkipWhen(path is null, "testData/aardwolf/aardwolf.xly is not present");
         var state = CmudLayoutImport.Read(path!, "Aardwolf")!;
         var ids = new List<string>();
         void Walk(LayoutNode? n)
@@ -155,10 +155,10 @@ public class CmudLayoutImportTests
         string? dir = null;
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null && dir is null; d = d.Parent)
         {
-            var candidate = Path.Combine(d.FullName, "references", "new-cmud", "CMUD");
+            var candidate = Path.Combine(d.FullName, "testData", "new-cmud", "CMUD");
             if (Directory.Exists(candidate)) dir = candidate;
         }
-        Assert.SkipWhen(dir is null, "references/new-cmud/CMUD is not present");
+        Assert.SkipWhen(dir is null, "testData/new-cmud/CMUD is not present");
         var state = CmudLayoutImport.Read(Path.Combine(dir!, "Aardwolf", "Aardwolf.xly"), "Aardwolf")!;
         Assert.Equal(ToolIds.Output, Assert.Single(state.Root!.Items!).Id);
         Assert.Equal([ToolIds.Map, "window:clantalk", "window:auction", "window:wangrp"], state.Windows.Select(w => w.Root!.Items![0].Id));

@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace AMud.Import.Tests.Support;
 
-/// <summary>Locates the local-only reference samples (references/ is git-ignored and never copied into tests).</summary>
+/// <summary>Locates the local-only reference samples (testData/, a static snapshot of references/, is git-ignored and never committed).</summary>
 internal static class Samples
 {
     public static string? RepoRoot { get; } = FindRepoRoot();
@@ -17,7 +17,7 @@ internal static class Samples
     }
 
     /// <summary>
-    /// The nearest <c>references</c> folder above the test binaries: the repository's own, or, in a git worktree that has
+    /// The nearest <c>testData</c> folder above the test binaries: the repository's own, or, in a git worktree that has
     /// none (worktrees live under the main checkout), the main checkout's.
     /// </summary>
     public static string? References { get; } = FindReferences();
@@ -26,7 +26,7 @@ internal static class Samples
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
         {
-            var candidate = Path.Combine(d.FullName, "references");
+            var candidate = Path.Combine(d.FullName, "testData");
             if (Directory.Exists(candidate)) return candidate;
         }
         return null;
@@ -43,7 +43,7 @@ internal static class Samples
     public static string? AardwolfDir => Dir("aardwolf");
     public static string? ForumXmlDir => Dir("extracted", "forum-xml");
 
-    /// <summary>The user's 2021 cMUD data folder (<c>references/new-cmud/CMUD</c>): session files, packages, the map.</summary>
+    /// <summary>The user's 2021 cMUD data folder (<c>testData/new-cmud/CMUD</c>): session files, packages, the map.</summary>
     public static string? CmudFolder => Dir("new-cmud", "CMUD");
 
     /// <summary>The 2021 Aardwolf session directory inside <see cref="CmudFolder"/>.</summary>
@@ -109,6 +109,6 @@ public sealed class SamplesFactAttribute : FactAttribute
 {
     public SamplesFactAttribute(string relativeDir)
     {
-        if (Samples.Dir(relativeDir.Split('/')) is null) Skip = $"references/{relativeDir} not present (local-only samples).";
+        if (Samples.Dir(relativeDir.Split('/')) is null) Skip = $"testData/{relativeDir} not present (local-only samples).";
     }
 }

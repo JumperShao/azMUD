@@ -11,7 +11,7 @@ using Xunit.Abstractions;
 
 namespace AMud.Import.Tests;
 
-/// <summary>Integration tests over the local-only real cMUD packages in references/ (skipped when absent).</summary>
+/// <summary>Integration tests over the local-only real cMUD packages in testData/ (skipped when absent).</summary>
 public sealed class SamplePackageTests
 {
     private readonly ITestOutputHelper _out;
@@ -197,7 +197,7 @@ public sealed class SamplePackageTests
     }
 
     /// <summary>
-    /// The user's 2021 cMUD 3.34 session package (<c>references/new-cmud/CMUD/Aardwolf/Aardwolf.pkg</c>), the first sample
+    /// The user's 2021 cMUD 3.34 session package (<c>testData/new-cmud/CMUD/Aardwolf/Aardwolf.pkg</c>), the first sample
     /// with multi-state triggers, GMCP triggers, paths, functions, a menu item, record variables with a JSON form and
     /// Use Default variables (docs/formats/cmud-package-pkg.md §10).
     /// </summary>

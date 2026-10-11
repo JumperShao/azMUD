@@ -7,7 +7,7 @@ using Xunit.Abstractions;
 namespace AMud.Mapper.Tests;
 
 /// <summary>
-/// Integration tests against the real cMUD maps in <c>references/</c> (local only, never committed). They return early
+/// Integration tests against the real cMUD maps in <c>testData/</c> (local only, never committed). They return early
 /// (reported as passed with a note) when the files are not present.
 /// </summary>
 [Collection(ReferenceMapCollection.Name)]
@@ -23,7 +23,7 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         var path = TestMaps.Reference(TestMaps.AardMap2009);
         if (path is null)
         {
-            output.WriteLine("references/AardMap.dbm not present; skipped.");
+            output.WriteLine("testData/AardMap.dbm not present; skipped.");
             return;
         }
         var map = new MapService(MapDatabase.Load(path), AMud.Mapper.Directions.DirectionTable.English);
@@ -52,7 +52,7 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         var path = TestMaps.Reference(TestMaps.AardMap2009);
         if (path is null)
         {
-            output.WriteLine("references/AardMap.dbm not present; skipped.");
+            output.WriteLine("testData/AardMap.dbm not present; skipped.");
             return;
         }
         MapDatabase.Load(path); // warm-up (JIT, SQLite init)
@@ -113,7 +113,7 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         var path = TestMaps.Reference(TestMaps.AardMap2009);
         if (path is null)
         {
-            output.WriteLine("references/AardMap.dbm not present; skipped.");
+            output.WriteLine("testData/AardMap.dbm not present; skipped.");
             return;
         }
         var db = MapDatabase.Load(path);
@@ -157,7 +157,7 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         var path = TestMaps.Reference("Aardwolf.dbm");
         if (path is null)
         {
-            output.WriteLine("references/Aardwolf.dbm not present; skipped.");
+            output.WriteLine("testData/Aardwolf.dbm not present; skipped.");
             return;
         }
         var sw = Stopwatch.StartNew();
@@ -173,7 +173,7 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         Assert.Equal(22903, db.GetRoom(1)!.Vnum);
     }
 
-    /// <summary>The user's 2021 cMUD 3.34 map (references/new-cmud/CMUD/Aardwolf/Aardwolf.dbm; docs/formats/cmud-map-dbm.md §15).</summary>
+    /// <summary>The user's 2021 cMUD 3.34 map (testData/new-cmud/CMUD/Aardwolf/Aardwolf.dbm; docs/formats/cmud-map-dbm.md §15).</summary>
     private const string Map2021 = "new-cmud/CMUD/Aardwolf/Aardwolf.dbm";
 
     [Fact]
@@ -182,7 +182,7 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         var path = TestMaps.Reference(Map2021);
         if (path is null)
         {
-            output.WriteLine($"references/{Map2021} not present; skipped.");
+            output.WriteLine($"testData/{Map2021} not present; skipped.");
             return;
         }
         MapDatabase.Load(path); // warm-up
@@ -197,14 +197,14 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         output.WriteLine($"2021 Aardwolf.dbm: {db.Rooms.Count} rooms, {db.Exits.Count} exits, {db.Zones.Count} zones loaded in {best} ms (best of 3)");
         Assert.True(best < 1500, $"the fastest of three loads took {best} ms");
 
-        // The counts of the file as cMUD left it (29 April 2021). It is the user's live map, so a session may have added
-        // rows since: exits are counted up to cMUD's last id and the id counters may only have grown.
-        Assert.Equal(11554, db.Rooms.Count(r => r.Id < 11937));
-        Assert.Equal(42825, db.Exits.Count(e => e.Id < 44748));
+        // The counts of the testData snapshot (12 October 2026). cMUD left it with 11,554 rooms, 42,825 exits and 11
+        // portals (29 April 2021); aMUD sessions on the user's live copy have deleted a room and added a portal since.
+        Assert.Equal(11553, db.Rooms.Count(r => r.Id < 11937));
+        Assert.Equal(42820, db.Exits.Count(e => e.Id < 44748));
         Assert.Equal(211, db.Zones.Count);
         Assert.Equal(67, db.RoomKinds.Count);
         Assert.Equal(3, db.ExitKinds.Count);
-        Assert.Equal(11, db.Portals.Count);
+        Assert.Equal(12, db.Portals.Count);
         Assert.Empty(db.Labels);
         Assert.Empty(db.Notes);
         Assert.Empty(db.Favorites);
@@ -212,14 +212,14 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         Assert.True(db.Version.GetCounter("ExitID") >= 44748);
         Assert.True(db.Version.GetCounter("PortalID") >= 13);
 
-        // Flag 1024 is "real vNum" (Map Preferences › Appearance › "Color rooms without Real vNum"): the 11,541 rooms that
+        // Flag 1024 is "real vNum" (Map Preferences › Appearance › "Color rooms without Real vNum"): the 11,540 rooms that
         // have it carry the MUD's room number, unique across the map; the 13 without it have RefNum = ObjId (auto-numbered)
         // or none, apart from one leftover "Delete Me" room.
         // (Rooms a later session changed are left out: on 1 October 2026 one gave room 5993 room 803's vnum.)
         var real = db.Rooms.Where(r => r.Id < 11937 && r.Flags.HasFlag(RoomFlags.RealVnum)).ToList();
-        Assert.Equal(11541, real.Count);
+        Assert.Equal(11540, real.Count);
         var asCmudLeftThem = real.Where(r => string.CompareOrdinal(r.Modified, "2021-05") < 0).ToList();
-        Assert.True(asCmudLeftThem.Count >= 11540);
+        Assert.Equal(11539, asCmudLeftThem.Count);
         Assert.Equal(asCmudLeftThem.Count, asCmudLeftThem.Select(r => r.Vnum).Distinct().Count());
         var unflagged = db.Rooms.Where(r => r.Id < 11937 && !r.Flags.HasFlag(RoomFlags.RealVnum)).ToList();
         Assert.Equal(13, unflagged.Count);
@@ -251,7 +251,7 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         var path = TestMaps.Reference(Map2021);
         if (path is null)
         {
-            output.WriteLine($"references/{Map2021} not present; skipped.");
+            output.WriteLine($"testData/{Map2021} not present; skipped.");
             return;
         }
         var map = new MapService(MapDatabase.Load(path), AMud.Mapper.Directions.DirectionTable.English);
@@ -273,12 +273,12 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         var path = TestMaps.Reference(Map2021);
         if (path is null)
         {
-            output.WriteLine($"references/{Map2021} not present; skipped.");
+            output.WriteLine($"testData/{Map2021} not present; skipped.");
             return;
         }
         var copy = TestMaps.TempPath("aardwolf-2021-copy");
         Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-        File.Copy(path, copy);
+        File.WriteAllBytes(copy, File.ReadAllBytes(path));
         try
         {
             var service = MapService.Open(copy);
@@ -290,7 +290,7 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
             Assert.Equal("Edited by aMUD", re.GetRoom(10)!.Name);
             Assert.Contains("note from aMUD", re.GetRoom(10)!.NoteText);
             Assert.Equal(counts, (re.Rooms.Count, re.Exits.Count, re.Portals.Count));
-            Assert.Equal(11541, re.Rooms.Count(r => r.Id < 11937 && r.Flags.HasFlag(RoomFlags.RealVnum)));
+            Assert.Equal(11540, re.Rooms.Count(r => r.Id < 11937 && r.Flags.HasFlag(RoomFlags.RealVnum)));
             // This file's booleans: KindTbl/ExitKindTbl.DrawDef are integers, ObjectTbl.Deleted is 'N'; both kept.
             Assert.Equal("integer", TestMaps.Scalar(copy, "SELECT typeof(DrawDef) FROM KindTbl LIMIT 1"));
             Assert.Equal("N", TestMaps.Scalar(copy, "SELECT Deleted FROM ObjectTbl WHERE ObjId = 10"));
@@ -310,12 +310,12 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         var path = TestMaps.Reference("Aardwolf.dbm");
         if (path is null)
         {
-            output.WriteLine("references/Aardwolf.dbm not present; skipped.");
+            output.WriteLine("testData/Aardwolf.dbm not present; skipped.");
             return;
         }
         var copy = TestMaps.TempPath("aardwolf-copy");
         Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-        File.Copy(path, copy);
+        File.WriteAllBytes(copy, File.ReadAllBytes(path));
         var service = MapService.Open(copy);
         var room = service.Database.GetRoom(1)!;
         service.SetRoomProperty(room.Id, "name", "Edited by aMUD");

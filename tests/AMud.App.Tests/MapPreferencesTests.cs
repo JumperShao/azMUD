@@ -92,7 +92,7 @@ public class MapPreferencesTests
         Assert.Contains("MapCapture", mapperPrefs);
         Assert.Contains("MapCmudColors", mapperPrefs);
         Assert.Contains("GmcpRoomPackage", mapperPrefs);
-        string[] alsoInPreferences = ["WalkTimeout", "AbortWalk"];
+        string[] alsoInPreferences = ["WalkTimeout", "AbortWalk", "SpeedwalkRun"];
         Assert.Equal(mapProperties.Concat(mapperPrefs).Concat(alsoInPreferences).Order(StringComparer.OrdinalIgnoreCase),
             shown.Order(StringComparer.OrdinalIgnoreCase));
 
@@ -113,7 +113,7 @@ public class MapPreferencesTests
             "GridXInc", "GridYInc"], byTab["Interface/Interface"]);
         Assert.Equal(["DoorString", "LockedDoorString", "DefDoor", "SendDoorDir", "LookCommand", "AutoDoor"], byTab["Strings and Doors/Strings and Doors"]);
         Assert.Equal(["MapWalkMode", "MapStepConfirm", "DoubleSpeed", "WalkRefresh", "ShowPath", "SaveDoorPath", "WarnWalk", "MapUseVnum",
-            "MapSafeBurst", "WarnWalkSteps", "MapRecordVnums", "WalkTimeout", "AbortWalk"], byTab["Speedwalking/Speedwalking"]);
+            "MapSafeBurst", "SpeedwalkRun", "WarnWalkSteps", "MapRecordVnums", "WalkTimeout", "AbortWalk"], byTab["Speedwalking/Speedwalking"]);
 
         // cMUD's labels, and aMUD's own options marked; the IDs say where the value is kept.
         Assert.Equal("Show untested links as gray", vm.Item("ShowTested")!.Label);

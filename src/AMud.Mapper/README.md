@@ -409,10 +409,11 @@ numbers, the exit keyword and the prompt trigger pattern (uint16-length strings)
 (version 214) layout, reporting blank files (the 2009 ones) and unknown layouts instead of guessing.
 
 The reference tests (`ReferenceMapTests`, `CmudConfigFileTests`) load the user's 2021 map
-(`references/new-cmud/CMUD/Aardwolf/Aardwolf.dbm`, 11,554 rooms with real vnums, 42,825 exits, 211 zones, 11 portals;
-docs/formats/cmud-map-dbm.md §15) in about 0.6 s, check its invariants, follow the MUD on it by GMCP room number, save an
-edited copy, and read its `.ini` and `.zfg`. `TestMaps.Reference` finds `references/` in the checkout or, from a git
-worktree, in the main checkout above it.
+(`testData/new-cmud/CMUD/Aardwolf/Aardwolf.dbm`, a snapshot of 12 October 2026: 11,553 rooms, 42,820 exits, 211 zones, 12
+portals; cMUD left 11,554, 42,825 and 11; docs/formats/cmud-map-dbm.md §15) in about 0.6 s, check its invariants, follow
+the MUD on it by GMCP room number, save an edited copy, and read its `.ini` and `.zfg`. `TestMaps.Reference` finds
+`testData/` (the static, git-ignored snapshot of `references/`) in the checkout or, from a git worktree, in the main
+checkout above it.
 
 ## Storage fidelity
 

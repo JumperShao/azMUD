@@ -15,7 +15,7 @@ using Avalonia.VisualTree;
 namespace AMud.App.Tests;
 
 /// <summary>
-/// The package editor on cMUD's own sample packages (<c>references/</c>, local only; skipped when absent): each is
+/// The package editor on cMUD's own sample packages (<c>testData/</c>, local only; skipped when absent): each is
 /// imported through the app's import path, opened in the editor, and every node's panel is rendered with no binding
 /// errors; every zScript script parses without errors on the Compiled Code tab. Renders of the tree and of one setting
 /// of each kind go to <c>$AMUD_TEST_SHOTS/editor-shots/packages</c>, with a summary of what each package holds.
@@ -33,7 +33,7 @@ public class SettingsEditorSamplePackagesTests
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
-            var candidate = Path.Combine(dir.FullName, "references", relative);
+            var candidate = Path.Combine(dir.FullName, "testData", relative);
             if (File.Exists(candidate)) return candidate;
         }
         return null;
@@ -44,7 +44,7 @@ public class SettingsEditorSamplePackagesTests
     public async Task SamplePackage_RendersInTheEditor(string relative)
     {
         var path = FindReference(relative);
-        if (path is null) Assert.Skip($"references/{relative} is not present");
+        if (path is null) Assert.Skip($"testData/{relative} is not present");
 
         using var dir = new TempDir();
         var profile = new Profile { Name = Path.GetFileNameWithoutExtension(path) };

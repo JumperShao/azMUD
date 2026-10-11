@@ -52,6 +52,9 @@ public sealed class MapperConfigWizardHost
 
     /// <summary>The last GMCP room (Room.Info) the session received on this connection, or null.</summary>
     public Func<AMud.Mapper.Tracking.RoomObservation?>? LastGmcpRoom { get; init; }
+
+    /// <summary>The session's speedwalk run command (Preferences › Scripting › Speedwalk run command), or null.</summary>
+    public string? RunCommand { get; init; }
 }
 
 /// <summary>A line of the wizard's room text, with the part of the room it is (highlighted as cMUD's wizard does).</summary>
@@ -142,6 +145,7 @@ public sealed partial class MapperConfigWizardViewModel : ViewModelBase
         _host = host ?? new MapperConfigWizardHost();
         IsReconfigure = reconfigure;
         MoveCommand = _host.LastCommand is { Length: > 0 } last ? last : "south";
+        RunCommand = _host.RunCommand ?? "";
         Method = _host.CaptureMethod;
         DetectName = !reconfigure || current.CaptureName;
         DetectDescription = !reconfigure || current.CaptureDescription;
@@ -162,6 +166,12 @@ public sealed partial class MapperConfigWizardViewModel : ViewModelBase
 
     /// <summary>The move command used for the capture (stored with the session on Finish).</summary>
     public string? UsedCommand { get; private set; }
+
+    /// <summary>
+    /// Optional: the MUD's own speedwalk command (Aardwolf's <c>run</c>), used by <c>#RUN</c>: the path goes as one command
+    /// (<c>run 2n6e</c>) instead of a line per step. Stored with the session on Finish.
+    /// </summary>
+    [ObservableProperty] public partial string RunCommand { get; set; }
 
     // ------------------------------------------------------------------ steps
 

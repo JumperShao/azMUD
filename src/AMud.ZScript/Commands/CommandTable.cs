@@ -24,6 +24,7 @@ internal static partial class CommandTable
         Add(new CommandInfo("ELSEIF", "ELSEIF", [(ParamKind.Boolean, false), (ParamKind.Command, false)], '-') { IsExtension = true });
         Add(new CommandInfo("GMCP", "GMCP", [(ParamKind.String, false), (ParamKind.String, true)], '-') { IsExtension = true });
         Add(new CommandInfo("CLAUDE", "CLAUDE", [(ParamKind.String, true)], '-') { IsExtension = true });
+        Add(new CommandInfo("RUN", "RUN", [(ParamKind.Name, false), (ParamKind.String, true)], '-') { IsExtension = true });
 
         CommandRegistrations.RegisterAll();
     }

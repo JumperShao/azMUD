@@ -43,7 +43,8 @@ internal static partial class CommandRegistrations
             if (room < 0 || !state.MoveScriptingLocation(map, room, clearQueue: !noclear)) c.Warn($"room \"{c.Text(0)}\" not found");
             return Flow.Normal;
         });
-        Reg("WALK", Walk);
+        Reg("WALK", c => Walk(c, run: false));
+        Reg("RUN", Run);
         Reg("TAG", c =>
         {
             var kinds = c.Raw(0).Trim();
@@ -274,8 +275,24 @@ internal static partial class CommandRegistrations
         if (to >= 0) state.MoveScriptingLocation(map, to);
     }
 
+    /// <summary>
+    /// #RUN room [zone] | #RUN path (aMUD's): as #WALK, but the steps go with the MUD's own speedwalk command (the
+    /// session's run command: <c>run 3en</c>) in one line; a speedwalk path (<c>#RUN 2n3e</c>) is sent the same way.
+    /// Without a run command it is #WALK (a path: a speedwalk). The mapper still follows every step.
+    /// </summary>
+    private static Flow Run(CommandContext c)
+    {
+        var text = c.Text(0).Trim();
+        if (c.Host.Map is { } map && MapperState.For(c.Engine).Resolve(map, text, c.HasValue(1) ? c.Text(1) : null) >= 0)
+            return Walk(c, run: true);
+        var path = c.Engine.Speedwalk.Resolve(text).TrimStart(c.Profile.Syntax.SpeedwalkChar);
+        if (path.Length == 0) return Flow.Normal;
+        c.Engine.Speedwalk.RunWithCommand(path, c.Frame);
+        return Flow.Normal;
+    }
+
     /// <summary>#WALK room [zone]: speedwalks along the map path in the mapper's walk mode (fast, safe or slow).</summary>
-    private static Flow Walk(CommandContext c)
+    private static Flow Walk(CommandContext c, bool run)
     {
         if (RequireMap(c) is not { } map) return Flow.Normal;
         var state = MapperState.For(c.Engine);
@@ -294,14 +311,16 @@ internal static partial class CommandRegistrations
             c.Warn($"no path to room \"{c.Text(0)}\"");
             return Flow.Normal;
         }
-        var mode = map.WalkMode;
+        // #RUN: the MUD walks the whole path at once (as a Fast or Safe walk; never step by step).
+        var mode = run && c.Engine.Speedwalk.RunCommand is not null && map.WalkMode == 2 ? 1 : map.WalkMode;
         state.BeginWalk(map, target, map.FindPathRooms(from, target), slow: mode == 2);
         if (mode == 2)
         {
             c.Engine.Speedwalk.StartSlow(path, c.Frame, mapperWalk: true);
             return Flow.Normal;
         }
-        foreach (var step in path) c.Engine.SendCommand(step, c.Frame);
+        if (run) c.Engine.Speedwalk.RunWithCommand(path, c.Frame);
+        else foreach (var step in path) c.Engine.SendCommand(step, c.Frame);
         // Fast: the map moves to the destination at once; safe: the mapper follows the MUD's room output.
         if (mode == 0) map.SetCurrentRoom(target, clearQueue: true);
         return Flow.Normal;

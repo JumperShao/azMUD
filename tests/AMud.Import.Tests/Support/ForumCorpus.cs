@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace AMud.Import.Tests.Support;
 
-/// <summary>Extracts code blocks (XML exports and zScript) from the saved Zuggsoft forum / wiki pages in references/extracted/forum-xml.</summary>
+/// <summary>Extracts code blocks (XML exports and zScript) from the saved Zuggsoft forum / wiki pages in testData/extracted/forum-xml.</summary>
 internal static partial class ForumCorpus
 {
     public sealed record Block(string File, int Index, string Text)

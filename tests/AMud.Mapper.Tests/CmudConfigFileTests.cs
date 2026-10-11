@@ -69,7 +69,7 @@ public sealed class CmudConfigFileTests(ITestOutputHelper output)
         var path = TestMaps.Reference("new-cmud/CMUD/Aardwolf/aardwolf.zfg");
         if (path is null)
         {
-            output.WriteLine("references/new-cmud/CMUD/Aardwolf/aardwolf.zfg not present; skipped.");
+            output.WriteLine("testData/new-cmud/CMUD/Aardwolf/aardwolf.zfg not present; skipped.");
             return;
         }
         var zfg = CmudMapperConfigFile.Load(path)!;
@@ -142,7 +142,7 @@ public sealed class CmudConfigFileTests(ITestOutputHelper output)
         var path = TestMaps.Reference("new-cmud/CMUD/Aardwolf/Aardwolf.dbm");
         if (path is null)
         {
-            output.WriteLine("references/new-cmud/CMUD/Aardwolf/Aardwolf.dbm not present; skipped.");
+            output.WriteLine("testData/new-cmud/CMUD/Aardwolf/Aardwolf.dbm not present; skipped.");
             return;
         }
         var p = MapPreferences.ForMap(path);

@@ -228,19 +228,26 @@ public sealed class CommandProcessorTests : ScriptTestBase
     }
 
     [Fact]
-    public void The_run_command_sends_each_run_of_directions_as_one_command_and_the_mapper_follows_every_step()
+    public void RUN_sends_each_run_of_directions_with_the_run_command_and_the_mapper_follows_every_step()
     {
         Host.FakeMap = new FakeMap();
+        Input("#run 2n3e"); // no run command: a speedwalk
+        Assert.Equal(["n", "n", "e", "e", "e"], Host.Sent);
+        Host.Sent.Clear();
+        Host.FakeMap.Moves.Clear();
         Profile.Options["pref.SpeedwalkRun"] = "run";
-        Input(".2n3s6e");
+        Input("#run 2n3s6e");
         Assert.Equal(["run 2n3s6e"], Host.Sent);
         Assert.Equal(11, Host.FakeMap.Moves.Count);
         Host.Sent.Clear();
-        Input(".2n(open door)e(knock)3w");
+        Input("#run 2n(open door)e(knock)3w");
         Assert.Equal(["run 2n", "open door", "e", "knock", "run 3w"], Host.Sent); // a single step goes as itself
         Host.Sent.Clear();
+        Input(".2n"); // speedwalks never use it
+        Assert.Equal(["n", "n"], Host.Sent);
+        Host.Sent.Clear();
         Profile.Options["pref.SpeedwalkRun"] = "#%1";
-        Input(".2s");
+        Input("#run 2s");
         Assert.Equal(["#2s"], Host.Sent);
     }
 

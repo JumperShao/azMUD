@@ -252,13 +252,13 @@ public class ExportSettingsTests
     public void Every_sample_package_round_trips_through_a_session()
     {
         var folder = FindReferences("Packages");
-        Assert.SkipWhen(folder is null, "references/Packages is not present (local-only samples)");
+        Assert.SkipWhen(folder is null, "testData/Packages is not present (local-only samples)");
         using var dir = new TempDir();
         var failures = new List<string>();
         foreach (var pkg in Directory.GetFiles(folder!, "*.pkg").Where(f => !f.EndsWith("_bak.pkg", StringComparison.OrdinalIgnoreCase)))
         {
             var copy = dir.File(Path.GetFileName(pkg));
-            File.Copy(pkg, copy);
+            File.WriteAllBytes(copy, File.ReadAllBytes(pkg));
             try
             {
                 var session = SessionWith("Game", copy);
@@ -281,7 +281,7 @@ public class ExportSettingsTests
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
         {
-            var candidate = Path.Combine(d.FullName, "references", sub);
+            var candidate = Path.Combine(d.FullName, "testData", sub);
             if (Directory.Exists(candidate)) return candidate;
         }
         return null;

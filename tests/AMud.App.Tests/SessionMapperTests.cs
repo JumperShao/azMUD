@@ -218,8 +218,8 @@ public class SessionMapperTests
     [Fact]
     public void AardMapIntegration_OpensAndFindsPaths()
     {
-        var path = FindReference("aardwolf/AardMap.dbm"); // the 2009 map as downloaded (references/AardMap.dbm may be a live map)
-        Assert.SkipWhen(path is null, "references/AardMap.dbm is not available");
+        var path = FindReference("aardwolf/AardMap.dbm"); // the 2009 map as downloaded (testData/AardMap.dbm may be a live map)
+        Assert.SkipWhen(path is null, "testData/AardMap.dbm is not available");
         using var mapper = new SessionMapper(new Profile { Name = "aard" }, dispatcher: new AMud.Client.Threading.ManualDispatcher());
         Assert.True(mapper.Open(path!));
         var map = mapper.Map!;
@@ -233,20 +233,20 @@ public class SessionMapperTests
 
     /// <summary>
     /// A temporary copy of a reference map (with its <c>.ini</c>) if it exists locally, or null: the user's maps in
-    /// <c>references/</c> are never opened in place.
+    /// <c>testData/</c> are never opened in place.
     /// </summary>
     internal static string? FindReference(string name)
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
-            var candidate = Path.Combine(dir.FullName, "references", name);
+            var candidate = Path.Combine(dir.FullName, "testData", name);
             if (!File.Exists(candidate)) continue;
             var folder = Path.Combine(Path.GetTempPath(), "amud-app-tests-refs-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
             var copy = Path.Combine(folder, Path.GetFileName(name));
-            File.Copy(candidate, copy);
+            File.WriteAllBytes(copy, File.ReadAllBytes(candidate));
             var ini = Path.ChangeExtension(candidate, ".ini");
-            if (File.Exists(ini)) File.Copy(ini, Path.ChangeExtension(copy, ".ini"));
+            if (File.Exists(ini)) File.WriteAllBytes(Path.ChangeExtension(copy, ".ini"), File.ReadAllBytes(ini));
             AppDomain.CurrentDomain.ProcessExit += (_, _) =>
             {
                 try { Directory.Delete(folder, recursive: true); }

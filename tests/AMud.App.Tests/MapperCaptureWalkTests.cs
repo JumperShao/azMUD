@@ -257,6 +257,23 @@ public class MapperCaptureWalkTests
     }
 
     [AvaloniaFact]
+    public async Task RUN_walks_with_the_run_command_and_WALK_a_line_per_step()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        h.Profile.Options[AMud.App.ViewModels.MapperViewModel.RunCommandOptionKey] = "run";
+
+        h.ViewModel.Input.Submit($"#run {h.Key(1015)}");
+        await Ui.WaitUntil(() => h.Mud.Received.Contains("run 3en"), what: $"the run sent; sent [{string.Join(", ", h.Mud.Received)}]");
+        Assert.DoesNotContain("e", h.Mud.Received);
+
+        // #WALK is unchanged: a line per step (the loopback MUD walks them).
+        h.Mapper.Map!.SetCurrentRoom(h.Key(1001));
+        h.ViewModel.Input.Submit($"#walk {h.Key(1015)}");
+        await Ui.WaitUntil(() => Moves(h, "n") == 1, what: $"the walk sent; sent [{string.Join(", ", h.Mud.Received)}]");
+        Assert.Equal(3, Moves(h, "e"));
+    }
+
+    [AvaloniaFact]
     public async Task Search_FindsRooms_ShowsAndWalks()
     {
         await using var h = await LoopbackHarness.StartAsync();

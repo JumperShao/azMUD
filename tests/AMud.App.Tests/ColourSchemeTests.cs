@@ -223,8 +223,8 @@ public class ColourSchemeTests
     {
         string? file = null;
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null && file is null; d = d.Parent)
-            if (Path.Combine(d.FullName, "references", "aardwolf", "aardwolf.pkg") is var candidate && File.Exists(candidate)) file = candidate;
-        Assert.SkipWhen(file is null, "references/aardwolf/aardwolf.pkg is not present");
+            if (Path.Combine(d.FullName, "testData", "aardwolf", "aardwolf.pkg") is var candidate && File.Exists(candidate)) file = candidate;
+        Assert.SkipWhen(file is null, "testData/aardwolf/aardwolf.pkg is not present");
         var profile = CmudPackageReader.Read(file!).Profile;
         Assert.True(CmudConfigColors.Apply(profile));
         foreach (var window in new[] { "Ftalk", "Clan", "Group", "Helper", "Personal" })
