@@ -143,6 +143,8 @@ public class EditorAssistanceTests
         Assert.Equal(("@ansiHighlight", 1), (inArgs.Name, inArgs.Argument));
         Assert.Contains("argument 2: $c", inArgs.Text, StringComparison.Ordinal);
         Assert.NotEqual("@ansiHighlight", a.SignatureAt("#say @nosuch(1)", 7, ScriptLanguage.ZScript)?.Name); // a variable, not a function
+        fn.Comment = "Highlights text in a colour"; // the Notes field comes first
+        Assert.Equal("Highlights text in a colour", a.SignatureAt("#say @ansiHighlight(\"x\", 11)", 9, ScriptLanguage.ZScript)!.Summary);
     }
 
     [Theory]

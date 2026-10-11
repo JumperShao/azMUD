@@ -347,14 +347,17 @@ public sealed partial class ScriptAssistance
 
     /// <summary>
     /// A user function's hint: <c>@name($a, $b)</c> from its declared parameters (or none), the argument the caret is in,
-    /// and the comment on its script's first line as the summary (how users describe a function), else its class.
+    /// and as the summary its Notes (the package editor's Notes field), else a comment on its script's first line, else
+    /// its class.
     /// </summary>
     private SignatureHint UserFunctionHint(FunctionSetting function, int argument)
     {
         var syntax = Syntax;
         var parameters = function.Parameters.Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
         var first = function.Script.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
-        var summary = first.StartsWith("//", StringComparison.Ordinal) ? first[2..].Trim()
+        var notes = function.Comment?.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0);
+        var summary = notes is { Length: > 0 } ? notes
+            : first.StartsWith("//", StringComparison.Ordinal) ? first[2..].Trim()
             : first.StartsWith("--", StringComparison.Ordinal) && function.Language == ScriptLanguage.Lua ? first[2..].Trim()
             : function.Parent is { Name.Length: > 0 } cls ? $"your function, in {cls.Name}" : "your function";
         var name = syntax.VariableChar + function.Name;
