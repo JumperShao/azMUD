@@ -387,7 +387,7 @@ public sealed class RenderTests(ITestOutputHelper output)
     [Fact]
     public Task Reference_maps_render_to_png() => Ui(() =>
     {
-        var aard = TestMaps.Reference("AardMap.dbm");
+        var aard = TestMaps.Reference(TestMaps.AardMap2009);
         if (aard is null)
         {
             output.WriteLine("references/AardMap.dbm not present; skipped.");
@@ -395,7 +395,7 @@ public sealed class RenderTests(ITestOutputHelper output)
         }
         Directory.CreateDirectory(OutputDir);
         var db = MapDatabase.Load(aard);
-        var prefs = MapPreferences.ForMap(Path.Combine(Path.GetDirectoryName(aard)!, "aardwolf", "AardMap.dbm"));
+        var prefs = MapPreferences.ForMap(aard); // the copy has the 2009 map's own AardMap.ini beside it
         var zones = new List<(int Zone, string Name)>();
         var home = db.GetRoom(3156)!.ZoneId;
         zones.Add((home, "traveller-crescent"));
@@ -440,7 +440,7 @@ public sealed class RenderTests(ITestOutputHelper output)
     [Fact]
     public Task Rendering_a_large_zone_is_fast() => Ui(() =>
     {
-        var aard = TestMaps.Reference("AardMap.dbm");
+        var aard = TestMaps.Reference(TestMaps.AardMap2009);
         if (aard is null) return;
         var db = MapDatabase.Load(aard);
         var largest = db.Zones.OrderByDescending(z => db.RoomsInZone(z.Id).Count).First().Id;

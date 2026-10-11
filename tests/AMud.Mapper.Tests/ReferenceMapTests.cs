@@ -20,7 +20,7 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         // unexpected. This map's RefNums are zMUD-era numbers (40919 has none; zone 285 numbers its rooms 18301, 18302…),
         // so the room number Aardwolf's GMCP sends for the entrance is another room's: 27994 (its vnum in the user's 2021
         // map) is room 33501, "Uncharted Oceans", here. The link walked must win.
-        var path = TestMaps.Reference("AardMap.dbm");
+        var path = TestMaps.Reference(TestMaps.AardMap2009);
         if (path is null)
         {
             output.WriteLine("references/AardMap.dbm not present; skipped.");
@@ -49,7 +49,7 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
     [Fact]
     public void AardMap_2009_loads_fast_with_expected_counts_and_invariants()
     {
-        var path = TestMaps.Reference("AardMap.dbm");
+        var path = TestMaps.Reference(TestMaps.AardMap2009);
         if (path is null)
         {
             output.WriteLine("references/AardMap.dbm not present; skipped.");
@@ -110,7 +110,7 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
     [Fact]
     public void AardMap_pathfinding_is_fast()
     {
-        var path = TestMaps.Reference("AardMap.dbm");
+        var path = TestMaps.Reference(TestMaps.AardMap2009);
         if (path is null)
         {
             output.WriteLine("references/AardMap.dbm not present; skipped.");

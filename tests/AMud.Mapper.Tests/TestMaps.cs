@@ -230,6 +230,12 @@ internal static class TestMaps
     /// (never copied into the repo), or null. The files in <c>references/</c> are never opened in place: a test that
     /// saved, or a bug that wrote while following, would change the user's own maps.
     /// </summary>
+    /// <summary>
+    /// cMUD's 2009 Aardwolf map as it was downloaded (28,882 rooms; never written to). Not references/AardMap.dbm: a
+    /// session may use that one as its live map, so its counts change as the user plays.
+    /// </summary>
+    public const string AardMap2009 = "aardwolf/AardMap.dbm";
+
     public static string? Reference(string fileName)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

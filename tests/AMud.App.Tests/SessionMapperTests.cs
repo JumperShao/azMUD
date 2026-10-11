@@ -218,7 +218,7 @@ public class SessionMapperTests
     [Fact]
     public void AardMapIntegration_OpensAndFindsPaths()
     {
-        var path = FindReference("AardMap.dbm");
+        var path = FindReference("aardwolf/AardMap.dbm"); // the 2009 map as downloaded (references/AardMap.dbm may be a live map)
         Assert.SkipWhen(path is null, "references/AardMap.dbm is not available");
         using var mapper = new SessionMapper(new Profile { Name = "aard" }, dispatcher: new AMud.Client.Threading.ManualDispatcher());
         Assert.True(mapper.Open(path!));
@@ -243,7 +243,7 @@ public class SessionMapperTests
             if (!File.Exists(candidate)) continue;
             var folder = Path.Combine(Path.GetTempPath(), "amud-app-tests-refs-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
-            var copy = Path.Combine(folder, name);
+            var copy = Path.Combine(folder, Path.GetFileName(name));
             File.Copy(candidate, copy);
             var ini = Path.ChangeExtension(candidate, ".ini");
             if (File.Exists(ini)) File.Copy(ini, Path.ChangeExtension(copy, ".ini"));

@@ -22,7 +22,7 @@ public sealed class MapPerformanceTests(ITestOutputHelper output)
     [Fact]
     public Task Panning_and_zooming_the_largest_zone_stays_smooth() => Ui(() =>
     {
-        var aard = TestMaps.Reference("AardMap.dbm");
+        var aard = TestMaps.Reference(TestMaps.AardMap2009);
         if (aard is null)
         {
             output.WriteLine("references/AardMap.dbm not present; skipped.");
