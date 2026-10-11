@@ -117,6 +117,22 @@ public abstract partial class SettingNodeViewModel : ViewModelBase
 
     public bool IsExpanded { get => _isExpanded; set => SetProperty(ref _isExpanded, value); }
 
+    /// <summary>The row's level in the tree (its indent): 0 for <see cref="SettingsEditorViewModel.TreeRoots"/> (<see cref="SettingTreeRows"/>).</summary>
+    public int TreeDepth { get => _treeDepth; internal set => SetProperty(ref _treeDepth, value); }
+
+    /// <summary>The row has an expander: a class with something in it the tree shows (<see cref="SettingTreeRows"/>).</summary>
+    public bool HasTreeChildren { get => _hasTreeChildren; internal set => SetProperty(ref _hasTreeChildren, value); }
+
+    private int _treeDepth;
+    private bool _hasTreeChildren;
+
+    /// <summary>The tree's rows (<see cref="SettingTreeRows"/>) follow the changes that add, remove or move rows.</summary>
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is nameof(IsExpanded) or nameof(IsVisibleInTree) or nameof(TreeChildren)) Owner.InvalidateTreeRows();
+    }
+
     /// <summary>
     /// Shown in the tree: false for a class with the cMUD <c>hidden</c> option (<see cref="ClassFlags.Hidden"/>), unless
     /// the editor's "Show hidden" is on. Its contents are hidden with it.
@@ -476,6 +492,7 @@ public sealed class ClassNodeViewModel : SettingNodeViewModel
             node.Parent = this;
             Children.Add(node);
         }
+        Children.CollectionChanged += (_, _) => owner.InvalidateTreeRows();
     }
 
     /// <summary>The live class.</summary>

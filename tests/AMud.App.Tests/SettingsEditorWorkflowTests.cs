@@ -665,10 +665,10 @@ public class SettingsEditorWorkflowTests
         Assert.True(window.FindControl<Avalonia.Controls.Button>("NewButton")!.Flyout!.IsOpen);
         window.FindControl<Avalonia.Controls.Button>("NewButton")!.Flyout!.Hide();
 
-        var tree = window.FindControl<TreeView>("Tree")!;
+        var tree = window.FindControl<ListBox>("Tree")!;
         r.Editor.Selected = r.Node<MacroNodeViewModel>();
         Ui.Drain();
-        tree.GetVisualDescendants().OfType<TreeViewItem>().First(i => i.DataContext is MacroNodeViewModel).Focus();
+        tree.GetVisualDescendants().OfType<ListBoxItem>().First(i => i.DataContext is MacroNodeViewModel).Focus();
         window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
         Ui.Drain();
         Assert.Equal(1, answers);

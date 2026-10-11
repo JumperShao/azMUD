@@ -162,7 +162,7 @@ public class PackageEditorTreeMenuTests
         using var rig = new Rig();
         rig.Select("top");
         var node = rig.Node("eb");
-        var row = rig.Window.GetVisualDescendants().OfType<TreeViewItem>().First(i => ReferenceEquals(i.DataContext, node));
+        var row = rig.Window.FindControl<ListBox>("Tree")!.GetVisualDescendants().OfType<ListBoxItem>().First(i => ReferenceEquals(i.DataContext, node));
         var at = row.TranslatePoint(new Point(60, 10), rig.Window)!.Value;
         rig.Window.MouseDown(at, MouseButton.Right);
         rig.Window.MouseUp(at, MouseButton.Right);

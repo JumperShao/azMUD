@@ -144,6 +144,69 @@
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="avares://AMud.App/Views/SettingEditorTemplates.axaml" />
       </ResourceDictionary.MergedDictionaries>
+      <!-- The tree's rows (a ListBox's items) drawn as a TreeView's: the Fluent TreeViewItem's brushes and border. -->
+      <ControlTheme x:Key="SettingsTreeRow" TargetType="ListBoxItem">
+        <Setter Property="Background" Value="{DynamicResource TreeViewItemBackground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TreeViewItemBorderBrush}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource TreeViewItemBorderThemeThickness}" />
+        <Setter Property="Foreground" Value="{DynamicResource TreeViewItemForeground}" />
+        <Setter Property="MinHeight" Value="24" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border Name="PART_LayoutRoot" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" MinHeight="{TemplateBinding MinHeight}">
+              <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </Border>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover /template/ Border#PART_LayoutRoot">
+          <Setter Property="Background" Value="{DynamicResource TreeViewItemBackgroundPointerOver}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource TreeViewItemBorderBrushPointerOver}" />
+        </Style>
+        <Style Selector="^:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+          <Setter Property="Foreground" Value="{DynamicResource TreeViewItemForegroundPointerOver}" />
+        </Style>
+        <Style Selector="^:selected /template/ Border#PART_LayoutRoot">
+          <Setter Property="Background" Value="{DynamicResource TreeViewItemBackgroundSelected}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource TreeViewItemBorderBrushSelected}" />
+        </Style>
+        <Style Selector="^:selected /template/ ContentPresenter#PART_ContentPresenter">
+          <Setter Property="Foreground" Value="{DynamicResource TreeViewItemForegroundSelected}" />
+        </Style>
+        <Style Selector="^:selected:pointerover /template/ Border#PART_LayoutRoot">
+          <Setter Property="Background" Value="{DynamicResource TreeViewItemBackgroundSelectedPointerOver}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource TreeViewItemBorderBrushSelectedPointerOver}" />
+        </Style>
+        <Style Selector="^:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+          <Setter Property="Foreground" Value="{DynamicResource TreeViewItemForegroundSelectedPointerOver}" />
+        </Style>
+      </ControlTheme>
+      <!-- A class row's expander, as a TreeView's: ▸ collapsed, ▾ expanded. Not focusable: the keys work on the row. -->
+      <ControlTheme x:Key="SettingsTreeChevron" TargetType="ToggleButton">
+        <Setter Property="Width" Value="12" />
+        <Setter Property="Height" Value="12" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border Background="{TemplateBinding Background}" Width="{TemplateBinding Width}" Height="{TemplateBinding Height}">
+              <Path Name="ChevronPath" Data="{DynamicResource TreeViewItemCollapsedChevronPathData}" Fill="{DynamicResource TreeViewItemForeground}"
+                    Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:checked /template/ Path#ChevronPath">
+          <Setter Property="Data" Value="{DynamicResource TreeViewItemExpandedChevronPathData}" />
+        </Style>
+      </ControlTheme>
       <MenuFlyout x:Key="NewMenu" Placement="BottomEdgeAlignedLeft">
         <MenuItem Header="Alias" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Alias}">
           <MenuItem.Icon><v:KindIcon Kind="Alias" /></MenuItem.Icon>
@@ -420,28 +483,33 @@
           rather than the tree, so the tree's row styles stay out of it (its Copy to / Move to picker has a tree of its own).
         -->
         <Panel Name="TreeHost">
-          <TreeView Name="Tree" ItemsSource="{Binding TreeRoots}" SelectedItem="{Binding Selected}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-            <TreeView.Styles>
-              <Style Selector="TreeViewItem" x:DataType="vm:SettingNodeViewModel">
-                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
-                <Setter Property="IsVisible" Value="{Binding IsVisibleInTree}" />
-                <Setter Property="MinHeight" Value="24" />
-                <Setter Property="Padding" Value="2,0" />
-              </Style>
-            </TreeView.Styles>
-            <TreeView.ItemTemplate>
-              <TreeDataTemplate DataType="vm:SettingNodeViewModel" ItemsSource="{Binding TreeChildren}">
-                <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="5" Opacity="{Binding IsGreyed, Converter={x:Static v:GreyedOpacityConverter.Instance}}"
-                      Background="Transparent">
-                  <CheckBox Grid.Column="0" IsChecked="{Binding Enabled}" MinWidth="0" MinHeight="0" Padding="0" ToolTip.Tip="Enabled" />
-                  <v:KindIcon Grid.Column="1" Kind="{Binding Kind}" Width="16" Height="16" VerticalAlignment="Center" ToolTip.Tip="{Binding KindName}" />
-                  <TextBlock Grid.Column="2" Text="{Binding Label}" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="3" Classes="detail" Text="{Binding Detail}" />
-                  <TextBlock Grid.Column="4" Classes="modifiedDot" Text="●" IsVisible="{Binding IsModified}" ToolTip.Tip="Unsaved changes" />
-                </Grid>
-              </TreeDataTemplate>
-            </TreeView.ItemTemplate>
-          </TreeView>
+          <!--
+            The tree is a virtualizing list of its rows (SettingTreeRows: the visible nodes depth first, expanded classes
+            followed by their contents), so only the rows on screen are built; each row is indented by its depth and a class
+            has its expander. The rows look as a TreeView's do (SettingsTreeRow, SettingsTreeChevron). The selection follows
+            the editor's both ways in the code-behind (a row collapsed out of sight keeps the editor's selection).
+          -->
+          <ListBox Name="Tree" Classes="settingsTree" ItemsSource="{Binding TreeRows.Rows}" ItemContainerTheme="{StaticResource SettingsTreeRow}"
+                   SelectionMode="Single" Background="Transparent" BorderThickness="0" Padding="0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="vm:SettingNodeViewModel">
+                <DockPanel Margin="{Binding TreeDepth, Converter={x:Static v:TreeIndentConverter.Instance}}">
+                  <Panel DockPanel.Dock="Left" Width="12" Margin="12,0">
+                    <ToggleButton Theme="{StaticResource SettingsTreeChevron}" IsChecked="{Binding IsExpanded}" IsVisible="{Binding HasTreeChildren}" />
+                  </Panel>
+                  <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="5" Margin="2,0" Opacity="{Binding IsGreyed, Converter={x:Static v:GreyedOpacityConverter.Instance}}"
+                        Background="Transparent">
+                    <CheckBox Grid.Column="0" IsChecked="{Binding Enabled}" MinWidth="0" MinHeight="0" Padding="0" ToolTip.Tip="Enabled" />
+                    <v:KindIcon Grid.Column="1" Kind="{Binding Kind}" Width="16" Height="16" VerticalAlignment="Center" ToolTip.Tip="{Binding KindName}" />
+                    <TextBlock Grid.Column="2" Text="{Binding Label}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Classes="detail" Text="{Binding Detail}" />
+                    <TextBlock Grid.Column="4" Classes="modifiedDot" Text="●" IsVisible="{Binding IsModified}" ToolTip.Tip="Unsaved changes" />
+                  </Grid>
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
         </Panel>
       </DockPanel>
 
@@ -539,15 +607,31 @@
           <Border BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="0,1,0,0">
             <Panel>
               <ContentControl Content="{Binding Selected}" ContentTemplate="{StaticResource MainSelector}" IsVisible="{Binding IsScriptTab}" />
-              <Panel IsVisible="{Binding IsPatternTab}">
-                <v:PatternWizardView DataContext="{Binding PatternWizard}" />
-              </Panel>
-              <Panel IsVisible="{Binding IsWizardTab}">
-                <v:ScriptWizardView DataContext="{Binding ScriptWizard}" />
-              </Panel>
-              <Panel IsVisible="{Binding IsTestTab}">
-                <v:TriggerTesterView DataContext="{Binding TriggerTester}" />
-              </Panel>
+              <!--
+                The tabs not shown first are built the first time they are shown (a hidden ContentControl does not apply its
+                template, so its content's view is not made): opening the editor does not wait for them.
+              -->
+              <ContentControl IsVisible="{Binding IsPatternTab}" Content="{Binding PatternWizard}">
+                <ContentControl.ContentTemplate>
+                  <DataTemplate x:DataType="vm:PatternWizardViewModel">
+                    <v:PatternWizardView />
+                  </DataTemplate>
+                </ContentControl.ContentTemplate>
+              </ContentControl>
+              <ContentControl IsVisible="{Binding IsWizardTab}" Content="{Binding ScriptWizard}">
+                <ContentControl.ContentTemplate>
+                  <DataTemplate x:DataType="vm:ScriptWizardViewModel">
+                    <v:ScriptWizardView />
+                  </DataTemplate>
+                </ContentControl.ContentTemplate>
+              </ContentControl>
+              <ContentControl IsVisible="{Binding IsTestTab}" Content="{Binding TriggerTester}">
+                <ContentControl.ContentTemplate>
+                  <DataTemplate x:DataType="vm:TriggerTesterViewModel">
+                    <v:TriggerTesterView />
+                  </DataTemplate>
+                </ContentControl.ContentTemplate>
+              </ContentControl>
 
               <!-- Compiled Code -->
               <ScrollViewer IsVisible="{Binding IsCompiledTab}" Padding="12,10">

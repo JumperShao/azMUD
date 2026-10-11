@@ -106,6 +106,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         _refreshTimer.Stop();
         KindFilters = Enum.GetValues<SettingKind>().Select(k => new KindFilterViewModel(k, this)).ToList();
         Nodes = [];
+        InitTreeRows();
         BuildTree();
         foreach (var n in Nodes.OfType<ClassNodeViewModel>()) n.IsExpanded = true;
         RefreshPackages();

@@ -65,8 +65,8 @@ public class ClaudePaneTests(ITestOutputHelper output)
         Assert.False(tab.Layout.IsOpen(tab.Layout.Claude)); // not the session window's
         Assert.Equal("Food", tab.ClaudeChat.SelectedClass);
         // The editor's own panels still work (they kept their names and their data context).
-        Assert.Same(editor, window.FindControl<TreeView>("Tree")!.DataContext);
-        Assert.True(window.FindControl<TreeView>("Tree")!.IsEffectivelyVisible);
+        Assert.Same(editor, window.FindControl<ListBox>("Tree")!.DataContext);
+        Assert.True(window.FindControl<ListBox>("Tree")!.IsEffectivelyVisible);
 
         // Auto Hide, bottom, close: and the next editor window opens it where it was.
         window.ClaudeDock.Pin();

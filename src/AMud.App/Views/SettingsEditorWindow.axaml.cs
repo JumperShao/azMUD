@@ -67,6 +67,8 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
         AddHandler(LostFocusEvent, (_, _) => ViewModel?.EndTyping(), RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerPressedEvent, (_, e) => LastModifiers = e.KeyModifiers, RoutingStrategies.Tunnel, handledEventsToo: true);
         Tree.AddHandler(KeyDownEvent, OnTreeKeyDown, RoutingStrategies.Tunnel);
+        Tree.SelectionChanged += OnTreeSelectionChanged;
+        Tree.DoubleTapped += OnTreeDoubleTapped;
         Tree.AddHandler(PointerPressedEvent, OnTreePointerPressed, RoutingStrategies.Tunnel);
         Tree.AddHandler(PointerMovedEvent, OnTreePointerMoved, RoutingStrategies.Tunnel);
         Tree.AddHandler(PointerReleasedEvent, (_, _) => ResetDrag(), RoutingStrategies.Tunnel);
@@ -218,12 +220,111 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
     {
         if (ViewModel is not { } vm || e.Source is TextBox) return;
         // Keys in the right-click menu (its Copy to / Move to picker has a tree of its own) route through the tree too.
-        if ((e.Source as Visual)?.FindAncestorOfType<TreeView>(includeSelf: true) != Tree) return;
+        if ((e.Source as Visual)?.FindAncestorOfType<ListBox>(includeSelf: true) != Tree) return;
         var delete = e.Key == Key.Delete || (e.Key == Key.Back && (e.KeyModifiers == CommandModifier || e.KeyModifiers == KeyModifiers.None));
         if (delete && vm.DeleteCommand.CanExecute(null))
         {
             vm.DeleteCommand.Execute(null);
             e.Handled = true;
+        }
+        else if (e.KeyModifiers == KeyModifiers.None && vm.Selected is { } node)
+            e.Handled = TreeKey(vm, node, e.Key);
+    }
+
+    /// <summary>
+    /// A tree's keys on the selected row (Up, Down, Home, End and the page keys are the list's own): → expands a class, or
+    /// goes to its first row; ← collapses it, or goes to the class the row is in; Enter expands or collapses; + and −
+    /// expand and collapse; * expands everything inside.
+    /// </summary>
+    private bool TreeKey(SettingsEditorViewModel vm, SettingNodeViewModel node, Key key)
+    {
+        var rows = vm.TreeRows.Rows;
+        switch (key)
+        {
+            case Key.Right when node.HasTreeChildren && !node.IsExpanded:
+            case Key.Add when node.HasTreeChildren:
+                node.IsExpanded = true;
+                return true;
+            case Key.Right when node.HasTreeChildren:
+                vm.TreeRows.Refresh();
+                var at = rows.IndexOf(node);
+                if (at >= 0 && at + 1 < rows.Count) SelectRow(rows[at + 1]);
+                return true;
+            case Key.Left when node.HasTreeChildren && node.IsExpanded:
+            case Key.Subtract when node.HasTreeChildren:
+                node.IsExpanded = false;
+                return true;
+            case Key.Left when node.Parent is { } parent && rows.Contains(parent):
+                SelectRow(parent);
+                return true;
+            case Key.Enter when node.HasTreeChildren:
+                node.IsExpanded = !node.IsExpanded;
+                return true;
+            case Key.Multiply when node.HasTreeChildren:
+                ExpandAll(node);
+                return true;
+            default:
+                return false;
+        }
+
+        static void ExpandAll(SettingNodeViewModel n)
+        {
+            n.IsExpanded = true;
+            foreach (var child in n.TreeChildren ?? []) ExpandAll(child);
+        }
+    }
+
+    /// <summary>Selects <paramref name="node"/>'s row from the keyboard: the focus goes with it, so the arrow keys go on from there.</summary>
+    private void SelectRow(SettingNodeViewModel node)
+    {
+        if (ViewModel is not { } vm) return;
+        vm.Selected = node;
+        if (Tree.ContainerFromItem(node) is { } row) row.Focus(NavigationMethod.Directional);
+        else Dispatcher.UIThread.Post(() => Tree.ContainerFromItem(node)?.Focus(NavigationMethod.Directional), DispatcherPriority.Loaded);
+    }
+
+    /// <summary>A double-click on a class's row expands or collapses it (not on its check box or expander).</summary>
+    private void OnTreeDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (e.Source is not Visual source || source.FindAncestorOfType<ToggleButton>(includeSelf: true) is not null) return;
+        if (source.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is not SettingNodeViewModel { HasTreeChildren: true } node) return;
+        node.IsExpanded = !node.IsExpanded;
+        e.Handled = true;
+    }
+
+    // ------------------------------------------------------------------ the tree's selection
+
+    private bool _syncingTreeSelection;
+
+    /// <summary>
+    /// A row clicked or reached with the keys selects its setting. A row that goes (its class collapsed, a filter) leaves
+    /// the list with nothing selected: the editor keeps its selection, as a tree keeps a collapsed item selected.
+    /// </summary>
+    private void OnTreeSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingTreeSelection || ViewModel is not { } vm) return;
+        if (Tree.SelectedItem is SettingNodeViewModel node && !ReferenceEquals(node, vm.Selected)) vm.Selected = node;
+    }
+
+    /// <summary>
+    /// The list selects the editor's selection when it has a row (after the rows are brought up to date: the selection may
+    /// have just been revealed by expanding its classes), and with <paramref name="scroll"/> scrolls it into view.
+    /// </summary>
+    private void SyncTreeSelection(bool scroll)
+    {
+        if (ViewModel is not { } vm) return;
+        var syncing = _syncingTreeSelection;
+        _syncingTreeSelection = true;
+        try
+        {
+            vm.TreeRows.Refresh();
+            var selected = vm.Selected is { } s && vm.TreeRows.Rows.Contains(s) ? s : null;
+            if (!ReferenceEquals(Tree.SelectedItem, selected)) Tree.SelectedItem = selected;
+            if (scroll && selected is not null) Tree.ScrollIntoView(selected);
+        }
+        finally
+        {
+            _syncingTreeSelection = syncing;
         }
     }
 
@@ -272,7 +373,10 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
             vm.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName is nameof(SettingsEditorViewModel.ShowTreePanel) or nameof(SettingsEditorViewModel.ShowEditorPanel)) LayoutPanels();
+                else if (args.PropertyName == nameof(SettingsEditorViewModel.Selected)) SyncTreeSelection(scroll: true);
             };
+            vm.TreeRows.Refreshed += (_, _) => SyncTreeSelection(scroll: false);
+            SyncTreeSelection(scroll: true);
             vm.LayoutRestored += (_, _) =>
             {
                 _treeWidth = DefaultTreeWidth;
@@ -487,8 +591,9 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
         LastModifiers = e.KeyModifiers;
         ResetDrag();
         if (!e.GetCurrentPoint(Tree).Properties.IsLeftButtonPressed || e.Source is not Visual source) return;
-        if (source.FindAncestorOfType<CheckBox>(includeSelf: true) is not null) return;
-        if (source.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext is not SettingNodeViewModel node) return;
+        // Not from a row's check box or expander (both toggle buttons).
+        if (source.FindAncestorOfType<ToggleButton>(includeSelf: true) is not null) return;
+        if (source.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is not SettingNodeViewModel node) return;
         _dragNode = node;
         _dragPress = e;
         _dragStart = e.GetPosition(Tree);
@@ -528,7 +633,7 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
     {
         if (ViewModel is null || e.DataTransfer.TryGetValue(SettingFormat) is not { } token || token != _dragToken) return null;
         if (_draggedNode is not { } dragged) return null;
-        var target = (e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext as SettingNodeViewModel;
+        var target = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext as SettingNodeViewModel;
         return (dragged, target);
     }
 
@@ -558,6 +663,17 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
         else Drop(null);
         e.Handled = true;
     }
+}
+
+/// <summary>A tree row's indent: 16 for each level, as a TreeView's.</summary>
+public sealed class TreeIndentConverter : IValueConverter
+{
+    public static TreeIndentConverter Instance { get; } = new();
+
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        new Thickness(value is int depth ? depth * 16 : 0, 0, 0, 0);
+
+    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
 /// <summary>Disabled settings (and the contents of disabled classes) are drawn at half opacity.</summary>

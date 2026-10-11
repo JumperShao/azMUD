@@ -157,15 +157,16 @@ public class ScriptingUiTests
         editor.Save();
         Assert.True(visible.Has(ClassFlags.Hidden));
 
-        // The tree renders the hidden class's item invisible.
+        // The tree has no row for the hidden class until Show hidden.
         var window = new SettingsEditorWindow { DataContext = editor, Width = 900, Height = 600 };
         window.Show();
         Ui.Drain();
-        var items = window.GetVisualDescendants().OfType<TreeViewItem>().ToList();
-        Assert.Contains(items, i => i.DataContext == hiddenNode && !i.IsVisible);
+        Assert.DoesNotContain(hiddenNode, editor.TreeRows.Rows);
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<ListBoxItem>(), i => i.DataContext == hiddenNode && i.IsEffectivelyVisible);
         editor.ShowHidden = true;
         Ui.Drain();
-        Assert.Contains(items, i => i.DataContext == hiddenNode && i.IsVisible);
+        Assert.Contains(hiddenNode, editor.TreeRows.Rows);
+        Assert.Contains(window.GetVisualDescendants().OfType<ListBoxItem>(), i => i.DataContext == hiddenNode && i.IsEffectivelyVisible);
         window.Close();
     }
 

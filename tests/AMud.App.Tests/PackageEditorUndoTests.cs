@@ -260,7 +260,7 @@ public class PackageEditorUndoTests
 
         // In the tree: the editor's Undo, then ⇧⌘Z its Redo.
         kk.Name = "kkx";
-        var item = window.FindControl<TreeView>("Tree")!.GetVisualDescendants().OfType<TreeViewItem>().First(i => i.DataContext == kk);
+        var item = window.FindControl<ListBox>("Tree")!.GetVisualDescendants().OfType<ListBoxItem>().First(i => i.DataContext == kk);
         item.Focus();
         Ui.Drain();
         window.KeyPress(Key.Z, Command, PhysicalKey.Z, "z");

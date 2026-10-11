@@ -645,6 +645,19 @@ public sealed partial class SettingsEditorViewModel
     /// <summary>What the tree shows at its top level.</summary>
     [ObservableProperty] public partial IEnumerable<SettingNodeViewModel> TreeRoots { get; private set; } = [];
 
+    partial void OnTreeRootsChanged(IEnumerable<SettingNodeViewModel> value) => InvalidateTreeRows();
+
+    private SettingTreeRows? _treeRows;
+
+    /// <summary>
+    /// The tree as the window lists it: <see cref="TreeRoots"/> flattened into rows (expanded classes followed by what they
+    /// show), made the first time it is asked for.
+    /// </summary>
+    public SettingTreeRows TreeRows => _treeRows ??= new SettingTreeRows(this);
+
+    /// <summary>Something the tree's rows depend on changed (nothing to do until the window asked for the rows).</summary>
+    internal void InvalidateTreeRows() => _treeRows?.Invalidate();
+
     private void UpdateTreeRoots()
     {
         IEnumerable<SettingNodeViewModel> roots;
@@ -673,6 +686,12 @@ public sealed partial class SettingsEditorViewModel
     }
 
     private readonly ObservableCollection<SettingNodeViewModel> _packageRoot = [];
+
+    private void InitTreeRows()
+    {
+        Nodes.CollectionChanged += (_, _) => InvalidateTreeRows();
+        _packageRoot.CollectionChanged += (_, _) => InvalidateTreeRows();
+    }
 
     private bool InScope(SettingNodeViewModel node) => InTab(node) && (CurrentClass is null || IsInside(node, CurrentClass));
 

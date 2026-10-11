@@ -262,7 +262,7 @@ public class PackageEditorMenuTests
             return Task.CompletedTask;
         };
         rig.Select("eb");
-        window.FindControl<TreeView>("Tree")!.Focus();
+        window.FindControl<ListBox>("Tree")!.Focus();
         await window.CopyAsync();
         Assert.Contains("<alias name=\"eb\"", rig.Clipboard);
 
@@ -367,7 +367,7 @@ public class PackageEditorMenuTests
 
         Run(Find(bar, "View", "Panels", "Tree panel"));
         Assert.Equal(0, window.TreeColumnWidth.Value);
-        Assert.False(window.FindControl<TreeView>("Tree")!.IsEffectivelyVisible);
+        Assert.False(window.FindControl<ListBox>("Tree")!.IsEffectivelyVisible);
 
         Run(Find(bar, "View", "Restore default layout"));
         Assert.True(search.IsEffectivelyVisible);

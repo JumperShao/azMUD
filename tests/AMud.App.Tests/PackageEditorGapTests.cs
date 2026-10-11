@@ -152,7 +152,7 @@ public class PackageEditorGapTests
 
         var window = Open(r.Editor);
         r.Editor.Selected = r.Node("gold");
-        window.FindControl<TreeView>("Tree")!.Focus();
+        window.FindControl<ListBox>("Tree")!.Focus();
         window.KeyPressQwerty(PhysicalKey.F8, RawInputModifiers.None);
         Ui.Drain();
         Assert.True(r.Editor.IsShowingOnly(SettingKind.Trigger));
