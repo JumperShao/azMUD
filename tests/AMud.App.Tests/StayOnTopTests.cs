@@ -315,20 +315,20 @@ public class StayOnTopTests
             return;
         }
 
-        // No separate title bar: the client area extends under it, the header is 28 high and leaves the traffic lights room.
+        // No separate title bar: the client area extends under it, the header is 36 high (level with the traffic lights) and leaves the traffic lights room.
         Assert.True(host.ExtendClientAreaToDecorationsHint);
-        Assert.Equal(28, host.ExtendClientAreaTitleBarHeightHint);
+        Assert.Equal(36, host.ExtendClientAreaTitleBarHeightHint);
         Assert.Contains("windowTitleBar", chrome.Classes);
         Assert.Contains("trafficLights", chrome.Classes);
-        Assert.Equal(28, header.Bounds.Height);
+        Assert.Equal(36, header.Bounds.Height);
         Assert.Equal(0, header.TranslatePoint(default, host)!.Value.Y);
         // The title is centred in the bar (as a macOS window title), well clear of the traffic lights, and level with them.
         var titleAt = title.TranslatePoint(default, host)!.Value;
         Assert.True(titleAt.X >= 84, $"title at {titleAt.X}: too close to the traffic lights");
         Assert.InRange(titleAt.X + title.Bounds.Width / 2, host.Bounds.Width / 2 - 50, host.Bounds.Width / 2 + 50);
-        Assert.InRange(titleAt.Y + title.Bounds.Height / 2, 13, 17);
+        Assert.InRange(titleAt.Y + title.Bounds.Height / 2, 17, 19); // level with the traffic lights
         var pin = Pin(host);
-        Assert.InRange(pin.TranslatePoint(default, host)!.Value.Y, 2, 12); // centred in the header
+        Assert.InRange(pin.TranslatePoint(default, host)!.Value.Y + pin.Bounds.Height / 2, 17, 19); // centred in the header
         using (var frame = host.CaptureRenderedFrame()) TestShots.Save(frame!, "map-floating-titlebar.png");
 
         // A double-click on the header zooms the window, and again restores it; on the map it does not.

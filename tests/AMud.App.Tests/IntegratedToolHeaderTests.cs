@@ -65,13 +65,15 @@ public class IntegratedToolHeaderTests
         Assert.False(chrome.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "PART_Title").IsEffectivelyVisible);
         var top = header.TranslatePoint(default, host)!.Value;
         Assert.InRange(top.X, 80, 100);
-        Assert.InRange(top.Y, 0, 4);
-        Assert.InRange(header.Bounds.Height, 18, 28);
+        Assert.InRange(header.Bounds.Height, 18, 36);
+        // Everything on one line with the traffic lights (centred about 18 points down): the row and the pin.
+        Assert.InRange(top.Y + header.Bounds.Height / 2, 17, 19);
         var pin = host.GetVisualDescendants().OfType<StayOnTopButton>().Single();
         Assert.True(pin.IsEffectivelyVisible);
+        Assert.InRange(pin.TranslatePoint(default, host)!.Value.Y + pin.Bounds.Height / 2, 17, 19);
         Assert.True(top.X + header.Bounds.Width <= pin.TranslatePoint(default, host)!.Value.X);
-        Assert.InRange(pane.TranslatePoint(default, host)!.Value.Y, 27, 29);
-        Assert.Equal(28, header.GetVisualAncestors().OfType<Border>().First(b => b.Name == "PART_Border").Bounds.Height);
+        Assert.InRange(pane.TranslatePoint(default, host)!.Value.Y, 35, 37);
+        Assert.Equal(36, header.GetVisualAncestors().OfType<Border>().First(b => b.Name == "PART_Border").Bounds.Height);
         SaveIfRequested(host, "claude-floating.png");
 
         // Between its buttons the row is the title bar's grip: Dock's HostWindow drags the window from there (and

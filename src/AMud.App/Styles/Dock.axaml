@@ -132,10 +132,12 @@
        so a floating panel looks like the docked one lifted out. -->
   <Style Selector="HostWindow.mac:toolwindow:toolchromecontrolswindow">
     <Setter Property="ExtendClientAreaToDecorationsHint" Value="True" />
-    <Setter Property="ExtendClientAreaTitleBarHeightHint" Value="28" />
+    <Setter Property="ExtendClientAreaTitleBarHeightHint" Value="36" />
   </Style>
+  <!-- macOS centres the traffic lights about 18 points down in an extended title bar: a 36-point header puts the title,
+       the pane's controls, the pin and the window buttons on the same line. -->
   <Style Selector="ToolChromeControl.windowTitleBar /template/ Border#PART_Border">
-    <Setter Property="Height" Value="28" />
+    <Setter Property="Height" Value="36" />
   </Style>
   <Style Selector="ToolChromeControl.windowTitleBar /template/ Grid#PART_Grip > Grid">
     <Setter Property="VerticalAlignment" Value="Center" />
@@ -149,7 +151,7 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="ToolChromeControl.windowTitleBar /template/ TextBlock#PART_Title">
-    <Setter Property="Margin" Value="0,2,0,0" />
+    <Setter Property="Margin" Value="0" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
