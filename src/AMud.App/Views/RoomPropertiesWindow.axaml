@@ -12,7 +12,7 @@
         Foreground="{DynamicResource RpForegroundBrush}"
         WindowStartupLocation="CenterOwner"
         ExtendClientAreaToDecorationsHint="{x:Static svc:PlatformInfo.IsMacOS}"
-        ExtendClientAreaTitleBarHeightHint="44">
+        ExtendClientAreaTitleBarHeightHint="{DynamicResource TitleBarHeight}">
   <!-- cMUD 3's Room Properties window (screenshots: Description, Exits, Appearance, Other, Contents, Script): the pages'
        icon tabs down the right, the map and the hint of the control under the pointer in the status bar. As in cMUD, each
        change is written to the map as it is made (a typed field shortly after the last keystroke; one undo step each), and
@@ -81,8 +81,11 @@
       <Setter Property="BorderThickness" Value="0,0,0,1" />
       <Setter Property="Height" Value="44" />
       <Setter Property="Padding" Value="20,0,16,0" />
+      <Setter Property="VerticalAlignment" Value="Top" />
     </Style>
+    <!-- macOS: the main window's title bar height, so the traffic lights and the titles are centred on one line. -->
     <Style Selector="Window.mac Border.rpHeader">
+      <Setter Property="Height" Value="{DynamicResource TitleBarHeight}" />
       <Setter Property="Padding" Value="84,0,16,0" />
     </Style>
     <Style Selector="TextBlock.pageTitle">

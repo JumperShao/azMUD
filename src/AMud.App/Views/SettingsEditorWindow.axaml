@@ -13,7 +13,7 @@
         Width="1180" Height="780" MinWidth="820" MinHeight="480"
         WindowStartupLocation="CenterOwner"
         ExtendClientAreaToDecorationsHint="{x:Static svc:PlatformInfo.IsMacOS}"
-        ExtendClientAreaTitleBarHeightHint="40">
+        ExtendClientAreaTitleBarHeightHint="{DynamicResource TitleBarHeight}">
   <!--
     macOS: no separate title bar. The client area extends under it and the toolbar row is the title bar, as in the main
     window: room on the left for the traffic lights, the window title in its free space, and its empty parts drag the
@@ -44,9 +44,10 @@
       <Setter Property="v:KindIcon.IsTinted" Value="True" />
     </Style>
     <!-- The toolbar (the title bar on macOS). -->
+    <!-- The main window's title bar height, the buttons centred in it, level with the traffic lights. -->
     <Style Selector="Window.mac Border.editorToolbar">
-      <Setter Property="Padding" Value="80,4,8,4" />
-      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="Padding" Value="80,0,8,0" />
+      <Setter Property="Height" Value="{DynamicResource TitleBarHeight}" />
     </Style>
     <Style Selector="Border.editorToolbar StackPanel.toolButton">
       <Setter Property="Orientation" Value="Horizontal" />
@@ -211,7 +212,7 @@
 
     <!-- Toolbars (View › Toolbars): New ▾ | Save changes, Revert | Delete, move, Check Syntax | search | package selector -->
     <Border Name="EditorTitleBar" DockPanel.Dock="Top" Classes="editorToolbar">
-      <DockPanel>
+      <DockPanel VerticalAlignment="Center">
         <StackPanel Name="ToolbarRight" DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
           <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding ShowSearchToolbar}">
             <!-- The search box holds, at its right, the match count and previous/next (while searching) and Names. -->

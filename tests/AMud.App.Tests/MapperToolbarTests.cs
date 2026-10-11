@@ -490,7 +490,8 @@ public class MapperToolbarTests
                 Assert.InRange(docked.Bounds.Width, 250, 700);
                 // The docked map's toolbar is one row.
                 var toolbar = docked.FindControl<WrapPanel>("ToolbarGroups")!;
-                Assert.Single(toolbar.Children.Select(g => g.TranslatePoint(default, docked)!.Value.Y).Distinct());
+                Assert.True(toolbar.Children.Select(g => g.TranslatePoint(default, docked)!.Value.Y).Distinct().Count() == 1,
+                    $"docked {docked.Bounds.Width}, toolbar {toolbar.Bounds.Width}, groups {string.Join("+", toolbar.Children.Select(g => g.Bounds.Width))}");
                 using (var frame = main.CaptureRenderedFrame()!) TestShots.Save(frame, $"map-docked-{theme}.png");
 
                 var layout = h.ViewModel.Active.Layout;

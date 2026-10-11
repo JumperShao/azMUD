@@ -10,7 +10,8 @@
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="CornerRadius" Value="5" />
       <Setter Property="Padding" Value="0" />
-      <Setter Property="Width" Value="21" />
+      <!-- Near square (cMUD's toolbar), narrow enough for the whole toolbar on one row in the default docked map. -->
+      <Setter Property="Width" Value="23" />
       <Setter Property="Height" Value="24" />
       <Setter Property="Focusable" Value="False" />
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -172,7 +173,7 @@
   <!-- A touch of room between the buttons (the split buttons' halves stay together). -->
   <Style Selector=":is(Button).mapIcon">
     <Setter Property="Theme" Value="{StaticResource MapIconButtonTheme}" />
-    <Setter Property="Margin" Value="1,0,0,0" />
+    <Setter Property="Margin" Value="0" />
   </Style>
   <Style Selector=":is(Button).mapIcon PathIcon">
     <Setter Property="Width" Value="16" />
@@ -188,7 +189,7 @@
   <!-- A split button's two halves (Set current location ▾, Zoom Out ▾): the icon, then a narrow drop-down arrow. -->
   <Style Selector="Button.mapIcon.splitMain">
     <Setter Property="CornerRadius" Value="5,0,0,5" />
-    <Setter Property="Margin" Value="1,0,0,0" />
+    <Setter Property="Margin" Value="0" />
   </Style>
   <Style Selector="Button.mapIcon.mapDrop">
     <Setter Property="Width" Value="11" />
