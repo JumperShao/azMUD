@@ -195,7 +195,7 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
     {
         if (!MapMenuInMenuBar) return;
         var panel = IsVisible
-            ? this.GetVisualDescendants().OfType<MapPanel>().FirstOrDefault(p => p.IsEffectivelyVisible)
+            ? DockChrome().OfType<MapPanel>().FirstOrDefault(p => p.IsEffectivelyVisible)
             : null;
         if (!ReferenceEquals(panel, _mapPanel))
         {
@@ -214,6 +214,24 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
         var showMap = _mapPanel is not null;
         foreach (var item in _sessionItems.OfType<NativeMenuItem>()) item.IsVisible = !showMap;
         foreach (var item in _mapItems.OfType<NativeMenuItem>()) item.IsVisible = showMap;
+    }
+
+    /// <summary>
+    /// The window's dock chrome (tool headers) and its panes' roots, without walking into the panes: this runs after every
+    /// layout pass (a floating capture window lays out for each line of output), and a pane's own controls (the output's
+    /// lines, the map, a script editor) are where the visual tree is large.
+    /// </summary>
+    private IEnumerable<Visual> DockChrome()
+    {
+        var stack = new Stack<Visual>();
+        stack.Push(this);
+        while (stack.Count > 0)
+        {
+            var visual = stack.Pop();
+            yield return visual;
+            if (!ReferenceEquals(visual, this) && visual is UserControl) continue; // a pane (MapPanel, the output, Claude…)
+            foreach (var child in visual.GetVisualChildren()) stack.Push(child);
+        }
     }
 
     /// <summary>The map's menus are the menu bar's while the map is in a floating window (macOS only).</summary>
@@ -348,7 +366,7 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
     /// </summary>
     internal void MarkTitleBars()
     {
-        foreach (var chrome in this.GetVisualDescendants().OfType<ToolChromeControl>().ToList())
+        foreach (var chrome in DockChrome().OfType<ToolChromeControl>().ToList())
         {
             var at = chrome.TranslatePoint(default, this);
             var top = at is { } p && Math.Abs(p.Y) < 1;
