@@ -10,14 +10,14 @@ engines. It uses no UI or platform-specific APIs, so the same code runs on macOS
 ```
 ITransport (TcpTransport [→ proxy handshake] [→ TLS] / InMemoryTransport)
   └─ Connection            background read loop + send queue; Connected/DataReceived/Disconnected
-       └─ (posted to the script thread)
+       └─ (posted to the script thread, in pieces of at most Options.ReceiveSliceBytes)
           TelnetSession    sans-IO: IAC, RFC 1143 negotiation, MCCP1/2 inflate, MCCP3, GMCP/MSDP/MSSP,
                            NAWS, TTYPE/MTTS, CHARSET, ECHO, EOR/GA → prompt markers
             └─ IncrementalTextDecoder   bytes → text (split multi-byte chars; invalid UTF-8 → Latin-1)
                └─ AnsiParser            escape sequences, SGR (16/256/truecolor), OSC 8, control chars,
                   │                     VT100 (VtScreen: cursor, erase, scroll region → the status rows)
                   └─ MxpProcessor       (only while MXP is active) tags, entities, line modes
-                     └─ LineAssembler   StyledLine runs → LineCompleted / partial (prompt) line
+                     └─ LineAssembler   text + (length, style) runs → StyledLine → LineCompleted / partial (prompt) line
                         └─ ClientSession
                              MSP extraction → TriggerProcessor → LineAdded (unless gagged) → InsertAfter lines
 ```

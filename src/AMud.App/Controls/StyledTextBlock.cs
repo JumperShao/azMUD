@@ -44,7 +44,7 @@ public sealed class StyledTextBlock : TextBlock
         _links.Clear();
         var inlines = new InlineCollection();
         var position = 0;
-        foreach (var run in Line?.Runs ?? [])
+        foreach (var run in Line?.Runs ?? (IEnumerable<AMud.Core.Text.TextRun>)[])
         {
             if (run.Text.Length == 0) continue;
             var style = run.Style;

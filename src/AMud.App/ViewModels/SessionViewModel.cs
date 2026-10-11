@@ -32,6 +32,9 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
 
     private readonly ConcurrentQueue<SessionEvent> _events = new();
     private int _flushScheduled;
+    private List<StyledLine>? _flushBatch;
+    private readonly Lock _changedVariablesGate = new();
+    private List<Variable>? _changedVariables; // guarded by _changedVariablesGate
     private IMudSession? _session;
     private SettingsEditorViewModel? _editor;
     private SessionMapper? _sessionMapper;
@@ -686,7 +689,9 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         Volatile.Write(ref _flushScheduled, 0);
         var slice = MainWindowViewModel.FlushTimeSlice;
         var deadline = System.Diagnostics.Stopwatch.GetTimestamp() + (long)(slice.TotalSeconds * System.Diagnostics.Stopwatch.Frequency);
-        var batch = new List<StyledLine>();
+        // The batch list is kept for the next flush (one taken by a nested flush is replaced).
+        var batch = _flushBatch ?? [];
+        _flushBatch = null;
         var count = 0;
         while (_events.TryDequeue(out var e))
         {
@@ -710,14 +715,19 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
                 }
                 e.Apply!();
             }
-            if ((++count & 255) == 0 && System.Diagnostics.Stopwatch.GetTimestamp() > deadline) break;
+            if ((++count & 31) == 0 && System.Diagnostics.Stopwatch.GetTimestamp() > deadline) break;
         }
         if (batch.Count > 0) AppendOutput(batch);
+        batch.Clear();
+        _flushBatch = batch;
         var ms = (System.Diagnostics.Stopwatch.GetTimestamp() - deadline) * 1000.0 / System.Diagnostics.Stopwatch.Frequency + slice.TotalMilliseconds;
         if (ms > MainWindowViewModel.LongestFlushMs) MainWindowViewModel.LongestFlushMs = ms;
         if (!_events.IsEmpty && Interlocked.Exchange(ref _flushScheduled, 1) == 0)
             Dispatcher.UIThread.Post(Flush, DispatcherPriority.Background);
     }
+
+    /// <summary>Every session event queued so far has been applied (tests and the flood benchmark).</summary>
+    internal bool HasNoPendingOutput => _events.IsEmpty && Volatile.Read(ref _flushScheduled) == 0;
 
     private void AppendOutput(List<StyledLine> batch)
     {
@@ -894,11 +904,36 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
                 RebuildButtons();
             }, DispatcherPriority.Background);
         else if (item is Macro) MacroHandler.Invalidate();
-        else if (item is Variable v)
-            Dispatcher.UIThread.Post(() =>
+        else if (item is Variable v) QueueButtonVariable(v);
+    }
+
+    /// <summary>
+    /// The buttons bound to a variable take its value: queued, one post for every variable changed until it runs (a
+    /// trigger's #VAR or #ADD on every line of a flood would otherwise post a job per line). The buttons read the
+    /// variables' values when it runs, as they did with a post each.
+    /// </summary>
+    private void QueueButtonVariable(Variable variable)
+    {
+        lock (_changedVariablesGate)
+        {
+            if (_changedVariables is { } queued)
             {
+                if (!queued.Contains(variable)) queued.Add(variable);
+                return;
+            }
+            _changedVariables = [variable];
+        }
+        Dispatcher.UIThread.Post(() =>
+        {
+            List<Variable> changed;
+            lock (_changedVariablesGate)
+            {
+                changed = _changedVariables ?? [];
+                _changedVariables = null;
+            }
+            foreach (var v in changed)
                 foreach (var b in Buttons) b.OnVariableChanged(v);
-            }, DispatcherPriority.Background);
+        }, DispatcherPriority.Background);
     }
 
     private void OnClientDisconnected(object? sender, AMud.Client.Net.DisconnectedEventArgs e) =>

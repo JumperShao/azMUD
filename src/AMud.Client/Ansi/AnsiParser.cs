@@ -78,6 +78,7 @@ public sealed class AnsiParser
     private enum State : byte { Ground, Escape, EscapeIntermediate, Csi, Osc, OscEscape, IgnoredString, IgnoredStringEscape }
 
     private readonly LineAssembler _assembler;
+    private char[] _sgrBuffer = new char[32];
     private readonly StringBuilder _sequence = new();
     private SgrState _sgr = new();
     private TextStyle _style = TextStyle.Default;
@@ -617,6 +618,7 @@ public sealed class AnsiParser
 
     private void DispatchCsi(char final)
     {
+        if (final == 'm' && TrySgr()) return;
         var p = _sequence.ToString().AsSpan();
         var isPrivate = p.Length > 0 && p[0] is '?' or '<' or '=' or '>';
         var hasIntermediate = p.IndexOfAnyInRange(' ', '/') >= 0;
@@ -647,6 +649,24 @@ public sealed class AnsiParser
                 if (_vtActive) _screen.DispatchCsi(final, p);
                 break;
         }
+    }
+
+    /// <summary>
+    /// A colour change (CSI … m), the sequence a MUD sends every few words: its parameters are read from a buffer kept
+    /// for it rather than a string made of each. False for a private sequence or one with intermediates (handled as
+    /// before).
+    /// </summary>
+    private bool TrySgr()
+    {
+        var length = _sequence.Length;
+        if (_sgrBuffer.Length < length) _sgrBuffer = new char[Math.Max(length, _sgrBuffer.Length * 2)];
+        _sequence.CopyTo(0, _sgrBuffer, 0, length);
+        ReadOnlySpan<char> p = _sgrBuffer.AsSpan(0, length);
+        if (p.Length > 0 && p[0] is '?' or '<' or '=' or '>' || p.IndexOfAnyInRange(' ', '/') >= 0) return false;
+        _sgr.Apply(p);
+        _style = _sgr.Resolve(Options);
+        _screen.Style = _style;
+        return true;
     }
 
     /// <summary>DECSET / DECRST (CSI ? n h / l) and the other private sequences, in VT100 mode.</summary>

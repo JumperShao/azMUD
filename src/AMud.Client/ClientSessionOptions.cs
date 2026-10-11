@@ -19,6 +19,14 @@ public sealed class ClientSessionOptions
     /// </summary>
     public TimeSpan PromptTimeout { get; set; } = TimeSpan.FromMilliseconds(250);
 
+    /// <summary>
+    /// The most received bytes processed in one job on the script thread (telnet, ANSI, triggers, display). A read from
+    /// the network (up to 16 KB: a hundred and more lines of a fight) is split into pieces this size, each posted in
+    /// order, so that keys, clicks and frames are handled between them rather than after the whole read. 0 processes
+    /// each read at once.
+    /// </summary>
+    public int ReceiveSliceBytes { get; set; } = 2048;
+
     /// <summary>Treat IAC GA / IAC EOR as the end of a line (Mudlet style) rather than zMUD's "prompt stays open until the newline".</summary>
     public bool PromptMarkerEndsLine { get; set; }
 

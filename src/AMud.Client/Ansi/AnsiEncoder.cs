@@ -45,17 +45,19 @@ public sealed class AnsiEncoder
         var map = new List<int>(line.Length + 16);
         var current = TextStyle.Default;
         var plain = 0;
-        foreach (var run in line.Runs)
+        var text = line.Text;
+        for (var r = 0; r < line.SpanCount; r++)
         {
-            if (run.Text.Length == 0) continue;
+            var run = line.SpanAt(r);
+            if (run.Length == 0) continue;
             if (run.Style != current)
             {
                 AppendTransition(sb, current, run.Style);
                 while (map.Count < sb.Length) map.Add(plain);
                 current = run.Style;
             }
-            sb.Append(run.Text);
-            for (var i = 0; i < run.Text.Length; i++) map.Add(plain++);
+            sb.Append(text, run.Start, run.Length);
+            for (var i = 0; i < run.Length; i++) map.Add(plain++);
         }
         if (ResetAtEnd && current != TextStyle.Default)
         {

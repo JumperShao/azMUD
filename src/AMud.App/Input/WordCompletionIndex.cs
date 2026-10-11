@@ -8,8 +8,13 @@ public sealed class WordCompletionIndex(int capacity = 4000, int minLength = 3)
 
     public int Count => _words.Count;
 
+    /// <summary>
+    /// Notes the words of a line of output. Called for every line of a flood, so a word seen before (spelt the same) is
+    /// looked up and stamped without making a string of it.
+    /// </summary>
     public void AddText(string text)
     {
+        var lookup = _words.GetAlternateLookup<ReadOnlySpan<char>>();
         var start = -1;
         for (var i = 0; i <= text.Length; i++)
         {
@@ -21,8 +26,16 @@ public sealed class WordCompletionIndex(int capacity = 4000, int minLength = 3)
             }
             if (start >= 0)
             {
-                var word = text[start..i].Trim('\'', '-');
-                if (word.Length >= minLength && char.IsLetter(word[0])) _words[word] = (word, ++_stamp);
+                var word = text.AsSpan(start, i - start).Trim("'-");
+                if (word.Length >= minLength && char.IsLetter(word[0]))
+                {
+                    if (lookup.TryGetValue(word, out var seen) && word.SequenceEqual(seen.Word)) lookup[word] = (seen.Word, ++_stamp);
+                    else
+                    {
+                        var added = word.ToString();
+                        _words[added] = (added, ++_stamp);
+                    }
+                }
                 start = -1;
             }
         }

@@ -353,7 +353,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
 
         var connection = new Connection(_transportFactory);
         connection.Connected += (_, _) => Post(() => OnConnected(connection));
-        connection.DataReceived += (_, data) => Post(() => OnData(connection, data));
+        connection.DataReceived += (_, data) => PostData(connection, data);
         connection.Disconnected += (_, e) => Post(() => OnDisconnected(connection, e));
 
         var previous = Interlocked.Exchange(ref _connection, connection);
@@ -424,11 +424,32 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         RaiseEvent("onConnect", Profile.Name, connection.Endpoint?.Host ?? "", reconnect ? "1" : "0");
     }
 
-    private void OnData(Connection connection, byte[] data) =>
+    /// <summary>
+    /// Posts a read from the network for processing, in pieces of at most <see cref="ClientSessionOptions.ReceiveSliceBytes"/>
+    /// (network thread; the pieces are posted one after another, so they are processed in order, and the read's array is
+    /// not changed after it is handed over). The decoders keep partial sequences and characters between pieces, as they
+    /// do between reads.
+    /// </summary>
+    private void PostData(Connection connection, byte[] data)
+    {
+        var slice = Options.ReceiveSliceBytes;
+        if (slice <= 0 || data.Length <= slice)
+        {
+            Post(() => OnData(connection, data));
+            return;
+        }
+        for (var offset = 0; offset < data.Length; offset += slice)
+        {
+            var piece = new ReadOnlyMemory<byte>(data, offset, Math.Min(slice, data.Length - offset));
+            Post(() => OnData(connection, piece));
+        }
+    }
+
+    private void OnData(Connection connection, ReadOnlyMemory<byte> data) =>
         // Held while a script is paused in the middle of running (see HoldIncomingData).
         RunOrHold(() =>
         {
-            if (_active == connection) ReceiveData(data);
+            if (_active == connection) ReceiveData(data.Span);
         });
 
     private void OnDisconnected(Connection connection, DisconnectedEventArgs e) =>
@@ -835,8 +856,31 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// The newest lines of the list kept (which runs up to 64 lines over, so it is trimmed once per 64 lines rather than
+    /// for each), seen through a window instead of copied: #CAPTURE and %line read it for every line of a flood. Like
+    /// the list it shows, it is for use at once (on the script thread), not to keep.
+    /// </remarks>
     public IReadOnlyList<StyledLine> RecentLines =>
-        _recent.Count > Options.RecentLineCount ? _recent.GetRange(_recent.Count - Options.RecentLineCount, Options.RecentLineCount) : _recent;
+        _recent.Count > Options.RecentLineCount ? new RecentWindow(_recent, _recent.Count - Math.Max(0, Options.RecentLineCount)) : _recent;
+
+    /// <summary>The lines of <paramref name="lines"/> from <paramref name="start"/> on, without copying them.</summary>
+    private sealed class RecentWindow(List<StyledLine> lines, int start) : IReadOnlyList<StyledLine>
+    {
+        private readonly int _count = lines.Count - start;
+
+        public int Count => _count;
+
+        public StyledLine this[int index] =>
+            (uint)index < (uint)_count ? lines[start + index] : throw new ArgumentOutOfRangeException(nameof(index));
+
+        public IEnumerator<StyledLine> GetEnumerator()
+        {
+            for (var i = 0; i < _count; i++) yield return lines[start + i];
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 
     /// <summary>
     /// #ECHOPROMPT/#SAYPROMPT: shows local text as a prompt (<see cref="PromptUpdated"/>) without ending the line; the

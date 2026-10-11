@@ -52,12 +52,10 @@ public static partial class OutputUrls
     /// <summary>Some character of [start, end) is in a run that is a link already.</summary>
     private static bool InLink(StyledLine line, int start, int end)
     {
-        var pos = 0;
-        foreach (var run in line.Runs)
+        for (var i = 0; i < line.SpanCount; i++)
         {
-            var runEnd = pos + run.Text.Length;
-            if (run.Style.Link is not null && runEnd > start && pos < end) return true;
-            pos = runEnd;
+            var run = line.SpanAt(i);
+            if (run.Style.Link is not null && run.Start + run.Length > start && run.Start < end) return true;
         }
         return false;
     }
@@ -68,19 +66,27 @@ public static partial class OutputUrls
     /// </summary>
     internal static IEnumerable<(string Text, TextStyle Style)> Segments(StyledLine line, bool urls)
     {
+        foreach (var s in SegmentSpans(line, urls)) yield return (line.Text.Substring(s.Start, s.Length), s.Style);
+    }
+
+    /// <summary>
+    /// <see cref="Segments"/> as spans of the line's text (where each starts, its length and style), without copying the
+    /// text: what the output view lays out.
+    /// </summary>
+    internal static IEnumerable<LineSpan> SegmentSpans(StyledLine line, bool urls)
+    {
         var found = urls ? Find(line) : null;
-        if (found is not { Count: > 0 })
-        {
-            foreach (var run in line.Runs) yield return (run.Text, run.Style);
-            yield break;
-        }
-        var pos = 0;
         var next = 0;
-        foreach (var run in line.Runs)
+        for (var i = 0; i < line.SpanCount; i++)
         {
-            var start = pos;
-            var end = pos + run.Text.Length;
-            var at = start;
+            var run = line.SpanAt(i);
+            if (found is not { Count: > 0 })
+            {
+                yield return run;
+                continue;
+            }
+            var end = run.Start + run.Length;
+            var at = run.Start;
             while (at < end)
             {
                 while (next < found.Count && found[next].End <= at) next++;
@@ -89,20 +95,19 @@ public static partial class OutputUrls
                     var url = found[next];
                     if (url.Start > at)
                     {
-                        yield return (run.Text.Substring(at - start, url.Start - at), run.Style);
+                        yield return new LineSpan(at, url.Start - at, run.Style);
                         at = url.Start;
                     }
                     var stop = Math.Min(url.End, end);
-                    yield return (run.Text.Substring(at - start, stop - at), run.Style with { Link = url.Link });
+                    yield return new LineSpan(at, stop - at, run.Style with { Link = url.Link });
                     at = stop;
                 }
                 else
                 {
-                    yield return (run.Text.Substring(at - start), run.Style);
+                    yield return new LineSpan(at, end - at, run.Style);
                     at = end;
                 }
             }
-            pos = end;
         }
     }
 

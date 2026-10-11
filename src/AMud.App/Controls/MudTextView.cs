@@ -149,6 +149,13 @@ public sealed class MudTextView : Control
     private static readonly Cursor IBeamCursor = new(StandardCursorType.Ibeam);
     private static readonly Dictionary<uint, IBrush> BrushCache = new();
 
+    /// <summary>
+    /// How many laid-out lines are kept before those not drawn in the last frames are dropped (or four screens' worth,
+    /// if more). A line's layout takes about 13 KB (40 times the line itself), so a flood that scrolls thousands of
+    /// lines past must not leave them all laid out; a few screens are kept for scrolling back and forth.
+    /// </summary>
+    private const int LayoutCacheSize = 512;
+
     private readonly Dictionary<StyledLine, LineLayout> _layouts = new(ReferenceEqualityComparer.Instance);
     private readonly List<VisibleLine> _visible = []; // bottom-up, as rendered
     private readonly Typeface[] _typefaces = new Typeface[4];
@@ -476,13 +483,12 @@ public sealed class MudTextView : Control
     internal static StyledLine Slice(StyledLine line, int start, int end)
     {
         var slice = new StyledLine { IsLocal = line.IsLocal, Timestamp = line.Timestamp };
-        var pos = 0;
-        foreach (var run in line.Runs)
+        for (var i = 0; i < line.SpanCount; i++)
         {
-            var rs = Math.Max(start, pos);
-            var re = Math.Min(end, pos + run.Text.Length);
-            if (re > rs) slice.Runs.Add(new AMud.Core.Text.TextRun(run.Text.Substring(rs - pos, re - rs), run.Style));
-            pos += run.Text.Length;
+            var run = line.SpanAt(i);
+            var rs = Math.Max(start, run.Start);
+            var re = Math.Min(end, run.Start + run.Length);
+            if (re > rs) slice.Runs.Add(new AMud.Core.Text.TextRun(line.Text.Substring(rs, re - rs), run.Style));
         }
         return slice;
     }
@@ -797,17 +803,8 @@ public sealed class MudTextView : Control
     /// <summary>Tests: the line has a layout and it was made from the line as it is now (not before a later change).</summary>
     internal bool IsLaidOutAsItIs(StyledLine line) => _layouts.TryGetValue(line, out var l) && l.Signature == Signature(line);
 
-    /// <summary>What a line's layout is made from: each run's text and style (cheap, no allocation).</summary>
-    internal static int Signature(StyledLine line)
-    {
-        var hash = new HashCode();
-        foreach (var run in line.Runs)
-        {
-            hash.Add(run.Text);
-            hash.Add(run.Style);
-        }
-        return hash.ToHashCode();
-    }
+    /// <summary>What a line's layout is made from: the line's <see cref="StyledLine.Version"/>, which changes with its text or styles.</summary>
+    internal static int Signature(StyledLine line) => line.Version;
 
     private LineLayout BuildLayout(StyledLine line, double width)
     {
@@ -819,9 +816,8 @@ public sealed class MudTextView : Control
         Dictionary<int, ImageRun>? images = null;
         Dictionary<int, ImageRun>? maps = null;
         var pos = 0;
-        foreach (var (run, s) in OutputUrls.Segments(line, DetectUrls))
+        foreach (var (_, len, s) in OutputUrls.SegmentSpans(line, DetectUrls))
         {
-            var len = run.Length;
             if (len == 0) continue;
             if (s.Attributes != TextAttributes.None || !s.Foreground.IsDefault || !s.Background.IsDefault || s.Link is not null || s.Image is not null)
             {
@@ -1116,7 +1112,7 @@ public sealed class MudTextView : Control
             index--;
         }
 
-        if (_layouts.Count > 4000) PruneLayouts();
+        if (_layouts.Count > Math.Max(LayoutCacheSize, 4 * _visible.Count)) PruneLayouts();
         UpdateBlinkTimer(blinking);
         if (Math.Abs(extent - _hExtent) > 0.5)
         {

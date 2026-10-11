@@ -91,9 +91,10 @@ public sealed class LogWriter : IDisposable, IAsyncDisposable
     public string ToHtml(StyledLine line)
     {
         var sb = new StringBuilder();
-        foreach (var run in line.Runs)
+        for (var i = 0; i < line.SpanCount; i++)
         {
-            var text = WebUtility.HtmlEncode(run.Text);
+            var run = line.SpanAt(i);
+            var text = WebUtility.HtmlEncode(line.Text.Substring(run.Start, run.Length));
             var css = Css(run.Style);
             var link = run.Style.Link;
             if (link is not null) sb.Append("<a href=\"").Append(WebUtility.HtmlEncode(link)).Append("\">");

@@ -97,6 +97,17 @@ dispatcher in order. The dispatcher posts at `DispatcherPriority.Background` (be
 of about 2 000, and input-priority work waits ~2 ms on average. The longest stalls (up to ~120 ms) are GC pauses:
 our own jobs stay at about 10–25 ms.
 
+A read from the network (up to 16 KB, a hundred and more lines of a fight) is processed in pieces of
+`ClientSessionOptions.ReceiveSliceBytes` (2 KB), each a job of its own posted in order, so keys and frames get the UI
+thread between them. `OutputFloodBenchmarkTests` measures the whole pipeline with an Aardwolf-like profile (gags,
+`#CAPTURE` to named windows, `#CW`, `#SUB`, a prompt trigger feeding `#STATUS` and a gauge, the window rendered at ~60
+frames a second) and what a scrollback line costs. On an M-series Mac under load, against the code before these
+measurements: input waits 2–3 ms on average instead of 8–10 ms, 4.2 KB allocated per line instead of 10.7 KB (half
+the collections and GC pause time), and a scrollback line takes 341 bytes instead of 831 (66 characters of text).
+Lines are stored compactly (`StyledLine`: the text as one string and 16 bytes per run, with the styles shared by all
+lines), so a line's `Text` costs nothing, and a copy (`Clone`, #CAPTURE) shares the text. An output view keeps the
+layouts of a few screens of lines (about 13 KB each), not of every line a flood scrolled past.
+
 ## Scripting
 
 `ClientSessionFactory` attaches a `SessionScripting` to every client session (a `Configure` hook):
@@ -2226,6 +2237,13 @@ transcript is how you check what happened.
   through DevControl's recorder while the window resizes. It asserts no dispatcher, unobserved or script errors, the
   variables and gauges (with the low colour), the captured window and the mapper following, and that managed memory
   stays flat once the 2 000-line scrollback is full;
+* `OutputFloodBenchmarkTests`: 30 000 Aardwolf-like lines (colour every few words, long wrapped lines, prompts with
+  GA) through the in-memory transport in 16 KB reads into the real `MainWindow` with gagging, capturing, recolouring and
+  substituting triggers, two named windows, a `#STATUS` item and a gauge, rendered at ~60 frames a second; it reports
+  the lines per second, how long input-priority work waited (an Input job posted ~2 ms after the last ran), the longest
+  session job and output flush, render time, layout passes, bytes allocated per line, collections and the live memory
+  afterwards, and asserts generous budgets. A second test keeps 100 000 lines and reports the bytes a scrollback line
+  takes (what clearing the scrollback frees);
 * `GmcpIntegrationTests` (against `LoopbackMud`): the standard handshake with nothing MUD-specific sent, a zScript GMCP
   trigger reading `%gmcp` (case-insensitive, merged deltas, `%gmcp.module/.message/.olddata`), Lua's `gmcp` table,
   and the debugger's GMCP tab;
