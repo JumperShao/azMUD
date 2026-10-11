@@ -12,7 +12,8 @@ namespace AMud.App.Views;
 
 /// <summary>
 /// The OS window of a floating dock tool (a Dock <see cref="HostWindow"/>): owned by the main window (so it stays in
-/// front of it and closes with it), titled after its tool ("Map — Aardwolf"), with the app's menu, sharing its
+/// front of it and closes with it), titled after its tool ("Map — Aardwolf"), with the app's menu (the mapper's menus on
+/// macOS while it shows the map: <see cref="UpdateMenuBar"/>), sharing its
 /// session's view cache, and kept on a screen when a saved position is no longer on one. Its tool headers get a Stay on
 /// Top pin (<see cref="StayOnTopButton"/>): <see cref="IsStayOnTop"/> follows the layout's window
 /// (<see cref="IDockWindow.Topmost"/>, saved with its bounds), and its opacity follows the window's Transparency
@@ -86,7 +87,11 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
             // The tool header is the title bar (Styles/Dock.axaml): mark the headers along the top edge as it changes,
             // and a double-click on one zooms the window, as a title bar's does.
             Classes.Add("mac");
-            LayoutUpdated += (_, _) => MarkTitleBars();
+            LayoutUpdated += (_, _) =>
+            {
+                MarkTitleBars();
+                UpdateMenuBar();
+            };
             AddHandler(DoubleTappedEvent, OnHeaderDoubleTapped);
         }
         // Keys typed here reach the macros and the command line as in the main window (tunnelling, so macros come first).
@@ -123,6 +128,92 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
     private void OnOwnerClosed(object? sender, EventArgs e)
     {
         if (IsVisible) Close();
+    }
+
+    /// <summary>
+    /// The menu bar of the window's session (the app's menus, acting on its session; <see cref="MainMenu"/>), which the
+    /// window has unless it shows the map on macOS (<see cref="UpdateMenuBar"/>).
+    /// </summary>
+    public NativeMenu? SessionMenu
+    {
+        get => _sessionMenu;
+        set
+        {
+            _sessionMenu = value;
+            UpdateMenuBar();
+        }
+    }
+
+    private NativeMenu? _sessionMenu;
+
+    /// <summary>The map panel whose menus are the menu bar (macOS), its copy of them, and the bar made of it.</summary>
+    private MapPanel? _mapPanel;
+    private NativeMenuMirror? _mapMirror;
+    private NativeMenu? _mapBar;
+
+    /// <summary>
+    /// On macOS the menu bar at the top of the screen is the key window's, so a floating window showing the map has
+    /// cMUD's mapper menus there (File, Edit, View, Zone, Actions, Config, Help, from the panel's own menu, which hides
+    /// while the panel is in a floating window: <see cref="MapPanel"/>), and a Window menu (Minimize, Zoom, the session's
+    /// window). Showing another tool (another tab of a tabbed dock), it has the session's menu bar
+    /// (<see cref="SessionMenu"/>). The application menu (aMUD › About, Preferences, Quit) stays, as it is the
+    /// application's. Windows and Linux: a floating window has no menu bar of its own, and the map keeps its menu in
+    /// the panel.
+    /// </summary>
+    internal void UpdateMenuBar()
+    {
+        var panel = MapMenuInMenuBar && IsVisible
+            ? this.GetVisualDescendants().OfType<MapPanel>().FirstOrDefault(p => p.IsEffectivelyVisible)
+            : null;
+        if (!ReferenceEquals(panel, _mapPanel))
+        {
+            _mapMirror?.Dispose();
+            _mapMirror = null;
+            _mapBar = null;
+            _mapPanel = panel;
+            if (panel is not null)
+            {
+                _mapMirror = new NativeMenuMirror(panel.Menu);
+                _mapBar = new NativeMenu();
+                foreach (var menu in _mapMirror.Items) _mapBar.Add(menu);
+                _mapBar.Add(BuildWindowMenu());
+            }
+        }
+        var bar = _mapBar ?? _sessionMenu;
+        if (!ReferenceEquals(NativeMenu.GetMenu(this), bar)) NativeMenu.SetMenu(this, bar);
+    }
+
+    /// <summary>The map's menus are the menu bar's while the map is in a floating window (macOS only).</summary>
+    internal static bool MapMenuInMenuBar => Services.PlatformInfo.IsMacOS;
+
+    /// <summary>
+    /// The Window menu after the mapper's menus: this window's Minimize (⌘M, unless the session has a macro on it and
+    /// macros override menu shortcuts, as in <see cref="MainMenu"/>) and Zoom, and back to the session's window.
+    /// </summary>
+    private NativeMenuItem BuildWindowMenu()
+    {
+        var minimize = new Avalonia.Input.KeyGesture(Avalonia.Input.Key.M, Avalonia.Input.KeyModifiers.Meta);
+        return new NativeMenuItem("Window")
+        {
+            Menu =
+            [
+                new NativeMenuItem("Minimize")
+                {
+                    Command = new CommunityToolkit.Mvvm.Input.RelayCommand(() => WindowState = WindowState.Minimized),
+                    Gesture = Session?.Shell.MacroTakesShortcut(minimize) == true ? null : minimize,
+                },
+                new NativeMenuItem("Zoom")
+                {
+                    Command = new CommunityToolkit.Mvvm.Input.RelayCommand(() =>
+                        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized),
+                },
+                new NativeMenuItemSeparator(),
+                new NativeMenuItem(MainOwner is SessionWindow ? "Session Window" : "Main Window")
+                {
+                    Command = new CommunityToolkit.Mvvm.Input.RelayCommand(() => MainOwner.Activate()),
+                },
+            ],
+        };
     }
 
     /// <summary>The session whose panel this window shows.</summary>
@@ -269,6 +360,8 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
         // The layout it showed lives on (its tools moved or closed): stop binding to it before Dock takes it apart.
         Track(null);
         DataContext = null;
+        _mapMirror?.Dispose();
+        _mapMirror = null;
         base.OnClosed(e);
     }
 

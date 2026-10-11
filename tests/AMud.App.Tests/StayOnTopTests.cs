@@ -96,7 +96,8 @@ public class StayOnTopTests
         Assert.True(MapMenuItem(panel, "View", "Stay on Top").IsChecked);
         Assert.True(vm.IsMapStayOnTop);
         Assert.True(MainMenuItem(window, "Tools", "Map", "Stay on Top").IsChecked);
-        Assert.True(MainMenuItem(host, "Tools", "Map", "Stay on Top").IsChecked); // the floating window's own menu bar
+        // The floating window's own menu bar: on macOS the mapper's menus (the map's View), elsewhere the session's.
+        Assert.True((ToolHostWindow.MapMenuInMenuBar ? MainMenuItem(host, "View", "Stay on Top") : MainMenuItem(host, "Tools", "Map", "Stay on Top")).IsChecked);
         using (var frame = host.CaptureRenderedFrame()) TestShots.Save(frame!, "map-stay-on-top.png");
 
         // The map's View › Stay on Top turns it off again (and the pin follows).

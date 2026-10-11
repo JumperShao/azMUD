@@ -151,7 +151,7 @@ public partial class SessionView : UserControl
             if (window.Host is ToolHostWindow { IsVisible: false } host && !ReferenceEquals(host.MainOwner, owner))
             {
                 host.MainOwner = owner;
-                NativeMenu.SetMenu(host, BuildMenu(owner, host));
+                host.SessionMenu = BuildMenu(owner, host);
             }
         if (vm.IsShown) ShowWindows(vm);
     }
@@ -159,11 +159,14 @@ public partial class SessionView : UserControl
     private ToolHostWindow CreateHostWindow(Window owner)
     {
         var host = new ToolHostWindow(owner, _recycling) { Session = ViewModel };
-        NativeMenu.SetMenu(host, BuildMenu(owner, host));
+        host.SessionMenu = BuildMenu(owner, host);
         return host;
     }
 
-    /// <summary>The menu bar of a floating window (macOS shows the key window's): the app's, acting on its session.</summary>
+    /// <summary>
+    /// The menu bar of a floating window (macOS shows the key window's): the app's, acting on its session (the mapper's
+    /// while the window shows the map: <see cref="ToolHostWindow.UpdateMenuBar"/>).
+    /// </summary>
     private NativeMenu? BuildMenu(Window owner, ToolHostWindow host) =>
         ViewModel?.Shell is { } shell && owner is IEditActions edit ? MainMenu.BuildWindowMenu(shell, edit, host) : null;
 

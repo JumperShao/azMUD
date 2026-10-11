@@ -68,7 +68,10 @@ public partial class MapPanel : UserControl
 
     private MapperViewModel? _subscribed;
 
-    /// <summary>The panel's menu bar (cMUD's AutoMapper window menus).</summary>
+    /// <summary>
+    /// The panel's menu bar (cMUD's AutoMapper window menus). Hidden in a floating window on macOS, whose menu bar at the
+    /// top of the screen has a copy of it (<see cref="ToolHostWindow.UpdateMenuBar"/>).
+    /// </summary>
     public Menu Menu => MapMenu;
 
     /// <summary>Edit › Find Room, the toolbar's Search map for room: focuses the search field over the map.</summary>
@@ -284,6 +287,9 @@ public partial class MapPanel : UserControl
     {
         base.OnAttachedToVisualTree(e);
         ApplyTheme();
+        // macOS: in a floating window the menus are the menu bar's at the top of the screen (ToolHostWindow.UpdateMenuBar
+        // copies them from this one), so the panel's own row hides; it stays in the tree, its bindings and #MENU live.
+        MapMenu.IsVisible = !(ToolHostWindow.MapMenuInMenuBar && TopLevel.GetTopLevel(this) is ToolHostWindow);
     }
 
     /// <summary>Hands the theme's map palette (the <c>Map*Brush</c> resources) to the view model.</summary>
@@ -643,7 +649,8 @@ public partial class MapPanel : UserControl
 
     /// <summary>
     /// #MENU {mapper|…}: the map menu's item with these captions (case, "…" and access keys ignored) is run as a click
-    /// would run it. False when there is no such item, or it is disabled.
+    /// would run it (the menu is searched while it is hidden too, in a floating window on macOS). False when there is no
+    /// such item, or it is disabled.
     /// </summary>
     private bool InvokeMenuPath(IReadOnlyList<string> path)
     {
@@ -656,14 +663,7 @@ public partial class MapPanel : UserControl
             if (item is null) return false;
             items = item.Items;
         }
-        if (item is null || !item.IsEffectivelyEnabled) return false;
-        if (item.Command is { } command)
-        {
-            if (!command.CanExecute(item.CommandParameter)) return false;
-            command.Execute(item.CommandParameter);
-        }
-        else Click(item);
-        return true;
+        return item is not null && NativeMenuMirror.Run(item);
     }
 
     /// <summary>Raises a menu item's click (tests).</summary>

@@ -128,7 +128,7 @@ public class IntegratedToolHeaderTests
     }
 
     [AvaloniaFact]
-    public async Task The_floating_map_keeps_its_menu_bar_and_toolbar_in_the_pane()
+    public async Task The_floating_map_keeps_its_toolbar_in_the_pane_and_its_menu_bar_where_the_platform_has_it()
     {
         await using var h = await LoopbackHarness.StartAsync(withMap: true);
         var window = new MainWindow { DataContext = h.ViewModel, Width = 1100, Height = 720 };
@@ -143,7 +143,9 @@ public class IntegratedToolHeaderTests
         Assert.False(ToolHeader.SlotOf(chrome)!.IsVisible);
         var panel = host.GetVisualDescendants().OfType<MapPanel>().Single();
         Assert.Same(panel, panel.Menu.FindAncestorOfType<MapPanel>());
-        Assert.True(panel.Menu.IsEffectivelyVisible);
+        // macOS: the menus are the menu bar's at the top of the screen (FloatingMapMenuTests); elsewhere the pane's row.
+        Assert.Equal(!ToolHostWindow.MapMenuInMenuBar, panel.Menu.IsEffectivelyVisible);
+        Assert.True(panel.FindControl<Border>("MainToolbar")!.IsEffectivelyVisible);
         if (AMud.App.Services.PlatformInfo.IsMacOS)
             Assert.True(chrome.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "PART_Title").IsEffectivelyVisible);
         SaveIfRequested(host, "map-floating.png");

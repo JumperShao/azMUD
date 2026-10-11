@@ -9,7 +9,8 @@
        editing), the nearby pane (Nearby, Zones, Favorites) beside the AMud.Mapper.UI map view, the search over the map, and
        the status bar (pane toggle, tracked location, the hovered button's hint, the direction queue). The view of the Map
        dock tool: docked in the main window or floating in its own window, so the menus are in the panel, not the OS menu
-       bar. -->
+       bar; except in a floating window on macOS, whose menu bar at the top of the screen has them (ToolHostWindow copies
+       this menu, which then hides). -->
   <DockPanel>
     <!-- cMUD's mapper menus, in cMUD's order. Items aMUD cannot have (Lock Toolbars, Customize toolbars) are left
          out (Relink Link is on the link menu); see the App README (Mapper). -->
