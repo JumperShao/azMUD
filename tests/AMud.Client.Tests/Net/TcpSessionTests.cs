@@ -141,6 +141,11 @@ public class TcpSessionTests
         var connect = client.Session.ConnectAsync();
         var socket = await server.AcceptAsync();
         await connect;
+        // Read what the client sent (its telnet replies) first: closing with it unread makes the server's OS reset the
+        // connection, and Linux then drops the client's unread data too ("Goodbye." would be lost).
+        await Task.Delay(100);
+        var unread = new byte[4096];
+        while (socket.Available > 0) await socket.ReceiveAsync(unread);
         await socket.SendAsync(Encoding.ASCII.GetBytes("Goodbye.\r\n"));
         socket.Shutdown(SocketShutdown.Both);
         socket.Dispose();
