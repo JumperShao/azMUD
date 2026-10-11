@@ -284,7 +284,7 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <TextBlock Classes="smallPrint" Text="This runs in your real session. Claude waits for your answer; nothing runs unless you allow it." Margin="0,4,0,0" />
+          <TextBlock Classes="smallPrint" Text="{Binding Notice}" TextWrapping="Wrap" Margin="0,4,0,0" />
           <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0" IsVisible="{Binding IsPending}">
             <Button Name="AllowButton" Classes="accent" Content="Allow" Command="{Binding AllowCommand}" ToolTip.Tip="Run exactly this, once" />
             <Button Name="DenyButton" Content="Deny" Command="{Binding DenyCommand}" ToolTip.Tip="Nothing is sent or run" />

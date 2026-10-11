@@ -279,16 +279,45 @@ public sealed partial class ChatConfirmationViewModel : ChatItemViewModel
     public ChatConfirmationViewModel(LiveRequest request)
     {
         Request = request;
-        Actions = request.Actions.Select(a => new ChatLiveActionLine(a.Description, a.Command, a.Script)).ToList();
+        var actions = request.Actions.Select(a => new ChatLiveActionLine(a.Description, a.Command, a.Script)).ToList();
+        if (request.Probe is { } probe)
+        {
+            // A probe: its commands, then what reads the output meanwhile and when it stops, all under one Allow.
+            foreach (var w in probe.Watchers)
+            {
+                var keeps = w.Capture switch
+                {
+                    "first" => "the first matching line",
+                    "values" => "what matching lines capture",
+                    _ => "matching lines",
+                };
+                actions.Add(new ChatLiveActionLine($"Watch the output for {w.Name} (temporary; keeps {keeps})", (w.IsRegex ? "regex: " : "") + w.Pattern, null));
+            }
+            actions.Add(new ChatLiveActionLine($"Stop reading at {probe.Until}, or after {probe.Timeout.TotalSeconds:0.#} s at most",
+                probe.Until, null));
+        }
+        Actions = actions;
     }
 
     public LiveRequest Request { get; }
 
     public IReadOnlyList<ChatLiveActionLine> Actions { get; }
 
-    public string Heading => Request.Actions.All(a => a.Kind == LiveActionKind.Send)
-        ? $"Claude wants to send {(Actions.Count == 1 ? "this" : $"these {Actions.Count} commands")} to the MUD"
-        : $"Claude wants to run {(Actions.Count == 1 ? "this" : $"these {Actions.Count} things")} in your session";
+    /// <summary>A probe: commands sent and the output read by temporary watchers.</summary>
+    public bool IsProbe => Request.Probe is not null;
+
+    public string Heading => IsProbe
+        ? $"Claude wants to send {(Request.Actions.Count == 1 ? "this command" : $"these {Request.Actions.Count} commands")} and read the MUD's reply"
+        : Request.Actions.All(a => a.Kind == LiveActionKind.Send)
+            ? $"Claude wants to send {(Actions.Count == 1 ? "this" : $"these {Actions.Count} commands")} to the MUD"
+            : $"Claude wants to run {(Actions.Count == 1 ? "this" : $"these {Actions.Count} things")} in your session";
+
+    /// <summary>The small print under the actions.</summary>
+    public string Notice => IsProbe
+        ? "The commands are sent to your real session. The watchers are temporary: they only read the MUD's output until the " +
+          "probe stops, change and run nothing, are not settings, and are removed afterwards. Nothing is saved. Claude waits " +
+          "for your answer; nothing is sent or watched unless you allow it."
+        : "This runs in your real session. Claude waits for your answer; nothing runs unless you allow it.";
 
     public string Reason => Request.Reason is { } r ? "Why: " + r : "";
 
@@ -304,10 +333,10 @@ public sealed partial class ChatConfirmationViewModel : ChatItemViewModel
     public bool IsPending => Outcome is null;
 
     [RelayCommand(CanExecute = nameof(IsPending))]
-    public void Allow() => Settle(true, "Allowed: it ran in your session.");
+    public void Allow() => Settle(true, IsProbe ? "Allowed: the commands were sent; the watchers are removed when the probe ends." : "Allowed: it ran in your session.");
 
     [RelayCommand(CanExecute = nameof(IsPending))]
-    public void Deny() => Settle(false, "Denied: nothing was sent or run.");
+    public void Deny() => Settle(false, IsProbe ? "Denied: nothing was sent or watched." : "Denied: nothing was sent or run.");
 
     /// <summary>Refuses without the user (a new chat, Cancel, the pane closed with the session).</summary>
     internal void Expire(string why)
@@ -323,7 +352,9 @@ public sealed partial class ChatConfirmationViewModel : ChatItemViewModel
     }
 
     internal override (ChatRole Role, string Text)? Saved =>
-        (ChatRole.Note, $"{Heading}: {string.Join("; ", Actions.Select(a => a.Command))}. {Outcome ?? "Not answered."}");
+        (ChatRole.Note, $"{Heading}: {string.Join("; ", Request.Actions.Select(a => a.Command))}" +
+                        (Request.Probe is { } probe && probe.Watchers.Count > 0 ? $" (watching: {string.Join("; ", probe.Watchers.Select(w => w.Pattern))})" : "") +
+                        $". {Outcome ?? "Not answered."}");
 }
 
 /// <summary>A model or effort level the pane can pick for the chat.</summary>
@@ -349,6 +380,12 @@ public sealed partial class ClaudeConversation : ObservableObject
 
     /// <summary>The CLI has this conversation (later messages resume it).</summary>
     public bool Started { get; set; }
+
+    /// <summary>
+    /// This conversation's probe results (<c>get_probe_results</c>): in memory only, never saved, its own (another
+    /// conversation cannot read them); cleared when the conversation is deleted.
+    /// </summary>
+    internal ClaudeProbeStore Probes { get; } = new();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WhenText))]
@@ -633,7 +670,7 @@ public sealed partial class ClaudeChatViewModel : ViewModelBase, ILiveConfirmati
             var live = _host.Live is { } liveHost
                 ? new ClaudeLiveSession(liveHost, new Confirmation(this, items), a => Dispatcher.UIThread.InvokeAsync(a).GetTask())
                 : null;
-            var server = new AmudMcpServer(snapshot, null, simulator, live, run.Token);
+            var server = new AmudMcpServer(snapshot, null, simulator, live, run.Token, conversation.Probes);
             server.SimulationRan += result => Dispatcher.UIThread.Post(() => items.Add(new ChatSimulationViewModel(result)));
             var progress = new UiProgress(e =>
             {
@@ -711,9 +748,21 @@ public sealed partial class ClaudeChatViewModel : ViewModelBase, ILiveConfirmati
         "simulate" => "Testing in the sandbox",
         "send_to_mud" => "Asking to send to the MUD",
         "run_in_session" => "Asking to run something in your session",
+        "probe" => "Asking to probe the MUD",
+        "get_probe_results" => "Reading a probe's results",
+        "search_settings" => "Searching your settings",
         "propose_settings" => "Writing the proposal",
         var other => other,
     };
+
+    /// <summary>
+    /// The session tab is closing: a running turn is stopped (a pending live action denied, a probe ended and its watchers
+    /// removed) before the session goes.
+    /// </summary>
+    internal void SessionClosing()
+    {
+        if (IsBusy) Cancel();
+    }
 
     private bool CanCancel() => IsBusy;
 
@@ -767,6 +816,7 @@ public sealed partial class ClaudeChatViewModel : ViewModelBase, ILiveConfirmati
     {
         if (conversation is null || IsBusy) return;
         Conversations.Remove(conversation);
+        conversation.Probes.Clear();
         if (Conversations.Count == 0) Conversations.Add(new ClaudeConversation());
         if (ReferenceEquals(Current, conversation)) Current = Conversations[0];
         Save();

@@ -9,13 +9,19 @@ namespace AMud.App.Claude;
 public sealed record ClaudeScrollbackLine(string Text, string Colored);
 
 /// <summary>A variable as Claude sees it.</summary>
-public sealed record ClaudeVariableInfo(string Name, string Value, string Type, string ClassPath);
+/// <param name="Package">The loaded package or module it belongs to ("" for the session's own settings).</param>
+public sealed record ClaudeVariableInfo(string Name, string Value, string Type, string ClassPath, string Package = "");
 
 /// <summary>A setting as Claude sees it (<c>list_settings</c>, <c>get_setting</c>): its kind, name, class and fields.</summary>
 /// <param name="Id">The setting's own id (<see cref="SettingItem.Id"/>): how an update or delete names it.</param>
 /// <param name="Item">A detached copy of the setting as edited (an update starts from it); null for a description only.</param>
+/// <param name="Package">The loaded package or module it belongs to ("" for the session's own settings; <see cref="ClaudeContextSnapshot.PackageOf"/>).</param>
 public sealed record ClaudeSettingInfo(string Kind, string Name, string ClassPath, bool Enabled, string? Language, string? Script,
-    IReadOnlyList<KeyValuePair<string, string>> Fields, string Id = "", SettingItem? Item = null);
+    IReadOnlyList<KeyValuePair<string, string>> Fields, string Id = "", SettingItem? Item = null, string Package = "")
+{
+    /// <summary>The package as Claude reads it: its name, or <c>session</c>.</summary>
+    public string PackageName => Package.Length > 0 ? Package : ClaudeContextSnapshot.SessionPackage;
+}
 
 /// <summary>The session as Claude sees it (<c>get_session_info</c>).</summary>
 public sealed record ClaudeSessionInfo(string SessionName, string Host, int Port, bool Connected, bool GmcpActive,
@@ -60,6 +66,16 @@ public sealed partial class ClaudeContextSnapshot
     /// <summary>The class paths that exist (<c>Combat/Healing</c>).</summary>
     public IReadOnlyList<string> Classes { get; init; } = [];
 
+    /// <summary>The loaded packages and modules (top-level classes); everything else is the session's own.</summary>
+    public IReadOnlyList<string> Packages { get; init; } = [];
+
+    /// <summary>The package of a class path: its top-level class when that is a package, else "" (the session).</summary>
+    public string PackageOfClass(string classPath)
+    {
+        var top = classPath.Split('/')[0];
+        return Packages.FirstOrDefault(p => string.Equals(p, top, StringComparison.OrdinalIgnoreCase)) ?? "";
+    }
+
     /// <summary>Where new settings go unless a proposal names a class ("" = the top level).</summary>
     public string TargetClass { get; init; } = "";
 
@@ -103,6 +119,37 @@ public sealed partial class ClaudeContextSnapshot
         return matches.Count == 1 && id.Length >= 6 ? matches[0] : null;
     }
 
+    /// <summary>What Claude reads as the package of the session's own settings (not in a loaded package or module).</summary>
+    public const string SessionPackage = "session";
+
+    /// <summary>
+    /// The package a setting belongs to: the top-level class that holds it, when that is a loaded package
+    /// (<see cref="AMud.App.Services.PackageLoader.PackageExtension"/>) or a cMUD module; "" for the session's own settings.
+    /// </summary>
+    public static string PackageOf(SettingItem item)
+    {
+        SettingItem top = item;
+        while (top.Parent is { IsRoot: false } parent) top = parent;
+        return top is ClassFolder folder && top.Parent is not null && IsPackage(folder) ? folder.Name : "";
+    }
+
+    /// <summary>A top-level class that is a package: loaded from a package file, or a cMUD module.</summary>
+    public static bool IsPackage(ClassFolder folder) =>
+        folder.GetExtension(AMud.App.Services.PackageLoader.PackageExtension) is not null || folder.ObjectType == ClassObjectType.Module;
+
+    /// <summary>
+    /// Whether <paramref name="package"/> (a name Claude gave: a package's name, or <c>session</c>) names
+    /// <paramref name="actual"/> ("" for the session).
+    /// </summary>
+    public static bool IsInPackage(string actual, string? package)
+    {
+        if (package is not { Length: > 0 }) return true;
+        var p = package.Trim();
+        return actual.Length == 0
+            ? string.Equals(p, SessionPackage, StringComparison.OrdinalIgnoreCase)
+            : string.Equals(actual, p, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>The name a kind has for Claude (<c>alias</c>, <c>statusbar</c>…).</summary>
     public static string KindName(SettingKind kind) => kind switch
     {
@@ -112,11 +159,12 @@ public sealed partial class ClaudeContextSnapshot
     };
 
     /// <summary>The settings of <paramref name="kind"/> (any when null) in <paramref name="classPath"/> and its sub-classes (any when null).</summary>
-    public IEnumerable<ClaudeSettingInfo> SettingsOf(string? kind, string? classPath) =>
+    public IEnumerable<ClaudeSettingInfo> SettingsOf(string? kind, string? classPath, string? package = null) =>
         Settings.Where(s => (kind is null || string.Equals(s.Kind, kind, StringComparison.OrdinalIgnoreCase))
-                            && (classPath is null || IsIn(s.ClassPath, classPath)));
+                            && (classPath is null || IsIn(s.ClassPath, classPath)) && IsInPackage(s.Package, package));
 
-    private static bool IsIn(string path, string classPath)
+    /// <summary><paramref name="path"/> is <paramref name="classPath"/> or inside it.</summary>
+    public static bool IsIn(string path, string classPath)
     {
         var c = classPath.Trim('/');
         return c.Length == 0 || string.Equals(path, c, StringComparison.OrdinalIgnoreCase)
@@ -127,7 +175,7 @@ public sealed partial class ClaudeContextSnapshot
     /// A setting as Claude sees it. Variables whose name looks like a password (<c>pass</c>, <c>pwd</c>, <c>secret</c>,
     /// <c>token</c>) show their value as hidden.
     /// </summary>
-    public static ClaudeSettingInfo Describe(SettingItem item, string classPath)
+    public static ClaudeSettingInfo Describe(SettingItem item, string classPath, string package = "")
     {
         var fields = new List<KeyValuePair<string, string>>();
         void F(string key, string? value)
@@ -199,12 +247,12 @@ public sealed partial class ClaudeContextSnapshot
             EventSetting e when e.Name.Length == 0 => e.EventName,
             _ => item.Name,
         };
-        return new ClaudeSettingInfo(kind, name, classPath, item.Enabled, language, script, fields, item.Id);
+        return new ClaudeSettingInfo(kind, name, classPath, item.Enabled, language, script, fields, item.Id, Package: package);
     }
 
     /// <summary><see cref="Describe"/> with the setting itself kept (a detached copy: updates start from it).</summary>
-    public static ClaudeSettingInfo DescribeWithItem(SettingItem detached, string classPath) =>
-        Describe(detached, classPath) with { Item = detached };
+    public static ClaudeSettingInfo DescribeWithItem(SettingItem detached, string classPath, string package = "") =>
+        Describe(detached, classPath, package) with { Item = detached };
 
     /// <summary>A variable name that probably holds a secret.</summary>
     public static bool IsSecretName(string name) => SecretName().IsMatch(name);
@@ -236,10 +284,11 @@ public static partial class ScrollbackMasker
     /// <summary>
     /// The masked lines. <paramref name="lines"/> are oldest first, each with whether it was shown in password mode;
     /// <paramref name="secrets"/> are texts never to show (the saved password); <paramref name="colorName"/> names a
-    /// foreground colour (null: the default colour, left unmarked).
+    /// foreground colour (null: the default colour, left unmarked); at most <paramref name="maxLines"/> (the newest) are
+    /// kept.
     /// </summary>
     public static List<ClaudeScrollbackLine> Prepare(IEnumerable<(StyledLine Line, bool PasswordMode)> lines, IEnumerable<string?> secrets,
-        Func<RgbColor, string?> colorName)
+        Func<RgbColor, string?> colorName, int maxLines = MaxLines)
     {
         var hidden = secrets.Where(s => s is { Length: >= 3 }).Select(s => s!).Distinct().OrderByDescending(s => s.Length).ToList();
         var result = new List<ClaudeScrollbackLine>();
@@ -263,7 +312,7 @@ public static partial class ScrollbackMasker
             }
             result.Add(new ClaudeScrollbackLine(Hide(text, hidden), Hide(Colored(line, colorName), hidden)));
         }
-        return result.Count > MaxLines ? result[^MaxLines..] : result;
+        return result.Count > maxLines ? result[^maxLines..] : result;
     }
 
     private static string Hide(string text, List<string> secrets)

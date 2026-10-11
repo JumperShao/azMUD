@@ -1324,6 +1324,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         _statusTimer.Stop();
         _reconnect?.Dispose();
         Shell.Activity.SetConnected(this, false);
+        _claudeChat?.SessionClosing(); // a probe's watchers go before the session does
         CloseSession();
         _session = null;
         if (_editor is { IsDirty: true }) Shell.Library.Save(_editor.Profile);

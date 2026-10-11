@@ -30,7 +30,8 @@ namespace AMud.Client;
 /// extracted, triggers run (they may gag or modify it), then it is displayed (<see cref="LineAdded"/>) unless
 /// gagged, followed by <see cref="LineContext.InsertAfter"/> lines. A partial line becomes a prompt when IAC GA /
 /// IAC EOR arrives or after <see cref="ClientSessionOptions.PromptTimeout"/>: prompt triggers fire and it is shown
-/// via <see cref="PromptUpdated"/>; when the line is later completed the UI replaces it with the final line.</para>
+/// via <see cref="PromptUpdated"/>; when the line is later completed the UI replaces it with the final line. Passive
+/// observers (<see cref="ObserveLines"/>) are then given a copy of each line as the MUD sent it.</para>
 /// <para><b>Built-in script events</b> (<see cref="RaiseEvent"/>; handled by <see cref="EventSetting"/> settings and
 /// <see cref="EventRaised"/>): <c>onConnect</c> (window/profile name, host, reconnect flag "0"/"1", as in cMUD);
 /// <c>onDisconnect</c> (reason); <c>onGMCP</c> (package, json) and
@@ -736,7 +737,10 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             _promptShown = false;
             PromptUpdated?.Invoke(this, null);
         }
+        // Observers see the line as received; a prompt completed without new text was reported as a prompt already.
+        var observed = excludePromptTriggers ? null : CopyForObservers(raw);
         ProcessIncomingLine(line, excludePromptTriggers, gagged, received: raw);
+        NotifyObservers(observed, isPrompt: false);
     }
 
     // received: the line as the MUD sent it, when `line` is a copy prompt triggers already changed (for
@@ -1092,9 +1096,11 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         CancelPromptTimer();
         var raw = _parser.PeekPartialLine();
         var rawText = raw.Text;
+        var observed = CopyForObservers(raw);
         var ctx = new LineContext(raw, isPrompt: true);
         _deferredPromptEchoes.Clear();
         RunTriggers(ctx, excludePromptTriggers: false);
+        NotifyObservers(observed, isPrompt: true);
 
         _promptVersion = _parser.PartialLineVersion;
         _promptRawText = rawText;

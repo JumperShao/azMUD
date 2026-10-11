@@ -120,16 +120,18 @@ public sealed partial class SessionViewModel
                     ZScriptEngine.IsZMudCompatible(profile));
             var editor = owner._editor is { } e && ReferenceEquals(e.Profile, profile) ? e : null;
             var variables = profile?.All<Variable>().Select(v => new ClaudeVariableInfo(v.Name,
-                ClaudeContextSnapshot.IsSecretName(v.Name) ? "(hidden)" : v.Value, v.Type.ToString(), v.ClassPath)).ToList() ?? [];
+                ClaudeContextSnapshot.IsSecretName(v.Name) ? "(hidden)" : v.Value, v.Type.ToString(), v.ClassPath, ClaudeContextSnapshot.PackageOf(v))).ToList() ?? [];
             return new ClaudeContextSnapshot
             {
                 Session = session,
                 ScrollbackSource = ShareScrollback ? ScrollbackSource(owner.Output.FirstIndex) : () => null,
                 Variables = variables,
                 Settings = editor?.ClaudeSettings()
-                           ?? profile?.Root.Descendants().Where(i => i is not ClassFolder).Select(i => ClaudeContextSnapshot.DescribeWithItem(i.Clone(newIds: false), i.ClassPath)).ToList()
+                           ?? profile?.Root.Descendants().Where(i => i is not ClassFolder)
+                               .Select(i => ClaudeContextSnapshot.DescribeWithItem(i.Clone(newIds: false), i.ClassPath, ClaudeContextSnapshot.PackageOf(i))).ToList()
                            ?? [],
                 Classes = ClassPaths(),
+                Packages = profile?.Root.Children.OfType<ClassFolder>().Where(ClaudeContextSnapshot.IsPackage).Select(c => c.Name).ToList() ?? [],
                 TargetClass = targetClass,
                 DefaultLanguage = PreferredLanguage,
             };
@@ -268,6 +270,55 @@ public sealed partial class SessionViewModel
         }
 
         public ILiveCapture Capture() => new OutputCapture(this, owner.Output.EndIndex);
+
+        /// <summary>
+        /// A probe's tap: a passive observer on the client session's lines (<see cref="AMud.Client.ClientSession.ObserveLines"/>)
+        /// and its disconnect, added and removed on the session's thread (the UI thread in the app; posted there otherwise,
+        /// ahead of any reply to the commands sent after it). The password and the palette are taken now, for masking.
+        /// </summary>
+        public ILiveLineTap? Tap(Action<AMud.Client.ObservedLine> onLine, Action onDisconnected)
+        {
+            if (owner.Client?.Client is not { } client) return null;
+            var palette = client.Options.Ansi.Palette is { } p ? Enumerable.Range(0, 16).Select(i => p[i]).ToList() : null;
+            return new LineTap(client, onLine, onDisconnected, [Profile?.Password], palette);
+        }
+
+        private sealed class LineTap : ILiveLineTap
+        {
+            private readonly AMud.Client.ClientSession _client;
+            private readonly EventHandler<AMud.Client.Net.DisconnectedEventArgs> _disconnected;
+            private readonly string?[] _secrets;
+            private readonly IReadOnlyList<RgbColor>? _palette;
+            private IDisposable? _observer;
+            private bool _disposed;
+
+            public LineTap(AMud.Client.ClientSession client, Action<AMud.Client.ObservedLine> onLine, Action onDisconnected, string?[] secrets,
+                IReadOnlyList<RgbColor>? palette)
+            {
+                _client = client;
+                _secrets = secrets;
+                _palette = palette;
+                _disconnected = (_, _) => onDisconnected();
+                AMud.Client.Threading.ScriptDispatcherExtensions.Run(client.Dispatcher, () =>
+                {
+                    if (_disposed) return;
+                    _observer = client.ObserveLines(onLine);
+                    client.Disconnected += _disconnected;
+                });
+            }
+
+            public IReadOnlyList<ClaudeScrollbackLine> Mask(IReadOnlyList<(StyledLine Line, bool PasswordMode)> lines) =>
+                ScrollbackMasker.Prepare(lines, _secrets, c => ScrollbackMasker.ColorName(c, _palette), maxLines: int.MaxValue);
+
+            public void Dispose() => AMud.Client.Threading.ScriptDispatcherExtensions.Run(_client.Dispatcher, () =>
+            {
+                if (_disposed) return;
+                _disposed = true;
+                _observer?.Dispose();
+                _observer = null;
+                _client.Disconnected -= _disconnected;
+            });
+        }
 
         private sealed class OutputCapture(ClaudeHost host, long start) : ILiveCapture
         {

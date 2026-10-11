@@ -131,7 +131,9 @@ public class ClaudeMcpServerTests
 
         var vars = Call(server, "get_variables").Text;
         Assert.Contains("@hp (Integer) [Stats] = 100", vars);
-        Assert.Contains("more (use filter)", vars); // capped
+        // Capped (by count, here by length first), never hidden: the next offset is given.
+        Assert.Matches(@"\(variables 1-9\d of 401\. 3\d\d more: call again with offset 9\d \(limit up to 500\), or narrow it", vars);
+        Assert.Contains("(variables 1-5 of 401.", Call(server, "get_variables", """{"limit":5}""").Text);
         Assert.True(vars.Length < AmudMcpServer.MaxVariablesChars + 2000);
         Assert.DoesNotContain(new string('y', AmudMcpServer.MaxValueLength + 1), vars);
         Assert.Contains("@hp", Call(server, "get_variables", """{"filter":"HP"}""").Text);
@@ -230,5 +232,111 @@ public class ClaudeMcpServerTests
         Assert.Contains("not available", Call(server, "simulate", """{"typed_input":["look"]}""").Text);
         Assert.Contains("not available", Call(server, "send_to_mud", """{"commands":["look"],"reason":"x"}""").Text);
         Assert.Contains("not available", Call(server, "run_in_session", """{"actions":[{"type":"input","text":"look"}],"reason":"x"}""").Text);
+    }
+
+    // ------------------------------------------------------------------ finding settings in a large profile
+
+    /// <summary>
+    /// A profile with the session's own settings (Combat) and a loaded package (Mapper, from a package file), described as
+    /// the session tab describes them.
+    /// </summary>
+    private static (ClaudeContextSnapshot Snapshot, Profile Profile) Packaged(int filler = 0)
+    {
+        var profile = new Profile();
+        var combat = profile.Root.Add(new ClassFolder { Name = "Combat" });
+        combat.Add(new Alias { Name = "kk", Script = "kill %1\nbash %1\n#SAY Attacking %1 now" });
+        combat.Add(new Trigger { Pattern = "^You are stunned", Script = "stand" });
+        combat.Add(new Variable { Name = "target", Value = "orc" });
+        var mapper = profile.Root.Add(new ClassFolder { Name = "Mapper" });
+        mapper.SetExtension(AMud.App.Services.PackageLoader.PackageExtension, "/packages/Mapper.amud");
+        var rooms = mapper.Add(new ClassFolder { Name = "Rooms" });
+        rooms.Add(new Trigger { Pattern = "^Exits: (*)$", Script = "#VAR exits %1" });
+        rooms.Add(new Variable { Name = "exits", Value = "north|south|kill zone" });
+        rooms.Add(new Alias { Name = "walkto", Script = "#WALK %1" });
+        for (var i = 0; i < filler; i++) combat.Add(new Alias { Name = $"a{i}", Script = $"say {i}" });
+        var snapshot = new ClaudeContextSnapshot
+        {
+            Session = ClaudeSessionInfo.Offline("Test"),
+            Settings = profile.Root.Descendants().Where(i => i is not ClassFolder)
+                .Select(i => ClaudeContextSnapshot.DescribeWithItem(i.Clone(newIds: false), i.ClassPath, ClaudeContextSnapshot.PackageOf(i))).ToList(),
+            Variables = profile.All<Variable>().Select(v => new ClaudeVariableInfo(v.Name, v.Value, v.Type.ToString(), v.ClassPath, ClaudeContextSnapshot.PackageOf(v))).ToList(),
+            Classes = profile.All<ClassFolder>().Select(c => c.FullPath).ToList(),
+            Packages = profile.Root.Children.OfType<ClassFolder>().Where(ClaudeContextSnapshot.IsPackage).Select(c => c.Name).ToList(),
+        };
+        return (snapshot, profile);
+    }
+
+    [Fact]
+    public void Search_finds_text_in_names_patterns_scripts_values_and_classes_with_the_package()
+    {
+        var (snapshot, profile) = Packaged();
+        Assert.Equal("Mapper", ClaudeContextSnapshot.PackageOf(profile.Root.FindClass("Mapper")!.Children.OfType<ClassFolder>().Single().Children[0]));
+        Assert.Equal("", ClaudeContextSnapshot.PackageOf(profile.Root.FindClass("Combat")!.Children[0]));
+        var server = new AmudMcpServer(snapshot);
+
+        // "kill" is in a script (line 1) and in a variable's value (line 3 of a list? no: one line) in the package.
+        var kill = Call(server, "search_settings", """{"query":"KILL"}""");
+        Assert.False(kill.IsError);
+        Assert.Contains("2 matches for \"KILL\"", kill.Text);
+        Assert.Contains("alias kk  [Combat]  (package session)", kill.Text);
+        Assert.Contains("    script line 1: kill %1", kill.Text);
+        Assert.Contains("variable exits  [Mapper/Rooms]  (package Mapper)", kill.Text);
+        Assert.Contains("    value: north|south|kill zone", kill.Text);
+
+        // A pattern, a later script line, a class path.
+        Assert.Contains("trigger ^Exits: (*)$", Call(server, "search_settings", """{"query":"exits:"}""").Text);
+        Assert.Contains("script line 3: #SAY Attacking %1 now", Call(server, "search_settings", """{"query":"attacking"}""").Text);
+        Assert.Contains("class Mapper/Rooms  (package Mapper)", Call(server, "search_settings", """{"query":"rooms","kind":"class"}""").Text);
+        Assert.Contains("alias walkto", Call(server, "search_settings", """{"query":"^#walk","regex":true}""").Text);
+        Assert.True(Call(server, "search_settings", """{"query":"([a-","regex":true}""").IsError);
+
+        // Filters: kind, class, package (a package's name, or "session").
+        Assert.DoesNotContain("alias kk", Call(server, "search_settings", """{"query":"kill","package":"Mapper"}""").Text);
+        Assert.DoesNotContain("exits", Call(server, "search_settings", """{"query":"kill","package":"session"}""").Text);
+        Assert.DoesNotContain("exits", Call(server, "search_settings", """{"query":"kill","kind":"aliases"}""").Text);
+        Assert.Contains("variable exits", Call(server, "search_settings", """{"query":"kill","class":"Mapper"}""").Text);
+        Assert.Contains("Try without kind, class or package", Call(server, "search_settings", """{"query":"kill","kind":"button"}""").Text);
+        Assert.Contains("Nothing matches", Call(server, "search_settings", """{"query":"zzz"}""").Text);
+
+        // get_setting says the package too.
+        Assert.Contains("(package Mapper)", Call(server, "get_setting", """{"name":"walkto"}""").Text);
+    }
+
+    [Fact]
+    public void Long_lists_are_capped_and_say_how_to_get_the_rest()
+    {
+        var (snapshot, _) = Packaged(filler: 400);
+        var server = new AmudMcpServer(snapshot);
+
+        // search_settings: 50 by default, the next page by offset, at most 200 at once.
+        var say = Call(server, "search_settings", """{"query":"say"}""").Text;
+        Assert.Contains("401 matches", say);
+        Assert.Contains("(results 1-50 of 401. 351 more: call again with offset 50 (limit up to 200), or narrow it", say);
+        var page = Call(server, "search_settings", """{"query":"say","offset":50,"limit":500}""").Text;
+        Assert.Contains("(results 51-250 of 401. 151 more: call again with offset 250, or narrow it", page);
+
+        // list_settings: 300 rows by default (classes first), the package on each of the package's settings.
+        var list = Call(server, "list_settings").Text;
+        Assert.Contains("class Mapper  (a package)", list);
+        Assert.Contains("(rows 1-300 of 409.", list);
+        Assert.Contains("offset 300", list);
+        var mapper = Call(server, "list_settings", """{"package":"Mapper"}""").Text;
+        Assert.Contains("alias walkto  [Mapper/Rooms]  (package Mapper)", mapper);
+        Assert.DoesNotContain("alias kk", mapper);
+        Assert.DoesNotContain("of ", mapper); // all of it: no paging note
+        var rest = Call(server, "list_settings", """{"offset":300,"limit":2000}""").Text;
+        Assert.Contains("(rows 301-409 of 409.)", rest);
+
+        // A whole package in full: each setting's fields and script.
+        var full = Call(server, "list_settings", """{"package":"Mapper","full":true}""").Text;
+        Assert.Contains("#VAR exits %1", full);
+        Assert.Contains("value: north|south|kill zone", full);
+
+        // get_variables: names (filter), names and values (search), a package.
+        Assert.Contains("@exits [Mapper/Rooms] (package Mapper) = north|south|kill zone", Call(server, "get_variables", """{"search":"KILL"}""").Text);
+        Assert.DoesNotContain("@target", Call(server, "get_variables", """{"search":"kill"}""").Text);
+        Assert.DoesNotContain("@exits", Call(server, "get_variables", """{"package":"session"}""").Text);
+        Assert.Contains("@target", Call(server, "get_variables", """{"filter":"targ"}""").Text);
+        Assert.Contains("No variables match", Call(server, "get_variables", """{"filter":"nothing"}""").Text);
     }
 }

@@ -237,6 +237,14 @@ carry a password, typed while the MUD's echo is off or sent by #PW or MXP `<PASS
 (each command line sent, after the command-input triggers, and #SENDRAW text; a password as `HiddenPassword`) and
 `LineChanged` (a line's text before its triggers and the line after them, when they changed its text or colours or
 gagged it).
+
+Passive line observers (`ClientSession.Observers.cs`; the Claude assistant's probes): `ObserveLines(observer)` (script
+thread) adds an observer and returns a handle whose `Dispose` (script thread) removes it; `LineObserverCount` says how many
+are on. An observer is not a setting (not in the profile, not saved, invisible to scripts, fires no event) and cannot gag
+or change a line: it gets an `ObservedLine` (a copy of the line as the MUD sent it, taken before the triggers ran;
+`IsPrompt`; `PasswordMode`) after the triggers ran on the line, once per line; a prompt once, when detected (not again
+when it is completed); never local lines (#SHOW, #ECHO, the echo) or MCP `#$#` lines. One that throws is reported as an
+error and skipped. Without observers nothing is copied.
 | `ReplayData(bytes)` | #READ file raw: the bytes go through `ReceiveData`. |
 | `ControlMedia(command)` | #MEDIA: raises `MediaCommand`. |
 | `RecentLines` | The last `Options.RecentLineCount` (1000) lines displayed, oldest first (#CAPTURE n, #SCROLL, %line). |

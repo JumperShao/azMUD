@@ -69,21 +69,26 @@ public sealed partial class SettingsEditorViewModel
     public IReadOnlyList<ClaudeSettingInfo> ClaudeSettings()
     {
         var list = new List<ClaudeSettingInfo>();
-        void Walk(IEnumerable<SettingNodeViewModel> nodes, string path)
+        void Walk(IEnumerable<SettingNodeViewModel> nodes, string path, string package)
         {
             foreach (var n in nodes)
             {
-                if (n is ClassNodeViewModel c) Walk(c.Children, path.Length == 0 ? c.Current.Name : path + "/" + c.Current.Name);
+                if (n is ClassNodeViewModel c)
+                {
+                    // A top-level loaded package or module: the package of everything in it.
+                    var inner = path.Length == 0 && ClaudeContextSnapshot.IsPackage(c.Folder) ? c.Current.Name : package;
+                    Walk(c.Children, path.Length == 0 ? c.Current.Name : path + "/" + c.Current.Name, inner);
+                }
                 else
                 {
                     // A copy of the setting as edited, under its node's id (an update finds the node by it).
                     var copy = n.Current.Clone(newIds: false);
                     copy.Id = n.Model.Id;
-                    list.Add(ClaudeContextSnapshot.DescribeWithItem(copy, path));
+                    list.Add(ClaudeContextSnapshot.DescribeWithItem(copy, path, package));
                 }
             }
         }
-        Walk(Nodes, "");
+        Walk(Nodes, "", "");
         return list;
     }
 
