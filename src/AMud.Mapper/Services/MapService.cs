@@ -29,7 +29,11 @@ public sealed class MapService : IMapService
         Editor = new MapEditor(database);
         Tracker = new RoomTracker(database, Directions, Editor);
         PathFinder = new PathFinder(database, Directions);
-        Tracker.CurrentRoomChanged += (_, e) => CurrentRoomChanged?.Invoke(this, e.CurrentRoomId);
+        Tracker.CurrentRoomChanged += (_, e) =>
+        {
+            CurrentRoomChanged?.Invoke(this, e.CurrentRoomId);
+            OnMazeWaitRoom(e.CurrentRoomId); // after the walkers and scripts have seen the move
+        };
         _locked = Tracker.Mode != MapperMode.Map;
         // cMUD: "This state is automatically changed when switching to and from MapMode".
         Tracker.ModeChanged += (_, _) => Locked = Tracker.Mode != MapperMode.Map;
@@ -602,6 +606,75 @@ public sealed class MapService : IMapService
         if (to < 0 || CurrentRoomId < 0) return null;
         var opts = zone?.Trim() == "-1" && Tracker.CurrentRoom is { } cur ? PathOptions with { RestrictToZone = cur.ZoneId } : PathOptions;
         return PathFinder.FindPath(CurrentRoomId, to, opts);
+    }
+
+    // ------------------------------------------------------------------ mazes
+
+    /// <summary>
+    /// Where a walk stops at a maze (Map Preferences › Speedwalking › Walks stop at a maze, the session's): false (the
+    /// default) in the maze's first room, before its first step out of a Maze room; true before the step into it.
+    /// </summary>
+    public bool StopBeforeMaze { get; set; }
+
+    /// <summary>
+    /// A walk along <paramref name="path"/> as far as it can go without a step a player must take by hand (see
+    /// <see cref="RoomTravelFlags"/>): up to the first step out of a Maze room or, with <see cref="StopBeforeMaze"/>, into
+    /// one. <paramref name="resumes"/>: the walk goes on once the player is out of the maze (<see cref="WaitOutMaze"/>);
+    /// false when the destination is in the maze itself, where the walk simply ends. The path itself when there is no
+    /// maze in the way.
+    /// </summary>
+    public MapPath PlanWalk(MapPath path, out bool stopsAtMaze, out bool resumes)
+    {
+        stopsAtMaze = resumes = false;
+        for (var i = 0; i < path.Steps.Count; i++)
+        {
+            var step = path.Steps[i];
+            if (Database.GetRoom(step.FromRoomId)?.IsMaze != true && !(StopBeforeMaze && Database.GetRoom(step.ToRoomId)?.IsMaze == true)) continue;
+            stopsAtMaze = true;
+            resumes = Database.GetRoom(path.Rooms[^1])?.IsMaze != true;
+            return path.Take(i);
+        }
+        return path;
+    }
+
+    /// <inheritdoc />
+    public MapWalkPlan? PlanWalk(int fromId, int toId)
+    {
+        if (PathFinder.FindPath(fromId, toId, PathOptions) is not { } path) return null;
+        var walk = PlanWalk(path, out var stops, out var resumes);
+        return new MapWalkPlan(walk.Commands, walk.Rooms, stops, resumes);
+    }
+
+    /// <summary>The destination a walk waits to go on to once the player is out of a maze (<see cref="WaitOutMaze"/>), or -1.</summary>
+    public int MazeWaitDestination => _mazeWait?.Destination ?? -1;
+
+    private sealed record MazeWait(int Destination, Action Resume)
+    {
+        public bool InMaze;
+    }
+
+    private MazeWait? _mazeWait;
+
+    /// <summary>
+    /// Waits for the player to find their way through a maze by hand: once the current room has been a Maze room and then
+    /// is not one, <paramref name="resume"/> runs (the walk to <paramref name="destination"/> goes on from there). Replaces
+    /// any wait already set; <see cref="CancelMazeWait"/> (a new walk, Stop) forgets it.
+    /// </summary>
+    public void WaitOutMaze(int destination, Action resume) =>
+        _mazeWait = new MazeWait(destination, resume) { InMaze = Tracker.CurrentRoom?.IsMaze == true };
+
+    /// <summary>Forgets the walk waiting for the player to leave a maze.</summary>
+    public void CancelMazeWait() => _mazeWait = null;
+
+    private void OnMazeWaitRoom(int roomId)
+    {
+        if (_mazeWait is not { } wait) return;
+        if (Database.GetRoom(roomId)?.IsMaze == true) wait.InMaze = true;
+        else if (wait.InMaze && roomId >= 0)
+        {
+            _mazeWait = null;
+            wait.Resume();
+        }
     }
 
     /// <summary>

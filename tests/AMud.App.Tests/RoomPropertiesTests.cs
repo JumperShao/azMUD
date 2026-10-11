@@ -265,6 +265,13 @@ public class RoomPropertiesTests
         Assert.True(vm.Commit());
         vm.NoPortal = false;
         Assert.Equal("ImmortalHomes norecall", market.UserString);
+        // Maze, beside them: the same, as the word Maze.
+        Assert.False(vm.Maze);
+        vm.Maze = true;
+        Assert.Equal("ImmortalHomes norecall Maze", market.UserString);
+        Assert.True(market.IsMaze);
+        vm.Maze = false;
+        Assert.Equal("ImmortalHomes norecall", market.UserString);
 
         // A bracketed form carries a command the player's scripts may use: unticking asks first.
         market.UserString = "NoPortal(home) ImmortalHomes";

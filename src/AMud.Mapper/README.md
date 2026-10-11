@@ -198,6 +198,17 @@ from the first query on; Dijkstra took 3.5 ms, 7.7 ms for nine in ten):
   separated by spaces, commas or semicolons; `NoPortalX` is not one. Setting a flag appends the word and keeps the rest
   of the string; clearing it removes every form of the word. From a blocked room the path may walk to a room that allows
   the portal first, when that is cheapest.
+- **Maze** (aMUD): a room marked `Maze` (a word in `UserStr`, as above; Room Properties, the room menu's Edit ▸ Maze)
+  is part of a maze, whose exits a walk cannot trust. Entering one costs `PathFinder.MazeCost` (a million) more, so paths
+  go round a maze when there is any other way, but through it rather than through a Do Not Enter room. A walk whose path
+  crosses one (`MapService.PlanWalk`: the map's walks, `#WALK` and `#RUN`) is cut short: by default it goes into the
+  maze's first room and stops before the first step out of a Maze room; with `StopBeforeMaze` (Map Preferences ›
+  Speedwalking › Walks stop at a maze › Before entering it, for a maze entered by a one-way exit) it stops in the room
+  before. It raises `onWalkMaze` (the destination) instead of `onWalkEnd`, says so, and waits (`MapService.WaitOutMaze`):
+  once the current room has been a Maze room and then is not, the walk to the destination goes on from there, in the
+  same mode (after the move has been handled, never inside the tracker's event). A new walk, `#STOP` or the queue's
+  clear button forget it; a destination inside the maze ends the walk there. Maps that mark mazes the older way (maze
+  rooms' exits as an Other `maze` command run by the player's own alias and triggers) work as before.
 - Of equally cheap paths, the one with the fewest steps (a portal rather than a walk of the same cost); of paths of the
   same cost and steps, whichever the search reaches first, which need not be the one the earlier plain Dijkstra search
   took (the cost is always the same).
@@ -212,7 +223,7 @@ from the first query on; Dijkstra took 3.5 ms, 7.7 ms for nine in ten):
   map is opened (`MapService.Open`, the App's shared maps: about 0.25 s and 11 MB on the sample) and compiles the search.
   After edits the graph is made from the previous one (`MapDatabase` notes the graph changes since): only the links of
   the rooms an edit touched are read again, and the landmark values are repaired along them (about 5 ms on the sample,
-  rather than a 30–50 ms rebuild; a changed `UserStr` is a graph change, as it may set or clear No Portal / No Recall);
+  rather than a 30–50 ms rebuild; a changed `UserStr` is a graph change, as it may set or clear No Portal / No Recall / Maze);
   portal (a portal's type too) and link-kind edits, moved links and many removed rooms rebuild it.
 
 **Tracking** (`RoomTracker`):

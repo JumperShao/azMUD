@@ -662,6 +662,7 @@ public sealed class SessionMapper : IDisposable
         DetachCapture();
         if (Map is not { } map) return;
         if (_settings.WalkMode is { } walkMode) map.WalkMode = (int)walkMode;
+        map.StopBeforeMaze = _settings.StopBeforeMaze;
         map.Tracker.Options.UseVnumMatching = _settings.UseVnumMatching;
         map.Tracker.Options.StepConfirmation = _settings.StepConfirmation;
         map.Tracker.Options.UpdateVnumsWhileFollowing = _settings.RecordVnumsWhileFollowing;
@@ -1031,11 +1032,23 @@ public sealed class SessionMapper : IDisposable
     private void OnWalkRoomReached(object? sender, int roomId) =>
         Client?.RaiseEvent("onRoomWalk", Map?.FormatRoom(roomId) ?? roomId.ToString(CultureInfo.InvariantCulture));
 
+    /// <summary>The last room of a walk cut short at a maze (its arrival is not the walk's end), or -1.</summary>
+    private int _mazeStop = -1;
+
+    /// <summary>What to say when the walk cut short at a maze gets there.</summary>
+    private string? _mazeMessage;
+
     private void OnWalkEnded(object? sender, WalkEndedEventArgs e)
     {
         var target = e.Path.Rooms[^1];
         switch (e.Reason)
         {
+            case WalkEndReason.Arrived when target == _mazeStop:
+                // At the maze, not the destination: onWalkMaze was raised when the walk started.
+                _mazeStop = -1;
+                if (_mazeMessage is { } message) Status(message);
+                _mazeMessage = null;
+                break;
             case WalkEndReason.Arrived:
                 Client?.RaiseEvent("onWalkEnd", Map?.FormatRoom(target) ?? target.ToString(CultureInfo.InvariantCulture));
                 break;
@@ -1083,6 +1096,29 @@ public sealed class SessionMapper : IDisposable
             return WalkResult.Confirming;
         }
 
+        // A maze on the way: walk to it, then on from wherever the player comes out (MapService.PlanWalk).
+        map.CancelMazeWait();
+        _mazeStop = -1;
+        var full = path;
+        path = map.PlanWalk(full, out var atMaze, out var resumes);
+        if (atMaze)
+        {
+            var name = target?.Name ?? "room " + roomId;
+            _mazeStop = path.Rooms[^1];
+            // Resumed after the move that left the maze has been handled (not inside the tracker's room-changed event),
+            // unless another walk has started meanwhile.
+            if (resumes) map.WaitOutMaze(roomId, () => _dispatcher.Post(() =>
+            {
+                if (_walker?.IsWalking != true && ReferenceEquals(Map, map)) WalkTo(roomId, confirmed: true);
+            }));
+            Client?.RaiseEvent("onWalkMaze", map.FormatRoom(roomId));
+            var message = resumes
+                ? $"The walk to {name} stops at a maze: find your way through it, and the walk goes on once you are out."
+                : $"The walk stops at a maze: {name} is inside it.";
+            if (path.Steps.Count == 0) return Report(WalkResult.Started, message);
+            _mazeMessage = message;
+        }
+
         var mode = WalkMode;
         var walker = _walker!;
         walker.SlowTimeout = TimeSpan.FromMilliseconds(_settings.SlowWalkTimeoutMs);
@@ -1090,7 +1126,9 @@ public sealed class SessionMapper : IDisposable
         walker.SafeBurst = _settings.SafeWalkBurst ?? map.Preferences.MaxSteps; // the session's burst, else the map's MaxSteps
         walker.WaitForPromptSafe = map.Preferences.PromptStepSafe;
         walker.WaitForPromptSlow = map.Preferences.PromptStepSlow;
-        Status($"Walking to {target?.Name ?? "room " + roomId} ({path.Steps.Count} steps, {mode.ToString().ToLowerInvariant()}).");
+        Status(atMaze
+            ? $"Walking to the maze on the way to {target?.Name ?? "room " + roomId} ({path.Steps.Count} of {full.Steps.Count} steps, {mode.ToString().ToLowerInvariant()})."
+            : $"Walking to {target?.Name ?? "room " + roomId} ({path.Steps.Count} steps, {mode.ToString().ToLowerInvariant()}).");
         walker.Start(path, mode, steps => SendSteps(map, client, path, steps, mode));
         return WalkResult.Started;
     }
@@ -1131,9 +1169,10 @@ public sealed class SessionMapper : IDisposable
     /// <summary>Resumes a paused Slow walk, repeating a step that was not confirmed (cMUD <c>#STEP</c>).</summary>
     public void ResumeWalk() => _walker?.Resume();
 
-    /// <summary>Clears the direction queue and stops the walk (the queue indicator's clear button).</summary>
+    /// <summary>Clears the direction queue and stops the walk (the queue indicator's clear button), and any walk waiting at a maze.</summary>
     public void ClearQueue()
     {
+        Map?.CancelMazeWait();
         _walker?.Stop();
         Map?.Tracker.ClearQueue();
     }

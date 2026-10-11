@@ -228,7 +228,11 @@ internal static partial class CommandRegistrations
             {
                 if (!c.Engine.StopThread(c.Text(0))) c.Warn($"thread \"{c.Text(0)}\" not found");
             }
-            else c.Engine.Speedwalk.Stop();
+            else
+            {
+                c.Engine.Speedwalk.Stop();
+                c.Host.Map?.CancelMazeWait();
+            }
             return Flow.Normal;
         });
         Reg("PAUSE", c =>
@@ -303,27 +307,63 @@ internal static partial class CommandRegistrations
             return Flow.Normal;
         }
         // The walk moves the character: it starts from the tracked location (the mapper's current room).
+        if (map.CurrentRoomId == target) return Flow.Normal;
+        map.CancelMazeWait(); // a new walk replaces one waiting for the player to leave a maze
+        if (!WalkTo(c.Engine, map, target, run, c.Frame)) c.Warn($"no path to room \"{c.Text(0)}\"");
+        return Flow.Normal;
+    }
+
+    /// <summary>
+    /// Sends the walk from the current room to <paramref name="target"/> (#WALK, or #RUN with the run command) as far as
+    /// it goes before a maze (<see cref="IMapService.PlanWalk"/>). A walk that stops at a maze says so, raises
+    /// <c>onWalkMaze</c> and, unless the destination is in the maze, goes on by itself once the player is out of it.
+    /// False when there is no path.
+    /// </summary>
+    private static bool WalkTo(ZScriptEngine engine, IMapService map, int target, bool run, ExecutionFrame frame)
+    {
         var from = map.CurrentRoomId;
-        if (from == target) return Flow.Normal;
-        var path = from < 0 ? null : map.FindPath(from, target);
-        if (path is null)
+        if (from < 0) return false;
+        if (from == target) return true;
+        IReadOnlyList<string>? path;
+        IReadOnlyList<int>? rooms;
+        bool maze = false, resumes = false;
+        if (map.PlanWalk(from, target) is { } plan) (path, rooms, maze, resumes) = (plan.Commands, plan.Rooms, plan.StopsAtMaze, plan.Resumes);
+        else
         {
-            c.Warn($"no path to room \"{c.Text(0)}\"");
-            return Flow.Normal;
+            path = map.FindPath(from, target);
+            rooms = path is null ? null : map.FindPathRooms(from, target);
         }
+        if (path is null) return false;
         // #RUN: the MUD walks the whole path at once (as a Fast or Safe walk; never step by step).
-        var mode = run && c.Engine.Speedwalk.RunCommand is not null && map.WalkMode == 2 ? 1 : map.WalkMode;
-        state.BeginWalk(map, target, map.FindPathRooms(from, target), slow: mode == 2);
+        var mode = run && engine.Speedwalk.RunCommand is not null && map.WalkMode == 2 ? 1 : map.WalkMode;
+        var state = MapperState.For(engine);
+        state.BeginWalk(map, target, rooms, slow: mode == 2);
+        if (maze)
+        {
+            var name = MapperState.Format(map, target);
+            engine.EchoText(resumes
+                ? $"The walk stops at a maze: find your way through it, and the walk goes on to {name} once you are out."
+                : $"The walk stops at a maze: {name} is inside it.", frame);
+            engine.Host?.RaiseEvent("onWalkMaze", name);
+            // Resumed after the move that left the maze has been handled (not inside the mapper's room-changed event).
+            void Resume() => WalkTo(engine, map, target, run, new ExecutionFrame(AMud.Core.Scripting.ScriptContext.Empty, null));
+            if (resumes) map.WaitOutMaze(target, () =>
+            {
+                if (engine.Host is { } host) host.Schedule(TimeSpan.Zero, Resume);
+                else Resume();
+            });
+        }
+        if (path.Count == 0) return true;
         if (mode == 2)
         {
-            c.Engine.Speedwalk.StartSlow(path, c.Frame, mapperWalk: true);
-            return Flow.Normal;
+            engine.Speedwalk.StartSlow(path, frame, mapperWalk: true);
+            return true;
         }
-        if (run) c.Engine.Speedwalk.RunWithCommand(path, c.Frame);
-        else foreach (var step in path) c.Engine.SendCommand(step, c.Frame);
-        // Fast: the map moves to the destination at once; safe: the mapper follows the MUD's room output.
-        if (mode == 0) map.SetCurrentRoom(target, clearQueue: true);
-        return Flow.Normal;
+        if (run) engine.Speedwalk.RunWithCommand(path, frame);
+        else foreach (var step in path) engine.SendCommand(step, frame);
+        // Fast: the map moves to the walk's last room at once; safe: the mapper follows the MUD's room output.
+        if (mode == 0) map.SetCurrentRoom(rooms is { Count: > 0 } ? rooms[^1] : target, clearQueue: true);
+        return true;
     }
 
     /// <summary>

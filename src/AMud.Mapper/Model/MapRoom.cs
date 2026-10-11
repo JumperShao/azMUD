@@ -150,6 +150,9 @@ public sealed class MapRoom : MapRecord
     /// <summary>No Recall: a <c>NoRecall</c> word in <see cref="UserString"/> (<see cref="RoomTravelFlags"/>).</summary>
     public bool IsNoRecall => RoomTravelFlags.IsNoRecall(_userStr);
 
+    /// <summary>Maze: a <c>Maze</c> word in <see cref="UserString"/> (<see cref="RoomTravelFlags"/>).</summary>
+    public bool IsMaze => RoomTravelFlags.IsMaze(_userStr);
+
     /// <summary>User integer (<c>UserInt</c>), exposed as <c>%roomint</c>.</summary>
     public int UserInt { get => _userInt; set => Set(ref _userInt, value); }
 

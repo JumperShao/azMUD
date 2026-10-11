@@ -102,6 +102,22 @@ public interface IMapService
     string? GetSpeedwalk(int fromId, int toId);
 
     /// <summary>
+    /// <c>#WALK</c>/<c>#RUN</c>: the walk from <paramref name="fromId"/> to <paramref name="toId"/> as far as it goes before a
+    /// maze (Maze rooms, whose way through the player finds by hand), or null if there is no path. Null from a map
+    /// without mazes support: then <see cref="FindPath"/>'s commands are the whole walk.
+    /// </summary>
+    MapWalkPlan? PlanWalk(int fromId, int toId) => null;
+
+    /// <summary>
+    /// After a walk stopped at a maze: runs <paramref name="resume"/> once the player has been in the maze and is out of
+    /// it again. A new wait replaces the last; <see cref="CancelMazeWait"/> forgets it.
+    /// </summary>
+    void WaitOutMaze(int destination, Action resume) { }
+
+    /// <summary>Forgets the walk waiting for the player to leave a maze (a new walk, #STOP).</summary>
+    void CancelMazeWait() { }
+
+    /// <summary>
     /// Tells the mapper that a command is being sent to the MUD (#MOVE, or every sent command). Returns true if it was a
     /// movement (a direction, an exit command of the expected room, a portal...), which the mapper then queues.
     /// </summary>
@@ -306,3 +322,10 @@ public interface IMapService
     /// <summary>Removes a location marker (<c>#UNLOC</c>).</summary>
     void RemoveLocation(string name) { }
 }
+
+/// <summary>
+/// A walk as far as it goes before a maze (<see cref="IMapService.PlanWalk"/>): the commands to send, the rooms along
+/// them (start and last room included), whether it stops at a maze, and whether it goes on once the player is out of it
+/// (false when the destination is in the maze).
+/// </summary>
+public sealed record MapWalkPlan(IReadOnlyList<string> Commands, IReadOnlyList<int> Rooms, bool StopsAtMaze, bool Resumes);

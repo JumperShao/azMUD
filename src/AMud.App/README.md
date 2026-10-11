@@ -332,9 +332,9 @@ which is already a real dialog here.
 * the **room menu** (right-click a room) is cMUD's, in its order: Set Current Position, Center; Cut, Copy, Paste;
   Speedwalk to room, Save path to room (a `#PATH`), Highlight path; Add to favorites, Set portal, Merge rooms, Execute
   Room Script, Delete Room; Label ▸ (None, the eight sides, Middle); aMUD's editing items in an Edit submenu
-  (Colour, Kind, Link from, Unlink, Move to Zone, Move…, the **No Portal** and **No Recall** check items, Edit Room
-  Script…); Edit Map; and Properties last, as in cMUD (`MapPanel.RoomItems`, `MapperViewModel.RoomMenu.cs`). No Portal /
-  No Recall apply to the selection when the room is in it (ticked when every room has the flag; then they clear it), as
+  (Colour, Kind, Link from, Unlink, Move to Zone, Move…, the **No Portal**, **No Recall** and **Maze** check items, Edit
+  Room Script…); Edit Map; and Properties last, as in cMUD (`MapPanel.RoomItems`, `MapperViewModel.RoomMenu.cs`). No Portal /
+  No Recall / Maze apply to the selection when the room is in it (ticked when every room has the flag; then they clear it), as
   one undo step; clearing a bracketed form (`NoPortal(home)`) asks first, as its command may be used by scripts; like
   the other editing items they need Edit map;
 * the **Room Properties pane** (Tools › Room Properties Pane, View › Room Properties Pane; `RoomPaneTool`): the current

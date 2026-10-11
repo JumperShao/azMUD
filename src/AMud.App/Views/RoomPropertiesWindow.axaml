@@ -852,7 +852,7 @@
           <CheckBox Grid.Column="6" Content="Do Not Enter" x:Name="DoNotEnterBox" IsChecked="{Binding DoNotEnter}" Margin="16,0,0,0"
                     v:StatusHint.Text="Paths avoid this room unless it is where they go" />
         </Grid>
-        <Grid Grid.Row="1" ColumnDefinitions="64,*,Auto,Auto">
+        <Grid Grid.Row="1" ColumnDefinitions="64,*,Auto,Auto,Auto">
           <TextBlock Classes="label" Text="UserStr" />
           <TextBox Grid.Column="1" x:Name="UserStrBox" Text="{Binding UserString}" v:StatusHint.Text="User defined text value (%roomflags)" />
           <!-- Words in UserStr (RoomTravelFlags), so cMUD and scripts (%roomflags) see them as before. -->
@@ -862,6 +862,9 @@
           <CheckBox Grid.Column="3" Content="No Recall" x:Name="NoRecallBox" IsChecked="{Binding NoRecall}" IsEnabled="{Binding CanEdit}" Margin="12,0,0,0"
                     ToolTip.Tip="Paths do not recall (recall, home) from this room"
                     v:StatusHint.Text="No Recall: paths do not use recall or home from this room. Stored in the room's flags (UserStr, %roomflags) as NoRecall" />
+          <CheckBox Grid.Column="4" Content="Maze" x:Name="MazeBox" IsChecked="{Binding Maze}" IsEnabled="{Binding CanEdit}" Margin="12,0,0,0"
+                    ToolTip.Tip="Part of a maze: paths avoid it, and walks stop there for you to find the way through"
+                    v:StatusHint.Text="Maze: paths avoid this room when they can; a walk through it stops at the maze and goes on once you are out. Stored in the room's flags (UserStr, %roomflags) as Maze" />
         </Grid>
         <Grid Grid.Row="2" ColumnDefinitions="64,*">
           <TextBlock Classes="label" Text="Hint" />

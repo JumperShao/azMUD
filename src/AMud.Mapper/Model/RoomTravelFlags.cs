@@ -12,10 +12,12 @@ public enum PortalType
 }
 
 /// <summary>
-/// The No Portal and No Recall room flags: words in the room's user string (<c>ObjectTbl.UserStr</c>, cMUD's
+/// The No Portal, No Recall and Maze room flags: words in the room's user string (<c>ObjectTbl.UserStr</c>, cMUD's
 /// <c>%roomflags</c>), so that cMUD, older aMUD versions and the player's scripts (<c>%pos("NoPortal", %roomflags())</c>)
 /// see them as they always have. aMUD's pathfinder does not use a <see cref="PortalType.Portal"/> portal from a No Portal
-/// room, nor a <see cref="PortalType.Recall"/> one from a No Recall room.
+/// room, nor a <see cref="PortalType.Recall"/> one from a No Recall room. A Maze room (aMUD's) is one whose exits cannot be
+/// trusted: paths avoid mazes when they can, and a walk through one stops there for the player to find the way out
+/// (<see cref="Services.MapService.PlanWalk(Pathing.MapPath, out bool, out bool)"/>).
 /// </summary>
 /// <remarks>
 /// <para><b>Tokens.</b> The string is split into tokens at white space, commas and semicolons (a GMCP flag list arrives
@@ -37,14 +39,24 @@ public static class RoomTravelFlags
     /// <summary>The word aMUD writes for No Recall.</summary>
     public const string NoRecallWord = "NoRecall";
 
+    /// <summary>The word aMUD writes for Maze.</summary>
+    public const string MazeWord = "Maze";
+
     private static readonly string[] NoPortalWords = [NoPortalWord, "NoPort"];
     private static readonly string[] NoRecallWords = [NoRecallWord];
+    private static readonly string[] MazeWords = [MazeWord];
 
     /// <summary>The room is No Portal: portal items cannot be used from it.</summary>
     public static bool IsNoPortal(string? userString) => Has(userString, NoPortalWords);
 
     /// <summary>The room is No Recall: recall (and <c>home</c>) cannot be used from it.</summary>
     public static bool IsNoRecall(string? userString) => Has(userString, NoRecallWords);
+
+    /// <summary>The room is part of a maze: its exits are not to be trusted on a walk.</summary>
+    public static bool IsMaze(string? userString) => Has(userString, MazeWords);
+
+    /// <summary><paramref name="userString"/> with Maze set or cleared (see the remarks).</summary>
+    public static string SetMaze(string? userString, bool on) => Set(userString ?? "", MazeWords, MazeWord, on);
 
     /// <summary>The flag that blocks portals of <paramref name="type"/>.</summary>
     public static bool Blocks(string? userString, PortalType type) =>

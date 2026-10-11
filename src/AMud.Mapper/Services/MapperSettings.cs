@@ -123,6 +123,12 @@ public sealed class MapperSettings
     /// </summary>
     public int? SafeWalkBurst { get; set; }
 
+    /// <summary>
+    /// Where a walk stops at a maze (Maze rooms; <see cref="MapService.StopBeforeMaze"/>): false (the default) in the maze's
+    /// first room, true before stepping into it.
+    /// </summary>
+    public bool StopBeforeMaze { get; set; }
+
     // ------------------------------------------------------------------ display
 
     /// <summary>Draw the map in cMUD's own colours (white background) instead of following the app theme.</summary>
@@ -326,6 +332,7 @@ public sealed class MapperSettings
         s.SlowWalkTimeoutMs = Math.Clamp(I("walk.timeout", s.SlowWalkTimeoutMs), 100, 600_000);
         s.TimeoutAbortsWalk = B("walk.timeoutaborts", s.TimeoutAbortsWalk);
         if (int.TryParse(Get("walk.burst"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var burst)) s.SafeWalkBurst = Math.Clamp(burst, 0, 1000);
+        s.StopBeforeMaze = string.Equals(Get("walk.maze"), "Before", StringComparison.OrdinalIgnoreCase);
         s.UseVnumMatching = B("vnummatch", s.UseVnumMatching);
         if (Enum.TryParse<StepConfirmation>(Get("walk.confirm"), true, out var confirm) && Enum.IsDefined(confirm)) s.StepConfirmation = confirm;
         s.RecordVnumsWhileFollowing = B("vnumrecord", s.RecordVnumsWhileFollowing);
@@ -365,6 +372,7 @@ public sealed class MapperSettings
         Put("walk.timeoutaborts", B(TimeoutAbortsWalk));
         if (SafeWalkBurst is { } burst) Put("walk.burst", I(burst));
         else options.Remove(KeyPrefix + "walk.burst");
+        Put("walk.maze", StopBeforeMaze ? "Before" : "Inside");
         Put("vnummatch", B(UseVnumMatching));
         Put("walk.confirm", StepConfirmation.ToString());
         Put("vnumrecord", B(RecordVnumsWhileFollowing));

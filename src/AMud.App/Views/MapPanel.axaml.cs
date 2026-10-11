@@ -439,7 +439,7 @@ public partial class MapPanel : UserControl
         if (zones.Count > 1) zones.Insert(1, new Separator());
         more.Add(Submenu("Move to Zone", zones));
         more.Add(Item(targets.Count > 1 ? $"Move {targets.Count} Rooms…" : "Move…", () => _ = vm.MoveRoomsAsync(id)));
-        // No Portal / No Recall: words in the room's flags (%roomflags) that keep portals and recalls from the path finder.
+        // No Portal / No Recall / Maze: words in the room's flags (%roomflags) the path finder and walks follow.
         more.Add(new Separator());
         foreach (var type in new[] { PortalType.Portal, PortalType.Recall })
         {
@@ -450,6 +450,11 @@ public partial class MapPanel : UserControl
             ToolTip.SetShowOnDisabled(flag, true);
             more.Add(flag);
         }
+        var maze = Check("Maze", vm.HasMaze(id), () => vm.ToggleMaze(id));
+        ToolTip.SetTip(maze, !edit ? MapperViewModel.LockedHint
+            : "Part of a maze: paths avoid it, and walks stop there for you to find the way through; stored in its flags (%roomflags) as Maze");
+        ToolTip.SetShowOnDisabled(maze, true);
+        more.Add(maze);
         foreach (var c in more) c.IsEnabled = edit;
         more.Add(new Separator());
         more.Add(Item("Edit Room Script…", () => vm.EditRoomScript(id))); // the session's settings, not the map

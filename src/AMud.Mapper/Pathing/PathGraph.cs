@@ -69,7 +69,10 @@ internal sealed class PathGraph
     public bool[] NoRecall = [];
     public bool[] Enterable = [];
 
-    /// <summary>Per node: the cost of entering the room (0 = 1, Do Not Enter = <see cref="PathFinder.DoNotEnterCost"/>).</summary>
+    /// <summary>
+    /// Per node: the cost of entering the room (0 = 1, Do Not Enter = <see cref="PathFinder.DoNotEnterCost"/>, a Maze room
+    /// <see cref="PathFinder.MazeCost"/> more).
+    /// </summary>
     public long[] EnterCost = [];
 
     /// <summary>
@@ -341,7 +344,8 @@ internal sealed class PathGraph
         DoNotEnter[node] = r.Cost == MapRoom.DoNotEnterCost;
         NoPortal[node] = r.IsNoPortal;
         NoRecall[node] = r.IsNoRecall;
-        EnterCost[node] = r.Cost == MapRoom.DoNotEnterCost ? PathFinder.DoNotEnterCost : Math.Max(1, r.Cost);
+        EnterCost[node] = r.Cost == MapRoom.DoNotEnterCost ? PathFinder.DoNotEnterCost
+            : Math.Max(1, r.Cost) + (r.IsMaze ? PathFinder.MazeCost : 0);
     }
 
     /// <summary>Adds node <paramref name="u"/>'s links: a room's map links and portal hub links, or a hub's portals.</summary>

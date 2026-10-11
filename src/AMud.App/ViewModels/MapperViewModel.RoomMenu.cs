@@ -207,6 +207,36 @@ public sealed partial class MapperViewModel
         return true;
     }
 
+    /// <summary>The room (and the selection's rooms) are all Maze rooms.</summary>
+    public bool HasMaze(int roomId)
+    {
+        if (_map is null) return false;
+        var rooms = TargetRooms(roomId).Select(_map.Database.GetRoom).OfType<MapRoom>().ToList();
+        return rooms.Count > 0 && rooms.All(r => r.IsMaze);
+    }
+
+    /// <summary>
+    /// Edit ▸ Maze (Edit map): marks the room and the selection's rooms as part of a maze (a <c>Maze</c> word in their
+    /// flags, <c>%roomflags</c>), or clears it when they all have it, as one undo step.
+    /// </summary>
+    public bool ToggleMaze(int roomId)
+    {
+        if (!CanEditMap) return Locked(false);
+        if (_map is null) return false;
+        var rooms = TargetRooms(roomId).Select(_map.Database.GetRoom).OfType<MapRoom>().ToList();
+        if (rooms.Count == 0) return false;
+        var on = !rooms.All(r => r.IsMaze);
+        using (_map.Editor.Group(on ? "Maze" : "Clear Maze"))
+            foreach (var room in rooms)
+            {
+                var flags = RoomTravelFlags.SetMaze(room.UserString, on);
+                if (flags != room.UserString) _map.Editor.SetProperty(room, nameof(MapRoom.UserString), flags);
+            }
+        var what = rooms.Count == 1 ? RoomTitle(rooms[0].Id) : $"{rooms.Count} rooms";
+        ActionText = on ? $"{what}: Maze." : $"{what}: Maze cleared.";
+        return true;
+    }
+
     /// <summary>"No Portal" or "No Recall".</summary>
     internal static string TravelFlagName(PortalType type) => type == PortalType.Recall ? "No Recall" : "No Portal";
 

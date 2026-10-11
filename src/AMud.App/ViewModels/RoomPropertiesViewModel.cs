@@ -439,7 +439,7 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
 
     /// <summary>The user text (<c>UserStr</c>, <c>%roomflags</c>).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NoPortal), nameof(NoRecall))]
+    [NotifyPropertyChangedFor(nameof(NoPortal), nameof(NoRecall), nameof(Maze))]
     public partial string UserString { get; set; } = "";
 
     /// <summary>
@@ -458,6 +458,22 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
     {
         get => RoomTravelFlags.IsNoRecall(UserString);
         set => SetTravelFlag(PortalType.Recall, value);
+    }
+
+    /// <summary>
+    /// Maze: the room is part of a maze, whose way through the player finds by hand: paths avoid it when they can, and a
+    /// walk through it stops there (Map Preferences › Speedwalking › Walks stop at a maze). A <c>Maze</c> word in
+    /// <see cref="UserString"/>, as <see cref="NoPortal"/>.
+    /// </summary>
+    public bool Maze
+    {
+        get => RoomTravelFlags.IsMaze(UserString);
+        set
+        {
+            if (_loading || _closed || RoomTravelFlags.IsMaze(UserString) == value) return;
+            UserString = RoomTravelFlags.SetMaze(UserString, value);
+            Edited(nameof(UserString), now: true); // a pick: written at once
+        }
     }
 
     /// <summary>

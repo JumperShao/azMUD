@@ -5127,6 +5127,7 @@ Alternatives: `varname = value`, `varname := value`.
 - *zoneName* `-1` means only the current zone is checked. DB: if omitted, the current zone is looked in first.
 - v3: `:locname` walks to a location marker (`#WALK :Party`).
 - `OnWalkEnd` and `OnRoomWalk` events fire.
+- aMUD: a path through a maze (rooms marked Maze) stops at the maze (Map Preferences › Speedwalking › Walks stop at a maze: in its first room, or before entering it), raises `onWalkMaze` (the destination) instead of `onWalkEnd`, and goes on to the destination once the player is out of the maze. `#STOP` or another walk forgets it.
 
 **Example:** `#WALK temple`
 
@@ -5452,6 +5453,6 @@ Commands aMUD adds; cMUD 3.34 does not have them.
 - `%1` in the run command marks where the path goes (`#%1` sends `#3en`); without it the path follows a space.
 - A path that is not a room (`#RUN 2n3s6e`, or a stored path's name) is sent the same way.
 - Without a run command it is `#WALK` (for a path: a speedwalk, a line per step). `#WALK` and speedwalks (`.2n3e`) never use the run command.
-- The mapper follows every step, as with `#WALK`. In Slow walk mode `#RUN` walks as a Safe walk when a run command is set (the MUD walks the whole run at once).
+- The mapper follows every step, as with `#WALK`, and a maze on the way stops the run as it stops `#WALK` (the walk goes on with `#RUN` once the player is out). In Slow walk mode `#RUN` walks as a Safe walk when a run command is set (the MUD walks the whole run at once).
 
 **Examples:** `#RUN temple`, `#RUN 2n3s6e`

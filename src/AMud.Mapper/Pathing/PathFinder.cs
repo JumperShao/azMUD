@@ -85,8 +85,12 @@ public sealed class MapPath
 
     public IReadOnlyList<PathStep> Steps { get; }
 
-    /// <summary>Total path cost.</summary>
+    /// <summary>Total path cost (for a path cut short by <see cref="Take"/>, the whole path's).</summary>
     public long Cost { get; }
+
+    /// <summary>The path's first <paramref name="steps"/> steps (a walk that stops at a maze); itself when that is all of it.</summary>
+    public MapPath Take(int steps) =>
+        steps >= Steps.Count ? this : new MapPath(Rooms.Take(Math.Max(0, steps) + 1).ToList(), Steps.Take(Math.Max(0, steps)).ToList(), Cost, Options);
 
     public PathOptions Options { get; }
 
@@ -156,6 +160,12 @@ public sealed class PathFinder
 {
     /// <summary>Cost cMUD uses for Do-Not-Enter rooms.</summary>
     public const long DoNotEnterCost = 2_000_000_000;
+
+    /// <summary>
+    /// What entering a Maze room adds to its cost (<see cref="RoomTravelFlags"/>): paths go through a maze only when there
+    /// is no other way (or the other way is longer than a million steps), but rather than through a Do Not Enter room.
+    /// </summary>
+    public const long MazeCost = 1_000_000;
 
     /// <summary>With more targets than this, <see cref="FindPathToAny"/> searches without landmark bounds.</summary>
     private const int MaxBoundedTargets = 4;

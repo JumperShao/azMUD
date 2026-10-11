@@ -274,6 +274,36 @@ public class MapperCaptureWalkTests
     }
 
     [AvaloniaFact]
+    public async Task A_walk_stops_at_a_maze_and_goes_on_once_you_are_out()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // the test marks the maze
+        var map = h.Mapper.Map!;
+        var full = map.PathToRoom(h.Key(1015))!; // e e e n
+        var maze = full.Rooms[1];
+        var mazeRoom = map.Database.GetRoom(maze)!;
+        map.Editor.SetProperty(mazeRoom, nameof(MapRoom.UserString), RoomTravelFlags.SetMaze(mazeRoom.UserString, true));
+        Assert.Equal(full.Rooms, map.PathToRoom(h.Key(1015))!.Rooms); // no way round it
+        var events = new List<string>();
+        h.Client.EventRaised += (_, e) => events.Add(e.Name);
+        string? status = null;
+        h.Mapper.StatusChanged += (_, s) => status = s;
+
+        Assert.Equal(WalkResult.Started, h.MapperView.WalkTo(h.Key(1015))); // Safe (the default): into the maze, then it stops
+        await Ui.WaitUntil(() => map.CurrentRoomId == maze && !h.MapperView.IsWalking, what: "the walk stops in the maze's first room");
+        Assert.Equal(1, Moves(h, "e"));
+        Assert.Contains("onWalkMaze", events);
+        Assert.DoesNotContain("onWalkEnd", events);
+        Assert.Contains("stops at a maze", status);
+
+        h.ViewModel.Input.Submit("e"); // out of the maze by hand
+        await Ui.WaitUntil(() => h.CurrentVnum == 1015, what: $"the walk goes on; sent [{string.Join(", ", h.Mud.Received)}]");
+        Assert.Equal(3, Moves(h, "e"));
+        Assert.Equal(1, Moves(h, "n"));
+        Assert.Contains("onWalkEnd", events);
+    }
+
+    [AvaloniaFact]
     public async Task Search_FindsRooms_ShowsAndWalks()
     {
         await using var h = await LoopbackHarness.StartAsync();

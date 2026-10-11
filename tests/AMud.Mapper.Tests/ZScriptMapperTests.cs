@@ -161,7 +161,7 @@ public sealed class ZScriptMapperTests
     }
 
     /// <summary>A minimal host: records what scripts send and raise.</summary>
-    private sealed class ScriptHost(IMapService map) : IClientHost
+    internal sealed class ScriptHost(IMapService map) : IClientHost
     {
         public Profile Profile { get; } = new() { Name = "Test" };
         public bool IsConnected => true;
@@ -183,7 +183,21 @@ public sealed class ZScriptMapperTests
         public void SendGmcp(string package, string? json = null) { }
         public void Connect(string host, int port) { }
         public void Disconnect() { }
-        public IDisposable Schedule(TimeSpan delay, Action action) => new Nothing();
+        /// <summary>Actions scheduled by the engine, run by <see cref="RunScheduled"/>.</summary>
+        public List<Action> Scheduled { get; } = new();
+
+        public IDisposable Schedule(TimeSpan delay, Action action)
+        {
+            Scheduled.Add(action);
+            return new Nothing();
+        }
+
+        public void RunScheduled()
+        {
+            var due = Scheduled.ToList();
+            Scheduled.Clear();
+            foreach (var a in due) a();
+        }
         public void NotifySettingsChanged(SettingItem? item = null) { }
         public void SetStatus(string text) { }
         public void PlaySound(string? path) { }

@@ -127,7 +127,7 @@ public static class MapPreferenceCatalog
         new("Speedwalking", "Speedwalking",
             new(null, false, "MapWalkMode"), new(null, false, "MapStepConfirm"),
             new(null, false, "DoubleSpeed", "WalkRefresh", "ShowPath", "SaveDoorPath", "WarnWalk", "MapUseVnum"), new(null, false, "MapSafeBurst"),
-            new(Amud, true, "SpeedwalkRun", "WarnWalkSteps", "MapRecordVnums", "WalkTimeout", "AbortWalk")),
+            new(Amud, true, "SpeedwalkRun", "MapMazeStop", "WarnWalkSteps", "MapRecordVnums", "WalkTimeout", "AbortWalk")),
     ];
 
     /// <summary>The map's <c>.ini</c> options aMUD edits (the ones Edit › Map Properties had), with cMUD's labels.</summary>

@@ -1657,6 +1657,12 @@ public sealed partial class PreferenceCatalog
             category: walking)
             with { Choices = [new(nameof(StepConfirmation.Description), "Match first line of room Description"), new(nameof(StepConfirmation.Name), "Match Room Name"),
                 new(nameof(StepConfirmation.None), "Disable automatic confirmation")] });
+        l.Add(M("MapMazeStop", walking, "walk.maze", "Walks stop at a maze", PreferenceKind.Choice, "Inside",
+            "A walk whose path goes through a maze (rooms marked Maze in Room Properties; paths avoid them when there is another " +
+            "way) stops there for you to find the way through by hand, and goes on to its destination once you are out. In its " +
+            "first room: the walk goes into the maze and stops before its first step out of a Maze room. Before entering it: the " +
+            "walk stops in the room before (for a maze entered by a one-way exit). #WALK, #RUN and the map's walks.", category: walking)
+            with { Choices = [new("Inside", "In its first room"), new("Before", "Before entering it")] });
         l.Add(M("MapUseVnum", walking, "vnummatch", "Use vNum to match rooms", PreferenceKind.Bool, "1",
             "The MUD's room numbers (GMCP, a vnum pattern) identify the room you are in; only numbers the MUD " +
             "gave are trusted outright. Off: the mapper follows the links you walk and the room names.", category: walking));
