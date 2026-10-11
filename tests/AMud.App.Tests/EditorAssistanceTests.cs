@@ -114,6 +114,37 @@ public class EditorAssistanceTests
         Assert.Equal("zs.func.left", a.SignatureAt("x = zs.func.left(s, ", 20, ScriptLanguage.Lua)!.Name);
     }
 
+    [Fact]
+    public void The_hint_works_with_the_caret_on_a_function_name_too()
+    {
+        var a = Assistance();
+        // In the name, or right after it, with or without the parentheses: the function, no argument marked.
+        var inName = a.SignatureAt("#show %left(@name, 3)", 8, ScriptLanguage.ZScript)!;
+        Assert.Equal(("%left", -1), (inName.Name, inName.Argument));
+        Assert.Equal("%roomkey", a.SignatureAt("#raiseevent onMove {%roomkey}", 25, ScriptLanguage.ZScript)!.Name);
+        Assert.Equal("%roomkey", a.SignatureAt("#raiseevent onMove {%roomkey}", 28, ScriptLanguage.ZScript)!.Name);
+        // Not in a string or comment.
+        Assert.NotEqual("%left", a.SignatureAt("#show \"%left\"", 9, ScriptLanguage.ZScript)?.Name);
+    }
+
+    [Fact]
+    public void The_hint_shows_the_users_own_functions_in_the_name_and_in_the_arguments()
+    {
+        var profile = new Profile();
+        var fn = new FunctionSetting { Name = "ansiHighlight", Script = "// Text in a colour, then the default colour\n#return %ansi($c)$t%ansi(7)" };
+        fn.Parameters.AddRange(["$t", "$c"]);
+        profile.Root.Add(fn);
+        var a = new ScriptAssistance(() => profile);
+        var inName = a.SignatureAt("#say @ansiHighlight(\"x\", 11)", 9, ScriptLanguage.ZScript)!;
+        Assert.Equal(("@ansiHighlight", -1), (inName.Name, inName.Argument));
+        Assert.Equal("@ansiHighlight($t, $c)", inName.Syntax);
+        Assert.Equal("Text in a colour, then the default colour", inName.Summary);
+        var inArgs = a.SignatureAt("#say @ansiHighlight(\"x\", 11)", 26, ScriptLanguage.ZScript)!;
+        Assert.Equal(("@ansiHighlight", 1), (inArgs.Name, inArgs.Argument));
+        Assert.Contains("argument 2: $c", inArgs.Text, StringComparison.Ordinal);
+        Assert.NotEqual("@ansiHighlight", a.SignatureAt("#say @nosuch(1)", 7, ScriptLanguage.ZScript)?.Name); // a variable, not a function
+    }
+
     [Theory]
     [InlineData("#al foo", 2, "#al")]
     [InlineData("#show %len(@x)", 9, "%len")]

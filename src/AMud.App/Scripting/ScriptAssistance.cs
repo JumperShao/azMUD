@@ -272,6 +272,9 @@ public sealed partial class ScriptAssistance
     {
         var syntax = Syntax;
         var mask = ScriptText.CodeMask(text, ScriptLanguage.ZScript);
+        // The caret on (or just after) a %function's name, with or without its parentheses ({%roomkey}, %left|(…)):
+        // that function, no argument highlighted.
+        if (FunctionNameAt(text, caret, mask) is { } named) return named;
         // The innermost open parenthesis before the caret (within the statement) and the braces we are inside.
         var depth = 0;
         var braceDepth = 0;
@@ -293,12 +296,10 @@ public sealed partial class ScriptAssistance
                 while (nameStart > 0 && IsWordChar(text[nameStart - 1])) nameStart--;
                 if (nameStart > 0 && nameStart < nameEnd && text[nameStart - 1] == syntax.FunctionChar
                     && ZScriptEngine.FindFunction(text[nameStart..nameEnd]) is { } function)
-                {
-                    var (doc, summary) = FunctionDoc(function.Name);
-                    var parameters = function.Parameters.Select(p => p.Optional ? p.Kind + " (optional)" : p.Kind.ToString()).ToList();
-                    return new SignatureHint(syntax.FunctionChar + function.Name,
-                        doc ?? BuildSyntax(syntax.FunctionChar + function.Name, function.Parameters, parentheses: true), summary, commas, parameters);
-                }
+                    return FunctionHint(function, commas);
+                if (nameStart > 0 && nameStart < nameEnd && text[nameStart - 1] == syntax.VariableChar
+                    && UserFunction(text[nameStart..nameEnd]) is { } user)
+                    return UserFunctionHint(user, commas);
                 break; // a parenthesised expression: fall back to the command
             }
             else if (c == ',' && depth == 0) commas++;
@@ -311,6 +312,53 @@ public sealed partial class ScriptAssistance
             else if ((c == syntax.SeparatorChar || c == '\n') && depth == 0 && braceDepth == 0) break;
         }
         return CommandSignature(text, caret, mask);
+    }
+
+    /// <summary>A function's hint: its documented syntax (else one built from its parameters) and the argument the caret is in (-1: none).</summary>
+    private SignatureHint FunctionHint(AMud.ZScript.Functions.FunctionInfo function, int argument)
+    {
+        var syntax = Syntax;
+        var (doc, summary) = FunctionDoc(function.Name);
+        var parameters = function.Parameters.Select(p => p.Optional ? p.Kind + " (optional)" : p.Kind.ToString()).ToList();
+        return new SignatureHint(syntax.FunctionChar + function.Name,
+            doc ?? BuildSyntax(syntax.FunctionChar + function.Name, function.Parameters, parentheses: true), summary, argument, parameters);
+    }
+
+    /// <summary>
+    /// The hint of the function whose name the caret is in or right after (code only, not in strings or comments): a
+    /// built-in <c>%function</c>, or one of the user's <c>@functions</c> (a Function setting).
+    /// </summary>
+    private SignatureHint? FunctionNameAt(string text, int caret, bool[] mask)
+    {
+        var start = caret;
+        while (start > 0 && IsWordChar(text[start - 1])) start--;
+        var end = caret;
+        while (end < text.Length && IsWordChar(text[end])) end++;
+        if (start == end || start == 0 || !mask[start - 1]) return null;
+        var name = text[start..end];
+        if (text[start - 1] == Syntax.FunctionChar && ZScriptEngine.FindFunction(name) is { } builtIn) return FunctionHint(builtIn, -1);
+        if (text[start - 1] == Syntax.VariableChar && UserFunction(name) is { } user) return UserFunctionHint(user, -1);
+        return null;
+    }
+
+    /// <summary>The user's Function setting (<c>#FUNCTION name($a,$b) {…}</c>) named <paramref name="name"/>, if any.</summary>
+    private FunctionSetting? UserFunction(string name) =>
+        _profile()?.All<FunctionSetting>().FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// A user function's hint: <c>@name($a, $b)</c> from its declared parameters (or none), the argument the caret is in,
+    /// and the comment on its script's first line as the summary (how users describe a function), else its class.
+    /// </summary>
+    private SignatureHint UserFunctionHint(FunctionSetting function, int argument)
+    {
+        var syntax = Syntax;
+        var parameters = function.Parameters.Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
+        var first = function.Script.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
+        var summary = first.StartsWith("//", StringComparison.Ordinal) ? first[2..].Trim()
+            : first.StartsWith("--", StringComparison.Ordinal) && function.Language == ScriptLanguage.Lua ? first[2..].Trim()
+            : function.Parent is { Name.Length: > 0 } cls ? $"your function, in {cls.Name}" : "your function";
+        var name = syntax.VariableChar + function.Name;
+        return new SignatureHint(name, $"{name}({string.Join(", ", parameters)})", summary, argument, parameters);
     }
 
     /// <summary>The #command that starts the statement the caret is in, with the argument the caret is in.</summary>
