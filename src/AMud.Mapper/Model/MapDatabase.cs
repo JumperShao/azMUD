@@ -179,7 +179,11 @@ public sealed class MapDatabase
     internal void RaiseChanged(MapChangeKind kind, MapRecord? record, string? property)
     {
         Revision++;
-        if (IsGraphChange(record, property, kind)) GraphRevision++;
+        if (IsGraphChange(record, property, kind))
+        {
+            GraphRevision++;
+            NoteGraphChange(kind, record, property);
+        }
         NoteDrawChange(kind, record, property);
         if (_batchDepth > 0)
         {
@@ -203,6 +207,49 @@ public sealed class MapDatabase
         MapExitKind => kind != MapChangeKind.Modified || property != nameof(MapExitKind.Modified),
         _ => false,
     };
+
+    // ---------------------------------------------------------------- graph changes (for the path graph)
+
+    /// <summary>One change that bumped <see cref="GraphRevision"/> (to that revision).</summary>
+    internal readonly record struct GraphChange(long Revision, MapChangeKind Kind, MapRecord? Record, string? Property);
+
+    /// <summary>Most graph changes kept: beyond this the list is dropped, and the path graph is built afresh.</summary>
+    internal const int MaxGraphChanges = 4096;
+
+    private readonly List<GraphChange> _graphChanges = new();
+    private long _graphChangesFrom;
+
+    /// <summary>
+    /// The changes since <paramref name="revision"/> of <see cref="GraphRevision"/> (oldest first), so that the path graph
+    /// can be updated rather than rebuilt (<c>PathGraph.Update</c>); false when they are no longer all known.
+    /// </summary>
+    internal bool TryGetGraphChanges(long revision, out List<GraphChange> changes)
+    {
+        changes = new List<GraphChange>();
+        if (revision < _graphChangesFrom) return false;
+        foreach (var c in _graphChanges)
+            if (c.Revision > revision) changes.Add(c);
+        return true;
+    }
+
+    /// <summary>Forgets the graph changes up to <paramref name="revision"/> (the path graph is up to date with them).</summary>
+    internal void ForgetGraphChanges(long revision)
+    {
+        _graphChanges.RemoveAll(c => c.Revision <= revision);
+        _graphChangesFrom = Math.Max(_graphChangesFrom, revision);
+    }
+
+    private void NoteGraphChange(MapChangeKind kind, MapRecord? record, string? property)
+    {
+        if (_graphChanges.Count >= MaxGraphChanges)
+        {
+            // Too many to be worth replaying (a load, an import): the next path graph is built afresh.
+            _graphChanges.Clear();
+            _graphChangesFrom = GraphRevision;
+            return;
+        }
+        _graphChanges.Add(new GraphChange(GraphRevision, kind, record, property));
+    }
 
     // ---------------------------------------------------------------- draw revisions (per zone)
 

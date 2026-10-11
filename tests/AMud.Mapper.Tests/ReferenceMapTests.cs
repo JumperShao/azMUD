@@ -117,10 +117,11 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
             return;
         }
         var db = MapDatabase.Load(path);
+        var prepare = PathFinder.Prepare(db); // what opening the map does
         var finder = new PathFinder(db);
         var sw = Stopwatch.StartNew();
         var first = finder.FindPath(3156, 3157);
-        var build = sw.ElapsedMilliseconds;
+        var build = sw.Elapsed.TotalMilliseconds;
         Assert.NotNull(first);
         Assert.Equal(["s"], first!.Commands);
 
@@ -130,7 +131,7 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         var times = new List<double>();
         var found = 0;
         long longest = 0;
-        for (var i = 0; i < 50; i++)
+        for (var i = 0; i < 2000; i++)
         {
             var a = ids[rng.Next(ids.Length)];
             var b = ids[rng.Next(ids.Length)];
@@ -145,8 +146,9 @@ public sealed class ReferenceMapTests(ITestOutputHelper output)
         }
         times.Sort();
         var median = times[times.Count / 2];
-        output.WriteLine($"graph build + first query {build} ms; 50 random queries: median {median:F2} ms, max {times[^1]:F2} ms, {found} found, longest {longest} steps");
-        Assert.True(median < 50, $"median {median} ms");
+        output.WriteLine($"prepare {prepare.TotalMilliseconds:F0} ms; first query {build:F2} ms; 2000 random queries: median {median:F3} ms, " +
+                         $"p90 {times[times.Count * 9 / 10]:F3} ms, max {times[^1]:F2} ms, {found} found, longest {longest} steps");
+        Assert.True(median < 5, $"median {median} ms");
     }
 
     [Fact]

@@ -164,7 +164,8 @@ public sealed class CaptureAndWalkTests
     private (MapWalker Walker, MapPath Path, List<string> Sent, List<string> Events) Walk(WalkMode mode, ManualTime? time = null, int safeBurst = 0)
     {
         Tracker.SetCurrentRoom(1);
-        var path = _map.PathFinder.FindPath(1, 9, _map.PathOptions)!;
+        // Through the gate: of the three paths of 4 steps on the grid, the one that avoids rooms 3 and 4.
+        var path = _map.PathFinder.FindPath(1, 9, _map.PathOptions with { RoomFilter = r => r.Id is not (3 or 4) })!;
         var walker = new MapWalker(Tracker, time) { SafeBurst = safeBurst };
         var sent = new List<string>();
         var events = new List<string>();

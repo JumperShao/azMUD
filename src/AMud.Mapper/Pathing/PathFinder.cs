@@ -1,3 +1,8 @@
+using System.Diagnostics;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using AMud.Mapper.Directions;
 using AMud.Mapper.Model;
 
@@ -126,27 +131,42 @@ public sealed class MapPath
 }
 
 /// <summary>
-/// Weighted shortest paths (Dijkstra) over the map: room entry cost (<c>Cost</c>, 0 = 1, Do Not Enter = 2 billion),
-/// link <c>Distance</c> as extra cost, one-way links, disabled rooms, doors, portals and zone links.
-/// The graph is built lazily and rebuilt when the map's <see cref="MapDatabase.GraphRevision"/> changes; it is shared by
-/// every path finder on the same map (each session on a shared map has its own), while the work arrays of a search are
-/// each finder's own.
+/// Cheapest paths over the map: room entry cost (<c>Cost</c>, 0 = 1, Do Not Enter = 2 billion), link <c>Distance</c> as
+/// extra cost, one-way links, disabled rooms, doors, portals and zone links.
 /// </summary>
+/// <remarks>
+/// <para><b>Search.</b> A* with landmark bounds (<see cref="PathLandmarks"/>, "ALT"): Dijkstra's search, but each room's
+/// order also counts a lower bound on the cost still to go, so a search towards a target settles few rooms that lead
+/// elsewhere (and none that provably cannot reach it). The bounds are consistent, so the cost found is exactly the
+/// cheapest, as Dijkstra's. Between several paths of the same cost the search prefers the one it reaches first
+/// (rooms nearer the target first, then the deeper one); which of them that is can differ from the plain Dijkstra search
+/// aMUD used before (it took whichever its queue gave first), but never the cost.</para>
+/// <para><b>Graph.</b> The map's graph (<see cref="PathGraph"/>: rooms as int nodes, links as adjacency arrays with the
+/// entry costs folded in) and its landmark distances are built once and rebuilt when the map's
+/// <see cref="MapDatabase.GraphRevision"/> changes (an edit that adds a room or link, or changes a cost); a rebuild keeps
+/// the landmark distances, repaired where the edit lowered costs. The graph is immutable once built and shared by every
+/// path finder on the same map (each session on a shared map has its own finder); the work arrays of a search are each
+/// finder's own (a finder is used from one thread at a time). <see cref="Prepare"/> does all of this when the map is
+/// opened, so that the first path a player asks for is as quick as the rest.</para>
+/// </remarks>
 public sealed class PathFinder
 {
     /// <summary>Cost cMUD uses for Do-Not-Enter rooms.</summary>
     public const long DoNotEnterCost = 2_000_000_000;
+
+    /// <summary>With more targets than this, <see cref="FindPathToAny"/> searches without landmark bounds.</summary>
+    private const int MaxBoundedTargets = 4;
 
     /// <summary>The current graph of each map (immutable once built), shared by its path finders.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MapDatabase, SharedGraph> Graphs = new();
 
     private sealed class SharedGraph
     {
-        public Graph? Graph;
+        public PathGraph? Graph;
     }
 
     private readonly MapDatabase _db;
-    private Graph? _graph;
+    private PathGraph? _graph;
     private Work? _work;
 
     public PathFinder(MapDatabase db, DirectionTable? directions = null)
@@ -158,6 +178,28 @@ public sealed class PathFinder
     /// <summary>Direction settings used for commands.</summary>
     public DirectionTable Directions { get; set; }
 
+    /// <summary>
+    /// Builds the path graph of <paramref name="db"/> and its landmark distances now (rather than at the first path asked
+    /// for), and runs a few searches so that their code is compiled: call it where the map is opened, before the map is
+    /// shown or shared (the map's loading thread is fine; nothing else may use the map meanwhile). Returns the time taken.
+    /// </summary>
+    public static TimeSpan Prepare(MapDatabase db)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var finder = new PathFinder(db, DirectionTable.English);
+        var g = finder.GetGraph();
+        if (g.RoomCount > 1)
+        {
+            var ids = g.Landmarks is { RoomIds.Length: > 1 } lm ? lm.RoomIds : [g.RoomIds[g.HubCount], g.RoomIds[^1]];
+            finder.FindPath(ids[0], ids[1]);
+            finder.FindPath(ids[^1], ids[0]);
+            // And the update after an edit (the result is thrown away).
+            var touched = new List<int>();
+            if (g.Update(db, [], touched) is { } copy) PathLandmarks.Update(g.Landmarks, copy, touched);
+        }
+        return Stopwatch.GetElapsedTime(started);
+    }
+
     /// <summary>Finds the cheapest path from <paramref name="fromId"/> to <paramref name="toId"/>, or null.</summary>
     public MapPath? FindPath(int fromId, int toId, PathOptions? options = null) => FindPathToAny(fromId, [toId], options);
 
@@ -167,112 +209,193 @@ public sealed class PathFinder
         options ??= PathOptions.Default;
         var g = GetGraph();
         if (!g.Index.TryGetValue(fromId, out var start)) return null;
-        var targetSet = new HashSet<int>();
-        foreach (var t in targets)
-            if (g.Index.TryGetValue(t, out var ti)) targetSet.Add(ti);
-        if (targetSet.Count == 0) return null;
-        if (targetSet.Contains(start)) return new MapPath([fromId], [], 0, options);
 
-        // Work arrays are reused between queries; a generation stamp marks which entries belong to this query.
-        var w = _work is { } current && current.Size == g.RoomIds.Length ? current : _work = new Work(g.RoomIds.Length);
+        // Work arrays are reused between searches; a generation stamp marks which entries belong to this one.
+        var w = _work is { } current && current.Size >= g.NodeCount ? current : _work = new Work(g.NodeCount + 1024);
         var stamp = w.NextStamp();
-        var seen = w.Stamp;
-        var dist = w.Dist;
-        var prevEdge = w.PrevEdge;   // >=0 edge index, <= -2 portal index (-2 - p)
-        var prevNode = w.PrevNode;
-        var doneStamp = w.Done;
-        var queue = w.Queue;
-        queue.Clear();
-        seen[start] = stamp;
-        dist[start] = 0;
-        prevNode[start] = -1;
-        queue.Enqueue(start, 0);
-
-        if (options.UsePortals)
-            for (var p = 0; p < g.Portals.Length; p++)
-                if (g.Portals[p].ZoneId <= 0) RelaxPortal(start, p);
-
-        var zonesWithPortalsDone = new HashSet<int>();
-        var found = -1;
-        while (queue.TryDequeue(out var u, out var du))
-        {
-            if (doneStamp[u] == stamp || du != dist[u]) continue;
-            doneStamp[u] = stamp;
-            if (targetSet.Contains(u))
+        var targetList = w.Targets;
+        targetList.Clear();
+        foreach (var t in targets)
+            if (g.Index.TryGetValue(t, out var ti) && w.Target[ti] != stamp)
             {
-                found = u;
-                break;
+                w.Target[ti] = stamp;
+                targetList.Add(ti);
             }
-            if (u != start && !CanPassThrough(u)) continue;
+        if (targetList.Count == 0) return null;
+        if (w.Target[start] == stamp) return new MapPath([fromId], [], 0, options);
 
-            for (var e = g.EdgeStart[u]; e < g.EdgeStart[u + 1]; e++)
-            {
-                var v = g.EdgeTo[e];
-                if (doneStamp[v] == stamp) continue;
-                var exit = g.EdgeExit[e];
-                if (options.AvoidLockedDoors && g.EdgeLocked[e]) continue;
-                if (options.ExitFilter is not null && !options.ExitFilter(exit)) continue;
-                if (!CanEnter(v)) continue;
-                var cost = du + g.EdgeCost[e] + EnterCost(v);
-                if (seen[v] != stamp || cost < dist[v])
-                {
-                    seen[v] = stamp;
-                    dist[v] = cost;
-                    prevEdge[v] = e;
-                    prevNode[v] = u;
-                    queue.Enqueue(v, cost);
-                }
-            }
-
-            if (options.UsePortals && g.ZonePortals.Count > 0 && zonesWithPortalsDone.Add(g.RoomZone[u]) &&
-                g.ZonePortals.TryGetValue(g.RoomZone[u], out var zp))
-                foreach (var p in zp) RelaxPortal(u, p);
-        }
+        var found = Search(g, w, stamp, start, options);
         if (found < 0) return null;
 
-        // Reconstruct.
+        // Reconstruct, from the target back: a room reached through a portal hub was reached by the portal from the room
+        // before the hub.
         var nodes = new List<int>();
         var steps = new List<PathStep>();
-        for (var v = found; v != start; v = prevNode[v])
+        for (var v = found; v != start; v = w.Prev[v])
         {
-            nodes.Add(v);
-            var u = prevNode[v];
-            steps.Add(prevEdge[v] >= 0
-                ? MakeStep(g.EdgeExit[prevEdge[v]], options)
-                : MakePortalStep(g.RoomIds[u], g.Portals[-2 - prevEdge[v]]));
+            if (g.IsHub(v)) continue;
+            nodes.Add(g.RoomIds[v]);
+            var e = w.PrevEdge[v];
+            var u = w.Prev[v];
+            steps.Add(g.EdgeExit[e] is { } exit
+                ? MakeStep(exit, options)
+                : MakePortalStep(g.RoomIds[w.Prev[u]], g.Portals[g.EdgePortal[e]]));
         }
-        nodes.Add(start);
+        nodes.Add(fromId);
         nodes.Reverse();
         steps.Reverse();
-        return new MapPath(nodes.Select(i => g.RoomIds[i]).ToList(), steps, dist[found], options);
+        return new MapPath(nodes, steps, w.G[found] >> StepBits(g), options);
+    }
 
-        bool CanEnter(int v)
-        {
-            if (!g.Enterable[v]) return false;
-            if (options.RestrictToZone is { } z && g.RoomZone[v] != z) return false;
-            if (options.RoomFilter is not null && !options.RoomFilter(g.Rooms[v])) return false;
-            if (options.DoNotEnterImpassable && g.DoNotEnter[v] && !targetSet.Contains(v)) return false;
-            return true;
-        }
+    /// <summary>
+    /// The search orders paths by cost, then by number of steps: it adds up <c>cost &lt;&lt; StepBits + steps</c>, with
+    /// enough bits that the steps of a path (fewer than the graph's nodes) never reach into the cost. On a map where the
+    /// cost of a path tells its steps (<see cref="PathGraph.StepsFollowCost"/>) it adds up the cost alone (0 bits): then
+    /// the search can prefer the deeper of two rooms of the same bound, which settles far fewer rooms on a map's many
+    /// equally cheap paths.
+    /// </summary>
+    private static int StepBits(PathGraph g) => g.StepsFollowCost ? 0 : BitOperations.Log2((uint)g.NodeCount) + 1;
 
-        bool CanPassThrough(int v) => !(options.DoNotEnterImpassable && g.DoNotEnter[v]);
+    /// <summary>
+    /// A* from <paramref name="start"/> to the nearest node marked as a target with <paramref name="stamp"/>: the target
+    /// found (its cost and steps in <c>w.G</c>, see <see cref="StepBits"/>; the way back in <c>w.Prev</c>/<c>w.PrevEdge</c>),
+    /// or -1.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static int Search(PathGraph g, Work w, int stamp, int start, PathOptions options)
+    {
+        var hubs = g.HubCount;
+        var shift = StepBits(g);
+        var step = shift == 0 ? 0 : 1;
+        var seen = w.Seen;
+        var done = w.Done;
+        var target = w.Target;
+        var gCost = w.G;
+        var bound = w.H;
+        var prev = w.Prev;
+        var prevEdge = w.PrevEdge;
+        var heap = w.Heap;
+        var edgeStart = g.EdgeStart;
+        var edgeTo = g.EdgeTo;
+        var edgeWeight = g.EdgeWeight;
+        var edgeExit = g.EdgeExit;
+        var edgeLocked = g.EdgeLocked;
+        var globalHub = g.GlobalHub;
+        var avoidLocked = options.AvoidLockedDoors;
+        var exitFilter = options.ExitFilter;
+        var roomFilter = options.RoomFilter;
+        var restrict = options.RestrictToZone is { } rz;
+        var zone = options.RestrictToZone ?? 0;
+        var doNotEnterImpassable = options.DoNotEnterImpassable;
+        var usePortals = options.UsePortals;
 
-        long EnterCost(int v) => g.EnterCost[v];
-
-        void RelaxPortal(int from, int p)
-        {
-            var portal = g.Portals[p];
-            if (!g.Index.TryGetValue(portal.ToId, out var v) || v == from || doneStamp[v] == stamp || !CanEnter(v)) return;
-            var cost = dist[from] + Math.Max(1, portal.Cost) + EnterCost(v);
-            if (seen[v] != stamp || cost < dist[v])
+        // The targets' landmark values, for the bounds.
+        var lm = g.Landmarks;
+        var targetCount = w.Targets.Count;
+        var bounded = lm is not null && targetCount <= MaxBoundedTargets;
+        if (bounded)
+            for (var t = 0; t < targetCount; t++)
             {
-                seen[v] = stamp;
-                dist[v] = cost;
-                prevEdge[v] = -2 - p;
-                prevNode[v] = from;
-                queue.Enqueue(v, cost);
+                Array.Copy(lm!.To, w.Targets[t] * PathLandmarks.Count, w.TargetTo, t * PathLandmarks.Count, PathLandmarks.Count);
+                Array.Copy(lm.From, w.Targets[t] * PathLandmarks.Count, w.TargetFrom, t * PathLandmarks.Count, PathLandmarks.Count);
+            }
+
+        heap.Clear();
+        var hs = bounded ? Bound(lm!, w, targetCount, start) : 0;
+        if (hs >= PathLandmarks.PruneAt) return -1; // the landmarks prove there is no path
+        seen[start] = stamp;
+        gCost[start] = 0;
+        bound[start] = hs;
+        prev[start] = -1;
+        heap.Push((long)hs << shift, 0, start);
+
+        while (heap.TryPop(out _, out var gu, out var u))
+        {
+            if (done[u] == stamp || gu != gCost[u]) continue;
+            done[u] = stamp;
+            if (target[u] == stamp) return u;
+            if (u != start && doNotEnterImpassable && g.DoNotEnter[u]) continue;
+
+            for (var e = edgeStart[u]; e < edgeStart[u + 1]; e++)
+            {
+                var v = edgeTo[e];
+                if (done[v] == stamp) continue;
+                if (edgeExit[e] is { } exit)
+                {
+                    if (avoidLocked && edgeLocked[e]) continue;
+                    if (exitFilter is not null && !exitFilter(exit)) continue;
+                }
+                else if (v < hubs && (!usePortals || (v == globalHub && u != start)))
+                    continue; // a portal hub: global portals are taken from the start room only
+                if (v >= hubs)
+                {
+                    if (restrict && g.RoomZone[v] != zone) continue;
+                    if (roomFilter is not null && !roomFilter(g.Rooms[v]!)) continue; // a link only leads to a room in the graph
+                    if (doNotEnterImpassable && g.DoNotEnter[v] && target[v] != stamp) continue;
+                }
+                var cost = gu + (edgeWeight[e] << shift) + (v >= hubs ? step : 0); // a portal is one step (into its hub: none)
+                if (seen[v] != stamp)
+                {
+                    seen[v] = stamp;
+                    var hv = bounded ? Bound(lm!, w, targetCount, v) : 0;
+                    if (hv >= PathLandmarks.PruneAt)
+                    {
+                        done[v] = stamp; // cannot reach a target
+                        continue;
+                    }
+                    bound[v] = hv;
+                }
+                else if (cost >= gCost[v]) continue;
+                gCost[v] = cost;
+                prev[v] = u;
+                prevEdge[v] = e;
+                heap.Push(cost + ((long)bound[v] << shift), cost, v);
             }
         }
+        return -1;
+    }
+
+    /// <summary>
+    /// The landmark lower bound on the cost from node <paramref name="v"/> to the nearest target:
+    /// <c>max(0, max_i(d(L_i,t) − d(L_i,v)), max_i(d(v,L_i) − d(t,L_i)))</c>, the least over the targets.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int Bound(PathLandmarks lm, Work w, int targetCount, int v)
+    {
+        const int k = PathLandmarks.Count;
+        ref var to = ref MemoryMarshal.GetArrayDataReference(lm.To);
+        ref var from = ref MemoryMarshal.GetArrayDataReference(lm.From);
+        ref var tTo = ref MemoryMarshal.GetArrayDataReference(w.TargetTo);
+        ref var tFrom = ref MemoryMarshal.GetArrayDataReference(w.TargetFrom);
+        var offset = (nuint)(v * k);
+        var best = int.MaxValue;
+        for (var t = 0; t < targetCount; t++)
+        {
+            var toff = (nuint)(t * k);
+            int h;
+            if (Vector128.IsHardwareAccelerated)
+            {
+                var m = Vector128<int>.Zero;
+                for (nuint i = 0; i < k; i += 4)
+                {
+                    var forward = Vector128.LoadUnsafe(ref tTo, toff + i) - Vector128.LoadUnsafe(ref to, offset + i);
+                    var backward = Vector128.LoadUnsafe(ref from, offset + i) - Vector128.LoadUnsafe(ref tFrom, toff + i);
+                    m = Vector128.Max(m, Vector128.Max(forward, backward));
+                }
+                h = Math.Max(Math.Max(m.GetElement(0), m.GetElement(1)), Math.Max(m.GetElement(2), m.GetElement(3)));
+            }
+            else
+            {
+                h = 0;
+                for (nuint i = 0; i < k; i++)
+                {
+                    h = Math.Max(h, Unsafe.Add(ref tTo, toff + i) - Unsafe.Add(ref to, offset + i));
+                    h = Math.Max(h, Unsafe.Add(ref from, offset + i) - Unsafe.Add(ref tFrom, toff + i));
+                }
+            }
+            if (h < best) best = h;
+        }
+        return best;
     }
 
     /// <summary>Builds the step (door and movement commands) for traversing <paramref name="exit"/>.</summary>
@@ -301,7 +424,7 @@ public sealed class PathFinder
     private static PathStep MakePortalStep(int fromId, MapPortal portal) =>
         new(fromId, portal.ToId, null, portal, [], Speedwalk.SplitCommands(portal.Command), MapDir.Other);
 
-    /// <summary>Forces the graph to be rebuilt on next use.</summary>
+    /// <summary>Forces the graph (and its landmarks) to be rebuilt from scratch on next use.</summary>
     public void Invalidate()
     {
         _graph = null;
@@ -309,28 +432,54 @@ public sealed class PathFinder
         lock (shared) shared.Graph = null;
     }
 
-    /// <summary>The map's current graph: the one another finder on the map built, or a new one.</summary>
-    private Graph GetGraph()
+    /// <summary>
+    /// The map's current graph: the one another finder on the map built, or a new one. After edits the new one is made
+    /// from the previous graph of the map (only the links the edits touched are read from the map again, and the landmark
+    /// distances are repaired along them), or else built afresh with the landmark distances carried over.
+    /// </summary>
+    internal PathGraph GetGraph()
     {
         if (_graph is not null && _graph.Revision == _db.GraphRevision) return _graph;
         var shared = Graphs.GetValue(_db, _ => new SharedGraph());
         lock (shared)
         {
-            if (shared.Graph is null || shared.Graph.Revision != _db.GraphRevision) shared.Graph = Graph.Build(_db);
+            if (shared.Graph is null || shared.Graph.Revision != _db.GraphRevision)
+            {
+                var old = shared.Graph;
+                PathGraph g;
+                var touched = new List<int>();
+                if (old is not null && _db.TryGetGraphChanges(old.Revision, out var changes) && old.Update(_db, changes, touched) is { } updated)
+                {
+                    g = updated;
+                    g.Landmarks = PathLandmarks.Update(old.Landmarks, g, touched);
+                }
+                else
+                {
+                    g = PathGraph.Build(_db);
+                    g.Landmarks = old is null ? PathLandmarks.Compute(g) : PathLandmarks.CarryOver(old.Landmarks, old, g);
+                }
+                _db.ForgetGraphChanges(g.Revision);
+                shared.Graph = g;
+            }
             return _graph = shared.Graph;
         }
     }
 
-    /// <summary>The per-search arrays of one finder (single-threaded use), sized for a graph of <see cref="Size"/> rooms.</summary>
+    /// <summary>The per-search arrays of one finder (single-threaded use), sized for a graph of <see cref="Size"/> nodes.</summary>
     private sealed class Work(int size)
     {
         public readonly int Size = size;
-        public readonly int[] Stamp = new int[size];
+        public readonly int[] Seen = new int[size];
         public readonly int[] Done = new int[size];
-        public readonly long[] Dist = new long[size];
+        public readonly int[] Target = new int[size];
+        public readonly long[] G = new long[size];
+        public readonly int[] H = new int[size];
         public readonly int[] PrevEdge = new int[size];
-        public readonly int[] PrevNode = new int[size];
-        public readonly PriorityQueue<int, long> Queue = new();
+        public readonly int[] Prev = new int[size];
+        public readonly PathHeap Heap = new();
+        public readonly List<int> Targets = new();
+        public readonly int[] TargetTo = new int[MaxBoundedTargets * PathLandmarks.Count];
+        public readonly int[] TargetFrom = new int[MaxBoundedTargets * PathLandmarks.Count];
         private int _stamp;
 
         /// <summary>A new search: its stamp marks the entries it set (the arrays are not cleared between searches).</summary>
@@ -338,90 +487,12 @@ public sealed class PathFinder
         {
             if (++_stamp == int.MaxValue)
             {
-                Array.Clear(Stamp);
+                Array.Clear(Seen);
                 Array.Clear(Done);
+                Array.Clear(Target);
                 _stamp = 1;
             }
             return _stamp;
-        }
-    }
-
-    private sealed class Graph
-    {
-        public long Revision;
-        public int[] RoomIds = [];
-        public MapRoom[] Rooms = [];
-        public Dictionary<int, int> Index = new();
-        public int[] RoomZone = [];
-        public long[] EnterCost = [];
-        public bool[] Enterable = [];
-        public bool[] DoNotEnter = [];
-        public int[] EdgeStart = [];
-        public int[] EdgeTo = [];
-        public long[] EdgeCost = [];
-        public bool[] EdgeLocked = [];
-        public MapExit[] EdgeExit = [];
-        public MapPortal[] Portals = [];
-        public Dictionary<int, List<int>> ZonePortals = new();
-
-        public static Graph Build(MapDatabase db)
-        {
-            var g = new Graph { Revision = db.GraphRevision };
-            var rooms = db.Rooms.Where(r => !r.IsDeleted).ToArray();
-            var n = rooms.Length;
-            g.Rooms = rooms;
-            g.RoomIds = new int[n];
-            g.RoomZone = new int[n];
-            g.EnterCost = new long[n];
-            g.Enterable = new bool[n];
-            g.DoNotEnter = new bool[n];
-            g.Index = new Dictionary<int, int>(n);
-            for (var i = 0; i < n; i++)
-            {
-                var r = rooms[i];
-                g.RoomIds[i] = r.Id;
-                g.Index[r.Id] = i;
-                g.RoomZone[i] = r.ZoneId;
-                g.Enterable[i] = r.Enabled;
-                g.DoNotEnter[i] = r.Cost == MapRoom.DoNotEnterCost;
-                g.EnterCost[i] = r.Cost == MapRoom.DoNotEnterCost ? DoNotEnterCost : Math.Max(1, r.Cost);
-            }
-
-            var start = new int[n + 1];
-            var to = new List<int>(db.Exits.Count);
-            var cost = new List<long>(db.Exits.Count);
-            var locked = new List<bool>(db.Exits.Count);
-            var exits = new List<MapExit>(db.Exits.Count);
-            for (var i = 0; i < n; i++)
-            {
-                start[i] = to.Count;
-                foreach (var e in db.ExitsFrom(g.RoomIds[i]))
-                {
-                    if (e.ToId == e.FromId) continue;
-                    if (!g.Index.TryGetValue(e.ToId, out var ti)) continue;
-                    if (e.Command.Length == 0 && !e.Direction.IsStandard()) continue;
-                    to.Add(ti);
-                    cost.Add(Math.Max(0, e.Distance));
-                    locked.Add(e.Kind?.IsLocked ?? false);
-                    exits.Add(e);
-                }
-            }
-            start[n] = to.Count;
-            g.EdgeStart = start;
-            g.EdgeTo = to.ToArray();
-            g.EdgeCost = cost.ToArray();
-            g.EdgeLocked = locked.ToArray();
-            g.EdgeExit = exits.ToArray();
-
-            g.Portals = db.Portals.Where(p => p.Enabled && p.Command.Length > 0 && g.Index.ContainsKey(p.ToId)).ToArray();
-            for (var p = 0; p < g.Portals.Length; p++)
-            {
-                var z = g.Portals[p].ZoneId;
-                if (z <= 0) continue;
-                if (!g.ZonePortals.TryGetValue(z, out var list)) g.ZonePortals[z] = list = new List<int>();
-                list.Add(p);
-            }
-            return g;
         }
     }
 }

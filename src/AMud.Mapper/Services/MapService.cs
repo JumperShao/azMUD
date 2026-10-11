@@ -36,10 +36,15 @@ public sealed class MapService : IMapService
         Tracker.Options.FastMoves = WalkMode == 0;
     }
 
-    /// <summary>Opens a cMUD map file (and applies the map's <c>.ini</c> preferences when one sits next to it).</summary>
+    /// <summary>
+    /// Opens a cMUD map file (and applies the map's <c>.ini</c> preferences when one sits next to it), with its path
+    /// finding prepared (<see cref="PathFinder.Prepare"/>).
+    /// </summary>
     public static MapService Open(string path, DirectionTable? directions = null)
     {
-        var service = new MapService(MapDatabase.Load(path), directions);
+        var db = MapDatabase.Load(path);
+        PathFinder.Prepare(db);
+        var service = new MapService(db, directions);
         service.ApplyPreferences(MapPreferences.ForMap(path));
         return service;
     }

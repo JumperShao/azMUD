@@ -173,7 +173,8 @@ run), and non-direction commands in parentheses: `.3n2e(enter portal)w`. A group
 `(unlock door;open door)`. Exit commands with several parts (`sleep bed;wake`) stay in one group. Parsing accepts
 counts, `(...)`/`{...}` groups and unknown letters (sent as-is, like zMUD).
 
-**Pathfinding** (Dijkstra; about 5–10 ms per query on the 28.9k-room sample):
+**Pathfinding** (A* with landmark bounds; on the 28.9k-room sample about 0.13 ms per query, under 1 ms for nine in ten,
+from the first query on; Dijkstra took 3.5 ms, 7.7 ms for nine in ten):
 - Entering a room costs its `Cost` (0 counts as 1). Do Not Enter (`Cost = 2147483647`) costs 2 billion, so it is only
   used when nothing else works. `PathOptions.DoNotEnterImpassable` makes it impassable except as the destination.
 - A link's `Distance` adds to its cost. One-way links go forward only. Stubs and self-loops are never followed.
@@ -187,6 +188,19 @@ counts, `(...)`/`{...}` groups and unknown letters (sent as-is, like zMUD).
 - Portals (`PortalTbl`, enabled) can be used from any room, at a cost of `max(1, Cost)` plus the destination's entry
   cost. A portal whose `ZoneID > 0` is only offered from rooms in that zone (INFERRED). `RestrictToZone` gives
   `%walk(x,-1)`.
+- Of equally cheap paths, the one with the fewest steps (a portal rather than a walk of the same cost); of paths of the
+  same cost and steps, whichever the search reaches first, which need not be the one the earlier plain Dijkstra search
+  took (the cost is always the same).
+- How: `PathGraph` is the map as int nodes and adjacency arrays (entry costs folded into the link weights; each zone's
+  portals behind a hub node every room of the zone links to). `PathLandmarks` holds the costs from and to 16 landmark
+  rooms spread over the larger strongly connected parts of the map; `d(L,t) − d(L,v)` and `d(v,L) − d(t,L)` bound the
+  cost still to go across zones (room coordinates are per zone, so no geometric bound works), and prove some rooms
+  cannot reach the target at all. The bounds are consistent, so the search is exact (`PathFinderEquivalenceTests`
+  compares it with a plain Dijkstra search on random maps with every option). `PathFinder.Prepare` builds both when a
+  map is opened (`MapService.Open`, the App's shared maps: about 0.25 s and 11 MB on the sample) and compiles the search.
+  After edits the graph is made from the previous one (`MapDatabase` notes the graph changes since): only the links of
+  the rooms an edit touched are read again, and the landmark values are repaired along them (about 5 ms on the sample,
+  rather than a 30–50 ms rebuild); portal and link-kind edits, moved links and many removed rooms rebuild it.
 
 **Tracking** (`RoomTracker`):
 - `NotifyMove` queues a move for a direction command (any command in the direction list), an exit command of the

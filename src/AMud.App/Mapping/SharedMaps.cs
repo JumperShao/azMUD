@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using AMud.App.Services;
 using AMud.Mapper.Model;
+using AMud.Mapper.Pathing;
 
 namespace AMud.App.Mapping;
 
@@ -102,12 +103,15 @@ public sealed class SharedMapRegistry
         }
     }
 
-    /// <summary>A lease on the map at <paramref name="path"/>: the one already open, else loaded on a worker thread.</summary>
+    /// <summary>
+    /// A lease on the map at <paramref name="path"/>: the one already open, else loaded on a worker thread (with its path
+    /// graph, see <see cref="Load"/>).
+    /// </summary>
     public async Task<MapLease> AcquireAsync(string path)
     {
         var key = KeyOf(path);
         if (TryLease(key) is { } existing) return existing;
-        var db = await Task.Run(() => MapDatabase.Load(key));
+        var db = await Task.Run(() => Load(key));
         return Add(key, db);
     }
 
@@ -115,7 +119,19 @@ public sealed class SharedMapRegistry
     public MapLease Acquire(string path)
     {
         var key = KeyOf(path);
-        return TryLease(key) ?? Add(key, MapDatabase.Load(key));
+        return TryLease(key) ?? Add(key, Load(key));
+    }
+
+    /// <summary>
+    /// Loads a map and prepares its path finding (<see cref="PathFinder.Prepare"/>: the graph, the landmark distances and
+    /// the search code), while nothing else has the map yet: a slower open (a quarter of a second on a 29,000-room map)
+    /// for a first walk as quick as the rest.
+    /// </summary>
+    private static MapDatabase Load(string key)
+    {
+        var db = MapDatabase.Load(key);
+        PathFinder.Prepare(db);
+        return db;
     }
 
     /// <summary>Registers a map this process just created at <paramref name="path"/> (New Map) and leases it.</summary>

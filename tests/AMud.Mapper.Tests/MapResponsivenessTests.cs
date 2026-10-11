@@ -181,6 +181,70 @@ public sealed class MapResponsivenessTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Paths_are_quick_from_the_first_one_after_opening_and_after_edits()
+    {
+        var db = Load();
+        var before = GC.GetTotalMemory(true);
+        var prepare = PathFinder.Prepare(db); // what opening a map does
+        var prepared = GC.GetTotalMemory(true) - before;
+        var finder = new PathFinder(db);
+        var t0 = Stopwatch.GetTimestamp();
+        var across = finder.FindPath(Key(1, 0, 0), Key(12, Side - 1, Side - 1));
+        var first = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        Assert.NotNull(across);
+        output.WriteLine($"prepare (graph, landmarks, compiled search): {prepare.TotalMilliseconds:F0} ms, {prepared / 1024.0 / 1024.0:F1} MB; " +
+                         $"first path across the map: {first:F2} ms, {across.Steps.Count} steps");
+
+        var random = new Random(17);
+        var times = new List<double>();
+        for (var i = 0; i < 2000; i++)
+        {
+            var a = random.Next(1, db.Rooms.Count + 1);
+            var b = random.Next(1, db.Rooms.Count + 1);
+            var t = Stopwatch.GetTimestamp();
+            Assert.NotNull(finder.FindPath(a, b));
+            times.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds);
+        }
+        times.Sort();
+        double Median(List<double> l) => l[l.Count / 2];
+        double P90(List<double> l) => l[l.Count * 9 / 10];
+        output.WriteLine($"2000 paths between random rooms: median {Median(times):F3} ms, p90 {P90(times):F3} ms, max {times[^1]:F2} ms");
+
+        // While walking: from each room of a long path to its end.
+        var walk = new List<double>();
+        foreach (var room in across.Rooms)
+        {
+            var t = Stopwatch.GetTimestamp();
+            finder.FindPath(room, across.Rooms[^1]);
+            walk.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds);
+        }
+        walk.Sort();
+        output.WriteLine($"from each room of the walk to its end: median {Median(walk):F3} ms, max {walk[^1]:F2} ms");
+
+        // The first path after an edit (a new room linked both ways, as the automapper makes): the graph is updated.
+        var edits = new List<double>();
+        for (var i = 0; i < 20; i++)
+        {
+            var anchor = db.GetRoom(random.Next(1, Side * Side * 12 + 1))!;
+            var room = db.CreateRoom(anchor.ZoneId, anchor.X + 120, anchor.Y + 120, 0, "new");
+            db.CreateExit(anchor.Id, room.Id, MapDir.SouthEast, MapDir.NorthWest);
+            db.CreateExit(room.Id, anchor.Id, MapDir.NorthWest, MapDir.SouthEast);
+            var t = Stopwatch.GetTimestamp();
+            var path = finder.FindPath(Key(1, 0, 0), room.Id);
+            edits.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds);
+            Assert.Equal(room.Id, path!.Rooms[^1]);
+        }
+        edits.Sort();
+        output.WriteLine($"first path after an edit: median {Median(edits):F2} ms, max {edits[^1]:F2} ms");
+
+        Assert.True(prepare.TotalSeconds < 10, $"prepare {prepare.TotalMilliseconds:F0} ms");
+        Assert.True(first < 50, $"first path {first:F1} ms");
+        Assert.True(Median(times) < 5, $"median {Median(times):F2} ms");
+        Assert.True(P90(times) < 20, $"p90 {P90(times):F2} ms");
+        Assert.True(Median(edits) < 60, $"after an edit {Median(edits):F1} ms");
+    }
+
+    [Fact]
     public void Searching_a_large_map_is_quick_and_orders_exact_matches_first()
     {
         var db = Load();
