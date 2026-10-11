@@ -335,6 +335,15 @@ public sealed class RenderTests(ITestOutputHelper output)
             Save(bmp, "other-side-circle-selected.png");
             Assert.Equal(settings.SelectColor, Pixel(bmp, 200, 183));
         }
+        vm.CurrentRoomId = 5; // the room you are in: a dot, no box around it
+        using (var bmp = MapImageExporter.Render(vm, new PixelSize(400, 400)))
+        {
+            Save(bmp, "current-room-selected.png");
+            Assert.Equal(settings.CurrentRoomColor, Pixel(bmp, 200, 200));
+            Assert.NotEqual(settings.CurrentRoomColor, Pixel(bmp, 186, 200)); // inside the room's edge: no blue box
+            var edge = Pixel(bmp, 188, 200);                                 // the thin red outline (anti-aliased)
+            Assert.True(edge.R > 180 && edge.G < 80 && edge.B < 80, edge.ToString());
+        }
     });
 
     [Fact]

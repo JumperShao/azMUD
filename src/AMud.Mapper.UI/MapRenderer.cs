@@ -133,7 +133,7 @@ public sealed class MapRenderer
             if (s.SelectedExitIds.Count > 0 && (s.SelectedExitIds.Contains(link.Exit.Id) || link.Exit.ReverseId >= 0 && s.SelectedExitIds.Contains(link.Exit.ReverseId)) ||
                 s.SelectedRoomIds.Count > 0 && (s.SelectedRoomIds.Contains(link.Exit.FromId) || !link.IsStub && s.SelectedRoomIds.Contains(link.Exit.ToId)))
             {
-                pen = new Pen(Brush(settings.SelectColor), linePx * 2.5);
+                pen = new Pen(Brush(settings.SelectColor), linePx); // the link's own thickness, in red
                 innerPen = null;
                 highlighted = true;
             }
@@ -172,8 +172,8 @@ public sealed class MapRenderer
         foreach (var (text, at) in linkLabels) ctx.DrawText(text, at);
 
         var borderPen = new Pen(Brush(settings.RoomBorderColor), Math.Clamp(s.Scale * 8, 0.75, 2));
-        var currentPen = new Pen(Brush(settings.CurrentRoomColor), Math.Clamp(s.Scale * 30, 2, 5));
-        var selectPen = new Pen(Brush(settings.SelectColor), Math.Clamp(s.Scale * 20, 1.5, 4));
+        // The selection is the room's outline in cMUD's red, as thick as any room's; the room you are in is a dot, not a box.
+        var selectPen = new Pen(Brush(settings.SelectColor), borderPen.Thickness);
         var hoverPen = new Pen(Brush(Color.FromArgb(160, settings.SelectColor.R, settings.SelectColor.G, settings.SelectColor.B)), 1);
         var roomLabelPx = FontSizePx(settings.FontSize, s);
         RoomVisual? current = null;
@@ -202,7 +202,7 @@ public sealed class MapRenderer
                 var num = Text(room.Room.Vnum.ToString(CultureInfo.InvariantCulture), settings.FontFamily, Math.Max(6, r.Height * 0.35), MapFontStyle(settings), MapFontWeight(settings), settings.TextColor);
                 ctx.DrawText(num, new Point(r.Center.X - num.Width / 2, r.Center.Y - num.Height / 2));
             }
-            if (s.SelectedRoomIds.Contains(room.Room.Id)) ctx.DrawRectangle(null, selectPen, r.Inflate(1));
+            if (s.SelectedRoomIds.Contains(room.Room.Id)) ctx.DrawRectangle(null, selectPen, r);
             else if (room.Room.Id == s.HoverRoomId) ctx.DrawRectangle(null, hoverPen, r.Inflate(1.5));
             if (room.Room.Id == s.CurrentRoomId) current = room;
             if (markersByRoom is not null && markersByRoom.TryGetValue(room.Room.Id, out var marks)) (markedRooms ??= []).Add((room, marks));
@@ -235,7 +235,6 @@ public sealed class MapRenderer
         if (current is not null)
         {
             var r = ToScreen(current.Bounds, s, viewport);
-            ctx.DrawRectangle(null, currentPen, r.Inflate(currentPen.Thickness / 2 + 1));
             var dot = Math.Max(3, Math.Min(r.Width, r.Height) * 0.28);
             ctx.DrawEllipse(Brush(settings.CurrentRoomColor), null, r.Center, dot, dot);
         }
@@ -505,11 +504,14 @@ public sealed class MapRenderer
         s.SelectedExitIds.Contains(exit.Id) || exit.ReverseId >= 0 && s.SelectedExitIds.Contains(exit.ReverseId) ||
         s.SelectedRoomIds.Contains(exit.FromId) || s.SelectedRoomIds.Contains(exit.ToId);
 
+    /// <summary>The radius of an "other" link's circle (on a side, or the dot off the lower-right corner).</summary>
+    private static double OtherRadius(Rect room) => Math.Max(2, Math.Min(room.Width, room.Height) * 0.22);
+
     /// <summary>cMUD's "other" links with a side: a circle just outside that side of the room.</summary>
     private void DrawOtherSides(DrawingContext ctx, RoomVisual room, Rect r, MapRenderState s, MapRenderSettings settings)
     {
         if (room.OtherSides.Count == 0) return;
-        var rad = Math.Max(2, Math.Min(r.Width, r.Height) * 0.22);
+        var rad = OtherRadius(r);
         foreach (var (side, exit) in room.OtherSides)
         {
             var edge = ZoneGeometry.Edge(r, side);
@@ -549,9 +551,11 @@ public sealed class MapRenderer
         }
         if ((m & RoomMarkers.Other) != 0)
         {
-            var rad = Math.Max(1.5, size * 0.6);
+            // The size of a side's circle (DrawOtherSides), a little off the lower-right corner, diagonally.
+            var rad = OtherRadius(r);
+            var off = (rad * 1.35) / Math.Sqrt(2);
             var selected = room.OtherExits.Any(x => IsSelectedLink(s, x));
-            ctx.DrawEllipse(selected ? Brush(settings.SelectColor) : lineInk, null, new Point(r.Right + rad * 0.2, r.Bottom + rad * 0.2), rad, rad);
+            ctx.DrawEllipse(selected ? Brush(settings.SelectColor) : lineInk, null, new Point(r.Right + off, r.Bottom + off), rad, rad);
         }
         if ((m & RoomMarkers.DoNotEnter) != 0 && settings.DrawDoNotEnter)
         {
