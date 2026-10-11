@@ -140,16 +140,47 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
         set
         {
             _sessionMenu = value;
+            if (!MapMenuInMenuBar)
+            {
+                NativeMenu.SetMenu(this, value);
+                return;
+            }
+            // macOS: the window keeps one menu bar (_bar); the session's items move into it.
+            foreach (var item in _sessionItems) Bar.Items.Remove(item);
+            _sessionItems = value is null ? [] : value.Items.ToList();
+            value?.Items.Clear();
+            for (var i = 0; i < _sessionItems.Count; i++) Bar.Items.Insert(i, _sessionItems[i]);
             UpdateMenuBar();
         }
     }
 
     private NativeMenu? _sessionMenu;
+    private List<NativeMenuItemBase> _sessionItems = [];
 
-    /// <summary>The map panel whose menus are the menu bar (macOS), its copy of them, and the bar made of it.</summary>
+    /// <summary>The map panel whose menus are the menu bar (macOS), its copy of them, and their items in the bar.</summary>
     private MapPanel? _mapPanel;
     private NativeMenuMirror? _mapMirror;
-    private NativeMenu? _mapBar;
+    private List<NativeMenuItemBase> _mapItems = [];
+
+    /// <summary>
+    /// The window's one menu bar (macOS). Avalonia's macOS menu exporter cannot give a window another
+    /// <see cref="NativeMenu"/> once it has one ("The menu being updated does not match"), so the session's menus and
+    /// the mapper's are both in this one and shown or hidden.
+    /// </summary>
+    private NativeMenu Bar
+    {
+        get
+        {
+            if (_bar is null)
+            {
+                _bar = new NativeMenu();
+                NativeMenu.SetMenu(this, _bar);
+            }
+            return _bar;
+        }
+    }
+
+    private NativeMenu? _bar;
 
     /// <summary>
     /// On macOS the menu bar at the top of the screen is the key window's, so a floating window showing the map has
@@ -162,25 +193,27 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
     /// </summary>
     internal void UpdateMenuBar()
     {
-        var panel = MapMenuInMenuBar && IsVisible
+        if (!MapMenuInMenuBar) return;
+        var panel = IsVisible
             ? this.GetVisualDescendants().OfType<MapPanel>().FirstOrDefault(p => p.IsEffectivelyVisible)
             : null;
         if (!ReferenceEquals(panel, _mapPanel))
         {
+            foreach (var item in _mapItems) Bar.Items.Remove(item);
+            _mapItems = [];
             _mapMirror?.Dispose();
             _mapMirror = null;
-            _mapBar = null;
             _mapPanel = panel;
             if (panel is not null)
             {
                 _mapMirror = new NativeMenuMirror(panel.Menu);
-                _mapBar = new NativeMenu();
-                foreach (var menu in _mapMirror.Items) _mapBar.Add(menu);
-                _mapBar.Add(BuildWindowMenu());
+                _mapItems = [.. _mapMirror.Items, BuildWindowMenu()];
+                foreach (var item in _mapItems) Bar.Items.Add(item);
             }
         }
-        var bar = _mapBar ?? _sessionMenu;
-        if (!ReferenceEquals(NativeMenu.GetMenu(this), bar)) NativeMenu.SetMenu(this, bar);
+        var showMap = _mapPanel is not null;
+        foreach (var item in _sessionItems.OfType<NativeMenuItem>()) item.IsVisible = !showMap;
+        foreach (var item in _mapItems.OfType<NativeMenuItem>()) item.IsVisible = showMap;
     }
 
     /// <summary>The map's menus are the menu bar's while the map is in a floating window (macOS only).</summary>

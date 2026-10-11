@@ -39,14 +39,16 @@ public class FloatingMapMenuTests
         NativeMenuItem? item = null;
         foreach (var header in path)
         {
-            item = menu.Items.OfType<NativeMenuItem>().Where(i => i is not NativeMenuItemSeparator).Single(i => i.Header == header);
+            item = menu.Items.OfType<NativeMenuItem>().Where(i => i is not NativeMenuItemSeparator && i.IsVisible).Single(i => i.Header == header);
             menu = item.Menu!;
         }
         return item!;
     }
 
+    /// <summary>The menu's items as shown (a floating window's one menu bar holds the session's and the map's: the hidden ones are left out).</summary>
     private static string[] Headers(NativeMenu menu) =>
-        menu.Items.Select(i => i is NativeMenuItemSeparator ? "---" : ((NativeMenuItem)i).Header ?? "").ToArray();
+        menu.Items.Where(i => i is NativeMenuItemSeparator || ((NativeMenuItem)i).IsVisible)
+            .Select(i => i is NativeMenuItemSeparator ? "---" : ((NativeMenuItem)i).Header ?? "").ToArray();
 
     private static string[] Headers(ItemsControl menu) =>
         menu.Items.Select(i => i is Separator ? "---" : (string?)((MenuItem)i!).Header ?? "").ToArray();
@@ -155,12 +157,14 @@ public class FloatingMapMenuTests
         layout.Factory.AddDockable(dock, layout.StatusWindow);
         dock.ActiveDockable = layout.StatusWindow;
         Ui.Drain();
-        Assert.Same(host.SessionMenu, NativeMenu.GetMenu(host));
-        Assert.Contains("Options", Headers(NativeMenu.GetMenu(host)!));
+        var bar = NativeMenu.GetMenu(host)!; // the same menu bar throughout (macOS cannot be given another)
+        Assert.Contains("Options", Headers(bar));
+        Assert.DoesNotContain("Zone", Headers(bar));
 
         dock.ActiveDockable = layout.Map;
         Ui.Drain();
-        Assert.Equal(["File", "Edit", "View", "Zone", "Actions", "Config", "Help", "Window"], Headers(NativeMenu.GetMenu(host)!));
+        Assert.Same(bar, NativeMenu.GetMenu(host));
+        Assert.Equal(["File", "Edit", "View", "Zone", "Actions", "Config", "Help", "Window"], Headers(bar));
         main.Close();
     }
 }

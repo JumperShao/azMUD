@@ -51,7 +51,7 @@ public class StayOnTopTests
         NativeMenuItem? item = null;
         foreach (var header in path)
         {
-            item = menu.Items.OfType<NativeMenuItem>().Single(i => i.Header == header);
+            item = menu.Items.OfType<NativeMenuItem>().Where(i => i.IsVisible).Single(i => i.Header == header);
             menu = item.Menu!;
         }
         return item!;
