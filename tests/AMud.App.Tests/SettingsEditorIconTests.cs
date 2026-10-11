@@ -65,25 +65,18 @@ public class SettingsEditorIconTests
     }
 
     [AvaloniaFact]
-    public void Editor_OnMacOS_TheToolbarIsTheTitleBar()
+    public void Editor_HasTheSystemTitleBar_AndTheToolbarAsARowOfItsOwn()
     {
         var editor = new SettingsEditorViewModel(EveryKindProfile(), _ => { }, () => { });
         var window = new SettingsEditorWindow { DataContext = editor, Width = 1500, Height = 700 };
         window.Show();
         Ui.Drain();
-        var mac = AMud.App.Services.PlatformInfo.IsMacOS;
-        Assert.Equal(mac, window.ExtendClientAreaToDecorationsHint);
-        Assert.Equal(mac, window.Classes.Contains("mac"));
-        var title = window.FindControl<TextBlock>("WindowTitleText")!;
-        Assert.Equal(editor.Title, title.Text);
-        Assert.Equal(mac, title.IsEffectivelyVisible);
-        if (mac)
-        {
-            Assert.Equal(1, title.Opacity);
-            window.Width = 900; // the toolbar leaves no room: hidden rather than "…"
-            Ui.Drain();
-            Assert.Equal(0, title.Opacity);
-        }
+        // A proper toolbar (buttons, search, the package box), not in the title bar: the system title bar shows the title.
+        Assert.False(window.ExtendClientAreaToDecorationsHint);
+        Assert.Equal(editor.Title, window.Title);
+        Assert.Null(window.FindControl<TextBlock>("WindowTitleText"));
+        var bar = window.FindControl<Border>("EditorTitleBar")!;
+        Assert.True(bar.Padding.Left < 20); // no room kept for the traffic lights
         window.Close();
     }
 

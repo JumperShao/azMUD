@@ -48,7 +48,6 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
     {
         InitializeComponent();
         if (PlatformInfo.IsMacOS) Classes.Add("mac");
-        EditorTitleBar.PointerPressed += OnTitleBarPointerPressed;
         EditorTitleBar.PropertyChanged += (_, e) =>
         {
             if (e.Property == BoundsProperty) Dispatcher.UIThread.Post(UpdateCompactToolbar, DispatcherPriority.Render);
@@ -56,10 +55,6 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
         ToolbarLeft.PropertyChanged += (_, e) =>
         {
             if (e.Property == BoundsProperty) Dispatcher.UIThread.Post(UpdateCompactToolbar, DispatcherPriority.Render);
-        };
-        WindowTitleText.PropertyChanged += (_, e) =>
-        {
-            if (e.Property == BoundsProperty || e.Property == TextBlock.TextProperty) HideTitleWhenTrimmed();
         };
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(TextInputEvent, OnWindowTextInput, RoutingStrategies.Tunnel);
@@ -104,18 +99,6 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
     private SettingsEditorViewModel? ViewModel => DataContext as SettingsEditorViewModel;
 
     /// <summary>
-    /// macOS, where the toolbar row is the title bar: a press on its empty parts (the buttons and boxes take theirs) drags
-    /// the window, a double-click zooms it.
-    /// </summary>
-    private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (!ExtendClientAreaToDecorationsHint || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-        e.Handled = true;
-        if (e.ClickCount == 2) Zoom();
-        else BeginMoveDrag(e);
-    }
-
-    /// <summary>
     /// The toolbar's buttons lose their labels when the row is too narrow for them beside the search and package boxes
     /// (they would be covered). The width they need is their own measure, which the labels' visibility doesn't change.
     /// </summary>
@@ -133,15 +116,6 @@ public partial class SettingsEditorWindow : Window, IPackageEditorActions
     }
 
     private double _labelledToolbarWidth;
-
-    /// <summary>The title in the title bar shows only whole: when the toolbar leaves too little room it would be an ellipsis.</summary>
-    private void HideTitleWhenTrimmed()
-    {
-        var title = WindowTitleText;
-        if (string.IsNullOrEmpty(title.Text)) return;
-        using var layout = new TextLayout(title.Text, new Typeface(title.FontFamily, title.FontStyle, title.FontWeight), title.FontSize, null);
-        title.Opacity = title.Bounds.Width + 0.5 >= layout.WidthIncludingTrailingWhitespace ? 1 : 0;
-    }
 
     /// <summary>The title bar's double-click: maximised, or back to the normal size.</summary>
     public void Zoom() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;

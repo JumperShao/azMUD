@@ -11,13 +11,10 @@
         c:ScriptEditor.Assistance="{Binding Assistance}"
         c:ScriptEditor.Settings="{Binding EditorSettings}"
         Width="1180" Height="780" MinWidth="820" MinHeight="480"
-        WindowStartupLocation="CenterOwner"
-        ExtendClientAreaToDecorationsHint="{x:Static svc:PlatformInfo.IsMacOS}"
-        ExtendClientAreaTitleBarHeightHint="{DynamicResource CompactTitleBarHeight}">
+        WindowStartupLocation="CenterOwner">
   <!--
-    macOS: no separate title bar. The client area extends under it and the toolbar row is the title bar, as in the main
-    window: room on the left for the traffic lights, the window title in its free space, and its empty parts drag the
-    window (double-click zooms). Windows/Linux keep the platform title bar and show the menu bar in the window.
+    The system title bar on every platform; the toolbar (buttons, search, the package box) is a row of its own under it.
+    Windows/Linux show the menu bar in the window; macOS has it at the top of the screen.
   -->
 
   <Window.Styles>
@@ -45,10 +42,6 @@
     </Style>
     <!-- The toolbar (the title bar on macOS). -->
     <!-- The compact title bar, the buttons centred in it, level with the traffic lights. -->
-    <Style Selector="Window.mac Border.editorToolbar">
-      <Setter Property="Padding" Value="80,0,8,0" />
-      <Setter Property="Height" Value="{DynamicResource CompactTitleBarHeight}" />
-    </Style>
     <Style Selector="Border.editorToolbar StackPanel.toolButton">
       <Setter Property="Orientation" Value="Horizontal" />
       <Setter Property="Spacing" Value="5" />
@@ -343,8 +336,6 @@
             </Button>
           </StackPanel>
         </StackPanel>
-        <!-- macOS: the window title, in the title bar's free space (it does not take clicks, so they drag the window). -->
-        <TextBlock Name="WindowTitleText" Classes="windowTitle" Text="{Binding Title}" IsVisible="{x:Static svc:PlatformInfo.IsMacOS}" />
       </DockPanel>
     </Border>
 
