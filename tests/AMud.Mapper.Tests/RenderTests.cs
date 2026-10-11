@@ -347,6 +347,27 @@ public sealed class RenderTests(ITestOutputHelper output)
     });
 
     [Fact]
+    public Task The_grid_follows_ShowGrid_in_edit_mode_too() => Ui(() =>
+    {
+        var db = MapDatabase.Load(TestMaps.Grid());
+        var vm = new MapViewModel { Database = db, FollowCurrentRoom = false, Editor = new MapEditor(db), EditMode = true };
+        vm.ShowZone(1);
+        vm.Scale = 0.2;
+        vm.Center = new Point(240, 240);
+        int GridPixels()
+        {
+            using var bmp = MapImageExporter.Render(vm, new PixelSize(400, 400));
+            return Enumerable.Range(0, 60).Count(x => Pixel(bmp, 20 + x, 20) != Colors.White); // empty space, top left
+        }
+        vm.Settings.ShowGrid = false;
+        vm.Invalidate();
+        Assert.Equal(0, GridPixels()); // off: no grid, though the map is being edited
+        vm.Settings.ShowGrid = true;
+        vm.Invalidate();
+        Assert.True(GridPixels() > 0);
+    });
+
+    [Fact]
     public Task Reference_maps_render_to_png() => Ui(() =>
     {
         var aard = TestMaps.Reference("AardMap.dbm");

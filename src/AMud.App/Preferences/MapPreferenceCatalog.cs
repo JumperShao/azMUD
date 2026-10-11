@@ -207,7 +207,7 @@ public static class MapPreferenceCatalog
             "The status bar's Select tracking location chooses one by hand.", "follow active session shared map tracker");
         Switch("UseRoomName", "Appearance", "General", "Show room names on the map", p => p.UseRoomName, (p, v) => p.UseRoomName = v);
         Switch("ShowGrid", "Appearance", "General", "Show the grid", p => p.ShowGrid, (p, v) => p.ShowGrid = v,
-            "Edit mode always shows it. Also View › Grid › Grid.");
+            "In edit mode too. Also View › Grid › Grid.");
         Switch("ColorvNum", "Appearance", "General", "Color rooms without Real vNum", p => p.ColorRoomsWithoutRealVnum, (p, v) => p.ColorRoomsWithoutRealVnum = v,
             "Rooms whose number the MUD has not given yet (GMCP, a vnum pattern) are drawn in the colour below, whatever their own " +
             "colour, so you can see which rooms still need a visit.", "real vnum gmcp");

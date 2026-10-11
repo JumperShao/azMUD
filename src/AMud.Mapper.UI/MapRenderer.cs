@@ -75,7 +75,7 @@ public sealed class MapRenderer
         var margin = 200 / Math.Max(s.Scale, 0.0001) * 0.1;
         var cull = visible.Inflate(Math.Max(margin, 240));
 
-        if (settings.ShowGrid || s.EditMode) DrawGrid(ctx, s, viewport, visible, zone, settings);
+        if (settings.ShowGrid) DrawGrid(ctx, s, viewport, visible, zone, settings);
 
         // Shadows of adjacent levels (cMUD FillBelow / FillAbove).
         if (settings.FillBelow && s.Geometry.GetLevel(s.Level - 1) is { } below) DrawShadow(ctx, s, viewport, below, cull, visible, settings.BelowColor);

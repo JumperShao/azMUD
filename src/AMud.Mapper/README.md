@@ -492,5 +492,5 @@ worktree, in the main checkout above it.
   - Do Not Enter rooms get a red cross, and the level below is shaded (`FillBelow`). The current room gets the blue
     location marker (a thick outline and a dot), drawn last. Every other location marker on the level is a ring with a
     dot in its colour, centred on its room; several on one room, or one on the current room, become small rings in
-    the room's corners (then in a row to its right). In edit mode the grid is always drawn, selected links and labels are outlined, and selected links
+    the room's corners (then in a row to its right). The grid is drawn when the map's ShowGrid is on (in edit mode too), selected links and labels are outlined, and selected links
     show their bend and end handles (in the selection colour; the selected bend filled).

@@ -410,7 +410,7 @@ public sealed partial class MapperViewModel
         }
     }
 
-    /// <summary>View › Grid › Grid: the background grid (the map's <c>ShowGrid</c>; edit mode always shows it).</summary>
+    /// <summary>View › Grid › Grid: the background grid (the map's <c>ShowGrid</c>), in edit mode too.</summary>
     public bool ShowGrid => _map?.Preferences.ShowGrid ?? false;
 
     /// <summary>View › Grid › Snap to Grid (the map's <c>Snap</c>).</summary>
