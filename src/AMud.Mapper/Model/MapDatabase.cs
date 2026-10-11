@@ -180,6 +180,7 @@ public sealed class MapDatabase
     {
         Revision++;
         if (IsGraphChange(record, property, kind)) GraphRevision++;
+        NoteDrawChange(kind, record, property);
         if (_batchDepth > 0)
         {
             _batchChanged = true;
@@ -191,13 +192,117 @@ public sealed class MapDatabase
     private static bool IsGraphChange(MapRecord? record, string? property, MapChangeKind kind) => record switch
     {
         null => true,
-        MapExit => true,
-        MapPortal => true,
+        // Bookkeeping (the save stamps Modified on every row it writes) and drawing-only columns of a link.
+        MapExit => kind != MapChangeKind.Modified || property is not (nameof(MapExit.Modified) or nameof(MapExit.Label)
+            or nameof(MapExit.Color) or nameof(MapExit.MetaId) or nameof(MapExit.Tested) or nameof(MapExit.DrawReverse)
+            or nameof(MapExit.ArrivalDirection) or nameof(MapExit.UserId) or nameof(MapExit.X0) or nameof(MapExit.Y0)
+            or nameof(MapExit.Z0) or nameof(MapExit.X1) or nameof(MapExit.Y1) or nameof(MapExit.Z1)),
+        MapPortal => kind != MapChangeKind.Modified || property != nameof(MapPortal.Modified),
         MapRoom => kind != MapChangeKind.Modified || property is nameof(MapRoom.Cost) or nameof(MapRoom.Enabled)
             or nameof(MapRoom.IsDeleted) or nameof(MapRoom.ZoneId) or null,
-        MapExitKind => true,
+        MapExitKind => kind != MapChangeKind.Modified || property != nameof(MapExitKind.Modified),
         _ => false,
     };
+
+    // ---------------------------------------------------------------- draw revisions (per zone)
+
+    private readonly Dictionary<int, long> _zoneDrawRevisions = new();
+    private long _allZonesDrawRevision;
+
+    /// <summary>
+    /// The <see cref="Revision"/> of the last change that can alter how zone <paramref name="zoneId"/> is drawn: its rooms,
+    /// their links (either end in the zone), its labels, or anything every zone draws with (zones, room and link kinds,
+    /// styles, bends, a reset). Changes that draw nothing (descriptions, notes, hints, the <c>Modified</c> stamps a save
+    /// writes, favourites, other zones' rooms) leave it alone, so a cached drawing of the zone stays valid through them
+    /// (see <c>ZoneGeometry</c>). Moving the current room changes nothing in the map.
+    /// </summary>
+    public long ZoneRevision(int zoneId) =>
+        Math.Max(_allZonesDrawRevision, _zoneDrawRevisions.TryGetValue(zoneId, out var r) ? r : 0);
+
+    /// <summary>Records which zones' drawing a change can affect (<see cref="ZoneRevision"/>), at the current revision.</summary>
+    private void NoteDrawChange(MapChangeKind kind, MapRecord? record, string? property)
+    {
+        if (kind == MapChangeKind.Modified && property is nameof(MapRoom.Modified) or nameof(MapRoom.DateAdded) or nameof(MapRoom.UserId)) return;
+        switch (record)
+        {
+            case MapRoom room:
+                if (kind == MapChangeKind.Modified)
+                {
+                    if (property is null or nameof(MapRoom.ZoneId) or nameof(MapRoom.IsDeleted))
+                    {
+                        // The zone a room is in, and whether it exists, show in other zones too (zone-link stubs).
+                        AllZonesChanged();
+                        return;
+                    }
+                    if (!IsDrawnRoomProperty(room, property)) return;
+                    ZoneChanged(room.ZoneId);
+                    return;
+                }
+                // Added or removed: its zone, and the zones whose links lead to it (stub or line, labelled with its zone).
+                ZoneChanged(room.ZoneId);
+                foreach (var e in ExitsTo(room.Id)) ZoneOfRoomChanged(e.FromId);
+                return;
+            case MapExit exit:
+                if (kind == MapChangeKind.Modified && property is null or nameof(MapExit.FromId) or nameof(MapExit.ToId) or nameof(MapExit.Command) or nameof(MapExit.DoorName) or nameof(MapExit.Script) or nameof(MapExit.Distance))
+                {
+                    // Ends moved (the old ends are no longer known): every zone. Command, door name, script and cost
+                    // are not drawn.
+                    if (property is null or nameof(MapExit.FromId) or nameof(MapExit.ToId)) AllZonesChanged();
+                    else if (property == nameof(MapExit.Command)) ExitEndsChanged(exit); // a command of its own draws a side circle
+                    return;
+                }
+                ExitEndsChanged(exit);
+                return;
+            case MapLabel label:
+                if (kind == MapChangeKind.Modified && property is null or nameof(MapLabel.ZoneId)) AllZonesChanged();
+                else ZoneChanged(label.ZoneId);
+                return;
+            case MapZone:
+                if (kind == MapChangeKind.Modified && property is nameof(MapZone.MinX) or nameof(MapZone.MinY) or nameof(MapZone.MinZ)
+                    or nameof(MapZone.MaxX) or nameof(MapZone.MaxY) or nameof(MapZone.MaxZ) or nameof(MapZone.Description)
+                    or nameof(MapZone.Script) or nameof(MapZone.ZoneFile)) return;
+                AllZonesChanged();
+                return;
+            case MapNote or MapFavorite or MapPortal or MapDirectionRow or MapVersionInfo or MapIcon:
+                return;
+            default:
+                // Kinds, styles, bends (MetaTbl), a reset: anything may look different.
+                AllZonesChanged();
+                return;
+        }
+    }
+
+    /// <summary>The room columns that change its drawing (box, fill, markers, label).</summary>
+    private static bool IsDrawnRoomProperty(MapRoom room, string? property) => property switch
+    {
+        nameof(MapRoom.X) or nameof(MapRoom.Y) or nameof(MapRoom.Z) or nameof(MapRoom.Width) or nameof(MapRoom.Height)
+            or nameof(MapRoom.KindId) or nameof(MapRoom.Color) or nameof(MapRoom.Flags) or nameof(MapRoom.LabelDir)
+            or nameof(MapRoom.StyleId) or nameof(MapRoom.Cost) => true,
+        // The label text, when the room has a label.
+        nameof(MapRoom.Name) or nameof(MapRoom.ShortName) => room.LabelDir != MapDir.None,
+        nameof(MapRoom.Description) or nameof(MapRoom.Hint) or nameof(MapRoom.Script) or nameof(MapRoom.Param)
+            or nameof(MapRoom.UserString) or nameof(MapRoom.UserInt) or nameof(MapRoom.Content) or nameof(MapRoom.Vnum)
+            or nameof(MapRoom.FKey) or nameof(MapRoom.IconId) or nameof(MapRoom.MetaId) or nameof(MapRoom.Enabled)
+            or nameof(MapRoom.ExitX) or nameof(MapRoom.ExitY) or nameof(MapRoom.ExitZ) or nameof(MapRoom.ServerId) => false,
+        _ => true,
+    };
+
+    /// <summary>The zones of both ends of a link (a link is drawn from its own room, and pairs from either end).</summary>
+    private void ExitEndsChanged(MapExit exit)
+    {
+        ZoneOfRoomChanged(exit.FromId);
+        if (exit.ToId != exit.FromId) ZoneOfRoomChanged(exit.ToId);
+    }
+
+    /// <summary>Marks the zone of room <paramref name="roomId"/> changed (an unknown room is drawn nowhere).</summary>
+    private void ZoneOfRoomChanged(int roomId)
+    {
+        if (roomId >= 0 && Rooms.Get(roomId) is { } room) ZoneChanged(room.ZoneId);
+    }
+
+    private void ZoneChanged(int zoneId) => _zoneDrawRevisions[zoneId] = Revision;
+
+    private void AllZonesChanged() => _allZonesDrawRevision = Revision;
 
     // ---------------------------------------------------------------- id allocation
 
@@ -467,14 +572,14 @@ public sealed class MapDatabase
         {
             if (r.IsDeleted) continue;
             AddTo(_roomsByZone, r.ZoneId, r, check: false);
-            AddTo(_roomsByVnum, r.Vnum, r, check: false);
+            AddTo(_roomsByVnum, r.Vnum, r, check: false, capacity: 1);
         }
         foreach (var e in Exits)
         {
             AddTo(_exitsFrom, e.FromId, e, check: false);
             AddTo(_exitsTo, e.ToId, e, check: false);
         }
-        foreach (var n in Notes) AddTo(_notesByRoom, n.RoomId, n, check: false);
+        foreach (var n in Notes) AddTo(_notesByRoom, n.RoomId, n, check: false, capacity: 1);
     }
 
     private void IndexAdd(MapRecord record)
@@ -484,7 +589,7 @@ public sealed class MapDatabase
         {
             case MapRoom r when !r.IsDeleted:
                 AddTo(_roomsByZone, r.ZoneId, r);
-                AddTo(_roomsByVnum, r.Vnum, r);
+                AddTo(_roomsByVnum, r.Vnum, r, capacity: 1);
                 break;
             case MapExit e:
                 AddTo(_exitsFrom, e.FromId, e);
@@ -523,7 +628,7 @@ public sealed class MapDatabase
         if (!room.IsDeleted)
         {
             AddTo(_roomsByZone, room.ZoneId, room);
-            AddTo(_roomsByVnum, room.Vnum, room);
+            AddTo(_roomsByVnum, room.Vnum, room, capacity: 1);
         }
     }
 
@@ -531,7 +636,7 @@ public sealed class MapDatabase
     {
         if (!_indexing || room.Table is null) return;
         RemoveFrom(_roomsByVnum, oldVnum, room);
-        if (!room.IsDeleted) AddTo(_roomsByVnum, room.Vnum, room);
+        if (!room.IsDeleted) AddTo(_roomsByVnum, room.Vnum, room, capacity: 1);
     }
 
     internal void OnExitEndpointsChanged(MapExit exit, int oldFrom, int oldTo)
@@ -550,9 +655,13 @@ public sealed class MapDatabase
         AddTo(_notesByRoom, note.RoomId, note);
     }
 
-    private static void AddTo<T>(Dictionary<int, List<T>> index, int key, T item, bool check = true)
+    /// <summary>
+    /// Adds to an index list. <paramref name="capacity"/> is the new list's: most keys of the vnum and note indexes have one
+    /// entry (lists of 4 for each of a large map's rooms held ~0.7 MB of empty slots).
+    /// </summary>
+    private static void AddTo<T>(Dictionary<int, List<T>> index, int key, T item, bool check = true, int capacity = 4)
     {
-        if (!index.TryGetValue(key, out var list)) index[key] = list = new List<T>(4);
+        if (!index.TryGetValue(key, out var list)) index[key] = list = new List<T>(capacity);
         if (!check || !list.Contains(item)) list.Add(item);
     }
 

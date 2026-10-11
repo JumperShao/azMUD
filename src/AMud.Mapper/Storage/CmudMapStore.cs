@@ -21,19 +21,21 @@ public static class CmudMapStore
         using var conn = Open(full, SqliteOpenMode.ReadOnly);
         var tables = ExistingTables(conn);
         db.SuspendIndexing();
-        LoadTable(conn, db, CmudSchema.Rooms, tables);
-        LoadTable(conn, db, CmudSchema.Exits, tables);
-        LoadTable(conn, db, CmudSchema.Zones, tables);
-        LoadTable(conn, db, CmudSchema.RoomKinds, tables);
-        LoadTable(conn, db, CmudSchema.ExitKinds, tables);
-        LoadTable(conn, db, CmudSchema.Labels, tables);
-        LoadTable(conn, db, CmudSchema.Metas, tables);
-        LoadTable(conn, db, CmudSchema.Notes, tables);
-        LoadTable(conn, db, CmudSchema.Portals, tables);
-        LoadTable(conn, db, CmudSchema.Styles, tables);
-        LoadTable(conn, db, CmudSchema.Icons, tables);
-        LoadTable(conn, db, CmudSchema.Favorites, tables);
-        LoadTable(conn, db, CmudSchema.Directions, tables);
+        // Repeated texts (room names, stamps, scripts) share one string for as long as the map is open.
+        var strings = new StringPool();
+        LoadTable(conn, db, CmudSchema.Rooms, tables, strings);
+        LoadTable(conn, db, CmudSchema.Exits, tables, strings);
+        LoadTable(conn, db, CmudSchema.Zones, tables, strings);
+        LoadTable(conn, db, CmudSchema.RoomKinds, tables, strings);
+        LoadTable(conn, db, CmudSchema.ExitKinds, tables, strings);
+        LoadTable(conn, db, CmudSchema.Labels, tables, strings);
+        LoadTable(conn, db, CmudSchema.Metas, tables, strings);
+        LoadTable(conn, db, CmudSchema.Notes, tables, strings);
+        LoadTable(conn, db, CmudSchema.Portals, tables, strings);
+        LoadTable(conn, db, CmudSchema.Styles, tables, strings);
+        LoadTable(conn, db, CmudSchema.Icons, tables, strings);
+        LoadTable(conn, db, CmudSchema.Favorites, tables, strings);
+        LoadTable(conn, db, CmudSchema.Directions, tables, strings);
         LoadVersion(conn, db, tables);
         db.RebuildIndexes();
         return db;
@@ -132,7 +134,7 @@ public static class CmudMapStore
 
     // ------------------------------------------------------------------ loading
 
-    private static void LoadTable<T>(SqliteConnection conn, MapDatabase db, TableSchema<T> schema, HashSet<string> tables)
+    private static void LoadTable<T>(SqliteConnection conn, MapDatabase db, TableSchema<T> schema, HashSet<string> tables, StringPool strings)
         where T : MapRecord
     {
         if (!tables.Contains(schema.Table)) return;
@@ -150,7 +152,7 @@ public static class CmudMapStore
         }
         if (!hasKey) return;
         var conventions = db.Conventions;
-        var row = new RawRow(stmt);
+        var row = new RawRow(stmt, strings);
         int rc;
         while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
         {

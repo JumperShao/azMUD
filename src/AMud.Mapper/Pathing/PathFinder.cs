@@ -128,15 +128,26 @@ public sealed class MapPath
 /// <summary>
 /// Weighted shortest paths (Dijkstra) over the map: room entry cost (<c>Cost</c>, 0 = 1, Do Not Enter = 2 billion),
 /// link <c>Distance</c> as extra cost, one-way links, disabled rooms, doors, portals and zone links.
-/// The graph is built lazily and rebuilt when the map's <see cref="MapDatabase.GraphRevision"/> changes.
+/// The graph is built lazily and rebuilt when the map's <see cref="MapDatabase.GraphRevision"/> changes; it is shared by
+/// every path finder on the same map (each session on a shared map has its own), while the work arrays of a search are
+/// each finder's own.
 /// </summary>
 public sealed class PathFinder
 {
     /// <summary>Cost cMUD uses for Do-Not-Enter rooms.</summary>
     public const long DoNotEnterCost = 2_000_000_000;
 
+    /// <summary>The current graph of each map (immutable once built), shared by its path finders.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MapDatabase, SharedGraph> Graphs = new();
+
+    private sealed class SharedGraph
+    {
+        public Graph? Graph;
+    }
+
     private readonly MapDatabase _db;
     private Graph? _graph;
+    private Work? _work;
 
     public PathFinder(MapDatabase db, DirectionTable? directions = null)
     {
@@ -163,13 +174,14 @@ public sealed class PathFinder
         if (targetSet.Contains(start)) return new MapPath([fromId], [], 0, options);
 
         // Work arrays are reused between queries; a generation stamp marks which entries belong to this query.
-        var stamp = g.NextStamp();
-        var seen = g.Stamp;
-        var dist = g.Dist;
-        var prevEdge = g.PrevEdge;   // >=0 edge index, <= -2 portal index (-2 - p)
-        var prevNode = g.PrevNode;
-        var doneStamp = g.Done;
-        var queue = g.Queue;
+        var w = _work is { } current && current.Size == g.RoomIds.Length ? current : _work = new Work(g.RoomIds.Length);
+        var stamp = w.NextStamp();
+        var seen = w.Stamp;
+        var dist = w.Dist;
+        var prevEdge = w.PrevEdge;   // >=0 edge index, <= -2 portal index (-2 - p)
+        var prevNode = w.PrevNode;
+        var doneStamp = w.Done;
+        var queue = w.Queue;
         queue.Clear();
         seen[start] = stamp;
         dist[start] = 0;
@@ -290,12 +302,48 @@ public sealed class PathFinder
         new(fromId, portal.ToId, null, portal, [], Speedwalk.SplitCommands(portal.Command), MapDir.Other);
 
     /// <summary>Forces the graph to be rebuilt on next use.</summary>
-    public void Invalidate() => _graph = null;
+    public void Invalidate()
+    {
+        _graph = null;
+        var shared = Graphs.GetValue(_db, _ => new SharedGraph());
+        lock (shared) shared.Graph = null;
+    }
 
+    /// <summary>The map's current graph: the one another finder on the map built, or a new one.</summary>
     private Graph GetGraph()
     {
-        if (_graph is null || _graph.Revision != _db.GraphRevision) _graph = Graph.Build(_db);
-        return _graph;
+        if (_graph is not null && _graph.Revision == _db.GraphRevision) return _graph;
+        var shared = Graphs.GetValue(_db, _ => new SharedGraph());
+        lock (shared)
+        {
+            if (shared.Graph is null || shared.Graph.Revision != _db.GraphRevision) shared.Graph = Graph.Build(_db);
+            return _graph = shared.Graph;
+        }
+    }
+
+    /// <summary>The per-search arrays of one finder (single-threaded use), sized for a graph of <see cref="Size"/> rooms.</summary>
+    private sealed class Work(int size)
+    {
+        public readonly int Size = size;
+        public readonly int[] Stamp = new int[size];
+        public readonly int[] Done = new int[size];
+        public readonly long[] Dist = new long[size];
+        public readonly int[] PrevEdge = new int[size];
+        public readonly int[] PrevNode = new int[size];
+        public readonly PriorityQueue<int, long> Queue = new();
+        private int _stamp;
+
+        /// <summary>A new search: its stamp marks the entries it set (the arrays are not cleared between searches).</summary>
+        public int NextStamp()
+        {
+            if (++_stamp == int.MaxValue)
+            {
+                Array.Clear(Stamp);
+                Array.Clear(Done);
+                _stamp = 1;
+            }
+            return _stamp;
+        }
     }
 
     private sealed class Graph
@@ -316,26 +364,6 @@ public sealed class PathFinder
         public MapPortal[] Portals = [];
         public Dictionary<int, List<int>> ZonePortals = new();
 
-        // Reusable per-query work arrays (single-threaded use).
-        public int[] Stamp = [];
-        public int[] Done = [];
-        public long[] Dist = [];
-        public int[] PrevEdge = [];
-        public int[] PrevNode = [];
-        public readonly PriorityQueue<int, long> Queue = new();
-        private int _stamp;
-
-        public int NextStamp()
-        {
-            if (++_stamp == int.MaxValue)
-            {
-                Array.Clear(Stamp);
-                Array.Clear(Done);
-                _stamp = 1;
-            }
-            return _stamp;
-        }
-
         public static Graph Build(MapDatabase db)
         {
             var g = new Graph { Revision = db.GraphRevision };
@@ -348,11 +376,6 @@ public sealed class PathFinder
             g.Enterable = new bool[n];
             g.DoNotEnter = new bool[n];
             g.Index = new Dictionary<int, int>(n);
-            g.Stamp = new int[n];
-            g.Done = new int[n];
-            g.Dist = new long[n];
-            g.PrevEdge = new int[n];
-            g.PrevNode = new int[n];
             for (var i = 0; i < n; i++)
             {
                 var r = rooms[i];

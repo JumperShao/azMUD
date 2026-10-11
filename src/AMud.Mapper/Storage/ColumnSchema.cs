@@ -260,7 +260,7 @@ internal static class Col
 }
 
 /// <summary>Zero-copy access to the current row of a raw SQLite statement (keeps text bytes exactly as stored).</summary>
-internal sealed class RawRow(sqlite3_stmt stmt)
+internal sealed class RawRow(sqlite3_stmt stmt, StringPool? strings = null)
 {
     /// <summary>SQLite storage class of the value (call before any accessor: accessors may convert it).</summary>
     public int Type(int i) => raw.sqlite3_column_type(stmt, i);
@@ -305,7 +305,7 @@ internal sealed class RawRow(sqlite3_stmt stmt)
             case raw.SQLITE_NULL:
                 return "";
             default:
-                return MapText.Decode(Bytes(i));
+                return MapText.Decode(Bytes(i), strings);
         }
     }
 
@@ -314,7 +314,7 @@ internal sealed class RawRow(sqlite3_stmt stmt)
     {
         raw.SQLITE_INTEGER => Int64(i),
         raw.SQLITE_FLOAT => Double(i),
-        raw.SQLITE_TEXT => MapText.Decode(Bytes(i)),
+        raw.SQLITE_TEXT => MapText.Decode(Bytes(i), strings),
         raw.SQLITE_BLOB => Bytes(i).ToArray(),
         _ => null,
     };

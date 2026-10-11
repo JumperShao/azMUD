@@ -33,17 +33,29 @@ public sealed class RoomVisual
     public string? Label { get; init; }
     public MapDir LabelDir { get; init; } = MapDir.None;
     public MapStyle? LabelStyle { get; init; }
+    // Most rooms have no loops or "other" links: the lists are only created for those that do (a large zone has
+    // thousands of rooms, and its geometry is rebuilt when one of them is edited).
+    private List<MapDir>? _loops;
+    private List<(MapDir Side, MapExit Exit)>? _otherSides;
+    private List<MapExit>? _otherExits;
+
     /// <summary>Sides on which a self-loop is drawn as a small circle.</summary>
-    public List<MapDir> Loops { get; } = new();
+    public IReadOnlyList<MapDir> Loops => (IReadOnlyList<MapDir>?)_loops ?? [];
 
     /// <summary>
     /// cMUD's "other" links with a side: an exit with a direction and a command of its own (north = "enter underbrush"),
     /// drawn as a circle on that side of the room instead of a line.
     /// </summary>
-    public List<(MapDir Side, MapExit Exit)> OtherSides { get; } = new();
+    public IReadOnlyList<(MapDir Side, MapExit Exit)> OtherSides => (IReadOnlyList<(MapDir, MapExit)>?)_otherSides ?? [];
 
     /// <summary>The "other" links without a direction (the dot at the lower right).</summary>
-    public List<MapExit> OtherExits { get; } = new();
+    public IReadOnlyList<MapExit> OtherExits => (IReadOnlyList<MapExit>?)_otherExits ?? [];
+
+    internal void AddLoop(MapDir side) => (_loops ??= new List<MapDir>(1)).Add(side);
+
+    internal void AddOtherSide(MapDir side, MapExit exit) => (_otherSides ??= new List<(MapDir, MapExit)>(1)).Add((side, exit));
+
+    internal void AddOtherExit(MapExit exit) => (_otherExits ??= new List<MapExit>(1)).Add(exit);
 }
 
 /// <summary>
@@ -92,8 +104,14 @@ public sealed class LinkVisual
     public string? Label { get; init; }
     /// <summary>Destination zone for zone links (double-click opens it).</summary>
     public int? TargetZoneId { get; init; }
+    private List<(Point At, Color Fill, bool Locked, Color? Border)>? _doors;
+
     /// <summary>Door markers: position, fill (<c>ExitKindTbl.FillColor</c>) and border (<c>DoorColor</c>; null = the line colour).</summary>
-    public List<(Point At, Color Fill, bool Locked, Color? Border)> Doors { get; } = new();
+    public IReadOnlyList<(Point At, Color Fill, bool Locked, Color? Border)> Doors =>
+        (IReadOnlyList<(Point, Color, bool, Color?)>?)_doors ?? [];
+
+    internal void AddDoor(Point at, Color fill, bool locked, Color? border) =>
+        (_doors ??= new List<(Point, Color, bool, Color?)>(1)).Add((at, fill, locked, border));
 }
 
 /// <summary>A DrawTbl label.</summary>
@@ -137,7 +155,10 @@ public sealed class ZoneGeometry
     public MapZone? Zone { get; }
     public int ZoneId { get; }
 
-    /// <summary>The map revision this geometry was built from.</summary>
+    /// <summary>
+    /// The zone's draw revision (<see cref="MapDatabase.ZoneRevision"/>) this geometry was built from: it stays current
+    /// while that is unchanged, whatever else changes in the map.
+    /// </summary>
     public long Revision { get; }
 
     /// <summary>Levels that contain rooms or labels, ascending.</summary>
@@ -154,7 +175,7 @@ public sealed class ZoneGeometry
     public static ZoneGeometry Build(MapDatabase db, int zoneId, MapRenderSettings settings)
     {
         var zone = db.Zones.Get(zoneId);
-        var g = new ZoneGeometry(zone, zoneId, db.Revision);
+        var g = new ZoneGeometry(zone, zoneId, db.ZoneRevision(zoneId));
         var roomW = zone?.RoomWidth ?? MapZone.DefaultRoomSize;
         var roomH = zone?.RoomHeight ?? MapZone.DefaultRoomSize;
         var defaultStyle = db.Styles.Get(0);
@@ -236,7 +257,7 @@ public sealed class ZoneGeometry
             if (dir == MapDir.Other || dir == MapDir.None)
             {
                 from.Markers |= RoomMarkers.Other;
-                from.OtherExits.Add(exit);
+                from.AddOtherExit(exit);
                 return;
             }
         }
@@ -245,7 +266,7 @@ public sealed class ZoneGeometry
         if (dir.IsCompass() && !exit.IsStub && !exit.IsLoop && exit.Command.Trim() is { Length: > 0 } command &&
             !MapDirs.TryParse(command, out _))
         {
-            from.OtherSides.Add((dir, exit));
+            from.AddOtherSide(dir, exit);
             return;
         }
 
@@ -270,7 +291,7 @@ public sealed class ZoneGeometry
 
         if (exit.IsLoop)
         {
-            from.Loops.Add(dir);
+            from.AddLoop(dir);
             return;
         }
 
@@ -313,12 +334,14 @@ public sealed class ZoneGeometry
         var endPoint = Edge(target!.Bounds, arrival);
         // Bends are stored once for the pair (MetaTbl); MapExit.Bends orders them from this end. The editor relies on
         // Points[1..^1] being exactly exit.Bends.
-        var points = new List<Point> { start };
-        foreach (var (bx, by) in exit.Bends) points.Add(new Point(bx, by));
-        points.Add(endPoint);
+        var bends = exit.Bends;
+        var points = new Point[bends.Count + 2];
+        points[0] = start;
+        for (var i = 0; i < bends.Count; i++) points[i + 1] = new Point(bends[i].X, bends[i].Y);
+        points[^1] = endPoint;
         var link = new LinkVisual
         {
-            Exit = exit, Points = points.ToArray(), Bounds = BoundsOf(points), Color = lineColor,
+            Exit = exit, Points = points, Bounds = BoundsOf(points), Color = lineColor,
             Style = style, InnerWidth = innerWidth, InnerColor = innerColor,
             OneWay = reverse is null, Untested = !exit.Tested && (reverse?.Tested ?? false) == false,
         };
@@ -328,7 +351,7 @@ public sealed class ZoneGeometry
             // A two-sided door: one marker in the middle of the link.
             var mid = Midpoint(points);
             var doorKind = exit.Kind!.IsLocked || !reverse!.Kind!.IsLocked ? exit.Kind : reverse.Kind!;
-            link.Doors.Add((mid, DoorFill(doorKind), doorKind.IsLocked, DoorBorder(doorKind)));
+            link.AddDoor(mid, DoorFill(doorKind), doorKind.IsLocked, DoorBorder(doorKind));
         }
         else
         {
@@ -355,7 +378,7 @@ public sealed class ZoneGeometry
         var d = Distance(from, towards);
         var t = d <= 0 ? 0 : Math.Min(0.5, 30 / d);
         var at = new Point(from.X + (towards.X - from.X) * t, from.Y + (towards.Y - from.Y) * t);
-        link.Doors.Add((at, DoorFill(kind), kind.IsLocked, DoorBorder(kind)));
+        link.AddDoor(at, DoorFill(kind), kind.IsLocked, DoorBorder(kind));
     }
 
     private static Color DoorFill(MapExitKind kind) =>
@@ -366,7 +389,7 @@ public sealed class ZoneGeometry
 
     /// <summary>A link kind's line style (<see cref="LinkLineStyle"/>; unknown values are solid).</summary>
     public static LinkLineStyle StyleOf(MapExitKind? kind) =>
-        kind is not null && Enum.IsDefined(typeof(LinkLineStyle), kind.Style) ? (LinkLineStyle)kind.Style : LinkLineStyle.Solid;
+        kind is { Style: >= (int)LinkLineStyle.Solid and <= (int)LinkLineStyle.Clear } ? (LinkLineStyle)kind.Style : LinkLineStyle.Solid;
 
     private static Point Midpoint(IReadOnlyList<Point> points)
     {

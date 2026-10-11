@@ -3,6 +3,7 @@ using AMud.Mapper.Model;
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
+using Avalonia.Media.TextFormatting;
 
 namespace AMud.Mapper.UI;
 
@@ -52,7 +53,7 @@ public sealed class MapRenderState
 /// </summary>
 public sealed class MapRenderer
 {
-    private readonly Dictionary<(string, string, double, int, uint), FormattedText> _textCache = new();
+    private readonly Dictionary<(string, string, double, int, uint), CachedText> _textCache = new();
     private readonly Dictionary<uint, IBrush> _brushes = new();
 
     /// <summary>Converts map coordinates to viewport pixels.</summary>
@@ -66,6 +67,7 @@ public sealed class MapRenderer
     /// <summary>Renders the state into a viewport of the given size.</summary>
     public void Render(DrawingContext ctx, MapRenderState s, Size viewport)
     {
+        NextTriangleFrame();
         var zone = s.Geometry.Zone;
         var settings = s.Settings.ForZone(zone);
         var bg = zone is not null && !zone.Color.IsNone ? MapRenderSettings.ToColor(zone.Color) : settings.Background;
@@ -97,7 +99,7 @@ public sealed class MapRenderer
         // continuous maps otherwise print the neighbour zone's name on every room). Arrowheads and door markers are
         // collected into one path per colour and drawn after the lines.
         var labelGrid = new LabelGrid();
-        var linkLabels = new List<(FormattedText Text, Point At)>();
+        var linkLabels = new List<(CachedText Text, Point At)>();
         var linkLabelPx = FontSizePx(settings.FontSize * 0.85, s);
         var arrows = new Dictionary<IBrush, (StreamGeometry G, StreamGeometryContext C)>();
         var doors = new Dictionary<(uint Fill, uint Border), (StreamGeometry G, StreamGeometryContext C)>();
@@ -169,7 +171,7 @@ public sealed class MapRenderer
             gc.Dispose();
             ctx.DrawGeometry(Brush(Color.FromUInt32(fill)), new Pen(Brush(Color.FromUInt32(border)), linePx), g);
         }
-        foreach (var (text, at) in linkLabels) ctx.DrawText(text, at);
+        foreach (var (text, at) in linkLabels) text.Draw(ctx, at);
 
         var borderPen = new Pen(Brush(settings.RoomBorderColor), Math.Clamp(s.Scale * 8, 0.75, 2));
         // The selection is the room's outline in cMUD's red, as thick as any room's; the room you are in is a dot, not a box.
@@ -200,7 +202,7 @@ public sealed class MapRenderer
             if (settings.ShowRoomNumbers && r.Width > 18)
             {
                 var num = Text(room.Room.Vnum.ToString(CultureInfo.InvariantCulture), settings.FontFamily, Math.Max(6, r.Height * 0.35), MapFontStyle(settings), MapFontWeight(settings), settings.TextColor);
-                ctx.DrawText(num, new Point(r.Center.X - num.Width / 2, r.Center.Y - num.Height / 2));
+                num.Draw(ctx, new Point(r.Center.X - num.Width / 2, r.Center.Y - num.Height / 2));
             }
             if (s.SelectedRoomIds.Contains(room.Room.Id)) ctx.DrawRectangle(null, selectPen, r);
             else if (room.Room.Id == s.HoverRoomId) ctx.DrawRectangle(null, hoverPen, r.Inflate(1.5));
@@ -220,7 +222,7 @@ public sealed class MapRenderer
             if (p.X + text.Width < -50 || p.Y + text.Height < -50) continue;
             if (st is not null && !st.Color2.IsNone)
                 ctx.FillRectangle(Brush(MapRenderSettings.ToColor(st.Color2)), new Rect(p, new Size(text.Width, text.Height)));
-            ctx.DrawText(text, p);
+            text.Draw(ctx, p);
             if (s.SelectedLabelIds.Contains(label.Label.Id))
                 ctx.DrawRectangle(null, selectPen, new Rect(p, new Size(text.Width, text.Height)).Inflate(2));
         }
@@ -346,7 +348,7 @@ public sealed class MapRenderer
                 var p = ToScreen(new Point(label.Position.X + i.DragOffset.X, label.Position.Y + i.DragOffset.Y), s, viewport);
                 var text = Text(label.Label.Text, settings.FontFamily, FontSizePx(label.Style?.FontSize > 0 ? label.Style.FontSize : settings.FontSize, s),
                     FontStyle.Normal, FontWeight.Normal, select);
-                ctx.DrawText(text, p);
+                text.Draw(ctx, p);
             }
         }
         if (i.LinkPreview is { } link)
@@ -416,7 +418,9 @@ public sealed class MapRenderer
     /// <summary>Levels with at least this many rooms are drawn in batches when much of them is on screen.</summary>
     public const int BatchThreshold = 300;
 
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<LevelGeometry, LevelCache> _caches = new();
+    // Per level geometry, shared by every renderer (views of one map showing the same zone share the geometry, see
+    // ZoneGeometryCache): the paths are immutable once built, and go with their level when no view shows it any more.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LevelGeometry, LevelCache> Caches = new();
 
     /// <summary>Rooms and link lines of a level as paths in map units, one per colour (built once per geometry).</summary>
     private sealed class LevelCache
@@ -440,9 +444,9 @@ public sealed class MapRenderer
         return shown.Width * shown.Height >= 0.15 * b.Width * b.Height;
     }
 
-    private LevelCache CacheFor(LevelGeometry level)
+    private static LevelCache CacheFor(LevelGeometry level)
     {
-        if (_caches.TryGetValue(level, out var cache)) return cache;
+        if (Caches.TryGetValue(level, out var cache)) return cache;
         cache = new LevelCache();
         var links = new Dictionary<LinkLook, StreamGeometryContext>();
         var linkGeometries = new Dictionary<LinkLook, StreamGeometry>();
@@ -486,7 +490,7 @@ public sealed class MapRenderer
             c.Dispose();
             cache.Rooms.Add((fill, g));
         }
-        _caches.AddOrUpdate(level, cache);
+        Caches.AddOrUpdate(level, cache);
         return cache;
     }
 
@@ -607,7 +611,26 @@ public sealed class MapRenderer
 
     private static FontWeight MapFontWeight(MapRenderSettings settings) => settings.FontBold ? FontWeight.Bold : FontWeight.Normal;
 
-    private static StreamGeometry Triangle(Point a, Point b, Point c)
+    // The up/down arrows of the previous frame and of this one, by their corners. Each geometry is a native path that
+    // only the finalizer frees; a redraw where nothing moved (a move that keeps the view, a hover, a selection) reuses
+    // last frame's instead of making new ones for every room with an up or down link.
+    private Dictionary<(Point, Point, Point), StreamGeometry> _triangles = new(), _trianglesDrawn = new();
+
+    /// <summary>Starts a frame: the arrows drawn in the last one can be reused, the older ones are let go.</summary>
+    private void NextTriangleFrame()
+    {
+        (_triangles, _trianglesDrawn) = (_trianglesDrawn, _triangles);
+        _trianglesDrawn.Clear();
+    }
+
+    private StreamGeometry Triangle(Point a, Point b, Point c)
+    {
+        if (!_triangles.TryGetValue((a, b, c), out var g)) g = NewTriangle(a, b, c);
+        _trianglesDrawn[(a, b, c)] = g;
+        return g;
+    }
+
+    private static StreamGeometry NewTriangle(Point a, Point b, Point c)
     {
         var g = new StreamGeometry();
         using var gc = g.Open();
@@ -701,18 +724,45 @@ public sealed class MapRenderer
         var (dx, dy, _) = room.LabelDir.Delta();
         var x = dx < 0 ? r.Left - text.Width - 2 : dx > 0 ? r.Right + 2 : r.Center.X - text.Width / 2;
         var y = dy < 0 ? r.Top - text.Height - 1 : dy > 0 ? r.Bottom + 1 : r.Center.Y - text.Height / 2;
-        ctx.DrawText(text, new Point(x, y));
+        text.Draw(ctx, new Point(x, y));
     }
 
-    private FormattedText Text(string text, string family, double size, FontStyle style, FontWeight weight, Color color)
+    private CachedText Text(string text, string family, double size, FontStyle style, FontWeight weight, Color color)
     {
         var key = (text, family, Math.Round(size, 1), (int)style * 1000 + (int)weight, color.ToUInt32());
-        if (_textCache.TryGetValue(key, out var ft)) return ft;
+        if (_textCache.TryGetValue(key, out var cached)) return cached;
         if (_textCache.Count > 4000) _textCache.Clear();
-        ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            new Typeface(new FontFamily(family), style, weight), key.Item3, Brush(color));
-        _textCache[key] = ft;
-        return ft;
+        cached = new CachedText(text, new Typeface(new FontFamily(family), style, weight), key.Item3, Brush(color));
+        _textCache[key] = cached;
+        return cached;
+    }
+
+    /// <summary>
+    /// A label's text, measured and laid out once. <see cref="FormattedText"/> lays its lines out again (text shaping)
+    /// every time it is drawn, which on a map with hundreds of labels on screen was a large part of each frame, and
+    /// left shaped glyph runs for the finalizer each time; the lines of a <see cref="TextLayout"/> are kept and redrawn.
+    /// </summary>
+    private sealed class CachedText
+    {
+        private readonly TextLayout _layout;
+
+        public CachedText(string text, Typeface typeface, double size, IBrush brush)
+        {
+            _layout = new TextLayout(text, typeface, size, brush);
+            // FormattedText's measures: the widest line (without trailing spaces), and the lines' heights added up.
+            foreach (var line in _layout.TextLines)
+            {
+                Width = Math.Max(Width, line.Width);
+                Height += line.Height;
+            }
+        }
+
+        public double Width { get; }
+
+        public double Height { get; }
+
+        /// <summary>Draws the text with its top-left corner at <paramref name="at"/> (as <see cref="DrawingContext.DrawText"/>).</summary>
+        public void Draw(DrawingContext ctx, Point at) => _layout.Draw(ctx, at);
     }
 
     private IBrush Brush(Color c)

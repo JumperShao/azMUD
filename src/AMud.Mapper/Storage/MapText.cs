@@ -61,6 +61,23 @@ internal static class MapText
         return Encoding.UTF8.GetBytes(text);
     }
 
+    /// <summary>
+    /// <see cref="Decode(ReadOnlySpan{byte})"/>, sharing one string instance per distinct text through
+    /// <paramref name="pool"/>: a map repeats the same text in thousands of rows (room names, the legacy room script,
+    /// <c>Modified</c>/<c>DateAdded</c> stamps written in the same second), and each copy would otherwise be a string
+    /// of its own for as long as the map is open. Short texts are decoded on the stack and looked up without allocating.
+    /// </summary>
+    public static string Decode(ReadOnlySpan<byte> bytes, StringPool? pool)
+    {
+        if (pool is null || bytes.Length == 0) return Decode(bytes);
+        if (bytes.Length > StringPool.StackLimit) return pool.Share(Decode(bytes));
+        Span<char> chars = stackalloc char[bytes.Length]; // UTF-8 and cp1252 never decode to more chars than bytes
+        var n = !HasHighBytes(bytes) || Utf8.IsValid(bytes)
+            ? Encoding.UTF8.GetChars(bytes, chars)
+            : Cp1252.GetChars(bytes, chars);
+        return pool.Share(chars[..n]);
+    }
+
     private static bool HasHighBytes(ReadOnlySpan<byte> bytes)
     {
         foreach (var b in bytes)
@@ -73,5 +90,39 @@ internal static class MapText
         foreach (var c in s)
             if (c >= 0x80) return false;
         return true;
+    }
+}
+
+/// <summary>
+/// One string instance per distinct text, used while a map loads (<see cref="MapText.Decode(ReadOnlySpan{byte}, StringPool?)"/>)
+/// and dropped afterwards. Unlike <see cref="string.Intern"/>, nothing outlives the map.
+/// </summary>
+internal sealed class StringPool
+{
+    /// <summary>Texts up to this many bytes are decoded on the stack.</summary>
+    public const int StackLimit = 512;
+
+    private readonly HashSet<string> _strings = new(StringComparer.Ordinal);
+    private readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> _lookup;
+
+    public StringPool() => _lookup = _strings.GetAlternateLookup<ReadOnlySpan<char>>();
+
+    /// <summary>The pooled instance equal to <paramref name="text"/> (added if new).</summary>
+    public string Share(ReadOnlySpan<char> text)
+    {
+        if (text.Length == 0) return "";
+        if (_lookup.TryGetValue(text, out var existing)) return existing;
+        var s = text.ToString();
+        _strings.Add(s);
+        return s;
+    }
+
+    /// <summary>The pooled instance equal to <paramref name="text"/> (<paramref name="text"/> itself if new).</summary>
+    public string Share(string text)
+    {
+        if (text.Length == 0) return "";
+        if (_strings.TryGetValue(text, out var existing)) return existing;
+        _strings.Add(text);
+        return text;
     }
 }

@@ -155,6 +155,77 @@ internal static class TestMaps
     }
 
     /// <summary>
+    /// A large synthetic map (the size of a real MUD's: <paramref name="zones"/> × <paramref name="side"/>² rooms, 24,300
+    /// by default) written with prepared statements in one transaction: zones 1.. of <paramref name="side"/> ×
+    /// <paramref name="side"/> rooms on a 240-unit grid, linked east-west and north-south, every zone's east edge linked
+    /// to the next zone's west edge (zone links), one room in seven labelled (short name "Lbl{key}", east), an up/down
+    /// pair and a door per row, and the room names, descriptions and stamps repeating as in a real map (a few dozen
+    /// distinct names). Room keys run zone by zone, row by row: key = (zone - 1) * side² + row * side + col + 1.
+    /// </summary>
+    public static string LargeWorld(int zones = 12, int side = 45)
+    {
+        var path = TempPath("large");
+        using var c = Open(path);
+        CreateSchema(c);
+        using var tx = c.BeginTransaction();
+        SqliteCommand Prepare(string sql, params string[] names)
+        {
+            var cmd = c.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = sql;
+            foreach (var n in names) cmd.Parameters.Add(new SqliteParameter(n, null));
+            return cmd;
+        }
+        using var zoneCmd = Prepare("INSERT INTO ZoneTbl (ZoneId,Name,DefSize,DefSizeY) VALUES (@i,@n,120,120)", "@i", "@n");
+        using var roomCmd = Prepare("INSERT INTO ObjectTbl (ObjId,Name,IDName,Desc,ZoneID,X,Y,Z,RefNum,LabelDir,Enabled,Deleted,Modified,DateAdded) " +
+                                    "VALUES (@i,@n,@s,@d,@zn,@x,@y,0,@i,@l,'Y','N',@m,@m)", "@i", "@n", "@s", "@d", "@zn", "@x", "@y", "@l", "@m");
+        using var exitCmd = Prepare("INSERT INTO ExitTbl (ExitId,ExitIdTo,FromID,ToID,ExitKindID,DirType,DirToType,Tested,Flags,DrawRev,Modified) " +
+                                    "VALUES (@i,@r,@f,@t,@k,@d,@dt,'Y',@fl,'N','2009-01-01 10:00:00')", "@i", "@r", "@f", "@t", "@k", "@d", "@dt", "@fl");
+        string[] names = ["A dirt road", "Forest path", "Deep forest", "A clearing", "Riverbank", "Town square", "Market street", "Dark alley"];
+        var exitId = 1;
+        void Run(SqliteCommand cmd, params object?[] values)
+        {
+            for (var i = 0; i < values.Length; i++) cmd.Parameters[i].Value = values[i] ?? DBNull.Value;
+            cmd.ExecuteNonQuery();
+        }
+        void Pair(int from, int to, int dir, int rev, int kind = 0, int flags = 1)
+        {
+            Run(exitCmd, exitId, exitId + 1, from, to, kind, dir, rev, flags);
+            Run(exitCmd, exitId + 1, exitId, to, from, kind, rev, dir, flags);
+            exitId += 2;
+        }
+        int Key(int zone, int row, int col) => (zone - 1) * side * side + row * side + col + 1;
+        for (var z = 1; z <= zones; z++)
+        {
+            Run(zoneCmd, z, $"Zone {z}");
+            for (var row = 0; row < side; row++)
+                for (var col = 0; col < side; col++)
+                {
+                    var key = Key(z, row, col);
+                    var labelled = key % 7 == 0;
+                    Run(roomCmd, key, names[(row + col + z) % names.Length], labelled ? $"Lbl{key}" : "",
+                        $"You are somewhere in zone {z}.\r\nPaths lead in several directions.", z, col * 240, row * 240,
+                        labelled ? 2 : 11, $"2009-01-0{1 + key % 5} 10:00:00");
+                }
+            for (var row = 0; row < side; row++)
+                for (var col = 0; col < side; col++)
+                {
+                    // East (2) / west (6) along the row (a door in the middle of each row), south (4) / north (0) down the column.
+                    if (col + 1 < side) Pair(Key(z, row, col), Key(z, row, col + 1), 2, 6, kind: col == side / 2 ? 1 : 0);
+                    if (row + 1 < side) Pair(Key(z, row, col), Key(z, row + 1, col), 4, 0);
+                }
+            // Up (8) / down (9) from the first room of every row to the second room of the next (drawn as markers).
+            for (var row = 0; row + 1 < side; row++) Pair(Key(z, row, 0), Key(z, row + 1, 1), 8, 9);
+            // Zone links: the east edge of this zone to the west edge of the next.
+            if (z < zones)
+                for (var row = 0; row < side; row += 3) Pair(Key(z, row, side - 1), Key(z + 1, row, 0), 2, 6, flags: 3);
+        }
+        tx.Commit();
+        Versions(c, zones * side * side + 1, exitId, zones + 1);
+        return path;
+    }
+
+    /// <summary>
     /// A temporary copy of a reference file (a cMUD map, its <c>.ini</c> and <c>.zfg</c> beside it) if it exists locally
     /// (never copied into the repo), or null. The files in <c>references/</c> are never opened in place: a test that
     /// saved, or a bug that wrote while following, would change the user's own maps.

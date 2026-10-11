@@ -269,14 +269,18 @@ public sealed partial class MapViewModel : INotifyPropertyChanged
     public IReadOnlyList<MapLocationMarker> LocationsAt(int roomId) =>
         roomId < 0 ? [] : _locations.Where(l => l.RoomId == roomId).ToList();
 
-    /// <summary>The precomputed geometry of the displayed zone (rebuilt lazily when the map changes).</summary>
+    /// <summary>
+    /// The precomputed geometry of the displayed zone, rebuilt lazily when something drawn in the zone changes
+    /// (<see cref="MapDatabase.ZoneRevision"/>: a move, a description or a note edit, or an edit in another zone keeps it).
+    /// Views of the same map showing the same zone share one (<see cref="ZoneGeometryCache"/>).
+    /// </summary>
     public ZoneGeometry? Geometry
     {
         get
         {
             if (_database is null || _zoneId < 0) return null;
-            if (_geometry is null || _geometry.ZoneId != _zoneId || _geometry.Revision != _database.Revision)
-                _geometry = ZoneGeometry.Build(_database, _zoneId, _settings.ForZone(_database.Zones.Get(_zoneId)));
+            if (_geometry is null || _geometry.ZoneId != _zoneId || !ZoneGeometryCache.IsCurrent(_geometry, _database))
+                _geometry = ZoneGeometryCache.Get(_database, _zoneId, _settings.ForZone(_database.Zones.Get(_zoneId)));
             return _geometry;
         }
     }

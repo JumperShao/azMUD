@@ -190,11 +190,18 @@ public sealed class MapService : IMapService
             if (Database.GetRoom(n) is { } byKey) AddRange([byKey]);
             AddRange(Database.RoomsByVnum(n));
         }
-        var live = Database.Rooms.Where(r => !r.IsDeleted).ToList();
-        AddRange(live.Where(r => r.ShortName.Equals(q, StringComparison.OrdinalIgnoreCase)));
-        AddRange(live.Where(r => r.Name.Equals(q, StringComparison.OrdinalIgnoreCase)));
-        AddRange(live.Where(r => r.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                                 r.ShortName.Contains(q, StringComparison.OrdinalIgnoreCase)));
+        // One pass over the rooms (the search runs as the user types): exact short names, exact names, then partial.
+        List<MapRoom> shortNames = [], names = [], partial = [];
+        foreach (var r in Database.Rooms)
+        {
+            if (r.IsDeleted) continue;
+            if (r.ShortName.Equals(q, StringComparison.OrdinalIgnoreCase)) shortNames.Add(r);
+            if (r.Name.Equals(q, StringComparison.OrdinalIgnoreCase)) names.Add(r);
+            if (r.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || r.ShortName.Contains(q, StringComparison.OrdinalIgnoreCase)) partial.Add(r);
+        }
+        AddRange(shortNames);
+        AddRange(names);
+        if (result.Count < max) AddRange(partial);
         return result;
     }
 
