@@ -23,6 +23,13 @@ public partial class RoomPropertiesWindow : Window
         Opened += (_, _) => NameBox.Focus();
         Activated += (_, _) => ViewModel?.RefreshScript();
         AddHandler(PointerMovedEvent, (_, e) => ShowHint(e.Source), RoutingStrategies.Tunnel, handledEventsToo: true);
+        // Escape closes the window (no Close button: changes are written as they are made).
+        KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape || e.Handled || e.KeyModifiers != KeyModifiers.None) return;
+            ViewModel?.CloseCommand.Execute(null);
+            e.Handled = true;
+        };
         PointerExited += (_, _) => ShowHint(null);
     }
 

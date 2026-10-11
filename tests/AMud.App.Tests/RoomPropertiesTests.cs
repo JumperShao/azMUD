@@ -230,10 +230,14 @@ public class RoomPropertiesTests
         box.IsChecked = true;
         Assert.True((market.Flags & RoomFlags.RealVnum) != 0);
         Assert.Equal(1004, market.Vnum);
-        // No OK, Apply or Cancel: Close (and Escape) close the window.
+        // No OK, Apply, Cancel or Close: the window's own close button, or Escape, closes it.
         Assert.Null(window.FindControl<Button>("OkButton"));
-        Assert.True(Find<Button>(window, "CloseButton").IsCancel);
-        Find<Button>(window, "CloseButton").Command!.Execute(null);
+        Assert.Null(window.FindControl<Button>("CloseButton"));
+        var closing = false;
+        vm.CloseRequested += () => closing = true;
+        window.KeyPress(Avalonia.Input.Key.Escape, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Escape, null);
+        Ui.Drain();
+        Assert.True(closing);
         window.Close();
     }
 
