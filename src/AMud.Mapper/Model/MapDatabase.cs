@@ -118,7 +118,7 @@ public sealed class MapDatabase
     /// <summary>Incremented on every change. Caches (path graph, render geometry) compare it to detect staleness.</summary>
     public long Revision { get; private set; }
 
-    /// <summary>Incremented on changes that affect connectivity (rooms added/removed, exits, portals, costs).</summary>
+    /// <summary>Incremented on changes that affect connectivity (rooms added/removed, exits, portals, costs, No Portal / No Recall).</summary>
     public long GraphRevision { get; private set; }
 
     /// <summary>Raised after each change (or once per batch, with <see cref="MapChangeKind.Reset"/>).</summary>
@@ -202,8 +202,9 @@ public sealed class MapDatabase
             or nameof(MapExit.ArrivalDirection) or nameof(MapExit.UserId) or nameof(MapExit.X0) or nameof(MapExit.Y0)
             or nameof(MapExit.Z0) or nameof(MapExit.X1) or nameof(MapExit.Y1) or nameof(MapExit.Z1)),
         MapPortal => kind != MapChangeKind.Modified || property != nameof(MapPortal.Modified),
+        // The user string holds the No Portal and No Recall flags (RoomTravelFlags), which take portals away from the room.
         MapRoom => kind != MapChangeKind.Modified || property is nameof(MapRoom.Cost) or nameof(MapRoom.Enabled)
-            or nameof(MapRoom.IsDeleted) or nameof(MapRoom.ZoneId) or null,
+            or nameof(MapRoom.IsDeleted) or nameof(MapRoom.ZoneId) or nameof(MapRoom.UserString) or null,
         MapExitKind => kind != MapChangeKind.Modified || property != nameof(MapExitKind.Modified),
         _ => false,
     };

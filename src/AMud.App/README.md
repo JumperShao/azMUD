@@ -267,8 +267,10 @@ which is already a real dialog here.
     open for the session);
   * **Edit**: Move… (the Move dialog for the selection), Move Rooms to Zone… (a list of the zones, New Zone… first),
     Merge Rooms, Delete, Add Link (links the two selected rooms both ways), Add Room (edit mode with the Room tool), Find
-    Room (the room search field over the map), Portals… (the map's `PortalTbl`: rename, cost, on/off for pathing, remove, add one to the
-    selected or current room; OK applies it as one undo step), Room Properties…, Map Properties… (Map Preferences at
+    Room (the room search field over the map), Portals… (the map's `PortalTbl`: rename, cost, type, on/off for pathing, remove, add one to the
+    selected or current room; OK applies it as one undo step. The **Type** is Portal (not used from No Portal rooms) or Recall (not
+    used from No Recall rooms; a new `recall` or `home` starts as Recall), kept in aMUD's bit of `PortalTbl.Flags` only where the
+    command alone would not give it; the **Cost** is what the path finder counts for it, at least 1: give `recall` a high one), Room Properties…, Map Properties… (Map Preferences at
     Appearance, below);
   * **View**: Toolbars ▸ (cMUD's bars: Main Toolbar; Draw, the drawing tools while the map is edited; Tracking, the
     status bar's tracked location; Room Name, the current room in the status bar; Zone, the zone row; hidden ones are
@@ -329,8 +331,12 @@ which is already a real dialog here.
   once;
 * the **room menu** (right-click a room) is cMUD's, in its order: Set Current Position, Center; Cut, Copy, Paste;
   Speedwalk to room, Save path to room (a `#PATH`), Highlight path; Add to favorites, Set portal, Merge rooms, Execute
-  Room Script, Delete Room; Label ▸ (None, the eight sides, Middle); Properties; then aMUD's editing items in an Edit
-  submenu (`MapPanel.RoomItems`, `MapperViewModel.RoomMenu.cs`);
+  Room Script, Delete Room; Label ▸ (None, the eight sides, Middle); aMUD's editing items in an Edit submenu
+  (Colour, Kind, Link from, Unlink, Move to Zone, Move…, the **No Portal** and **No Recall** check items, Edit Room
+  Script…); Edit Map; and Properties last, as in cMUD (`MapPanel.RoomItems`, `MapperViewModel.RoomMenu.cs`). No Portal /
+  No Recall apply to the selection when the room is in it (ticked when every room has the flag; then they clear it), as
+  one undo step; clearing a bracketed form (`NoPortal(home)`) asks first, as its command may be used by scripts; like
+  the other editing items they need Edit map;
 * the **Room Properties pane** (Tools › Room Properties Pane, View › Room Properties Pane; `RoomPaneTool`): the current
   room's Description page with cMUD 3's compass, whose buttons send the moves (`SessionMapper.SendMove`);
 * the **main toolbar**, cMUD's in the order of its `mapper.tbz` (docs/formats/cmud-other-files.md §4; | is a separator):
@@ -445,7 +451,11 @@ the other room it arrives at, which the other half follows), Normal/One-way, Doo
 (the command, cMUD's Other Com), Label, Door (the door's name) and Kind; the kind, door name, label and Draw Link are set
 on both halves as the link menu does. **Appearance**: room type (kind), width and height (`Dx`/`Dy`, 0 = the zone's
 size), fill colour (cMUD's standard swatches or `#RRGGBB`), label position (the rose: no label). **Other**: VNum,
-UserInt (`%roomint`), Cost, Do Not Enter, UserStr (`%roomflags`), Hint, the **reload** flags name/description/exits (Map
+UserInt (`%roomint`), Cost, Do Not Enter, UserStr (`%roomflags`) with the **No Portal** and **No Recall** check boxes beside
+it (words in UserStr, so cMUD and scripts see them: ticking adds `NoPortal` / `NoRecall` and keeps the rest; unticking
+removes the word, asking first for a bracketed form such as `NoPortal(home)`; written at once like the other check boxes,
+disabled while the map is locked; the path finder then uses no portal items, or no recall and home, from the room), Hint,
+the **reload** flags name/description/exits (Map
 mode applies them on the next entry, then clears them), **MUD Room Number** (`RoomFlags.RealVnum`, bit 1024: the vnum is
 the MUD's own) and **Force Entry**. **Contents**: the Database-module records of `%roomcontents` (`ObjectTbl.Content`,
 kept verbatim), listed by their reference with Delete and Move Up/Down; Add is off, as there is no Database module yet.
@@ -1938,7 +1948,7 @@ transcript is how you check what happened.
   or a submenu, the Help topics present in the reference, the menu in the docked panel of the main window, the check and
   radio marks following the view model (mode, speedwalk mode, toolbars, grid, Show Panels); Save As, Exit, Move Rooms to
   Zone (a listed zone and New Zone), Merge, Add Link, Add Room, Move, Room Properties, Find Room (the search box),
-  Portals (rename, disable, remove, add, one undo step, invalid input, Cancel), Map Properties (Map Preferences: the changed keys in the
+  Portals (rename, disable, remove, add, type and cost, one undo step, invalid input, Cancel), No Portal / No Recall (room menu and Room Properties: live, undo, the selection, locked map, bracketed forms), Map Properties (Map Preferences: the changed keys in the
   `.ini`, the zone's grid spacing, invalid input, Cancel), the toolbars kept per session, Grid, Snap to Grid, Drag to
   Select, Normal Size, Centre on Selected Room, the spreadsheet view (sort, filter, all zones, Show, Room Properties),
   New/Rename/Delete Zone (asked, undoable), Keyboard Creation (a new linked room, following links, the keypad, nothing

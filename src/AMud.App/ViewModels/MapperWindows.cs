@@ -7,10 +7,10 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AMud.App.ViewModels;
 
-/// <summary>A portal in the Portals dialog: its command, destination room, cost and whether pathing uses it.</summary>
+/// <summary>A portal in the Portals dialog: its command, destination room, cost, type and whether pathing uses it.</summary>
 public sealed partial class PortalRow : ObservableObject
 {
-    public PortalRow(MapPortal? portal, string command, int toId, int cost, bool enabled, string roomText)
+    public PortalRow(MapPortal? portal, string command, int toId, int cost, bool enabled, string roomText, PortalType? type = null)
     {
         Portal = portal;
         ToId = toId;
@@ -18,7 +18,11 @@ public sealed partial class PortalRow : ObservableObject
         Command = command;
         Cost = cost;
         Enabled = enabled;
+        Type = type ?? MapPortal.TypeOf(0, command);
     }
+
+    /// <summary>The types offered: Portal (blocked by No Portal rooms) and Recall (blocked by No Recall rooms).</summary>
+    public static IReadOnlyList<PortalType> Types { get; } = [PortalType.Portal, PortalType.Recall];
 
     /// <summary>The map's portal (null for a portal added in the dialog).</summary>
     public MapPortal? Portal { get; }
@@ -34,13 +38,19 @@ public sealed partial class PortalRow : ObservableObject
     [ObservableProperty] public partial decimal? Cost { get; set; }
 
     [ObservableProperty] public partial bool Enabled { get; set; }
+
+    /// <summary>
+    /// The portal's type (aMUD's bit in <c>PortalTbl.Flags</c>, <see cref="MapPortal.PortalType"/>): a Portal is not used
+    /// from No Portal rooms, a Recall not from No Recall rooms.
+    /// </summary>
+    [ObservableProperty] public partial PortalType Type { get; set; }
 }
 
 /// <summary>
 /// Edit › Portals: the map's portals (<c>PortalTbl</c>, cMUD's <c>#PORTAL</c>): commands such as a recall spell that lead
-/// from anywhere to one room, used by the pathfinder. Rename, change the cost, switch them on and off
-/// (<c>%portalenabled</c>), remove them, or add one to the selected (or current) room. OK applies everything as one undo
-/// step; Cancel changes nothing.
+/// from anywhere to one room, used by the pathfinder. Rename, change the cost and the type (Portal or Recall: which rooms
+/// block it, No Portal or No Recall), switch them on and off (<c>%portalenabled</c>), remove them, or add one to the
+/// selected (or current) room. OK applies everything as one undo step; Cancel changes nothing.
 /// </summary>
 public sealed partial class PortalsViewModel : ViewModelBase
 {
@@ -52,7 +62,7 @@ public sealed partial class PortalsViewModel : ViewModelBase
         _map = map;
         TargetRoomId = map.Database.GetRoom(targetRoomId) is null ? -1 : targetRoomId;
         foreach (var p in map.Database.Portals.OrderBy(p => p.Command, StringComparer.CurrentCultureIgnoreCase))
-            Rows.Add(new PortalRow(p, p.Command, p.ToId, p.Cost, p.Enabled, RoomText(map, p.ToId)));
+            Rows.Add(new PortalRow(p, p.Command, p.ToId, p.Cost, p.Enabled, RoomText(map, p.ToId), p.PortalType));
         TargetText = TargetRoomId >= 0 ? "Add a portal to " + RoomText(map, TargetRoomId) : "Select a room on the map to add a portal to it.";
     }
 
@@ -151,6 +161,9 @@ public sealed partial class PortalsViewModel : ViewModelBase
                 editor.SetProperty(portal, nameof(MapPortal.Command), row.Command.Trim());
                 editor.SetProperty(portal, nameof(MapPortal.Cost), cost);
                 editor.SetProperty(portal, nameof(MapPortal.Enabled), row.Enabled);
+                // The type bit only where the command alone would not give the type (cMUD's maps keep their Flags 0).
+                if (MapPortal.TypeOf(portal.Flags, portal.Command) != row.Type)
+                    editor.SetProperty(portal, nameof(MapPortal.Flags), MapPortal.WithType(portal.Flags, row.Type, portal.Command));
             }
         }
         return true;

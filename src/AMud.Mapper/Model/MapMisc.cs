@@ -59,7 +59,50 @@ public sealed class MapPortal : MapRecord
     /// <summary>Command sent to the MUD (<c>Name</c>).</summary>
     public string Command { get => _name; set => Set(ref _name, value ?? ""); }
 
+    /// <summary>
+    /// <c>Flags</c>: cMUD documents no meaning for them (every sample map has 0). aMUD keeps the portal's type in two high
+    /// bits (<see cref="RecallTypeFlag"/>, <see cref="PortalTypeFlag"/>, see <see cref="PortalType"/>) and keeps any other
+    /// bit as it found it.
+    /// </summary>
     public int Flags { get => _flags; set => Set(ref _flags, value); }
+
+    /// <summary>aMUD's <see cref="Flags"/> bit for a <see cref="Model.PortalType.Recall"/> portal (blocked by No Recall rooms).</summary>
+    public const int RecallTypeFlag = 0x10000;
+
+    /// <summary>
+    /// aMUD's <see cref="Flags"/> bit for a <see cref="Model.PortalType.Portal"/> portal whose command would otherwise make it a
+    /// recall (<c>recall</c>, <c>home</c>; see <see cref="PortalType"/>). Other portals of that type have neither bit.
+    /// </summary>
+    public const int PortalTypeFlag = 0x20000;
+
+    /// <summary>
+    /// The portal's type, for the rooms that block it (<see cref="RoomTravelFlags"/>): <see cref="RecallTypeFlag"/> makes
+    /// it a recall, <see cref="PortalTypeFlag"/> a portal; with neither (every map cMUD wrote) a portal whose command is
+    /// exactly <c>recall</c> or <c>home</c> (ignoring case and surrounding spaces) is a recall, any other a portal.
+    /// </summary>
+    public PortalType PortalType => TypeOf(_flags, _name);
+
+    /// <summary>The type of a portal with <paramref name="flags"/> and <paramref name="command"/> (see <see cref="PortalType"/>).</summary>
+    public static PortalType TypeOf(int flags, string command) =>
+        (flags & RecallTypeFlag) != 0 ? PortalType.Recall
+        : (flags & PortalTypeFlag) != 0 ? PortalType.Portal
+        : IsRecallCommand(command) ? PortalType.Recall : PortalType.Portal;
+
+    /// <summary>
+    /// <paramref name="flags"/> with the type bits set for <paramref name="type"/> (other bits kept): a recall gets
+    /// <see cref="RecallTypeFlag"/>; a portal gets <see cref="PortalTypeFlag"/> only when its command would make it a
+    /// recall, else neither bit (as cMUD writes it).
+    /// </summary>
+    public static int WithType(int flags, PortalType type, string command)
+    {
+        flags &= ~(RecallTypeFlag | PortalTypeFlag);
+        if (type == PortalType.Recall) return flags | RecallTypeFlag;
+        return IsRecallCommand(command) ? flags | PortalTypeFlag : flags;
+    }
+
+    /// <summary>The commands that are recalls when the portal's flags do not say: <c>recall</c> and <c>home</c>.</summary>
+    public static bool IsRecallCommand(string? command) =>
+        command?.Trim() is { } c && (c.Equals("recall", StringComparison.OrdinalIgnoreCase) || c.Equals("home", StringComparison.OrdinalIgnoreCase));
 
     /// <summary><c>Enable</c>.</summary>
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }

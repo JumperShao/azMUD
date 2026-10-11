@@ -242,6 +242,66 @@ public class RoomPropertiesTests
     }
 
     [AvaloniaFact]
+    public void No_Portal_and_No_Recall_are_words_in_the_room_flags_written_at_once()
+    {
+        using var f = new Fixture();
+        var market = f.Room(1004);
+        market.UserString = "ImmortalHomes";
+        var vm = f.Dialog(1004);
+        Assert.False(vm.NoPortal);
+        Assert.False(vm.NoRecall);
+        vm.NoPortal = true;                                               // a pick: written at once
+        Assert.Equal("ImmortalHomes NoPortal", market.UserString);
+        Assert.Equal("ImmortalHomes NoPortal", vm.UserString);          // the UserStr field shows the word
+        vm.NoRecall = true;
+        Assert.Equal("ImmortalHomes NoPortal NoRecall", market.UserString);
+        Assert.True(market.IsNoPortal && market.IsNoRecall);
+        f.Map.Editor.Undo();                                              // one undo step per tick
+        Assert.Equal("ImmortalHomes NoPortal", market.UserString);
+        Assert.False(vm.NoRecall);
+        // Typing the word in UserStr ticks the box.
+        vm.UserString = "ImmortalHomes noportal norecall";
+        Assert.True(vm.NoPortal && vm.NoRecall);
+        Assert.True(vm.Commit());
+        vm.NoPortal = false;
+        Assert.Equal("ImmortalHomes norecall", market.UserString);
+
+        // A bracketed form carries a command the player's scripts may use: unticking asks first.
+        market.UserString = "NoPortal(home) ImmortalHomes";
+        var answers = new Queue<bool>([false, true]);
+        var questions = new List<string>();
+        vm.ConfirmClearFlag = (_, question) =>
+        {
+            questions.Add(question);
+            return Task.FromResult(answers.Dequeue());
+        };
+        Assert.True(vm.NoPortal);
+        vm.NoPortal = false;
+        Ui.Drain();
+        Assert.Contains("NoPortal(home)", questions[0]);
+        Assert.Equal("NoPortal(home) ImmortalHomes", market.UserString); // declined
+        Assert.True(vm.NoPortal);
+        vm.NoPortal = false;
+        Ui.Drain();
+        Assert.Equal("ImmortalHomes", market.UserString);
+        Assert.False(vm.NoPortal);
+
+        // The check boxes, on the Other page.
+        var window = new RoomPropertiesWindow { DataContext = vm };
+        window.Show();
+        vm.SelectedPageIndex = 3;
+        Ui.Drain();
+        var box = Find<CheckBox>(window, "NoRecallBox");
+        Assert.True(box.IsEnabled);
+        Assert.False(box.IsChecked);
+        box.IsChecked = true;
+        Assert.Equal("ImmortalHomes NoRecall", market.UserString);
+        Assert.Equal("ImmortalHomes NoRecall", Find<TextBox>(window, "UserStrBox").Text);
+        Assert.False(Find<CheckBox>(window, "NoPortalBox").IsChecked);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void The_exits_page_lists_and_edits_the_links()
     {
         using var f = new Fixture();

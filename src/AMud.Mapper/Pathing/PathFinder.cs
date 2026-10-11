@@ -132,7 +132,10 @@ public sealed class MapPath
 
 /// <summary>
 /// Cheapest paths over the map: room entry cost (<c>Cost</c>, 0 = 1, Do Not Enter = 2 billion), link <c>Distance</c> as
-/// extra cost, one-way links, disabled rooms, doors, portals and zone links.
+/// extra cost, one-way links, disabled rooms, doors, portals (at their <c>Cost</c>, at least 1) and zone links. A
+/// <see cref="PortalType.Portal"/> portal is not used from a No Portal room, nor a <see cref="PortalType.Recall"/> one
+/// from a No Recall room (<see cref="RoomTravelFlags"/>): from such a start the path may walk to a room that allows it
+/// first, when that is cheapest.
 /// </summary>
 /// <remarks>
 /// <para><b>Search.</b> A* with landmark bounds (<see cref="PathLandmarks"/>, "ALT"): Dijkstra's search, but each room's
@@ -280,7 +283,6 @@ public sealed class PathFinder
         var edgeWeight = g.EdgeWeight;
         var edgeExit = g.EdgeExit;
         var edgeLocked = g.EdgeLocked;
-        var globalHub = g.GlobalHub;
         var avoidLocked = options.AvoidLockedDoors;
         var exitFilter = options.ExitFilter;
         var roomFilter = options.RoomFilter;
@@ -325,8 +327,8 @@ public sealed class PathFinder
                     if (avoidLocked && edgeLocked[e]) continue;
                     if (exitFilter is not null && !exitFilter(exit)) continue;
                 }
-                else if (v < hubs && (!usePortals || (v == globalHub && u != start)))
-                    continue; // a portal hub: global portals are taken from the start room only
+                else if (v < hubs && !usePortals)
+                    continue; // a portal hub (only the rooms that may use its portals link to it)
                 if (v >= hubs)
                 {
                     if (restrict && g.RoomZone[v] != zone) continue;

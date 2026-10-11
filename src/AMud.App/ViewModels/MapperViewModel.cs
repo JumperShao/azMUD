@@ -783,6 +783,7 @@ public sealed partial class MapperViewModel : ViewModelBase
             return Task.FromResult(true);
         }
         var vm = new RoomPropertiesViewModel(_map, room, _mapper);
+        if (Dialogs is { } dialogs) vm.ConfirmClearFlag = (title, question) => dialogs.ConfirmAsync(title, question, "Clear");
         vm.Show(room.Id, exitId);
         vm.RoomShown += id => View.Select(id);
         vm.Closed += () => OnRoomPropertiesClosed(vm);

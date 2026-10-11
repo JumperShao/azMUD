@@ -11,12 +11,16 @@ namespace AMud.Mapper.Pathing;
 /// <remarks>
 /// <para><b>Nodes.</b> Nodes <c>0..HubCount-1</c> are <i>portal hubs</i>; the map's rooms follow. cMUD's portals
 /// (<c>PortalTbl</c>) are commands usable from anywhere (global, <c>ZoneId</c> 0) or from any room of a zone; rather than
-/// a link from every room to every portal destination, every room of a zone links to its zone's hub at no cost and the
-/// hub links to each portal's destination with the portal's cost. A search that reaches the hub through room <c>u</c>
-/// walks the portal from <c>u</c>, which is what the earlier search did (it relaxed a zone's portals from the zone's first
-/// settled room). The global hub is linked from every room too, so that the landmark distances
-/// (<see cref="PathLandmarks"/>) see the portals, but a search only takes that link from its start room (as before: a
-/// global portal is never cheaper later on in a path than from its start, so this changes no cost).</para>
+/// a link from every room to every portal destination, every room of a zone links to its zone's hubs at no cost and a
+/// hub links to each of its portals' destinations with the portal's cost. A search that reaches a hub through room
+/// <c>u</c> walks the portal from <c>u</c>.</para>
+/// <para><b>Portal types.</b> Each zone (and the global portals) has a hub per <see cref="PortalType"/> that it has
+/// portals of: a No Portal room (<see cref="RoomTravelFlags"/>) has no link to the <see cref="PortalType.Portal"/> hubs,
+/// a No Recall room none to the <see cref="PortalType.Recall"/> hubs. The rule lives in the links themselves, so the
+/// search needs no test of its own and the landmark distances (<see cref="PathLandmarks"/>, computed over these links)
+/// stay lower bounds. Every room that may use a hub links to it, the global hubs included: a search reaches a global hub
+/// first from its start room when the start may use it (at no cost, so no later room improves on it), and otherwise
+/// from the cheapest room it walks to that may (a No Portal start walks out, then portals).</para>
 /// <para><b>Left out.</b> Deleted rooms, self links, links to deleted rooms, links that are neither a standard direction
 /// nor a command, links into disabled rooms, portals without a command, disabled portals and portal links to deleted or
 /// disabled rooms: no search could use them.</para>
@@ -57,6 +61,12 @@ internal sealed class PathGraph
 
     public int[] RoomZone = [];
     public bool[] DoNotEnter = [];
+
+    /// <summary>Per node: a No Portal room (no links to the <see cref="PortalType.Portal"/> hubs).</summary>
+    public bool[] NoPortal = [];
+
+    /// <summary>Per node: a No Recall room (no links to the <see cref="PortalType.Recall"/> hubs).</summary>
+    public bool[] NoRecall = [];
     public bool[] Enterable = [];
 
     /// <summary>Per node: the cost of entering the room (0 = 1, Do Not Enter = <see cref="PathFinder.DoNotEnterCost"/>).</summary>
@@ -89,11 +99,14 @@ internal sealed class PathGraph
     /// <summary>The enabled portals with a command (their links lead only to rooms in the graph).</summary>
     public MapPortal[] Portals = [];
 
-    /// <summary>The global portals' hub, or -1.</summary>
-    public int GlobalHub = -1;
-
-    /// <summary>For each hub node: its zone, 0 for the global hub.</summary>
+    /// <summary>For each hub node: its zone, 0 for the global hubs.</summary>
     public int[] HubZone = [];
+
+    /// <summary>For each hub node: the type of its portals.</summary>
+    public PortalType[] HubType = [];
+
+    /// <summary>Zone (0 = global) → its hubs.</summary>
+    private Dictionary<int, int[]> _zoneHubs = new();
 
     /// <summary>
     /// No portals, and every link costs 1 or exactly a Do-Not-Enter room's cost: then paths of the same cost have the same
@@ -108,8 +121,13 @@ internal sealed class PathGraph
     /// <summary>True for a portal hub.</summary>
     public bool IsHub(int node) => node < HubCount;
 
-    /// <summary>The hub of zone <paramref name="zone"/> (0 = global), or -1.</summary>
-    public int HubOf(int zone) => Array.IndexOf(HubZone, zone);
+    /// <summary>The hub of zone <paramref name="zone"/> (0 = global) for portals of <paramref name="type"/>, or -1.</summary>
+    public int HubOf(int zone, PortalType type)
+    {
+        for (var h = 0; h < HubCount; h++)
+            if (HubZone[h] == zone && HubType[h] == type) return h;
+        return -1;
+    }
 
     /// <summary>Builds the graph of <paramref name="db"/>'s current state.</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -120,20 +138,23 @@ internal sealed class PathGraph
         foreach (var r in db.Rooms)
             if (!r.IsDeleted) rooms.Add(r);
 
-        // Portals and their hubs: one per zone with portals (the global portals' zone is 0), in the order first seen.
+        // Portals and their hubs: one per zone (the global portals' zone is 0) and type with portals, in the order first seen.
         var portals = new List<MapPortal>();
-        var hubZones = new List<int>();
+        var hubs = new List<(int Zone, PortalType Type)>();
         foreach (var p in db.Portals)
         {
             if (!p.Enabled || p.Command.Length == 0) continue;
             portals.Add(p);
-            var z = Math.Max(0, p.ZoneId);
-            if (!hubZones.Contains(z)) hubZones.Add(z);
+            var hub = (Math.Max(0, p.ZoneId), p.PortalType);
+            if (!hubs.Contains(hub)) hubs.Add(hub);
         }
         g.Portals = portals.ToArray();
-        g.HubZone = hubZones.ToArray();
-        g.HubCount = hubZones.Count;
-        g.GlobalHub = g.HubOf(0);
+        g.HubZone = hubs.Select(h => h.Zone).ToArray();
+        g.HubType = hubs.Select(h => h.Type).ToArray();
+        g.HubCount = hubs.Count;
+        g._zoneHubs = new Dictionary<int, int[]>();
+        foreach (var zone in g.HubZone.Distinct())
+            g._zoneHubs[zone] = Enumerable.Range(0, g.HubCount).Where(h => g.HubZone[h] == zone).ToArray();
 
         var n = g.HubCount + rooms.Count;
         g.NodeCount = n;
@@ -195,8 +216,9 @@ internal sealed class PathGraph
             Revision = db.GraphRevision,
             Updated = true,
             HubCount = HubCount,
-            GlobalHub = GlobalHub,
             HubZone = HubZone,
+            HubType = HubType,
+            _zoneHubs = _zoneHubs,
             Portals = Portals,
             RoomCount = RoomCount,
             RemovedCount = RemovedCount,
@@ -212,6 +234,8 @@ internal sealed class PathGraph
         Array.Copy(Rooms, g.Rooms, NodeCount);
         Array.Copy(RoomZone, g.RoomZone, NodeCount);
         Array.Copy(DoNotEnter, g.DoNotEnter, NodeCount);
+        Array.Copy(NoPortal, g.NoPortal, NodeCount);
+        Array.Copy(NoRecall, g.NoRecall, NodeCount);
         Array.Copy(Enterable, g.Enterable, NodeCount);
         Array.Copy(EnterCost, g.EnterCost, NodeCount);
 
@@ -301,6 +325,8 @@ internal sealed class PathGraph
         Rooms = new MapRoom?[n];
         RoomZone = new int[n];
         DoNotEnter = new bool[n];
+        NoPortal = new bool[n];
+        NoRecall = new bool[n];
         Enterable = new bool[n];
         EnterCost = new long[n];
         Array.Fill(RoomIds, -1, 0, Math.Min(n, HubCount));
@@ -313,6 +339,8 @@ internal sealed class PathGraph
         RoomZone[node] = r.ZoneId;
         Enterable[node] = r.Enabled;
         DoNotEnter[node] = r.Cost == MapRoom.DoNotEnterCost;
+        NoPortal[node] = r.IsNoPortal;
+        NoRecall[node] = r.IsNoRecall;
         EnterCost[node] = r.Cost == MapRoom.DoNotEnterCost ? PathFinder.DoNotEnterCost : Math.Max(1, r.Cost);
     }
 
@@ -324,7 +352,7 @@ internal sealed class PathGraph
             for (var p = 0; p < Portals.Length; p++)
             {
                 var portal = Portals[p];
-                if (Math.Max(0, portal.ZoneId) != HubZone[u]) continue;
+                if (Math.Max(0, portal.ZoneId) != HubZone[u] || portal.PortalType != HubType[u]) continue;
                 if (!Index.TryGetValue(portal.ToId, out var ti) || !Enterable[ti]) continue;
                 edges.Add(ti, Math.Max(1, portal.Cost) + EnterCost[ti], null, p, false);
             }
@@ -340,9 +368,15 @@ internal sealed class PathGraph
             edges.Add(ti, Math.Max(0, e.Distance) + EnterCost[ti], e, -1, e.Kind?.IsLocked ?? false);
         }
         if (HubCount == 0) return;
-        // The room's zone hub, then the global hub (taken from the start room only).
-        if (RoomZone[u] > 0 && HubOf(RoomZone[u]) is >= 0 and var zoneHub) edges.Add(zoneHub, 0, null, -1, false);
-        if (GlobalHub >= 0) edges.Add(GlobalHub, 0, null, -1, false);
+        // The room's zone hubs, then the global hubs: those of the portal types the room does not block.
+        if (RoomZone[u] > 0 && _zoneHubs.TryGetValue(RoomZone[u], out var zoneHubs)) AddHubLinks(u, zoneHubs, edges);
+        if (_zoneHubs.TryGetValue(0, out var globalHubs)) AddHubLinks(u, globalHubs, edges);
+    }
+
+    private void AddHubLinks(int u, int[] hubs, EdgeBuilder edges)
+    {
+        foreach (var h in hubs)
+            if (!(HubType[h] == PortalType.Recall ? NoRecall[u] : NoPortal[u])) edges.Add(h, 0, null, -1, false);
     }
 
     /// <summary>Works out <see cref="StepsFollowCost"/> and builds the reverse links.</summary>

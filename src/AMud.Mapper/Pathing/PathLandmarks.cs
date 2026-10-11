@@ -17,7 +17,8 @@ namespace AMud.Mapper.Pathing;
 /// real bound (≥ <see cref="PruneAt"/>), which proves that the node cannot reach the target at all: a room the search can
 /// skip. Columns beyond the landmarks chosen are 0 (no bound).</para>
 /// <para><b>Options.</b> The distances are those of the whole graph with every link a search could take (locked doors,
-/// Do-Not-Enter rooms at their cost, portals). A search's options only take links away (<see cref="PathOptions"/>), which
+/// Do-Not-Enter rooms at their cost, portals from every room that may use them: the No Portal and No Recall rooms have no
+/// link to the hubs they block, <see cref="PathGraph"/>). A search's options only take links away (<see cref="PathOptions"/>), which
 /// only makes paths dearer, so the bounds stay valid lower bounds for every search.</para>
 /// <para><b>Feasible is enough.</b> The bounds only need the stored values to be <i>feasible potentials</i>: along every
 /// link <c>u→v</c> of weight <c>w</c>, <c>To[v] ≤ To[u] + w</c> and <c>From[u] ≤ From[v] + w</c>, and no link from a
@@ -137,7 +138,7 @@ internal sealed class PathLandmarks
 
     /// <summary>
     /// The landmark values for <paramref name="g"/>, a new graph of the same map built afresh: <paramref name="old"/>'s
-    /// values (for the rooms and hubs that are still there, by room id and zone), repaired where a link breaks them (see
+    /// values (for the rooms and hubs that are still there, by room id, and by zone and portal type), repaired where a link breaks them (see
     /// the remarks); or freshly computed ones when the map changed a lot.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -147,7 +148,7 @@ internal sealed class PathLandmarks
         var lm = Carried(old, g.NodeCount);
         for (var v = 0; v < g.NodeCount; v++)
         {
-            var o = g.IsHub(v) ? oldGraph.HubOf(g.HubZone[v])
+            var o = g.IsHub(v) ? oldGraph.HubOf(g.HubZone[v], g.HubType[v])
                 : g.RoomIds[v] >= 0 && oldGraph.Index.TryGetValue(g.RoomIds[v], out var oi) ? oi : -1;
             if (o >= 0)
             {

@@ -307,6 +307,35 @@ public class MapperMenuTests
         map.Editor.Undo();
         Assert.Equal(["pray", "swim"], map.Database.Portals.OrderBy(p => p.Command).Select(p => p.Command));
 
+        // The type (Portal or Recall) and cost: recall and home are recalls by their command; a type bit only where needed.
+        map.Editor.SetPortal("recall", temple);
+        map.Database.Portals.Single(p => p.Command == "pray").Flags = 0x4; // a bit aMUD does not know: kept
+        h.Windows.EditPortals = p =>
+        {
+            Assert.Equal([PortalType.Portal, PortalType.Recall, PortalType.Portal], p.Rows.Select(r => r.Type));
+            p.Rows[0].Type = PortalType.Recall;  // pray
+            p.Rows[1].Cost = 40;                 // recall: dear
+            p.NewCommand = "home";
+            p.AddCommand.Execute(null);
+            Assert.Equal(PortalType.Recall, p.Selected!.Type);
+            p.Selected.Cost = 1;
+        };
+        Assert.True(await vm.ShowPortalsAsync());
+        var pray = map.Database.Portals.Single(p => p.Command == "pray");
+        Assert.Equal((PortalType.Recall, MapPortal.RecallTypeFlag | 0x4), (pray.PortalType, pray.Flags));
+        var recall = map.Database.Portals.Single(p => p.Command == "recall");
+        Assert.Equal((PortalType.Recall, 0, 40), (recall.PortalType, recall.Flags, recall.Cost));
+        var home = map.Database.Portals.Single(p => p.Command == "home");
+        Assert.Equal((PortalType.Recall, 0, 1), (home.PortalType, home.Flags, home.Cost));
+        h.Windows.EditPortals = p => p.Rows.Single(r => r.Command == "home").Type = PortalType.Portal;
+        Assert.True(await vm.ShowPortalsAsync());
+        Assert.Equal((PortalType.Portal, MapPortal.PortalTypeFlag), (home.PortalType, home.Flags));
+        map.Editor.Undo();
+        Assert.Equal(PortalType.Recall, home.PortalType);
+        map.Editor.Undo();
+        map.Editor.Undo(); // the recall portal added above
+        map.Database.Portals.Single(p => p.Command == "pray").Flags = 0;
+
         // Invalid input keeps the dialog open; Cancel changes nothing.
         h.Windows.EditPortals = p => p.Rows[0].Command = " ";
         Assert.False(await vm.ShowPortalsAsync());

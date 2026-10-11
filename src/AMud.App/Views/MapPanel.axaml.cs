@@ -359,8 +359,8 @@ public partial class MapPanel : UserControl
     /// <summary>
     /// cMUD's room menu, in cMUD's order: Set Current Position, Center | Cut, Copy, Paste | Speedwalk to room, Save path to
     /// room, Highlight path | Add to favorites, Set portal, Merge rooms (Ctrl+G), Execute Room Script, Delete Room (Del) |
-    /// Label ▸ (None | the eight sides | Middle), aMUD's own editing items in one submenu, Edit Map, and Properties (Ctrl+P)
-    /// last, as in cMUD. What changes the map (Cut, Paste, Add to favorites, Set portal, Merge rooms, Delete Room, Label) is
+    /// Label ▸ (None | the eight sides | Middle), aMUD's own editing items in one submenu (No Portal and No Recall among
+    /// them), Edit Map, and Properties (Ctrl+P) last, as in cMUD. What changes the map (Cut, Paste, Add to favorites, Set portal, Merge rooms, Delete Room, Label) is
     /// disabled while Edit map is off, its tooltip saying so.
     /// </summary>
     internal static List<Control> RoomItems(MapperViewModel vm, MapContextEventArgs e, Geometry? propertiesIcon = null)
@@ -439,6 +439,17 @@ public partial class MapPanel : UserControl
         if (zones.Count > 1) zones.Insert(1, new Separator());
         more.Add(Submenu("Move to Zone", zones));
         more.Add(Item(targets.Count > 1 ? $"Move {targets.Count} Rooms…" : "Move…", () => _ = vm.MoveRoomsAsync(id)));
+        // No Portal / No Recall: words in the room's flags (%roomflags) that keep portals and recalls from the path finder.
+        more.Add(new Separator());
+        foreach (var type in new[] { PortalType.Portal, PortalType.Recall })
+        {
+            var flag = Check(MapperViewModel.TravelFlagName(type), vm.HasTravelFlag(id, type), () => _ = vm.ToggleTravelFlagAsync(id, type));
+            ToolTip.SetTip(flag, !edit ? MapperViewModel.LockedHint
+                : type == PortalType.Recall ? "Paths do not recall (recall, home) from this room; stored in its flags (%roomflags) as NoRecall"
+                : "Paths do not use portal items (port …) from this room; stored in its flags (%roomflags) as NoPortal");
+            ToolTip.SetShowOnDisabled(flag, true);
+            more.Add(flag);
+        }
         foreach (var c in more) c.IsEnabled = edit;
         more.Add(new Separator());
         more.Add(Item("Edit Room Script…", () => vm.EditRoomScript(id))); // the session's settings, not the map

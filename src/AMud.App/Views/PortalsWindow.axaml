@@ -4,7 +4,7 @@
         x:Class="AMud.App.Views.PortalsWindow"
         x:DataType="vm:PortalsViewModel"
         Title="{Binding Title}"
-        Width="620" Height="440" MinWidth="460" MinHeight="300"
+        Width="720" Height="460" MinWidth="560" MinHeight="300"
         WindowStartupLocation="CenterOwner">
   <!-- The map's portals (PortalTbl, #PORTAL): commands leading from anywhere to one room, used by the pathfinder. -->
   <DockPanel Margin="16">
@@ -26,21 +26,27 @@
       </DockPanel>
     </StackPanel>
 
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,70,70,2*" Margin="8,0,8,4">
+    <TextBlock DockPanel.Dock="Top" Classes="detail" TextWrapping="Wrap" Margin="8,0,8,8"
+               Text="A path uses a portal when it is cheapest: give a dear one (recall, which costs half your moves) a high cost. Portals are not used from No Portal rooms, recalls (recall, home) not from No Recall rooms." />
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,70,96,70,2*" ColumnSpacing="6" Margin="8,0,8,4">
       <TextBlock Classes="fieldLabel" Text="Command" />
-      <TextBlock Grid.Column="1" Classes="fieldLabel" Text="Cost" />
-      <TextBlock Grid.Column="2" Classes="fieldLabel" Text="Enabled" />
-      <TextBlock Grid.Column="3" Classes="fieldLabel" Text="Leads to" />
+      <TextBlock Grid.Column="1" Classes="fieldLabel" Text="Cost" ToolTip.Tip="What using the portal costs the path finder (at least 1)" />
+      <TextBlock Grid.Column="2" Classes="fieldLabel" Text="Type" ToolTip.Tip="Portal: not used from No Portal rooms. Recall: not used from No Recall rooms." />
+      <TextBlock Grid.Column="3" Classes="fieldLabel" Text="Enabled" />
+      <TextBlock Grid.Column="4" Classes="fieldLabel" Text="Leads to" />
     </Grid>
     <Grid>
       <ListBox x:Name="PortalList" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:PortalRow">
-            <Grid ColumnDefinitions="*,70,70,2*" ColumnSpacing="6">
+            <Grid ColumnDefinitions="*,70,96,70,2*" ColumnSpacing="6">
               <TextBox Text="{Binding Command}" />
-              <NumericUpDown Grid.Column="1" Value="{Binding Cost}" Minimum="0" Maximum="100000" FormatString="0" ShowButtonSpinner="False" />
-              <CheckBox Grid.Column="2" IsChecked="{Binding Enabled}" HorizontalAlignment="Center" />
-              <TextBlock Grid.Column="3" Text="{Binding RoomText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <NumericUpDown Grid.Column="1" Value="{Binding Cost}" Minimum="0" Maximum="100000" FormatString="0" ShowButtonSpinner="False"
+                             ToolTip.Tip="What using the portal costs the path finder (at least 1)" />
+              <ComboBox Grid.Column="2" ItemsSource="{x:Static vm:PortalRow.Types}" SelectedItem="{Binding Type}" HorizontalAlignment="Stretch"
+                        ToolTip.Tip="Portal: not used from No Portal rooms. Recall (recall, home): not used from No Recall rooms." />
+              <CheckBox Grid.Column="3" IsChecked="{Binding Enabled}" HorizontalAlignment="Center" />
+              <TextBlock Grid.Column="4" Text="{Binding RoomText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </Grid>
           </DataTemplate>
         </ListBox.ItemTemplate>

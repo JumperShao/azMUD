@@ -187,12 +187,24 @@ from the first query on; Dijkstra took 3.5 ms, 7.7 ms for nine in ten):
   (off). `AvoidLockedDoors` is optional.
 - Portals (`PortalTbl`, enabled) can be used from any room, at a cost of `max(1, Cost)` plus the destination's entry
   cost. A portal whose `ZoneID > 0` is only offered from rooms in that zone (INFERRED). `RestrictToZone` gives
-  `%walk(x,-1)`.
+  `%walk(x,-1)`. Give a dear portal a high cost: Aardwolf's `recall` costs half your moves, so a cost of, say, 30–50
+  keeps it for long trips, while `home` (a free teleport) and portal items (`port <key>`) cost 1.
+- **No Portal / No Recall** (aMUD): each portal is a **Portal** (a portal item) or a **Recall** (`recall`, `home`;
+  `MapPortal.PortalType`: aMUD's bit `0x10000` in `PortalTbl.Flags`, or `0x20000` for a Portal whose command would make
+  it a recall; with neither bit, as in every map cMUD wrote, the commands `recall` and `home` are recalls and every
+  other command a portal). A Portal is not used from a **No Portal** room, a Recall not from a **No Recall** room. The
+  room flags are words in the room's user string (`UserStr`, `%roomflags`; `RoomTravelFlags`): `NoPortal` / `NoRecall`,
+  in any case, optionally with a bracketed part (`NoPortal(home)`, the older `NoPort(run 3n)`, `NoRecall(ERROR)`),
+  separated by spaces, commas or semicolons; `NoPortalX` is not one. Setting a flag appends the word and keeps the rest
+  of the string; clearing it removes every form of the word. From a blocked room the path may walk to a room that allows
+  the portal first, when that is cheapest.
 - Of equally cheap paths, the one with the fewest steps (a portal rather than a walk of the same cost); of paths of the
   same cost and steps, whichever the search reaches first, which need not be the one the earlier plain Dijkstra search
   took (the cost is always the same).
-- How: `PathGraph` is the map as int nodes and adjacency arrays (entry costs folded into the link weights; each zone's
-  portals behind a hub node every room of the zone links to). `PathLandmarks` holds the costs from and to 16 landmark
+- How: `PathGraph` is the map as int nodes and adjacency arrays (entry costs folded into the link weights; the portals
+  of each zone and type, and the global ones of each type, behind a hub node that every room allowed to use them links
+  to: a No Portal room has no link to the Portal hubs, a No Recall room none to the Recall hubs, so the search itself
+  tests nothing and the landmark costs, computed over the same links, stay lower bounds). `PathLandmarks` holds the costs from and to 16 landmark
   rooms spread over the larger strongly connected parts of the map; `d(L,t) − d(L,v)` and `d(v,L) − d(t,L)` bound the
   cost still to go across zones (room coordinates are per zone, so no geometric bound works), and prove some rooms
   cannot reach the target at all. The bounds are consistent, so the search is exact (`PathFinderEquivalenceTests`
@@ -200,7 +212,8 @@ from the first query on; Dijkstra took 3.5 ms, 7.7 ms for nine in ten):
   map is opened (`MapService.Open`, the App's shared maps: about 0.25 s and 11 MB on the sample) and compiles the search.
   After edits the graph is made from the previous one (`MapDatabase` notes the graph changes since): only the links of
   the rooms an edit touched are read again, and the landmark values are repaired along them (about 5 ms on the sample,
-  rather than a 30–50 ms rebuild); portal and link-kind edits, moved links and many removed rooms rebuild it.
+  rather than a 30–50 ms rebuild; a changed `UserStr` is a graph change, as it may set or clear No Portal / No Recall);
+  portal (a portal's type too) and link-kind edits, moved links and many removed rooms rebuild it.
 
 **Tracking** (`RoomTracker`):
 - `NotifyMove` queues a move for a direction command (any command in the direction list), an exit command of the

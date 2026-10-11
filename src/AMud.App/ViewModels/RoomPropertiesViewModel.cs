@@ -20,7 +20,7 @@ public sealed record RoomPropertiesPage(string Name, string Tip)
 /// <summary>
 /// Room Properties, cMUD 3's six pages: Description (name, short name, description, notes; the compass moves the window
 /// to the neighbouring room), Exits (the room's links with cMUD's Link Properties), Appearance (room type, size, fill
-/// colour, label position), Other (vnum, user values, cost, hint, the room flags), Contents (the Database module's
+/// colour, label position), Other (vnum, user values, cost, hint, the room flags, No Portal and No Recall), Contents (the Database module's
 /// cross-link) and Script (the room folder's OnEnable script, edited in the settings editor).
 /// <para>As in cMUD, each change is written to the map as it is made, through the map editor (no OK, Apply or Cancel; the
 /// map's Undo takes a change back). A typed field (a name, the vnum, a link's command) is written
@@ -438,7 +438,62 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
     [ObservableProperty] public partial bool DoNotEnter { get; set; }
 
     /// <summary>The user text (<c>UserStr</c>, <c>%roomflags</c>).</summary>
-    [ObservableProperty] public partial string UserString { get; set; } = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NoPortal), nameof(NoRecall))]
+    public partial string UserString { get; set; } = "";
+
+    /// <summary>
+    /// No Portal: paths do not use portal items (<see cref="PortalType.Portal"/> portals) from the room. A word in
+    /// <see cref="UserString"/> (<see cref="RoomTravelFlags"/>), so ticking it adds <c>NoPortal</c> there and unticking
+    /// removes it; written at once, like the other check boxes.
+    /// </summary>
+    public bool NoPortal
+    {
+        get => RoomTravelFlags.IsNoPortal(UserString);
+        set => SetTravelFlag(PortalType.Portal, value);
+    }
+
+    /// <summary>No Recall: paths do not recall (<see cref="PortalType.Recall"/> portals: recall, home) from the room; as <see cref="NoPortal"/>.</summary>
+    public bool NoRecall
+    {
+        get => RoomTravelFlags.IsNoRecall(UserString);
+        set => SetTravelFlag(PortalType.Recall, value);
+    }
+
+    /// <summary>
+    /// Asks (title, question) before a bracketed No Portal / No Recall word (<c>NoPortal(home)</c>) is removed: its
+    /// command may be used by the player's scripts. Null: removed without asking.
+    /// </summary>
+    public Func<string, string, Task<bool>>? ConfirmClearFlag { get; set; }
+
+    private void SetTravelFlag(PortalType type, bool on)
+    {
+        var recall = type == PortalType.Recall;
+        var property = recall ? nameof(NoRecall) : nameof(NoPortal);
+        if (_loading || _closed || RoomTravelFlags.Blocks(UserString, type) == on) return;
+        if (!on && ConfirmClearFlag is { } confirm && RoomTravelFlags.BracketedTokens(UserString, recall) is { Count: > 0 } tokens)
+        {
+            // The box stays ticked until the player agrees.
+            Dispatcher.UIThread.Post(() => OnPropertyChanged(property));
+            _ = ConfirmAndClearAsync(type, tokens, confirm);
+            return;
+        }
+        ApplyTravelFlag(type, on);
+    }
+
+    private async Task ConfirmAndClearAsync(PortalType type, IReadOnlyList<string> tokens, Func<string, string, Task<bool>> confirm)
+    {
+        var room = Room;
+        if (!await confirm(MapperViewModel.TravelFlagName(type), MapperViewModel.ClearBracketedQuestion(type, tokens))) return;
+        if (_closed || Room != room) return;
+        ApplyTravelFlag(type, false);
+    }
+
+    private void ApplyTravelFlag(PortalType type, bool on)
+    {
+        UserString = type == PortalType.Recall ? RoomTravelFlags.SetNoRecall(UserString, on) : RoomTravelFlags.SetNoPortal(UserString, on);
+        Edited(nameof(UserString), now: true); // a pick: written at once
+    }
 
     /// <summary>The room's hint (<c>Hint</c>): its tooltip on the map.</summary>
     [ObservableProperty] public partial string RoomHint { get; set; } = "";

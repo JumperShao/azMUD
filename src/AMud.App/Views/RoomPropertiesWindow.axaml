@@ -852,9 +852,16 @@
           <CheckBox Grid.Column="6" Content="Do Not Enter" x:Name="DoNotEnterBox" IsChecked="{Binding DoNotEnter}" Margin="16,0,0,0"
                     v:StatusHint.Text="Paths avoid this room unless it is where they go" />
         </Grid>
-        <Grid Grid.Row="1" ColumnDefinitions="64,*">
+        <Grid Grid.Row="1" ColumnDefinitions="64,*,Auto,Auto">
           <TextBlock Classes="label" Text="UserStr" />
           <TextBox Grid.Column="1" x:Name="UserStrBox" Text="{Binding UserString}" v:StatusHint.Text="User defined text value (%roomflags)" />
+          <!-- Words in UserStr (RoomTravelFlags), so cMUD and scripts (%roomflags) see them as before. -->
+          <CheckBox Grid.Column="2" Content="No Portal" x:Name="NoPortalBox" IsChecked="{Binding NoPortal}" IsEnabled="{Binding CanEdit}" Margin="16,0,0,0"
+                    ToolTip.Tip="Paths do not use portal items (port …) from this room"
+                    v:StatusHint.Text="No Portal: paths do not use portal items from this room. Stored in the room's flags (UserStr, %roomflags) as NoPortal" />
+          <CheckBox Grid.Column="3" Content="No Recall" x:Name="NoRecallBox" IsChecked="{Binding NoRecall}" IsEnabled="{Binding CanEdit}" Margin="12,0,0,0"
+                    ToolTip.Tip="Paths do not recall (recall, home) from this room"
+                    v:StatusHint.Text="No Recall: paths do not use recall or home from this room. Stored in the room's flags (UserStr, %roomflags) as NoRecall" />
         </Grid>
         <Grid Grid.Row="2" ColumnDefinitions="64,*">
           <TextBlock Classes="label" Text="Hint" />

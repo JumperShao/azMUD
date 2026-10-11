@@ -186,6 +186,77 @@ public sealed class MapEditLockTests
     }
 
     [AvaloniaFact]
+    public async Task No_Portal_and_No_Recall_in_the_room_menu_apply_to_the_selection_and_need_Edit_map()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        var vm = h.MapperView;
+        var db = h.Mapper.Map!.Database;
+        var market = db.GetRoom(h.Key(1004))!;
+        var temple = db.GetRoom(h.Key(1003))!;
+        market.UserString = "ImmortalHomes";
+        List<Control> Menu(MapRoom room) => MapPanel.RoomItems(vm, new MapContextEventArgs(room, new Point(0, 0), new Point(room.X, room.Y)));
+        static MenuItem Named(IEnumerable<Control> items, string header) => items.OfType<MenuItem>().Single(i => (string?)i.Header == header);
+        static IEnumerable<Control> Edit(List<Control> items) => (IEnumerable<Control>)Named(items, "Edit").ItemsSource!;
+
+        // Locked: disabled, the tooltip saying why; the toggle writes nothing.
+        var items = Menu(market);
+        Assert.Equal("Properties", (string?)((MenuItem)items[^1]).Header); // still the last item
+        foreach (var header in new[] { "No Portal", "No Recall" })
+        {
+            var item = Named(Edit(items), header);
+            Assert.False(item.IsEnabled, header);
+            Assert.Equal(MapperViewModel.LockedHint, ToolTip.GetTip(item));
+        }
+        Assert.False(await vm.ToggleTravelFlagAsync(market.Id, PortalType.Portal));
+        Assert.Equal("ImmortalHomes", market.UserString);
+
+        // Unlocked: a check item; with two rooms selected it sets both, one undo step, and clears both when both have it.
+        vm.EditMode = true;
+        vm.View.SelectRooms([market.Id, temple.Id]);
+        items = Menu(market);
+        var noPortal = Named(Edit(items), "No Portal");
+        Assert.True(noPortal.IsEnabled);
+        Assert.Equal(MenuItemToggleType.CheckBox, noPortal.ToggleType);
+        Assert.False(noPortal.IsChecked);
+        Assert.True(await vm.ToggleTravelFlagAsync(market.Id, PortalType.Portal));
+        Assert.Equal("ImmortalHomes NoPortal", market.UserString);
+        Assert.Equal("NoPortal", temple.UserString);
+        Assert.True(Named(Edit(Menu(market)), "No Portal").IsChecked);
+        Assert.False(Named(Edit(Menu(market)), "No Recall").IsChecked);
+        Assert.Equal("No Portal", h.Mapper.Map.Editor.UndoDescription);
+        Assert.True(await vm.ToggleTravelFlagAsync(market.Id, PortalType.Portal));
+        Assert.Equal("ImmortalHomes", market.UserString);
+        Assert.Equal("", temple.UserString);
+        h.Mapper.Map.Editor.Undo();
+        Assert.True(market.IsNoPortal && temple.IsNoPortal);
+
+        // Clearing a bracketed form asks first (its command may be used by scripts).
+        vm.View.Select(market.Id);
+        market.UserString = "NoRecall(ERROR)";
+        h.Windows.ConfirmAnswers.Enqueue(false);
+        Assert.False(await vm.ToggleTravelFlagAsync(market.Id, PortalType.Recall));
+        Assert.Contains("NoRecall(ERROR)", h.Windows.Confirmations[^1]);
+        Assert.Equal("NoRecall(ERROR)", market.UserString);
+        h.Windows.ConfirmAnswers.Enqueue(true);
+        Assert.True(await vm.ToggleTravelFlagAsync(market.Id, PortalType.Recall));
+        Assert.Equal("", market.UserString);
+
+        // Room Properties: the check boxes are read only while the map is locked.
+        vm.EditMode = false;
+        var props = new RoomPropertiesViewModel(h.Mapper.Map, market, h.Mapper);
+        var window = new RoomPropertiesWindow { DataContext = props };
+        window.Show();
+        props.SelectedPageIndex = 3;
+        Ui.Drain();
+        Assert.False(window.FindControl<CheckBox>("NoPortalBox")!.IsEnabled);
+        Assert.False(window.FindControl<CheckBox>("NoRecallBox")!.IsEnabled);
+        props.NoPortal = true;
+        Assert.Contains("turn on Edit map", props.Error);
+        Assert.Equal("", market.UserString);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Map_mode_with_Edit_map_off_makes_no_rooms_and_look_writes_nothing()
     {
         await using var h = await LoopbackHarness.StartAsync();

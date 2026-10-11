@@ -144,6 +144,12 @@ public sealed class MapRoom : MapRecord
     /// <summary>User string (<c>UserStr</c>), exposed as <c>%roomflags</c>.</summary>
     public string UserString { get => _userStr; set => Set(ref _userStr, value ?? ""); }
 
+    /// <summary>No Portal: a <c>NoPortal</c> word in <see cref="UserString"/> (<see cref="RoomTravelFlags"/>).</summary>
+    public bool IsNoPortal => RoomTravelFlags.IsNoPortal(_userStr);
+
+    /// <summary>No Recall: a <c>NoRecall</c> word in <see cref="UserString"/> (<see cref="RoomTravelFlags"/>).</summary>
+    public bool IsNoRecall => RoomTravelFlags.IsNoRecall(_userStr);
+
     /// <summary>User integer (<c>UserInt</c>), exposed as <c>%roomint</c>.</summary>
     public int UserInt { get => _userInt; set => Set(ref _userInt, value); }
 

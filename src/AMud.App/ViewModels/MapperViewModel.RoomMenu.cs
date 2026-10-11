@@ -8,8 +8,9 @@ namespace AMud.App.ViewModels;
 /// <summary>
 /// The commands of cMUD's room menu (right-click a room; <c>Views/MapPanel.RoomItems</c> lays it out in cMUD's order):
 /// Set Current Position, Center; Cut, Copy, Paste; Speedwalk to room, Save path to room, Highlight path; Add to
-/// favorites, Set portal, Merge rooms, Execute Room Script, Delete Room; Label ▸; Properties. The ones that change the map
-/// (Cut, Paste, Set portal, Merge rooms, Delete Room, Label) need Edit map (<see cref="CanEditMap"/>).
+/// favorites, Set portal, Merge rooms, Execute Room Script, Delete Room; Label ▸; aMUD's Edit ▸ (No Portal, No Recall
+/// among them); Properties. The ones that change the map (Cut, Paste, Set portal, Merge rooms, Delete Room, Label, the
+/// flags) need Edit map (<see cref="CanEditMap"/>).
 /// </summary>
 public sealed partial class MapperViewModel
 {
@@ -161,6 +162,58 @@ public sealed partial class MapperViewModel
         ("S", MapDir.South), ("SW", MapDir.SouthWest), ("W", MapDir.West), ("NW", MapDir.NorthWest),
         ("Middle", MapDir.Other),
     ];
+
+    /// <summary>
+    /// Edit ▸ No Portal / No Recall is ticked: every room it applies to (<see cref="TargetRooms"/>) blocks portals of
+    /// <paramref name="type"/> (<see cref="RoomTravelFlags"/>).
+    /// </summary>
+    public bool HasTravelFlag(int roomId, PortalType type)
+    {
+        if (_map is null) return false;
+        var rooms = TargetRooms(roomId).Select(_map.Database.GetRoom).OfType<MapRoom>().ToList();
+        return rooms.Count > 0 && rooms.All(r => RoomTravelFlags.Blocks(r.UserString, type));
+    }
+
+    /// <summary>
+    /// Edit ▸ No Portal / No Recall (Edit map): sets the flag on the room and the selection's rooms, or clears it when they
+    /// all have it, as one undo step. The flags are words in the room's flags (<c>UserStr</c>, <c>%roomflags</c>, as cMUD
+    /// and scripts see them): setting adds <c>NoPortal</c> / <c>NoRecall</c> and keeps the rest; clearing removes the word,
+    /// and asks first when it is a bracketed form (<c>NoPortal(home)</c>), whose command the player's scripts may use.
+    /// </summary>
+    public async Task<bool> ToggleTravelFlagAsync(int roomId, PortalType type)
+    {
+        if (!CanEditMap) return Locked(false);
+        if (_map is null) return false;
+        var rooms = TargetRooms(roomId).Select(_map.Database.GetRoom).OfType<MapRoom>().ToList();
+        if (rooms.Count == 0) return false;
+        var on = !rooms.All(r => RoomTravelFlags.Blocks(r.UserString, type));
+        var recall = type == PortalType.Recall;
+        if (!on)
+        {
+            var bracketed = rooms.SelectMany(r => RoomTravelFlags.BracketedTokens(r.UserString, recall)).Distinct().ToList();
+            if (bracketed.Count > 0 && Dialogs is not null &&
+                !await Dialogs.ConfirmAsync(TravelFlagName(type), ClearBracketedQuestion(type, bracketed), "Clear")) return false;
+            if (!CanEditMap) return Locked(false);
+        }
+        var name = TravelFlagName(type);
+        using (_map.Editor.Group(on ? name : "Clear " + name))
+            foreach (var room in rooms)
+            {
+                var flags = recall ? RoomTravelFlags.SetNoRecall(room.UserString, on) : RoomTravelFlags.SetNoPortal(room.UserString, on);
+                if (flags != room.UserString) _map.Editor.SetProperty(room, nameof(MapRoom.UserString), flags);
+            }
+        var what = rooms.Count == 1 ? RoomTitle(rooms[0].Id) : $"{rooms.Count} rooms";
+        ActionText = on ? $"{what}: {name}." : $"{what}: {name} cleared.";
+        return true;
+    }
+
+    /// <summary>"No Portal" or "No Recall".</summary>
+    internal static string TravelFlagName(PortalType type) => type == PortalType.Recall ? "No Recall" : "No Portal";
+
+    /// <summary>The question asked before a bracketed No Portal / No Recall word (<c>NoPortal(home)</c>) is removed.</summary>
+    internal static string ClearBracketedQuestion(PortalType type, IReadOnlyList<string> tokens) =>
+        $"Clearing {TravelFlagName(type)} removes {string.Join(", ", tokens.Select(t => "“" + t + "”"))} from the room's flags " +
+        "(%roomflags). The command in brackets may be used by your scripts. Clear it?";
 
     private T Locked<T>(T result)
     {

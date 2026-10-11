@@ -10,7 +10,8 @@ namespace AMud.Mapper.Tests;
 /// The path finder (A* with landmark bounds over a compact graph, updated in place after edits) against a plain
 /// Dijkstra search written straight over the map, as aMUD searched before: on random maps with every kind of link the
 /// search handles (one-way links, doors and locked doors, room costs, Do-Not-Enter rooms, disabled and deleted rooms, link
-/// distances, command links, stubs, zone links, global and zone portals) and with every option, the paths found cost
+/// distances, command links, stubs, zone links, global and zone portals of both types, No Portal and No Recall rooms) and
+/// with every option, the paths found cost
 /// exactly the same, have the fewest steps of the paths of that cost, and follow real links the options allow. After
 /// random edits the updated graph is the graph built afresh, and the landmark values still bound every link.
 /// </summary>
@@ -21,21 +22,18 @@ public sealed class PathFinderEquivalenceTests(ITestOutputHelper output)
     /// <summary>
     /// The cheapest (cost, steps) from <paramref name="fromId"/> to every room it reaches, by a plain Dijkstra search over
     /// the map's own tables, with the rules of aMUD's search before landmarks: room entry cost (0 = 1, Do Not Enter =
-    /// 2 billion), link distance, links into enabled rooms only, global portals from the start room, zone portals from any
-    /// room of their zone; Do-Not-Enter rooms, when impassable, only as the destination.
+    /// 2 billion), link distance, links into enabled rooms only, global portals from any room and zone portals from any
+    /// room of their zone, except Portal-type portals from No Portal rooms and Recall-type ones from No Recall rooms;
+    /// Do-Not-Enter rooms, when impassable, only as the destination.
     /// </summary>
     private static Dictionary<int, (long Cost, int Steps)> Reference(MapDatabase db, int fromId, PathOptions o)
     {
         var dist = new Dictionary<int, (long Cost, int Steps)>();
         var done = new HashSet<int>();
-        var zonesDone = new HashSet<int>();
         var queue = new PriorityQueue<int, (long Cost, int Steps)>();
         if (db.Rooms.Get(fromId) is not { IsDeleted: false } start) return dist;
         dist[fromId] = (0, 0);
         queue.Enqueue(fromId, (0, 0));
-        if (o.UsePortals)
-            foreach (var p in db.Portals)
-                if (p.ZoneId <= 0) RelaxPortal(fromId, p);
         while (queue.TryDequeue(out var u, out var du))
         {
             if (!done.Add(u) || du != dist[u]) continue;
@@ -49,9 +47,9 @@ public sealed class PathFinderEquivalenceTests(ITestOutputHelper output)
                 if (!CanEnter(e.ToId, out var to)) continue;
                 Relax(e.ToId, (du.Cost + Math.Max(0, e.Distance) + Enter(to), du.Steps + 1));
             }
-            if (o.UsePortals && zonesDone.Add(room.ZoneId))
+            if (o.UsePortals)
                 foreach (var p in db.Portals)
-                    if (p.ZoneId > 0 && p.ZoneId == room.ZoneId) RelaxPortal(u, p);
+                    if ((p.ZoneId <= 0 || p.ZoneId == room.ZoneId) && !Blocked(room, p)) RelaxPortal(u, p);
         }
         return dist;
 
@@ -62,6 +60,9 @@ public sealed class PathFinderEquivalenceTests(ITestOutputHelper output)
             if (o.RestrictToZone is { } z && room.ZoneId != z) return false;
             return o.RoomFilter is not { } f || f(room);
         }
+
+        static bool Blocked(MapRoom r, MapPortal p) =>
+            p.PortalType == PortalType.Recall ? RoomTravelFlags.IsNoRecall(r.UserString) : RoomTravelFlags.IsNoPortal(r.UserString);
 
         static long Enter(MapRoom r) => r.Cost == MapRoom.DoNotEnterCost ? PathFinder.DoNotEnterCost : Math.Max(1, r.Cost);
 
@@ -117,8 +118,10 @@ public sealed class PathFinderEquivalenceTests(ITestOutputHelper output)
                 var p = s.Portal!;
                 Assert.True(o.UsePortals && p.Enabled && p.Command.Length > 0);
                 Assert.Equal(s.ToRoomId, p.ToId);
-                if (p.ZoneId <= 0) Assert.Equal(0, i); // global portals: from the start room
-                else Assert.Equal(p.ZoneId, db.Rooms.Get(s.FromRoomId)!.ZoneId);
+                var from = db.Rooms.Get(s.FromRoomId)!;
+                if (p.ZoneId > 0) Assert.Equal(p.ZoneId, from.ZoneId);
+                // Not from a room that blocks the portal's type.
+                Assert.False(p.PortalType == PortalType.Recall ? from.IsNoRecall : from.IsNoPortal, $"{p} from {from.UserString}");
                 cost += Math.Max(1, p.Cost) + enter;
             }
         }
@@ -156,6 +159,17 @@ public sealed class PathFinderEquivalenceTests(ITestOutputHelper output)
                     else if (roll < 8) room.Cost = MapRoom.DoNotEnterCost;
                     else if (roll < 10) room.Enabled = false;
                     else if (roll < 11) room.IsDeleted = true;
+                    // No Portal / No Recall rooms, in the forms players write.
+                    var flags = rng.Next(100);
+                    if (flags < 12) room.UserString = flags switch
+                    {
+                        < 4 => "NoPortal",
+                        < 6 => "ImmortalHomes NoPortal(home)",
+                        < 9 => "NoRecall",
+                        < 11 => "norecall, noportal",
+                        _ => "NoPort(run 3n) NoRecall(ERROR)",
+                    };
+                    else if (flags < 14) room.UserString = "NoPortalX MyNoRecall"; // neither
                     grid[(z, r, c)] = room;
                     rooms.Add(room);
                 }
@@ -201,9 +215,17 @@ public sealed class PathFinderEquivalenceTests(ITestOutputHelper output)
         }
         if (portals)
         {
-            for (var k = 0; k < 3; k++) db.CreatePortal($"recall {k}", rooms[rng.Next(rooms.Count)].Id, cost: rng.Next(0, 12), zoneId: k == 0 ? 0 : -1);
+            for (var k = 0; k < 3; k++) db.CreatePortal($"port {k}", rooms[rng.Next(rooms.Count)].Id, cost: rng.Next(0, 12), zoneId: k == 0 ? 0 : -1);
+            // Recalls: by their command (no type bit), by the type bit, and a "home" made a portal by its bit.
+            db.CreatePortal("recall", rooms[rng.Next(rooms.Count)].Id, cost: rng.Next(5, 40));
+            db.CreatePortal("home", rooms[rng.Next(rooms.Count)].Id, cost: 1);
+            db.CreatePortal("pray", rooms[rng.Next(rooms.Count)].Id, cost: rng.Next(0, 12)).Flags = MapPortal.RecallTypeFlag | 4;
+            db.CreatePortal(" Home ", rooms[rng.Next(rooms.Count)].Id, cost: rng.Next(0, 4), zoneId: zoneIds[0]).Flags = MapPortal.PortalTypeFlag;
             for (var k = 0; k < 4; k++)
-                db.CreatePortal($"zone portal {k}", rooms[rng.Next(rooms.Count)].Id, cost: rng.Next(0, 6), zoneId: zoneIds[rng.Next(zoneIds.Count)]);
+            {
+                var zp = db.CreatePortal($"zone portal {k}", rooms[rng.Next(rooms.Count)].Id, cost: rng.Next(0, 6), zoneId: zoneIds[rng.Next(zoneIds.Count)]);
+                if (k % 2 == 1) zp.Flags = MapPortal.RecallTypeFlag;
+            }
             db.CreatePortal("disabled portal", rooms[0].Id, cost: 0).Enabled = false;
             db.CreatePortal("", rooms[1].Id, cost: 0);
         }
@@ -273,6 +295,47 @@ public sealed class PathFinderEquivalenceTests(ITestOutputHelper output)
         }
     }
 
+    [Theory]
+    [InlineData(31)]
+    [InlineData(32)]
+    [InlineData(33)]
+    public void Paths_from_No_Portal_and_No_Recall_rooms_cost_the_same_as_a_plain_Dijkstra_search(int seed)
+    {
+        // Blocked starts: the global portals are not taken from the start, so the cheapest path may walk out first.
+        var db = RandomMap(seed);
+        var finder = new PathFinder(db, DirectionTable.English);
+        var rng = new Random(seed);
+        var blocked = db.Rooms.Where(r => !r.IsDeleted && (r.IsNoPortal || r.IsNoRecall)).Select(r => r.Id).ToArray();
+        Assert.True(blocked.Length > 20);
+        var ids = db.Rooms.Select(r => r.Id).ToArray();
+        int pairs = 0, viaPortal = 0, walkedFirst = 0;
+        foreach (var from in blocked.Take(40))
+        {
+            var reference = Reference(db, from, PathOptions.Default);
+            for (var t = 0; t < 25; t++)
+            {
+                var to = ids[rng.Next(ids.Length)];
+                var path = finder.FindPath(from, to);
+                pairs++;
+                if (!reference.TryGetValue(to, out var expected))
+                {
+                    Assert.Null(path);
+                    continue;
+                }
+                Assert.NotNull(path);
+                Assert.Equal(expected, Check(db, path, from, to, PathOptions.Default));
+                var first = path.Steps.Select((s, i) => (s, i)).FirstOrDefault(x => x.s.Portal is not null);
+                if (first.s is not null)
+                {
+                    viaPortal++;
+                    if (first.i > 0) walkedFirst++;
+                }
+            }
+        }
+        output.WriteLine($"seed {seed}: {pairs} pairs, {viaPortal} by a portal, {walkedFirst} walking out first");
+        Assert.True(walkedFirst > 0);
+    }
+
     [Fact]
     public void Paths_without_portals_cost_the_same_as_a_plain_Dijkstra_search()
     {
@@ -315,11 +378,12 @@ public sealed class PathFinderEquivalenceTests(ITestOutputHelper output)
             for (var e = g.EdgeStart[u]; e < g.EdgeStart[u + 1]; e++)
             {
                 var v = g.EdgeTo[e];
-                list.Add((g.IsHub(u) ? -1 - g.HubZone[u] : g.RoomIds[u], g.IsHub(v) ? -1 - g.HubZone[v] : g.RoomIds[v],
+                list.Add((Node(u), Node(v),
                     g.EdgeWeight[e], g.EdgeExit[e]?.Id ?? -1, g.EdgePortal[e] >= 0 ? g.Portals[g.EdgePortal[e]].Id : -1, g.EdgeLocked[e]));
             }
         list.Sort();
         return list;
+        int Node(int u) => g.IsHub(u) ? -1 - (g.HubZone[u] * 2 + (int)g.HubType[u]) : g.RoomIds[u];
     }
 
     /// <summary>The landmark values bound every link: <c>To[v] ≤ To[u] + w</c>, <c>From[u] ≤ From[v] + w</c>, none from reachable to unreachable.</summary>
@@ -376,8 +440,18 @@ public sealed class PathFinderEquivalenceTests(ITestOutputHelper output)
         var room = rooms[rng.Next(rooms.Count)];
         var other = rooms[rng.Next(rooms.Count)];
         var exits = db.ExitsFrom(room.Id);
-        switch (rng.Next(16))
+        switch (rng.Next(18))
         {
+            case 16: // No Portal / No Recall toggled (the room menu, Room Properties, a script's %roomflags)
+                editor.SetProperty(room, nameof(MapRoom.UserString), rng.Next(2) == 0
+                    ? RoomTravelFlags.SetNoPortal(room.UserString, !room.IsNoPortal)
+                    : RoomTravelFlags.SetNoRecall(room.UserString, !room.IsNoRecall));
+                break;
+            case 17 when db.Portals.Any(): // a portal's type: the graph is built afresh
+                var portal = db.Portals.ElementAt(rng.Next(db.Portals.Count));
+                portal.Flags = MapPortal.WithType(portal.Flags,
+                    portal.PortalType == PortalType.Recall ? PortalType.Portal : PortalType.Recall, portal.Command);
+                break;
             case 13 or 14 when db.Portals.Any(): // a portal's destination: dearer, Do Not Enter, disabled or back
                 var target = db.GetRoom(db.Portals.ElementAt(rng.Next(db.Portals.Count)).ToId);
                 if (target is null || target.IsDeleted) break;
