@@ -22,6 +22,19 @@ public class MapperCaptureWalkTests
     private static int Moves(LoopbackHarness h, string command) => h.Mud.Received.Count(c => c == command);
 
     [AvaloniaFact]
+    public async Task Menu_with_a_mapper_path_runs_the_map_windows_menu_item()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        Assert.Equal(MapperMode.Follow, h.MapperView.Mode);
+        // cMUD's Mapper package: #menu {mapper|file|map} unlocks the map (Map mode) before it edits a room.
+        h.ViewModel.Input.Submit("#menu {mapper|file|map}");
+        await Ui.WaitUntil(() => h.MapperView.Mode == MapperMode.Map, what: "Map mode");
+        h.ViewModel.Input.Submit("#menu {Mapper|File|Follow}");
+        await Ui.WaitUntil(() => h.MapperView.Mode == MapperMode.Follow, what: "Follow mode");
+        Assert.False(h.MapperView.ExecuteMenuPath(["file", "nothing like it"]));
+    }
+
+    [AvaloniaFact]
     public async Task A_direction_towards_an_exit_with_its_own_command_sends_that_command()
     {
         await using var h = await LoopbackHarness.StartAsync();

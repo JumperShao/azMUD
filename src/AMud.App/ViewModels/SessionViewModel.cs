@@ -1022,6 +1022,12 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     /// </summary>
     public bool ExecuteUiCommand(string command)
     {
+        // A menu path (cMUD's #MENU {mapper|file|map}): the mapper window's menus.
+        if (command.Contains('|'))
+        {
+            var path = command.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            return path.Length > 1 && path[0].ToLowerInvariant() is "mapper" or "automapper" or "map" && Mapper.ExecuteMenuPath(path[1..]);
+        }
         var name = new string(command.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
         Action? action = name switch
         {

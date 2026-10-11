@@ -752,6 +752,31 @@ public sealed partial class MapperViewModel
     /// <summary><see cref="AMud.Core.Model.Profile.Options"/> key of the configuration wizard's last move command.</summary>
     public const string WizardCommandOptionKey = "amud.mapper.wizard.command";
 
+    /// <summary>
+    /// Finds a menu item of the map window by its captions (set by the map panel); null while no map panel is shown.
+    /// </summary>
+    public Func<IReadOnlyList<string>, bool>? MenuPathInvoker { get; set; }
+
+    /// <summary>
+    /// cMUD's <c>#MENU {mapper|file|map}</c>: runs the map window's menu item with those captions (case and "…" ignored).
+    /// File › Off, Follow and Map (the mapper mode) work without the map window; other items need it open.
+    /// </summary>
+    public bool ExecuteMenuPath(IReadOnlyList<string> path)
+    {
+        static string Key(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        var keys = path.Select(Key).ToList();
+        if (keys is ["file", var mode])
+        {
+            MapperMode? m = mode switch { "off" => MapperMode.Off, "follow" => MapperMode.Follow, "map" => MapperMode.Map, _ => null };
+            if (m is { } chosen && _mapper is not null)
+            {
+                Mode = chosen;
+                return true;
+            }
+        }
+        return MenuPathInvoker?.Invoke(path) ?? false;
+    }
+
     /// <summary>Profile option set once the wizard has been offered on entering Map or edit mode.</summary>
     public const string WizardOfferedOptionKey = "amud.mapper.wizard.offered";
 

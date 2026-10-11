@@ -627,16 +627,43 @@ public partial class MapPanel : UserControl
         {
             _subscribed.FindRoomRequested -= OnFindRoomRequested;
             _subscribed.PropertyChanged -= OnViewModelPropertyChanged;
+            if (_subscribed.MenuPathInvoker == InvokeMenuPath) _subscribed.MenuPathInvoker = null;
         }
         _subscribed = ViewModel;
         if (_subscribed is not null)
         {
             _subscribed.FindRoomRequested += OnFindRoomRequested;
             _subscribed.PropertyChanged += OnViewModelPropertyChanged;
+            _subscribed.MenuPathInvoker = InvokeMenuPath;
         }
         UpdateSidePane();
         if (ViewModel is { } vm && MapCanvas.Bounds.Width > 0) vm.ViewportSize = MapCanvas.Bounds.Size;
         ApplyTheme();
+    }
+
+    /// <summary>
+    /// #MENU {mapper|…}: the map menu's item with these captions (case, "…" and access keys ignored) is run as a click
+    /// would run it. False when there is no such item, or it is disabled.
+    /// </summary>
+    private bool InvokeMenuPath(IReadOnlyList<string> path)
+    {
+        static string Key(object? header) => new string((header as string ?? "").Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        IEnumerable<object?> items = MapMenu.Items;
+        MenuItem? item = null;
+        foreach (var caption in path)
+        {
+            item = items.OfType<MenuItem>().FirstOrDefault(m => Key(m.Header) == Key(caption));
+            if (item is null) return false;
+            items = item.Items;
+        }
+        if (item is null || !item.IsEffectivelyEnabled) return false;
+        if (item.Command is { } command)
+        {
+            if (!command.CanExecute(item.CommandParameter)) return false;
+            command.Execute(item.CommandParameter);
+        }
+        else Click(item);
+        return true;
     }
 
     /// <summary>Raises a menu item's click (tests).</summary>
