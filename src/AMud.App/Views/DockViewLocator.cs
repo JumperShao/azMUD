@@ -11,7 +11,7 @@ namespace AMud.App.Views;
 /// </summary>
 public sealed class DockViewLocator : IDataTemplate
 {
-    public bool Match(object? data) => data is SessionTool or OutputDocument or EditorDocument;
+    public bool Match(object? data) => data is SessionTool or OutputDocument;
 
     public Control? Build(object? data) => data switch
     {
@@ -24,10 +24,35 @@ public sealed class DockViewLocator : IDataTemplate
         DebuggerTool debugger => new DebuggerView { DataContext = debugger.Debugger },
         RoomPaneTool pane => new RoomPaneView { DataContext = pane.Pane },
         ClaudeTool claude => new ClaudeChatView { DataContext = claude.Chat },
-        // The package editor's panels, as they are (they keep their own data context: the editor).
-        EditorDocument editor => editor.View as Control,
+        EditorTool editor => EditorShell(editor),
         _ => null,
     };
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<EditorTool, SettingsEditorView> EditorViews = new();
+
+    /// <summary>
+    /// The package editor's pane in a shell of its own: the pane is made once per tool and moves into each new shell (its
+    /// tool floated, docked, closed and opened again), keeping its tree, its panels and its scroll positions, and not
+    /// built again (with a large profile that takes a while). Dock's view cache cannot do this for it: it cannot take a
+    /// view out of the deferred presenter it was shown in once that presenter's window or dock has gone.
+    /// </summary>
+    private static Decorator EditorShell(EditorTool tool)
+    {
+        var view = EditorViews.GetValue(tool, EditorView);
+        if (view.Parent is Decorator old) old.Child = null;
+        return new Decorator { Child = view };
+    }
+
+    /// <summary>The package editor's pane, showing the session's editor (another one when the session's profile changed).</summary>
+    private static SettingsEditorView EditorView(EditorTool tool)
+    {
+        var view = new SettingsEditorView { ProvidesDialogs = true, DataContext = tool.Editor };
+        tool.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(EditorTool.Editor)) view.DataContext = tool.Editor;
+        };
+        return view;
+    }
 }
 
 /// <summary>Converters for the dock styles (<c>Styles/Dock.axaml</c>).</summary>

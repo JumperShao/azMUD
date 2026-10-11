@@ -6,8 +6,8 @@ namespace AMud.App.ViewModels;
 
 /// <summary>
 /// The package editor's side of the Claude assistant: Ask Claude (the toolbar's ✦ button, Edit › Ask Claude…, the tree's
-/// menu), shown only while Claude Code is installed, opens the Claude pane (docked in the editor window) with the
-/// selected class and setting as context; what Claude may read of the settings (the drafts as edited, <see cref="ClaudeSettings"/>); the sandbox's
+/// menu), shown only while Claude Code is installed, opens the session's Claude pane with the selected class and setting
+/// as context; what Claude may read of the settings (the drafts as edited, <see cref="ClaudeSettings"/>); the sandbox's
 /// copy of them (<see cref="ClaudeSandboxProfile"/>); and Add to package, which puts proposed settings in as new unsaved
 /// drafts (<see cref="AddClaudeDrafts"/>), as Make Button does: nothing is saved until Save.
 /// </summary>
@@ -28,30 +28,15 @@ public sealed partial class SettingsEditorViewModel
     }
 
     /// <summary>
-    /// Shows the Claude pane docked in this editor's window (set by the window); false when it cannot (no window: the
-    /// session window's pane opens instead).
-    /// </summary>
-    public Func<bool>? ShowClaudePane { get; set; }
-
-    /// <summary>
-    /// Ask Claude…: the Claude pane, about the selected class (or the selected setting's) and the selected setting, with the
-    /// keyboard in its message box: docked in this window (where it was last), else in the session window.
+    /// Ask Claude…: the session's Claude pane (its one conversation list), about the selected class (or the selected
+    /// setting's) and the selected setting, with the keyboard in its message box. The session shows it where it is, or,
+    /// closed, beside the editor (<see cref="SettingsEditorOptions.AskClaude"/>).
     /// </summary>
     [RelayCommand(CanExecute = nameof(IsClaudeAvailable))]
     private void AskClaude()
     {
         var setting = Selected is { } node and not ClassNodeViewModel ? ScriptCheck.Describe(node.Current) : null;
-        var target = ClaudeTargetClass();
-        if (Options.ClaudeChat?.Invoke() is { } chat && ShowClaudePane is { } show)
-        {
-            chat.SetContext(target, setting);
-            if (show())
-            {
-                chat.RequestFocus();
-                return;
-            }
-        }
-        Options.AskClaude?.Invoke(target, setting);
+        Options.AskClaude?.Invoke(ClaudeTargetClass(), setting);
     }
 
     /// <summary>The class new settings go in: the selected class, else the selected setting's, else the class shown.</summary>

@@ -24,6 +24,8 @@ public enum ToolKind
     RoomPane,
     /// <summary>The Claude assistant's chat (aMUD's own).</summary>
     Claude,
+    /// <summary>The package editor (cMUD's Package Editor).</summary>
+    Editor,
 }
 
 /// <summary>Where a tool goes when it is opened and has no remembered place (and after Layout › Reset Layout).</summary>
@@ -55,6 +57,7 @@ public static class ToolIds
     public const string Debugger = "debugger";
     public const string RoomPane = "roomproperties";
     public const string Claude = "claude";
+    public const string Editor = "editor";
     public const string WindowPrefix = "window:";
 
     /// <summary>The id of the named window <paramref name="name"/> (names are matched case-insensitively, as scripts do).</summary>
@@ -108,8 +111,8 @@ public abstract class SessionTool : Tool
 
     public abstract ToolKind Kind { get; }
 
-    /// <summary>The view model the tool's view binds to.</summary>
-    public abstract object Content { get; }
+    /// <summary>The view model the tool's view binds to (null while it has none: the package editor before it is opened).</summary>
+    public abstract object? Content { get; }
 
     /// <summary>Where the tool opens when it has no remembered place.</summary>
     public virtual ToolHome Home => ToolHome.Bottom;
@@ -199,6 +202,41 @@ public sealed class ClaudeTool(ClaudeChatViewModel chat) : SessionTool(ToolIds.C
     public override object Content => Chat;
     public override ToolHome Home => ToolHome.Right;
     public override string MenuTitle => "Claude Assistant";
+}
+
+/// <summary>
+/// The package editor (cMUD's Package Editor: Tools › Package Editor, the toolbar's Settings, #EDITOR): the session's
+/// settings editor (<see cref="SettingsEditorViewModel"/>, made when it is first opened and kept while the session is
+/// open, so it opens again at once). It opens in its own window, the size of cMUD's editor, and docks, tabs, pins and
+/// floats as the other tools do; the Claude pane can be docked into its window. Closing it with unsaved edits asks Save /
+/// Discard / Cancel first (<see cref="ConfirmClose"/>).
+/// </summary>
+public sealed class EditorTool() : SessionTool(ToolIds.Editor, "Package Editor")
+{
+    private SettingsEditorViewModel? _editor;
+
+    /// <summary>The session's editor (null until it is first opened; another one when the session's profile changed).</summary>
+    public SettingsEditorViewModel? Editor
+    {
+        get => _editor;
+        set
+        {
+            if (!SetProperty(ref _editor, value)) return;
+            OnPropertyChanged(nameof(Content));
+        }
+    }
+
+    public override ToolKind Kind => ToolKind.Editor;
+    public override object? Content => Editor;
+    public override ToolHome Home => ToolHome.Float;
+
+    /// <summary>
+    /// Whether the tool may close now (its ×, its menu's Close, its window's close button): false while the editor has
+    /// unsaved edits, after asking Save / Discard / Cancel (the answer closes it). Set by the session.
+    /// </summary>
+    public Func<bool>? ConfirmClose { get; set; }
+
+    public override bool OnClose() => ConfirmClose?.Invoke() ?? true;
 }
 
 /// <summary>The script debugger (#DEBUG, Window › Script Debugger); it opens in its own window.</summary>

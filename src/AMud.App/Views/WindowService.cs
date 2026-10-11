@@ -18,7 +18,8 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
 
     /// <summary>
     /// The owner of dialogs and pickers: the active session's own window while it is torn off (the dialog belongs to that
-    /// session and opens over it), else the main window. Windows that stay open (the package editor) are the main window's.
+    /// session and opens over it), else the main window. Windows that stay open (Help, the Syntax and Compatibility
+    /// Report) are the main window's.
     /// </summary>
     private Window Owner => (owner as MainWindow)?.ActiveSessionWindow ?? owner;
 
@@ -71,50 +72,6 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
         var chosen = await dialog.ShowDialog<Profile?>(Owner);
         return chosen is null ? null : vm.Choice ?? new SessionChoice(chosen);
     }
-
-    public void CloseSettingsEditor(SettingsEditorViewModel editor)
-    {
-        if (!_open.TryGetValue(editor, out var window)) return;
-        if (window is SettingsEditorWindow w) w.KeepWhenClosed = false;
-        window.Close();
-    }
-
-    public void ShowSettingsEditor(SettingsEditorViewModel editor) =>
-        ShowTool(editor, () =>
-        {
-            // Unsaved edits are not saved on close: the window asks Save / Discard / Cancel (SettingsEditorWindow.OnClosing).
-            var w = new SettingsEditorWindow { DataContext = editor, KeepWhenClosed = true };
-            editor.Ask = (question, buttons) =>
-                ScriptDialogs.CreateYesNo(question, buttons.Select((b, i) => new DialogButton(b, IsDefault: i == 0)).ToList()).ShowDialog<int?>(w);
-            editor.Prompt = (caption, initial) => ScriptDialogs.CreatePrompt(caption, initial, password: false).ShowDialog<string?>(w);
-            editor.ShowPackagePropertiesWindow = properties => new PackagePropertiesWindow { DataContext = properties }.ShowDialog(w);
-            editor.Pick = async (caption, items) =>
-                await ScriptDialogs.CreatePick(caption, items.Select(i => new PickItem(i, i)).ToList(), multiple: false).ShowDialog<IReadOnlyList<int>?>(w) is [var index]
-                    ? index
-                    : null;
-            editor.PickFile = async (title, filters) =>
-            {
-                var files = await w.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-                {
-                    Title = title,
-                    AllowMultiple = false,
-                    FileTypeFilter = filters.Select(f => new FilePickerFileType(f.Name) { Patterns = f.Patterns }).ToList(),
-                });
-                return files.Count > 0 ? files[0].TryGetLocalPath() : null;
-            };
-            editor.PickSaveFile = async (title, suggested, filters) =>
-            {
-                var file = await w.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-                {
-                    Title = title,
-                    SuggestedFileName = suggested,
-                    ShowOverwritePrompt = true,
-                    FileTypeChoices = filters.Select(f => new FilePickerFileType(f.Name) { Patterns = f.Patterns }).ToList(),
-                });
-                return file?.TryGetLocalPath();
-            };
-            return w;
-        });
 
     public void ShowHelp(HelpViewModel help) => ShowTool(help, () => new HelpWindow { DataContext = help });
 
@@ -332,7 +289,7 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
     {
         if (_open.TryGetValue(key, out var existing))
         {
-            if (!existing.IsVisible) existing.Show(); // kept when closed (the package editor)
+            if (!existing.IsVisible) existing.Show();
             existing.Activate();
             return;
         }

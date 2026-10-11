@@ -101,18 +101,18 @@
   </Style>
 
   <!-- Mapper panel -->
-  <!-- The map panel's own menu bar (cMUD's AutoMapper window menus): compact, on the panel's chrome. -->
-  <Style Selector="Menu.mapMenu">
+  <!-- The map panel's own menu bar (cMUD's AutoMapper window menus), and the package editor's (paneMenu): compact, on the panel's chrome. -->
+  <Style Selector="Menu.mapMenu, Menu.paneMenu">
     <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
     <Setter Property="Padding" Value="2,0" />
     <Setter Property="MinHeight" Value="0" />
   </Style>
-  <Style Selector="Menu.mapMenu > MenuItem">
+  <Style Selector="Menu.mapMenu > MenuItem, Menu.paneMenu > MenuItem">
     <Setter Property="FontSize" Value="12" />
     <Setter Property="Padding" Value="8,3" />
     <Setter Property="MinHeight" Value="0" />
   </Style>
-  <Style Selector="Menu.mapMenu MenuItem MenuItem">
+  <Style Selector="Menu.mapMenu MenuItem MenuItem, Menu.paneMenu MenuItem MenuItem">
     <Setter Property="FontSize" Value="12" />
   </Style>
   <Style Selector="Border.mapToolbar">

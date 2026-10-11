@@ -52,6 +52,7 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
             };
         }
         AttachTabDragging();
+        FocusedPaneMenuBar.Attach(this); // macOS: the docked package editor's menus while it has the keyboard
         _baseIcon = Icon;
         SessionsFlyout.Opening += (_, _) => FillSessionsFlyout();
         // macOS: the client area covers the title bar, so the toolbar and the tab strip's empty space move the window.
@@ -180,7 +181,11 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
     private void FocusCommandLine() => Dispatcher.UIThread.Post(() => ActiveView?.Document?.CommandInput.Focus(), DispatcherPriority.Input);
 
     /// <summary>The command line, or in character mode the output when it had the keyboard last.</summary>
-    private void FocusTypingTarget() => Dispatcher.UIThread.Post(() => ActiveView?.Document?.FocusTypingTarget(), DispatcherPriority.Input);
+    private void FocusTypingTarget() => Dispatcher.UIThread.Post(() =>
+    {
+        // (Not while the package editor, docked here, has the keyboard: a click in it may have just given it.)
+        if (!IsKeyOwningPaneFocused(this)) ActiveView?.Document?.FocusTypingTarget();
+    }, DispatcherPriority.Input);
 
     /// <summary>The active session's view (in this window or in the session's own), or null before it is made.</summary>
     public SessionView? ActiveView => ViewOf(ViewModel?.Active);
@@ -219,6 +224,14 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
 
     /// <summary>Focus (in <paramref name="window"/>) is in a text box of its own (a search box, the map's fields).</summary>
     private static bool IsTextBoxFocused(TopLevel window) => window.FocusManager?.GetFocusedElement() is TextBox;
+
+    /// <summary>
+    /// Focus (in <paramref name="window"/>) is in a pane that has all its keys to itself, as a window of its own would: the
+    /// package editor, docked here or floating (its shortcuts, its tree's keys, its scripts' typing). Neither the macros
+    /// nor the command line get them.
+    /// </summary>
+    internal static bool IsKeyOwningPaneFocused(TopLevel window) =>
+        window.FocusManager?.GetFocusedElement() is Avalonia.Visual focused && focused.FindAncestorOfType<SettingsEditorView>(includeSelf: true) is not null;
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
@@ -289,7 +302,7 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
     /// <summary>Text typed in a floating dock window outside its own text boxes goes to the command line.</summary>
     internal void RouteFloatingText(TextInputEventArgs e, TopLevel floating)
     {
-        if (e.Handled || string.IsNullOrEmpty(e.Text) || IsTextBoxFocused(floating) || ActiveView is not { Document: not null } view) return;
+        if (e.Handled || string.IsNullOrEmpty(e.Text) || IsTextBoxFocused(floating) || IsKeyOwningPaneFocused(floating) || ActiveView is not { Document: not null } view) return;
         ForwardToCommandLine(view, new TextInputEventArgs { RoutedEvent = TextInputEvent, Text = e.Text });
         e.Handled = true;
     }
@@ -305,6 +318,8 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
     private void RouteKey(KeyEventArgs e, TopLevel source, bool floating)
     {
         if (ViewModel is not { } vm || ActiveView is not { Document: not null } view) return;
+        // The package editor's keys are its own (it handles them as they reach it), wherever it is docked.
+        if (IsKeyOwningPaneFocused(source)) return;
         var session = vm.Active;
         // A floating window's own text boxes (the map's search) keep their keys, and so does a text box docked in this
         // window that isn't the session's (the Claude chat box, a tool's search): ⌘C/⌘A/⌘V are its own there.

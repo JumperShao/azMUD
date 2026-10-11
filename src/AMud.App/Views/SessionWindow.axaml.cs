@@ -65,6 +65,7 @@ public partial class SessionWindow : Window, IEditActions
         CaptionTab.AddHandler(PointerReleasedEvent, OnCaptionReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
         CaptionTab.AddHandler(PointerCaptureLostEvent, (_, _) => EndCaptionDrag(), RoutingStrategies.Bubble, handledEventsToo: true);
         NativeMenu.SetMenu(this, MainMenu.BuildWindowMenu(shell, this, this));
+        FocusedPaneMenuBar.Attach(this); // macOS: the docked package editor's menus while it has the keyboard
     }
 
     /// <summary>The main window.</summary>

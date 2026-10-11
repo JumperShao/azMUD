@@ -54,7 +54,9 @@ internal static class DevScreenshotTour
 
             await vm.ShowSettingsEditorCommand.ExecuteAsync(null);
             await Task.Delay(800);
-            if (desktop.Windows.OfType<SettingsEditorWindow>().FirstOrDefault() is { DataContext: SettingsEditorViewModel editor } editorWindow)
+            // The package editor's floating window (the session's Package Editor tool).
+            var layout = vm.Active.Layout;
+            if (layout.Editor.Editor is { } editor && layout.WindowOf(layout.Editor)?.Host is Window editorWindow)
             {
                 editor.Selected = editor.Nodes.OfType<ClassNodeViewModel>().SelectMany(c => c.Children).OfType<TriggerNodeViewModel>().LastOrDefault();
                 await Task.Delay(600);
@@ -62,7 +64,7 @@ internal static class DevScreenshotTour
                 editor.Selected = editor.Nodes.OfType<ClassNodeViewModel>().SelectMany(c => c.Children).OfType<MacroNodeViewModel>().FirstOrDefault();
                 await Task.Delay(400);
                 Save(editorWindow, Path.Combine(dir, "05-settings-macro.png"));
-                editorWindow.Close();
+                layout.Close(layout.Editor);
             }
 
             var wasShown = vm.IsMapperVisible;

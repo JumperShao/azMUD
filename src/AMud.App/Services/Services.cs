@@ -21,10 +21,11 @@ public interface IWindowService
     /// </summary>
     async Task<SessionChoice?> ChooseSessionAsync() => await ShowSessionsAsync() is { } profile ? new SessionChoice(profile) : null;
 
-    void ShowSettingsEditor(SettingsEditorViewModel editor);
-
-    /// <summary>Closes the editor's window for good (it is kept, hidden, when the user closes it), as its session closes.</summary>
-    void CloseSettingsEditor(SettingsEditorViewModel editor) { }
+    /// <summary>
+    /// The session shows its package editor (its Package Editor tool, in front). The desktop has nothing to add: the
+    /// editor's pane owns its dialogs (tests record the editors shown).
+    /// </summary>
+    void ShowSettingsEditor(SettingsEditorViewModel editor) { }
 
     Task ShowPreferencesAsync(PreferencesViewModel preferences);
 

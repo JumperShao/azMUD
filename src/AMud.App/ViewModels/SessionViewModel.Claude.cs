@@ -37,13 +37,20 @@ public sealed partial class SessionViewModel
     /// <summary>
     /// Ask Claude (the package editor, Tools › Claude Assistant) and <c>#CLAUDE [text]</c>: the pane comes to the front with
     /// the keyboard in its message box; <paramref name="classPath"/> and <paramref name="setting"/> become the context; with
-    /// <paramref name="text"/> it is sent as the next message. False when Claude Code is not installed.
+    /// <paramref name="text"/> it is sent as the next message. False when Claude Code is not installed. With
+    /// <paramref name="besideEditor"/> (the package editor's Ask Claude) a closed pane opens beside the editor (in its
+    /// floating window, or split beside it where it is docked).
     /// </summary>
-    public bool AskClaude(string? text = null, string? classPath = null, string? setting = null)
+    public bool AskClaude(string? text = null, string? classPath = null, string? setting = null, bool besideEditor = false)
     {
         if (!Shell.Claude.IsAvailable) return false;
         if (classPath is not null || setting is not null) ClaudeChat.SetContext(classPath, setting);
-        ShowClaudePane();
+        if (besideEditor)
+        {
+            ClaudeChat.Refresh();
+            Layout.PresentBeside(Layout.Claude, Layout.Editor);
+        }
+        else ShowClaudePane();
         if (!string.IsNullOrWhiteSpace(text)) _ = ClaudeChat.SendAsync(text);
         ClaudeChat.RequestFocus();
         return true;

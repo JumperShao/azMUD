@@ -9,7 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AMud.App.Views;
 
-/// <summary>Package editor menu actions that need the view (the focused text, the find bar), implemented by <see cref="SettingsEditorWindow"/>.</summary>
+/// <summary>Package editor menu actions that need the view (the focused text, the find bar), implemented by <see cref="SettingsEditorView"/>.</summary>
 public interface IPackageEditorActions
 {
     /// <summary>Edit › Undo: the focused text box's or script's own undo, else the editor's (<see cref="SettingsEditorViewModel.Undo"/>).</summary>
@@ -39,14 +39,16 @@ public interface IPackageEditorActions
 }
 
 /// <summary>
-/// The package editor window's menu bar, laid out as cMUD's Package Editor menus (File, Edit, View, Editor, Help). As
-/// <see cref="MainMenu"/>: a NativeMenu (the macOS menu bar while the editor is the key window; rendered in the window by
-/// <see cref="NativeMenuBar"/> on Windows and Linux) whose items are bound to the view model's commands, with check
-/// marks refreshed as a menu opens.
+/// The package editor's menus, laid out as cMUD's Package Editor menus (File, Edit, View, Editor, Help). As
+/// <see cref="MainMenu"/>: a NativeMenu whose items are bound to the view model's commands, with check marks refreshed as
+/// a menu opens. It is the macOS menu bar while the editor has a floating window (or the keyboard, docked in a session's
+/// window: <see cref="FocusedPaneMenuBar"/>), and the pane's own menu row (<see cref="PaneMenuItems"/>) otherwise and on
+/// Windows and Linux; the pane runs the items' shortcuts itself while it has the keyboard
+/// (<see cref="SettingsEditorView.HandleKey"/>).
 /// </summary>
 /// <remarks>
 /// <para>Shortcuts keep to keys the script editors do not need: ⌘ on macOS, Ctrl elsewhere, and Delete Setting has none
-/// (the Delete key deletes in the tree only). cMUD's F3–F11 (View › Show's kinds) are handled by the window, not given
+/// (the Delete key deletes in the tree only). cMUD's F3–F11 (View › Show's kinds) are handled by the pane, not given
 /// to these items: as menu key equivalents macOS would take them from a macro's key box.</para>
 /// <para>cMUD items aMUD does not have are left out rather than shown disabled: View Package, New child setting, Reset
 /// Priorities and Refresh Script (what cMUD does with them is not documented), Edit › Options (it is about cMUD's class
@@ -57,7 +59,11 @@ public static class PackageEditorMenu
 {
     private static readonly KeyModifiers Primary = PlatformInfo.IsMacOS ? KeyModifiers.Meta : KeyModifiers.Control;
 
-    public static NativeMenu Build(SettingsEditorViewModel vm, IPackageEditorActions view, Window? lifetime = null)
+    /// <summary>
+    /// The menus of <paramref name="vm"/>; <paramref name="subscription"/> stops their check marks following the editor
+    /// (dispose it when the menus go).
+    /// </summary>
+    public static NativeMenu Build(SettingsEditorViewModel vm, IPackageEditorActions view, out IDisposable subscription)
     {
         var checks = new List<(NativeMenuItem Item, Func<bool> Value)>();
         NativeMenuItem Check(string header, ICommand command, Func<bool> value, object? parameter = null, bool radio = false, KeyGesture? gesture = null)
@@ -244,7 +250,7 @@ public static class PackageEditorMenu
             new NativeMenuItem("Getting Started") { Command = vm.ShowOnlineHelpCommand, CommandParameter = "Getting Started" },
             new NativeMenuItem("Package Editor") { Command = vm.ShowOnlineHelpCommand, CommandParameter = "Package Editor" });
 
-        // Check marks also follow changes made while a menu is closed (the in-window menu bar shows them at once).
+        // Check marks also follow changes made while a menu is closed (the pane's menu row shows them at once).
         void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             RefreshChecks();
@@ -253,12 +259,11 @@ public static class PackageEditorMenu
         }
         vm.PropertyChanged += OnChanged;
         editor.PropertyChanged += OnChanged;
-        if (lifetime is not null)
-            lifetime.Closed += (_, _) =>
-            {
-                vm.PropertyChanged -= OnChanged;
-                editor.PropertyChanged -= OnChanged;
-            };
+        subscription = new Unsubscriber(() =>
+        {
+            vm.PropertyChanged -= OnChanged;
+            editor.PropertyChanged -= OnChanged;
+        });
 
         return
         [
@@ -268,6 +273,14 @@ public static class PackageEditorMenu
             Submenu("Editor", editorMenu),
             Submenu("Help", help),
         ];
+    }
+
+    /// <summary>Runs its action once, when disposed.</summary>
+    internal sealed class Unsubscriber(Action action) : IDisposable
+    {
+        private Action? _action = action;
+
+        public void Dispose() => Interlocked.Exchange(ref _action, null)?.Invoke();
     }
 
     /// <summary>A shortcut with ⌘ on macOS, Ctrl elsewhere (shown as ⌘X / Ctrl+X; the tree's right-click menu too).</summary>

@@ -57,16 +57,11 @@ public sealed class SettingsEditorOptions
     /// <summary>The Claude Code CLI (Ask Claude is shown while it is installed); null: never.</summary>
     public AMud.App.Claude.ClaudeIntegration? Claude { get; init; }
 
-    /// <summary>Ask Claude…: opens the session's Claude pane with a class path and the selected setting as context.</summary>
+    /// <summary>
+    /// Ask Claude…: opens the session's Claude pane (beside the editor when it is closed) with a class path and the selected
+    /// setting as context.
+    /// </summary>
     public Action<string?, string?>? AskClaude { get; init; }
-
-    /// <summary>The session's Claude conversation, for the pane docked in the editor window (null: the session window's only).</summary>
-    public Func<ClaudeChatViewModel?>? ClaudeChat { get; init; }
-
-    /// <summary>Where the editor window's Claude pane was (<see cref="AMud.App.Docking.EditorDockLayout.State"/>), and saving it.</summary>
-    public Func<string?>? ClaudePaneState { get; init; }
-
-    public Action<string>? SaveClaudePaneState { get; init; }
 }
 
 /// <summary>
@@ -693,8 +688,29 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
     /// <summary>The editor may close: nothing unsaved (or the question was answered).</summary>
     public bool CanCloseNow => _closing || !IsDirty;
 
-    /// <summary>Raised when the window should close.</summary>
+    /// <summary>Raised when the editor should close (its tool, or the standalone window).</summary>
     public event EventHandler? CloseRequested;
+
+    /// <summary>Raised when the editor was opened or brought to the front: its view gives the keyboard to the tree.</summary>
+    public event EventHandler? FocusRequested;
+
+    /// <summary>The keyboard to the editor (its tree) once it is shown (its view may be made only then).</summary>
+    public void RequestFocus()
+    {
+        IsFocusRequested = true;
+        FocusRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>A <see cref="RequestFocus"/> its view has not acted on yet.</summary>
+    public bool IsFocusRequested { get; private set; }
+
+    /// <summary>The view acts on the focus request: true when there was one.</summary>
+    public bool TakeFocusRequest()
+    {
+        var requested = IsFocusRequested;
+        IsFocusRequested = false;
+        return requested;
+    }
 
     /// <summary>With unsaved edits: Save / Discard / Cancel. True when the editor can go on (saved or discarded).</summary>
     public async Task<bool> ResolveUnsavedAsync(string question = "Save the changes to the settings?")
@@ -721,14 +737,8 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Closes the window without asking (the unsaved edits were resolved already: its session tab is closing).</summary>
-    public void CloseWithoutAsking()
-    {
-        _closing = true;
-        CloseRequested?.Invoke(this, EventArgs.Empty);
-    }
 
-    /// <summary>The window was (re)opened.</summary>
+    /// <summary>The editor was (re)opened (its tool, or the standalone window).</summary>
     public void OnOpened() => _closing = false;
 
     // ------------------------------------------------------------------ selection helpers

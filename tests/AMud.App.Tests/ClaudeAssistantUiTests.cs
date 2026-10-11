@@ -66,9 +66,12 @@ public class ClaudeAssistantUiTests
             return Harness.Windows.SettingsEditors[^1];
         }
 
-        public ClaudeChatView? Pane => Window.GetVisualDescendants().OfType<ClaudeChatView>().FirstOrDefault(v => v.IsEffectivelyVisible);
+        /// <summary>The window the Claude pane is in: the main window, or a floating one (beside the package editor).</summary>
+        public Window PaneWindow => Tab.Layout.WindowOf(Tab.Layout.Claude)?.Host as Window ?? Window;
 
-        public bool InputFocused => Pane is { } pane && ReferenceEquals(Window.FocusManager?.GetFocusedElement(), pane.FindControl<TextBox>("InputBox"));
+        public ClaudeChatView? Pane => PaneWindow.GetVisualDescendants().OfType<ClaudeChatView>().FirstOrDefault(v => v.IsEffectivelyVisible);
+
+        public bool InputFocused => Pane is { } pane && ReferenceEquals(PaneWindow.FocusManager?.GetFocusedElement(), pane.FindControl<TextBox>("InputBox"));
 
         public void Type(string line)
         {

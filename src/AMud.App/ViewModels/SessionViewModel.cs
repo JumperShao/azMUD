@@ -398,16 +398,49 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         if (OpenSettingsEditor() is null && _session is null) await Shell.ShowSessionsAsync();
     }
 
-    /// <summary>The settings editor of this session's profile, shown; null without a session.</summary>
+    /// <summary>
+    /// The settings editor of this session's profile, shown and in front (its Package Editor tool: floating in its own
+    /// window the first time, else where it was) with the keyboard in it; null without a session.
+    /// </summary>
     private SettingsEditorViewModel? OpenSettingsEditor()
     {
+        if (_session?.Profile is null) return null;
+        // Open already: brought up to date. Closed: the layout prepares it as it opens it (PrepareSettingsEditor).
+        if (Layout.IsOpen(Layout.Editor)) PrepareSettingsEditor();
+        Layout.Present(Layout.Editor);
+        if ((_editor is { } shown && ReferenceEquals(shown.Profile, _session.Profile) ? shown : PrepareSettingsEditor()) is not { } editor) return null;
+        editor.RequestFocus();
+        Shell.Windows.ShowSettingsEditor(editor);
+        return editor;
+    }
+
+    /// <summary>
+    /// The tab's settings editor, ready to be shown (the layout asks before it opens the Package Editor tool, a saved
+    /// layout's too): made for the session's profile the first time (or after the profile changed), else kept, and brought
+    /// up to date with the settings (<see cref="SettingsEditorViewModel.Sync"/>) when it opens again. Null without a
+    /// session.
+    /// </summary>
+    internal SettingsEditorViewModel? PrepareSettingsEditor()
+    {
         if (_session?.Profile is not { } profile) return null;
+        var opening = !Layout.IsOpen(Layout.Editor);
         if (_editor?.Profile != profile)
+        {
             _editor = new SettingsEditorViewModel(profile, OnSettingsChanged, () => Shell.Library.Save(profile), EditorOptions());
-        else
-            _editor.Sync();
+            // File › Close, and the Save / Discard / Cancel answer when the tool's × was pressed with unsaved edits.
+            _editor.CloseRequested += (sender, _) =>
+            {
+                if (ReferenceEquals(sender, _editor)) Layout.Close(Layout.Editor);
+            };
+        }
+        else _editor.Sync();
+        if (opening)
+        {
+            _editor.OnOpened();
+            _editor.RefreshLibrary();
+        }
+        Layout.Editor.Editor = _editor;
         _ = Shell.Claude.Refresh(); // is Claude Code (still) installed? In the background; Ask Claude follows.
-        Shell.Windows.ShowSettingsEditor(_editor);
         return _editor;
     }
 
@@ -418,9 +451,9 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     internal SettingsEditorViewModel? Editor => _editor;
 
     /// <summary>
-    /// The tab closes (or aMUD quits) with unsaved package-editor edits: Save / Discard / Cancel, asked in the editor's
+    /// The tab closes (or aMUD quits) with unsaved package-editor edits: Save / Discard / Cancel, asked over the editor's
     /// window when it is open, else over the main window. True when the tab may close (saved, discarded or nothing to
-    /// ask); the editor window then closes with the tab.
+    /// ask); the editor then closes with the tab's layout (saved with it where it was).
     /// </summary>
     public async Task<bool> ResolveUnsavedEditsAsync(bool quitting = false)
     {
@@ -447,7 +480,6 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
                     return false;
             }
         }
-        if (!quitting) editor.CloseWithoutAsking();
         return true;
     }
 
@@ -860,19 +892,8 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         DefaultPackages = () => Shell.Prefs.Get("DefPackages", null).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
         FormatOptions = () => AMud.App.Scripting.ScriptFormatOptions.From(Shell.Prefs),
         Claude = Shell.Claude,
-        AskClaude = (classPath, setting) => AskClaude(null, classPath, setting),
-        ClaudeChat = () => ClaudeChat,
-        ClaudePaneState = () => Shell.Preferences.Values.GetValueOrDefault(EditorClaudePaneKey),
-        SaveClaudePaneState = state =>
-        {
-            if (Shell.Preferences.Values.GetValueOrDefault(EditorClaudePaneKey) == state) return;
-            Shell.Preferences.Values[EditorClaudePaneKey] = state;
-            Shell.SavePreferences();
-        },
+        AskClaude = (classPath, setting) => AskClaude(null, classPath, setting, besideEditor: true),
     };
-
-    /// <summary>Where the package editor window's Claude pane was (the app preferences' value).</summary>
-    internal const string EditorClaudePaneKey = "EditorClaudePane";
 
     private void DetachScripting()
     {
@@ -1328,7 +1349,6 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         CloseSession();
         _session = null;
         if (_editor is { IsDirty: true }) Shell.Library.Save(_editor.Profile);
-        if (_editor is not null) Shell.Windows.CloseSettingsEditor(_editor); // kept hidden while the session was open
         Display.PropertyChanged -= OnDisplayChanged;
         Shell.ActiveSessionChanged -= OnShellActiveSessionChanged;
         Mapper.Attach(null);

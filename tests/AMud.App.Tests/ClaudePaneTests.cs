@@ -15,10 +15,9 @@ using Avalonia.VisualTree;
 namespace AMud.App.Tests;
 
 /// <summary>
-/// The Claude pane docked in the package editor window (where Ask Claude opens it: dock, Auto Hide, float, close, and
-/// where it was is remembered for the next editor window), and Claude's work kept off the UI thread: the tools answer
-/// while the UI thread is busy, and the UI thread's own part (the snapshot, the sandbox's copy) stays short with a large
-/// session.
+/// Claude's work kept off the UI thread: the tools answer while the UI thread is busy, and the UI thread's own part (the
+/// snapshot, the sandbox's copy) stays short with a large session. (The package editor's Ask Claude and the pane beside
+/// the editor: <see cref="PackageEditorToolTests"/>.)
 /// </summary>
 public class ClaudePaneTests(ITestOutputHelper output)
 {
@@ -33,87 +32,6 @@ public class ClaudePaneTests(ITestOutputHelper output)
             configure?.Invoke(p);
         });
         return (harness, tab, runner);
-    }
-
-    private static SettingsEditorWindow EditorWindow(SessionViewModel tab, TransportHarness harness)
-    {
-        tab.ShowSettingsEditorCommand.Execute(null);
-        Ui.Drain();
-        var window = new SettingsEditorWindow { DataContext = harness.Windows.SettingsEditors[^1], Width = 1300, Height = 800 };
-        window.Show();
-        Ui.Drain();
-        return window;
-    }
-
-    private static ClaudeChatView? Pane(Window window) =>
-        window.GetVisualDescendants().OfType<ClaudeChatView>().FirstOrDefault(v => v.IsEffectivelyVisible);
-
-    [AvaloniaFact]
-    public async Task Ask_Claude_in_the_editor_docks_the_pane_in_the_editor_window_with_the_keyboard_in_it()
-    {
-        var (harness, tab, _) = await StartAsync();
-        await using var _ = harness;
-        var window = EditorWindow(tab, harness);
-        var editor = (SettingsEditorViewModel)window.DataContext!;
-        Assert.Null(window.ClaudeDock); // no dock until Claude is used here: the editor is as it always was
-
-        editor.SelectItem(tab.Session!.Profile.Root.FindClass("Food")!);
-        editor.AskClaudeCommand.Execute(null);
-        await Ui.WaitUntil(() => Pane(window) is { } pane && ReferenceEquals(window.FocusManager?.GetFocusedElement(), pane.FindControl<TextBox>("InputBox")),
-            what: "the pane docked in the editor, its message box focused");
-        Assert.Equal(EditorPanePlacement.Right, window.ClaudeDock!.Placement);
-        Assert.False(tab.Layout.IsOpen(tab.Layout.Claude)); // not the session window's
-        Assert.Equal("Food", tab.ClaudeChat.SelectedClass);
-        // The editor's own panels still work (they kept their names and their data context).
-        Assert.Same(editor, window.FindControl<ListBox>("Tree")!.DataContext);
-        Assert.True(window.FindControl<ListBox>("Tree")!.IsEffectivelyVisible);
-
-        // Auto Hide, bottom, close: and the next editor window opens it where it was.
-        window.ClaudeDock.Pin();
-        Assert.Equal(EditorPanePlacement.Pinned, window.ClaudeDock.Placement);
-        window.ClaudeDock.Present(); // flies out
-        window.ClaudeDock.Dock(EditorPanePlacement.Bottom);
-        Assert.Equal(EditorPanePlacement.Bottom, window.ClaudeDock.Placement);
-        Ui.Drain();
-        Assert.NotNull(Pane(window));
-        window.Close();
-        Assert.StartsWith("Bottom;Bottom;", harness.ViewModel.Preferences.Values[SessionViewModel.EditorClaudePaneKey]);
-
-        var again = new SettingsEditorWindow { DataContext = editor, Width = 1300, Height = 800 };
-        again.Show();
-        Ui.Drain();
-        Assert.Equal(EditorPanePlacement.Bottom, again.ClaudeDock!.Placement);
-        again.ClaudeDock.Close();
-        Assert.Equal(EditorPanePlacement.Closed, again.ClaudeDock.Placement);
-        again.Close();
-        Assert.StartsWith("Closed;", harness.ViewModel.Preferences.Values[SessionViewModel.EditorClaudePaneKey]);
-
-        // Closed last time: a new editor window has no dock until Ask Claude.
-        var third = new SettingsEditorWindow { DataContext = editor, Width = 1300, Height = 800 };
-        third.Show();
-        Ui.Drain();
-        Assert.Null(third.ClaudeDock);
-        third.Close();
-    }
-
-    [AvaloniaFact]
-    public async Task The_pane_floats_from_the_editor_and_comes_back()
-    {
-        var (harness, tab, _) = await StartAsync();
-        await using var _ = harness;
-        var window = EditorWindow(tab, harness);
-        ((SettingsEditorViewModel)window.DataContext!).AskClaudeCommand.Execute(null);
-        Ui.Drain();
-        var dock = window.ClaudeDock!;
-        dock.Float();
-        Ui.Drain();
-        Assert.Equal(EditorPanePlacement.Floating, dock.Placement);
-        dock.Present(); // its window comes to the front
-        dock.Dock(EditorPanePlacement.Right);
-        Ui.Drain();
-        Assert.Equal(EditorPanePlacement.Right, dock.Placement);
-        Assert.Empty(dock.Root.Windows ?? []);
-        window.Close();
     }
 
     [AvaloniaFact]

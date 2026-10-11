@@ -11,10 +11,10 @@ namespace AMud.App.Docking;
 
 /// <summary>
 /// The dock layout of one session tab: the output document in the middle and the tools around it (the map, the named
-/// windows, the status strip, the button bar, the debugger), each of which can be docked at an edge, tabbed, floated,
-/// pinned or closed. Keeps the tools in step with the session (a #WIN creates a docked tool, #CLOSE removes it, the
-/// strips show while they have content, %autohide hides a window's tool), remembers where closed floating tools
-/// were, and converts the layout to and from <see cref="LayoutState"/> for the session's layout file.
+/// windows, the status strip, the button bar, the debugger, the Claude pane, the package editor), each of which can be
+/// docked at an edge, tabbed, floated, pinned or closed. Keeps the tools in step with the session (a #WIN creates a
+/// docked tool, #CLOSE removes it, the strips show while they have content, %autohide hides a window's tool), remembers
+/// where closed floating tools were, and converts the layout to and from <see cref="LayoutState"/> for the session's layout file.
 /// </summary>
 /// <remarks>
 /// The model is Dock's (<see cref="SessionDockFactory"/>); the view (<c>SessionView</c>) shows <see cref="Root"/> in a
@@ -57,6 +57,7 @@ public sealed class SessionLayout : ObservableObject
         Debugger = new DebuggerTool(session.Debugger);
         RoomPane = new RoomPaneTool(session.Mapper.RoomPane);
         Claude = new ClaudeTool(session.ClaudeChat);
+        Editor = new EditorTool { ConfirmClose = ConfirmEditorClose };
 
         Factory.DockableClosing += OnDockableClosing;
         Factory.DockableClosed += OnDockableClosed;
@@ -119,6 +120,9 @@ public sealed class SessionLayout : ObservableObject
     /// <summary>The Claude assistant's chat.</summary>
     public ClaudeTool Claude { get; }
 
+    /// <summary>The package editor (its view model is the session's, made when it is first opened).</summary>
+    public EditorTool Editor { get; }
+
     /// <summary>
     /// Every tool of the tab: the fixed ones (button bars 2 to 4 only while they have buttons or are open), then the
     /// named windows in the order they were created.
@@ -129,6 +133,7 @@ public sealed class SessionLayout : ObservableObject
             .Append(Debugger)
             .Append(RoomPane)
             .Append(Claude)
+            .Append(Editor)
             .Concat(_session.NamedWindows.Select(WindowTool).OfType<SessionTool>());
 
     /// <summary>Tools shown whenever they have something to show (the strips and the status window), unless closed.</summary>
@@ -153,6 +158,7 @@ public sealed class SessionLayout : ObservableObject
         ToolIds.Debugger => Debugger,
         ToolIds.RoomPane => RoomPane,
         ToolIds.Claude => Claude,
+        ToolIds.Editor => Editor,
         _ when ButtonBars.FirstOrDefault(b => b.Id == id) is { } bar => bar,
         _ => _windowTools.GetValueOrDefault(id),
     };
@@ -172,7 +178,7 @@ public sealed class SessionLayout : ObservableObject
         {
             if (_locked == value) return;
             _locked = value;
-            foreach (var tool in new SessionTool[] { Map, StatusStrip, StatusWindow, Debugger, RoomPane, Claude }.Concat(ButtonBars).Concat(_windowTools.Values)) tool.SetLocked(value);
+            foreach (var tool in new SessionTool[] { Map, StatusStrip, StatusWindow, Debugger, RoomPane, Claude, Editor }.Concat(ButtonBars).Concat(_windowTools.Values)) tool.SetLocked(value);
             OnPropertyChanged();
         }
     }
@@ -207,6 +213,8 @@ public sealed class SessionLayout : ObservableObject
     public void Show(SessionTool tool, bool activate = true)
     {
         if (_frozen) return;
+        // The package editor is made (or brought up to date) as it opens; without a session it does not open.
+        if (tool is EditorTool && Locate(tool) is null && _session.PrepareSettingsEditor() is null) return;
         _userClosed.Remove(tool.Id);
         if (tool is NamedWindowTool { Window.IsHidden: true } named) named.Window.IsHidden = false; // unhides it
         if (_hidden.ContainsKey(tool)) Unhide(tool);
@@ -393,6 +401,52 @@ public sealed class SessionLayout : ObservableObject
         Show(tool);
         if (Locate(tool) is { Pinned: true, Hidden: false } location && location.Root.PinnedDock?.VisibleDockables?.Contains(tool) != true)
             Factory.PreviewPinnedDockable(tool);
+    }
+
+    /// <summary>
+    /// Presents <paramref name="tool"/> (<see cref="Present"/>); when it is closed it opens beside
+    /// <paramref name="anchor"/> rather than at its home: in the anchor's floating window, or beside the anchor where the
+    /// anchor is docked in the tool's home dock (it would be a tab behind it there), split off to the right. The package
+    /// editor's Ask Claude: the Claude pane opens beside the editor, and stays there (it can be dragged out, or another
+    /// tool into the editor's window, as in any floating window).
+    /// </summary>
+    public void PresentBeside(SessionTool tool, SessionTool anchor)
+    {
+        if (_frozen) return;
+        if (Locate(tool) is null && !_hidden.ContainsKey(tool)
+            && Locate(anchor) is { Hidden: false, Pinned: false, Dock: IDock dock } at && dock.Owner is IDock
+            && (at.Window is not null || dock.Id == DockedHome(tool)))
+        {
+            _userClosed.Remove(tool.Id);
+            _floatingWhenClosed.Remove(tool.Id);
+            _suppress++;
+            try { SplitBeside(tool, dock); }
+            finally { _suppress--; }
+            Activate(tool);
+            RaiseChanged();
+            return;
+        }
+        Present(tool);
+    }
+
+    /// <summary>Puts <paramref name="tool"/> in a dock of its own at the right of <paramref name="beside"/> (a split of its window).</summary>
+    private void SplitBeside(SessionTool tool, IDock beside)
+    {
+        if (tool.OriginalOwner is not null) tool.OriginalOwner = null;
+        var dock = NewToolDock(null, "right");
+        dock.VisibleDockables!.Add(tool);
+        tool.Owner = dock;
+        tool.Factory = Factory;
+        dock.ActiveDockable = tool;
+        var share = beside.Proportion;
+        Factory.SplitToDock(beside, dock, DockOperation.Right);
+        // The anchor (the editor) keeps most of the width: 64 % of what it had, the tool the rest.
+        if (beside.Owner is IProportionalDock split && ReferenceEquals(dock.Owner, split))
+        {
+            var room = double.IsFinite(share) && split.VisibleDockables?.Count(d => d is not IProportionalDockSplitter) > 2 ? share : 1;
+            beside.Proportion = room * 0.64;
+            dock.Proportion = room * 0.36;
+        }
     }
 
     /// <summary>
@@ -854,6 +908,7 @@ public sealed class SessionLayout : ObservableObject
 
     private void PlaceDocked(SessionTool tool, string dockId, bool activateIfFirst = false)
     {
+        if (!HasContent(tool)) return;
         if (Locate(tool) is { } location) RemoveFromLayout(tool, location);
         if (tool.OriginalOwner is not null) tool.OriginalOwner = null;
         var dock = FindMainDock(dockId) as IDock ?? CreateHomeDock(dockId);
@@ -863,6 +918,7 @@ public sealed class SessionLayout : ObservableObject
 
     private void OpenFloating(SessionTool tool, WindowBounds bounds)
     {
+        if (!HasContent(tool)) return;
         if (Locate(tool) is { } location) RemoveFromLayout(tool, location);
         if (tool.OriginalOwner is not null) tool.OriginalOwner = null;
         var window = Factory.CreateWindowFrom(tool);
@@ -883,6 +939,21 @@ public sealed class SessionLayout : ObservableObject
         Factory.AddWindow(Root, window);
         window.Present(false);
         if (window.Layout is { } layout) Factory.SetFocusedDockable(layout, tool);
+    }
+
+    /// <summary>The tool has something to show: the package editor needs the session's editor (made now if need be).</summary>
+    private bool HasContent(SessionTool tool) => tool is not EditorTool { Editor: null } || _session.PrepareSettingsEditor() is not null;
+
+    /// <summary>
+    /// The package editor's ×, its menu's Close and its window's close button: with unsaved edits, Save / Discard / Cancel
+    /// first (the editor's Close; the answer closes it, or Cancel keeps it open). Not while the layout is being replaced or
+    /// the tab is closing (the tab asked already).
+    /// </summary>
+    private bool ConfirmEditorClose()
+    {
+        if (_frozen || _suppress > 0 || Editor.Editor is not { } editor || editor.CanCloseNow) return true;
+        _ = editor.CloseCommand.ExecuteAsync(null);
+        return false;
     }
 
     /// <summary>Takes a tool out of wherever it is, closing its floating window when that leaves it empty.</summary>
@@ -1137,6 +1208,7 @@ public sealed class SessionLayout : ObservableObject
         ToolKind.Debugger => new WindowBounds { Width = 760, Height = 460 },
         ToolKind.RoomPane => new WindowBounds { Width = 440, Height = 360 },
         ToolKind.Claude => new WindowBounds { Width = 460, Height = 640 },
+        ToolKind.Editor => new WindowBounds { Width = 1180, Height = 780 }, // cMUD's editor window
         ToolKind.StatusStrip or ToolKind.ButtonBar => new WindowBounds { Width = 520, Height = 90 },
         ToolKind.StatusWindow => new WindowBounds { Width = 260, Height = 300 },
         _ => new WindowBounds { Width = 520, Height = 320 },
@@ -1276,7 +1348,7 @@ public sealed class SessionLayout : ObservableObject
                 documents.VisibleDockables = Factory.CreateList<IDockable>();
                 if (used.Add(Output)) documents.VisibleDockables.Add(Output);
                 foreach (var item in node.Items ?? [])
-                    if (FindTool(item.Id) is { } tool && used.Add(tool)) documents.VisibleDockables.Add(tool);
+                    if (FindTool(item.Id) is { } tool && HasContent(tool) && used.Add(tool)) documents.VisibleDockables.Add(tool);
                 documents.ActiveDockable = documents.VisibleDockables.FirstOrDefault(d => d.Id == node.Active) ?? Output;
                 return documents;
             }
@@ -1286,7 +1358,7 @@ public sealed class SessionLayout : ObservableObject
                 if (node.Proportion is { } proportion) dock.Proportion = proportion;
                 foreach (var item in node.Items ?? [])
                 {
-                    if (FindTool(item.Id) is not { } tool || !used.Add(tool)) continue;
+                    if (FindTool(item.Id) is not { } tool || !HasContent(tool) || !used.Add(tool)) continue;
                     dock.VisibleDockables!.Add(tool);
                     if (item.Pinned is not null) pins.Add(tool);
                 }

@@ -32,7 +32,7 @@ client session gets both script engines (see *Scripting* below).
 | `Controls/` | `ButtonCanvas` (buttons at their Left and Top: Auto Position off, floating buttons), `MudTextView` (virtualized output renderer), `MudOutputView` (scroll bar, split-screen scrollback, "more below" indicator, NAWS size, the VT100 status panes and full screen), `CommandTextBox`, `ScriptEditor` (AvaloniaEdit wrapper: highlighting with the editor colour preferences, error underlines, caret, completion, the hint line, folding with indentation guides, brace matching, F1), `StyledTextBlock` (a `StyledLine` in a `TextBlock` with clickable MXP links: status items, the status window), `KeyCaptureBox` (the map control is `AMud.Mapper.UI.MapView`) |
 | `ViewModels/` | `MainWindowViewModel` (the window: session tabs, menu commands), `SessionViewModel` (+ `SessionViewModel.Features.cs`, `SessionViewModel.AutoLog.cs`, `SessionViewModel.Preferences.cs`, `SessionViewModel.Reconnect.cs` (auto-reconnect), `SessionViewModel.Output.cs` (timestamps, links, the output's right-click menu), `SessionViewModel.CommandLine.cs` (the parse toggle, F1, Ctrl+K, the history and window Tab expansions), `SessionViewModel.Debugger.cs` (the debugger's sources), `SessionViewModel.Layouts.cs` (Load/Save Layout), `SessionViewModel.Windows.cs` (#MAKEWINDOW, a capture window's command line and status bar), `SessionViewModel.QuickCreate.cs` (a trigger or alias from the selection, Define Macro, Record Path): one tab), `DefineMacroViewModel`, `CommandLineClock` (the command line's clock and the column number), `ExportSettingsViewModel` (File › Export Settings), `ScriptCheck` + `ScriptCheckViewModel` (the syntax check and the Syntax and Compatibility Report; + `SettingsEditorViewModel.SyntaxCheck.cs`: Ctrl-K in the editor), `DisplaySettings`, `FindViewModel`, `DebuggerViewModel`, `HelpViewModel`, `CommandInputViewModel`, `SessionsViewModel`/`ProfileItemViewModel`, `AutoLogWizardViewModel` (+ `IAutoLogDialogs`), `SettingsEditorViewModel` (+ `.Panels.cs`: tabs, filters, packages, XML; `.Undo.cs`: Undo and Redo; `.TreeMenu.cs`: the tree's right-click menu, with `DestinationPickerViewModel` for its Copy to / Move to) + `SettingNodes.cs` (one node VM per `SettingKind`, drafts) + `SettingTreeRows` (the tree flattened into the rows the window lists) + `SettingEditorSupport.cs` (`SettingFactory`, `SettingSnapshot`), `CompiledCode.cs` (`ScriptAnalysis`, `LuaSyntax`, `AstPrinter`), `PatternWizardViewModel`, `TriggerTesterViewModel` (+ `PatternTesting`: the Test Pattern tab), `ScriptWizardViewModel` (+ the step view models), `MapperViewModel` (wraps Mapper.UI's `MapViewModel`; + `.Features.cs`: location markers, Merge Rooms, favourites, room and zone scripts, image export; + `.Menu.cs`: the map panel's cMUD menus), `MapperWindows.cs` (`MapPropertiesViewModel`, `PortalsViewModel`, `RoomListViewModel`: Map Properties, Portals, the spreadsheet view), `MapperDialogs.cs` (`IMapperDialogs`, `ZonePropertiesViewModel`, `MoveRoomsViewModel`, search/zone-list/colour items), `RoomPropertiesViewModel`, `ReportViewModel` (a text report to copy or save: the Compatibility Report), `PreferencesViewModel` (+ `PreferenceItems.cs`: one editor view model per kind of value, the category nodes), `ButtonBarItemViewModel` (+ `ButtonMenuItemViewModel`, `ButtonStateViewModel`), `ButtonBarViewModel` (one of the four bars; + `ButtonStackViewModel`, `ButtonBarGaugeViewModel`, `ButtonAppearance`: cMUD's button options), `SessionUi` (the `IClientUi`), `NamedWindowViewModel`, `StatusStripViewModel` (+ `GaugeViewModel`, `StatusItemViewModel`, `StatusWindowViewModel`), `SessionViewModel.StatusBar.cs` (MXP gauges and stats, the timers, the button bars, the named windows' display) |
 | `Docking/` | `SessionLayout` (a tab's dock layout: the output document and the tools around it), `SessionTools` (the dockables: `OutputDocument`, `MapTool`, `NamedWindowTool`, `StatusStripTool`, `StatusWindowTool`, four `ButtonBarTool`s, `DebuggerTool`; tool and dock ids), `SessionDockFactory` (Dock's factory per tab), `LayoutState` (the saved layout, `ILayoutStore`, `FileLayoutStore`, `MemoryLayoutStore`, source-generated JSON; named layouts and the default layout), `MakeWindowOptions` (#MAKEWINDOW's options and coordinates), `CmudLayoutImport` (cMUD `.xly` files), `DockSetup` (app-wide Dock settings) |
-| `Views/` | `SessionView` (one tab's content: a `DockControl`), `OutputDocumentView` (find bar, output, #MESSAGE, #IMAGE, command line), the tool views (`NamedWindowView`, `StatusStripView`, `StatusWindowView`, `ButtonBarView`, `DebuggerView`; the map is `MapPanel`), `DockViewLocator` (builds them), `ToolHostWindow` (a floating tool's window), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `HelpWindow`, `SettingsEditorWindow` (+ `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `TriggerTesterView`, `ScriptWizardView`, `PackageEditorTreeMenu` and `SettingDestinationPicker`: the tree's right-click menu), `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `MapPropertiesWindow`, `PortalsWindow`, `RoomListWindow`, `PreferencesWindow`, `ReportWindow`, `ExportSettingsWindow`, `ScriptCheckWindow`, `McpEditorWindow`, `DefineMacroWindow`, `WindowOptionsWindow`), `MapPanel` (mapper menu bar, main toolbar, zone row, Draw toolbar, nearby pane, room search, map, status bar with the tracker, hints and direction queue; docked or floating), `MainMenu` and `PackageEditorMenu` (the NativeMenu builders of the session window and the package editor; + `ScriptMenuBar`: the session window's Scripts menu; `NativeMenuMirror`: the map panel's menu copied to a floating map window's macOS menu bar), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
+| `Views/` | `SessionView` (one tab's content: a `DockControl`), `OutputDocumentView` (find bar, output, #MESSAGE, #IMAGE, command line), the tool views (`NamedWindowView`, `StatusStripView`, `StatusWindowView`, `ButtonBarView`, `DebuggerView`; the map is `MapPanel`), `DockViewLocator` (builds them), `ToolHostWindow` (a floating tool's window), windows (`MainWindow`, `SessionsWindow`, `AutoLogWindow`, `HelpWindow`, `SettingsEditorView` (the package editor's pane: the session's Package Editor tool, and `SettingsEditorWindow`'s content, a window of its own for the tests; + `SettingEditorTemplates.axaml`, `NodeTemplateSelector`, `PatternWizardView`, `TriggerTesterView`, `ScriptWizardView`, `PackageEditorTreeMenu` and `SettingDestinationPicker`: the tree's right-click menu), `RoomPropertiesWindow`, `ZonePropertiesWindow`, `MoveRoomsWindow`, `MapPropertiesWindow`, `PortalsWindow`, `RoomListWindow`, `PreferencesWindow`, `ReportWindow`, `ExportSettingsWindow`, `ScriptCheckWindow`, `McpEditorWindow`, `DefineMacroWindow`, `WindowOptionsWindow`), `MapPanel` (mapper menu bar, main toolbar, zone row, Draw toolbar, nearby pane, room search, map, status bar with the tracker, hints and direction queue; docked or floating), `MainMenu` and `PackageEditorMenu` (the NativeMenu builders of the session window and the package editor; + `ScriptMenuBar`: the session window's Scripts menu; `NativeMenuMirror`: the map panel's menu copied to a floating map window's macOS menu bar; `PaneMenuItems`: the package editor's menus as its own row; `FocusedPaneMenuBar`: the docked editor's menus as the session window's macOS menu bar while it has the keyboard), `WindowService` (implements `IWindowService`, `IScriptDialogService` and, in `WindowService.Mapper.cs` and `WindowService.AutoLog.cs`, `IMapperDialogs` and `IAutoLogDialogs`), `ScriptDialogs` (the #PROMPT/#PICK/#YESNO windows), converters, `DevScreenshotTour` |
 | `Claude/` | the Claude assistant (see *The Claude assistant*): `ClaudeLocator` + `ClaudeIntegration` (finding `claude`), `ClaudeArguments` (the command line), `ClaudeRunner` (`IClaudeRunner`, `ClaudeProcessRunner`: stream-json), `McpBridge` + `McpBridgeHost` (the relay and its Unix domain socket), `AmudMcpServer` (the tools), `ClaudeContext` (the snapshot, `ScrollbackMasker`), `ClaudeReference` (the documentation), `ClaudeProposals` (proposals to settings), `ClaudeSimulator` (the sandbox), `ClaudeLiveSession` (Allow / Deny for the live session), `ClaudeProbe` (probes: watchers, the collector, the per-conversation results), `ClaudePrompts` |
 | `Services/` | `IProfileStore` + `NativeProfileStore` (session folders, AMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`SessionPaths`/`SessionFolders` (where data lives), `AppDataMigration` (the old app-data folder), `PackageLibrary` (shared packages), `PackageExport` (writing a package back, exports), `PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles`, `CrashReporter` (crash and error logs, the abnormal-exit notice), `BackgroundActivity` (no App Nap while connected), `CmudConfigColors` (an imported package's window colours from its `config` rows) |
 | `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark), the dock chrome's `Dock*` tokens included; `Controls.axaml` — control styles referencing those resources; `Dock.axaml` — the dock chrome (tool menu, document tabs, floating windows, splitters); `ToolbarIcons.axaml` — the main toolbar's icons; `EditorIcons.axaml` — the package editor's setting-kind, toolbar and right-click menu icons |
@@ -990,14 +990,29 @@ Alt+Left and Alt+Right elsewhere) go through the topics read, as a browser does 
 it; the search's first match is not a step). "Search the online cMUD help" opens zuggsoft's knowledge base
 (`https://www.zuggsoft.com/kb/cmud?search=…`), which is also used when the reference is missing.
 
-**Package editor** (`SettingsEditorWindow`, `SettingsEditorViewModel`; View › All Settings, ⇧⌘E, #EDITOR) —
+**Package editor** (`SettingsEditorView`, `SettingsEditorViewModel`; View › All Settings, ⇧⌘E, #EDITOR) —
 modelled on cMUD's Package Editor (its layout and workflow, restyled to the aMUD theme, dark or light):
 
-* **Window chrome**: on macOS the editor has no separate title bar, as the main window: the client area extends under
-  it (`ExtendClientAreaToDecorationsHint`, a 40 px title bar) and the toolbar row is the title bar — room on the left for
-  the traffic lights (`Window.mac`), the window title in its free space (hidden rather than cut to "…" when the toolbar
-  leaves too little room), and its empty parts drag the window (`BeginMoveDrag`; a double-click zooms). Windows and
-  Linux keep the platform title bar, with the menu bar in the window under it (`NativeMenuBar`), as the main window.
+* **A dock tool** (`EditorTool`, Layout › Panels › Package Editor): the editor is a pane of the session's layout like the
+  map or the Claude pane. The first time it opens in a window of its own (1180×780, cMUD's editor size; its tool header
+  is the title bar on macOS); it docks in the session's window (dragged onto a dock target, or the header's ▾ › Dock
+  At), tabs with other tools, auto-hides, floats again, and other tools dock into its window (the Claude pane beside it,
+  for one). Where it is goes with the session's layout (`layout.json`; a saved layout with the editor open opens it
+  again there, the editor made then). Opening it (the menus, the toolbar, ⇧⌘E, #EDITOR, a setting's Open in Editor, a
+  syntax problem, Claude's Apply) shows it where it was, in front, with the keyboard in its tree
+  (`SettingsEditorViewModel.RequestFocus`). Closing the tool keeps the editor (`SessionViewModel.PrepareSettingsEditor`:
+  one per session, kept while it is open, brought up to date with `Sync` as it opens again) and its view (the pane is
+  made once per tool and moves into each new place: `DockViewLocator.EditorShell`), so it opens again at once; the
+  session closing closes it with its other floating windows. Closing it with unsaved edits (its ×, its menu's Close,
+  its window's close button, File › Close) asks Save / Discard / Cancel first (`EditorTool.ConfirmClose`,
+  `SessionDockFactory.OnWindowClosing`); Cancel keeps it open. Its dialogs (questions, prompts, pickers, Package
+  Properties, the colour picker) open over the window it is in.
+* **Keys**: the editor's shortcuts are its own while the keyboard is in it, wherever it is docked
+  (`SettingsEditorView.HandleKey`, tunnelling down to the focused control inside the pane): the session's macros and
+  command line do not get them (`MainWindow.IsKeyOwningPaneFocused`; typing in the tree is not sent to the command
+  line), and with the keyboard in the command line the editor gets none. Every menu item's shortcut works from the pane
+  too, whether its menus are a menu bar or its own row (a text box or script keeps its own Cut, Copy, Paste, Select All,
+  Undo and Redo).
 * **Icons** (`Styles/EditorIcons.axaml`, `Views/SettingKindIcons.cs`): every setting kind has a silhouette drawn as the
   main toolbar's (24×24, one colour, `PathIcon`): a folder for a class, `>_` for an alias, a lightning bolt for a
   trigger, `@` for a variable, a clock for an alarm, a key cap for a macro, a push button, a bell for an event, two
@@ -1033,8 +1048,12 @@ modelled on cMUD's Package Editor (its layout and workflow, restyled to the aMUD
   Back ⌘[ / Forward ⌘], and the arrows at the left of the editor's header) go through the settings the links left and
   reached, as a browser's history; settings deleted meanwhile are skipped.
 
-* **Menu bar** (`PackageEditorMenu`; the macOS menu bar while the editor is the key window, `NativeMenuBar` in the window
-  on Windows and Linux), laid out as cMUD's Package Editor menus. Switches are check items and choices radio items,
+* **Menu bar** (`PackageEditorMenu`), laid out as cMUD's Package Editor menus. On macOS it is the menu bar of the editor's
+  floating window (`ToolHostWindow.UpdateMenuBar`, the mapper's mechanism: one menu bar per window, the pane's items
+  shown and the session's hidden; with the Claude pane beside the editor the pane with the keyboard decides, so the
+  session's menus come back while typing to Claude), and of a session window while the editor docked in it has the
+  keyboard (`FocusedPaneMenuBar`, which also keeps the session's ⌘S, ⌘W, ⌘K… off the editor). Docked, and on Windows
+  and Linux, it is also a row at the top of the pane (`PaneMenuItems`: the same items, the shortcuts shown). Switches are check items and choices radio items,
   refreshed as a menu opens and as the editor changes. **File**: New Package…, Open… (⌘O; Load Package…), Save (⌘S),
   Save Package As… (the package tab's settings as a `.pkg`, cMUD XML or `.json`; a loaded package then uses the new
   file, as in cMUD: the session's package list names it and Save writes there, `PackageLoader.ReplaceEntry`; the
@@ -1644,7 +1663,7 @@ activated makes its session the active one, the main window activated makes the 
 own copy) and keys typed in a window reach that window's session (`MainWindow.RouteSessionKey`: macros, the command line,
 character mode). Choosing another session (a tab, Ctrl+Tab, Next Window, the Window menu's list, `name:command`) brings its
 window forward. Dialogs (Preferences, pickers, #PROMPT) are owned by the active session's window
-(`WindowService.Owner`); the package editor and other windows that stay open are the main window's. The main window
+(`WindowService.Owner`); windows that stay open (Help, the Syntax and Compatibility Report) are the main window's, and the package editor is a tool of its session's layout (its dialogs over the window it is in). The main window
 always has a tab: tearing its last one off leaves an empty tab there, which merging a session back removes. Where the
 window is (`SessionViewModel.OwnWindowBounds`, and whether it is maximised) is saved with the session's layout
 (`LayoutState.SessionWindow`, in `layout.json`; not in a default layout) and the session opens in its own window there
@@ -1805,12 +1824,12 @@ is masked in simulations.
 ### The pane (`ClaudeChatViewModel`, `Views/ClaudeChatView.axaml`)
 
 A session dock tool (`ClaudeTool`, Tools › Claude Assistant, Layout › Panels; docked at the right by default, it floats,
-auto-hides and is saved with the layout like the others), and dockable in the **package editor window** too
-(`EditorDockLayout`: the editor's panels become the document of a small dock layout the first time Claude is used there;
-the pane docks at the right or the bottom, auto-hides or floats; where it was is kept in the app preferences,
-`EditorClaudePane`). Ask Claude… in the editor (the toolbar's ✦ button, Edit › Ask Claude…, the tree's menu) opens it
-docked in the editor, about the selected class and setting; `#CLAUDE [text]` and Tools › Claude Assistant open the
-session window's. Either way the pane comes to the front (an Auto Hide pane flies out, a floating one becomes the key
+auto-hides and is saved with the layout like the others): one pane, one conversation list, per session. Ask Claude… in
+the package editor (the toolbar's ✦ button, Edit › Ask Claude…, the tree's menu) opens it about the selected class and
+setting; closed, it opens beside the editor (`SessionLayout.PresentBeside`: split off to the right in the editor's
+floating window, or beside the editor where it is docked in the pane's home dock, rather than as a tab behind it), and
+it stays where the user puts it (dragged out, docked in the main window, tabbed). `#CLAUDE [text]` and Tools › Claude
+Assistant open it where it is (at its home when closed). Either way the pane comes to the front (an Auto Hide pane flies out, a floating one becomes the key
 window) with the keyboard in the message box. Enter sends, ⇧Enter is a new line. A conversation goes on across messages
 (`--resume`) until New chat; Cancel kills the CLI. Claude's text and a line of what it is doing come in as it works;
 proposals, simulations and confirmations are cards. Claude's text is Markdown, rendered by `Controls/MarkdownView`
@@ -1951,8 +1970,7 @@ transcript is how you check what happened.
   (`ClaudeMcpServerTests`); proposals into settings (`ClaudeProposalTests`); the sandbox, which never touches the live
   transport or profile, and the live gate, through which every live tool goes (Deny sends nothing, Allow exactly what
   was shown; `ClaudeSandboxTests`); the pane, Ask Claude, `#CLAUDE`, drafts with Save and Revert, Allow/Deny, a script
-  that cannot approve, the Agents page (`ClaudeAssistantUiTests`); the pane docked in the editor window and the work kept
-  off the UI thread (`ClaudePaneTests`); changes and deletions of existing settings by id, the language preference and the
+  that cannot approve, the Agents page (`ClaudeAssistantUiTests`); the work kept off the UI thread (`ClaudePaneTests`); changes and deletions of existing settings by id, the language preference and the
   diff (`ClaudeEditTests`); the Markdown parser and view (`MarkdownTests`);
 * output batching and ordering, from worker threads and from the UI thread;
 * the flood measurement;
@@ -2076,6 +2094,14 @@ transcript is how you check what happened.
   setting, a class and a loaded package by Shift-dragging; and cMUD's
   sample packages from `references/` (skipped when absent) imported through `CmudImportService` and opened in the
   editor: every panel renders, every script compiles without errors, and renders of each kind are written;
+* the package editor as a dock tool (`PackageEditorToolTests`): floating by default at cMUD's size with the keyboard in
+  its tree, closing and opening again with the same editor and view (brought up to date), docked in the session's
+  window with its own menu row (shortcuts shown, not hot keys) and floating again, its place saved and restored with the
+  layout (floating with its bounds, docked, an old layout without it), Ask Claude opening the session's one Claude pane
+  beside it (in its window; beside it rather than behind it in the right dock; staying where it was moved), the macOS
+  menu bar (the editor's while it floats, the session's while Claude beside it has the keyboard, the session window's
+  while the docked editor has it), Save / Discard / Cancel on closing its tool and its window, its shortcuts from the
+  pane and none from the command line, and renders floating, with Claude and docked in both themes;
 * the package editor's menu bar (`PackageEditorMenuTests`): cMUD's menus and items by name, no item without a command
   or submenu, the left-out items absent, no F-keys and no shortcut on Delete Setting; switches as check items and
   choices as radio items whose marks follow the editor; Enabled, copy/cut/paste as XML (the focused text box keeps its

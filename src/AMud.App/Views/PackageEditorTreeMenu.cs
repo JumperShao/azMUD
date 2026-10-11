@@ -36,7 +36,8 @@ namespace AMud.App.Views;
 /// </summary>
 public static class PackageEditorTreeMenu
 {
-    public static ContextMenu Build(SettingsEditorViewModel vm, Window? lifetime = null)
+    /// <summary>The tree's menu for <paramref name="vm"/>; <paramref name="subscription"/> stops it following the editor.</summary>
+    public static ContextMenu Build(SettingsEditorViewModel vm, out IDisposable subscription)
     {
         var menu = new ContextMenu();
         menu.Classes.Add("treeMenu");
@@ -95,12 +96,11 @@ public static class PackageEditorTreeMenu
             else if (e.PropertyName == nameof(SettingsEditorViewModel.IsClaudeAvailable)) Refresh();
         }
         vm.PropertyChanged += OnEditorChanged;
-        if (lifetime is not null)
-            lifetime.Closed += (_, _) =>
-            {
-                vm.PropertyChanged -= OnEditorChanged;
-                if (watched is not null) watched.PropertyChanged -= OnNodeChanged;
-            };
+        subscription = new PackageEditorMenu.Unsubscriber(() =>
+        {
+            vm.PropertyChanged -= OnEditorChanged;
+            if (watched is not null) watched.PropertyChanged -= OnNodeChanged;
+        });
         // Opening comes with a right-click, Opened however the menu is opened.
         void OnOpening()
         {

@@ -12,8 +12,8 @@ namespace AMud.App.Views;
 
 /// <summary>
 /// The OS window of a floating dock tool (a Dock <see cref="HostWindow"/>): owned by the main window (so it stays in
-/// front of it and closes with it), titled after its tool ("Map — Aardwolf"), with the app's menu (the mapper's menus on
-/// macOS while it shows the map: <see cref="UpdateMenuBar"/>), sharing its
+/// front of it and closes with it), titled after its tool ("Map — Aardwolf"), with the app's menu (the mapper's or the
+/// package editor's menus on macOS while it shows the map or the editor: <see cref="UpdateMenuBar"/>), sharing its
 /// session's view cache, and kept on a screen when a saved position is no longer on one. Its tool headers get a Stay on
 /// Top pin (<see cref="StayOnTopButton"/>): <see cref="IsStayOnTop"/> follows the layout's window
 /// (<see cref="IDockWindow.Topmost"/>, saved with its bounds), and its opacity follows the window's Transparency
@@ -92,11 +92,21 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
                 MarkTitleBars();
                 UpdateMenuBar();
             };
+            // The keyboard moving between panes (the editor and the Claude pane side by side) changes the menu bar too.
+            AddHandler(GotFocusEvent, (_, _) => UpdateMenuBar(), Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
             AddHandler(DoubleTappedEvent, OnHeaderDoubleTapped);
         }
-        // Keys typed here reach the macros and the command line as in the main window (tunnelling, so macros come first).
-        AddHandler(KeyDownEvent, (_, e) => MainWindow.Of(MainOwner)?.RouteFloatingKey(e, this), Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        AddHandler(TextInputEvent, (_, e) => MainWindow.Of(MainOwner)?.RouteFloatingText(e, this), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        // Keys typed here reach the macros and the command line as in the main window (tunnelling, so macros come first);
+        // the package editor's window keeps them for the editor while nothing in it has the keyboard yet.
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (!GiveKeyToEditor(e)) MainWindow.Of(MainOwner)?.RouteFloatingKey(e, this);
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(TextInputEvent, (_, e) =>
+        {
+            if (NothingFocused && ShownEditor() is not null) return;
+            MainWindow.Of(MainOwner)?.RouteFloatingText(e, this);
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         // A floating panel activated: its session is the one the menus and the keys act on (not while its window is being
         // shown for a tab the main window does not show: it hides again at once).
         Activated += (_, _) =>
@@ -132,7 +142,7 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
 
     /// <summary>
     /// The menu bar of the window's session (the app's menus, acting on its session; <see cref="MainMenu"/>), which the
-    /// window has unless it shows the map on macOS (<see cref="UpdateMenuBar"/>).
+    /// window has unless it shows the map or the package editor on macOS (<see cref="UpdateMenuBar"/>).
     /// </summary>
     public NativeMenu? SessionMenu
     {
@@ -140,7 +150,7 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
         set
         {
             _sessionMenu = value;
-            if (!MapMenuInMenuBar)
+            if (!MenusInMenuBar)
             {
                 NativeMenu.SetMenu(this, value);
                 return;
@@ -157,15 +167,18 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
     private NativeMenu? _sessionMenu;
     private List<NativeMenuItemBase> _sessionItems = [];
 
-    /// <summary>The map panel whose menus are the menu bar (macOS), its copy of them, and their items in the bar.</summary>
-    private MapPanel? _mapPanel;
-    private NativeMenuMirror? _mapMirror;
-    private List<NativeMenuItemBase> _mapItems = [];
+    /// <summary>
+    /// The pane whose menus are the menu bar (macOS: the map panel or the package editor), what keeps its copy of them
+    /// following it, and their items in the bar.
+    /// </summary>
+    private Control? _menuPane;
+    private IDisposable? _paneMenus;
+    private List<NativeMenuItemBase> _paneItems = [];
 
     /// <summary>
     /// The window's one menu bar (macOS). Avalonia's macOS menu exporter cannot give a window another
     /// <see cref="NativeMenu"/> once it has one ("The menu being updated does not match"), so the session's menus and
-    /// the mapper's are both in this one and shown or hidden.
+    /// the pane's (the mapper's, the package editor's) are all in this one and shown or hidden.
     /// </summary>
     private NativeMenu Bar
     {
@@ -185,35 +198,78 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
     /// <summary>
     /// On macOS the menu bar at the top of the screen is the key window's, so a floating window showing the map has
     /// cMUD's mapper menus there (File, Edit, View, Zone, Actions, Config, Help, from the panel's own menu, which hides
-    /// while the panel is in a floating window: <see cref="MapPanel"/>), and a Window menu (Minimize, Zoom, the session's
-    /// window). Showing another tool (another tab of a tabbed dock), it has the session's menu bar
-    /// (<see cref="SessionMenu"/>). The application menu (aMUD › About, Preferences, Quit) stays, as it is the
-    /// application's. Windows and Linux: a floating window has no menu bar of its own, and the map keeps its menu in
-    /// the panel.
+    /// while the panel is in a floating window: <see cref="MapPanel"/>), one showing the package editor its menus (File,
+    /// Edit, View, Editor, Help: <see cref="SettingsEditorView.CreateMenuBarItems"/>), and either a Window menu after them
+    /// (Minimize, Zoom, the session's window). With both in the window, or another pane beside them, the pane with the
+    /// keyboard decides (<see cref="MenuPane"/>): the Claude pane, the status window and the others have the session's
+    /// menu bar (<see cref="SessionMenu"/>), as the window does when it shows another tool (another tab of a tabbed dock).
+    /// The application menu (aMUD › About, Preferences, Quit) stays, as it is the application's. Windows and Linux: a
+    /// floating window has no menu bar of its own, and the map and the editor keep their menus in the pane.
     /// </summary>
     internal void UpdateMenuBar()
     {
-        if (!MapMenuInMenuBar) return;
-        var panel = IsVisible
-            ? DockChrome().OfType<MapPanel>().FirstOrDefault(p => p.IsEffectivelyVisible)
-            : null;
-        if (!ReferenceEquals(panel, _mapPanel))
+        if (!MenusInMenuBar) return;
+        var pane = IsVisible ? MenuPane() : null;
+        if (!ReferenceEquals(pane, _menuPane))
         {
-            foreach (var item in _mapItems) Bar.Items.Remove(item);
-            _mapItems = [];
-            _mapMirror?.Dispose();
-            _mapMirror = null;
-            _mapPanel = panel;
-            if (panel is not null)
+            foreach (var item in _paneItems) Bar.Items.Remove(item);
+            _paneItems = [];
+            _paneMenus?.Dispose();
+            _paneMenus = null;
+            _menuPane = pane;
+            switch (pane)
             {
-                _mapMirror = new NativeMenuMirror(panel.Menu);
-                _mapItems = [.. _mapMirror.Items, BuildWindowMenu()];
-                foreach (var item in _mapItems) Bar.Items.Add(item);
+                case MapPanel map:
+                    var mirror = new NativeMenuMirror(map.Menu);
+                    _paneMenus = mirror;
+                    _paneItems = [.. mirror.Items, BuildWindowMenu()];
+                    break;
+                case SettingsEditorView editor when editor.CreateMenuBarItems() is { } menus:
+                    _paneMenus = menus.Subscription;
+                    _paneItems = [.. menus.Items, BuildWindowMenu()];
+                    break;
             }
+            if (_paneItems.Count == 0) _menuPane = null; // (an editor pane without its editor yet: asked again)
+            foreach (var item in _paneItems) Bar.Items.Add(item);
         }
-        var showMap = _mapPanel is not null;
-        foreach (var item in _sessionItems.OfType<NativeMenuItem>()) item.IsVisible = !showMap;
-        foreach (var item in _mapItems.OfType<NativeMenuItem>()) item.IsVisible = showMap;
+        var showPane = _paneItems.Count > 0;
+        foreach (var item in _sessionItems.OfType<NativeMenuItem>()) item.IsVisible = !showPane;
+        foreach (var item in _paneItems.OfType<NativeMenuItem>()) item.IsVisible = showPane;
+    }
+
+    /// <summary>
+    /// The pane whose menus are the menu bar's: the map panel or the package editor that has the keyboard; none while
+    /// another pane has it (the Claude pane beside the editor: the session's menus, whose Edit › Copy is its text's); with
+    /// the keyboard in none, the first of them shown.
+    /// </summary>
+    private Control? MenuPane()
+    {
+        var panes = DockChrome().OfType<UserControl>().Where(p => !ReferenceEquals(p, this)).ToList();
+        static bool HasMenus(Control pane) => pane is MapPanel or SettingsEditorView && pane.IsEffectivelyVisible;
+        if (FocusManager?.GetFocusedElement() is Visual focused
+            && focused.GetSelfAndVisualAncestors().OfType<UserControl>().FirstOrDefault(panes.Contains) is { } withKeyboard)
+            return HasMenus(withKeyboard) ? withKeyboard : null;
+        return panes.FirstOrDefault(HasMenus);
+    }
+
+    /// <summary>Nothing in the window has the keyboard.</summary>
+    private bool NothingFocused => FocusManager?.GetFocusedElement() is null or ToolHostWindow;
+
+    /// <summary>The package editor pane shown in this window, or null.</summary>
+    private SettingsEditorView? ShownEditor() =>
+        DockChrome().OfType<SettingsEditorView>().FirstOrDefault(p => p.IsEffectivelyVisible);
+
+    /// <summary>
+    /// A key pressed while nothing in the window has the keyboard (it was just shown or activated) in the package editor's
+    /// window: the editor's (its shortcuts), and the editor takes the keyboard, rather than the session's command line
+    /// getting it. True when the editor had it.
+    /// </summary>
+    private bool GiveKeyToEditor(Avalonia.Input.KeyEventArgs e)
+    {
+        if (!NothingFocused || ShownEditor() is not { } editor) return false;
+        editor.TakeKeyboard(always: true);
+        editor.HandleKey(e);
+        return true;
     }
 
     /// <summary>
@@ -234,11 +290,17 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
         }
     }
 
+    /// <summary>
+    /// A floating window's menu bar is the menus of the pane it shows (the map, the package editor) on macOS only: the
+    /// menu bar at the top of the screen is the key window's there.
+    /// </summary>
+    internal static bool MenusInMenuBar => Services.PlatformInfo.IsMacOS;
+
     /// <summary>The map's menus are the menu bar's while the map is in a floating window (macOS only).</summary>
-    internal static bool MapMenuInMenuBar => Services.PlatformInfo.IsMacOS;
+    internal static bool MapMenuInMenuBar => MenusInMenuBar;
 
     /// <summary>
-    /// The Window menu after the mapper's menus: this window's Minimize (⌘M, unless the session has a macro on it and
+    /// The Window menu after the pane's menus (the mapper's, the package editor's): this window's Minimize (⌘M, unless the session has a macro on it and
     /// macros override menu shortcuts, as in <see cref="MainMenu"/>) and Zoom, and back to the session's window.
     /// </summary>
     private NativeMenuItem BuildWindowMenu()
@@ -411,8 +473,8 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
         // The layout it showed lives on (its tools moved or closed): stop binding to it before Dock takes it apart.
         Track(null);
         DataContext = null;
-        _mapMirror?.Dispose();
-        _mapMirror = null;
+        _paneMenus?.Dispose();
+        _paneMenus = null;
         base.OnClosed(e);
     }
 

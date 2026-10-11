@@ -78,6 +78,18 @@ public sealed class SessionDockFactory : Factory
         finally { ClosingWindow = previous; }
     }
 
+    /// <summary>
+    /// A floating window's close button: a tool in it may refuse to close (the package editor with unsaved edits asks
+    /// Save / Discard / Cancel first: <see cref="EditorTool.ConfirmClose"/>), and the window stays open then.
+    /// </summary>
+    public override bool OnWindowClosing(IDockWindow? window)
+    {
+        if (ClosingWindow is null && window?.Layout is { } layout)
+            foreach (var tool in Tools(layout).ToList())
+                if (!tool.OnClose()) return false;
+        return base.OnWindowClosing(window);
+    }
+
     private static IEnumerable<IDockable> Tools(IDock dock)
     {
         foreach (var child in dock.VisibleDockables ?? [])

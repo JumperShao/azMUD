@@ -37,14 +37,12 @@ public class UnsavedEditsTests
         Assert.Contains("unsaved changes to the settings of Edited", question);
         Assert.Equal("Save|Discard|Cancel", buttons);
 
-        // Save: the edit reaches the live alias, then the tab closes (and the editor with it).
-        var closed = false;
-        editor.CloseRequested += (_, _) => closed = true;
+        // Save: the edit reaches the live alias, then the tab closes (and the editor with its layout).
         h.Windows.DialogAnswers.Enqueue(0);
         await h.ViewModel.CloseSessionCommand.ExecuteAsync(tab);
         Assert.DoesNotContain(tab, h.ViewModel.Sessions);
         Assert.Equal("kill %1;loot", live.Script);
-        Assert.True(closed);
+        Assert.True(tab.Layout.IsFrozen);
     }
 
     [AvaloniaFact]
@@ -95,6 +93,8 @@ public class UnsavedEditsTests
     {
         var (h, tab, editor, live) = await EditedAsync();
         await using var _ = h;
+        // The question is asked over the editor's window (its pane's own Ask): answered here by the fake dialogs.
+        editor.Ask = (question, buttons) => h.Windows.YesNoAsync(question, buttons.Select((b, i) => new AMud.Core.Scripting.DialogButton(b, i == 0)).ToList());
         var window = new MainWindow { DataContext = h.ViewModel, Width = 900, Height = 600 };
         window.Show();
         Ui.Drain();

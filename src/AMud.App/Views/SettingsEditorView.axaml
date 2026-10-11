@@ -1,0 +1,687 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AMud.App.ViewModels"
+             xmlns:v="using:AMud.App.Views"
+             xmlns:c="using:AMud.App.Controls"
+             xmlns:m="using:AMud.Core.Model"
+             xmlns:svc="using:AMud.App.Services"
+             x:Class="AMud.App.Views.SettingsEditorView"
+             x:DataType="vm:SettingsEditorViewModel"
+             c:ScriptEditor.Assistance="{Binding Assistance}"
+             c:ScriptEditor.Settings="{Binding EditorSettings}">
+  <!--
+    The package editor (cMUD's Package Editor) as a pane: a tool of the session's layout (SessionTools' EditorTool), which
+    floats in its own window by default or docks in the session's window as any tool does. Its menus are a row of their own
+    at the top (PaneMenu), or the macOS menu bar's while it is in a floating window (ToolHostWindow.UpdateMenuBar); the
+    toolbar (buttons, search, the package box) is the row under them.
+  -->
+
+  <UserControl.Styles>
+    <!-- The kind icons (Views/SettingKindIcons.cs): the filter bar down the left, the New ▾ menu. -->
+    <Style Selector="Border.filterBar PathIcon">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+    </Style>
+    <Style Selector="Border.filterBar :is(Button):pointerover PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}" />
+    </Style>
+    <Style Selector="Border.filterBar ToggleButton:checked PathIcon, Border.filterBar Button.active PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource ToolbarActiveBrush}" />
+    </Style>
+    <Style Selector="Border.filterBar Button.active /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource EditorFilterCheckedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource EditorAccentBrush}" />
+    </Style>
+    <Style Selector="Border.filterBar PathIcon.kindIcon">
+      <Setter Property="v:KindIcon.IsTinted" Value="False" />
+    </Style>
+    <Style Selector="Border.filterBar ToggleButton:checked PathIcon.kindIcon">
+      <Setter Property="v:KindIcon.IsTinted" Value="True" />
+    </Style>
+    <!-- The toolbar (the title bar on macOS). -->
+    <!-- The compact title bar, the buttons centred in it, level with the traffic lights. -->
+    <Style Selector="Border.editorToolbar StackPanel.toolButton">
+      <Setter Property="Orientation" Value="Horizontal" />
+      <Setter Property="Spacing" Value="5" />
+    </Style>
+    <!-- Too narrow for the labels (the search and package boxes would cover the buttons): icons only, the tooltips stay. -->
+    <Style Selector="Border.editorToolbar.compact StackPanel.toolButton > TextBlock">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Border.editorToolbar PathIcon">
+      <Setter Property="Width" Value="13" />
+      <Setter Property="Height" Value="13" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.editorToolbar Button.iconOnly">
+      <Setter Property="Padding" Value="7,3" />
+    </Style>
+    <Style Selector="Border.editorToolbar TextBlock.windowTitle">
+      <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="12,0" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <!-- The search box's inner buttons: small enough to keep the box at the toolbar's height. -->
+    <Style Selector="TextBox.searchBox :is(Button)">
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox.searchBox Button PathIcon">
+      <Setter Property="Width" Value="9" />
+      <Setter Property="Height" Value="9" />
+    </Style>
+    <Style Selector="StackPanel.packageButtons PathIcon">
+      <Setter Property="Width" Value="10" />
+      <Setter Property="Height" Value="10" />
+      <Setter Property="Margin" Value="0,3" />
+    </Style>
+    <!-- Back and Forward in the editor's header: small, borderless until hovered. -->
+    <Style Selector="Border.editorHeader Button.nav">
+      <Setter Property="Padding" Value="4,3" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Border.editorHeader Button.nav PathIcon">
+      <Setter Property="Width" Value="12" />
+      <Setter Property="Height" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+    </Style>
+    <Style Selector="Border.editorHeader Button.nav:disabled PathIcon">
+      <Setter Property="Opacity" Value="0.35" />
+    </Style>
+    <!-- The path editor's direction buttons (SettingEditorTemplates: PathNodeViewModel). -->
+    <Style Selector="Grid.pathPad Button">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="11.5" />
+    </Style>
+    <Style Selector="MenuItem PathIcon.kindIcon">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+    </Style>
+    <!-- The tree's right-click menu (PackageEditorTreeMenu). -->
+    <Style Selector="ContextMenu.treeMenu MenuItem > PathIcon">
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+    </Style>
+    <Style Selector="ContextMenu.treeMenu MenuItem:disabled > PathIcon">
+      <Setter Property="Opacity" Value="0.4" />
+    </Style>
+    <!-- The ✕ of a class opened in a tab of its own. -->
+    <Style Selector="ListBox.strip Button.closeTab">
+      <Setter Property="Padding" Value="2" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.strip Button.closeTab PathIcon">
+      <Setter Property="Width" Value="8" />
+      <Setter Property="Height" Value="8" />
+      <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://AMud.App/Views/SettingEditorTemplates.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <!-- The tree's rows (a ListBox's items) drawn as a TreeView's: the Fluent TreeViewItem's brushes and border. -->
+      <ControlTheme x:Key="SettingsTreeRow" TargetType="ListBoxItem">
+        <Setter Property="Background" Value="{DynamicResource TreeViewItemBackground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TreeViewItemBorderBrush}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource TreeViewItemBorderThemeThickness}" />
+        <Setter Property="Foreground" Value="{DynamicResource TreeViewItemForeground}" />
+        <Setter Property="MinHeight" Value="24" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border Name="PART_LayoutRoot" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" MinHeight="{TemplateBinding MinHeight}">
+              <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </Border>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover /template/ Border#PART_LayoutRoot">
+          <Setter Property="Background" Value="{DynamicResource TreeViewItemBackgroundPointerOver}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource TreeViewItemBorderBrushPointerOver}" />
+        </Style>
+        <Style Selector="^:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+          <Setter Property="Foreground" Value="{DynamicResource TreeViewItemForegroundPointerOver}" />
+        </Style>
+        <Style Selector="^:selected /template/ Border#PART_LayoutRoot">
+          <Setter Property="Background" Value="{DynamicResource TreeViewItemBackgroundSelected}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource TreeViewItemBorderBrushSelected}" />
+        </Style>
+        <Style Selector="^:selected /template/ ContentPresenter#PART_ContentPresenter">
+          <Setter Property="Foreground" Value="{DynamicResource TreeViewItemForegroundSelected}" />
+        </Style>
+        <Style Selector="^:selected:pointerover /template/ Border#PART_LayoutRoot">
+          <Setter Property="Background" Value="{DynamicResource TreeViewItemBackgroundSelectedPointerOver}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource TreeViewItemBorderBrushSelectedPointerOver}" />
+        </Style>
+        <Style Selector="^:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+          <Setter Property="Foreground" Value="{DynamicResource TreeViewItemForegroundSelectedPointerOver}" />
+        </Style>
+      </ControlTheme>
+      <!-- A class row's expander, as a TreeView's: ▸ collapsed, ▾ expanded. Not focusable: the keys work on the row. -->
+      <ControlTheme x:Key="SettingsTreeChevron" TargetType="ToggleButton">
+        <Setter Property="Width" Value="12" />
+        <Setter Property="Height" Value="12" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border Background="{TemplateBinding Background}" Width="{TemplateBinding Width}" Height="{TemplateBinding Height}">
+              <Path Name="ChevronPath" Data="{DynamicResource TreeViewItemCollapsedChevronPathData}" Fill="{DynamicResource TreeViewItemForeground}"
+                    Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:checked /template/ Path#ChevronPath">
+          <Setter Property="Data" Value="{DynamicResource TreeViewItemExpandedChevronPathData}" />
+        </Style>
+      </ControlTheme>
+      <MenuFlyout x:Key="NewMenu" Placement="BottomEdgeAlignedLeft">
+        <MenuItem Header="Alias" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Alias}">
+          <MenuItem.Icon><v:KindIcon Kind="Alias" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Trigger" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Trigger}">
+          <MenuItem.Icon><v:KindIcon Kind="Trigger" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Variable" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Variable}">
+          <MenuItem.Icon><v:KindIcon Kind="Variable" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Macro (key)" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Macro}">
+          <MenuItem.Icon><v:KindIcon Kind="Macro" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Button" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Button}">
+          <MenuItem.Icon><v:KindIcon Kind="Button" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Event handler" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Event}">
+          <MenuItem.Icon><v:KindIcon Kind="Event" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Function" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Function}">
+          <MenuItem.Icon><v:KindIcon Kind="Function" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Alarm" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Alarm}">
+          <MenuItem.Icon><v:KindIcon Kind="Alarm" /></MenuItem.Icon>
+        </MenuItem>
+        <Separator />
+        <MenuItem Header="Class folder" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Class}">
+          <MenuItem.Icon><v:KindIcon Kind="Class" /></MenuItem.Icon>
+        </MenuItem>
+        <Separator />
+        <MenuItem Header="Path" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Path}">
+          <MenuItem.Icon><v:KindIcon Kind="Path" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Direction" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Direction}">
+          <MenuItem.Icon><v:KindIcon Kind="Direction" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Menu item" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Menu}">
+          <MenuItem.Icon><v:KindIcon Kind="Menu" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Tab word" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.TabWord}">
+          <MenuItem.Icon><v:KindIcon Kind="TabWord" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Location marker" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Location}">
+          <MenuItem.Icon><v:KindIcon Kind="Location" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Gauge" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.Gauge}">
+          <MenuItem.Icon><v:KindIcon Kind="Gauge" /></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Status bar item" Command="{Binding AddCommand}" CommandParameter="{x:Static m:SettingKind.StatusBar}">
+          <MenuItem.Icon><v:KindIcon Kind="StatusBar" /></MenuItem.Icon>
+        </MenuItem>
+      </MenuFlyout>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <DockPanel>
+    <!--
+      The menus (PackageEditorMenu), filled in code: shown in the pane unless they are the macOS menu bar's (a floating
+      window, the standalone window).
+    -->
+    <Menu Name="PaneMenu" DockPanel.Dock="Top" Classes="paneMenu" />
+
+    <!-- Toolbars (View › Toolbars): New ▾ | Save changes, Revert | Delete, move, Check Syntax | search | package selector -->
+    <Border Name="EditorTitleBar" DockPanel.Dock="Top" Classes="editorToolbar">
+      <DockPanel VerticalAlignment="Center">
+        <StackPanel Name="ToolbarRight" DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+          <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding ShowSearchToolbar}">
+            <!-- The search box holds, at its right, the match count and previous/next (while searching) and Names. -->
+            <TextBox Name="SearchBox" Classes="searchBox" Text="{Binding SearchText}" Width="236" PlaceholderText="Search (⌘F)" FontSize="12"
+                     MinHeight="26" Padding="6,3" VerticalContentAlignment="Center"
+                     ToolTip.Tip="Find settings by name, pattern, script and value: the tree shows the matches; Enter selects the next one, ⇧Enter the previous">
+              <TextBox.InnerRightContent>
+                <StackPanel Orientation="Horizontal" Spacing="1" Margin="0,0,2,0" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="1" IsVisible="{Binding IsSearching}">
+                    <TextBlock Name="SearchMatchText" Classes="detail" Text="{Binding SearchMatchText}" FontSize="11" VerticalAlignment="Center" Margin="2,0,3,0" />
+                    <Button Name="FindPreviousButton" Command="{Binding FindPreviousCommand}" IsEnabled="{Binding HasSearchMatches}"
+                            ToolTip.Tip="Previous match (⇧Enter)">
+                      <PathIcon Data="{StaticResource EditorIconFindPrevious}" />
+                    </Button>
+                    <Button Name="FindNextButton" Command="{Binding FindNextCommand}" IsEnabled="{Binding HasSearchMatches}"
+                            ToolTip.Tip="Next match (Enter)">
+                      <PathIcon Data="{StaticResource EditorIconFindNext}" />
+                    </Button>
+                  </StackPanel>
+                  <ToggleButton Name="SearchNamesOnlyToggle" IsChecked="{Binding SearchNamesOnly}" Content="Names" FontSize="11"
+                                ToolTip.Tip="Search the names only (a trigger's pattern, a macro's key); off, the scripts and values too" />
+                </StackPanel>
+              </TextBox.InnerRightContent>
+            </TextBox>
+            <CheckBox Content="Show hidden" IsChecked="{Binding ShowHidden}" FontSize="12" Margin="6,0"
+                      ToolTip.Tip="Show classes with the Hidden option" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding ShowPackagesToolbar}">
+            <TextBlock Classes="toolbarLabel" Text="Package:" Margin="4,0" VerticalAlignment="Center" />
+            <ComboBox ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}" MinWidth="140" FontSize="12" MinHeight="26" />
+            <!-- The package actions (load, create, the shared library, load order, unload, export). -->
+            <Button Name="PackagesButton" Content="Packages ▾" FontSize="12" MinHeight="26" ToolTip.Tip="Load, create, order, unload and export packages">
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedRight">
+                  <StackPanel Classes="packageButtons" Spacing="6" Width="300">
+
+                <Button Content="Load Package…" Command="{Binding LoadPackageCommand}" ToolTip.Tip="Load a package file into this session (#LOAD); it is added to the package library" />
+                <Button Content="New Package…" Command="{Binding NewPackageCommand}" ToolTip.Tip="Create a package in the shared library and load it" />
+                <Button Name="LibraryButton" Content="Library ▾" ToolTip.Tip="The shared package library">
+                  <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedLeft">
+                      <StackPanel Width="300" Spacing="6">
+                        <TextBlock Text="Package library" FontWeight="SemiBold" />
+                        <TextBlock Classes="detail" Text="The library is empty. Load or create a package to add one." IsVisible="{Binding !HasLibraryPackages}" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding LibraryPackages}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:LibraryPackageItemViewModel">
+                              <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                                <StackPanel>
+                                  <TextBlock Text="{Binding Name}" />
+                                  <TextBlock Classes="detail" Text="{Binding Detail}" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Load" Command="{Binding LoadCommand}" Padding="8,2" />
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
+                <Button Command="{Binding MovePackageUpCommand}" ToolTip.Tip="Move the selected package up the session's package list (load order)">
+                  <PathIcon Data="{StaticResource EditorIconMoveUp}" />
+                </Button>
+                <Button Command="{Binding MovePackageDownCommand}" ToolTip.Tip="Move the selected package down the session's package list">
+                  <PathIcon Data="{StaticResource EditorIconMoveDown}" />
+                </Button>
+                <Button Content="Unload" Command="{Binding UnloadPackageCommand}" ToolTip.Tip="Unload the selected package from this session (#UNLOAD)" />
+                <Button Content="Export…" Command="{Binding ExportCommand}" ToolTip.Tip="Export the selected class or package as .pkg or .xml" />
+                          </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Name="ToolbarLeft" DockPanel.Dock="Left" Orientation="Horizontal">
+          <Button Name="NewButton" Flyout="{StaticResource NewMenu}" ToolTip.Tip="New setting (⌘N)" IsVisible="{Binding ShowMainToolbar}">
+            <StackPanel Classes="toolButton">
+              <PathIcon Data="{StaticResource EditorIconNew}" />
+              <TextBlock Text="New ▾" />
+            </StackPanel>
+          </Button>
+          <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowSaveToolbar}">
+            <Button Command="{Binding SaveCommand}" Classes="accent" ToolTip.Tip="Apply the changes to the session and save (⌘S)">
+              <StackPanel Classes="toolButton">
+                <PathIcon Data="{StaticResource EditorIconSave}" />
+                <TextBlock Text="Save changes" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding RevertCommand}" ToolTip.Tip="Throw the unsaved changes away">
+              <StackPanel Classes="toolButton">
+                <PathIcon Data="{StaticResource EditorIconRevert}" />
+                <TextBlock Text="Revert" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowMainToolbar}">
+            <Border Classes="toolbarSeparator" />
+            <Button Command="{Binding DeleteCommand}" ToolTip.Tip="Delete the selected setting (Delete)">
+              <StackPanel Classes="toolButton">
+                <PathIcon Data="{StaticResource EditorIconDelete}" />
+                <TextBlock Text="Delete" />
+              </StackPanel>
+            </Button>
+            <Button Classes="iconOnly" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move up (⌘↑)">
+              <PathIcon Data="{StaticResource EditorIconMoveUp}" />
+            </Button>
+            <Button Classes="iconOnly" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move down (⌘↓)">
+              <PathIcon Data="{StaticResource EditorIconMoveDown}" />
+            </Button>
+            <Border Classes="toolbarSeparator" />
+            <Button Command="{Binding CheckSyntaxCommand}" ToolTip.Tip="Check the selected setting's scripts and patterns; the caret goes to the first problem (Ctrl+K)">
+              <StackPanel Classes="toolButton">
+                <PathIcon Data="{StaticResource EditorIconCheckSyntax}" />
+                <TextBlock Text="Check Syntax" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+          <!-- Only while Claude Code is installed: the session's Claude pane, about the selected class and setting. -->
+          <StackPanel Orientation="Horizontal" IsVisible="{Binding IsClaudeAvailable}">
+            <Border Classes="toolbarSeparator" />
+            <Button Name="AskClaudeButton" Command="{Binding AskClaudeCommand}"
+                    ToolTip.Tip="Ask Claude to write or fix settings: opens the Claude pane (beside the editor), about the selected class and setting">
+              <StackPanel Classes="toolButton">
+                <PathIcon Data="{StaticResource EditorIconClaude}" />
+                <TextBlock Text="Ask Claude…" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Classes opened in a tab of their own (Open in new tab), with their ✕: shown only while there is one. -->
+    <Border DockPanel.Dock="Top" Classes="packageStrip" IsVisible="{Binding HasClassTabs}">
+      <DockPanel>
+        <ListBox Name="PackageTabs" Classes="strip" ItemsSource="{Binding Packages}" SelectedItem="{Binding SelectedPackage}">
+          <ListBox.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:PackageTabViewModel">
+              <StackPanel Orientation="Horizontal" Spacing="4" ToolTip.Tip="{Binding Tip}">
+                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                <!-- A class opened with the tree menu's Open in new tab: ✕ closes its tab. -->
+                <Button Classes="closeTab" Command="{Binding CloseCommand}" IsVisible="{Binding IsClosable}" ToolTip.Tip="Close this tab">
+                  <PathIcon Data="{StaticResource EditorIconCancel}" />
+                </Button>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Top" Classes="notice" IsVisible="{Binding IsSharedPackage}">
+      <TextBlock Text="{Binding SharedPackageNote}" />
+    </Border>
+
+    <!-- Status bar -->
+    <Border DockPanel.Dock="Bottom" Classes="statusBar">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Right" Text="{Binding CaretText}" Margin="12,0,0,0" />
+        <TextBlock DockPanel.Dock="Left" Text="{Binding Summary}" />
+        <TextBlock Text="{Binding StatusText}" Margin="16,0,0,0" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+    </Border>
+
+    <Grid Name="PanelsGrid" ColumnDefinitions="Auto,310,5,*">
+      <!-- Kind filter bar -->
+      <Border Classes="filterBar" IsVisible="{Binding ShowFilterToolbar}">
+        <StackPanel>
+          <ToggleButton Name="ClassFoldersToggle" IsChecked="{Binding ShowClassFolders}" ToolTip.Tip="Show class folders (off: list the settings without their classes)">
+            <PathIcon Data="{StaticResource KindIconClassTree}" />
+          </ToggleButton>
+          <Button Name="AllKindsButton" Classes.active="{Binding !IsKindFiltered}" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="All: show every kind of setting (F4)">
+            <PathIcon Data="{StaticResource KindIconAll}" />
+          </Button>
+          <Border Height="1" Margin="3,1,3,4" Background="{DynamicResource ChromeBorderBrush}" />
+          <ItemsControl ItemsSource="{Binding KindFilters}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:KindFilterViewModel">
+                <ToggleButton IsChecked="{Binding IsChecked, Mode=OneWay}" ToolTip.Tip="{Binding Tip}" Tag="{Binding}"
+                              Click="OnKindFilterClick">
+                  <v:KindIcon Kind="{Binding Kind}" />
+                </ToggleButton>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <!-- Class selector and tree -->
+      <DockPanel Grid.Column="1" IsVisible="{Binding ShowTreePanel}">
+        <Border DockPanel.Dock="Top" Classes="panel" BorderThickness="0,0,0,1" Padding="4">
+          <ComboBox ItemsSource="{Binding ClassChoices}" SelectedItem="{Binding SelectedClassChoice}" HorizontalAlignment="Stretch"
+                    FontSize="12" MinHeight="26" ToolTip.Tip="Show one class (the class selector)">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ClassChoice">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <v:KindIcon Kind="Class" Width="13" Height="13" />
+                  <TextBlock Text="{Binding Label}" />
+                </StackPanel>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </Border>
+        <!--
+          The right-click menu (cMUD's) is PackageEditorTreeMenu's, set on TreeHost with the view model: on the tree's host
+          rather than the tree, so the tree's row styles stay out of it (its Copy to / Move to picker has a tree of its own).
+        -->
+        <Panel Name="TreeHost">
+          <!--
+            The tree is a virtualizing list of its rows (SettingTreeRows: the visible nodes depth first, expanded classes
+            followed by their contents), so only the rows on screen are built; each row is indented by its depth and a class
+            has its expander. The rows look as a TreeView's do (SettingsTreeRow, SettingsTreeChevron). The selection follows
+            the editor's both ways in the code-behind (a row collapsed out of sight keeps the editor's selection).
+          -->
+          <ListBox Name="Tree" Classes="settingsTree" ItemsSource="{Binding TreeRows.Rows}" ItemContainerTheme="{StaticResource SettingsTreeRow}"
+                   SelectionMode="Single" Background="Transparent" BorderThickness="0" Padding="0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="vm:SettingNodeViewModel">
+                <DockPanel Margin="{Binding TreeDepth, Converter={x:Static v:TreeIndentConverter.Instance}}">
+                  <Panel DockPanel.Dock="Left" Width="12" Margin="12,0">
+                    <ToggleButton Theme="{StaticResource SettingsTreeChevron}" IsChecked="{Binding IsExpanded}" IsVisible="{Binding HasTreeChildren}" />
+                  </Panel>
+                  <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="5" Margin="2,0" Opacity="{Binding IsGreyed, Converter={x:Static v:GreyedOpacityConverter.Instance}}"
+                        Background="Transparent">
+                    <CheckBox Grid.Column="0" IsChecked="{Binding Enabled}" MinWidth="0" MinHeight="0" Padding="0" ToolTip.Tip="Enabled" />
+                    <v:KindIcon Grid.Column="1" Kind="{Binding Kind}" Width="16" Height="16" VerticalAlignment="Center" ToolTip.Tip="{Binding KindName}" />
+                    <TextBlock Grid.Column="2" Text="{Binding Label}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Classes="detail" Text="{Binding Detail}" />
+                    <TextBlock Grid.Column="4" Classes="modifiedDot" Text="●" IsVisible="{Binding IsModified}" ToolTip.Tip="Unsaved changes" />
+                  </Grid>
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Panel>
+      </DockPanel>
+
+      <GridSplitter Name="PanelsSplitter" Grid.Column="2" ResizeDirection="Columns" Background="{DynamicResource ChromeBorderBrush}" />
+
+      <!-- The editor panel -->
+      <Panel Grid.Column="3" IsVisible="{Binding ShowEditorPanel}">
+        <TextBlock Classes="detail" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Text="Select a setting on the left, or add one with New."
+                   IsVisible="{Binding !HasSelectionValue}" />
+        <DockPanel IsVisible="{Binding HasSelectionValue}">
+          <!-- Header: "Alias: eb" … Enabled -->
+          <Border DockPanel.Dock="Top" Classes="editorHeader">
+            <DockPanel>
+            <!-- Back and Forward through the settings reached by ⌘-clicking names in scripts (cMUD's variable and alias links). -->
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="2" Margin="0,0,10,0" VerticalAlignment="Center">
+              <Button Name="BackButton" Classes="nav" Command="{Binding GoBackCommand}" ToolTip.Tip="Back to the setting the last link left (⌘[)">
+                <PathIcon Data="{StaticResource EditorIconBack}" />
+              </Button>
+              <Button Name="ForwardButton" Classes="nav" Command="{Binding GoForwardCommand}" ToolTip.Tip="Forward again (⌘])">
+                <PathIcon Data="{StaticResource EditorIconForward}" />
+              </Button>
+            </StackPanel>
+            <DockPanel DataContext="{Binding Selected}" x:DataType="vm:SettingNodeViewModel">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12">
+                <TextBlock Classes="modified" Text="● Modified" IsVisible="{Binding IsModified}" />
+                <CheckBox Content="Enabled" IsChecked="{Binding Enabled}" />
+              </StackPanel>
+              <v:KindIcon DockPanel.Dock="Left" Kind="{Binding Kind}" Width="18" Height="18" VerticalAlignment="Center" Margin="0,0,9,0" />
+              <TextBlock DockPanel.Dock="Right" Classes="detail" Text="{Binding ClassPath, StringFormat='in {0}'}" Margin="10,0,12,0" MaxWidth="260" />
+              <TextBlock Classes="headerTitle" Text="{Binding HeaderTitle}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding HeaderTitle}" />
+            </DockPanel>
+            </DockPanel>
+          </Border>
+
+          <!-- Changed outside the editor -->
+          <Border DockPanel.Dock="Top" Classes="notice" IsVisible="{Binding ShowExternalChangeNotice}">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="Reload" Command="{Binding ReloadSelectedCommand}" ToolTip.Tip="Throw your edits away and show the current setting" />
+                <Button Content="Keep mine" Command="{Binding KeepMineCommand}" ToolTip.Tip="Save will overwrite the other change" />
+              </StackPanel>
+              <TextBlock Text="{Binding ExternalChangeText}" />
+            </DockPanel>
+          </Border>
+          <Border DockPanel.Dock="Top" Classes="notice" IsVisible="{Binding IsSelectionInSharedPackage}">
+            <TextBlock Text="This setting is in a shared package: Save writes the package back to its file (backed up first), and other sessions that use it get the change when they load it again." />
+          </Border>
+
+          <!-- Name / Language row -->
+          <Border DockPanel.Dock="Top" Classes="primaryRow">
+            <ContentControl Content="{Binding Selected}" ContentTemplate="{StaticResource PrimarySelector}" />
+          </Border>
+
+          <!-- More / Less options panel -->
+          <Border DockPanel.Dock="Bottom" Classes="morePanel" IsVisible="{Binding IsMorePanelVisible}">
+            <ScrollViewer MaxHeight="250" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="8">
+                <ContentControl Content="{Binding Selected}" ContentTemplate="{StaticResource OptionsSelector}" />
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8"
+                      DataContext="{Binding Selected}" x:DataType="vm:SettingNodeViewModel">
+                  <TextBlock Classes="fieldLabel" Text="Notes:" VerticalAlignment="Top" Margin="0,5,0,0" />
+                  <TextBox Grid.Column="1" Text="{Binding Comment}" AcceptsReturn="True" MinHeight="30" MaxHeight="80" TextWrapping="Wrap" />
+                  <TextBlock Classes="fieldLabel" Text="Priority:" Grid.Column="2" VerticalAlignment="Top" Margin="8,5,0,0" />
+                  <NumericUpDown Grid.Column="3" Value="{Binding Priority}" FormatString="0" Increment="1" Width="116" VerticalAlignment="Top"
+                                 ToolTip.Tip="Lower numbers are evaluated first" />
+                  <CheckBox Grid.Column="4" Content="Not saved" IsChecked="{Binding Transient}" VerticalAlignment="Top"
+                            ToolTip.Tip="Works for this session but is not saved with the profile (with everything inside it, for a class)" />
+                </Grid>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+
+          <!-- Bottom tabs: Less/More | Script Text | Pattern | Wizard | Compiled Code | XML | Test Pattern -->
+          <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="0,1,0,0" Padding="6,0,6,3">
+            <DockPanel>
+              <Button DockPanel.Dock="Left" Content="{Binding MoreLabel}" Command="{Binding ToggleMoreCommand}" Padding="8,2" FontSize="12"
+                      ToolTip.Tip="Show or hide the options panel" Margin="0,2,6,0" />
+              <ListBox Name="EditorTabs" Classes="strip bottomStrip" ItemsSource="{Binding AvailableTabs}" SelectedItem="{Binding ActiveTab}">
+                <ListBox.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EditorTabItem">
+                    <TextBlock Text="{Binding Header}" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+          </Border>
+
+          <!-- Tab content -->
+          <Border BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="0,1,0,0">
+            <Panel>
+              <ContentControl Content="{Binding Selected}" ContentTemplate="{StaticResource MainSelector}" IsVisible="{Binding IsScriptTab}" />
+              <!--
+                The tabs not shown first are built the first time they are shown (a hidden ContentControl does not apply its
+                template, so its content's view is not made): opening the editor does not wait for them.
+              -->
+              <ContentControl IsVisible="{Binding IsPatternTab}" Content="{Binding PatternWizard}">
+                <ContentControl.ContentTemplate>
+                  <DataTemplate x:DataType="vm:PatternWizardViewModel">
+                    <v:PatternWizardView />
+                  </DataTemplate>
+                </ContentControl.ContentTemplate>
+              </ContentControl>
+              <ContentControl IsVisible="{Binding IsWizardTab}" Content="{Binding ScriptWizard}">
+                <ContentControl.ContentTemplate>
+                  <DataTemplate x:DataType="vm:ScriptWizardViewModel">
+                    <v:ScriptWizardView />
+                  </DataTemplate>
+                </ContentControl.ContentTemplate>
+              </ContentControl>
+              <ContentControl IsVisible="{Binding IsTestTab}" Content="{Binding TriggerTester}">
+                <ContentControl.ContentTemplate>
+                  <DataTemplate x:DataType="vm:TriggerTesterViewModel">
+                    <v:TriggerTesterView />
+                  </DataTemplate>
+                </ContentControl.ContentTemplate>
+              </ContentControl>
+
+              <!-- Compiled Code -->
+              <ScrollViewer IsVisible="{Binding IsCompiledTab}" Padding="12,10">
+                <StackPanel Spacing="8" DataContext="{Binding CompiledCode}" x:DataType="vm:CompiledCodeResult">
+                  <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" />
+                  <ItemsControl ItemsSource="{Binding Diagnostics}" IsVisible="{Binding HasDiagnostics}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CodeDiagnostic">
+                        <SelectableTextBlock Classes="code" Classes.errorText="{Binding IsError}" Text="{Binding Text}" TextWrapping="Wrap" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <StackPanel Spacing="4" IsVisible="{Binding HasPattern}">
+                    <TextBlock Classes="fieldLabel" Text="Pattern compiled to the regular expression" />
+                    <Border Classes="codeBox">
+                      <SelectableTextBlock Classes="code" Text="{Binding PatternRegex}" TextWrapping="Wrap" />
+                    </Border>
+                    <SelectableTextBlock Classes="code errorText" Text="{Binding PatternError}" TextWrapping="Wrap"
+                                         IsVisible="{Binding PatternError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  </StackPanel>
+                  <TextBlock Classes="fieldLabel" Text="Syntax tree" />
+                  <Border Classes="codeBox">
+                    <SelectableTextBlock Classes="code" Text="{Binding Tree}" />
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+
+              <!-- XML -->
+              <DockPanel IsVisible="{Binding IsXmlTab}">
+                <Border DockPanel.Dock="Bottom" Padding="8,5" BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="0,1,0,0">
+                  <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                      <Button Content="Reset" Command="{Binding ResetXmlCommand}" Padding="8,2" />
+                      <Button Content="Apply XML" Command="{Binding ApplyXmlTextCommand}" Classes="accent" Padding="8,2" IsEnabled="{Binding IsXmlEditable}"
+                              ToolTip.Tip="Read the XML back into the setting (then Save)" />
+                    </StackPanel>
+                    <TextBlock Classes="errorText" Text="{Binding XmlError}" VerticalAlignment="Center" TextWrapping="Wrap"
+                               IsVisible="{Binding XmlError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBlock Classes="detail" Text="cMUD XML (as cMUD's XML tab and exports): Apply XML or Save reads it back. A class shows its contents too and is read-only."
+                               IsVisible="{Binding XmlError, Converter={x:Static ObjectConverters.IsNull}}" />
+                  </DockPanel>
+                </Border>
+                <c:ScriptEditor Text="{Binding XmlText}" HighlightingName="XML" IsReadOnly="{Binding !IsXmlEditable}" />
+              </DockPanel>
+            </Panel>
+          </Border>
+        </DockPanel>
+      </Panel>
+    </Grid>
+  </DockPanel>
+</UserControl>
