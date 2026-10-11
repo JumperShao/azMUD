@@ -124,7 +124,14 @@ public class MapperCaptureWalkTests
         Assert.Equal("Colourful stalls line both sides of the street.", map.Tracker.LastObservation.Description);
         Assert.Equal("Text", map.Tracker.LastObservation.Source);
         h.ViewModel.Input.Submit("north");
-        await Ui.WaitUntil(() => h.CurrentVnum == 1012, what: "text room north");
+        try { await Ui.WaitUntil(() => h.CurrentVnum == 1012, what: "text room north"); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // What the tracker saw, for a failure on another platform (seen once on Linux CI).
+            Assert.Fail($"{ex.Message} At vnum {h.CurrentVnum}; queue [{string.Join(", ", map.Tracker.Queue.Select(q => q.Command))}]; " +
+                        $"last room '{map.Tracker.LastObservation?.Name}' ({map.Tracker.LastObservation?.Source}); sent [{string.Join(", ", h.Mud.Received)}]; " +
+                        $"output: {string.Join(" | ", Enumerable.Range(0, h.ViewModel.Output.Count).Select(i => h.ViewModel.Output[h.ViewModel.Output.FirstIndex + i].Text).TakeLast(10))}");
+        }
 
         // "look" (no move) keeps the location; the room paragraph is recognised again.
         h.ViewModel.Input.Submit("look");
