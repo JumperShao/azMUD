@@ -531,23 +531,23 @@ public sealed class MapRenderer
         DrawOtherSides(ctx, room, r, s, settings);
         var m = room.Markers;
         if (m == RoomMarkers.None) return;
-        // Up/down triangles sit inside the room: draw them in the room-border ink so they contrast with the room fill
-        // in every theme (cMUD: black on silver). The "other" dot sits on the map background: link colour.
-        var ink = Brush(settings.RoomBorderColor);
+        // The up/down arrows and the "other" dot sit on the map background: link colour.
         var lineInk = Brush(settings.LineColor);
-        var size = Math.Max(2.5, Math.Min(r.Width, r.Height) * 0.22);
-        var cx = r.Center.X;
+        // cMUD: up and down links are small arrows just left of the room, up by its top and down by its bottom, in the
+        // link colour (on the map background); a stub's arrow is an outline.
+        var arrow = Math.Max(2, Math.Min(r.Width, r.Height) * 0.11);
+        var ax = r.Left - arrow * 1.6;
         if ((m & (RoomMarkers.Up | RoomMarkers.UpStub)) != 0)
         {
-            var top = r.Top + r.Height * 0.12;
-            var tri = Triangle(new Point(cx - size, top + size), new Point(cx + size, top + size), new Point(cx, top));
-            ctx.DrawGeometry((m & RoomMarkers.Up) != 0 ? ink : null, new Pen(ink, 1), tri);
+            var top = r.Top + r.Height * 0.2;
+            var tri = Triangle(new Point(ax - arrow, top + arrow), new Point(ax + arrow, top + arrow), new Point(ax, top));
+            ctx.DrawGeometry((m & RoomMarkers.Up) != 0 ? lineInk : null, new Pen(lineInk, 1), tri);
         }
         if ((m & (RoomMarkers.Down | RoomMarkers.DownStub)) != 0)
         {
-            var bottom = r.Bottom - r.Height * 0.12;
-            var tri = Triangle(new Point(cx - size, bottom - size), new Point(cx + size, bottom - size), new Point(cx, bottom));
-            ctx.DrawGeometry((m & RoomMarkers.Down) != 0 ? ink : null, new Pen(ink, 1), tri);
+            var bottom = r.Bottom - r.Height * 0.2;
+            var tri = Triangle(new Point(ax - arrow, bottom - arrow), new Point(ax + arrow, bottom - arrow), new Point(ax, bottom));
+            ctx.DrawGeometry((m & RoomMarkers.Down) != 0 ? lineInk : null, new Pen(lineInk, 1), tri);
         }
         if ((m & RoomMarkers.Other) != 0)
         {
