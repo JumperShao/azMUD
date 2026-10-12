@@ -399,7 +399,8 @@ which is already a real dialog here.
 locks it, as in cMUD, and the toolbar's Edit map (or Tools › Map › Map Edit Mode) sets it in any mode. It is the master
 switch for every change to the map (the user's rule): with it off the session's map editor refuses every edit
 (`MapService.EnforceLock`, `MapLockedException`), undo does nothing, Map mode makes no rooms, `#LOOK` only finds the room,
-scripts get "The map is locked", and every command that would change the map is greyed out with that hint. Drag rooms (snapped to the zone grid; the
+scripts get "The map is locked" (but for their portal state: `%portalenable`, `#PORTAL` and `#UNPORTAL` work with Edit map
+off, so aliases can switch portals as you play, `MapService.ScriptEdits`), and every command that would change the map is greyed out with that hint. Drag rooms (snapped to the zone grid; the
 whole selection moves), drag from a room's edge to another room to link them, drag labels, drag on empty space to
 select, use the Room and Text tools, double-click a room or label to edit it, Delete to delete. A selected link shows
 handles: double-click a link (or Add Bend Here) to add a bend, drag a bend to move it (snapped to half the grid), click

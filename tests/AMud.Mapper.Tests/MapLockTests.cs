@@ -91,6 +91,33 @@ public sealed class MapLockTests
     }
 
     [Fact]
+    public void Scripts_switch_portals_on_a_locked_map_but_nothing_else()
+    {
+        // The user's noport/allport/addport aliases: %portalenable over their portals, #PORTAL, in Follow mode.
+        var map = Locked(TestMaps.Grid());
+        map.SetCurrentRoom(1);
+        var host = new ZScriptMapperTests.ScriptHost(map);
+        var engine = new AMud.ZScript.ZScriptEngine();
+        engine.Initialize(host);
+        void Run(string script) => engine.Execute(script, new AMud.Core.Scripting.ScriptContext());
+
+        Run("#PORTAL {port test}");
+        var portal = Assert.Single(map.Database.Portals, p => p.Command == "port test");
+        Run("#CALL %portalenable(\"port test\", 0)");
+        Assert.False(portal.Enabled);
+        Run("#CALL %portalenable(\"port test\", 1)");
+        Assert.True(portal.Enabled);
+        Run("#UNPORTAL {port test}");
+        Assert.DoesNotContain(map.Database.Portals, p => p.Command == "port test");
+
+        // Anything else still needs Edit map, a script's included.
+        Run("#DOOR n gate;#CALL %roomname(1,Renamed)");
+        Assert.Equal("Room 1", map.Database.GetRoom(1)!.Name);
+        Assert.All(map.Database.ExitsFrom(1), e => Assert.Equal("", e.DoorName));
+        Assert.Throws<MapLockedException>(() => map.Editor.AddZone("X")); // and the scope ended with the call
+    }
+
+    [Fact]
     public void Captured_exits_the_map_cannot_resolve_become_stubs_never_links_back_to_the_room()
     {
         var map = new MapService(MapDatabase.Load(TestMaps.Grid()), DirectionTable.English) { EnforceLock = true };

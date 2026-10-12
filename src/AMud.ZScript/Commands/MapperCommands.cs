@@ -167,12 +167,17 @@ internal static partial class CommandRegistrations
             if (RequireMap(c) is not { } map) return Flow.Normal;
             var state = MapperState.For(c.Engine);
             var room = c.HasValue(1) ? state.Resolve(map, c.Text(1)) : state.CurrentRoom(map);
-            if (room < 0 || !map.SetPortal(c.Text(0).Trim(), room)) c.Warn(room < 0 ? "room not found" : $"cannot create portal \"{c.Text(0)}\"");
+            bool set;
+            using (map.ScriptEdits()) set = room >= 0 && map.SetPortal(c.Text(0).Trim(), room); // portals: with Edit map off too
+            if (!set) c.Warn(room < 0 ? "room not found" : $"cannot create portal \"{c.Text(0)}\"");
             return Flow.Normal;
         });
         Reg("UNPORTAL", c =>
         {
-            if (RequireMap(c) is { } map && !map.RemovePortal(c.Text(0).Trim())) c.Warn($"portal \"{c.Text(0)}\" not found");
+            if (RequireMap(c) is not { } map) return Flow.Normal;
+            bool removed;
+            using (map.ScriptEdits()) removed = map.RemovePortal(c.Text(0).Trim()); // portals: with Edit map off too
+            if (!removed) c.Warn($"portal \"{c.Text(0)}\" not found");
             return Flow.Normal;
         });
         Reg("ZONE", c =>

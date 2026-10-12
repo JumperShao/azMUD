@@ -118,6 +118,13 @@ public interface IMapService
     void CancelMazeWait() { }
 
     /// <summary>
+    /// A script's portal change (<c>%portalenable</c>, <c>%portalenabled</c>, <c>#PORTAL</c>, <c>#UNPORTAL</c>): until it is
+    /// disposed, the map accepts edits while Edit map is off, so scripts can switch their portals as they play (the
+    /// user's noport/allport aliases). Every other edit, a script's included, still needs Edit map.
+    /// </summary>
+    IDisposable ScriptEdits() => NoScope.Instance;
+
+    /// <summary>
     /// Tells the mapper that a command is being sent to the MUD (#MOVE, or every sent command). Returns true if it was a
     /// movement (a direction, an exit command of the expected room, a portal...), which the mapper then queues.
     /// </summary>
@@ -329,3 +336,11 @@ public interface IMapService
 /// (false when the destination is in the maze).
 /// </summary>
 public sealed record MapWalkPlan(IReadOnlyList<string> Commands, IReadOnlyList<int> Rooms, bool StopsAtMaze, bool Resumes);
+
+/// <summary>A scope that does nothing (<see cref="IMapService.ScriptEdits"/> of a map without an edit lock).</summary>
+internal sealed class NoScope : IDisposable
+{
+    public static readonly NoScope Instance = new();
+
+    public void Dispose() { }
+}

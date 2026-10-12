@@ -1091,15 +1091,35 @@ public sealed class MapService : IMapService
     public event EventHandler? LockedChanged;
 
     /// <summary>
-    /// Makes <see cref="Locked"/> the master switch for every change to the map (the App's sessions do: "if we're not in
-    /// edit mode, we can't edit the map"): while locked, the editor refuses every edit (<see cref="MapLockedException"/>),
-    /// undo and redo do nothing, and Map mode, <c>#LOOK</c> and vnum recording write nothing. Off (a standalone service, as
+    /// Makes <see cref="Locked"/> the master switch for every change to the map but a script's portal state (the App's sessions do:
+    /// "if we're not in edit mode, we can't edit the map"): while locked, the editor refuses every edit
+    /// (<see cref="MapLockedException"/>), undo and redo do nothing, and Map mode and vnum recording write nothing. A
+    /// script's portal changes (<see cref="ScriptEdits"/>: <c>%portalenable</c>, <c>#PORTAL</c>, <c>#UNPORTAL</c>) still go through. Off (a standalone service, as
     /// cMUD's scripts see <c>%maplocked</c>): the lock is only the map view's.
     /// </summary>
     public bool EnforceLock
     {
         get => Editor.WriteGuard is not null;
-        set => Editor.WriteGuard = value ? () => !_locked : null;
+        set => Editor.WriteGuard = value ? () => !_locked || _scriptEdits > 0 : null;
+    }
+
+    private int _scriptEdits;
+    private ScriptEditScope? _scriptEditScope;
+
+    /// <inheritdoc />
+    /// <remarks>Nested calls count; one scope object per map, so a call allocates nothing.</remarks>
+    public IDisposable ScriptEdits()
+    {
+        _scriptEdits++;
+        return _scriptEditScope ??= new ScriptEditScope(this);
+    }
+
+    private sealed class ScriptEditScope(MapService map) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (map._scriptEdits > 0) map._scriptEdits--;
+        }
     }
 
     bool? IMapService.MapLocked { get => Locked; set { if (value is { } v) Locked = v; } }

@@ -319,7 +319,8 @@ internal static partial class FunctionRegistrations
     {
         if (Map(c) is not { } map) return ZValue.Empty;
         bool? value = c.Count >= 2 && c.Has(1) ? c.Bool(1) : null;
-        return map.PortalEnabled(c.Text(0).Trim(), value) is { } state ? B(state) : ZValue.Empty;
+        // Portal state changes with Edit map off too (scripts switch their portals as they play: noport, allport).
+        using (map.ScriptEdits()) return map.PortalEnabled(c.Text(0).Trim(), value) is { } state ? B(state) : ZValue.Empty;
     }
 
     private static int ZoneId(IMapService map, string text)
