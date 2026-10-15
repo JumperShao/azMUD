@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using AMud.App.Claude;
+using AMud.App.Mapping;
 using AMud.App.Preferences;
 using AMud.Core.Model;
 using AMud.Core.Text;
@@ -115,6 +116,25 @@ public sealed partial class SessionViewModel
             owner._editor is { } editor && ReferenceEquals(editor.Profile, Profile) ? editor.ClaudeClassPaths()
             : Profile?.All<ClassFolder>().Select(c => c.FullPath).Where(p => p.Length > 0).ToList() ?? [];
 
+        /// <summary>
+        /// The map as Claude sees it: the mapper mode, whether the map may be changed, the current room and the map's room
+        /// types (number, name, colour), so scripts that set <c>%roomkind</c> can be checked against the map.
+        /// </summary>
+        private static string MapInfo(SessionMapper? mapper)
+        {
+            if (mapper?.Map is not { } map) return "";
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"Map file: {System.IO.Path.GetFileName(map.Database.FilePath ?? "(unsaved)")}, {map.NumRooms} rooms");
+            sb.AppendLine($"Mapper mode: {mapper.Mode} (Off, Follow or Map; Map mode makes rooms as you move and turns Edit map on)");
+            sb.AppendLine($"Edit map: {(map.Locked ? "off (%maplocked() = 1: scripts cannot change the map, but for portal state)" : "on (%maplocked() = 0)")}");
+            if (map.Tracker.CurrentRoom is { } room)
+                sb.AppendLine($"Current room: key {room.Id}, vnum {room.Vnum}, {room.Name}, type {room.KindId}");
+            sb.AppendLine("Room types (%roomkind number: name, colour); %roomkind also takes the name:");
+            foreach (var kind in map.Database.RoomKinds.OrderBy(k => k.Id))
+                sb.AppendLine($"  {kind.Id}: {kind.Name}{(kind.Color.IsNone ? "" : $", #{kind.Color.Value:X6} (BGR)")}");
+            return sb.ToString();
+        }
+
         public ClaudeContextSnapshot TakeSnapshot(string targetClass)
         {
             var profile = Profile;
@@ -124,7 +144,7 @@ public sealed partial class SessionViewModel
                 ? ClaudeSessionInfo.Offline(owner.SessionName)
                 : new ClaudeSessionInfo(owner.SessionName, profile.Host, profile.Port, owner.IsConnected, client?.IsGmcpActive == true, gmcp,
                     owner.IsMapperVisible, profile.Syntax.CommandChar, profile.Syntax.SeparatorChar, profile.Syntax.VariableChar,
-                    ZScriptEngine.IsZMudCompatible(profile));
+                    ZScriptEngine.IsZMudCompatible(profile), MapInfo(owner._sessionMapper));
             var editor = owner._editor is { } e && ReferenceEquals(e.Profile, profile) ? e : null;
             var variables = profile?.All<Variable>().Select(v => new ClaudeVariableInfo(v.Name,
                 ClaudeContextSnapshot.IsSecretName(v.Name) ? "(hidden)" : v.Value, v.Type.ToString(), v.ClassPath, ClaudeContextSnapshot.PackageOf(v))).ToList() ?? [];

@@ -1930,6 +1930,11 @@ DB details:
 
 Return or set "the type of the room". "Add 128 to set Do Not Enter flag... Custom room types can be defined using zMapper." DB: "64 for a ForceEntry room 128 for a DoNotEnter room". v3 lets you set room types directly from cMUD.
 
+**aMUD:** those bits leave cMUD only the room types 1-63: cMUD read `%roomkind(,64)` as Force Entry with type 0, so the user's 2021 map has types 64-66 (shop, clanexit, inside) that no room uses. aMUD keeps the type, Force Entry and Do Not Enter apart:
+- Setting: a name is the map's room type of that name (`%roomkind(, "shop")`). A number under 64, or one the map has a type of between 64 and 127, is that type alone, without flags. Any other number is cMUD's: type + 64 (Force Entry) + 128 (Do Not Enter), both set; `%roomkind(,0)` clears both.
+- Reading: a type under 64 returns cMUD's value (type + 64 + 128 for the flags); a type of 64 or more returns the type alone. For a room of type 64 or more, Force Entry and Do Not Enter show in Room Properties and in Lua (`amud.map.getprop(room, "forceentry")`, `"donotenter"`); `%roomcost` is 2147483647 for a Do Not Enter room.
+- Existing scripts that add 64 or 128 behave as before, unless the map has a room type of that exact number (64-127).
+
 ### %roomlink
 **Syntax:** `%roomlink(_vNum _,direction _,value_)`
 

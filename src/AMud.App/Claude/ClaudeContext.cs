@@ -26,7 +26,7 @@ public sealed record ClaudeSettingInfo(string Kind, string Name, string ClassPat
 /// <summary>The session as Claude sees it (<c>get_session_info</c>).</summary>
 public sealed record ClaudeSessionInfo(string SessionName, string Host, int Port, bool Connected, bool GmcpActive,
     IReadOnlyList<KeyValuePair<string, string>> Gmcp, bool MapperOpen, char CommandChar, char SeparatorChar, char VariableChar,
-    bool ZMudCompatible)
+    bool ZMudCompatible, string MapInfo = "")
 {
     public static ClaudeSessionInfo Offline(string name) => new(name, "", 0, false, false, [], false, '#', ';', '@', false);
 }

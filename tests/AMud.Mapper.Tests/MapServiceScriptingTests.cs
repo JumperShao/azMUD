@@ -14,6 +14,49 @@ public sealed class MapServiceScriptingTests
     private IMapService Svc => _map;
 
     [Fact]
+    public void Roomkind_sets_types_of_64_and_more_and_keeps_cMUDs_flag_bits_below()
+    {
+        // The user's Aardwolf map has 66 room types: 64 shop, 65 clanexit, 66 inside (cMUD could not set them).
+        foreach (var (id, name) in new[] { (63, "temple"), (64, "shop"), (65, "clanexit"), (66, "inside") })
+            _map.Database.RoomKinds.Insert(new MapRoomKind { Id = id, Name = name });
+        var room = _map.Database.GetRoom(1)!;
+        string Kind() => Svc.GetRoomProperty(1, "kind")!;
+
+        Svc.SetRoomProperty(1, "kind", "63");
+        Assert.Equal("63", Kind());
+        Svc.SetRoomProperty(1, "kind", "64");
+        Assert.Equal("64", Kind());
+        Assert.Equal(64, room.KindId);
+        Assert.False(room.ForceEntry || room.DoNotEnter);
+        Svc.SetRoomProperty(1, "kind", "66");
+        Assert.Equal("66", Kind());
+        Assert.False(room.ForceEntry || room.DoNotEnter);
+        Svc.SetRoomProperty(1, "kind", "clanexit"); // by name
+        Assert.Equal(65, room.KindId);
+
+        // cMUD's bits where no type has the number: +64 Force Entry, +128 Do Not Enter, and they read back the same way.
+        Svc.SetRoomProperty(1, "kind", "67"); // no type 67: Force Entry + type 3
+        Assert.Equal(3, room.KindId);
+        Assert.True(room.ForceEntry);
+        Assert.Equal("67", Kind());
+        Svc.SetRoomProperty(1, "kind", "130"); // Do Not Enter + type 2
+        Assert.Equal(2, room.KindId);
+        Assert.True(room.DoNotEnter);
+        Assert.Equal("194", Kind()); // 2 + 64 (still Force Entry) + 128
+        Svc.SetRoomProperty(1, "kind", "0"); // resets both
+        Assert.Equal(0, room.KindId);
+        Assert.False(room.ForceEntry || room.DoNotEnter);
+        Assert.Equal("0", Kind());
+
+        // A map without types 64+: 64 is Force Entry with type 0, as in cMUD.
+        var plain = new MapService(MapDatabase.Load(TestMaps.Grid()), DirectionTable.English);
+        ((IMapService)plain).SetRoomProperty(1, "kind", "64");
+        Assert.Equal(0, plain.Database.GetRoom(1)!.KindId);
+        Assert.True(plain.Database.GetRoom(1)!.ForceEntry);
+        Assert.Equal("64", ((IMapService)plain).GetRoomProperty(1, "kind"));
+    }
+
+    [Fact]
     public void Door_on_an_existing_link_and_on_a_new_stub()
     {
         Assert.True(Svc.SetDoor(1, "e", "gate"));

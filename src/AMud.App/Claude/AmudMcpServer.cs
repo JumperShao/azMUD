@@ -276,7 +276,8 @@ public sealed class AmudMcpServer
                 Schema(new JsonObject { ["topic"] = Prop("string", "a title, #command or %function"), ["search"] = Prop("string", "words to search for") })),
             Tool("get_session_info",
                 "The MUD session: its name, host, whether it is connected, GMCP (and the GMCP packages received, with a sample of each), " +
-                "whether the mapper is open, the special characters and zMUD compatibility.",
+                "whether the mapper is open (and then the mapper mode, whether Edit map is on, the current room and the map's room types: " +
+                "the %roomkind numbers and names), the special characters and zMUD compatibility.",
                 Schema(new JsonObject())),
             Tool("get_scrollback",
                 "The recent MUD output as plain text, oldest first, newest last (password lines masked). colors=true marks runs " +
@@ -525,6 +526,7 @@ public sealed class AmudMcpServer
             foreach (var (package, value) in s.Gmcp) sb.AppendLine($"  {package}: {Cut(value, 200)}");
         }
         sb.AppendLine($"Mapper open: {(s.MapperOpen ? "yes" : "no")}");
+        if (s.MapInfo.Length > 0) sb.Append(s.MapInfo);
         sb.AppendLine($"Special characters: command {s.CommandChar}, separator {s.SeparatorChar}, variable {s.VariableChar}");
         sb.AppendLine($"zMUD compatibility: {(s.ZMudCompatible ? "on (zMUD's operators)" : "off (cMUD syntax)")}");
         sb.AppendLine($"Scrollback visible to you: {(_context.Scrollback is null ? "no (the user turned it off)" : "yes")}");

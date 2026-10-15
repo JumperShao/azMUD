@@ -35,6 +35,22 @@ public class ClaudePaneTests(ITestOutputHelper output)
     }
 
     [AvaloniaFact]
+    public async Task Session_info_tells_Claude_the_mapper_mode_the_lock_and_the_maps_room_types()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        h.ViewModel.Claude = new FakeClaudeRunner().Integration();
+        var kinds = h.Mapper.Map!.Database.RoomKinds.ToList();
+        Assert.NotEmpty(kinds);
+        var server = new AmudMcpServer(h.ViewModel.Active!.ClaudeChat.Host.TakeSnapshot(""));
+        var info = FakeClaudeRunner.Call(server, "get_session_info", null).Text;
+        Assert.Contains("Mapper mode: Follow", info);
+        Assert.Contains("Edit map: off", info);
+        Assert.Contains("Current room: key", info);
+        Assert.Contains("Room types (%roomkind number: name", info);
+        Assert.All(kinds, k => Assert.Contains($"  {k.Id}: {k.Name}", info));
+    }
+
+    [AvaloniaFact]
     public async Task Claudes_tools_answer_without_the_UI_thread_and_its_part_stays_short_with_a_large_session()
     {
         // A large session: 2000 settings in 40 classes, 1000 lines of coloured output.
