@@ -17,7 +17,7 @@ public enum PortalType
 /// see them as they always have. aMUD's pathfinder does not use a <see cref="PortalType.Portal"/> portal from a No Portal
 /// room, nor a <see cref="PortalType.Recall"/> one from a No Recall room. A Maze room (aMUD's) is one whose exits cannot be
 /// trusted: paths avoid mazes when they can, and a walk through one stops there for the player to find the way out
-/// (<see cref="Services.MapService.PlanWalk(Pathing.MapPath, out bool, out bool)"/>).
+/// (<see cref="Services.MapService.PlanWalk(Pathing.MapPath, out AMud.Core.Mapping.WalkStop, out bool)"/>).
 /// </summary>
 /// <remarks>
 /// <para><b>Tokens.</b> The string is split into tokens at white space, commas and semicolons (a GMCP flag list arrives

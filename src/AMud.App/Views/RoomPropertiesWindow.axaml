@@ -888,8 +888,8 @@
                       v:StatusHint.Text="The room's own speedwalk match (beginning of line): not in aMUD yet (where cMUD stores it is not known)" />
             <CheckBox Content="Room Name at end of line" IsEnabled="False"
                       v:StatusHint.Text="The room's own speedwalk match (end of line): not in aMUD yet (where cMUD stores it is not known)" />
-            <CheckBox Content="Pause when speedwalking" IsEnabled="False"
-                      v:StatusHint.Text="Pause when speedwalking: not in aMUD yet (where cMUD stores it is not known)" />
+            <CheckBox x:Name="PauseWalkBox" Content="Pause when speedwalking" IsChecked="{Binding PauseWalk}"
+                      v:StatusHint.Text="A walk that reaches this room pauses here until Resume (the map's queue) or #STEP" />
             <CheckBox x:Name="ForceEntryBox" Content="Force entry into this room" IsChecked="{Binding ForceEntry}"
                       v:StatusHint.Text="Moving into this room is accepted without checking the MUD's output: for rooms the mapper cannot recognise" />
           </StackPanel>

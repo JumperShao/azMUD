@@ -102,7 +102,7 @@ description, A blank line ends the room and the prompt settings.
 | Show room numbers | checkbox | [ ] | `ShowRoomNum` | map: `ShowRoomNum`, "Show room numbers (vnums)" |
 | *(gap)* | | | | |
 | Draw X in Do Not Enter rooms | checkbox | [x] | `DrawDoNotEnter` | map: `DrawDoNotEnter`, "Mark Do Not Enter rooms" |
-| Draw symbol in Pause rooms | checkbox | [x] | `DrawPaused` (rooms whose "Pause During speedwalking" flag pauses a walk, `%walkactive`) | — (aMUD has no Pause room flag) |
+| Draw symbol in Pause rooms | checkbox | [x] | `DrawPaused` (rooms whose "Pause During speedwalking" flag pauses a walk, `%walkactive`) | — (aMUD has the Pause room flag, bit 512, but does not draw a symbol yet) |
 | *(gap)* | | | | |
 | Track session window changes | checkbox | [x] | `TrackWindow` | map: `TrackWindow` (October 2026): when several sessions share the map, the map panel follows the location of whichever session window is active (on the same map); the status bar's Select tracking location chooses one by hand (`MapperViewModel.OnActiveSessionChanged`) |
 | *(gap)* | | | | |
@@ -114,7 +114,7 @@ description, A blank line ends the room and the prompt settings.
 aMUD adds, after cMUD's options on this tab: `UseRoomName` ("Show room names on the map"; cMUD sets it from the View
 menu) and `ShowGrid` ("Show the grid").
 
-**Not implemented in aMUD**: Draw symbol in Pause rooms (and the Pause room flag itself). Show untested links as gray
+**Not implemented in aMUD**: Draw symbol in Pause rooms (the Pause room flag itself is: Room Properties › Other). Show untested links as gray
 draws them dashed instead. (October 2026: Track session window changes is there, for maps several sessions share.) (October 2026: Color rooms without Real vNum, its colour and Set Map Font are there.)
 
 ### Col[ors] (screenshot 02; the tab name is truncated)
@@ -351,7 +351,7 @@ speedwalk path and Warn about long speedwalks became the same setting; Automatic
 
 ## Not implemented in aMUD, per tab
 
-- **Appearance › General**: Draw symbol in Pause rooms (no Pause room flag).
+- **Appearance › General**: Draw symbol in Pause rooms (the flag is there; the symbol is not drawn).
 - **Appearance › Colors**: the current room's marker colour; Overall Hue and Fine tune Hue (the schemes are not known).
 - **Configuration › Room Name**: Name Paragraph, Match Room Name at Start of line, Match partial room name, the Ignore
   case switch, the Parse vNum switch.

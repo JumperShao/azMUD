@@ -51,7 +51,7 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
     private static readonly HashSet<string> PickedFields =
     [
         nameof(Kind), nameof(LabelPosition), nameof(DoNotEnter), nameof(ReloadName), nameof(ReloadDescription), nameof(ReloadExits),
-        nameof(MudRoomNumber), nameof(ForceEntry), nameof(Contents),
+        nameof(MudRoomNumber), nameof(ForceEntry), nameof(PauseWalk), nameof(Contents),
     ];
 
     /// <summary>A link's typed fields; its other fields (the compasses, the kind, the switches) are written at once.</summary>
@@ -212,6 +212,7 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
             if (!_edited.Contains(nameof(ReloadExits))) ReloadExits = room.ReloadExits;
             if (!_edited.Contains(nameof(MudRoomNumber))) MudRoomNumber = (room.Flags & RoomFlags.RealVnum) != 0;
             if (!_edited.Contains(nameof(ForceEntry))) ForceEntry = room.ForceEntry;
+            if (!_edited.Contains(nameof(PauseWalk))) PauseWalk = room.PauseWalk;
             // Contents
             if (!_edited.Contains(nameof(Contents))) Contents = room.Content;
         }
@@ -525,6 +526,9 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
     /// <summary>cMUD's Force Entry: moving into the room is confirmed without waiting for the MUD's room text.</summary>
     [ObservableProperty] public partial bool ForceEntry { get; set; }
 
+    /// <summary>cMUD's Pause when speedwalking: a walk that reaches the room pauses there until Resume or #STEP.</summary>
+    [ObservableProperty] public partial bool PauseWalk { get; set; }
+
     // ------------------------------------------------------------------ Contents
 
     /// <summary>
@@ -827,6 +831,7 @@ public sealed partial class RoomPropertiesViewModel : ViewModelBase
         flags = With(flags, RoomFlags.ReloadExits, ReloadExits);
         flags = With(flags, RoomFlags.RealVnum, MudRoomNumber);
         flags = With(flags, RoomFlags.ForceEntry, ForceEntry);
+        flags = With(flags, RoomFlags.PauseWalk, PauseWalk);
         if (room.Flags != flags) Set(room, nameof(MapRoom.Flags), flags);
         // Contents: stored as typed (not trimmed or reordered); an unchanged value is not written, so NULL stays NULL.
         if (!string.Equals(room.Content, Contents ?? "", StringComparison.Ordinal)) Set(room, nameof(MapRoom.Content), Contents ?? "");

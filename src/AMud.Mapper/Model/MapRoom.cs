@@ -31,10 +31,17 @@ public enum RoomFlags
     /// <summary>All three reload bits.</summary>
     ReloadAll = Reload8 | Reload16 | Reload32,
     /// <summary>
-    /// "Force Entry" (Room Properties › Other). cMUD's bit is unknown (no sample map has a room with it); 64 is aMUD's
-    /// choice, a bit no sample map uses.
+    /// "Force entry into this room" (Room Properties › Other). VERIFIED: a map the user saved from cMUD with one room of
+    /// each flag (references/custom/Aardwolf.dbm, October 2026) has <c>Flags = 4</c> on its Force Entry room. (aMUD used
+    /// 64 before it was known; no map has it.)
     /// </summary>
-    ForceEntry = 64,
+    ForceEntry = 4,
+    /// <summary>
+    /// "Pause when speedwalking" (Room Properties › Other; <c>%walkactive</c>: "paused ... via #PAUSE, #STOP, or the Pause
+    /// During speedwalking flag for the room"): a walk that reaches the room pauses there until #STEP or Resume. VERIFIED:
+    /// the same sample's Pause room has <c>Flags = 512</c>.
+    /// </summary>
+    PauseWalk = 512,
     /// <summary>
     /// "Real vNum": the room's <c>RefNum</c> is the MUD's room number (from GMCP or the MUD's output), not one the mapper
     /// assigned. VERIFIED: cMUD's Map Preferences › Appearance has "Color rooms without Real vNum" (<c>ColorvNum</c>,
@@ -206,9 +213,12 @@ public sealed class MapRoom : MapRecord
 
     /// <summary>
     /// "Force Entry": a move into this room is confirmed as soon as it is sent, without waiting for room data
-    /// (<see cref="RoomFlags.ForceEntry"/>, aMUD's bit).
+    /// (<see cref="RoomFlags.ForceEntry"/>, cMUD's bit 4).
     /// </summary>
     public bool ForceEntry { get => HasFlag(RoomFlags.ForceEntry); set => SetFlag(RoomFlags.ForceEntry, value); }
+
+    /// <summary>"Pause when speedwalking": a walk that reaches this room pauses there (<see cref="RoomFlags.PauseWalk"/>).</summary>
+    public bool PauseWalk { get => HasFlag(RoomFlags.PauseWalk); set => SetFlag(RoomFlags.PauseWalk, value); }
 
     /// <summary>
     /// The reload flags as <c>%roomload</c> numbers them: 1 name, 2 description, 4 exits (aMUD also reports 8 for

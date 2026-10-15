@@ -100,6 +100,7 @@ public static class MapRecordProperties
             .Add(nameof(MapRoom.ReloadDescription), r => r.ReloadDescription, (r, v) => r.ReloadDescription = v)
             .Add(nameof(MapRoom.ReloadExits), r => r.ReloadExits, (r, v) => r.ReloadExits = v)
             .Add(nameof(MapRoom.ForceEntry), r => r.ForceEntry, (r, v) => r.ForceEntry = v)
+            .Add(nameof(MapRoom.PauseWalk), r => r.PauseWalk, (r, v) => r.PauseWalk = v)
             .Add(nameof(MapRoom.LoadBits), r => r.LoadBits, (r, v) => r.LoadBits = v));
         Register(new PropertyTable<MapExit>()
             .Add(nameof(MapExit.ReverseId), r => r.ReverseId, (r, v) => r.ReverseId = v)

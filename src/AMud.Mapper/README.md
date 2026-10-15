@@ -209,6 +209,11 @@ from the first query on; Dijkstra took 3.5 ms, 7.7 ms for nine in ten):
   same mode (after the move has been handled, never inside the tracker's event). A new walk, `#STOP` or the queue's
   clear button forget it; a destination inside the maze ends the walk there. Maps that mark mazes the older way (maze
   rooms' exits as an Other `maze` command run by the player's own alias and triggers) work as before.
+- **Pause when speedwalking** (cMUD's room flag, `ObjectTbl.Flags` bit 512, verified from a map the user saved in
+  cMUD; Force Entry is bit 4): a walk that reaches such a room (not its destination) pauses there: `onWalkPause` (the
+  room, the destination), `%walkactive` 0, the map's queue shows it paused, and `#STEP`, Resume or `%walkactive(1)` go on
+  (`onWalkResume`). `MapService.PlanWalk` cuts the walk at whichever comes first, a maze or a Pause room;
+  `WaitForStep`/`ResumeWaitingWalk` hold the rest (`#STEP` also goes on with a walk waiting at a maze).
 - Of equally cheap paths, the one with the fewest steps (a portal rather than a walk of the same cost); of paths of the
   same cost and steps, whichever the search reaches first, which need not be the one the earlier plain Dijkstra search
   took (the cost is always the same).

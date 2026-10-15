@@ -57,6 +57,26 @@ public sealed class MapServiceScriptingTests
     }
 
     [Fact]
+    public void Force_entry_and_pause_rooms_use_cMUDs_bits()
+    {
+        // A map the user saved from cMUD with one room of each (October 2026).
+        var path = TestMaps.Reference("custom/Aardwolf.dbm");
+        if (path is null) return;
+        var db = MapDatabase.Load(path);
+        var force = db.Rooms.Single(r => r.Name == "Force Entry Sample");
+        var pause = db.Rooms.Single(r => r.Name == "Speedwalk Pause Test");
+        var dne = db.Rooms.Single(r => r.Name == "Do Not Enter Test");
+        Assert.True(force.ForceEntry);
+        Assert.False(force.PauseWalk || force.DoNotEnter);
+        Assert.True(pause.PauseWalk);
+        Assert.False(pause.ForceEntry || pause.DoNotEnter);
+        Assert.True(dne.DoNotEnter);
+        Assert.False(dne.ForceEntry || dne.PauseWalk);
+        Assert.Equal((RoomFlags)4, force.Flags);
+        Assert.Equal((RoomFlags)512, pause.Flags);
+    }
+
+    [Fact]
     public void Door_on_an_existing_link_and_on_a_new_stub()
     {
         Assert.True(Svc.SetDoor(1, "e", "gate"));

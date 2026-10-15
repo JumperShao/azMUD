@@ -4075,6 +4075,7 @@ Entry layout:
 **Semantics**
 
 - Resumes an aborted slow walk by sending the next step. The unconfirmed step is repeated.
+- aMUD: with no path, a map walk paused in a "Pause when speedwalking" room, or waiting at a maze, goes on to its destination from the current room (`onWalkResume`).
 - With a *path*, that path becomes the current path: its first step is sent and the rest is saved.
 
 **Examples:** `#STEP`, `#STEP n2es`, `#TRIGGER {^Exits:} {#IF (%walkconfirm) {#STEP}}`
@@ -5127,7 +5128,8 @@ Alternatives: `varname = value`, `varname := value`.
 - *zoneName* `-1` means only the current zone is checked. DB: if omitted, the current zone is looked in first.
 - v3: `:locname` walks to a location marker (`#WALK :Party`).
 - `OnWalkEnd` and `OnRoomWalk` events fire.
-- aMUD: a path through a maze (rooms marked Maze) stops at the maze (Map Preferences › Speedwalking › Walks stop at a maze: in its first room, or before entering it), raises `onWalkMaze` (the destination) instead of `onWalkEnd`, and goes on to the destination once the player is out of the maze. `#STOP` or another walk forgets it.
+- aMUD: a room marked "Pause when speedwalking" (Room Properties › Other) on the way pauses the walk there: `onWalkPause` (the room, the destination) is raised and `%walkactive` is 0 until `#STEP` (or Resume in the map's queue, or `%walkactive(1)`) goes on, raising `onWalkResume` (the destination). The destination itself never pauses.
+- aMUD: a path through a maze (rooms marked Maze) stops at the maze (Map Preferences › Speedwalking › Walks stop at a maze: in its first room, or before entering it), raises `onWalkMaze` (the destination) instead of `onWalkEnd`, and goes on to the destination once the player is out of the maze (`onWalkResume`); `#STEP` goes on at once, from wherever the mapper has you. `#STOP` or another walk forgets it.
 
 **Example:** `#WALK temple`
 

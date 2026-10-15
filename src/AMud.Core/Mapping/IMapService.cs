@@ -103,7 +103,7 @@ public interface IMapService
 
     /// <summary>
     /// <c>#WALK</c>/<c>#RUN</c>: the walk from <paramref name="fromId"/> to <paramref name="toId"/> as far as it goes before a
-    /// maze (Maze rooms, whose way through the player finds by hand), or null if there is no path. Null from a map
+    /// maze (Maze rooms, whose way through the player finds by hand) or up to a Pause room, or null if there is no path. Null from a map
     /// without mazes support: then <see cref="FindPath"/>'s commands are the whole walk.
     /// </summary>
     MapWalkPlan? PlanWalk(int fromId, int toId) => null;
@@ -116,6 +116,18 @@ public interface IMapService
 
     /// <summary>Forgets the walk waiting for the player to leave a maze (a new walk, #STOP).</summary>
     void CancelMazeWait() { }
+
+    /// <summary>After a walk paused in a Pause room: runs <paramref name="resume"/> on <see cref="ResumeWaitingWalk"/>.</summary>
+    void WaitForStep(int destination, Action resume) { }
+
+    /// <summary>
+    /// #STEP or Resume: goes on with the walk paused in a Pause room or waiting at a maze, from the current room. False when
+    /// no walk is waiting.
+    /// </summary>
+    bool ResumeWaitingWalk() => false;
+
+    /// <summary>A walk is waiting (at a maze or in a Pause room): <c>%walkactive</c> is false.</summary>
+    bool WalkWaiting => false;
 
     /// <summary>
     /// A script's portal change (<c>%portalenable</c>, <c>%portalenabled</c>, <c>#PORTAL</c>, <c>#UNPORTAL</c>): until it is
@@ -331,11 +343,25 @@ public interface IMapService
 }
 
 /// <summary>
-/// A walk as far as it goes before a maze (<see cref="IMapService.PlanWalk"/>): the commands to send, the rooms along
-/// them (start and last room included), whether it stops at a maze, and whether it goes on once the player is out of it
-/// (false when the destination is in the maze).
+/// A walk as far as it goes before a maze or a Pause room (<see cref="IMapService.PlanWalk"/>): the commands to send, the
+/// rooms along them (start and last room included), why it stops short, and whether it goes on afterwards (false when the
+/// destination is in the maze).
 /// </summary>
-public sealed record MapWalkPlan(IReadOnlyList<string> Commands, IReadOnlyList<int> Rooms, bool StopsAtMaze, bool Resumes);
+public sealed record MapWalkPlan(IReadOnlyList<string> Commands, IReadOnlyList<int> Rooms, WalkStop Stop, bool Resumes)
+{
+    public bool StopsAtMaze => Stop == WalkStop.Maze;
+}
+
+/// <summary>Why a walk stops short of its destination (<see cref="IMapService.PlanWalk"/>).</summary>
+public enum WalkStop
+{
+    /// <summary>It does not: the walk goes all the way.</summary>
+    None,
+    /// <summary>At a maze: it goes on by itself once the player is out of it.</summary>
+    Maze,
+    /// <summary>In a Pause room ("Pause when speedwalking"): it goes on with #STEP or Resume.</summary>
+    Pause,
+}
 
 /// <summary>A scope that does nothing (<see cref="IMapService.ScriptEdits"/> of a map without an edit lock).</summary>
 internal sealed class NoScope : IDisposable

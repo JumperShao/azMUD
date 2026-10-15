@@ -224,6 +224,8 @@ internal static partial class CommandRegistrations
 
         Reg("STEP", c =>
         {
+            // A map walk paused in a Pause room (or waiting at a maze) goes on; otherwise the slow walk's next step.
+            if (!c.HasValue(0) && c.Host.Map?.ResumeWaitingWalk() == true) return Flow.Normal;
             c.Engine.Speedwalk.Step(c.HasValue(0) ? c.Text(0) : null, c.Frame);
             return Flow.Normal;
         });
@@ -320,8 +322,9 @@ internal static partial class CommandRegistrations
 
     /// <summary>
     /// Sends the walk from the current room to <paramref name="target"/> (#WALK, or #RUN with the run command) as far as
-    /// it goes before a maze (<see cref="IMapService.PlanWalk"/>). A walk that stops at a maze says so, raises
-    /// <c>onWalkMaze</c> and, unless the destination is in the maze, goes on by itself once the player is out of it.
+    /// it goes before a maze or up to a Pause room (<see cref="IMapService.PlanWalk"/>). A walk that stops at a maze says so,
+    /// raises <c>onWalkMaze</c> and, unless the destination is in the maze, goes on by itself once the player is out of it;
+    /// one that pauses in a Pause room goes on with #STEP.
     /// False when there is no path.
     /// </summary>
     private static bool WalkTo(ZScriptEngine engine, IMapService map, int target, bool run, ExecutionFrame frame)
@@ -331,8 +334,9 @@ internal static partial class CommandRegistrations
         if (from == target) return true;
         IReadOnlyList<string>? path;
         IReadOnlyList<int>? rooms;
-        bool maze = false, resumes = false;
-        if (map.PlanWalk(from, target) is { } plan) (path, rooms, maze, resumes) = (plan.Commands, plan.Rooms, plan.StopsAtMaze, plan.Resumes);
+        var stop = WalkStop.None;
+        var resumes = false;
+        if (map.PlanWalk(from, target) is { } plan) (path, rooms, stop, resumes) = (plan.Commands, plan.Rooms, plan.Stop, plan.Resumes);
         else
         {
             path = map.FindPath(from, target);
@@ -343,7 +347,22 @@ internal static partial class CommandRegistrations
         var mode = run && engine.Speedwalk.RunCommand is not null && map.WalkMode == 2 ? 1 : map.WalkMode;
         var state = MapperState.For(engine);
         state.BeginWalk(map, target, rooms, slow: mode == 2);
-        if (maze)
+        // The walk goes on (#STEP, %walkactive(1), or out of the maze): onWalkResume, then the rest of the way.
+        void Resume()
+        {
+            engine.Host?.RaiseEvent("onWalkResume", MapperState.Format(map, target));
+            WalkTo(engine, map, target, run, new ExecutionFrame(AMud.Core.Scripting.ScriptContext.Empty, null));
+        }
+        if (stop == WalkStop.Pause)
+        {
+            // cMUD's "Pause when speedwalking" room: the walk pauses there until #STEP (or %walkactive(1)).
+            var name = MapperState.Format(map, target);
+            var room = rooms is { Count: > 0 } ? MapperState.Format(map, rooms[^1]) : "";
+            engine.EchoText($"The walk pauses in a Pause room: #STEP goes on to {name}.", frame);
+            engine.Host?.RaiseEvent("onWalkPause", room, name);
+            map.WaitForStep(target, Resume);
+        }
+        if (stop == WalkStop.Maze)
         {
             var name = MapperState.Format(map, target);
             engine.EchoText(resumes
@@ -351,7 +370,6 @@ internal static partial class CommandRegistrations
                 : $"The walk stops at a maze: {name} is inside it.", frame);
             engine.Host?.RaiseEvent("onWalkMaze", name);
             // Resumed after the move that left the maze has been handled (not inside the mapper's room-changed event).
-            void Resume() => WalkTo(engine, map, target, run, new ExecutionFrame(AMud.Core.Scripting.ScriptContext.Empty, null));
             if (resumes) map.WaitOutMaze(target, () =>
             {
                 if (engine.Host is { } host) host.Schedule(TimeSpan.Zero, Resume);

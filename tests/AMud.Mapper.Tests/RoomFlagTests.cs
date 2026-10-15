@@ -26,10 +26,10 @@ public sealed class RoomFlagTests
         room.ReloadDescription = true;
         room.ReloadExits = true;
         room.ForceEntry = true;
-        Assert.Equal(2 | 8 | 16 | 32 | 64 | 1024, (int)room.Flags);
+        Assert.Equal(2 | 4 | 8 | 16 | 32 | 1024, (int)room.Flags); // Force Entry is cMUD's bit 4
         Assert.Equal(1 | 2 | 4 | 8, room.LoadBits);
         room.LoadBits = 2; // %roomload(,2): reload the description only
-        Assert.Equal(2 | 8 | 64, (int)room.Flags);
+        Assert.Equal(2 | 4 | 8, (int)room.Flags);
         Assert.True(room.ReloadDescription);
         Assert.False(room.ReloadName || room.ReloadExits);
         room.ForceEntry = false;

@@ -1,3 +1,4 @@
+using AMud.Core.Mapping;
 using AMud.Core.Scripting;
 using AMud.Mapper.Directions;
 using AMud.Mapper.Model;
@@ -60,14 +61,15 @@ public sealed class MazeTests
         var path = _map.PathFinder.FindPath(1, 7)!;
 
         var inside = _map.PlanWalk(path, out var stops, out var resumes);
-        Assert.True(stops);
+        Assert.Equal(WalkStop.Maze, stops);
         Assert.True(resumes);
         Assert.Equal([1, 4], inside.Rooms);
         Assert.Equal(["s"], inside.Commands);
 
         _map.StopBeforeMaze = true;
         var before = _map.PlanWalk(path, out stops, out resumes);
-        Assert.True(stops && resumes);
+        Assert.Equal(WalkStop.Maze, stops);
+        Assert.True(resumes);
         Assert.Equal([1], before.Rooms);
         Assert.Empty(before.Commands);
 
@@ -75,16 +77,16 @@ public sealed class MazeTests
         // first room, room 5 is that room, so the walk gets there).
         var into = _map.PathFinder.FindPath(1, 5)!;
         Assert.Equal([1, 2], _map.PlanWalk(into, out stops, out resumes).Rooms);
-        Assert.True(stops);
+        Assert.Equal(WalkStop.Maze, stops);
         Assert.False(resumes);
         _map.StopBeforeMaze = false;
         Assert.Same(into, _map.PlanWalk(into, out stops, out _));
-        Assert.False(stops);
+        Assert.Equal(WalkStop.None, stops);
 
         // No maze in the way: the whole path.
         var round = _map.PathFinder.FindPath(1, 3)!;
         Assert.Same(round, _map.PlanWalk(round, out stops, out _));
-        Assert.False(stops);
+        Assert.Equal(WalkStop.None, stops);
     }
 
     [Fact]
@@ -157,5 +159,68 @@ public sealed class MazeTests
         Assert.Equal(-1, _map.MazeWaitDestination);
         engine.Execute("#TE 1;#WALK 7;#TE 1;#WALK 3", new ScriptContext());
         Assert.Equal(-1, _map.MazeWaitDestination);
+    }
+
+    // ------------------------------------------------------------------ Pause rooms
+
+    private void Pause(int room) => _map.Editor.SetProperty(_map.Database.GetRoom(room)!, nameof(MapRoom.PauseWalk), true);
+
+    [Fact]
+    public void A_walk_pauses_in_a_Pause_room_but_not_when_it_is_the_destination()
+    {
+        Pause(2);
+        var path = _map.PathFinder.FindPath(1, 3)!; // 1 → 2 → 3
+        Assert.Equal([1, 2], _map.PlanWalk(path, out var stop, out var resumes).Rooms);
+        Assert.Equal(WalkStop.Pause, stop);
+        Assert.True(resumes);
+        var toPause = _map.PathFinder.FindPath(1, 2)!;
+        Assert.Same(toPause, _map.PlanWalk(toPause, out stop, out _));
+        Assert.Equal(WalkStop.None, stop);
+        // Starting in a Pause room does not pause.
+        var from = _map.PathFinder.FindPath(2, 3)!;
+        Assert.Same(from, _map.PlanWalk(from, out stop, out _));
+    }
+
+    [Fact]
+    public void WALK_pauses_in_a_Pause_room_raises_the_events_and_STEP_goes_on()
+    {
+        Pause(2);
+        _map.SetCurrentRoom(1);
+        var host = new ZScriptMapperTests.ScriptHost(_map);
+        var engine = new ZScriptEngine();
+        engine.Initialize(host);
+        string Eval(string e) => engine.EvaluateExpression(e).AsString();
+        engine.Execute("#CALL %walkmode(fast);#WALK 3", new ScriptContext());
+        Assert.Equal(["e"], host.Sent);
+        Assert.Equal(2, _map.CurrentRoomId);
+        Assert.Contains(host.Events, e => e.Name == "onWalkPause" && e.Args[0] == "2" && e.Args[1] == "3");
+        Assert.True(_map.WalkPausedInRoom);
+        Assert.Equal("0", Eval("%walkactive"));
+
+        engine.Execute("#STEP", new ScriptContext());
+        Assert.Equal(["e", "e"], host.Sent);
+        Assert.Equal(3, _map.CurrentRoomId);
+        Assert.Contains(host.Events, e => e.Name == "onWalkResume" && e.Args[0] == "3");
+        Assert.False(_map.WalkWaiting);
+        Assert.Equal("1", Eval("%walkactive"));
+    }
+
+    [Fact]
+    public void STEP_also_goes_on_with_a_walk_waiting_at_a_maze()
+    {
+        Maze(4, 5, 6);
+        _map.SetCurrentRoom(1);
+        var host = new ZScriptMapperTests.ScriptHost(_map);
+        var engine = new ZScriptEngine();
+        engine.Initialize(host);
+        engine.Execute("#CALL %walkmode(fast);#WALK 7", new ScriptContext());
+        Assert.Equal(["s"], host.Sent);
+        _map.SetCurrentRoom(5); // still in the maze: #STEP goes on from here, and stops at the maze again
+        host.Sent.Clear();
+        engine.Execute("#STEP", new ScriptContext());
+        host.RunScheduled(); // a maze walk goes on after the command, as after the move out of it
+        Assert.Contains(host.Events, e => e.Name == "onWalkResume" && e.Args[0] == "7");
+        Assert.Empty(host.Sent);
+        Assert.Equal(7, _map.MazeWaitDestination);
     }
 }

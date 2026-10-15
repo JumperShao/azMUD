@@ -286,19 +286,24 @@ public sealed partial class MapperViewModel : ViewModelBase
         }
     }
 
-    public bool HasQueue => QueueItems.Count > 0 || IsWalking;
+    public bool HasQueue => QueueItems.Count > 0 || IsWalking || PausedInRoom;
 
     public string QueueText => string.Join(" ", QueueItems);
 
     public bool IsWalking => _mapper?.Walker?.IsWalking == true;
 
-    public bool IsWalkPaused => _mapper?.Walker?.IsPaused == true;
+    /// <summary>The walk is paused: by #PAUSE or a failed step, or waiting in a Pause room ("Pause when speedwalking").</summary>
+    public bool IsWalkPaused => _mapper?.Walker?.IsPaused == true || PausedInRoom;
+
+    private bool PausedInRoom => _mapper?.Walker?.IsWalking != true && _map?.WalkPausedInRoom == true;
 
     /// <summary>"Walking to X · slow · 2/5", with the pause reason, or "waiting for the prompt" (Wait for prompt in SAFE/SLOW speedwalking).</summary>
     public string WalkText
     {
         get
         {
+            if (PausedInRoom && _map is { } m)
+                return $"→ {m.Database.GetRoom(m.MazeWaitDestination)?.Name ?? "room " + m.MazeWaitDestination} · paused (Pause room)";
             if (_mapper?.Walker is not { Path: { } path } walker) return "";
             var target = _map?.Database.GetRoom(path.Rooms[^1]);
             var text = $"→ {target?.Name ?? "room " + path.Rooms[^1]} · {walker.Mode.ToString().ToLowerInvariant()} · {walker.StepsConfirmed}/{path.Steps.Count}";

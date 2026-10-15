@@ -245,8 +245,13 @@ internal static partial class FunctionRegistrations
         });
         F("walkactive", c =>
         {
-            if (c.Has(0)) c.Engine.Speedwalk.SetActive(c.Bool(0), c.Frame);
-            return B(!c.Engine.Speedwalk.Paused);
+            // A map walk waiting in a Pause room (or at a maze) is not active; %walkactive(1) resumes one paused in a room.
+            if (c.Has(0))
+            {
+                if (c.Bool(0)) c.Engine.Host?.Map?.ResumeWaitingWalk();
+                c.Engine.Speedwalk.SetActive(c.Bool(0), c.Frame);
+            }
+            return B(!c.Engine.Speedwalk.Paused && c.Engine.Host?.Map?.WalkWaiting != true);
         });
         F("walkmode", c =>
         {

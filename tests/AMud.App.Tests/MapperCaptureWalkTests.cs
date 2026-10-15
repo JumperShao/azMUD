@@ -304,6 +304,34 @@ public class MapperCaptureWalkTests
     }
 
     [AvaloniaFact]
+    public async Task A_walk_pauses_in_a_Pause_room_until_Resume()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        h.MapperView.EditMode = true; // the test marks the room
+        var map = h.Mapper.Map!;
+        var full = map.PathToRoom(h.Key(1015))!; // e e e n
+        var pause = full.Rooms[2];
+        map.Editor.SetProperty(map.Database.GetRoom(pause)!, nameof(MapRoom.PauseWalk), true);
+        var events = new List<string>();
+        h.Client.EventRaised += (_, e) => events.Add(e.Name);
+
+        Assert.Equal(WalkResult.Started, h.MapperView.WalkTo(h.Key(1015)));
+        await Ui.WaitUntil(() => h.MapperView.IsWalkPaused, what: "the walk pauses in the Pause room");
+        Assert.Equal(pause, map.CurrentRoomId);
+        Assert.Equal(2, Moves(h, "e"));
+        Assert.True(h.MapperView.HasQueue); // the queue shows the paused walk, with its Resume button
+        Assert.Contains("paused (Pause room)", h.MapperView.WalkText);
+        Assert.Contains("onWalkPause", events);
+        Assert.DoesNotContain("onWalkEnd", events);
+
+        h.MapperView.ResumeWalkCommand.Execute(null);
+        await Ui.WaitUntil(() => h.CurrentVnum == 1015, what: $"the walk goes on; sent [{string.Join(", ", h.Mud.Received)}]");
+        Assert.Contains("onWalkResume", events);
+        Assert.Contains("onWalkEnd", events);
+        Assert.False(h.MapperView.IsWalkPaused);
+    }
+
+    [AvaloniaFact]
     public async Task Search_FindsRooms_ShowsAndWalks()
     {
         await using var h = await LoopbackHarness.StartAsync();
