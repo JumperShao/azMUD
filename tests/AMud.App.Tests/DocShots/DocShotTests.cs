@@ -50,6 +50,10 @@ public sealed class DocShotTests
     /// <summary>Some lively output: a look, chat, a fight.</summary>
     internal static async Task PlayAsync(LoopbackHarness h)
     {
+        // Without the app's own start-up notes: the shots read like a session in play.
+        h.ViewModel.ClearOutputCommand.Execute(null);
+        h.Mud.Broadcast("\e[1;36mWelcome to Riverbend\e[0m, a quiet river town at the edge of the Whispering Woods.");
+        await Task.Delay(150);
         h.ViewModel.Input.Submit("look");
         await Task.Delay(250);
         h.Mud.Broadcast("\e[1;35mMira tells you 'Meet me at the Rusty Anchor when you are done?'\e[0m");
