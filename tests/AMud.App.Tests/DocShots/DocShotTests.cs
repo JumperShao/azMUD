@@ -257,4 +257,154 @@ public sealed class DocShotTests
         Shot(all.OfType<PathSetting>().First(), "editor-path.png");
         window.Close();
     }
+
+    // ------------------------------------------------------------------ the session window, batch 2
+
+    [AvaloniaFact]
+    public async Task Session_window_features()
+    {
+        SkipUnlessAsked();
+        await using var h = await StartAsync();
+        var window = ShowMain(h);
+        h.ViewModel.IsMapperVisible = false;
+        await PlayAsync(h);
+        var tab = h.ViewModel.Active!;
+
+        // Buttons on the button bar: a plain one (Temple, from the demo package), a toggle and a multi-state one.
+        tab.Input.Submit("#BUTTON 2 {Look} {look}");
+        tab.Input.Submit("#BUTTON 3 {Auto-heal: off} {#VAR autoheal 1} {Auto-heal: on} {#VAR autoheal 0}");
+        tab.Input.Submit("#BUTTON 4 {Score} {score}");
+        await Task.Delay(300);
+        Save(window, "button-bar.png");
+
+        // Gauges and the status line, fed from variables.
+        tab.Input.Submit("#VAR hp 412;#VAR maxhp 520;#VAR mana 236;#VAR maxmana 300;#VAR gold 1234");
+        tab.Input.Submit("#GAUGE hpbar HP @hp @maxhp 200 {} green red");
+        tab.Input.Submit("#GAUGE manabar Mana @mana @maxmana 150 {} blue red");
+        tab.Input.Submit("#STATUS {Gold: @gold   Target: @target   Room: %roomname()}");
+        await Task.Delay(500);
+        Save(window, "status-gauges.png");
+
+        // Named windows: channels captured by #WIN, docked under the output.
+        tab.Input.Submit("#WIN Chat {[Gossip] Tobin: anyone selling a lantern?}");
+        tab.Input.Submit("#WIN Chat {[Gossip] Ash: try the armourer, east of the square}");
+        tab.Input.Submit("#WIN Tells {Mira tells you: meet me at the Rusty Anchor}");
+        await Task.Delay(500);
+        Save(window, "named-windows.png");
+
+        // The command line: a command with several parts typed in.
+        var input = window.ActiveView!.CommandInput;
+        input.Text = "kk goblin;#WAIT 2000;get all corpse";
+        input.CaretIndex = input.Text.Length;
+        await Task.Delay(200);
+        Save(window, "command-line.png");
+        input.Text = "";
+
+        // Find in the scrollback.
+        h.ViewModel.OpenFindCommand.Execute(null);
+        tab.Find.Query = "goblin";
+        await Task.Delay(300);
+        tab.Find.Previous();
+        await Task.Delay(300);
+        Save(window, "find.png");
+        tab.Find.Close();
+
+        // Scrolled back while output arrives: the live pane below.
+        for (var i = 0; i < 40; i++) h.Mud.Broadcast($"\e[33m[Gossip] Tobin: line {i} of a very long story about lanterns\e[0m");
+        await Task.Delay(500);
+        window.ActiveView!.Output.Main.ScrollRows(-25);
+        h.Mud.Broadcast("\e[1;35mMira tells you 'Are you still there?'\e[0m");
+        await Task.Delay(500);
+        Save(window, "scrollback-split.png");
+        window.ActiveView!.Output.ScrollToEnd();
+
+        // The debugger: its own window (it floats by default), or docked in the main window.
+        h.ViewModel.ShowDebuggerCommand.Execute(null);
+        tab.Input.Submit("#DEBUG Checking the healing trigger");
+        tab.Input.Submit("#WATCH @hp;#VAR hp 180");
+        tab.Input.Submit("#NOSUCHCOMMAND");
+        await Task.Delay(600);
+        Ui.Drain();
+        if (tab.Layout.WindowOf(tab.Layout.Debugger)?.Host is TopLevel debugger) Save(debugger, "debugger.png");
+        else Save(window, "debugger.png");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Dialogs()
+    {
+        SkipUnlessAsked();
+        await using var h = await StartAsync();
+
+        // A library of a few (invented) sessions, with a password store, as a player's would look.
+        var library = new AMud.App.Services.ProfileLibrary(new AMud.App.Services.CredentialProfileStore(
+            new MemoryProfileStore(), new DocCredentialStore()));
+        library.Add(new Profile { Name = "Riverbend", Host = "riverbend.example.org", Port = 4000, Character = "Ash" });
+        library.Add(new Profile { Name = "Northern Realms", Host = "realms.example.net", Port = 6666, Character = "Thorne" });
+        library.Add(new Profile { Name = "Shadow Keep", Host = "shadowkeep.example.com", Port = 2323 });
+        var sessions = new SessionsViewModel(library);
+        sessions.SelectedProfile = sessions.Profiles.FirstOrDefault(p => p.Name == "Riverbend");
+        var sw = new SessionsWindow { DataContext = sessions };
+        sw.Show();
+        Save(sw, "sessions.png");
+        sw.Close();
+
+        var prefs = h.ViewModel.CreatePreferencesViewModel();
+        var pw = new PreferencesWindow { DataContext = prefs, Width = 980, Height = 700 };
+        pw.Show();
+        Save(pw, "preferences.png");
+        prefs.ShowPage("Scripting/Special Characters");
+        Ui.Drain();
+        Save(pw, "preferences-scripting.png");
+        pw.Close();
+
+        var help = new HelpViewModel(AMud.App.Services.HelpLibrary.Default, _ => { });
+        help.Show("#WALK");
+        var hw = new HelpWindow { DataContext = help, Width = 1000, Height = 680 };
+        hw.Show();
+        Ui.Drain();
+        Save(hw, "help.png");
+        hw.Close();
+
+        var prompt = ScriptDialogs.CreatePrompt("What is your character's name?", "Ash", password: false);
+        prompt.Show();
+        Save(prompt, "script-prompt.png");
+        prompt.Close();
+
+        var portals = new PortalsViewModel(h.Mapper.Map!, h.Key(2003));
+        var po = new PortalsWindow { DataContext = portals };
+        po.Show();
+        Save(po, "portals.png");
+        po.Close();
+
+        var wizard = new MapperConfigWizardViewModel(new AMud.Mapper.Services.MapperSettings(), reconfigure: false, new MapperConfigWizardHost
+        {
+            ParseText = text => AMud.Client.Logging.LogReader.Read(text, AMud.Client.Logging.LogFormat.Ansi),
+        });
+        var ww = new MapperConfigWizardWindow { DataContext = wizard };
+        ww.Show();
+        Save(ww, "mapper-wizard.png");
+        ww.Close();
+    }
+
+    [AvaloniaFact]
+    public void Editor_details()
+    {
+        SkipUnlessAsked();
+        var profile = new Profile();
+        DemoPackage.AddTo(profile);
+        var editor = new SettingsEditorViewModel(profile, _ => { }, () => { });
+        var window = new SettingsEditorWindow { DataContext = editor, Width = 1180, Height = 720 };
+        window.Show();
+        editor.SelectItem(profile.All<Trigger>().First(t => t.Comment == "Fight back"));
+        Ui.Drain();
+        editor.SelectTab(EditorTab.Test);
+        Ui.Drain();
+        Save(window, "editor-trigger-tester.png");
+        editor.SelectItem(profile.All<Trigger>().First(t => t.Comment == "Drink a potion below @hpLow"));
+        editor.SelectTab(EditorTab.Script);
+        Ui.Drain();
+        Save(window, "script-editor-hints.png");
+        window.Close();
+    }
 }
