@@ -282,7 +282,7 @@ def render_index(kind: str, entries: list[Entry]) -> str:
     out = [f"# {noun}", ""]
     if intro.exists():
         out += [intro.read_text(encoding="utf-8").strip(), ""]
-    out += [f"## A–Z", "", "| | |", "|---|---|"]
+    out += [f"## A–Z", "", f"| {noun[:-1]} | What it does |", "|---|---|"]
     for e in sorted(entries, key=lambda x: x.name.lstrip("#%").lower()):
         summary = (e.meta.get("summary") or e.note or "").strip()
         extra = " <span class=\"amud-badge amud-badge--ext\">aMUD</span>" if e.amud else ""
