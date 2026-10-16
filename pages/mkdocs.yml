@@ -124,6 +124,19 @@ nav:
       - scripting/migrating-scripts.md
   - Tutorials:
       - tutorials/index.md
+      - tutorials/your-first-alias.md
+      - tutorials/your-first-trigger.md
+      - tutorials/chat-window.md
+      - tutorials/buttons.md
+      - tutorials/using-claude.md
+      - tutorials/status-bar.md
+      - tutorials/auto-heal.md
+      - tutorials/speedwalking.md
+      - tutorials/mapping-a-new-area.md
+      - tutorials/packages.md
+      - tutorials/room-types-from-gmcp.md
+      - tutorials/portals-and-mazes.md
+      - tutorials/lua-script.md
   - Reference:
       - reference/index.md
       - Commands: reference/commands/index.md

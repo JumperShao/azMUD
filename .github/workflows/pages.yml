@@ -1,0 +1,44 @@
+# Builds the documentation site (pages/) and publishes it to GitHub Pages. Started by hand only (Actions › Docs site ›
+# Run workflow), so it uses no Actions minutes on ordinary pushes. Enable Pages once: Settings › Pages › Source: GitHub
+# Actions. See pages/README.md.
+name: Docs site
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the site, strictly (no missing pages, broken links or warnings)
+        run: |
+          pip install -q -r pages/requirements.txt
+          cd pages
+          python3 tools/gen_reference.py --strict
+          mkdocs build --strict
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -18,6 +18,7 @@ Usage: python3 pages/tools/gen_reference.py [--strict] [--check] [--list-missing
 """
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -191,6 +192,16 @@ def resolve_links(text: str, page: str, lookup: dict[str, Entry], problems: list
     return LINK.sub(sub, text)
 
 
+VIDEO = re.compile(r"<(?:video|source)\b[^>]*>", re.S)
+MEDIA_ATTR = re.compile(r'\b(src|poster)="(?!https?:|/|#)([^"]+)"')
+
+
+def fix_media_paths(text: str) -> str:
+    """Raw HTML is not rewritten by MkDocs: a page at docs/a/b.md is served at /a/b/, so a <video src> written
+    relative to the .md file (as images are) needs one more ../ to reach the same file."""
+    return VIDEO.sub(lambda m: MEDIA_ATTR.sub(lambda a: f'{a.group(1)}="../{a.group(2)}"', m.group(0)), text)
+
+
 # ------------------------------------------------------------------------------------------------------- rendering
 
 STATUS = {
@@ -232,16 +243,18 @@ def render_entry(e: Entry) -> str:
         out += [" ".join(badges), ""]
     if summary:
         out += [summary, ""]
+    def code(t: str) -> str:
+        return f"<code>{html.escape(t)}</code>"
+
     rows = []
     if syntax:
-        rows.append("| **Syntax** | " + "<br>".join(f"`{md_escape(s)}`" for s in syntax) + " |")
+        rows.append(("Syntax", "<br>".join(code(s) for s in syntax)))
     if e.abbrev and e.abbrev != e.name:
-        rows.append(f"| **Shortest form** | `{e.abbrev}` |")
+        rows.append(("Shortest form", code(e.abbrev)))
     if e.aliases:
-        rows.append("| **Also** | " + ", ".join(f"`{a}`" for a in e.aliases) + " |")
-    rows.append("| **Category** | " + ", ".join(
-        f"[{c}](index.md#{slug_cat(c)})" for c in cats) + " |")
-    out += ["| | |", "|---|---|", *rows, ""]
+        rows.append(("Also", ", ".join(code(a) for a in e.aliases)))
+    rows.append(("Category", ", ".join(f'<a href="../#{slug_cat(c)}">{html.escape(c)}</a>' for c in cats)))
+    out += ['<table class="amud-meta">', *(f"<tr><th>{k}</th><td>{v}</td></tr>" for k, v in rows), "</table>", ""]
     if e.status != "implemented" and e.note:
         out += [f'!!! {"warning" if e.status in ("partial", "missing") else "info"} "{label}"', f"    {e.note}", ""]
     if e.written:
@@ -333,14 +346,17 @@ def main() -> int:
         (OUT / index).write_text(resolve_links(render_index(kind, group), index, lookup, problems), encoding="utf-8")
     (OUT / "reference" / "variables.md").write_text(render_variables(load_variables()), encoding="utf-8")
 
-    # The shorthand links in the guides and tutorials.
+    # The shorthand links in the guides and tutorials, and the paths in raw <video> tags.
     for path in OUT.rglob("*.md"):
         rel = path.relative_to(OUT).as_posix()
         if rel.startswith("reference/commands/") or rel.startswith("reference/functions/"):
             continue
         text = path.read_text(encoding="utf-8")
-        if "[[" in text:
-            path.write_text(resolve_links(text, rel, lookup, problems), encoding="utf-8")
+        new = resolve_links(text, rel, lookup, problems) if "[[" in text else text
+        if "<video" in new and path.name != "index.md":
+            new = fix_media_paths(new)
+        if new != text:
+            path.write_text(new, encoding="utf-8")
 
     if check_only:
         shutil.rmtree(OUT_TMP, ignore_errors=True)
