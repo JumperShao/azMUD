@@ -1,0 +1,38 @@
+---
+summary: "Shows text as if it had come from the MUD, so triggers fire on it."
+syntax:
+  - "#SHOW text"
+categories: [Display]
+related: ["#SAY", "#PRINT", "#SHOWPROMPT", "#SHOWTABLE", "#FIRE"]
+---
+
+`#SHOW` displays text and processes it exactly as if the MUD had sent it. Triggers, colour and MXP all apply. Use it to
+test your triggers, or when a script's output should be handled like MUD output.
+
+## Parameters
+
+| Parameter | Description |
+|---|---|
+| `text` | The text to show. Use `%crlf` for new lines. If there are several arguments they are shown together. |
+
+## Details
+
+- Because the text goes through triggers, a trigger that uses `#SHOW` on text it matches itself can loop forever. aMUD
+  stops nested `#SHOW` after a fixed depth, with an error. Use [[#SAY]] or [[#PRINT]] when triggers must not see the text.
+- When the script was started from a named window, the text is shown in that window and is not processed as MUD input.
+
+## Examples
+
+```
+#SHOW You have @gold coins
+```
+Shows the line, and any trigger on `coins` fires.
+
+```
+#LOOPDB @rec {#SHOW %key "=" %val}
+```
+Shows each key and value of a record on a line.
+
+## Differences from cMUD
+
+None.

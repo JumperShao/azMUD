@@ -37,13 +37,18 @@ public sealed class LoopbackHarness : IAsyncDisposable
 
     /// <summary>Connects and waits until the mapper has located the player (from the first GMCP Room.Info).</summary>
     /// <param name="scripting">Attach the zScript and Lua engines (the app's default); false tests the engine-less paths.</param>
+    /// <param name="createMap">Writes the map to the given path (default: the loopback world's, <see cref="LoopbackMud.CreateMap"/>).</param>
     public static async Task<LoopbackHarness> StartAsync(bool withMap = true, LoopbackMud? mud = null, Action<Profile>? configure = null,
-        bool scripting = true, Profile? profile = null, FakeWindowService? windows = null)
+        bool scripting = true, Profile? profile = null, FakeWindowService? windows = null, Action<string>? createMap = null)
     {
         var dir = new TempDir();
         mud ??= new LoopbackMud();
         var map = dir.File("loopback.dbm");
-        if (withMap) LoopbackMud.CreateMap(map);
+        if (withMap)
+        {
+            if (createMap is not null) createMap(map);
+            else LoopbackMud.CreateMap(map);
+        }
         profile ??= LoopbackMud.CreateProfile(withMap ? map : null);
         if (withMap) profile.MapFile = map;
         configure?.Invoke(profile);

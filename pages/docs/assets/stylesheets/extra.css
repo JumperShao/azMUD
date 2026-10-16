@@ -1,0 +1,47 @@
+/* aMUD documentation: small additions to Material's theme. */
+.amud-badge {
+  display: inline-block;
+  padding: 0.1em 0.55em;
+  border-radius: 0.8em;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+  border: 1px solid currentColor;
+}
+.amud-badge--ext { color: var(--md-accent-fg-color); }
+.amud-badge--success { color: #2e7d32; }
+.amud-badge--warning { color: #e65100; }
+.amud-badge--info { color: #1565c0; }
+.amud-badge--failure { color: #c62828; }
+[data-md-color-scheme="slate"] .amud-badge--success { color: #81c784; }
+[data-md-color-scheme="slate"] .amud-badge--warning { color: #ffb74d; }
+[data-md-color-scheme="slate"] .amud-badge--info { color: #64b5f6; }
+[data-md-color-scheme="slate"] .amud-badge--failure { color: #e57373; }
+
+/* Screenshots: a soft frame so dark shots stand out on the dark theme too. */
+.md-typeset img.shot, .md-typeset video.shot {
+  border-radius: 8px;
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--md-default-fg-color--lightest);
+  max-width: 100%;
+  height: auto;
+}
+.md-typeset figure { margin: 1.4em auto; }
+.md-typeset figcaption { font-size: 0.72rem; color: var(--md-default-fg-color--light); }
+
+/* The syntax tables at the top of each reference page. */
+.md-typeset table:not([class]) td:first-child { white-space: nowrap; }
+
+/* The home page's hero. */
+.amud-hero { display: flex; gap: 1.6rem; align-items: center; flex-wrap: wrap; margin: 1rem 0 2rem; }
+.amud-hero img { width: 112px; height: 112px; }
+.amud-hero h1 { margin: 0 0 0.3rem; }
+.amud-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.9rem; }
+.amud-cards a.amud-card {
+  display: block; padding: 0.9rem 1rem; border-radius: 8px; border: 1px solid var(--md-default-fg-color--lightest);
+  color: inherit; transition: border-color .15s, transform .15s;
+}
+.amud-cards a.amud-card:hover { border-color: var(--md-accent-fg-color); transform: translateY(-2px); }
+.amud-cards a.amud-card strong { display: block; margin-bottom: 0.25rem; color: var(--md-primary-fg-color); }
+[data-md-color-scheme="slate"] .amud-cards a.amud-card strong { color: var(--md-accent-fg-color); }

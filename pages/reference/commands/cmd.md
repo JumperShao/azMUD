@@ -1,0 +1,50 @@
+---
+summary: "Runs one of aMUD's menu and window actions by name."
+syntax:
+  - "#CMD command"
+categories: [User interface]
+related: ["#MENU", "#EDITOR", "#CLAUDE", "#DEBUG"]
+---
+
+`#CMD` does what a menu item does, and does not depend on where the item sits in the menus. It is the right way for a
+script to open an editor, start a log, show the mapper and so on. The names come from cMUD's internal command list.
+
+## Parameters
+
+| Parameter | Description |
+|---|---|
+| `command` | The action's name. Case and spaces are ignored, so `Aliases`, `aliases` and `new log` all work. |
+
+## Details
+
+An unknown name shows a warning and does nothing. These names work in aMUD:
+
+| Group | Names |
+|---|---|
+| Connection | `Reconnect`, `Disconnect`, `Close` (disconnects), `Open`, `NewSession`, `Connect`, `Sessions` (open the session list), `CloseWindow`, `CloseSession`, `CloseAll`, `SaveSession`, `Save` |
+| Logging and printing | `Log`, `NewLog`, `AppendLog`, `CloseLog`, `SaveBuffer`, `Print`, `PrintScreen`, `PrintSelected`, `PrintBuffer`, `PrintScrollback`, `PrintColor` |
+| Window | `Clear`, `EmptyScrollback`, `ClearWindow`, `Find`, `Search`, `Freeze`, `SplitScreen`, `History`, `CommandHistory`, `Statistics`, `StatusWindow`, `SaveSessionLayout` |
+| Setting editors | `Settings`, `AllSettings`, `Classes`, `Aliases`, `Variables`, `Paths`, `Triggers`, `Macros`, `Buttons`, `Menus`, `StatusBars`, `TabCompletion`, `Directions`, `Locations` |
+| Mapper | `AutoMapper`, `Mapper`, `RoomProperties` |
+| Tools | `Debugger`, `ScriptDebugger`, `SpellCheck`, `RecordAlias`, `RecordPath`, `SpeedwalkToPath`, `AddTabWord`, `SyncTimer`, `SendFile`, `ExecuteScript` |
+| Other | `About`, `Help`, `HelpSearch`, `HelpReference`, `Exit` |
+| Preferences | Any name that starts with `Pref` (`PrefColors`, `PrefSounds`...) opens Preferences. |
+
+The mapper's menus can also be run by path: `#CMD {mapper|file|map}`.
+
+## Examples
+
+```
+#CMD aliases
+```
+Opens the aliases editor.
+
+```
+#CMD Exit
+```
+Quits aMUD, as File › Exit does.
+
+## Differences from cMUD
+
+- Only the names above exist. Others in cMUD's list (for example `Theme`, `InstallPlugin`, `Buy`) report an unknown
+  command.

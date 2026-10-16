@@ -1,0 +1,12 @@
+---
+summary: Would open a DDE connection. Not available in aMUD.
+syntax:
+  - "%ddeopen(server, topic)"
+categories: [Misc]
+related: ["%ddeclose", "%dde", "%ddemacro", "%ddepoke", "#DDE"]
+---
+
+`%ddeopen` is cMUD's way to open a connection to another Windows program through DDE (Dynamic Data Exchange), an old Windows inter-process protocol. aMUD runs on Windows, macOS and Linux, and DDE exists only on Windows, so this function is not supported on any of
+them.
+
+Calling it shows a warning once, saying that it is not supported on this platform, and returns an empty value.

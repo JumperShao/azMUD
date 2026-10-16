@@ -1,0 +1,3 @@
+# The documentation site's build tools (pages/build.sh installs these in a virtualenv when Docker is not used).
+mkdocs-material==9.6.*
+pyyaml>=6

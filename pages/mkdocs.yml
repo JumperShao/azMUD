@@ -1,0 +1,90 @@
+# aMUD's documentation site. Build with pages/build.sh (see pages/README.md); the reference pages under
+# docs/reference/commands and docs/reference/functions are generated from pages/reference/ by tools/gen_reference.py.
+site_name: aMUD Documentation
+site_description: The cross-platform MUD client that carries on cMUD and zMUD — guides, tutorials and the complete zScript reference.
+site_url: https://peter-dolkens.github.io/aMUD/
+repo_url: https://github.com/peter-dolkens/aMUD
+repo_name: peter-dolkens/aMUD
+edit_uri: ""
+docs_dir: .build/docs
+site_dir: site
+copyright: aMUD is not affiliated with Zugg Software. cMUD and zMUD are trademarks of their owners.
+
+theme:
+  name: material
+  language: en
+  logo: assets/logo.png
+  favicon: assets/logo.png
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: amber
+      toggle: { icon: material/weather-sunny, name: Switch to light mode }
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: deep orange
+      toggle: { icon: material/weather-night, name: Switch to dark mode }
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - search.share
+    - content.code.copy
+    - content.tabs.link
+    - toc.follow
+
+extra_css:
+  - assets/stylesheets/extra.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - def_list
+  - footnotes
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.mark
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+
+validation:
+  nav:
+    omitted_files: info       # the reference pages are reached through their indexes and search, not the sidebar
+  links:
+    not_found: warn
+    anchors: warn
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - getting-started/index.md
+  - Guides:
+      - guides/index.md
+  - Mapper:
+      - mapper/index.md
+  - Scripting:
+      - scripting/index.md
+  - Tutorials:
+      - tutorials/index.md
+  - Reference:
+      - reference/index.md
+      - Commands: reference/commands/index.md
+      - Functions: reference/functions/index.md

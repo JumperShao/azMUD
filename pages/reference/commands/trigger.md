@@ -1,0 +1,136 @@
+---
+summary: "Defines a trigger: commands that run when text matching a pattern arrives from the MUD."
+syntax:
+  - "#TRIGGER"
+  - "#TRIGGER [id] {pattern} {commands} [class] [options]"
+  - "#TRIGGER [id] (expression) {commands} [class] [options]"
+categories: [Triggers and events]
+related: ["#TEMP", "#CONDITION", "#STATE", "#SET", "#REGEX", "#ONINPUT", "#MXPTRIG", "#UNTRIGGER", "#T+", "#T-", "#ALARM", "#WAITFOR", "#GAG", "#SUBSTITUTE", "#COLOR", "#CLASS"]
+---
+
+A trigger watches the text the MUD sends you and runs commands when a line matches its pattern. Triggers are how you
+automate a game: drink when you are thirsty, colour your friends' names, count your kills, speedwalk when a mob arrives.
+`#TRIGGER` creates one from a script; the same trigger can be made in the trigger editor, and aliases, loops and other
+scripts can all define them. `#ACTION` is another name for the same command.
+
+With no arguments, `#TRIGGER` lists the triggers you have.
+
+## Parameters
+
+| Parameter | Description |
+|---|---|
+| `id` | Optional. A short name for the trigger, written without braces. Without one the pattern is the trigger's name. An id lets several triggers share a pattern, and is how [[#T+]], [[#T-]], [[#CONDITION]], [[#STATE]], [[#SET]] and [[#UNTRIGGER]] refer to it. |
+| `pattern` | The text to look for, in braces. It uses the pattern syntax below, unless the `regex` option is set. `@variable` is replaced by its value before matching. A pattern in parentheses instead of braces is an expression trigger (see below). |
+| `commands` | The commands to run when the pattern matches, in braces. |
+| `class` | Optional. The class to put the trigger in, created if it does not exist. The default is the current class (see [[#CLASS]]). Use `""` to skip it when you need `options`. |
+| `options` | Optional. Words separated by `\|`, spaces or commas, in one quoted argument or as several arguments. See the table below. |
+
+Defining a trigger with the same id (or, without an id, the same pattern) again replaces the first one.
+
+## Options
+
+| Option | Meaning |
+|---|---|
+| `nocr` | Do not test at the end of each line. |
+| `prompt` | Also test at the end of each chunk of text received, even when it has no end of line, such as a prompt. Combine it with `nocr`, or the trigger can fire twice. |
+| `case` | The pattern is case sensitive. |
+| `verbatim` | The pattern is matched literally, with no wildcards. |
+| `notrig` | While this trigger runs, other triggers cannot fire. (The opposite of "Trigger on Trigger" in the editor.) |
+| `color` or `ansi` | The pattern contains ANSI colour sequences. `%e` stands for the escape character. |
+| `disable` | The trigger starts disabled. |
+| `stop` | Triggers of lower priority are not tested after this one fires. |
+| `pri=n` or `priority=n` | The priority. Triggers with smaller numbers are tested first. |
+| `regex` | The pattern is a regular expression. |
+| `repeat` | Fire for every match in the line, not only the first. |
+| `temp` | Delete the trigger after it fires once (see [[#TEMP]]). |
+| `line=colour` | The colour the line starts in must match. |
+| a type word | The type of the trigger's first state, for example `alarm`, `telnet\|param=200`, `gmcp`, `mxp`, `loopexp`. See Trigger types. |
+
+## Pattern syntax
+
+| Pattern | Matches |
+|---|---|
+| `*` | Any text, including none. |
+| `?` | Any single character. |
+| `%d` | Digits. |
+| `%n` | A number, with an optional sign. |
+| `%w` | Letters (a word). |
+| `%a` | Letters and digits. |
+| `%s` | White space. |
+| `%x` | Characters that are not white space. `%y` is the same and also matches the start or end of the line. |
+| `%p` | Punctuation. `%q` is the same and also matches the start or end of the line. |
+| `%t` | A direction command. |
+| `%e` | The escape character. |
+| `[abc]`, `[a-z]` | One character from the list or range. |
+| `^`, `$` | The start and the end of the line. `$` alone matches a blank line. |
+| `(pattern)` | Captures what it matches as `%1`, `%2` and so on. |
+| `~` | Takes the next character literally, so `~?` matches a question mark and `~~` a tilde. |
+| `{a\|b\|c}` | Any one of the alternatives. Wildcards do not work inside. |
+| `@list` | Any item of a string list variable, or any key of a record. |
+| `{^text}` | Does not match `text`. |
+| `&nn` | Exactly `nn` characters. |
+| `&name` | Stores what `*` matches in the variable `name`. Another wildcard goes after the `&`, as in `&%dGold`. Use braces to end the name: `&%d{Gold}gp`. Records and database fields can be targets: `&char.Gold`. |
+| `%/regex/%` | A regular expression inside the pattern. |
+| `%%function()` | A function call whose result must be true. |
+
+In the commands, `%1` to `%99` are the captured parts (`&` captures count too), `%t1` to `%t99` are the captures from
+any state of a multi-state trigger, and `%line` is the whole line. Write `%1` without quotes around it.
+
+## Trigger types
+
+A trigger normally has the type Pattern. The type word in `options` chooses another one for the first state, and
+[[#CONDITION]] adds more states:
+
+| Type word | The trigger fires for |
+|---|---|
+| `pattern` | A line from the MUD that matches (the default). |
+| `exp`, `expression` | A pattern written in parentheses: `#TRIGGER (@a=1) {...}` fires when the variables in it change and the expression is true. |
+| `alarm` | A time, like [[#ALARM]]. The "pattern" is the time. |
+| `input`, `commandinput` | A command you type. See [[#ONINPUT]]. |
+| `mxp` | An MXP tag. See [[#MXPTRIG]]. |
+| `telnet`, `gmcp` | A telnet option or GMCP message. `param=n` gives the option number. |
+| `skip`, `wait`, `duration`, `manual`, `looppat`, `looplines`, `loopexp`, `within`, `reparse` | Later states of a multi-state trigger: skip lines, wait, last for a time, wait for manual advance, loop over lines or repeat while an expression holds, stay in effect a number of lines, or test the line again. |
+
+## Examples
+
+```
+#TRIGGER {chats} {#COLOR red}
+```
+Colours any line that contains `chats` red.
+
+```
+#TRIGGER {^Username:} {#CH}
+#TRIGGER {^Password:} {#PW}
+```
+Logs in when the MUD asks for the character name and the password.
+
+```
+#TRIGGER {^You get (%d) coins} {split %1} autosplit
+```
+Splits coins as you pick them up. The trigger is in the class `autosplit`, so `#T- autosplit` turns it off.
+
+```
+#TRIGGER {^~[&hp/&{maxhp}hp &mana/&{maxmana}ma~]} {#IF (@hp < @maxhp/10) {cast 'heal'}} "" "prompt"
+```
+Reads your hit points and mana from the prompt into variables, and heals when the hit points are under a tenth.
+
+```
+#TRIGGER heal {^You feel sick} {drink antidote} "" "disable"
+#T+ heal
+```
+A disabled trigger with an id, switched on when needed.
+
+```
+#TRIGGER {Char.Name (%w)} {#VAR CharName %1} "" {telnet|param=200}
+```
+A telnet trigger: runs when option 200 data matching the pattern arrives.
+
+```
+#TRIGGER (@hp < 50) {drink potion}
+```
+An expression trigger: fires when `@hp` changes and is under 50.
+
+## Differences from cMUD
+
+- aMUD also accepts the option words `repeat`, `temp` and `ansi`, and the type word `gmcp`.
+- A trigger of type `alarm` is stored as an alarm, as in the alarm editor.
