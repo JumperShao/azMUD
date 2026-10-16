@@ -95,6 +95,22 @@ confusing interface, **Docs** = an internal doc is out of date, **Q** = a decisi
 - **UI** A toggle button's "Caption when on" is stored as `OffCaption`.
 - **UI** The package editor's variable Type list shows the raw names (StringList, Record, ExpandedString).
 - **UI** `#HELP` without a UI points to `docs/reference/zscript-commands.md`; it could point to the documentation site.
+- **UI** Stale menu names in messages and help: `SessionMapper.WalkTo`'s "location unknown" message and the ShowOutput
+  help (`MapPreferenceCatalog.cs`) say "Set as Current Room" (the item is **Set Current Position**); the DoubleSpeed
+  help says "Walk Here" (the item is **Speedwalk to room**).
+- **UI** `RoomPropertiesWindow.axaml`'s Room type hint says "what %roomkind returns"; it is `%roomtype` (`%roomkind`
+  adds the flag bits).
+- **UI** One toggle, three spellings: "Edit Map" (the map menu, `MapPanel.axaml.cs:350`), "Edit map" (tooltips, the
+  docs) and "Map Edit Mode" (Tools › Map).
+- **UI** A new portal starts at Cost 0 though the Portals dialog says "at least 1" (the path finder treats 0 as 1).
+- **UI** `#WALK`/`#RUN` say "pauses in a Pause room" and raise `onWalkPause` when the walk starts; the map's walks
+  (`SessionMapper`) do both when the walk reaches the Pause room.
+- **Bug** On a map with no file `MapService.MapQuery` returns an empty list while `QueryRooms` returns null; only the
+  in-memory fallback in `MapQuery.Run` makes `%mapquery` work there.
+- **Q** `#ALL` passes its block unexpanded (`UiCommands.cs:110-114`), as cMUD does, so a calling alias's `%1` and
+  `$locals` never reach the other sessions. Documented; worth keeping in mind.
+- **Q** The FAQ links issues to `github.com/peter-dolkens/aMUD`; make sure the repository is public (or change the link)
+  before the site is published.
 
 ## Internal docs out of date
 
@@ -102,5 +118,9 @@ confusing interface, **Docs** = an internal doc is out of date, **Q** = a decisi
   October 2026 they cannot, except portal state.
 - `src/AMud.App/README.md` describes the Move dialog as picking a level (it has dX/dY/dZ, Use grid, Absolute, Apply,
   Undo) and lists "Pause when speedwalking" as disabled (it is live).
+- `src/AMud.App/README.md` also says Tools has Make Trigger from Selection…/Make Alias…/Define Macro… (they are
+  Actions › Make Trigger…, Make Alias…, Define Macro Key…), that the split scrollback is in the View menu (it is
+  Layout › Split Window), and that Scripting › Packages is not shown (it is), and names the Speedwalk run command's
+  page as Scripting (it is Scripting › General Scripting).
 - `docs/reference/zscript-functions.md` says `%url`'s `Params(...)`/`PostParams(...)` ignore their arguments; they work
   (`UrlTests`).

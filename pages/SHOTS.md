@@ -79,13 +79,13 @@ Taken in Loopback Town (the default `--loopback` world, `LoopbackMud.DefaultWorl
 | `tut-chat-window-docked.png` | Main window with a Chat window docked below the output, holding a tell and a gossip line |
 | `tut-buttons-bar.png` | The button bar: Look, N, S, E, W and an Auto-heal toggle that is on ("Auto-heal: on") |
 | `tut-buttons-editor.png` | Package editor on the `autoheal` toggle button: Toggle, captions for off and on, variable `autoheal`, both scripts |
-| `tut-status-gauges.png` | The status strip: full HP and Mana gauges and "Moves: 120" |
+| `tut-status-gauges.png` | The status strip: full HP and Mana gauges (plain captions) and "Moves: 120" |
 | `tut-status-low.png` | The same after `#SHOWPROMPT {<18hp 40m 90mv>}`: HP nearly empty, Mana 40/80, "Moves: 90" |
 | `tut-auto-heal-trigger.png` | Package editor on the trigger `^<(%d)hp (%d)m (%d)mv>`: the script over several lines, Trigger on prompt on, Trigger on newline off |
-| `tut-auto-heal-output.png` | Output after `#SHOWPROMPT {<35hp 80m 120mv>}`: `quaff red` sent, the `Huh?` reply, the normal prompt |
+| `tut-auto-heal-output.png` | Output after `#SHOWPROMPT {<35hp 80m 120mv>}`: the low prompt, the `Huh?` that answers the (unechoed) `quaff red`, the normal prompt |
 | `tut-speedwalk-record.png` | The Docks room in the output, the status bar "Recording path: .3es", the Actions menu open on Record Path |
 | `tut-map-first-room.png` | The map after Tools › Map › New Map…, Map mode, Edit map on, the Draw toolbar, one room (Town Square) with the marker |
-| `tut-map-edit-fix.png` | Edit map on, the Temple of the Dawn selected and moved off its grid line, the room menu open |
+| `tut-map-edit-fix.png` | Edit map on, the Temple of the Dawn selected, its room menu open |
 | `tut-wizard-text.png` | The mapper configuration wizard, step 1 (Room text): Room data from Text, move `north`, the North Road text captured |
 | `tut-wizard-mark.png` | Step 2 (Mark the room): North Road's lines marked as name, description, exits and prompt |
 | `tut-room-types-dialog.png` | Edit › Room Types… with `city` selected (Room color `#5B8DB8`) |
@@ -93,7 +93,7 @@ Taken in Loopback Town (the default `--loopback` world, `LoopbackMud.DefaultWorl
 | `tut-portals-dialog.png` | Edit › Portals… with one row: `recall`, Cost 1, Type Recall, Enabled, to Town Square |
 | `tut-packages-class.png` | Package editor: a Healing class with three variables and one trigger |
 | `tut-packages-export.png` | The Healing class selected, the Packages ▾ menu open (Load Package…, New Package…, Library, Unload, Export…) |
-| `tut-packages-loaded.png` | A second session's package editor with the healing package's class expanded and its trigger selected |
+| `tut-packages-loaded.png` | A second session's package editor: Package: healing in the drop-down, the shared-package banner, the class expanded and its trigger selected |
 | `tut-lua-trigger.png` | Package editor on a Lua trigger `^<(%d)hp (%d)m (%d)mv>`: Language Lua, the Lua script, Trigger on prompt |
 | `tut-claude-proposal.png` | The Claude pane after asking for a Tells window: the explanation and a proposal card (New trigger, script, class, Add to package / Discard) |
 | `tut-claude-draft.png` | The package editor after Add to package: the new trigger selected and marked Modified, the Claude pane beside it |

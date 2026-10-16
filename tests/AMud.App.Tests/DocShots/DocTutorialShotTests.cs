@@ -199,8 +199,8 @@ public sealed class DocTutorialShotTests
         await using var h = await StartAsync();
         var window = ShowMain(h, map: false);
         await Type(h, "#VAR hp 100;#VAR maxhp 100;#VAR mana 80;#VAR maxmana 80;#VAR moves 120",
-            "#GAUGE hp {HP @hp} @hp @maxhp {@maxhp/4} \"\" #2EA043 red #303030",
-            "#GAUGE mana {Mana @mana} @mana @maxmana {@maxmana/4} \"\" #3A7BD5 #D0A020 #303030",
+            "#GAUGE hp {HP} @hp @maxhp {@maxhp/4} \"\" #2EA043 red #303030",
+            "#GAUGE mana {Mana} @mana @maxmana {@maxmana/4} \"\" #3A7BD5 #D0A020 #303030",
             "#STATUS {Moves: @moves}",
             "#TRIGGER {^<(%d)hp (%d)m (%d)mv>} {#VAR hp %1;#VAR mana %2;#VAR moves %3} \"\" \"prompt|nocr\"",
             "look");
