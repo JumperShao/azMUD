@@ -326,6 +326,8 @@ amud.map.room(1234)  amud.map.find("temple")
 amud.map.path(1234)  amud.map.speedwalk(1234)  amud.map.walk(1234)   -- from the current room (or pass `from`)
 amud.map.pathrooms(1234)                         -- room ids along the path, both ends included
 amud.map.setroom(1234)  amud.map.getprop(id, key)  amud.map.setprop(id, key, value)
+amud.map.getprop(id, "type")                     -- the room's type alone ("kind" is cMUD's %roomkind, with its bits);
+                                                 -- "forceentry", "pause", "donotenter": 1 or 0
 amud.map.kinds()                                 -- the room types, {[number] = name} (type 0 included)
 amud.map.setkind("shop", "red", 64)              -- add a type, or change the one of that name; its number, or -1
 amud.map.removekind("shop")                      -- its rooms become type 0; false when there is none

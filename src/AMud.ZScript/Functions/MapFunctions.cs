@@ -26,6 +26,18 @@ internal static partial class FunctionRegistrations
         RoomProperty("roomid", "shortname", r => r.ShortName ?? "");
         RoomProperty("roomcost", "cost");
         RoomProperty("roomkind", "kind");
+        // cMUD's %roomkind reads 64 and more as Force Entry (+64) and Do Not Enter (+128). When the map has a room type
+        // of that very number the script most likely meant the type: say so, once (a room type of 64 or more is
+        // %roomtype's). A plain +128 or +64 on a map without such a type is cMUD's own use and passes quietly.
+        var roomkind = FunctionTable.Get("roomkind").Handler!;
+        FunctionTable.Get("roomkind").Handler = c =>
+        {
+            if (c.Count >= 2 && c.Has(1) && Number(c.Text(1)) is >= 64 and var n && Map(c)?.ResolveRoomKind(n.ToString(CultureInfo.InvariantCulture)) >= 0)
+                c.Engine.WarnOnce($"roomkind:{n}", $"%roomkind: {n} is read as cMUD's flags " +
+                    $"({((n & 64) != 0 ? "Force Entry" : "")}{((n & 192) == 192 ? " + " : "")}{((n & 128) != 0 ? "Do Not Enter" : "")} + type {n & ~192}); " +
+                    "for a room type of 64 or more use %roomtype, for the flags %roomforceentry and %roomdonotenter");
+            return roomkind(c);
+        };
         RoomProperty("roomcol", "color");
         RoomProperty("roomflags", "roomflags");
         RoomProperty("roomint", "userint");
@@ -327,6 +339,26 @@ internal static partial class FunctionRegistrations
     /// </summary>
     private static void RegisterRoomKinds()
     {
+        // A room's type and its flags, each on its own (%roomkind packs them as cMUD does).
+        Ext("roomtype", "Expression?,String?", c =>
+        {
+            if (Map(c) is not { } map || RoomRef(c, 0) is not { } id) return -1;
+            if (c.Count >= 2 && c.Has(1))
+            {
+                var type = map.ResolveRoomKind(c.Text(1));
+                if (type < 0)
+                {
+                    c.Engine.WarnOnce($"roomtype:{c.Text(1).Trim()}", $"%roomtype: the map has no room type \"{c.Text(1).Trim()}\" (#ROOMKIND adds one)");
+                    return -1;
+                }
+                map.SetRoomProperty(id, "type", type.ToString(CultureInfo.InvariantCulture));
+                return type;
+            }
+            return Number(map.GetRoomProperty(id, "type")) ?? -1;
+        }, "a room's type, by number or name (the map's types, any number); a second argument sets it (Edit map). Never Force Entry or Do Not Enter");
+        RoomFlag("roomforceentry", "forceentry", "Force Entry: a move into the room is accepted without waiting for its room text");
+        RoomFlag("roompause", "pause", "Pause when speedwalking: a walk that reaches the room pauses there until #STEP");
+        RoomFlag("roomdonotenter", "donotenter", "Do Not Enter: paths avoid the room unless it is where they go (its cost is 2147483647)");
         Ext("roomkinds", "", c =>
         {
             var rec = new ZRecord();
@@ -343,6 +375,15 @@ internal static partial class FunctionRegistrations
         Ext("roomkinddesc", "Expression,String?", c => RoomKindProperty(c, "desc"),
             "a room type's description; a second argument sets it (Edit map)");
     }
+
+    /// <summary>A room flag on its own: 1 or 0; a second argument sets it (Edit map).</summary>
+    private static void RoomFlag(string name, string property, string note) =>
+        Ext(name, "Expression?,Expression?", c =>
+        {
+            if (Map(c) is not { } map || RoomRef(c, 0) is not { } id) return ZValue.Empty;
+            if (c.Count >= 2 && c.Has(1)) map.SetRoomProperty(id, property, c.Bool(1) ? "1" : "0");
+            return B(map.GetRoomProperty(id, property) == "1");
+        }, $"{note}; a second argument (1 or 0) sets it (Edit map)");
 
     private static ZValue RoomKindProperty(FunctionContext c, string property)
     {

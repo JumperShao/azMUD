@@ -300,7 +300,9 @@ public sealed class MapService : IMapService
             "desc" or "description" => r.Description,
             "shortname" or "id" or "idname" or "short" => r.ShortName,
             "note" or "notes" => r.NoteText,
-            "kind" or "kindid" or "type" => RoomKindValue(r).ToString(CultureInfo.InvariantCulture),
+            "kind" or "kindid" => RoomKindValue(r).ToString(CultureInfo.InvariantCulture),
+            "type" => r.KindId.ToString(CultureInfo.InvariantCulture),
+            "pause" or "pausewalk" => r.PauseWalk ? "1" : "0",
             "mobs" or "mob" or "roommob" => _roomCounts.GetValueOrDefault((r.Id, "mobs")).ToString(CultureInfo.InvariantCulture),
             "objects" or "obj" or "roomobj" => _roomCounts.GetValueOrDefault((r.Id, "objects")).ToString(CultureInfo.InvariantCulture),
             "kindname" => Database.RoomKinds.Get(r.KindId)?.Name ?? "",
@@ -341,7 +343,11 @@ public sealed class MapService : IMapService
             case "desc" or "description": Editor.SetProperty(r, nameof(MapRoom.Description), value); break;
             case "shortname" or "id" or "idname" or "short": Editor.SetProperty(r, nameof(MapRoom.ShortName), value); break;
             case "note" or "notes": Editor.SetRoomNote(id, value); break;
-            case "kind" or "kindid" or "type": SetRoomKind(r, value); break;
+            case "kind" or "kindid": SetRoomKind(r, value); break;
+            case "type":
+                if (ResolveRoomKind(value) is var type and >= 0) Editor.SetRoomKind(r.Id, type);
+                break;
+            case "pause" or "pausewalk": Editor.SetProperty(r, nameof(MapRoom.PauseWalk), IsTrue(value)); break;
             case "color" or "col":
                 if (CmudColor.TryParse(value, out var c)) Editor.SetRoomColor(id, c);
                 break;
@@ -376,19 +382,17 @@ public sealed class MapService : IMapService
     private static bool IsTrue(string v) => v.Trim() is "1" or "true" or "True" or "yes" or "Y" or "y" or "-1";
 
     /// <summary>
-    /// <c>%roomkind(room)</c>: cMUD's value, the room type plus 64 for Force Entry and 128 for Do Not Enter. Those bits
-    /// leave cMUD only the types 1-63; a room of type 64 or more (a map may have more: the user's Aardwolf map has 66)
-    /// returns its type alone, so that what <c>%roomkind(room, 66)</c> sets reads back as 66 (Force Entry and Do Not Enter
-    /// are then read with <c>%roomprop</c>).
+    /// <c>%roomkind(room)</c>: cMUD's value, the room type plus 64 for Force Entry and 128 for Do Not Enter (zMUD's
+    /// encoding, which leaves only the types 1-63). A room of type 64 or more (set by <c>%roomtype</c>; cMUD could not)
+    /// returns its type alone. <c>%roomtype</c>, <c>%roomforceentry</c> and <c>%roomdonotenter</c> read each part on its own.
     /// </summary>
     private static int RoomKindValue(MapRoom r) =>
         r.KindId >= 64 ? r.KindId : r.KindId | (r.ForceEntry ? 64 : 0) | (r.DoNotEnter ? 128 : 0);
 
     /// <summary>
-    /// <c>%roomkind(room, value)</c>. A name is the map's room type of that name (<c>%roomkind(, "shop")</c>). A number
-    /// under 64, or one the map has a room type of between 64 and 127, is that type alone (cMUD read 64-127 as Force Entry
-    /// plus a type, so it could not set types above 63 at all). Any other number is cMUD's: the type plus 64 for Force
-    /// Entry and 128 for Do Not Enter, which it sets; <c>%roomkind(room, 0)</c> clears both, as zMUD's reset did.
+    /// <c>%roomkind(room, value)</c>, exactly as cMUD: a name is the map's room type of that name; a number under 64 is
+    /// the type; any other number is the type plus 64 for Force Entry and 128 for Do Not Enter, which it sets
+    /// (<c>%roomkind(room, 0)</c> clears both, as zMUD's reset did). Types of 64 and more are <c>%roomtype</c>'s.
     /// </summary>
     private void SetRoomKind(MapRoom r, string value)
     {
@@ -396,7 +400,7 @@ public sealed class MapService : IMapService
         if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var kind))
         {
             using var g = Editor.Group("Set room kind");
-            if (kind < 64 || kind < 128 && Database.RoomKinds.Get(kind) is not null)
+            if (kind < 64)
             {
                 if (kind == 0)
                 {

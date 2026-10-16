@@ -531,11 +531,15 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | %connected | aMUD extension: 1 if the session is connected |
 | %date | aMUD extension (zMUD compatibility): the date, formatted like %time (default: short date) |
 | %reverse | aMUD extension: reverses a string |
+| %roomdonotenter | Do Not Enter: paths avoid the room unless it is where they go (its cost is 2147483647); a second argument (1 or 0) sets it (Edit map) |
+| %roomforceentry | Force Entry: a move into the room is accepted without waiting for its room text; a second argument (1 or 0) sets it (Edit map) |
 | %roomkindcolor | a room type's colour; a second argument sets it (a colour name, #RRGGBB or a number; empty: none) (Edit map) |
 | %roomkinddesc | a room type's description; a second argument sets it (Edit map) |
 | %roomkindname | a room type's name (by number or name); a second argument renames it (Edit map) |
 | %roomkindnum | a room type's number (-1 when there is none); a second argument renumbers it, its rooms with it (Edit map) |
 | %roomkinds | the map's room types as a database variable, number=name (%db(%roomkinds(), 64) is type 64's name) |
+| %roompause | Pause when speedwalking: a walk that reaches the room pauses there until #STEP; a second argument (1 or 0) sets it (Edit map) |
+| %roomtype | a room's type, by number or name (the map's types, any number); a second argument sets it (Edit map). Never Force Entry or Do Not Enter |
 | %trunc | aMUD extension (zMUD compatibility): same as %int |
 | %isdefined | same as `%defined` |
 

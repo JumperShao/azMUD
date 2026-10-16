@@ -103,4 +103,50 @@ public sealed class RoomKindTests
         engine.Execute("#ROOMKIND shop red 64", new ScriptContext());
         Assert.Equal("shop", _map.Database.RoomKinds.Get(64)!.Name);
     }
+
+    /// <summary>The user's Mapper package's onRoomInfo event (October 2026): GMCP's terrain sets the room's type by name.</summary>
+    private const string OnRoomInfo = """
+        #if (%maplocked() == 0 && %roomnum() == $RoomInfo.num && $RoomInfo.terrain != "") {
+          // GMCP's terrain is the room's type, by name: a terrain the map has no type for yet becomes one.
+          #if (%roomkindnum($RoomInfo.terrain) < 0) {#roomkind $RoomInfo.terrain}
+          #if (%roomkindname(%roomtype($RoomKey)) != $RoomInfo.terrain) {#call %roomtype($RoomKey, $RoomInfo.terrain)}
+        }
+        """;
+
+    [Fact]
+    public void The_users_onRoomInfo_sets_the_type_by_terrain_name_and_adds_new_terrains()
+    {
+        _map.Editor.AddRoomKind("shop", 64);
+        _map.Editor.AddRoomKind("inside", 66);
+        _map.SetCurrentRoom(1); // vnum 101
+        var host = new ZScriptMapperTests.ScriptHost(_map);
+        var engine = new ZScriptEngine();
+        engine.Initialize(host);
+        void Visit(string terrain) =>
+            engine.Execute($"$RoomKey = 1\n$RoomInfo = %addkey(\"\", num, 101, terrain, {terrain})\n" + OnRoomInfo, new ScriptContext());
+
+        _map.Locked = false; // Edit map on (the script only types rooms then)
+        Visit("inside");
+        Assert.Equal(66, Room(1).KindId);
+        Assert.False(Room(1).ForceEntry); // cMUD's %roomkind(,66) made it Force Entry + field
+        Visit("shop");
+        Assert.Equal(64, Room(1).KindId);
+        var changes = 0;
+        _map.Database.Changed += (_, _) => changes++;
+        Visit("shop"); // nothing to change: nothing written
+        Assert.Equal(0, changes);
+
+        Visit("lavafield"); // a terrain the map has no type for: added, then set
+        var lava = _map.ResolveRoomKind("lavafield");
+        Assert.True(lava > 66);
+        Assert.Equal(lava, Room(1).KindId);
+        Assert.Empty(host.Errors);
+
+        // Edit map off: nothing changes, and nothing complains.
+        _map.EnforceLock = true;
+        _map.Locked = true;
+        Visit("inside");
+        Assert.Equal(lava, Room(1).KindId);
+        Assert.Empty(host.Errors);
+    }
 }

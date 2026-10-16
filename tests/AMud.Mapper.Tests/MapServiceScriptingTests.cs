@@ -14,46 +14,75 @@ public sealed class MapServiceScriptingTests
     private IMapService Svc => _map;
 
     [Fact]
-    public void Roomkind_sets_types_of_64_and_more_and_keeps_cMUDs_flag_bits_below()
+    public void Roomkind_is_cMUDs_type_plus_flag_bits_and_roomtype_the_type_alone()
     {
-        // The user's Aardwolf map has 66 room types: 64 shop, 65 clanexit, 66 inside (cMUD could not set them).
+        // The user's Aardwolf map has 66 room types: 64 shop, 65 clanexit, 66 inside.
         foreach (var (id, name) in new[] { (63, "temple"), (64, "shop"), (65, "clanexit"), (66, "inside") })
-            _map.Database.RoomKinds.Insert(new MapRoomKind { Id = id, Name = name });
+            _map.Editor.AddRoomKind(name, id);
         var room = _map.Database.GetRoom(1)!;
         string Kind() => Svc.GetRoomProperty(1, "kind")!;
 
+        // %roomkind, exactly as cMUD: under 64 the type, else +64 Force Entry and +128 Do Not Enter.
         Svc.SetRoomProperty(1, "kind", "63");
         Assert.Equal("63", Kind());
-        Svc.SetRoomProperty(1, "kind", "64");
-        Assert.Equal("64", Kind());
-        Assert.Equal(64, room.KindId);
-        Assert.False(room.ForceEntry || room.DoNotEnter);
-        Svc.SetRoomProperty(1, "kind", "66");
-        Assert.Equal("66", Kind());
-        Assert.False(room.ForceEntry || room.DoNotEnter);
-        Svc.SetRoomProperty(1, "kind", "clanexit"); // by name
-        Assert.Equal(65, room.KindId);
-
-        // cMUD's bits where no type has the number: +64 Force Entry, +128 Do Not Enter, and they read back the same way.
-        Svc.SetRoomProperty(1, "kind", "67"); // no type 67: Force Entry + type 3
-        Assert.Equal(3, room.KindId);
-        Assert.True(room.ForceEntry);
-        Assert.Equal("67", Kind());
-        Svc.SetRoomProperty(1, "kind", "130"); // Do Not Enter + type 2
+        Svc.SetRoomProperty(1, "kind", "66"); // Force Entry + type 2, though the map has a type 66
         Assert.Equal(2, room.KindId);
+        Assert.True(room.ForceEntry);
+        Assert.Equal("66", Kind());
+        Svc.SetRoomProperty(1, "kind", "130"); // Do Not Enter + type 2
         Assert.True(room.DoNotEnter);
         Assert.Equal("194", Kind()); // 2 + 64 (still Force Entry) + 128
         Svc.SetRoomProperty(1, "kind", "0"); // resets both
-        Assert.Equal(0, room.KindId);
         Assert.False(room.ForceEntry || room.DoNotEnter);
-        Assert.Equal("0", Kind());
+        Svc.SetRoomProperty(1, "kind", "clanexit"); // by name
+        Assert.Equal(65, room.KindId);
+        Assert.Equal("65", Kind()); // a type of 64 or more reads as itself
 
-        // A map without types 64+: 64 is Force Entry with type 0, as in cMUD.
-        var plain = new MapService(MapDatabase.Load(TestMaps.Grid()), DirectionTable.English);
-        ((IMapService)plain).SetRoomProperty(1, "kind", "64");
-        Assert.Equal(0, plain.Database.GetRoom(1)!.KindId);
-        Assert.True(plain.Database.GetRoom(1)!.ForceEntry);
-        Assert.Equal("64", ((IMapService)plain).GetRoomProperty(1, "kind"));
+        // The type alone: any of the map's types, by number or name, never a flag.
+        Svc.SetRoomProperty(1, "type", "66");
+        Assert.Equal(66, room.KindId);
+        Assert.False(room.ForceEntry || room.DoNotEnter);
+        Svc.SetRoomProperty(1, "type", "Shop");
+        Assert.Equal(64, room.KindId);
+        Svc.SetRoomProperty(1, "type", "nowhere"); // no such type: unchanged
+        Assert.Equal(64, room.KindId);
+        Assert.Equal("64", Svc.GetRoomProperty(1, "type"));
+        Svc.SetRoomProperty(1, "pause", "1");
+        Assert.True(room.PauseWalk);
+        Assert.Equal("1", Svc.GetRoomProperty(1, "pause"));
+    }
+
+    [Fact]
+    public void Roomtype_and_the_flag_functions_in_zScript()
+    {
+        _map.Editor.AddRoomKind("inside", 66);
+        var host = new ZScriptMapperTests.ScriptHost(_map);
+        var engine = new AMud.ZScript.ZScriptEngine();
+        engine.Initialize(host);
+        string Eval(string e) => engine.EvaluateExpression(e).AsString();
+        void Run(string s) => engine.Execute(s, new AMud.Core.Scripting.ScriptContext());
+        _map.SetCurrentRoom(1);
+
+        Assert.Equal("66", Eval("%roomtype(, inside)"));
+        Assert.Equal("66", Eval("%roomtype()"));
+        Assert.Equal("inside", Eval("%roomkindname(%roomtype())"));
+        Assert.Equal("0", Eval("%roomforceentry()"));
+        Assert.Equal("-1", Eval("%roomtype(, nowhere)"));
+        Assert.Contains(host.Errors.Concat(host.Echoes), m => m.Contains("no room type \"nowhere\"", StringComparison.Ordinal));
+        Assert.Equal("66", Eval("%roomtype()"));
+
+        Run("#CALL %roomforceentry(, 1);#CALL %roompause(, 1);#CALL %roomdonotenter(2, 1)");
+        Assert.True(_map.Database.GetRoom(1)!.ForceEntry);
+        Assert.True(_map.Database.GetRoom(1)!.PauseWalk);
+        Assert.True(_map.Database.GetRoom(2)!.DoNotEnter);
+        Assert.Equal("1", Eval("%roomdonotenter(2)"));
+        Run("#CALL %roomforceentry(, 0)");
+        Assert.False(_map.Database.GetRoom(1)!.ForceEntry);
+
+        // %roomkind with 64 or more: cMUD's flags, and a warning that says so.
+        Run("#CALL %roomkind(3, 66)");
+        Assert.Equal(2, _map.Database.GetRoom(3)!.KindId);
+        Assert.Contains(host.Errors.Concat(host.Echoes), m => m.Contains("%roomkind: 66 is read as cMUD's flags", StringComparison.Ordinal));
     }
 
     [Fact]

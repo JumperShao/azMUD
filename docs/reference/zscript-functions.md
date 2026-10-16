@@ -1882,6 +1882,11 @@ Return or set "the cost of entering a room". "These cost numbers are used to fig
 
 Return or set the room description. `#SHOW %roomdesc()` shows the current room's description.
 
+### %roomdonotenter
+**Syntax:** `%roomdonotenter(room[, 0|1])`
+
+aMUD's: 1 when the room is Do Not Enter (paths avoid it unless it is where they go; stored as its cost, 2147483647, as cMUD does); a second argument sets or clears it (needs Edit map). `%roomkind`'s +128.
+
 ### %roomexit
 **Syntax:** `%roomexit(_vNum,exitlist_)`
 
@@ -1895,6 +1900,11 @@ Return or set the exit string: "a string list, with each direction code (speedwa
 **DB params:** p1 Expression (optional) - "Room number (blank for current room)"; p2 String (optional) - "The string containing all of the flags for the room". DB flags: preexpand=0, repeat=-, app=1.
 
 Return or set the user-defined flags for the room. "The flags are a string value and can be of any format needed by the user."
+
+### %roomforceentry
+**Syntax:** `%roomforceentry(room[, 0|1])`
+
+aMUD's: 1 when the room is Force Entry (a move into it is accepted without waiting for its room text; cMUD's room flag bit 4); a second argument sets or clears it (needs Edit map). `%roomkind`'s +64.
 
 ### %roomid
 **Syntax:** `%roomid(_vNum,name_)`
@@ -1930,10 +1940,11 @@ DB details:
 
 Return or set "the type of the room". "Add 128 to set Do Not Enter flag... Custom room types can be defined using zMapper." DB: "64 for a ForceEntry room 128 for a DoNotEnter room". v3 lets you set room types directly from cMUD.
 
-**aMUD:** those bits leave cMUD only the room types 1-63: cMUD read `%roomkind(,64)` as Force Entry with type 0, so the user's 2021 map has types 64-66 (shop, clanexit, inside) that no room uses. aMUD keeps the type, Force Entry and Do Not Enter apart:
-- Setting: a name is the map's room type of that name (`%roomkind(, "shop")`). A number under 64, or one the map has a type of between 64 and 127, is that type alone, without flags. Any other number is cMUD's: type + 64 (Force Entry) + 128 (Do Not Enter), both set; `%roomkind(,0)` clears both.
-- Reading: a type under 64 returns cMUD's value (type + 64 + 128 for the flags); a type of 64 or more returns the type alone. For a room of type 64 or more, Force Entry and Do Not Enter show in Room Properties and in Lua (`amud.map.getprop(room, "forceentry")`, `"donotenter"`); `%roomcost` is 2147483647 for a Do Not Enter room.
-- Existing scripts that add 64 or 128 behave as before, unless the map has a room type of that exact number (64-127).
+**aMUD:** as cMUD: a name is the map's room type of that name; a number under 64 is the type; any other number is the type plus 64 (Force Entry) and 128 (Do Not Enter), which it sets; `%roomkind(,0)` clears both. Reading returns the type plus 64 and 128 for the flags. Those bits leave `%roomkind` only the types 1-63 (cMUD read the user's `%roomkind(,66)`, meant for type 66 `inside`, as Force Entry + type 2), so aMUD has a function for each part:
+- `%roomtype(room[, type])`: the type alone, by number or name, any number the map has (a room of type 64 or more reads as its type from `%roomkind` too);
+- `%roomforceentry(room[, 0|1])`, `%roompause(room[, 0|1])`, `%roomdonotenter(room[, 0|1])`: the flags.
+
+A script that passes `%roomkind` 64 or more on a map that has a room type of that very number gets a warning (once) pointing to `%roomtype`.
 
 ### %roomkindcolor
 **Syntax:** `%roomkindcolor(type[, color])`
@@ -2026,6 +2037,11 @@ Return or set the Notes of the room.
 
 DB: "Retrieve/change number of objects in a room on the map". **[zMUD compat]** UNVERIFIED as for `%roommob`.
 
+### %roompause
+**Syntax:** `%roompause(room[, 0|1])`
+
+aMUD's: 1 when the room is "Pause when speedwalking" (a walk that reaches it pauses there until `#STEP`; cMUD's room flag bit 512); a second argument sets or clears it (needs Edit map).
+
 ### %roomportal
 **Syntax:** `%roomportal(_vNum_ ,exitname _,value,zone_)`
 
@@ -2038,6 +2054,13 @@ Examples:
 - In mode 1: `%roomportal(%roomkey(1),"example",7)`.
 - `%roomportal(,"home","recall")` targets the room with ID "recall".
 - `#SHOW %roomportal(,"home")` gives `home|1`.
+
+### %roomtype
+**Syntax:** `%roomtype(room[, type])`
+
+aMUD's: the room's type alone (the map's `KindTbl`, any number; never Force Entry or Do Not Enter, unlike `%roomkind`). A second argument sets it, by number or name: a name is matched with the map's types regardless of case (`%roomtype(, Shop)` sets type 64 `shop`); a type the map does not have is refused, with a warning, and returns -1 (`#ROOMKIND` adds one). Needs Edit map to set. `%roomkindname(%roomtype())` is the room's type name.
+
+**Example** (GMCP's terrain as the room's type): `#call %roomtype($RoomKey, $RoomInfo.terrain)`
 
 ### %roomvnum
 **Syntax:** `%roomvnum(number|id)`
