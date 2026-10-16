@@ -31,7 +31,7 @@ Buttons put commands one click away. A push button runs its commands when you cl
     ```
 
     ![The button bar](../images/shots/tut-buttons-bar.png){ .shot }
-    *The top of the session window: the button bar with Look, N, S, E and W, and the Auto-heal toggle at the right.*
+    *The top of the session window: the button bar with Look, N, S, E and W, and the Auto-heal toggle, here switched on.*
 
 3. Click **E** twice. You walk east to Market Street and the Spice Market, and the map follows. Click **Look** to see the room again, then **W** twice to come back.
 
@@ -45,7 +45,7 @@ A toggle has two captions and two sets of commands: what it does when it turns o
     #BUTTON autoheal {Auto-heal: off} {#SAY Auto-heal is on} {Auto-heal: on} {#SAY Auto-heal is off} {} autoheal
     ```
 
-    In order, the pieces are the ID, the caption while the button is off, the commands to run when it turns on, the caption while it is on, the commands to run when it turns off, an empty value expression, and the variable `autoheal`.
+    In order, the pieces are the ID, the caption while the button is off, the commands to run when it turns on, the caption while it is on, the commands to run when it turns off, an empty starting state (`{}`), and the variable `autoheal`.
 
 5. Click the **Auto-heal: off** button. The caption changes to **Auto-heal: on**, the line `Auto-heal is on` appears in the output, and the variable `autoheal` is now 1. Click it again and everything reverses.
 

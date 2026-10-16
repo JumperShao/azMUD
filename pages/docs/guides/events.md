@@ -8,7 +8,7 @@ Several handlers can listen to the same event, in different classes or packages,
 
 ## Make an event handler
 
-In the [package editor](package-editor.md), choose **New ▾ › Event**. Type the **Event** name (the hint shows
+In the [package editor](package-editor.md), choose **New ▾ › Event handler**. Type the **Event** name (the hint shows
 `onConnect, onRoomEnter, gmcp.Char.Vitals…`), optionally an ID and the parameter names, and write the script.
 
 ![An onRoomEnter event with its parameters](../images/shots/editor-event.png){ .shot }
@@ -22,7 +22,8 @@ From a script, use [[#EVENT]]:
 #EVENT OnKill($target) {#SAY You killed $target}
 ```
 
-Event names are not case sensitive. Defining a handler again with the same name in the same class replaces its commands.
+Event names are not case sensitive. Defining a handler again with the same name in the same class replaces its commands; the same name in another class
+makes a second handler.
 [[#UNEVENT]] removes a handler, and `#EVENT` with no arguments lists them.
 
 ## Arguments
@@ -35,7 +36,7 @@ declared them in the **Params** box or after the name: `OnKill($target)`.
 | Event | When it is raised, and its arguments |
 |---|---|
 | `onLoad` | The session is first loaded. |
-| `onConnect` | The session connects. Arguments: the window name, the host name, and `1` for a reconnect or `0`. |
+| `onConnect` | The session connects. Arguments: the session name, the host name, and `1` for a reconnect or `0`. |
 | `onDisconnect` | The session disconnects. Argument: the reason. |
 | `onExit` | The session window closes. |
 | `onRoomEnter` | The mapper moves into a room, after the room's own scripts. Argument: the room. |
@@ -100,12 +101,13 @@ Keep a health variable up to date from GMCP (see [protocols](protocols.md)):
 what happened from what to do about it:
 
 ```
-#EVENT OnLowHealth {cast 'heal'}
-#EVENT OnLowHealth {#SAY Health is low}
+#EVENT OnLowHealth {cast 'heal'} healing
+#EVENT OnLowHealth {#SAY Health is low} alerts
 #TRIGGER {^<(%d)hp} {#IF (%1 < 100) {#RAISEEVENT OnLowHealth %1}} "" "prompt"
 ```
 
-Both handlers run when the prompt trigger raises `OnLowHealth`, even though they were defined separately, and a third
+The two handlers are in different classes (`healing` and `alerts`), so both run when the prompt trigger raises
+`OnLowHealth`, and a third
 package can add its own later without changing the trigger. An event with no handler does nothing.
 
 An event with named parameters:
@@ -119,4 +121,4 @@ An event with named parameters:
 
 - An event that raises itself, directly or through others, stops at a nesting limit and shows an error rather than
   looping for ever.
-- The **Script Debugger** (**Tools › Script Debugger**) shows every script as it starts and ends, so you can see a handler run.
+- The **Script Debugger** (**Tools › Script Debugger**) shows scripts as they start and end, so you can see a handler run.

@@ -21,7 +21,7 @@ Many MUDs have a command that walks several steps at once, such as `run 3en`. `#
 ## Details
 
 - The run command is set in Map Preferences › Speedwalking, in the mapper configuration wizard, or in Preferences ›
-  Scripting › Speedwalk run command. With `run` set, `#RUN temple` sends `run 3en`.
+  Scripting › General Scripting › Speedwalk run command. With `run` set, `#RUN temple` sends `run 3en`.
 - `%1` in the run command marks where the path goes: `#%1` sends `#3en`. Without `%1`, the path follows a space.
 - Two or more directions in a row go as one command. Doors, portals and other commands on the route are sent between them
   as themselves.

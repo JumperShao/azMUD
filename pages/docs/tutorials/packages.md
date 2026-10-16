@@ -52,24 +52,24 @@ A package is a file of settings: aliases, triggers, variables and the rest. You 
 
 7. Open the second session (**File › Open Session…**) and choose **View › All Settings**.
 
-8. Click **Packages ▾** and **Load Package…**, and pick `healing.pkg`. aMUD copies the file into your package library and loads it. A tab named after the package appears next to the **All** tab, and the Healing class and its settings are in it.
+8. Click **Packages ▾** and **Load Package…**, and pick `healing.pkg`. aMUD copies the file into your package library and loads it. The **Package:** drop-down in the editor now lists `healing` beside **All**. Choose it to see only the package: the Healing class and its settings. A yellow banner says that this is a shared package and that **Save** writes it back to its file.
 
     ![The package loaded into another session](../images/shots/tut-packages-loaded.png){ .shot }
-    *The second session's package editor with a healing tab beside All, the Healing class open and its trigger selected.*
+    *The second session's package editor showing the healing package (Package: healing), the shared-package banner, the Healing class open and its trigger selected.*
 
-9. Check it. In the second session type `#SHOW @healat`. The line `40` appears: the variable came with the package. Type `#SHOWPROMPT {<35hp 80m 120mv>}` and `quaff red` goes out, as it did in the first session.
+9. Check it. In the second session type `#SHOW @healat`. The line `40` appears: the variable came with the package. If the second session is connected to Loopback Town, type `#SHOWPROMPT {<35hp 80m 120mv>}`: `quaff red` goes out and `Huh?` comes back, as in the first session.
 
 ### Share it and take it away
 
 - A loaded package is shared: **Save changes** writes an edited package back to the library, and other sessions that load it get the change the next time they load it. Before aMUD first overwrites a package file it copies the old one beside it, as `<name>_bak.pkg`.
-- To stop using it in a session, select its tab and click **Unload**. The class goes away from that session, and the file stays in the library.
+- To stop using it in a session, choose it in the **Package:** drop-down and click **Packages ▾ › Unload**. The class goes away from that session, and the file stays in the library.
 - To use a package someone sent you, **Load Package…** again. A cMUD or zMUD package file, session file or settings export can also be brought in with **File › Import from zMUD or cMUD…**, which asks what to do with what it finds.
 
 ## Check it works
 
 - **View › All Settings** shows a Healing folder with the variables and the trigger inside.
 - `healing.pkg` exists on disk.
-- In the second session, the package has its own tab, and the trigger fires.
+- In the second session, the **Package:** drop-down lists `healing`, and the trigger fires.
 - `#CLASS Healing 0` in either session stops the trigger.
 
 If **Export…** has nothing to export, select a class or a setting in the tree first; it exports what is selected.

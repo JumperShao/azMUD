@@ -11,7 +11,7 @@ Use the **File** menu:
 |---|---|
 | **New Log…** | Asks for a file name and starts logging to it. |
 | **Append Log…** | Asks for a file name and adds to the end of it. |
-| **Log** | Switches the session's default log on or off. |
+| **Log** | Switches the session's default log on or off (++cmd+shift+l++ on macOS, ++ctrl+shift+l++ elsewhere). |
 | **Close Log** | Stops logging. |
 | **View Log…** | Opens a log file to read, with its colours. |
 | **Save Buffer…** | Writes what is in the scrollback to a file, once. |
@@ -24,8 +24,9 @@ From a script or the command line, [[#LOG]] does the same:
 #LOG session.html new      start a fresh HTML log
 ```
 
-With no file name aMUD makes a dated file name. A relative name is in the session's `logs` folder, in
-`~/.aMUD/sessions/<session>/logs/` (`%USERPROFILE%\.aMUD` on Windows). An absolute path goes where you say. If the file
+With no file name aMUD makes a dated file name. A relative name is in the session's `logs` folder,
+`sessions/<session>/logs/` in your settings folder (`~/.aMUD` on macOS, `%USERPROFILE%\.aMUD` on Windows,
+`~/.local/share/amud` on Linux). An absolute path goes where you say. If the file
 cannot be opened, an error says so and nothing is logged.
 
 To add text of your own to a log, use [[#WRITELOG]]. To keep one line out of the log, use [[#GAGLOG]] in a trigger.
@@ -40,7 +41,7 @@ The format follows the file's extension.
 | `.ans`, `.ansi` | Plain text with the ANSI colour codes kept. |
 | anything else | Plain text, or ANSI if you turned on **Log ANSI color** in the preferences. |
 
-**File › Save Buffer…** (++cmd+shift+s++) writes the scrollback as text, HTML or ANSI by the same rule.
+**File › Save Buffer…** (++cmd+shift+s++ on macOS, ++ctrl+shift+s++ elsewhere) writes the scrollback as text, HTML or ANSI by the same rule.
 
 ## What goes in the log
 
@@ -60,7 +61,7 @@ A log is written line by line and flushed at once, so a crash does not lose it.
 ## Read a log
 
 **File › View Log…** opens a `.log`, `.txt`, `.ans` or `.htm`/`.html` file read only, with its colours, links that open in
-the browser, and Find (++cmd+f++). It reads aMUD's logs, and the HTML logs of cMUD and zMUD.
+the browser, and Find (++cmd+f++ or ++ctrl+f++). It reads aMUD's logs, and the HTML logs of cMUD and zMUD.
 
 ## Examples
 

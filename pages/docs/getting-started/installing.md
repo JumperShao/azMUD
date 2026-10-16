@@ -73,17 +73,20 @@ If a previous run ended abnormally (a crash, or the process was killed), aMUD sa
 
 ## Where your settings live
 
-Everything aMUD saves is in one folder, in the same place on every system:
+On macOS and Windows everything aMUD saves is in one folder:
 
 | System | Folder |
 |---|---|
-| macOS and Linux | `~/.aMUD` |
+| macOS | `~/.aMUD` |
 | Windows | `%USERPROFILE%\.aMUD` |
+| Linux | `~/.local/share/amud` for sessions and packages, `~/.config/amud` for `aMUD.json` and `layouts/`, `~/.local/state/amud` for `crash/` |
+
+On Linux aMUD follows the XDG folders (`XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` when they are set). If a `~/.aMUD` folder already exists from an earlier version, aMUD keeps using it, all in one folder.
 
 | Path | What is in it |
 |---|---|
 | `aMUD.json` | Application preferences |
-| `sessions/<session>/` | One folder per session: `session.amud.json` (the connection and settings), the map, logs, sounds, scripts, layout and command history |
+| `sessions/<session>/` | One folder per session: `session.amud.json` (the connection and settings), the map, logs, sounds, scripts, layouts and command history |
 | `packages/<package>/` | Shared packages that any session can load |
 | `layouts/default.json` | The default window layout for sessions that have none of their own |
 | `crash/` | Crash and error logs |
@@ -93,7 +96,7 @@ Passwords are never in these files. They are in the macOS Keychain, the Windows 
 A session folder is self-contained, so you can back it up, copy it or move it to another computer as a unit.
 
 !!! tip "A portable install"
-    Set the `AMUD_HOME` environment variable to use a different folder instead of `.aMUD`, for example one on a USB stick.
+    Set the `AMUD_HOME` environment variable to keep everything in one folder of your choice, for example on a USB stick.
 
 Versions of aMUD before this layout kept their data in `~/Library/Application Support/aMUD` (`%APPDATA%\aMUD`, `~/.config/aMUD`). The first launch of a newer version copies it across and leaves a `README-MOVED.txt` behind. Your old folder is left alone; delete it yourself once everything works.
 
@@ -104,4 +107,4 @@ aMUD does not check for new versions yet. To update:
 1. Download the newer package from the releases page.
 2. Replace the old app: drag the new `aMUD.app` over the old one on macOS, unzip over (or beside) the old folder on Windows, or run `./install.sh` again on Linux.
 
-Your settings are in `~/.aMUD`, not in the app, so they are untouched by an update.
+Your settings are in your settings folder, not in the app, so an update leaves them alone.

@@ -14,11 +14,11 @@ A room type gives rooms of one kind a colour on the map: forest rooms green, wat
 
 ### Make a room type by hand
 
-1. Click the toolbar's **Edit map** button on the map, so it is lit. This is the master switch for changes to the map.
+1. Click the toolbar's **Edit map** button on the map, so it is lit. This is the master switch for changes to the map. If the mapper configuration wizard opens (it does once per session, the first time), click **Cancel**: Loopback Town needs no configuration.
 
 2. Choose **Edit › Room Types…** in the map's menu. The dialog lists the map's room types. Click **Add Type** and fill in the boxes:
 
-    - **Number**: leave it, or type a free number such as 64. The number is what scripts use; a room's type is stored as it.
+    - **Number**: leave the number aMUD suggests (the next free one). The number is what scripts use, and a room's type is stored as it.
     - **Name**: `city`. GMCP names terrain, so this name must be the terrain exactly, though case does not matter.
     - **Room color**: `#5B8DB8`, a colour name, or a number.
 
@@ -43,7 +43,7 @@ A room type gives rooms of one kind a colour on the map: forest rooms green, wat
 
     [[%roomtype]] sets the type of a room, by name or number; the empty first argument means the room you are standing in. [[#CALL]] runs a function and throws its result away. The room you stand in is now filled with the city colour. Type `#SHOW %roomtype()` to read it back: the number of the type.
 
-    `%roomtype` sets the type and nothing else. cMUD's [[%roomkind]] also adds 64 for Force Entry and 128 for Do Not Enter to any number you give it, which is why aMUD has the separate function.
+    `%roomtype` sets the type and nothing else, whatever its number. cMUD's [[%roomkind]] reads a number of 64 or more as the room flags Force Entry (+64) and Do Not Enter (+128), so it can set only types 1 to 63 by number. That is why aMUD has the separate function.
 
 ### Do it for every room, from GMCP
 
@@ -60,17 +60,17 @@ A room type gives rooms of one kind a colour on the map: forest rooms green, wat
     ![The map coloured by room type](../images/shots/tut-room-types-map.png){ .shot }
     *The map after walking the town: the rooms visited filled in the colour of the city type, the other rooms the map's default.*
 
-7. See the types the trigger created. Choose **Edit › Room Types…** again, or type [[#ROOMKIND]] on its own, which lists them as `number: name`. On a MUD with many terrains you will find a type for each one you have walked through. Open the dialog to change a type's colour, name or description: renumbering a type moves its rooms with it.
+7. See the types the trigger created. Choose **Edit › Room Types…** again, or type [[#ROOMKIND]] on its own, which lists them as `number: name`. In Loopback Town there is only `city`. On a MUD with many terrains you will find a type for each one you have walked through. Open the dialog to change a type's colour, name or description: renumbering a type moves its rooms with it.
 
 ### A cMUD package's way
 
-cMUD packages that colour rooms by terrain usually have an event, often called `onRoomInfo`, that a GMCP trigger raises. Its script has the same shape as above, with named parameters for the room and the GMCP data:
+Some cMUD packages that colour rooms by terrain define an event of their own, often called `onRoomInfo`, and raise it from a GMCP trigger with [[#RAISEEVENT]]. aMUD has no built-in event of that name; the package's own trigger raises it. Its script has the same shape as above, with named parameters for the room and the GMCP data, for example:
 
 ```
 #CALL %roomtype($RoomKey, $RoomInfo.terrain)
 ```
 
-You can import such a package (see [Packages](packages.md)) and it works with the functions shown here. Writing it as one GMCP trigger, as in step 5, needs no event.
+You can import such a package (see [Packages](packages.md)), and it works with the functions shown here. Writing it as one GMCP trigger, as in step 5, needs no event.
 
 ## Check it works
 

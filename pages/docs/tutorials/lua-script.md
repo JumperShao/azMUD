@@ -79,13 +79,13 @@ Here is what each part does.
     #SHOWPROMPT {<35hp 80m 120mv>}
     ```
 
-    `quaff red` is sent, and Loopback Town answers `Huh?`.
+    `quaff red` is sent. A command a script sends is not shown in the output, but Loopback Town answers `Huh?` to it.
 
 2. Type the same line again at once. Nothing is sent, because `healwait` is 1. Type `#SHOW @healwait` to see `1`. Ten seconds later it is `0` again, and the next low prompt drinks again.
 
 3. `#VAR autoheal 0` stops it.
 
-To try Lua without making a trigger, switch the command line to Lua with **Options › Lua Command Line** (Ctrl+` ). A blue Lua badge shows, and what you type runs as Lua. Type `amud.echo("hello", "bold red")` to see a line, or `amud.vars.hp` to read your health. Switch it off again the same way.
+To try Lua without making a trigger, switch the command line to Lua with **Options › Lua Command Line** (Ctrl+` ). A **Lua** badge shows on the command line, and what you type runs as Lua. Type `amud.echo("hello", "bold red")` to see a line, or `amud.vars.hp` to read your health. Switch it off again the same way.
 
 ### With GMCP
 

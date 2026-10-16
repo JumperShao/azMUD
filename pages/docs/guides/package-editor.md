@@ -11,7 +11,7 @@ Any of these opens the editor on the active session:
 - The main toolbar buttons **Aliases**, **Variables**, **Paths**, **Triggers**, **Macros** and **Buttons**, which open
   the editor already filtered to that kind.
 - The command [[#EDITOR]].
-- **Open in Editor** on a setting, or a double-click on a problem in **Tools › Check Scripts…**.
+- **Open in Editor**, or a double-click on a problem, in **Tools › Check Scripts…**.
 
 The first time, the editor opens in a window of its own. It is a panel like the map: you can dock it into the session
 window, tab it with other panels, float it again, or hide it on an edge. Where you put it is saved with the session's
@@ -54,12 +54,13 @@ next and previous match, and ++esc++ clears the search.
 
 ## Make a setting
 
-Choose **New ▾** (++cmd+n++) and pick a kind: Alias, Trigger, Variable, Macro, Button, Event, Path, Alarm, Gauge and so
-on, or **New class** for a folder. The new setting goes into the class that is selected. Fill in the form on the right;
+Choose **New ▾** (++cmd+n++ or ++ctrl+n++) and pick a kind: Alias, Trigger, Variable, Macro (key), Button, Event handler,
+Function, Alarm, Path and so on, or **Class folder** for a folder. **Edit › New** in the editor's menu has every kind. The new setting goes into the class that is selected. Fill in the form on the right;
 the header shows what you are editing (`Alias: eb`), its class path, and whether it has unsaved changes.
 
 Every kind has a **Name** (or pattern, key and so on) row, a **Language** box (zScript or Lua), and a **Script Text** tab
-with the commands to run. Below the form, the **More** button opens an options panel with the kind's options, a
+with the commands to run. Below the form, the **More** button (at the left of the tabs)
+opens an options panel with the kind's options, a
 **Priority**, **Notes** and **Not saved** (keeps the setting out of the saved file). Each kind has its own guide:
 [aliases](aliases.md), [triggers](triggers.md), [macros](macros.md), [variables](variables.md), [events](events.md),
 [buttons](buttons.md), [paths](paths.md) and [alarms](timers.md).
@@ -93,7 +94,7 @@ has one module with its own name.
 | **Export…** | Writes the selected class, or the tab's settings, as a cMUD `.pkg`, cMUD XML or aMUD `.json`. |
 
 A loaded package is shared: saving writes your edits back to the package, and other sessions get them the next time they
-load it. The first time aMUD overwrites a package file in a run, it copies the old file beside it as `<name>_bak`
+load it. The first time aMUD overwrites a package file in a run, it copies the old file beside it as `<name>_bak<ext>`
 (with a date if a backup already exists).
 
 **Edit › Package Properties…** edits the package's name, version and description. Packages from cMUD's default list are
@@ -102,12 +103,12 @@ hidden; **View › Show default packages** shows them.
 ## Save and revert
 
 Nothing you change reaches your live settings until you save. The first edit to a setting makes a private draft; the
-toolbar's **Save changes** (++cmd+s++) applies every draft, adds and removes the settings you added and deleted, and saves
+toolbar's **Save changes** (++cmd+s++ or ++ctrl+s++) applies every draft, adds and removes the settings you added and deleted, and saves
 the session. **Revert** throws every draft away.
 
 - Closing the editor with unsaved changes asks **Save**, **Discard** or **Cancel**. So does closing the session tab and
   quitting.
-- **Undo** and **Redo** (++cmd+z++, ++cmd+shift+z++) step back through unsaved edits only, up to 200 steps. Saving clears them.
+- **Undo** and **Redo** (++cmd+z++ and ++cmd+shift+z++, or ++ctrl++ on Windows and Linux) step back through unsaved edits only, up to 200 steps. Saving clears them.
 - If a script changes a setting you are editing, the header shows a notice with **Reload** and **Keep mine**. Saving
   after **Keep mine** overwrites the script's change.
 
@@ -124,18 +125,18 @@ Scripts are written in the **Script Text** tab, an editor with highlighting, lin
 - Hover over a name that is one of your settings to see its value or script. ++cmd++-click it (or ++f12++) to open it;
   **Back** and **Forward** (++cmd+left-bracket++, ++cmd+right-bracket++) walk the history.
 - ++f1++ opens the reference for the command under the caret.
-- **Editor › Check syntax** (++cmd+k++) checks the selected setting's scripts and patterns, drafts included, and puts the
+- **Editor › Check syntax** (++cmd+k++ or ++ctrl+k++) checks the selected setting's scripts and patterns, drafts included, and puts the
   caret on the first problem. **Editor › Reformat script** lays a script out as indented lines.
 - **Editor › Execute script** runs the script as it is now in the session, without saving.
 
 ## The other tabs
 
-Besides **Script Text**, the tabs under the form (++cmd+1++ to ++cmd+6++) are:
+Besides **Script Text**, the tabs under the form (++cmd+1++ and up select them) are:
 
 - **Pattern**, **Wizard** and **Test Pattern** for triggers: see [triggers](triggers.md).
-- **Compiled Code**: how aMUD understood the script, with every error and warning and its line, and for a trigger the
+- **Compiled Code** (shown with **View › Show advanced tabs**): how aMUD understood the script, with every error and warning and its line, and for a trigger the
   regular expression its pattern became.
-- **XML**: the setting as cMUD XML.
+- **XML** (also with **View › Show advanced tabs**): the setting as cMUD XML.
 
 ### The XML view
 
@@ -149,7 +150,7 @@ new settings. **Edit › Export Selection to XML…** and **File › Import XML�
 
 ## Check everything at once
 
-**Tools › Check Scripts…** (also in the editor's File menu as **Compatibility Report**) parses every script and pattern in
+**Tools › Check Scripts…** (also **File › Compatibility Report** in the editor's menu) parses every script and pattern in
 the session and its packages and lists errors, warnings and zMUD-only syntax. A double-click opens the setting with the
 caret on the problem. It is the first thing to run after importing settings from zMUD.
 
@@ -157,4 +158,5 @@ caret on the problem. It is the first thing to run after importing settings from
 
 You do not have to open the editor to start a setting. Right-click a line in the output and choose **Create Trigger from
 Selection…** or **Create Alias from Selection…**: the editor opens on a new, unsaved setting with the line already in
-place. **Actions › Make Alias…**, **Define Macro Key…**, **Make Button…** and **Record Path** do the same for other kinds.
+place. **Actions › Make Trigger…**, **Make Alias…**, **Define Macro Key…**, **Make Button…** and **Record Path** start other
+settings from the menu bar.

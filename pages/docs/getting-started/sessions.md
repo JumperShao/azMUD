@@ -4,7 +4,7 @@ A session is one saved connection together with its settings. Most players keep 
 
 ## One session per character
 
-Create a session for each character (see [Your first session](first-session.md)). Each one gets its own folder in `~/.aMUD/sessions/`, holding:
+Create a session for each character (see [Your first session](first-session.md)). Each one gets its own folder in the `sessions/` folder of your settings folder (`~/.aMUD/sessions/` on macOS; see [Where your settings live](installing.md#where-your-settings-live)), holding:
 
 - its connection details, aliases, triggers, variables and other settings;
 - its map;
@@ -16,17 +16,17 @@ Because nothing is shared by default, you can change one character's settings wi
 To start a new character from an existing one, select the session and choose **Duplicate**. The copy is a draft; give it a name and **Save** it.
 
 !!! note
-    A session's name is its folder name. Characters that are not allowed in file names on any system are replaced with `_`. If you rename a session while it is open, its folder moves after you close it.
+    A session's folder is named after the session. Characters that are not allowed in file names on any system are replaced with `_`, and a second session whose name gives the same folder gets `Name (2)`. If you rename a session while it is open, its folder moves after you close it.
 
 ## The sessions list
 
-**File › Open Session…** (++cmd+o++ on macOS, ++ctrl+o++ on Windows and Linux) opens the sessions list. You can also use **Sessions** on the toolbar, which lists the saved sessions and can connect to one directly.
+**File › Open Session…** (++cmd+o++ on macOS, ++ctrl+o++ on Windows and Linux) opens the sessions list. **Sessions** on the toolbar does the same, and its **▾** lists the saved sessions so you can open one directly.
 
 | Button | What it does |
 |---|---|
 | **New** | Starts a new session (a draft until you save it) |
 | **Duplicate** | Copies the selected session |
-| **Delete** | Deletes the selected session after asking. Its map, logs and data files are kept on disk. |
+| **Delete** | Deletes the selected session after asking. Its maps, logs and data files are kept on disk. |
 | **Import cMUD Sessions…** | Reads cMUD's session list. See [Coming from cMUD or zMUD](importing.md). |
 | **New Folder** | Makes a folder to group sessions |
 | **Show All** | Lists every session, whatever folder it is in |
@@ -60,7 +60,7 @@ Sessions can also talk to each other from scripts. `name:command` sends a comman
 
 A **package** is a bundle of settings (aliases, triggers, macros, variables and so on) that you can load into a session. cMUD and zMUD users will know them as `.pkg` files. The same package can be loaded into any number of sessions, which is the way to share one set of scripts between your characters.
 
-aMUD keeps shared packages in its **package library**, the `packages/` folder inside `~/.aMUD`. A session lists the packages it uses and loads them when it opens.
+aMUD keeps shared packages in its **package library**, the `packages/` folder of your settings folder. A session lists the packages it uses and loads them when it opens.
 
 To work with packages, open the package editor (**Settings** on the toolbar, or **View › All Settings**). Its **Package** drop-down picks which package you are editing, and the **Packages ▾** button has:
 
@@ -71,12 +71,12 @@ To work with packages, open the package editor (**Settings** on the toolbar, or 
 | **Library ▾** | Lists the library, with a **Load** button for each package |
 | ▲ and ▼ | Move the selected package in the session's package list. This is the load order. |
 | **Unload** | Takes the package out of this session |
-| **Export…** | Writes the package or class out as a `.pkg` or XML file |
+| **Export…** | Writes the selected class or package out as a cMUD `.pkg`, cMUD XML or aMUD `.json` file |
 
 The same thing is available from a script: [[#LOAD]] loads a package, and [[#UNLOAD]] unloads one.
 
 !!! warning "A shared package is shared"
-    When you edit a setting that lives in a shared package, **Save** writes the change back to the package, after backing the old file up, and every other session that uses the package gets the change. The editor shows a notice when you are editing a shared package. If you want a change for one character only, put the setting in that session's own settings instead of in the package.
+    When you edit a setting that lives in a shared package, **Save** writes the change back to the package. The first time in a run, aMUD copies the old file beside it as a backup (`<name>_bak<ext>`). Every other session that uses the package gets the change the next time it loads the package. The package's tab and its settings say that it is shared. If you want a change for one character only, put the setting in that session's own settings instead of in the package.
 
 Packages loaded into a session are not saved into the session's own settings. They are loaded again from the library each time.
 
@@ -86,6 +86,6 @@ If you share a computer, tick **Prompt for password** in a session's details. aM
 
 ## Backing up and moving sessions
 
-A session folder is self-contained: the paths inside it are relative. To back a session up, or to move it to another computer, copy its folder from `~/.aMUD/sessions/` (or `%USERPROFILE%\.aMUD\sessions\` on Windows). Passwords are not in the folder, so enter them again on the new machine.
+A session folder is self-contained: the paths inside it are relative. To back a session up, or to move it to another computer, copy its folder from `sessions/` in your settings folder (`~/.aMUD/sessions/` on macOS, `%USERPROFILE%\.aMUD\sessions\` on Windows, `~/.local/share/amud/sessions/` on Linux). Passwords are not in the folder, so enter them again on the new machine.
 
-To back up everything, copy the whole `.aMUD` folder.
+To back up everything, copy the whole settings folder (on Linux, the `amud` folders under `~/.local/share` and `~/.config`).

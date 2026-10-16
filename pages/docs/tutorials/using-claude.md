@@ -6,7 +6,7 @@ aMUD has an assistant built in. You describe what you want in plain words, Claud
 
 ## What you need
 
-- **Claude Code**, Anthropic's command-line tool, installed on your computer and signed in. aMUD finds it by itself. If it is not installed, the assistant is simply not shown anywhere in aMUD (no menu item, no button), and `#CLAUDE` says that it is not available.
+- **Claude Code**, Anthropic's command-line tool, installed on your computer and signed in. aMUD finds it by itself. If it is not installed, the assistant is not shown anywhere in aMUD (no menu item, no button), and `#CLAUDE` says that it is not available.
 - A session. The example works in [Loopback Town](index.md#the-practice-world), and the steps are the same on a real MUD.
 - Five minutes. Claude may take a minute to think.
 
@@ -70,7 +70,7 @@ If the pane says Claude Code is not installed, install it, restart aMUD, and the
 ## Other ways in
 
 - **Ask Claude…** in the package editor (its toolbar, the Edit menu, or a setting's right-click menu) opens the pane about the selected class or setting: use it to fix a trigger that does not work, or to explain one.
-- [[#CLAUDE]]`write a trigger that eats bread when I'm hungry` sends a message from the command line, and also works from an alias or a button.
+- `#CLAUDE write a trigger that eats bread when I'm hungry` sends a message from the command line (see [[#CLAUDE]]), and also works from an alias or a button.
 
 ## What next
 

@@ -5,10 +5,6 @@ aMUD is built so that you can bring your cMUD and zMUD settings over and carry o
 !!! tip "Import is a copy"
     Importing never changes your cMUD files. Settings are read from them, and maps are copied into the session's folder by default. Your cMUD installation keeps working as it did.
 
-![Importing a cMUD session](../images/shots/import.png){ .shot }
-
-*Importing a cMUD session.*
-
 ## What you can import
 
 | What | How |
@@ -28,13 +24,17 @@ An import goes into the active session, or into a new one if you have none open.
 
 1. Open the session you want the settings in, or create a new one.
 2. Choose **File › Import from zMUD or cMUD…** and pick the file or folder.
-3. If aMUD has something to tell you about the import, it shows a report. You can **Copy** it or **Save…** it.
+3. If aMUD has something to tell you about the import, it shows a report, which you can **Copy** or **Save…**.
 
 The imported aliases, triggers, macros, variables, paths, buttons, events, classes and the rest appear in the package editor, in the same classes you had.
 
 A cMUD 3 package (`.pkg`) is read exactly, down to the columns aMUD has no use for. The oldest cMUD packages, from the 1.x and 2.x betas, cannot be read; open and save them once in cMUD 3 first.
 
 ### Importing your sessions
+
+![The sessions list, with Import cMUD Sessions… at the bottom](../images/shots/sessions.png){ .shot }
+
+*The sessions list. **Import cMUD Sessions…** reads cMUD's `sessions.db`.*
 
 In the sessions list, choose **Import cMUD Sessions…** and pick cMUD's `sessions.db`. aMUD reads each session's name, host, port and character, brings over its last-connected time and total time, and puts saved passwords in your system's credential store. A session whose name is already in your list is skipped.
 
@@ -69,7 +69,7 @@ Map settings that cMUD keeps in the map's `.ini` file are read and written too. 
 
 ## Exporting back to cMUD
 
-**File › Export Settings…** writes the session's settings, its packages, or both, as a cMUD 3 package (`.pkg`) or as cMUD XML. A package you imported and did not change is written back row for row, so you can go back to cMUD at any time.
+**File › Export Settings…** writes the session's own settings, its loaded packages, or both (tick the parts you want), as a cMUD 3 package (`.pkg`) or as cMUD XML. A package you imported and did not change is written back row for row, so you can go back to cMUD at any time.
 
 ## What carries over
 
@@ -87,10 +87,10 @@ aMUD follows cMUD closely, but it is not a clone. These are the differences most
 - **There is no database window.** cMUD's database window, with its grid and form editing, is not in aMUD yet.
 - **No community package library.** cMUD's online library, run by Zuggsoft, is not part of aMUD. The Library button on the toolbar is disabled. Load packages from files instead.
 - **No update check.** aMUD does not ask for new versions. See [Installing](installing.md#updating).
-- **Preferences without a feature behind them are left out.** For example Pueblo, the GSL (Simutronics) tabs, SSH and the backup options are not shown. See [Preferences](preferences.md).
-- **Lua differences.** In the Lua API, `windows[...]` works only for the session's own window, and `module()` is not supported.
-- **Keys on Windows and Linux.** Reconnect is ++ctrl+shift+r++, because ++ctrl+r++ toggles parsing as in cMUD. On macOS, ++cmd++ takes the place of ++ctrl++ for the menu shortcuts, and some cMUD ++ctrl++ keys are menu commands instead (for example **Tools › Make Trigger from Selection…**).
-- **Room types and link kinds are edited in aMUD.** cMUD made them in zMapper; aMUD has **Edit › Room Types** and **Edit › Link Kinds** in the map's own menu.
+- **Preferences without a feature behind them are left out.** For example the GSL (Simutronics) tabs, SSH and the backup options are not shown. See [Preferences](preferences.md).
+- **Lua differences.** In the Lua API, `windows[...]` works only for the session's own window, and `module()` and `setfenv(0, ...)` are not available.
+- **Keys on Windows and Linux.** Reconnect is ++ctrl+shift+r++, because ++ctrl+r++ toggles parsing as in cMUD. On macOS, ++cmd++ takes the place of ++ctrl++ for the menu shortcuts, and some cMUD ++ctrl++ quick-create keys are menu commands instead (for example **Actions › Make Alias…** and **Actions › Make Trigger…**), because plain ++ctrl++ letters are left free for macros.
+- **Room types and link kinds are edited in aMUD.** cMUD made them in zMapper; aMUD has **Edit › Room Types…** and **Edit › Link Kinds…** in the map panel's own menu.
 
 The complete, row-by-row comparison is kept with the aMUD source, in `docs/status/cmud-features-gap.md`.
 

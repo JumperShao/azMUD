@@ -34,12 +34,12 @@ The room goes to the mapper on the prompt tag, when a new name tag arrives, or o
 
 ## The configuration wizard
 
-The wizard works out the text-capture settings for a MUD that sends no GMCP or MXP room data. Run it from **Config › New Configuration…**, or **Config › Reconfigure…** to start from your current settings. It also opens by itself, once per session, the first time you switch to Map mode or turn on Edit map. Cancel keeps your settings as they are.
+The wizard works out the text-capture settings for a MUD that sends no GMCP or MXP room data. Run it from **Config › New Configuration…**, or **Config › Reconfigure…** to start from your current settings. It also opens by itself, once per session, the first time you switch to Map mode or turn on Edit map, unless the session already has mapper settings of its own. **Cancel** keeps your settings as they are.
 
 ![The mapper configuration wizard with the room name marked](../images/shots/mapper-wizard.png){ .shot }
 *The wizard has proposed the name, description, exits and prompt. Select a line to mark it differently.*
 
-It has three steps.
+It has three steps. **Room data from** at the top of the first step chooses where the mapper reads rooms from, as on Map Preferences; the text steps apply to Automatic and Text.
 
 1. **Room text.** Stand in a room, type a move that takes you out of it, and press **Send and Capture**. aMUD sends that move once (without alias expansion) and records what the MUD shows up to the prompt, waiting up to five seconds by default. In Map mode no room is made from this move. Offline you can paste the MUD's text into the box, or use **Load Log File…** to read the last 300 lines of a log. The text is editable.
 2. **Mark the room.** The lines appear in their colours. The wizard highlights what it thinks is the **Room Name**, **Description**, **Exits** and **Prompt**. Select a line and press a button to mark it as something else, **Not Part of the Room**, or **Propose Again**. The mapper needs the exit line.
@@ -51,7 +51,7 @@ The same settings are on **Map Preferences › Configuration**: **Room Name**, *
 
 Other Config items:
 
-* **Export Config** writes the session's mapper settings as text, to a file or the clipboard, and **Import Config** reads it back. The text is aMUD's own format: an INI `[Mapper]` section.
+* **Export Config › To txt File…** or **To Clipboard** writes the session's mapper settings as text, and **Import Config › From txt File…** or **From Clipboard** reads it back. The text is aMUD's own format: an INI `[Mapper]` section.
 * **Import Config › From zfg File…** reads a cMUD mapper configuration. cMUD's binary `.zfg` is only partly understood: aMUD imports its prompt pattern, and tells you if the file is blank or in a layout it does not know.
 * **Save Config** saves the session's profile, where the configuration lives.
 

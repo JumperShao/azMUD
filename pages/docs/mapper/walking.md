@@ -14,7 +14,7 @@ The mapper can take you to any room it can find a path to. It works out the chea
 ## Starting a walk
 
 * **Double-click** a room, outside edit mode. This is on by default. **Speedwalk when double-click on room** (Map Preferences › Speedwalking) turns it off, and then a double-click only selects.
-* Right-click a room › **Walk Here**, or **Speedwalk to room** in the room menu.
+* Right-click a room › **Speedwalk to room**.
 * Double-click a room in the **Nearby** list, or press **Walk** in a room search result.
 * Double-click a favourite, or right-click it › **Walk To Room**.
 * From a script: [[#WALK]] `room [zone]`, or [[#RUN]] for a MUD with a run command. A room may be its key, its vnum, its short name, its name, or a location such as `:Party`.
@@ -93,15 +93,15 @@ Give a room a high cost to steer paths round it (a dangerous area, a slow swamp)
 
 ## Mazes
 
-In a maze, the exits cannot be trusted, so a walk through it cannot be either. Mark each room of the maze with **Maze** (Room Properties › Other, or the room menu's **Edit ▸ Maze**).
+In a maze, the exits cannot be trusted, so a walk through it cannot be either. Mark each room of the maze with **Maze** (Room Properties › Other, or the room menu's **Edit › Maze**).
 
 ![A walk stopped at a maze: the marker in the first room of the maze](../images/shots/map-maze.png){ .shot }
 *The walk has stopped in the maze's first room. You find the way through by hand.*
 
 * Paths avoid maze rooms when there is another way. If a maze is the only way, they go through it rather than through a Do Not Enter room.
-* A walk whose path crosses a maze is cut short. By default, it goes into the maze's first room and **stops there**, before the first step out of a Maze room. aMUD says so, and raises `onWalkMaze` with the destination, in place of `onWalkEnd`.
+* A walk whose path crosses a maze is cut short. By default, it goes into the maze's first room and **stops there**, before the first step out of a Maze room. aMUD says so (in the status bar for a walk started on the map, in the output for [[#WALK]] and [[#RUN]]), and raises `onWalkMaze` with the destination, in place of `onWalkEnd`.
 * You find your way through. When you are in a room that is not a Maze room after being in one, the walk goes on to its destination from where you are, in the same mode, and raises `onWalkResume`.
-* A destination inside the maze ends the walk there.
+* When the destination is itself inside the maze, the walk stops at the maze in the same way, and does not go on by itself.
 * A new walk, [[#STOP]] or the status bar's ✕ button makes the mapper forget the waiting walk. [[#STEP]] goes on at once, from wherever the mapper has you.
 
 Choose where the walk stops with **Walks stop at a maze** (Map Preferences › Speedwalking):
@@ -121,7 +121,7 @@ A room can make every walk that reaches it stop for a moment. Mark it with **Pau
 *The walk is paused in a Pause room. Resume goes on.*
 
 * A walk that reaches a Pause room, and does not end there, pauses in it. `onWalkPause` is raised with the room and the destination, [[%walkactive]] is 0, and the queue shows the walk as paused.
-* **Resume** in the status bar, [[#STEP]], or `%walkactive(1)` go on to the destination, and raise `onWalkResume`.
+* **Resume** (▶) in the status bar, [[#STEP]], or `%walkactive(1)` go on to the destination, and raise `onWalkResume`.
 * The destination itself never pauses.
 * When a path crosses both a maze and a Pause room, the walk stops at whichever comes first.
 

@@ -63,15 +63,15 @@ Typing `#ALIAS` is the quickest way to make an alias, and the package editor is 
 
 ### A third way: Make Alias
 
-Type some commands on the command line but do not press Enter, for example `e;e;e`. Then choose **Actions › Make Alias…**. The editor opens on a new alias whose script is what you typed. Type a name such as `harbour` in the Name box and click **Save changes**. Typing `harbour` now walks you east three times, to the Harbour Walk. Type `w;w;w` to come back.
+Type some commands on the command line but do not press Enter, for example `e;e;e`. Then choose **Actions › Make Alias…**. The editor opens on a new alias whose script is what you typed. Type a name such as `harbour` in the Name box and click **Save changes**. Typing `harbour` now walks you east three times, to the Harbour Walk. Type `w;w;w` to come back to the Town Square.
 
 ## Check it works
 
 - `tt` walks you to the Temple of the Dawn and `back` returns you to the Town Square.
-- `greet Mira` sends two commands with `Mira` in them. Loopback Town echoes your commands and answers `Huh?` to each.
+- `greet Mira` sends two commands with `Mira` in them, and Loopback Town answers `Huh?` to each.
 - **View › Aliases** lists `tt`, `back`, `greet` and, if you made it, `harbour`.
 
-If an alias does nothing, check its name: it must start with a letter, and may contain digits after that (`t5` works, `5t` does not).
+If an alias does nothing, check its name: an alias runs when its name is the first word of what you type, so `tt` works and `t t` does not. `#ALIAS tt` with nothing else shows what `tt` holds.
 
 ## The finished aliases
 

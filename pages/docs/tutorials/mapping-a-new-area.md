@@ -14,9 +14,11 @@ The mapper draws a map as you explore. You switch it to Map mode, walk around, a
 
 ### Start a map
 
-1. Choose **Tools › Map › New Map…**. aMUD makes an empty map in the session's folder and opens it. The map pane shows nothing yet.
+1. Choose **Tools › Map › New Map…**. aMUD makes an empty map, `map.dbm`, in the session's folder and opens it. The map pane shows nothing yet.
 
 2. Choose Map mode. In the map's toolbar click the button whose tooltip reads **Mapper map mode**, or use the map's **File › Map**. In Map mode the map is unlocked for editing, and the toolbar's **Edit map** button lights up. (In Follow mode the mapper only shows where you are, and cannot change the map.)
+
+    The first time a session goes into Map mode, the mapper configuration wizard opens. Loopback Town sends GMCP room data, which needs no configuration, so click **Cancel**. You use the wizard later in this tutorial.
 
 3. Make the first room. Type `look`. The room you are standing in, the Town Square, appears in the middle of the map and is marked as your position.
 
@@ -31,7 +33,7 @@ The mapper draws a map as you explore. You switch it to Map mode, walk around, a
 
     The mapper takes the name, the exits and the room number from the MUD, and does not need you to name or number anything.
 
-5. Walk into a room you have already mapped. Type `w`, `w`. The first step takes you to Market Street, the second to the Town Square. Neither adds a room: the mapper recognises the room by its number and just moves your marker.
+5. Walk into a room you have already mapped. Type `w`, `w`. The first step takes you to Market Street, the second to the Town Square. Neither adds a room: the mapper recognises the room by its number and moves your marker.
 
 ### Fix a mistake
 
@@ -39,20 +41,20 @@ Everything on the map can be changed by hand while **Edit map** is on. Suppose t
 
 6. In the toolbar make sure **Edit map** is on (it is, in Map mode). The Draw toolbar appears with the Select, Room and Text tools, undo, redo and delete.
 
-7. Drag the Temple of the Dawn to a new place. Rooms snap to the grid. Drag from a room's edge onto another room to link them, or right-click a link or a room for the menu of what you can do to it: **Delete**, **One Way** and **Two Way** for links, **Colour** and **Kind** for rooms.
+7. Click the Temple of the Dawn to select it, and drag it to a new place. It snaps to the grid as you drop it. To link two rooms, drag one of a room's unexplored exit stubs onto another room, or hold ++alt++ and drag from a room's edge. Right-click a room or a link for the menu of what you can do to it: for a room, **Edit › Colour** and **Edit › Kind** among others; for a link, **Delete link**, **One way** and **Door**.
 
     ![Fixing the map in Edit mode](../images/shots/tut-map-edit-fix.png){ .shot }
-    *The map with Edit map on: the Draw toolbar, the Temple of the Dawn selected and dragged slightly off the grid line, the room menu open.*
+    *The map with Edit map on: the Draw toolbar, the Temple of the Dawn selected, and its right-click menu open.*
 
-8. Undo whatever you like with **Ctrl+Z** (**⌘Z** on a Mac), or the Draw toolbar's undo button. Every change you make, a whole drag included, is one undo step.
+8. Undo whatever you like with ++ctrl+z++ (++cmd+z++ on a Mac) while the map has focus, or the Draw toolbar's undo button. Every change you make, a whole drag included, is one undo step.
 
-9. Double-click a room to change its name, and open **Edit › Room Properties…** (Ctrl+P) for the rest: notes, the room's type, cost and flags.
+9. Double-click a room (with Edit map on) to open its **Room Properties**, where you can change its name, notes, type, cost and flags. **Edit › Room Properties…** (++ctrl+p++) opens the same window for the selected room.
 
 ### Stop mapping
 
 10. When the area is done, switch back to Follow mode, or click **Edit map** off. With Edit map off nothing can change the map, by you, by scripts or by automapping. This is deliberate: you cannot damage a finished map by wandering around.
 
-11. Choose **Tools › Map › Save Map** (⌥⌘S). aMUD also saves in the background, so this just makes certain.
+11. Choose **Tools › Map › Save Map** (⌥⌘S). aMUD also saves every minute and when you disconnect, so this only makes certain.
 
 ## Set up the mapper for a MUD without GMCP
 
@@ -67,7 +69,7 @@ MUDs that send GMCP room data (Aardwolf and the IRE MUDs do) need no setup: the 
     ![The configuration wizard, room text step](../images/shots/tut-wizard-text.png){ .shot }
     *Step 1 of the wizard: Room data from set to Text, the move command north, and the North Road room text captured in the box.*
 
-15. Click **Next ›**. Step 2 of 3, **Mark the room**, shows the lines in their colours with the wizard's guess highlighted: the name, the description, the exit line and the prompt. In the example, the room name is in bold yellow, the line `[Exits: north south east]` shows the exits and the last line is the prompt.
+15. Click **Next ›**. Step 2 of 3, **Mark the room**, shows the lines in their colours with the wizard's guess highlighted: the name, the description, the exit line and the prompt. In the example, the room name `North Road` is in bold yellow, the line `[Exits: south north east]` shows the exits and the last line is the prompt.
 
 16. Correct the guess if it is wrong: select a line and click **Room Name**, **Description**, **Exits**, **Prompt** or **Not Part of the Room**. The mapper needs the exit line above all.
 

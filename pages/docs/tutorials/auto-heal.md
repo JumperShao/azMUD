@@ -40,7 +40,7 @@ On every prompt the trigger stores your health in `hp` and checks three things: 
     #TRIGGER {^<(%d)hp (%d)m (%d)mv>} {#VAR hp %1;#IF (@hp < @healat and @healwait = 0 and @autoheal = 1) {quaff red;#VAR healwait 1;#ALARM {+10} {#VAR healwait 0}}} "" "prompt|nocr"
     ```
 
-    The pattern captures the three numbers of the prompt, and `%1` is the first, your health. [[#IF]] runs its block only when the condition is true. The `+10` in the alarm means once, in ten seconds. The options `prompt|nocr` make the trigger fire on prompts, and only on prompts.
+    The pattern captures the three numbers of the prompt, and `%1` is the first, your health. [[#IF]] runs its block only when the condition is true. The `+10` in the alarm means once, in ten seconds. The empty `""` is the class (none), and the options `prompt|nocr` make the trigger fire on prompts, and only on prompts.
 
 3. See the trigger laid out. Choose **View › Triggers** and click it. In the editor choose **Editor › Reformat script** and the one line is laid out over several lines, along these lines (the script does exactly the same):
 
@@ -62,10 +62,10 @@ On every prompt the trigger stores your health in `hp` and checks three things: 
     #SHOWPROMPT {<35hp 80m 120mv>}
     ```
 
-    `quaff red` is sent to the MUD, and Loopback Town answers `Huh?`.
+    `quaff red` is sent to the MUD. aMUD does not show the commands a trigger sends in the output, so you see no `quaff red` line, but Loopback Town answers `Huh?`, and that answer is the proof.
 
-    ![quaff red sent, and the MUD's answer](../images/shots/tut-auto-heal-output.png){ .shot }
-    *The output after the `#SHOWPROMPT`: the command quaff red going out, the Huh? that answers it, and the normal prompt.*
+    ![The MUD's answer to quaff red](../images/shots/tut-auto-heal-output.png){ .shot }
+    *The output after the `#SHOWPROMPT`: the low prompt, the Huh? that answers the quaff red the trigger sent, and the normal prompt.*
 
 5. Now check that it does not spam. Type the same line again straight away:
 
@@ -73,11 +73,11 @@ On every prompt the trigger stores your health in `hp` and checks three things: 
     #SHOWPROMPT {<30hp 80m 120mv>}
     ```
 
-    Nothing is sent: the cool-down is running. Check the flag with `#SHOW @healwait`, which shows `1`.
+    Nothing is sent, so no `Huh?` comes back: the cool-down is running. Check the flag with `#SHOW @healwait`, which shows `1`.
 
-6. Wait ten seconds and type it once more. `quaff red` is sent again, and the cool-down starts over.
+6. Wait ten seconds and type it once more. `quaff red` is sent again (another `Huh?`), and the cool-down starts over.
 
-7. Switch auto-heal off with `#VAR autoheal 0` (or click the toggle button). Pretend a low prompt again: nothing is sent. Switch it on with `#VAR autoheal 1`.
+7. Switch auto-heal off with `#VAR autoheal 0` (or click the toggle button). Pretend a low prompt again: nothing is sent, and no `Huh?` arrives. Switch it on with `#VAR autoheal 1`.
 
 ### If your MUD sends GMCP vitals
 
@@ -98,7 +98,7 @@ Aardwolf sends `char.vitals` and IRE MUDs `Char.Vitals`; the pattern matches bot
 
 ## Check it works
 
-- `#SHOWPROMPT {<35hp 80m 120mv>}` sends `quaff red` once.
+- `#SHOWPROMPT {<35hp 80m 120mv>}` sends `quaff red` once: one `Huh?` comes back.
 - The same line again within ten seconds sends nothing, and after ten seconds sends it again.
 - With `autoheal` at 0 nothing is ever sent.
 - Real prompts from the MUD keep `@hp` current: `#SHOW @hp` shows your health.

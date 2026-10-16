@@ -22,8 +22,7 @@ Protocols › GMCP**, **Preferences › MXP** and **Preferences › MSP**.
 ## GMCP
 
 GMCP (the Generic MUD Communication Protocol) sends messages such as `Char.Vitals {"hp":120,"maxhp":150}` outside the
-text. It is on by default. **Preferences › Protocols › GMCP** has the switch, and `amud.gmcp.enabled=0` in a profile
-refuses it for one session.
+text. It is on by default. **Preferences › Protocols › GMCP** has the switch ("GMCP Emulation").
 
 ### The handshake
 
@@ -107,7 +106,7 @@ is shown as it was sent.
 - **Links.** A `<send>` link runs its first command when clicked. A right-click shows all of its commands as a menu.
   Hovering shows the hint. `prompt` puts the command on the command line instead of sending it.
 - **Images.** `<IMAGE>` shows an inline image, taken from the session's `images` folder or downloaded from the MUD's URL if
-  **Download images** is on. An image map in a link sends the click's position.
+  **Allow Image downloads** is on (**Preferences › MXP › MXP/HTML Options**). An image map in a link sends the click's position.
 - **Windows.** `<DEST>` text and `<FRAME>` frames become named windows (see [windows](windows.md)). `<RELOCATE>` asks before
   moving you to another server.
 - **Status.** `<GAUGE>` and `<STAT>` add gauges and items to the status bar.
@@ -126,7 +125,7 @@ layout.
 ## MSDP and MSSP
 
 MSDP sends variables from the MUD as the game changes them, and MSSP sends the MUD's own description (name, players,
-uptime). Their switches are in **Preferences › Session › Emulation**. aMUD raises `onMSDP` with the variable's name
+uptime). Their switches are in **Preferences › Session › Emulation**, and both are off by default. aMUD raises `onMSDP` with the variable's name
 and its value as JSON, and `onMSSP` when the data arrives:
 
 ```
@@ -143,7 +142,7 @@ off. Sounds you start from a script use [[#PLAY]], [[#BEEP]] and [[#MEDIA]].
 
 ## Compression and the connection
 
-**MCCP** (versions 1, 2 and 3) compresses text from the MUD, and from you with version 3. It is switched in **Preferences › Session › Emulation**; **Tools › Statistics…** shows how many bytes it saved.
+**MCCP** (versions 1, 2 and 3) compresses text from the MUD, and from you with version 3. It is switched in **Preferences › Session › Emulation** ("Compression (MCCP)"); **Tools › Statistics…** shows how many bytes it saved.
 
 Besides these, aMUD handles **NAWS** (it tells the MUD your window size), **TTYPE** and **MTTS** (it reports itself as `AMUD`,
 then `XTERM-256COLOR`, then the MTTS capability flags), **MNES** (it answers `NEW-ENVIRON` requests with client name, version,

@@ -6,7 +6,7 @@ An alias is a name you type on the command line that runs other commands. Define
 ## Make an alias
 
 In the [package editor](package-editor.md), choose **New ▾ › Alias**, type the **Name** and write the commands in the
-**Script Text** tab. Separate commands with `;`. Save with ++cmd+s++.
+**Script Text** tab. Separate commands with `;`. Save with **Save changes** (++cmd+s++ on macOS, ++ctrl+s++ elsewhere).
 
 ![An alias in the package editor](../images/shots/editor-alias.png){ .shot }
 

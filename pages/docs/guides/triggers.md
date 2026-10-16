@@ -13,8 +13,8 @@ In the [package editor](package-editor.md), choose **New ▾ › Trigger**, type
 *A trigger: the pattern and its type at the top, the script below, the options in the More panel.*
 
 The quickest way is from the game. Right-click a line in the output and choose **Create Trigger from Selection…** (or
-**Create Trigger from This Line…**). The editor opens on a new trigger with the Pattern wizard showing that line, ready
-to mark the parts that change.
+**Create Trigger from This Line…** when nothing is selected). The editor opens on a new trigger with the Pattern wizard
+showing that line, ready to mark the parts that change. **Actions › Make Trigger…** does the same from the menu bar.
 
 From a script, use [[#TRIGGER]]:
 
@@ -41,15 +41,15 @@ you anchor it with `^` and `$`.
 | `%a` | Letters and digits. |
 | `%s` | White space. |
 | `%x` | Characters that are not white space. |
-| `%p` | Punctuation. |
+| `%p` | Punctuation and symbols. |
 | `%t` | A direction command. |
-| `[abc]`, `[a-z]` | One character from a list or range. |
+| `[abc]`, `[a-z]` | One or more characters from a list or range. `[^abc]` is any characters except those. |
 | `^` and `$` | The start and the end of the line. `$` alone matches a blank line. |
 | `(pattern)` | Captures what it matches as `%1`, `%2` and so on. |
 | `{a\|b\|c}` | Any one of the alternatives. |
 | `@list` | Any item of a string list variable. |
 | `~` | Takes the next character literally: `~?` is a question mark, `~~` a tilde. |
-| `&name` | Stores what the wildcard matches in the variable `name`. |
+| `&name` | Stores what `*` matches in the variable `name`. |
 
 `@variable` in a pattern is replaced by its value before matching, and the trigger follows the variable when it changes.
 
@@ -59,8 +59,8 @@ capture can be given a name, `($hp:%d)`, which you then use as `$hp`. The full t
 
 ### Regular expressions
 
-For anything the wildcards cannot say, use a regular expression. Set **Pattern type** to regular expression in the
-editor, or add the `regex` option from a script:
+For anything the wildcards cannot say, use a regular expression. Set **Type** to **Regex** in the editor, or add the
+`regex` option from a script:
 
 ```
 #TRIGGER {^(\w+) tells you, '(.*)'$} {#SHOW %1 said: %2} "" "regex"
@@ -96,7 +96,7 @@ argument, separated by `|`.
 | **Repeat within line** | `repeat` | Fire for every match in the line, not just the first. |
 | **Stop further processing** | `stop` | Do not test triggers of lower priority after this one fires. |
 | **Temporary** | `temp` | Delete the trigger after it fires once. |
-| **Trigger on trigger** | (opposite is `notrig`) | Allow other triggers to fire on text this trigger produces. |
+| **Trigger on trigger** | (off is `notrig`) | Other triggers can fire while this trigger runs (on text it prints, for example). |
 | **Line colour** | `line=colour` | The line must start in that colour. |
 | | `disable` | The trigger starts disabled. |
 | **ID** | an id before the pattern | A short name for [[#T+]], [[#T-]], [[#STATE]] and [[#CONDITION]]. |
@@ -161,23 +161,24 @@ State 2 pattern:  ^(%d)/(%d) hp          script: #VAR hp %1;#VAR maxhp %2
 
 ## The Pattern wizard
 
-The **Wizard** tab builds a pattern from a sample line, so you do not have to write wildcards by hand. Type a line, or
-pick one of the last 30 lines from the MUD, and press ++enter++. Then:
+The **Pattern** tab builds a pattern from a sample line, so you do not have to write wildcards by hand. Type a line, or
+pick a recent line from the MUD (**Recent…**), and press ++enter++. Then:
 
 1. Highlight a part that changes, such as `120` in `You get 120 coins`.
 2. Choose how it matches: exact text, `%d`, `%n`, `%w`, `%a`, `%s`, `%p`, `%x`, `*`, or a list of alternatives.
-3. Tick **Save captured subpattern** to capture it, and give it a name if you want `$name` or a variable.
+3. Tick **Save captured subpattern** to capture it as `%1`, `%2`…, and give it a **Name** if you want `$name`, or tick
+   **into a variable (&)** to store it in a variable.
 
 The pattern's parts show as coloured chips, and a banner says **PATTERN MATCHES!** or that it does not. **Merge** adds
-another sample line to the pattern. **Next: Add Actions** goes on to the **Script wizard**, which builds the script from
-steps: colour the line, capture to a window, send a command, gag, set a variable, play a sound, highlight, substitute and
-more. The wizard shows the generated script, which you can still edit by hand. If you prefer the plain script box,
-tick **Hide wizard by default**.
+another sample line to the pattern. **Next: Add Actions →** goes on to the **Wizard** tab, the script wizard, which builds
+the script from steps: colour the line, capture to a window, send a command, gag, set a variable, play a sound,
+highlight, substitute and more. The wizard shows the generated script, which you can still edit by hand in **Script
+Text**. If you prefer the plain script box, tick **Hide wizard by default**.
 
 ## The trigger tester
 
-The **Test Pattern** tab checks a trigger without waiting for the MUD. Type sample text, or pick a recent line, and press
-**Test Trigger**. It shows whether the trigger matches, the captures (`%1` to `%99` and named ones), every recent line
+The **Test Pattern** tab checks a trigger without waiting for the MUD. Type sample text, or pick a recent line (**Recent…**), and
+press **Test Trigger**. It shows whether the trigger matches, the captures (`%1` to `%99` and named ones), every recent line
 marked as matching or not, and the regular expression the pattern became.
 
 ![The Test Pattern tab matching sample lines](../images/shots/editor-trigger-tester.png){ .shot }
@@ -240,7 +241,7 @@ Send chat to its own window and keep it out of the main one:
 #TRIGGER {^(*) tells you,} {#CAPTURE 1 tells;#GAG}
 ```
 
-React to a poisoning only while the class `combat` is on:
+A poison trigger in the class `combat` that starts disabled and is switched on when you need it:
 
 ```
 #TRIGGER poison {^You feel very sick} {quaff antidote} "combat" "disable"
@@ -249,7 +250,7 @@ React to a poisoning only while the class `combat` is on:
 
 ## Switching triggers off
 
-[[#IGNORE]] (or the lightning-bolt button beside the command line) stops every trigger from firing while leaving alarms
-running. [[#T-]] disables one trigger or a class. Use the check box in the tree for the same thing.
+[[#IGNORE]] (or **Options › Enable Triggers**, or the lightning-bolt button beside the command line) stops every trigger
+from firing. [[#T-]] disables one trigger or a class. Use the check box in the tree for the same thing.
 
-For command output while testing, the **Script Debugger** (**Tools › Script Debugger**) traces every trigger as it fires.
+While you test, the **Script Debugger** (**Tools › Script Debugger**) traces every trigger as it fires.

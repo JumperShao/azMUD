@@ -351,6 +351,15 @@ public sealed class DocShotTests
         var sw = new SessionsWindow { DataContext = sessions };
         sw.Show();
         Save(sw, "sessions.png");
+        // A session set up to log in by itself: the character, a saved password, auto-login.
+        if (sessions.SelectedProfile is { } riverbend)
+        {
+            riverbend.Password = "correct horse";
+            riverbend.SavePassword = true;
+            riverbend.AutoLogin = true;
+        }
+        Ui.Drain();
+        Save(sw, "session-settings.png");
         sw.Close();
 
         var prefs = h.ViewModel.CreatePreferencesViewModel();

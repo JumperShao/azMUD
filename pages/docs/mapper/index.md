@@ -17,10 +17,10 @@ The mapper draws the MUD as a map while you play. It knows which room you are in
 
 The map is a panel of the session window. By default it is docked at the right of the output.
 
-* **Tools › AutoMapper** (++cmd+shift+m++ on macOS) opens and closes it. The Map toggle in the title bar does the same.
-* **Tools › AutoMapper Window** (++alt+cmd+m++ on macOS) floats it into its own window. You can also use the panel header's drop-down: **Float**, or **Dock At** › Top, Right or Bottom.
+* **Tools › AutoMapper** (++cmd+shift+m++ on macOS, ++ctrl+shift+m++ elsewhere) opens and closes it. The **Map** button on the main toolbar does the same.
+* **Tools › Map › Mapper Window** (++alt+cmd+m++ on macOS) floats it into its own window. You can also use the panel header's **▾** menu: **Float**, or **Dock At** › Top, Right or Bottom. **Tools › Map › Dock at Top** docks it above the output.
 * Drag the panel header to dock it anywhere else in the session.
-* **Stay on Top** keeps a floating map above aMUD's other windows while you play. It is the pin in the floating window's header, or **View › Stay on Top** in the map's menu. It does not put the map above other applications.
+* **Stay on Top** keeps a floating map above aMUD's other windows while you play. It is the pin in the floating window's header, **View › Stay on Top** in the map's menu, or **Tools › Map › Stay on Top**. It does not put the map above other applications.
 
 The panel carries its own menu bar, so the menus are there whether the map is docked, tabbed or floating. On macOS a floating map window shows the same menus in the menu bar at the top of the screen.
 
@@ -34,11 +34,11 @@ The menus follow cMUD's AutoMapper window.
 |---|---|
 | **File** | New, Open, Save As, Print, the mode (Off, Follow, Map), Exit |
 | **Edit** | Move, Move Rooms to Zone, Merge Rooms, Delete, Add Link, Add Room, Find Room, Portals, Link Kinds, Room Types, Room Properties, Map Properties |
-| **View** | Toolbars, Grid, Show Panels, Drag to Select Rooms, zoom, Center on Selected Room, Center on Current Room, Spreadsheet View, Room Properties Pane, Stay on Top |
+| **View** | Toolbars, Grid, Show Panels, Drag to Select Rooms, Zoom In, Zoom Out, Normal Size, Center on Selected Room, Center on Current Room, Spreadsheet View, Room Properties Pane, Stay on Top |
 | **Zone** | New Zone, Rename, Delete Zone, Zone Script, Keyboard Creation, Refresh |
-| **Actions** | Speedwalk Mode, Recall, Set Current Position, Set Recall Location, Set Start Location, Look, Find Location on MUD |
+| **Actions** | Speedwalk Mode, Recall, Set Current Position, Set Recall Location, Set Start Location, Clear Start Location, Look (Reload Room Info), Find Location on MUD |
 | **Config** | New Configuration, Reconfigure, Import Config, Export Config, Save Config, Configuration Settings |
-| **Help** | Topics from the mapper reference |
+| **Help** | Topics from the mapper reference: Getting Started with the Mapper, Editing the Map, Configuring the Mapper, Using Zones, Speedwalking with the Map |
 
 The map's own keys work while the map has focus. They use ++ctrl++ on every platform, including macOS, so they do not clash with ++cmd++ shortcuts:
 
@@ -50,19 +50,20 @@ The map's own keys work while the map has focus. They use ++ctrl++ on every plat
 | ++ctrl+o++ | Map Properties |
 | ++ctrl+p++ | Room Properties |
 | ++ctrl+q++ | Centre on the selected room |
+| ++ctrl+r++ | Relink the selected link |
 | ++ctrl+w++ | Centre on the current room |
-| ++ctrl+z++ | Undo (redo is ++ctrl+y++, or ++shift+cmd+z++ on macOS) |
+| ++ctrl+z++ | Undo (also ++cmd+z++ on macOS; redo is ++ctrl+y++ or ++shift+cmd+z++) |
 
 ## The toolbars and panes
 
 The main toolbar has the three mode buttons, search, **Refresh current room**, **Set current location**, **Room properties**, the Fast, Safe and Slow walk modes, **Up zone**, zoom, and **Edit map**. Hover a button for its hint. Below it are:
 
-* the **zone row**: the zone drop-down, the level (**Lvl**) with ▲ and ▼ buttons, and a **⋯** menu with the view options;
+* the **zone row**: the zone drop-down, the level (**Lvl**) with ▲ and ▼ buttons, and a **⋯** menu (Find Room, Centre on My Location, Keep My Location Centred, Zone Properties, Map Preferences);
 * the **Draw** toolbar, shown while you edit the map: the Select, Room and Text tools, undo, redo and delete;
 * the **nearby pane** at the left (**View › Show Panels**): **Nearby** (rooms up to six steps away, nearest first; double-click one to walk there), **Zones** and **Favorites**;
 * the **status bar**: the tracked location, a hint line, and the direction queue (**Dir:**), with pause, resume and a button that clears the queue and stops the walk.
 
-View › Toolbars hides any of these bars. Hidden bars are remembered per session.
+**View › Toolbars** hides the Main Toolbar, Draw, Tracking, Room Name and Zone bars. Hidden bars are remembered per session.
 
 ## Modes
 
@@ -74,11 +75,11 @@ The mapper has three modes, chosen with the three buttons on the toolbar or in *
 | **Follow** | Moves the marker as you move through rooms the map already has. It never creates or changes rooms. |
 | **Map** | Does what Follow does, and also creates rooms and links when you move into unknown territory. |
 
-**Edit map** is separate. It is the switch that lets you change the map at all. It is a toggle on the toolbar (also **Tools › Map › Map Edit Mode**). Switching to Map mode turns it on, and switching to Follow turns it off, but you can set it either way in any mode.
+**Edit map** is separate. It is the switch that lets you change the map at all. It is a toggle on the toolbar (also **Tools › Map › Map Edit Mode**, and **Edit Map** in the map's right-click menus). Switching to Map mode turns it on, and switching to Follow turns it off, but you can set it either way in any mode.
 
 With Edit map off, the map refuses every change: Map mode creates no rooms, the editing commands are greyed out with a hint, and scripts that try to change the map get "The map is locked". There is one exception: scripts can switch portals on and off ([[%portalenable]], [[#PORTAL]], [[#UNPORTAL]]) so that aliases can control portals while you play in Follow mode. [[%maplocked]] tells a script whether the map is locked.
 
-The first time you switch a session to Map mode, or turn on Edit map, aMUD offers the [mapper configuration wizard](setup.md#the-configuration-wizard) once.
+The first time you switch a session to Map mode, or turn on Edit map, aMUD opens the [mapper configuration wizard](setup.md#the-configuration-wizard), once per session, unless the session already has mapper settings of its own. **Cancel** closes it and changes nothing.
 
 ## Where to go next
 

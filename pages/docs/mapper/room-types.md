@@ -12,7 +12,7 @@ Types belong to the map, and are stored in it (in cMUD's `KindTbl`). A map you i
 Choose **Edit › Room Types…**. It needs Edit map on, and works like this:
 
 * The list on the left has the types. Select one to edit it.
-* **Number** is what [[%roomkind]] and [[%roomtype]] use. Numbers must be 1 or more, and each is used once.
+* **Number** is what [[%roomtype]] and [[%roomkind]] use. Numbers must be 1 or more (0 is the default type), and each is used once. Types 1 to 63 are the ones cMUD's [[%roomkind]] can set by number.
 * **Name** is what you see in menus and in scripts. Two types cannot share a name.
 * **Description** is a note for yourself.
 * **Room color** fills rooms of this type. Type `#RRGGBB`, a colour name or a number. Empty uses the map's room colour.
@@ -26,14 +26,14 @@ Press **OK** to apply every change at once, as one undo step, or **Cancel** to d
 ## Giving rooms a type
 
 * **Room Properties › Appearance › Room type** sets one room's type.
-* In the map, right-click a room (or a selection) and choose **Edit › Kind**, or **Kind ▸** in Edit mode. It applies to every selected room.
-* **Edit › Colour** and **Fill colour** in Room Properties colour one room directly.
+* In the map, right-click a room (or a selection) and choose **Edit › Kind**. It applies to every selected room when the room you right-click is in the selection.
+* **Edit › Colour** in the same menu, and **Fill colour** in Room Properties, give rooms a colour of their own, which wins over the type's.
 
 A room is filled with its own colour if it has one, else its type's colour, else the map's room colour (**Room color** in Map Preferences › Appearance › Colors).
 
 ## Setting types from scripts
 
-[[%roomtype]] reads or sets a room's type, by number or by name. With no room it means the current room. It refuses a type the map does not have, with a warning, and returns -1. Setting a type needs Edit map.
+[[%roomtype]] reads or sets a room's type, by number or by name. With no room it means the current room. Any number the map has a type for works, 64 and more included. It refuses a type the map does not have, with a warning, and returns -1. Setting a type needs Edit map.
 
 ```
 #CALL %roomtype(, shop)
@@ -79,7 +79,7 @@ Reading these needs no Edit map. Changing them does.
 * a number under 64 is the type;
 * 64 added means **Force Entry**, and 128 added means **Do Not Enter**.
 
-So `%roomkind(,66)` in cMUD means type 2 plus Force Entry, even if you meant your type 66, `inside`. That is what cMUD did to it, and aMUD does the same so that your imported scripts behave as they did. Setting a number of 64 or more gives the type plus both flags, and `%roomkind(,0)` clears both.
+So `%roomkind(,66)` in cMUD means type 2 plus Force Entry, even if you meant your type 66, `inside`. aMUD does the same, so that your imported scripts behave as they did. A number of 64 or more sets the type to what is left under 64 and turns on the flags its 64 and 128 stand for. It does not turn a flag off: `%roomkind(,0)` clears both. A name, such as `%roomkind(,inside)`, sets the type of that name, whatever its number.
 
 When a map has a room type numbered 64 or more, use [[%roomtype]] to set it. It sets only the type, and reads back as that number. The flags have functions of their own:
 

@@ -92,8 +92,8 @@ Many MUDs have a tick: a heal, a day change, a spawn. The tick timer counts down
 | [[#T?]] | Shows the seconds left. `%tick` gives the same to scripts. |
 
 The menu **Actions › Tick Timer…** opens the tick timer's preferences (**Preferences › Scripting › Tick timer**), and
-**Actions › Sync Timer** does the same as `#TSET` with no value. The status bar shows the countdown ("Tick 23"), and the
-connection timer beside it.
+**Actions › Sync Timer** does the same as `#TSET` with no value. The status bar shows the countdown ("Tick 23") when "Show tick timer" is on in **Preferences › User Interface ›
+Command line** (it is off by default), and the connection timer beside it.
 
 The best way to teach the timer is a trigger on the MUD's own tick message. The timer then corrects itself every tick:
 
@@ -109,10 +109,10 @@ is raised at the same moment. When the tick itself arrives, `onTick` is raised. 
 time with `#TIMER`:
 
 ```
-#TIMER 1 {#SAY tick soon!} 1 10
+#TIMER 1 {#SAY Tick soon} 1 10
 ```
 
-This starts the timer and, 10 seconds before each tick, says `tick soon!` and shows the message. The arguments after the
+This starts the timer and, 10 seconds before each tick, says `Tick soon` and shows the message. The arguments after the
 state are the commands, whether to show the message (`0` hides it) and the margin in seconds (at least 1).
 
 React with an event:

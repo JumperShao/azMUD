@@ -21,7 +21,7 @@ The **Draw** toolbar has three tools, then undo, redo and delete.
 * Drag on empty space to draw a selection box. If **Drag to Select Rooms** is off (View menu), dragging on empty space scrolls the map instead.
 * Double-click a room to open its [Room Properties](room-properties.md). Double-click a label to edit its text.
 * ++delete++ deletes the selection.
-* Use the wheel, pinch or trackpad to zoom, ++page-up++ and ++page-down++ to change level, and ++home++ to centre. Dragging empty space pans the map when Edit map is off, or when **Drag to Select Rooms** is off.
+* Use the wheel, pinch or trackpad to zoom (or ++plus++ and ++minus++), the arrow keys to scroll, ++page-up++ and ++page-down++ to change level, and ++home++ to centre on the current room. ++esc++ clears the selection. Dragging empty space pans the map when Edit map is off, or when **Drag to Select Rooms** is off.
 
 Rooms snap to the zone's grid. **View › Grid › Snap to Grid** turns this off, so rooms and bends round to whole map units instead.
 
@@ -31,7 +31,7 @@ Rooms snap to the zone's grid. **View › Grid › Snap to Grid** turns this off
 * **Move a room:** drag it. The whole selection moves with it, and any selected labels too. A drag always moves, it never links.
 * **Rooms in another place:** see the Move dialog below.
 
-Right-click empty space for **Add Label Here…**, **Zone Properties…** and **Zone Script…**.
+Right-click empty space for **Add Room Here**, **Add Label Here…**, **Zone Properties…** and **Zone Script…**.
 
 ## Linking rooms
 
@@ -40,7 +40,7 @@ A link joins two rooms through an exit. Unexplored exits show as short stubs com
 * **Drag a stub** onto another room to link them. The link leaves by the stub's direction.
 * **Alt-drag from a room's edge** to another room links them in the direction of that edge, for places where there is no stub to drag. The edge is the outer band of the room's box: the top is north, the corners are the diagonals. aMUD adds this to cMUD's way of linking.
 * **Add Link** (Edit menu) links the two selected rooms both ways.
-* **Link from** in a room's Edit submenu links the selected room to the room you right-clicked.
+* **Link from …** in a room's **Edit** submenu links the selected room to the room you right-clicked.
 
 New links are two-way unless you say otherwise. In Map mode the mapper makes links two-way unless the MUD's exit list omits the way back.
 
@@ -70,7 +70,7 @@ A selected link shows handles: circles for bends, squares for ends.
 ## Deleting
 
 * Select rooms and press ++delete++, or use **Delete** in the Edit menu or the room menu's **Delete Room**. Links from other rooms into a deleted room become unexplored stubs. The room's notes and favourites go with it.
-* **Merge Rooms** (++ctrl+g++) folds the selected rooms into the room you right-clicked, or, if none are selected, the rooms stacked on its spot. Links, notes and favourites move to the kept room; duplicate stubs and links between the merged rooms are dropped. [[#MERGE]] does the same from a script.
+* **Merge rooms** in a room's right-click menu (or **Edit › Merge Rooms**, ++ctrl+g++) folds the selected rooms into the room you right-clicked, or, if none are selected, the rooms stacked on its spot. Links, notes and favourites move to the kept room; duplicate stubs and links between the merged rooms are dropped. [[#MERGE]] does the same from a script.
 
 Both are one undo step.
 
@@ -82,9 +82,9 @@ A map is made of **zones**, and each zone has levels, numbered up and down from 
 * **Lvl** with ▲ and ▼ (or ++page-up++ and ++page-down++) changes the level you view. With **Solid below** or **Solid above** (Map Preferences › Appearance › Colors), the neighbouring level is shaded.
 * **Zone › New Zone…**, **Rename…** and **Delete Zone…**. Deleting asks first. The zone's rooms and labels go, child zones move up to its parent, and links from other zones become unexplored exits. It is one undo step.
 * **Zone Properties…** (right-click empty space, or **⋯** on the zone row) edits the zone's name, parent zone, background colour, and grid spacing and colour.
-* **Edit › Move Rooms to Zone…** moves the selected rooms to a zone you pick, or to **New Zone…**. In a room's menu it is **Move to Zone**.
+* **Edit › Move Rooms to Zone…** moves the selected rooms to a zone you pick, or to **New Zone…**. In a room's right-click menu it is **Edit › Move to Zone**.
 * **Zone › Zone Script…** opens the zone's script folder in the Settings editor. Entering the zone runs its script, and leaving it switches it off.
-* Zone overview and zoom to fit are in the **Zoom out** drop-down on the toolbar.
+* **Zoom to Fit** and **Zone Overview** are in the drop-down beside **Zoom out** on the toolbar, and in the right-click menu of empty space.
 
 Rooms keep their own coordinates per zone, so a link between zones shows as a stub carrying the other zone's name. Click it to go to that zone.
 
@@ -99,7 +99,7 @@ A room can also show its short name (or its name) as a label. The room menu's **
 
 ## The Move dialog
 
-**Edit › Move…** (++ctrl+m++) or a room's **Move…** moves the selection, with its selected labels, by an amount.
+**Edit › Move…** (++ctrl+m++) or a room's right-click **Edit › Move…** moves the selection, with its selected labels, by an amount.
 
 * **dX**, **dY** and **dZ** are the east, south and level changes. A negative number goes west, north or down.
 * The compass buttons add a step for you.
@@ -114,13 +114,13 @@ In a room's right-click menu:
 
 * **Copy** puts the room, or the selection it is in, on the map's room clipboard. It does not change the map, so it works with Edit map off.
 * **Cut** does the same, and needs Edit map.
-* **Paste**, from a right-click on empty space, drops copies at that spot, snapped to the grid. Copies keep the links between them. A cut is moved rather than copied, and pastes once.
+* **Paste Here**, from a right-click on empty space (or **Paste** in a room's menu), drops copies at that spot, snapped to the grid. Copies keep the links between them. A cut is moved rather than copied, and pastes once.
 
-A paste is one undo step.
+Cut and paste need Edit map. A paste is one undo step.
 
 ## Undo
 
-++ctrl+z++ undoes and ++ctrl+y++ redoes (++cmd+z++ and ++shift+cmd+z++ on macOS) while the map has focus. The Draw toolbar and the right-click menu have the same commands, and the tooltip says what the next undo would take back. Edits made by scripts are on the same stack.
+++ctrl+z++ undoes and ++ctrl+y++ redoes (++cmd+z++ and ++shift+cmd+z++ on macOS) while the map has focus. The Draw toolbar and the right-click menu of empty space have the same commands, and the tooltip says what the next undo would take back. Edits made by scripts are on the same stack.
 
 ## Map mode: automapping
 

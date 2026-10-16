@@ -27,7 +27,8 @@ From a script, use [[#KEY]]:
 
 ## Key names
 
-A key is named in capitals, with a modifier in front: `F1`, `CTRL-A`, `ALT-F2`, `SHIFT-F5`, `PGUP`, `META-X`. Angle
+A key is named in capitals, with its modifiers in front: `F1`, `CTRL-A`, `ALT-F2`, `SHIFT-CTRL-UP`, `META-X`. The modifiers
+are `CTRL`, `ALT` (or `OPTION`), `SHIFT` and `META` (or `CMD`). Angle
 brackets are accepted (`<F1>`) and case does not matter. The keypad is `KEY_PAD0` to `KEY_PAD9`, `KEY_PAD+`, `KEY_PAD-`,
 `KEY_PAD*`, `KEY_PAD/` and `KEY_PAD.`. Macros imported from cMUD name the keypad `KEY8`, `ADD`, `SUB`, `MUL`, `DIV` and
 `DEC`; they match the same keys.
@@ -45,18 +46,17 @@ Three options control it.
 
 | Option | Script option | Effect |
 |---|---|---|
-| **Send (execute the commands)** | (default) | Runs the commands. The command line is not touched. |
-| **Append to the command line** | `append` | Adds the text to what you have typed, and does not send it. |
-| **Daisy chain** | `chain` | If the command line ends with a space, adds the text and sends the whole line. Otherwise it behaves as Send or Append says. |
+| **Send (execute the commands)** | on unless `nosend` | Runs the commands. |
+| **Append to the command line** | `append` | Adds the text to the end of the command line. With **Send** off (`append\|nosend`) the text waits there for you to finish and send it. |
+| **Daisy chain** | `chain` | If the command line ends with a space, adds the text and sends the whole line. Otherwise the key runs as normal. |
 
-`nosend` (in a script) keeps the text from being sent when it is appended.
-
-Daisy chaining builds commands from several keys. Put `go ` (with a trailing space) on ++f5++, `north` on
-`KEY_PAD8` and `south` on `KEY_PAD2`, both with **Daisy chain**:
+Daisy chaining builds commands from several keys. Put `go ` (with a trailing space) on ++f5++ as an appending key
+that does not send, and `north` on `KEY_PAD8` and `south` on `KEY_PAD2` with **Daisy chain**:
 
 ```
-#KEY F5 {go } {} {append}
+#KEY F5 {go } {} {append|nosend}
 #KEY KEY_PAD8 {north} {} {chain}
+#KEY KEY_PAD2 {south} {} {chain}
 ```
 
 Press ++f5++, then the keypad 8: `go north` is sent.
@@ -70,7 +70,8 @@ The script of a macro is ordinary zScript, so it can hold several commands, call
 
 ## Keypad navigation
 
-With keypad navigation on (**Preferences › Session › Keyboard**), the numeric keypad walks:
+With keypad navigation on ("The numeric keypad walks" in **Preferences › Session › Keyboard**, on by default), the
+numeric keypad walks:
 
 | Key | Command | Key | Command |
 |---|---|---|---|
@@ -85,12 +86,13 @@ The directions go through the command line exactly as if you had typed them, so 
 [mapper](../mapper/index.md) follows your moves. A macro on the same key takes over from navigation, so you can change what
 any of these keys does with `#KEY KEY_PAD5 {score}`.
 
-In **Map mode** the keypad also builds the map: Zone › Keyboard Creation uses the same keys to make linked rooms. See
+When you draw a map, the keypad can build it too: **Zone › Keyboard Creation** in the map panel uses the same keys to make
+linked rooms. See
 the [mapper guide](../mapper/index.md).
 
 ## Special keys
 
-- ++esc++ aborts running scripts (loops, waits, dialogs) and ends a map walk, and clears the command line.
+- ++esc++ clears the command line and stops running scripts (loops, waits, dialogs).
 - ++ctrl+r++ switches parsing on and off.
 - ++f1++ opens the help at the word under the caret, unless you gave ++f1++ a macro.
 - In the package editor, keys are the editor's own while the keyboard is in it. The session's macros do not run there.

@@ -7,10 +7,10 @@
 Check these in order:
 
 1. **The details.** Open the sessions list, select the session, and check the **Host** and **Port**.
-2. **Lookup and Ping.** Beside the host are two buttons. **Lookup** shows whether the name resolves, and **Ping** times a connection to the host and port. The answer says why it failed: unknown host, refused, or timed out. A refused connection usually means the wrong port, or a MUD that is down. A timeout points at a firewall or at the network.
+2. **Lookup and Ping.** Beside the host are two buttons. **Lookup** shows the addresses the name resolves to, and **Ping** times a connection to the host and port. When either fails, the answer says why. A refused connection usually means the wrong port, or a MUD that is down. A timeout points at a firewall or at the network.
 3. **TLS.** If the MUD's encrypted port is the one you are using, switch on "Connect with TLS (encrypted)" in **Preferences › Network › Connection**. If it is a plain port, leave it off. Mixing them up shows as a connection that opens and then closes, or as unreadable text.
 4. **A proxy.** If you are behind a proxy, set it up in **Preferences › Network › Proxy server** (SOCKS4, SOCKS5 or a telnet proxy).
-5. **Slow servers.** The connect timeout is 30 seconds. It is in **Preferences › Network › Connection**, with the proxy handshake and TLS counted in.
+5. **Slow servers.** The connect timeout is 30 seconds by default. Change it in **Preferences › Network › Connection**.
 
 ### The text is garbled, or accents look wrong
 
@@ -18,7 +18,7 @@ Change **Encoding** in the session's details. Most MUDs use UTF-8; some older on
 
 ### aMUD keeps reconnecting, or does not reconnect
 
-Automatic reconnect is on by default, up to 20 tries. It never starts after **Disconnect**, and not when your last command was `quit`, `logout` or `logoff`. To switch it off, untick **Auto reconnect** in **Preferences › Network › Connection**. See [Your first session](first-session.md#disconnecting-and-reconnecting).
+Automatic reconnect is on by default, up to 20 tries. It never starts after **Disconnect**, and not when your last command was a quit command (`quit`, `logout` or `logoff` by default). To switch it off, untick **Auto reconnect** in **Preferences › Network › Connection**. See [Your first session](first-session.md#disconnecting-and-reconnecting).
 
 ### Auto-login typed my password into the game
 
@@ -35,11 +35,11 @@ Unsigned builds are blocked by Gatekeeper at first. See [Installing](installing.
 Work through these:
 
 1. **Is there a map?** The session needs a map file. Check **Map file** in the session's details, or use **Tools › Map › Open Map…** or **New Map…**.
-2. **Is the map showing, and in the right mode?** **Tools › AutoMapper** shows the map pane. Its mode must be **Follow** (or **Map** to draw as you go), not **Off**.
-3. **Does aMUD know where you are?** Many MUDs send room data over GMCP, and aMUD uses it. For a MUD that does not, aMUD reads the room's name, description and exits from the text. Use the mapper's configuration wizard (**New Configuration…** or **Reconfigure…** in the map's Config menu) to mark the room name in a sample of the MUD's output.
+2. **Is the map showing, and in the right mode?** **Tools › AutoMapper** shows the map panel. The mapper's mode (in the map panel's **File** menu) must be **Follow**, or **Map** to draw as you go, not **Off**.
+3. **Does aMUD know where you are?** Many MUDs send room data over GMCP, and aMUD uses it. For a MUD that does not, aMUD reads the room's name, description and exits from the text. Use the mapper's configuration wizard (**New Configuration…** or **Reconfigure…** in the map panel's **Config** menu) to mark the room name in a sample of the MUD's output.
 4. **Is it the right map?** The map has to hold the room you are standing in. If you are somewhere new, switch to **Map** mode to add it.
 
-If you cannot change the map, check that **Edit map** is off for walking and on for editing. Changes to rooms, exits and zones need Edit map. See the [Mapper](../mapper/index.md) section.
+If you cannot change the map by hand, switch on **Edit map** (**Tools › Map › Map Edit Mode**). Changes to rooms, exits and zones need it; scripts cannot change a locked map either, except to switch portals on and off. See the [Mapper](../mapper/index.md) section.
 
 ### A script behaves differently from cMUD
 
@@ -57,7 +57,7 @@ If it still differs, [report it](#how-do-i-report-a-bug) with the script. These 
 
 ### The keys do not do what cMUD's did
 
-On macOS the shortcuts use ++cmd++ where Windows and Linux use ++ctrl++. On Windows and Linux, ++ctrl+r++ and ++ctrl+k++ belong to the command line (parsing, and a syntax check), so Reconnect is ++ctrl+shift+r++ and Empty Scrollback is ++ctrl+j++. Macros you defined are honoured before aMUD's own shortcuts, and the menu shortcut for a key is switched off while a macro uses it.
+On macOS the shortcuts use ++cmd++ where Windows and Linux use ++ctrl++. On Windows and Linux, ++ctrl+r++ and ++ctrl+k++ belong to the command line (parsing, and a syntax check), so Reconnect is ++ctrl+shift+r++ and Empty Scrollback is ++ctrl+j++. Macros you define come before aMUD's own shortcuts: while a macro uses a key, the menu shortcut on that key is switched off ("Macros override menu shortcuts" in **Preferences › User Interface › Command line**, on by default).
 
 ### My panes have gone missing, or the window is a mess
 
@@ -75,13 +75,13 @@ What goes into a log, such as commands, colours and timestamps, is set in **Pref
 
 ### How do I get a clean start?
 
-Quit aMUD, and rename `~/.aMUD` (`%USERPROFILE%\.aMUD` on Windows) to something else, for example `.aMUD-old`. aMUD makes a fresh one. Copy session folders back from the old one when you want them. To reset only the program's preferences, rename `aMUD.json` inside it.
+Quit aMUD, and rename your settings folder (`~/.aMUD` on macOS, `%USERPROFILE%\.aMUD` on Windows; on Linux, the `amud` folders under `~/.local/share` and `~/.config`) to something else, for example `.aMUD-old`. aMUD makes a fresh one. Copy session folders back from the old one when you want them. To reset only the program's preferences, rename `aMUD.json` inside it.
 
 ## Logs and crash reports
 
 ### Where are the logs and crash reports?
 
-Crash and error logs are in `~/.aMUD/crash` (`%USERPROFILE%\.aMUD\crash` on Windows). aMUD keeps the 20 newest.
+Crash and error logs are in the `crash` folder: `~/.aMUD/crash` on macOS, `%USERPROFILE%\.aMUD\crash` on Windows, `~/.local/state/amud/crash` on Linux. aMUD keeps the 20 newest.
 
 | File | What it is |
 |---|---|
@@ -90,7 +90,7 @@ Crash and error logs are in `~/.aMUD/crash` (`%USERPROFILE%\.aMUD\crash` on Wind
 
 If aMUD ends in a way that leaves no log (it was killed, ran out of memory, or crashed in native code), the next launch tells you that it "did not shut down normally", and what it knows: when it was last seen running, and how much memory it was using.
 
-Session logs (the ones you start yourself) are in the session's `logs` folder, inside `~/.aMUD/sessions/<session>/`.
+Session logs (the ones you start yourself) are in the session's `logs` folder, inside `sessions/<session>/`.
 
 ## Reporting a problem
 
@@ -99,8 +99,8 @@ Session logs (the ones you start yourself) are in the session's `logs` folder, i
 Open an issue on the project's GitHub page, at [github.com/peter-dolkens/aMUD](https://github.com/peter-dolkens/aMUD). The more of this you include, the faster it can be fixed:
 
 - **What you did, what you expected, and what happened.** The shortest steps that show the problem are best.
-- **Your version and system.** The version is in the About box (it looks like `0.2.6 (1a2b3c4)`, the version and the commit), under the **aMUD** menu on macOS. Say which operating system you use.
-- **The crash log**, if there is one. Attach the newest file from `~/.aMUD/crash`.
+- **Your version and system.** The version is in the About box (it looks like `0.2.6 (1a2b3c4)`, the version and the commit): **aMUD › About aMUD** on macOS, **Help › About aMUD** on Windows and Linux. Say which operating system you use.
+- **The crash log**, if there is one. Attach the newest file from the `crash` folder.
 - **A script or trigger that misbehaves**, as text, with a line or two of the MUD output that it ran on.
 - **For an import problem**, the Compatibility Report from the import (**Copy** or **Save…** in its window), and, if you can share it, the file you imported.
 

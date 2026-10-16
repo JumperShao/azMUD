@@ -52,9 +52,16 @@ A weathered fountain gurgles in the middle of the cobbled square.
 <100hp 80m 120mv>
 ```
 
-The town has fifteen rooms. From the Town Square, north leads to the North Road and the Temple of the Dawn, east to Market Street, the Spice Market and the Harbour Walk (with the Docks to its south), south to the South Road and the South Gate, and west to Tavern Lane and the Prancing Pony. Move with `n`, `e`, `s`, `w` (or `u` and `d` for the Guard Tower). Every room sends GMCP room data, and the map that goes with the town opens beside the output.
+The town has fifteen rooms. From the Town Square:
 
-Loopback Town is small on purpose. It knows `look`, the directions and nothing else: any other command gets the answer `Huh?`. That is still useful, because `Huh?` proves that your script sent the command. Its prompt always reads `<100hp 80m 120mv>`.
+- north is the North Road, and north again the Temple of the Dawn;
+- east is Market Street, then the Spice Market and the Harbour Walk, with the Docks to the south of the Harbour Walk and the Lighthouse to its north;
+- south is the South Road and then the South Gate;
+- west is Tavern Lane and then the Prancing Pony.
+
+The Library lies north of Market Street (and east of the North Road), and the Guard Tower west of the South Road, with the Tower Top `u` from it. Move with `n`, `e`, `s`, `w`, `u` and `d`. Every room sends GMCP room data with its number, name, exits and the terrain `city`, and the map that goes with the town opens beside the output with every room already on it.
+
+Loopback Town is small on purpose. It knows `look`, the directions and nothing else: any other command gets the answer `Huh?`, and a move with no exit gets `Alas, you cannot go that way.` `Huh?` is still useful, because it proves that your script sent the command. Its prompt always reads `<100hp 80m 120mv>`.
 
 ### Making the MUD say something
 

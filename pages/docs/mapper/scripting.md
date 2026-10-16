@@ -24,10 +24,10 @@ Each of these reads a property of a room, and with a second argument sets it. Th
 | [[%roomnote]] | Notes |
 | [[%roomflags]] | The user string (`UserStr`), where No Portal, No Recall and Maze are stored as words |
 | [[%roomint]] | The user number |
-| [[%roomload]] | The reload flags: 1 name, 2 description, 4 exits, 8 real vnum |
+| [[%roomload]] | The reload flags: 1 name, 2 description, 4 exits; aMUD adds 8 for MUD Room Number |
 | [[%roomcontents]] | Database-module contents |
 | [[%roomtype]] | Room type alone. See [Room types](room-types.md) |
-| [[%roomkind]] | cMUD's type, with Force Entry (+64) and Do Not Enter (+128) |
+| [[%roomkind]] | cMUD's type and flags in one number: the type (1 to 63), +64 Force Entry, +128 Do Not Enter |
 | [[%roomforceentry]], [[%roompause]], [[%roomdonotenter]] | The flags, 0 or 1 |
 | [[%roomexit]] | The room's exits, as speedwalk characters separated by `\|` |
 | [[%roomlink]] | The link in a direction. Set -1 to delete, -2 for an unexplored stub, -3 for a link to itself |
@@ -57,7 +57,7 @@ Setting a flag from [[%roomflags]] replaces the whole string, so read it first i
 | [[%inwalk]], [[%lastdir]], [[%nextdir]] | The queued moves |
 | [[#PATHHIGH]] | Highlights a path on the map |
 | [[#TELEPORT]] `room [zone]` | Moves the marker without sending anything |
-| [[#MOVE]], [[#MAP]] | Move the marker along an existing link, or map it |
+| [[#MOVE]], [[#MAP]] | Move the marker one room along a link without sending anything. `#MAP` also adds the step to the path being recorded |
 | [[#RECALL]] | Moves the marker to the recall location |
 | [[#LOCATION]] | Sets a named location marker, which you can walk to with `#WALK :name` |
 
@@ -73,23 +73,24 @@ Setting a flag from [[%roomflags]] replaces the whole string, so read it first i
 | [[#MAKEROOM]] | Creates a room in a direction |
 | [[#MERGE]] | Merges rooms stacked on the current one |
 | [[#QUEUE]] | Recomputes the queued moves |
-| [[#CONFIG]] | Loads a mapper configuration file |
+| [[#CONFIG]] (`#CONFIGURE`) | Loads a mapper configuration file |
 | [[#ZONE]] | Switches the zone, creating it when needed |
 | [[#DOOR]] | Creates a door in a direction |
 | [[#ROOMKIND]], [[#UNROOMKIND]] | Add and remove room types |
 
-Two triggers that keep the map in step with the MUD:
+A trigger that keeps the map in step with a MUD whose failure message is not in the built-in list:
 
 ```
-#TRIGGER {^You cannot go that way} {#NODIR}
-#TRIGGER {^The (*) is closed} {#DOOR %lastdir() %1;#NODIR}
+#TRIGGER {^You are too tired to go that way} {#NODIR}
 ```
+
+Messages such as "You cannot go that way" and "The door is closed" are already in the list on **Map Preferences › Configuration › Failed moves**, so they need no trigger. Adding a message to that list works as well as a trigger. See [Failed moves](following.md#failed-moves).
 
 ## Counting and searching
 
 * [[%numrooms]] and [[%mapfilter]] count and filter the rooms. `%mapfilter` takes an SQL `WHERE` clause that limits what the other room functions see.
 * [[%zonename]], [[%zonenum]] and [[%numzones]] read zones.
-* [[%mapquery]] `(where)` returns the keys of the rooms matching an SQL `WHERE` clause, separated by `|`. The clause runs over the room table, with columns such as `Name`, `Desc`, `ZoneID` and `RefNum`. Pending edits are saved first. It returns nothing for a map with no file.
+* [[%mapquery]] `(where)` returns the keys of the rooms matching an SQL `WHERE` clause, separated by `|`. The clause runs over the map file's room table, with columns such as `Name`, `Desc`, `ZoneID` and `RefNum`, and pending edits are saved first so that it sees them. A map that has no file yet is searched in memory, with `AND`, `OR`, `NOT`, `LIKE`, the comparisons and the columns `Name`, `Desc`, `ZoneID`, `ObjID`, `RefNum`, `IDName` and `Notes`.
 
 ```
 #FORALL %mapquery("[Name] LIKE '%road%'") {#SHOW %roomname(%i)}
@@ -115,7 +116,7 @@ The mapper raises events that your settings can listen for. Their arguments are 
 
 When a move changes zone, things happen in this order: the room you left switches off its folder, the zone's folders change, `onZoneEnter` is raised, the new room's folder switches on, then `onRoomEnter`. The room scripts and zone scripts are described in [Room properties](room-properties.md#script) and [Editing the map](editing.md#zones-and-levels).
 
-`onRoomWalk`, `onWalkEnd` and the room events with arguments are additions in aMUD. cMUD passes no arguments.
+`onWalkMaze`, `onWalkPause` and `onWalkResume` are aMUD's own. There is no built-in `onRoomInfo` event: some cMUD packages define one themselves and raise it from a GMCP trigger, and such packages work in aMUD as they are.
 
 A few ideas:
 

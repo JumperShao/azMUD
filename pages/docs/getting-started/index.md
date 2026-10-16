@@ -8,7 +8,7 @@ aMUD is a MUD client for macOS, Windows and Linux. It is the successor to cMUD a
 - **New MUD players** who want a client with a mapper, a package editor with wizards, split scrollback and a real command line from the first day.
 - **Script writers** who want zScript's depth together with Lua and a debugger.
 
-aMUD speaks telnet with the protocols MUDs use: MCCP compression, GMCP, MSDP, MXP, MSP, NAWS, terminal type, TLS and the rest. You do not need to switch these on.
+aMUD speaks telnet with the protocols MUDs use: MCCP compression, GMCP, MXP, MSP, NAWS, terminal type and the rest, negotiated with the MUD without any setup. MSDP and MSSP are there too (switch them on in **Preferences › Session › Emulation**), and TLS for MUDs with an encrypted port.
 
 ## What is in this section
 

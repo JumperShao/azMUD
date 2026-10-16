@@ -28,7 +28,7 @@ as one entry in the list: connecting it opens each member in its own tab, with i
 ## Switch between sessions
 
 - Click a tab. Each tab shows a dot for the connection, the session's window name, and an icon.
-- ++ctrl+tab++ and ++ctrl+shift+tab++ move to the next and previous tab. **Window › Next Session** and **Previous Session**
+- ++ctrl+tab++ and ++ctrl+shift+tab++ move to the next and previous tab. **Window › Next Window** and **Previous Window**
   do the same, and **Window** lists the sessions by number.
 - Type the session's name and a colon, and press ++tab++: `tank:` focuses the session called `tank` and clears the line.
 
@@ -88,18 +88,23 @@ session only.
 
 ## A group that follows its leader
 
-A common setup is one session leading and the others copying its moves. Give the follower sessions an alias or trigger that
-reacts to what the leader says, or let the leader send the command to the others:
+A common setup is one session leading and the others copying its moves. Let the leader send fixed commands to everyone,
+or give the follower sessions a trigger that reacts to what the leader says.
 
 ```
-#ALIAS go {#ALL {%-1}}
+#ALIAS gn {#ALL {north}}
 ```
 
-`go north` then sends `north` in every session. For a follower that obeys a message, in the follower's session:
+`gn` sends `north` in every session. The commands in `#ALL`'s braces are passed on as written and run in each session,
+so `%1` and `@variables` in them are read in each session, not in the one that sent them.
+
+For a follower that obeys a message, in the follower's session:
 
 ```
-#TRIGGER {^Tank tells you, 'go (*)'} {%1}
+#TRIGGER {^Tank tells you, 'go (*)'} {#EXECUTE %1}
 ```
+
+[[#EXECUTE]] runs the captured text as a command line, so `go north` makes the follower walk north.
 
 Keep the follower triggers in a class, and switch it off in the leader's session with the class check box.
 
@@ -118,5 +123,5 @@ one screen and the fighter on another.
 
 ## Start the same way every time
 
-By default aMUD shows the sessions list when it starts. **Preferences › User Interface › Window options** has the
-`RestoreSessions` option, off by default: with it on, aMUD opens the tabs that were open when you quit, connected ones connected and the rest offline.
+By default aMUD shows the sessions list when it starts. **Preferences › User Interface › Window options** has "Reopen the
+sessions that were open when aMUD quit" (`RestoreSessions`), off by default: with it on, aMUD opens the tabs that were open when you quit, connected ones connected and the rest offline.

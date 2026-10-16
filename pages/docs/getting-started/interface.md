@@ -13,26 +13,26 @@ On macOS the menus are in the screen's menu bar. On Windows and Linux they are i
 | Menu | What is in it |
 |---|---|
 | **File** | New Connection…, Open Session…, Open Recent, Save Session As…, Reconnect, Disconnect, Close Window, Close All, the imports and Export Settings…, the log commands, Save Buffer…, View Log…, Print |
-| **Edit** | Cut, Copy, Paste, Copy Special, Select All, Spell Check, Find…, Find Next, Find Previous |
+| **Edit** | Cut, Copy, Paste, Copy Special, Select All, Clear, Spell Check, Find…, Find Next, Find Previous |
 | **View** | The package editor opened on one kind of setting (All Settings, Aliases, Variables, Paths, Triggers, Macro Keys, Buttons and so on), Timestamps, Freeze Output, Sounds, scrolling, text size |
-| **Options** | General…, Colours…, Fonts… and Sounds… (the Preferences window at that page), Theme (Dark, Light, Follow the System), Parse, Lua Command Line, Enable Triggers, Session Properties…, Map Preferences…, Set Up Auto-Login… |
-| **Actions** | Make Alias…, Record Alias, Record Path, Speedwalk to Path…, the trigger wizards, Define Macro Key…, Make Button…, Add Tab Word…, Pick Colour…, Define Status Bar…, Tick Timer…, Send File To Server…, Execute Script… |
-| **Tools** | AutoMapper, the Map submenu, Room Properties…, Command History…, Script Debugger, Status Window, Statistics…, Check Scripts… |
-| **Layout** | Panels, Float Panel, Dock Floating Panels, Split Window, the layout save and load commands, Reset Layout |
-| **Window** | Next Window, Previous Window, Move to New Window, and the list of open sessions |
-| **Help** | Contents, Search…, Getting Started, Language Reference, Mapper Reference, Commands and Functions |
+| **Options** | General…, Colours…, Fonts… and Sounds… (the Preferences window at that page), Theme (Dark, Light, Follow the System), Parse, Lua Command Line, Enable Triggers, Session Properties…, Map Preferences…, Set Up Auto-Login…, MSP Sounds… |
+| **Actions** | Make Alias…, Record Alias, Record Path, Speedwalk to Path…, Simple Trigger Wizard…, Make Trigger…, Define Macro Key…, Make Button…, Add Tab Word…, Pick Colour…, Define Status Bar…, Tick Timer…, Sync Timer, Send File To Server…, Execute Script… |
+| **Tools** | AutoMapper, the Map submenu, Room Properties…, Room Properties Pane, Command History…, Script Debugger, Status Window, Claude Assistant (when Claude Code is installed), Statistics…, Check Scripts… |
+| **Layout** | Auto-save Layout, Lock Layout, Lock Buttons, Main Toolbar, Command Line at Top, Panels, Float Panel, Dock Floating Panels, Split Window, Clear Window, Empty Scrollback, the layout save and load commands, Reset Layout |
+| **Window** | Stay on Top, Transparency, Next Window, Previous Window, Move to New Window (or Merge into Main Window), Status Window, Reference, Script Debugger, Mapper Window, and the list of open sessions |
+| **Help** | Contents, Search…, Getting Started, Importing from cMUD and zMUD, Differences from cMUD, Language Reference, Mapper Reference, Commands and Functions, cMUD Online Help |
 
 A **Scripts** menu appears before Window while the session has `#MENU` items.
 
-The Preferences window is under the **aMUD** menu on macOS (++cmd+comma++), and under **Options › General…** everywhere.
+The Preferences window is **aMUD › Preferences…** on macOS (++cmd+comma++), and **Options › General…** everywhere (++ctrl+comma++ on Windows and Linux).
 
 ## The toolbar
 
 The toolbar sits under the title bar. From the left:
 
-- **Sessions** opens the list of saved sessions, with **Reconnect** and **Disconnect** beside it.
+- **Sessions** opens the sessions list. Its **▾** lists the saved sessions, then **Reconnect** and **Disconnect**.
 - **Settings** opens the package editor on everything. **Aliases**, **Variables**, **Paths**, **Triggers**, **Macros** and **Buttons** open it on that kind of setting.
-- **Prefs** opens Preferences, and **Map** shows or hides the map.
+- **Prefs** opens Preferences, and **Map** shows or hides the map panel.
 
 The toolbar can be hidden with **Layout › Main Toolbar**. **Library** is there for cMUD's community package library, which aMUD does not have, so it is disabled.
 
@@ -44,7 +44,7 @@ Each session opens in its own tab under the toolbar, with its own output, comman
 - the session's name or icon;
 - **×** to close the tab, which also disconnects it.
 
-Switch tabs by clicking, with **Window › Next/Previous Window**, or with ++ctrl+tab++ and ++ctrl+shift+tab++. Right-click a tab, or drag it off the strip, to **Move to New Window**; **Merge into Main Window** puts it back. On macOS the Dock icon's badge counts the sessions with new text.
+Switch tabs by clicking, with **Window › Next/Previous Window**, or with ++ctrl+tab++ and ++ctrl+shift+tab++. To give a session a window of its own, drag its tab off the strip, double-click it, or right-click it and choose **Move to New Window**. Drag the window's caption back onto the tab strip, or choose **Merge into Main Window**, to put it back. On macOS the Dock icon's badge counts the sessions with new text.
 
 See [Sessions and characters](sessions.md) for working with several sessions.
 
@@ -156,16 +156,16 @@ The output and command line are always in the middle. Everything else is a **pan
 |---|---|
 | **Map** | Docked on the right by default, when the session has a map. **Tools › AutoMapper** (++cmd+shift+m++ or ++ctrl+shift+m++) shows and hides it. |
 | **Named windows** | Created by `#WIN` and `#CAPTURE`, or by the MUD. They dock below the output, tabbed together. |
-| **Package editor** | Opens in the session as a pane. Use it to edit aliases, triggers and the rest. |
-| **Status window** | A column at the right, shown while it has lines. |
+| **Package editor** | Opens in a window of its own the first time; dock it like any other pane. Use it to edit aliases, triggers and the rest. |
+| **Status window** | A column at the right, for `#STWIN` text. |
 | **Button bars** | Thin strips on the window's edges, shown while they have buttons. |
-| **Script Debugger** | Its own window, or docked at the bottom. |
+| **Script Debugger** | Its own window by default; it can be docked. |
 
 Any pane can be:
 
 - **dragged** by its header to another edge, or into another pane as a tab;
-- **floated** into a window of its own (the header's ▾ menu, **Float**, or **Layout › Float Panel**);
-- **pinned** to an edge as a tab that slides out when you point at it (**Auto Hide**);
+- **floated** into a window of its own (**Float** in the header's ▾ menu, or **Layout › Float Panel**);
+- **pinned** to an edge as a tab that slides out when you point at it (**Auto Hide** in the ▾ menu, or the pin button);
 - **closed** with **×**, and brought back from **Layout › Panels**.
 
 ![Named windows docked beside the output](../images/shots/named-windows.png){ .shot }
@@ -189,7 +189,7 @@ aMUD saves each session's layout as you change it (**Layout › Auto-save Layout
 
 ## Themes and text size
 
-aMUD starts in a dark theme. **Options › Theme** switches between **Dark**, **Light** and **Follow the System**. **View › Bigger Text**, **Smaller Text** and **Actual Size** (++cmd+plus++, ++cmd+minus++, ++cmd+0++) change the output's text size.
+aMUD starts in a dark theme. **Options › Theme** switches between **Dark**, **Light** and **Follow the System**. **View › Bigger Text**, **Smaller Text** and **Actual Size** (++cmd+plus++, ++cmd+minus++, ++cmd+0++; ++ctrl++ on Windows and Linux) change the output's text size.
 
 ![The main window in the light theme](../images/shots/main-window-light.png){ .shot }
 
@@ -197,7 +197,7 @@ aMUD starts in a dark theme. **Options › Theme** switches between **Dark**, **
 
 ## The Claude assistant
 
-If the Claude Code command-line tool is installed on your computer, aMUD shows an extra pane where you can describe what you want ("when I'm hungry, eat bread from my bag") and Claude proposes aliases, triggers and the like. Proposals are drafts in the package editor until you save them. If Claude Code is not installed, none of this appears.
+If the Claude Code command-line tool is installed on your computer, **Tools › Claude Assistant** opens a pane where you can describe what you want ("when I'm hungry, eat bread from my bag") and Claude proposes aliases, triggers and the like. Proposals are drafts in the package editor until you save them. If Claude Code is not installed, the menu items are hidden. See [The Claude assistant](../scripting/assistant.md).
 
 ![The Claude assistant pane with a proposed trigger](../images/shots/claude.png){ .shot }
 

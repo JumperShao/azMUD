@@ -60,7 +60,7 @@ Speedwalking sends a whole route as one command. aMUD gives you three ways: type
 
 The map knows every route between the rooms it has, and finds the shortest one.
 
-11. Go back to the Town Square (`.n3w` from the Docks). In the map, double-click the Temple of the Dawn. A line lights up along the route, the **Direction queue** at the bottom of the map shows the steps being sent, and your marker walks to the temple.
+11. Go back to the Town Square (`.n3w` from the Docks). In the map, double-click the Temple of the Dawn. A line lights up along the route, the direction queue (**Dir:**) at the bottom of the map shows the steps being sent, and your marker walks to the temple.
 
     <video class="shot" src="../media/walk.mp4" controls muted loop playsinline></video>
 
@@ -70,7 +70,7 @@ The map knows every route between the rooms it has, and finds the shortest one.
     #WALK 1007
     ```
 
-    The route to the Docks lights up on the map and you walk it. A room can be named by its number, by its short name or by its name.
+    The route to the Docks lights up on the map and you walk it. A room can be named by its number (its key on the map, or the MUD's room number, as here), by its short name or by its name.
 
 13. Ask the map for a route without walking it. Type:
 
@@ -100,7 +100,7 @@ Choose **Options › Map Preferences…**, then the Speedwalking page, or use th
 - `..docks` takes you home from the Docks.
 - Double-clicking a room on the map walks there, and `#WALK 1007` does the same.
 
-If a walk stops halfway, the usual cause is a locked door or a room where the MUD does not agree with the map. In Safe and Slow mode the walk stops, and the map's direction queue has a button to clear it. Speedwalks with `.` never use the map: they send exactly what you typed.
+If a walk stops halfway, the usual cause is a locked door or a room where the MUD does not agree with the map. A failed step ends a Safe walk and pauses a Slow one, and the ✕ button in the map's direction queue clears the queue and stops the walk. Speedwalks with `.` never use the map: they send exactly what you typed.
 
 ## The finished commands
 

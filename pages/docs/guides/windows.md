@@ -30,10 +30,11 @@ last line. Combine it with [[#GAG]] to move chat out of the main window:
 
 ```
 #TRIGGER {^(*) tells you,} {#CAPTURE 1 tells;#GAG}
-#TRIGGER {^[Chat]} {#CAPTURE 1 chat;#GAG}
+#TRIGGER {^~[Chat~]} {#CAPTURE 1 chat;#GAG}
 ```
 
-`#CAPTURE 3 tells` copies the last three lines. With no window name, the lines go into the command line.
+`#CAPTURE 3 tells` copies the last three lines. In a pattern, `[` starts a range, so the literal `[Chat]` is written
+`~[Chat~]`. With no window name, the lines go into the command line.
 
 You can also write to a window yourself, with the captured text changed:
 
@@ -93,7 +94,8 @@ id. Items can be switched off with [[#T-]].
 
 *A status line and gauges for hit points and mana.*
 
-At the right of the window's bottom bar are the connection status, the tick timer ("Tick 23"), and the time connected.
+The window's own status bar, at the very bottom, shows the connection status, the tick timer ("Tick 23", when it is
+switched on) and the time connected.
 
 ## Gauges
 

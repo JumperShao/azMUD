@@ -17,6 +17,9 @@ related: ["#EXECWIN", "#SESSION", "#NAME"]
 
 ## Details
 
+- The commands are passed to each session as written, without expanding them first: `%1`, `$locals` and `@variables`
+  are read in each session, with that session's values. So an alias like `#ALIAS go {#ALL {%-1}}` sends an empty
+  command: the other sessions have no `%-1`. Use fixed commands in `#ALL`, or a variable every session has.
 - If aMUD cannot reach the other sessions (for example when a script runs without a window), the commands run in the
   current session only.
 

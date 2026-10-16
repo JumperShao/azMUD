@@ -10,17 +10,17 @@ aMUD creates a session called **Demo World** the first time it runs. It is a sma
 2. Choose **Connect**, or double-click it.
 
 !!! tip "Try the mapper and GMCP without a MUD"
-    Start aMUD from a terminal with `--loopback` (`amud --loopback`, or `aMUD.exe --loopback`). It connects to a test MUD running inside aMUD that sends GMCP room data and a matching map, which is handy for trying the mapper.
+    Start aMUD from a terminal with `--loopback`: `/Applications/aMUD.app/Contents/MacOS/aMUD --loopback` on macOS, `aMUD.exe --loopback` on Windows, `amud --loopback` on Linux. It connects to a test MUD running inside aMUD that sends GMCP room data, with a matching map in its session folder (**Loopback Town**).
 
 ## Create a session for your MUD
 
-1. Choose **File › New Connection…** (++cmd+n++ on macOS, ++ctrl+n++ on Windows and Linux). This opens the sessions list. You can also use **Sessions** on the toolbar.
+1. Choose **File › New Connection…** (++cmd+n++ on macOS, ++ctrl+n++ on Windows and Linux). This opens the sessions list. **Sessions** on the toolbar does the same.
 2. Choose **New**.
 3. Fill in the details on the right:
 
     | Field | What to enter |
     |---|---|
-    | **Name** | Whatever you want to call it. This becomes the session's folder name. |
+    | **Name** | Whatever you want to call it. aMUD names the session's folder after it. |
     | **Host** | The MUD's address, for example `mud.example.com`. |
     | **Port** | The MUD's telnet port. |
     | **Encoding** | Leave it as it is unless the MUD uses a different character set. |
@@ -95,8 +95,8 @@ If you tick **Prompt for password**, aMUD asks for the password (Touch ID or you
 
 | To | Do this |
 |---|---|
-| Disconnect | **File › Disconnect** (++cmd+shift+d++ on macOS, ++ctrl+shift+d++ on Windows and Linux), or **Disconnect** on the toolbar |
-| Reconnect | **File › Reconnect** (++cmd+r++ on macOS, ++ctrl+shift+r++ on Windows and Linux), or **Reconnect** on the toolbar |
+| Disconnect | **File › Disconnect** (++cmd+shift+d++ on macOS, ++ctrl+shift+d++ on Windows and Linux), or **Disconnect** in the toolbar's **Sessions ▾** menu |
+| Reconnect | **File › Reconnect** (++cmd+r++ on macOS, ++ctrl+shift+r++ on Windows and Linux), or **Reconnect** in the toolbar's **Sessions ▾** menu |
 | Close the session | Click **×** on its tab, or **File › Close Window** (++cmd+w++ or ++ctrl+w++). This also disconnects. |
 
 !!! note
@@ -104,7 +104,7 @@ If you tick **Prompt for password**, aMUD asks for the password (Touch ID or you
 
 **Automatic reconnect** is on by default, as in cMUD. After the MUD closes the connection or the network drops, the output shows a countdown line, for example "Reconnecting in 10 s (try 1 of 20)", with **Cancel** and **Reconnect now** links. It makes up to 20 tries, the first ten 10 seconds apart and the rest 60 seconds apart, then gives up. A session that has reconnected by itself shows a yellow dot until its next disconnect.
 
-It never reconnects after you choose Disconnect, and not when the last command you sent was `quit`, `logout` or `logoff`. The timings are in **Preferences › Network › Connection**.
+It never reconnects after you choose Disconnect, and not when the last command you sent was a quit command (`quit`, `logout` or `logoff` unless you change the list). The timings, the number of tries and the quit commands are in **Preferences › Network › Connection**.
 
 ## Reopening your sessions
 

@@ -26,15 +26,15 @@ Gauges and status items show the values of variables, so start with some.
 2. Make the HP gauge:
 
     ```
-    #GAUGE hp {HP @hp} @hp @maxhp {@maxhp/4} "" #2EA043 red #303030
+    #GAUGE hp {HP} @hp @maxhp {@maxhp/4} "" #2EA043 red #303030
     ```
 
-    [[#GAUGE]] takes an ID, a caption, the value, the maximum, the value below which the gauge uses its warning colour (a quarter of the maximum here), the class (empty), the normal colour, the low colour and the background colour. A thin strip appears under the output with a green gauge in it.
+    [[#GAUGE]] takes an ID, a caption, the value, the maximum, the value below which the gauge uses its warning colour (a quarter of the maximum here), the class (empty), the normal colour, the low colour and the background colour. A thin strip appears under the output with a green gauge in it. The gauge shows its value and maximum (`100/100`) beside the caption by itself, so the caption needs no variables: keep it plain text.
 
 3. Make the Mana gauge:
 
     ```
-    #GAUGE mana {Mana @mana} @mana @maxmana {@maxmana/4} "" #3A7BD5 #D0A020 #303030
+    #GAUGE mana {Mana} @mana @maxmana {@maxmana/4} "" #3A7BD5 #D0A020 #303030
     ```
 
 4. Add a line of status text beside the gauges:
@@ -58,7 +58,7 @@ Gauges and status items show the values of variables, so start with some.
     #TRIGGER {^<(%d)hp (%d)m (%d)mv>} {#VAR hp %1;#VAR mana %2;#VAR moves %3} "" "prompt|nocr"
     ```
 
-    The pattern has three `(%d)` parts, three numbers, and they arrive as `%1`, `%2` and `%3`. The options `prompt|nocr` make the trigger fire on prompts only, not on ordinary lines.
+    The pattern has three `(%d)` parts, three numbers, and they arrive as `%1`, `%2` and `%3`. The empty `""` is the class (none), and the options `prompt|nocr` make the trigger fire on prompts only, not on ordinary lines.
 
 7. Test it with [[#SHOWPROMPT]], which shows a prompt as if the MUD had sent it:
 
@@ -84,7 +84,7 @@ If your MUD sends GMCP vitals, you do not need a prompt pattern at all. Aardwolf
 
 Names are not case sensitive, so the same pattern also matches IRE's `Char.Vitals`. To see what your MUD sends, open **Tools › Script Debugger** and its GMCP tab.
 
-There is also a shortcut that needs no script: on **Preferences › Protocols › GMCP**, the option to show gauges for the vitals package makes a gauge for every value that comes with a matching maximum.
+There is also a shortcut that needs no script: on **Preferences › Protocols › GMCP**, **Gauges for the vitals** makes a gauge for every value of the **Vitals package** (`Char.Vitals` by default) that comes with a matching maximum, such as `hp` and `maxhp`. Aardwolf sends its maximums in another message, so on Aardwolf use the triggers above.
 
 ### Other ways to make the same things
 
@@ -104,8 +104,8 @@ If a gauge stays empty, check that its variable has a value (`#SHOW @hp`) and th
 
 ```
 #VAR hp 100;#VAR maxhp 100;#VAR mana 80;#VAR maxmana 80;#VAR moves 120
-#GAUGE hp {HP @hp} @hp @maxhp {@maxhp/4} "" #2EA043 red #303030
-#GAUGE mana {Mana @mana} @mana @maxmana {@maxmana/4} "" #3A7BD5 #D0A020 #303030
+#GAUGE hp {HP} @hp @maxhp {@maxhp/4} "" #2EA043 red #303030
+#GAUGE mana {Mana} @mana @maxmana {@maxmana/4} "" #3A7BD5 #D0A020 #303030
 #STATUS {Moves: @moves}
 #TRIGGER {^<(%d)hp (%d)m (%d)mv>} {#VAR hp %1;#VAR mana %2;#VAR moves %3} "" "prompt|nocr"
 ```

@@ -9,11 +9,12 @@ Map Preferences holds every option of the mapper. It looks like cMUD's mapper pr
 
 | From | Opens at |
 |---|---|
+| **Options › Map Preferences…** in the main menu | Appearance |
 | **Edit › Map Properties…** (++ctrl+o++) | Appearance |
 | **Config › Configuration Settings…** | Configuration › Room Name |
 | **⋯ › Map Preferences…** on the zone row | Appearance |
-| The Mapper category in Preferences | A page with a button that opens Map Preferences |
-| Protocols › GMCP room data in Preferences | A page with a button that opens Configuration › Room data |
+| The Mapper category in Preferences | A page with an **Open Map Preferences…** button |
+| Protocols › GMCP room data in Preferences | A page with an **Open Room data…** button |
 
 Like the main Preferences window, it has a search box, and **OK**, **Apply** and **Cancel**. Nothing is stored until you press OK or Apply. A line next to the buttons counts the changes.
 
@@ -74,7 +75,7 @@ These tabs are saved with the session. For the first four, the [configuration wi
 | **Match Room Name at End of line** | The name may follow a prompt on its line |
 | **Name ends with period** | Only lines ending in a period are names |
 | **Room Name uses Proper-case** | Only proper-case lines are names |
-| **Room name colour** | The colour of the name, as `#RRGGBB` or a colour name (`bold yellow`). A button uses the last room's colour. Empty means any colour |
+| **Room name colour** | The colour of the name, as `#RRGGBB` or a colour name (`bold yellow`). **Use the last room's colour** fills it in. Empty means any colour |
 | **Room name pattern** | A regular expression. Group 1 is the name |
 
 ### Room Description

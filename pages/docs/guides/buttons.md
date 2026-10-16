@@ -11,7 +11,7 @@ In the [package editor](package-editor.md), choose **New ▾ › Button**. The f
 
 | Field | Meaning |
 |---|---|
-| **Caption** | The text on the button. For a toggle, the text while it is off. It can hold variables, which are worked out as the bar is redrawn. |
+| **Caption** | The text on the button. For a toggle, the text while it is off. It can hold variables and functions, and the button shows their current values. |
 | **Type** | Push, Toggle, MultiState, Gauge, Separator or Menu. |
 | **Caption when on** | A toggle's text while it is on. |
 | **Variable** | A variable that receives the button's state. Changing the variable changes the button. |
@@ -31,11 +31,15 @@ From a script, use [[#BUTTON]]:
 ```
 #BUTTON test {Test Button} {look}
 #BUTTON 0 {Heal} {cast heal}
+#BUTTON 0 "HP @hp" {score}
 ```
 
+In a script, put a caption with variables in quotes (`"HP @hp"`) to keep it as written, so the button shows the current
+value. In braces the variables are replaced once, when the button is defined.
+
 The first argument is the button's ID, or its position on the bar; `0` adds a new button after the last. A button with a
-number or ID that exists is changed. [[#UNBUTTON]] removes one. `#BUTTON 2` with no more arguments clicks the second
-button, which is a way to press buttons from a trigger or a macro.
+number or ID that exists is changed. [[#UNBUTTON]] removes one. `#BUTTON 2` with no more arguments runs the second
+button's commands, which is a way to press buttons from a trigger or a macro. It does not change a toggle's state.
 
 ![Buttons on the session's button bar](../images/shots/button-bar.png){ .shot }
 
@@ -90,8 +94,6 @@ click goes to the next state and runs that state's command. Its menu lets you pi
 to the **Variable**, and a script that sets the variable moves the button to that state. Use **Value** to compute the state
 from your values: it is worked out each time the status bar refreshes.
 
-`#BUTTON 3` clicks the third button, moving a multi-state button to its next state.
-
 ## Gauges on buttons
 
 A gauge is a button that fills in proportion to a value. It is the usual way to see hit points.
@@ -139,4 +141,4 @@ A gauge pair for hit points and mana:
 
 - A button on a bar that is hidden does not show. Check the bar's edge under **Preferences › User Interface › Buttons**.
 - A button in a disabled class is disabled.
-- "Show on session toolbar" off, on an imported button, keeps it off the bars.
+- An imported button whose cMUD option "Show on session toolbar" is off stays off the bars.

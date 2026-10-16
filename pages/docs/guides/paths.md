@@ -66,7 +66,7 @@ box are the buttons:
 | Button | What it does |
 |---|---|
 | **N**, **NE**, **E** ... **U**, **D** | Add that direction at the caret. |
-| Trash can | Removes one step before the caret: `3n` becomes `2n`. |
+| Delete (the bin) | Removes one step before the caret: `3n` becomes `2n`. |
 | **Reverse** | Reverses the whole path: `2nh` becomes `l2s`. |
 | **Expand** | `3n` becomes `nnn`. |
 | **Collapse** | `nnn` becomes `3n`. |
@@ -109,8 +109,8 @@ aborts the walk or confirms the step.
 ## Walk to a room: #WALK and #RUN
 
 With a map, [[#WALK]] finds the way to a room and sends the moves in the map's **walk mode**: Fast (all at once), Safe
-(following the MUD's room output) or Slow (one step at a time, with the commands above). The mode is set on the map's
-toolbar or in **Map Preferences › Speedwalking**, and `%walkmode` reads it. See the [mapper guide](../mapper/index.md).
+(following the MUD's room output) or Slow (one step at a time, with the commands above). The mode is set in the map panel's
+**Actions › Speedwalk Mode** menu or in **Map Preferences › Speedwalking**, and `%walkmode` reads it. See the [mapper guide](../mapper/index.md).
 
 Many MUDs have their own command for several steps, such as `run 3en`. [[#RUN]] uses it:
 
@@ -120,9 +120,9 @@ Many MUDs have their own command for several steps, such as `run 3en`. [[#RUN]] 
 ```
 
 Set the run command in **Map Preferences › Speedwalking**, in the mapper configuration wizard, or in **Preferences ›
-Scripting › Speedwalk run command**. With `run` set, `#RUN temple` sends `run 3en`. Use `%1` where the path goes
-(`#%1` sends `#3en`). Without a run command, `#RUN` is the same as `#WALK`. Doors and portals on the route are sent between
-the runs as themselves.
+Scripting › General Scripting** ("Speedwalk run command"). With `run` set, `#RUN temple` sends `run 3en`. Without `%1` the path follows the command after a space; put `%1` in
+the run command to say where the path goes (`#%1` sends `#3en`). Without a run command, `#RUN` is the same as `#WALK`. Doors, portals and other commands on the route are sent
+between the runs as themselves.
 
 [[#WALK]] and speedwalks such as `.2n3e` never use the run command.
 

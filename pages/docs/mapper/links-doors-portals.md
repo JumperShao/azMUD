@@ -33,8 +33,8 @@ Set a link's kind on its Exits page in [Room Properties](room-properties.md#exit
 A door is a link that needs a command before you walk through it.
 
 * In the link's menu, **Door** ticks the link as a door. **Edit › No Door / Door / Locked Door** sets its state, and **Door Name…** gives it a name. In Room Properties › Exits there is a **Door** box with a name beside it.
-* Doors draw as small squares on the link: white for a door, black for a locked door.
-* From a script, [[#DOOR]] `direction [name]` creates a door, and [[%doorname]] reads one. `#DOOR %lastdir;#NODIR` in a trigger on "The door is closed" makes a door where you just failed to go through, and cancels the failed move.
+* Doors draw as markers on the link, in the **Door fill** and **Door border** colours of the link's kind, so a locked door can look different from an open one.
+* From a script, [[#DOOR]] `direction [name]` puts a door in a direction from the current room, and [[%doorname]] reads a door's name. "The door is closed" is in the built-in list of [failed moves](following.md#failed-moves), so the move you tried is cancelled without a trigger of your own.
 
 When a [walk](walking.md) crosses a door, aMUD first sends the door script of the link's kind. The default scripts are `open %1` for a door and `unlock %1;open %1` for a locked door. `%1` becomes the direction's long name ("open north"), and `%2` is the door's name, or the map's default door name when the link has none.
 
@@ -94,7 +94,7 @@ When a room blocks a portal the path needs, the path may walk to a room that all
 | [[%portalenabled]] `(name[, value])` | Whether a portal is enabled, and turn it on or off |
 | [[%portalenable]] | The same as `%portalenabled` |
 
-These four are the one kind of map change a script may make with **Edit map off**. An alias that turns a portal on and off as you play, such as one for the days a spell is on cooldown, works in Follow mode:
+[[#PORTAL]], [[#UNPORTAL]] and switching a portal on and off with [[%portalenabled]] or [[%portalenable]] are the one kind of map change a script may make with **Edit map off**. An alias that turns a portal on and off as you play, such as one for the days a spell is on cooldown, works in Follow mode:
 
 ```
 #ALIAS noport {#CALL %portalenabled("cast recall", 0)}
