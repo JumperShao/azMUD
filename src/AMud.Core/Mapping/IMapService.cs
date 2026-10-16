@@ -117,6 +117,29 @@ public interface IMapService
     /// <summary>Forgets the walk waiting for the player to leave a maze (a new walk, #STOP).</summary>
     void CancelMazeWait() { }
 
+    // ------------------------------------------------------------------ room types (KindTbl)
+
+    /// <summary>The map's room types (<c>%roomkinds</c>), by number.</summary>
+    IReadOnlyList<RoomKindInfo> RoomKinds => [];
+
+    /// <summary>A room type by number or name (case-insensitive), or -1.</summary>
+    int ResolveRoomKind(string numberOrName) => -1;
+
+    /// <summary>
+    /// <c>#ROOMKIND name [color] [number]</c>: adds a room type, or updates the one of that name (its colour; with a
+    /// number, renumbers it). Returns its number, or -1 (the number is taken, or the map is locked). Needs Edit map.
+    /// </summary>
+    int SetRoomKind(string name, string? color = null, int? number = null) => -1;
+
+    /// <summary><c>#UNROOMKIND</c>: removes a room type (its rooms become type 0). False when there is none. Needs Edit map.</summary>
+    bool RemoveRoomKind(string numberOrName) => false;
+
+    /// <summary>A room type's <c>name</c>, <c>num</c>, <c>color</c> or <c>desc</c>, or null when there is no such type.</summary>
+    string? GetRoomKindProperty(string numberOrName, string property) => null;
+
+    /// <summary>Sets a room type's <c>name</c>, <c>num</c> (renumbers it), <c>color</c> or <c>desc</c>. False when it cannot.</summary>
+    bool SetRoomKindProperty(string numberOrName, string property, string value) => false;
+
     /// <summary>After a walk paused in a Pause room: runs <paramref name="resume"/> on <see cref="ResumeWaitingWalk"/>.</summary>
     void WaitForStep(int destination, Action resume) { }
 
@@ -370,3 +393,6 @@ internal sealed class NoScope : IDisposable
 
     public void Dispose() { }
 }
+
+/// <summary>A room type of the map (<c>KindTbl</c>): its number (what <c>%roomkind</c> sets), name, description and colour (TColor).</summary>
+public sealed record RoomKindInfo(int Id, string Name, string Description, int Color);

@@ -154,6 +154,24 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
         return Task.FromResult(kinds.Accepted);
     }
 
+    /// <summary>The Room Types dialogs shown; <see cref="EditRoomKinds"/> edits before OK (null = Cancel).</summary>
+    public List<RoomKindsViewModel> RoomKindDialogs { get; } = new();
+
+    public Action<RoomKindsViewModel>? EditRoomKinds { get; set; }
+
+    public Task<bool> ShowRoomKindsAsync(RoomKindsViewModel kinds)
+    {
+        RoomKindDialogs.Add(kinds);
+        if (EditRoomKinds is null)
+        {
+            kinds.CancelCommand.Execute(null);
+            return Task.FromResult(false);
+        }
+        EditRoomKinds(kinds);
+        kinds.OkCommand.Execute(null);
+        return Task.FromResult(kinds.Accepted);
+    }
+
     /// <summary>The spreadsheet views shown; <see cref="UseRoomList"/> works with one before it closes.</summary>
     public List<RoomListViewModel> RoomLists { get; } = new();
 

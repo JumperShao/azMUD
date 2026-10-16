@@ -5458,3 +5458,32 @@ Commands aMUD adds; cMUD 3.34 does not have them.
 - The mapper follows every step, as with `#WALK`, and a maze on the way stops the run as it stops `#WALK` (the walk goes on with `#RUN` once the player is out). In Slow walk mode `#RUN` walks as a Safe walk when a run command is set (the MUD walks the whole run at once).
 
 **Examples:** `#RUN temple`, `#RUN 2n3s6e`
+
+### #ROOMKIND
+
+**Syntax:** `#ROOMKIND [name [color] [number]]`
+
+- **Min. abbreviation:** `#ROOMKIND`
+- **Params:** p1 `String` (optional) — the room type's name; p2 `String` (optional) — its fill colour (a name, `#RRGGBB` or a number); p3 `Expression` (optional) — its number
+
+**Semantics**
+
+- Adds a room type to the map (`KindTbl`), or changes the one of that name: its colour, and with a number, its number (the type's rooms move with it). A number already used, or below 1, is refused (0 is the default type). Without a number a new type gets the next free one.
+- With no arguments, lists the map's types (number: name).
+- Changing types needs Edit map, as every change to the map does. Edit › Room Types is the same in a dialog; `%roomkinds()`, `%roomkindname`, `%roomkindnum`, `%roomkindcolor` and `%roomkinddesc` read and change them.
+
+**Examples:** `#ROOMKIND shop red 64`, `#ROOMKIND inside`
+
+### #UNROOMKIND
+
+**Syntax:** `#UNROOMKIND type`
+
+- **Min. abbreviation:** `#UNROOMKIND`
+- **Params:** p1 `String` — the room type, by number or name
+
+**Semantics**
+
+- Removes the room type; its rooms become type 0. Type 0 cannot be removed. Needs Edit map.
+
+**Example:** `#UNROOMKIND shop`
+

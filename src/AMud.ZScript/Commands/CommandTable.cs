@@ -25,6 +25,8 @@ internal static partial class CommandTable
         Add(new CommandInfo("GMCP", "GMCP", [(ParamKind.String, false), (ParamKind.String, true)], '-') { IsExtension = true });
         Add(new CommandInfo("CLAUDE", "CLAUDE", [(ParamKind.String, true)], '-') { IsExtension = true });
         Add(new CommandInfo("RUN", "RUN", [(ParamKind.Name, false), (ParamKind.String, true)], '-') { IsExtension = true });
+        Add(new CommandInfo("ROOMKIND", "ROOMKIND", [(ParamKind.String, true), (ParamKind.String, true), (ParamKind.Expression, true)], '-') { IsExtension = true });
+        Add(new CommandInfo("UNROOMKIND", "UNROOMKIND", [(ParamKind.String, false)], '-') { IsExtension = true });
 
         CommandRegistrations.RegisterAll();
     }

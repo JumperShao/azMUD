@@ -326,7 +326,9 @@ which is already a real dialog here.
   cMUD's (right-click a link or a stub: Delete link, Relink Link | One way, Door | Add bend, Delete bend | Properties,
   then aMUD's Edit submenu): the next room clicked becomes the link's destination, a stub becoming a two-way link; Escape
   cancels (INFERRED: cMUD's help does not say what it does). Properties opens the room's Exits page on that link. Edit › Link Kinds (aMUD's; cMUD made
-  them in zMapper) edits the map's custom exit types. Keyboard Creation has no keys for up and down (cMUD's help does
+  them in zMapper) edits the map's custom exit types, and Edit › Room Types (aMUD's too) the room types (`KindTbl`):
+  each type's number (what `%roomkind` sets; a new number moves its rooms with it, and two types can swap), name,
+  description and fill colour; removing one makes its rooms type 0 (`RoomKindsViewModel`). Keyboard Creation has no keys for up and down (cMUD's help does
   not say which it uses). The map's `.ini` preferences one session applies reach the other sessions sharing the map at
   once;
 * the **room menu** (right-click a room) is cMUD's, in its order: Set Current Position, Center; Cut, Copy, Paste;

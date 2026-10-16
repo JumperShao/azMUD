@@ -45,6 +45,7 @@
         <MenuItem Header="Portals…" Command="{Binding ShowPortalsCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
         <!-- Custom exit types (ExitKindTbl); cMUD made them in zMapper. -->
         <MenuItem Header="Link Kinds…" Command="{Binding ShowLinkKindsCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
+        <MenuItem Header="Room Types…" Command="{Binding ShowRoomKindsCommand}" IsEnabled="{Binding CanEditMap}" ToolTip.Tip="{Binding EditLockTip}" ToolTip.ShowOnDisabled="True" />
         <MenuItem Header="Room Properties…" Command="{Binding RoomPropertiesCommand}" InputGesture="Ctrl+P" IsEnabled="{Binding HasMap}" />
         <MenuItem Header="Map Properties…" Command="{Binding ShowMapPropertiesCommand}" InputGesture="Ctrl+O" IsEnabled="{Binding HasMap}" />
       </MenuItem>

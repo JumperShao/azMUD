@@ -1935,6 +1935,31 @@ Return or set "the type of the room". "Add 128 to set Do Not Enter flag... Custo
 - Reading: a type under 64 returns cMUD's value (type + 64 + 128 for the flags); a type of 64 or more returns the type alone. For a room of type 64 or more, Force Entry and Do Not Enter show in Room Properties and in Lua (`amud.map.getprop(room, "forceentry")`, `"donotenter"`); `%roomcost` is 2147483647 for a Do Not Enter room.
 - Existing scripts that add 64 or 128 behave as before, unless the map has a room type of that exact number (64-127).
 
+### %roomkindcolor
+**Syntax:** `%roomkindcolor(type[, color])`
+
+aMUD's: a room type's fill colour (TColor; 536870911 = none). The type is its number or its name. A second argument sets it: a colour name, `#RRGGBB` or a number; empty: none (needs Edit map). See `%roomkinds`.
+
+### %roomkinddesc
+**Syntax:** `%roomkinddesc(type[, text])`
+
+aMUD's: a room type's description; a second argument sets it (needs Edit map). See `%roomkinds`.
+
+### %roomkindname
+**Syntax:** `%roomkindname(type[, name])`
+
+aMUD's: a room type's name (`%roomkindname(64)` → `shop`); a second argument renames it (needs Edit map; a name another type has is refused). See `%roomkinds`.
+
+### %roomkindnum
+**Syntax:** `%roomkindnum(type[, number])`
+
+aMUD's: a room type's number, what `%roomkind` sets (`%roomkindnum(shop)` → `64`; -1 when there is none). A second argument renumbers it, its rooms with it (needs Edit map; a number already used, or below 1, is refused). See `%roomkinds`.
+
+### %roomkinds
+**Syntax:** `%roomkinds()`
+
+aMUD's: the map's room types (`KindTbl`, which cMUD could only edit in zMapper) as a database variable, number=name: `%db(%roomkinds(), 64)` is type 64's name, and `#LOOPDB %roomkinds() {...}` goes through them. `%roomkindname`, `%roomkindnum`, `%roomkindcolor` and `%roomkinddesc` read and change one type; `#ROOMKIND name [color] [number]` adds one (or changes the one of that name) and `#UNROOMKIND type` removes one (its rooms become type 0); Edit › Room Types is the same in a dialog. Changing types needs Edit map, as every change to the map does; reading does not.
+
 ### %roomlink
 **Syntax:** `%roomlink(_vNum _,direction _,value_)`
 

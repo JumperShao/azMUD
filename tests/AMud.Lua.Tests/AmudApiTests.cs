@@ -322,6 +322,11 @@ public sealed class AmudApiTests : LuaTestBase
         Assert.Equal(true, Run("return amud.map.path(99) == nil"));
         Run("amud.map.setprop(2, 'visited', true) amud.map.move('n') amud.map.cancelmove()");
         Assert.Equal("1", Run("return amud.map.getprop(2, 'visited')"));
+        // Room types (the real map's: AMud.Mapper.Tests.RoomKindTests); a map without them answers safely.
+        Assert.Equal(0L, Run("return #amud.map.kinds()"));
+        Assert.Equal(-1L, Run("return amud.map.setkind('shop', 'red', 64)"));
+        Assert.Equal(false, Run("return amud.map.removekind('shop')"));
+        Assert.Equal(true, Run("return amud.map.kindprop('shop', 'name') == nil"));
         Assert.Equal(["n"], map.Moves);
         Assert.Equal(1, map.CancelledMoves);
         Assert.Equal(true, Run("return amud.map.setroom(2)"));

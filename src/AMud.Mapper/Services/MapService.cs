@@ -415,6 +415,87 @@ public sealed class MapService : IMapService
         if (byName is not null) Editor.SetRoomKind(r.Id, byName.Id);
     }
 
+    // =================================================================== room types
+
+    /// <inheritdoc />
+    public IReadOnlyList<RoomKindInfo> RoomKinds =>
+        Database.RoomKinds.OrderBy(k => k.Id).Select(k => new RoomKindInfo(k.Id, k.Name, k.Description, k.Color.Value)).ToList();
+
+    /// <inheritdoc />
+    public int ResolveRoomKind(string numberOrName)
+    {
+        var v = numberOrName.Trim();
+        if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)) return Database.RoomKinds.Contains(n) ? n : -1;
+        return Database.RoomKinds.FirstOrDefault(k => k.Name.Equals(v, StringComparison.OrdinalIgnoreCase))?.Id ?? -1;
+    }
+
+    /// <inheritdoc />
+    public int SetRoomKind(string name, string? color = null, int? number = null)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return -1;
+        CmudColor? c = color is { Length: > 0 } && CmudColor.TryParse(color.Trim(), out var parsed) ? parsed : null;
+        var existing = Database.RoomKinds.FirstOrDefault(k => k.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        using var g = Editor.Group("Room type");
+        if (existing is null)
+        {
+            if (number is { } n && (n < 1 || Database.RoomKinds.Contains(n))) return -1;
+            return Editor.AddRoomKind(name, number, c).Id;
+        }
+        var id = existing.Id;
+        if (number is { } m && m != id)
+        {
+            if (!Editor.RenumberRoomKind(id, m)) return -1;
+            id = m;
+        }
+        if (c is { } colour) Editor.SetProperty(Database.RoomKinds.Get(id)!, nameof(MapRoomKind.Color), colour);
+        return id;
+    }
+
+    /// <inheritdoc />
+    public bool RemoveRoomKind(string numberOrName) => ResolveRoomKind(numberOrName) is var id and > 0 && Editor.RemoveRoomKind(id);
+
+    /// <inheritdoc />
+    public string? GetRoomKindProperty(string numberOrName, string property)
+    {
+        if (Database.RoomKinds.Get(ResolveRoomKind(numberOrName)) is not { } k) return null;
+        return property.Trim().ToLowerInvariant() switch
+        {
+            "name" => k.Name,
+            "num" or "number" or "id" => k.Id.ToString(CultureInfo.InvariantCulture),
+            "color" or "colour" or "col" => k.Color.Value.ToString(CultureInfo.InvariantCulture),
+            "desc" or "description" => k.Description,
+            "rooms" => Database.Rooms.Count(r => r.KindId == k.Id).ToString(CultureInfo.InvariantCulture),
+            _ => null,
+        };
+    }
+
+    /// <inheritdoc />
+    public bool SetRoomKindProperty(string numberOrName, string property, string value)
+    {
+        if (Database.RoomKinds.Get(ResolveRoomKind(numberOrName)) is not { } k) return false;
+        switch (property.Trim().ToLowerInvariant())
+        {
+            case "name":
+                var name = value.Trim();
+                if (name.Length == 0 || Database.RoomKinds.Any(o => o.Id != k.Id && o.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) return false;
+                Editor.SetProperty(k, nameof(MapRoomKind.Name), name);
+                return true;
+            case "num" or "number" or "id":
+                return int.TryParse(value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && Editor.RenumberRoomKind(k.Id, n);
+            case "color" or "colour" or "col":
+                if (value.Trim().Length == 0) Editor.SetProperty(k, nameof(MapRoomKind.Color), CmudColor.None);
+                else if (CmudColor.TryParse(value.Trim(), out var c)) Editor.SetProperty(k, nameof(MapRoomKind.Color), c);
+                else return false;
+                return true;
+            case "desc" or "description":
+                Editor.SetProperty(k, nameof(MapRoomKind.Description), value);
+                return true;
+            default:
+                return false;
+        }
+    }
+
     // =================================================================== room resolution
 
     /// <summary>

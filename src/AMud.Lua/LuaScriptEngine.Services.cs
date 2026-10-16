@@ -167,6 +167,34 @@ public sealed partial class LuaScriptEngine
             RequireMap().SetRoomProperty((int)Int(l, 1, "amud.map.setprop"), Str(l, 2, "amud.map.setprop"), Text(l, 3));
             return 0;
         });
+        // Room types (the map's KindTbl): read at any time; changing needs Edit map.
+        Add(L, t, "mapkinds", l =>
+        {
+            var kinds = RequireMap().RoomKinds;
+            l.CreateTable(0, kinds.Count);
+            foreach (var k in kinds)
+            {
+                l.PushString(k.Name);
+                l.RawSetInteger(-2, k.Id);
+            }
+            return 1;
+        });
+        Add(L, t, "mapsetkind", l =>
+        {
+            var number = OptInt(l, 3, "amud.map.setkind");
+            l.PushInteger(RequireMap().SetRoomKind(Str(l, 1, "amud.map.setkind"), OptStr(l, 2), number is { } n ? (int)n : null));
+            return 1;
+        });
+        Add(L, t, "mapremovekind", l => { l.PushBoolean(RequireMap().RemoveRoomKind(Text(l, 1))); return 1; });
+        Add(L, t, "mapkindprop", l =>
+        {
+            var map = RequireMap();
+            var kind = Text(l, 1);
+            var property = Str(l, 2, "amud.map.kindprop");
+            if (l.Type(3) is not (LuaType.None or LuaType.Nil)) l.PushBoolean(map.SetRoomKindProperty(kind, property, Text(l, 3)));
+            else PushValue(l, map.GetRoomKindProperty(kind, property));
+            return 1;
+        });
         Add(L, t, "mapmove", l => { l.PushBoolean(RequireMap().NotifyMove(Str(l, 1, "amud.map.move"))); return 1; });
         Add(L, t, "mapcancelmove", l => { RequireMap().CancelMove(Truthy(l, 1)); return 0; });
         Add(L, t, "mapconfirmmove", _ => { RequireMap().ConfirmMove(); return 0; });

@@ -19,6 +19,7 @@ internal static partial class FunctionRegistrations
 
     private static void RegisterMap()
     {
+        RegisterRoomKinds();
         RoomProperty("roomname", "name", r => r.Name);
         RoomProperty("roomdesc", "desc", r => r.Description);
         RoomProperty("roomnote", "notes", r => r.Notes ?? "");
@@ -318,6 +319,40 @@ internal static partial class FunctionRegistrations
             ? map.FilteredRoom(index)
             : State(c).Resolve(map, text);
         return key < 0 ? -1 : MapperState.Format(map, key);
+    }
+
+    /// <summary>
+    /// aMUD's room type functions (the map's <c>KindTbl</c>, what <c>%roomkind</c> sets). A type is its number or its name.
+    /// Reading works at any time; changing needs Edit map, like every other change to the map.
+    /// </summary>
+    private static void RegisterRoomKinds()
+    {
+        Ext("roomkinds", "", c =>
+        {
+            var rec = new ZRecord();
+            if (Map(c) is { } map)
+                foreach (var k in map.RoomKinds) rec[k.Id.ToString(CultureInfo.InvariantCulture)] = k.Name;
+            return ZValue.FromRecord(rec);
+        }, "the map's room types as a database variable, number=name (%db(%roomkinds(), 64) is type 64's name)");
+        Ext("roomkindname", "Expression,String?", c => RoomKindProperty(c, "name"),
+            "a room type's name (by number or name); a second argument renames it (Edit map)");
+        Ext("roomkindnum", "String,Expression?", c => RoomKindProperty(c, "num"),
+            "a room type's number (-1 when there is none); a second argument renumbers it, its rooms with it (Edit map)");
+        Ext("roomkindcolor", "Expression,String?", c => RoomKindProperty(c, "color"),
+            "a room type's colour; a second argument sets it (a colour name, #RRGGBB or a number; empty: none) (Edit map)");
+        Ext("roomkinddesc", "Expression,String?", c => RoomKindProperty(c, "desc"),
+            "a room type's description; a second argument sets it (Edit map)");
+    }
+
+    private static ZValue RoomKindProperty(FunctionContext c, string property)
+    {
+        if (Map(c) is not { } map) return property == "num" ? -1 : ZValue.Empty;
+        var kind = c.Text(0).Trim();
+        var changed = c.Count >= 2 && c.Has(1) && map.SetRoomKindProperty(kind, property, c.Text(1));
+        // A rename or renumber that went through: read the type back by what it is now.
+        var value = map.GetRoomKindProperty(changed && property is "name" or "num" ? c.Text(1).Trim() : kind, property);
+        if (property == "num") return value is null ? -1 : Number(value) ?? -1;
+        return property == "color" && value is not null ? Number(value) ?? 0 : value ?? "";
     }
 
     private static ZValue PortalEnabled(FunctionContext c)

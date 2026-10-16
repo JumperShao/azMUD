@@ -172,6 +172,35 @@ internal static partial class CommandRegistrations
             if (!set) c.Warn(room < 0 ? "room not found" : $"cannot create portal \"{c.Text(0)}\"");
             return Flow.Normal;
         });
+        // aMUD's room types (the map's KindTbl): #ROOMKIND lists, adds or changes one, #UNROOMKIND removes one (Edit map).
+        Reg("ROOMKIND", c =>
+        {
+            if (RequireMap(c) is not { } map) return Flow.Normal;
+            if (!c.HasValue(0))
+            {
+                foreach (var k in map.RoomKinds) c.Echo($"{k.Id}: {k.Name}");
+                return Flow.Normal;
+            }
+            int? number = null;
+            if (c.HasValue(2))
+            {
+                if (!int.TryParse(c.Text(2).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n))
+                {
+                    c.Warn($"\"{c.Text(2)}\" is not a room type number");
+                    return Flow.Normal;
+                }
+                number = n;
+            }
+            var color = c.HasValue(1) ? c.Text(1) : null;
+            if (map.SetRoomKind(c.Text(0), color, number) < 0)
+                c.Warn(number is { } taken ? $"room type number {taken} is taken (or below 1)" : $"cannot set room type \"{c.Text(0)}\"");
+            return Flow.Normal;
+        });
+        Reg("UNROOMKIND", c =>
+        {
+            if (RequireMap(c) is { } map && !map.RemoveRoomKind(c.Text(0))) c.Warn($"room type \"{c.Text(0)}\" not found (type 0 cannot be removed)");
+            return Flow.Normal;
+        });
         Reg("UNPORTAL", c =>
         {
             if (RequireMap(c) is not { } map) return Flow.Normal;

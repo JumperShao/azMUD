@@ -828,6 +828,64 @@ public sealed class MapEditor
         return true;
     }
 
+    // ------------------------------------------------------------------ room types
+
+    /// <summary>
+    /// Adds a room type (<c>KindTbl</c>, cMUD's room kind): number <paramref name="id"/> when given (it must be free and 1
+    /// or more: scripts and GMCP terrain lists set types by number), else the next free one. One undo step.
+    /// </summary>
+    public MapRoomKind AddRoomKind(string name, int? id = null, CmudColor? color = null, string description = "")
+    {
+        if (id is { } n && (n < 1 || Database.RoomKinds.Contains(n)))
+            throw new ArgumentException(n < 1 ? "Room type numbers start at 1 (0 is the default type)." : $"Room type {n} already exists.", nameof(id));
+        var kind = new MapRoomKind
+        {
+            Name = name, Description = description, Color = color ?? CmudColor.None, Modified = MapDatabase.Timestamp(),
+        };
+        kind.Id = id ?? Database.AllocateId("KindTbl");
+        Execute(new AddRecordEdit<MapRoomKind>(Database.RoomKinds, kind, "Add room type"));
+        return kind;
+    }
+
+    /// <summary>
+    /// Removes a room type; its rooms become type 0 (the default) and its child types move to its parent. Type 0 itself
+    /// cannot be removed. One undo step. False when there is no such type (or it is 0).
+    /// </summary>
+    public bool RemoveRoomKind(int kindId)
+    {
+        if (kindId == 0 || Database.RoomKinds.Get(kindId) is not { } kind) return false;
+        using var g = Group("Remove room type");
+        foreach (var room in Database.Rooms.Where(r => r.KindId == kindId).ToList()) SetProperty(room, nameof(MapRoom.KindId), 0);
+        foreach (var child in Database.RoomKinds.Where(k => k.ParentId == kindId).ToList()) SetProperty(child, nameof(MapRoomKind.ParentId), kind.ParentId);
+        Execute(new RemoveRecordEdit<MapRoomKind>(Database.RoomKinds, kind, "Remove room type"));
+        return true;
+    }
+
+    /// <summary>
+    /// Gives room type <paramref name="kindId"/> the number <paramref name="newId"/> (free, 1 or more), with its rooms and
+    /// child types: for lining a map's types up with a script's list (the user's GMCP terrain list sets types by
+    /// position). One undo step. False when there is no such type, it is type 0, or the number is taken.
+    /// </summary>
+    public bool RenumberRoomKind(int kindId, int newId)
+    {
+        if (kindId == newId) return Database.RoomKinds.Contains(kindId);
+        if (kindId == 0 || newId < 1 || Database.RoomKinds.Contains(newId) || Database.RoomKinds.Get(kindId) is not { } old) return false;
+        using var g = Group("Renumber room type");
+        var copy = new MapRoomKind
+        {
+            Name = old.Name, Description = old.Description, IconId = old.IconId, Color = old.Color, MetaId = old.MetaId, Dx = old.Dx,
+            Dy = old.Dy, Ref = old.Ref, Flags = old.Flags, Script = old.Script, UserId = old.UserId, StyleId = old.StyleId,
+            ParentId = old.ParentId, DrawDefault = old.DrawDefault, Pen = old.Pen, Modified = MapDatabase.Timestamp(),
+        };
+        foreach (var (column, value) in old.ExtraColumns) copy.SetExtraColumn(column, value);
+        copy.Id = newId;
+        Execute(new AddRecordEdit<MapRoomKind>(Database.RoomKinds, copy, "Renumber room type"));
+        foreach (var room in Database.Rooms.Where(r => r.KindId == kindId).ToList()) SetProperty(room, nameof(MapRoom.KindId), newId);
+        foreach (var child in Database.RoomKinds.Where(k => k.ParentId == kindId).ToList()) SetProperty(child, nameof(MapRoomKind.ParentId), newId);
+        Execute(new RemoveRecordEdit<MapRoomKind>(Database.RoomKinds, old, "Renumber room type"));
+        return true;
+    }
+
     // ------------------------------------------------------------------ favourites
 
     /// <summary>

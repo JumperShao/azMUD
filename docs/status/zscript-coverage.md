@@ -284,6 +284,8 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | #GMCP | same as `#SENDGMCP` |
 | #CLAUDE | `#CLAUDE [text]`: the Claude assistant's pane, with an optional message for Claude (aMUD's own) |
 | #RUN |  |
+| #ROOMKIND |  |
+| #UNROOMKIND |  |
 | #ZAP | same as `#DISCONNECT` (zMUD) |
 
 ## Functions
@@ -529,6 +531,11 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | %connected | aMUD extension: 1 if the session is connected |
 | %date | aMUD extension (zMUD compatibility): the date, formatted like %time (default: short date) |
 | %reverse | aMUD extension: reverses a string |
+| %roomkindcolor | a room type's colour; a second argument sets it (a colour name, #RRGGBB or a number; empty: none) (Edit map) |
+| %roomkinddesc | a room type's description; a second argument sets it (Edit map) |
+| %roomkindname | a room type's name (by number or name); a second argument renames it (Edit map) |
+| %roomkindnum | a room type's number (-1 when there is none); a second argument renumbers it, its rooms with it (Edit map) |
+| %roomkinds | the map's room types as a database variable, number=name (%db(%roomkinds(), 64) is type 64's name) |
 | %trunc | aMUD extension (zMUD compatibility): same as %int |
 | %isdefined | same as `%defined` |
 

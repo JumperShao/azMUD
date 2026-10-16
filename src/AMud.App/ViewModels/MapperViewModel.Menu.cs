@@ -297,6 +297,23 @@ public sealed partial class MapperViewModel
         return applied;
     }
 
+    /// <summary>
+    /// Edit › Room Types: the map's room types (<see cref="RoomKindsViewModel"/>); the map is redrawn in the types' colours
+    /// when they are applied.
+    /// </summary>
+    [RelayCommand]
+    public async Task<bool> ShowRoomKindsAsync()
+    {
+        if (!RequireEditable() || Dialogs is null) return false;
+        var applied = await Dialogs.ShowRoomKindsAsync(new RoomKindsViewModel(_map!));
+        if (applied)
+        {
+            View.Invalidate();
+            RefreshMenuState(); // the room menu's Kind list
+        }
+        return applied;
+    }
+
     /// <summary>Edit › Map Properties (Ctrl-O): Map Preferences at Appearance (cMUD's one window for both).</summary>
     [RelayCommand]
     public async Task<bool> ShowMapPropertiesAsync() => RequireMap() && await ShowMapPreferencesAsync(MapPreferenceCatalog.AppearancePath);

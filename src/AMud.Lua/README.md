@@ -326,6 +326,11 @@ amud.map.room(1234)  amud.map.find("temple")
 amud.map.path(1234)  amud.map.speedwalk(1234)  amud.map.walk(1234)   -- from the current room (or pass `from`)
 amud.map.pathrooms(1234)                         -- room ids along the path, both ends included
 amud.map.setroom(1234)  amud.map.getprop(id, key)  amud.map.setprop(id, key, value)
+amud.map.kinds()                                 -- the room types, {[number] = name} (type 0 included)
+amud.map.setkind("shop", "red", 64)              -- add a type, or change the one of that name; its number, or -1
+amud.map.removekind("shop")                      -- its rooms become type 0; false when there is none
+amud.map.kindprop("shop", "num")                 -- name, num, color, desc, rooms; a third argument sets it
+                                                 -- (changing types needs Edit map, as every map change does)
 amud.map.move("n")                               -- tell the mapper a command is sent; true if it was a movement
 amud.map.cancelmove()  amud.map.cancelmove(true) -- #NODIR: cancel the last pending move, or all of them
 amud.map.confirmmove()                           -- #OK: confirm the oldest pending move

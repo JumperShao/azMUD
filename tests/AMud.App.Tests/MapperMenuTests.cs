@@ -66,7 +66,7 @@ public class MapperMenuTests
         Assert.Equal(["File", "Edit", "View", "Zone", "Actions", "Config", "Help"], Headers(panel.Menu));
         Assert.Equal(["New", "Open…", "Save As…", "Print…", "---", "Off", "Follow", "Map", "---", "Exit"], Headers(Top(panel, "File")));
         Assert.Equal(["Move…", "Move Rooms to Zone…", "Merge Rooms", "---", "Delete", "---", "Add Link", "Add Room", "---", "Find Room", "---",
-            "Portals…", "Link Kinds…", "Room Properties…", "Map Properties…"], Headers(Top(panel, "Edit")));
+            "Portals…", "Link Kinds…", "Room Types…", "Room Properties…", "Map Properties…"], Headers(Top(panel, "Edit")));
         Assert.Equal(["Toolbars", "Grid", "Show Panels", "Drag to Select Rooms", "---", "Zoom In", "Zoom Out", "Normal Size", "---",
             "Center on Selected Room", "Center on Current Room", "---", "Spreadsheet View…", "Room Properties Pane", "---", "Stay on Top"], Headers(Top(panel, "View")));
         Assert.Equal(["Main Toolbar", "Draw", "Tracking", "Room Name", "Zone"], Headers(Item(panel, "View", "Toolbars")));
