@@ -1,0 +1,259 @@
+# Expressions
+
+An expression is something aMUD works out to a value: `@hp * 2`, `@name = "Zugg"`, `%len(@word) > 3`. Conditions,
+calculations and many assignments are expressions.
+
+## Where expressions appear
+
+- In `( ... )` after a command that needs a condition: [[#IF]], [[#WHILE]], [[#UNTIL]], [[#SWITCH]].
+- As the value of an assignment, when the value is bare or in parentheses: `gold = @gold + 10`.
+- In [[#MATH]], [[#EVALUATE]], [[#CALL]] and [[%eval]].
+- In expression triggers: `#TRIGGER (@hp < 50) {drink potion}`.
+- In gauges and button conditions, wherever the editor asks for an expression.
+
+You can try any expression with [[#EVALUATE]]:
+
+```
+#EVALUATE 7 / 2
+#EVALUATE 7.0 / 2
+#EVALUATE "abc" + "def"
+```
+
+These show `3`, `3.5` and `abcdef`.
+
+## Numbers and text
+
+A value is a number or text, and aMUD decides which when it uses it.
+
+- **Integers** are 64-bit and signed, so they are big enough for any experience total. 2147483647 + 1 is 2147483648.
+- **Floating-point numbers** have a decimal point and double precision: `0.1 + 0.2` shows `0.3`.
+- **Text** is anything else. `abc` is text. So is `3n2e`.
+
+When both sides of an operator are numbers, the operation is numeric. Otherwise it is on text.
+
+```
+#EVALUATE 5 / 2
+#EVALUATE 5.0 / 2
+#EVALUATE 1 + "2"
+#EVALUATE abc + 1
+```
+
+The results are `2`, `2.5`, `3` and `abc1`. Dividing two integers gives an integer, with the fraction thrown away. Text
+that looks like a number counts as a number (`"2"` is 2), which is why `1 + "2"` is 3.
+
+!!! warning "Integer division"
+    `5 / 2` is `2`, not `2.5`. Make one side a float (`5.0 / 2`) or give the variable the Float type
+    (see [Variables](variables.md#types)) to keep the fraction. Dividing by zero is an error and the script stops.
+
+## Operators
+
+Highest precedence first. Operators on the same line group left to right. Use parentheses when in doubt.
+
+| Operators | Meaning |
+|---|---|
+| `-x`, `!x`, `not x` | negative, logical not |
+| `*`, `/`, `\` | multiply, divide, remainder (`7\3` is 1) |
+| `+`, `-` | add and subtract. `+` joins text when either side is not a number. |
+| `=`, `==`, `<>`, `!=`, `<`, `>`, `<=`, `>=` | comparison |
+| `=~`, `LIKE`, `!~` | text matches (or does not match) a pattern |
+| `&&`, `AND` | logical and |
+| `\|\|`, `OR`, `XOR` | logical or, exclusive or |
+
+```
+#EVALUATE 2 + 3 * 4
+#EVALUATE (2 + 3) * 4
+#EVALUATE 7 \ 3
+#EVALUATE 10 - 4 - 3
+```
+
+These show `14`, `20`, `1` and `3`.
+
+### Comparison
+
+`=` compares. It does not assign. In an expression `@a = 1` asks whether `@a` is 1.
+
+- If both sides are numbers, they are compared as numbers: `10 > 9` is true.
+- Otherwise they are compared as text, **ignoring case**: `"abc" = "ABC"` is true, `"abc" < "abd"` is true.
+- The result is `1` for true and `0` for false.
+
+```
+#IF (@name = "zugg") {#ECHO Hello again}
+```
+
+This runs if `@name` holds `Zugg`, `ZUGG` or `zugg`.
+
+An empty or missing variable is the empty text, so `@hp < 100` with no `hp` variable is a *text* comparison. When a
+value may be missing, test for that first with [[%null]] or [[%defined]].
+
+### Logic
+
+`&&` (or `AND`), `||` (or `OR`), `XOR` and `!` (or `NOT`) work on truth values. 0 and empty text are false. Anything else is true.
+The result is always 1 or 0.
+
+```
+#IF (@hp < 50 && @mana > 20) {cast heal}
+#IF (!@fighting) {rest}
+#IF (@class = "mage" || @class = "cleric") {cast sanctuary}
+```
+
+`&&` and `||` stop as soon as the answer is known, so the right side is not worked out when the left side decides.
+`(@pet AND @pet.hp < 10)` is safe even when `@pet` is empty.
+
+Use [[%bitand]], [[%bitor]], [[%bitxor]], [[%bitnot]] and [[%bitshift]] for bit operations.
+
+!!! warning "A single | or & is not or / and"
+    In cMUD and in aMUD, `|` is the list separator and `&` marks a database field. Write `||` and `&&`, or `OR` and `AND`.
+    zMUD used the single characters. See [zMUD compatibility mode](#zmud-compatibility-mode) below.
+
+### Joining text
+
+`+` joins text when either side is not a number. Two values written next to each other with nothing between them are
+joined as well.
+
+```
+first = Zugg
+last = Soft
+#EVALUATE @first + " " + @last
+#EVALUATE @first" "@last
+```
+
+Both show `Zugg Soft`.
+
+### Constants
+
+The words `true`, `yes` and `on` are 1. The words `false`, `no` and `off` are 0.
+
+```
+#IF (@autoloot = on) {get all corpse}
+```
+
+A bare word is stored as the word itself when you assign it (`autoloot = on` stores `on`), and a comparison with one
+of these constants matches any word of its group. So `(@autoloot = on)` is true when the variable holds `on`, `yes`, `true`
+or 1.
+
+### Matching a pattern
+
+`=~` (also written `LIKE`) tests text against a trigger pattern. `!~` is the opposite. The pattern uses the wildcards
+described in [Trigger patterns](patterns.md). The parts caught by parentheses are available afterwards as `%pat(1)`,
+`%pat(2)` and so on.
+
+```
+#IF (%line =~ "^You receive (%d) coins") {split %pat(1)}
+```
+
+In a trigger, this splits the number of coins from the line. See [[%pat]].
+
+```
+#EVALUATE "abc" =~ "^b"
+#EVALUATE "abc" !~ "^b"
+```
+
+These show `0` and `1`.
+
+For a regular expression, use [[%regex]]. For a match that stores its parts straight into variables, use [[%match]].
+
+## Quoting inside expressions
+
+A quoted string in an expression is literal text: `"hello world"`. Inside it, double the quote mark to include one:
+`"say ""hi"""` is `say "hi"`.
+
+Nothing expands inside quotes. `"@name"` is the six characters `@name`, not the contents of the variable. To use a variable,
+leave it outside the quotes.
+
+```
+#VAR name Zugg
+#EVALUATE "Hello " + @name
+#EVALUATE "Hello @name"
+```
+
+The first shows `Hello Zugg`. The second shows `Hello @name`.
+
+!!! note "Text without quotes"
+    A word without quotes is text too, so `abc = ABC` works. Quotes become necessary when the text holds spaces, operator
+    characters or something that looks like a number you want to treat as text.
+
+## How a value is read in a command
+
+The same characters mean different things depending on where they appear. This table shows what `#VAR b ...` stores when `@a`
+holds 2.
+
+| You write | `@b` becomes | Because |
+|---|---|---|
+| `#VAR b @a+1` | `3` | a bare value is calculated |
+| `#VAR b (@a+1)` | `3` | parentheses calculate |
+| `#VAR b {@a+1}` | `2+1` | braces replace the variable and stop there |
+| `#VAR b "@a+1"` | `@a+1` | quotes keep everything as typed |
+
+The short form `b = @a+1` follows the same rules. Braces are the way to build text that holds operator characters.
+
+## Working out an expression held in text
+
+Sometimes the expression is not known when you write the script: it is in a variable, or the user types it.
+
+[[%eval]] works out the text it is given:
+
+```
+#VAR formula @hp*2
+#VAR formula {@hp*2}
+#EVALUATE %eval(@formula)
+```
+
+The first line stores the *result* of `@hp*2` at that moment, which is not what you want here. The second stores the text
+`50*2` (the variable replaced, nothing calculated). `%eval` then calculates it. If you want a variable that is worked out each
+time it is read, use a variable of the Expression type (see [Variables](variables.md#types)).
+
+Related commands and functions:
+
+- [[#MATH]] works out an expression and stores the result: `#MATH damage (@str * 2) + @bonus`.
+- [[#CALL]] works out an expression and throws the result away. Use it to call a function for what it does.
+- [[#EXECUTE]] and [[%exec]] expand text and run it as a script, which is different from calculating it.
+- [[%expand]] replaces the variables in text, with control over how many times.
+
+Most of the time you do not need `%eval`: a bare or parenthesised expression is read once, when the script is loaded,
+and is faster.
+
+## Functions in expressions
+
+Any `%function` can be used in an expression, and so can a user function with `@name(...)`:
+
+```
+#IF (%len(@word) > 3 && %upper(%left(@word,1)) = "A") {#ECHO long A word}
+#EVALUATE %abs(7 - 12)
+#EVALUATE %if(@hp < 50, "low", "fine")
+```
+
+See [Functions](functions.md).
+
+## zMUD compatibility mode
+
+cMUD changed the logical operators from zMUD: `|` and `&` became ordinary characters, and `||`, `&&`, `OR` and `AND` are
+the operators. aMUD follows cMUD.
+
+If you have scripts written for zMUD that use a single `|` or `&` as or and and, turn on the profile preference **zMUD
+compatibility: single | and & are OR and AND** (Preferences > Scripting > General Scripting). A script can set it too:
+
+```
+#CALL %pref(zMUDCompat,1)
+```
+
+With it on, `1 | 0` is 1 and `1 & 0` is 0 in expressions. aMUD reads the preference whenever it parses a script, so scripts
+already in use are parsed again.
+
+!!! note "It is a per-profile setting"
+    The switch belongs to the profile (session), not to a script. It is off by default. When you import a zMUD file,
+    aMUD offers to convert `|` and `&` to `||` and `&&` for you, which is the better long-term fix. See
+    [Coming from cMUD or zMUD](migrating-scripts.md).
+
+## Quick reference
+
+| To do this | Write |
+|---|---|
+| Add, subtract, multiply | `@a + @b`, `@a - @b`, `@a * @b` |
+| Divide with a fraction | `@a / 2.0` |
+| Remainder | `@a \ 3` or `%mod(@a,3)` |
+| Join text | `@first + " " + @last` |
+| Compare | `@a = 5`, `@a <> 5`, `@a >= 5` |
+| And, or, not | `@a && @b`, `@a \|\| @b`, `!@a` |
+| Match a pattern | `%line =~ "You hit (%w)"` |
+| Choose a value | `%if(@a > 5, big, small)` |
+| Calculate and store | `#MATH x @a * 2` |

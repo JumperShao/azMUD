@@ -76,15 +76,56 @@ nav:
   - Home: index.md
   - Getting started:
       - getting-started/index.md
+      - getting-started/installing.md
+      - getting-started/first-session.md
+      - getting-started/interface.md
+      - getting-started/sessions.md
+      - getting-started/preferences.md
+      - getting-started/importing.md
+      - getting-started/faq.md
   - Guides:
       - guides/index.md
+      - guides/package-editor.md
+      - guides/aliases.md
+      - guides/triggers.md
+      - guides/macros.md
+      - guides/variables.md
+      - guides/events.md
+      - guides/buttons.md
+      - guides/paths.md
+      - guides/timers.md
+      - guides/windows.md
+      - guides/logging.md
+      - guides/protocols.md
+      - guides/multiple-sessions.md
   - Mapper:
       - mapper/index.md
+      - mapper/setup.md
+      - mapper/following.md
+      - mapper/editing.md
+      - mapper/room-properties.md
+      - mapper/room-types.md
+      - mapper/links-doors-portals.md
+      - mapper/walking.md
+      - mapper/scripting.md
+      - mapper/preferences.md
   - Scripting:
       - scripting/index.md
+      - scripting/zscript-basics.md
+      - scripting/expressions.md
+      - scripting/variables.md
+      - scripting/control-flow.md
+      - scripting/functions.md
+      - scripting/threads.md
+      - scripting/patterns.md
+      - scripting/lua.md
+      - scripting/debugging.md
+      - scripting/assistant.md
+      - scripting/migrating-scripts.md
   - Tutorials:
       - tutorials/index.md
   - Reference:
       - reference/index.md
       - Commands: reference/commands/index.md
       - Functions: reference/functions/index.md
+      - Predefined variables: reference/variables.md

@@ -46,6 +46,15 @@ public sealed class LoopbackMud
     /// <summary>The player's room on the server side.</summary>
     public int CurrentVnum { get; private set; }
 
+    /// <summary>The zone name the MUD reports in GMCP Room.Info (default <see cref="ZoneName"/>).</summary>
+    public string Zone { get; init; } = ZoneName;
+
+    /// <summary>The banner sent when a client connects.</summary>
+    public string Welcome { get; init; } = "\e[1;36mWelcome to Loopback Town\e[0m, a test world inside aMUD.";
+
+    /// <summary>The terrain GMCP Room.Info reports for a room (by vnum; default <c>city</c>).</summary>
+    public Func<int, string>? Terrain { get; init; }
+
     /// <summary>Send GMCP Room.Info (default on).</summary>
     public bool UseGmcp { get; init; } = true;
 
@@ -121,7 +130,7 @@ public sealed class LoopbackMud
     {
         // Queued until the client connects and starts reading.
         if (UseGmcp) t.ServerSend([Iac, Will, Gmcp]);
-        SendText(t, "\e[1;36mWelcome to Loopback Town\e[0m, a test world inside aMUD.\r\n");
+        SendText(t, Welcome + "\r\n");
         if (SendRoomOnConnect) SendRoom(t);
         else SendPrompt(t);
 
@@ -263,7 +272,7 @@ public sealed class LoopbackMud
         {
             var json = new JsonObject
             {
-                ["num"] = room.Vnum, ["name"] = room.Name, ["zone"] = ZoneName, ["terrain"] = "city",
+                ["num"] = room.Vnum, ["name"] = room.Name, ["zone"] = Zone, ["terrain"] = Terrain?.Invoke(room.Vnum) ?? "city",
                 ["exits"] = new JsonObject(room.Exits.Select(e => KeyValuePair.Create(e.Key, (JsonNode?)e.Value))),
             }.ToJsonString();
             SendGmcp(t, "Room.Info " + json);
@@ -340,12 +349,12 @@ public sealed class LoopbackMud
     };
 
     /// <summary>Writes a cMUD map of <paramref name="rooms"/> (default world) to <paramref name="path"/>; room vnums are the MUD vnums.</summary>
-    public static MapDatabase CreateMap(string path, IReadOnlyList<Room>? rooms = null)
+    public static MapDatabase CreateMap(string path, IReadOnlyList<Room>? rooms = null, string zoneName = ZoneName)
     {
         rooms ??= DefaultWorld();
         var db = MapDatabase.CreateNew();
         var editor = new MapEditor(db) { RecordUndo = false };
-        var zone = editor.AddZone(ZoneName);
+        var zone = editor.AddZone(zoneName);
         var keys = new Dictionary<int, MapRoom>();
         foreach (var r in rooms)
         {

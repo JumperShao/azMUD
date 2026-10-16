@@ -11,7 +11,7 @@ namespace AMud.App.Tests.DocShots;
 /// </summary>
 internal static class DemoWorld
 {
-    public const string Zone = LoopbackMud.ZoneName;
+    public const string Zone = "Riverbend";
 
     // vnum, name, x, y, type, description
     private static readonly (int Vnum, string Name, int X, int Y, string Type, string Desc)[] Rooms =
@@ -34,8 +34,8 @@ internal static class DemoWorld
         (2016, "Whispering Woods", 4, 7, "forest", "Every tree looks the same. The trail splits again."),
         (2017, "Whispering Woods", 5, 7, "forest", "Every tree looks the same. The trail splits again."),
         (2018, "Woodcutter's Clearing", 4, 8, "field", "Sunlight falls on a ring of tree stumps."),
-        (2019, "Mine Entrance", 6, 6, "mine", "A dark shaft leads down into the hill. A sign warns: DANGER."),
-        (2020, "Mine Shaft", 6, 6, "mine", "Water drips from the low ceiling. Your footsteps echo."),
+        (2019, "Mine Entrance", 3, 5, "mine", "A dark shaft leads down into the hill. A sign warns: DANGER."),
+        (2020, "Mine Shaft", 3, 5, "mine", "Water drips from the low ceiling. Your footsteps echo."),
         (2021, "Lighthouse Path", 7, 3, "field", "Gulls cry above the cliff path."),
         (2022, "Lighthouse", 7, 2, "inside", "A great lamp turns slowly above the river mouth."),
     ];
@@ -45,7 +45,7 @@ internal static class DemoWorld
         (2001, "n", 2002), (2002, "n", 2003), (2001, "e", 2004), (2004, "s", 2005), (2004, "n", 2006), (2004, "e", 2007),
         (2007, "e", 2008), (2008, "e", 2009), (2001, "w", 2010), (2010, "w", 2011), (2010, "n", 2012), (2001, "s", 2013),
         (2013, "s", 2014), (2014, "sw", 2015), (2014, "s", 2016), (2014, "se", 2017), (2015, "e", 2016), (2016, "e", 2017),
-        (2016, "s", 2018), (2013, "e", 2019), (2019, "d", 2020), (2008, "n", 2021), (2021, "n", 2022),
+        (2016, "s", 2018), (2013, "w", 2019), (2019, "d", 2020), (2008, "n", 2021), (2021, "n", 2022),
     ];
 
     /// <summary>The colours (BGR, as cMUD stores them) of the room types.</summary>
@@ -57,6 +57,9 @@ internal static class DemoWorld
 
     public static LoopbackMud CreateMud() => new(World(), startVnum: 2001)
     {
+        Zone = Zone,
+        Welcome = "\e[1;36mWelcome to Riverbend\e[0m, a quiet river town at the edge of the Whispering Woods.",
+        Terrain = vnum => Rooms.Single(r => r.Vnum == vnum).Type,
         Prompt = () => "\e[32m<\e[1;32m412\e[0;32m/520hp \e[1;36m236\e[0;36m/300m \e[1;33m180\e[0;33m/180mv\e[32m>\e[0m ",
         Vitals = () => """{"hp":412,"mana":236,"moves":180}""",
     };
@@ -80,7 +83,7 @@ internal static class DemoWorld
     /// <summary>Writes the map: the rooms (the mine shaft one level down), their types and colours, the maze, a Pause room and a recall portal.</summary>
     public static void CreateMap(string path)
     {
-        var db = LoopbackMud.CreateMap(path, World());
+        var db = LoopbackMud.CreateMap(path, World(), Zone);
         var editor = new MapEditor(db) { RecordUndo = false };
         foreach (var (id, name, color) in Types) editor.AddRoomKind(name, id, new CmudColor(color));
         foreach (var r in Rooms)

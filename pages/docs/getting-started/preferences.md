@@ -1,0 +1,121 @@
+# Preferences
+
+Preferences hold the options for the whole program and for each session: fonts, colours, scripting switches, networking, logging and more. The window follows cMUD's, so cMUD users will find the options in the places they remember, and every option keeps cMUD's `%pref` name where cMUD has one.
+
+Open it with **Options › General…**, or with **Prefs** on the toolbar. On macOS it is also under the **aMUD** menu (++cmd+comma++). On Windows and Linux ++ctrl+comma++ opens it too.
+
+![Preferences with the search box](../images/shots/preferences.png){ .shot }
+
+*Preferences: the categories on the left, the pages of the selected category as tabs, and the search box at the top of the list.*
+
+## All sessions or this session
+
+At the top of the window a switch chooses what you are editing:
+
+- **All sessions** changes the default for every session.
+- **This session** changes only the session you opened Preferences from. Its name is shown, and the title reads "Preferences for" followed by the session.
+
+A session's value falls back to the All sessions value, and that falls back to the built-in default. So set the things you want everywhere under All sessions, and use This session only for the exceptions, such as a bigger font for one character.
+
+In the session view each row shows whether the value is the session's own or inherited, and from where. A session's own values are in bold. The **↺** at the end of a row goes back to the inherited value.
+
+!!! note
+    Some options belong to one session only, such as the special characters and the mapper's options. They are read-only under All sessions. Others, such as the theme, apply to the whole program.
+
+The menu commands under **Options** (Colours…, Fonts…, Sounds…, Session Properties…) open this window at the right page, already set to the session you are in.
+
+## Finding an option
+
+Type in the **search box** at the top of the list. It filters every page by label, help text, `%pref` name, category and page. Clear the box to go back to the pages.
+
+Each row has the option's label, its `%pref` name in small type, a line of help, and the control on the right. Small marks show what has happened to it:
+
+| Mark | Meaning |
+|---|---|
+| Blue dot, bold label | The value is changed from the default |
+| Amber dot | You edited it, and OK or Apply has not stored it yet |
+| Globe | In the session view: this option applies to all sessions |
+| Clock | A change is seen later, for example at the next connection. Hover for when. |
+| ↺ | Reset this option |
+
+## Saving and cancelling
+
+Edits are drafts until you commit them.
+
+| Button | What it does |
+|---|---|
+| **OK** | Stores all your changes and closes the window |
+| **Apply** | Stores them and keeps the window open |
+| **Cancel** | Throws the changes away. Closing the window does the same. |
+| **Reset** | Resets the rows shown (the tab, or the search results) to what they inherit |
+| **Set as Default** | In the session view: moves this session's values up to All sessions, so other sessions get them too |
+| **Help** | Opens cMUD's help page for the tab you are on |
+
+An option with an invalid value shows its error and disables OK and Apply until you fix it.
+
+## The pages
+
+The list on the left has these categories. Each category's pages are the tabs across the top.
+
+| Category | What is in it |
+|---|---|
+| **User Interface** | Command line (history size, spelling, the smart command line, the clock), Spelling, Window options (theme, whether the sessions list shows at startup, reopening sessions, auto-saving the layout), Buttons, Package editor |
+| **Session** | Emulation (telnet switches, terminal type, VT100), Keyboard, Scrollback, Logging, Word wrap, Prompt, Anti spam |
+| **Scripting** | General Scripting, Special Characters, Slow walking, Tick timer |
+| **Network** | Proxy server, Connection |
+| **Styles** | General (the command line and status fonts), Session (the output font, default colours, line spacing), Syntax Editor, Schemes |
+| **ANSI Colors** | Attributes, Foreground Colors, Background Colors, Color Syntax |
+| **Sounds**, **MSP** | Sound settings and the MUD Sound Protocol |
+| **MXP** | MXP and HTML options, elements and tags |
+| **Protocols** | GMCP |
+| **Mapper** | A pointer to Map Preferences |
+
+### Display
+
+The look of the output is spread over a few pages:
+
+- **Styles › Session** has the output font and size, the default text and background colours, the colour for aMUD's own messages, and line spacing.
+- **Session › Scrollback** has how many lines to keep, the split scrolling, and timestamps.
+- **Session › Word wrap** has automatic wrapping and a fixed wrap column.
+- **User Interface › Window options** has the theme (Dark by default; Light is also available).
+
+### Colours and the ANSI palette
+
+**ANSI Colors** sets the sixteen foreground and eight background colours the MUD's ANSI codes use. Click a swatch to open the colour picker. **Styles › Schemes** is aMUD's own page for colour schemes.
+
+### Fonts
+
+The output font is under **Styles › Session**. The command line, the status window and the script editors each have their own font under **Styles › General**. Leave one empty to use the output's font. The quickest way to change the size is **View › Bigger Text** and **Smaller Text**.
+
+### Scripting and special characters
+
+**Scripting › Special Characters** lists the characters that give the command line its meaning, with their defaults: `#` for commands, `;` between commands, `@` for variables, `%` for functions and parameters, `.` for speedwalks, `~` to quote the next character. Change one if a MUD uses it a lot in commands you type.
+
+**General Scripting** has the other switches for the scripting engine.
+
+### Network
+
+**Network › Connection** has:
+
+- the connect timeout (30 seconds by default);
+- **Auto reconnect** and its retry intervals;
+- "Connect with TLS (encrypted)";
+- on macOS, how aMUD reaches saved passwords in the Keychain.
+
+**Network › Proxy server** sets up a SOCKS4, SOCKS5 or telnet proxy. Its passwords are stored in your system's credential store, like session passwords.
+
+### Logging
+
+**Session › Logging** has what a log contains: commands you typed, ANSI colours, timestamps, gagged lines, and the scrollback written when a log opens. See [Logs](faq.md#how-do-i-log-a-session) for how to start one.
+
+### Mapper
+
+The mapper's options are not in Preferences. **Options › Map Preferences…** opens Map Preferences, which has the map's own settings and the session's mapper options in one place. The **Mapper** category in Preferences only points you there. See the [Mapper](../mapper/index.md) section.
+
+![Preferences, Scripting, Special Characters](../images/shots/preferences-scripting.png){ .shot }
+
+*Preferences › Scripting › Special Characters.*
+
+## Where preferences are stored
+
+Program-wide values are in `aMUD.json` in your `.aMUD` folder. A session's own values are in its `session.amud.json`. Scripts can read and change them too, with the [[%pref]] function.

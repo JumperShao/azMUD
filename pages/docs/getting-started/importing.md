@@ -1,0 +1,97 @@
+# Coming from cMUD or zMUD
+
+aMUD is built so that you can bring your cMUD and zMUD settings over and carry on. Importing is meant to be lossless: what aMUD reads, it keeps, including the parts it does not understand yet, so that exporting writes it back to cMUD unchanged.
+
+!!! tip "Import is a copy"
+    Importing never changes your cMUD files. Settings are read from them, and maps are copied into the session's folder by default. Your cMUD installation keeps working as it did.
+
+![Importing a cMUD session](../images/shots/import.png){ .shot }
+
+*Importing a cMUD session.*
+
+## What you can import
+
+| What | How |
+|---|---|
+| A cMUD package (`.pkg`) | **File › Import from zMUD or cMUD…** |
+| A cMUD session folder | **File › Import from zMUD or cMUD…**, and choose the folder |
+| cMUD's XML export, or a zScript text export | **File › Import from zMUD or cMUD…** |
+| A zMUD settings file (`.MUD`) | **File › Import from zMUD or cMUD…** |
+| cMUD's list of sessions (`sessions.db`) | **Import cMUD Sessions…** in the sessions list |
+| A cMUD map (`.dbm`) | Opens directly. See [Maps](#maps). |
+| A cMUD window layout | **File › Import cMUD Layout…** |
+| PuTTY sessions | **File › Import from PuTTY…** (telnet and raw sessions only) |
+
+An import goes into the active session, or into a new one if you have none open.
+
+## Importing packages and settings
+
+1. Open the session you want the settings in, or create a new one.
+2. Choose **File › Import from zMUD or cMUD…** and pick the file or folder.
+3. If aMUD has something to tell you about the import, it shows a report. You can **Copy** it or **Save…** it.
+
+The imported aliases, triggers, macros, variables, paths, buttons, events, classes and the rest appear in the package editor, in the same classes you had.
+
+A cMUD 3 package (`.pkg`) is read exactly, down to the columns aMUD has no use for. The oldest cMUD packages, from the 1.x and 2.x betas, cannot be read; open and save them once in cMUD 3 first.
+
+### Importing your sessions
+
+In the sessions list, choose **Import cMUD Sessions…** and pick cMUD's `sessions.db`. aMUD reads each session's name, host, port and character, brings over its last-connected time and total time, and puts saved passwords in your system's credential store. A session whose name is already in your list is skipped.
+
+If you have a copy of cMUD's data folder from another machine, put `sessions.db` and the session folders next to each other and aMUD will find the folders.
+
+cMUD's folders for organising the list are not imported; make them again with **New Folder**. An imported session folder's description becomes the session's notes.
+
+### Importing a single session folder
+
+Choose the session's folder in **File › Import from zMUD or cMUD…**. aMUD reads the package in it, finds its map, and takes the host and port from the session's settings, or from a `sessions.db` in the folder or the one above it. If it finds neither, it warns you that the connection details are missing, and you can type them into the session.
+
+## From zMUD
+
+zMUD's `.MUD` files are converted the way cMUD converts them: `|` class paths nest, aliases get Auto Append, zMUD's special aliases (`atconnect`, `atdisconnect` and the like) become events, and scripts are rewritten into cMUD's syntax where the two differ.
+
+When you import a text export, aMUD checks whether it looks like zMUD's and asks whether to convert it, naming what it found. After a conversion, a **Compatibility Report** lists what was converted and what needs your attention: constructs that cannot be converted automatically are reported, not changed.
+
+You can run the same check at any time on a session and its packages with **Tools › Check Scripts…**. It lists syntax errors and zMUD-only constructs with their line and column, and double-clicking an entry opens the setting in the package editor at the problem.
+
+!!! note
+    cMUD's wizard that lists the characters in a zMUD installation is not there. Import each `.MUD` file on its own. zMUD's `DEFAULT.MUD` is not merged in, so import it as well if you used it.
+
+## Maps
+
+cMUD `.dbm` maps open directly and are saved back in cMUD's own format, so the same map can be used in both programs.
+
+- **Tools › Map › Import Map…** asks whether to **Copy into Session** (the default) or **Use Original File**. A copy keeps your cMUD file safe: aMUD works on the copy in the session's folder.
+- **Tools › Map › Open Map…** uses the file you pick in place. Use it when several sessions share one map on purpose.
+- Importing a session folder copies its map the same way.
+
+Map settings that cMUD keeps in the map's `.ini` file are read and written too. See the [Mapper](../mapper/index.md) section for everything the map can do.
+
+## Exporting back to cMUD
+
+**File › Export Settings…** writes the session's settings, its packages, or both, as a cMUD 3 package (`.pkg`) or as cMUD XML. A package you imported and did not change is written back row for row, so you can go back to cMUD at any time.
+
+## What carries over
+
+- **Scripts**: zScript runs as written, and Lua runs alongside it, including cMUD's `zs` Lua API.
+- **Settings**: aliases, triggers (including multi-state triggers and the GMCP, expression and command-line types), macros, variables of every type, paths, directions, buttons and gauges, events, functions, classes, menus, tab words, status items and location markers.
+- **Maps**: rooms, exits, zones, room types, portals and the map's preferences.
+- **Protocols**: telnet with MCCP, GMCP, MSDP, MSSP, MXP, MSP, NAWS, terminal type, TLS and more.
+- **Sessions**: names, hosts, ports, characters, passwords, notes, icons and play time.
+
+## Known differences
+
+aMUD follows cMUD closely, but it is not a clone. These are the differences most likely to matter.
+
+- **Menus and toolbars cannot be customised.** The layout follows cMUD's, but you cannot drag items between menus or toolbars. `#MENU` items go on the output's right-click menu and on a Scripts menu instead.
+- **There is no database window.** cMUD's database window, with its grid and form editing, is not in aMUD yet.
+- **No community package library.** cMUD's online library, run by Zuggsoft, is not part of aMUD. The Library button on the toolbar is disabled. Load packages from files instead.
+- **No update check.** aMUD does not ask for new versions. See [Installing](installing.md#updating).
+- **Preferences without a feature behind them are left out.** For example Pueblo, the GSL (Simutronics) tabs, SSH and the backup options are not shown. See [Preferences](preferences.md).
+- **Lua differences.** In the Lua API, `windows[...]` works only for the session's own window, and `module()` is not supported.
+- **Keys on Windows and Linux.** Reconnect is ++ctrl+shift+r++, because ++ctrl+r++ toggles parsing as in cMUD. On macOS, ++cmd++ takes the place of ++ctrl++ for the menu shortcuts, and some cMUD ++ctrl++ keys are menu commands instead (for example **Tools › Make Trigger from Selection…**).
+- **Room types and link kinds are edited in aMUD.** cMUD made them in zMapper; aMUD has **Edit › Room Types** and **Edit › Link Kinds** in the map's own menu.
+
+The complete, row-by-row comparison is kept with the aMUD source, in `docs/status/cmud-features-gap.md`.
+
+If a script behaves differently from how it did in cMUD, see the [FAQ](faq.md#a-script-behaves-differently-from-cmud).
