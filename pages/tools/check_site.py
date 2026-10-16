@@ -30,7 +30,11 @@ KEY_PAGES = [
 
 
 def serve() -> tuple[socketserver.TCPServer, int]:
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(SITE))
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):  # no request log
+            pass
+
+    handler = functools.partial(Quiet, directory=str(SITE))
     httpd = socketserver.ThreadingTCPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd, httpd.server_address[1]
@@ -51,9 +55,27 @@ def main() -> int:
         errors: list[str] = []
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
+        failed: list[str] = []
+        external: set[str] = set()
+        page_external: list[str] = []
+
+        def on_response(r) -> None:
+            if r.status < 400:
+                return
+            # The site's own files must load; outside services (the header's GitHub widget asks api.github.com, which
+            # answers 404 while the repository is private) are only noted.
+            if r.url.startswith(base):
+                failed.append(f"{r.status} {r.url}")
+            else:
+                external.add(f"{r.status} {r.url}")
+                page_external.append(r.url)
+
+        page.on("response", on_response)
         for rel in pages:
             url = base + rel.removesuffix("index.html")
             errors.clear()
+            failed.clear()
+            page_external.clear()
             page.goto(url, wait_until="load")
             broken = page.evaluate("""() => [...document.images]
                 .filter(i => !i.complete || i.naturalWidth === 0).map(i => i.getAttribute('src'))""")
@@ -63,8 +85,12 @@ def main() -> int:
                 if page.request.get(urljoin(page.url, v)).status >= 400:
                     broken.append(v)
             title = page.title()
-            if errors:
-                problems.append(f"{rel}: console errors: {errors[:3]}")
+            if failed:
+                problems.append(f"{rel}: failed requests: {failed[:5]}")
+            # A console line per failed outside request is expected; any other console error is a problem.
+            other = [e for e in errors if not e.startswith("Failed to load resource")] if page_external else errors
+            if not failed and other:
+                problems.append(f"{rel}: console errors: {other[:3]}")
             if broken:
                 problems.append(f"{rel}: broken images/videos: {broken}")
             if not title.strip():
@@ -80,6 +106,8 @@ def main() -> int:
     print(f"checked {len(pages)} pages; screenshots of {len(KEY_PAGES)} key pages in {SHOTS}")
     for p in problems:
         print("problem:", p)
+    for e in sorted(external):
+        print("note: an outside service failed (not a problem with the site):", e)
     return 1 if problems else 0
 
 
