@@ -16,7 +16,7 @@ there.
 |---|---|
 | `varname` | The record variable, without the `@`. It is created if it does not exist. |
 | `key` | The key to set. A list of keys in braces, `{Name\|Level}`, sets all of them to the same `value`. |
-| `value` | The value. It can itself be a list or a record, which gives nested structures. |
+| `value` | The value. It can itself be a list or a record, which gives nested structures. Words after the value are part of it: `#ADDKEY db Name Zugg the Great` sets `Name` to `Zugg the Great`. |
 
 ## Details
 

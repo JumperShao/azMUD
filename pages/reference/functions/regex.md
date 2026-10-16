@@ -16,7 +16,7 @@ zScript pattern.
 |---|---|
 | `string` | The text to search. |
 | `pattern` | A Perl-style regular expression. |
-| `var1, var2, ...` | Optional. The names of variables (without `@`) that receive the captured parts, in order: the first for the first pair of parentheses, and so on. A name starting with `$` is a local variable and is created for you. |
+| `var1, var2, ...` | Optional. The names of variables (without `@`) that receive the captured parts, in order: the first for the first pair of parentheses, and so on. A plain name sets a variable of the profile, created if needed. A name starting with `$` is a local variable of the script and is created for you. |
 
 ## Details
 
@@ -25,8 +25,9 @@ zScript pattern.
 - The variables are filled in order with the captured parts. The variable after the last captured part receives the
   length of the whole match. Any variables after that are set to empty.
 - Matching does not care about the case of letters. Start the pattern with `(?-i)` to make it count.
-- The captured parts are also available as [[%pat]] numbers after a match.
-- The `($localvar:wildcard)` form of zScript patterns does not work in `%regex`.
+- A named group, `(?<name>...)`, puts its text into the local variable `$name` when the expression matches.
+- The parts are not saved for [[%pat]]; only `=~` and [[#WAITFOR]] set those.
+- `@name` in the expression stands for any item of the list in the variable `name`. Write `~@` for a plain `@`.
 - To search for text that holds special characters, quote it with [[%quoteregex]].
 
 ## Examples
@@ -44,8 +45,13 @@ Reads a `current/maximum` hit point reading from the first parameter into two lo
 ```
 #IF (%regex(@line, "(?-i)^Orc")) {#SAY A capital Orc}
 ```
-A case-sensitive test.
+A case-sensitive test: it matches `Orc` but not `orc`.
+
+```
+#IF (%regex(@line, "^(?<who>\w+) waves")) {#SAY $who waved}
+```
+A named group fills the local variable `$who`.
 
 ## Differences from cMUD
 
-- The `(?-i)` option to make a match case-sensitive is the regular expression's own, as in cMUD.
+- aMUD fills a local variable from a named group `(?<name>...)`.

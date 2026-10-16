@@ -23,10 +23,14 @@ half hour), for something at a fixed hour, or for a delayed command (`+5` for in
 
 **The time pattern.** Hours and minutes are optional. A field that is missing counts as `*`.
 
+- A plain number matches that value only: `30` fires at 30 seconds past every minute, and `10:30` at 10 minutes 30
+  seconds past every hour.
 - `*` matches any value.
 - `*10` matches every multiple of 10 (10, 20, 30...).
 - A leading `-` counts time since you connected instead of the clock: `-30:00` fires every 30 minutes of connect time.
-- A leading `+` makes a one-time alarm. It runs once and deletes itself: `+5` is in five seconds.
+  These alarms run only while you are connected.
+- A leading `+` makes a one-time alarm. It runs once and deletes itself: `+5` is in five seconds, `+1:30` in a minute
+  and a half. It cannot contain `*`.
 - Seconds can have decimals. A repeating alarm cannot fire more often than every half second (`0.501` is the fastest).
   One-time alarms have no such limit.
 

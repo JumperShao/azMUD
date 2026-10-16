@@ -22,7 +22,7 @@ kill @target
 ```
 
 Assignment is a statement of its own and has no `@` on the left. Write `gold = 5`, not `@gold = 5`. aMUD still accepts the
-second form for old zMUD scripts but warns about it.
+second form for old zMUD scripts, and the syntax check warns about it.
 
 Names are not case sensitive, and variables are created the first time you assign to them. Reading a variable that does not
 exist gives empty text.
@@ -76,7 +76,8 @@ The rules:
 
 - A local is visible in the block where it was made and in the blocks inside it. A local made inside a `{...}` block of an
   `#IF` is not visible after it.
-- Referring to a local that does not exist is an error.
+- Reading a local after the block that made it has ended is an error, and so is an unknown `$name` in an expression. In
+  text, a `$word` that the script never declares is left as it is.
 - On the command line, a local lasts for that one line.
 - Named parameters are locals: `#ALIAS kk($target) {kill $target}`, and so are named captures in a pattern such as
   `($who:%w)`. See [Trigger patterns](patterns.md).
@@ -166,7 +167,7 @@ Change a list in place with commands:
 ```
 
 This shows `Chiara|Fang|Zugg`. [[#ADDITEM]] leaves the list alone when it already holds the item, so the second `Zugg` was
-not added twice. [[#SORT]] keeps a list sorted from then on, so later `#ADDITEM`s go in order.
+not added twice. That check is case sensitive (`zugg` would be added), while [[#DELITEM]] and [[%ismember]] ignore case. [[#SORT]] keeps a list sorted from then on, so later `#ADDITEM`s go in order.
 
 The `%function` forms return a new list and leave the variable alone, so assign the result back:
 
@@ -187,9 +188,9 @@ This sends `tell Chiara Hello` and so on. See [Control flow](control-flow.md).
 
 An item that holds a `|` is put in double quotes in the list: `"Personal|Clan"`.
 
-!!! warning "Text is not a list until it is converted"
+!!! note "Text is not a list until it is converted"
     A value built with `%concat` or read from text such as `"a|b|c"` is a string with bars in it. List functions still work on
-    it, but it is slow for long lists and `%json` treats it as one string. [[%list]] converts text to a real list.
+    it, splitting it at each `|` every time, which is slow for long lists. [[%list]] converts text to a real list.
 
 ## Records
 
@@ -286,7 +287,7 @@ assigning go through to the original. This is how a function can change a variab
 | Set a variable | `x = 5` or `#VAR x 5` |
 | Read it | `@x` |
 | Add to a number | `#ADD x 1` |
-| Calculate and store | `#MATH x @a * 2` |
+| Calculate and store | `#MATH x (@a * 2)` |
 | Local variable | `$x = 5` |
 | Unsaved variable | `#TEMPVAR x 5` |
 | Add to a list | `#ADDITEM list item` |

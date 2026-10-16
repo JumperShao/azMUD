@@ -26,7 +26,7 @@ related: ["#T+", "#CLASS", "#UNCLASS", "#TRIGGER", "#ALIAS", "#STATE"]
 ```
 #T- autosplit
 ```
-Disables every setting in the class `autosplit`.
+Disables the class `autosplit`, and with it every setting in it.
 
 ```
 #TRIGGER {^You are hungry} {eat bread;#T- hungry} hungry

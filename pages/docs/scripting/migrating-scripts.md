@@ -75,6 +75,9 @@ Scripts written for cMUD 3.34 should run as they are. These are the differences 
 | Regular expressions | .NET's engine, not PCRE. A pattern needs balanced groups. cMUD's `\a`, `\h` (hex digit) and `\p` classes mean what .NET says: `\h` is a space or a tab. |
 | Files | `#FILE`, `#READ`, `#SEND file`, `#HISTSAVE`, `#DEBUGFILE`, `#IMAGE`, `#LOAD`, SQL, record databases and downloads can only reach the session's **data folder**. cMUD accepted any path. |
 | `true`, `yes`, `on`, `false`, `no`, `off` as the whole value of `#VAR` | Stored as the word, so `#SAY @autoloot` still shows `on`. Comparisons with the constants still work. |
+| [[%eval]] | Works out only an expression written in the call itself (`%eval(10-1)`, `%eval("2*3")`). Text that comes from a variable, such as a formula stored with `#VAR f {@hp*2}`, comes back unchanged. Use [[#VARFUNC]] and `@name()` for a stored formula. |
+| `#ECHO` and `#SAY` text | Never fires triggers. Use [[#SHOW]] for text that triggers should see. |
+| An expression with spaces in a command argument | Put it in parentheses: `#MATH x (@a * 2)`, `#EVALUATE (3 * 4)`. Without them, `#MATH` uses only the first word and `#EVALUATE` works out each word on its own. |
 | After `#WAITFOR` | The pattern's captures are `%pat(n)`, not `%1`. The `%1`... of the running alias or trigger keep their values. |
 | A statement with a dialog function (`%prompt`, `%pick`, `%yesno`) | Runs again once the dialog is answered, so anything earlier in the same statement happens twice. Put the dialog in a statement of its own. |
 | Dialog functions in gauges and expression triggers | Cannot wait. An open dialog gives an empty result and a warning. |

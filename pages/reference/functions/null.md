@@ -18,8 +18,10 @@ argument it returns an empty string, which is a way to write one in a script.
 
 ## Details
 
+- Returns 1 or 0 with an argument, an empty string without one.
 - A single space is not empty: `%null(" ")` is 0.
-- An undefined variable is empty.
+- An undefined variable is empty, and so is a list or record with nothing in it.
+- The number 0 is not empty: `%null(0)` is 0.
 
 ## Examples
 

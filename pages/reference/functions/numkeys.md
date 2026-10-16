@@ -12,11 +12,11 @@ related: ["%dbkeys", "%dbvalues", "%numitems", "%db"]
 
 | Parameter | Description |
 |---|---|
-| `record` | A record variable, or the reference of a database record such as `"1sa"`. |
+| `record` | A record: a variable that holds one (`@MyChar`) or a literal record in quotes. |
 
 ## Details
 
-- Returns the number of keys. A record with no keys gives 0.
+- Returns the number of keys. A record with no keys, or a value that is not a record, gives 0.
 - [[%dbkeys]] lists the keys themselves.
 
 ## Examples
@@ -25,3 +25,13 @@ related: ["%dbkeys", "%dbvalues", "%numitems", "%db"]
 #SHOW %numkeys(@RecordVar)
 ```
 Shows how many keys the variable `RecordVar` has.
+
+```
+#SHOW %numkeys("a=1|b=2")
+```
+Shows `2`.
+
+## Differences from cMUD
+
+- cMUD also accepts the number of a record of the open database, such as `1sa`. aMUD does not: read the record with
+  [[%dbget]] first, as in `%numkeys(%dbget(1sa))`.

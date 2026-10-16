@@ -7,12 +7,13 @@ related: ["#ABORT", "#BREAK", "#RETURN", "#CONTINUE"]
 ---
 
 `#EXIT` ends the script it runs in, whatever loops or `#IF` blocks it is inside. The script that called it carries on
-after the call. Use it for new scripts instead of `#ABORT`.
+after the call. It is the usual way to stop an alias, trigger or function early.
 
 ## Details
 
-- It ends one script level. To end the callers too, use `#ABORT all`.
+- It ends one script level. To end the callers too, use [[#ABORT]] `all`.
 - A command line typed or sent as one line is one script, so `#EXIT` ends the rest of that line.
+- In a [[#FUNCTION]], `#EXIT` ends the function, which returns the value [[#RESULT]] set (or an empty value).
 - In a loop, [[#BREAK]] leaves only the loop.
 
 ## Examples

@@ -21,7 +21,8 @@ at 1.
 
 - Returns the piece. It is cut short at the end of the string, and is an empty string when `start` is past the end or
   `length` is 0 or negative.
-- A `start` of 0 is the same as 1.
+- A `start` of 0 is the same as 1. A negative `start` that reaches past the beginning starts at the first
+  character: `%copy("abcdef",-10,2)` is `ab`.
 
 ## Examples
 

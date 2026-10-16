@@ -13,7 +13,7 @@ related: ["%ascii", "%hexstr", "#SEND"]
 
 | Parameter | Description |
 |---|---|
-| `code` | The character code, a number from 1 up. |
+| `code` | The character code (Unicode), a number from 1 to 65535. |
 | `special` | One of the special characters of zScript: `#` `;` `:` `@` `%` `!` `.` `>` `&` `/` `~` `` ` ``. |
 
 ## Details
@@ -23,7 +23,10 @@ related: ["%ascii", "%hexstr", "#SEND"]
 - With a special character, returns the character that now plays that role. If you changed the command character from
   `#` to `/` in the special characters preferences, `%char(#)` returns `/`. A special character you have not changed
   returns itself. This lets scripts work whatever the user has set.
-- This is not the `%char` variable, which holds the name of the character you are playing.
+- aMUD looks up the command (`#`), separator (`;`), variable (`@`), parameter (`%`), speedwalk (`.`), quote (`~`) and
+  direct (`` ` ``) characters. The others in the list always return themselves.
+- `%char` without parentheses is a different thing: the predefined variable that holds the name of the character you
+  are playing.
 
 ## Examples
 

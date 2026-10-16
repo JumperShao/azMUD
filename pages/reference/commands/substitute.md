@@ -15,13 +15,14 @@ two arguments it creates that trigger for you.
 | Parameter | Description |
 |---|---|
 | `pattern` | Optional. A trigger pattern. When given, `#SUBSTITUTE` creates a trigger for it instead of acting on the current line. |
-| `text` | The replacement text. It can use `%1` to `%99` for the parts of the pattern in parentheses, and functions; both are worked out each time the trigger fires. It may contain ANSI colour codes. |
+| `text` | The replacement text. It can use `%1` to `%99` for the parts of the pattern in parentheses, and functions; both are worked out each time the trigger fires. It may contain ANSI colour codes and MXP tags (`<send>`, `<a>`), which become colours and links. |
 
 ## Details
 
 - In a trigger script, only the text the trigger matched is replaced. The rest of the line stays.
 - With two arguments, `#SUBSTITUTE Zugg CMUD-Guru` is the same as `#TRIGGER {Zugg} {#SUBSTITUTE CMUD-Guru}`.
-- Substituted text is not tested by other triggers.
+- Triggers tested after this one see the line with the replacement in it.
+- Outside a trigger there is no line to change, and the one-argument form does nothing.
 - [[#PSUB]] replaces a part of the line by position instead.
 
 ## Examples
@@ -40,3 +41,8 @@ Every `Zugg` in the output is shown as `CMUD-Guru`.
 #SUBSTITUTE {lt(%w)} {%lower(%1)}
 ```
 Shows the word after `lt` in lower case.
+
+## Differences from cMUD
+
+- In cMUD, substituted text is not tested by further triggers. In aMUD, triggers tested after the substitution see the
+  new text.

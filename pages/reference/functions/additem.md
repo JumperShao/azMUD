@@ -19,7 +19,8 @@ the list: assign the result back to keep it.
 ## Details
 
 - Returns the new list. Duplicates are allowed, so adding an item that is already there adds it again. [[#ADDITEM]] is the
-  command that leaves a list alone when it already holds the item.
+  command that changes the variable itself, and it leaves the list alone when the item is already in it.
+- To add an item at the front instead, use [[%push]].
 - The original variable is not touched.
 
 ## Examples

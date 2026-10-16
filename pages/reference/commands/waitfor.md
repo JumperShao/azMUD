@@ -13,10 +13,10 @@ than a chain of triggers for a short sequence.
 
 | Parameter | Description |
 |---|---|
-| `pattern` | The text to wait for, in the trigger pattern syntax (see [[#TRIGGER]]). |
+| `pattern` | The text to wait for, in the trigger pattern syntax (see [[#TRIGGER]]). It is tested against complete lines only, so a prompt with no end of line matches only once its line ends. |
 | `timeout` | Optional. How long to wait, in milliseconds. Without it the script waits for ever. |
-| `match-commands` | Optional. Commands to run when the line arrives. Without them the script goes on with its next command. |
-| `timeout-commands` | Optional. Commands to run if the time runs out. Without them, **the rest of the script is cancelled** when the timeout comes. |
+| `match-commands` | Optional. Commands to run when the line arrives. The script then goes on with its next command, with or without them. |
+| `timeout-commands` | Optional. Commands to run if the time runs out; the script then goes on with its next command. Without them, **the rest of the script is cancelled** when the timeout comes. To give `timeout-commands` without `match-commands`, use `{}` for the match commands. |
 
 ## Details
 
@@ -27,11 +27,17 @@ than a chain of triggers for a short sequence.
 ## Examples
 
 ```
-#WAITFOR {^Username:};#CHAR;#WAITFOR {^Password:} 1000;#PW
+buy bread;#WAITFOR {^You buy} 3000;eat bread
 ```
-Waits for the user name prompt, sends the character name, waits up to a second for the password prompt, sends the password.
+Buys bread and eats it once the shop confirms the sale. If no confirmation comes within three seconds, the rest of the
+script is cancelled and nothing is eaten.
 
 ```
-#WAITFOR {The Temple Square} 3000 {#RECALL} {#SAY Recall failed!}
+recall;#WAITFOR {The Temple Square} 3000 {#RECALL} {#SAY Recall failed}
 ```
-Waits up to three seconds for the room name. If it comes, uses `#RECALL`; if not, says so.
+Waits up to three seconds for the room name. If it comes, [[#RECALL]] moves the map to the recall room; if not, says so.
+
+```
+#WAITFOR {You have (%d) gold} 1000 {#SAY got %pat(1) gold}
+```
+Uses a part of the matched line in the match commands.

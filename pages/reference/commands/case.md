@@ -12,13 +12,13 @@ related: ["#IF", "#SWITCH", "%random"]
 
 | Parameter | Description |
 |---|---|
-| `index` | An expression giving the number of the block to run, counting from 1. |
+| `index` | An expression giving the number of the block to run, counting from 1. Only the whole part of a fraction counts: 2.7 is 2. |
 | `command1`, `command2`, ... | The blocks to choose from. |
 
 ## Details
 
 - A number past the last block wraps around to the first: with four blocks, 5 runs the first one. This makes
-  `%random` work as the index.
+  [[%random]] work as the index.
 - Zero and negative numbers wrap the same way: 0 runs the last block, -1 the one before it.
 - With no blocks nothing runs.
 

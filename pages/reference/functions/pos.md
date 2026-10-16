@@ -21,6 +21,7 @@ for comes first.
 - Returns the position of the first match, counting from 1, or 0 when it is not found.
 - The case of letters does not matter.
 - An empty `find` gives 0.
+- To test only the start or the end of a string, use [[%begins]] or [[%ends]].
 
 ## Examples
 
@@ -30,6 +31,6 @@ for comes first.
 Shows `7`.
 
 ```
-#IF (%pos(orc, %lower(@line))) {#SAY An orc!}
+#IF (%pos(orc, @line)) {#SAY An orc.}
 ```
-Tests whether a line mentions an orc.
+Tests whether the variable `line` mentions an orc, in any case.

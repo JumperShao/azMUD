@@ -18,7 +18,8 @@ your region.
 ## Details
 
 - Returns the text, from the computer's clock.
-- Without `format` the format is `ddddd`, the short date in your region's style.
+- Without `format` the format is `ddddd`, the short date in your region's style. An empty format, `%date("")`, gives
+  an empty string.
 - Codes for times of day work as well, as they do in `%time`.
 
 ## Examples

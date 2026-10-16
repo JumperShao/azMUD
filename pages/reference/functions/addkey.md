@@ -1,7 +1,7 @@
 ---
 summary: Returns a record with a key and value added or changed.
 syntax:
-  - "%addkey(record, key, value)"
+  - "%addkey(record, key, value [, key, value ...])"
   - "%addkey(record, {key=value|...})"
 categories: [Records, Lists]
 related: ["#ADDKEY", "%delkey", "%db", "%dbkeys", "%iskey", "%numkeys"]
@@ -23,6 +23,7 @@ record is not changed: assign the result back to keep it. [[#ADDKEY]] changes th
 
 - You can give more than one `key, value` pair: `%addkey(@rec, Name, Zugg, Race, Dwarf)`.
 - With only two arguments, the second is itself a record, and all of its pairs are added to the first.
+- A key that is already there keeps its place in the record; only its value changes.
 - Returns the new record.
 
 ## Examples
@@ -32,6 +33,11 @@ record is not changed: assign the result back to keep it. [[#ADDKEY]] changes th
 #SHOW %db(@MyChar, Level)
 ```
 Sets `Level` in `@MyChar`, then shows `10`.
+
+```
+#SHOW %addkey("Name=Zugg", Level, 20)
+```
+Shows `Name=Zugg|Level=20`.
 
 ```
 #VAR rec %addkey("", Name, Zugg, Race, Dwarf)

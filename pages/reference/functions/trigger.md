@@ -14,8 +14,8 @@ when classes held only triggers.)
 
 | Parameter | Description |
 |---|---|
-| `name` | The setting's name (its ID), or a class name. |
-| `type` | Optional. The kind of setting to look for, such as `trigger` or `alias`. Without it all kinds are searched, starting with classes. |
+| `name` | The setting's name (its ID), or a class name or path. A trigger is also found by its pattern, a macro by its key and an event handler by its event name. |
+| `type` | Optional. The kind of setting to look for: `class` (or `module`), `alias`, `trigger`, `macro` (or `key`), `button`, `variable` (or `var`), `alarm`, `event`, `function` (or `func`), `menu`, `path`, `status`, `gauge`, `tab`, `direction` (or `dir`) or `location` (or `loc`). Case does not matter. Without it all kinds are searched, classes first, then triggers, aliases and the rest in that order. |
 
 ## Details
 
@@ -40,7 +40,3 @@ Tests a class by name.
 #IF (%trigger(Healer) = -1) {#SHOW There is no setting called Healer}
 ```
 Reports a name that does not exist.
-
-## Differences from cMUD
-
-- None.

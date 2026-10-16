@@ -19,8 +19,10 @@ commands do not run at all; [[#UNTIL]] always runs them once.
 ## Details
 
 - [[#BREAK]] leaves the loop; [[#CONTINUE]] goes straight to the next test.
-- A loop that would run more than a million times stops with an error, which protects you from a condition that never becomes false.
-- A loop that uses [[#WAIT]] runs as a thread; the game and your other scripts carry on between rounds.
+- A loop that runs more than a million times stops with an error, which protects you from a condition that never
+  becomes false.
+- [[#WAIT]] in the commands pauses the script. MUD text and your other scripts are handled while it waits, so the
+  condition can change.
 
 ## Examples
 

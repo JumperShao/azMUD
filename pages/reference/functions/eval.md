@@ -1,26 +1,30 @@
 ---
-summary: Evaluates a string as an expression and returns the result.
+summary: Evaluates an expression and returns the result.
 syntax:
   - "%eval(expression)"
 categories: [Math, Control]
 related: ["%expand", "%exec", "%literal", "%exp"]
 ---
 
-`%eval` computes the value of an expression held in a string. Most scripts do not need it: in cMUD and aMUD you
-evaluate an expression by putting it in brackets, `#IF (@a > 1)` or `#MATH x (@a + 1)`, which is faster because it is
-read once when the script is loaded. Use `%eval` only when the expression is built while the script runs.
+`%eval` returns the value of an expression. Most scripts do not need it: you evaluate an expression by putting it in
+parentheses, as in `#IF (@a > 1)` or `#MATH x (@a + 1)`. You see `%eval` mostly in scripts written for zMUD, where it
+was needed far more often, and where a function argument would otherwise only be expanded, such as adding up
+[[%color]] values.
 
 ## Parameters
 
 | Parameter | Description |
 |---|---|
-| `expression` | The expression to compute. A quoted string, or text produced by expanding variables, is evaluated as an expression. |
+| `expression` | The expression to compute. Written without quotes, it is evaluated as it stands. A quoted string is read as an expression and evaluated. |
 
 ## Details
 
-- Returns the value of the expression, for example `%eval(10-1)` is `9` and `%eval(10!=1)` is `1`.
-- Without an argument it returns nothing.
-- A value that is not an expression comes back as it is.
+- Returns the value of the expression: `%eval(10-1)` is `9` and `%eval(10!=1)` is `1`.
+- A quoted expression is evaluated too: `%eval("@hp+1")` is one more than `hp`.
+- The text that a variable or function returns is not evaluated again. With `#VAR formula {@hp*2}` and `hp` at 50,
+  `%eval(@formula)` returns the text `50*2`, not `100`.
+- A word that is not an expression comes back as it is: `%eval(hello)` is `hello`. Without an argument the result is
+  empty.
 
 ## Examples
 
@@ -34,3 +38,13 @@ Shows `9`.
 #SHOW %eval(@a * 2)
 ```
 Shows `42`.
+
+```
+#COLOR %eval(%color(hi)+%color(blue))
+```
+Adds two colour numbers into one for [[#COLOR]].
+
+## Differences from cMUD
+
+- cMUD compiles the text of its argument when the script runs, so `%eval(@formula)` computes a formula stored in a
+  variable. aMUD returns that text unchanged; only an expression written in the call itself is evaluated.

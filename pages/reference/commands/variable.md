@@ -18,8 +18,8 @@ Variables hold numbers, text, lists and records that your scripts use again late
 |---|---|
 | `name` | The variable's name, without `@`. See below for class paths and for variables whose name is in another variable. |
 | `value` | The new value, in one of the forms below. |
-| `default` | Optional. The value the variable goes back to when you use [[#RESET]] or load your settings. Leave it out, or use `_nodef`, for no default. |
-| `class` | Optional. The class to create the variable in. |
+| `default` | Optional. The value the variable goes back to when you use [[#RESET]] (and when your settings load, if the variable's *Use default* option is on in the settings editor). Leave it out, or use `_nodef` or `""`, for no default. |
+| `class` | Optional. The class to create the variable in, created if it is missing. Give a `default` (`""` for none) before it. |
 
 With no arguments all variables are listed; with just a name, that variable's value is shown (lists and records are shown as JSON).
 

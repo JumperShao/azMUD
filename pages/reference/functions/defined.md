@@ -14,11 +14,13 @@ kind of setting with that name. A variable that is set to an empty value still e
 | Parameter | Description |
 |---|---|
 | `name` | The name to look for. A name that starts with `$` is a local variable of the running script. |
-| `type` | Optional. The kind to look for: `alias`, `trigger`, `macro`, `button`, `path`, `variable`, `status`, `class`, `menu`, `event` or `module`, as in [[#T+]]. |
+| `type` | Optional. The kind to look for: `alias`, `trigger`, `variable` (`var`), `alarm`, `macro` (`key`), `button`, `event`, `function` (`func`), `menu`, `tab`, `direction` (`dir`), `location` (`loc`), `path`, `status`, `gauge`, `class` or `module`. Without it, any kind counts. |
 
 ## Details
 
-- Returns 1 when it exists and 0 when it does not. An empty name gives 0.
+- Returns 1 when it exists and 0 when it does not. An empty name, or a type that is not in the list, gives 0.
+- A trigger is found by its name or by its pattern; an event handler by its name or its event; a macro by its key.
+- A `$name` local is looked up in the running script only, whatever the type.
 - `%isdefined` is the same function.
 
 ## Examples

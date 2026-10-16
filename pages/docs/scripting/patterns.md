@@ -33,12 +33,12 @@ Three things to remember:
 | `%a` | one or more letters or digits |
 | `%s` | white space (spaces and tabs) |
 | `%x` | one or more characters that are not white space |
-| `%y` | like `%x`, and also matches at the start or end of the line |
-| `%p` | punctuation |
-| `%q` | like `%p`, and also matches at the start or end of the line |
+| `%y` | like `%x`, but may also match nothing |
+| `%p` | one or more punctuation marks or symbols |
+| `%q` | like `%p`, but may also match nothing |
 | `%t` | a direction command (`n`, `north`, and so on, as set in your directions) |
 | `%e` | the ESC character, for patterns that include colour codes |
-| `[abc]`, `[a-z]` | one character from the set or range. `[^a-c]` is any character not in it. |
+| `[abc]`, `[a-z]` | one or more characters from the set or range. `[^a-c]` is one or more characters not in it. |
 | `{one\|two}` | one of the listed strings |
 | `{^text}` | does not match `text` |
 | `&nn` | exactly `nn` characters of anything |
@@ -153,7 +153,7 @@ If there is no such variable, the `@name` is matched as plain text, so an e-mail
 
 Two forms drop into the middle of an ordinary pattern:
 
-- `%%function(...)` runs a function and matches its result: `^%%eval(@n+1) apples` matches `6 apples` when `@n` is 5.
+- `%%function(...)` runs a function and matches the text it returns, literally: `^%%eval(@n+1) apples` matches `6 apples` when `@n` is 5.
 - `%/regex/%` holds a regular expression: `%/\d{3}/%x` matches three digits and then an `x`.
 
 ## Options
@@ -165,7 +165,7 @@ The options of a trigger change how its pattern is used. They are checkboxes in 
 |---|---|
 | `case` | the pattern is case sensitive |
 | `nocr` | do not test at the end of each line |
-| `prompt` | also test text that has no end of line yet, such as a prompt. Combine it with `nocr`, or the trigger can fire twice. |
+| `prompt` | also test text that has no end of line yet, such as a prompt. The trigger still tests complete lines unless you add `nocr`; a prompt it has already tested is not tested again when only the end of line follows. |
 | `verbatim` | match the pattern text literally, with no wildcards |
 | `regex` | the pattern is a regular expression |
 | `color` or `ansi` | the pattern contains colour codes, and `%e` is the ESC character |
@@ -220,7 +220,8 @@ This shows `Zugg`. [[%pat]] has the details.
 #IF (%regex(%line, "^(\d+)/(\d+)hp", $cur, $max)) {#ECHO $cur of $max}
 ```
 
-Both accept `$name` for a local variable. The `($name:...)` form of a trigger does not work inside them.
+Both accept `$name` for a local variable, and a `($name:...)` capture in the pattern fills the local `$name` too. They do
+not set `%pat`; only `=~` does.
 
 ## Triggers that are not text patterns
 
@@ -230,7 +231,8 @@ A trigger can watch something other than text. Put the **expression** in parenth
 #TRIGGER (@hp < 50) {drink potion}
 ```
 
-This fires when `@hp` changes and is under 50. A trigger can also be an alarm, a typed command ([[#ONINPUT]]), an MXP tag or a
+This fires when the expression becomes true, here when `@hp` drops under 50. It fires again only after the expression
+has been false in between. A trigger can also be an alarm, a typed command ([[#ONINPUT]]), an MXP tag or a
 GMCP message. The `#TRIGGER` page lists the types, and [[#CONDITION]] chains several states into one trigger.
 
 ## Safety

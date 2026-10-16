@@ -62,4 +62,4 @@ The same as above, with a named parameter.
 
 - Aliases imported from zMUD `.MUD` files keep zMUD's Auto Append behaviour.
 - zMUD's `%%1` nested parameters and its special aliases (`atconnect`, `atexit`) are gone, as in cMUD. Use the events
-  `onConnect` and similar.
+  `onConnect` and similar; importing a zMUD file turns the special aliases into those events.

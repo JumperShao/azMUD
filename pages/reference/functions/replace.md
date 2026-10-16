@@ -21,7 +21,8 @@ a list.
 
 - Returns the changed string. When `old` is not found, or is empty, the string is returned unchanged.
 - The match is exact: the case of letters matters.
-- Every occurrence is replaced, from left to right. The replaced text is not searched again.
+- Every occurrence is replaced, from left to right. The replaced text is not searched again:
+  `%replace("aaa", "aa", "b")` is `ba`.
 - For patterns, or to use the matched text in the replacement, use [[%subregex]].
 - To remove only the first occurrence, use [[%remove]].
 
@@ -40,4 +41,4 @@ Shows `adad`: with no `new`, the text is removed.
 ```
 #SHOW %max(%replace(@priceList, "|", ","))
 ```
-Turns the list `priceList` into a comma-separated argument list for [[%max]] and shows the highest price.
+With `priceList` set to `3|17|5`, turns the list into the arguments of [[%max]] and shows `17`.

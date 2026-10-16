@@ -1,26 +1,31 @@
 ---
-summary: "Stops the current block of commands, or with `all` the whole script, and drops the rest of the command line."
+summary: "Stops the current block of commands, or with `all` the whole script and its callers, and drops the rest of the command line."
 syntax:
   - "#ABORT [all]"
 categories: [Control]
 related: ["#EXIT", "#BREAK", "#IF", "#LOOP"]
 ---
 
-`#ABORT` ends the command block it is in. Commands after it on the same line are dropped, and so is the rest of the
-enclosing `#IF` or `#LOOP` block. Execution carries on with whatever follows that block.
+`#ABORT` ends the command block it is in. Commands after it in the same block are dropped. When the block is the
+command line itself, the rest of the line is dropped; when it is an `#IF` block or another block in braces, the script
+carries on with whatever follows that block.
 
-With `all` (or any non-zero value), every running script is stopped, not only the current block. For new scripts, use
-[[#EXIT]] to leave a script instead of `#ABORT all`.
+With `all` (or any value that is not zero), the current script stops, and so do the scripts that called it: an
+`#ABORT all` in an alias also stops the rest of the command line that used the alias. To leave only the current script
+and go back to its caller, use [[#EXIT]].
 
 ## Parameters
 
 | Parameter | Description |
 |---|---|
-| `all` | Optional. The word `all`, or an expression that is not zero, stops the whole script instead of only the current block. |
+| `all` | Optional. The word `all`, or an expression that is not zero, stops the whole script and its callers. Without it, or with `0`, only the current block ends. |
 
 ## Details
 
-- Inside a loop, `#ABORT` ends the loop, like [[#BREAK]].
+- At the top level of an alias, trigger or other setting, `#ABORT` ends that setting's script; the script that called
+  it carries on.
+- In the commands of [[#LOOP]], [[#WHILE]], [[#FORALL]] and the other loop commands, `#ABORT` ends only the current
+  pass, and the loop goes on with the next one. Use [[#BREAK]] to leave the loop.
 - `#ABORT` does not undo commands already sent.
 
 ## Examples

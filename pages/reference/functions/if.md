@@ -13,15 +13,20 @@ whole `#IF` command would not fit.
 
 | Parameter | Description |
 |---|---|
-| `condition` | An expression. 0, an empty value and `false` are false; anything else is true. |
-| `true-value` | The result when the condition is true. |
+| `condition` | An expression. 0, an empty value and the words `false`, `no` and `off` are false; anything else is true. |
+| `true-value` | Optional. The result when the condition is true. Without it, the result is empty. |
 | `false-value` | Optional. The result when it is false. Without it, the result is empty. |
 
 ## Details
 
 - Returns the chosen value. Only the chosen value is evaluated, so the other may hold something that you do not
   want to run, such as a function with side effects.
+- The values are expressions too. A bare word is returned as it is, but the words `true`, `yes` and `on` give `1`,
+  and `false`, `no` and `off` give `0`: `%if(1, yes, no)` is `1`. Put such a word in quotes to get the word itself:
+  `%if(1, "yes", "no")` is `yes`.
 - To use a value with commas in it, put it in quotes: `%if(@a, "blue,bold", green)`.
+- The words `false`, `no` and `off` count as false only when you write them in the condition. A variable that holds the
+  text `false` is not empty, so it counts as true.
 
 ## Examples
 

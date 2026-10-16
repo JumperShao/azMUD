@@ -13,13 +13,14 @@ test your triggers, or when a script's output should be handled like MUD output.
 
 | Parameter | Description |
 |---|---|
-| `text` | The text to show. Use `%crlf` for new lines. If there are several arguments they are shown together. |
+| `text` | The text to show: everything after the command. Variables and functions in it are expanded, and quotes around parts of it are removed. Use `%crlf` for new lines. |
 
 ## Details
 
 - Because the text goes through triggers, a trigger that uses `#SHOW` on text it matches itself can loop forever. aMUD
   stops nested `#SHOW` after a fixed depth, with an error. Use [[#SAY]] or [[#PRINT]] when triggers must not see the text.
-- When the script was started from a named window, the text is shown in that window and is not processed as MUD input.
+- When the script runs for a named window (typed in that window's command line, or run with [[#EXECWIN]]), the text is shown
+  in that window and is not processed as MUD input.
 
 ## Examples
 
@@ -31,8 +32,5 @@ Shows the line, and any trigger on `coins` fires.
 ```
 #LOOPDB @rec {#SHOW %key "=" %val}
 ```
-Shows each key and value of a record on a line.
+Shows each key and value of a record on its own line, such as `Name = Zugg`.
 
-## Differences from cMUD
-
-None.

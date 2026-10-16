@@ -16,12 +16,13 @@ With no arguments, `#FUNCTION` lists your functions. With only a name, it shows 
 | Parameter | Description |
 |---|---|
 | `name` | The function name. Add a parameter list in parentheses to name the arguments: `MySum($a,$b)`. |
-| `script` | The commands to run. They must give a value with [[#RETURN]] or [[#RESULT]]. |
-| `class` | Optional. The class to put the function in. |
+| `script` | The commands to run. They give the function its value with [[#RETURN]] or [[#RESULT]]; without either, the function returns an empty value. |
+| `class` | Optional. The class to put the function in; it is created if it does not exist. Without it, an existing function of that name is replaced where it is, and a new one goes in the current default class. |
 
 ## Details
 
-- The arguments are in `%1`, `%2` and so on, `%param(n)` and `%numparam`, and in the named parameters.
+- Call it as `@name(arguments)`. The arguments are in `%1`, `%2` and so on, [[%param]]`(n)` and [[%numparam]], and in
+  the named parameters. A named parameter with no argument for it is empty.
 - [[#RETURN]] sets the value and leaves the function. [[#RESULT]] sets the value and carries on, so a later
   `#RESULT` or `#RETURN` changes it.
 - Defining a function again with the same name replaces it.

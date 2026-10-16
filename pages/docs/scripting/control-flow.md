@@ -12,13 +12,13 @@ statements, other conditions, and other loops.
 
 ```
 #IF (@hp < 50) {cast heal}
-#IF (@gold < 100000) {emote is poor} {emote is RICH!}
+#IF (@gold < 100000) {emote is poor} {emote is RICH}
 ```
 
 The first line casts heal when `@hp` is under 50. The second sends one of two emotes.
 
-The condition is an [expression](expressions.md) in parentheses. It is true when the result is anything other than 0 or
-empty text. So `#IF (@autosplit)` is true when the variable holds a non-zero value.
+The condition is an [expression](expressions.md) in parentheses. It is true when the result is anything other than 0,
+the text `0` or empty text. So `#IF (@autosplit)` is true when the variable holds a non-zero value.
 
 ### Several statements and several lines
 
@@ -47,7 +47,7 @@ To choose between more than two outcomes, follow the `#IF` with `#ELSEIF` and `#
 ```
 
 The first test that is true runs and the rest are skipped. `#ELSEIF` and `#ELSE` must come straight after an `#IF` or another
-`#ELSEIF`. On their own they are errors.
+`#ELSEIF`, and the `#IF` must not have a second block of its own. Anywhere else they are errors.
 
 !!! note "cMUD has no #ELSE"
     In cMUD you write `#IF (a) {x} {y}`, or nest another `#IF` in the false block. Both still work in aMUD. A script that
@@ -68,10 +68,11 @@ In a trigger this sends `split` followed by the number from the line.
 [[%if]] is the function form. Use it where a whole command does not fit:
 
 ```
-#ALIAS ccc {cast %if("%1" = "darker", sanct, fireball) %1}
+#ALIAS ccc {cast %if(%1 = darker, sanct, fireball) %1}
 ```
 
-This casts `sanct` when the first word is `darker`, otherwise `fireball`. Only the chosen value is worked out.
+This casts `sanct` when the first word is `darker`, otherwise `fireball`. Do not put `%1` in quotes here: `"%1"` is the
+text `%1` itself. Only the chosen value is worked out.
 
 ## #SWITCH
 
@@ -94,7 +95,8 @@ parentheses:
 #SWITCH (@food) ("bread") {eat bread} ("apple") {eat apple} {#ECHO nothing to eat}
 ```
 
-`("bread") {...}` means `(@food = "bread") {...}`. The default block works the same way. [[%switch]] is the function form.
+`("bread") {...}` means `(@food = "bread") {...}`, so the cases compare as `=` does (text ignoring case, numbers as
+numbers). The default block works the same way. [[%switch]] is the function form.
 
 ## #CASE
 
@@ -104,7 +106,7 @@ parentheses:
 #CASE 2 {first} {second} {third}
 ```
 
-This sends `second`. A number past the end wraps around, so with four blocks, 5 runs the first. It makes `%random` work as
+This sends `second`. A number past the end wraps around, so with four blocks, 5 runs the first and 0 the last. It makes `%random` work as
 a choice:
 
 ```
@@ -129,7 +131,8 @@ The first sends `north` three times. The second sends `get coins 1.corpse` up to
 down from 5 to 1. A range `first,last` counts down when `first` is bigger. A negative count such as `-3` goes -1, -2, -3,
 and 0 runs nothing. The numbers can be variables: `#LOOP @num {eat bread}`.
 
-When text follows `%i`, write `%{i}` so the name is not read as a longer one. `%i.corpse` would be taken as a database field.
+When letters or digits follow `%i` directly, write `%{i}` so the name is not read as a longer one: `%{i}th` shows `1th`,
+while `%ith` is not `%i` at all.
 
 In a loop inside another loop, `%i` is the inner counter and `%j` the one outside it:
 
@@ -148,12 +151,14 @@ list = {sword|ring|shield}
 #FORALL @list {repair %i}
 ```
 
-This sends `repair sword`, `repair ring` and `repair shield`. The commands in the block still have to start with a command,
-so to run each item as a command, write `{#EXEC %i}`:
+This sends `repair sword`, `repair ring` and `repair shield`. A block that is only `%i` sends each item to the MUD as
+text, even an item such as `#ECHO hi`. To run each item as a script, write `{#EXEC %i}`:
 
 ```
-#FORALL {n|e|s} {#EXEC %i}
+#FORALL {#ECHO one|#ECHO two} {#EXEC %i}
 ```
+
+This shows `one` and `two`.
 
 When the list is made of database records (from [[%find]] or `%query`), each record becomes the current record in turn, and
 you read its fields with `&Field`.
@@ -210,8 +215,8 @@ The first shows `round 1` to `round 3`. The second is the short form for a fixed
 
 ### Safety limits
 
-A loop that would run more than a million times is stopped with an error. A condition that never changes, such as
-`#WHILE (1) {...}`, therefore ends instead of freezing aMUD. A script that runs for a long time without waiting also gives
+A loop that would run more than a million times is stopped with an error (a `#LOOP` with a range that large does not start
+at all). A condition that never changes, such as `#WHILE (1) {...}`, therefore ends instead of freezing aMUD. A script that runs for a long time without waiting also gives
 way to the rest of aMUD every 50 milliseconds, so the window stays usable and **Esc** stops it.
 
 If you want a loop that runs for ever, give it a [[#WAIT]] and it becomes a thread you can stop with [[#STOP]].
@@ -222,8 +227,8 @@ If you want a loop that runs for ever, give it a [[#WAIT]] and it becomes a thre
 |---|---|
 | [[#BREAK]] | Leaves the innermost loop and carries on after it. |
 | [[#CONTINUE]] | Skips the rest of this round and starts the next one. |
-| [[#ABORT]] | Ends the current block of commands. Inside a loop it ends the loop. |
-| `#ABORT all` | Stops every running script. |
+| [[#ABORT]] | Ends the current block of commands: the block of an `#IF`, or this round of a loop (the loop goes on with the next round). |
+| `#ABORT all` | Stops this script and the scripts that called it. Other threads keep running. |
 | [[#EXIT]] | Ends the whole script it is in, whatever blocks and loops it is inside. The script that called it carries on. |
 | [[#RETURN]] | Ends a function and gives it a value. See [Functions](functions.md). |
 
@@ -254,7 +259,7 @@ whole line, because a command line is one script.
 ```
 
 If the name matches, `Command 1` is sent, `Command 2` is skipped, and `Command 3` is sent. `#ABORT all` would skip `Command 3`
-as well. For new scripts, prefer `#EXIT`.
+as well. For new scripts, prefer `#EXIT`, and `#BREAK` to leave a loop.
 
 ## Doing nothing
 

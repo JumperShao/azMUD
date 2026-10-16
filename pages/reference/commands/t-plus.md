@@ -20,6 +20,7 @@ from a script.
 ## Details
 
 - Without `type`, classes are searched first, then the other kinds of settings, and the first match is enabled.
+- Enabling a class does not enable settings inside it that are disabled on their own.
 - Nothing is created when there is no match: a warning says that the class or setting was not found. Use [[#CLASS]] to
   create a class.
 - To name a trigger by its pattern, put the pattern in double quotes. Inside the quotes a `~` must be doubled:
@@ -30,7 +31,7 @@ from a script.
 ```
 #T+ autosplit
 ```
-Enables every setting in the class `autosplit`.
+Enables the class `autosplit`, so the settings in it work again.
 
 ```
 #T+ "^By what name do you wish to be known~~?"

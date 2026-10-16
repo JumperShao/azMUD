@@ -6,6 +6,8 @@ categories: [String]
 related: ["%trimleft", "%trimright", "%replace", "%remove"]
 ---
 
+`%trim` removes the spaces and tabs at both ends of a string, for example from text captured by a trigger.
+
 ## Parameters
 
 | Parameter | Description |
@@ -14,7 +16,8 @@ related: ["%trimleft", "%trimright", "%replace", "%remove"]
 
 ## Details
 
-- Returns the text with spaces and tabs removed from both ends. Spaces inside the text are kept.
+- Returns the text with spaces and tabs removed from both ends. Spaces inside the text are kept. Text that is all
+  spaces gives an empty string.
 - To trim one end only use [[%trimleft]] or [[%trimright]].
 
 ## Examples
@@ -22,13 +25,9 @@ related: ["%trimleft", "%trimright", "%replace", "%remove"]
 ```
 #SHOW |%trim(@row)|
 ```
-Shows the row between bars with no space before or after it, such as `|1. actone ..... 12345|`.
+Shows the value of the variable `row` between bars, without the spaces at its ends.
 
 ```
 #SHOW |%trim("  hello  ")|
 ```
 Shows `|hello|`.
-
-## Differences from cMUD
-
-- None.

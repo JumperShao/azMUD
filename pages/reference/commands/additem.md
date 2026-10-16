@@ -13,12 +13,14 @@ A string list is a variable whose value is items separated by `|`. `#ADDITEM` ad
 | Parameter | Description |
 |---|---|
 | `listname` | The list variable, without the `@`. It is created if it does not exist. |
-| `item` | The item to add. |
+| `item` | The item to add. Put an item with spaces in quotes: `#ADDITEM Friends "Zugg Smith"`. Only this one argument is added; more words after it are ignored. |
 
 ## Details
 
-- An item that is already in the list is not added a second time. To allow duplicates, use [[%additem]].
+- An item that is already in the list is not added a second time. The comparison is case sensitive, so `zugg` is added
+  next to `Zugg`. To allow duplicates, use [[%additem]].
 - If the list is kept sorted with [[#SORT]], the item goes in its sorted place. Otherwise it goes at the end.
+- `listname` can also be a local variable: `#ADDITEM $list item`.
 
 ## Examples
 
@@ -28,6 +30,6 @@ A string list is a variable whose value is items separated by `|`. `#ADDITEM` ad
 Adds `Zugg` to the list `Friends`.
 
 ```
-#ADDITEM Friends Zugg;#SHOW @Friends
+#ADDITEM Friends Zugg;#ADDITEM Friends Darker;#ADDITEM Friends Zugg;#SHOW @Friends
 ```
-Shows `Zugg`: the second `#ADDITEM` of the same name would change nothing.
+Shows `Zugg|Darker`: the second `Zugg` changes nothing.

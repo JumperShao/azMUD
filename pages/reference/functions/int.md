@@ -16,11 +16,18 @@ related: ["%float", "%round", "%isnumber"]
 
 ## Details
 
-- Returns the whole number: `%int(3.9)` is `3` and `%int(-3.9)` is `-3`. Text that is not a number gives 0.
+- Returns the whole number, cut towards zero: `%int(3.9)` is `3` and `%int(-3.9)` is `-3`.
+- Text holding a number is converted: `%int("3.9")` is `3`. Text that is not a number, such as `12 apples`, gives 0.
+- [[%trunc]] does the same.
 
 ## Examples
 
 ```
-#SHOW %int(7/2)
+#SHOW %int(10.0 / 4)
 ```
-Shows `3`.
+Shows `2`.
+
+```
+#SHOW %int(@gold / 3.0)
+```
+Shows a third of your gold, without the fraction.

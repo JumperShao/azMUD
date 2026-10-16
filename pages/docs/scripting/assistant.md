@@ -147,7 +147,7 @@ session can have its own.
 | Effort | How hard Claude thinks: Default, low, medium, high, xhigh or max. More effort is slower. |
 | Language of new settings | zScript (the default) or Lua. zScript keeps new settings consistent with cMUD and your existing packages. Lua may suit a harder script. Changes to an existing setting keep its language unless you ask to convert it. |
 | Let Claude see the scrollback | On by default. Turn it off to keep your output to yourself. |
-| Timeout | Minutes of silence before a stuck Claude is stopped. 3 by default. The time you take to answer Allow or Deny does not count. |
+| Stop Claude after | Minutes of silence before a stuck Claude is stopped. 3 by default. The time you take to answer Allow or Deny does not count. |
 
 The same settings are available to scripts as `%pref(ClaudeModel)`, `%pref(ClaudeEffort)`, `%pref(ClaudeLanguage)`,
 `%pref(ClaudeScrollback)` and `%pref(ClaudeTimeout)`.

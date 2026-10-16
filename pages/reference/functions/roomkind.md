@@ -24,8 +24,8 @@ New scripts are usually clearer with [[%roomtype]], which reads and sets the typ
 ## Details
 
 **Reading** returns the room's type number, plus 64 when the room is Force Entry and plus 128 when it is Do Not
-Enter. A room whose type is 64 or more (only [[%roomtype]] can give one) returns that type number alone. When there
-is no such room the result is an empty string.
+Enter. A room whose type is 64 or more (only [[%roomtype]] or a type name can give one) returns that type number
+alone. When there is no such room, or no map is open, the result is an empty string.
 
 **Setting** returns the value you gave. What it does depends on the value:
 
@@ -37,7 +37,8 @@ is no such room the result is an empty string.
   Enter on, and what is left is the type. `66` is type 2 with Force Entry, and `192` is type 0 with both flags. The flags are
   only ever turned on this way. To turn one off use [[%roomforceentry]] or [[%roomdonotenter]] with `0`, or set the
   room to `0` and start again.
-- Setting changes the map, so Edit map must be on. Reading works at any time.
+- Setting changes the map, so Edit map must be on. With Edit map off the change is refused and the script stops with
+  an error. Reading works at any time.
 
 **Warning.** A script that sets `%roomkind` to 64 or more on a map that has a room type of that very number most
 likely meant the type, not the flags. aMUD sets the flags as cMUD would, and shows a warning once for each such

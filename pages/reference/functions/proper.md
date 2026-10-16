@@ -16,7 +16,9 @@ related: ["%upper", "%lower"]
 
 ## Details
 
-- Only the first character of the whole string is capitalised, not the first letter of each word.
+- Returns the converted text. An empty string stays empty.
+- Only the first character of the whole string is capitalised, not the first letter of each word:
+  `%proper("hELLO wORLD")` is `Hello world`.
 
 ## Examples
 
@@ -26,6 +28,6 @@ related: ["%upper", "%lower"]
 Shows `This is a test.`
 
 ```
-#SAY Hello, %proper(%1)!
+#SAY Hello, %proper(%1).
 ```
-Greets the name in the first parameter, whatever case it was typed in.
+In an alias, greets the name in the first parameter, whatever case it was typed in.

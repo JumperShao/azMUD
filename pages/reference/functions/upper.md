@@ -6,6 +6,8 @@ categories: [String]
 related: ["%lower", "%proper", "%subchar"]
 ---
 
+`%upper` changes every letter of a string to upper case.
+
 ## Parameters
 
 | Parameter | Description |
@@ -14,7 +16,8 @@ related: ["%lower", "%proper", "%subchar"]
 
 ## Details
 
-- Returns the text with every letter in upper case. Other characters are unchanged.
+- Returns the text with every letter in upper case. Other characters are unchanged. Accented letters are converted
+  too.
 
 ## Examples
 
@@ -22,7 +25,3 @@ related: ["%lower", "%proper", "%subchar"]
 #SHOW %upper("you feel better")
 ```
 Shows `YOU FEEL BETTER`.
-
-## Differences from cMUD
-
-- None.

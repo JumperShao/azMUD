@@ -6,8 +6,8 @@ categories: [Conditionals]
 related: ["#IF", "#ELSEIF", "#SWITCH", "#CASE"]
 ---
 
-`#ELSE` ends an [[#IF]] chain. Put it on the line after an `#IF` (or after an [[#ELSEIF]]). Its commands run only if no
-earlier test in the chain was true.
+`#ELSE` ends an [[#IF]] chain. Put it as the statement straight after an `#IF` (or after an [[#ELSEIF]]), on the next
+line or after a `;`. Its commands run only if no earlier test in the chain was true.
 
 ## Parameters
 
@@ -17,8 +17,8 @@ earlier test in the chain was true.
 
 ## Details
 
-- It must follow an `#IF` in the same script or block. `#ELSE` on its own, or after an `#IF` that already has a
-  second command block, is an error.
+- It must follow an `#IF` in the same script or block, with nothing in between. `#ELSE` on its own, after another
+  `#ELSE`, or after an `#IF` that already has its own second command block, is reported as an error and does nothing.
 
 ## Examples
 

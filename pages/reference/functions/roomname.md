@@ -19,9 +19,10 @@ changes the name stored on the map.
 
 ## Details
 
-- Reading returns the name, or an empty string when there is no such room.
-- Setting stores the name and returns it.
-- Setting changes the map, so Edit map must be on. Reading works at any time.
+- Reading returns the name, or an empty string when there is no such room or no map is open.
+- Setting stores the name and returns it. When there is no such room, nothing changes and the result is empty.
+- Setting changes the map, so Edit map must be on. With Edit map off the change is refused and the script stops with
+  the error "The map is locked: turn on Edit map to change it." Reading works at any time.
 - The name is not the room's short name. That is the room ID, set in Room Properties and read with [[%roomid]].
 
 ## Examples
@@ -40,7 +41,3 @@ Shows the name of every room in the current map filter.
 #CALL %roomname(2, "The Bazaar")
 ```
 Renames room 2.
-
-## Differences from cMUD
-
-- None.

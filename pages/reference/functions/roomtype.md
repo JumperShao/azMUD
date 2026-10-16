@@ -15,16 +15,20 @@ which packs the type together with the Force Entry and Do Not Enter flags.
 
 | Parameter | Description |
 |---|---|
-| `room` | Optional. The room: its number, short name or name, or a `:location`. Empty means the current room. |
+| `room` | Optional. The room: its number (a key or a vNum, see [[%roommode]]), its short name or name, or a `:location`. Empty or `-1` means the current room. |
 | `type` | Optional. The new type, as its number or its name. A name is matched against the map's types whatever its case, so `Shop` finds `shop`. |
 
 ## Details
 
-- Without `type`, returns the room's type number (0 is the default type), or -1 when there is no such room.
+- Without `type`, returns the room's type number (0 is the default type), or -1 when there is no such room or no map
+  is open.
 - With `type`, sets it and returns the new number. A type the map does not have is refused: the room is unchanged,
-  the function returns -1, and a warning names the type (add it with [[#ROOMKIND]] or Edit › Room Types).
+  the function returns -1, and a warning names the type, once for each name (add the type with [[#ROOMKIND]] or
+  Edit › Room Types).
 - Any of the map's type numbers works, including 64 and above, which `%roomkind` cannot set.
-- Setting a type needs Edit map to be on, like every other change to the map. Reading works at any time.
+- The room's Force Entry and Do Not Enter flags are never changed.
+- Setting a type needs Edit map to be on, like every other change to the map. With Edit map off the change is refused
+  and the script stops with an error. Reading works at any time.
 - `%roomkindname(%roomtype())` is the current room's type name.
 
 ## Examples

@@ -6,19 +6,20 @@ categories: [Control]
 related: ["#EXPAND", "#CALL", "%exec", "#FORALL"]
 ---
 
-`#EXECUTE` (shortest form `#EXE`) takes text, expands the variables and functions in it, and runs what comes out as a
+`#EXECUTE` takes text, expands the variables and functions in it, and runs what comes out as a
 command line. It is how a script runs a command that it has built up in a variable or list item.
 
 ## Parameters
 
 | Parameter | Description |
 |---|---|
-| `commands` | The text to run. It can hold several commands separated by `;`. If you give several arguments, they are joined with spaces. |
+| `commands` | The text to run. It can hold several commands separated by `;`. Several arguments are expanded and joined with spaces. |
 
 ## Details
 
-- The text is expanded first, then parsed and run each time, so `#EXECUTE` is slower than writing the commands
-  out.
+- The text is expanded first, so variables and functions in it give their current values, and then the result is run.
+  Empty text does nothing.
+- `#ABORT` in the text ends only the text that `#EXECUTE` runs.
 - Never run text that came from the MUD without checking it. In a trigger, anchor the pattern with `^` so that other
   players cannot make the line match.
 

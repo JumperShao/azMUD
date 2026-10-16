@@ -33,7 +33,7 @@ Some rules:
 - **Names are not case sensitive.** `%UPPER` works as well as `%upper`.
 - **A name that is also a predefined variable is the variable without a `(`.** `%line` is the current line, `%line(1)` is a
   function that reads a line from the output.
-- **An unknown function** is a warning in the editor and an error when the script runs. The hint line shows each function's
+- **An unknown function** is a warning in the editor and an error when the script runs (it gives empty text). The hint line shows each function's
   syntax. See [Debugging](debugging.md).
 
 The functions are grouped by what they work on. The [function reference](../reference/index.md) has a page for every one.
@@ -129,7 +129,7 @@ Variables you make with `$` in a function are local to it. Globals are shared, s
 
 ```
 #FUNCTION Hurt($amount) {
-  #MATH hp @hp - $amount
+  #MATH hp (@hp - $amount)
   #RETURN @hp
 }
 ```
@@ -149,7 +149,7 @@ A function is a setting, like an alias. Define it in a class to keep it with the
 This puts the function in the class `Math`. Defining a function with the name of an existing one replaces it. `#FUNCTION` on
 its own lists your functions, and `#FUNCTION name` shows one.
 
-Functions can call functions. A function that calls itself works, and stops with a "nesting too deep" error after 200 levels
+Functions can call functions. A function that calls itself works, and stops with a "nesting too deep" error after about 200 levels
 rather than hanging.
 
 ## Inline functions

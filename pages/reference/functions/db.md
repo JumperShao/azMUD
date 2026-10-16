@@ -21,7 +21,9 @@ It is the function form of `@record.key`, and the one to use when the key itself
 
 - Returns the value of the key, or an empty string when the record has no such key.
 - For the current record, these are the same: `%db(%rec,Name)`, `%rec.Name`, `&Name`.
-- `@VarName.@FieldName` does not work. Use `%db(@VarName,@FieldName)` when either name is held in a variable.
+- `@VarName.@FieldName` does not work. Use `%db(@VarName,@FieldName)` when the key is held in a variable. A local
+  variable does work after the dot: `@MyChar.$key`.
+- When `record` is an object (such as a row from [[%sql]]), `%db` reads its property of that name.
 
 ## Examples
 

@@ -41,22 +41,25 @@ An alias with waits in it is the easiest way to space out a sequence of commands
 in a straight line instead of a chain of triggers:
 
 ```
-#WAITFOR {^Username:};#CHAR;#WAITFOR {^Password:} 1000;#PW
+buy bread;#WAITFOR {^You buy} 3000;eat bread
 ```
 
-This waits for the name prompt, sends the character name, waits up to a second for the password prompt and sends the password.
+This buys bread and eats it once the shop confirms the sale. If no confirmation comes within three seconds, the rest of
+the script is cancelled and nothing is eaten.
 
 The full form is `#WAITFOR {pattern} [timeout [{on-match} [{on-timeout}]]]`:
 
 ```
-#WAITFOR {The Temple Square} 3000 {#RECALL} {#ECHO Recall failed}
+recall;#WAITFOR {The Temple Square} 3000 {#ECHO Back at the temple} {#ECHO Recall failed}
 ```
 
-This waits up to three seconds for the room name. If it arrives, it runs `#RECALL`. If not, it says so.
+This waits up to three seconds for the room name and says whether it came. Either way the script then goes on with its
+next command. To give only the timeout block, write `{}` for the match block.
 
 Things to know:
 
-- The pattern uses the same [wildcards as triggers](patterns.md).
+- The pattern uses the same [wildcards as triggers](patterns.md). It is tested against complete lines only, so a prompt
+  that has no end of line (such as a `Password:` prompt) matches only once its line ends.
 - After the match, the parts caught by parentheses are `%pat(1)`, `%pat(2)`... (not `%1`: the `%1`... of the running alias keep
   their values). Named groups are locals, and `%line` is the line that matched.
 - **A timeout with no `{on-timeout}` block cancels the rest of the script.** Give a timeout block when the script

@@ -19,7 +19,7 @@ comes after the commands, the commands run at least once. [[#WHILE]] tests first
 ## Details
 
 - [[#BREAK]] leaves the loop; [[#CONTINUE]] goes straight to the test.
-- A loop that would run more than a million times stops with an error, which protects you from a condition that never
+- A loop that runs more than a million times stops with an error, which protects you from a condition that never
   becomes true.
 
 ## Examples

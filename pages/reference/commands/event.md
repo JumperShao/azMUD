@@ -25,14 +25,16 @@ arguments lists the handlers you have defined.
 
 - The arguments of the event arrive in `%1`, `%2` and so on, in `%-1` and `%params`, and in the named parameters you
   declared.
-- Defining an event again with the same name in the same class replaces that handler's commands.
+- Defining an event again with the same name in the same class replaces that handler's commands. The same name in
+  another class makes a second handler.
+- Handlers in a disabled class do not run.
 - Remove a handler with [[#UNEVENT]].
 
 Events that aMUD raises itself:
 
 | Event | When it is raised, and its arguments |
 |---|---|
-| `onConnect` | The session connects. Arguments: the window name, the host name, and `1` for a reconnect or `0`. |
+| `onConnect` | The session connects. Arguments: the session name, the host name, and `1` for a reconnect or `0`. |
 | `onDisconnect` | The session disconnects. Argument: the reason. |
 | `onExit` | The session window closes. |
 | `onLoad` | The session is first loaded. |
@@ -44,6 +46,7 @@ Events that aMUD raises itself:
 | `onWalkPause`, `onWalkResume`, `onWalkMaze` | A walk pauses in a Pause room, goes on, or stops at a maze. |
 | `onTickWarning`, `onTick` | The tick timer is about to tick, or ticks. |
 | `onGMCP` | A GMCP message arrives. Arguments: the package name and its JSON data. |
+| `gmcp.Package` | A GMCP message of that package arrives, for example `gmcp.Char.Vitals`. Same arguments as `onGMCP`. |
 | `onMSDP` | An MSDP variable changes. Arguments: the variable and its value as JSON. |
 | `onMSSP` | The server sends its MSSP data. |
 
@@ -67,5 +70,5 @@ Runs on every connect, with the host name as its second argument.
 
 ## Differences from cMUD
 
-- aMUD raises the extra events `onZoneEnter`, `onWalkPause`, `onWalkResume`, `onWalkMaze`, `onGMCP`, `onMSDP` and
-  `onMSSP`.
+- aMUD raises the extra events `onZoneEnter`, `onWalkPause`, `onWalkResume`, `onWalkMaze`, `onGMCP`, `gmcp.Package`,
+  `onMSDP` and `onMSSP`.

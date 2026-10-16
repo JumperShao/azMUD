@@ -18,7 +18,7 @@ related: ["%numitems", "%ismember", "%delnitem", "%dbkey", "%word"]
 ## Details
 
 - Returns the item, or the value when `list` is a record (use [[%dbkey]] for the key).
-- Returns an empty value when `n` is below 1 or past the end.
+- Returns an empty string when `n` is below 1 or past the end, and for an empty list.
 
 ## Examples
 
@@ -26,3 +26,13 @@ related: ["%numitems", "%ismember", "%delnitem", "%dbkey", "%word"]
 #SHOW %item("Athos|Bertrand|Caesar", 3)
 ```
 Shows `Caesar`.
+
+```
+#SHOW %item("Name=Zugg|Race=Dwarf", 2)
+```
+Shows `Dwarf`, the value of the record's second key.
+
+```
+#SHOW %item("a|b", 5)
+```
+Shows an empty line: the list has only two items.

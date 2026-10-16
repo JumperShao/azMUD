@@ -23,13 +23,15 @@ you are going, then save the route with `#PATH name`.
 
 - With no arguments, `#PATH` shows the path being recorded (`Current path: .3n2e`), or says that none is being
   recorded.
-- With only a name, the recorded path is stored under it. The recording itself goes on until you start another with
-  [[#MARK]].
+- With only a name, the recorded path is stored under it (an empty path when nothing is being recorded). The
+  recording itself goes on until you start another with [[#MARK]].
+- The path is stored in the current class.
 - A path is a string of directions, each with an optional count in front: `3n2ws`. Any command can be put in
   parentheses and is sent where it stands: `.3n2w(unlock door;open door)s`.
 - Directions follow your direction settings, so a path can use `u`, `d` and the directions you have defined with
   [[#DIRECTION]].
-- Stored paths can be run with [[#SLOW]], [[#RETRACE]] and [[#PATHHIGH]], and by name with the speedwalk character.
+- A stored path runs by name with the speedwalk character (`.magic`), and with [[#SLOW]], [[#RUN]] and [[#RETRACE]].
+  [[#PATHHIGH]] shows it on the map.
 - Remove a path with [[#UNPATH]].
 
 ## Examples
@@ -54,6 +56,3 @@ Stores a path you typed yourself.
 ```
 The same with braces, which also lets the path hold spaces and semicolons.
 
-## Differences from cMUD
-
-None.

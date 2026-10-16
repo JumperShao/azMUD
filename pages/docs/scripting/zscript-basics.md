@@ -23,23 +23,22 @@ get all corpse
 
 On the command line, Shift+Enter starts a new line, which works like a `;`.
 
-!!! warning "No spaces around the separator"
-    Write `n;e;s`, not `n ; e ; s`. A `;` followed by punctuation, such as `;)`, is treated as part of a smiley, so
-    `say hi ;)` sends `say hi ;)` and does not split. Spaces around `;` are sent to the MUD as part of the text.
+!!! note "Smileys"
+    In text for the MUD, a `;` followed by punctuation, such as `;)`, is part of a smiley, so `say hi ;)` sends
+    `say hi ;)` and does not split. A `;` followed by a letter, a space, a `#command` or a speedwalk still separates.
+    Spaces around a `;` are dropped: `n ; e` sends `n` and `e`.
 
 ### What a statement can be
 
 aMUD looks at the start of each statement to decide what it is. In this order:
 
 1. **A command**, which starts with `#`: `#ECHO hello`.
-2. **An assignment**: `hp = 100` or `$count = 0`. See [Variables](variables.md).
-3. **A speedwalk**, which starts with `.`: `.3n2e` walks three steps north and two east. See [[#WALK]] and the
+2. **A speedwalk**, which starts with `.`: `.3n2e` walks three steps north and two east. See [[#WALK]] and the
    [Mapper](../mapper/index.md).
-4. **A window prefix**: `name:text` runs the text in another window. A name only counts when a window of that name
-   is open, so ordinary text such as `say hello:there` is left alone.
-5. **An alias**: if the first word is the name of an alias, the alias runs with the rest of the statement as its
+3. **An assignment**: `hp = 100` or `$count = 0`. See [Variables](variables.md).
+4. **An alias**: if the first word is the name of an alias, the alias runs with the rest of the statement as its
    arguments.
-6. **Anything else is sent to the MUD**, with variables and functions expanded.
+5. **Anything else is sent to the MUD**, with variables and functions expanded.
 
 That last rule is what makes the command line work as a MUD client: `kill orc` is not a command or an alias, so it goes to
 the game. To send a word that is also the name of an alias, put `~` in front: `~kill orc`.
@@ -49,6 +48,10 @@ the game. To send a word that is also the name of an alias, put `~` in front: `~
     run an item as a script, write `#FORALL @list {#EXEC %i}`.
 
 Empty input sends a blank line to the MUD, as pressing Enter does in a telnet client.
+
+A few forms only work on the command line, at the start of what you type, and not inside stored scripts: the window
+prefix (`name:text` runs the text in another window), history recall (`!!`), map directions (`>enter`) and the line
+quote (`` ` ``). They are in the table of [special characters](#the-special-characters) below.
 
 ## Commands
 
@@ -78,8 +81,8 @@ This sends `kill mound` ten times, the same as `#REPEAT 10 {kill mound}`. See [[
 ### Unknown commands
 
 A word that starts with `#` and is not a command is reported as an error (`Unknown command #FROBNICATE`) and is never sent to
-the MUD. The same is true for commands that cannot work on this platform, such as [[#DDE]]: aMUD tells you once and
-carries on with the script.
+the MUD. The same is true for commands that cannot work on this platform, such as [[#DDE]]. Either way aMUD tells you
+once per command name and carries on with the script.
 
 ## Arguments
 
@@ -172,9 +175,9 @@ Some characters mean something to aMUD wherever they appear in a script.
 | `$` | Local | A local variable or named parameter: `$target`. Always `$`. |
 | `.` | Movement | Starts a speedwalk or a path: `.3n2e`, `.shop` |
 | `~` | Quote | Makes the next character plain |
-| `!` | History | Repeats a command from the history: `!!`, `!3`, `!k` |
-| `:` | Focus | Window prefix: `name:text`, `:name:text`, `::text` |
-| `>` | Map direction | Tells the mapper about a move it cannot see: `>enter>e` |
+| `!` | History | On the command line, repeats a command from the history: `!!` (the last one), `!3` (number 3), `!k` (the last one starting with `k`) |
+| `:` | Focus | On the command line, a window prefix: `name:text` (runs in that window and switches to it), `:name:text` (runs there without switching), `::text` (back to this window) |
+| `>` | Map direction | On the command line, sends moves the mapper cannot recognise and tells it they are moves: `>enter>e` |
 | `&` | Database | `&Field` reads a field of the current database record. In a trigger pattern, `&var` captures into a variable. |
 | `/` | Class | Separates class names in a path: `@combat/hp` |
 | `` ` `` | Line quote | At the start of the command line, sends the whole line to the MUD as it is |
@@ -213,7 +216,7 @@ The rules:
 - If it does not, and the first word is not a `#command` or an alias, it goes to the MUD as typed. Spaces and quotes are kept.
 - If it does not read as a script and starts with a `#command` or the name of an alias, you get the syntax error. You meant
   it as a script.
-- A `name:` prefix only counts when a window of that name is open.
+- A `name:` prefix only counts when a window of that name is open (with the preference off, any `name:` is a prefix).
 
 Turn the preference off (Preferences > User Interface > Command line) and every line is parsed as a script. Ctrl+K checks the
 line in the command line without running it. See [Debugging](debugging.md).
@@ -221,14 +224,15 @@ line in the command line without running it. See [Debugging](debugging.md).
 ## Turning parsing off
 
 Sometimes you want to type text with `#`, `;` and `@` in it and have none of it read as script, for example pasting a chat
-log. [[#VERBATIM]] switches parsing off, so everything you type is sent to the MUD as it is. Run it again to switch it back.
+log. [[#VERBATIM]] switches parsing off, so everything you type is sent to the MUD as it is.
 
 ```
 #VERBATIM 0
 ```
 
-Parsing is off. The status bar shows NO PARSE and the command line border turns amber. Ctrl+R and Options > Parse do the
-same thing. `#VERBATIM 1` turns parsing back on.
+Parsing is off. The parse button at the right of the command line is struck out, and the empty command line says so.
+Ctrl+R and Options > Parse switch it on and off too. Because everything you type now goes to the MUD, typing
+`#VERBATIM 1` does not switch parsing back on: press Ctrl+R, or run `#VERBATIM 1` from a button or a key.
 
 This setting only affects what you type. Scripts that run from triggers, aliases and buttons are unaffected.
 
@@ -245,7 +249,7 @@ If you only need to send one line as it is, start it with the line quote charact
 
 Names of variables, functions, aliases and classes are not case sensitive. `@HP` and `@hp` are the same variable. A name is
 made of letters, digits and `_`. It ends at the first other character, except that `.` continues a path into a record or list:
-`@char.name` is the `name` key of the variable `char`. An alias name must start with a letter.
+`@char.name` is the `name` key of the variable `char`.
 
 ## Where to go next
 

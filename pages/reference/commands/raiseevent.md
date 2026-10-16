@@ -18,7 +18,10 @@ an event by name: both aMUD's own events (`onConnect`, `onWalkEnd`...) and event
 
 ## Details
 
-- Every handler of that name runs, whichever package it is in.
+- Every handler of that name runs, whichever package it is in. Event names are not case sensitive. Handlers in a
+  disabled class are skipped.
+- When a trigger raises the event, the handlers run on the trigger's line, so their [[#SUB]], [[#GAG]] and [[#COLOR]]
+  change that line.
 - An event with no handler does nothing.
 
 ## Examples

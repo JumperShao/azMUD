@@ -11,12 +11,13 @@ calculations and many assignments are expressions.
 - In expression triggers: `#TRIGGER (@hp < 50) {drink potion}`.
 - In gauges and button conditions, wherever the editor asks for an expression.
 
-You can try any expression with [[#EVALUATE]]:
+You can try any expression with [[#EVALUATE]]. Put the expression in parentheses: a command's arguments are separated
+by spaces, so `#EVALUATE 7 / 2` would work out `7`, `/` and `2` one by one and show `7 / 2`.
 
 ```
-#EVALUATE 7 / 2
-#EVALUATE 7.0 / 2
-#EVALUATE "abc" + "def"
+#EVALUATE (7 / 2)
+#EVALUATE (7.0 / 2)
+#EVALUATE ("abc" + "def")
 ```
 
 These show `3`, `3.5` and `abcdef`.
@@ -32,10 +33,10 @@ A value is a number or text, and aMUD decides which when it uses it.
 When both sides of an operator are numbers, the operation is numeric. Otherwise it is on text.
 
 ```
-#EVALUATE 5 / 2
-#EVALUATE 5.0 / 2
-#EVALUATE 1 + "2"
-#EVALUATE abc + 1
+#EVALUATE (5 / 2)
+#EVALUATE (5.0 / 2)
+#EVALUATE (1 + "2")
+#EVALUATE (abc + 1)
 ```
 
 The results are `2`, `2.5`, `3` and `abc1`. Dividing two integers gives an integer, with the fraction thrown away. Text
@@ -52,7 +53,7 @@ Highest precedence first. Operators on the same line group left to right. Use pa
 | Operators | Meaning |
 |---|---|
 | `-x`, `!x`, `not x` | negative, logical not |
-| `*`, `/`, `\` | multiply, divide, remainder (`7\3` is 1) |
+| `*`, `/`, `\` | multiply, divide, remainder (`7\3` is 1, `-7\3` is -1) |
 | `+`, `-` | add and subtract. `+` joins text when either side is not a number. |
 | `=`, `==`, `<>`, `!=`, `<`, `>`, `<=`, `>=` | comparison |
 | `=~`, `LIKE`, `!~` | text matches (or does not match) a pattern |
@@ -60,10 +61,10 @@ Highest precedence first. Operators on the same line group left to right. Use pa
 | `\|\|`, `OR`, `XOR` | logical or, exclusive or |
 
 ```
-#EVALUATE 2 + 3 * 4
-#EVALUATE (2 + 3) * 4
-#EVALUATE 7 \ 3
-#EVALUATE 10 - 4 - 3
+#EVALUATE (2 + 3 * 4)
+#EVALUATE ((2 + 3) * 4)
+#EVALUATE (7 \ 3)
+#EVALUATE (10 - 4 - 3)
 ```
 
 These show `14`, `20`, `1` and `3`.
@@ -72,7 +73,7 @@ These show `14`, `20`, `1` and `3`.
 
 `=` compares. It does not assign. In an expression `@a = 1` asks whether `@a` is 1.
 
-- If both sides are numbers, they are compared as numbers: `10 > 9` is true.
+- If both sides are numbers, they are compared as numbers: `10 > 9` is true, and so is `"10" > "9"`.
 - Otherwise they are compared as text, **ignoring case**: `"abc" = "ABC"` is true, `"abc" < "abd"` is true.
 - The result is `1` for true and `0` for false.
 
@@ -82,8 +83,8 @@ These show `14`, `20`, `1` and `3`.
 
 This runs if `@name` holds `Zugg`, `ZUGG` or `zugg`.
 
-An empty or missing variable is the empty text, so `@hp < 100` with no `hp` variable is a *text* comparison. When a
-value may be missing, test for that first with [[%null]] or [[%defined]].
+An empty or missing variable is the empty text, so `@hp < 100` with no `hp` variable is a *text* comparison (and true,
+because empty text sorts first). When a value may be missing, test for that first with [[%null]] or [[%defined]].
 
 ### Logic
 
@@ -113,7 +114,7 @@ joined as well.
 ```
 first = Zugg
 last = Soft
-#EVALUATE @first + " " + @last
+#EVALUATE (@first + " " + @last)
 #EVALUATE @first" "@last
 ```
 
@@ -144,8 +145,8 @@ described in [Trigger patterns](patterns.md). The parts caught by parentheses ar
 In a trigger, this splits the number of coins from the line. See [[%pat]].
 
 ```
-#EVALUATE "abc" =~ "^b"
-#EVALUATE "abc" !~ "^b"
+#EVALUATE ("abc" =~ "^b")
+#EVALUATE ("abc" !~ "^b")
 ```
 
 These show `0` and `1`.
@@ -162,7 +163,7 @@ leave it outside the quotes.
 
 ```
 #VAR name Zugg
-#EVALUATE "Hello " + @name
+#EVALUATE ("Hello " + @name)
 #EVALUATE "Hello @name"
 ```
 
@@ -190,21 +191,31 @@ The short form `b = @a+1` follows the same rules. Braces are the way to build te
 
 Sometimes the expression is not known when you write the script: it is in a variable, or the user types it.
 
-[[%eval]] works out the text it is given:
+[[%eval]] works out an expression written as quoted text:
 
 ```
-#VAR formula @hp*2
-#VAR formula {@hp*2}
-#EVALUATE %eval(@formula)
+#EVALUATE %eval("2*3")
+#EVALUATE %eval("@hp+1")
 ```
 
-The first line stores the *result* of `@hp*2` at that moment, which is not what you want here. The second stores the text
-`50*2` (the variable replaced, nothing calculated). `%eval` then calculates it. If you want a variable that is worked out each
-time it is read, use a variable of the Expression type (see [Variables](variables.md#types)).
+These show `6` and one more than `@hp`. `%eval` does not work out text that comes from a variable: with
+`#VAR formula {@hp*2}`, `%eval(@formula)` gives the text `50*2` back unchanged (when `@hp` is 50). aMUD never reads a
+variable's value as script, so a value that came from the MUD cannot run as code.
+
+For a formula that is worked out every time you use it, make it an inline function with [[#VARFUNC]] and call it with
+parentheses:
+
+```
+#VARFUNC double {@hp*2}
+#EVALUATE @double()
+```
+
+This shows `100` when `@hp` is 50, and follows `@hp` as it changes. Without the parentheses, `@double` is the text `50*2`.
 
 Related commands and functions:
 
-- [[#MATH]] works out an expression and stores the result: `#MATH damage (@str * 2) + @bonus`.
+- [[#MATH]] works out an expression and stores the result: `#MATH damage ((@str * 2) + @bonus)`. Put an expression with
+  spaces in parentheses; without them, only the first word is used.
 - [[#CALL]] works out an expression and throws the result away. Use it to call a function for what it does.
 - [[#EXECUTE]] and [[%exec]] expand text and run it as a script, which is different from calculating it.
 - [[%expand]] replaces the variables in text, with control over how many times.
@@ -256,4 +267,4 @@ already in use are parsed again.
 | And, or, not | `@a && @b`, `@a \|\| @b`, `!@a` |
 | Match a pattern | `%line =~ "You hit (%w)"` |
 | Choose a value | `%if(@a > 5, big, small)` |
-| Calculate and store | `#MATH x @a * 2` |
+| Calculate and store | `#MATH x (@a * 2)` |

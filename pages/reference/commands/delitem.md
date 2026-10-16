@@ -6,6 +6,8 @@ categories: [Lists, Removing settings]
 related: ["#ADDITEM", "#DELNITEM", "%delitem"]
 ---
 
+`#DELITEM` removes an item from a string list variable, the opposite of [[#ADDITEM]].
+
 ## Parameters
 
 | Parameter | Description |
@@ -17,6 +19,7 @@ related: ["#ADDITEM", "#DELNITEM", "%delitem"]
 
 - Every copy of the item is removed. To remove only the first, use [[%delitem]].
 - If the item is not in the list, nothing changes.
+- `listname` can also be a local variable: `#DELITEM $list item`.
 
 ## Examples
 

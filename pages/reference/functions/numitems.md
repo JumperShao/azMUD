@@ -13,13 +13,14 @@ related: ["%item", "%additem", "%delitem", "%numwords", "%numkeys"]
 | Parameter | Description |
 |---|---|
 | `list` | The list to count. |
-| `delimiter` | Optional. The text that separates items. Without it, items are separated by `|`. |
-| `compress` | Optional. When it is not 0, repeated delimiters count as one, so empty items are not counted. |
+| `delimiter` | Optional. The text that separates items. Without it, items are separated by `\|`. |
+| `compress` | Optional, and only used with `delimiter`. When it is not 0, empty items are not counted: repeated delimiters count as one, and a delimiter at the start or end adds nothing. |
 
 ## Details
 
 - Returns the number of items. An empty list has 0 items.
-- With a database variable (a record) as the list, returns the number of its keys.
+- Without `delimiter`, a database variable (a record) as the list gives the number of its keys, as [[%numkeys]] does.
+- With `delimiter`, the list is read as plain text and split at every occurrence of the delimiter.
 
 ## Examples
 

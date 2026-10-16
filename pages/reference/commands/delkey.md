@@ -6,6 +6,8 @@ categories: [Records, Removing settings]
 related: ["#ADDKEY", "#DBDELETE"]
 ---
 
+`#DELKEY` removes a key and its value from a record variable, the opposite of [[#ADDKEY]].
+
 ## Parameters
 
 | Parameter | Description |
@@ -19,3 +21,8 @@ related: ["#ADDKEY", "#DBDELETE"]
 #DELKEY db Name
 ```
 Removes the key `Name` from the record `db`.
+
+```
+#DELKEY db {Name|Level}
+```
+Removes both keys. A key that is not in the record is ignored.

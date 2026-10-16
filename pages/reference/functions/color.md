@@ -14,8 +14,8 @@ a colour, such as [[#COLOR]], [[%ansi]] and [[%btncol]], accept the number.
 
 | Parameter | Description |
 |---|---|
-| `foreground` | The foreground colour name or number (0 to 15), with any of `hi`, `high`, `bold` or `bright` (bright), `blink`, `rev` (reverse) and `under` (underline). Several words can be given, separated by commas or spaces. |
-| `background` | Optional. A background colour name or number (0 to 7). |
+| `foreground` | The foreground colour name or number (0 to 15), with any of `hi`, `high`, `bold` or `bright` (bright), `blink`, `rev` or `reverse`, and `under` or `underline`. Several words go in one argument, separated by spaces, or by commas inside quotes: `%color(hi red)` or `%color("hi,red")`. |
+| `background` | Optional. A background colour name or number (0 to 7). Without it, the background is 0. |
 
 The colour names and numbers are:
 
@@ -32,18 +32,22 @@ The colour names and numbers are:
 
 - Returns the number. The flags add to it: bright is +8, blink +128, reverse +256 and underline +512.
 - `%color(red,magenta)` is 4 + 16 x 5, which is 84.
-- A foreground of `0` gives no foreground, so `%color(0,blue)` is a blue background only (16).
-- To combine several colours into one number, add them with `%eval`, as in the second example.
-- The background cannot be bright: only 0 to 7 count.
+- `%color(hi,red)` is two arguments: `hi` as the foreground and `red` as the background, which gives 72. Write
+  `%color(hi red)` for bright red (12).
+- A foreground of `0` is black, so `%color(0,blue)` is black on a blue background (16).
+- Words that are not colours or flags are ignored.
+- To combine several colours into one number, add them with [[%eval]], as in the second example.
+- [[%ansi]] uses the colours and blink of a number, but drops its reverse and underline values.
+- The background cannot be bright: only 0 to 7 count, so `%color(red,yellow)` has a brown background (100).
 
 ## Examples
 
 ```
-#SHOW %color(red,magenta) %color(hi,red) %color(0,blue)
+#SHOW %color(red,magenta) %color(hi red) %color(0,blue)
 ```
 Shows `84 12 16`.
 
 ```
 #COLOR %eval(%color(hi)+%color(blink)+%color(rev)+%color(blue,grey))
 ```
-Adds a bright, blinking, reversed blue-on-grey colour together into one number for [[#COLOR]].
+Adds a bright, blinking, reversed blue-on-grey colour together into one number (505) for [[#COLOR]].

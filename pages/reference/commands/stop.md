@@ -14,7 +14,7 @@ thread instead.
 
 | Parameter | Description |
 |---|---|
-| `thread` | Optional. The name or number of a thread started with [[#THREAD]] or by a script that is waiting (`#THREAD` with no arguments lists them). |
+| `thread` | Optional. The name or number of a thread started with [[#THREAD]], or of a script that is waiting. `#THREAD` with no arguments lists them. Without it, `#STOP` stops the slow walk. |
 
 ## Details
 

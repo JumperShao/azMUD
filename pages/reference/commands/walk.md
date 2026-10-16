@@ -14,22 +14,24 @@ It is what double-clicking a room on the map does, and the usual way for scripts
 | Parameter | Description |
 |---|---|
 | `room` | The room to walk to: its number, its short name (the room ID set in Room Properties), its name, or a location marker as `:name` (`#WALK :Party`). |
-| `zone` | Optional. The zone to look for the room in, by name or number. Without it, rooms in the current zone are found first. `-1` looks in the current zone only, and keeps the whole walk inside it. |
+| `zone` | Optional. The zone to look for the room in, by name or number; only that zone is searched. `-1` searches the current zone only. Without it (or with `0`), the whole map is searched and rooms in the current zone are found first. |
 
 ## Details
 
-- The walk starts from the mapper's current room. If the mapper does not know where you are, nothing is sent and a
-  warning says why.
-- How the moves are sent depends on the walk mode (`%walkmode`, or Map Preferences › Speedwalking):
+- The walk starts from the mapper's current room. When the room cannot be found, a warning says so. When there is no
+  path to it, or the mapper does not know where you are, nothing is sent and the warning says there is no path. When you
+  are already in the room, nothing happens.
+- A room number is the room's number as scripts see it: its vnum, or its key when the map uses room keys.
+- How the moves are sent depends on the walk mode ([[%walkmode]], or Map Preferences › Speedwalking):
     - **Fast** sends every move at once and moves the map to the destination straight away.
     - **Safe** sends the moves and follows the MUD's room output as each one is confirmed.
-    - **Slow** sends one move at a time and waits for the MUD to confirm it before sending the next (`#OK`, `#STEP`,
-      `#PAUSE` and `#STOP` control it).
+    - **Slow** sends one move at a time and waits for the MUD to confirm it before sending the next ([[#OK]], [[#STEP]],
+      [[#PAUSE]] and [[#STOP]] control it).
 - Doors on the way are opened with their link kind's door command (Edit › Link Kinds), and exits with a command of their
   own (`enter portal`) send that command.
 - Paths avoid Do Not Enter rooms unless the room is the destination, and avoid maze rooms whenever there is another
   way. A walk through a maze stops there, and goes on once you are out (see [the mapper guide](../../mapper/index.md)).
-- A room marked *Pause when speedwalking* on the way pauses the walk until `#STEP`.
+- A room marked *Pause when speedwalking* on the way pauses the walk until [[#STEP]].
 - `onRoomWalk` is raised for each room the walk reaches, and `onWalkEnd` when it arrives.
 
 ## Examples

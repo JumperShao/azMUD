@@ -6,7 +6,8 @@ categories: [String, Extraction]
 related: ["%right", "%leftback", "%rightback", "%copy", "%len"]
 ---
 
-`%left` returns the leftmost `count` characters of `string`. `%left(s,n)` and `%right(s,n)` put together make `s`.
+`%left` returns the leftmost `count` characters of `string`. `%left(s,n)` followed by [[%right|%right(s,n)]] makes `s`
+again. To drop characters from the end instead, use [[%leftback]].
 
 ## Parameters
 

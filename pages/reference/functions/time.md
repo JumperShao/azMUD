@@ -13,7 +13,7 @@ describe with a format string.
 
 | Parameter | Description |
 |---|---|
-| `format` | Optional. A string of format codes and other characters, described below. Without it, or empty, the long form `Sat October 17, 2026 6:26:13 pm` is used. |
+| `format` | Optional. A string of format codes and other characters, described below. Without it, `%time()` gives the long form `Sat October 17, 2026 6:26:13 pm`. A format that is given but empty, such as `%time("")`, gives an empty string. |
 
 ## Details
 
@@ -23,21 +23,24 @@ describe with a format string.
 |---|---|
 | `d` / `dd` | Day of the month, `5` or `05`. |
 | `ddd` / `dddd` | Day of the week, short (`Sat`) or long (`Saturday`). `aaa` and `aaaa` do the same. |
-| `ddddd` / `dddddd` | The date in your system's short or long form. |
+| `ddddd` / `dddddd` | The date in your system's short or long form, for example `17/10/2026`. |
 | `m` / `mm` | Month number, `7` or `07`. |
 | `mmm` / `mmmm` | Month name, short (`Oct`) or long (`October`). |
-| `yy` / `yyyy` | Year, `26` or `2026`. `e`, `y` and `yyy` work the same way. |
-| `h` / `hh` | Hour, `6` or `06`. |
+| `yy` / `yyyy` | Year, `26` or `2026`. `y` gives two digits like `yy`, and `yyy` four like `yyyy`. `e` is the same as `y`. |
+| `h` / `hh` | Hour, `6` or `06` (`18` on the 24-hour clock). |
 | `n` / `nn` | Minute, `5` or `05`. |
 | `s` / `ss` | Second, `5` or `05`. |
-| `z` / `zzz` | Millisecond, `7` or `007`. |
+| `z` / `zzz` | Millisecond, `7` or `007`. `zz` is the same as `z`. |
 | `t` / `tt` | The time in your system's short or long form. |
 | `c` | The short date and the long time together. |
-| `am/pm`, `a/p` | `am` or `pm` (`a` or `p`). The letters follow the case you type. |
+| `am/pm`, `a/p` | `am` or `pm` (`a` or `p`). Typed with a capital first letter (`AM/PM`, `A/P`), they give `AM`, `PM`, `A`, `P`. |
+| `ampm` | Your system's own morning and afternoon designators, such as `AM` and `PM`. |
 
-- The hour is on the 24-hour clock unless the format contains `am/pm` or `a/p`, which switches it to 12 hours.
-- `m` or `mm` means minutes, not the month, when it comes right after an hour code (`h:mm`). Use `n` for minutes
-  anywhere else.
+- The hour is on the 24-hour clock unless the format contains `am/pm`, `a/p` or `ampm` anywhere, which switches it to
+  12 hours.
+- `m` or `mm` means minutes, not the month, when it follows an hour code directly or after a `:` or a space (`h:mm`,
+  `hh mm`). Use `n` for minutes anywhere else.
+- Codes are not case sensitive: `HH:NN` is the same as `hh:nn`.
 - Text inside quotes is kept as it is: `"at" h:nn`. Characters that are not codes, such as `#`, `:` and `-`, pass
   through.
 - The names of days and months, and the date and time forms, follow your computer's language settings.
@@ -72,5 +75,6 @@ Shows a table of what each code gives at each length.
 
 ## Differences from cMUD
 
-- `%time` follows cMUD's codes (they are Delphi's date formats). Edge cases of unusual combinations may differ.
+- `%time` follows cMUD's codes (they are Delphi's date formats). Unusual combinations, such as a code repeated more
+  times than the table shows, may give a different result.
 - aMUD also has [[%date]], which formats the same way and defaults to the short date.

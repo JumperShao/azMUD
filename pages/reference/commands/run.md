@@ -16,7 +16,7 @@ Many MUDs have a command that walks several steps at once, such as `run 3en`. `#
 |---|---|
 | `room` | The room to walk to, as for [[#WALK]]: a number, a short name, a name or a `:location`. |
 | `zone` | Optional. The zone to look for the room in. |
-| `path` | Instead of a room: a speedwalk (`2n3s6e`) or the name of a stored path. |
+| `path` | Instead of a room: a speedwalk (`2n3s6e`, a leading `.` is allowed) or the name of a stored path. The text is taken as a room when a map is loaded and it names a room on it, and as a path otherwise. |
 
 ## Details
 

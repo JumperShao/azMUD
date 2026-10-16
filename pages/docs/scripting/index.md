@@ -74,10 +74,11 @@ The `;` separates three statements. The first two are not commands, so aMUD send
 and runs inside aMUD. You can test any script by typing it, and try out an expression with [[#EVALUATE]]:
 
 ```
-#EVALUATE 3 * (4 + 1)
+#EVALUATE 3*(4+1)
 ```
 
-This shows `15`.
+This shows `15`. Write the expression without spaces, or put it in parentheses (`#EVALUATE (3 * (4 + 1))`): spaces
+separate a command's arguments.
 
 The command line is also smart. If what you type does not look like a script, aMUD sends it to the MUD as typed instead
 of showing a syntax error. The details are in [zScript basics](zscript-basics.md#the-smart-command-line).

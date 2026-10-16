@@ -6,12 +6,14 @@ categories: [Loops, Control]
 related: ["#BREAK", "#LOOP", "#WHILE", "#FORALL"]
 ---
 
-`#CONTINUE` ends the current pass of a loop early. The loop goes straight on to the next pass.
+`#CONTINUE` ends the current pass of a loop early. The loop goes straight on to the next pass. It works in
+[[#LOOP]], [[#REPEAT]], [[#FORALL]], [[#LOOPDB]], [[#WHILE]] and [[#UNTIL]].
 
 ## Details
 
-- It must be used inside a loop.
-- Only the innermost loop is affected.
+- Only the innermost loop is affected. A `#CONTINUE` inside an `#IF` in the loop works too.
+- In [[#WHILE]] and [[#UNTIL]], the condition is tested next as usual.
+- Outside a loop, `#CONTINUE` ends the rest of the script, as [[#EXIT]] does.
 
 ## Examples
 

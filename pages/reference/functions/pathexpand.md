@@ -13,17 +13,18 @@ path or to send them one at a time.
 
 | Parameter | Description |
 |---|---|
-| `path` | The path to expand. A leading `.` (the speedwalk character) is ignored. |
+| `path` | The path to expand. Leading `.` characters are ignored, so the result of [[%walk]] can be passed as it is. |
 
 ## Details
 
 - Returns a list of moves separated by `|`.
 - A speedwalk is directions with an optional count in front (`3n`, up to 999), and commands in parentheses
-  (`(open door)`, with `;` between several). Each direction becomes its command, so a direction defined with a long
-  command sends that.
+  (`(open door)`, with `;` between several). A count in front of parentheses repeats the commands: `2(knock)` is
+  `knock|knock`. Spaces between the moves are ignored. Each direction becomes its command, so a direction defined
+  with a long command gives that.
 - Outside parentheses, `;` separates parts. A part that is not a speedwalk (it holds anything other than directions,
   counts and parentheses) is kept whole as one move, so `open door` stays `open door`.
-- Empty parts are dropped.
+- Empty parts are dropped. An empty path gives an empty list.
 
 ## Examples
 

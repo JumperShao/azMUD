@@ -16,7 +16,7 @@ commands. With a caption and commands, it creates or changes a button.
 | Parameter | Description |
 |---|---|
 | `id\|number` | A button's ID, or its position on the button bar (starting at 1). A number of `0` adds a new button after the last. A number can come from a variable. |
-| `caption` | The text on the button (for a toggle button, the text while it is off). Use quotes, not braces, if it holds variables or functions. |
+| `caption` | The text on the button (for a toggle button, the text while it is off). Put a caption with variables or functions in quotes, `"HP @hp"`: it is kept as written and the button shows the current values. In braces they are replaced once, when the button is defined. |
 | `commands` | What the button runs when clicked (for a Menu button, the name of the menu class). |
 | `on-caption` | A toggle button's text while it is on. Giving it, or the next one, makes the button a toggle. |
 | `off-command` | The commands a toggle button runs when it is turned off. |
@@ -40,7 +40,7 @@ The positional order is: `id|number`, `caption`, `commands`, `on-caption`, `off-
 
 ## Details
 
-- `#BUTTON 2` clicks the second button. A toggle button runs its off command when it is off, as a click would.
+- `#BUTTON 2` runs the commands of the second button. It does not change a toggle button's on/off state.
   A button that does not exist gives a warning.
 - Without a number, a new button is named by the id you give. Using an existing id or number changes that button.
 - Buttons can be edited in the settings editor as well; the script form is what import and export use.
@@ -69,5 +69,5 @@ A toggle button. It shows `Rest` and sends `rest`; once on it shows `Stand` and 
 
 ## Differences from cMUD
 
-- cMUD's second argument for a click (`#BUTTON 3 0` turns a toggle off, `1` on, none toggles) is not used: aMUD only
-  clicks the button.
+- cMUD's second argument for a click (`#BUTTON 3 0` turns a toggle off, `1` on) is not supported. In aMUD a second
+  argument is a caption, so `#BUTTON 3 0` changes the caption of button 3 to `0`.

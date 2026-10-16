@@ -19,7 +19,7 @@ With no arguments, `#TRIGGER` lists the triggers you have.
 
 | Parameter | Description |
 |---|---|
-| `id` | Optional. A short name for the trigger, written without braces. Without one the pattern is the trigger's name. An id lets several triggers share a pattern, and is how [[#T+]], [[#T-]], [[#CONDITION]], [[#STATE]], [[#SET]] and [[#UNTRIGGER]] refer to it. |
+| `id` | Optional. A short name for the trigger, written without braces (quotes are fine). Without one, other commands refer to the trigger by its pattern. An id lets several triggers share a pattern, and is how [[#T+]], [[#T-]], [[#CONDITION]], [[#STATE]], [[#SET]] and [[#UNTRIGGER]] refer to it. |
 | `pattern` | The text to look for, in braces. It uses the pattern syntax below, unless the `regex` option is set. `@variable` is replaced by its value before matching. A pattern in parentheses instead of braces is an expression trigger (see below). |
 | `commands` | The commands to run when the pattern matches, in braces. |
 | `class` | Optional. The class to put the trigger in, created if it does not exist. The default is the current class (see [[#CLASS]]). Use `""` to skip it when you need `options`. |
@@ -32,7 +32,7 @@ Defining a trigger with the same id (or, without an id, the same pattern) again 
 | Option | Meaning |
 |---|---|
 | `nocr` | Do not test at the end of each line. |
-| `prompt` | Also test at the end of each chunk of text received, even when it has no end of line, such as a prompt. Combine it with `nocr`, or the trigger can fire twice. |
+| `prompt` | Also test text that arrives without an end of line, such as a prompt. The trigger still tests complete lines unless you add `nocr`. When a prompt it has already tested is then ended by a newline with no new text, it is not tested again. |
 | `case` | The pattern is case sensitive. |
 | `verbatim` | The pattern is matched literally, with no wildcards. |
 | `notrig` | While this trigger runs, other triggers cannot fire. (The opposite of "Trigger on Trigger" in the editor.) |
@@ -57,13 +57,13 @@ Defining a trigger with the same id (or, without an id, the same pattern) again 
 | `%w` | Letters (a word). |
 | `%a` | Letters and digits. |
 | `%s` | White space. |
-| `%x` | Characters that are not white space. `%y` is the same and also matches the start or end of the line. |
-| `%p` | Punctuation. `%q` is the same and also matches the start or end of the line. |
+| `%x` | Characters that are not white space. `%y` is the same but may also match nothing, so it matches at the start or end of the line. |
+| `%p` | Punctuation and symbols. `%q` is the same but may also match nothing. |
 | `%t` | A direction command. |
 | `%e` | The escape character. |
-| `[abc]`, `[a-z]` | One character from the list or range. |
+| `[abc]`, `[a-z]` | One or more characters from the list or range. `[^abc]` is any characters except those. |
 | `^`, `$` | The start and the end of the line. `$` alone matches a blank line. |
-| `(pattern)` | Captures what it matches as `%1`, `%2` and so on. |
+| `(pattern)` | Captures what it matches as `%1`, `%2` and so on. `($name:pattern)` also gives the capture to the commands as the local variable `$name`. |
 | `~` | Takes the next character literally, so `~?` matches a question mark and `~~` a tilde. |
 | `{a\|b\|c}` | Any one of the alternatives. Wildcards do not work inside. |
 | `@list` | Any item of a string list variable, or any key of a record. |
@@ -71,10 +71,10 @@ Defining a trigger with the same id (or, without an id, the same pattern) again 
 | `&nn` | Exactly `nn` characters. |
 | `&name` | Stores what `*` matches in the variable `name`. Another wildcard goes after the `&`, as in `&%dGold`. Use braces to end the name: `&%d{Gold}gp`. Records and database fields can be targets: `&char.Gold`. |
 | `%/regex/%` | A regular expression inside the pattern. |
-| `%%function()` | A function call whose result must be true. |
+| `%%function()` | The text the function returns, matched literally: `%%eval(@n+1) apples` matches `6 apples` when `@n` is 5. |
 
 In the commands, `%1` to `%99` are the captured parts (`&` captures count too), `%t1` to `%t99` are the captures from
-any state of a multi-state trigger, and `%line` is the whole line. Write `%1` without quotes around it.
+any state of a multi-state trigger, and `%line` is the whole line. Write `%1` without quotes around it. When an alias or another script creates the trigger, its own `%1` and `$local` values are put into the pattern and commands as the trigger is created: `#ALIAS hunt {#TEMP {%1 arrives} {kill %1}}` makes `hunt orc` create a trigger on `orc arrives` that sends `kill orc`.
 
 ## Trigger types
 
@@ -84,9 +84,9 @@ A trigger normally has the type Pattern. The type word in `options` chooses anot
 | Type word | The trigger fires for |
 |---|---|
 | `pattern` | A line from the MUD that matches (the default). |
-| `exp`, `expression` | A pattern written in parentheses: `#TRIGGER (@a=1) {...}` fires when the variables in it change and the expression is true. |
+| `exp`, `expression` | A pattern written in parentheses: `#TRIGGER (@a=1) {...}` fires when a variable change makes the expression true. It fires again only after the expression has been false. |
 | `alarm` | A time, like [[#ALARM]]. The "pattern" is the time. |
-| `input`, `commandinput` | A command you type. See [[#ONINPUT]]. |
+| `input`, `commandinput`, `oninput` | A command you type. See [[#ONINPUT]]. |
 | `mxp` | An MXP tag. See [[#MXPTRIG]]. |
 | `telnet`, `gmcp` | A telnet option or GMCP message. `param=n` gives the option number. |
 | `skip`, `wait`, `duration`, `manual`, `looppat`, `looplines`, `loopexp`, `within`, `reparse` | Later states of a multi-state trigger: skip lines, wait, last for a time, wait for manual advance, loop over lines or repeat while an expression holds, stay in effect a number of lines, or test the line again. |
@@ -128,7 +128,7 @@ A telnet trigger: runs when option 200 data matching the pattern arrives.
 ```
 #TRIGGER (@hp < 50) {drink potion}
 ```
-An expression trigger: fires when `@hp` changes and is under 50.
+An expression trigger: fires when `@hp` drops under 50, and again the next time it drops under 50 after being 50 or more.
 
 ## Differences from cMUD
 

@@ -6,8 +6,9 @@ categories: [User interface, Settings]
 related: ["#BUTTON", "#STATUS", "#STWIN"]
 ---
 
-A gauge is a special button that fills in proportion to a value, such as your hit points. It sits with your buttons.
-Give the value and the maximum as expressions and the gauge follows them as they change.
+A gauge is a bar that fills in proportion to a value, such as your hit points. Gauges are shown in the status strip
+under the output window, or on a button bar when the gauge's settings put it on one. Give the value and the maximum as
+expressions and the gauge follows them as they change.
 
 Running `#GAUGE` again with the same `id` changes that gauge.
 
@@ -15,29 +16,35 @@ Running `#GAUGE` again with the same `id` changes that gauge.
 
 | Parameter | Description |
 |---|---|
-| `id` | The gauge's short name. It is not shown. |
-| `caption` | The text in the middle of the gauge. It can be empty. |
+| `id` | The gauge's name. It is not shown, and identifies the gauge when you change it later. |
+| `caption` | The text in the middle of the gauge. It can hold variables and functions (`HP @hp`). It can be empty. |
 | `value` | Optional. An expression for the current value, for example `@hp`. |
-| `maxvalue` | Optional. An expression for the maximum, for example `@maxhp`. |
-| `lowvalue` | Optional. An expression. While the value is below it, the gauge uses the low colour. |
-| `class` | Optional. The class to put the gauge in. |
-| `normalcolor` | Optional. The colour of the bar. Colour names are the same as for [[%color]]. |
-| `lowcolor` | Optional. The colour of the bar while the value is below `lowvalue`. |
-| `backcolor` | Optional. The background colour. Silver by default. |
+| `maxvalue` | Optional. An expression for the maximum, for example `@maxhp`. When it is missing or not above 0, the maximum is 100. |
+| `lowvalue` | Optional. An expression. While the value is at or below it, the gauge uses the low colour. |
+| `class` | Optional. The class to put the gauge in. Without it, the current class is used. |
+| `normalcolor` | Optional. The colour of the bar: a colour name such as `blue` or `navy`, or `#RRGGBB`. Green by default. |
+| `lowcolor` | Optional. The colour of the bar while the value is at or below `lowvalue`. Red by default. |
+| `backcolor` | Optional. The colour of the empty part of the bar. Dark grey by default. |
 
 ## Details
 
 - The expressions are stored and worked out again whenever the gauge is drawn, so write `@hp`, not its current value.
 - Leave an argument empty (`""`) to keep its place and use the default.
+- Arguments you leave off the end keep what the gauge already had, so `#GAUGE hp "HP"` changes only the caption.
 
 ## Examples
 
 ```
 #GAUGE hp "hp" @hp @maxhp (@maxhp/10) "" "blue" "red"
 ```
-A gauge for hit points. It is blue, and turns red below a tenth of the maximum.
+A gauge for hit points. It is blue, and turns red at a tenth of the maximum or less.
 
 ```
 #GAUGE hp ""
 ```
 Clears the caption of the `hp` gauge.
+
+## Differences from cMUD
+
+- cMUD's gauges are buttons on the button bar, with a silver background. aMUD shows them in the status strip by default,
+  with a dark grey background.

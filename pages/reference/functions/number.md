@@ -17,7 +17,8 @@ number gives 0.
 
 ## Details
 
-- Returns the number the text holds, or 0 when it is not a number.
+- Returns the number the text holds, or 0 when it is not a number. Decimals and exponents are read too:
+  `%number("2.5")` is `2.5` and `%number("1e3")` is `1000`. An empty string gives 0.
 - `%number(" +007")` is 7, but `%number(" 1+007")` is 0: the text is not simply numeric, and no calculation is done.
 - To test first whether text is a number, use [[%isnumber]].
 

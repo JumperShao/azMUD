@@ -7,7 +7,7 @@ related: ["#WALK", "#RUN", "%pathfrom", "%roomcost", "%walkmode"]
 ---
 
 `%walk` works out the cheapest route from the room the mapper has you in to another room and gives you the path as a
-speedwalk string, such as `sw`. Nothing is sent to the MUD. Use it when you want the path in a script, to look at it,
+speedwalk string, such as `.2n3e`. Nothing is sent to the MUD. Use it when you want the path in a script, to look at it,
 change it or send it your own way. [[#WALK]] is the command that follows the path for you.
 
 ## Parameters
@@ -15,15 +15,18 @@ change it or send it your own way. [[#WALK]] is the command that follows the pat
 | Parameter | Description |
 |---|---|
 | `room` | The room to go to: its number (a key or a vNum, see [[%roommode]]), its short name or name, or a `:location`. |
-| `zone` | Optional. The zone to look for the room in, by name or number. Without it the current zone is searched first. `-1` searches the current zone only. |
+| `zone` | Optional. The zone to look for the room in, by name or number: only rooms of that zone are found. `-1` means the current zone only, and `0` looks in the current zone first and then the others. Without it the current zone is searched first, as with `0`. With a zone, a room number is read as a vNum. |
 
 ## Details
 
-- Returns the path as a speedwalk string, for example `sw`. Exits with a command of their own, such as `enter portal`,
-  appear in it as that command.
-- Returns an empty string when there is no path, the room is not found, or the mapper does not know where you are.
-- The route follows the same rules as [[#WALK]]: room costs ([[%roomcost]]) count, Do Not Enter rooms are avoided
-  unless they are the destination, and mazes are avoided when there is another way.
+- Returns the path as a speedwalk string that starts with your speedwalk character (`.` unless you changed it), for
+  example `.2n3e`. Exits with a command of their own, such as `enter portal`, appear in parentheses:
+  `.2n(enter portal)e`. When door commands are saved in paths (a map preference), they appear in parentheses too.
+- When you are already in the room, the result is the speedwalk character alone.
+- Returns an empty string when there is no path, the room or zone is not found, no map is open, or the mapper does not
+  know where you are.
+- The route follows the same rules as [[#WALK]]: room costs ([[%roomcost]]) count, and a path goes through a Do Not Enter room
+  or a maze only when there is no other way.
 - Use [[%pathfrom]] to start from a room other than the current one.
 
 ## Examples
@@ -43,6 +46,7 @@ Shows the path to room 1234 of that zone.
 ```
 Shows the path to the room the `Home` marker points to.
 
-## Differences from cMUD
-
-- None.
+```
+#FORALL %pathexpand(%walk(temple)) {#SHOW %i}
+```
+Shows the moves of the path one per line, using [[%pathexpand]].

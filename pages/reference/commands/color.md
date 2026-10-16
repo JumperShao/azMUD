@@ -22,16 +22,18 @@ pattern as well, it creates a trigger that colours what the pattern matches.
 A colour can be written as:
 
 - Names separated by commas: `red`, `bold,red`, `high,blue`. A second colour is the background: `white,blue`.
-  `bold`, `high` and `bright` make the colour bright. `blink`, `underline`, `reverse`, `italic` and `default` are also understood.
+  `bold`, `high` and `bright` make the colour bright. `blink`, `underline`, `reverse`, `italic` and `default` are also
+  understood. Use commas, not spaces: `#COLOR high red` is read as the pattern `high` and the colour `red`.
 - A hexadecimal colour, `$FF8000`.
-- A web colour name.
-- A number: a text-attribute value such as `159` (bold white on blue), as given by [[%color]].
+- A web colour name, such as `orange` or `navy`.
+- A number: a text-attribute value (foreground + 16 × background, + 128 for blinking), as given by [[%color]]. `31` is
+  bright white on blue.
 - A style made with [[#STYLE]].
 
 Other points:
 
-- Without a pattern, `#COLOR` colours the current line. Outside a trigger there is no line to colour and nothing
-  happens. An unknown colour gives a warning.
+- Without a pattern, `#COLOR` colours the line that fired the trigger. Outside a trigger there is no line to colour and
+  nothing happens. An unknown colour gives a warning.
 - With a pattern, `#COLOR` makes a trigger that runs [[#CW]] for the match, so only the matched words are coloured, not
   the whole line. `#COLOR {tells the group} red` equals `#TRIGGER {tells the group} {#CW red}`. For a whole-line
   colour, write `#TRIGGER {tells the group} {#COLOR red}`.
@@ -49,6 +51,10 @@ Shows the whole line in bright red.
 Colours the words `tells the group` red wherever they appear.
 
 ```
-#TRIGGER {Zugg} {#COLOR 159}
+#TRIGGER {Zugg} {#COLOR 31}
 ```
-Colours the line bold white on blue.
+Colours the line bright white on blue.
+
+## Differences from cMUD
+
+- In cMUD, `#COLOR` outside a trigger colours the last line received. In aMUD it only works in a trigger.

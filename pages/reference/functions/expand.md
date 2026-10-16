@@ -14,12 +14,14 @@ argument reaches `%expand` unexpanded, so you decide how much expansion happens.
 | Parameter | Description |
 |---|---|
 | `text` | The text to expand. |
-| `level` | Optional. 0 or left out: expand again and again until nothing is left to expand. A number N: expand exactly N times. `-1`: expand only `<...>` and `[...]` sections. `-2`: expand once, as a trigger pattern. `-3`: expand only `<...>` sections, for a trigger pattern. |
+| `level` | Optional. 0 or left out: expand again and again until nothing changes. A positive number N: expand exactly N times. `-1`: expand only the `<...>` sections and evaluate the `[...]` sections, leaving the rest alone. `-2`: expand once, the way a trigger pattern is expanded (the same as 1). `-3`: expand only the `<...>` sections. |
 
 ## Details
 
 - Returns the expanded text.
 - Full expansion stops after 32 passes, so a variable that refers to itself does not hang the script.
+- With `hp` at 5, `%expand("hp is <@hp> and [@hp+2]", -1)` is `hp is 5 and 7`, and with `-3` it is
+  `hp is 5 and [@hp+2]`.
 
 ## Examples
 

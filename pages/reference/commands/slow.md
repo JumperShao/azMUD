@@ -13,12 +13,13 @@ monster). A slow walk sends one step, waits until it is confirmed by [[#OK]], an
 
 | Parameter | Description |
 |---|---|
-| `path` | A speedwalk (`n2es`) or the name of a stored path. A leading speedwalk character (`.n2es`) is allowed. |
+| `path` | A speedwalk (`n2es`) or the name of a stored path (see [[#PATH]]). A leading speedwalk character (`.n2es`) is allowed. |
 
 ## Details
 
 - The first step is sent at once. Each [[#OK]] confirms the pending step, and the next goes out. Without a map that is
-  at once. With a map loaded, it goes out when the MUD's prompt arrives.
+  at once. With a map loaded, it goes out when the MUD's prompt arrives (`#OK 1` sends it at once).
+- A new `#SLOW` replaces the slow walk in progress.
 - [[#STOP]] aborts the walk without confirming the step. [[#STEP]] resumes and repeats that step.
 - [[#PAUSE]] confirms the step and stops. [[#STEP]] resumes with the next one.
 - When the last step has been confirmed, `onWalkEnd` is raised.
@@ -36,6 +37,3 @@ Walks north, east twice, then south, one step at a time.
 ```
 If a door blocks the way, stop, open it and repeat the step.
 
-## Differences from cMUD
-
-None.

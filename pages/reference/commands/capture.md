@@ -18,8 +18,11 @@ of the main window.
 
 ## Details
 
-- In a trigger, the line that fired the trigger counts as the last line.
-- With a number but no window name, the captured lines are put in the command line, joined by line breaks.
+- In a trigger, the line that fired the trigger counts as the last line, so `#CAPTURE` in a trigger copies that line.
+- Lines copied to a window keep their colours. A later [[#GAG]] in the same trigger hides the line in the main window
+  but not the copy.
+- With a number but no window name, the captured lines are put in the command line as plain text, joined by line
+  breaks.
 - With just a name, one line is captured.
 
 ## Examples
@@ -30,10 +33,10 @@ of the main window.
 Puts the last line into the command line.
 
 ```
-#TRIGGER {tells you} {#CAPTURE 1 tell;#GAG}
+#TRIGGER {tells you} {#CAPTURE tell;#GAG}
 ```
 Copies each tell into a window called `tell` and hides it from the main window.
 
 ## Differences from cMUD
 
-- cMUD's help says `0` captures a block up to the next blank line. In aMUD `0` captures one line.
+- In cMUD, `0` captures a block of lines ending with a blank line. In aMUD `0` captures one line.

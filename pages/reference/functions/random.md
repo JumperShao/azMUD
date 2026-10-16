@@ -21,7 +21,8 @@ related: ["%dice", "%case", "%item", "%numitems"]
 
 - Returns a whole number from `min` to `max`, both included.
 - With no arguments, returns a number from 0 to 99.
-- When `max` is lower than `min`, the two are swapped.
+- When `max` is lower than `min`, the two are swapped: `%random(5, 2)` is 2 to 5.
+- `%random(0)` is always 0. Arguments that are not numbers count as 0.
 
 ## Examples
 
