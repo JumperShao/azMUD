@@ -167,6 +167,16 @@ internal sealed class PredefinedVariables
         return null;
     }
 
+    /// <summary>
+    /// <c>%mxp.name = value</c>: changes an argument of the MXP tag of the running MXP trigger. Only a tag being opened
+    /// (a "Prompt|NoCr" trigger) passes its own, changeable, arguments ("Only arguments of OPEN MXP tags can be
+    /// changed"); otherwise nothing changes.
+    /// </summary>
+    internal static void SetMxpAttribute(ExecutionFrame f, string name, string value)
+    {
+        if (MxpAttributes(f) is IDictionary<string, string> { IsReadOnly: false } attributes) attributes[name] = value;
+    }
+
     /// <summary><c>%ip</c>: the first IPv4 address of a network interface that is up (not the loopback).</summary>
     private static string LocalAddress()
     {

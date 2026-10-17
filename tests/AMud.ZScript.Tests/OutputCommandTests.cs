@@ -98,8 +98,20 @@ public sealed class OutputCommandTests : ScriptTestBase
 
         var line4 = Line("xyz");
         RunOn(line4, "#CO 159");
+        // cMUD's help: "set color of last line received to bold white on blue background" (128 is bold, not blink).
         Assert.Equal(Colors.Dos[15], line4.Line.StyleAt(0).Foreground);
         Assert.Equal(Colors.Dos[1], line4.Line.StyleAt(0).Background);
+        Assert.Equal(TextAttributes.Bold, line4.Line.StyleAt(0).Attributes);
+
+        // %color's help: hi + blink + rev + blue on grey "colors the last line ... in a flashy manner".
+        var line5 = Line("xyz");
+        RunOn(line5, "#COLOR %eval(%color(hi)+%color(blink)+%color(rev)+%color(blue,grey))");
+        Assert.Equal(Colors.Dos[9], line5.Line.StyleAt(0).Foreground);
+        Assert.Equal(Colors.Dos[7], line5.Line.StyleAt(0).Background);
+        Assert.Equal(TextAttributes.Blink | TextAttributes.Reverse, line5.Line.StyleAt(0).Attributes);
+        var line6 = Line("xyz");
+        RunOn(line6, "#COLOR %eval(%color(red)+%color(under))");
+        Assert.Equal(TextAttributes.Underline, line6.Line.StyleAt(0).Attributes);
     }
 
     [Fact]

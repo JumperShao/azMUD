@@ -89,6 +89,13 @@ public sealed class MxpProcessor : ITextSink
     /// </summary>
     public event Action<MxpElementEventArgs>? ElementClosed;
 
+    /// <summary>
+    /// An element is being opened, before it is acted on: cMUD's "Prompt|NoCr" MXP triggers, whose script may change the
+    /// tag's arguments (<c>%mxp.fore=Blue</c>). <see cref="MxpElementEventArgs.Attributes"/> is the tag's own
+    /// (mutable) dictionary, so changes made to it are what the element uses; the text is empty.
+    /// </summary>
+    public event Action<MxpElementEventArgs>? ElementOpening;
+
     /// <summary>The MUD sent &lt;MXP OFF&gt;.</summary>
     public event Action? Disabled;
 
@@ -659,11 +666,14 @@ public sealed class MxpProcessor : ITextSink
 
         if (def is not null)
         {
-            OpenCustom(def, ResolveCustomAttributes(def, tag), secure, lineTag: false);
+            var values = ResolveCustomAttributes(def, tag);
+            ElementOpening?.Invoke(new MxpElementEventArgs(name, values, ""));
+            OpenCustom(def, values, secure, lineTag: false);
             return;
         }
 
         var a = tag.Resolve(info!.Attributes, info.Flags);
+        ElementOpening?.Invoke(new MxpElementEventArgs(name, a, ""));
         switch (name)
         {
             case "B" or "BOLD" or "STRONG" or "H1" or "H2" or "H3" or "H4" or "H5" or "H6":

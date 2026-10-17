@@ -178,6 +178,9 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     /// <summary>A sound was requested by a script (#PLAY / #BEEP; null path = beep).</summary>
     public event EventHandler<string?>? SoundRequested;
 
+    /// <summary>#BEEP with a non-zero value: the number of the Windows event sound to play (cMUD).</summary>
+    public event EventHandler<int>? BeepRequested;
+
     /// <summary>Sound or music requested by MSP or MXP.</summary>
     public event EventHandler<MediaRequest>? MediaRequested;
 
@@ -662,6 +665,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         m.MediaRequested += request => MediaRequested?.Invoke(this, request);
         m.WindowLine += OnWindowLine;
         m.ElementClosed += e => Triggers.ProcessMxp(e.Name, e.Attributes, e.Text); // #MXPTRIG
+        m.ElementOpening += e => Triggers.ProcessMxpOpening(e.Name, e.Attributes); // #MXPTRIG ... "Prompt|NoCr"
         m.Disabled += () => Post(DeactivateMxp); // not while the parser is mid-feed
         m.Diagnostic += message => Diagnostic?.Invoke(this, message);
         _mxp = m;
@@ -836,7 +840,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         }
         else if (!ctx.Gagged) Display(ctx.Line, log: !ctx.ExcludeFromLog);
         else if (Options.LogGaggedLines && !ctx.ExcludeFromLog) WriteLog(ctx.Line);
-        foreach (var extra in ctx.InsertAfter) Display(extra);
+        foreach (var extra in ctx.InsertAfter) DisplayInserted(extra);
     }
 
     private void Display(StyledLine line, bool log = true)
@@ -909,7 +913,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         var ctx = new LineContext(lines[^1], isPrompt: true);
         RunTriggers(ctx, excludePromptTriggers: false);
         if (!ctx.Gagged && Triggers.GagLevel == 0) EchoPrompt(ctx.Line);
-        foreach (var extra in ctx.InsertAfter) Display(extra);
+        foreach (var extra in ctx.InsertAfter) DisplayInserted(extra);
     }
 
     /// <inheritdoc />
@@ -1106,7 +1110,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         _promptRawText = rawText;
         _promptLine = ctx.Line;
         _promptGagged = ctx.Gagged || Triggers.GagLevel > 0;
-        foreach (var extra in ctx.InsertAfter) Display(extra);
+        foreach (var extra in ctx.InsertAfter) DisplayInserted(extra);
 
         if (_deferredPromptEchoes.Count > 0)
         {
@@ -1378,6 +1382,51 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
 
     public void Echo(StyledLine line) => Display(line);
 
+    /// <summary>
+    /// #SAY/#ECHO: local text that line triggers see (cMUD: "the particular buffer is still triggerable, but only
+    /// recognizes display type codes"), then shown. In a trigger it is tested and shown after the triggering line.
+    /// </summary>
+    public void Say(StyledLine line, LineContext? trigger = null)
+    {
+        if (trigger is not null)
+        {
+            trigger.InsertAfter.Add(line);
+            _sayLines.AddOrUpdate(line, EchoMarker);
+            return;
+        }
+        ProcessLocalLine(line);
+    }
+
+    /// <summary>The #SAY/#ECHO lines waiting in a line's <see cref="LineContext.InsertAfter"/>, to be run through triggers when shown.</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<StyledLine, object> _sayLines = new();
+
+    /// <summary>A line inserted after a trigger's line: #SAY text goes through the triggers first.</summary>
+    private void DisplayInserted(StyledLine line)
+    {
+        if (_sayLines.Remove(line)) ProcessLocalLine(line);
+        else Display(line);
+    }
+
+    private void ProcessLocalLine(StyledLine line)
+    {
+        if (_showDepth >= Options.MaxShowDepth)
+        {
+            Error("#SAY nested too deeply (trigger loop?).");
+            return;
+        }
+        _showDepth++;
+        try
+        {
+            var ctx = new LineContext(line);
+            RunTriggers(ctx, excludePromptTriggers: false);
+            Output(ctx);
+        }
+        finally
+        {
+            _showDepth--;
+        }
+    }
+
     /// <summary>Processes text as if received from the MUD, so triggers fire (#SHOW). Open MXP tags are interpreted.</summary>
     public void Show(string text) => ShowCore(text, secureMxp: false);
 
@@ -1473,6 +1522,9 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     }
 
     public void PlaySound(string? path) => SoundRequested?.Invoke(this, path);
+
+    /// <summary>#BEEP value (see <see cref="BeepRequested"/>).</summary>
+    public void Beep(int sound) => BeepRequested?.Invoke(this, sound);
 
     /// <summary>Asks the UI to clear the output window (#CLR).</summary>
     public void Clear() => Cleared?.Invoke(this, EventArgs.Empty);

@@ -30,10 +30,13 @@ public sealed class WindowsSoundPlayer : ISoundPlayer
         return new MciPlayback(alias);
     }
 
-    public void Beep()
+    public void Beep() => Beep(0);
+
+    /// <summary>#BEEP value: <c>MessageBeep</c> with that type (0 the default sound), as cMUD plays "the corresponding windows event".</summary>
+    public void Beep(int sound)
     {
         if (!IsAvailable) return;
-        try { MessageBeep(0); }
+        try { MessageBeep(unchecked((uint)sound)); }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
     }
 

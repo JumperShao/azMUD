@@ -232,6 +232,28 @@ internal sealed class SessionUi(SessionViewModel owner, ClientMudSession session
         }));
     }
 
+    /// <summary>#ECHO from a session whose window does not have the focus: the line goes to the focused session window.</summary>
+    public bool EchoToFocusedWindow(StyledLine line)
+    {
+        var active = Shell.Active;
+        if (ReferenceEquals(active, owner) || active.Client?.Client is not { } client) return false;
+        OnUi(() => client.Say(line), requireCurrent: false);
+        return true;
+    }
+
+    /// <summary>#GAG outside a trigger: removes one line shown (<see cref="IClientHost.RecentLines"/>[^linesBack]) from the output.</summary>
+    public void RemoveLine(int linesBack)
+    {
+        var recent = Session.Client.RecentLines;
+        if (linesBack < 1 || linesBack > recent.Count) return;
+        var line = recent[^linesBack];
+        OnUi(() => owner.EnqueueAfterOutput(() =>
+        {
+            var index = owner.Output.IndexOf(line, SearchLines);
+            if (index >= 0) owner.Output.Remove([index]);
+        }));
+    }
+
     /// <summary>#GAG -n: removes the <paramref name="count"/> most recent lines shown from the output.</summary>
     public void RemoveLines(int count)
     {

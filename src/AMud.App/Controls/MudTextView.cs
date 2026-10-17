@@ -849,6 +849,10 @@ public sealed class MudTextView : Control
                 foreach (var r in layout.HitTestTextRange(start, length))
                     rects.Add((r, brush));
         }
+        // A #STYLE with eolfilled at the end of the line: its background goes on to the right edge.
+        if (text.Length > 0 && line.StyleAt(text.Length - 1) is { } last && last.Has(TextAttributes.EolFilled) && ResolveBrushes(last).Bg is { } fill &&
+            layout.HitTestTextRange(text.Length - 1, 1).LastOrDefault() is { Width: > 0 } end && width > end.Right)
+            (rects ??= []).Add((new Rect(end.Right, end.Y, width - end.Right, end.Height), fill));
         List<(Rect, IBrush?)>? blinkRects = null;
         if (blinks is not null)
         {

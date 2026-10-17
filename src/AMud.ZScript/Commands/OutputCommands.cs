@@ -11,11 +11,22 @@ internal static partial class CommandRegistrations
 {
     private static void RegisterOutput()
     {
-        foreach (var name in new[] { "ECHO", "SAY", "PRINT" })
+        // cMUD's "Display Text Output": #SAY goes to the window that ran the script and #ECHO to the focused window, both
+        // into a buffer that "is still triggerable"; #PRINT's text "will not fire triggers".
+        Reg("SAY", c =>
         {
-            Reg(name, c => Echo(c));
-            RestFrom(name, 0);
-        }
+            c.Engine.SayText(c.Text(0), c.Frame, focused: false);
+            return Flow.Normal;
+        });
+        RestFrom("SAY", 0);
+        Reg("ECHO", c =>
+        {
+            c.Engine.SayText(c.Text(0), c.Frame, focused: true);
+            return Flow.Normal;
+        });
+        RestFrom("ECHO", 0);
+        Reg("PRINT", c => Echo(c));
+        RestFrom("PRINT", 0);
         Reg("SAYADD", c =>
         {
             var text = c.Text(0);
@@ -38,7 +49,14 @@ internal static partial class CommandRegistrations
         Reg("MXP", c =>
         {
             var raw = c.Args.Count > 0 ? c.Args[0].Raw : "";
-            if (raw.Length > 1 && raw[0] is '0' or '1' && char.IsWhiteSpace(raw[1])) c.Host.ShowMxp(c.RenderText(raw[2..].TrimStart()));
+            // cMUD: "The mode is optional - 1 enables secure mode, 0 disables it. If mode isn't specified, secure mode
+            // defaults to on." Without secure mode the text is shown as #SHOW shows it (open MXP tags only).
+            if (raw.Length > 1 && raw[0] is '0' or '1' && char.IsWhiteSpace(raw[1]))
+            {
+                var text = c.RenderText(raw[2..].TrimStart());
+                if (raw[0] == '0') c.Host.Show(text);
+                else c.Host.ShowMxp(text);
+            }
             else c.Host.ShowMxp(c.Text(0));
             return Flow.Normal;
         });
@@ -89,7 +107,9 @@ internal static partial class CommandRegistrations
 
         Reg("BEEP", c =>
         {
-            c.Host.PlaySound(null);
+            var sound = c.HasValue(0) ? (int)c.Expr(0).AsInteger() : 0;
+            if (sound == 0) c.Host.PlaySound(null);
+            else c.Host.Beep(sound);
             return Flow.Normal;
         });
         Reg("PLAY", c =>
@@ -224,22 +244,48 @@ internal static partial class CommandRegistrations
 
     private static Flow Colorize(CommandContext c, bool whole)
     {
-        var name = c.Statement.Command.Name;
         if (c.Count >= 2)
         {
             CreateTrigger(c, c.Raw(0), $"#CW {Braced(c.Raw(1))}");
             return Flow.Normal;
         }
-        if (c.Line is not { } line) return Flow.Normal;
+        // #CW colours what a trigger matched: outside a trigger there is nothing.
+        if (c.Line is null && !whole) return Flow.Normal;
         if (ParseColor(c, c.Text(0)) is not { } spec)
         {
             c.Warn($"unknown color \"{c.Text(0)}\"");
             return Flow.Normal;
         }
+        if (c.Line is not { } line)
+        {
+            // cMUD: without a pattern, #COLOR "changes the color of the last line received from the MUD".
+            EditLastReceived(c, l => l.Restyle(0, l.Length, spec.Apply));
+            return Flow.Normal;
+        }
         if (whole) line.Line.Restyle(0, line.Line.Length, spec.Apply);
         else line.Line.Restyle(line.MatchStart, line.MatchLength, spec.Apply);
-        _ = name;
         return Flow.Normal;
+    }
+
+    /// <summary>
+    /// The last line received from the MUD that is on the screen (<see cref="Core.Scripting.IClientHost.RecentLines"/>,
+    /// local text skipped), as lines back from the newest (1 = the newest), or null when there is none.
+    /// </summary>
+    private static (int Back, StyledLine Line)? LastReceived(CommandContext c)
+    {
+        var recent = c.Host.RecentLines;
+        for (var back = 1; back <= recent.Count; back++)
+            if (!recent[^back].IsLocal) return (back, recent[^back]);
+        return null;
+    }
+
+    /// <summary>Edits the last line received from the MUD, already shown (outside a trigger), through <see cref="Core.Scripting.IClientUi.ReplaceLine"/>.</summary>
+    private static void EditLastReceived(CommandContext c, Action<StyledLine> edit)
+    {
+        if (LastReceived(c) is not var (back, shown)) return;
+        var copy = shown.Clone();
+        edit(copy);
+        c.Ui?.ReplaceLine(back, copy);
     }
 
     private static Flow Highlight(CommandContext c)
@@ -326,8 +372,8 @@ internal static partial class CommandRegistrations
             return Flow.Normal;
         }
         if (c.Line is not { } line) return Flow.Normal;
-        ReplaceRange(line.Line, line.MatchStart, line.MatchLength, c.Text(0));
-        line.MatchLength = DisplayText.StripAnsi(c.Text(0)).Length;
+        // cMUD: "Substituted strings are not processed by further triggers" (the line context remembers the line as it was).
+        line.MatchLength = ReplaceRange(line.Line, line.MatchStart, line.MatchLength, c.Text(0), line);
         return Flow.Normal;
     }
 
@@ -338,16 +384,21 @@ internal static partial class CommandRegistrations
         EditLines(c, pos, line =>
         {
             var (start, length) = Span(pos, line.Length);
-            ReplaceRange(line, start, length, text);
+            ReplaceRange(line, start, length, text, ReferenceEquals(line, c.Line?.Line) ? c.Line : null);
         });
         return Flow.Normal;
     }
 
-    /// <summary>Replaces part of a line with text that may contain ANSI codes and MXP tags.</summary>
-    internal static void ReplaceRange(StyledLine line, int start, int length, string text)
+    /// <summary>
+    /// Replaces part of a line with text that may contain ANSI codes and MXP tags; returns the length of the new text.
+    /// <paramref name="trigger"/>, the line's trigger context, records the substitution (<see cref="Core.Scripting.LineContext.RecordSubstitution"/>).
+    /// </summary>
+    internal static int ReplaceRange(StyledLine line, int start, int length, string text, Core.Scripting.LineContext? trigger = null)
     {
         var baseStyle = line.StyleAt(start);
         var replacement = DisplayText.ToLine(text, baseStyle);
+        start = Math.Clamp(start, 0, line.Length);
+        trigger?.RecordSubstitution(start, Math.Clamp(start + Math.Max(0, length), 0, line.Length) - start, replacement.Text.Length);
         line.Replace(start, length, replacement.Text, baseStyle);
         var pos = start;
         foreach (var run in replacement.Runs)
@@ -356,11 +407,13 @@ internal static partial class CommandRegistrations
             line.Restyle(pos, run.Text.Length, _ => style);
             pos += run.Text.Length;
         }
+        return replacement.Text.Length;
     }
 
     /// <summary>
-    /// #GAG [pattern|number]: gags the current line; a number n &gt; 1 also gags the next n-1 lines from the MUD, and
-    /// -n removes the n lines shown before the current one (<see cref="Core.Scripting.IClientUi.RemoveLines"/>).
+    /// #GAG [pattern|number]: gags the current line (outside a trigger, removes the last line received from the MUD); a
+    /// number n &gt; 1 also gags the next n-1 lines from the MUD, and -n removes the n lines shown before the current one
+    /// (<see cref="Core.Scripting.IClientUi.RemoveLines"/>).
     /// </summary>
     private static Flow Gag(CommandContext c)
     {
@@ -382,6 +435,12 @@ internal static partial class CommandRegistrations
             return Flow.Normal;
         }
         if (c.Line is { } line) line.Gagged = true;
+        else if (LastReceived(c) is var (back, _))
+        {
+            // cMUD: "If the pattern is omitted, this command deleted the last line received from the MUD."
+            if (c.Ui is { } ui) ui.RemoveLine(back);
+            else UiEvent(c, "RemoveLine", back.ToString(CultureInfo.InvariantCulture));
+        }
         if (count > 1 && TriggerControl(c) is { } tc) tc.GagNextLines = Math.Max(tc.GagNextLines, count - 1);
         return Flow.Normal;
     }
@@ -411,16 +470,51 @@ internal static partial class CommandRegistrations
     }
 
     /// <summary>
-    /// #FIRE text: runs the text through the enabled line triggers without displaying it. Changes that the
-    /// triggers make to the line (colour, substitution) are discarded. As the host does, <c>&amp;var</c> captures are
-    /// assigned before a trigger's script runs.
+    /// #FIRE text: runs the text through the enabled line triggers without displaying it. As cMUD's help says, what the
+    /// triggers do to the line (#COLOR, #SUB, #CW, #GAG...) "will effect the current text on the screen rather than the
+    /// text processed by the trigger": in a trigger, the line that fired it; otherwise the last line received from the
+    /// MUD (replaced through <see cref="Core.Scripting.IClientUi.ReplaceLine"/>). Text the triggers #SAY is shown after
+    /// it. As the host does, <c>&amp;var</c> captures are assigned before a trigger's script runs.
     /// </summary>
     private static Flow Fire(CommandContext c)
     {
         var text = c.Text(0);
-        var line = new Core.Scripting.LineContext(new StyledLine(text));
+        var outer = c.Line;
+        var shown = outer is null ? LastReceived(c) : null;
+        var screen = outer?.Line ?? shown?.Line.Clone() ?? new StyledLine();
+        var line = new Core.Scripting.LineContext(screen, new StyledLine(text));
+        RunFired(c, line, text);
+        if (outer is not null)
+        {
+            if (line.Gagged) outer.Gagged = true;
+            if (line.ExcludeFromLog) outer.ExcludeFromLog = true;
+            outer.InsertAfter.AddRange(line.InsertAfter);
+            return Flow.Normal;
+        }
+        if (shown is var (back, original))
+        {
+            if (line.Gagged)
+            {
+                if (c.Ui is { } ui) ui.RemoveLine(back);
+            }
+            else if (!SameLine(original, screen)) c.Ui?.ReplaceLine(back, screen);
+        }
+        foreach (var extra in line.InsertAfter) c.Host.Say(extra);
+        return Flow.Normal;
+    }
+
+    private static bool SameLine(StyledLine a, StyledLine b)
+    {
+        if (a.Text != b.Text || a.Runs.Count != b.Runs.Count) return false;
+        for (var i = 0; i < a.Runs.Count; i++)
+            if (a.Runs[i].Text != b.Runs[i].Text || a.Runs[i].Style != b.Runs[i].Style) return false;
+        return true;
+    }
+
+    private static void RunFired(CommandContext c, Core.Scripting.LineContext line, string text)
+    {
         // The host's trigger processor also advances multi-state triggers.
-        if (c.Host.TriggerControl?.ProcessLine(line) == true) return Flow.Normal;
+        if (c.Host.TriggerControl?.ProcessLine(line) == true) return;
         foreach (var t in c.Profile.Active<Trigger>().ToList())
         {
             if (line.StopProcessing) break;
@@ -466,7 +560,6 @@ internal static partial class CommandRegistrations
             if (t.Script.Length > 0) c.Host.RunScript(t.Script, t.Language, new Core.Scripting.ScriptContext { Args = args, Named = named, Line = line, Source = t });
             if (t.Has(TriggerFlags.StopFurther)) break;
         }
-        return Flow.Normal;
     }
 
     /// <summary>A #STYLE definition as key/value pairs (flags have the value "1").</summary>
@@ -485,7 +578,7 @@ internal static partial class CommandRegistrations
         return result;
     }
 
-    /// <summary>Parses a #STYLE definition: <c>fore:white,back:blue,italic,bold,underlined</c>.</summary>
+    /// <summary>Parses a #STYLE definition: <c>fore:white,back:blue,italic,bold,underlined,eolfilled</c> (font and size are for system styles only).</summary>
     private static ColorSpec ParseStyle(string definition)
     {
         RgbColor? fg = null, bg = null;
@@ -509,6 +602,7 @@ internal static partial class CommandRegistrations
                 case "bold": attrs |= TextAttributes.Bold; break;
                 case "italic": attrs |= TextAttributes.Italic; break;
                 case "underline" or "underlined": attrs |= TextAttributes.Underline; break;
+                case "eolfilled": attrs |= TextAttributes.EolFilled; break;
             }
         }
         return new ColorSpec(fg, bg, attrs, false);

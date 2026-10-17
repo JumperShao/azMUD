@@ -148,6 +148,13 @@ public sealed class FunctionTests : ScriptTestBase
     // colours
     [InlineData("%color(red,magenta)", "84")]
     [InlineData("%color(0,blue)", "16")]
+    // zMUD/cMUD's attribute table: hi 8, bold 128, under 256, blink 512, rev 1024 (#COLOR 159 is bold white on blue).
+    [InlineData("%color(hi)", "8")]
+    [InlineData("%color(bold)", "128")]
+    [InlineData("%color(under)", "256")]
+    [InlineData("%color(blink)", "512")]
+    [InlineData("%color(rev)", "1024")]
+    [InlineData("%eval(%color(green)+%color(hi)+%color(0,blue))", "26")]
     [InlineData("%colorname(red)", "255")]
     [InlineData("%colorname(#FF0000)", "255")]
     [InlineData("%colorname(gold)", "55295")]

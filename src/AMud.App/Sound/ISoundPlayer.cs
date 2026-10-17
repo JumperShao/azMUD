@@ -14,6 +14,12 @@ public interface ISoundPlayer
 
     /// <summary>The system beep (#BEEP, the telnet bell).</summary>
     void Beep();
+
+    /// <summary>
+    /// #BEEP value: the Windows event sound <paramref name="sound"/> (<c>MessageBeep</c>'s type: 16 the critical stop,
+    /// 32 the question, 48 the exclamation, 64 the asterisk). Platforms without them beep.
+    /// </summary>
+    void Beep(int sound) => Beep();
 }
 
 /// <summary>One file being played.</summary>

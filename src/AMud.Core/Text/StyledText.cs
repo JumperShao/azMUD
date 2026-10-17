@@ -27,6 +27,8 @@ public enum TextAttributes : byte
     Reverse = 16,
     Strikethrough = 32,
     Faint = 64,
+    /// <summary>cMUD's #STYLE <c>eolfilled</c>: at the end of a line, the background fills the rest of the row.</summary>
+    EolFilled = 128,
 }
 
 public readonly record struct TextStyle(RgbColor Foreground, RgbColor Background, TextAttributes Attributes = TextAttributes.None)

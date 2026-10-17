@@ -240,8 +240,24 @@ public interface IClientUi
     /// </summary>
     void ReplaceLine(int linesBack, Text.StyledLine line) { }
 
+    /// <summary>
+    /// #ECHO: shows a line in the session window that has the keyboard focus when that is another session's (cMUD: "it
+    /// will echo to the window the user is currently viewing"), where triggers see it as they see #SAY text. False when
+    /// this session's window has the focus or the UI cannot tell; the line is then shown here.
+    /// </summary>
+    bool EchoToFocusedWindow(Text.StyledLine line) => false;
+
     /// <summary>Removes the most recent <paramref name="count"/> lines from the main window (#GAG -n).</summary>
     void RemoveLines(int count) { }
+
+    /// <summary>
+    /// Removes one line already shown in the main window (#GAG outside a trigger: the last line received from the MUD);
+    /// <paramref name="linesBack"/> as for <see cref="ReplaceLine"/>.
+    /// </summary>
+    void RemoveLine(int linesBack)
+    {
+        if (linesBack == 1) RemoveLines(1);
+    }
 
     // ------------------------------------------------------------------ packages (added for zScript)
 

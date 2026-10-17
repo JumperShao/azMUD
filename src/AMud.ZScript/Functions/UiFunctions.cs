@@ -136,7 +136,11 @@ internal static partial class FunctionRegistrations
     /// </summary>
     private static ZValue ButtonColor(FunctionContext c)
     {
-        if (FindButton(c, c.Text(0)) is not { } button) return ZValue.Null;
+        // cMUD: "You can also use %btncol to change the color of a gauge": a #GAUGE's background is its backcolor.
+        SettingItem? item = FindButton(c, c.Text(0));
+        item ??= c.Engine.Profile.All<Gauge>().FirstOrDefault(g => string.Equals(g.Name, c.Text(0).Trim(), StringComparison.OrdinalIgnoreCase));
+        if (item is null) return ZValue.Null;
+        var backKey = item is Gauge ? "gauge.backColor" : "button.color";
         if (c.Count == 2)
         {
             var value = c.Value(1);
@@ -144,20 +148,20 @@ internal static partial class FunctionRegistrations
             {
                 // A full attribute (%color(green)+%color(hi)+%color(0,blue)): text and background.
                 var attribute = value.AsInteger();
-                button.SetExtension("button.textColor", (attribute & 15).ToString(CultureInfo.InvariantCulture));
-                button.SetExtension("button.color", ((attribute >> 4) & 15).ToString(CultureInfo.InvariantCulture));
+                item.SetExtension("button.textColor", (attribute & 15).ToString(CultureInfo.InvariantCulture));
+                item.SetExtension(backKey, ((attribute >> 4) & 7).ToString(CultureInfo.InvariantCulture));
             }
-            else button.SetExtension("button.color", value.AsString());
-            c.Engine.OnSettingsChanged(button);
+            else item.SetExtension(backKey, value.AsString());
+            c.Engine.OnSettingsChanged(item);
         }
         else if (c.Count >= 3)
         {
-            button.SetExtension("button.textColor", c.Text(1));
-            button.SetExtension("button.color", c.Text(2));
-            c.Engine.OnSettingsChanged(button);
+            item.SetExtension("button.textColor", c.Text(1));
+            item.SetExtension(backKey, c.Text(2));
+            c.Engine.OnSettingsChanged(item);
         }
-        var text = ColorIndex(button.GetExtension("button.textColor"), 0);
-        var back = ColorIndex(button.GetExtension("button.color"), 7);
+        var text = ColorIndex(item.GetExtension("button.textColor"), 0);
+        var back = ColorIndex(item.GetExtension(backKey), 7);
         return text + 16 * back;
     }
 

@@ -418,6 +418,11 @@ public sealed class FakeSoundPlayer : AMud.App.Sound.ISoundPlayer
     }
 
     public void Beep() => Beeps++;
+
+    /// <summary>The numbers of #BEEP n (Windows event sounds).</summary>
+    public List<int> EventBeeps { get; } = new();
+
+    public void Beep(int sound) => EventBeeps.Add(sound);
 }
 
 public sealed class FakePlayback(string path, int volume) : AMud.App.Sound.ISoundPlayback
