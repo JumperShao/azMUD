@@ -86,7 +86,7 @@ internal static partial class FunctionRegistrations
             return n >= 0 && n < nums.Count ? ZValue.FromRecord(db.Value(nums[(int)n])) : ZValue.Null;
         });
         F("count", c => Column(c).Count(v => !v.Value.IsEmpty));
-        F("dblist", c => ZValue.FromList(new ZList(Column(c).Select(v => v.Value))));
+        F("dblist", c => ZValue.FromList(new ZList(Column(c).Where(v => !v.Value.IsEmpty).Select(v => v.Value)))); // "Blank values are not included"
         F("average", c =>
         {
             var values = Numbers(c);
