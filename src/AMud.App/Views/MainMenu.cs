@@ -468,6 +468,33 @@ public static class MainMenu
         return bar;
     }
 
+    /// <summary>
+    /// The execute form of cMUD's #MENU (<c>#MENU {File|Exit}</c>, <c>#MENU {Actions|Make Button}</c>): runs the item of
+    /// <paramref name="bar"/> at the caption path, "as if the user clicked" it. Captions match regardless of case, spaces,
+    /// "…" and "&amp;". Returns false when the path names no item, a submenu or an item that cannot run now.
+    /// </summary>
+    public static bool ExecutePath(NativeMenu bar, IReadOnlyList<string> path)
+    {
+        static string Key(string? caption) => new((caption ?? "").Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+        var menu = bar;
+        for (var i = 0; i < path.Count; i++)
+        {
+            var key = Key(path[i]);
+            if (menu.Items.OfType<NativeMenuItem>().FirstOrDefault(item => item is not NativeMenuItemSeparator && item.IsVisible && Key(item.Header) == key)
+                is not { } found) return false;
+            if (i < path.Count - 1)
+            {
+                if (found.Menu is not { } sub) return false;
+                menu = sub;
+                continue;
+            }
+            if (found.Menu is not null || found.Command is not { } command || !found.IsEnabled || !command.CanExecute(found.CommandParameter)) return false;
+            command.Execute(found.CommandParameter);
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>The recent sessions as items of <paramref name="menu"/> (the sessions list when there are none yet).</summary>
     private static void FillRecent(NativeMenu menu, MainWindowViewModel vm)
     {

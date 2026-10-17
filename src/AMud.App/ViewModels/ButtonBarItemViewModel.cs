@@ -77,6 +77,7 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
         ImageSpacing = ButtonAppearance.ImageSpacing(model);
         if (model.GetExtension("button.image") is { Length: > 0 } image) Image = _look.LoadImage?.Invoke(image.Trim());
         Foreground = Brush(model.GetExtension("button.textColor"));
+        IsOn = model.IsToggle && model.IsOn;
         ReadVariable();
         RefreshValue();
     }
@@ -165,6 +166,12 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(Caption), nameof(ToolTip), nameof(Background), nameof(HasCaption))]
     public partial bool IsOn { get; set; }
 
+    /// <summary>The state is the setting's (<see cref="Button.IsOn"/>), shared with #BUTTON in scripts.</summary>
+    partial void OnIsOnChanged(bool value)
+    {
+        if (Model.IsToggle) Model.IsOn = value;
+    }
+
     /// <summary>A multi-state button's current state: 0 the default (master) state, 1.. the states.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Caption), nameof(ToolTip), nameof(Background), nameof(HasCaption), nameof(StateMenu))]
@@ -214,9 +221,11 @@ public sealed partial class ButtonBarItemViewModel : ViewModelBase
     {
         if (Model.IsToggle)
         {
-            _run(IsOn ? Model.OffScript ?? "" : Model.Script, Model.Language);
+            // The state changes first (it is the setting's, so a bar rebuilt by the command shows the new state).
+            var script = IsOn ? Model.OffScript ?? "" : Model.Script;
             IsOn = !IsOn;
             WriteVariable(IsOn ? "1" : "0");
+            _run(script, Model.Language);
         }
         else if (StateCount > 0) SelectState(State % StateCount + 1);
         else if (!IsSeparator) _run(Model.Script, Model.Language);

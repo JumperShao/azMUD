@@ -328,4 +328,15 @@ public sealed partial class MainWindowViewModel
     /// <summary>Help › cMUD Online Help: Zugg Software's knowledge base, which aMUD's reference follows.</summary>
     [RelayCommand]
     private void OpenOnlineHelp() => Windows.OpenUri(HelpLibrary.OnlineUri(null));
+
+    // ------------------------------------------------------------------ #MENU {File|Exit}
+
+    /// <summary>
+    /// Runs the item of the window's menu bar at a caption path (<c>File</c>, <c>Exit</c>), or returns false when there is
+    /// no such item. Set by the main window when it builds its menu bar (<see cref="Views.MainMenu.ExecutePath"/>).
+    /// </summary>
+    public Func<IReadOnlyList<string>, bool>? MenuPathRunner { get; set; }
+
+    /// <summary>The execute form of #MENU: the menu bar item at <paramref name="path"/> (captions, case and "…" ignored).</summary>
+    public bool ExecuteMenuPath(IReadOnlyList<string> path) => MenuPathRunner?.Invoke(path) ?? false;
 }

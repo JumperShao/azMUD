@@ -320,7 +320,7 @@ Two columns, each a text box of one character and an **Enabled** check box. The 
 Switched off, a character is plain text on the command line; stored scripts keep it, as cMUD's help says. The Class
 Char's switch ends `@class/name` at the slash, the Database Char's makes `&field` plain text.
 
-**Not implemented in aMUD**: changing the Class Char and the Database Char (fixed).
+**Not implemented in aMUD**: changing the Class Char on this page (scripts change it with `#DEFAULT` position 10 or `%pref(iClassChar)`) and changing the Database Char (fixed).
 
 ### Slow walki[ng] (screenshot 15)
 

@@ -55,6 +55,17 @@ public sealed class DatabaseModuleTests : ScriptTestBase, IDisposable
     }
 
     [Fact]
+    public void IsKeyAndNumKeys_TakeARecordNumber()
+    {
+        CreateEquipment();
+        // %iskey("1sa","Level") and %numkeys("1sa") in the help: a database record number.
+        Assert.NotEqual("0", EvalText("%iskey(\"2eq\",\"damage\")"));
+        Assert.Equal("0", EvalText("%iskey(\"2eq\",\"Spell\")"));
+        Assert.Equal(EvalText("%numkeys(%dbget(2eq))"), EvalText("%numkeys(\"2eq\")"));
+        Assert.NotEqual("0", EvalText("%numkeys(\"2eq\")"));
+    }
+
+    [Fact]
     public void HelpExample_RecordNumbersAsVariables()
     {
         CreateEquipment();

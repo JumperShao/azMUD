@@ -119,6 +119,17 @@ internal static partial class FunctionRegistrations
 
     private static RecordDatabaseModule Db(FunctionContext c) => ScriptServices.For(c.Engine).Database;
 
+    /// <summary>
+    /// Argument <paramref name="i"/> as a record: a database record number (<c>%iskey("1sa",Level)</c>,
+    /// <c>%numkeys("1sa")</c>) is that record of the database module; anything else is the value itself.
+    /// </summary>
+    private static ZRecord RecordArg(FunctionContext c, int i)
+    {
+        var v = c.Value(i);
+        if (v.Kind == ZValueKind.String && v.AsString().Trim() is [>= '0' and <= '9', ..] text && Db(c).TryGetRecord(text, out var record)) v = record;
+        return v.AsRecord();
+    }
+
     private static ScriptObject ObjectArg(FunctionContext c) =>
         ObjectPaths.Resolve(c.Engine, c.Raw(0), () => c.ValueAs(0, ParamKind.Expression), c.Frame)
         ?? throw new ZScriptRuntimeException($"%{c.Info.Name}: \"{c.Raw(0)}\" does not hold an object");

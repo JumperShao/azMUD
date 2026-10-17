@@ -217,6 +217,30 @@ public class SessionMenuTests
     }
 
     [AvaloniaFact]
+    public async Task MENU_runs_menu_bar_items_by_caption_path_and_CMD_knows_more_of_cMUDs_names()
+    {
+        await using var h = TransportHarness.Create();
+        var tab = await h.ConnectAsync("Paths");
+        var window = Show(h.ViewModel);
+        // #MENU {Actions|Make Button}: the menu bar's item, captions matched regardless of case and "…".
+        Assert.True(tab.ExecuteUiCommand("actions|make button"));
+        var editor = Assert.Single(h.Windows.SettingsEditors);
+        Assert.Equal(SettingKind.Button, editor.Selected!.Kind);
+        Assert.True(h.ViewModel.ExecuteMenuPath(["View", "Aliases"]));
+        Assert.Equal([SettingKind.Alias], editor.KindFilters.Where(f => f.IsChecked).Select(f => f.Kind));
+        Assert.False(h.ViewModel.ExecuteMenuPath(["View", "Nothing Here"]));
+        Assert.False(h.ViewModel.ExecuteMenuPath(["View"])); // a submenu is not an item to run
+        // cMUD's New... names start a new setting of that kind; EnableTriggers toggles the triggers.
+        Assert.True(tab.ExecuteUiCommand("NewTrigger"));
+        Assert.Equal(SettingKind.Trigger, editor.Selected!.Kind);
+        Assert.True(editor.Selected.IsNew);
+        var triggers = tab.TriggersEnabled;
+        Assert.True(tab.ExecuteUiCommand("EnableTriggers"));
+        Assert.NotEqual(triggers, tab.TriggersEnabled);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Make_Button_and_the_trigger_wizard_start_new_settings_that_need_Save()
     {
         await using var h = TransportHarness.Create();

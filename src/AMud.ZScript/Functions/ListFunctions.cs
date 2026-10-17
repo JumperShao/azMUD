@@ -111,7 +111,7 @@ internal static partial class FunctionRegistrations
             rec.Remove(c.Text(1));
             return ZValue.FromRecord(rec);
         });
-        F("iskey", c => c.Value(0).AsRecord().IndexOfKey(c.Text(1)));
+        F("iskey", c => RecordArg(c, 0).IndexOfKey(c.Text(1)));
         F("isvalue", c =>
         {
             var rec = c.Value(0).AsRecord();
@@ -124,7 +124,7 @@ internal static partial class FunctionRegistrations
             }
             return 0;
         });
-        F("numkeys", c => c.Value(0).AsRecord().Count);
+        F("numkeys", c => RecordArg(c, 0).Count);
         F("dbkeys", c => ZValue.FromList(new ZList(c.Value(0).AsRecord().Keys)));
         F("dbvalues", c => ZValue.FromList(new ZList(c.Value(0).AsRecord().Values)));
         F("dbitems", c => ZValue.FromList(new ZList(c.Value(0).AsRecord().SelectMany(kv => new[] { ZValue.FromString(kv.Key), kv.Value }))));

@@ -136,6 +136,12 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     /// <summary>The map direction character (<c>&gt;</c> in <c>&gt;enter</c>; #DEFAULT position 9).</summary>
     public char MapDirChar { get; set; } = '>';
 
+    /// <summary>
+    /// The class character of the command line (<c>/</c> in <c>@Class/name</c>; #DEFAULT position 10, <c>%pref(iClassChar)</c>).
+    /// Stored scripts always use <c>/</c>.
+    /// </summary>
+    public char ClassChar { get; set; } = '/';
+
     internal ClientState State { get; } = new();
 
     /// <summary>
@@ -252,7 +258,7 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     internal readonly Dictionary<string, List<Action>> SignalWaiters = new(StringComparer.OrdinalIgnoreCase);
     internal readonly Dictionary<int, ScriptThread> Threads = new();
     internal readonly Stack<SyntaxChars> SyntaxStack = new();
-    internal readonly Stack<(char History, char Focus, char MapDir)> ExtraCharStack = new();
+    internal readonly Stack<(char History, char Focus, char MapDir, char Class)> ExtraCharStack = new();
     internal readonly Dictionary<string, Action<ScriptContext>> Waiters = new(StringComparer.OrdinalIgnoreCase);
     internal readonly ThreadStopTable ThreadStopHandlers = new();
     internal List<string>? RecordedCommands;

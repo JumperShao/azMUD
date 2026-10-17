@@ -16,7 +16,15 @@ internal static partial class FunctionRegistrations
 {
     private static void RegisterUi()
     {
-        F("window", c => B(c.Engine.IsOpenWindow(c.Text(0).Trim(), exact: false)));
+        F("window", c =>
+        {
+            // A number gives the name of that window (DB: "If a number is specified, the function returns the name of
+            // the numbered window"), in the order of %names: this session's window first.
+            var name = c.Text(0).Trim();
+            if (name.Length > 0 && name.All(char.IsAsciiDigit) && int.TryParse(name, out var n))
+                return c.Engine.OpenWindowNames().ElementAtOrDefault(n - 1) ?? "";
+            return B(c.Engine.IsOpenWindow(name, exact: false));
+        });
         F("line", c => ScreenLine(c, (int)c.Int(0)));
         F("autohide", c =>
         {
@@ -285,6 +293,7 @@ internal static partial class FunctionRegistrations
             case "ihistchar": previous = e.HistoryChar.ToString(); if (Char() is { } h) e.HistoryChar = h; return previous;
             case "ifocuschar": previous = e.FocusChar.ToString(); if (Char() is { } f) e.FocusChar = f; return previous;
             case "imapdirchar": previous = e.MapDirChar.ToString(); if (Char() is { } d) e.MapDirChar = d; return previous;
+            case "iclasschar": previous = e.ClassChar.ToString(); if (Char() is { } k) e.ClassChar = k; return previous;
             case "historynum":
                 previous = e.History.Capacity.ToString(CultureInfo.InvariantCulture);
                 if (int.TryParse(value, out var n) && n > 0) e.History.Capacity = n;

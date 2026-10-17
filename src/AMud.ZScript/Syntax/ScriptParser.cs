@@ -163,8 +163,28 @@ public sealed class ScriptParser
             if (from < end)
                 return new SpeedwalkStatement { Path = _s[from..end].Trim(), Reverse = reverse, Offset = start, Length = end - start };
         }
+        if (c == '<' && TryParseKeyDefinition(start, end) is { } key) return key;
         if (TryParseAssignment(start, end) is { } assign) return assign;
         return ParseText(start, end);
+    }
+
+    /// <summary>
+    /// cMUD's other #KEY syntax, <c>&lt;key&gt;=commands</c> (<c>&lt;ALT-D&gt;={drink water}</c>): the same as
+    /// <c>#KEY key commands</c>. The key name is letters, digits, <c>-</c> and <c>_</c> (at least one letter), and the
+    /// <c>=</c> follows the <c>&gt;</c> directly.
+    /// </summary>
+    /// <summary>A variable path with the class character (#DEFAULT position 10, <c>iClassChar</c>) as <c>/</c>, which the variables use.</summary>
+    private string ClassPath(string path) => _c.Class == '/' ? path : path.Replace(_c.Class, '/');
+
+    private CommandStatement? TryParseKeyDefinition(int start, int end)
+    {
+        var gt = start + 1;
+        var letter = false;
+        for (; gt < end && (char.IsAsciiLetterOrDigit(_s[gt]) || _s[gt] is '-' or '_'); gt++) letter |= char.IsAsciiLetter(_s[gt]);
+        if (!letter || gt + 1 >= end || _s[gt] != '>' || _s[gt + 1] != '=') return null;
+        if (CommandTable.Resolve("KEY") is not { } info) return null;
+        List<ArgToken> tokens = [Lexer.MakeToken(_s, start + 1, gt, _c.Escape), .. Lexer.TokenizeArgs(_s, gt + 2, end, _c, _diags)];
+        return BuildCommand(info, "KEY", tokens, _s[(start + 1)..end], start, end);
     }
 
     private Statement? ParseCommand(int start, int end)
@@ -194,7 +214,11 @@ public sealed class ScriptParser
             return new UnknownCommandStatement { Name = name, RawArgs = rawArgs, Offset = start, Length = end - start };
         }
 
-        var tokens = Lexer.TokenizeArgs(_s, i, end, _c, _diags);
+        return BuildCommand(info, name, Lexer.TokenizeArgs(_s, i, end, _c, _diags), rawArgs, start, end);
+    }
+
+    private CommandStatement BuildCommand(CommandInfo info, string name, List<ArgToken> tokens, string rawArgs, int start, int end)
+    {
         var kinds = info.KindsFor(tokens, _s);
         var args = new List<Arg>(tokens.Count);
         for (var t = 0; t < tokens.Count; t++)
@@ -261,7 +285,7 @@ public sealed class ScriptParser
             else break;
         }
         if (i == nameStart) return null;
-        var target = _s[nameStart..i];
+        var target = ClassPath(_s[nameStart..i]);
         if (!target.Any(Scan.IsNameChar)) return null;
         var j = i;
         while (j < end && _s[j] is ' ' or '\t') j++;
@@ -490,7 +514,7 @@ public sealed class ScriptParser
             }
             break;
         }
-        var path = _s[pathStart..j];
+        var path = ClassPath(_s[pathStart..j]);
         if (j < end && _s[j] == '(')
         {
             var close = Scan.ParenClose(_s, j, end, _c.Escape);

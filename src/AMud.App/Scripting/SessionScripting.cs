@@ -36,7 +36,8 @@ public sealed class SessionScripting : IDisposable
         SessionFolders.Register(session.Profile, ProfileDirectory);
         _folderUse = SessionFolders.Use(ProfileDirectory);
         Paths = new SessionPaths(ProfileDirectory).Ensure();
-        ZScript = new ZScriptEngine(new ZScriptOptions { DataDirectory = Paths.Data });
+        // %setglobal values are the application's (cMUD's [User] section of CMUD.INI), kept beside the sessions.
+        ZScript = new ZScriptEngine(new ZScriptOptions { DataDirectory = Paths.Data, GlobalsFile = Path.Combine(dataRoot, "globals.ini") });
         Bridge = new ZScriptBridge(ZScript);
         Lua = new LuaScriptEngine(new LuaEngineOptions { ScriptsDirectory = Paths.Scripts })
         {
