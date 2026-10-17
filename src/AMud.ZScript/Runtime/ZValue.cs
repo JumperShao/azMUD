@@ -148,8 +148,9 @@ public readonly struct ZValue : IEquatable<ZValue>
 
     /// <summary>
     /// cMUD truthiness: 0 (as a number or numeric text) and the empty string are false; any other value is true. Text such
-    /// as "false" held in a variable is true (cMUD's documented rule is only "0 and the empty string are false"). An
-    /// integer is tested on its low 32 bits, as cMUD 3.34 does: <c>#IF (4294967296)</c> is false.
+    /// as "false" held in a variable is true (cMUD's documented rule is only "0 and the empty string are false"). The
+    /// whole 64-bit integer is tested: cMUD 3.34 tests only the low 32 bits (<c>#IF (4294967296)</c> is false there), a
+    /// bug aMUD does not copy.
     /// </summary>
     public bool AsBool()
     {
@@ -158,7 +159,7 @@ public readonly struct ZValue : IEquatable<ZValue>
             case ZValueKind.Null:
                 return false;
             case ZValueKind.Integer:
-                return unchecked((int)_int) != 0;
+                return _int != 0;
             case ZValueKind.Float:
                 return _float != 0;
             case ZValueKind.List:
@@ -169,7 +170,7 @@ public readonly struct ZValue : IEquatable<ZValue>
             default:
                 var s = (string)_ref!;
                 if (s.Length == 0) return false;
-                if (ZNumber.TryParse(s, out var n)) return n.IsFloat ? n.Float != 0 : unchecked((int)n.Integer) != 0;
+                if (ZNumber.TryParse(s, out var n)) return n.IsFloat ? n.Float != 0 : n.Integer != 0;
                 return true;
         }
     }

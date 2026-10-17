@@ -96,10 +96,8 @@ was silent or said otherwise.
   or alias is still sent to the MUD as typed (the smart command line).
 - **Numbers are added up when the expression compiles**: `abc+1+2` is `abc3` and `1+2+abc+3+4` is `3abc7` (before,
   `abc12` and `3abc34`). Variables are not: with `n` = 5, `abc+@n+1` is `abc51`.
-- **AND and OR give the left side when it decides**: `abc or 0` is `abc`, `off or no` is `off`, `"" and 1` is "",
-  `4294967296 and 1` is `4294967296`. Otherwise they give 1 or 0, as before.
-- **A condition tests the low 32 bits of a whole number**: `#IF (4294967296)` and `%if(4294967296,a,b)` take the false
-  branch. `!4294967296` is still 0.
+- **AND and OR give the left side when it decides**: `abc or 0` is `abc`, `off or no` is `off`, and `"" and 1` is "".
+  Otherwise they give 1 or 0, as before.
 - **A single `&` or `|` is AND or OR inside a condition** ([[#IF]], [[#WHILE]], [[#UNTIL]]): `#IF (1 & 0)` is false.
   Elsewhere it is text: `zr = 1 & 0` stores `1 & 0`.
 - **Text that is not an expression stays text, as cMUD keeps it**: a word that starts with a letter goes on through a
@@ -190,6 +188,8 @@ These differences are deliberate. A cMUD script that depends on them needs a cha
 - **[[#LAUNCH]] opens web pages, folders and documents with their default program, and never runs programs.**
 - **[[#SQLDB]] opens SQLite databases in aMUD's data folder only.**
 - **Lua is Lua 5.4**, with aMUD's `amud` library; see [Lua scripting](lua.md).
+- **A whole number is true whenever it is not 0.** cMUD 3.34 tests only its low 32 bits in a condition, so there
+  `#IF (4294967296)` is false (while `!4294967296` is 0). That is a cMUD bug; aMUD tests the whole 64-bit value.
 - **aMUD has functions cMUD 3.34 does not**: [[%reverse]], [[%trunc]], [[%date]], [[%connected]] and aMUD's other
   extensions, [[%json]] conversion (cMUD 3.34 returns its argument unchanged), [[%addkey]] with several pairs (cMUD
   uses the first), [[%subregex]]'s `(?...)` conditionals and [[%colorsyntax]]'s colour codes. In cMUD a line that uses

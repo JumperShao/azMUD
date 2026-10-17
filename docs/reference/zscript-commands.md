@@ -2079,7 +2079,7 @@ Entry layout:
 **Semantics**
 
 - Evaluates the expression. If true (non-zero), the true-command runs; otherwise the optional false-command runs.
-- Expressions may contain variables, operators, and functions. In a condition (also #WHILE and #UNTIL) a single `&` or `|` is AND or OR as in zMUD (`#IF (1 & 0)` is false), and a whole number is tested on its low 32 bits (`#IF (4294967296)` is false) (VERIFIED in cMUD 3.34). A condition that starts with `.` does not compile (`#IF (.5)`), so the line does not run.
+- Expressions may contain variables, operators, and functions. In a condition (also #WHILE and #UNTIL) a single `&` or `|` is AND or OR as in zMUD (`#IF (1 & 0)` is false) (VERIFIED in cMUD 3.34). cMUD 3.34 tests only the low 32 bits of a whole number (`#IF (4294967296)` is false there); aMUD tests the whole 64-bit value on purpose. A condition that starts with `.` does not compile (`#IF (.5)`), so the line does not run.
 - With `=~`/`LIKE`, captured sub-patterns are available through `%pat(n)`.
 - Minimum abbreviation `#I`.
 - Logical operators are short-circuit ("Expression optimization").

@@ -272,8 +272,7 @@ internal sealed class Evaluator
 
     public static ZValue Unary(UnaryOp op, ZValue v)
     {
-        // NOT tests the whole number (cMUD 3.34: !4294967296 is 0), where conditions test its low 32 bits.
-        if (op == UnaryOp.Not) return ZValue.FromBool(v.TryGetNumber(out var num) ? num.AsDouble == 0 : !v.AsBool());
+        if (op == UnaryOp.Not) return ZValue.FromBool(!v.AsBool());
         var n = v.AsNumber();
         return n.IsFloat ? ZValue.FromFloat(-n.Float) : ZValue.FromInteger(unchecked(-n.Integer));
     }

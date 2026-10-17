@@ -96,7 +96,8 @@ because empty text sorts first). When a value may be missing, test for that firs
 ### Logic
 
 `&&` (or `AND`), `||` (or `OR`), `XOR` and `!` (or `NOT`) work on truth values. 0 and empty text are false. Anything else is true.
-A whole number is tested on its low 32 bits, as in cMUD, so `4294967296` is false in a condition. The result is 1 or 0,
+Any number that is not 0 is true, however large (cMUD 3.34 looks only at the low 32 bits of a whole number, so there
+`4294967296` is false; aMUD does not copy that bug). The result is 1 or 0,
 except that when the left side of `AND` or `OR` decides, the result is that left side: `abc or 0` is `abc`, and
 `"" and 1` is empty.
 

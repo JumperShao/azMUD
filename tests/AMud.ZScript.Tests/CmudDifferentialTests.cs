@@ -200,17 +200,24 @@ public sealed class CmudDifferentialTests : ScriptTestBase
         Assert.Equal("1", EvalText("0 or abc"));
         Assert.Equal("", EvalText("\"\" and 1"));
         Assert.Equal("1", EvalText("abc and def"));
-        Assert.Equal("4294967296", EvalText("4294967296 and 1"));
+        Assert.Equal("0", EvalText("0 and abc"));
         Assert.Equal("abc1", EvalText("(abc or 0)+1"));
     }
 
     [Fact]
-    public void Conditions_test_the_low_32_bits_of_an_integer()
+    public void Conditions_test_the_whole_64_bit_integer()
     {
+        // cMUD 3.34 tests only the low 32 bits (#IF (4294967296) is false there); aMUD deliberately does not copy that bug.
         Run("#IF (4294967296) {r1 = T} {r1 = F};#IF (4294967297) {r2 = T} {r2 = F};#IF (8589934592.0) {r3 = T} {r3 = F}");
-        Assert.Equal("F|T|T", Var("r1") + "|" + Var("r2") + "|" + Var("r3"));
-        Assert.Equal("b", EvalText("%if(4294967296,a,b)"));
+        Run("zn = 4294967296;#IF (@zn) {r4 = T} {r4 = F};#IF (\"9223372036854775807\") {r5 = T} {r5 = F};#IF (0) {r6 = T} {r6 = F}");
+        Assert.Equal("T|T|T|T|T|F", string.Join("|", new[] { "r1", "r2", "r3", "r4", "r5", "r6" }.Select(Var)));
+        Assert.Equal("a", EvalText("%if(4294967296,a,b)"));
+        Assert.Equal("1", EvalText("4294967296 and 1"));
+        Assert.Equal("4294967296", EvalText("4294967296 or 0"));
         Assert.Equal("0", EvalText("!4294967296"));
+        Assert.Equal("1", EvalText("!0"));
+        Run("zn = 0;#WHILE (@zn < 4294967298) {zn = @zn + 4294967296}");
+        Assert.Equal("8589934592", Var("zn"));
     }
 
     [Fact]
