@@ -301,12 +301,17 @@ internal sealed class Evaluator
             case not (BinaryOp.Xor or BinaryOp.And or BinaryOp.Or) when IsQuotedLiteral(b.Left) || IsQuotedLiteral(b.Right):
                 return ApplyQuoted(b, Eval(b.Left, f), Eval(b.Right, f));
         }
-        var (lv, rv) = (Eval(b.Left, f), Eval(b.Right, f));
-        if (b.Op is BinaryOp.Add or BinaryOp.Subtract or BinaryOp.Multiply
-            && lv.TryGetNumber(out var ln) && !ln.IsFloat && rv.TryGetNumber(out var rn) && !rn.IsFloat
+        return Apply(b.Op, Eval(b.Left, f), Eval(b.Right, f), f);
+    }
+
+    /// <summary><see cref="Apply(BinaryOp, ZValue, ZValue)"/>, with cMUD 3.34's big-number arithmetic when that switch is on.</summary>
+    public ZValue Apply(BinaryOp op, ZValue l, ZValue r, ExecutionFrame f)
+    {
+        if (op is BinaryOp.Add or BinaryOp.Subtract or BinaryOp.Multiply
+            && l.TryGetNumber(out var ln) && !ln.IsFloat && r.TryGetNumber(out var rn) && !rn.IsFloat
             && _engine.CmudBug(ZScriptEngine.CmudBugs.BigNumbers, f))
-            return CmudBigInteger(b.Op, ln.Integer, rn.Integer);
-        return Apply(b.Op, lv, rv);
+            return CmudBigInteger(op, ln.Integer, rn.Integer);
+        return Apply(op, l, r);
     }
 
     /// <summary>

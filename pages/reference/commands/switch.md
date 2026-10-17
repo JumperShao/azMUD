@@ -48,3 +48,7 @@ Compares `@food` with each case in turn.
   {kill rat}
 ```
 Three choices written over several lines.
+
+## Differences from cMUD
+
+- A whole number in the condition is true when it is not 0, however large: `(4294967296)` is true. cMUD 3.34 looks only at the low 32 bits, so there 4294967296 is false and 4294967297 true. aMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **Conditions test only the low 32 bits of a whole number** (`CmudTruth32`) on, and in a package that runs as cMUD.

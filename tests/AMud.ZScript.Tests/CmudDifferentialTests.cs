@@ -400,6 +400,8 @@ public sealed class CmudDifferentialTests : ScriptTestBase
         Assert.Equal("1234567890123456600", EvalText("1234567890123456789*1"));
         Assert.Equal("0", EvalText("4294967296*4294967296"));
         Assert.Equal("5", EvalText("2+3"));
+        Run("zb = 9007199254740992;#ADD zb 1");
+        Assert.Equal("9007199254740992", Var("zb"));
     }
 
     [Fact]
@@ -414,6 +416,12 @@ public sealed class CmudDifferentialTests : ScriptTestBase
         Assert.Equal("50|X", EvalText("@wt.hp"));
         Run("wl = {a|b};#SHOW {X|@wl.1}");
         Assert.Equal("\"a|X\"|b", Var("wl"));
+        foreach (var cmd in new[] { "#SAY", "#ECHO", "#WRITE 1", "#VAR zw" })
+        {
+            Run("#ADDKEY wu hp 50;" + cmd + " {X|@wu.hp}");
+            Assert.Equal("50|X", EvalText("@wu.hp"));
+            Run("#UNVAR wu");
+        }
         Run("#ADDKEY wv hp 50;zz = {@wv.hp|Q}");
         Assert.Equal("50|Q", Var("zz"));
     }

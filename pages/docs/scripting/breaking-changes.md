@@ -186,6 +186,7 @@ These differences are deliberate. A cMUD script that depends on them needs a cha
   on (or use Map mode) for scripts that build or edit the map.
 - **Windows-only features are not available**: DDE and COM ([[#DDE]], [[%comcreate]] and the like), MSS and GSL. They
   warn once and do nothing. [[%comget]] and [[%comset]] work on aMUD's own objects ([[%url]], [[%sqldb]]).
+  [What aMUD leaves out](../getting-started/not-in-amud.md) lists every cMUD feature aMUD does not have.
 - **[[#LAUNCH]] opens web pages, folders and documents with their default program, and never runs programs.**
 - **[[#SQLDB]] opens SQLite databases in aMUD's data folder only.**
 - **Lua is Lua 5.4**, with aMUD's `amud` library; see [Lua scripting](lua.md).

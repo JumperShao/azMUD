@@ -97,7 +97,7 @@ because empty text sorts first). When a value may be missing, test for that firs
 
 `&&` (or `AND`), `||` (or `OR`), `XOR` and `!` (or `NOT`) work on truth values. 0 and empty text are false. Anything else is true.
 Any number that is not 0 is true, however large (cMUD 3.34 looks only at the low 32 bits of a whole number, so there
-`4294967296` is false; aMUD does not copy that bug). The result is 1 or 0,
+`4294967296` is false; aMUD copies that bug only with a [cMUD compatibility switch](#cmud-compatibility-switches)). The result is 1 or 0,
 except that when the left side of `AND` or `OR` decides, the result is that left side: `abc or 0` is `abc`, and
 `"" and 1` is empty.
 
@@ -274,6 +274,27 @@ already in use are parsed again.
     The switch belongs to the profile (session), not to a script. It is off by default. When you import a zMUD file,
     aMUD offers to convert `|` and `&` to `||` and `&&` for you, which is the better long-term fix. See
     [Coming from cMUD or zMUD](migrating-scripts.md).
+
+## cMUD compatibility switches { #cmud-compatibility-switches }
+
+cMUD 3.34 has a few bugs that aMUD does not copy. Each has a switch in **Preferences › Scripting › cMUD Compatibility**,
+for a session whose scripts were written around the bug. All are off by default. A script can turn one on with
+[[%pref]], for example `#CALL %pref(CmudTruth32,1)`.
+
+A package loaded from a cMUD file runs with **all** of them on, whatever the preferences say, so it behaves as it did in
+cMUD. A package aMUD created or saved runs without them. Its Package Properties (Edit › Package Properties in the
+package editor) can set **cMUD 3.34 behaviour** or **aMUD behaviour** for good; **Auto** decides as described here.
+
+| Switch (`%pref` name) | aMUD (off) | cMUD 3.34 (on) | Where it shows |
+|---|---|---|---|
+| Conditions test only the low 32 bits of a whole number (`CmudTruth32`) | Any number that is not 0 is true: `#IF (4294967296)` runs the true block. | Only the low 32 bits count: 4294967296 is false, 4294967297 is true. `!4294967296` is still 0. | [[#IF]], [[#ELSEIF]], [[#SWITCH]], [[#WHILE]], [[#UNTIL]], [[%if]], [[%switch]], `AND`, `OR` |
+| `//name` paths reach only packages, modules and windows (`CmudPackagePaths`) | `@//Combat/hp` also reads `hp` from an ordinary top-level class `Combat`. | `@//Combat/hp` is empty unless `Combat` is a package, module or window. | Variable references and assignments (see [Variables](variables.md#classes)) |
+| %iskey counts keys in hash order (`CmudIskeyOrder`) | The key's place in the table: `%iskey("Name=Zugg|Level=20",level)` is 2. | The key's place in cMUD's hash order: the same call is 1. Missing keys are 0 either way. | [[%iskey]] |
+| Whole numbers beyond 2^53 lose digits (`CmudBigNumbers`) | `+`, `-` and `*` are exact up to 2^63: `9007199254740992+1` is `9007199254740993`. | Once the result passes 2^53 it is worked out in floating point (`9007199254740992`), a result past 2^63 is 0, and digits after the 17th print as zeros (`1234567890123456789*1` is `1234567890123456600`). Near 2^63 cMUD prints garbled digits (`9223372036854772G00`), which aMUD does not copy. | `+`, `-`, `*` in any expression, [[#ADD]], [[#MATH]], [[%eval]] |
+| {X\|@t.hp} changes @t.hp (`CmudListInPlace`) | A braced list only builds a list: `#SHOW {X|@t.hp}` shows `X|50`. | A braced list holding a key or item reference (`@t.hp`, `@list.1`) also adds the other items to that member: `#SHOW {X|@t.hp}` shows `50|X`, and `t.hp` becomes `50|X`. | Any braced argument or value: [[#SHOW]], [[#WRITE]], [[#ECHO]], [[#SAY]], [[#VARIABLE]], `name = {...}` |
+| Stored function results are expanded again (`CmudReexpandResults`) | An assignment stores what the function returned: `zr = %upper("@zv")` stores `@ZV`. | The result is expanded again and its end trimmed: `zr = %upper("@zv")` stores `@zv`'s value, `zr = %upper("%1")` stores nothing, `%concat("@zv","x")` reads `@zvx`. A quoted value (`zr = "@zv"`) is not affected. | `name = %func(...)`, [[#VARIABLE]], [[#TEMPVAR]] |
+
+See [Breaking changes](breaking-changes.md#by-design) for why aMUD differs.
 
 ## Quick reference
 

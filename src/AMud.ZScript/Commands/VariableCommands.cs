@@ -214,7 +214,7 @@ internal static partial class CommandRegistrations
         var amount = c.Expr(1);
         ZValue result;
         if ((current.IsNumeric || current.IsEmpty) && amount.IsNumeric)
-            result = Evaluator.Apply(BinaryOp.Add, current.IsEmpty ? ZValue.FromInteger(0) : current, amount);
+            result = c.Engine.Evaluator.Apply(BinaryOp.Add, current.IsEmpty ? ZValue.FromInteger(0) : current, amount, c.Frame);
         else result = ZValue.FromString(current.AsString() + amount.AsString());
         c.Interp.AssignTarget(target, result, c.Frame);
         return Flow.Normal;

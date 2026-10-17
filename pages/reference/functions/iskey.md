@@ -32,3 +32,7 @@ Shows the value of the `Level` key when the record has one.
 #SHOW %iskey("Name=Zugg|Level=20", level)
 ```
 Shows `2`.
+
+## Differences from cMUD
+
+- The number is the key's place in the table: `%iskey("Name=Zugg|Level=20",level)` is 2. cMUD 3.34 gives the key's place in its internal hash order instead (1 here); both are 0 for a missing key. aMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **%iskey counts keys in hash order** (`CmudIskeyOrder`) on, and in a package that runs as cMUD.

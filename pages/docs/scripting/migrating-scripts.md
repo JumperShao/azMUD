@@ -63,7 +63,11 @@ conversion report points these out.
 
 ## From cMUD
 
-Scripts written for cMUD 3.34 should run as they are. These are the differences you may notice.
+Scripts written for cMUD 3.34 should run as they are. These are the differences you may notice. Commands and functions
+aMUD dropped (DDE, COM, the Windows Script Host and others) are listed in
+[What aMUD leaves out](../getting-started/not-in-amud.md); a script that uses them still loads, but those lines do
+nothing. Packages from cMUD run with cMUD 3.34's bugs turned on; see
+[cMUD compatibility switches](expressions.md#cmud-compatibility-switches).
 
 ### Deliberate differences
 

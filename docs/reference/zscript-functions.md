@@ -276,7 +276,6 @@ Merged from two sources in the help database: the `categories=` tag on each func
 
 **Not assigned to any category by the help** (26): `%autohide`, `%bitset`, `%bittest`, `%colorsyntax`, `%dbkey`, `%hexcolor`, `%hexnum`, `%hexstr`, `%htmldecode`, `%htmlencode`, `%iconstate`, `%json`, `%line`, `%list`, `%nextroom`, `%parsenumbers`, `%portalenable`, `%priority`, `%quoteregex`, `%ref`, `%rgb`, `%roommob`, `%roomobj`, `%sql`, `%sqldb`, `%url`
 
-
 ---
 
 ## 4. Alphabetical function reference
@@ -918,6 +917,8 @@ The help still uses it where it is needed:
 
 UNVERIFIED: whether "brackets" in that text means `(...)` or the zMUD `[...]` syntax, which another help article says was removed. The examples use `(...)`.
 
+**cMUD Compatibility:** cMUD 3.34 works out whole-number `+`, `-` and `*` in floating point past 2^53 and gives 0 past 2^63 (VERIFIED). aMUD is exact unless `CmudBigNumbers` is on or the script is in a package that runs as cMUD (language reference §5).
+
 ### %exec
 **Syntax:** `%exec(string)`
 
@@ -1116,6 +1117,8 @@ Examples:
 
 All parameters are ExpressionStore. UNVERIFIED: whether only the chosen branch is evaluated (section 1.4).
 Note: in `"%1"="darker"`, `%1` inside quotes is expanded in the help's own example, even though the help elsewhere says variable references are not expanded within quotes. UNVERIFIED: `%1..%99` inside quoted strings within expressions may be a special case, or the example predates the change.
+
+**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). aMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
 
 ### %insert
 **Syntax:** `%insert(item,string,start)`
@@ -2245,6 +2248,8 @@ The help text for the `\n` example is internally inconsistent. It shows `"\n \z"
 
 Example: with `a=10`, `%switch(@a=1,"a is one",@a < 0,"a is negative",@a=10,"a is ten",@a >= 10,"a is ge ten")` = `a is ten`.
 "Note that you can implement an "else" clause at the end by using an expression of "1" or true." UNVERIFIED: the result when nothing matches (presumably empty).
+
+**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). aMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
 
 ### %threadid
 **Syntax:** `%threadid(_name_)`

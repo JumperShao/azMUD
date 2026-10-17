@@ -34,3 +34,6 @@ Shows the line, and any trigger on `coins` fires.
 ```
 Shows each key and value of a record on its own line, such as `Name = Zugg`.
 
+## Differences from cMUD
+
+- A braced value that lists a key or item reference only builds the list: `{X|@t.hp}` is `X|50`. In cMUD 3.34 it also adds the other items to that member, so `t.hp` becomes `50|X` and so does the list. aMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **{X|@t.hp} changes @t.hp** (`CmudListInPlace`) on, and in a package that runs as cMUD.

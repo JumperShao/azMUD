@@ -49,7 +49,10 @@ You can assign the same way: `char.name = Zugg`, `list.2 = ring`. `@a.@b` does n
 ### Classes
 
 Settings live in classes. A variable can name its class in the path: `@combat/hp` is `hp` in the class `combat`, `@/hp` is the
-top level, and `@./hp` the current class. `@//Package/Class/name` starts at a package. A plain `@hp` looks in the running
+top level, and `@./hp` the current class. `@//Package/Class/name` starts at a package, module or window, and in aMUD also at an ordinary top-level class (in cMUD 3.34
+`@//Combat/hp` is empty when `Combat` is an ordinary class; the
+[cMUD compatibility switch](expressions.md#cmud-compatibility-switches) `CmudPackagePaths` and packages that run as
+cMUD do the same). A plain `@hp` looks in the running
 setting's class, then its parents, then everywhere that is enabled. A variable in a disabled class is hidden unless you give
 the full path.
 
