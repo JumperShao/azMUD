@@ -135,7 +135,7 @@ public sealed class FunctionCoverageDTests : ScriptTestBase, IDisposable
         Assert.Equal("10|2|3|2", EvalText("%dblist(Dam,Weapons)"));
     }
 
-    [Fact(Skip = "BUG: pages/reference/functions/dblist.md says empty values are left out and a column with no values gives an empty list; aMUD returns '1||3|0' for Hit (club has none) and '|||' for an unknown column")]
+    [Fact]
     public void DbList_LeavesOutEmptyValues()
     {
         CreateEquipment();
