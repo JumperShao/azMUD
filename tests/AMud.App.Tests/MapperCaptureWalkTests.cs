@@ -115,6 +115,10 @@ public class MapperCaptureWalkTests
             p.Options[SessionMapper.RoomOptionKey] = MapDatabase.Load(p.MapFile!).RoomsByVnum(1001).Single().Id.ToString();
         });
         var map = h.Mapper.Map!;
+        // Each move waits for the last response's prompt: the loopback MUD sends the next room straight after it, with no
+        // line break, so a move sent before the prompt arrives puts the room's name on the prompt's line (seen on Linux CI).
+        Task Prompted() => Ui.WaitUntil(() => h.ViewModel.Output.Prompt?.Text.StartsWith("<100hp", StringComparison.Ordinal) == true,
+            what: "the prompt");
         Assert.True(h.Mapper.TextCaptureActive);
         Assert.Equal(1001, h.CurrentVnum);
 
@@ -123,6 +127,7 @@ public class MapperCaptureWalkTests
         Assert.Equal("Market Street", map.Tracker.LastObservation!.Name);
         Assert.Equal("Colourful stalls line both sides of the street.", map.Tracker.LastObservation.Description);
         Assert.Equal("Text", map.Tracker.LastObservation.Source);
+        await Prompted();
         h.ViewModel.Input.Submit("north");
         try { await Ui.WaitUntil(() => h.CurrentVnum == 1012, what: "text room north"); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -134,6 +139,7 @@ public class MapperCaptureWalkTests
         }
 
         // "look" (no move) keeps the location; the room paragraph is recognised again.
+        await Prompted();
         h.ViewModel.Input.Submit("look");
         await Ui.WaitUntil(() => Moves(h, "look") == 1);
         await Task.Delay(100);
@@ -143,6 +149,7 @@ public class MapperCaptureWalkTests
         // The Library has no exit north: "Alas, you cannot go that way." cancels the move, even in Map mode.
         h.MapperView.Mode = MapperMode.Map;
         var rooms = map.NumRooms;
+        await Prompted();
         h.ViewModel.Input.Submit("north");
         await Ui.WaitUntil(() => Moves(h, "north") == 2 && map.Tracker.Queue.Count == 0, what: "failed move cancelled");
         await Task.Delay(100);
@@ -151,12 +158,14 @@ public class MapperCaptureWalkTests
         Assert.Equal(rooms, map.NumRooms); // no room was created to the north
 
         // Tracking carries on in sync: south goes back to Market Street.
+        await Prompted();
         h.ViewModel.Input.Submit("south");
         await Ui.WaitUntil(() => h.CurrentVnum == 1004, what: "back south");
         Assert.Equal(rooms, map.NumRooms);
 
         // #NOMAP: a trigger on the room name hides the line from the mapper; the capture then finds no room name.
         h.MapperView.Mode = MapperMode.Follow;
+        await Prompted();
         h.ViewModel.Input.Submit("#TRIGGER {^Town Square} {#NOMAP}");
         h.ViewModel.Input.Submit("west");
         await Ui.WaitUntil(() => Moves(h, "west") == 1);
