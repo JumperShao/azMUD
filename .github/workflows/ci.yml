@@ -59,15 +59,42 @@ jobs:
 
       # Tests that need the git-ignored references/ folder skip themselves.
       - name: Test
+        id: test
+        continue-on-error: true
         run: >
           dotnet test AMud.slnx -c Release --no-build
           --logger trx --results-directory TestResults
           --blame-hang-timeout 10m
+
+      # Avalonia's headless runner sets up a fresh application before each test, and that set-up now and then touches the
+      # previous one's render loop from the wrong thread ("The calling thread cannot access this object because a
+      # different thread owns it"), failing whichever test comes next. The failed tests run once more: a real failure
+      # fails again, and a run with no failed test to retry (a crash or hang) stays failed.
+      - name: Retry failed tests once
+        if: steps.test.outcome == 'failure'
+        shell: bash
+        run: |
+          py=$(command -v python3 || command -v python)
+          filter=$("$py" - <<'PY'
+          import glob, re, xml.etree.ElementTree as ET
+          names = set()
+          for f in glob.glob("TestResults/**/*.trx", recursive=True):
+              for r in ET.parse(f).getroot().iter():
+                  if r.tag.endswith("UnitTestResult") and r.get("outcome") == "Failed":
+                      names.add(re.sub(r"\(.*$", "", r.get("testName", "")))
+          print("|".join("FullyQualifiedName~" + n for n in sorted(names) if n))
+          PY
+          )
+          if [ -z "$filter" ]; then echo "The test run failed without a failed test to retry"; exit 1; fi
+          echo "Retrying: $filter"
+          dotnet test AMud.slnx -c Release --no-build --logger trx --results-directory TestResults-retry --blame-hang-timeout 10m --filter "$filter"
 
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results-${{ matrix.os }}
-          path: TestResults/**/*.trx
+          path: |
+            TestResults/**/*.trx
+            TestResults-retry/**/*.trx
           if-no-files-found: warn
