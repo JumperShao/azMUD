@@ -203,10 +203,11 @@ internal static partial class FunctionRegistrations
     {
         var v = c.Engine.Variables.Find(c.Text(0).TrimStart('@'), c.Frame);
         if (v is null) return ZValue.Null;
-        var current = VarTypeCode(v.Type);
+        var current = VarTypeName(v.Type);
         if (c.Has(1))
         {
-            v.Type = c.Int(1) switch
+            var requested = c.Text(1).Trim().ToLowerInvariant();
+            v.Type = (long.TryParse(requested, out var code) ? code : Array.IndexOf(VarTypeNames, requested)) switch
             {
                 1 => VariableType.Integer,
                 2 => VariableType.ExpandedString,
@@ -222,6 +223,14 @@ internal static partial class FunctionRegistrations
         }
         return current;
     }
+
+    /// <summary>
+    /// The names cMUD 3.34's %vartype returns, by type code (its XML <c>type</c> names in lower case: "auto", "literal",
+    /// "record"...). Setting a type takes a name or a code.
+    /// </summary>
+    private static readonly string[] VarTypeNames = ["auto", "integer", "string", "literal", "stringlist", "record", "array", "float", "com"];
+
+    internal static string VarTypeName(VariableType type) => VarTypeNames[VarTypeCode(type)];
 
     /// <summary>The cMUD <c>%vartype</c> code of a variable type.</summary>
     internal static int VarTypeCode(VariableType type) => type switch

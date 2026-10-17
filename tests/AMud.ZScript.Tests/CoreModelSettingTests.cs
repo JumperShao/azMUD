@@ -77,7 +77,7 @@ public sealed class CoreModelSettingTests : ScriptTestBase
         Assert.Equal("3", EvalText("@MySum(1,2)"));
         Run("#SHOW @MySum(1,2)");
         Assert.Equal("1+2", Host.Shown.Last());
-        Assert.Equal("2", EvalText("%vartype(MySum)"));
+        Assert.Equal("string", EvalText("%vartype(MySum)"));
     }
 
     [Fact]
@@ -97,25 +97,29 @@ public sealed class CoreModelSettingTests : ScriptTestBase
     }
 
     [Fact]
-    public void VarType_UsesCmudCodes()
+    public void VarType_GivesCmudNames_AndTakesCodesOrNames()
     {
         Run("a = 1;b = \"@a+1\";#VARFUNC c {1}");
-        Assert.Equal("0", EvalText("%vartype(a)"));
-        Assert.Equal("3", EvalText("%vartype(b)"));
-        Assert.Equal("2", EvalText("%vartype(c)"));
+        // cMUD 3.34 returns the type names of its XML files: auto, literal, record...
+        Assert.Equal("auto", EvalText("%vartype(a)"));
+        Assert.Equal("literal", EvalText("%vartype(b)"));
+        Assert.Equal("string", EvalText("%vartype(c)"));
+        Assert.Equal("", EvalText("%vartype(nosuch)"));
         Run("#CALL %vartype(a,2)");
         Assert.Equal(VariableType.ExpandedString, Find("a").Type);
         Run("#CALL %vartype(a,3)");
         Assert.Equal(VariableType.String, Find("a").Type);
         Run("#CALL %vartype(a,6)");
         Assert.Equal(VariableType.Array, Find("a").Type);
-        Assert.Equal("6", EvalText("%vartype(a)"));
+        Assert.Equal("array", EvalText("%vartype(a)"));
         Run("#CALL %vartype(a,8)");
-        Assert.Equal("8", EvalText("%vartype(a)"));
+        Assert.Equal("com", EvalText("%vartype(a)"));
+        Run("#CALL %vartype(a,stringlist)");
+        Assert.Equal(VariableType.StringList, Find("a").Type);
         Find("a").Type = VariableType.Json;
-        Assert.Equal("5", EvalText("%vartype(a)"));
+        Assert.Equal("record", EvalText("%vartype(a)"));
         Find("a").Type = VariableType.Expression;
-        Assert.Equal("2", EvalText("%vartype(a)"));
+        Assert.Equal("string", EvalText("%vartype(a)"));
     }
 
     private Variable Find(string name) => Profile.All<Variable>().Single(v => v.Name == name);
@@ -453,7 +457,7 @@ public sealed class CoreModelSettingTests : ScriptTestBase
         Assert.Equal(["forward", "forward", "back"], Host.Sent);
         Assert.Null(Engine.Directions.Get('n'));
         Assert.Null(Engine.Directions.Get('x'));
-        Assert.Equal("f2b", EvalText("%pathreverse(2fb)"));
+        Assert.Equal(".f2b", EvalText("%pathreverse(2fb)"));
         var t = Engine.Compile("^go %t$", TriggerPatternType.ZMud, false);
         Assert.Matches(t, "go fw");
         Assert.DoesNotMatch(t, "go north");

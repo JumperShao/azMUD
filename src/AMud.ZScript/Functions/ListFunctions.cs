@@ -60,8 +60,14 @@ internal static partial class FunctionRegistrations
         {
             var list = c.Value(2).AsList().Clone();
             var n = c.Int(1);
+            // cMUD 3.34: item 0 goes in front, and an item past the end pads the list with empty items.
             if (n >= 1 && n <= list.Count) list[(int)n - 1] = c.Value(0);
-            else if (n == list.Count + 1) list.Add(c.Value(0));
+            else if (n == 0) list.Insert(0, c.Value(0));
+            else if (n > list.Count && n <= 100_000)
+            {
+                while (list.Count < n - 1) list.Add(ZValue.Empty);
+                list.Add(c.Value(0));
+            }
             return ZValue.FromList(list);
         });
         F("pop", c =>
@@ -77,7 +83,10 @@ internal static partial class FunctionRegistrations
         });
         F("sort", c =>
         {
-            var items = c.Value(0).AsList().OrderBy(i => i.AsString(), StringComparer.OrdinalIgnoreCase);
+            // cMUD 3.34 reads whole-number items as numbers (008 becomes 8) but still sorts as text: {10|9|100} gives 10|100|9.
+            var items = c.Value(0).AsList()
+                .Select(i => ZNumber.TryParse(i.AsString(), out var n) && !n.IsFloat ? ZValue.FromInteger(n.Integer) : i)
+                .OrderBy(i => i.AsString(), StringComparer.OrdinalIgnoreCase);
             var sorted = c.Has(1) && c.Bool(1) ? items.Reverse() : items;
             return ZValue.FromList(new ZList(sorted.ToList()));
         });

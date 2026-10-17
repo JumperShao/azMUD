@@ -12,7 +12,8 @@ namespace AMud.ZScript.Runtime;
 /// Operator semantics (docs/reference/zscript-language.md §5): "if all parameters of the operation are numeric,
 /// then a numeric operation is used, otherwise a string operation is used". Integer operands give integer results
 /// (<c>5/2</c> = 2); a float operand gives a float result. <c>+</c> concatenates when either side is not numeric.
-/// String comparisons are case-insensitive. <c>AND</c>/<c>OR</c> short-circuit and give 1 or 0.
+/// A quoted literal is never numeric (cMUD 3.34). String comparisons are case-sensitive. <c>AND</c>/<c>OR</c>
+/// short-circuit and give 1 or 0.
 /// </remarks>
 internal sealed class Evaluator
 {
@@ -188,6 +189,10 @@ internal sealed class Evaluator
             if (index >= args.Count) return "";
             return string.Join(' ', args.Skip(Math.Max(1, index)));
         }
+        // In a pattern trigger, %0 is the captured text, not the whole match (cMUD 3.34: empty for a pattern without
+        // parentheses, %1 for ^PT2 (*)$). With several captures they are joined with spaces, as an alias's %0.
+        if (index == 0 && f.Context.Source is Trigger { TriggerType: TriggerConditionType.Pattern, PatternType: TriggerPatternType.ZMud })
+            return string.Join(' ', args.Skip(1));
         return index < args.Count ? ZValue.FromString(args[index]) : ZValue.Empty;
     }
 
@@ -277,30 +282,51 @@ internal sealed class Evaluator
                 return ZValue.FromBool(Eval(b.Left, f).AsBool() && Eval(b.Right, f).AsBool());
             case BinaryOp.Or:
                 return ZValue.FromBool(Eval(b.Left, f).AsBool() || Eval(b.Right, f).AsBool());
-            case BinaryOp.Equal or BinaryOp.NotEqual when b.Left is ConstantWordExpr || b.Right is ConstantWordExpr:
-            {
-                var l = Eval(b.Left, f);
-                var r = Eval(b.Right, f);
-                var equal = WordEquals(b.Left, l, b.Right, r) ?? Compare(l, r) == 0;
-                return ZValue.FromBool(b.Op == BinaryOp.Equal ? equal : !equal);
-            }
             case BinaryOp.Match or BinaryOp.NotMatch:
-                var matched = Match(Eval(b.Left, f).AsString(), Eval(b.Right, f).AsString(), f);
-                return ZValue.FromBool(b.Op == BinaryOp.Match ? matched : !matched);
+            {
+                // cMUD 3.34: =~ gives the position of the match (1-based), 0 when it does not match.
+                var position = Match(Eval(b.Left, f).AsString(), Eval(b.Right, f).AsString(), f);
+                return b.Op == BinaryOp.Match ? ZValue.FromInteger(position) : ZValue.FromBool(position == 0);
+            }
+            case not (BinaryOp.Xor or BinaryOp.And or BinaryOp.Or) when IsQuotedLiteral(b.Left) || IsQuotedLiteral(b.Right):
+                return ApplyQuoted(b, Eval(b.Left, f), Eval(b.Right, f));
         }
         return Apply(b.Op, Eval(b.Left, f), Eval(b.Right, f));
     }
 
-    /// <summary>
-    /// A constant word (<c>on</c>, <c>yes</c>...) compared with a text that is not a number: equal when the text is a word of
-    /// the same group. Null when the numeric comparison applies.
-    /// </summary>
-    private static bool? WordEquals(Expr leftExpr, ZValue left, Expr rightExpr, ZValue right)
+    private static bool IsQuotedLiteral(Expr e) => e switch
     {
-        var (word, other) = leftExpr is ConstantWordExpr lw ? (lw, right) : rightExpr is ConstantWordExpr rw ? (rw, left) : (null, left);
-        if (word is null || other.IsNumeric || other.Kind is not (ZValueKind.String or ZValueKind.Null)) return null;
-        var text = other.AsString();
-        return word.Value ? ConstantWordExpr.IsTrueWord(text) : ConstantWordExpr.IsFalseWord(text);
+        LiteralExpr l => l.IsQuoted,
+        SubExpressionExpr s => IsQuotedLiteral(s.Inner),
+        _ => false,
+    };
+
+    /// <summary>
+    /// An operator with a quoted literal operand: the literal is text, never a number (cMUD 3.34). Comparisons compare the
+    /// text (a number literal as written: <c>"2"=2.0</c> is 0), <c>+</c> concatenates (<c>1+"2"</c> is 12), and the other
+    /// arithmetic operators read the literal as 0 (<c>"2"*"3"</c> and <c>"10"/"4"</c> are 0).
+    /// </summary>
+    private static ZValue ApplyQuoted(BinaryExpr b, ZValue l, ZValue r)
+    {
+        static string Text(Expr e, ZValue v) => e is LiteralExpr { SourceText: { } s } ? s : v.AsString();
+        static ZNumber Number(Expr e, ZValue v) => IsQuotedLiteral(e) ? new ZNumber(0) : v.AsNumber();
+        if (b.Op == BinaryOp.Add) return ZValue.FromString(l.AsString() + r.AsString());
+        if (b.Op is BinaryOp.Equal or BinaryOp.NotEqual or BinaryOp.Less or BinaryOp.Greater or BinaryOp.LessOrEqual or BinaryOp.GreaterOrEqual)
+        {
+            var cmp = string.CompareOrdinal(Text(b.Left, l), Text(b.Right, r));
+            return ZValue.FromBool(b.Op switch
+            {
+                BinaryOp.Equal => cmp == 0,
+                BinaryOp.NotEqual => cmp != 0,
+                BinaryOp.Less => cmp < 0,
+                BinaryOp.Greater => cmp > 0,
+                BinaryOp.LessOrEqual => cmp <= 0,
+                _ => cmp >= 0,
+            });
+        }
+        var divisor = Number(b.Right, r);
+        if (b.Op is BinaryOp.Divide or BinaryOp.Modulo && divisor.AsDouble == 0) return ZValue.FromInteger(0);
+        return Arith(b.Op, Number(b.Left, l), divisor);
     }
 
     /// <summary>Applies a binary operator to two values.</summary>
@@ -315,17 +341,17 @@ internal sealed class Evaluator
             case BinaryOp.Or:
                 return ZValue.FromBool(l.AsBool() || r.AsBool());
             case BinaryOp.Equal:
-                return ZValue.FromBool(Compare(l, r) == 0);
+                return ZValue.FromBool(CompareOperands(l, r) == 0);
             case BinaryOp.NotEqual:
-                return ZValue.FromBool(Compare(l, r) != 0);
+                return ZValue.FromBool(CompareOperands(l, r) != 0);
             case BinaryOp.Less:
-                return ZValue.FromBool(Compare(l, r) < 0);
+                return ZValue.FromBool(CompareOperands(l, r) < 0);
             case BinaryOp.Greater:
-                return ZValue.FromBool(Compare(l, r) > 0);
+                return ZValue.FromBool(CompareOperands(l, r) > 0);
             case BinaryOp.LessOrEqual:
-                return ZValue.FromBool(Compare(l, r) <= 0);
+                return ZValue.FromBool(CompareOperands(l, r) <= 0);
             case BinaryOp.GreaterOrEqual:
-                return ZValue.FromBool(Compare(l, r) >= 0);
+                return ZValue.FromBool(CompareOperands(l, r) >= 0);
             case BinaryOp.Add:
                 if (!l.TryGetNumber(out var la) || !r.TryGetNumber(out var ra))
                     return ZValue.FromString(l.AsString() + r.AsString());
@@ -361,7 +387,21 @@ internal sealed class Evaluator
         };
     }
 
-    /// <summary>Compares numerically when both values are numeric, else as case-insensitive strings.</summary>
+    /// <summary>
+    /// The comparison operators: numerically when both values are numeric, else as case-sensitive (ordinal) strings
+    /// (cMUD 3.34: <c>abc=ABC</c> is 0, and <c>"a"&lt;"B"</c> is 0).
+    /// </summary>
+    public static int CompareOperands(ZValue l, ZValue r)
+    {
+        if (l.TryGetNumber(out var a) && r.TryGetNumber(out var b))
+        {
+            if (!a.IsFloat && !b.IsFloat) return a.Integer.CompareTo(b.Integer);
+            return a.AsDouble.CompareTo(b.AsDouble);
+        }
+        return string.CompareOrdinal(l.AsString(), r.AsString());
+    }
+
+    /// <summary>Orders values (sorting, %min/%max): numerically when both are numeric, else as case-insensitive strings.</summary>
     public static int Compare(ZValue l, ZValue r)
     {
         if (l.TryGetNumber(out var a) && r.TryGetNumber(out var b))
@@ -372,12 +412,12 @@ internal sealed class Evaluator
         return string.Compare(l.AsString(), r.AsString(), StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary><c>=~</c>: matches a zScript pattern, saving captures for <c>%pat</c>.</summary>
-    private bool Match(string text, string pattern, ExecutionFrame f)
+    /// <summary><c>=~</c>: matches a zScript pattern, saving captures for <c>%pat</c>. Returns the 1-based match position, or 0.</summary>
+    private int Match(string text, string pattern, ExecutionFrame f)
     {
         var regex = _engine.Patterns.CompileZMud(pattern, caseSensitive: false);
         var m = regex.Match(text);
-        if (!m.Success) return false;
+        if (!m.Success) return 0;
         var captures = new List<string>();
         for (var g = 0; g < m.Groups.Count; g++)
         {
@@ -388,7 +428,7 @@ internal sealed class Evaluator
         }
         f.PatCaptures = captures;
         _engine.AssignPatternCaptures(m, f);
-        return true;
+        return m.Index + 1;
     }
 
     // ================================================================== templates
@@ -456,23 +496,23 @@ internal sealed class Evaluator
         ArgForm.Value => a.Raw,
         ArgForm.Quoted => ScriptParser.DecodeQuoted(a.Content, 0, a.Content.Length, '~'),
         ArgForm.Brace => Render(a.ContentTemplate, f),
-        _ => Render(a.Template, f),
+        _ => InBareArg(a, true, () => Render(a.Template, f)).AsString(),
     };
 
     /// <summary>Like <see cref="ArgText"/> but keeps the type of a single reference (e.g. a list variable).</summary>
-    public ZValue ArgValue(Arg a, ExecutionFrame f) => a.Form switch
+    public ZValue ArgValue(Arg a, ExecutionFrame f, bool commandArg = true) => a.Form switch
     {
         ArgForm.Value => ZValue.FromString(a.Raw),
         ArgForm.Quoted => ZValue.FromString(ArgText(a, f)),
         ArgForm.Brace => TemplateValue(a.ContentTemplate, f),
-        _ => TemplateValue(a.Template, f),
+        _ => InBareArg(a, commandArg, () => TemplateValue(a.Template, f)),
     };
 
     /// <summary>
     /// An expression-kind argument: <c>(expr)</c> and bare words are evaluated, <c>{...}</c> is expanded but not
     /// evaluated, and <c>"..."</c> is literal.
     /// </summary>
-    public ZValue ArgExpr(Arg a, ExecutionFrame f)
+    public ZValue ArgExpr(Arg a, ExecutionFrame f, bool commandArg = true)
     {
         switch (a.Form)
         {
@@ -480,7 +520,7 @@ internal sealed class Evaluator
                 return ZValue.FromString(a.Raw);
             case ArgForm.Quoted:
             case ArgForm.Brace:
-                return ArgValue(a, f);
+                return ArgValue(a, f, commandArg);
             case ArgForm.Paren:
                 if (a.Expression is { } pe)
                 {
@@ -490,8 +530,8 @@ internal sealed class Evaluator
                 }
                 return ZValue.FromString(Render(a.Template, f));
             default:
-                if (a.Expression is { } e) return Eval(e, f);
-                return ArgValue(a, f);
+                if (a.Expression is { } e) return InBareArg(a, commandArg, () => Eval(e, f));
+                return ArgValue(a, f, commandArg);
         }
     }
 
@@ -527,6 +567,82 @@ internal sealed class Evaluator
             if (a.Expression is { } e) return Eval(e, f);
             return ZValue.FromString(Render(a.Template, f));
         }
+        if (_bareCommandArg == 0 && kind.IsText() && HasLooseSpace(a.Template, kind == ParamKind.List))
+            return ZValue.FromString(RenderWithoutSpaces(a.Template, f, kind == ParamKind.List));
         return TemplateValue(a.Template, f);
+    }
+
+    /// <summary>
+    /// Depth of bare command arguments being evaluated. cMUD 3.34 parses an unquoted function argument as an
+    /// expression, so the spaces in its text go (<c>%upper(a b)</c> is "AB", and in a list argument
+    /// <c>{kill orc|b c}</c> is "killorc|bc"), except in a bare command argument (<c>#VAR v %upper(a b)</c> is "A B").
+    /// </summary>
+    private int _bareCommandArg;
+
+    /// <summary>
+    /// True if the template has whitespace in its literal text outside parentheses (and, for a list, inside a braced
+    /// list). Text in parentheses keeps its spaces: <c>%pathexpand(.3n;.(port aylor)2e)</c>.
+    /// </summary>
+    private static bool HasLooseSpace(TextTemplate t, bool list)
+    {
+        var depth = 0;
+        foreach (var p in t.Parts)
+        {
+            if (p is LiteralPart l)
+            {
+                foreach (var ch in l.Text)
+                {
+                    if (ch == '(') depth++;
+                    else if (ch == ')' && depth > 0) depth--;
+                    else if (depth == 0 && char.IsWhiteSpace(ch)) return true;
+                }
+            }
+            else if (p is BracedPart b && list && IsBracedList(b) && HasLooseSpace(b.Inner, list)) return true;
+        }
+        return false;
+    }
+
+    private static bool IsBracedList(BracedPart b) => b.Inner.Parts.Any(i => i is LiteralPart il && il.Text.Contains('|'));
+
+    private string RenderWithoutSpaces(TextTemplate t, ExecutionFrame f, bool list)
+    {
+        var sb = new StringBuilder();
+        var depth = 0;
+        foreach (var part in t.Parts)
+        {
+            switch (part)
+            {
+                case LiteralPart l:
+                    foreach (var ch in l.Text)
+                    {
+                        if (ch == '(') depth++;
+                        else if (ch == ')' && depth > 0) depth--;
+                        else if (depth == 0 && char.IsWhiteSpace(ch)) continue;
+                        sb.Append(ch);
+                    }
+                    break;
+                case BracedPart b when list && IsBracedList(b):
+                    sb.Append(RenderWithoutSpaces(b.Inner, f, list));
+                    break;
+                default:
+                    RenderInto(sb, new TextTemplate([part]), f, mud: false);
+                    break;
+            }
+        }
+        return sb.ToString();
+    }
+
+    private ZValue InBareArg(Arg a, bool commandArg, Func<ZValue> evaluate)
+    {
+        if (!commandArg || a.Form != ArgForm.Bare) return evaluate();
+        _bareCommandArg++;
+        try
+        {
+            return evaluate();
+        }
+        finally
+        {
+            _bareCommandArg--;
+        }
     }
 }

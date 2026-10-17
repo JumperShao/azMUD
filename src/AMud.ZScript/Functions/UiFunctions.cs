@@ -272,32 +272,38 @@ internal static partial class FunctionRegistrations
         var options = e.Profile.Options;
         var key = "pref." + id;
         string? newValue = c.Count > 1 ? c.Text(1) : null;
-        if (e.Host?.Ui?.Preference(id, newValue) is { } uiPrevious) return uiPrevious;
-        var previous = EnginePreference(e, id, newValue) ?? options.GetValueOrDefault(key) ?? "";
+        // cMUD 3.34 returns the value the preference has after the call: %pref(HistoryNum,20) is 20.
+        if (e.Host?.Ui?.Preference(id, newValue) is { } uiPrevious)
+            return newValue is null ? uiPrevious : e.Host.Ui.Preference(id, null) ?? newValue;
+        if (EnginePreference(e, id, newValue) is { } previous)
+            return newValue is null ? previous : EnginePreference(e, id, null) ?? "";
         if (newValue is not null) options[key] = newValue;
-        return previous;
+        return options.GetValueOrDefault(key) ?? "";
     }
 
     /// <summary>Reads (and optionally sets) a preference implemented by the engine; null if it is not one of those.</summary>
     private static string? EnginePreference(ZScriptEngine e, string id, string? value)
     {
         var syntax = e.Profile.Syntax;
-        char? Char() => string.IsNullOrEmpty(value) ? null : value[0];
+        // Character preferences are character codes (cMUD 3.34: %pref(iClassChar) is 47, and %pref(iHistChar,"$")
+        // leaves the character as it was).
+        char? Char() => long.TryParse(value, out var code) && code is > 0 and <= char.MaxValue ? (char)code : null;
+        static string Code(char ch) => ((int)ch).ToString(CultureInfo.InvariantCulture);
         string Bool(bool b) => b ? "1" : "0";
         bool IsTrue() => value is not null && (value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase) || value.Equals("yes", StringComparison.OrdinalIgnoreCase));
         string? previous;
         switch (id.ToLowerInvariant())
         {
-            case "icomchar": previous = syntax.CommandChar.ToString(); if (Char() is { } a) syntax.CommandChar = a; return previous;
-            case "isepchar": previous = syntax.SeparatorChar.ToString(); if (Char() is { } b) syntax.SeparatorChar = b; return previous;
-            case "ivarchar": previous = syntax.VariableChar.ToString(); if (Char() is { } v) syntax.VariableChar = v; return previous;
-            case "iparamchar": previous = syntax.ParamChar.ToString(); if (Char() is { } p) syntax.ParamChar = syntax.FunctionChar = p; return previous;
-            case "imovechar": previous = syntax.SpeedwalkChar.ToString(); if (Char() is { } m) syntax.SpeedwalkChar = m; return previous;
-            case "iquotechar": previous = syntax.EscapeChar.ToString(); if (Char() is { } q) syntax.EscapeChar = syntax.VerbatimChar = q; return previous;
-            case "ihistchar": previous = e.HistoryChar.ToString(); if (Char() is { } h) e.HistoryChar = h; return previous;
-            case "ifocuschar": previous = e.FocusChar.ToString(); if (Char() is { } f) e.FocusChar = f; return previous;
-            case "imapdirchar": previous = e.MapDirChar.ToString(); if (Char() is { } d) e.MapDirChar = d; return previous;
-            case "iclasschar": previous = e.ClassChar.ToString(); if (Char() is { } k) e.ClassChar = k; return previous;
+            case "icomchar": previous = Code(syntax.CommandChar); if (Char() is { } a) syntax.CommandChar = a; return previous;
+            case "isepchar": previous = Code(syntax.SeparatorChar); if (Char() is { } b) syntax.SeparatorChar = b; return previous;
+            case "ivarchar": previous = Code(syntax.VariableChar); if (Char() is { } v) syntax.VariableChar = v; return previous;
+            case "iparamchar": previous = Code(syntax.ParamChar); if (Char() is { } p) syntax.ParamChar = syntax.FunctionChar = p; return previous;
+            case "imovechar": previous = Code(syntax.SpeedwalkChar); if (Char() is { } m) syntax.SpeedwalkChar = m; return previous;
+            case "iquotechar": previous = Code(syntax.EscapeChar); if (Char() is { } q) syntax.EscapeChar = syntax.VerbatimChar = q; return previous;
+            case "ihistchar": previous = Code(e.HistoryChar); if (Char() is { } h) e.HistoryChar = h; return previous;
+            case "ifocuschar": previous = Code(e.FocusChar); if (Char() is { } f) e.FocusChar = f; return previous;
+            case "imapdirchar": previous = Code(e.MapDirChar); if (Char() is { } d) e.MapDirChar = d; return previous;
+            case "iclasschar": previous = Code(e.ClassChar); if (Char() is { } k) e.ClassChar = k; return previous;
             case "historynum":
                 previous = e.History.Capacity.ToString(CultureInfo.InvariantCulture);
                 if (int.TryParse(value, out var n) && n > 0) e.History.Capacity = n;

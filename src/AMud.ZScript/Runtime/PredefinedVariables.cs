@@ -30,8 +30,8 @@ internal sealed class PredefinedVariables
             case "context": return f.Source?.Parent?.Name ?? "";
             case "module": return ModuleOf(f.Source);
             case "version": return _e.Options.CompatibleVersion;
-            case "i" or "repeatnum": return f.CurrentLoop()?.Value ?? ZValue.Null;
-            case "j": return f.CurrentLoop(1)?.Value ?? ZValue.Null;
+            case "i" or "repeatnum": return f.OuterLoop()?.Value ?? ZValue.Null;
+            case "j": return f.OuterLoop(1)?.Value ?? ZValue.Null;
             case "key": return f.CurrentDbLoop()?.Key ?? ZValue.Null;
             case "val": return f.CurrentDbLoop()?.Val ?? ZValue.Null;
             case "line" or "trigger": return f.Line?.Line.Text ?? History(_e.LastLines, 0);

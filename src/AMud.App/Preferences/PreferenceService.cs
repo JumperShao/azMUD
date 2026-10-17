@@ -224,6 +224,13 @@ public sealed class PreferenceService
     {
         if (Catalog.Find(name) is not { } d) return null;
         var previous = Get(d, profile);
+        if (d.Kind == PreferenceKind.Char)
+        {
+            // Scripts see a character preference as its character code, as cMUD 3.34 does (%pref(iComChar) is 35);
+            // a value that is not a code leaves it as it is.
+            previous = previous is { Length: > 0 } p ? ((int)p[0]).ToString(System.Globalization.CultureInfo.InvariantCulture) : previous;
+            value = int.TryParse(value, out var code) && code is > 0 and <= char.MaxValue ? ((char)code).ToString() : null;
+        }
         if (value is not null)
         {
             var target = d.Scope == PreferenceScope.App ? null : profile;

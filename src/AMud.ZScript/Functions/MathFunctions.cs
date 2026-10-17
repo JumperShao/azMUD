@@ -19,8 +19,9 @@ internal static partial class FunctionRegistrations
         F("round", c =>
         {
             var v = c.Value(0).AsDouble();
-            if (c.Has(1)) return Math.Round(v, (int)Math.Clamp(c.Int(1), 0, 15), MidpointRounding.AwayFromZero);
-            return (long)Math.Round(v, MidpointRounding.AwayFromZero);
+            // Banker's rounding, as cMUD 3.34 (Delphi Round): %round(2.5) is 2 and %round(3.5) is 4.
+            if (c.Has(1)) return Math.Round(v, (int)Math.Clamp(c.Int(1), 0, 15), MidpointRounding.ToEven);
+            return (long)Math.Round(v, MidpointRounding.ToEven);
         });
         Ext("trunc", "Expression", c => c.Value(0).AsInteger(), "aMUD extension (zMUD compatibility): same as %int");
         F("norm", c => Math.Round(c.Value(0).AsDouble(), 6));

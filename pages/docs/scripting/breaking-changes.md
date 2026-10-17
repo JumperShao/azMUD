@@ -54,7 +54,8 @@ these features.
 - **[[%yesno]] without buttons shows Yes, No and Cancel**; Cancel gives 0, like No.
 - **Regular expressions: `\a`, `\h` and `\p` mean a letter, a hex digit and `|`**, as in cMUD's [[#REGEX]] help
   (before, `\h` was a space or tab, as in PCRE). This applies to [[#REGEX]], [[%regex]] and [[%subregex]].
-- **[[%dicedev]] uses cMUD's formula** (`%dicedev(2d6+2)` is 2.04, as in cMUD's help).
+- **[[%dicedev]] uses cMUD's formula**, in single precision and not rounded, as cMUD 3.34 gives it: `%dicedev(2d6+2)` is
+  2.04124140739441 (cMUD's help rounds it to 2.04).
 - **[[%format]] returns empty for a field with a letter that is not a format type**, as cMUD's "any error … return
   null".
 - **[[#SEND]] with a file adds the prefix and suffix to each line**, exactly as written (no space is added).
@@ -62,6 +63,57 @@ these features.
   even when the map has a room type of that number. Use [[%roomtype]] to set a room's type by number or name, and
   [[%roomforceentry]], [[%roompause]] and [[%roomdonotenter]] for the flags.
 - **Force Entry is stored as cMUD's room flag (bit 4)**, read from and written to cMUD maps as cMUD does.
+
+### Expressions (checked against cMUD 3.34 itself)
+
+aMUD ran the same scripts through cMUD 3.34 and aMUD side by side. These rules now follow what cMUD did, where the help
+was silent or said otherwise.
+
+- **A quoted literal is text, never a number.** `"2"*"3"` is 0, `1+"2"` is 12, `"1.5"+1` is 1.51, `"2"=2.0` is 0 and
+  `"10">"9"` compares text (0). A variable that holds `5` is still a number: with `zn = "5"`, `@zn+1` is 6. *Look for*
+  numbers written in quotes in expressions, such as `#IF (@count > "10")`; drop the quotes.
+- **Text comparisons are case-sensitive.** `abc=ABC` is 0, `"a"<"B"` is 0 (character codes), and
+  `#IF (@class = "cleric")` is false when `@class` is `Cleric`. *Look for* comparisons with text in a different case;
+  compare [[%lower]] of both sides.
+- **Only `true` and `false` are constants** (1 and 0, in any case). `yes`, `no`, `on` and `off` are ordinary words:
+  `#IF (no)` is true, `1 = yes` is 0, `%if(1,yes,no)` is `yes`, and `#VAR v true` stores 1. *Look for* conditions
+  like `#IF (@flag = on)` written for values such as `yes` or `1`.
+- **XOR binds tighter than AND and OR**: `1 xor 0 and 0` is 0, `1 or 1 xor 1` is 1.
+- **`=~` gives the position of the match** (`"abc" =~ "c"` is 3), still 0 when it does not match. There is no `!~`
+  operator: use `!("abc" =~ "z")`.
+- **An unquoted function argument loses its spaces in an expression**, because cMUD reads it as an expression:
+  `%upper(a b)` is `AB`, and in `zr = %additem(x,{kill orc|b c})` the braced list becomes `killorc|bc`. As a bare
+  command argument the spaces stay (`#VAR zr %upper(a b)` is `A B`), and quoted or `{braced}` text keeps them
+  (`%upper("a b")`). *Look for* function arguments with spaces and no quotes; quote them.
+- **In a trigger, `%0` is the captured text**: empty for a pattern without parentheses, `%1` for `^hp (*)$`. Use
+  [[%line]] for the whole line.
+- **`%i` is the outermost loop's counter and `%j` the next one in**, for [[#LOOP]] and [[#FORALL]]. *Look for* nested
+  loops that use `%i` for the inner loop; use `%j` there.
+
+### Functions and commands (checked against cMUD 3.34 itself)
+
+- [[%round]] rounds halves to the even number: `%round(2.5)` is 2, `%round(-2.5)` is -2.
+- [[%isnumber]] is 0 for a number with a decimal point (`%isnumber(1.5)`); use [[%isfloat]] for those.
+- [[%numwords]] and [[%word]] count every single space: `%numwords("a b  c")` is 4 and `%word("a  b",2)` is empty.
+- [[%begins]] and [[%ends]] are case-sensitive, and `%begins(x,"")` is 0.
+- [[%vartype]] returns the type's name (`auto`, `literal`, `stringlist`, `record`...) and "" for no variable; it
+  still sets a type from a number or a name.
+- [[%pref]] returns the value after the call (`%pref(HistoryNum,20)` is 20), and the character preferences are
+  character codes: `%pref(iClassChar)` is 47, and `%pref(iComChar,35)` sets `#`.
+- [[%pathcompress]] and [[%pathreverse]] start with the speedwalk character (`.3new`), and a command after directions
+  starts a new speedwalk: `.4e;.(escape storm)es`. Map paths ([[%pathfrom]], [[%walk]]) are written the same way.
+- [[%roomexit]] lists every exit of the room, unexplored ones included.
+- [[%reversedir]] gives the reverse direction's command (`%reversedir(ne)` is `sw`), not its speedwalk letter.
+- [[%sort]] reads whole numbers as numbers (`008` becomes `8`) but still sorts as text.
+- [[%replaceitem]] with item 0 puts the item in front, and past the end pads the list with empty items.
+- [[%concat]] gives a number when the result is a whole number (`%concat("00",5678)` is 5678); [[%stripq]] removes
+  only the surrounding quotes; `%ascii("")` is empty; [[%dice]] of text that is not a dice roll is 1.
+- [[%time]] with no format writes the full day name (`Saturday October 17, 2026 2:49:59 pm`).
+- Database functions such as [[%find]] return empty when no database is open, and the script goes on. [[#READ]] goes
+  on with the next line after an error.
+- `#VAR zr 1 and 0` takes the extra words as the default value and class (class `0` is no class), so it sets `zr` to 1.
+- `#EXEC {#WRITE 1 {two words}}` keeps the inner braces.
+- `[%w ]` and the other wildcards work inside a trigger range: `^name ([%w ]) end$`.
 
 ### Smaller changes
 

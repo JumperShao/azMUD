@@ -208,7 +208,7 @@ public sealed class MoreCommandTests : ScriptTestBase
         Run("#CALL %arrset(a,5,\"new\");#SHOWARR a");
         // As the %arrset help shows it: <Array: 1, "test", "hello", "", "", "new">.
         Assert.Equal("a: <Array: 1, \"test\", \"hello\", \"\", \"\", \"new\">", Host.Echoes.Last());
-        Assert.Equal("6", EvalText("%vartype(a)"));
+        Assert.Equal("array", EvalText("%vartype(a)"));
     }
 
     [Fact]

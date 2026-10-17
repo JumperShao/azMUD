@@ -240,7 +240,7 @@ public sealed class VariableCommandTests : ScriptTestBase
     public void VarType_Function()
     {
         Run("a=1;#CALL %vartype(a,7)");
-        Assert.Equal("7", EvalText("%vartype(a)"));
+        Assert.Equal("float", EvalText("%vartype(a)"));
         Assert.Equal("0.5", EvalText("@a/2"));
     }
 

@@ -1590,6 +1590,7 @@ Entry layout:
 **Semantics**
 
 - Expands the argument (variables and functions) and executes the result as a command line or script.
+- A `{braced}` argument keeps its inner braces and quotes: `#EXEC {#WRITE 1 {P13 two words}}` writes `P13 two words` (VERIFIED in cMUD 3.34).
 - It bypasses the compile cache, so it is slower.
 - Security warning: do not `#EXEC` untrusted MUD text. Anchor trigger patterns with `^`.
 
@@ -1736,6 +1737,7 @@ Entry layout:
 **Semantics**
 
 - Loops through the `|`-separated items of the list. Each item is assigned to `%i`, and the commands are executed.
+- Nested loops: `%i` is the **outermost** loop's value and `%j` the next one in. `#FORALL {a|b} {#LOOP 2 {#SHOW %i %j}}` shows `a 1`, `a 2`, `b 1`, `b 2` (VERIFIED in cMUD 3.34).
 - In cMUD the command body must start with a command. `{%i}` alone does not send the item (see 1.3); use `{#exec %i}`.
 
 **Example:** `list="sword|ring|shield"` then `#FORALL @list {repair %i}`
@@ -2346,7 +2348,7 @@ Entry layout:
 - A single negative value counts from -1 down: `#LOOP -3` gives -1 -2 -3.
 - The range may contain variables (`#LOO @num {...}`).
 - `%repeatnum` is the same as `%i`.
-- UNVERIFIED how nested loops expose outer indices; `%i` is the innermost loop.
+- Nested loops: `%i` is the **outermost** loop's counter and `%j` the next one in. `#LOOP 2 {#LOOP 3 {#SHOW %i %j}}` shows i=1 with j=1,2,3, then i=2 with j=1,2,3 (VERIFIED in cMUD 3.34).
 
 **Examples**
 
@@ -3281,7 +3283,7 @@ Entry layout:
 
 **Semantics**
 
-- **Script form:** reads the named file line by line and executes each line as if typed.
+- **Script form:** reads the named file line by line and executes each line as if typed. An error in one line is reported and the next line runs (VERIFIED in cMUD 3.34).
 - **File-number form** (file opened with `#FILE`):
   - For slots 1-5 (text), *recnum* is a line number. 0 or omitted reads the next sequential line.
   - For slots 6-10 (structured), *recnum* is the record number. 0 or omitted reads the next record.
@@ -4962,7 +4964,9 @@ Alternatives: `varname = value`, `varname := value`.
   - `(@a+1)` stores 3.
   - Bare and parenthesized values are Auto-typed.
 - *defaultval* is the value restored at load or `#RESET`. `_nodef` or omitting it means no default.
-- *classname* is the class to create the variable in.
+- *classname* is the class to create the variable in. Class `0` means no class, as in `#CLASS 0`.
+- Extra words after a bare value are these arguments, not part of the value: `#VAR zr 1 and 0` sets `zr` to 1 (default `and`, class `0`), and `#VAR zr2 hello world foo` sets `zr2` to `hello` and creates class `foo` (VERIFIED in cMUD 3.34).
+- A function call as the bare value keeps the spaces of its unquoted arguments: `#VAR zr %upper(a b)` is `A B`, where `zr = %upper(a b)` is `AB` (VERIFIED; language reference §4).
 - With no arguments, all variables are listed. With only a name, its value is shown; v3 shows the JSON form for lists and tables.
 - **Existing-variable search:** `#VAR` modifies an existing variable of that name, found by search, rather than creating a new one. `#VAR ./name value` (or `#NEWVAR`) forces creation in the current class.
 - **Class paths in names:**

@@ -45,27 +45,27 @@ public sealed class FunctionCoverageMToZTests : ScriptTestBase
     [InlineData("%subchar(\"abc\",\"b\",\"X\")", "aXc")]
     [InlineData("%stripansi(\"plain\")", "plain")]
     // lists
-    [InlineData("%sort({123|ab|45|008|789|ABC|ab cd|def|9})", "008|123|45|789|9|ab|ab cd|ABC|def")]
-    [InlineData("%sort({123|ab|45|008|789|ABC|ab cd|def|9}, 1)", "def|ABC|ab cd|ab|9|789|45|123|008")]
+    [InlineData("%sort({123|ab|45|008|789|ABC|ab cd|def|9})", "123|45|789|8|9|ab|ab cd|ABC|def")] // cMUD 3.34: numbers read as numbers (008 is 8), sorted as text
+    [InlineData("%sort({123|ab|45|008|789|ABC|ab cd|def|9}, 1)", "def|ABC|ab cd|ab|9|8|789|45|123")]
     [InlineData("%sort({10|9|100})", "10|100|9")]
     [InlineData("%sort(\"\")", "")]
-    [InlineData("%replaceitem(\"kill dwarf\", 1, {kill orc|kill goblin|kill orc})", "kill dwarf|kill goblin|kill orc")]
+    [InlineData("%replaceitem(\"kill dwarf\", 1, {kill orc|kill goblin|kill orc})", "kill dwarf|killgoblin|killorc")] // the braced list loses its spaces
     [InlineData("%replaceitem(\"rest\", 4, {a|b|c})", "a|b|c|rest")]
-    [InlineData("%replaceitem(\"x\", 0, {a|b|c})", "a|b|c")]
-    [InlineData("%replaceitem(\"x\", 9, {a|b|c})", "a|b|c")]
+    [InlineData("%replaceitem(\"x\", 0, {a|b|c})", "x|a|b|c")] // cMUD 3.34: 0 goes in front
+    [InlineData("%replaceitem(\"x\", 9, {a|b|c})", "a|b|c||||||x")] // and past the end pads
     [InlineData("%replaceitem(\"x\", -1, {a|b|c})", "a|b|c")]
     // conditionals
     [InlineData("%switch(1=2, \"one\", 2=2, \"two\", 1, \"other\")", "two")]
     [InlineData("%switch(1=2, \"one\", 1, \"fallback\")", "fallback")]
     [InlineData("%switch(1=2, \"one\")", "")]
     // paths
-    [InlineData("%pathcompress(\"n|n|n|e|w\")", "3new")]
-    [InlineData("%pathcompress(\"n|open door|n\")", "n(open door)n")]
+    [InlineData("%pathcompress(\"n|n|n|e|w\")", ".3new")]
+    [InlineData("%pathcompress(\"n|open door|n\")", ".n;.(open door)n")] // cMUD 3.34: a command after directions starts a new speedwalk
     [InlineData("%pathexpand(\"3nwe;open door;n\")", "n|n|n|w|e|open door|n")]
     [InlineData("%pathexpand(\"2s(open gate;enter)\")", "s|s|open gate|enter")]
     [InlineData("%pathexpand(\"\")", "")]
-    [InlineData("%pathreverse(\"3ens\")", "ns3w")]
-    [InlineData("%pathreverse(\"2s2wn\")", "s2e2n")]
+    [InlineData("%pathreverse(\"3ens\")", ".ns3w")]
+    [InlineData("%pathreverse(\"2s2wn\")", ".s2e2n")]
     [InlineData("%reversedir(north)", "s")]
     [InlineData("%reversedir(n)", "s")]
     [InlineData("%reversedir(north, 1)", "south")]

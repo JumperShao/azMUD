@@ -407,17 +407,9 @@ internal sealed class Interpreter
 
     // ================================================================== assignment
 
-    /// <summary>
-    /// True for a bare argument that is exactly one of the constant words <c>true yes on false no off</c>. cMUD treats
-    /// such a value of #VAR or an assignment as the word itself (<c>#VAR people john mary joseph</c> stores the word
-    /// john), so <c>#VAR autoloot on</c> stores "on"; in larger expressions and conditions the words are 1 and 0.
-    /// </summary>
-    public static bool IsBareConstantWord(Arg a) =>
-        a.Form == ArgForm.Bare && a.Raw.Trim().ToLowerInvariant() is "true" or "yes" or "on" or "false" or "no" or "off";
-
     private void Assign(AssignmentStatement a, ExecutionFrame f)
     {
-        var value = IsBareConstantWord(a.Value) ? ZValue.FromString(a.Value.Raw.Trim()) : Ev.ArgExpr(a.Value, f);
+        var value = Ev.ArgExpr(a.Value, f, commandArg: false);
         VariableType? type = a.Value.Form switch
         {
             ArgForm.Quoted => VariableType.String,

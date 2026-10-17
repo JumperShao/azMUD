@@ -31,7 +31,7 @@ All of these can be changed per session (Preferences > Scripting > Special Chara
 | Char | Name | Role |
 |---|---|---|
 | `#` | Command char | Starts a command: `#ECHO hi` |
-| `;` | Separator | Separates statements. The help says: "never put any spaces around the ; character", because text such as `;)` can be read as a smiley. |
+| `;` | Separator | Separates statements. The help says: "never put any spaces around the ; character", because text such as `;)` can be read as a smiley. A `_` (or any character a name starts with) after `;` is not a smiley: `k = 1;_k = 3` is two statements (VERIFIED in cMUD 3.34). |
 | `@` | Variable char | Reads a variable (`@hp`) or calls a user function (`@f(1,2)`) |
 | `%` | Parameter char | Starts a function (`%len(...)`), a predefined variable (`%char`), or a parameter (`%1`, `%-1`) |
 | `$` | (not configurable) | Local variable or named parameter: `$x` |
@@ -98,7 +98,7 @@ References expand at run time, when the statement or argument is evaluated. Prec
 | `%{name}` | Delimited predefined variable: `%{i}.corpse`. Without braces, `%i.corpse` means field `corpse` of record `i`. |
 | `%1`..`%99` | Alias, event or function arguments, or trigger captures (§9) |
 | `%-1`..`%-99` | "the parameter plus all text following it": `%-1` = all arguments, `%-2` = from the second argument on. `%params` / `%params(n)` are the function forms. |
-| `%0` | The whole matched text / whole argument string. See `zscript-functions.md` §2 (UNVERIFIED details). |
+| `%0` | In an alias, the whole argument string. In a trigger, the captured text: empty for a pattern without parentheses, `%1` for `^PT2 (*)$` (VERIFIED in cMUD 3.34; aMUD joins several captures with spaces, UNVERIFIED). Use `%line` for the whole line. |
 | `%t1`..`%t99` | Captures from any trigger state (multi-state triggers) |
 | `%x1`..`%x99` | Start/end column positions of the captures |
 | `$name` | Local variable or named parameter |
@@ -113,6 +113,7 @@ Rules:
 - **Result insertion**: an expansion is spliced in place with no separator: `%ansi(red)Hello`, `hp:@hp`.
 - **Local variables expand immediately when used to build settings.** `$spell="heal";#ALIAS $spell {cast $spell}` creates alias `heal` with the script `cast heal`. This is the cMUD replacement for zMUD's `<...>` immediate expansion (help, "[] and <> syntax removed"; the forum confirms it for #TRIGGER, #ALIAS, #FUNCTION and #EVENT).
 - `%expand(text,level)` and `%eval(expr)` give explicit control. `#EXEC`/`%exec` compile a string at run time.
+- **Unquoted function arguments lose their spaces** (VERIFIED in cMUD 3.34). cMUD parses an unquoted function argument as an expression, where adjacent words join: `%upper(a b)` is `AB`, `%len(a b)` is 2 and `%proper(hELLO wORLD)` is `Helloworld`, also inside braced text (`#WRITE 1 {[%upper(a b)]}`). In a list argument (`%additem`, `%delitem`, `%replaceitem`) a braced list loses them too: `zr = %additem(x,{kill orc|b c})` gives `killorc|bc|x`. They stay in quoted text (`%upper("a b")`), in a braced argument without `|` (`%upper({a b})`), inside parentheses (`%pathexpand(.(port aylor)2e)`), in variable values, and when the function call is a bare command argument: `#VAR zr %upper(a b)` and `#VAR zr %additem(x,{kill orc|b c})` keep them.
 
 ## 5. Expressions
 
@@ -126,13 +127,15 @@ Expressions appear in `(...)`, in `#IF`/`#WHILE`/`#UNTIL`/`#SWITCH` conditions, 
 | 2 | `*`, `/` (integer division when both operands are integers; "Any fraction is discarded"), `\` (modulus) |
 | 3 | `+` (numeric add, or **string concatenation** if either operand is non-numeric), `-` |
 | 4 | `=` (equal), `>`, `<`, `>=`, `<=`, `<>` / `!=` (not equal), `=~` / `LIKE` (string matches zScript pattern; captures are available through `%pat(n)`) |
+| 4½ | `XOR` (logical). The help lists it after OR, but in cMUD 3.34 it binds tighter than AND and OR: `1 xor 0 and 0` is 0, `1 or 1 xor 1` is 1 (VERIFIED) |
 | 5 | `&&`, `AND` (logical) |
 | 6 | `\|\|`, `OR` (logical) |
-| 6? | `XOR` (listed after OR; its level is UNVERIFIED, treat it like OR) |
 
 - Parentheses override precedence.
-- "If all parameters of the operation are numeric, then a numeric operation is used, otherwise a string operation is used." String comparisons are **case-insensitive** (UNVERIFIED; this is the behaviour inherited from zMUD).
-- Constants: `true` `yes` `on` = 1; `false` `no` `off` = 0. Truthiness: 0 and the empty string are false (INFERRED).
+- "If all parameters of the operation are numeric, then a numeric operation is used, otherwise a string operation is used." String comparisons are **case-sensitive**, by character code: `abc=ABC` is 0 and `"a"<"B"` is 0 (VERIFIED in cMUD 3.34; zMUD ignored case).
+- **A quoted literal is text, never a number** (VERIFIED in cMUD 3.34): `"2"*"3"` is 0 (text counts as 0; `"10"/"4"` is 0 too), `1+"2"` is `12`, `"1.5"+1` is `1.51`, `"2"=2.0` is 0 (the number as written) and `"10">"9"` is 0 (text). A value that comes from a variable is still a number when it reads as one: with `zn = "5"`, `@zn+1` is 6 and `@zn = 5` is true; `@zn > "10"` compares text.
+- Constants: `true` = 1 and `false` = 0, in any case (VERIFIED). `yes`, `no`, `on` and `off` are **not** constants in cMUD 3.34: they are words, so `#IF (no)` is true, `1 = yes` is 0, `yes+1` is `yes1` and `%if(1,yes,no)` is `yes`. Truthiness: 0 (also `"0"`, `0.0`) and the empty string are false; any other text, `" "` included, is true (VERIFIED).
+- `=~` gives the **position** of the match (`"abc" =~ "c"` is 3), 0 when it does not match (VERIFIED). cMUD 3.34 has no `!~` operator (a line using it does not compile).
 - **Short-circuit**: `AND`/`OR` stop evaluating once the result is known (help, "Expression optimization").
 - `AND`, `OR`, `XOR` and `NOT` are logical. Use `%bitand`, `%bitor`, `%bitxor`, `%bitnot` and `%bitshift` for bitwise operations.
 - In cMUD, `|` and `&` are **not** OR/AND (help, "AND OR operators changed"). `|` is the string-list separator.
@@ -171,7 +174,7 @@ A string list or record assigned from a braced literal becomes a list or record:
 
 ### 7.2 Types (help, "Variable Types"; pkg `subkind`)
 
-`0` Auto, `1` Integer, `2` String expanded, `3` String literal, `4` String list, `5` Database record (table), `6` Array (COM), `7` Float, `8` COM object. Read or set the type with `%vartype(name[,type])`.
+`0` Auto, `1` Integer, `2` String expanded, `3` String literal, `4` String list, `5` Database record (table), `6` Array (COM), `7` Float, `8` COM object. Read or set the type with `%vartype(name[,type])`. In cMUD 3.34 `%vartype` returns the type's name, as its XML files write it in lower case: `auto`, `integer`, `string`, `literal`, `stringlist`, `record`, `array`, `float`, `com`, and "" for no variable (VERIFIED for auto, literal and record).
 
 - **String list**: items separated by `|`. An item containing `|` is double-quoted (`"Personal|Clan"`). Index items with `%item(list,n)` (1-based) or `@list.n`. Membership: `%ismember`. Loop with `#FORALL list {... %i ...}`.
 - **Record (table / database variable)**: `key=value|key=value`. Read with `%db(@r,key)`, `@r.key`, or `%rec.key` for the current database record. Write with `#ADDKEY r key value`, `r.key = value`, or `#VAR r.key value`. Loop with `#LOOPDB @r {%key %val}`. The help warns: "Do NOT attempt to create a database variable using the concat function". `@r.@k` does not work; use `%db(@r,@k)`.
@@ -213,7 +216,7 @@ cMUD compiles zScript patterns to PCRE internally ("CMUD Patterns are compiled i
 | `%q` | like `%p`, but also matches at the start or end of the line |
 | `%t` | a direction command (one of the configured direction words) |
 | `%e` | the ESC character (for ANSI-colour patterns; needs the ANSI trigger option) |
-| `[range]` | one or more characters from the set: `[abc]`, `[a-c]` |
+| `[range]` | one or more characters from the set: `[abc]`, `[a-c]`. Wildcards work inside: `^PT1 ([%w ]) end$` matches `PT1 ab cd end` with `%1` = `ab cd` (VERIFIED in cMUD 3.34; aMUD takes `%d %w %a %s %x %p`). |
 | `^` | anchors at the start of the line |
 | `$` | anchors at the end of the line. `$` on its own matches a blank line; `$` in the middle of a pattern matches a line boundary (multi-line pattern) |
 | `(pattern)` | capture into `%1..%99`, numbered by counting `(` from the left. Nesting is allowed. |

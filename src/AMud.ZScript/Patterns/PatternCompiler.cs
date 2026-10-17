@@ -436,11 +436,29 @@ public sealed class PatternCompiler
                 sb.Append('\\').Append(c);
                 continue;
             }
+            // Wildcard classes inside a range (cMUD 3.34: [%w ] matches "ab cd").
+            if (c == '%' && i + 1 < content.Length && PercentClass(content[i + 1]) is { } cls)
+            {
+                sb.Append(cls);
+                i++;
+                continue;
+            }
             if (c is '\\' or '[' or ']' or '^') sb.Append('\\');
             sb.Append(c);
         }
         return sb.Append(']').ToString();
     }
+
+    private static string? PercentClass(char k) => char.ToLowerInvariant(k) switch
+    {
+        'd' => @"\d",
+        'w' => "a-zA-Z",
+        'a' => "a-zA-Z0-9",
+        's' => @"\s",
+        'x' => @"\S",
+        'p' => @"\p{P}\p{S}",
+        _ => null,
+    };
 
     private static int FindClassClose(string p, int open, int end)
     {

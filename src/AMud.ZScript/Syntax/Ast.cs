@@ -266,6 +266,15 @@ public abstract class Expr : Node;
 public sealed class LiteralExpr(ZValue value) : Expr
 {
     public ZValue Value { get; } = value;
+
+    /// <summary>
+    /// A <c>"..."</c> string. cMUD 3.34 never reads a quoted literal as a number: <c>"2"*"3"</c> is 0, <c>1+"2"</c> is 12
+    /// and <c>"10"&gt;"9"</c> compares text.
+    /// </summary>
+    public bool IsQuoted { get; init; }
+
+    /// <summary>A number as written (<c>2.0</c>), which is what a comparison with a quoted string compares.</summary>
+    public string? SourceText { get; init; }
 }
 
 /// <summary>A bare word in an expression (evaluates to itself as a string).</summary>
@@ -312,9 +321,6 @@ public sealed class ConstantWordExpr(string word, bool value) : Expr
     public string Word { get; } = word;
     public bool Value { get; } = value;
 
-    public static bool IsTrueWord(string s) => s.Trim().ToLowerInvariant() is "true" or "yes" or "on";
-
-    public static bool IsFalseWord(string s) => s.Trim().ToLowerInvariant() is "false" or "no" or "off";
 }
 
 /// <summary>A parenthesised sub-expression; its value is kept for <c>%exp(n)</c> (numbered in order of the parentheses).</summary>

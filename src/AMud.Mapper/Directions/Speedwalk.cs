@@ -78,6 +78,10 @@ public static class Speedwalk
     /// </summary>
     public static IReadOnlyList<string> Parse(string path, DirectionTable dirs, char movementChar = '.')
     {
+        // Several speedwalks separated by ;. (what Format writes when a command follows directions: .2n;.(enter portal)w).
+        var segments = SplitTopLevel(path).ToList();
+        if (segments.Count > 1 && segments.Skip(1).All(s => s.TrimStart().StartsWith(movementChar)))
+            return segments.SelectMany(s => Parse(s, dirs, movementChar)).ToList();
         var result = new List<string>();
         if (!TryTokenize(path, dirs, out var tokens, movementChar, allowUnknownChars: true)) return [path.Trim()];
         foreach (var t in tokens)
@@ -124,6 +128,7 @@ public static class Speedwalk
         if (leadingChar is { } lc) sb.Append(lc);
         var runChar = '\0';
         var runCount = 0;
+        var afterDirection = false;
 
         void Flush()
         {
@@ -144,6 +149,7 @@ public static class Speedwalk
             var def = cmd.Contains(';') ? null : dirs.ForCommand(cmd);
             if (def is not null && def.SpeedwalkChar != '\0' && !char.IsAsciiDigit(def.SpeedwalkChar))
             {
+                afterDirection = true;
                 if (def.SpeedwalkChar == runChar) runCount++;
                 else
                 {
@@ -155,6 +161,9 @@ public static class Speedwalk
             }
             Flush();
             runChar = '\0';
+            // A command after directions starts a new speedwalk, as cMUD 3.34 does: .4n4w;.(escape storm)es.
+            if (afterDirection && leadingChar is { } lead) sb.Append(';').Append(lead);
+            afterDirection = false;
             sb.Append('(').Append(cmd).Append(')');
         }
         Flush();

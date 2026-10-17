@@ -746,7 +746,6 @@ public sealed class ScriptParser
                 BinaryOp op;
                 if (Take("||")) op = BinaryOp.Or;
                 else if (AtWord("or")) { Pos += 2; op = BinaryOp.Or; }
-                else if (AtWord("xor")) { Pos += 3; op = BinaryOp.Xor; }
                 else if (p.ZMudLogicalOperators && Pos < end && _s[Pos] == '|' && (Pos + 1 >= end || _s[Pos + 1] != '|')) { Pos++; op = BinaryOp.Or; }
                 else return left;
                 var right = ParseAnd();
@@ -757,7 +756,7 @@ public sealed class ScriptParser
 
         private Expr? ParseAnd()
         {
-            var left = ParseComparison();
+            var left = ParseXor();
             if (left is null) return null;
             while (true)
             {
@@ -766,9 +765,25 @@ public sealed class ScriptParser
                 else if (AtWord("and")) Pos += 3;
                 else if (p.ZMudLogicalOperators && Pos < end && _s[Pos] == '&' && (Pos + 1 >= end || _s[Pos + 1] != '&')) Pos++;
                 else return left;
-                var right = ParseComparison();
+                var right = ParseXor();
                 if (right is null) return Fail("Missing operand after AND");
                 left = new BinaryExpr(BinaryOp.And, left, right);
+            }
+        }
+
+        /// <summary>XOR binds tighter than AND and OR (cMUD 3.34: <c>1 xor 0 and 0</c> is 0, <c>1 or 1 xor 1</c> is 1).</summary>
+        private Expr? ParseXor()
+        {
+            var left = ParseComparison();
+            if (left is null) return null;
+            while (true)
+            {
+                SkipSpace();
+                if (!AtWord("xor")) return left;
+                Pos += 3;
+                var right = ParseComparison();
+                if (right is null) return Fail("Missing operand after XOR");
+                left = new BinaryExpr(BinaryOp.Xor, left, right);
             }
         }
 
@@ -781,8 +796,7 @@ public sealed class ScriptParser
                 SkipSpace();
                 BinaryOp op;
                 if (Take("==")) op = BinaryOp.Equal;
-                else if (Take("=~")) op = BinaryOp.Match;
-                else if (Take("!~")) op = BinaryOp.NotMatch;
+                else if (Take("=~")) op = BinaryOp.Match; // (cMUD 3.34 has no !~)
                 else if (Take("!=") || Take("<>")) op = BinaryOp.NotEqual;
                 else if (Take("<=")) op = BinaryOp.LessOrEqual;
                 else if (Take(">=")) op = BinaryOp.GreaterOrEqual;
@@ -923,7 +937,7 @@ public sealed class ScriptParser
                 if (q < 0) return Fail("Missing closing quote");
                 var text = p.DecodeQuoted(Pos + 1, q);
                 Pos = q + 1;
-                return new LiteralExpr(ZValue.FromString(text)) { Offset = at, Length = Pos - at };
+                return new LiteralExpr(ZValue.FromString(text)) { IsQuoted = true, Offset = at, Length = Pos - at };
             }
             if (c == '{')
             {
@@ -969,7 +983,7 @@ public sealed class ScriptParser
                 }
                 var text = _s[ns..Pos];
                 return ZNumber.TryParse(text, out var n)
-                    ? new LiteralExpr(n.ToValue()) { Offset = ns, Length = Pos - ns }
+                    ? new LiteralExpr(n.ToValue()) { SourceText = text, Offset = ns, Length = Pos - ns }
                     : new WordExpr(text);
             }
             if (IsWordChar(c) || c == p._c.Escape) return ParseWord(allowSpecialStart: false);
@@ -1001,11 +1015,12 @@ public sealed class ScriptParser
             var word = sb.ToString();
             if (!Keywords.Contains(word))
             {
+                // cMUD 3.34: true and false (any case) are 1 and 0; yes, no, on and off are plain words.
                 switch (word.ToLowerInvariant())
                 {
-                    case "true" or "yes" or "on":
+                    case "true":
                         return new ConstantWordExpr(word, true) { Offset = ws, Length = Pos - ws };
-                    case "false" or "no" or "off":
+                    case "false":
                         return new ConstantWordExpr(word, false) { Offset = ws, Length = Pos - ws };
                 }
             }

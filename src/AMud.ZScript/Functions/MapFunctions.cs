@@ -219,9 +219,14 @@ internal static partial class FunctionRegistrations
             var to = state.Resolve(map, c.Text(c.Count >= 2 ? 1 : 0));
             return from < 0 || to < 0 ? ZValue.Empty : map.GetSpeedwalk(from, to) ?? "";
         });
-        F("pathexpand", c => ZValue.FromList(new ZList(c.Engine.Directions.Expand(c.Text(0).TrimStart('.')).Select(ZValue.FromString))));
-        F("pathcompress", c => c.Engine.Directions.Compress(c.Value(0).AsList().Strings));
-        F("pathreverse", c => c.Engine.Directions.Reverse(c.Text(0).TrimStart('.')));
+        F("pathexpand", c => ZValue.FromList(new ZList(c.Engine.Directions.Expand(c.Text(0).TrimStart('.'), keepLeadingCommand: true).Select(ZValue.FromString))));
+        // cMUD 3.34 starts both with the speedwalk character: %pathcompress(n|n) is .2n.
+        F("pathcompress", c =>
+        {
+            var sw = c.Engine.Profile.Syntax.SpeedwalkChar;
+            return sw + c.Engine.Directions.Compress(c.Value(0).AsList().Strings, ";" + sw);
+        });
+        F("pathreverse", c => c.Engine.Profile.Syntax.SpeedwalkChar + c.Engine.Directions.Reverse(c.Text(0).TrimStart('.')));
         F("reversedir", c =>
         {
             var dirs = c.Engine.Directions;
@@ -229,7 +234,8 @@ internal static partial class FunctionRegistrations
             var def = text.Length == 1 ? dirs.Get(text[0]) : dirs.FindByCommand(text);
             if (def?.Reverse is not { } rev || dirs.Get(rev) is not { } reverse) return ZValue.Empty;
             var full = c.Has(1) && c.Bool(1);
-            return full ? reverse.Commands.LastOrDefault() ?? rev.ToString() : reverse.Char.ToString();
+            // The reverse direction's first command (cMUD 3.34: %reversedir(ne) is "sw", not the speedwalk character "k").
+            return (full ? reverse.Commands.LastOrDefault() : reverse.Commands.FirstOrDefault()) ?? rev.ToString();
         });
         F("lastdir", c => Map(c)?.PendingMoves.FirstOrDefault() ?? "");
         F("nextdir", c => c.Engine.Speedwalk.NextStep ?? Map(c)?.PendingMoves.FirstOrDefault() ?? "");

@@ -28,7 +28,8 @@ internal static class Lexer
     {
         if (pos + 1 >= end) return false;
         var next = s[pos + 1];
-        if (!(char.IsPunctuation(next) || char.IsSymbol(next))) return false;
+        // `_` is connector punctuation but starts a name, so `k = 1;_k = 3` splits (cMUD 3.34 does).
+        if (!(char.IsPunctuation(next) || char.IsSymbol(next)) || next == '_') return false;
         if (next == chars.Command || next == chars.Speedwalk || next == chars.Escape || next == chars.Variable || next == chars.Direct
             || next == chars.Quote || next == chars.Param || next == chars.Separator) return false;
         return next is not ('{' or '}' or '"' or '$' or '!' or '/' or '&' or '[' or '<');

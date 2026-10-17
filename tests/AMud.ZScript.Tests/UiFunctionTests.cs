@@ -145,14 +145,24 @@ public sealed class UiFunctionTests : ScriptTestBase
     public void Pref_EnginePreferencesTakeEffect()
     {
         var ui = UseUi();
-        Assert.Equal("200", EvalText("%pref(HistoryNum,20)"));
+        // cMUD 3.34 returns the value after the call, and character preferences are character codes.
+        Assert.Equal("20", EvalText("%pref(HistoryNum,20)"));
         Assert.Equal(20, Engine.History.Capacity);
-        Assert.Equal("!", EvalText("%pref(iHistChar,\"$\")"));
+        Assert.Equal("36", EvalText("%pref(iHistChar,36)"));
         Assert.Equal('$', Engine.HistoryChar);
         // Others go to the UI and are kept in the profile options.
         Run("#CALL %pref(clock,0)");
         Assert.Equal("0", ui.Preferences["clock"]);
         Assert.Equal("0", EvalText("%pref(clock)"));
+    }
+
+    [Fact]
+    public void Pref_CharacterPreferencesAreCharacterCodes()
+    {
+        // cMUD 3.34: %pref(iClassChar) is 47, and %pref(iHistChar,"$") leaves the character as it was (33, "!").
+        Assert.Equal("47", EvalText("%pref(iClassChar)"));
+        Assert.Equal("33", EvalText("%pref(iHistChar,\"$\")"));
+        Assert.Equal('!', Engine.HistoryChar);
     }
 
     [Fact]
@@ -162,7 +172,7 @@ public sealed class UiFunctionTests : ScriptTestBase
         // its state nor keeps a pref.id copy.
         var ui = UseUi();
         ui.Preferences["iHistChar"] = "!";
-        Assert.Equal("!", EvalText("%pref(iHistChar,\"$\")"));
+        Assert.Equal("$", EvalText("%pref(iHistChar,\"$\")")); // the value after the call
         Assert.Equal("$", ui.Preferences["iHistChar"]);
         Assert.Equal('!', Engine.HistoryChar);
         Assert.False(Profile.Options.ContainsKey("pref.iHistChar"));

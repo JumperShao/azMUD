@@ -74,10 +74,8 @@ Scripts written for cMUD 3.34 should run as they are. These are the differences 
 | Threads | Threads are cooperative: they take turns on one script thread and switch at waits. Races can only happen across a wait. [[#SECTION]] still works. |
 | MUD text while a script runs | It is held while a long script has given way, and is processed at the next real wait, as in cMUD. Timers and typed commands still run. |
 | `*` in a pattern | Greedy. |
-| Text comparisons (`=`, `<`, `<>`) | Ignore case. |
 | Regular expressions | .NET's engine, not PCRE. A pattern needs balanced groups. cMUD's `\a` (letter), `\h` (hex digit) and `\p` (the `\|` character) work as in cMUD's help. |
 | Files | `#FILE`, `#READ`, `#SEND file`, `#HISTSAVE`, `#DEBUGFILE`, `#IMAGE`, `#LOAD`, SQL, record databases and downloads can only reach the session's **data folder**. cMUD accepted any path. |
-| `true`, `yes`, `on`, `false`, `no`, `off` as the whole value of `#VAR` | Stored as the word, so `#SAY @autoloot` still shows `on`. Comparisons with the constants still work. |
 | [[%eval]] | Also works out text that comes from a variable, such as a formula stored with `#VAR f {@hp*2}`. [[#VARFUNC]] and `@name()` are the better way to keep a formula. |
 | `#ECHO` and `#SAY` text | Fires triggers, as in cMUD. [[#PRINT]]'s text does not. Use [[#SHOW]] for text processed as if the MUD sent it. |
 | An expression with spaces in a command argument | Put it in parentheses: `#MATH x (@a * 2)`, `#EVALUATE (3 * 4)`. Without them, `#MATH` uses only the first word and `#EVALUATE` works out each word on its own. |

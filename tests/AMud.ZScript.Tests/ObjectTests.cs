@@ -106,12 +106,12 @@ public sealed class ObjectTests : ScriptTestBase
     [Fact]
     public void VariablesHoldingObjects()
     {
-        Assert.Equal("8", EvalText("%vartype(Msg)"));
+        Assert.Equal("com", EvalText("%vartype(Msg)"));
         Assert.Equal(VariableType.ComObject, Profile.All<Variable>().Single(v => v.Name == "Msg").Type);
         // Assigning a value releases the object (cMUD: #VAR Outlook "").
         Run("#VAR Msg \"\"");
         Assert.Equal("", Var("Msg"));
-        Assert.NotEqual("8", EvalText("%vartype(Msg)"));
+        Assert.NotEqual("com", EvalText("%vartype(Msg)"));
     }
 
     [Fact]

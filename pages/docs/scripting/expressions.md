@@ -32,6 +32,10 @@ A value is a number or text, and aMUD decides which when it uses it.
 
 When both sides of an operator are numbers, the operation is numeric. Otherwise it is on text.
 
+Text written in quotes is always text, even when it looks like a number: `"2"*"3"` is 0, `1+"2"` is `12`, and
+`"10" > "9"` compares text. A variable that holds a number is a number, however it was set: after `zn = "5"`,
+`@zn + 1` is 6.
+
 ```
 #EVALUATE (5 / 2)
 #EVALUATE (5.0 / 2)
@@ -56,9 +60,10 @@ Highest precedence first. Operators on the same line group left to right. Use pa
 | `*`, `/`, `\` | multiply, divide, remainder (`7\3` is 1, `-7\3` is -1) |
 | `+`, `-` | add and subtract. `+` joins text when either side is not a number. |
 | `=`, `==`, `<>`, `!=`, `<`, `>`, `<=`, `>=` | comparison |
-| `=~`, `LIKE`, `!~` | text matches (or does not match) a pattern |
+| `=~`, `LIKE` | text matches a pattern |
+| `XOR` | logical exclusive or |
 | `&&`, `AND` | logical and |
-| `\|\|`, `OR`, `XOR` | logical or, exclusive or |
+| `\|\|`, `OR` | logical or |
 
 ```
 #EVALUATE (2 + 3 * 4)
@@ -73,8 +78,10 @@ These show `14`, `20`, `1` and `3`.
 
 `=` compares. It does not assign. In an expression `@a = 1` asks whether `@a` is 1.
 
-- If both sides are numbers, they are compared as numbers: `10 > 9` is true, and so is `"10" > "9"`.
-- Otherwise they are compared as text, **ignoring case**: `"abc" = "ABC"` is true, `"abc" < "abd"` is true.
+- If both sides are numbers, they are compared as numbers: `10 > 9` is true. `"10" > "9"` is false, because quoted
+  values are text.
+- Otherwise they are compared as text, **case-sensitively**, by character code: `"abc" = "ABC"` is false,
+  `"abc" < "abd"` is true, and `"a" < "B"` is false. To ignore case, compare [[%lower]] of both sides.
 - The result is `1` for true and `0` for false.
 
 ```
@@ -122,19 +129,19 @@ Both show `Zugg Soft`.
 
 ### Constants
 
-The words `true`, `yes` and `on` are 1. The words `false`, `no` and `off` are 0.
+The words `true` and `false`, in any case, are 1 and 0. `yes`, `no`, `on` and `off` are ordinary words, as in cMUD:
+`#IF (no)` is true (the word is not empty), and `1 = yes` is false.
 
 ```
 #IF (@autoloot = on) {get all corpse}
 ```
 
-A bare word is stored as the word itself when you assign it (`autoloot = on` stores `on`), and a comparison with one
-of these constants matches any word of its group. So `(@autoloot = on)` is true when the variable holds `on`, `yes`, `true`
-or 1.
+This is true when the variable holds the word `on`. `autoloot = on` stores `on`, and `autoloot = true` stores 1.
 
 ### Matching a pattern
 
-`=~` (also written `LIKE`) tests text against a trigger pattern. `!~` is the opposite. The pattern uses the wildcards
+`=~` (also written `LIKE`) tests text against a trigger pattern. It gives the position where the match starts, or 0
+when there is none. There is no `!~`: write `!(text =~ pattern)`. The pattern uses the wildcards
 described in [Trigger patterns](patterns.md). The parts caught by parentheses are available afterwards as `%pat(1)`,
 `%pat(2)` and so on.
 
@@ -146,10 +153,10 @@ In a trigger, this splits the number of coins from the line. See [[%pat]].
 
 ```
 #EVALUATE ("abc" =~ "^b")
-#EVALUATE ("abc" !~ "^b")
+#EVALUATE ("abc" =~ "b")
 ```
 
-These show `0` and `1`.
+These show `0` and `2`.
 
 For a regular expression, use [[%regex]]. For a match that stores its parts straight into variables, use [[%match]].
 
@@ -170,8 +177,9 @@ leave it outside the quotes.
 The first shows `Hello Zugg`. The second shows `Hello @name`.
 
 !!! note "Text without quotes"
-    A word without quotes is text too, so `abc = ABC` works. Quotes become necessary when the text holds spaces, operator
-    characters or something that looks like a number you want to treat as text.
+    A word without quotes is text too, so `abc = abc` works. Quotes become necessary when the text holds spaces, operator
+    characters or something that looks like a number you want to treat as text. In a function's argument, words without
+    quotes are joined without their spaces, as in cMUD: `%upper(a b)` is `AB`, so write `%upper("a b")`.
 
 ## How a value is read in a command
 

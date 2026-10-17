@@ -125,7 +125,7 @@ internal static partial class CommandRegistrations
         while (i < c.Count)
         {
             if (i == c.Count - 1) return await c.RunBlockAsync(i); // else branch
-            var matched = subject is { } s ? Evaluator.Compare(s, c.Expr(i)) == 0 : c.Bool(i);
+            var matched = subject is { } s ? Evaluator.CompareOperands(s, c.Expr(i)) == 0 : c.Bool(i);
             if (matched) return await c.RunBlockAsync(i + 1);
             i += 2;
         }
@@ -281,7 +281,10 @@ internal static partial class CommandRegistrations
 
     private static async ValueTask<Flow> Execute(CommandContext c)
     {
-        var text = c.Count == 1 ? c.Text(0) : c.TextFrom(0);
+        // A {braced} command is expanded keeping its inner braces and quotes (cMUD 3.34: #EXEC {#WRITE 1 {two words}}
+        // writes "two words").
+        var text = c.Count == 1 && c.Args[0].Form == ArgForm.Brace ? c.Ev.Render(c.Args[0].ContentTemplate, c.Frame, mud: true)
+            : c.Count == 1 ? c.Text(0) : c.TextFrom(0);
         if (text.Trim().Length == 0) return Flow.Normal;
         var script = c.Engine.GetScript(text);
         c.Engine.ReportDiagnostics(script, null);

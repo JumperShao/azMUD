@@ -106,8 +106,12 @@ public sealed class FlowCommandTests : ScriptTestBase
     [Fact]
     public void NestedLoops_IAndJ()
     {
-        Run("#loop 2 {#loop 2 {#show %j.%i}}");
-        Assert.Equal(["1.1", "1.2", "2.1", "2.2"], Host.Shown);
+        // cMUD 3.34: %i is the outermost loop's counter and %j the next one in.
+        Run("#loop 2 {#loop 3 {#show %i.%j}}");
+        Assert.Equal(["1.1", "1.2", "1.3", "2.1", "2.2", "2.3"], Host.Shown);
+        Host.Shown.Clear();
+        Run("#forall {a|b} {#loop 2 {#show %i.%j}}");
+        Assert.Equal(["a.1", "a.2", "b.1", "b.2"], Host.Shown);
     }
 
     [Fact]
