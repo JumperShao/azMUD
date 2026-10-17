@@ -81,6 +81,18 @@ public sealed class WaitTests : ScriptTestBase
     }
 
     [Fact]
+    public void WaitFor_MatchesAPromptWithoutANewline()
+    {
+        // The help's login script: "Username:" and "Password:" are prompts, not complete lines.
+        Run("#WAITFOR {^Username:};#CHAR;#WAITFOR {^Password:} 1000;#PW");
+        Host.ReceiveLine("Username:", prompt: true);
+        Assert.Equal(["Zugg"], Host.Sent);
+        Host.ReceiveLine("Password:", prompt: true);
+        Assert.Equal(["secret\r\n"], Host.SentRaw);
+        Assert.DoesNotContain(Profile.All<AMud.Core.Model.Trigger>(), t => t.Name.StartsWith("__waitfor"));
+    }
+
+    [Fact]
     public void WaitFor_TimeoutWithoutCommandsAbortsTheScript()
     {
         Run("#WAITFOR {never} 100;#say not reached");

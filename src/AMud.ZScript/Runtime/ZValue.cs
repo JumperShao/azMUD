@@ -146,7 +146,11 @@ public readonly struct ZValue : IEquatable<ZValue>
 
     public double AsDouble() => AsNumber().AsDouble;
 
-    /// <summary>cMUD truthiness: 0, the empty string and "false"-like constants are false; any other value is true.</summary>
+    /// <summary>
+    /// cMUD truthiness: 0 (as a number or numeric text) and the empty string are false; any other value is true. The
+    /// constants <c>false</c>, <c>no</c> and <c>off</c> are 0 only when an expression is parsed: text such as "false"
+    /// held in a variable is true (cMUD's documented rule is only "0 and the empty string are false").
+    /// </summary>
     public bool AsBool()
     {
         switch (Kind)

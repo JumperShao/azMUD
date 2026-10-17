@@ -299,30 +299,33 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
 
     public IScriptEngine? GetEngine(ScriptLanguage language) => _engines.GetValueOrDefault(language);
 
-    public void RunScript(string code, ScriptLanguage language, ScriptContext context)
+    public void RunScript(string code, ScriptLanguage language, ScriptContext context) => _ = RunScriptAsync(code, language, context);
+
+    public Task RunScriptAsync(string code, ScriptLanguage language, ScriptContext context)
     {
-        if (string.IsNullOrWhiteSpace(code)) return;
+        if (string.IsNullOrWhiteSpace(code)) return Task.CompletedTask;
         var engine = GetEngine(language);
         if (engine is null)
         {
             Error($"No {language} script engine is available{DescribeSource(context.Source)}.");
-            return;
+            return Task.CompletedTask;
         }
         // A stack overflow cannot be caught and ends the application, so a script that keeps starting itself through
         // the session (#RAISE in its own event, #FIRE in its own trigger...) is stopped here instead.
         if (_scriptNesting >= Options.MaxScriptNesting || !System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
         {
             Error($"Script nesting too deep{DescribeSource(context.Source)}: a trigger, event or class script keeps starting itself; it was stopped.");
-            return;
+            return Task.CompletedTask;
         }
         _scriptNesting++;
         try
         {
-            engine.Execute(code, context);
+            return engine.ExecuteAsync(code, context);
         }
         catch (Exception ex)
         {
             Error($"Script error{DescribeSource(context.Source)}: {ex.Message}");
+            return Task.CompletedTask;
         }
         finally
         {

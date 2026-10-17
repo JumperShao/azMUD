@@ -471,7 +471,9 @@ public sealed class TriggerProcessor : ITriggerControl
 
     private void Process(LineContext ctx, LineKind kind, bool excludePrompt)
     {
-        if (IgnoreTriggers || _noTriggerDepth > 0) return;
+        if (IgnoreTriggers) return;
+        var waitForOnly = _noTriggerDepth > 0; // a notrig script is running or waiting: only #WAITFOR's trigger
+        if (waitForOnly && !Triggers.Any(Trigger.IsWaitFor)) return;
         var text = new LineText(ctx.Line, _encoder);
         _compileBudget = CompilesPerLine;
         var triggers = Triggers;
@@ -481,6 +483,7 @@ public sealed class TriggerProcessor : ITriggerControl
             var trigger = triggers[k];
             if (ctx.StopProcessing) break;
             if (trigger.Parent is null || !trigger.IsEffectivelyEnabled) continue;
+            if (waitForOnly && !Trigger.IsWaitFor(trigger)) continue;
             // Not Guard(): a closure per trigger per line adds up (this loop runs for every line received).
             try
             {
@@ -769,19 +772,30 @@ public sealed class TriggerProcessor : ITriggerControl
         if (advance && stillActive && st.Generation == entered) OnStateEntered(t, st, ctx, text);
     }
 
+    /// <summary>
+    /// Runs a trigger's script. With <c>notrig</c> ("Trigger on Trigger" off) other triggers stay off until the script
+    /// ends, through its waits too: cMUD's #WAIT help, "other triggers stay disabled during the wait while MUD text still
+    /// arrives". Only #WAITFOR's own trigger still fires then, so that such a script can go on.
+    /// </summary>
     private void Run(Trigger t, TriggerFlags flags, string script, ScriptLanguage language, ScriptContext context)
     {
         var noTrig = (flags & TriggerFlags.NoTriggerOnTrigger) != 0;
         if (noTrig) _noTriggerDepth++;
         var added = _running.Add(t);
+        var waiting = false;
         try
         {
-            _host.RunScript(script, language, context);
+            var run = _host.RunScriptAsync(script, language, context);
+            if (noTrig && !run.IsCompleted)
+            {
+                waiting = true;
+                _ = run.ContinueWith(_ => _noTriggerDepth--, TaskContinuationOptions.ExecuteSynchronously);
+            }
         }
         finally
         {
             if (added) _running.Remove(t);
-            if (noTrig) _noTriggerDepth--;
+            if (noTrig && !waiting) _noTriggerDepth--;
         }
     }
 

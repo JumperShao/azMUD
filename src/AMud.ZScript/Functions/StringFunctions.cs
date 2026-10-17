@@ -140,8 +140,11 @@ internal static partial class FunctionRegistrations
         {
             if (c.Count == 0) return ZValue.Null;
             var v = c.Value(0);
-            // A quoted argument or a string produced by expansion is evaluated as an expression now.
-            if (c.Args[0].IsQuoted && c.Engine.GetExpression(v.AsString()) is { } e) return c.Evaluator.Eval(e, c.Frame);
+            // cMUD: "its argument is treated as a string and only compiled at runtime". A quoted argument, or the text
+            // a variable or function gives (%eval(@formula) with formula "50*2"), is evaluated as an expression now.
+            if (v.Kind == ZValueKind.String && !v.IsNumeric && v.AsString() is { Length: > 0 } text
+                && c.Engine.GetExpression(text) is { } e)
+                return c.Evaluator.Eval(e, c.Frame);
             return v;
         });
         F("isnumber", c => B(c.Value(0).IsNumeric));
