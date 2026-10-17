@@ -269,8 +269,8 @@ public sealed class DocTutorialShotTests
         var view = host.Panel.MapView;
         var room = h.Mapper.Map!.Database.GetRoom(h.Key(vnum))!;
         var vm = h.MapperView.View;
-        var local = MapRenderer.ToScreen(new Point(room.X, room.Y), vm.State(view.Bounds.Size), view.Bounds.Size);
-        return view.TranslatePoint(local, window)!.Value;
+        var local = MapRenderer.ToScreen(new Point(room.X, room.Y), vm.State(view.Bounds.Size)!, view.Bounds.Size);
+        return view.TranslatePoint(local, window) ?? local;
     }
 
     // ------------------------------------------------------------------ speedwalking
