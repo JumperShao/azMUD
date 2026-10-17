@@ -117,7 +117,10 @@ internal static partial class CommandRegistrations
         {
             var target = c.Text(0).Trim();
             int? port = c.HasValue(1) ? c.Expr(1).AsInt32() : null;
-            if (c.Ui is { } ui && ui.OpenSession(target, port)) return Flow.Normal;
+            // A third argument: "If present, use current window for new session". A host and port then connect this
+            // window; a session ID still opens its own window (its settings are loaded with it).
+            var currentWindow = c.HasValue(2) && port is not null;
+            if (!currentWindow && c.Ui is { } ui && ui.OpenSession(target, port)) return Flow.Normal;
             if (port is { } p)
             {
                 // No UI to open another window: connect this session instead.

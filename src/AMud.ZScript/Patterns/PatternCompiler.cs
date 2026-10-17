@@ -469,7 +469,8 @@ public sealed class PatternCompiler
     /// <summary>
     /// Adapts a PCRE regex trigger pattern for .NET: explicit group numbering (PCRE numbering), cMUD
     /// <c>(?Var:...)</c> variable captures, <c>@var</c> expansion, <c>%e</c> for ESC, and PCRE-only syntax
-    /// (<c>\Q..\E</c>, <c>(?P&lt;n&gt;)</c>, <c>\g{n}</c>, <c>\x{hh}</c>, <c>\h</c>, POSIX classes, possessive quantifiers).
+    /// (<c>\Q..\E</c>, <c>(?P&lt;n&gt;)</c>, <c>\g{n}</c>, <c>\x{hh}</c>, <c>\H</c>, POSIX classes, possessive quantifiers),
+    /// and the escapes cMUD's #REGEX help defines: <c>\a</c> a letter, <c>\h</c> a hex digit, <c>\p</c> the pipe.
     /// </summary>
     public TranslatedPattern TranslateRegex(string pattern)
     {
@@ -499,9 +500,23 @@ public sealed class PatternCompiler
                     i = e < 0 ? p.Length : e + 2;
                     continue;
                 }
+                // cMUD's #REGEX escapes that .NET reads differently: \a "a letter (matches a-zA-Z)", \h "a hex
+                // character (0-9A-F)" and \p "the | pipe character" (\p{...} is still a Unicode property).
+                if (n == 'a')
+                {
+                    sb.Append(inClass ? "a-zA-Z" : "[a-zA-Z]");
+                    i += 2;
+                    continue;
+                }
                 if (n == 'h')
                 {
-                    sb.Append(inClass ? @" \t" : @"[ \t]");
+                    sb.Append(inClass ? "0-9A-F" : "[0-9A-F]");
+                    i += 2;
+                    continue;
+                }
+                if (n == 'p' && (i + 2 >= p.Length || p[i + 2] != '{'))
+                {
+                    sb.Append(@"\|");
                     i += 2;
                     continue;
                 }

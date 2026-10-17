@@ -189,7 +189,7 @@ internal static partial class FunctionTable
         ("roomint", "Expression?,Expression?", '0'),
         ("roomkey", "Expression,Expression?", '-'),
         ("roomkind", "Expression?,Expression?", '-'),
-        ("roomlink", "Expression?,String,Expression", '-'),
+        ("roomlink", "Expression?,String,Expression,String?", '-'), // aMUD: the 4th parameter (the other end's direction) is in the DB's p2 description
         ("roomload", "Expression?,Expression?", '-'),
         ("roommob", "Expression?,Expression?", '-'),
         ("roommode", "Expression?", '-'),

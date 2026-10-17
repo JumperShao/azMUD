@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace AMud.ZScript.Functions;
 
@@ -24,8 +25,10 @@ internal static partial class FunctionRegistrations
     internal static string FormatTime(DateTime t, string format)
     {
         var culture = CultureInfo.CurrentCulture;
-        var twelveHour = format.Contains("am/pm", StringComparison.OrdinalIgnoreCase) || format.Contains("a/p", StringComparison.OrdinalIgnoreCase) ||
-                         format.Contains("ampm", StringComparison.OrdinalIgnoreCase);
+        // The 12-hour clock comes from an am/pm code; quoted text is literal, so an "am/pm" inside quotes does not count.
+        var codes = Regex.Replace(format, "\"[^\"]*(\"|$)|'[^']*('|$)", " ");
+        var twelveHour = codes.Contains("am/pm", StringComparison.OrdinalIgnoreCase) || codes.Contains("a/p", StringComparison.OrdinalIgnoreCase) ||
+                         codes.Contains("ampm", StringComparison.OrdinalIgnoreCase);
         var sb = new StringBuilder();
         var lastWasHour = false;
         var i = 0;

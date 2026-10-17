@@ -389,6 +389,9 @@ public sealed class MapperEditingTests : ScriptTestBase
         Assert.Equal("-2", EvalText("%roomlink(3, d, -2)"));
         Assert.Equal("-1", EvalText("%roomlink(3, d, -1)"));
         Assert.Equal("3", EvalText("%roomlink(3, u, -3)"));
+        // The fourth argument: "the direction of the other end of the link. Defaults to opposite."
+        Assert.Equal("4", EvalText("%roomlink(1, e, 4, n)"));
+        Assert.Equal(1, map.GetRoomLink(4, "n"));
 
         // help: #CALL %roomportal(,"home","recall") / #SHOW %roomportal(,"home") displays home|<room of "recall">
         map.Rooms[4] = map.Rooms[4] with { ShortName = "recall" };

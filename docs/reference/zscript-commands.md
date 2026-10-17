@@ -3352,7 +3352,7 @@ Entry layout:
 **Notes**
 
 - The DB p1 kind is `Literal` ("Regular expression (not expanded)"), while the help says "It is expanded for @var variable references". Reconciliation: the pattern is not expanded when the command is parsed, but `@var` is substituted at match time.
-- The help's definitions of `\a`, `\h`, `\p` differ from standard PCRE. PCRE's `\a` is BEL, `\h` is horizontal whitespace, and `\p` is a Unicode property. UNVERIFIED whether cMUD pre-translates these.
+- The help's definitions of `\a`, `\h`, `\p` differ from standard PCRE. PCRE's `\a` is BEL, `\h` is horizontal whitespace, and `\p` is a Unicode property. UNVERIFIED whether cMUD pre-translates these; a working cMUD regex trigger posted on the forum (`^.*M:(?:\a+ )?\a+ (\a+)`, references/extracted/forum-xml/t_0230d2d078.html) uses `\a` for letters, so aMUD follows the help.
 
 ### #RENAME
 
