@@ -11,7 +11,20 @@ few places where aMUD differs from cMUD on purpose.
 
 Each entry says what changed, what to look for in your scripts, and what to do.
 
-## Since v0.2.12 { #next }
+## Since v0.2.13 { #v0-2-14 }
+
+- **A direction typed towards a door opens the door first**, as cMUD does (checked in cMUD 3.34): from a room whose
+  north link is a door, `n` sends the door string (`open n`) and then `n`. Door strings run as commands, so an alias such
+  as `opendoor %1 %2` works. Before, only walks opened doors. Map Preferences › Strings and Doors › "Open doors while
+  walking" turns it off for walks and typed moves alike.
+- **`%1` in a door string is the short direction** (`open n`, as cMUD sends it), not the long one (`open north`).
+- **Auto Door creation is cMUD's `AutoDoor`**: with it off, an exit the MUD shows as closed (`(north)`) is no longer
+  mapped as a door. "Open doors while walking" now has a key of its own, so a map that had `AutoDoor` off opens doors
+  again until you untick it.
+- Pasting text copied from the output with colour syntax on no longer adds a colour code for the colour the text starts
+  in; Shift with the paste pastes it without colour codes.
+
+## Since v0.2.12 { #v0-2-13 }
 
 These changes bring aMUD in line with cMUD 3.34. If you wrote scripts in an earlier aMUD, check the ones that use
 these features.
