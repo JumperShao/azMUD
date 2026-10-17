@@ -158,6 +158,19 @@ public sealed class ZScriptMapperTests
     }
 
     [Fact]
+    public void A_typed_direction_into_a_door_stub_opens_it_too()
+    {
+        // cMUD 3.34 sent "open n" before "n" towards an unexplored door exit. Room 3 has an unexplored stub to the north.
+        var stub = _map.Database.ExitsFrom(3).Single(e => e.Direction == MapDir.North);
+        Assert.True(stub.IsStub);
+        _map.Editor.SetProperty(stub, nameof(MapExit.KindId), 1);
+        _map.Editor.SetProperty(_map.Database.DoorKind(locked: false)!, nameof(MapExitKind.Script), "open %1");
+        Run("#TE 3");
+        _engine.ProcessInput("n");
+        Assert.Equal(["open n", "n"], _host.Sent);
+    }
+
+    [Fact]
     public void A_typed_direction_with_no_door_is_sent_alone()
     {
         Run("#TE 5");
@@ -173,7 +186,7 @@ public sealed class ZScriptMapperTests
         Run("#ALIAS opendoor {open %2 %1}");
         Run("#TE 5");
         _engine.ProcessInput("e");
-        Assert.Equal(["open gate east", "e"], _host.Sent);
+        Assert.Equal(["open gate e", "e"], _host.Sent);
     }
 
     [Fact]
@@ -192,8 +205,8 @@ public sealed class ZScriptMapperTests
         _map.Editor.SetProperty(_map.Database.DoorKind(locked: false)!, nameof(MapExitKind.Script), "open %2;%1");
         Run("#TE 5");
         _engine.ProcessInput("e");
-        Assert.Equal(["open gate", "east"], _host.Sent);
-        Assert.Single(_map.Tracker.Queue); // the script's "east" is the move, queued once
+        Assert.Equal(["open gate", "e"], _host.Sent);
+        Assert.Single(_map.Tracker.Queue); // the script's "e" is the move, queued once
         Assert.Equal(6, _map.NextRoomId);
     }
 

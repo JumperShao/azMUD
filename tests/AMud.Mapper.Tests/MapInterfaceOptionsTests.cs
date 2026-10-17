@@ -55,6 +55,25 @@ public sealed class MapInterfaceOptionsTests
         Assert.False(Tracker.Options.AutoConnectKeypadOnly);
     }
 
+    [Theory]
+    [InlineData("1", true)]
+    [InlineData("0", false)]
+    public void Auto_Door_creation_maps_a_closed_exit_as_a_door(string autoDoor, bool door)
+    {
+        // cMUD's Strings and Doors › Auto Door creation is the map's AutoDoor key (unticking it writes AutoDoor=0).
+        _map.ApplyPreferences(MapPreferences.Parse($"[Options]\r\nAutoDoor={autoDoor}\r\n"));
+        Assert.True(_map.PathOptions.SendDoorCommands); // doors are opened either way, as in cMUD
+        Tracker.Mode = MapperMode.Map;
+        Tracker.SetCurrentRoom(3);
+        Tracker.NotifyMove("n");
+        var created = Tracker.OnRoomInfo(new RoomObservation
+        {
+            Name = "North Tower", Exits = [new ObservedExit("south"), new ObservedExit("east", null, IsDoor: true)],
+        }).Room!;
+        var east = _map.Database.ExitsFrom(created.Id).Single(e => e.Direction == MapDir.East);
+        Assert.Equal(door, east.Kind is { IsDoor: true });
+    }
+
     [Fact]
     public void Auto_Connect_links_a_mapped_room_to_the_neighbour_with_a_stub_back()
     {
@@ -136,14 +155,14 @@ public sealed class MapInterfaceOptionsTests
         _map.Database.ExitKinds.Get(1)!.Script = "open %2;%1";
         _map.Database.ExitsFrom(5).Single(x => x.Direction == MapDir.East).DoorName = "";
         _map.ApplyPreferences(MapPreferences.Parse("[Options]\r\nDefDoor=hatch\r\n"));
-        Assert.Equal(["e", "open hatch", "east", "e"], _map.PathFinder.FindPath(4, 6, _map.PathOptions)!.Commands);
+        Assert.Equal(["e", "open hatch", "e", "e"], _map.PathFinder.FindPath(4, 6, _map.PathOptions)!.Commands);
 
         // Only send door command, do not send direction (SendDoorDir): the door script moves you itself.
         _map.ApplyPreferences(MapPreferences.Parse("[Options]\r\nDefDoor=hatch\r\nSendDoorDir=1\r\n"));
         var path = _map.PathFinder.FindPath(4, 6, _map.PathOptions)!;
-        Assert.Equal(["e", "open hatch", "east"], path.Commands);
-        Assert.Equal(["open hatch", "east"], path.CommandsFor(path.Steps[1]));
-        Assert.Equal(".e;.(open hatch;east)", PathSpeedwalk(path, doorsInSpeedwalk: true));
+        Assert.Equal(["e", "open hatch", "e"], path.Commands);
+        Assert.Equal(["open hatch", "e"], path.CommandsFor(path.Steps[1]));
+        Assert.Equal(".e;.(open hatch;e)", PathSpeedwalk(path, doorsInSpeedwalk: true));
         Assert.Equal(".2e", PathSpeedwalk(path, doorsInSpeedwalk: false)); // no door commands in the string: the move stays
     }
 

@@ -180,10 +180,11 @@ from the first query on; Dijkstra took 3.5 ms, 7.7 ms for nine in ten):
 - A link's `Distance` adds to its cost. One-way links go forward only. Stubs and self-loops are never followed.
   Disabled rooms (`Enabled = 'N'`) are never entered.
 - Door links (`ExitKindTbl.Flags` bit 0) first send the kind's script (`open %1`, `unlock %1;open %1`). As cMUD's Map
-  Preferences say, `%1` is the direction's long name ("open north") and `%2` the link's door name (`Param`), or the
+  Preferences say, `%1` is the short direction ("open n", as cMUD 3.34 sends it) and `%2` the link's door name (`Param`), or the
   map's default door name when it has none (`DefDoor`, `PathOptions.DefaultDoorName`, `door`). The user's 2021 map uses
   `opendoor %1 %2`, an alias taking `$Direction, $DoorFlags`.
-  `PathOptions.SendDoorCommands` corresponds to cMUD `AutoDoor` (on) and `DoorCommandsInSpeedwalk` to `SaveDoorPath`
+  `PathOptions.SendDoorCommands` is aMUD's `OpenDoors` (on; cMUD always opens doors, and its `AutoDoor` is Auto Door
+  creation, `TrackerOptions.AutoDoorCreation`) and `DoorCommandsInSpeedwalk` to `SaveDoorPath`
   (off). `AvoidLockedDoors` is optional.
 - A direction typed (or sent by a script) towards a door link opens the door first, as in cMUD (October 2026, seen in
   cMUD 3.34 on the user's Aardwolf map: `n` from a room whose north link is a Door): `MapService.DoorCommandsFor` gives

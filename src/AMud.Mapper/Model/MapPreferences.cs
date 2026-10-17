@@ -11,7 +11,19 @@ namespace AMud.Mapper.Model;
 public sealed class MapPreferences
 {
     // [Options]
+
+    /// <summary>
+    /// Strings and Doors › "Auto Door creation" (<c>AutoDoor</c>; checked in cMUD 3.34 in October 2026: unticking it writes
+    /// <c>AutoDoor=0</c>): an exit the MUD shows as closed (<c>(north)</c>) is mapped as a door link. It does not decide
+    /// whether doors are opened: cMUD sends the door string for door links whatever it says (see <see cref="OpenDoors"/>).
+    /// </summary>
     public bool AutoDoor { get; set; } = true;
+
+    /// <summary>
+    /// "Open doors while walking": walks and typed moves send a door link's door string before going through. cMUD always
+    /// does; aMUD can switch it off, under a key of its own (<c>OpenDoors</c>), not cMUD's <c>AutoDoor</c>.
+    /// </summary>
+    public bool OpenDoors { get; set; } = true;
     public bool SaveDoorPath { get; set; }
 
     /// <summary>Strings and Doors › "Default door name if %2 is not defined" (<c>DefDoor</c>): <c>%2</c> of a door script for a link with no door name.</summary>
@@ -215,7 +227,7 @@ public sealed class MapPreferences
     /// <summary>Path options implied by these preferences.</summary>
     public PathOptions ToPathOptions() => new()
     {
-        SendDoorCommands = AutoDoor,
+        SendDoorCommands = OpenDoors,
         DoorCommandsInSpeedwalk = SaveDoorPath,
         DefaultDoorName = DefaultDoor,
         DoorCommandOnly = SendDoorDir,
@@ -266,6 +278,7 @@ public sealed class MapPreferences
         CmudColor C(string key, CmudColor def) => p.Raw.TryGetValue(key, out var v) && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? new CmudColor(n) : def;
 
         p.AutoDoor = B("Options.AutoDoor", p.AutoDoor);
+        p.OpenDoors = B("Options.OpenDoors", p.OpenDoors);
         p.SaveDoorPath = B("Options.SaveDoorPath", p.SaveDoorPath);
         p.DefaultDoor = S("Options.DefDoor", p.DefaultDoor);
         p.SendDoorDir = B("Options.SendDoorDir", p.SendDoorDir);
@@ -336,6 +349,7 @@ public sealed class MapPreferences
         return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["Options.AutoDoor"] = B(AutoDoor),
+            ["Options.OpenDoors"] = B(OpenDoors),
             ["Options.SaveDoorPath"] = B(SaveDoorPath),
             ["Options.DefDoor"] = DefaultDoor,
             ["Options.SendDoorDir"] = B(SendDoorDir),

@@ -47,14 +47,14 @@ public sealed class PathFinderTests
         // cMUD: "Use %1 for the direction of the door, and %2 for the door name"; the stock "open %1" ignores the name.
         var kind = _db.ExitKinds.Get(1)!;
         kind.Script = "open %1";
-        Assert.Equal(["e", "open east", "e"], Finder.FindPath(4, 6)!.Commands);
+        Assert.Equal(["e", "open e", "e"], Finder.FindPath(4, 6)!.Commands);
         // The user's 2021 map: "opendoor %1 %2" runs an alias with $Direction and $DoorFlags.
         kind.Script = "opendoor %1 %2";
-        Assert.Equal(["e", "opendoor east gate", "e"], Finder.FindPath(4, 6)!.Commands);
+        Assert.Equal(["e", "opendoor e gate", "e"], Finder.FindPath(4, 6)!.Commands);
         // A door without a name: %2 is the map's default door name (DefDoor, "door").
         _db.ExitsFrom(5).Single(x => x.Direction == MapDir.East).DoorName = "";
-        Assert.Equal(["e", "opendoor east door", "e"], Finder.FindPath(4, 6)!.Commands);
-        Assert.Equal(["e", "opendoor east hatch", "e"], Finder.FindPath(4, 6, new PathOptions { DefaultDoorName = "hatch" })!.Commands);
+        Assert.Equal(["e", "opendoor e door", "e"], Finder.FindPath(4, 6)!.Commands);
+        Assert.Equal(["e", "opendoor e hatch", "e"], Finder.FindPath(4, 6, new PathOptions { DefaultDoorName = "hatch" })!.Commands);
         Assert.Equal("hatch", MapPreferences.Parse("[Options]\r\nDefDoor=hatch\r\n").ToPathOptions().DefaultDoorName);
     }
 
@@ -65,7 +65,7 @@ public sealed class PathFinderTests
         e.DoorName = "";
         e.KindId = 2;
         var p = Finder.FindPath(5, 6)!;
-        Assert.Equal(["unlock east", "open east", "e"], p.Commands);
+        Assert.Equal(["unlock e", "open e", "e"], p.Commands);
         var around = Finder.FindPath(5, 6, new PathOptions { AvoidLockedDoors = true })!;
         Assert.Equal([5, 2, 3, 6], around.Rooms);
     }

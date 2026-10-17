@@ -2389,7 +2389,7 @@ and appends the flood measurements to `flood-timing.txt`.
     menu);
   * the configuration wizard cannot propose Multiline Exits, Exit in Prompt or Exit in Room Name (set them in Map
     Preferences); of cMUD's binary `.zfg` configuration files only the prompt pattern is read; the wizard's live capture
-    sends the move without aliases; Auto Door creation is not there;
+    sends the move without aliases;
   * the map menu has no Customize or Lock Toolbars; Relink Link (undocumented in cMUD) is aMUD's reading of it; Keyboard Creation has no up/down
     keys; how cMUD's room menu copies and pastes rooms is not documented (aMUD copies the rooms and the links between
     them, without their vnums);

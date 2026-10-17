@@ -62,7 +62,7 @@ public sealed class MapService : IMapService
         Preferences = preferences;
         PathOptions = PathOptions with
         {
-            SendDoorCommands = preferences.AutoDoor,
+            SendDoorCommands = preferences.OpenDoors,
             DoorCommandsInSpeedwalk = preferences.SaveDoorPath,
             DefaultDoorName = preferences.DefaultDoor,
             DoorCommandOnly = preferences.SendDoorDir,
@@ -71,6 +71,7 @@ public sealed class MapService : IMapService
         Tracker.Options.AlwaysConnect = preferences.AlwaysConnect;
         Tracker.Options.AutoConnect = preferences.AutoConnectMode;
         Tracker.Options.AutoConnectKeypadOnly = preferences.AutoConnectKeypad;
+        Tracker.Options.AutoDoorCreation = preferences.AutoDoor;
         Tracker.Options.ParseMode = preferences.ParseMode is >= 0 and <= 2 ? preferences.ParseMode : 0;
         Tracker.Options.FastMoves = WalkMode == 0;
         PreferencesChanged?.Invoke(this, EventArgs.Empty);
@@ -255,8 +256,8 @@ public sealed class MapService : IMapService
         else if (MapDirs.TryParse(text, out var md) && md.IsStandard()) dir = md;
         else return [];
         // The link the move follows: the plain exit that way, else the exit that way with a command of its own
-        // (as ExitCommandFor chooses).
-        var exit = Tracker.FindMoveExit(from, text) is { IsStub: false } plain &&
+        // (as ExitCommandFor chooses). A door stub counts too: cMUD opens a door on an unexplored exit as well.
+        var exit = Tracker.FindMoveExit(from, text) is { } plain &&
                    (plain.Command.Length == 0 || Directions.TryGetDirection(plain.Command, out _))
             ? plain
             : Database.ExitsFrom(from).FirstOrDefault(e => e.Direction == dir && !e.IsStub && e.Command.Trim().Length > 0 &&

@@ -148,6 +148,9 @@ public sealed class TrackerOptions
     /// <summary>"Only autoconnect using keypad": <see cref="AutoConnect"/> only for rooms made with Keyboard Creation (cMUD's default).</summary>
     public bool AutoConnectKeypadOnly { get; set; } = true;
 
+    /// <summary>"Auto Door creation" (the map's <c>AutoDoor</c>): an exit the MUD shows as closed becomes a door stub.</summary>
+    public bool AutoDoorCreation { get; set; } = true;
+
     /// <summary>Create the reverse half of new links (cMUD default: two-way).</summary>
     public bool TwoWayLinks { get; set; } = true;
 
@@ -757,7 +760,7 @@ public sealed class RoomTracker
                 continue;
             }
             var ex = Editor.AddStub(room.Id, dir);
-            if (oe.IsDoor) Editor.SetProperty(ex, nameof(MapExit.KindId), 1);
+            if (oe.IsDoor && Options.AutoDoorCreation) Editor.SetProperty(ex, nameof(MapExit.KindId), 1);
         }
     }
 

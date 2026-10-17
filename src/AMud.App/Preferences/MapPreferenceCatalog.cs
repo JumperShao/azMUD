@@ -121,9 +121,9 @@ public static class MapPreferenceCatalog
             new(Amud, true, "DragSelect", "AlwaysConnect"),
             new("Grid of the zone {zone}", true, GridXId, GridYId)),
         new("Strings and Doors", "Strings and Doors",
-            new(null, false, DoorStringId, LockedDoorStringId, "DefDoor", "SendDoorDir"),
+            new(null, false, DoorStringId, LockedDoorStringId, "DefDoor", "SendDoorDir", "AutoDoor"),
             new(null, false, "LookCommand"),
-            new(Amud, true, "AutoDoor")),
+            new(Amud, true, "OpenDoors")),
         new("Speedwalking", "Speedwalking",
             new(null, false, "MapWalkMode"), new(null, false, "MapStepConfirm"),
             new(null, false, "DoubleSpeed", "WalkRefresh", "ShowPath", "SaveDoorPath", "WarnWalk", "MapUseVnum"), new(null, false, "MapSafeBurst"),
@@ -323,8 +323,10 @@ public static class MapPreferenceCatalog
                 Keywords = "map ini LookCommand look",
             },
             p => p.LookCommand, (p, v) => p.LookCommand = v));
-        Switch("AutoDoor", "Strings and Doors", "Strings and Doors", "Open doors while walking", p => p.AutoDoor, (p, v) => p.AutoDoor = v,
-            "A walk sends a door link's command before it goes through (the map's AutoDoor key; cMUD's window suggests the key is its Auto Door creation).");
+        Switch("AutoDoor", "Strings and Doors", "Strings and Doors", "Auto Door creation", p => p.AutoDoor, (p, v) => p.AutoDoor = v,
+            "An exit the MUD shows as closed, such as (north), is mapped as a door link (the map's AutoDoor key, as in cMUD).", "auto create doors");
+        Switch("OpenDoors", "Strings and Doors", "Strings and Doors", "Open doors while walking", p => p.OpenDoors, (p, v) => p.OpenDoors = v,
+            "Walks and typed moves send a door link's door string before going through, as cMUD always does (aMUD's own OpenDoors key).");
         Switch("SaveDoorPath", "Speedwalking", "Speedwalking", "Add door commands to Saved Paths", p => p.SaveDoorPath, (p, v) => p.SaveDoorPath = v,
             "The speedwalk paths the map makes (%pathfrom) include the door commands.", "Put the door commands in speedwalk paths");
         Switch("DoubleSpeed", "Speedwalking", "Speedwalking", "Speedwalk when double-click on room", p => p.DoubleSpeed, (p, v) => p.DoubleSpeed = v,
