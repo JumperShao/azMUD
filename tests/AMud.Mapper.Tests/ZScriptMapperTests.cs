@@ -171,6 +171,24 @@ public sealed class ZScriptMapperTests
     }
 
     [Fact]
+    public void A_walk_through_a_door_opens_it_once()
+    {
+        // The walk sends the door command with its step; the step's move must not open the door a second time.
+        Run("#TE 5");
+        Run("#WALK 6");
+        Assert.Equal(["open gate", "e"], _host.Sent);
+    }
+
+    [Fact]
+    public void A_typed_speedwalk_through_a_door_opens_it_once()
+    {
+        // A speedwalk string carries no door commands: its step opens the door as a typed direction does.
+        Run("#TE 5");
+        _engine.ProcessInput(".e");
+        Assert.Equal(["open gate", "e"], _host.Sent);
+    }
+
+    [Fact]
     public void A_typed_direction_with_no_door_is_sent_alone()
     {
         Run("#TE 5");

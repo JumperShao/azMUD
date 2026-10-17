@@ -864,6 +864,22 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     /// <summary>True while a door link's commands run before a move (<see cref="SendCommand"/>).</summary>
     private bool _sendingDoorCommands;
 
+    /// <summary>The last lines <see cref="SendCommand"/> was given, as given (a walk's door commands among them).</summary>
+    private readonly List<string> _recentLines = new();
+
+    /// <summary>
+    /// The lines sent just before this one are <paramref name="doors"/>: a walk sends a door link's commands with its step
+    /// (or the user typed them), so the move must not open the door a second time.
+    /// </summary>
+    private bool JustSent(IReadOnlyList<string> doors)
+    {
+        if (doors.Count > _recentLines.Count) return false;
+        for (var i = 0; i < doors.Count; i++)
+            if (!string.Equals(_recentLines[_recentLines.Count - doors.Count + i].Trim(), doors[i].Trim(), StringComparison.OrdinalIgnoreCase))
+                return false;
+        return true;
+    }
+
     /// <summary>Sends a command to the MUD (or captures it inside %exec), tells the mapper about moves and records paths.</summary>
     internal void SendCommand(string text, ExecutionFrame? f)
     {
@@ -876,7 +892,7 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
             }
             // cMUD: a direction towards a door link opens the door first (the link kind's door script, run as a command
             // so that an alias such as "opendoor %1 %2" works), as a walk does. Door commands do not open doors again.
-            if (!_sendingDoorCommands && Host?.Map is { } doorMap && doorMap.DoorCommandsFor(line) is { Count: > 0 } doors)
+            if (!_sendingDoorCommands && Host?.Map is { } doorMap && doorMap.DoorCommandsFor(line) is { Count: > 0 } doors && !JustSent(doors))
             {
                 _sendingDoorCommands = true;
                 try
@@ -890,6 +906,8 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
                 // "Only send door command, do not send direction": the door script makes the move itself.
                 if (doorMap.DoorCommandReplacesMove) continue;
             }
+            if (_recentLines.Count == 8) _recentLines.RemoveAt(0);
+            _recentLines.Add(line);
             // cMUD: a direction towards an exit with its own command (north = "enter underbrush") sends that command.
             var sent = Host?.Map?.ExitCommandFor(line) ?? line;
             Push(LastCommands, sent);
