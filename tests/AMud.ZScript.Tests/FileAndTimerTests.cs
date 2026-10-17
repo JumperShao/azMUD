@@ -29,6 +29,15 @@ public sealed class FileAndTimerTests : ScriptTestBase, IDisposable
     }
 
     [Fact]
+    public void Send_File_PrefixAndSuffix()
+    {
+        // "Each line of the file is prefixed by the prefix string before being sent and the suffix is appended".
+        Write("notes.txt", "line one", "line two");
+        Run("#SEND notes.txt {tell zugg } {!}");
+        Assert.Equal(["tell zugg line one!", "tell zugg line two!"], Host.Sent);
+    }
+
+    [Fact]
     public void Read_ScriptFile()
     {
         Write("mud.txt", "#say %1 one", "", "two;three");

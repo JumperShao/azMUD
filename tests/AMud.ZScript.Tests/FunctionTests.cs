@@ -158,6 +158,8 @@ public sealed class FunctionTests : ScriptTestBase
     [InlineData("%dicemax(2d6+2)", "14")]
     [InlineData("%dicemin(2d6+2)", "4")]
     [InlineData("%diceavg(2d6+2)", "9")]
+    [InlineData("%dicedev(2d6+2)", "2.04")] // cMUD's help example
+    [InlineData("%dicedev(1d20)", "5.48")]
     // paths
     [InlineData("%pathexpand(\"3nwe;open door;n\")", "n|n|n|w|e|open door|n")]
     [InlineData("%pathcompress(\"n|n|n|e|w\")", "3new")]
@@ -170,6 +172,9 @@ public sealed class FunctionTests : ScriptTestBase
     [InlineData("%format(2,1.23456)", "1.23")]
     [InlineData("%format(\"&-5s|\",ab)", "ab   |")]
     [InlineData("%format(\"&5d\",42)", "   42")]
+    [InlineData("%format(\"&5x\",42)", "")] // "Any error in the format parameters will cause format to return null"
+    [InlineData("%format(\"a &s b &q\",1)", "")]
+    [InlineData("%format(\"&d & more\",7)", "7 & more")]
     public void Evaluates(string expression, string expected) => Assert.Equal(expected, EvalText(expression));
 
     [Fact]
@@ -271,6 +276,9 @@ public sealed class FunctionTests : ScriptTestBase
         Assert.Equal(new DateTime(2024, 3, 5, 14, 7, 9).ToString("ddd"), AMud.ZScript.Functions.FunctionRegistrations.FormatTime(new DateTime(2024, 3, 5, 14, 7, 9), "ddd"));
         Assert.Equal("05/03/24 14:07:09", AMud.ZScript.Functions.FunctionRegistrations.FormatTime(new DateTime(2024, 3, 5, 14, 7, 9), "dd/mm/yy hh:nn:ss"));
         Assert.Equal("2:07 pm", AMud.ZScript.Functions.FunctionRegistrations.FormatTime(new DateTime(2024, 3, 5, 14, 7, 9), "h:nn am/pm"));
+        // Quoted text is literal: an "am/pm" inside quotes does not switch the hours to the 12-hour clock.
+        Assert.Equal("14:07 am/pm", AMud.ZScript.Functions.FunctionRegistrations.FormatTime(new DateTime(2024, 3, 5, 14, 7, 9), "hh:nn 'am/pm'"));
+        Assert.Equal("2:07 x pm", AMud.ZScript.Functions.FunctionRegistrations.FormatTime(new DateTime(2024, 3, 5, 14, 7, 9), "h:nn \"x\" am/pm"));
     }
 
     [Fact]

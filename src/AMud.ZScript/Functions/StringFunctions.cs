@@ -330,6 +330,9 @@ internal static partial class FunctionRegistrations
             }
             if (j >= fmt.Length || "defgmns".IndexOf(char.ToLowerInvariant(fmt[j])) < 0)
             {
+                // "Any error in the format parameters will cause format to return null": an &-field whose type is a
+                // letter that is not a format type (&5x). Other text after & (and anything after %) is kept as it is.
+                if (ch == '&' && j < fmt.Length && char.IsAsciiLetter(fmt[j])) return ZValue.Empty;
                 sb.Append(ch);
                 continue;
             }
@@ -379,7 +382,8 @@ internal static partial class FunctionRegistrations
             case DiceMode.Min: return count + bonus;
             case DiceMode.Max: return (long)count * sides + bonus;
             case DiceMode.Average: return count * (sides + 1) / 2.0 + bonus;
-            case DiceMode.Deviation: return Math.Round(Math.Sqrt(count * (sides * (double)sides - 1) / 12.0), 2);
+            // cMUD's formula, from its example (%dicedev(2d6+2) = 2.04): sqrt(x*(y-1)^2/12), not the exact sqrt(x*(y^2-1)/12).
+            case DiceMode.Deviation: return Math.Round(Math.Sqrt(count * (sides - 1.0) * (sides - 1.0) / 12.0), 2);
         }
         long total = bonus;
         for (var i = 0; i < count; i++) total += random!.Next(1, sides + 1);

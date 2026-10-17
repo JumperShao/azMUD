@@ -149,6 +149,16 @@ public sealed class UiCommandTests : ScriptTestBase, IDisposable
     }
 
     [Fact]
+    public void Session_ThirdArgument_UsesTheCurrentWindow()
+    {
+        // DB p3: "If present, use current window for new session, otherwise create new window."
+        var ui = UseUi();
+        Run("#SES jitter.rahul.net 6666 1");
+        Assert.DoesNotContain(ui.Calls, call => call.StartsWith("OpenSession", StringComparison.Ordinal));
+        Assert.Equal(("jitter.rahul.net", 6666), Host.Connects.Single());
+    }
+
+    [Fact]
     public void Name_WindowFunctionsAndNames()
     {
         var ui = UseUi();

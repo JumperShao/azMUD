@@ -82,6 +82,9 @@ internal static partial class CommandRegistrations
             c.Echo(room.Name);
             if (room.Description.Length > 0) c.Echo(room.Description);
             c.Echo("Exits: " + string.Join(", ", room.Exits.Select(e => e.Command)));
+            // cMUD: "displaying the room name, description, exit information, and contents" (%roomcontents).
+            var contents = map.GetRoomProperty(id, "contents") ?? room.Properties.GetValueOrDefault("contents");
+            if (!string.IsNullOrWhiteSpace(contents)) c.Echo("Contents: " + contents);
             return Flow.Normal;
         });
         RegAsync("LMAP", LMap);
@@ -255,7 +258,7 @@ internal static partial class CommandRegistrations
         {
             // A map walk paused in a Pause room (or waiting at a maze) goes on; otherwise the slow walk's next step.
             if (!c.HasValue(0) && c.Host.Map?.ResumeWaitingWalk() == true) return Flow.Normal;
-            c.Engine.Speedwalk.Step(c.HasValue(0) ? c.Text(0) : null, c.Frame);
+            c.Engine.Speedwalk.Step(c.HasValue(0) ? c.Text(0).Trim().TrimStart(c.Profile.Syntax.SpeedwalkChar) : null, c.Frame);
             return Flow.Normal;
         });
         Reg("STOP", c =>

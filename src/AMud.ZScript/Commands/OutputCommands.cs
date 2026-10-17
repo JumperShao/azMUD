@@ -388,15 +388,37 @@ internal static partial class CommandRegistrations
 
     private static Flow Send(CommandContext c)
     {
-        var text = c.Text(0);
-        if (c.Frame.Capture is null && text.Length > 0 && text.IndexOfAny(System.IO.Path.GetInvalidPathChars()) < 0)
+        string? text = null;
+        if (c.Frame.Capture is null && c.Count > 0)
         {
-            var file = text.Trim();
+            // The parser joins #SEND's arguments into one text; #SEND filename prefix suffix splits them again. A single
+            // argument is expanded once (it is sent if it is not a file); with more, the first is expanded to check for a
+            // file only when that has no side effects (no function call).
+            var raw = c.Args[0].Raw;
+            var tokens = Lexer.TokenizeArgs(raw, 0, raw.Length, SyntaxChars.Default, new DiagnosticBag(raw));
+
+            string Part(int i)
+            {
+                var t = tokens[i];
+                var content = raw[t.ContentStart..t.ContentEnd];
+                return t.Form == ArgForm.Quoted
+                    ? ScriptParser.DecodeQuoted(content, 0, content.Length, '~')
+                    : c.Ev.Render(c.Engine.GetTemplate(t.Form == ArgForm.Brace ? content : raw[t.Start..t.End]), c.Frame);
+            }
+
+            string? file = tokens.Count <= 1 ? text = c.Text(0)
+                : tokens.Count <= 3 && !raw[tokens[0].Start..tokens[0].End].Contains('(') ? Part(0)
+                : null;
+            file = file?.Trim();
             try
             {
-                if (file.Length > 0 && !file.Contains(' ') && c.Engine.Files.ResolvePath(file) is { } path && File.Exists(path))
+                if (file is { Length: > 0 } && file.IndexOfAny(System.IO.Path.GetInvalidPathChars()) < 0 && (tokens.Count > 1 || !file.Contains(' '))
+                    && c.Engine.Files.ResolvePath(file) is { } path && File.Exists(path))
                 {
-                    foreach (var line in File.ReadLines(path)) c.Engine.SendCommand(line, c.Frame);
+                    // "Each line of the file is prefixed by the prefix string before being sent and the suffix is appended".
+                    var prefix = tokens.Count > 1 ? Part(1) : "";
+                    var suffix = tokens.Count > 2 ? Part(2) : "";
+                    foreach (var line in File.ReadLines(path)) c.Engine.SendCommand(prefix + line + suffix, c.Frame);
                     return Flow.Normal;
                 }
             }
@@ -406,7 +428,7 @@ internal static partial class CommandRegistrations
                 return Flow.Normal;
             }
         }
-        c.Engine.SendCommand(text, c.Frame);
+        c.Engine.SendCommand(text ?? c.Text(0), c.Frame);
         return Flow.Normal;
     }
 

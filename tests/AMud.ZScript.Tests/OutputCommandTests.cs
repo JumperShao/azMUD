@@ -199,6 +199,10 @@ public sealed class OutputCommandTests : ScriptTestBase
         Assert.Equal(["\u0003", "c"], Host.SentRaw);
         Run("#send %cr");
         Assert.Equal("", Host.Sent.Last());
+        // The text is expanded once (checking for a #SEND filename prefix suffix does not call the functions again).
+        Run("l = {a|b|c};#send %pop(l);#send %pop(l) now");
+        Assert.Equal(["a", "b now"], Host.Sent.TakeLast(2));
+        Assert.Equal("c", Var("l"));
     }
 
     [Fact]

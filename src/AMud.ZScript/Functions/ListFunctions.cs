@@ -97,19 +97,7 @@ internal static partial class FunctionRegistrations
             return ZValue.FromRecord(counts);
         });
         F("expandlist", c => string.Join(c.Has(1) ? c.Text(1) : " ", c.Value(0).AsList().Strings));
-        F("sum", c =>
-        {
-            ZValue total = 0;
-            foreach (var v in c.Value(0).AsList()) total = Evaluator.Apply(Syntax.BinaryOp.Add, total, v.IsNumeric ? v : 0);
-            return total;
-        }, "sums the items of a string list (the database-column form is not supported)");
-
-        F("db", c =>
-        {
-            var v = c.Value(0);
-            var key = c.Text(1);
-            return Evaluator.TryGetMember(v, key, out var member) ? member : v.AsRecord()[key];
-        });
+        // %sum and %db are in DatabaseFunctions (they also take a database column and a database record).
         F("addkey", c =>
         {
             var rec = c.Value(0).IsEmpty ? new ZRecord() : c.Value(0).AsRecord().Clone();

@@ -76,6 +76,10 @@ public sealed class MapperAndConnectionTests : ScriptTestBase
         Run("#DESCRIBE");
         Assert.Equal(["Temple", "Temple description", "Exits: n, e"], Host.Echoes);
         Host.EchoLines.Clear();
+        // cMUD: the room name, description, exit information "and contents".
+        Run("#CALL %roomcontents(1,\"1eq|3mo\");#DESCRIBE 1");
+        Assert.Equal(["Temple", "Temple description", "Exits: n, e", "Contents: 1eq|3mo"], Host.Echoes);
+        Host.EchoLines.Clear();
         Run("#LMAP \"2n\" {#SHOW %roomname(%i)}");
         Assert.Equal(["Temple", "Market", "Gate"], Host.Shown);
     }
@@ -123,6 +127,16 @@ public sealed class MapperAndConnectionTests : ScriptTestBase
         Run("#OK;#OK");
         Assert.Equal(["n", "e", "e", "e", "s"], Host.Sent);
         Assert.Contains(Host.Events, e => e.Name == "onWalkEnd");
+    }
+
+    [Fact]
+    public void Step_WithPath_TakesALeadingSpeedwalkChar()
+    {
+        // As #SLOW: a path written as a speedwalk (.2n) is the same path.
+        Run("#STEP .2ne");
+        Assert.Equal(["n"], Host.Sent);
+        Run("#OK;#OK");
+        Assert.Equal(["n", "n", "e"], Host.Sent);
     }
 
     [Fact]
