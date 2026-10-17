@@ -67,6 +67,7 @@ these features.
 
 - [[#STEP]] accepts a path with a leading `.`.
 - [[#DESCRIBE]] also shows the room's contents.
+- [[%dblist]] leaves out blank values (cMUD: "Blank values are not included").
 - `#SESSION host port 1` (any third argument) connects the current window instead of opening a new one.
 - `%window(n)` with a number returns the name of the nth window ([[%window]]).
 - [[#KEY]] accepts cMUD's other form, `<ALT-D>={drink water}`.

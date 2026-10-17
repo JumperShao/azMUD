@@ -17,6 +17,6 @@ have been expanded.
 ## Examples
 
 ```
-#DUMP hello {a b} "@name"
+#DUMP hello {a b} @name "@name"
 ```
-Shows the three arguments, with `@name` replaced by its value.
+Shows the four arguments: the first `@name` replaced by its value, the quoted one as written (nothing expands inside double quotes).
