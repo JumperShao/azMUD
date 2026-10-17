@@ -366,6 +366,10 @@ public class RobustnessTests
         var failures = new ConcurrentQueue<string>();
         void OnDispatcher(object? s, DispatcherUnhandledExceptionEventArgs e) => failures.Enqueue(e.Exception.ToString());
         void OnUnobserved(object? s, UnobservedTaskExceptionEventArgs e) => failures.Enqueue(e.Exception.ToString());
+        // Earlier tests' unobserved task exceptions surface at the next collection: let them out before listening, so
+        // the GC.Collect below reports only this test's.
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
         Dispatcher.UIThread.UnhandledException += OnDispatcher;
         TaskScheduler.UnobservedTaskException += OnUnobserved;
         try
@@ -394,7 +398,7 @@ public class RobustnessTests
             Ui.Drain();
             GC.Collect();
             GC.WaitForPendingFinalizers();
-            Assert.Empty(failures);
+            Assert.True(failures.IsEmpty, string.Join("\n\n", failures));
         }
         finally
         {
