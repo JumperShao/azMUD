@@ -712,6 +712,9 @@ public sealed class ScriptParser
     // ================================================================== expressions
 
     /// <summary>Parses <c>s[start..end)</c> as an expression. Returns null on a syntax error (reported if <paramref name="report"/>).</summary>
+    /// <param name="start">Start of the expression in the source.</param>
+    /// <param name="end">End of the expression in the source (exclusive).</param>
+    /// <param name="report">Report a syntax error as a diagnostic.</param>
     /// <param name="condition">
     /// A condition (#IF, #WHILE, #UNTIL): a single <c>&amp;</c> or <c>|</c> is AND or OR there, as in zMUD (cMUD 3.34:
     /// <c>#IF (1 &amp; 0)</c> is false), while in other expressions they are text.

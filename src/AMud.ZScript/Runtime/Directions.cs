@@ -175,6 +175,7 @@ public sealed class DirectionTable
     /// character is a speedwalk of its own (<c>.4n;.(escape storm)es</c>, as the mapper writes them). Counts are limited
     /// to 999.
     /// </summary>
+    /// <param name="path">The speedwalk to expand.</param>
     /// <param name="keepLeadingCommand">
     /// cMUD 3.34's <c>%pathexpand</c>: a later segment's leading <c>.(command)</c> is kept as it is
     /// (<c>%pathexpand(.3n;.(port aylor)2e)</c> is <c>n|n|n|.(port aylor)|e|e</c>).
@@ -259,6 +260,7 @@ public sealed class DirectionTable
     }
 
     /// <summary>Compresses commands into a speedwalk string: <c>n|n|n|e|w</c> → <c>3new</c>.</summary>
+    /// <param name="commands">The commands to compress.</param>
     /// <param name="segmentBreak">
     /// Written before a command that follows directions (cMUD 3.34's %pathcompress starts a new speedwalk there:
     /// <c>.n;.(open door)n</c>).
