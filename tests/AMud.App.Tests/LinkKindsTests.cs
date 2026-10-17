@@ -112,7 +112,7 @@ public sealed class LinkKindsTests
         var gate = db.FindExit(h.Key(1001), MapDir.North)!;
         map.Editor.SetDoor(gate.Id, 1, "gate");
         var path = map.PathFinder.FindPath(h.Key(1001), h.Key(1002), map.PathOptions with { SendDoorCommands = true })!;
-        Assert.Contains("open north gate", path.Commands); // the direction as the session's direction table spells it
+        Assert.Contains("open n gate", path.Commands); // the direction as the session's direction table spells it
 
         // A map without a locked door kind: the row is read only, and says why.
         map.Editor.RemoveExitKind(db.DoorKind(locked: true)!.Id);

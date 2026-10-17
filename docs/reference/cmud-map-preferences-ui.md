@@ -288,23 +288,25 @@ bar and Transparent are N/A.
 | Command send to unlock and open locked door | text | `unlock %1;open %1` | the Locked Door kind's script (INFERRED) | map database (October 2026): the script of the map's first locked door kind, as above |
 | Default door name if %2 is not defined (indented) | text | door | `DefDoor` | map: `DefDoor`: `%2` of a door script for a link with no door name, in walks and `%pathfrom` (`PathOptions.DefaultDoorName`; empty: `door`) |
 | Only send door command, do not send direction | checkbox | [ ] | `SendDoorDir` (INFERRED: `SendDoorDir=0` with the box unticked) | map: `SendDoorDir`: a walk through a door link sends the door command in place of the move, for door scripts that move you (`open %1;%1`); the speedwalk string keeps the move when door commands are not in it (`PathOptions.DoorCommandOnly`) |
-| Auto Door creation (indented) | checkbox | [x] | `AutoDoor` (INFERRED, the only door key left: `AutoDoor=1`) | — (see below) |
+| Auto Door creation (indented) | checkbox | [x] | `AutoDoor` (VERIFIED October 2026: unticking it in cMUD 3.34 writes `AutoDoor=0`, nothing else) | map: `AutoDoor`: an exit the MUD shows as closed (`(north)`) is mapped as a door link (`TrackerOptions.AutoDoorCreation`) |
 | *(a divider)* | | | | |
 | Look Comman[d] (truncated) | text | look | `LookCommand` (`%look`, `#LOOK`) | map: `LookCommand` |
 
 The label's `%1` is the direction and `%2` the door name, and aMUD does the same since October 2026 (before, it put the
 door name in both).
 
-aMUD reads `AutoDoor` as "open doors while walking" (Map Preferences' "Open doors while walking",
-`PathOptions.SendDoorCommands`). The window suggests `AutoDoor` is **Auto Door creation** (making a door on the link when
-the MUD says it is closed, as the help's `#TRIGGER {(%w) is closed} {#DOOR %lastdir() %1;#NODIR}` does), and that cMUD
-always sends the door strings for door links. If so, aMUD's "Open doors while walking" is an aMUD option stored under
-cMUD's key.
+**`AutoDoor` is Auto Door creation** (checked in cMUD 3.34, October 2026, on the user's own map: unticking the box
+changed only `AutoDoor=1` to `AutoDoor=0` in the map's `.ini`). It does not decide whether doors are opened: with
+`AutoDoor=0`, typing `n` towards a Door link (an unexplored stub, even) still sent `open n` and then `n`, and with
+`AutoDoor=1` the same. cMUD sends the door string for door links on walks and typed moves alike, and `%1` is the
+short direction (`n`; typing `north` also sent `open n`). Until then aMUD read `AutoDoor` as "open doors while walking";
+that switch is now aMUD's own, under the key `OpenDoors` (on by default), and `AutoDoor` drives Auto Door creation.
+INFERRED: what Auto Door creation does. aMUD reads it as making a door link of an exit the MUD shows as closed
+(bracketed, `(north)`), which the help's `#TRIGGER {(%w) is closed} {#DOOR %lastdir() %1;#NODIR}` does by hand.
 
-**Not implemented in aMUD**: Auto Door creation (its key is the one aMUD reads as "Open doors while walking", open
-question 4). (October 2026: the door and locked-door strings are there, as the map's Door and Locked Door link kinds'
-scripts; a map without such a kind shows the row read only, with Edit › Link Kinds to add one.) In aMUD, a door the MUD shows
-in brackets in the exit line (`(north)`) already becomes a door stub when the room is mapped, whatever this switch says.
+(October 2026: the door and locked-door strings are there, as the map's Door and Locked Door link kinds' scripts; a map
+without such a kind shows the row read only, with Edit › Link Kinds to add one.) With Auto Door creation on, a door the
+MUD shows in brackets in the exit line (`(north)`) becomes a door stub when the room is mapped; off, a plain stub.
 
 ## 5. Speedwalki[ng] (screenshot 09; no tabs)
 
@@ -341,7 +343,7 @@ Description 5, Room Exits 12, MUD Prompt 11), Interface 10, Strings and Doors 6,
 | aMUD has nothing like it | 19 |
 | N/A (Windows only) | 2 |
 
-The main gaps: the hue, the Configuration tabs' paragraph numbers and remaining exit options, and Auto Door creation.
+The main gaps: the hue, the Configuration tabs' paragraph numbers and remaining exit options.
 (October 2026, with the shared maps: Track session window changes, the two door strings, Multiline Exits, Exit in Prompt
 and Exit in Room Name became the same setting.) (October 2026: Output room info when offline, Auto Connect, the Hint template, Default door name and Only send
 door command are now the same setting in aMUD; Only autoconnect using keypad is there under a key of aMUD's own, so in
@@ -451,7 +453,8 @@ font dialog, as aMUD's rows are edited in place and stored on OK or Apply.
 3. **The values**: the screenshots do not match the 2021 `Aardwolf.ini`. The `.ini` (and `.zfg`) written right after
    taking them would settle the INFERRED matches: `MapSpeed`'s numbering (FAST shown), `DoubleSpeed`, `WalkRefresh`,
    `ShowOutput`, `SendDoorDir`, `AutoDoor`, `AlwaysConnect`, `AutoConnect`/`AutoDiag` and `ColorvNum`.
-4. **AutoDoor and AlwaysConnect**: if Auto Door creation is `AutoDoor` and Only autoconnect using keypad is
+4. **AutoDoor and AlwaysConnect** (`AutoDoor` answered October 2026: it is Auto Door creation, and "Open doors while
+   walking" moved to aMUD's own `OpenDoors`; `AlwaysConnect` is still open): if Auto Door creation is `AutoDoor` and Only autoconnect using keypad is
    `AlwaysConnect`, aMUD's Map Preferences uses both keys for other options ("Open doors while walking", "Always link to
    an existing room in that direction"). Should aMUD move its options to keys of its own? Until this is settled
    (October 2026): Only autoconnect using keypad is kept under aMUD's own key `AutoConnectKeypad` (on by default), so a

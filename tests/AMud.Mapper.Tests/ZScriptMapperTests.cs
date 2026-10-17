@@ -145,6 +145,71 @@ public sealed class ZScriptMapperTests
         Assert.Equal(3, _map.CurrentRoomId);
     }
 
+    // cMUD: typing a direction towards a door link opens the door first, as a walk does (room 5 east is the door "gate").
+
+    [Fact]
+    public void A_typed_direction_into_a_door_opens_it_first()
+    {
+        Run("#TE 5");
+        _engine.ProcessInput("e");
+        Assert.Equal(["open gate", "e"], _host.Sent);
+        Assert.Equal(6, _map.NextRoomId); // the move is queued; "open gate" is not a movement
+        Assert.Single(_map.Tracker.Queue);
+    }
+
+    [Fact]
+    public void A_typed_direction_into_a_door_stub_opens_it_too()
+    {
+        // cMUD 3.34 sent "open n" before "n" towards an unexplored door exit. Room 3 has an unexplored stub to the north.
+        var stub = _map.Database.ExitsFrom(3).Single(e => e.Direction == MapDir.North);
+        Assert.True(stub.IsStub);
+        _map.Editor.SetProperty(stub, nameof(MapExit.KindId), 1);
+        _map.Editor.SetProperty(_map.Database.DoorKind(locked: false)!, nameof(MapExitKind.Script), "open %1");
+        Run("#TE 3");
+        _engine.ProcessInput("n");
+        Assert.Equal(["open n", "n"], _host.Sent);
+    }
+
+    [Fact]
+    public void A_typed_direction_with_no_door_is_sent_alone()
+    {
+        Run("#TE 5");
+        _engine.ProcessInput("s");
+        Assert.Equal(["s"], _host.Sent);
+    }
+
+    [Fact]
+    public void The_door_script_runs_as_a_command_so_an_alias_works()
+    {
+        // The user's Aardwolf map: the Door kind's script is "opendoor %1 %2", an alias of their package.
+        _map.Editor.SetProperty(_map.Database.DoorKind(locked: false)!, nameof(MapExitKind.Script), "opendoor %1 %2");
+        Run("#ALIAS opendoor {open %2 %1}");
+        Run("#TE 5");
+        _engine.ProcessInput("e");
+        Assert.Equal(["open gate e", "e"], _host.Sent);
+    }
+
+    [Fact]
+    public void Doors_are_not_opened_when_door_commands_are_off()
+    {
+        _map.PathOptions = _map.PathOptions with { SendDoorCommands = false };
+        Run("#TE 5");
+        _engine.ProcessInput("e");
+        Assert.Equal(["e"], _host.Sent);
+    }
+
+    [Fact]
+    public void Only_send_door_command_lets_the_door_script_make_the_move()
+    {
+        _map.PathOptions = _map.PathOptions with { DoorCommandOnly = true };
+        _map.Editor.SetProperty(_map.Database.DoorKind(locked: false)!, nameof(MapExitKind.Script), "open %2;%1");
+        Run("#TE 5");
+        _engine.ProcessInput("e");
+        Assert.Equal(["open gate", "e"], _host.Sent);
+        Assert.Single(_map.Tracker.Queue); // the script's "e" is the move, queued once
+        Assert.Equal(6, _map.NextRoomId);
+    }
+
     [Fact]
     public void Locations_withloc_and_track()
     {

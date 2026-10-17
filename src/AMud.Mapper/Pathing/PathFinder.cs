@@ -422,10 +422,11 @@ public sealed class PathFinder
         var kind = exit.Kind;
         if (kind is { IsDoor: true })
         {
-            // cMUD (Map Preferences › Strings and Doors): "Use %1 for the direction of the door, and %2 for the door name";
-            // the stock script "open %1" opens a door to the north with "open north" whatever its name.
+            // cMUD (Map Preferences › Strings and Doors): "Use %1 for the direction of the door, and %2 for the door name".
+            // %1 is the short direction: cMUD 3.34 sends "open n" for "open %1" (checked October 2026).
+            // The stock script "open %1" opens a door to the north with "open n" whatever its name.
             var doorName = exit.DoorName.Length > 0 ? exit.DoorName : options.DefaultDoorName is { Length: > 0 } d ? d : "door";
-            var direction = dir.IsStandard() ? Directions.LongCommandFor(dir) : doorName;
+            var direction = dir.IsStandard() ? Directions.CommandFor(dir) : doorName;
             var script = kind.Script.Length > 0 ? kind.Script : "open %1";
             doors = Speedwalk.SplitCommands(script.Replace("%1", direction, StringComparison.Ordinal)
                 .Replace("%2", doorName, StringComparison.Ordinal));

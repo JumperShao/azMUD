@@ -62,7 +62,7 @@ public sealed class MapService : IMapService
         Preferences = preferences;
         PathOptions = PathOptions with
         {
-            SendDoorCommands = preferences.AutoDoor,
+            SendDoorCommands = preferences.OpenDoors,
             DoorCommandsInSpeedwalk = preferences.SaveDoorPath,
             DefaultDoorName = preferences.DefaultDoor,
             DoorCommandOnly = preferences.SendDoorDir,
@@ -71,6 +71,7 @@ public sealed class MapService : IMapService
         Tracker.Options.AlwaysConnect = preferences.AlwaysConnect;
         Tracker.Options.AutoConnect = preferences.AutoConnectMode;
         Tracker.Options.AutoConnectKeypadOnly = preferences.AutoConnectKeypad;
+        Tracker.Options.AutoDoorCreation = preferences.AutoDoor;
         Tracker.Options.ParseMode = preferences.ParseMode is >= 0 and <= 2 ? preferences.ParseMode : 0;
         Tracker.Options.FastMoves = WalkMode == 0;
         PreferencesChanged?.Invoke(this, EventArgs.Empty);
@@ -244,6 +245,27 @@ public sealed class MapService : IMapService
                                                                  !Directions.TryGetDirection(e.Command.Trim(), out _));
         return other?.Command.Trim();
     }
+
+    public IReadOnlyList<string> DoorCommandsFor(string command)
+    {
+        var text = command.Trim();
+        if (!PathOptions.SendDoorCommands || Tracker.Mode == MapperMode.Off || text.Length == 0 ||
+            Tracker.PredictedRoomId is not (var from and >= 0)) return [];
+        MapDir dir;
+        if (Directions.TryGetDirection(text, out var d)) dir = d;
+        else if (MapDirs.TryParse(text, out var md) && md.IsStandard()) dir = md;
+        else return [];
+        // The link the move follows: the plain exit that way, else the exit that way with a command of its own
+        // (as ExitCommandFor chooses). A door stub counts too: cMUD opens a door on an unexplored exit as well.
+        var exit = Tracker.FindMoveExit(from, text) is { } plain &&
+                   (plain.Command.Length == 0 || Directions.TryGetDirection(plain.Command, out _))
+            ? plain
+            : Database.ExitsFrom(from).FirstOrDefault(e => e.Direction == dir && !e.IsStub && e.Command.Trim().Length > 0 &&
+                                                           !Directions.TryGetDirection(e.Command.Trim(), out _));
+        return exit is { Kind.IsDoor: true } ? PathFinder.MakeStep(exit, PathOptions).DoorCommands : [];
+    }
+
+    public bool DoorCommandReplacesMove => PathOptions.DoorCommandOnly;
 
     public bool NotifyMove(string command)
     {

@@ -189,10 +189,13 @@ public sealed class MapServiceTests
         Assert.True(p.SaveDoorPath);
         Assert.True(p.ShowGrid);
         Assert.Equal(15847864, p.Background.Value);
-        Assert.False(p.ToPathOptions().SendDoorCommands);
+        // AutoDoor is cMUD's Auto Door creation: doors are still opened (cMUD always opens them; aMUD's OpenDoors).
+        Assert.True(p.ToPathOptions().SendDoorCommands);
+        Assert.False(MapPreferences.Parse("[Options]\r\nOpenDoors=0\r\n").ToPathOptions().SendDoorCommands);
         Assert.True(p.ToPathOptions().DoorCommandsInSpeedwalk);
         var d = new MapPreferences();
         Assert.True(d.AutoDoor);
+        Assert.True(d.OpenDoors);
         Assert.Equal(12632256, d.RoomColor.Value);
     }
 }
