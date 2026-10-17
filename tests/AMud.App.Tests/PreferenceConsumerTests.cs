@@ -152,6 +152,24 @@ public class PreferenceConsumerTests
     }
 
     [AvaloniaFact]
+    public async Task CmudCompatibility_PageSwitchesTurnOnCmudsBugs()
+    {
+        await using var h = TransportHarness.Create();
+        var p = h.ViewModel.Prefs;
+        var s = await h.ConnectAsync("Compat");
+        var profile = s.Session!.Profile;
+        Assert.Equal(2, AMud.App.Preferences.PreferenceCatalog.Default.Definitions.Count(d => d.Category == "Scripting" && d.Page == "cMUD Compatibility"));
+
+        s.Input.Submit("#IF (4294967296) {#VAR r yes} {#VAR r no}");
+        Ui.Drain();
+        Assert.Equal("yes", profile.FindVariable("r")!.Value); // off by default: any number that is not 0 is true
+        p.Set(AMud.ZScript.ZScriptEngine.CmudBugs.Truth32, profile, "1");
+        s.Input.Submit("#IF (4294967296) {#VAR r yes} {#VAR r no}");
+        Ui.Drain();
+        Assert.Equal("no", profile.FindVariable("r")!.Value); // cMUD 3.34 tests the low 32 bits
+    }
+
+    [AvaloniaFact]
     public async Task Scripting_CompatibilityHintsSpecialCharactersAndTickTimer()
     {
         await using var h = TransportHarness.Create();

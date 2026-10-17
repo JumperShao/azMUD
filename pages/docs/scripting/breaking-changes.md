@@ -129,6 +129,7 @@ was silent or said otherwise.
 - [[%pathcompress]] and [[%pathreverse]] start with the speedwalk character (`.3new`), and a command after directions
   starts a new speedwalk: `.4e;.(escape storm)es`. Map paths ([[%pathfrom]], [[%walk]]) are written the same way.
 - [[%roomexit]] lists every exit of the room, unexplored ones included.
+- [[%iskey]] also takes the table variable's name, as cMUD does (`%iskey(kt,level)`); before, it gave 0.
 - [[%reversedir]] gives the reverse direction's command (`%reversedir(ne)` is `sw`), not its speedwalk letter.
 - [[%sort]] reads whole numbers as numbers (`008` becomes `8`) but still sorts as text.
 - [[%replaceitem]] with item 0 puts the item in front, and past the end pads the list with empty items.
@@ -188,8 +189,21 @@ These differences are deliberate. A cMUD script that depends on them needs a cha
 - **[[#LAUNCH]] opens web pages, folders and documents with their default program, and never runs programs.**
 - **[[#SQLDB]] opens SQLite databases in aMUD's data folder only.**
 - **Lua is Lua 5.4**, with aMUD's `amud` library; see [Lua scripting](lua.md).
-- **A whole number is true whenever it is not 0.** cMUD 3.34 tests only its low 32 bits in a condition, so there
-  `#IF (4294967296)` is false (while `!4294967296` is 0). That is a cMUD bug; aMUD tests the whole 64-bit value.
+- **cMUD 3.34 bugs aMUD does not copy.** Preferences › Scripting › **cMUD Compatibility** has a switch for each one aMUD
+  can reproduce exactly, to turn the cMUD behaviour on for a session whose scripts rely on it:
+  - *A condition tests only the low 32 bits of a whole number*: in cMUD `#IF (4294967296)` and `%if(4294967296,a,b)`
+    take the false branch (while `!4294967296` is 0). aMUD tests the whole 64-bit value.
+  - *`//name` paths reach only packages, modules and windows*: in cMUD `@//Combat/hp` is empty when `Combat` is an
+    ordinary top-level class. aMUD also finds the class.
+
+  These cMUD bugs have no switch, because aMUD cannot reproduce them exactly:
+  - Arithmetic on whole numbers beyond about 2^53 loses precision in cMUD (`1234567890123456789+0` is
+    `1234567890123456600`), and near the 64-bit limit it prints garbled digits (`9223372036854772G00`). aMUD keeps
+    64-bit integers exact.
+  - `%iskey` returns a number that is not the key's position (every one-letter key gives 1, `zz` gives 2). aMUD gives
+    the position; both are true or false alike.
+  - `#WRITE 1 {X=@rec|@rec.hp}` changes `@rec.hp` in cMUD.
+  - In an assignment `%upper("@v")` gives `@v`'s value unchanged and `%concat("@v","x")` gives "".
 - **aMUD has functions cMUD 3.34 does not**: [[%reverse]], [[%trunc]], [[%date]], [[%connected]] and aMUD's other
   extensions, [[%json]] conversion (cMUD 3.34 returns its argument unchanged), [[%addkey]] with several pairs (cMUD
   uses the first), [[%subregex]]'s `(?...)` conditionals and [[%colorsyntax]]'s colour codes. In cMUD a line that uses

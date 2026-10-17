@@ -285,12 +285,12 @@ internal sealed class Evaluator
             case BinaryOp.And:
             {
                 var l = Eval(b.Left, f);
-                return l.AsBool() ? ZValue.FromBool(Eval(b.Right, f).AsBool()) : l;
+                return IsTrue(l) ? ZValue.FromBool(IsTrue(Eval(b.Right, f))) : l;
             }
             case BinaryOp.Or:
             {
                 var l = Eval(b.Left, f);
-                return l.AsBool() ? l : ZValue.FromBool(Eval(b.Right, f).AsBool());
+                return IsTrue(l) ? l : ZValue.FromBool(IsTrue(Eval(b.Right, f)));
             }
             case BinaryOp.Match or BinaryOp.NotMatch:
             {
@@ -584,13 +584,22 @@ internal sealed class Evaluator
         _conditionDepth++;
         try
         {
-            return ArgExpr(a, f).AsBool();
+            return IsTrue(ArgExpr(a, f));
         }
         finally
         {
             _conditionDepth--;
         }
     }
+
+    /// <summary>
+    /// The truth of a condition's value: any value but 0 and "" is true. A profile that opts in to cMUD 3.34's bug
+    /// (<see cref="ZScriptEngine.CmudBugs.Truth32"/>) tests only the low 32 bits of a whole number, so 4294967296 is false.
+    /// </summary>
+    public bool IsTrue(ZValue v) =>
+        _engine.CmudBug(ZScriptEngine.CmudBugs.Truth32) && v.Kind is ZValueKind.Integer or ZValueKind.String && v.IsInteger
+            ? unchecked((int)v.AsInteger()) != 0
+            : v.AsBool();
 
     /// <summary>True while a condition (#IF, #WHILE...) is evaluated: cMUD 3.34's %literal keeps its text there.</summary>
     public bool InCondition => _conditionDepth > 0;

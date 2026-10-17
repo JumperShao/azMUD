@@ -34,7 +34,7 @@ public sealed partial class PreferenceCatalog
     [
         ("User Interface", ["Command line", "Spelling", "Window options", "Backups", "Buttons", "Package editor"]),
         ("Session", ["Emulation", "Keyboard", "Scrollback", "Logging", "Word wrap", "Prompt", "Anti spam"]),
-        ("Scripting", ["General Scripting", "Special Characters", "Slow walking", "Packages", "Tick timer"]),
+        ("Scripting", ["General Scripting", "Special Characters", "Slow walking", "Packages", "Tick timer", "cMUD Compatibility"]),
         ("Network", ["Proxy server", "Connection", "DNS Lookup"]),
         // cMUD's Styles is a tree of styles; aMUD's tabs are the tree's folders, and its colour schemes.
         ("Styles", ["General", "Session", "Syntax Editor", "Schemes"]),
@@ -52,7 +52,7 @@ public sealed partial class PreferenceCatalog
     /// <summary>The pages ("Category/Page") and categories of <see cref="Layout"/> that are aMUD's own, not cMUD's.</summary>
     public static IReadOnlySet<string> AmudPages { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "User Interface/Package editor", "Scripting/Tick timer", "Styles/Schemes", "Protocols/GMCP room data",
+        "User Interface/Package editor", "Scripting/Tick timer", "Scripting/cMUD Compatibility", "Styles/Schemes", "Protocols/GMCP room data",
         "Mapper", "Mapper/Map Preferences", "Agents", "Agents/Claude",
     };
 
@@ -1079,6 +1079,25 @@ public sealed partial class PreferenceCatalog
             Target = PreferenceTarget.Scripting,
             Help = "cMUD treats | as the string-list separator and needs || and && (or OR and AND). Turn this on for old zMUD scripts.",
         });
+
+        // aMUD's: cMUD 3.34 bugs a session can opt in to, for scripts that were written around them. Off by default; aMUD
+        // behaves correctly. Only bugs aMUD reproduces exactly have a switch (docs: Breaking changes, "on purpose").
+        void CmudBug(string id, string label, string help) =>
+            l.Add(new(id, "Scripting", "cMUD Compatibility", label, PreferenceKind.Bool, "0")
+            {
+                IsCmud = false,
+                Scope = PreferenceScope.Profile,
+                ProfileStorage = ProfileSlot.Option(Pref(id)),
+                Target = PreferenceTarget.Scripting,
+                Help = help,
+                Keywords = "cmud compatibility bug legacy",
+            });
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.Truth32, "Conditions test only the low 32 bits of a whole number",
+            "cMUD 3.34 bug: #IF, #WHILE, %if, AND and OR look only at the low 32 bits of a whole number, so #IF (4294967296) " +
+            "takes the false branch (NOT still sees it as true). Off: any number that is not 0 is true.");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.PackagePaths, "//name paths reach only packages, modules and windows",
+            "cMUD 3.34: @//Combat/hp reads hp from the package, module or window Combat; for an ordinary top-level class Combat " +
+            "it is empty. Off: //Combat/hp also reaches an ordinary top-level class.");
 
         void Special(string id, string label, char def, Func<ScriptSyntaxOptions, char> get, Action<ScriptSyntaxOptions, char> set, string help) =>
             l.Add(new(id, "Scripting", "Special Characters", label, PreferenceKind.Char, def.ToString())

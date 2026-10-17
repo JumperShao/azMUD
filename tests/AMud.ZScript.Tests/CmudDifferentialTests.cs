@@ -355,6 +355,40 @@ public sealed class CmudDifferentialTests : ScriptTestBase
     }
 
     [Fact]
+    public void A_profile_can_opt_in_to_cmuds_32_bit_condition_test()
+    {
+        Profile.Options["pref." + ZScriptEngine.CmudBugs.Truth32] = "1";
+        Run("#IF (4294967296) {r1 = T} {r1 = F};#IF (4294967297) {r2 = T} {r2 = F};#IF (8589934592.0) {r3 = T} {r3 = F}");
+        Assert.Equal("F|T|T", Var("r1") + "|" + Var("r2") + "|" + Var("r3"));
+        Assert.Equal("b", EvalText("%if(4294967296,a,b)"));
+        Assert.Equal("4294967296", EvalText("4294967296 and 1"));
+        Assert.Equal("0", EvalText("!4294967296")); // NOT sees the whole number in cMUD too
+        Profile.Options["pref." + ZScriptEngine.CmudBugs.Truth32] = "0";
+        Assert.Equal("a", EvalText("%if(4294967296,a,b)"));
+    }
+
+    [Fact]
+    public void A_profile_can_opt_in_to_cmuds_package_only_double_slash_paths()
+    {
+        Run("#VAR zq 1 x newcls1");
+        Assert.Equal("1", EvalText("@//newcls1/zq"));
+        Profile.Options["pref." + ZScriptEngine.CmudBugs.PackagePaths] = "1";
+        Assert.Equal("", EvalText("@//newcls1/zq"));
+        Profile.Root.Add(new ClassFolder { Name = "Lib", ObjectType = ClassObjectType.Module });
+        Run("#VAR libvar 7 x Lib");
+        Assert.Equal("7", EvalText("@//Lib/libvar"));
+    }
+
+    [Fact]
+    public void Iskey_takes_a_variable_name_too()
+    {
+        Run("#ADDKEY kt name Zugg;#ADDKEY kt level 20");
+        Assert.Equal("2", EvalText("%iskey(kt,level)"));
+        Assert.Equal("2", EvalText("%iskey(@kt,level)"));
+        Assert.Equal("0", EvalText("%iskey(kt,race)"));
+    }
+
+    [Fact]
     public void File_messages_and_the_last_line()
     {
         Host.Recent.Add(new StyledLine("shown") { IsLocal = true });

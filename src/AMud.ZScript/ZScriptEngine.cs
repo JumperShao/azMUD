@@ -1378,8 +1378,26 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     public const string ZMudCompatOption = "pref.zMUDCompat";
 
     /// <summary>True when <paramref name="profile"/> has the zMUD compatibility preference turned on (<see cref="ZMudCompatOption"/>).</summary>
-    public static bool IsZMudCompatible(Profile profile) =>
-        profile.Options.TryGetValue(ZMudCompatOption, out var v) && v.Trim() is { Length: > 0 } t &&
+    public static bool IsZMudCompatible(Profile profile) => IsOptionOn(profile, ZMudCompatOption);
+
+    /// <summary>
+    /// The cMUD 3.34 bugs a profile can opt in to (the Preferences page Scripting / cMUD Compatibility), by preference ID;
+    /// each is kept as <c>pref.&lt;id&gt;</c> in <see cref="Profile.Options"/> and is off by default.
+    /// </summary>
+    public static class CmudBugs
+    {
+        /// <summary>A condition tests only the low 32 bits of a whole number: #IF (4294967296) is false.</summary>
+        public const string Truth32 = "CmudTruth32";
+
+        /// <summary>A //name path reaches only packages, modules and windows: @//cls/var is "" for an ordinary class cls.</summary>
+        public const string PackagePaths = "CmudPackagePaths";
+    }
+
+    /// <summary>True when the profile opted in to the cMUD 3.34 bug <paramref name="id"/> (<see cref="CmudBugs"/>).</summary>
+    internal bool CmudBug(string id) => IsOptionOn(Profile, "pref." + id);
+
+    private static bool IsOptionOn(Profile profile, string key) =>
+        profile.Options.TryGetValue(key, out var v) && v.Trim() is { Length: > 0 } t &&
         (t == "1" || t == "-1" || t.Equals("true", StringComparison.OrdinalIgnoreCase) || t.Equals("yes", StringComparison.OrdinalIgnoreCase) ||
          t.Equals("on", StringComparison.OrdinalIgnoreCase));
 

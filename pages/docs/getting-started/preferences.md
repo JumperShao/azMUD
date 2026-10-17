@@ -61,7 +61,7 @@ The list on the left has these categories. Each category's pages are the tabs ac
 |---|---|
 | **User Interface** | Command line (history size, spelling, the smart command line, the clock), Spelling, Window options (theme, whether the sessions list shows at startup, reopening sessions, auto-saving the layout), Buttons, Package editor |
 | **Session** | Emulation (telnet switches, terminal type, VT100), Keyboard, Scrollback, Logging, Word wrap, Prompt, Anti spam |
-| **Scripting** | General Scripting, Special Characters, Slow walking, Packages (the default packages for new sessions), Tick timer |
+| **Scripting** | General Scripting, Special Characters, Slow walking, Packages (the default packages for new sessions), Tick timer, cMUD Compatibility |
 | **Network** | Proxy server, Connection |
 | **Styles** | General (the command line and status fonts), Session (the output font, default colours, line spacing), Syntax Editor, Schemes |
 | **ANSI Colors** | Attributes, Foreground Colors, Background Colors, Color Syntax |
@@ -93,6 +93,10 @@ The output font is under **Styles › Session**. The command line, the status wi
 **Scripting › Special Characters** lists the characters that give the command line its meaning, with their defaults: `#` for commands, `;` between commands, `@` for variables, `%` for functions and parameters, `.` for speedwalks, `~` to quote the next character. Change one if a MUD uses it a lot in commands you type.
 
 **General Scripting** has the other switches for the scripting engine.
+
+**cMUD Compatibility** lists cMUD 3.34 bugs that aMUD does not copy, each with a switch to turn the cMUD behaviour on
+for this session, for scripts that were written around it. All are off by default. See
+[Breaking changes](../scripting/breaking-changes.md#by-design) for the list.
 
 ### Network
 

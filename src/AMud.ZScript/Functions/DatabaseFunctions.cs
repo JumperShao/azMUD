@@ -131,6 +131,9 @@ internal static partial class FunctionRegistrations
     {
         var v = c.Value(i);
         if (v.Kind == ZValueKind.String && v.AsString().Trim() is [>= '0' and <= '9', ..] text && Db(c).TryGetRecord(text, out var record)) v = record;
+        // A variable's name (cMUD 3.34: %iskey(kt,level) reads the table in kt, as %iskey(@kt,level) does).
+        else if (v.Kind == ZValueKind.String && !v.LooksLikeRecord && c.Engine.Variables.Find(c.Raw(i).Trim(), c.Frame) is { } variable)
+            v = c.Engine.Variables.Read(variable);
         return v.AsRecord();
     }
 
