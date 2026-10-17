@@ -12,7 +12,7 @@ public sealed class FunctionCoverageGTests : ScriptTestBase
     [InlineData("%hexnum(\"FF\")", "255")]
     [InlineData("%hexnum(\"ff\")", "255")]
     [InlineData("%hexnum(\"10\")", "16")]
-    [InlineData("%hexnum(\"xyz\")", "0")]
+    [InlineData("%hexnum(\"xyz\")", "0")] // no hex digits (cMUD 3.34 counts each as -1: a compatibility switch)
     [InlineData("%hexstr(255)", "FF")]
     [InlineData("%hexstr(10,4)", "000A")]
     [InlineData("%hexstr(0)", "0")]

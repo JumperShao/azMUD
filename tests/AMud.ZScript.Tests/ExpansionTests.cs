@@ -44,11 +44,14 @@ public sealed class ExpansionTests : ScriptTestBase
     }
 
     [Fact]
-    public void DotAfterPlainValueIsText()
+    public void KeyOfAPlainValueIsEmpty()
     {
+        // cMUD 3.34: a key on a value that has none gives "" (@zv.x is "" for zv = hi); a dot with nothing after it is text,
+        // and an undefined variable keeps the key as text.
         SetVar("name", "Bob");
-        Assert.Equal("Bob.How are you", EchoOf("#say @name.How are you"));
+        Assert.Equal(" are you", EchoOf("#say @name.How are you"));
         Assert.Equal("Hello Bob.", EchoOf("#say Hello @name."));
+        Assert.Equal(".x", EchoOf("#say @nosuch.x"));
     }
 
     [Fact]
@@ -153,7 +156,7 @@ public sealed class ExpansionTests : ScriptTestBase
     [Fact]
     public void PercentWithoutNameIsLiteral()
     {
-        Assert.Equal("50% off %% 100%", EchoOf("#say 50% off %%% 100%"));
+        Assert.Equal("50% off %%% 100%", EchoOf("#say 50% off %%% 100%")); // %% is kept as written (cMUD 3.34)
     }
 
     [Fact]

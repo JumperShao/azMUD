@@ -152,6 +152,25 @@ public class PreferenceConsumerTests
     }
 
     [AvaloniaFact]
+    public async Task CmudCompatibility_PageSwitchesTurnOnCmudsBugs()
+    {
+        await using var h = TransportHarness.Create();
+        var p = h.ViewModel.Prefs;
+        var s = await h.ConnectAsync("Compat");
+        var profile = s.Session!.Profile;
+        Assert.Equal(AMud.ZScript.ZScriptEngine.CmudBugs.All.Order(), AMud.App.Preferences.PreferenceCatalog.Default.Definitions
+            .Where(d => d.Category == "Scripting" && d.Page == "cMUD Compatibility").Select(d => d.Id).Order());
+
+        s.Input.Submit("#IF (4294967296) {#VAR r yes} {#VAR r no}");
+        Ui.Drain();
+        Assert.Equal("yes", profile.FindVariable("r")!.Value); // off by default: any number that is not 0 is true
+        p.Set(AMud.ZScript.ZScriptEngine.CmudBugs.Truth32, profile, "1");
+        s.Input.Submit("#IF (4294967296) {#VAR r yes} {#VAR r no}");
+        Ui.Drain();
+        Assert.Equal("no", profile.FindVariable("r")!.Value); // cMUD 3.34 tests the low 32 bits
+    }
+
+    [AvaloniaFact]
     public async Task Scripting_CompatibilityHintsSpecialCharactersAndTickTimer()
     {
         await using var h = TransportHarness.Create();
@@ -160,9 +179,11 @@ public class PreferenceConsumerTests
         var profile = s.Session!.Profile;
         var engine = s.Client!.Scripting!.ZScript;
 
-        s.Input.Submit("#IF (1 & 0) {#VAR r yes} {#VAR r no}");
+        // cMUD 3.34: a single & is AND in a condition (zMUD's operator) but text elsewhere.
+        s.Input.Submit("#IF (1 & 0) {#VAR r yes} {#VAR r no};t = 1 & 0");
         Ui.Drain();
-        Assert.Equal("yes", profile.FindVariable("r")!.Value); // cMUD: "1 & 0" is text
+        Assert.Equal("no", profile.FindVariable("r")!.Value);
+        Assert.Equal("1 & 0", profile.FindVariable("t")!.Value);
         p.Set("zMUDCompat", profile, "1");
         s.Input.Submit("#IF (1 & 0) {#VAR r yes} {#VAR r no}");
         Ui.Drain();

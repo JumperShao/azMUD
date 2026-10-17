@@ -15,3 +15,7 @@ Running it reports that the command is not supported on this platform, once, and
 ## Details
 
 - To open a web page or a file, see [[#URL]] and [[#LAUNCH]].
+
+## Differences from cMUD
+
+- Not in aMUD, as it was not in cMUD 3.34 either. Use [[#URL]] or [[#LAUNCH]] to open files and web pages.

@@ -32,3 +32,7 @@ Reacts to a row that begins with `---=`.
 #TRIGGER {^%w says %x} {#IF %begins(%2,"hello") {#SAY hi}}
 ```
 Checks the start of whatever the trigger matched.
+
+## Differences from cMUD
+
+- An empty `start` is found: `%begins("Hello","")` is 1. cMUD 3.34 gives 0 (while its [[%ends]] gives 1 for an empty ending). aMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **String functions' edge cases** (`CmudStringQuirks`) on, and in a package that runs as cMUD.

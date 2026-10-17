@@ -461,7 +461,7 @@ internal static partial class CommandRegistrations
                 var t = tokens[i];
                 var content = raw[t.ContentStart..t.ContentEnd];
                 return t.Form == ArgForm.Quoted
-                    ? ScriptParser.DecodeQuoted(content, 0, content.Length, '~')
+                    ? ScriptParser.DecodeQuoted(content, 0, content.Length)
                     : c.Ev.Render(c.Engine.GetTemplate(t.Form == ArgForm.Brace ? content : raw[t.Start..t.End]), c.Frame);
             }
 

@@ -102,7 +102,7 @@ public sealed class SqlTests : ScriptTestBase, IDisposable
         Run("row.Position = 2");
         Assert.Equal("Bob", EvalText("@row.Item(Title)"));
         Assert.Equal("SELECT Title, Level FROM chardb ORDER BY Level", EvalText("@row.Text"));
-        Assert.Equal("8", EvalText("%vartype(row)"));
+        Assert.Equal("com", EvalText("%vartype(row)"));
         AssertNoErrors();
     }
 

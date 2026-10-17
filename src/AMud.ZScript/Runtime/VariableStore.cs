@@ -72,12 +72,16 @@ internal sealed class VariableStore
         {
             if (_index is not null && ReferenceEquals(_indexProfile, Profile) &&
                 Stopwatch.GetElapsedTime(_indexBuilt) < IndexLifetime) return _index;
+            // A name in the root class first, then in the classes "starting with the last class created" (cMUD's help,
+            // and cMUD 3.34: with zq3 in class A and later in class B, @zq3 is B's).
             var index = new Dictionary<string, Variable>(StringComparer.OrdinalIgnoreCase);
-            foreach (var v in Profile.All<Variable>())
+            void AddChildren(ClassFolder cls)
             {
-                if (!v.IsEffectivelyEnabled) continue;
-                index.TryAdd(BaseName(v.Name), v);
+                foreach (var child in cls.Children)
+                    if (child is Variable { IsEffectivelyEnabled: true } v) index.TryAdd(BaseName(v.Name), v);
             }
+            AddChildren(Profile.Root);
+            foreach (var cls in Profile.All<ClassFolder>().Reverse()) AddChildren(cls);
             _index = index;
             _indexProfile = Profile;
             _indexBuilt = Stopwatch.GetTimestamp();
@@ -142,6 +146,12 @@ internal sealed class VariableStore
     /// <summary>Finds the variable a path refers to, or null.</summary>
     public Variable? Find(string path, ExecutionFrame? frame)
     {
+        // cMUD 3.34's bug, when the profile opts in: //name starts only at a package, module or window, so
+        // @//cls/var is "" for an ordinary top-level class cls.
+        if (path.StartsWith("//", StringComparison.Ordinal) && path.IndexOf('/', 2) is var slash and > 2
+            && _engine.CmudBug(ZScriptEngine.CmudBugs.PackagePaths, frame)
+            && Profile.Root.Children.OfType<ClassFolder>().FirstOrDefault(c => string.Equals(c.Name, path[2..slash], StringComparison.OrdinalIgnoreCase)) is not { IsObject: true })
+            return null;
         var (cls, name, isExplicit) = SplitPath(path, frame);
         if (isExplicit) return cls is null ? null : ChildVariable(cls, name);
         return FindByName(name, frame);
@@ -228,6 +238,9 @@ internal sealed class VariableStore
     /// </summary>
     public Variable Set(string path, ZValue value, ExecutionFrame? frame, VariableType? type = null, string? className = null, bool forceCurrentClass = false)
     {
+        // cMUD 3.34 keeps a table in a hash tree, so a stored table lists its keys in hash order (level=20|name=Zugg).
+        if (value.Kind == ZValueKind.Record && _engine.CmudBug(ZScriptEngine.CmudBugs.TableOrder, frame))
+            value = ZValue.FromRecord(value.AsRecord().InHashOrder());
         Variable? v;
         ClassFolder? target = null;
         string name;
@@ -293,8 +306,8 @@ internal sealed class VariableStore
         switch (value.Kind)
         {
             case ZValueKind.List:
-                v.Type = type ?? (value.AsList().IsArray ? VariableType.Array : VariableType.StringList);
-                v.Value = value.AsString();
+                v.Type = type ?? (value.ArrayItems is not null ? VariableType.Array : VariableType.StringList);
+                v.Value = value.ArrayItems is { } items ? ZFormat.FormatList(items) : value.AsString();
                 _parsed.AddOrUpdate(v, new ParsedCache { Raw = v.Value, Type = v.Type, Value = value });
                 return;
             case ZValueKind.Record:

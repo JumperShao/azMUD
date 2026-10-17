@@ -330,6 +330,8 @@ Entry layout:
 
 **Notes:** When called from Lua it returns the Var object.
 
+**cMUD Compatibility:** cMUD 3.34 works out whole-number `+`, `-` and `*` in floating point past 2^53 and gives 0 past 2^63 (VERIFIED). aMUD is exact unless `CmudBigNumbers` is on or the script is in a package that runs as cMUD (language reference §5).
+
 ### #ADDITEM
 
 **Syntax:** `#ADDI listname item`
@@ -376,6 +378,8 @@ Entry layout:
 - `#ADDKEY db Name Zugg`
 - `#ADDKEY db {Name=Zugg|Level=20}`
 - `#ADDKEY db {Name|Level} ""` clears both keys.
+
+**cMUD Compatibility:** cMUD 3.34 stores a table's keys in SuperObject hash order (`#ADDKEY kt name Zugg;#ADDKEY kt level 20` shows `level=20|name=Zugg`, VERIFIED). aMUD keeps the order the keys were added unless `CmudTableOrder` is on or the script is in a package that runs as cMUD.
 
 ### #AFK
 
@@ -753,7 +757,7 @@ Entry layout:
 
 **Semantics**
 
-- Closes a file opened with `#FILE`.
+- Closes a file opened with `#FILE`, and shows `Closed <file> on file 1` (VERIFIED in cMUD 3.34).
 - Given a window name instead of a file number, it closes that window.
 - UNVERIFIED how a numeric window name is disambiguated. The DB kind is `FileNumber`, so a numeric value is a file.
 
@@ -1462,6 +1466,8 @@ Entry layout:
 
 **Example:** `#TRIGGER {The glow fades} {#ECHO {Sanc out in window %window}}`
 
+**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). aMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
+
 ### #ECHOPROMPT
 
 **Syntax:** `#ECHOP string`
@@ -1590,6 +1596,7 @@ Entry layout:
 **Semantics**
 
 - Expands the argument (variables and functions) and executes the result as a command line or script.
+- A `{braced}` argument keeps its inner braces and quotes: `#EXEC {#WRITE 1 {P13 two words}}` writes `P13 two words` (VERIFIED in cMUD 3.34).
 - It bypasses the compile cache, so it is slower.
 - Security warning: do not `#EXEC` untrusted MUD text. Anchor trigger patterns with `^`.
 
@@ -1669,7 +1676,7 @@ Entry layout:
 
 **Semantics**
 
-- Opens a file for reading and writing. There are 10 file slots:
+- Opens a file for reading and writing, and shows `Opened <file> as file 1` (VERIFIED in cMUD 3.34; `%line` then reads that line). There are 10 file slots:
   - **1-5** are text files, read sequentially or appended to.
   - **6-10** are "string record files", read and written randomly by record number.
 - Opening an already-open slot closes the previous file.
@@ -1736,6 +1743,7 @@ Entry layout:
 **Semantics**
 
 - Loops through the `|`-separated items of the list. Each item is assigned to `%i`, and the commands are executed.
+- Nested loops: `%i` is the **outermost** loop's value and `%j` the next one in. `#FORALL {a|b} {#LOOP 2 {#SHOW %i %j}}` shows `a 1`, `a 2`, `b 1`, `b 2` (VERIFIED in cMUD 3.34).
 - In cMUD the command body must start with a command. `{%i}` alone does not send the item (see 1.3); use `{#exec %i}`.
 
 **Example:** `list="sword|ring|shield"` then `#FORALL @list {repair %i}`
@@ -2077,7 +2085,7 @@ Entry layout:
 **Semantics**
 
 - Evaluates the expression. If true (non-zero), the true-command runs; otherwise the optional false-command runs.
-- Expressions may contain variables, operators, and functions.
+- Expressions may contain variables, operators, and functions. In a condition (also #WHILE and #UNTIL) a single `&` or `|` is AND or OR as in zMUD (`#IF (1 & 0)` is false) (VERIFIED in cMUD 3.34). cMUD 3.34 tests only the low 32 bits of a whole number (`#IF (4294967296)` is false there); aMUD tests the whole 64-bit value on purpose. A condition that starts with `.` does not compile (`#IF (.5)`), so the line does not run.
 - With `=~`/`LIKE`, captured sub-patterns are available through `%pat(n)`.
 - Minimum abbreviation `#I`.
 - Logical operators are short-circuit ("Expression optimization").
@@ -2089,6 +2097,8 @@ Entry layout:
 - `#IF (@autosplit) {split @gold}`
 - `#IF (@gold < 100000) {emote is poor} {emote is RICH!}`
 - `#IF (@line =~ "You receive (%d) coins") {split %pat(1)}`
+
+**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). aMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
 
 ### #IGNORE
 
@@ -2346,7 +2356,7 @@ Entry layout:
 - A single negative value counts from -1 down: `#LOOP -3` gives -1 -2 -3.
 - The range may contain variables (`#LOO @num {...}`).
 - `%repeatnum` is the same as `%i`.
-- UNVERIFIED how nested loops expose outer indices; `%i` is the innermost loop.
+- Nested loops: `%i` is the **outermost** loop's counter and `%j` the next one in. `#LOOP 2 {#LOOP 3 {#SHOW %i %j}}` shows i=1 with j=1,2,3, then i=2 with j=1,2,3 (VERIFIED in cMUD 3.34).
 
 **Examples**
 
@@ -2538,6 +2548,8 @@ Entry layout:
 - In cMUD, `#VAR` also evaluates expressions, so `#MATH` is kept for compatibility (zMUD `#VAR` did not evaluate).
 
 **Examples:** `#MATH test (1+3)*4` gives 16. `#MATH test2 @test-4`. `#ALIAS add {#MATH value %1+%2}`.
+
+**cMUD Compatibility:** cMUD 3.34 works out whole-number `+`, `-` and `*` in floating point past 2^53 and gives 0 past 2^63 (VERIFIED). aMUD is exact unless `CmudBigNumbers` is on or the script is in a package that runs as cMUD (language reference §5).
 
 ### #MEDIA
 
@@ -3281,7 +3293,7 @@ Entry layout:
 
 **Semantics**
 
-- **Script form:** reads the named file line by line and executes each line as if typed.
+- **Script form:** reads the named file line by line and executes each line as if typed. An error in one line is reported and the next line runs (VERIFIED in cMUD 3.34).
 - **File-number form** (file opened with `#FILE`):
   - For slots 1-5 (text), *recnum* is a line number. 0 or omitted reads the next sequential line.
   - For slots 6-10 (structured), *recnum* is the record number. 0 or omitted reads the next record.
@@ -3521,6 +3533,8 @@ Entry layout:
 **Examples:** `#SA You have @gold coins`, `#TRIGGER {aura fades} {#SA SANC IS OUT!!!!;#COLOR red}`, `#TRIGGER {aura fades} {#SA %ansi(red)SANC IS OUT!!!!}`
 
 **Notes:** Since v2, `<` and `>` are not special, so MXP tags may be written directly: `#say <color red>Hello, world!</color>`. zMUD required `~<`.
+
+**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). aMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
 
 ### #SAYADD
 
@@ -3815,6 +3829,8 @@ Entry layout:
 - Multiple arguments are expanded and displayed; the DB has `repeat=3`. UNVERIFIED: the separator between arguments, probably a single space (`#SHOW %key "=" %val` gives `Name = Zugg`).
 
 **Example:** `#SH You have @gold coins`
+
+**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). aMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
 
 ### #SHOWARR
 
@@ -4216,6 +4232,10 @@ Entry layout:
 
 **Notes:** New in cMUD.
 
+**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). aMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
+
+**cMUD Compatibility:** with a subject, cMUD 3.34 matches text case-sensitively (as its `=` does, VERIFIED). aMUD ignores case unless `CmudCaseCompare` is on or the script is in a package that runs as cMUD.
+
 ### #T+
 
 **Syntax:** `#T+ classname|id [type]`
@@ -4378,6 +4398,10 @@ Entry layout:
 **Example:** `#TEMPVAR passwd "test"`
 
 **Notes:** New in v3.
+
+**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). aMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
+
+**cMUD Compatibility:** cMUD 3.34 expands a stored function result again and trims its end (`#VAR zr %upper("@zv")` stores `@zv`'s value; VERIFIED). aMUD stores the result as returned unless `CmudReexpandResults` is on or the script is in a package that runs as cMUD (language reference §5.2).
 
 ### #TEST
 
@@ -4831,6 +4855,8 @@ Synonym: `#ACTION`.
 
 **Notes:** Minimum abbreviation `#UN`. `#UNT` is `#UNTRIGGER` (1.2).
 
+**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). aMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
+
 ### #UNTRIGGER
 
 **Syntax:** `#UNT pattern|id [classname]`
@@ -4962,7 +4988,10 @@ Alternatives: `varname = value`, `varname := value`.
   - `(@a+1)` stores 3.
   - Bare and parenthesized values are Auto-typed.
 - *defaultval* is the value restored at load or `#RESET`. `_nodef` or omitting it means no default.
-- *classname* is the class to create the variable in.
+- *classname* is the class to create the variable in. Class `0` means no class, as in `#CLASS 0`.
+- An argument that is only an operator does not compile, so the line does not run: `#VAR zr 1 = yes`, `#VAR zr not 1`, `#VAR zr 0 || 3` (VERIFIED in cMUD 3.34; `#VAR zr 1 > 9` and `#VAR zr 1 && 2` set `zr` to 1).
+- Extra words after a bare value are these arguments, not part of the value: `#VAR zr 1 and 0` sets `zr` to 1 (default `and`, class `0`), and `#VAR zr2 hello world foo` sets `zr2` to `hello` and creates class `foo` (VERIFIED in cMUD 3.34).
+- A function call as the bare value keeps the spaces of its unquoted arguments: `#VAR zr %upper(a b)` is `A B`, where `zr = %upper(a b)` is `AB` (VERIFIED; language reference §4).
 - With no arguments, all variables are listed. With only a name, its value is shown; v3 shows the JSON form for lists and tables.
 - **Existing-variable search:** `#VAR` modifies an existing variable of that name, found by search, rather than creating a new one. `#VAR ./name value` (or `#NEWVAR`) forces creation in the current class.
 - **Class paths in names:**
@@ -4982,6 +5011,10 @@ Alternatives: `varname = value`, `varname := value`.
 - `@name = value` assignment is invalid in cMUD.
 - `#GVAR`/`#GVARIABLE` do not exist.
 - Lua returns the Var object.
+
+**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). aMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
+
+**cMUD Compatibility:** cMUD 3.34 expands a stored function result again and trims its end (`#VAR zr %upper("@zv")` stores `@zv`'s value; VERIFIED). aMUD stores the result as returned unless `CmudReexpandResults` is on or the script is in a package that runs as cMUD (language reference §5.2).
 
 ### #VERBATIM
 
@@ -5168,6 +5201,8 @@ Alternatives: `varname = value`, `varname := value`.
 
 **Example:** `#WHILE (@A <> 0) {#SHOW @A;#ADD A -1}`
 
+**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). aMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
+
 ### #WINDOW
 
 **Syntax:** `#WIN name [string]`
@@ -5254,6 +5289,8 @@ Alternatives: `varname = value`, `varname := value`.
 - Slots 6-10 (structured): the value is written to record *recnum*. 0 or omitted appends.
 
 **Examples:** `#FILE 1 log.txt;#WRI 1 {logged onto Dark Castle}`, `#FILE 6 rec.fil;#WRI 6 {this is record 3} 3`
+
+**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). aMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
 
 ### #WRITELOG
 
@@ -5440,7 +5477,6 @@ Commands aMUD adds; cMUD 3.34 does not have them.
 - It only opens the conversation. Whatever Claude then wants to send to the MUD or run in the session (an alias, a macro, a script…) still waits for the user's Allow in the pane; a script calling `#CLAUDE` cannot approve anything.
 
 **Examples:** `#CLAUDE`, `#CLAUDE write a trigger that eats bread when I'm hungry`
-
 
 ### #RUN
 

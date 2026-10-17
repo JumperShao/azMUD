@@ -23,7 +23,7 @@ public static class PackageLoader
     public const string OptionKey = "amud.packages";
 
     /// <summary>The extension that marks a module loaded from a package (its value is the file).</summary>
-    public const string PackageExtension = "amud.package";
+    public const string PackageExtension = AMud.ZScript.ZScriptEngine.CmudBugs.PackageFileExtension;
 
     /// <summary>
     /// Set on a loaded package's module when that module is the file's own single module or window (a cMUD export is
@@ -130,6 +130,7 @@ public static class PackageLoader
             foreach (var item in result.Profile.Root.Children.ToList()) module.Add(item);
         }
         module.SetExtension(PackageExtension, full);
+        PackageCompat.OnLoad(module, result.Profile, profile, full);
         PackageExport.RememberSource(module, result.Profile); // its cMUD rows and metadata, for exports
         profile.Root.Add(module);
         return module;

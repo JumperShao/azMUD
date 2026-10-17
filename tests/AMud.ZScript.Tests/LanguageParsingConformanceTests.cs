@@ -107,9 +107,10 @@ public sealed class LanguageParsingConformanceTests : ScriptTestBase
     public void Unknown_command_is_not_sent_to_the_mud()
     {
         // zscript-basics.md: "A word that starts with # and is not a command is reported as an error ... and is never sent".
+        // In cMUD 3.34 the line does not compile, so none of it runs.
         Run("#FROBNICATE now;#SAY after");
         Assert.Empty(Host.Sent);
-        Assert.Equal(["after"], Host.Echoes);
+        Assert.Empty(Host.Echoes);
         Assert.NotEmpty(Host.Errors);
     }
 

@@ -84,7 +84,8 @@ Map settings that cMUD keeps in the map's `.ini` file are read and written too. 
 
 ## Known differences
 
-aMUD follows cMUD closely, but it is not a clone. These are the differences most likely to matter.
+aMUD follows cMUD closely, but it is not a clone. These are the differences most likely to matter. For every cMUD
+feature aMUD does not have, see [What aMUD leaves out](not-in-amud.md).
 
 - **Menus and toolbars cannot be customised.** The layout follows cMUD's, but you cannot drag items between menus or toolbars. `#MENU` items go on the output's right-click menu and on a Scripts menu instead.
 - **There is no database window.** cMUD's database window, with its grid and form editing, is not in aMUD yet.

@@ -61,7 +61,26 @@ public sealed partial class SettingsEditorViewModel
         var kind = session ? "The session's own package (its settings, windows and modules; saved with the session)"
             : "A shared package: Save writes it back to its file";
         return new PackagePropertiesViewModel(PackageMetadataOf(target), kind, session ? null : tab.File, PackageDetails(tab),
-            metadata => SetPackageMetadata(target, metadata));
+            metadata => SetPackageMetadata(target, metadata),
+            session ? null : PackageCompat.ModeOf(target), session ? "" : ModeNote(target), mode => SetPackageMode(target, mode));
+    }
+
+    /// <summary>How the package runs in Auto mode, and why (Package Properties shows it under the mode).</summary>
+    private static string ModeNote(ClassFolder module) =>
+        PackageCompat.IsSaved(module)
+            ? "Auto: aMUD behaviour, as aMUD saved this package."
+            : "Auto: cMUD 3.34 behaviour (every switch on the cMUD Compatibility preferences page), as the package comes from a file aMUD has not saved. Saving it in aMUD makes it an aMUD package.";
+
+    /// <summary>
+    /// Package Properties' mode: the package's scripts run that way at once, and Save writes the mode into the package.
+    /// </summary>
+    public void SetPackageMode(ClassFolder target, PackageMode mode)
+    {
+        PackageCompat.SetMode(target, mode, Profile);
+        _touchedPackages.Add(target);
+        _structureDirty = true;
+        UpdateDirty();
+        StatusText = $"{PackageMetadataOf(target).Name} runs with {mode switch { PackageMode.Cmud => "cMUD 3.34 behaviour", PackageMode.Amud => "aMUD behaviour", _ => "the behaviour its file decides" }}: Save writes this into the package.";
     }
 
     /// <summary>
@@ -134,6 +153,9 @@ public sealed partial class SettingsEditorViewModel
             _ => "",
         });
         if (tab.File is { } file) sb.AppendLine($"File: {file}");
+        if (tab is { IsLoadedPackage: true, Node: { } pkg })
+            sb.AppendLine("Scripts: " + (PackageCompat.RunsAsCmud(pkg.Folder) ? "cMUD 3.34 behaviour" : "aMUD behaviour")
+                          + (PackageCompat.ModeOf(pkg.Folder) == PackageMode.Auto ? " (Auto)" : " (set in its properties)"));
         sb.Append(PackageDetails(tab));
         return sb.ToString();
     }
@@ -191,6 +213,7 @@ public sealed partial class SettingsEditorViewModel
             return false;
         }
         module.SetExtension(PackageLoader.PackageExtension, full);
+        PackageCompat.MarkSaved(module, Profile);
         PackageLoader.ReplaceEntry(Profile, module, oldFile, full, AppPaths.SessionDirectory(Profile), Library);
         _save(); // the session's package list names the new file
         RefreshPackages();

@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
 using AMud.Core.Mapping;
 using AMud.ZScript.Commands;
 using AMud.ZScript.Runtime;
@@ -219,9 +221,14 @@ internal static partial class FunctionRegistrations
             var to = state.Resolve(map, c.Text(c.Count >= 2 ? 1 : 0));
             return from < 0 || to < 0 ? ZValue.Empty : map.GetSpeedwalk(from, to) ?? "";
         });
-        F("pathexpand", c => ZValue.FromList(new ZList(c.Engine.Directions.Expand(c.Text(0).TrimStart('.')).Select(ZValue.FromString))));
-        F("pathcompress", c => c.Engine.Directions.Compress(c.Value(0).AsList().Strings));
-        F("pathreverse", c => c.Engine.Directions.Reverse(c.Text(0).TrimStart('.')));
+        F("pathexpand", c => ZValue.FromList(new ZList(c.Engine.Directions.Expand(c.Text(0).TrimStart('.'), keepLeadingCommand: true).Select(ZValue.FromString))));
+        // cMUD 3.34 starts both with the speedwalk character: %pathcompress(n|n) is .2n.
+        F("pathcompress", c =>
+        {
+            var sw = c.Engine.Profile.Syntax.SpeedwalkChar;
+            return sw + c.Engine.Directions.Compress(c.Value(0).AsList().Strings, ";" + sw);
+        });
+        F("pathreverse", PathReverse);
         F("reversedir", c =>
         {
             var dirs = c.Engine.Directions;
@@ -229,7 +236,8 @@ internal static partial class FunctionRegistrations
             var def = text.Length == 1 ? dirs.Get(text[0]) : dirs.FindByCommand(text);
             if (def?.Reverse is not { } rev || dirs.Get(rev) is not { } reverse) return ZValue.Empty;
             var full = c.Has(1) && c.Bool(1);
-            return full ? reverse.Commands.LastOrDefault() ?? rev.ToString() : reverse.Char.ToString();
+            // The reverse direction's first command (cMUD 3.34: %reversedir(ne) is "sw", not the speedwalk character "k").
+            return (full ? reverse.Commands.LastOrDefault() : reverse.Commands.FirstOrDefault()) ?? rev.ToString();
         });
         F("lastdir", c => Map(c)?.PendingMoves.FirstOrDefault() ?? "");
         F("nextdir", c => c.Engine.Speedwalk.NextStep ?? Map(c)?.PendingMoves.FirstOrDefault() ?? "");
@@ -304,6 +312,52 @@ internal static partial class FunctionRegistrations
             if (c.Has(0)) map.ParseMode = (int)Math.Clamp(c.Int(0), 0, 2);
             return map.ParseMode;
         });
+
+        // With no map open cMUD 3.34 answers "" for the mapper's rooms, zones and walks (%roomnum(), %numzones,
+        // %walkactive()...), not -1 or 0. The path functions (%pathexpand, %reversedir...) work without a map.
+        foreach (var name in (string[])["roomnum", "roomkey", "roomvnum", "mapvnum", "roomexit", "roomlink", "roomportal", "doorname",
+                     "numrooms", "mapfilter", "mapquery", "roommode", "numzones", "zonevnum", "zonename", "zonenum", "portal",
+                     "portalenabled", "portalenable", "walk", "pathfrom", "look", "maplocked", "parsemode",
+                     "lastdir", "nextroom", "destroom", "walkroom", "inwalk", "walkconfirm", "walkactive", "walkmode"])
+        {
+            var info = FunctionTable.Get(name);
+            var handler = info.Handler!;
+            // The walk functions also answer for a slow walk of a speedwalk, which needs no map.
+            var walk = name is "lastdir" or "nextroom" or "destroom" or "walkroom" or "inwalk" or "walkconfirm" or "walkactive" or "walkmode";
+            info.Handler = c => Map(c) is null && !(walk && c.Engine.Speedwalk.SlowWalking) ? ZValue.Empty : handler(c);
+        }
+    }
+
+    /// <summary>
+    /// %pathreverse as cMUD 3.34 gives it: characters that are not directions are dropped with their counts ("" when
+    /// nothing is left: %pathreverse(2fb)), the result starts with the speedwalk character, and a command after directions
+    /// starts a new speedwalk (%pathreverse(3n(open)e) is .w;.(open)3s).
+    /// </summary>
+    private static ZValue PathReverse(FunctionContext c)
+    {
+        var dirs = c.Engine.Directions;
+        var path = c.Text(0).TrimStart('.');
+        var kept = new StringBuilder();
+        for (var i = 0; i < path.Length;)
+        {
+            var start = i;
+            while (i < path.Length && char.IsAsciiDigit(path[i])) i++;
+            if (i >= path.Length) break;
+            if (path[i] == '(' && path.IndexOf(')', i) is var close and > 0)
+            {
+                kept.Append(path, start, close + 1 - start);
+                i = close + 1;
+            }
+            else
+            {
+                if (dirs.Get(path[i]) is not null) kept.Append(path, start, i + 1 - start);
+                i++;
+            }
+        }
+        if (kept.Length == 0) return ZValue.Empty;
+        var sw = c.Engine.Profile.Syntax.SpeedwalkChar;
+        var reversed = dirs.Reverse(kept.ToString());
+        return sw + Regex.Replace(reversed, @"(?<=[A-Za-z])(\d*\()", ";" + sw + "$1");
     }
 
     private static IMapService? Map(FunctionContext c) => c.Engine.Host?.Map;
@@ -387,7 +441,7 @@ internal static partial class FunctionRegistrations
 
     private static ZValue RoomKindProperty(FunctionContext c, string property)
     {
-        if (Map(c) is not { } map) return property == "num" ? -1 : ZValue.Empty;
+        if (Map(c) is not { } map) return ZValue.Empty;
         var kind = c.Text(0).Trim();
         var changed = c.Count >= 2 && c.Has(1) && map.SetRoomKindProperty(kind, property, c.Text(1));
         // A rename or renumber that went through: read the type back by what it is now.

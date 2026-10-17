@@ -84,8 +84,7 @@ internal static partial class CommandRegistrations
     {
         if (commands.Trim().Length == 0) return Flow.Normal;
         var script = c.Engine.GetScript(commands);
-        c.Engine.ReportDiagnostics(script, c.Frame.Source);
-        var flow = await c.RunAsync(script.Root);
+        var flow = await c.RunAsync(c.Engine.Runnable(script, c.Frame.Source));
         return flow == Flow.AbortAll ? flow : Flow.Normal;
     }
 }

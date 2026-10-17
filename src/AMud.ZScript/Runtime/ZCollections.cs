@@ -132,6 +132,17 @@ public sealed class ZRecord : IEnumerable<KeyValuePair<string, ZValue>>
 
     public ZRecord Clone() => new(_items);
 
+    /// <summary>SuperObject's key hash (over the lower-cased key), the order cMUD 3.34 keeps a table's keys in.</summary>
+    public static uint SuperObjectHash(string key)
+    {
+        uint h = 0;
+        foreach (var ch in key.ToLowerInvariant()) h = unchecked(h * 129 + ch + 0x9e370001);
+        return h;
+    }
+
+    /// <summary>A copy with the keys in cMUD 3.34's order: SuperObject's hash, highest first.</summary>
+    public ZRecord InHashOrder() => new(_items.OrderByDescending(p => SuperObjectHash(p.Key)));
+
     public IEnumerator<KeyValuePair<string, ZValue>> GetEnumerator() => _items.GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();

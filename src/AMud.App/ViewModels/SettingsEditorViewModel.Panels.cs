@@ -364,7 +364,9 @@ public sealed partial class SettingsEditorViewModel
             // it the same name as your package name." The package is then that module (PackageLoader's own module). cMUD
             // publishes it; aMUD has no published flag (a session's modules are all visible to it).
             var package = new Profile { Name = name };
-            package.Root.Add(new ClassFolder { Name = name, ObjectType = ClassObjectType.Module });
+            var module = new ClassFolder { Name = name, ObjectType = ClassObjectType.Module };
+            module.SetExtension(AMud.ZScript.ZScriptEngine.CmudBugs.SavedExtension, "1"); // an aMUD package: aMUD behaviour
+            package.Root.Add(module);
             Library.Save(name, package);
             return LoadLibraryPackage(name);
         }

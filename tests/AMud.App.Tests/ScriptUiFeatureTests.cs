@@ -240,7 +240,7 @@ public class ScriptUiFeatureTests
         Ui.Drain();
         Assert.Equal("16", s.Session.Profile.Options["pref.OutputFontSize"]);
         Assert.Equal(PlatformInfo.DefaultFontSize, h.ViewModel.Preferences.FontSize);
-        Assert.Equal(PlatformInfo.DefaultFontSize.ToString(System.Globalization.CultureInfo.InvariantCulture), s.Session.Profile.FindVariable("size")!.Value);
+        Assert.Equal("16", s.Session.Profile.FindVariable("size")!.Value); // cMUD 3.34: %pref returns the value after the call
         Assert.Equal(15, s.OutputFontSize); // #STYLE 0's size still wins for the session
         Assert.Null(UiOf(s).Preference("NoSuchPreference", null));
 

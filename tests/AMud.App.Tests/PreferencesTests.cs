@@ -153,7 +153,7 @@ public class PreferencesTests
             // A per-session (local) preference: the session's value, saved in its profile.
             s.Input.Submit("#VAR was %pref(MemMain, 5000)");
             Ui.Drain();
-            Assert.Equal("20000", profile.FindVariable("was")!.Value);
+            Assert.Equal("5000", profile.FindVariable("was")!.Value); // cMUD 3.34: %pref returns the value after the call
             Assert.Equal("5000", profile.Options["pref.MemMain"]);
             Assert.Equal(5000, s.Output.Capacity);
             // An application-wide (global) one: the app's value, saved in the preferences file.
@@ -165,7 +165,7 @@ public class PreferencesTests
             s.Input.Submit("#VAR mem %pref(memmain);#VAR compat %pref(zMUDCompat, 1)");
             Ui.Drain();
             Assert.Equal("5000", profile.FindVariable("mem")!.Value);
-            Assert.Equal("0", profile.FindVariable("compat")!.Value);
+            Assert.Equal("1", profile.FindVariable("compat")!.Value); // the value after the call
             Assert.True(AMud.ZScript.ZScriptEngine.IsZMudCompatible(profile));
             // An id the registry does not know is kept by the engine, as before.
             s.Input.Submit("#CALL %pref(JScript, 0);#VAR clock %pref(JScript)");

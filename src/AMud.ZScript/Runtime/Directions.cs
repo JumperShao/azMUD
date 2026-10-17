@@ -171,15 +171,34 @@ public sealed class DirectionTable
 
     /// <summary>
     /// Expands a speedwalk (<c>3n2e(open door;n)s</c>) into commands. <c>;</c> outside parentheses separates
-    /// literal commands (<c>%pathexpand("3nwe;open door;n")</c>). Counts are limited to 999.
+    /// literal commands (<c>%pathexpand("3nwe;open door;n")</c>), and a segment that starts with the speedwalk
+    /// character is a speedwalk of its own (<c>.4n;.(escape storm)es</c>, as the mapper writes them). Counts are limited
+    /// to 999.
     /// </summary>
-    public List<string> Expand(string path)
+    /// <param name="path">The speedwalk to expand.</param>
+    /// <param name="keepLeadingCommand">
+    /// cMUD 3.34's <c>%pathexpand</c>: a later segment's leading <c>.(command)</c> is kept as it is
+    /// (<c>%pathexpand(.3n;.(port aylor)2e)</c> is <c>n|n|n|.(port aylor)|e|e</c>).
+    /// </param>
+    public List<string> Expand(string path, bool keepLeadingCommand = false)
     {
         var result = new List<string>();
         foreach (var segment in SplitTopLevel(path))
         {
             var seg = segment.Trim();
             if (seg.Length == 0) continue;
+            if (seg.StartsWith(".(", StringComparison.Ordinal) && seg.IndexOf(')') is var end and > 0
+                && (end == seg.Length - 1 || IsSpeedwalk(seg[(end + 1)..])))
+            {
+                if (keepLeadingCommand)
+                {
+                    result.Add(seg[..(end + 1)]);
+                    seg = seg[(end + 1)..];
+                    if (seg.Length == 0) continue;
+                }
+                else seg = seg[1..];
+            }
+            else if (seg.Length > 1 && seg[0] == '.' && IsSpeedwalk(seg[1..])) seg = seg[1..];
             if (!IsSpeedwalk(seg))
             {
                 result.Add(seg);
@@ -241,7 +260,12 @@ public sealed class DirectionTable
     }
 
     /// <summary>Compresses commands into a speedwalk string: <c>n|n|n|e|w</c> → <c>3new</c>.</summary>
-    public string Compress(IEnumerable<string> commands)
+    /// <param name="commands">The commands to compress.</param>
+    /// <param name="segmentBreak">
+    /// Written before a command that follows directions (cMUD 3.34's %pathcompress starts a new speedwalk there:
+    /// <c>.n;.(open door)n</c>).
+    /// </param>
+    public string Compress(IEnumerable<string> commands, string? segmentBreak = null)
     {
         var sb = new StringBuilder();
         char? last = null;
@@ -261,6 +285,11 @@ public sealed class DirectionTable
             var d = FindByCommand(cmd);
             if (d is null)
             {
+                if (last is not null && segmentBreak is not null)
+                {
+                    Flush();
+                    sb.Append(segmentBreak);
+                }
                 Flush();
                 sb.Append('(').Append(cmd).Append(')');
                 continue;

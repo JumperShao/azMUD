@@ -114,7 +114,17 @@ internal static partial class CommandRegistrations
         {
             if (line.Trim().Length == 0) continue;
             var script = c.Engine.GetScript(line, SyntaxChars.From(c.Profile.Syntax));
-            var flow = await c.Interp.RunBlockAsync(script.Root, frame);
+            Flow flow;
+            try
+            {
+                flow = await c.Interp.RunBlockAsync(c.Engine.Runnable(script, null), frame);
+            }
+            catch (ZScriptRuntimeException ex)
+            {
+                // cMUD 3.34 reports an error in one line and goes on with the next.
+                c.Engine.ReportError($"#READ \"{name}\": {ex.Message}");
+                continue;
+            }
             if (flow == Flow.AbortAll) return flow;
         }
         return Flow.Normal;

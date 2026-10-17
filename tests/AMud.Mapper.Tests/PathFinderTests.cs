@@ -36,7 +36,7 @@ public sealed class PathFinderTests
         // cMUD SaveDoorPath=0: no door commands in the speedwalk string.
         Assert.Equal(".2e", p.ToSpeedwalk(DirectionTable.English));
         var withDoors = Finder.FindPath(4, 6, new PathOptions { DoorCommandsInSpeedwalk = true })!;
-        Assert.Equal(".e(open gate)e", withDoors.ToSpeedwalk(DirectionTable.English));
+        Assert.Equal(".e;.(open gate)e", withDoors.ToSpeedwalk(DirectionTable.English));
         var noAutoDoor = Finder.FindPath(4, 6, new PathOptions { SendDoorCommands = false })!;
         Assert.Equal(["e", "e"], noAutoDoor.Commands);
     }
@@ -124,7 +124,7 @@ public sealed class PathFinderTests
     public void Non_standard_exits_appear_in_parentheses()
     {
         var p = Finder.FindPath(3, 10)!;
-        Assert.Equal(".s(enter portal)", p.ToSpeedwalk(DirectionTable.English));
+        Assert.Equal(".s;.(enter portal)", p.ToSpeedwalk(DirectionTable.English));
     }
 
     [Fact]

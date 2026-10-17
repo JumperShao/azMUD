@@ -96,8 +96,8 @@ public sealed class DirectionTests
     public void Speedwalk_formatting_counts_runs_and_wraps_other_commands()
     {
         Assert.Equal(".3n2e", Speedwalk.Format(["n", "n", "north", "e", "east"], Dirs));
-        Assert.Equal(".2n(enter portal)w", Speedwalk.Format(["n", "n", "enter portal", "w"], Dirs));
-        Assert.Equal(".j(unlock door;open door)l", Speedwalk.Format(["ne", "unlock door;open door", "se"], Dirs));
+        Assert.Equal(".2n;.(enter portal)w", Speedwalk.Format(["n", "n", "enter portal", "w"], Dirs));
+        Assert.Equal(".j;.(unlock door;open door)l", Speedwalk.Format(["ne", "unlock door;open door", "se"], Dirs));
         Assert.Equal("3new", Speedwalk.Compress("n|n|n|e|w", Dirs));
         var many = Enumerable.Repeat("s", 1001).ToList();
         Assert.Equal(".999s2s", Speedwalk.Format(many, Dirs));
@@ -108,7 +108,7 @@ public sealed class DirectionTests
     {
         var cmds = new[] { "n", "n", "e", "enter portal", "d", "sw", "sw", "sw" };
         var sw = Speedwalk.Format(cmds, Dirs);
-        Assert.Equal(".2ne(enter portal)d3k", sw);
+        Assert.Equal(".2ne;.(enter portal)d3k", sw);
         Assert.Equal(cmds, Speedwalk.Parse(sw, Dirs));
     }
 

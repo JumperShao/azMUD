@@ -34,7 +34,7 @@ public sealed partial class PreferenceCatalog
     [
         ("User Interface", ["Command line", "Spelling", "Window options", "Backups", "Buttons", "Package editor"]),
         ("Session", ["Emulation", "Keyboard", "Scrollback", "Logging", "Word wrap", "Prompt", "Anti spam"]),
-        ("Scripting", ["General Scripting", "Special Characters", "Slow walking", "Packages", "Tick timer"]),
+        ("Scripting", ["General Scripting", "Special Characters", "Slow walking", "Packages", "Tick timer", "cMUD Compatibility"]),
         ("Network", ["Proxy server", "Connection", "DNS Lookup"]),
         // cMUD's Styles is a tree of styles; aMUD's tabs are the tree's folders, and its colour schemes.
         ("Styles", ["General", "Session", "Syntax Editor", "Schemes"]),
@@ -52,7 +52,7 @@ public sealed partial class PreferenceCatalog
     /// <summary>The pages ("Category/Page") and categories of <see cref="Layout"/> that are aMUD's own, not cMUD's.</summary>
     public static IReadOnlySet<string> AmudPages { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "User Interface/Package editor", "Scripting/Tick timer", "Styles/Schemes", "Protocols/GMCP room data",
+        "User Interface/Package editor", "Scripting/Tick timer", "Scripting/cMUD Compatibility", "Styles/Schemes", "Protocols/GMCP room data",
         "Mapper", "Mapper/Map Preferences", "Agents", "Agents/Claude",
     };
 
@@ -1079,6 +1079,61 @@ public sealed partial class PreferenceCatalog
             Target = PreferenceTarget.Scripting,
             Help = "cMUD treats | as the string-list separator and needs || and && (or OR and AND). Turn this on for old zMUD scripts.",
         });
+
+        // aMUD's: cMUD 3.34 bugs a session can opt in to, for scripts that were written around them. Off by default; aMUD
+        // behaves correctly. Packages loaded from cMUD files turn them all on (docs: Breaking changes, "on purpose").
+        void CmudBug(string id, string label, string help) =>
+            l.Add(new(id, "Scripting", "cMUD Compatibility", label, PreferenceKind.Bool, "0")
+            {
+                IsCmud = false,
+                Scope = PreferenceScope.Profile,
+                ProfileStorage = ProfileSlot.Option(Pref(id)),
+                Target = PreferenceTarget.Scripting,
+                Help = help,
+                Keywords = "cmud compatibility bug legacy",
+            });
+        // In the order of CmudBugs.All (a test checks that every switch has its row).
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.Truth32, "Conditions test only the low 32 bits of a whole number",
+            "cMUD 3.34 bug: #IF, #WHILE, %if, AND and OR look only at the low 32 bits of a whole number, so #IF (4294967296) " +
+            "takes the false branch (NOT still sees it as true). Off: any number that is not 0 is true.");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.CaseCompare, "Text comparisons see case",
+            "cMUD 3.34 compares text case-sensitively, although its help says comparisons ignore case: abc=ABC is 0 and " +
+            "\"a\"<\"B\" is 0. Off: =, <>, <, >, <= and >= (and #SWITCH's matching) ignore case, so abc=ABC is 1.");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.TextSubtract, "Text after a minus makes the result 0",
+            "cMUD 3.34: 5-abc is 0 and 7-\"2\" is 0, while abc-5 is -5. Off: text that is not a number counts as 0 on either " +
+            "side, so 5-abc is 5.");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.DivideByZero, "Dividing by zero gives 0",
+            "cMUD 3.34: 5/0, 5\0, 5.0/0 and %mod(5,0) are 0, with no message. Off: dividing by zero is an error that stops " +
+            "the script and says where.");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.BigNumbers, "Whole numbers beyond 2^53 lose digits",
+            "cMUD 3.34 works out +, - and * in floating point once the result passes 2^53: 9007199254740992+1 is 9007199254740992, " +
+            "a result past 2^63 is 0, and digits after the 17th print as zeros. Off: whole numbers are exact up to 2^63.");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.FoldSums, "Numbers join a sum when the line compiles",
+            "cMUD 3.34 adds a number to a sum that ends in a number before the line runs: abc+1+2 is abc3 and 1+2+abc+3+4 " +
+            "is 3abc7. Off: + works left to right, so abc+1+2 is abc12.");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.AmpersandFields, "&name inside a word is a database field",
+            "cMUD 3.34 reads &D in R&D as the database field D, so R&D is just R (and a&&b is a&). Off: & starts a field " +
+            "only at the start of a word, so R&D stays R&D.");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.BarSpace, "The space before the first | is dropped",
+            "cMUD 3.34: an assigned value that is not an expression loses the space before its first |, so zr = a b | c " +
+            "stores \"a b| c\". Off: the value is stored as written.");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.ListInPlace, "{X|@t.hp} changes @t.hp",
+            "cMUD 3.34 bug: a braced list that holds a key or item reference adds the other items to that member as well as " +
+            "giving the list: after #SHOW {X|@t.hp}, t.hp is 50|X. Off: the braces only give the list (X|50).");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.ReexpandResults, "Stored function results are expanded again",
+            "cMUD 3.34 expands the result of a function call again when an assignment or #VAR stores it, and trims its end: " +
+            "zr = %upper(\"@zv\") stores zv's value, zr = %upper(\"%1\") stores nothing. Off: the result is stored as returned (@ZV).");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.PackagePaths, "//name paths reach only packages, modules and windows",
+            "cMUD 3.34: @//Combat/hp reads hp from the package, module or window Combat; for an ordinary top-level class Combat " +
+            "it is empty. Off: //Combat/hp also reaches an ordinary top-level class.");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.TableOrder, "Tables keep their keys in hash order",
+            "cMUD 3.34 keeps a table's keys in a hash tree: a stored table lists them in that order (level=20|name=Zugg after " +
+            "adding name then level), and %iskey(\"Name=Zugg|Level=20\",level) is 1. Off: keys stay in the order they were added.");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.StringQuirks, "String functions' edge cases",
+            "cMUD 3.34: %begins(x,\"\") is 0 (while %ends(x,\"\") is 1), %numwords(\"a b  c\") is 4 and %word counts the empty " +
+            "word between two spaces, %hexnum reads a character that is not a hex digit as -1 (%hexnum(12g) is 287), and " +
+            "%concat(\"00\",5678) is 5678. Off: an empty prefix matches, a run of spaces is one separator, %hexnum gives 0 " +
+            "for text that is not hex, and %concat keeps the text (005678).");
 
         void Special(string id, string label, char def, Func<ScriptSyntaxOptions, char> get, Action<ScriptSyntaxOptions, char> set, string help) =>
             l.Add(new(id, "Scripting", "Special Characters", label, PreferenceKind.Char, def.ToString())

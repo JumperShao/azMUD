@@ -147,10 +147,11 @@ public sealed class MapService : IMapService
         var r = Database.GetRoom(id);
         if (r is null) return null;
         var zone = Database.Zones.Get(r.ZoneId);
-        var exits = r.Exits.Where(e => !e.IsStub).Select(e => new ExitInfo(
+        // Unexplored exits are listed too, with ToRoomId -1 (or -2, "no exit"): cMUD 3.34's %roomexit lists them.
+        var exits = r.Exits.Select(e => new ExitInfo(
             e.Direction.ToCoreDirection(e.Command),
             e.Command.Length > 0 ? e.Command : Directions.CommandFor(e.Direction),
-            e.ToId,
+            e.IsStub ? Math.Min(-1, e.ToId) : e.ToId,
             e.Kind?.IsDoor ?? false,
             e.Kind?.IsLocked ?? false,
             (e.Flags & ExitFlags.DrawLink) == 0)).ToList();

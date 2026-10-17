@@ -60,39 +60,39 @@ internal static partial class FunctionRegistrations
             if (!c.Has(0)) return Db(c).CurrentRecordValue;
             return Db(c).TryGetRecord(c.Text(0), out var record) ? record : ZValue.Null;
         });
-        F("query", c =>
+        DbF("query", c =>
         {
             var formula = c.Raw(0).Trim();
             var (db, view) = Db(c).ResolveView(c.Value(1));
             var filter = Db(c).QueryFilter(formula);
             return Refs(db, Db(c).Records(db, view, c.Frame).Where(n => filter(db.Value(n), c.Frame)));
         });
-        F("find", c =>
+        DbF("find", c =>
         {
             var (db, view) = Db(c).ResolveView(c.Value(1));
             var filter = RecordDatabaseModule.FindFilter(db, view, c.Text(0), c.Has(2) ? c.Text(2) : null);
             return Refs(db, Db(c).Records(db, view, c.Frame).Where(n => filter(db.Value(n), c.Frame)));
         });
-        F("numrec", c =>
+        DbF("numrec", c =>
         {
             var (db, view) = Db(c).ResolveView(c.Value(0));
             return Db(c).Records(db, view, c.Frame).Count;
         });
-        F("viewrec", c =>
+        DbF("viewrec", c =>
         {
             var (db, view) = Db(c).ResolveView(c.Value(1));
             var nums = Db(c).Records(db, view, c.Frame);
             var n = c.Int(0);
             return n >= 0 && n < nums.Count ? ZValue.FromRecord(db.Value(nums[(int)n])) : ZValue.Null;
         });
-        F("count", c => Column(c).Count(v => !v.Value.IsEmpty));
-        F("dblist", c => ZValue.FromList(new ZList(Column(c).Where(v => !v.Value.IsEmpty).Select(v => v.Value)))); // "Blank values are not included"
-        F("average", c =>
+        DbF("count", c => Column(c).Count(v => !v.Value.IsEmpty));
+        DbF("dblist", c => ZValue.FromList(new ZList(Column(c).Where(v => !v.Value.IsEmpty).Select(v => v.Value)))); // "Blank values are not included"
+        DbF("average", c =>
         {
             var values = Numbers(c);
             return values.Count == 0 ? 0 : (long)Math.Round(values.Average() * 100, MidpointRounding.AwayFromZero);
         });
-        F("stdev", c =>
+        DbF("stdev", c =>
         {
             var values = Numbers(c);
             if (values.Count < 2) return 0;
@@ -100,9 +100,9 @@ internal static partial class FunctionRegistrations
             var sd = Math.Sqrt(values.Sum(x => (x - mean) * (x - mean)) / (values.Count - 1));
             return (long)Math.Round(sd * 100, MidpointRounding.AwayFromZero);
         });
-        F("dbmax", c => Extreme(c, max: true));
-        F("dbmin", c => Extreme(c, max: false));
-        F("sum", c =>
+        DbF("dbmax", c => Extreme(c, max: true));
+        DbF("dbmin", c => Extreme(c, max: false));
+        DbF("sum", c => // with no database open even %sum(1|2|3) is "" in cMUD 3.34
         {
             if (IsColumnForm(c))
             {
@@ -119,6 +119,10 @@ internal static partial class FunctionRegistrations
 
     private static RecordDatabaseModule Db(FunctionContext c) => ScriptServices.For(c.Engine).Database;
 
+    /// <summary>A database-module function: cMUD 3.34 returns "" when no database is open, and the script carries on.</summary>
+    private static FunctionInfo DbF(string name, FunctionHandler handler) =>
+        F(name, c => Db(c).Open.Count == 0 ? ZValue.Empty : handler(c));
+
     /// <summary>
     /// Argument <paramref name="i"/> as a record: a database record number (<c>%iskey("1sa",Level)</c>,
     /// <c>%numkeys("1sa")</c>) is that record of the database module; anything else is the value itself.
@@ -127,6 +131,9 @@ internal static partial class FunctionRegistrations
     {
         var v = c.Value(i);
         if (v.Kind == ZValueKind.String && v.AsString().Trim() is [>= '0' and <= '9', ..] text && Db(c).TryGetRecord(text, out var record)) v = record;
+        // A variable's name (cMUD 3.34: %iskey(kt,level) reads the table in kt, as %iskey(@kt,level) does).
+        else if (v.Kind == ZValueKind.String && !v.LooksLikeRecord && c.Engine.Variables.Find(c.Raw(i).Trim(), c.Frame) is { } variable)
+            v = c.Engine.Variables.Read(variable);
         return v.AsRecord();
     }
 

@@ -1,3 +1,4 @@
+using AMud.App.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -14,10 +15,18 @@ public sealed record PackageMetadata(string Name, string Version, string Descrip
 public sealed partial class PackagePropertiesViewModel : ViewModelBase
 {
     private readonly Action<PackageMetadata> _apply;
+    private readonly Action<PackageMode>? _applyMode;
+    private readonly PackageMode _mode;
 
-    internal PackagePropertiesViewModel(PackageMetadata metadata, string kind, string? file, string details, Action<PackageMetadata> apply)
+    internal PackagePropertiesViewModel(PackageMetadata metadata, string kind, string? file, string details, Action<PackageMetadata> apply,
+        PackageMode? mode = null, string modeNote = "", Action<PackageMode>? applyMode = null)
     {
         _apply = apply;
+        _applyMode = applyMode;
+        _mode = mode ?? PackageMode.Auto;
+        HasMode = mode is not null;
+        ModeIndex = (int)_mode;
+        ModeNote = modeNote;
         Name = metadata.Name;
         Version = metadata.Version;
         Description = metadata.Description;
@@ -44,6 +53,18 @@ public sealed partial class PackagePropertiesViewModel : ViewModelBase
     /// <summary>The load order and the contents.</summary>
     public string Details { get; }
 
+    /// <summary>A loaded package has a cMUD compatibility mode (the session's own settings follow the preferences).</summary>
+    public bool HasMode { get; }
+
+    /// <summary>The choices of <see cref="ModeIndex"/>, in <see cref="PackageMode"/> order.</summary>
+    public IReadOnlyList<string> Modes { get; } = ["Auto", "cMUD 3.34 behaviour", "aMUD behaviour"];
+
+    /// <summary>The package's <see cref="PackageMode"/>: Auto runs a package read from a cMUD file with cMUD's bugs.</summary>
+    [ObservableProperty] public partial int ModeIndex { get; set; }
+
+    /// <summary>How Auto runs the package now, and why.</summary>
+    public string ModeNote { get; }
+
     /// <summary>Raised when the window should close.</summary>
     public event EventHandler? CloseRequested;
 
@@ -52,6 +73,7 @@ public sealed partial class PackagePropertiesViewModel : ViewModelBase
     private void Save()
     {
         _apply(new PackageMetadata(Name.Trim(), Version.Trim(), Description.Trim()));
+        if (HasMode && (PackageMode)ModeIndex != _mode) _applyMode?.Invoke((PackageMode)ModeIndex);
         CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 

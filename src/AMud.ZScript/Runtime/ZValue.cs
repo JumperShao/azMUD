@@ -147,9 +147,10 @@ public readonly struct ZValue : IEquatable<ZValue>
     public double AsDouble() => AsNumber().AsDouble;
 
     /// <summary>
-    /// cMUD truthiness: 0 (as a number or numeric text) and the empty string are false; any other value is true. The
-    /// constants <c>false</c>, <c>no</c> and <c>off</c> are 0 only when an expression is parsed: text such as "false"
-    /// held in a variable is true (cMUD's documented rule is only "0 and the empty string are false").
+    /// cMUD truthiness: 0 (as a number or numeric text) and the empty string are false; any other value is true. Text such
+    /// as "false" held in a variable is true (cMUD's documented rule is only "0 and the empty string are false"). The
+    /// whole 64-bit integer is tested: cMUD 3.34 tests only the low 32 bits (<c>#IF (4294967296)</c> is false there), a
+    /// bug aMUD does not copy.
     /// </summary>
     public bool AsBool()
     {
@@ -174,22 +175,36 @@ public readonly struct ZValue : IEquatable<ZValue>
         }
     }
 
-    /// <summary>The value's string form (lists and records use the cMUD <c>|</c> string format).</summary>
+    /// <summary>
+    /// The value's string form (lists and records use the cMUD <c>|</c> string format). An array (<c>%array</c>) is a COM
+    /// object in cMUD 3.34 and reads as <c>&lt;Array&gt;</c>; <see cref="ArrayItems"/> holds its items.
+    /// </summary>
     public string AsString() => Kind switch
     {
         ZValueKind.Null => "",
         ZValueKind.String => (string)_ref!,
         ZValueKind.Integer => _int.ToString(CultureInfo.InvariantCulture),
         ZValueKind.Float => ZNumber.FormatFloat(_float),
+        ZValueKind.List when ((ZList)_ref!).IsArray => ArrayDisplay,
         ZValueKind.List => ZFormat.FormatList((ZList)_ref!),
         ZValueKind.Record => ZFormat.FormatRecord((ZRecord)_ref!),
         ZValueKind.Object => ((ScriptObject)_ref!).ToString(),
         _ => "",
     };
 
-    /// <summary>The value as a string list. Strings are parsed (<c>a|b|c</c>); a record gives its values.</summary>
+    /// <summary>How cMUD 3.34 shows an array value.</summary>
+    public const string ArrayDisplay = "<Array>";
+
+    /// <summary>The items of an array (<c>%array</c>, <c>%arrset</c>), or null when the value is not one.</summary>
+    public ZList? ArrayItems => Kind == ZValueKind.List && ((ZList)_ref!).IsArray ? (ZList)_ref! : null;
+
+    /// <summary>
+    /// The value as a string list. Strings are parsed (<c>a|b|c</c>); a record gives its values. An array is one item,
+    /// <c>&lt;Array&gt;</c>, as in cMUD 3.34 (<c>%numitems(%array(a,b,c))</c> is 1).
+    /// </summary>
     public ZList AsList() => Kind switch
     {
+        ZValueKind.List when ((ZList)_ref!).IsArray => new ZList([FromString(ArrayDisplay)]),
         ZValueKind.List => (ZList)_ref!,
         ZValueKind.Record => new ZList(((ZRecord)_ref!).Values),
         ZValueKind.Null => new ZList(),

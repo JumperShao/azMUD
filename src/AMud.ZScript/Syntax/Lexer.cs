@@ -28,7 +28,8 @@ internal static class Lexer
     {
         if (pos + 1 >= end) return false;
         var next = s[pos + 1];
-        if (!(char.IsPunctuation(next) || char.IsSymbol(next))) return false;
+        // `_` is connector punctuation but starts a name, so `k = 1;_k = 3` splits (cMUD 3.34 does).
+        if (!(char.IsPunctuation(next) || char.IsSymbol(next)) || next == '_') return false;
         if (next == chars.Command || next == chars.Speedwalk || next == chars.Escape || next == chars.Variable || next == chars.Direct
             || next == chars.Quote || next == chars.Param || next == chars.Separator) return false;
         return next is not ('{' or '}' or '"' or '$' or '!' or '/' or '&' or '[' or '<');
@@ -87,7 +88,7 @@ internal static class Lexer
                 }
                 if (c == '"')
                 {
-                    var q = Scan.QuoteClose(s, pos, end, esc);
+                    var q = Scan.QuoteClose(s, pos, end);
                     pos = q > 0 ? q + 1 : pos + 1;
                     continue;
                 }
@@ -202,7 +203,7 @@ internal static class Lexer
                 }
                 if (c == '"')
                 {
-                    var q = Scan.QuoteClose(s, i, end, esc);
+                    var q = Scan.QuoteClose(s, i, end);
                     i = q > 0 ? q + 1 : i + 1;
                     continue;
                 }
@@ -232,7 +233,7 @@ internal static class Lexer
             {
                 case '{' when Scan.BraceClose(s, start, end, esc) == end - 1:
                     return new ArgToken(start, end, ArgForm.Brace, start + 1, end - 1);
-                case '"' when Scan.QuoteClose(s, start, end, esc) == end - 1:
+                case '"' when Scan.QuoteClose(s, start, end) == end - 1:
                     return new ArgToken(start, end, ArgForm.Quoted, start + 1, end - 1);
                 case '(' when Scan.ParenClose(s, start, end, esc) == end - 1:
                     return new ArgToken(start, end, ArgForm.Paren, start + 1, end - 1);

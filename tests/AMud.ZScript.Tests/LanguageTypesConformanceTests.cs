@@ -178,11 +178,11 @@ public sealed class LanguageTypesConformanceTests : ScriptTestBase
     }
 
     [Theory]
-    // %vartype codes (§7.2): 4 String list, 5 Database record, 7 Float.
-    [InlineData("v = {a|b|c}", "4")]
-    [InlineData("v = {k=1|j=2}", "5")]
-    [InlineData("v = %list(\"a|b\")", "4")]
-    [InlineData("#ADDKEY v k 1", "5")]
+    // %vartype names (cMUD 3.34; §7.2 gives the codes: 4 String list, 5 Database record).
+    [InlineData("v = {a|b|c}", "stringlist")]
+    [InlineData("v = {k=1|j=2}", "record")]
+    [InlineData("v = %list(\"a|b\")", "stringlist")]
+    [InlineData("#ADDKEY v k 1", "record")]
     public void Literal_forms_give_their_types(string script, string type)
     {
         Run(script);

@@ -15,3 +15,7 @@ loads.
 ## Details
 
 - Use [[#LUA]] for scripts in another language, or write the logic in zScript.
+
+## Differences from cMUD
+
+- Dropped: aMUD has no Windows Script Host. Rewrite VBScript or JScript code in Lua ([[#LUA]]) or zScript.

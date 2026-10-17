@@ -15,7 +15,7 @@ Status:
 | | Implemented | Partial | n/a | Missing | Total |
 |---|---:|---:|---:|---:|---:|
 | Commands | 242 | 1 | 7 | 0 | 250 |
-| Functions | 219 | 2 | 10 | 0 | 231 |
+| Functions | 219 | 3 | 9 | 0 | 231 |
 
 Language features (parser and interpreter) are covered by the tests in `tests/AMud.ZScript.Tests`; see
 `src/AMud.ZScript/README.md` for the design and the documented deviations from cMUD.
@@ -375,7 +375,7 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | %getglobal | implemented |  |
 | %grep | implemented |  |
 | %gsl | n/a | GSL is Simutronics' retired proprietary protocol (current Simutronics games use their XML protocol); it is not documented, so no client can decode it |
-| %handle | n/a | native window handles (HWND) only exist on Windows; zMUD plugins used them and aMUD has no plugin API |
+| %handle | partial | always 0: native window handles (HWND) only exist on Windows; zMUD plugins used them and aMUD has no plugin API |
 | %hexcolor | implemented |  |
 | %hexnum | implemented |  |
 | %hexstr | implemented |  |

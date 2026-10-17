@@ -29,7 +29,7 @@ public sealed class ExpressionTests : ScriptTestBase
     // string concatenation
     [InlineData("\"abc\"+\"def\"", "abcdef")]
     [InlineData("abc+1", "abc1")]
-    [InlineData("1+\"2\"", "3")]
+    [InlineData("1+\"2\"", "12")] // cMUD 3.34: a quoted literal is text
     // comparisons
     [InlineData("1=1", "1")]
     [InlineData("1==1", "1")]
@@ -41,8 +41,8 @@ public sealed class ExpressionTests : ScriptTestBase
     [InlineData("2>=2", "1")]
     [InlineData("3<=2", "0")]
     [InlineData("10>9", "1")]
-    [InlineData("\"10\">\"9\"", "1")]
-    [InlineData("abc=ABC", "1")]
+    [InlineData("\"10\">\"9\"", "0")] // text comparison
+    [InlineData("abc=ABC", "1")] // case is ignored (cMUD 3.34 sees case: a compatibility switch)
     [InlineData("\"abc\"<\"abd\"", "1")]
     [InlineData("b>a", "1")]
     [InlineData("1.0=1", "1")]
@@ -64,11 +64,11 @@ public sealed class ExpressionTests : ScriptTestBase
     [InlineData("1+1=2 and 2*2=4", "1")]
     // constants
     [InlineData("true", "1")]
-    [InlineData("yes", "1")]
-    [InlineData("on", "1")]
+    [InlineData("yes", "yes")] // cMUD 3.34: only true and false are constants
+    [InlineData("on", "on")]
     [InlineData("false", "0")]
-    [InlineData("no", "0")]
-    [InlineData("off", "0")]
+    [InlineData("no", "no")]
+    [InlineData("off", "off")]
     // words
     [InlineData("hello", "hello")]
     [InlineData("3n2e", "3n2e")]
@@ -90,7 +90,8 @@ public sealed class ExpressionTests : ScriptTestBase
         SetVar("a", "10");
         SetVar("name", "Zugg");
         Assert.Equal("11", EvalText("@a+1"));
-        Assert.Equal("1", EvalText("@name = \"zugg\""));
+        Assert.Equal("1", EvalText("@name = \"Zugg\""));
+        Assert.Equal("1", EvalText("@name = \"zugg\"")); // case is ignored (cMUD 3.34 sees case: a compatibility switch)
         Assert.Equal("1", EvalText("@a > 9"));
         Assert.Equal("1", EvalText("@hp < 100")); // "" vs 100: string comparison
         Assert.Equal("1", EvalText("%null(@undefined)"));
@@ -113,7 +114,7 @@ public sealed class ExpressionTests : ScriptTestBase
         Assert.Equal("Zugg", Host.Shown.Single());
         Assert.Equal("1", EvalText("\"You receive 10 coins\" LIKE \"You receive (%d) coins\""));
         Assert.Equal("0", EvalText("\"abc\" =~ \"^b\""));
-        Assert.Equal("1", EvalText("\"abc\" !~ \"^b\""));
+        Assert.Equal("2", EvalText("\"abc\" =~ \"b\"")); // cMUD 3.34: the position of the match
     }
 
     [Fact]
@@ -121,14 +122,16 @@ public sealed class ExpressionTests : ScriptTestBase
     {
         SetVar("first", "Zugg");
         SetVar("last", "Soft");
-        Assert.Equal("1", EvalText("@first\" \"@last = \"zugg soft\""));
+        Assert.Equal("1", EvalText("@first\" \"@last = \"Zugg Soft\""));
     }
 
     [Fact]
     public void DivisionByZeroIsAnError()
     {
-        Run("#var x (1/0)");
-        Assert.Contains(Host.Errors, e => e.Contains("Division by zero"));
+        // An error that stops the script (cMUD 3.34 gives 0 with no error: a compatibility switch).
+        Run("y = 1;y = 5\\0;y = 2");
+        Assert.Equal("1", Var("y"));
+        Assert.Contains(Host.Errors, e => e.Contains("division by zero"));
     }
 
     [Fact]

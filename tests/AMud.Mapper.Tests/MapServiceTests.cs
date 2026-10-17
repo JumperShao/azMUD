@@ -27,6 +27,15 @@ public sealed class MapServiceTests
     }
 
     [Fact]
+    public void Room_info_lists_unexplored_exits_too()
+    {
+        // cMUD 3.34's %roomexit lists every exit of a room, unlinked ones included (ToID -1/-2).
+        var exits = _map.GetRoom(3)!.Exits;
+        Assert.Contains(exits, e => e.Direction == Direction.North && e.ToRoomId < 0);
+        Assert.Contains(exits, e => e.ToRoomId >= 0);
+    }
+
+    [Fact]
     public void Find_rooms_by_key_vnum_short_name_name_and_partial()
     {
         _map.SetRoomProperty(9, "shortname", "bank");

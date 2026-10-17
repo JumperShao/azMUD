@@ -392,10 +392,10 @@ internal sealed class Interpreter
         }
         var frame = new ExecutionFrame(ctx, caller, alias) { ExpandingAlias = alias, RestArgs = rest };
         var script = _engine.GetScript(code);
-        _engine.ReportDiagnostics(script, alias);
+        var root = _engine.Runnable(script, alias);
         try
         {
-            var flow = await RunBlockAsync(script.Root, frame);
+            var flow = await RunBlockAsync(root, frame);
             return flow == Flow.AbortAll ? Flow.AbortAll : Flow.Normal;
         }
         catch (ZScriptRuntimeException ex) when (ex.Setting is null)
@@ -407,17 +407,9 @@ internal sealed class Interpreter
 
     // ================================================================== assignment
 
-    /// <summary>
-    /// True for a bare argument that is exactly one of the constant words <c>true yes on false no off</c>. cMUD treats
-    /// such a value of #VAR or an assignment as the word itself (<c>#VAR people john mary joseph</c> stores the word
-    /// john), so <c>#VAR autoloot on</c> stores "on"; in larger expressions and conditions the words are 1 and 0.
-    /// </summary>
-    public static bool IsBareConstantWord(Arg a) =>
-        a.Form == ArgForm.Bare && a.Raw.Trim().ToLowerInvariant() is "true" or "yes" or "on" or "false" or "no" or "off";
-
     private void Assign(AssignmentStatement a, ExecutionFrame f)
     {
-        var value = IsBareConstantWord(a.Value) ? ZValue.FromString(a.Value.Raw.Trim()) : Ev.ArgExpr(a.Value, f);
+        var value = AssignedValue(a.Value, f);
         VariableType? type = a.Value.Form switch
         {
             ArgForm.Quoted => VariableType.String,
@@ -429,6 +421,27 @@ internal sealed class Interpreter
         else if (a.Value.Form == ArgForm.Brace && type is VariableType.Record && value.Kind == ZValueKind.String)
             value = ZValue.FromRecord(ZFormat.ParseRecord(value.AsString()));
         AssignTarget(a.Target, value, f, type);
+    }
+
+    /// <summary>
+    /// The value of <c>name = value</c>. As in cMUD 3.34, a value that starts with the speedwalk character is text as written
+    /// (<c>zr = .5+.5</c> stores ".5+.5"). With cMUD's switch on, a value that is not an expression and holds a <c>|</c> loses
+    /// the space before its first <c>|</c> (<c>zr = a b | c</c> stores "a b| c").
+    /// </summary>
+    private ZValue AssignedValue(Arg value, ExecutionFrame f)
+    {
+        if (value.Form == ArgForm.Bare && value.Raw.Length > 1 && value.Raw[0] == _engine.Profile.Syntax.SpeedwalkChar && !char.IsWhiteSpace(value.Raw[1]))
+            return ZValue.FromString(value.Raw);
+        var result = Ev.ReexpandStored(value, Ev.ArgExpr(value, f, commandArg: false), f);
+        if (value.Form == ArgForm.Bare && value.Expression is null && result.Kind == ZValueKind.String
+            && result.AsString() is var text && text.IndexOf('|') is var bar and > 0 && char.IsWhiteSpace(text[bar - 1])
+            && ZFormat.HasTopLevelSeparator(value.Raw) && _engine.CmudBug(ZScriptEngine.CmudBugs.BarSpace, f))
+        {
+            var start = bar;
+            while (start > 0 && char.IsWhiteSpace(text[start - 1])) start--;
+            return ZValue.FromString(text[..start] + text[bar..]);
+        }
+        return result;
     }
 
     /// <summary>A braced value becomes a list or record when it has that form (<c>{a|b}</c>, <c>{k=v}</c>).</summary>

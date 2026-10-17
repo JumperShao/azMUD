@@ -143,7 +143,7 @@ public sealed class MapInterfaceOptionsTests
         var path = _map.PathFinder.FindPath(4, 6, _map.PathOptions)!;
         Assert.Equal(["e", "open hatch", "east"], path.Commands);
         Assert.Equal(["open hatch", "east"], path.CommandsFor(path.Steps[1]));
-        Assert.Equal(".e(open hatch;east)", PathSpeedwalk(path, doorsInSpeedwalk: true));
+        Assert.Equal(".e;.(open hatch;east)", PathSpeedwalk(path, doorsInSpeedwalk: true));
         Assert.Equal(".2e", PathSpeedwalk(path, doorsInSpeedwalk: false)); // no door commands in the string: the move stays
     }
 

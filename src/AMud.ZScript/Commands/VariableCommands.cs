@@ -164,9 +164,7 @@ internal static partial class CommandRegistrations
     {
         type = null;
         if (!c.Has(i)) return ZValue.Empty;
-        // A bare word is a value, not the boolean constant it spells: #VAR autoloot on stores "on".
-        if (Interpreter.IsBareConstantWord(c.Args[i])) return ZValue.FromString(c.Args[i].Raw.Trim());
-        var value = c.Expr(i);
+        var value = c.Engine.Evaluator.ReexpandStored(c.Args[i], c.Expr(i), c.Frame);
         switch (c.Args[i].Form)
         {
             case ArgForm.Quoted:
@@ -192,12 +190,13 @@ internal static partial class CommandRegistrations
         if (c.Count == 1)
         {
             var value = ReadTarget(c, target);
-            c.Echo(value.Kind is ZValueKind.List && value.AsList().IsArray ? $"{target} = {value.AsList().ArrayText()}"
+            c.Echo(value.ArrayItems is { } items ? $"{target} = {items.ArrayText()}"
                 : value.Kind is ZValueKind.List or ZValueKind.Record ? $"{target} = {ZFormat.ToJson(value)}" : $"{target} = {value.AsString()}");
             return Flow.Normal;
         }
         var val = ValueWithType(c, 1, out var type);
-        var className = c.HasValue(3) ? c.Text(3) : null;
+        // Class "0" is no class, as in #CLASS 0 (cMUD 3.34: #VAR zr 1 and 0 sets the existing zr to 1).
+        var className = c.HasValue(3) && c.Text(3).Trim() is var cls && cls != "0" ? cls : null;
         c.Interp.AssignTarget(target, val, c.Frame, type, className);
         if (c.Count > 2 && !target.StartsWith('$'))
         {
@@ -215,7 +214,7 @@ internal static partial class CommandRegistrations
         var amount = c.Expr(1);
         ZValue result;
         if ((current.IsNumeric || current.IsEmpty) && amount.IsNumeric)
-            result = Evaluator.Apply(BinaryOp.Add, current.IsEmpty ? ZValue.FromInteger(0) : current, amount);
+            result = c.Engine.Evaluator.Apply(BinaryOp.Add, current.IsEmpty ? ZValue.FromInteger(0) : current, amount, c.Frame);
         else result = ZValue.FromString(current.AsString() + amount.AsString());
         c.Interp.AssignTarget(target, result, c.Frame);
         return Flow.Normal;

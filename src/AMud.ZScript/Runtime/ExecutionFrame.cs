@@ -310,13 +310,19 @@ internal sealed class ExecutionFrame
 
     // ------------------------------------------------------------------ loops
 
-    /// <summary>The innermost loop in this frame, or in a caller frame (so %i reaches into called aliases).</summary>
-    public LoopState? CurrentLoop(int depth = 0)
+    /// <summary>
+    /// The loop <paramref name="depth"/> levels in from the outermost one, counting loops in caller frames first.
+    /// cMUD 3.34's %i is the outermost loop counter and %j the next one in.
+    /// </summary>
+    public LoopState? OuterLoop(int depth = 0)
     {
-        for (var f = this; f is not null; f = f.Caller)
+        var frames = new List<ExecutionFrame>();
+        for (var f = this; f is not null; f = f.Caller) frames.Add(f);
+        for (var i = frames.Count - 1; i >= 0; i--)
         {
-            if (f.Loops.Count > depth) return f.Loops[^(depth + 1)];
-            depth -= f.Loops.Count;
+            var loops = frames[i].Loops;
+            if (loops.Count > depth) return loops[depth];
+            depth -= loops.Count;
         }
         return null;
     }

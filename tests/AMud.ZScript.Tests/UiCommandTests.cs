@@ -429,7 +429,7 @@ public sealed class UiCommandTests : ScriptTestBase, IDisposable
         Assert.Equal("5 /hp", Host.Echoes.Last());
         Input("Combat\\hp = 7");
         Assert.Equal("7", Var("Combat/hp"));
-        Assert.Equal("\\", EvalText("%pref(iClassChar)"));
+        Assert.Equal("92", EvalText("%pref(iClassChar)")); // cMUD 3.34 gives the character code
         Run("#NODEF");
         Assert.Equal('/', Engine.ClassChar);
         Input("#SAY @Combat/hp");
@@ -497,14 +497,17 @@ public sealed class UiCommandTests : ScriptTestBase, IDisposable
         Assert.Equal("yes", Var("c"));
         Assert.Equal("on", Var("d"));
         Assert.Equal("yes", Var("e"));
-        Assert.Equal("1", Var("f"));
-        // The constants still work in expressions, also against the stored words.
+        Assert.Equal("yes", Var("f"));
+        // cMUD 3.34 has only true and false as constants: yes, no, on and off are words everywhere.
         Assert.Equal("yes", EchoOf("#IF (@c = yes) {#SAY yes}"));
-        Assert.Equal("on", EchoOf("#IF (@d = true) {#SAY on}"));
+        Assert.Equal("", EchoOf("#IF (@d = true) {#SAY on}"));
         Assert.Equal("", EchoOf("#IF (@d = off) {#SAY off}"));
-        Assert.Equal("1", EvalText("on"));
-        Assert.Equal("1", EvalText("1 = yes"));
-        Assert.Equal("2", EvalText("yes + 1"));
+        Assert.Equal("on", EvalText("on"));
+        Assert.Equal("0", EvalText("1 = yes"));
+        Assert.Equal("yes1", EvalText("yes + 1"));
+        Run("#VAR g true;h = FALSE");
+        Assert.Equal("1", Var("g"));
+        Assert.Equal("0", Var("h"));
     }
 
     [Fact]

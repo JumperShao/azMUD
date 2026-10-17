@@ -360,10 +360,10 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     {
         if (string.IsNullOrWhiteSpace(code)) return Task.CompletedTask;
         var script = GetScript(code);
-        ReportDiagnostics(script, context.Source);
+        var root = Runnable(script, context.Source);
         var frame = RootFrame(context);
         if (context.Line is { } line) RememberLine(line.Line.Text);
-        return Track(RunRootAsync(script.Root, frame));
+        return Track(RunRootAsync(root, frame));
     }
 
     public string Evaluate(string expression, ScriptContext context) => EvaluateExpression(expression, context).AsString();
@@ -377,11 +377,11 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     {
         if (string.IsNullOrWhiteSpace(code)) return null;
         var script = GetScript(code);
-        ReportDiagnostics(script, context.Source);
+        var root = Runnable(script, context.Source);
         var frame = new ExecutionFrame(context, null) { IsFunction = true, AbortGeneration = AbortGeneration };
         try
         {
-            var run = Interpreter.RunBlockAsync(script.Root, frame);
+            var run = Interpreter.RunBlockAsync(root, frame);
             if (!run.IsCompleted)
             {
                 Track(run.AsTask());
@@ -518,11 +518,11 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
             SendCommand(input, null);
             return Task.CompletedTask;
         }
-        ReportDiagnostics(script, null);
+        var root = Runnable(script, null);
         var frame = RootFrame(context ?? new ScriptContext());
         frame.OutputWindow = window;
         frame.Label = "command line";
-        return Track(RunRootAsync(script.Root, frame));
+        return Track(RunRootAsync(root, frame));
     }
 
     /// <summary>True when the line's first word is a #command or an alias (the smart command line then reports a syntax error).</summary>
@@ -820,7 +820,18 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
         if (!Options.ReportSyntaxErrors || !script.HasErrors) return;
         if (_reported.TryGetValue(script, out _)) return;
         _reported.Add(script, true);
-        foreach (var d in script.Errors) ReportError($"{Describe(source)}syntax {d}");
+        foreach (var d in script.Errors) ReportError($"{Describe(source)}syntax {d} (not run)");
+    }
+
+    /// <summary>
+    /// The statements to run of a script, after reporting its syntax errors. A script that does not compile does not run at
+    /// all, as in cMUD 3.34: an unknown function anywhere on a line stops the whole line, and #ALIAS with such a body
+    /// creates nothing.
+    /// </summary>
+    internal ScriptBlock Runnable(ParsedScript script, SettingItem? source)
+    {
+        ReportDiagnostics(script, source);
+        return script.HasErrors ? ScriptBlock.Empty : script.Root;
     }
 
     internal void ReportError(string message)
@@ -1301,8 +1312,7 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
         try
         {
             var script = GetScript(fn.Script);
-            ReportDiagnostics(script, fn);
-            var run = Interpreter.RunBlockAsync(script.Root, frame);
+            var run = Interpreter.RunBlockAsync(Runnable(script, fn), frame);
             if (run.IsCompleted) run.GetAwaiter().GetResult();
             else Track(run.AsTask());
             return frame.Result ?? ZValue.Null;
@@ -1368,8 +1378,125 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     public const string ZMudCompatOption = "pref.zMUDCompat";
 
     /// <summary>True when <paramref name="profile"/> has the zMUD compatibility preference turned on (<see cref="ZMudCompatOption"/>).</summary>
-    public static bool IsZMudCompatible(Profile profile) =>
-        profile.Options.TryGetValue(ZMudCompatOption, out var v) && v.Trim() is { Length: > 0 } t &&
+    public static bool IsZMudCompatible(Profile profile) => IsOptionOn(profile, ZMudCompatOption);
+
+    /// <summary>
+    /// The cMUD 3.34 bugs a profile can opt in to (the Preferences page Scripting / cMUD Compatibility), by preference ID;
+    /// each is kept as <c>pref.&lt;id&gt;</c> in <see cref="Profile.Options"/> and is off by default.
+    /// </summary>
+    public static class CmudBugs
+    {
+        /// <summary>A condition tests only the low 32 bits of a whole number: #IF (4294967296) is false.</summary>
+        public const string Truth32 = "CmudTruth32";
+
+        /// <summary>A //name path reaches only packages, modules and windows: @//cls/var is "" for an ordinary class cls.</summary>
+        public const string PackagePaths = "CmudPackagePaths";
+
+        /// <summary>
+        /// Tables keep their keys in SuperObject's hash order (descending), not the order they were added in: a stored
+        /// table lists level=20|name=Zugg, and %iskey("Name=Zugg|Level=20",level) is 1.
+        /// </summary>
+        public const string TableOrder = "CmudTableOrder";
+
+        /// <summary>Text comparisons see case: abc=ABC is 0 (cMUD's help says comparisons ignore case).</summary>
+        public const string CaseCompare = "CmudCaseCompare";
+
+        /// <summary>Dividing by zero gives 0 (/, \ and %mod) instead of stopping the script with an error.</summary>
+        public const string DivideByZero = "CmudDivideByZero";
+
+        /// <summary>Text on the right of - makes the result 0: 5-abc is 0 and 7-"2" is 0 (abc-5 is -5).</summary>
+        public const string TextSubtract = "CmudTextSubtract";
+
+        /// <summary>Numbers added to a sum that ends in a number join it when the line compiles: abc+1+2 is abc3, not abc12.</summary>
+        public const string FoldSums = "CmudFoldSums";
+
+        /// <summary>An assigned value that is not an expression loses the space before its first |: zr = a b | c stores "a b| c".</summary>
+        public const string BarSpace = "CmudBarSpace";
+
+        /// <summary>&amp;name inside a word is a database field: R&amp;D is "R" (the field D, empty with no database).</summary>
+        public const string AmpersandFields = "CmudAmpersandFields";
+
+        /// <summary>
+        /// String function edge cases: %begins(x,"") is 0, %numwords and %word count the empty words between two spaces,
+        /// %hexnum reads a character that is not a hex digit as -1 (in 32 bits), and %concat of digits gives a number
+        /// (%concat("00",5) is 5).
+        /// </summary>
+        public const string StringQuirks = "CmudStringQuirks";
+
+        /// <summary>
+        /// Whole-number arithmetic beyond 2^53 is done in floating point and printed with about 17 significant digits:
+        /// 1234567890123456789+0 is 1234567890123456600 (the last digits approximate cMUD's, which uses 80-bit arithmetic).
+        /// </summary>
+        public const string BigNumbers = "CmudBigNumbers";
+
+        /// <summary>
+        /// A braced list holding a table field or list item ({X|@t.hp}) is built in that field: it reads 50|X, and t.hp
+        /// becomes 50|X.
+        /// </summary>
+        public const string ListInPlace = "CmudListInPlace";
+
+        /// <summary>
+        /// An assignment or #VAR value that is a function's result is expanded once more: zr = %upper("@v") stores @v's
+        /// value, zr = %concat("@v","x") the value of @vx.
+        /// </summary>
+        public const string ReexpandResults = "CmudReexpandResults";
+
+        /// <summary>Every switch, in the order the Preferences page lists them.</summary>
+        public static IReadOnlyList<string> All { get; } =
+        [
+            Truth32, CaseCompare, TextSubtract, DivideByZero, BigNumbers, FoldSums, AmpersandFields, BarSpace, ListInPlace,
+            ReexpandResults, PackagePaths, TableOrder, StringQuirks,
+        ];
+
+        /// <summary>
+        /// The extension of a package's module that sets its mode: <c>cmud</c> (every cMUD bug on for its scripts),
+        /// <c>amud</c> (the session's switches) or absent (auto: <see cref="PackageRunsAsCmud"/>). Written to the
+        /// package's files as the module's <c>amudcompat</c> attribute.
+        /// </summary>
+        public const string ModeExtension = "xml:@amudcompat";
+
+        /// <summary>
+        /// The aMUD marker: set on a package created or saved by aMUD (the module's <c>amudsaved</c> attribute in its
+        /// files). Without it, a package loaded from a file is a cMUD package and runs in cMUD mode.
+        /// </summary>
+        public const string SavedExtension = "xml:@amudsaved";
+
+        /// <summary>The extension that marks a module loaded from a package file (its value is the file).</summary>
+        public const string PackageFileExtension = "amud.package";
+
+        /// <summary>
+        /// True when a package module runs in cMUD mode: set to cmud, or set to auto (no mode) and loaded from a package
+        /// file that aMUD did not create or save.
+        /// </summary>
+        public static bool PackageRunsAsCmud(ClassFolder module) => module.GetExtension(ModeExtension)?.Trim().ToLowerInvariant() switch
+        {
+            "cmud" => true,
+            "amud" => false,
+            _ => module.GetExtension(PackageFileExtension) is not null && module.GetExtension(SavedExtension) is null,
+        };
+    }
+
+    /// <summary>
+    /// True when cMUD 3.34's bug <paramref name="id"/> (<see cref="CmudBugs"/>) applies to the script running in
+    /// <paramref name="frame"/>: its package runs in cMUD mode (<see cref="CmudBugs.PackageRunsAsCmud"/>), or the
+    /// session opted in to it (Preferences, Scripting / cMUD Compatibility).
+    /// </summary>
+    internal bool CmudBug(string id, ExecutionFrame? frame)
+    {
+        if (PackageOf(frame?.Source) is { } module && CmudBugs.PackageRunsAsCmud(module)) return true;
+        return IsOptionOn(Profile, "pref." + id);
+    }
+
+    /// <summary>The top-level class (package module, window or class) a setting belongs to, or null for the root.</summary>
+    private static ClassFolder? PackageOf(SettingItem? item)
+    {
+        ClassFolder? top = null;
+        for (var p = item as ClassFolder ?? item?.Parent; p is { IsRoot: false }; p = p.Parent) top = p;
+        return top;
+    }
+
+    private static bool IsOptionOn(Profile profile, string key) =>
+        profile.Options.TryGetValue(key, out var v) && v.Trim() is { Length: > 0 } t &&
         (t == "1" || t == "-1" || t.Equals("true", StringComparison.OrdinalIgnoreCase) || t.Equals("yes", StringComparison.OrdinalIgnoreCase) ||
          t.Equals("on", StringComparison.OrdinalIgnoreCase));
 

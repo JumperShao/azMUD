@@ -9,7 +9,7 @@ Reference for implementers of a cMUD-compatible zScript interpreter. It covers e
 - Syntax lines are copied from the help. The help marks optional arguments in italics, which the extraction turned into `_underscores_`. The extraction often put the underscores in the wrong place, so `%case(n,s1_,s2,s3..._)` really means that `s1, s2, s3...` are optional. Use the **DB params** line (required/optional) together with the prose to find out which arguments are optional.
 - `UNVERIFIED:` marks anything the help does not state outright: inferences, contradictions between sources, and behaviour an implementer has to decide.
 - Tags: **[v3]** marks a function listed under "Whats new in v3 / New functions". **[new in cMUD]** marks a function listed under "Changes for zMUD users / New Functions", which means it did not exist in zMUD. **[zMUD compat]** and **[deprecated]** are used only when the help itself says so.
-- "True" and "false" mean 1 and 0 unless stated otherwise. The expression constants `true`, `yes`, `on` = 1 and `false`, `no`, `off` = 0.
+- "True" and "false" mean 1 and 0 unless stated otherwise. The expression constants are `true` = 1 and `false` = 0; cMUD 3.34 has no `yes`/`no`/`on`/`off` constants (language reference §5.1).
 
 **Contents.**
 1. Function call syntax: built-in calls, argument parsing, user-defined functions, parameter kinds, DB columns
@@ -146,7 +146,7 @@ Predefined ("system") variables start with `%`, take no arguments, and are never
 | `%curwinid` | "the unique id of the active MUD window with the keyboard focus" |
 | `%def` | "current list of special characters" |
 | `%host` | "the host name of the current MUD" |
-| `%i` | "same as %repeatnum". It is the loop variable of `#LOOP` ("The current value of the loop variable is stored into the %i variable"), `#FORALL` ("assigning each element in turn to the %i variable") and `#nnn`/`#REPEAT`. Write `%{i}` to separate it from text that follows (`%{i}.corpse`). UNVERIFIED: which value `%i` has inside nested loops. The cMUD help documents no `%j`/`%k`. Examples such as `#FORALL $WindowList {#CALL %packages(%i,$pkgName)}` use only the innermost loop. |
+| `%i` | "same as %repeatnum". It is the loop variable of `#LOOP` ("The current value of the loop variable is stored into the %i variable"), `#FORALL` ("assigning each element in turn to the %i variable") and `#nnn`/`#REPEAT`. Write `%{i}` to separate it from text that follows (`%{i}.corpse`). In nested loops `%i` is the **outermost** loop's counter and `%j` the next one in: `#LOOP 2 {#LOOP 3 {#SHOW %i %j}}` shows i=1 with j=1,2,3, then i=2 with j=1,2,3, and `#FORALL` nests the same way (VERIFIED in cMUD 3.34). The help documents no `%j`/`%k`. |
 | `%ioresult` | "the result of the last I/O command, 0 if it was successful" |
 | `%ip` | "the current IP address of your computer" |
 | `%key` | "the current key value of a record variable within the #LOOPDB command" |
@@ -155,8 +155,8 @@ Predefined ("system") variables start with `%`, take no arguments, and are never
 | `%lastcom3` | "the command before %lastcom2" |
 | `%lastinput` | "the last line of commands executed" |
 | `%lastin2` | "the line before the last line of commands executed" |
-| `%line` | "the last line received from the MUD". Not the same as the `%line(num)` function (cMUD-only). |
-| `%line2` | "the line before the last line received" |
+| `%line` | "the last line received from the MUD". Outside a trigger cMUD 3.34 gives the last line shown, a local echo such as `#SAY` text or a `#FILE` message included (VERIFIED). Not the same as the `%line(num)` function (cMUD-only). |
+| `%line2` | "the line before the last line received". cMUD 3.34 counts local lines too (after `#FILE` and `#CLOSE`, `%line2` is the "Opened ..." message) (VERIFIED). |
 | `%line3` | "the line before the line before the last line received" |
 | `%linecol` | "color attribute of the first character in the current line" |
 | `%module` | "retrieve the name of the current module executing the script (added in v2.12)". Lua: `zs.sys.module`. |
@@ -175,8 +175,8 @@ Predefined ("system") variables start with `%`, take no arguments, and are never
 | `%selpos` | "returns column number that was right-clicked on" |
 | `%selword` | "returns word that was right-clicked on". Example: `#MENU kill {kill %selword}`. |
 | `%session` | "the current CMUDSession COM object for the current window" |
-| `%sessionnum` | "returns the unique session number" |
-| `%tick` | "returns the number of seconds on the tick timer" |
+| `%sessionnum` | "returns the unique session number". 0 for the first session in cMUD 3.34 (VERIFIED). |
+| `%tick` | "returns the number of seconds on the tick timer"; "" while the tick timer is off (VERIFIED in cMUD 3.34). |
 | `%title` | "the title of the current MUD" |
 | `%trigger` | "the line that caused the last trigger". Not the same as the `%trigger(name)` function. |
 | `%val` | "the current value of a record variable key within the #LOOPDB command" |
@@ -193,7 +193,7 @@ Predefined ("system") variables start with `%`, take no arguments, and are never
 | Variable | Source | Meaning |
 |---|---|---|
 | `%-1..%-99` | `#ALIAS`, "Aliases", "Introduction to Aliases/Events" | "Special parameters %-1 through %-99 are also defined which represent the parameter plus all text following it. Thus, %-1 contains all text following the alias. %-2 contains everything past the first parameter". Equivalent to `%params(n)`. They also work in events. |
-| `%0` | `#MXPTRIG`, "GMCP Support" | In an MXP trigger that fires on the closing tag, "%0 can be used to reference text between the opening and closing tags" (without embedded tags, unlike `%mxp.data`). In a GMCP trigger, "the raw string value received with the message. Should normally be a JSON string". UNVERIFIED: its value in ordinary triggers and aliases. |
+| `%0` | `#MXPTRIG`, "GMCP Support" | In an MXP trigger that fires on the closing tag, "%0 can be used to reference text between the opening and closing tags" (without embedded tags, unlike `%mxp.data`). In a GMCP trigger, "the raw string value received with the message. Should normally be a JSON string". In an ordinary (pattern) trigger, cMUD 3.34 gives the captured text: empty for a pattern without parentheses, `%1` for `^PT2 (*)$` (VERIFIED; with several captures aMUD joins them with spaces, UNVERIFIED). In an alias, the whole argument string. |
 | `%gmcp` | "GMCP Support" (v3) | One large table that holds all received GMCP data: `%gmcp.package.message.key`, for example `%gmcp.Room.Info.name`. Inside GMCP triggers these are also set: `%gmcp.module` (main package name), `%gmcp.package` ("actually the subpackage"), `%gmcp.message`, `%gmcp.data` ("the data received for this package as a database variable/string list") and `%gmcp.olddata` ("the previous data for this message"). |
 | `%gmcp_errors` | "GMCP Support" (v3) | "If the data sent by the MUD does not parse as proper JSON, the raw string is stored within the %gmcp_errors.package.subpackage.message array." |
 | `$name` | Local variables, named arguments | Not a `%` variable, but created by `alias($a,...)`, `#FUNCTION f($a,...)`, `#EVENT e($a,...)`, trigger patterns `($name:wildcard)` and `%match`/`%regex` capture targets. |
@@ -276,7 +276,6 @@ Merged from two sources in the help database: the `categories=` tag on each func
 
 **Not assigned to any category by the help** (26): `%autohide`, `%bitset`, `%bittest`, `%colorsyntax`, `%dbkey`, `%hexcolor`, `%hexnum`, `%hexstr`, `%htmldecode`, `%htmlencode`, `%iconstate`, `%json`, `%line`, `%list`, `%nextroom`, `%parsenumbers`, `%portalenable`, `%priority`, `%quoteregex`, `%ref`, `%rgb`, `%roommob`, `%roomobj`, `%sql`, `%sqldb`, `%url`
 
-
 ---
 
 ## 4. Alphabetical function reference
@@ -310,7 +309,7 @@ Function names are case-insensitive: the help writes `%addItem`, `%delItem` and 
 
 **Returns:** the modified record (database variable/table).
 
-"Add a key-value pair to a record variable and return the modified record." The DB marks p3 as repeating (repeat=3). UNVERIFIED: whether further `key,value` pairs may follow, as they can for the `#ADDKEY` command, which also accepts `{Name=Value|...}`.
+"Add a key-value pair to a record variable and return the modified record." The DB marks p3 as repeating (repeat=3), but cMUD 3.34 uses only the first pair: `%addkey("",Name,Zugg,Race,Dwarf)` is `Name=Zugg`, and `%addkey("A=1","B=2|C=3")` is `A=1` (VERIFIED). aMUD adds every pair, an aMUD extension (§5.1).
 
 ### %alarm
 **Syntax:** `%alarm(pattern|id_, setTime_)`
@@ -360,7 +359,7 @@ UNVERIFIED: the exact escape sequences emitted (standard SGR codes 30-37/40-47 p
 
 **DB params:** p1 String (optional) - "first element"; p2 String (optional) - "second element"; p3 String (optional) - "third element...etc". DB flags: preexpand=0, repeat=3, app=0.
 
-**Returns:** a COM-style array (variant array) filled with the arguments.
+**Returns:** a COM-style array (variant array) filled with the arguments. cMUD 3.34 shows the array as `<Array>`, and the list functions see it as one item: `%numitems(%array(a,b,c))` is 1, `%item(%array(a,b,c),2)` is "" (VERIFIED).
 
 "Only the #VAR command can store an array. You can also pass an array to any of the COM/OLE functions." Indexes start at 0. Numbers and strings can be mixed: `#VAR a %array(1,"hello",3)`. Arrays are variable type 6 ("This is a special type reserved for storing COM-based arrays. These arrays are not stored between sessions."). COM example: `#COM ss "CMUDCommand" 216 %array("varname","value")`.
 
@@ -369,7 +368,7 @@ UNVERIFIED: the exact escape sequences emitted (standard SGR codes 30-37/40-47 p
 
 **DB params:** p1 Name (required) - "Name of array variable. Must have been created with %array function"; p2 Expression (required) - "Element number to retrieve. All arrays start with element number zero (0)". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** element `index` of the array stored in variable `arrayname`. "If you ask for an element that is not in the array, a null string is returned. Index values start at ZERO."
+**Returns:** element `index` of the array stored in variable `arrayname`. "If you ask for an element that is not in the array, a null string is returned. Index values start at ZERO." The argument is the variable's name: `%arrget(@za,1)` reads the variable named by `@za`'s value (`<Array>`), so it is "". A variable that does not exist gives "" (VERIFIED in cMUD 3.34).
 
 UNVERIFIED (help inconsistency): the help example `#VAR a %array(1,"test","hello")` then `#SHOW %arrget(a,2)` claims it displays `test`. With zero-based indexing, index 2 is `hello`. Follow the stated zero-based rule.
 
@@ -378,14 +377,14 @@ UNVERIFIED (help inconsistency): the help example `#VAR a %array(1,"test","hello
 
 **DB params:** p1 Name (required) - "Name of array". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** "the index value of the last element in the array". `%arrhigh(a)` for `%array(1,2,3)` gives `2`.
+**Returns:** "the index value of the last element in the array". `%arrhigh(a)` for `%array(1,2,3)` gives `2`. A variable that does not exist gives "" (VERIFIED in cMUD 3.34).
 
 ### %arrset
 **Syntax:** `%arrset(arrayname,index,value)`
 
 **DB params:** p1 Name (required) - "Name of array variable. Must have been created with %array function"; p2 Expression (required) - "Element number to set. All arrays start with element number zero (0)"; p3 String (required) - "Value to store in array". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** UNVERIFIED (not stated). It is used with `#CALL`.
+**Returns:** UNVERIFIED (not stated). It is used with `#CALL`. A variable that does not exist gives "" and is not created (VERIFIED in cMUD 3.34).
 
 "sets an element in an array to a value. If the element doesn't exist yet in the array, the array is resized to hold the element." Index values start at 0. After `#VAR a %array(1,"test","hello")` and `#CALL %arrset(a,5,"new")`, `#VAR a` shows `a   <Array: 1, "test", "hello", "", "", "new">`.
 
@@ -394,7 +393,7 @@ UNVERIFIED (help inconsistency): the help example `#VAR a %array(1,"test","hello
 
 **DB params:** p1 String (required) - "String argument.". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** "the ascii value of the first character of the string s". `%ascii("A")` gives 65 and `%ascii("a")` gives 97. Related: `%char`. UNVERIFIED: the result for an empty string.
+**Returns:** "the ascii value of the first character of the string s". `%ascii("A")` gives 65 and `%ascii("a")` gives 97. Related: `%char`. `%ascii("")` is empty (VERIFIED in cMUD 3.34).
 
 ### %autohide
 **[no help article]**
@@ -419,7 +418,9 @@ DB description: "Retrieves the autohide state of a window." p2 is the "Optional 
 
 **DB params:** p1 String (required) - "Source string"; p2 String (required) - "Pattern". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** true if `s1` starts with `s2`. Related: `%ends`, `%left`, `%leftback`. Example: `#IF %begins(@row,"---=") {#SAY separator}`. UNVERIFIED: case sensitivity.
+**Returns:** true if `s1` starts with `s2`. Related: `%ends`, `%left`, `%leftback`. Example: `#IF %begins(@row,"---=") {#SAY separator}`. Case-sensitive: `%begins("Hello","he")` is 0, and `%begins(x,"")` is 0 (VERIFIED in cMUD 3.34).
+
+**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk aMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise an empty prefix matches (`%begins(x,"")` is 1).
 
 ### %bitand
 **Syntax:** `%bitand(v1,v2)`
@@ -456,7 +457,7 @@ DB description: "Retrieves the autohide state of a window." p2 is the "Optional 
 
 **DB params:** p1 Expression (required) - "Value to shift"; p2 Expression (required) - "Number of bits to shift (positive is SHL, negative is SHR)". DB flags: preexpand=0, repeat=0, app=0.
 
-**Returns:** `value` shifted left by `num` bits. "If num is negative, then the value is shifted to the right." `%bitshift(2,1)` = 4 and `%bitshift(2,-1)` = 1. **[new in cMUD]**
+**Returns:** `value` shifted left by `num` bits. "If num is negative, then the value is shifted to the right." `%bitshift(2,1)` = 4 and `%bitshift(2,-1)` = 1. **[new in cMUD]** A right shift is logical: `%bitshift(-1,-60)` is 15 and `%bitshift(-8,-1)` is 9223372036854775804 (VERIFIED in cMUD 3.34, which prints that number as `9223372036854772G00`).
 
 UNVERIFIED: whether a right shift is arithmetic or logical for negative values.
 
@@ -498,7 +499,7 @@ Examples:
 
 **DB params:** p1 Expression (required) - "Button number"; p2 Expression (optional) - "True to enable, false to disable, If omitted, return current button status.". DB flags: preexpand=2, repeat=-, app=0.
 
-**Returns:** the enabled state of the button.
+**Returns:** the enabled state of the button. A button that does not exist gives "" (VERIFIED in cMUD 3.34).
 
 "Sets or returns the enabled state of a button. Disabled buttons are greyed out. This is different than disabling the class which will remove the buttons... If value is zero, then the button is disabled, else it is enabled." Examples: `#CALL %btnenable(1,0)`, `#ECHO %btnenable(North)` (by id).
 
@@ -553,7 +554,7 @@ Do not confuse it with the `%char` predefined variable (character name).
 
 **DB params:** p1 String (required) - "Class to test or ID of setting to test"; p2 String (optional) - "The type of setting. If omitted, all setting types are searched, starting with classes.". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** true (1) if the named class is enabled, 0 if it is disabled, and -1 if it does not exist.
+**Returns:** true (1) if the named class is enabled, 0 if it is disabled, and -1 if it does not exist. With a type, a setting that does not exist gives "" instead: `%class(nosuch,window)` is "" (VERIFIED in cMUD 3.34).
 
 "(Same as the %trigger function). This function is not restricted to class names or trigger names. It can be used to determine the enabled/disabled state of any named setting including windows and modules." The DB adds an optional p2 type: "The type of setting. If omitted, all setting types are searched, starting with classes." Type names are presumably those of `#T+`: alias, trigger, macro, button, path, variable, status, class, menu, event, module.
 Do not confuse it with the `%class` predefined variable (current default class).
@@ -602,7 +603,7 @@ Note that the list spells `lightgrey` but `darkgray`, `dimgray`, `lightslategray
 
 **Returns:** `s` with ANSI colour codes converted to the user's Color Syntax notation. **[v3]**
 
-Example: "Assuming you have the Color Syntax set to represent ANSI red as ^FR", `%colorsyntax(%concat(%ansi(red), "Red text"))` gives `^FRRed text`. The Color Syntax is a preference (`%pref` ids `ColorSyntax`, `colsyx*`). UNVERIFIED: the default syntax characters.
+Example: "Assuming you have the Color Syntax set to represent ANSI red as ^FR", `%colorsyntax(%concat(%ansi(red), "Red text"))` gives `^FRRed text`. The Color Syntax is a preference (`%pref` ids `ColorSyntax`, `colsyx*`). UNVERIFIED: the default syntax characters. cMUD 3.34 as installed returns the text without colour codes (`Red text`), so aMUD's conversion is an extension (§5.1).
 
 ### %comactive
 **Syntax:** `%comactive(objectname)`
@@ -643,9 +644,11 @@ Optional property arguments follow the name: `%comget(Outlook, "GetNamespace", "
 
 **DB params:** p1 String (required) - "First string to concatenate"; p2 String (required) - "Second string to concatenate"; p3 String (optional) - "Third string to concatenate". DB flags: preexpand=1, repeat=3, app=0.
 
-**Returns:** "all strings concatenated together". `%concat("00",@str)` with `str=5678` gives `005678`. zMUD allowed "up to nine parameters"; the cMUD help states no limit.
+**Returns:** "all strings concatenated together". The help says `%concat("00",@str)` with `str=5678` gives `005678`, but cMUD 3.34 gives `5678`: a result that reads as a whole number is a number (VERIFIED). zMUD allowed "up to nine parameters"; the cMUD help states no limit.
 
 v3 warning: building a list string with `%concat("{","item1","|","item2","}")` "will create @list as a string variable and not as a stringlist". Use `%list` to convert. Also "Do NOT attempt to create a database variable using the concat function".
+
+**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk aMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise the result is always text (`%concat("00",5678)` is `005678`; cMUD 3.34 gives the number 5678, VERIFIED).
 
 ### %copy
 **Syntax:** `%copy(string,start,len)`
@@ -848,7 +851,7 @@ Example: `#VAR a {}`, `#VAR b { }`, `#UNVAR c`, then `a:%defined(a) b:%defined(b
 
 **Returns:** a random roll of dice `d`.
 
-"Dice have the format xdy where x is the number of times to roll and y is the number of sides on the dice. An optional +n or -n may be appended to the dice." Example: `%dice(2d6+2)`, and `%dice(6d12+22)` is the "short version" of looping `%random(1,12)` six times and adding 22. The argument is a String kind, so `2d6+2` is not evaluated as an arithmetic expression.
+"Dice have the format xdy where x is the number of times to roll and y is the number of sides on the dice. An optional +n or -n may be appended to the dice." Example: `%dice(2d6+2)`, and `%dice(6d12+22)` is the "short version" of looping `%random(1,12)` six times and adding 22. The argument is a String kind, so `2d6+2` is not evaluated as an arithmetic expression. Text that is not a dice roll gives 1 for `%dice`, `%diceavg`, `%dicemin` and `%dicemax` (VERIFIED in cMUD 3.34: `%dice(junk)` is 1).
 
 ### %diceavg
 **Syntax:** `%diceavg(d)`
@@ -866,7 +869,7 @@ UNVERIFIED (conflict): the DB description says "multiplied by 100", a zMUD-era i
 
 **Returns:** "the standard deviation of a dice roll from the dice d (floating point value)". `%dicedev(2d6+2)` displays 2.04: "66% of the time, the dice roll will be within the average (9) plus or minus 2.04". The DB says "multiplied by 100", which conflicts in the same way as `%diceavg`.
 
-UNVERIFIED: the displayed 2.04 is not the exact standard deviation of 2d6, which is sqrt(70/12) = 2.415. The formula cMUD uses is unknown.
+The displayed 2.04 is not the exact standard deviation of 2d6, which is sqrt(70/12) = 2.415. cMUD 3.34 computes sqrt(x*(y-1)^2/12) in single precision and does not round: `%dicedev(2d6)` and `%dicedev(2d6+2)` are 2.04124140739441, `%dicedev(1d20)` is 5.48482751846313 (VERIFIED).
 
 ### %dicemax
 **Syntax:** `%dicemax(d)`
@@ -901,7 +904,7 @@ UNVERIFIED: the displayed 2.04 is not the exact standard deviation of 2d6, which
 
 **DB params:** p1 String (required) - "The primary string S1"; p2 String (required) - "The substring S2". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** true if `s1` ends with `s2`. Example: `%ends(@LineFromMud,".")`.
+**Returns:** true if `s1` ends with `s2`. Example: `%ends(@LineFromMud,".")`. Case-sensitive: `%ends("HELLO","lo")` is 0; `%ends("Hello","")` is 1 (VERIFIED in cMUD 3.34).
 
 ### %eval
 **Syntax:** `%eval(expression)`
@@ -917,6 +920,8 @@ The help still uses it where it is needed:
 - In `#VARFUNC` bodies, because inline function arguments are "just expanded and not evaluated".
 
 UNVERIFIED: whether "brackets" in that text means `(...)` or the zMUD `[...]` syntax, which another help article says was removed. The examples use `(...)`.
+
+**cMUD Compatibility:** cMUD 3.34 works out whole-number `+`, `-` and `*` in floating point past 2^53 and gives 0 past 2^63 (VERIFIED). aMUD is exact unless `CmudBigNumbers` is on or the script is in a package that runs as cMUD (language reference §5).
 
 ### %exec
 **Syntax:** `%exec(string)`
@@ -945,7 +950,7 @@ Note that for OR the whole expression's value is `123` (the value of the first t
 
 **DB params:** p1 Literal (required) - "String to expand"; p2 Expression (optional) - "Number of levels to expand. 0 is normal and is used if parameter is missing. -1 only expands [] and <>". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** `s` with variables and functions expanded.
+**Returns:** `s` with variables and functions expanded. cMUD 3.34 no longer has zMUD's `<...>` and `[...]` expansions: with level -1 or -3, in an expression the references are expanded once and the brackets stay (`%expand("v <@a> [@a+1]",-1)` is `v <5> [5+1]` for a = 5), and in text nothing changes (VERIFIED).
 
 "The optional level parameter specifies how much to expand. If omitted or zero, the argument is recursively expanded until it doesn't contain anything left to expand. To expand the string N times, use the number N as the level." Special levels:
 - `-1`: "the <> and [] syntax is expanded only"
@@ -975,7 +980,7 @@ Example: with `#VAR zuggsoft "Zugg's virtual home."` and `#VAR email "zugg@zuggs
 
 **DB params:** p1 FileNumber (required) - "File number to return size of". DB flags: preexpand=2, repeat=-, app=0.
 
-**Returns:** "the number of lines or number of records in the filenum file (opened with the #FILE command)".
+**Returns:** "the number of lines or number of records in the filenum file (opened with the #FILE command)". A slot that is not open gives "" (VERIFIED in cMUD 3.34).
 
 ### %find
 **Syntax:** `%find(s_,view,column_)`
@@ -985,6 +990,7 @@ Example: with `#VAR zuggsoft "Zugg's virtual home."` and `#VAR email "zugg@zuggs
 **Returns:** "a list of records in a database whose first column contains the string s". "If view is specified, it is a string list whose first value is the name of the View to search, and optional second item is the two-character database name. Column is the name of the column to search instead of the first column and is optional. The string list that is returned is a list of record numbers with the database name attached."
 - DB: the column "Can also be a number representing the column to search".
 - Example: `%find("blue",Potions)` gives `8eq|20eq`.
+- With no database open, cMUD 3.34 returns "" and the script goes on (VERIFIED: `%find(b,"a|b")`). The other database functions (`%query`, `%numrec`, `%viewrec`, `%count`, `%dblist`, `%average`, `%stdev`, `%dbmax`, `%dbmin`) do the same in aMUD.
 - Works in database offline mode. The equivalent command is `#FIND`: "If the first column is a number field, the number must match the #FIND argument exactly."
 
 ### %float
@@ -999,7 +1005,7 @@ Example: with `#VAR zuggsoft "Zugg's virtual home."` and `#VAR email "zugg@zuggs
 
 **DB params:** p1 String (required) - "The format string. Format syntax is %w.dx where w is the width of the field, .d is the number of decimal places for numeric fields, and x is the format specifier. Specifiers include:g - general, s - string, n - number (with commas), f - fixed number, m"; p2 String (optional) - "First parameter to be formatted"; p3 String (optional) - "Second parameter to be formatted". DB flags: preexpand=1, repeat=3, app=0.
 
-**Returns:** a formatted string.
+**Returns:** a formatted string. cMUD 3.34 also has `&x` (hexadecimal, upper case: `%format("&5x",42)` is `   2A`), drops a `&` that ends the format (`%format("&d &",7)` is `7 `) and gives "" for any other `&` that does not start a field (`%format("&d & more",7)` and `%format("a & b")`) (VERIFIED).
 
 "Format strings consist of a string of characters, with special format specifiers of the type `&w.dx` where `w` is the width of the field, `d` is the number of decimal places, and `x` is the format type." Types:
 
@@ -1055,7 +1061,7 @@ Example: with a file holding 1..99, one per line, `%grep(1,"[35]$")` = `3|5|13|1
 
 **DB params:** p1 WindowName (required) - "Name of window to return handle of, or the window number". DB flags: preexpand=2, repeat=-, app=0.
 
-**Returns:** the numeric window handle of the named window. "Used by plugins... System windows such as AutoMapper and Database are not detected by this function." DB: the argument may also be "the window number". OS-specific.
+**Returns:** the numeric window handle of the named window. "Used by plugins... System windows such as AutoMapper and Database are not detected by this function." DB: the argument may also be "the window number". OS-specific. aMUD has no window handles and gives 0, as cMUD 3.34 does for a window name it does not know.
 
 ### %hexcolor
 **Syntax:** `%hexcolor(n)`
@@ -1069,7 +1075,9 @@ Example: with a file holding 1..99, one per line, `%grep(1,"[35]$")` = `3|5|13|1
 
 **DB params:** p1 String (required) - "Hex string to convert". DB flags: preexpand=0, repeat=0, app=0.
 
-**Returns:** the decimal value of a hex string. `%hexnum("FF")` = 255. **[v3]**
+**Returns:** the decimal value of a hex string. `%hexnum("FF")` = 255. **[v3]** cMUD 3.34 counts a character that is not a hex digit as -1 and gives the low 32 bits, unsigned: `%hexnum(g)` is 4294967295, `%hexnum(xyz)` 4294967023, `%hexnum(12g)` 287, `%hexnum(1ffffffff)` 4294967295 (VERIFIED).
+
+**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk aMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise text that is not hex gives 0, and a `0x`, `$` or `#` prefix is allowed (cMUD 3.34 counts a non-hex character as -1 in 32 bits: `%hexnum(12g)` is 287, VERIFIED).
 
 ### %hexstr
 **Syntax:** `%hexstr(i)`
@@ -1116,6 +1124,8 @@ Examples:
 All parameters are ExpressionStore. UNVERIFIED: whether only the chosen branch is evaluated (section 1.4).
 Note: in `"%1"="darker"`, `%1` inside quotes is expanded in the help's own example, even though the help elsewhere says variable references are not expanded within quotes. UNVERIFIED: `%1..%99` inside quoted strings within expressions may be a special case, or the example predates the change.
 
+**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). aMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
+
 ### %insert
 **Syntax:** `%insert(item,string,start)`
 
@@ -1149,7 +1159,7 @@ Note: in `"%1"="darker"`, `%1` inside quotes is expanded in the help's own examp
 
 **DB params:** p1 ListRef (required) - "Database record to query"; p2 String (required) - "Key to search for". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** "the key number if the key exists in the record, otherwise returns zero (false)". "This function is not case-sensitive." Examples: `%iskey("1sa","Level")` (a database record number), `%iskey(@RecordVar,"abc")`. The key number is its 1-based position.
+**Returns:** "the key number if the key exists in the record, otherwise returns zero (false)". "This function is not case-sensitive." Examples: `%iskey("1sa","Level")` (a database record number), `%iskey(@RecordVar,"abc")`. The key number is its 1-based position. In cMUD 3.34 it is the key's place in SuperObject's hash order instead (`%iskey("Name=Zugg|Level=20",level)` is 1; VERIFIED): a bug aMUD copies only with the cMUD Compatibility switch `CmudTableOrder` on (which also stores tables in that order), or in a package that runs as cMUD.
 
 ### %ismember
 **Syntax:** `%ismember(s,list)`
@@ -1171,7 +1181,7 @@ UNVERIFIED: case sensitivity (`%iskey` is documented as not case-sensitive; `%is
 - `#VAR a {}`, `#VAR b {-0}`, `#VAR c {3+5}`, `#MATH d {3+5}`
 - `%isnumber(@a)`=0, `%isnumber(@b)`=1, `%isnumber(@c)`=0, `%isnumber(@d)`=1.
 
-The DB says "(an integer value)" and marks p1 as Expression kind. UNVERIFIED: whether `"1.5"` counts as a number.
+The DB says "(an integer value)" and marks p1 as Expression kind. cMUD 3.34: `%isnumber(1.5)` is 0, while `-3`, `1e3` and ` 4` are 1 (VERIFIED). Use `%isfloat` for numbers with a decimal point.
 
 ### %isvalue
 **Syntax:** `%isvalue(rec,value)`
@@ -1187,7 +1197,7 @@ Example: `%isvalue(@dbvar,"Dwarf")` = 2, and `%dbkey(@dbvar, %isvalue(@dbvar,"Dw
 
 **DB params:** p1 ListRef (required) - "The source list"; p2 Expression (required) - "The number of the item to return (numbers start at 1)". DB flags: preexpand=8, repeat=-, app=0.
 
-**Returns:** "the nth item of the given stringlist" (1-based). `%item("Athos|Bertrand|Caesar",3)` = `Caesar`.
+**Returns:** "the nth item of the given stringlist" (1-based). `%item("Athos|Bertrand|Caesar",3)` = `Caesar`. A record (or text in record form) gives its `key=value` item: `%item("Name=Zugg|Race=Dwarf",2)` is `Race=Dwarf` (VERIFIED in cMUD 3.34).
 
 "As of version 2.06, this function can also be used to retrieve the nth value in a database variable (to return the nth key, see %dbkey)." UNVERIFIED: the result for an out-of-range `n` (presumably empty) and for negative `n`.
 
@@ -1203,7 +1213,7 @@ Example: `%isvalue(@dbvar,"Dwarf")` = 2, and `%dbkey(@dbvar, %isvalue(@dbvar,"Dw
 - A string list gives a JSON array (see `%list`).
 - `db = %json("{""Level"":20,""Name"":""Zugg""}")` then `@db.Name` = `Zugg`. Quotes are doubled only when the JSON is written literally in a script.
 
-UNVERIFIED: how cMUD tells the two modes apart. p1 is a String kind, so it probably checks whether the value is already a list/table or parses as JSON text. The help says `%json(@s)` of a plain string that contains `|` "shows that the variable is still a normal literal string", so a plain string gives its JSON string form.
+UNVERIFIED: how cMUD tells the two modes apart. p1 is a String kind, so it probably checks whether the value is already a list/table or parses as JSON text. cMUD 3.34 as installed returned its input unchanged for both forms (`%json("a|b")` is `a|b`), so aMUD's conversion is an extension (§5.1). The help says `%json(@s)` of a plain string that contains `|` "shows that the variable is still a normal literal string", so a plain string gives its JSON string form.
 
 ### %lastdir
 **Syntax:** `%lastdir()`
@@ -1263,7 +1273,7 @@ UNVERIFIED (conflict): the DB describes p3 as "Set to 1 to allow null values", t
 
 **DB params:** p1 Literal (required) - "String to be passed through". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** "the parameters untouched by expansion or evaluation" (p1 is a Literal kind). It is used in the `%stripq` example `#FUNC test {%literal(%1)}` to show exactly what was passed.
+**Returns:** "the parameters untouched by expansion or evaluation" (p1 is a Literal kind). It is used in the `%stripq` example `#FUNC test {%literal(%1)}` to show exactly what was passed. In an assignment cMUD 3.34 expands the argument (`zr = %literal(@v)` stores the value of `@v`); in text and conditions it stays as written (VERIFIED).
 
 ### %look
 **Syntax:** `%look(_command_)`
@@ -1401,6 +1411,8 @@ The DB description says "Returns 1 if the string matches". The help says it retu
 
 **Returns:** "a modulus b. This is the remainder after dividing a by b." `%mod(8,3)` = 2 and `%mod(8,4)` = 0. The same operation as the `\` operator (`%i\2`). UNVERIFIED: the sign of the result for negative operands, and whether division by zero gives an error.
 
+**cMUD Compatibility:** cMUD 3.34 gives 0 for `%mod(a,0)` (VERIFIED). aMUD raises "division by zero" unless `CmudDivideByZero` is on or the script is in a package that runs as cMUD.
+
 ### %mss
 **Syntax:** `%mss(expression_, language_)`
 
@@ -1436,7 +1448,7 @@ The DB description says "Returns 1 if the string matches". The help says it retu
 
 **DB params:** p1 Expression (required) - "Value to normalize". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** the value normalised "so that it can be compared with other values". DB: "Rounds the value to 6 decimal places."
+**Returns:** the value normalised "so that it can be compared with other values". DB: "Rounds the value to 6 decimal places." cMUD 3.34 rounds in single precision: `%norm(1.0/3.0)` is 0.333332985639572 and `%norm(2.0/3.0)` 0.666666984558105 (VERIFIED).
 
 The help examples show single-precision artefacts: `[1.0/3.0]` gives `0.333333343267441` and `%norm(1.0/3.0)` = `%norm(4.0/3.0-1.0)` = `0.333332985639572`. Those examples predate the switch to double precision ("floating values are now double-precision"). UNVERIFIED: the exact output. Rounding to 6 decimals is the intended behaviour.
 
@@ -1509,7 +1521,9 @@ The DB adds optional p2, a delimiter ("Optional delimiter between items in list"
 - `%numwords("This is a test.")` = 4.
 - `%numwords("Emergency +++ Enemies +++ Fire+Water elementals","+++")` = 3, so a multi-character delimiter is matched as a whole string.
 - The DB adds p3: "If not omitted and non zero, multiple delimeters are compressed." UNVERIFIED.
-- UNVERIFIED: whether consecutive spaces count as empty words by default.
+- With the default delimiter the text is trimmed and every single space separates: `%numwords("a b  c")` is 4 and `%numwords(" a b")` is 2 (VERIFIED in cMUD 3.34).
+
+**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk aMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise a run of spaces is one separator (`%numwords("a b  c")` is 3; cMUD 3.34 gives 4, VERIFIED).
 
 ### %numzones
 **Syntax:** `%numzones()`
@@ -1580,14 +1594,14 @@ zMUD used `%%1` for this. Related: `%exp`.
 
 **DB params:** p1 String (required) - "String list to compress". DB flags: preexpand=0, repeat=-, app=1.
 
-**Returns:** a speedwalk path built from a string list. `%pathcompress("n|n|n|e|w")` = `3new`. UNVERIFIED: how multi-character commands are compressed. `%pathexpand` output such as `open door` suggests they become `(open door)`.
+**Returns:** a speedwalk path built from a string list. The help shows `%pathcompress("n|n|n|e|w")` = `3new`; cMUD 3.34 starts the path with the speedwalk character: `.3new`, `%pathcompress(n|n)` = `.2n`. A command after directions starts a new speedwalk: `%pathcompress("n|open door|n")` = `.n;.(open door)n` (VERIFIED).
 
 ### %pathexpand
 **Syntax:** `%pathexpand(path)`
 
 **DB params:** p1 String (required) - "Path to expand". DB flags: preexpand=0, repeat=-, app=1.
 
-**Returns:** the speedwalk path as a string list. `%pathexpand("3nwe;open door;n")` = `n|n|n|w|e|open door|n`. Semicolon-separated commands become separate items. Speedwalk syntax: an optional count of up to 999 per direction, and commands embedded in `(...)` (from "Paths").
+**Returns:** the speedwalk path as a string list. `%pathexpand("3nwe;open door;n")` = `n|n|n|w|e|open door|n`. Semicolon-separated commands become separate items. Speedwalk syntax: an optional count of up to 999 per direction, and commands embedded in `(...)` (from "Paths"). A later segment's leading `.(command)` is kept as it is: `%pathexpand(.3n;.(port aylor)2e)` = `n|n|n|.(port aylor)|e|e` (VERIFIED in cMUD 3.34). Walking such a path in aMUD sends `port aylor`.
 
 ### %pathfrom
 **Syntax:** `pathfrom(_vNum_, ToKey)` (sic)
@@ -1601,7 +1615,7 @@ zMUD used `%%1` for this. Related: `%exp`.
 
 **DB params:** p1 String (required) - "Path to reverse". DB flags: preexpand=0, repeat=-, app=1.
 
-**Returns:** the reverse of a speedwalk path. `%pathreverse("3ens")` = `ns3w`: the order is reversed and each direction replaced by its opposite (per the direction definitions).
+**Returns:** the reverse of a speedwalk path. `%pathreverse("3ens")` = `ns3w`: the order is reversed and each direction replaced by its opposite (per the direction definitions). cMUD 3.34 starts the result with the speedwalk character: `%pathreverse(.3n2e)` = `.2w3s` (VERIFIED). Characters that are not directions are dropped with their counts, and "" is left when nothing is (`%pathreverse(3nx)` is `.3s`, `%pathreverse(2fb)` is "" with no f or b direction); a command after directions starts a new speedwalk (`%pathreverse(3n(open)e)` is `.w;.(open)3s`) (VERIFIED in cMUD 3.34).
 
 ### %pick
 **Syntax:** `%pick(s1_,s2,s3,..._)`
@@ -1668,7 +1682,7 @@ UNVERIFIED: whether `p` is a plain substring (DB: "substring P") or a wildcard p
 
 **DB params:** p1 String (required) - "Name of preference variable"; p2 Expression (optional) - "New value". DB flags: preexpand=2, repeat=0, app=0.
 
-**Returns:** the preference value (with `value`, UNVERIFIED whether the old or the new value is returned).
+**Returns:** the preference value; with `value`, the value after the call: `%pref(HistoryNum,20)` is 20 (VERIFIED in cMUD 3.34). The character preferences (`iComChar`, `iClassChar`, `iHistChar`...) are character codes: `%pref(iClassChar)` is 47, and `%pref(iHistChar,"$")` leaves the character as it was (33); set one with a code (`%pref(iHistChar,36)`).
 
 "Sets or retrieves a specific preference setting... This is an advanced function. Use it at your own risk." Example: `#CALL %pref(clock,0)` turns off the clock in the command line, which shows that ids are case-insensitive. "Note that some of these preferences are left over from zMUD and no longer have any function in CMUD." **[new in cMUD]**
 Valid ids: NumLock, AutoSave, PromptSave, Backup, Toolbar, HelpTips, Clock, TwentyFourhr, Translate, AutoExpand, DoTheme, RefreshNum, AutoClear, WrapCommand, MultiPaste, ColumnNum, ForceLower, WindowKeys, MacroOverride, CtrlAlt, CharMacros, AnyMacro, HistoryNum, BellColumn, SpellCheck, AutoCorrect, SpellCommands, SpellFunctions, SpellVars, SpellAliases, IgnoreFirst, DoANSI, DoVT100, DoMrTerm, DoMCP, DoPueblo, DoATCP, CharMode, LocalEcho, ControlCodes, DisplayControl, TelnetOptions, DoMXP, DoMCCP, DoNAWS, DoEOR, StrictTelnet, TermType, LogCommands, LogAfterTrig, LogANSI, SaveScrollback, LogSaveTime, ShowTime, DeltaTime, DBSaveTime, SpamLimit, SpamLen, SpamCommand, WordWrap, AutoWrap, WrapCol, WrapIndent, ShowTrig, EchoCom, EchoMessage, EchoScripts, CaptureCom, GagPassword, TriggerCom, Wildcards, AllowEval, AllowExpand, VarAssign, StripQuotes, ExpandVars, NullVar, SemiComments, InlineComments, VBScript, JScript, SendDelay, stxBackground, stxText, stxComment, stxCommand, stxVariable, stxFunction, stxAlias, stxOperator, stxLogical, stxDelim, stxTrigWildcard, stxTrigSaved, stxTrigRange, stxTrigSelection, stxTrigAnchor, stxWindow, ppSpaceBefore, ppCapCom, ppExpandCom, ppLowerFunc, ppAlignBlock, ppSingleBlock, ppMouseEval, ppMouseVar, ppClickVar, ppIndent, ANSIBold, ANSIUnderline, ANSIBlink, ANSIReverse, ANSIStrike, ForeCol0, ForeCol1, ForeCol2, ForeCol3, ForeCol4, ForeCol5, ForeCol6, ForeCol7, ForeCol8, ForeCol9, ForeCol10, ForeCol11, ForeCol12, ForeCol13, ForeCol14, ForeCol15, BackCol0, BackCol1, BackCol2, BackCol3, BackCol4, BackCol5, BackCol6, BackCol7, LockBack, colstxFore0, colstxFore1, colstxFore2, colstxFore3, colstxFore4, colstxFore5, colstxFore6, colstxFore7, colstxFore8, colstxFore9, colstxFore10, colstxFore11, colstxFore12, colstxFore13, colstxFore14, colstxFore15, colstxBack0, colstxBack1, colstxBack2, colstxBack3, colstxBack4, colstxBack5, colstxBack6, colstxBack7, colsyxFore, colsyxBack, colsyxBoth, colsyxReset, ColorSyntax, CheckVers, AutoConnect, ConnTimer, ConnTime, ConnTime2, ConnTimeout, NewLineCRLF, MinLookup, MaxLookup, LookupInc, ProxyType, ProxyHost, ProxyPort, ProxyUser, ProxyPassword, TelnetHost, TelnetPort, TelnetUser, TelnetPassword, ProxyCommand, WWWHost, WWWPort, SoundDir, OutputFontName, OutputFontSize, InputFontName, InputFontSize, EditorFontName, EditorFontSize, StatusFontName, StatusFontSize, VerticalAdjust, MemMain, MemChild, MemEdit, AbortWalk, WalkTimeout, MUDPrompt, PromptVars, Sound, OldSound, BeepSound, StartupSound, ConnectSound, DisconnectSound, DoMSP, EchoMSP, InlineMSP, DownloadSound, DownloadProgress, DownloadPlay, SoundURL, MXPUnderline, ExpandMXP, ReportRelocate, MXPCommandMenu, MXPStatus, DownloadImage, MXPGauges, MXPStatbar, MXPDebug, PuebloDetect, PuebloImagemap, PuebloPopup, DoGSL, GSLPrompt, GSLClient, iComChar, iSepChar, iVarChar, iParamChar, iFocusChar, iClassChar, iMoveChar, iHistChar, iQuoteChar, iMapDirChar, iDBChar, ComCharEn, SepCharEn, VarCharEn, ParamCharEn, FocusCharEn, ClassCharEn, MoveCharEn, HistCharEn, QuoteCharEn, MapDirCharEn, DBCharEn, TickMess, TickTime, TickMargin, TickCommand, taskMUD, taskChild, taskMapper, taskSettings, taskEditor, taskDB, AutoFront, MenuFront, DefWindowSize, WindowTab, CommandTab, ALTDock, Activity, AutoTile, DefColor, MessageColor, CommandColor, HighlightColor, WindowTop, WindowLeft, WindowWidth, WindowHeight, DoParse, TickOn, MapFile, MapOn, DBFile, DBOn, SplitPos, HorzPos, FullScreen, Alpha, GSLHp, GSLMaxHp, GSLLife, GSLMaxLife, GSLMana, GSLMaxMana, GSLHighCol, GSLNameCol, GSLDescCol, DefButtonWidth, DefButtonHeight, StatusColor, SyntaxCheck, SpellCheckEditor, CharDays, zMUDCompat, SmartCom, Author, Version, Modified, PkgName, Scheme, ThemeIndex, ThemeHue, ThemeBright, ThemeName, Toolbar1, Toolbar2, Toolbar3, Toolbar4, Statbar, CommandLine, DefPackages.
@@ -1678,7 +1692,7 @@ Valid ids: NumLock, AutoSave, PromptSave, Backup, Toolbar, HelpTips, Clock, Twen
 
 **DB params:** p1 String (required) - "Name of setting"; p2 String (optional) - "The type of setting. If blank, all setting types are searched, starting with triggers."; p3 Expression (optional) - "If present, this argument specifies the new priority for the setting". DB flags: preexpand=0, repeat=0, app=0.
 
-**Returns:** the setting's priority. When `newvalue` is given, "The previous priority is returned." **[new in cMUD]**
+**Returns:** the setting's priority. When `newvalue` is given, "The previous priority is returned." **[new in cMUD]** A setting that does not exist gives -1 (VERIFIED in cMUD 3.34).
 
 "type argument can be used to specify the type of the setting in cases where different settings use the same name (such as a class or trigger with the same name)." The DB says: "If blank, all setting types are searched, starting with triggers."
 Example: `#TRIGGER "autosplit" {You get (%d) coins} {split %1}`, then `#CALL %priority("autosplit","trigger",10)`.
@@ -1804,14 +1818,14 @@ The search is plain text, not a pattern. UNVERIFIED: case sensitivity (presumabl
 
 **DB params:** p1 String (required) - "Item to put into list"; p2 Expression (required) - "Position in list to put item"; p3 List (required) - "The list to be appended to. Items in the list are seperated by \|". DB flags: preexpand=8, repeat=-, app=0.
 
-**Returns:** the list with the nth item replaced by `s`. `%replaceitem("kill dwarf",1,@ToDo)` = `kill dwarf|kill goblin|kill orc`.
+**Returns:** the list with the nth item replaced by `s`. `%replaceitem("kill dwarf",1,@ToDo)` = `kill dwarf|kill goblin|kill orc`. In cMUD 3.34 item 0 goes in front (`%replaceitem(x,0,{a|b|c})` = `x|a|b|c`), and an item past the end pads the list with empty items (`%replaceitem(x,9,{a|b|c})` = `a|b|c||||||x`) (VERIFIED). In an expression, a braced list argument loses its spaces (language reference §4).
 
 ### %reversedir
 **Syntax:** `%reversedir( direction_,full_)`
 
 **DB params:** p1 String (required) - "Direction to reverse."; p2 String (optional) - "If present and 1, return long command, else if omitted or 0, return single character direction". DB flags: preexpand=0, repeat=-, app=1.
 
-**Returns:** the reverse of a direction. "If Full is specified and non-zero, the long direction name will be returned instead of the single character name." `%reversedir(north)` = `s` (same as `%reversedir(n)`), and `%reversedir(north, 1)` = `south`.
+**Returns:** the reverse of a direction. "If Full is specified and non-zero, the long direction name will be returned instead of the single character name." `%reversedir(north)` = `s` (same as `%reversedir(n)`), and `%reversedir(north, 1)` = `south`. The result is the reverse direction's first command, not its speedwalk character: `%reversedir(ne)` = `sw`, `%reversedir(nw)` = `se`, `%reversedir(u)` = `d` (VERIFIED in cMUD 3.34).
 
 ### %rgb
 **Syntax:** `%rgb(r,g,b)`
@@ -1892,7 +1906,7 @@ aMUD's: 1 when the room is Do Not Enter (paths avoid it unless it is where they 
 
 **DB params:** p1 Expression (optional) - "Room number (blank for current room)"; p2 String (optional) - "Exit string. Exits should be single direction characters, seperated by \|". DB flags: preexpand=2, repeat=-, app=1.
 
-Return or set the exit string: "a string list, with each direction code (speedwalk character) separated by |". Example: `%expandlist(%roomexit(),", ")`.
+Return or set the exit string: "a string list, with each direction code (speedwalk character) separated by |". Example: `%expandlist(%roomexit(),", ")`. cMUD 3.34 lists every exit of the room, unexplored and unlinked ones (ToID -1/-2) included: `n|e|s|w|u|d` (VERIFIED on a real map).
 
 ### %roomflags
 **Syntax:** `%roomflags(_vNum,value_)`
@@ -2081,7 +2095,7 @@ aMUD's: the room's type alone (the map's `KindTbl`, any number; never Force Entr
 
 **DB params:** p1 Expression (required) - "Value to round"; p2 Expression (optional) - "Optional number of decimal places". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** the value as an integer, "rounded instead of truncated". The DB adds p2 "Optional number of decimal places". UNVERIFIED: the rounding mode for .5 (banker's rounding or away from zero).
+**Returns:** the value as an integer, "rounded instead of truncated". The DB adds p2 "Optional number of decimal places". A half rounds to the even number (banker's rounding, Delphi's `Round`): `%round(2.5)` = 2, `%round(3.5)` = 4, `%round(-2.5)` = -2 (VERIFIED in cMUD 3.34).
 
 ### %section
 **Syntax:** `%section(name)`
@@ -2104,7 +2118,7 @@ aMUD's: the room's type alone (the map's `KindTbl`, any number; never Force Entr
 
 **Returns:** "the list with items sorted in alphabetical order. If dir is missing or zero, list is sorted in ascending order. If dir is non-zero, list is sorted in descending order."
 
-Example: `{123|ab|45|008|789|ABC|ab cd|def|9}` sorts to `008|123|45|789|9|ab|ab cd|ABC|def`. So the sort is plain string order (not numeric), case-insensitive, and `ab` sorts before `ABC`. Descending gives `def|ABC|ab cd|ab|9|789|45|123|008`.
+Example: `{123|ab|45|008|789|ABC|ab cd|def|9}` sorts to `008|123|45|789|9|ab|ab cd|ABC|def` in the help. cMUD 3.34 gives `123|45|789|8|9|ab|ab cd|ABC|def`: items that are whole numbers are read as numbers (`008` becomes `8`), but the order is still text order, case-insensitive (`{10|9|100}` gives `10|100|9`). Descending gives `def|ABC|ab cd|ab|9|8|789|45|123` (VERIFIED).
 UNVERIFIED: the tie-break between items that differ only in case. The v3 notes say "New sorting options for numeric data are available", but the `%sort` article documents no such option. `#SORT listname` keeps a list variable permanently sorted.
 
 ### %sql
@@ -2186,7 +2200,7 @@ Example: `db = %sqldb("MyDB", "dbname", "mysql", "server.com", 3305)`, then `db.
 
 **Returns:** `s` with internal quotes removed. **[compat]**
 
-"This is provided for backwards compatibility with older versions of CMUD. In older versions, internal quotes passed to functions were automatically removed. In newer versions, only the outside quotes are removed." See section 1.2 for the `@test("@a"@a"@a")` example.
+"This is provided for backwards compatibility with older versions of CMUD. In older versions, internal quotes passed to functions were automatically removed. In newer versions, only the outside quotes are removed." See section 1.2 for the `@test("@a"@a"@a")` example. cMUD 3.34: `%stripq("a""b")` is `a"b`; aMUD removes surrounding quotes and undoubles the quotes inside them, and leaves a quote that is part of the text.
 
 ### %subchar
 **Syntax:** `%subchar(string,oldlist_,newlist_)`
@@ -2226,14 +2240,14 @@ The help text for the `\n` example is internally inconsistent. It shows `"\n \z"
 - `(?MEMBER:ref)`: "gives the position in a list of alternates that was matched for the reference". It is like `%ismember`. `%subregex("abcdef","(a|b|d|e)","(?MEMBER:1)")` = `12c34f`.
 - `(?LIST:ref)`: "a | seperated list of every match for that reference".
 - **Instancing**: any reference can be followed by `:instance`, either absolute or relative. `\'1:7'` is capture 1 on the 7th match. `(?MEMBER:3:-1)` is the previous match. `(?LIST:x:+1)` is the next match. `$` means the final match instance, as in `(?LIST:7:$)`.
-- **Conditionals**: `(?(ref)true|false)` is true "when the reference was captured on the specific instance". The instance counter can be tested directly: `(?(>7)true)`, `(?(!=4)true|false)`. `(?($)...)` and `(?(^)...)` place text at the end or start of the returned string, for example `(?($)(?LIST:4))`. `(?(^)(?LIST:4))` gives nothing because the list is still empty at that point; use `(?(^)(?LIST:4:$))`.
+- **Conditionals** (the help's; cMUD 3.34 as installed leaves `(?...)` constructs in the result as written, so aMUD's support is an extension, §5.1): `(?(ref)true|false)` is true "when the reference was captured on the specific instance". The instance counter can be tested directly: `(?(>7)true)`, `(?(!=4)true|false)`. `(?($)...)` and `(?(^)...)` place text at the end or start of the returned string, for example `(?($)(?LIST:4))`. `(?(^)(?LIST:4))` gives nothing because the list is still empty at that point; use `(?(^)(?LIST:4:$))`.
 
 ### %sum
 **Syntax:** `%sum(column_,view_)`
 
 **DB params:** p1 String (required) - "Column name to sum"; p2 String (optional) - "The View\|Database to search". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** "the sum of values in the specified column". View argument as for `%average`.
+**Returns:** "the sum of values in the specified column". View argument as for `%average`. With no database open cMUD 3.34 gives "", even for a list (`%sum(1|2|3)`) (VERIFIED).
 
 ### %switch
 **Syntax:** `%switch(expression,value_,expression,value..._)`
@@ -2244,6 +2258,8 @@ The help text for the `\n` example is internally inconsistent. It shows `"\n \z"
 
 Example: with `a=10`, `%switch(@a=1,"a is one",@a < 0,"a is negative",@a=10,"a is ten",@a >= 10,"a is ge ten")` = `a is ten`.
 "Note that you can implement an "else" clause at the end by using an expression of "1" or true." UNVERIFIED: the result when nothing matches (presumably empty).
+
+**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). aMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
 
 ### %threadid
 **Syntax:** `%threadid(_name_)`
@@ -2264,7 +2280,7 @@ Example: with `a=10`, `%switch(@a=1,"a is one",@a < 0,"a is negative",@a=10,"a i
 
 **DB params:** p1 String (optional) - "Format. If omitted, a long format is used. Otherwise, use characters such as dd, mm, mmm, yy, hh, nn, ss to return that part of the current date/time". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** the current date/time. "If format is null (or missing), a long format is used." Format codes:
+**Returns:** the current date/time. "If format is null (or missing), a long format is used." cMUD 3.34's long format writes the full day name: `Saturday October 17, 2026 2:49:59 pm` (VERIFIED). Format codes:
 
 | code | meaning |
 |---|---|
@@ -2351,7 +2367,7 @@ aMUD status: both forms work: `@u.Params("arg")` returns that key (or the item a
 
 **DB params:** p1 String (required) - "Name of the variable to test. Do not include the @"; p2 Expression (optional) - "Optional value to set the variable to the specified type.". DB flags: preexpand=0, repeat=0, app=0.
 
-**Returns:** the current type of a variable. With `type`, the variable is changed to that type. "Do not include the @ character in the name of the variable." **[new in cMUD]**
+**Returns:** the current type of a variable. With `type`, the variable is changed to that type. "Do not include the @ character in the name of the variable." **[new in cMUD]** cMUD 3.34 returns the type's **name**, in lower case as its XML files write it, not the number: `auto`, `literal`, `record` (VERIFIED), and by the same table `integer`, `string`, `stringlist`, `array`, `float`, `com`; "" when there is no such variable. aMUD sets a type from its number or its name.
 
 Types:
 - 0 Autotype
@@ -2420,7 +2436,9 @@ Example: `a=1`, then `#CALL %vartype(a,7)` makes `@a` floating point, so `(@a/2)
 
 **DB params:** p1 String (required) - "Source string S"; p2 Expression (required) - "The word number to return (I)"; p3 String (optional) - "The delimeter between words. If omitted, space is assumed.". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** "the nth word of string, delimited by string delimiter (if delimiter is missing, a space is used)". `%word("abc defg hijk lm",3)` = `hijk` and `%word("This, is a, test.",2,", ")` = `is a`. The DB marks `n` as required. UNVERIFIED: the default when `n` is omitted (presumably 1).
+**Returns:** "the nth word of string, delimited by string delimiter (if delimiter is missing, a space is used)". `%word("abc defg hijk lm",3)` = `hijk` and `%word("This, is a, test.",2,", ")` = `is a`. The DB marks `n` as required. UNVERIFIED: the default when `n` is omitted (presumably 1). Every single space separates: `%word("a  b",2)` is empty (VERIFIED in cMUD 3.34).
+
+**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk aMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise a run of spaces is one separator (`%word("a  b",2)` is `b`; cMUD 3.34 gives "", VERIFIED).
 
 ### %write
 **Syntax:** `%write(filenum,string_,recnum_)`
@@ -2492,6 +2510,21 @@ These points matter when running scripts imported from zMUD `.MUD` files. They a
 17. **zMUD functions missing from cMUD**: none. Every function in the zMUD 7 manual's function list exists in the cMUD DB. The manual's `roomvum` is a misspelling of `%roomvnum`. The `.MUD` import path also runs the Compatibility Report, which "flags" most of these changes.
 18. **Functions new in cMUD** (not in zMUD). The help's "New Functions" list: `%pat`, `%switch`, `%pref`, `%params`, `%vartype`, `%exp`, `%threadid`, `%threadname`, `%section`, `%bitshift`, `%line`, `%htmlencode`, `%htmldecode`, `%iconstate`, `%dbkeys`, `%dbvalues`, `%dbitems`, `%isvalue`, `%priority`. The v3 "New functions" list: `%colorsyntax`, `%dbkey`, `%hexcolor`, `%hexnum`, `%hexstr`, `%json`, `%list`, `%parsenumbers`, `%ref`, `%rgb`, `%roomint`, `%sql`, `%sqldb`, `%url`. Also in the DB but absent from the zMUD 7 list and from both "new" lists: `%autohide`, `%bitset`, `%bittest`, `%nextroom`, `%packages`, `%portalenable`, `%quoteregex`.
 
+### 5.0 Results with no map or database open (VERIFIED in cMUD 3.34)
+
+- The mapper's room, zone and walk functions give "" while no map is open, not -1 or 0: `%roomnum()`, `%roomkey`, `%roomvnum`, `%roomlink`, `%roomexit`, `%numrooms`, `%numzones`, `%zonenum`, `%zonevnum`, `%portal`, `%walkactive()`, `%walkconfirm()`, `%walkmode`, `%walkroom`, `%destroom`, `%nextroom`, `%inwalk`, `%roommode`, `%parsemode`. The path functions (`%pathexpand`, `%pathcompress`, `%pathreverse`, `%reversedir`) work without a map. aMUD's walk functions also answer during a slow walk of a speedwalk, which needs no map.
+- The database functions (`%find`, `%query`, `%numrec`, `%viewrec`, `%count`, `%dblist`, `%average`, `%stdev`, `%dbmax`, `%dbmin`, `%sum`) give "" while no database is open, and the script goes on.
+
+### 5.1 aMUD functions and forms that cMUD 3.34 does not have
+
+A run of the same scripts through cMUD 3.34 and aMUD (October 2026) showed these aMUD additions. A script that uses them does not run the same way in cMUD.
+
+- `%reverse(s)` (reverses a string), `%trunc(n)` (zMUD's name for `%int`), `%date`, `%connected` and aMUD's other extensions: not functions in cMUD 3.34, where a line that uses one does not compile.
+- `%json`: cMUD 3.34 returns its argument unchanged; aMUD converts to and from JSON as the v3 help describes.
+- `%addkey` with several `key,value` pairs: cMUD 3.34 uses only the first pair; aMUD adds them all.
+- `%subregex` `(?...)` conditionals and `(?LIST)`/`(?INSTANCE)` symbols: cMUD 3.34 leaves them in the result as written.
+- `%colorsyntax`: cMUD 3.34 returns the text without its colour codes; aMUD writes the Color Syntax codes.
+
 ---
 
 ## 6. Summary of notable ambiguities (UNVERIFIED items)
@@ -2499,7 +2532,7 @@ These points matter when running scripts imported from zMUD `.MUD` files. They a
 The most consequential open questions for an implementer, collected from the entries above:
 
 - **Name resolution** for `%char`, `%class`, `%line`, `%null`, `%trigger` and `%window`: parentheses select the function and a bare name selects the variable (section 1.1). The behaviour of empty `()` for these names is not stated.
-- **Argument parsing details**: brace arguments, trimming of unquoted spaces, re-splitting of a single expanded argument that contains commas (the `%max(%replace(@list,"|",","))` example), and whether `%1` is expanded inside quoted strings within expressions (the `%if("%1"=...)` example).
+- **Argument parsing details**: brace arguments (unquoted spaces are dropped in an expression, VERIFIED, see the language reference §4), re-splitting of a single expanded argument that contains commas (the `%max(%replace(@list,"|",","))` example), and whether `%1` is expanded inside quoted strings within expressions (the `%if("%1"=...)` example).
 - **Lazy evaluation** of `%if`, `%case` and `%switch` branches (ExpressionStore kind).
 - **Help-versus-DB conflicts**:
   - `%random` upper bound (help: inclusive; DB: exclusive).
@@ -2512,6 +2545,6 @@ The most consequential open questions for an implementer, collected from the ent
 - **Help-internal inconsistencies**: the `%arrget` example (zero-based index versus shown result), the `%right` wording versus its example, the `%dicedev` value, the `%subregex` escaped-backslash example, the `%norm` single-precision output, the `%sql` `Eof` wording, and the `%url` `@u.PostParams.name = ...` assignment form (the online KB replaces it with `u.PostParams("name") = ...`; see `%url`).
 - **Key order of tables** (`%json` output sorted versus insertion order elsewhere).
 - **Undocumented functions**: `%autohide`, `%nextroom`, `%portalenable`, `%quoteregex`, `%roommob`, `%roomobj`. Only their DB descriptions are available.
-- **Setter return values** for most "return or set" functions (`%room*`, `%arrset`, `%comset`, `%setglobal`, `%pref`, `%walk*`). Exceptions where the help states it: `%priority`, `%portalenabled` and `%threadname` return the previous value, and `%write` returns the string.
-- **Case sensitivity** of `%ismember`, `%pos`, `%replace`, `%begins`, `%ends` and `%delitem`. Only `%iskey` is documented as case-insensitive, and `%sort` is case-insensitive by example.
+- **Setter return values** for most "return or set" functions (`%room*`, `%arrset`, `%comset`, `%setglobal`, `%walk*`); `%pref` returns the new value (VERIFIED). Exceptions where the help states it: `%priority`, `%portalenabled` and `%threadname` return the previous value, and `%write` returns the string.
+- **Case sensitivity** of `%ismember`, `%pos`, `%replace` and `%delitem`. Only `%iskey` is documented as case-insensitive, and `%sort` is case-insensitive by example. `%begins` and `%ends` are case-sensitive (VERIFIED in cMUD 3.34).
 - **Windows-specific functions** with no portable equivalent: `%comactive`, `%comcreate`, `%comget`, `%comset`, `%array` (COM arrays), `%dde*`, `%mss`, `%handle`. `%sqldb` protocols other than SQLite and `%url` are CMUDPro/TeSSH-only.

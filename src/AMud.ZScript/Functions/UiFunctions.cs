@@ -114,7 +114,7 @@ internal static partial class FunctionRegistrations
             return c.Text(1);
         });
 
-        NotApplicable("handle", "native window handles (HWND) only exist on Windows; zMUD plugins used them and aMUD has no plugin API");
+        F("handle", _ => 0, "always 0: native window handles (HWND) only exist on Windows; zMUD plugins used them and aMUD has no plugin API");
         NotApplicable("mss", "the Microsoft Script Control (VBScript, JScript) is a Windows-only ActiveX component; use #LUA or zScript");
         NotApplicable("gsl", "GSL is Simutronics' retired proprietary protocol (current Simutronics games use their XML protocol); it is not documented, so no client can decode it");
     }
@@ -191,10 +191,10 @@ internal static partial class FunctionRegistrations
         string Once(string s) => c.Evaluator.Render(c.Engine.GetTemplate(s), c.Frame);
         switch (level)
         {
-            case -1:
-                return ExpandBrackets(c, text, angle: true, square: true);
-            case -3:
-                return ExpandBrackets(c, text, angle: true, square: false);
+            // cMUD 3.34 no longer has zMUD's <> and [] expansions: -1 and -3 leave them as written. In an expression the
+            // references in the text are expanded once (%expand("v <@a> [@a+1]",-1) is "v <5> [5+1]"); in text nothing is.
+            case -1 or -3:
+                return c.Evaluator.InText ? text : Once(text);
             case -2:
                 return Once(text);
             case > 0:
@@ -211,45 +211,6 @@ internal static partial class FunctionRegistrations
         }
     }
 
-    /// <summary>The matching close bracket (nesting counted), or -1.</summary>
-    private static int FindClose(string s, int open, char openChar, char closeChar)
-    {
-        var depth = 0;
-        for (var i = open; i < s.Length; i++)
-        {
-            if (s[i] == '~') { i++; continue; }
-            if (s[i] == openChar) depth++;
-            else if (s[i] == closeChar && --depth == 0) return i;
-        }
-        return -1;
-    }
-
-    /// <summary>zMUD's <c>&lt;text&gt;</c> (expanded) and <c>[expression]</c> (evaluated) syntax.</summary>
-    private static string ExpandBrackets(FunctionContext c, string text, bool angle, bool square)
-    {
-        var sb = new StringBuilder();
-        for (var i = 0; i < text.Length; i++)
-        {
-            var ch = text[i];
-            var close = ch == '<' && angle ? '>' : ch == '[' && square ? ']' : '\0';
-            if (close != '\0')
-            {
-                var end = FindClose(text, i, ch, close);
-                if (end > i)
-                {
-                    var inner = text[(i + 1)..end];
-                    sb.Append(ch == '<'
-                        ? c.Evaluator.Render(c.Engine.GetTemplate(inner), c.Frame)
-                        : c.Engine.GetExpression(inner) is { } e ? c.Evaluator.Eval(e, c.Frame).AsString() : inner);
-                    i = end;
-                    continue;
-                }
-            }
-            sb.Append(ch);
-        }
-        return sb.ToString();
-    }
-
     /// <summary>
     /// %colorsyntax(s): converts ANSI colours in <paramref name="c"/>'s text to the MUD's colour-code syntax. The codes
     /// are the <c>colstxFore0..15</c>/<c>colstxBack0..7</c> preferences, else the profile's MUD colour codes
@@ -263,7 +224,7 @@ internal static partial class FunctionRegistrations
     /// %pref(id[, value]): the UI's preferences come first (<see cref="IClientUi.Preference"/>: the application's
     /// preferences registry, which stores, applies and re-applies them). An id the UI does not know is one the engine
     /// may own (special characters, tick timer, history size, word wrap, parsing), else it is only kept in the profile
-    /// options as <c>pref.id</c>, so it reads back. Returns the previous value.
+    /// options as <c>pref.id</c>, so it reads back. Returns the value after the call (cMUD 3.34).
     /// </summary>
     private static ZValue Preference(FunctionContext c)
     {
@@ -272,32 +233,38 @@ internal static partial class FunctionRegistrations
         var options = e.Profile.Options;
         var key = "pref." + id;
         string? newValue = c.Count > 1 ? c.Text(1) : null;
-        if (e.Host?.Ui?.Preference(id, newValue) is { } uiPrevious) return uiPrevious;
-        var previous = EnginePreference(e, id, newValue) ?? options.GetValueOrDefault(key) ?? "";
+        // cMUD 3.34 returns the value the preference has after the call: %pref(HistoryNum,20) is 20.
+        if (e.Host?.Ui?.Preference(id, newValue) is { } uiPrevious)
+            return newValue is null ? uiPrevious : e.Host.Ui.Preference(id, null) ?? newValue;
+        if (EnginePreference(e, id, newValue) is { } previous)
+            return newValue is null ? previous : EnginePreference(e, id, null) ?? "";
         if (newValue is not null) options[key] = newValue;
-        return previous;
+        return options.GetValueOrDefault(key) ?? "";
     }
 
     /// <summary>Reads (and optionally sets) a preference implemented by the engine; null if it is not one of those.</summary>
     private static string? EnginePreference(ZScriptEngine e, string id, string? value)
     {
         var syntax = e.Profile.Syntax;
-        char? Char() => string.IsNullOrEmpty(value) ? null : value[0];
+        // Character preferences are character codes (cMUD 3.34: %pref(iClassChar) is 47, and %pref(iHistChar,"$")
+        // leaves the character as it was).
+        char? Char() => long.TryParse(value, out var code) && code is > 0 and <= char.MaxValue ? (char)code : null;
+        static string Code(char ch) => ((int)ch).ToString(CultureInfo.InvariantCulture);
         string Bool(bool b) => b ? "1" : "0";
         bool IsTrue() => value is not null && (value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase) || value.Equals("yes", StringComparison.OrdinalIgnoreCase));
         string? previous;
         switch (id.ToLowerInvariant())
         {
-            case "icomchar": previous = syntax.CommandChar.ToString(); if (Char() is { } a) syntax.CommandChar = a; return previous;
-            case "isepchar": previous = syntax.SeparatorChar.ToString(); if (Char() is { } b) syntax.SeparatorChar = b; return previous;
-            case "ivarchar": previous = syntax.VariableChar.ToString(); if (Char() is { } v) syntax.VariableChar = v; return previous;
-            case "iparamchar": previous = syntax.ParamChar.ToString(); if (Char() is { } p) syntax.ParamChar = syntax.FunctionChar = p; return previous;
-            case "imovechar": previous = syntax.SpeedwalkChar.ToString(); if (Char() is { } m) syntax.SpeedwalkChar = m; return previous;
-            case "iquotechar": previous = syntax.EscapeChar.ToString(); if (Char() is { } q) syntax.EscapeChar = syntax.VerbatimChar = q; return previous;
-            case "ihistchar": previous = e.HistoryChar.ToString(); if (Char() is { } h) e.HistoryChar = h; return previous;
-            case "ifocuschar": previous = e.FocusChar.ToString(); if (Char() is { } f) e.FocusChar = f; return previous;
-            case "imapdirchar": previous = e.MapDirChar.ToString(); if (Char() is { } d) e.MapDirChar = d; return previous;
-            case "iclasschar": previous = e.ClassChar.ToString(); if (Char() is { } k) e.ClassChar = k; return previous;
+            case "icomchar": previous = Code(syntax.CommandChar); if (Char() is { } a) syntax.CommandChar = a; return previous;
+            case "isepchar": previous = Code(syntax.SeparatorChar); if (Char() is { } b) syntax.SeparatorChar = b; return previous;
+            case "ivarchar": previous = Code(syntax.VariableChar); if (Char() is { } v) syntax.VariableChar = v; return previous;
+            case "iparamchar": previous = Code(syntax.ParamChar); if (Char() is { } p) syntax.ParamChar = syntax.FunctionChar = p; return previous;
+            case "imovechar": previous = Code(syntax.SpeedwalkChar); if (Char() is { } m) syntax.SpeedwalkChar = m; return previous;
+            case "iquotechar": previous = Code(syntax.EscapeChar); if (Char() is { } q) syntax.EscapeChar = syntax.VerbatimChar = q; return previous;
+            case "ihistchar": previous = Code(e.HistoryChar); if (Char() is { } h) e.HistoryChar = h; return previous;
+            case "ifocuschar": previous = Code(e.FocusChar); if (Char() is { } f) e.FocusChar = f; return previous;
+            case "imapdirchar": previous = Code(e.MapDirChar); if (Char() is { } d) e.MapDirChar = d; return previous;
+            case "iclasschar": previous = Code(e.ClassChar); if (Char() is { } k) e.ClassChar = k; return previous;
             case "historynum":
                 previous = e.History.Capacity.ToString(CultureInfo.InvariantCulture);
                 if (int.TryParse(value, out var n) && n > 0) e.History.Capacity = n;

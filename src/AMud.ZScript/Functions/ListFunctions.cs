@@ -11,12 +11,8 @@ internal static partial class FunctionRegistrations
         {
             var v = c.Value(0);
             var n = c.Int(1);
-            if (v.Kind == ZValueKind.Record || v.LooksLikeRecord)
-            {
-                var rec = v.AsRecord();
-                return n >= 1 && n <= rec.Count ? rec.At((int)n - 1).Value : ZValue.Empty;
-            }
-            var list = v.AsList();
+            // A record's item is its key=value text (cMUD 3.34: %item("Name=Zugg|Race=Dwarf",2) is Race=Dwarf).
+            var list = v.Kind == ZValueKind.Record || v.LooksLikeRecord ? ZFormat.ParseList(v.AsString()) : v.AsList();
             return n >= 1 && n <= list.Count ? list[(int)n - 1] : ZValue.Empty;
         });
         F("numitems", c =>
@@ -60,8 +56,14 @@ internal static partial class FunctionRegistrations
         {
             var list = c.Value(2).AsList().Clone();
             var n = c.Int(1);
+            // cMUD 3.34: item 0 goes in front, and an item past the end pads the list with empty items.
             if (n >= 1 && n <= list.Count) list[(int)n - 1] = c.Value(0);
-            else if (n == list.Count + 1) list.Add(c.Value(0));
+            else if (n == 0) list.Insert(0, c.Value(0));
+            else if (n > list.Count && n <= 100_000)
+            {
+                while (list.Count < n - 1) list.Add(ZValue.Empty);
+                list.Add(c.Value(0));
+            }
             return ZValue.FromList(list);
         });
         F("pop", c =>
@@ -77,7 +79,10 @@ internal static partial class FunctionRegistrations
         });
         F("sort", c =>
         {
-            var items = c.Value(0).AsList().OrderBy(i => i.AsString(), StringComparer.OrdinalIgnoreCase);
+            // cMUD 3.34 reads whole-number items as numbers (008 becomes 8) but still sorts as text: {10|9|100} gives 10|100|9.
+            var items = c.Value(0).AsList()
+                .Select(i => ZNumber.TryParse(i.AsString(), out var n) && !n.IsFloat ? ZValue.FromInteger(n.Integer) : i)
+                .OrderBy(i => i.AsString(), StringComparer.OrdinalIgnoreCase);
             var sorted = c.Has(1) && c.Bool(1) ? items.Reverse() : items;
             return ZValue.FromList(new ZList(sorted.ToList()));
         });
@@ -111,7 +116,16 @@ internal static partial class FunctionRegistrations
             rec.Remove(c.Text(1));
             return ZValue.FromRecord(rec);
         });
-        F("iskey", c => RecordArg(c, 0).IndexOfKey(c.Text(1)));
+        F("iskey", c =>
+        {
+            var rec = RecordArg(c, 0);
+            var index = rec.IndexOfKey(c.Text(1));
+            if (index == 0 || !c.Engine.CmudBug(ZScriptEngine.CmudBugs.TableOrder, c.Frame)) return index;
+            // cMUD 3.34 keeps tables in a SuperObject hash tree and %iskey counts along it, so the
+            // number is the key's place in descending hash order, not its place in the table.
+            var hash = ZRecord.SuperObjectHash(rec.Keys.ElementAt(index - 1));
+            return 1 + rec.Keys.Count(k => ZRecord.SuperObjectHash(k) > hash);
+        });
         F("isvalue", c =>
         {
             var rec = c.Value(0).AsRecord();

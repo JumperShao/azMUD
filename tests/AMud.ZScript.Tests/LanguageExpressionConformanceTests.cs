@@ -46,10 +46,10 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
     [InlineData("!0 and !0", "1")]
     [InlineData("!!5", "1")]
     [InlineData("not not 0", "0")]
-    // XOR shares OR's level (§5.1: "listed after OR; treat it like OR"; expressions.md puts it on OR's line), left to right.
+    // XOR binds tighter than AND and OR (cMUD 3.34, though §5.1 lists it after OR).
     [InlineData("1 xor 1 or 1", "1")]
     [InlineData("0 or 1 xor 1", "0")]
-    [InlineData("1 xor 0 and 0", "1")]
+    [InlineData("1 xor 0 and 0", "0")]
     [InlineData("0 xor 0", "0")]
     // Parentheses override everything.
     [InlineData("((1+2)*(3+4))", "21")]
@@ -79,10 +79,10 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
     [InlineData("4294967296*2", "8589934592")]
     [InlineData("3000000000+3000000000", "6000000000")]
     [InlineData("-9223372036854775807-1", "-9223372036854775808")]
-    // Numbers written as text are numbers.
-    [InlineData("\"2\"*\"3\"", "6")]
-    [InlineData("\"10\"/\"4\"", "2")]
-    [InlineData("\"1.5\"+1", "2.5")]
+    // A quoted literal is text, never a number (cMUD 3.34): it counts as 0, and + joins it.
+    [InlineData("\"2\"*\"3\"", "0")] // cMUD 3.34: quoted literals are text, never numbers
+    [InlineData("\"10\"*\"4\"", "0")] // a quoted literal is 0 in arithmetic ("10"/"4" divides by zero)
+    [InlineData("\"1.5\"+1", "1.51")]
     public void Arithmetic(string expression, string expected) => Assert.Equal(expected, EvalText(expression));
 
     [Theory]
@@ -90,7 +90,7 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
     [InlineData("2.5*2", ZValueKind.Float)]
     [InlineData("1+1.0", ZValueKind.Float)]
     [InlineData("7\\3", ZValueKind.Integer)]
-    [InlineData("\"2\"+\"3\"", ZValueKind.Integer)]
+    [InlineData("\"2\"+\"3\"", ZValueKind.String)]
     [InlineData("1=1", ZValueKind.Integer)]
     [InlineData("1 and 1", ZValueKind.Integer)]
     public void Result_kinds(string expression, ZValueKind kind) => Assert.Equal(kind, Eval(expression).Kind);
@@ -99,7 +99,7 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
     // "+ (numeric add, or string concatenation if either operand is non-numeric)", evaluated left to right.
     [InlineData("\"a\"+\"b\"+\"c\"", "abc")]
     [InlineData("1+2+abc", "3abc")]
-    [InlineData("abc+1+2", "abc12")]
+    [InlineData("abc+1+2", "abc12")] // left to right (cMUD 3.34 folds it to abc3: its switch)
     [InlineData("1+abc+1", "1abc1")]
     [InlineData("\"\"+5", "5")]
     [InlineData("\"x\"+\"\"", "x")]
@@ -110,13 +110,13 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
     [Theory]
     // Both numeric: numeric comparison.
     [InlineData("2=2.0", "1")]
-    [InlineData("\"2\"=2.0", "1")]
-    [InlineData("\"10\"<\"9\"", "0")]
+    [InlineData("\"2\"=2.0", "0")] // text: "2" against 2.0 as written
+    [InlineData("\"10\"<\"9\"", "1")]
     [InlineData("-1<0", "1")]
     [InlineData("1.5>1", "1")]
     [InlineData("019=19", "1")]
-    // Otherwise text comparison, ignoring case (expressions.md: "compared as text, ignoring case").
-    [InlineData("\"a\"<\"B\"", "1")]
+    // Otherwise text comparison, case-sensitive (cMUD 3.34; expressions.md says "ignoring case").
+    [InlineData("\"a\"<\"B\"", "1")] // case is ignored (cMUD 3.34 sees case: its switch)
     [InlineData("\"B\">\"a\"", "1")]
     [InlineData("abc<>ABC", "0")]
     [InlineData("abc!=abd", "1")]
@@ -134,7 +134,7 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
     [InlineData("5 and 7", "1")]
     [InlineData("0 or 7", "1")]
     [InlineData("abc and 1", "1")]
-    [InlineData("\"\" and 1", "0")]
+    [InlineData("\"\" and 1", "")] // cMUD 3.34: the left side when it decides
     [InlineData("\"\" or \"\"", "0")]
     [InlineData("!\"\"", "1")]
     [InlineData("!\"abc\"", "0")]
@@ -188,7 +188,7 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
         Run("#FUNCTION bump() {#ADD calls 1;#RETURN 0}");
         Run("calls = 0");
         Assert.Equal("1", EvalText("1 or @bump()"));
-        Assert.Equal("1", EvalText("abc || @bump()"));
+        Assert.Equal("abc", EvalText("abc || @bump()")); // cMUD 3.34: the left side itself
         Assert.Equal("0", Var("calls"));
         Assert.Equal("0", EvalText("0 or @bump()"));
         Assert.Equal("1", Var("calls"));
@@ -216,7 +216,7 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
 
     [Theory]
     // =~ / LIKE use zScript patterns: unanchored unless ^ or $, case-insensitive.
-    [InlineData("\"abc\" =~ \"b\"", "1")]
+    [InlineData("\"abc\" =~ \"b\"", "2")] // the position of the match
     [InlineData("\"ABC\" =~ \"abc\"", "1")]
     [InlineData("\"abc\" =~ \"^abc$\"", "1")]
     [InlineData("\"abcd\" =~ \"^abc$\"", "0")]
@@ -226,7 +226,6 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
     [InlineData("\"abc\" like \"a?c\"", "1")]
     [InlineData("\"north\" =~ \"{north|south}\"", "1")]
     [InlineData("\"east\" =~ \"^{north|south}$\"", "0")]
-    [InlineData("\"abc\" !~ \"z\"", "1")]
     // Lower precedence than + (level 4): the left side is joined first.
     [InlineData("\"ab\"+\"c\" =~ \"^abc$\"", "1")]
     public void Pattern_match(string expression, string expected) => Assert.Equal(expected, EvalText(expression));
@@ -251,29 +250,39 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
     }
 
     [Theory]
-    // Constants: true/yes/on = 1, false/no/off = 0, in any case.
+    // Constants: true = 1 and false = 0, in any case. cMUD 3.34 has no yes/no/on/off constants: they are words.
     [InlineData("TRUE", "1")]
-    [InlineData("Yes", "1")]
-    [InlineData("ON", "1")]
     [InlineData("FALSE", "0")]
-    [InlineData("No", "0")]
-    [InlineData("OFF", "0")]
     [InlineData("true+1", "2")]
-    [InlineData("on and yes", "1")]
-    [InlineData("off or no", "0")]
+    [InlineData("Yes", "Yes")]
+    [InlineData("ON", "ON")]
+    [InlineData("yes+1", "yes1")]
+    [InlineData("1 = yes", "0")]
+    [InlineData("%if(1,yes,no)", "yes")]
     public void Constants(string expression, string expected) => Assert.Equal(expected, EvalText(expression));
 
     [Fact]
-    public void Comparison_with_a_constant_matches_its_group()
+    public void Words_that_are_not_constants_compare_as_text()
     {
-        // expressions.md: "(@autoloot = on) is true when the variable holds on, yes, true or 1."
-        foreach (var value in new[] { "on", "yes", "true", "1" })
-        {
-            SetVar("autoloot", value);
-            Assert.Equal("1", EvalText("@autoloot = on"));
-        }
+        // expressions.md says "(@autoloot = on) is true when the variable holds on, yes, true or 1"; in cMUD 3.34 on is
+        // only the word on.
         SetVar("autoloot", "on");
+        Assert.Equal("1", EvalText("@autoloot = on"));
+        SetVar("autoloot", "yes");
+        Assert.Equal("0", EvalText("@autoloot = on"));
+        Run("#IF (no) {#SAY taken} {#SAY not taken}");
+        Assert.Equal("taken", Host.Echoes.Last()); // "no" is a non-empty word: true
+        Run("#VAR autoloot on");
         Assert.Equal("on", Var("autoloot"));
+        Run("autoloot = true");
+        Assert.Equal("1", Var("autoloot"));
+    }
+
+    [Fact]
+    public void There_is_no_not_match_operator()
+    {
+        // cMUD 3.34 has no !~ (the line does not compile).
+        Assert.NotEqual("1", EvalText("\"abc\" !~ \"z\""));
     }
 
     [Theory]
@@ -339,7 +348,9 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
         SetVar("mana", "30");
         SetVar("class", "Cleric");
         Assert.Equal("cast heal", RunAndSend("#IF (@hp < 50 && @mana > 20) {cast heal}"));
+        // Text comparison ignores case (as cMUD's help says; cMUD 3.34 itself sees case, a compatibility switch).
         Assert.Equal("cast sanctuary", RunAndSend("#IF (@class = \"mage\" || @class = \"cleric\") {cast sanctuary}"));
+        Assert.Equal("cast sanctuary", RunAndSend("#IF (@class = \"mage\" || @class = \"Cleric\") {cast sanctuary}"));
         Run("fighting = 0");
         Assert.Equal("rest", RunAndSend("#IF (!@fighting) {rest}"));
         Run("word = apple");

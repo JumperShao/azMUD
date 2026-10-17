@@ -70,9 +70,13 @@ public sealed class FileAndTimerTests : ScriptTestBase, IDisposable
         Assert.Equal("logged onto Dark Castle", EvalText("%read(1,0)"));
         Assert.Equal("second", EvalText("%read(1,2)"));
         Run("#TYPE 1 second");
-        Assert.Equal(["second"], Host.Echoes);
+        Assert.Equal("second", Host.Echoes[^1]);
         Run("#CLOSE 1");
         Assert.Equal("", EvalText("%read(1)"));
+        Assert.Equal("", EvalText("%filesize(1)")); // a closed slot (cMUD 3.34)
+        // cMUD 3.34 shows what #FILE and #CLOSE did.
+        Assert.Equal($"Opened {Path.Combine(DataDir, "log.txt")} as file 1", Host.Echoes[0]);
+        Assert.Equal($"Closed {Path.Combine(DataDir, "log.txt")} on file 1", Host.Echoes[^1]);
     }
 
     [Fact]
@@ -92,7 +96,7 @@ public sealed class FileAndTimerTests : ScriptTestBase, IDisposable
         Write("cmds.txt", "north", "#say %1 here");
         Run("#FILE 1 cmds.txt;#READ 1;#READ 1 2 \"zugg\"");
         Assert.Equal(["north"], Host.Sent);
-        Assert.Equal("zugg here", Host.Echoes.Single());
+        Assert.Equal("zugg here", Host.Echoes[^1]);
     }
 
     [Fact]
@@ -128,7 +132,7 @@ public sealed class FileAndTimerTests : ScriptTestBase, IDisposable
         Run("#TZ");
         Assert.Equal("60", EvalText("%tick"));
         Run("#TIMER 0");
-        Assert.Equal("0", EvalText("%tick"));
+        Assert.Equal("", EvalText("%tick")); // cMUD 3.34: "" while the tick timer is off
         Run("#TIMER 1 {#say soon}");
         Host.AdvanceMs(55_000);
         Assert.Equal("soon", Host.Echoes.Last());
@@ -208,7 +212,14 @@ public sealed class MoreCommandTests : ScriptTestBase
         Run("#CALL %arrset(a,5,\"new\");#SHOWARR a");
         // As the %arrset help shows it: <Array: 1, "test", "hello", "", "", "new">.
         Assert.Equal("a: <Array: 1, \"test\", \"hello\", \"\", \"\", \"new\">", Host.Echoes.Last());
-        Assert.Equal("6", EvalText("%vartype(a)"));
+        Assert.Equal("array", EvalText("%vartype(a)"));
+        // An array is a COM object in cMUD 3.34: its value reads <Array> and list functions see one item.
+        Assert.Equal("<Array>", EvalText("@a"));
+        Assert.Equal("1", EvalText("%numitems(@a)"));
+        Assert.Equal("", EvalText("%arrget(@a,0)"));
+        Assert.Equal("", EvalText("%arrhigh(nosuch)"));
+        Assert.Equal("", EvalText("%arrset(nosuch,1,x)"));
+        Assert.Equal("", Var("nosuch"));
     }
 
     [Fact]

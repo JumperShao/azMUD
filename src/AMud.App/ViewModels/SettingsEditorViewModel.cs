@@ -600,7 +600,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
             if (module.Parent is null || module.GetExtension(PackageLoader.PackageExtension) is null) continue;
             try
             {
-                if (PackageExport.SaveModule(module, Library).Backup is { } backup) backups.Add(Path.GetFileName(backup));
+                if (PackageExport.SaveModule(module, Library, Profile).Backup is { } backup) backups.Add(Path.GetFileName(backup));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
             {

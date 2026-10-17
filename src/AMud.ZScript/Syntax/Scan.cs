@@ -1,26 +1,22 @@
 namespace AMud.ZScript.Syntax;
 
 /// <summary>
-/// Low-level delimiter matching shared by the lexer and parsers. All functions honour the escape character
-/// (<c>~</c>): an escaped character never opens or closes a group.
+/// Low-level delimiter matching shared by the lexer and parsers. Outside quotes the escape character (<c>~</c>) makes
+/// the next character plain, so it never opens or closes a group; inside quotes it is plain text itself.
 /// </summary>
 internal static class Scan
 {
     /// <summary>
     /// Index of the <c>"</c> closing the quote at <paramref name="open"/>, or -1. Quotes do not span lines.
-    /// A doubled <c>""</c> inside is a literal quote.
+    /// A doubled <c>""</c> inside is a literal quote. The escape character is plain text inside quotes: cMUD 3.34 reads
+    /// <c>"a~"b"</c> as <c>"a~"</c> followed by <c>b"</c>.
     /// </summary>
-    public static int QuoteClose(string s, int open, int end, char esc)
+    public static int QuoteClose(string s, int open, int end)
     {
         for (var i = open + 1; i < end; i++)
         {
             var c = s[i];
             if (c == '\n') return -1;
-            if (c == esc)
-            {
-                i++;
-                continue;
-            }
             if (c != '"') continue;
             if (i + 1 < end && s[i + 1] == '"' && i != open + 1)
             {
@@ -46,7 +42,7 @@ internal static class Scan
             }
             if (c == '"')
             {
-                var q = QuoteClose(s, i, end, esc);
+                var q = QuoteClose(s, i, end);
                 if (q > 0)
                 {
                     i = q;
@@ -71,7 +67,7 @@ internal static class Scan
                 case '\n':
                     return -1;
                 case '"':
-                    var q = QuoteClose(s, i, end, esc);
+                    var q = QuoteClose(s, i, end);
                     if (q > 0) i = q;
                     continue;
                 case '{':
@@ -122,7 +118,7 @@ internal static class Scan
             switch (c)
             {
                 case '"':
-                    var q = QuoteClose(s, i, end, esc);
+                    var q = QuoteClose(s, i, end);
                     if (q > 0) i = q;
                     break;
                 case '{':

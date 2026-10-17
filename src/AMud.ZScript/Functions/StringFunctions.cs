@@ -36,8 +36,10 @@ internal static partial class FunctionRegistrations
             var p = c.Text(0);
             return p.Length == 0 ? 0 : c.Text(1).IndexOf(p, StringComparison.OrdinalIgnoreCase) + 1;
         });
-        F("begins", c => B(c.Text(0).StartsWith(c.Text(1), StringComparison.OrdinalIgnoreCase)));
-        F("ends", c => B(c.Text(0).EndsWith(c.Text(1), StringComparison.OrdinalIgnoreCase)));
+        // Case-sensitive (cMUD 3.34); an empty prefix does not match, an empty suffix does (%begins(x,"") is 0, %ends(x,"") 1).
+        // cMUD 3.34: %begins(x,"") is 0 (while %ends(x,"") is 1); without that switch an empty prefix matches.
+        F("begins", c => B((c.Text(1).Length > 0 || !Quirks(c)) && c.Text(0).StartsWith(c.Text(1), StringComparison.Ordinal)));
+        F("ends", c => B(c.Text(0).EndsWith(c.Text(1), StringComparison.Ordinal)));
         F("trim", c => c.Text(0).Trim(' ', '\t'));
         F("trimleft", c => c.Text(0).TrimStart(' ', '\t'));
         F("trimright", c => c.Text(0).TrimEnd(' ', '\t'));
@@ -73,7 +75,9 @@ internal static partial class FunctionRegistrations
             var at = (int)Math.Clamp(c.Int(2, 1) - 1, 0, s.Length);
             return s.Insert(at, c.Text(0));
         });
-        F("concat", c => string.Concat(c.ValuesFrom(0).Select(v => v.AsString())));
+        // cMUD 3.34 gives a number when the result reads as an integer: %concat("00",5678) is 5678.
+        // cMUD 3.34 makes a result of digits a number (%concat("00",5678) is 5678); without that switch it is the text.
+        F("concat", c => string.Concat(c.ValuesFrom(0).Select(v => v.AsString())) is var s && Quirks(c) && ZNumber.TryParse(s, out var n) && !n.IsFloat ? n.Integer : s);
         F("repeat", c =>
         {
             var n = (int)Math.Clamp(c.Int(1), 0, 100_000);
@@ -85,8 +89,8 @@ internal static partial class FunctionRegistrations
             Array.Reverse(chars);
             return new string(chars);
         }, "aMUD extension: reverses a string");
-        F("word", c => Word(c.Text(0), c.Int(1, 1), c.Has(2) ? c.Text(2) : null));
-        F("numwords", c => Words(c.Text(0), c.Has(1) ? c.Text(1) : null, c.Has(2) && c.Bool(2)).Count);
+        F("word", c => Word(c.Text(0), c.Int(1, 1), c.Has(2) ? c.Text(2) : null, Quirks(c)));
+        F("numwords", c => Words(c.Text(0), c.Has(1) ? c.Text(1) : null, c.Has(2) && c.Bool(2), emptyWords: Quirks(c)).Count);
         F("subchar", c =>
         {
             var s = c.Text(0);
@@ -115,7 +119,7 @@ internal static partial class FunctionRegistrations
         F("ascii", c =>
         {
             var s = c.Text(0);
-            return s.Length == 0 ? 0 : s[0];
+            return s.Length == 0 ? ZValue.Empty : s[0];
         });
         F("ansi", c => Ansi(c));
         F("color", c => Colors.ToAttribute(c.Text(0), c.Has(1) ? c.Text(1) : null));
@@ -132,10 +136,15 @@ internal static partial class FunctionRegistrations
         });
         F("rgb", c => (c.Int(0) & 255) | ((c.Int(1) & 255) << 8) | ((c.Int(2) & 255) << 16));
         F("stripansi", c => DisplayText.StripAnsi(c.Text(0)));
-        F("stripq", c => c.Text(0).Replace("\"", ""));
+        // Removes surrounding quotes and undoubles quotes inside them; a quote that is part of the text stays (cMUD 3.34:
+        // %stripq("a""b") is a"b).
+        F("stripq", c => c.Text(0) is ['"', .., '"'] q && q.Length >= 2 ? q[1..^1].Replace("\"\"", "\"") : c.Text(0));
         F("quote", c => Quote(c.Text(0), "~#;@%$&{}()[]*?^|" + c.Text(1), c.Text(2), '~'));
         F("quoteregex", c => Quote(c.Text(0), @"\.^$*+?()[]{}" + c.Text(1), c.Text(2), '\\'));
-        F("literal", c => c.Count == 0 ? "" : string.Join(",", c.Args.Select(a => a.Raw)));
+        // In text and conditions the arguments are kept as written; in an assignment cMUD 3.34 expands them
+        // (zr = %literal(@v) stores @v's value).
+        F("literal", c => c.Count == 0 ? "" : c.Evaluator.InText || c.Evaluator.InCondition ? string.Join(",", c.Args.Select(a => a.Raw))
+            : c.Evaluator.Render(c.Engine.GetTemplate(string.Join(",", c.Args.Select(a => a.Raw))), c.Frame));
         F("eval", c =>
         {
             if (c.Count == 0) return ZValue.Null;
@@ -147,7 +156,8 @@ internal static partial class FunctionRegistrations
                 return c.Evaluator.Eval(e, c.Frame);
             return v;
         });
-        F("isnumber", c => B(c.Value(0).IsNumeric));
+        // Whole numbers only: %isnumber(1.5) is 0 (cMUD 3.34); an exponent form such as 1e3 counts.
+        F("isnumber", c => B(c.Value(0) is var v && v.IsNumeric && !v.AsString().Contains('.')));
         F("isfloat", c => B(c.Value(0).IsFloat));
         F("number", c => ZNumber.TryParse(c.Text(0).Trim(), out var n) ? n.ToValue() : 0);
         F("int", c => c.Value(0).AsInteger());
@@ -158,7 +168,7 @@ internal static partial class FunctionRegistrations
         F("nltocr", c => c.Text(0).Replace("\r\n", "\r").Replace('\n', '\r'));
         F("htmlencode", c => c.Text(0).Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;"));
         F("htmldecode", c => WebUtility.HtmlDecode(c.Text(0)));
-        F("hexnum", c => long.TryParse(c.Text(0).Trim().TrimStart('$', '#').Replace("0x", ""), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v) ? v : 0);
+        F("hexnum", c => Quirks(c) ? HexNum(c.Text(0)) : HexDigits(c.Text(0)));
         F("hexstr", c =>
         {
             var s = c.Int(0).ToString("X", CultureInfo.InvariantCulture);
@@ -198,17 +208,56 @@ internal static partial class FunctionRegistrations
     }
 
     /// <summary>Splits into words: by a delimiter string, or by spaces (runs of spaces count once).</summary>
-    internal static List<string> Words(string s, string? delimiter, bool compress = false)
+    /// <summary>
+    /// %hexnum as cMUD 3.34 computes it: each character is a hex digit, and one that is not counts as -1; the result is
+    /// the low 32 bits, unsigned (%hexnum(ff) is 255, %hexnum(g) 4294967295, %hexnum(12g) 287).
+    /// </summary>
+    internal static long HexNum(string text)
+    {
+        long value = 0;
+        foreach (var ch in text)
+            value = unchecked(value * 16 + "0123456789ABCDEF".IndexOf(char.ToUpperInvariant(ch)));
+        return (uint)value;
+    }
+
+    /// <summary>cMUD 3.34's string function edge cases apply (its cMUD Compatibility switch, or a package that runs as cMUD).</summary>
+    private static bool Quirks(FunctionContext c) => c.Engine.CmudBug(ZScriptEngine.CmudBugs.StringQuirks, c.Frame);
+
+    /// <summary>
+    /// %hexnum without cMUD's quirk: the value of the hex digits (an optional <c>0x</c>, <c>$</c> or <c>#</c> first); 0 when
+    /// the text is not hex.
+    /// </summary>
+    internal static long HexDigits(string text)
+    {
+        var s = text.Trim();
+        if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) s = s[2..];
+        else if (s.StartsWith('$') || s.StartsWith('#')) s = s[1..];
+        long value = 0;
+        foreach (var ch in s)
+        {
+            var digit = "0123456789ABCDEF".IndexOf(char.ToUpperInvariant(ch));
+            if (digit < 0) return 0;
+            value = unchecked(value * 16 + digit);
+        }
+        return value;
+    }
+
+    internal static List<string> Words(string s, string? delimiter, bool compress = false, bool emptyWords = true)
     {
         if (s.Length == 0) return [];
+        // Spaces: the text is trimmed, then every single space separates (cMUD 3.34: %numwords("a b  c") is 4); without
+        // cMUD's quirk a run of spaces is one separator.
         if (string.IsNullOrEmpty(delimiter) || delimiter == " ")
-            return s.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries).ToList();
+        {
+            s = s.Trim(' ');
+            return s.Length == 0 ? [] : s.Split(' ', emptyWords ? StringSplitOptions.None : StringSplitOptions.RemoveEmptyEntries).ToList();
+        }
         return s.Split(delimiter, compress ? StringSplitOptions.RemoveEmptyEntries : StringSplitOptions.None).ToList();
     }
 
-    private static string Word(string s, long n, string? delimiter)
+    private static string Word(string s, long n, string? delimiter, bool emptyWords = true)
     {
-        var words = Words(s, delimiter);
+        var words = Words(s, delimiter, emptyWords: emptyWords);
         return n >= 1 && n <= words.Count ? words[(int)n - 1] : "";
     }
 
@@ -308,6 +357,7 @@ internal static partial class FunctionRegistrations
         for (var i = 0; i < fmt.Length; i++)
         {
             var ch = fmt[i];
+            if (ch == '&' && i + 1 >= fmt.Length) continue; // cMUD 3.34 drops a & that ends the format
             if (ch is not ('&' or '%') || i + 1 >= fmt.Length)
             {
                 sb.Append(ch);
@@ -331,11 +381,11 @@ internal static partial class FunctionRegistrations
                 while (j < fmt.Length && char.IsAsciiDigit(fmt[j])) j++;
                 precision = j > ps ? int.Parse(fmt.AsSpan(ps, j - ps), CultureInfo.InvariantCulture) : 0;
             }
-            if (j >= fmt.Length || "defgmns".IndexOf(char.ToLowerInvariant(fmt[j])) < 0)
+            if (j >= fmt.Length || "defgmnsx".IndexOf(char.ToLowerInvariant(fmt[j])) < 0)
             {
-                // "Any error in the format parameters will cause format to return null": an &-field whose type is a
-                // letter that is not a format type (&5x). Other text after & (and anything after %) is kept as it is.
-                if (ch == '&' && j < fmt.Length && char.IsAsciiLetter(fmt[j])) return ZValue.Empty;
+                // "Any error in the format parameters will cause format to return null": a & that does not start a field
+                // (cMUD 3.34: %format("&d & more",7) and %format("a & b") are ""). Anything after % is kept as it is.
+                if (ch == '&') return ZValue.Empty;
                 sb.Append(ch);
                 continue;
             }
@@ -349,6 +399,7 @@ internal static partial class FunctionRegistrations
                 'n' => arg.AsDouble().ToString("N" + (precision ?? 2), CultureInfo.InvariantCulture),
                 'm' => arg.AsDouble().ToString("N" + (precision ?? 2), CultureInfo.InvariantCulture),
                 'e' => arg.AsDouble().ToString("E" + (precision ?? 15), CultureInfo.InvariantCulture),
+                'x' => arg.AsInteger().ToString("X" + (precision ?? 0), CultureInfo.InvariantCulture), // %format("&5x",42) is "   2A"
                 _ => arg.AsDouble().ToString("G" + (precision ?? 15), CultureInfo.InvariantCulture),
             };
             if (text.Length < width) text = leftAlign ? text.PadRight(width) : text.PadLeft(width);
@@ -375,7 +426,7 @@ internal static partial class FunctionRegistrations
     private static ZValue Dice(string spec, Random? random, DiceMode mode)
     {
         var m = Regex.Match(spec.Replace(" ", ""), @"^(\d*)[dD](\d+)([+-]\d+)?$");
-        if (!m.Success) return 0;
+        if (!m.Success) return mode == DiceMode.Deviation ? 0 : 1; // cMUD 3.34: %dice(junk) is 1
         var count = m.Groups[1].Value.Length == 0 ? 1 : int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
         var sides = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
         var bonus = m.Groups[3].Success ? int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture) : 0;
@@ -386,7 +437,8 @@ internal static partial class FunctionRegistrations
             case DiceMode.Max: return (long)count * sides + bonus;
             case DiceMode.Average: return count * (sides + 1) / 2.0 + bonus;
             // cMUD's formula, from its example (%dicedev(2d6+2) = 2.04): sqrt(x*(y-1)^2/12), not the exact sqrt(x*(y^2-1)/12).
-            case DiceMode.Deviation: return Math.Round(Math.Sqrt(count * (sides - 1.0) * (sides - 1.0) / 12.0), 2);
+            // cMUD 3.34 computes it in single precision: %dicedev(2d6) is 2.04124140739441.
+            case DiceMode.Deviation: return (double)(float)Math.Sqrt(count * (sides - 1.0) * (sides - 1.0) / 12.0);
         }
         long total = bonus;
         for (var i = 0; i < count; i++) total += random!.Next(1, sides + 1);

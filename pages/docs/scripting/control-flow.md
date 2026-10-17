@@ -134,13 +134,13 @@ and 0 runs nothing. The numbers can be variables: `#LOOP @num {eat bread}`.
 When letters or digits follow `%i` directly, write `%{i}` so the name is not read as a longer one: `%{i}th` shows `1th`,
 while `%ith` is not `%i` at all.
 
-In a loop inside another loop, `%i` is the inner counter and `%j` the one outside it:
+In a loop inside another loop, `%i` is the outer counter and `%j` the one inside it, as in cMUD:
 
 ```
-#LOOP 2 {#LOOP 2 {#ECHO %j.%i}}
+#LOOP 2 {#LOOP 3 {#ECHO %i.%j}}
 ```
 
-This shows `1.1`, `1.2`, `2.1` and `2.2`.
+This shows `1.1`, `1.2`, `1.3`, `2.1`, `2.2` and `2.3`.
 
 ### #FORALL: every item of a list
 

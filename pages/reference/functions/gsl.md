@@ -11,3 +11,7 @@ hit points.
 
 aMUD does not support it. GSL is a retired protocol that Simutronics never documented, and current Simutronics games
 use an XML protocol instead, so no client can decode it. Calling the function does nothing useful.
+
+## Differences from cMUD
+
+- Dropped: aMUD does not read Simutronics GSL codes. Use the game's XML protocol data instead.

@@ -10,3 +10,7 @@ related: []
 Running it prints a message that the command is not supported on this platform, once, and does nothing else.
 
 An imported script that contains `#TEST` still loads; the line has no effect.
+
+## Differences from cMUD
+
+- Dropped: an internal cMUD command with no documented behaviour, so aMUD has no equivalent.

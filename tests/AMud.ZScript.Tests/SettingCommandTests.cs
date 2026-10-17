@@ -443,8 +443,8 @@ public sealed class SettingCommandTests : ScriptTestBase
         Profile.Root.Add(new ClassFolder { Name = "Lib", ObjectType = ClassObjectType.Module });
         Assert.Equal("0", EvalText("%class(Tells,window)"));
         Assert.Equal("1", EvalText("%class(Lib,module)"));
-        Assert.Equal("-1", EvalText("%class(Lib,window)"));
-        Assert.Equal("-1", EvalText("%class(Nothing,window)"));
+        Assert.Equal("", EvalText("%class(Lib,window)")); // cMUD 3.34: "" when a type is given
+        Assert.Equal("", EvalText("%class(Nothing,window)"));
     }
 
     [Fact]

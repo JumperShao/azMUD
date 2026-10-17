@@ -10,3 +10,7 @@ related: ["%ddeclose", "%dde", "%ddemacro", "%ddepoke", "#DDE"]
 them.
 
 Calling it shows a warning once, saying that it is not supported on this platform, and returns an empty value.
+
+## Differences from cMUD
+
+- Dropped: aMUD cannot exchange data with other programs through DDE, and other programs cannot send it commands that way.

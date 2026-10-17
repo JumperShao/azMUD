@@ -45,3 +45,7 @@ Sets both keys to empty.
 #ADDKEY db list @list;#SHOW @db.list.2
 ```
 Stores a list inside the record and reads its second item.
+
+## Differences from cMUD
+
+- Keys stay in the order they were added: after `#ADDKEY t name Zugg;#ADDKEY t level 20`, `@t` is `name=Zugg|level=20`. cMUD 3.34 keeps a table's keys in its internal hash order, so there `@t` is `level=20|name=Zugg`, and [[#LOOPDB]] and [[%iskey]] follow that order. aMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **Tables keep their keys in hash order** (`CmudTableOrder`) on, and in a package that runs as cMUD.

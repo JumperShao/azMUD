@@ -180,7 +180,8 @@ public sealed class Arg
             if (_expr is not null || _exprFailed) return _expr;
             var p = Parser ?? ScriptParser.Standalone;
             var (text, off) = Form == ArgForm.Paren ? (Content, ContentOffset) : (Raw, Offset);
-            _expr = Parser is null ? p.TryParseExpressionText(text) : p.TryParseExpression(off, off + text.Length, report: false);
+            _expr = Parser is null ? p.TryParseExpressionText(text, Kind == ParamKind.Boolean)
+                : p.TryParseExpression(off, off + text.Length, report: false, condition: Kind == ParamKind.Boolean);
             _exprFailed = _expr is null;
             return _expr;
         }
@@ -266,6 +267,15 @@ public abstract class Expr : Node;
 public sealed class LiteralExpr(ZValue value) : Expr
 {
     public ZValue Value { get; } = value;
+
+    /// <summary>
+    /// A <c>"..."</c> string. cMUD 3.34 never reads a quoted literal as a number: <c>"2"*"3"</c> is 0, <c>1+"2"</c> is 12
+    /// and <c>"10"&gt;"9"</c> compares text.
+    /// </summary>
+    public bool IsQuoted { get; init; }
+
+    /// <summary>A number as written (<c>2.0</c>), which is what a comparison with a quoted string compares.</summary>
+    public string? SourceText { get; init; }
 }
 
 /// <summary>A bare word in an expression (evaluates to itself as a string).</summary>
@@ -312,9 +322,6 @@ public sealed class ConstantWordExpr(string word, bool value) : Expr
     public string Word { get; } = word;
     public bool Value { get; } = value;
 
-    public static bool IsTrueWord(string s) => s.Trim().ToLowerInvariant() is "true" or "yes" or "on";
-
-    public static bool IsFalseWord(string s) => s.Trim().ToLowerInvariant() is "false" or "no" or "off";
 }
 
 /// <summary>A parenthesised sub-expression; its value is kept for <c>%exp(n)</c> (numbered in order of the parentheses).</summary>
@@ -336,6 +343,12 @@ public sealed class BinaryExpr(BinaryOp op, Expr left, Expr right) : Expr
     public BinaryOp Op { get; } = op;
     public Expr Left { get; } = left;
     public Expr Right { get; } = right;
+
+    /// <summary>
+    /// For a sum whose last number was joined to the number before it when the line compiled (<c>abc+1+2</c> as
+    /// <c>abc+3</c>, cMUD 3.34's folding), the sum as written, worked out left to right when that switch is off.
+    /// </summary>
+    public Expr? Unfolded { get; init; }
 }
 
 /// <summary>
@@ -353,6 +366,9 @@ public sealed class DbFieldExpr(string field, IReadOnlyList<KeySegment> keys) : 
 {
     public string Field { get; } = field;
     public IReadOnlyList<KeySegment> Keys { get; } = keys;
+
+    /// <summary>The &amp; follows a letter, digit or &amp; (<c>R&amp;D</c>): a field only by cMUD 3.34's rule, else text.</summary>
+    public bool MidWord { get; init; }
 }
 
 /// <summary><c>@name</c>, <c>@class/name</c>, <c>@//pkg/cls/name</c>, optionally followed by <c>.key</c> segments.</summary>
@@ -411,7 +427,7 @@ public sealed class FuncArg
     public int Offset { get; }
 
     /// <summary>True if the whole argument is one <c>"..."</c> string.</summary>
-    public bool IsQuoted => Raw.Length >= 2 && Raw[0] == '"' && Raw[^1] == '"' && Scan.QuoteClose(Raw, 0, Raw.Length, '~') == Raw.Length - 1;
+    public bool IsQuoted => Raw.Length >= 2 && Raw[0] == '"' && Raw[^1] == '"' && Scan.QuoteClose(Raw, 0, Raw.Length) == Raw.Length - 1;
 
     /// <summary>The argument as an expression (null if it is not a valid expression).</summary>
     public Expr? Expression

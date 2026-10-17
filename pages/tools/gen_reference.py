@@ -207,7 +207,7 @@ def fix_media_paths(text: str) -> str:
 STATUS = {
     "implemented": ("success", "Implemented"),
     "partial": ("warning", "Partly implemented"),
-    "n/a": ("info", "Not available on this platform"),
+    "n/a": ("info", "Dropped in aMUD"),
     "missing": ("failure", "Not implemented yet"),
 }
 
@@ -255,7 +255,13 @@ def render_entry(e: Entry) -> str:
         rows.append(("Also", ", ".join(code(a) for a in e.aliases)))
     rows.append(("Category", ", ".join(f'<a href="../#{slug_cat(c)}">{html.escape(c)}</a>' for c in cats)))
     out += ['<table class="amud-meta">', *(f"<tr><th>{k}</th><td>{v}</td></tr>" for k, v in rows), "</table>", ""]
-    if e.status != "implemented" and e.note:
+    if e.status == "n/a":
+        # A cMUD command or function aMUD does not have: the page stays, so imported scripts and searches find why.
+        reason = f"{e.note[0].upper()}{e.note[1:]}." if e.note else ""
+        out += [f'!!! info "{label}"',
+                f"    aMUD accepts this cMUD {e.kind} so imported scripts still load, but it does "
+                f"nothing beyond a one-time message. {reason} See [what aMUD leaves out](../../getting-started/not-in-amud.md).", ""]
+    elif e.status != "implemented" and e.note:
         out += [f'!!! {"warning" if e.status in ("partial", "missing") else "info"} "{label}"', f"    {e.note}", ""]
     if e.written:
         out += [e.body, ""]

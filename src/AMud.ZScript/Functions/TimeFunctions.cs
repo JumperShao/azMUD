@@ -8,7 +8,7 @@ namespace AMud.ZScript.Functions;
 internal static partial class FunctionRegistrations
 {
     /// <summary>cMUD's default %time format.</summary>
-    internal const string DefaultTimeFormat = "ddd mmmm d, yyyy h:nn:ss am/pm";
+    internal const string DefaultTimeFormat = "dddd mmmm d, yyyy h:nn:ss am/pm";
 
     private static void RegisterTime()
     {
