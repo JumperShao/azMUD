@@ -107,12 +107,12 @@ public sealed class ParserTests
     [InlineData("#TRIGGERS")] // longer than the name
     [InlineData("#T")] // shorter than any minimum abbreviation that matches uniquely
     [InlineData("#XYZZY")]
-    public void UnknownCommandsAreWarnings(string text)
+    public void UnknownCommandsAreErrors(string text)
     {
+        // cMUD 3.34 does not compile a line with an unknown #command: none of it runs.
         var p = ScriptParser.Parse(text + " x");
-        Assert.False(p.HasErrors);
+        Assert.True(p.HasErrors);
         Assert.IsType<UnknownCommandStatement>(p.Root.Statements[0]);
-        Assert.Contains(p.Diagnostics, d => d.Severity == DiagnosticSeverity.Warning);
     }
 
     [Fact]
@@ -242,11 +242,12 @@ public sealed class ParserTests
     }
 
     [Fact]
-    public void UnknownFunctionIsAWarning()
+    public void UnknownFunctionIsAnError()
     {
+        // cMUD 3.34 does not compile a line with an unknown function.
         var p = ScriptParser.Parse("#say %nosuchfunction(1)");
-        Assert.False(p.HasErrors);
-        Assert.Contains(p.Diagnostics, d => d.Message.Contains("%nosuchfunction"));
+        Assert.True(p.HasErrors);
+        Assert.Contains(p.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && d.Message.Contains("%nosuchfunction"));
     }
 
     [Fact]

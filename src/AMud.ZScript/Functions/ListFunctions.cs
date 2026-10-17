@@ -11,12 +11,8 @@ internal static partial class FunctionRegistrations
         {
             var v = c.Value(0);
             var n = c.Int(1);
-            if (v.Kind == ZValueKind.Record || v.LooksLikeRecord)
-            {
-                var rec = v.AsRecord();
-                return n >= 1 && n <= rec.Count ? rec.At((int)n - 1).Value : ZValue.Empty;
-            }
-            var list = v.AsList();
+            // A record's item is its key=value text (cMUD 3.34: %item("Name=Zugg|Race=Dwarf",2) is Race=Dwarf).
+            var list = v.Kind == ZValueKind.Record || v.LooksLikeRecord ? ZFormat.ParseList(v.AsString()) : v.AsList();
             return n >= 1 && n <= list.Count ? list[(int)n - 1] : ZValue.Empty;
         });
         F("numitems", c =>

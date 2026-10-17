@@ -95,19 +95,21 @@ References expand at run time, when the statement or argument is evaluated. Prec
 | `@func(args)` | Calls the user-defined `#FUNCTION`/`#VARFUNC` named `func` |
 | `%name(args)` | Built-in function (`%copy("abc",2,1)`). With no arguments the parentheses are optional: `%random`. |
 | `%name` | Predefined variable (`%char`, `%cr`, `%i`, `%line`, ...). A name that is both a variable and a function (`%char`, `%class`, `%line`, `%null`, `%trigger`, `%window`) is the variable when written without `(`. |
-| `%{name}` | Delimited predefined variable: `%{i}.corpse`. Without braces, `%i.corpse` means field `corpse` of record `i`. |
+| `%{name}` | Delimited predefined variable: `%{i}.corpse` (the braces end it, so `.corpse` is text: `1.corpse`). Without braces, `%i.corpse` means field `corpse` of record `i`. |
 | `%1`..`%99` | Alias, event or function arguments, or trigger captures (§9) |
 | `%-1`..`%-99` | "the parameter plus all text following it": `%-1` = all arguments, `%-2` = from the second argument on. `%params` / `%params(n)` are the function forms. |
 | `%0` | In an alias, the whole argument string. In a trigger, the captured text: empty for a pattern without parentheses, `%1` for `^PT2 (*)$` (VERIFIED in cMUD 3.34; aMUD joins several captures with spaces, UNVERIFIED). Use `%line` for the whole line. |
 | `%t1`..`%t99` | Captures from any trigger state (multi-state triggers) |
 | `%x1`..`%x99` | Start/end column positions of the captures |
 | `$name` | Local variable or named parameter |
-| `&field` | Field of the current database record (`%rec.field`) |
+| `&field` | Field of the current database record (`%rec.field`). It is read even inside a word: with no database open `R&D` is `R` and `a&&b` is `a&`; `%rec` is then "" and `%rec.Num` the text `.Num` (VERIFIED in cMUD 3.34). Text sent to the MUD keeps `&field` while no database is open. |
 | `%pat(n)` | Sub-pattern `n` captured by the last `=~`/`LIKE` expression. This replaces zMUD's `%%1`. |
 
 Rules:
 
-- **Inside double quotes nothing expands.** For example, `#VAR message "%1"` stores the literal text `%1`. Write `#VAR message %1` instead (help, "Quotes around %1..%99").
+- **Inside double quotes nothing expands.** For example, `#VAR message "%1"` stores the literal text `%1`. Write `#VAR message %1` instead (help, "Quotes around %1..%99"). The escape character is plain text inside quotes too: `"a~b"` is `a~b`, and `"a~"b"` is `a~` followed by `b"` (VERIFIED in cMUD 3.34). Only `""` stands for a quote. An unterminated quote is not an error.
+- **`%%` is kept as written**: `%%v1` is the text `%%v1`, and `50%%` stays `50%%` (VERIFIED in cMUD 3.34).
+- **A key on a value that does not have it** is "": `@zv.x` is "" when `zv` is `hi`, so `#SAY @name.How are you` shows ` are you`. A variable that does not exist keeps the key as text, without a method's arguments: `@nochans.x` is `.x`, `@nomsg.Add(2,3)` is `.Add` (VERIFIED in cMUD 3.34).
 - **Inside braces variables expand but expressions are not evaluated**, for arguments of kind String or Name. Script-block braces are compiled as code, and their contents expand when that code runs.
 - **Escapes**: `~` before `@`, `%`, `;`, `{`, `}`, `$`, `(`, `)`, `~` or any other special character makes it literal.
 - **Result insertion**: an expansion is spliced in place with no separator: `%ansi(red)Hello`, `hp:@hp`.
@@ -136,11 +138,17 @@ Expressions appear in `(...)`, in `#IF`/`#WHILE`/`#UNTIL`/`#SWITCH` conditions, 
 - **A quoted literal is text, never a number** (VERIFIED in cMUD 3.34): `"2"*"3"` is 0 (text counts as 0; `"10"/"4"` is 0 too), `1+"2"` is `12`, `"1.5"+1` is `1.51`, `"2"=2.0` is 0 (the number as written) and `"10">"9"` is 0 (text). A value that comes from a variable is still a number when it reads as one: with `zn = "5"`, `@zn+1` is 6 and `@zn = 5` is true; `@zn > "10"` compares text.
 - Constants: `true` = 1 and `false` = 0, in any case (VERIFIED). `yes`, `no`, `on` and `off` are **not** constants in cMUD 3.34: they are words, so `#IF (no)` is true, `1 = yes` is 0, `yes+1` is `yes1` and `%if(1,yes,no)` is `yes`. Truthiness: 0 (also `"0"`, `0.0`) and the empty string are false; any other text, `" "` included, is true (VERIFIED).
 - `=~` gives the **position** of the match (`"abc" =~ "c"` is 3), 0 when it does not match (VERIFIED). cMUD 3.34 has no `!~` operator (a line using it does not compile).
-- **Short-circuit**: `AND`/`OR` stop evaluating once the result is known (help, "Expression optimization").
+- **Short-circuit**: `AND`/`OR` stop evaluating once the result is known (help, "Expression optimization"). When the left side decides, the result is the left side itself: `abc or 0` is `abc`, `off or no` is `off`, `"" and 1` is "", `4294967296 and 1` is `4294967296`; otherwise 1 or 0 (VERIFIED in cMUD 3.34).
+- **Truth of a whole number**: a condition (and `AND`, `OR`, `%if`) tests its low 32 bits, so `#IF (4294967296)` is false and `#IF (4294967297)` true; a float is true when it is not 0; `!` tests the whole value (`!4294967296` is 0) (VERIFIED in cMUD 3.34).
+- **Constant folding**: numbers are worked out when the expression compiles, and a number added to a sum that ends in a number joins it: `abc+1+2` is `abc3`, `1+2+abc+3+4` is `3abc7`, `abc+1+2*3` is `abc7`. A variable is not a constant (`abc+@n+1` is `abc51` for n=5), and nothing is folded across `-` (`abc+1-2` is -2) (VERIFIED in cMUD 3.34).
+- **Arithmetic on text**: dividing by zero gives 0 (`5/0`, `5.0/0`), with no error; `X - Y` is 0 when `Y` is not a number (`5-abc`, `7-"2"`), and a text `X` counts as 0 (`@zv-5` is -5 for zv = abc) (VERIFIED in cMUD 3.34).
+- **Words**: a word that starts with a letter goes on through a hyphen, so `abc-def` and `a-1` are text. A leading `.` makes a number in the middle of an expression (`2*.5` is 1), but an assignment value that starts with `.` is stored as written (`zr = .5+.5` stores `.5+.5`), and a condition that starts with `.` does not compile (`#IF (.5)`) (VERIFIED in cMUD 3.34).
+- **Text that is not an expression**: `zr = (1 & 0)` stores `1 & 0`, and before the first `|` such text loses its space (`zr = a b | c d | e` stores `a b| c d | e`) (VERIFIED in cMUD 3.34).
+- **Lines that do not compile do not run.** cMUD compiles a whole line (or a setting's whole script) before it runs it, and runs none of it when that fails: an unknown function, an unknown `#command`, a `!` right after a value (`zr = abc !x`, which is why `"abc" !~ "z"` fails), an argument that is only an operator such as `=`, `=~`, `||` or `not` (`#VAR v 1 = yes`), a condition that starts with `.`. `#ALIAS` with such a body creates nothing. On the command line, a line whose first word is not a command or alias is sent to the MUD as typed instead (the smart command line) (VERIFIED in cMUD 3.34).
 - `AND`, `OR`, `XOR` and `NOT` are logical. Use `%bitand`, `%bitor`, `%bitxor`, `%bitnot` and `%bitshift` for bitwise operations.
-- In cMUD, `|` and `&` are **not** OR/AND (help, "AND OR operators changed"). `|` is the string-list separator.
+- In cMUD, `|` and `&` are **not** OR/AND (help, "AND OR operators changed"). `|` is the string-list separator. Inside a condition (#IF, #WHILE, #UNTIL) cMUD 3.34 still reads a single `&` or `|` as zMUD's AND and OR: `#IF (1 & 0)` is false, while `zr = 1 & 0` stores the text `1 & 0` (VERIFIED).
 - String literals inside expressions: `"text"`. `(@a = "blueberries")`.
-- Numbers: integers are **64-bit signed**; floats are double precision (help, "64-bit integers"). `5/2` = 2, `5.0/2` = 2.5. A variable typed Float forces float arithmetic.
+- Numbers: integers are **64-bit signed**; floats are double precision (help, "64-bit integers"). `5/2` = 2, `5.0/2` = 2.5. A variable typed Float forces float arithmetic. (cMUD 3.34 prints integers close to the 64-bit limit wrongly, for example `9223372036854775807` as `9223372036854772G00`; aMUD prints the number.)
 
 ### 5.2 Assignment semantics (help, "#VAR command", "Variables")
 
@@ -168,7 +176,7 @@ A string list or record assigned from a braced literal becomes a list or record:
 
 ### 7.1 Kinds
 
-- **Global (session) variables**: settings (package `kind=3`) that are saved to disk. `#NOSAVE` and `#TEMPVAR` (v3) create unsaved ones.
+- **Global (session) variables**: settings (package `kind=3`) that are saved to disk. `#NOSAVE` and `#TEMPVAR` (v3) create unsaved ones. A name found in several classes is the root class's one, else the one in the class created last (cMUD 3.34: with `zq3` in class A and then in class B, `@zq3` is B's; with `zq` in the root class and in a class, `@zq` is the root's) (VERIFIED).
 - **Local variables** (`$x`): created by `#LOCAL $a $b` or by first assignment `$a = 1`; also created by named arguments and named captures. They are scoped to the **script block** (`{}`) in which they are defined, and are visible in nested blocks. "You are not allowed to reference an undefined local variable" (compile error). They are much faster than globals and are not saved.
 - **Predefined variables** (`%char`, `%i`, ...): see `zscript-functions.md` §2.
 

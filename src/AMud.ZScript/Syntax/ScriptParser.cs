@@ -117,7 +117,8 @@ public sealed class ScriptParser
 
     internal ScriptBlock ParseBlockText(string text) => new ScriptParser(text, _c) { ZMudLogicalOperators = ZMudLogicalOperators }.ParseBlock(0, text.Length);
 
-    internal Expr? TryParseExpressionText(string text) => new ScriptParser(text, _c) { ZMudLogicalOperators = ZMudLogicalOperators }.TryParseExpression(0, text.Length, report: false);
+    internal Expr? TryParseExpressionText(string text, bool condition = false) =>
+        new ScriptParser(text, _c) { ZMudLogicalOperators = ZMudLogicalOperators }.TryParseExpression(0, text.Length, report: false, condition);
 
     internal TextTemplate ParseTemplateText(string text) => new ScriptParser(text, _c).ParseTemplate(0, text.Length);
 
@@ -210,7 +211,7 @@ public sealed class ScriptParser
         var info = CommandTable.Resolve(name);
         if (info is null)
         {
-            _diags.Warning(start, i - start, $"Unknown command #{name.ToUpperInvariant()}");
+            _diags.Error(start, i - start, $"Unknown command #{name.ToUpperInvariant()}"); // cMUD 3.34: the line does not compile
             return new UnknownCommandStatement { Name = name, RawArgs = rawArgs, Offset = start, Length = end - start };
         }
 
@@ -258,9 +259,17 @@ public sealed class ScriptParser
             case ParamKind.Expression or ParamKind.Boolean or ParamKind.FileNumber or ParamKind.ExpressionStore:
                 if (a.Form == ArgForm.Paren)
                 {
-                    if (TryParseExpression(a.ContentOffset, a.ContentOffset + a.Content.Length, report: true) is { } e)
+                    // A condition that starts with the speedwalk character does not compile in cMUD 3.34 (#IF (.5)).
+                    if (a.Kind == ParamKind.Boolean && a.Content.TrimStart() is [var first, ..] && first == _c.Speedwalk)
+                        _diags.Error(a.ContentOffset, a.Content.Length, $"Invalid expression \"{a.Content}\"");
+                    else if (TryParseExpression(a.ContentOffset, a.ContentOffset + a.Content.Length, report: true, condition: a.Kind == ParamKind.Boolean) is { } e)
                         _ = a.Expression ?? e;
                 }
+                // An argument that is only an operator cMUD 3.34 cannot read as a value does not compile (#VAR zr 1 = yes,
+                // #VAR zr not 1, #VAR zr 0 || 3), where #VAR zr 1 > 9 and #VAR zr 1 && 2 do.
+                else if (a.Form == ArgForm.Bare && a.Raw.Trim().ToLowerInvariant() is var word
+                         && (word.StartsWith('=') || word.StartsWith("||", StringComparison.Ordinal) || word is "not" or "!"))
+                    _diags.Error(a.Offset, a.Raw.Length, $"Invalid expression \"{a.Raw}\"");
                 else if (a.Form == ArgForm.Bare && a.Expression is null) _ = a.Template;
                 else if (a.Form == ArgForm.Brace) _ = a.ContentTemplate;
                 break;
@@ -304,8 +313,44 @@ public sealed class ScriptParser
         var (vs, ve) = Scan.Trim(_s, valueStart, end);
         var token = ve > vs ? Lexer.MakeToken(_s, vs, ve, _c.Escape) : new ArgToken(vs, vs, ArgForm.Bare, vs, vs);
         var value = MakeArg(token, ParamKind.Expression);
-        Validate(value);
+        // (text) that is not an expression is that text (cMUD 3.34: zr = (1 & 0) stores "1 & 0"), so it is not an error.
+        if (value.Form != ArgForm.Paren) Validate(value);
+        if (value.Form == ArgForm.Bare && value.Expression is null && MisplacedNot(_s, vs, ve) is var not and >= 0)
+            _diags.Error(not, 1, "Missing operator before '!'");
         return new AssignmentStatement { Target = target, Value = value, Offset = start, Length = end - start };
+    }
+
+    /// <summary>
+    /// The position of a <c>!</c> (not <c>!=</c>) that follows an operand at the top level of <c>s[start..end)</c>, or -1.
+    /// cMUD 3.34 does not compile such a value: <c>zr = abc !x</c> and <c>zr = "abc" !~ "z"</c> stop the line, where
+    /// <c>zr = abc x</c> is the text "abc x".
+    /// </summary>
+    private int MisplacedNot(string s, int start, int end)
+    {
+        var depth = 0;
+        for (var i = start; i < end; i++)
+        {
+            var c = s[i];
+            if (c == _c.Escape)
+            {
+                i++;
+                continue;
+            }
+            if (c == '"' && Scan.QuoteClose(s, i, end) is var q and > 0)
+            {
+                i = q;
+                continue;
+            }
+            if (c is '(' or '{') depth++;
+            else if (c is ')' or '}') depth = Math.Max(0, depth - 1);
+            else if (c == '!' && depth == 0 && (i + 1 >= end || s[i + 1] != '='))
+            {
+                var p = i - 1;
+                while (p >= start && Scan.IsSpace(s[p])) p--;
+                if (p >= start && @"+-*/\=<>&|(!,".IndexOf(s[p]) < 0) return i;
+            }
+        }
+        return -1;
     }
 
     private TextStatement ParseText(int start, int end)
@@ -360,7 +405,7 @@ public sealed class ScriptParser
             }
             if (c == '"')
             {
-                var q = Scan.QuoteClose(_s, i, end, _c.Escape);
+                var q = Scan.QuoteClose(_s, i, end);
                 if (q > 0)
                 {
                     Flush(i);
@@ -412,22 +457,17 @@ public sealed class ScriptParser
     }
 
     /// <summary>
-    /// Decodes the text between quotes: <c>""</c> → <c>"</c>, <c>~~</c> → <c>~</c>, <c>~"</c> → <c>"</c>.
-    /// Other <c>~x</c> pairs are kept, since nothing is special inside quotes (and quoted trigger patterns keep their escapes).
+    /// Decodes the text between quotes: <c>""</c> → <c>"</c>. Nothing else is special inside quotes, the escape character
+    /// included (cMUD 3.34: <c>"a~b"</c> is <c>a~b</c>), and quoted trigger patterns keep their escapes.
     /// </summary>
-    internal string DecodeQuoted(int start, int end) => DecodeQuoted(_s, start, end, _c.Escape);
+    internal string DecodeQuoted(int start, int end) => DecodeQuoted(_s, start, end);
 
-    internal static string DecodeQuoted(string s, int start, int end, char esc)
+    internal static string DecodeQuoted(string s, int start, int end)
     {
         var sb = new StringBuilder(end - start);
         for (var i = start; i < end; i++)
         {
             var c = s[i];
-            if (c == esc && i + 1 < end && (s[i + 1] == esc || s[i + 1] == '"'))
-            {
-                sb.Append(s[++i]);
-                continue;
-            }
             if (c == '"' && i + 1 < end && s[i + 1] == '"') i++;
             sb.Append(c);
         }
@@ -454,7 +494,8 @@ public sealed class ScriptParser
     /// </summary>
     private (Expr Expr, int Next)? ParseDbField(int i, int end)
     {
-        if (i + 1 >= end || !Scan.IsNameStart(_s[i + 1]) || i > 0 && _s[i - 1] == _c.Database) return null;
+        // Even inside a word or after another & (cMUD 3.34: R&D is "R" and a&&b is "a&" with no database open).
+        if (i + 1 >= end || !Scan.IsNameStart(_s[i + 1])) return null;
         var j = i + 1;
         while (j < end && Scan.IsNameChar(_s[j])) j++;
         var name = _s[(i + 1)..j];
@@ -551,7 +592,7 @@ public sealed class ScriptParser
             while (j < end && j - ds < 2 && char.IsAsciiDigit(_s[j])) j++;
             return (new ParamExpr(int.Parse(_s.AsSpan(ds, j - ds)), true) { Offset = i, Length = j - i }, j, null);
         }
-        if (c == _c.Param) return (null, j + 1, _c.Param.ToString()); // %% → literal %
+        if (c == _c.Param) return (null, j + 1, new string(_c.Param, 2)); // %% stays as written (cMUD 3.34: %%v1 is "%%v1")
         if (c == '{')
         {
             var close = _s.IndexOf('}', j);
@@ -559,11 +600,8 @@ public sealed class ScriptParser
             {
                 var name = _s[(j + 1)..close].ToLowerInvariant();
                 j = close + 1;
-                if (Predefined.IsVariable(name))
-                {
-                    var keys = Predefined.HasFields(name) ? ParseKeys(ref j, end) : [];
-                    return (new PredefinedExpr(name, keys) { Offset = i, Length = j - i }, j, null);
-                }
+                // %{i}.corpse: the braces end the reference, so .corpse is text.
+                if (Predefined.IsVariable(name)) return (new PredefinedExpr(name, []) { Offset = i, Length = j - i }, j, null);
                 if (FunctionTable.Find(name) is { } f)
                     return (new FunctionCallExpr(f, name, [], false, []) { Offset = i, Length = j - i }, j, null);
                 if (IsParamName(name, out var n))
@@ -581,7 +619,7 @@ public sealed class ScriptParser
             if (close > 0)
             {
                 var func = FunctionTable.Find(fname);
-                if (func is null) _diags.Warning(i, close + 1 - i, $"Unknown function %{fname}");
+                if (func is null) _diags.Error(i, close + 1 - i, $"Unknown function %{fname}"); // cMUD 3.34: the line does not compile
                 var args = ParseFuncArgs(j, close, func);
                 j = close + 1;
                 var keys = ParseKeys(ref j, end);
@@ -673,7 +711,11 @@ public sealed class ScriptParser
     // ================================================================== expressions
 
     /// <summary>Parses <c>s[start..end)</c> as an expression. Returns null on a syntax error (reported if <paramref name="report"/>).</summary>
-    internal Expr? TryParseExpression(int start, int end, bool report)
+    /// <param name="condition">
+    /// A condition (#IF, #WHILE, #UNTIL): a single <c>&amp;</c> or <c>|</c> is AND or OR there, as in zMUD (cMUD 3.34:
+    /// <c>#IF (1 &amp; 0)</c> is false), while in other expressions they are text.
+    /// </param>
+    internal Expr? TryParseExpression(int start, int end, bool report, bool condition = false)
     {
         StackGuard.Ensure();
         var (s, e) = Scan.Trim(_s, start, end);
@@ -682,7 +724,7 @@ public sealed class ScriptParser
             if (report) _diags.Error(start, 0, "Empty expression");
             return null;
         }
-        var ep = new ExprParser(this, s, e);
+        var ep = new ExprParser(this, s, e) { ZMudLogical = ZMudLogicalOperators || condition };
         var expr = ep.ParseOr();
         if (expr is not null)
         {
@@ -703,6 +745,7 @@ public sealed class ScriptParser
 
         /// <summary>The number of parenthesised sub-expressions parsed so far (shared with nested parsers, for %exp).</summary>
         public int[] Subs = [0];
+        public bool ZMudLogical;
         public int ErrorPos = start;
         public string? ErrorMessage;
 
@@ -746,7 +789,7 @@ public sealed class ScriptParser
                 BinaryOp op;
                 if (Take("||")) op = BinaryOp.Or;
                 else if (AtWord("or")) { Pos += 2; op = BinaryOp.Or; }
-                else if (p.ZMudLogicalOperators && Pos < end && _s[Pos] == '|' && (Pos + 1 >= end || _s[Pos + 1] != '|')) { Pos++; op = BinaryOp.Or; }
+                else if (ZMudLogical && Pos < end && _s[Pos] == '|' && (Pos + 1 >= end || _s[Pos + 1] != '|')) { Pos++; op = BinaryOp.Or; }
                 else return left;
                 var right = ParseAnd();
                 if (right is null) return Fail("Missing operand after logical operator");
@@ -763,7 +806,7 @@ public sealed class ScriptParser
                 SkipSpace();
                 if (Take("&&")) { }
                 else if (AtWord("and")) Pos += 3;
-                else if (p.ZMudLogicalOperators && Pos < end && _s[Pos] == '&' && (Pos + 1 >= end || _s[Pos + 1] != '&')) Pos++;
+                else if (ZMudLogical && Pos < end && _s[Pos] == '&' && (Pos + 1 >= end || _s[Pos + 1] != '&')) Pos++;
                 else return left;
                 var right = ParseXor();
                 if (right is null) return Fail("Missing operand after AND");
@@ -824,8 +867,24 @@ public sealed class ScriptParser
                 else return left;
                 var right = ParseMultiplicative();
                 if (right is null) return Fail("Missing operand after arithmetic operator");
-                left = new BinaryExpr(op, left, right);
+                left = Fold(op, left, right);
             }
+        }
+
+        private static bool IsNumberLiteral(Expr e) => e is LiteralExpr { IsQuoted: false, Value.Kind: ZValueKind.Integer or ZValueKind.Float };
+
+        /// <summary>
+        /// cMUD 3.34 folds constants when it compiles an expression: numbers are worked out at once (<c>2*3</c>), and a number
+        /// added to a sum that ends in a number joins it, so <c>abc+1+2</c> is <c>abc+3</c> ("abc3") and <c>1+2+abc+3+4</c>
+        /// is "3abc7". <c>abc+@n+1</c> is not folded ("abc51" for n=5), nor is anything across <c>-</c>.
+        /// </summary>
+        private static Expr Fold(BinaryOp op, Expr left, Expr right)
+        {
+            if (op is BinaryOp.Add or BinaryOp.Subtract or BinaryOp.Multiply && IsNumberLiteral(left) && IsNumberLiteral(right))
+                return new LiteralExpr(Evaluator.Apply(op, ((LiteralExpr)left).Value, ((LiteralExpr)right).Value)) { Offset = left.Offset, Length = right.Offset + right.Length - left.Offset };
+            if (op == BinaryOp.Add && IsNumberLiteral(right) && left is BinaryExpr { Op: BinaryOp.Add, Right: LiteralExpr inner } sum && IsNumberLiteral(inner))
+                return new BinaryExpr(BinaryOp.Add, sum.Left, Fold(BinaryOp.Add, inner, right)) { Offset = sum.Offset, Length = right.Offset + right.Length - sum.Offset };
+            return new BinaryExpr(op, left, right);
         }
 
         private Expr? ParseMultiplicative()
@@ -842,7 +901,7 @@ public sealed class ScriptParser
                 else return left;
                 var right = ParseUnary();
                 if (right is null) return Fail("Missing operand after arithmetic operator");
-                left = new BinaryExpr(op, left, right);
+                left = Fold(op, left, right);
             }
         }
 
@@ -893,6 +952,7 @@ public sealed class ScriptParser
             if (AtWord("and") || AtWord("or") || AtWord("xor") || AtWord("like") || AtWord("not")) return false;
             var c = _s[Pos];
             if (c == '"' || c == '{' || c == '$' || c == p._c.Variable || c == p._c.Param || c == p._c.Escape) return true;
+            if (c == p._c.Database && Pos + 1 < end && Scan.IsNameStart(_s[Pos + 1])) return true;
             return IsWordChar(c);
         }
 
@@ -902,8 +962,9 @@ public sealed class ScriptParser
             if (c is '(' or ')' or '+' or '-' or '*' or '/' or '\\' or '=' or '<' or '>' or '!' or '"' or '{' or '}' or ',') return false;
             if (c == p._c.Variable || c == p._c.Param || c == '$') return false;
             if (c == '&' && Pos + 1 < end && _s[Pos + 1] == '&') return false;
+            if (c == p._c.Database && Pos + 1 < end && Scan.IsNameStart(_s[Pos + 1])) return false; // R&D: a word, then &D
             if (c == '|' && Pos + 1 < end && _s[Pos + 1] == '|') return false;
-            if (p.ZMudLogicalOperators && c is '&' or '|') return false;
+            if (ZMudLogical && c is '&' or '|') return false;
             return true;
         }
 
@@ -919,7 +980,7 @@ public sealed class ScriptParser
                 var close = Scan.ParenClose(_s, Pos, end, p._c.Escape);
                 if (close < 0) return Fail("Missing closing parenthesis ')'");
                 var index = ++Subs[0];
-                var inner = new ExprParser(p, Pos + 1, close) { Subs = Subs };
+                var inner = new ExprParser(p, Pos + 1, close) { Subs = Subs, ZMudLogical = ZMudLogical };
                 var e = inner.ParseOr();
                 inner.SkipSpace();
                 if (e is null || inner.Pos < close)
@@ -933,7 +994,7 @@ public sealed class ScriptParser
             }
             if (c == '"')
             {
-                var q = Scan.QuoteClose(_s, Pos, end, p._c.Escape);
+                var q = Scan.QuoteClose(_s, Pos, end);
                 if (q < 0) return Fail("Missing closing quote");
                 var text = p.DecodeQuoted(Pos + 1, q);
                 Pos = q + 1;
@@ -1006,6 +1067,13 @@ public sealed class ScriptParser
                 {
                     sb.Append(_s[Pos + 1]);
                     Pos += 2;
+                    continue;
+                }
+                // A word that starts with a letter goes on through a hyphen (cMUD 3.34: abc-def and a-1 are text).
+                if (c == '-' && sb.Length > 0 && char.IsLetter(sb[0]) && Pos + 1 < end && char.IsLetterOrDigit(_s[Pos + 1]))
+                {
+                    sb.Append(c);
+                    Pos++;
                     continue;
                 }
                 if (!IsWordChar(c)) break;

@@ -96,7 +96,9 @@ because empty text sorts first). When a value may be missing, test for that firs
 ### Logic
 
 `&&` (or `AND`), `||` (or `OR`), `XOR` and `!` (or `NOT`) work on truth values. 0 and empty text are false. Anything else is true.
-The result is always 1 or 0.
+A whole number is tested on its low 32 bits, as in cMUD, so `4294967296` is false in a condition. The result is 1 or 0,
+except that when the left side of `AND` or `OR` decides, the result is that left side: `abc or 0` is `abc`, and
+`"" and 1` is empty.
 
 ```
 #IF (@hp < 50 && @mana > 20) {cast heal}
@@ -109,14 +111,24 @@ The result is always 1 or 0.
 
 Use [[%bitand]], [[%bitor]], [[%bitxor]], [[%bitnot]] and [[%bitshift]] for bit operations.
 
-!!! warning "A single | or & is not or / and"
+!!! warning "A single | or & is not or / and, except in a condition"
     In cMUD and in aMUD, `|` is the list separator and `&` marks a database field. Write `||` and `&&`, or `OR` and `AND`.
-    zMUD used the single characters. See [zMUD compatibility mode](#zmud-compatibility-mode) below.
+    zMUD used the single characters, and cMUD 3.34 still reads them that way inside the condition of [[#IF]],
+    [[#WHILE]] and [[#UNTIL]]: `#IF (1 & 0)` is false, while `zr = 1 & 0` stores the text `1 & 0`. See
+    [zMUD compatibility mode](#zmud-compatibility-mode) below.
+
+### When a line does not compile
+
+cMUD reads a whole line before it runs any of it, and runs none of it when something cannot be read: an unknown function
+or `#command`, a `!` right after a value (`zr = abc !x`), or an argument that is only `=` (`#VAR v 1 = yes`). aMUD
+does the same and reports the error. A line typed on the command line whose first word is not a command or alias is
+sent to the MUD as typed instead.
 
 ### Joining text
 
 `+` joins text when either side is not a number. Two values written next to each other with nothing between them are
-joined as well.
+joined as well. Numbers written in the expression are added up first, as cMUD does when it compiles the expression:
+`abc+1+2` is `abc3`, not `abc12` (a variable is not added in advance: `abc+@n+1` is `abc51` when `@n` is 5).
 
 ```
 first = Zugg

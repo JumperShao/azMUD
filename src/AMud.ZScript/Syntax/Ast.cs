@@ -180,7 +180,8 @@ public sealed class Arg
             if (_expr is not null || _exprFailed) return _expr;
             var p = Parser ?? ScriptParser.Standalone;
             var (text, off) = Form == ArgForm.Paren ? (Content, ContentOffset) : (Raw, Offset);
-            _expr = Parser is null ? p.TryParseExpressionText(text) : p.TryParseExpression(off, off + text.Length, report: false);
+            _expr = Parser is null ? p.TryParseExpressionText(text, Kind == ParamKind.Boolean)
+                : p.TryParseExpression(off, off + text.Length, report: false, condition: Kind == ParamKind.Boolean);
             _exprFailed = _expr is null;
             return _expr;
         }
@@ -417,7 +418,7 @@ public sealed class FuncArg
     public int Offset { get; }
 
     /// <summary>True if the whole argument is one <c>"..."</c> string.</summary>
-    public bool IsQuoted => Raw.Length >= 2 && Raw[0] == '"' && Raw[^1] == '"' && Scan.QuoteClose(Raw, 0, Raw.Length, '~') == Raw.Length - 1;
+    public bool IsQuoted => Raw.Length >= 2 && Raw[0] == '"' && Raw[^1] == '"' && Scan.QuoteClose(Raw, 0, Raw.Length) == Raw.Length - 1;
 
     /// <summary>The argument as an expression (null if it is not a valid expression).</summary>
     public Expr? Expression

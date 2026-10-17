@@ -1,4 +1,6 @@
 using AMud.Core.Mapping;
+using AMud.Core.Model;
+using AMud.Core.Text;
 
 namespace AMud.ZScript.Tests;
 
@@ -175,5 +177,180 @@ public sealed class CmudDifferentialTests : ScriptTestBase
         Assert.Equal("[xy z][xy z]", Var("got"));
         Host.ReceiveLine("PT3 here");
         Assert.Equal("[]", Var("got3"));
+    }
+
+    [Fact]
+    public void Constants_are_folded_when_an_expression_compiles()
+    {
+        Assert.Equal("abc3", EvalText("abc+1+2"));
+        Assert.Equal("x6", EvalText("x+1+2+3"));
+        Assert.Equal("1abc1", EvalText("1+abc+1"));
+        Assert.Equal("3abc7", EvalText("1+2+abc+3+4"));
+        Assert.Equal("abc7", EvalText("abc+1+2*3"));
+        Run("zn = 5;zr = abc+@zn+1");
+        Assert.Equal("abc51", Var("zr")); // a variable is not a constant
+        Assert.Equal("-2", EvalText("abc+1-2")); // nor is anything folded across -
+    }
+
+    [Fact]
+    public void And_and_or_give_the_left_side_when_it_decides()
+    {
+        Assert.Equal("abc", EvalText("abc or 0"));
+        Assert.Equal("off", EvalText("off or no"));
+        Assert.Equal("1", EvalText("0 or abc"));
+        Assert.Equal("", EvalText("\"\" and 1"));
+        Assert.Equal("1", EvalText("abc and def"));
+        Assert.Equal("4294967296", EvalText("4294967296 and 1"));
+        Assert.Equal("abc1", EvalText("(abc or 0)+1"));
+    }
+
+    [Fact]
+    public void Conditions_test_the_low_32_bits_of_an_integer()
+    {
+        Run("#IF (4294967296) {r1 = T} {r1 = F};#IF (4294967297) {r2 = T} {r2 = F};#IF (8589934592.0) {r3 = T} {r3 = F}");
+        Assert.Equal("F|T|T", Var("r1") + "|" + Var("r2") + "|" + Var("r3"));
+        Assert.Equal("b", EvalText("%if(4294967296,a,b)"));
+        Assert.Equal("0", EvalText("!4294967296"));
+    }
+
+    [Fact]
+    public void Single_ampersand_and_bar_are_logical_in_conditions_only()
+    {
+        Run("#IF (1 & 0) {r1 = T} {r1 = F};#IF (0 | 1) {r2 = T} {r2 = F};#IF (@nosuch & 1) {r3 = T} {r3 = F}");
+        Assert.Equal("F|T|F", Var("r1") + "|" + Var("r2") + "|" + Var("r3"));
+        Run("zn = 0;#WHILE (@zn < 2 & 1) {#ADD zn 1}");
+        Assert.Equal("2", Var("zn"));
+        Run("zr = (1 & 0)");
+        Assert.Equal("1 & 0", Var("zr"));
+        Run("zr = a b | c d | e");
+        Assert.Equal("a b| c d | e", Var("zr"));
+        AssertNoErrors();
+    }
+
+    [Fact]
+    public void Odd_values_that_cmud_reads_as_text()
+    {
+        Run("zr = abc-def");
+        Assert.Equal("abc-def", Var("zr"));
+        Run("zr = a-1");
+        Assert.Equal("a-1", Var("zr"));
+        Run("zr = .5+.5");
+        Assert.Equal(".5+.5", Var("zr"));
+        Assert.Equal("1", EvalText("2*.5"));
+        Assert.Equal("0", EvalText("5-abc"));
+        Run("zv = abc;zr = @zv-5");
+        Assert.Equal("-5", Var("zr"));
+        Assert.Equal("0", EvalText("7-\"2\""));
+        Run("zr = 5/0");
+        Assert.Equal("0", Var("zr"));
+        AssertNoErrors();
+    }
+
+    [Fact]
+    public void A_line_that_does_not_compile_does_not_run()
+    {
+        Run("#say before;zr = %nosuchfn(1);#say after");
+        Run("#say before;#NOSUCHCMD x;#say after");
+        Run("#say before;zr = abc !x;#say after");
+        Run("#IF (.5) {#say dot}");
+        Assert.Empty(Host.Echoes);
+        Assert.Equal(4, Host.Errors.Count(e => e.Contains("not run")));
+        // #ALIAS with such a body creates nothing.
+        Run("#ALIAS zzbad {#say ran;zr = %nosuch(1)}");
+        Assert.Empty(Profile.All<Alias>());
+        // An unterminated quote is not an error, and ~ is plain text inside quotes.
+        Run("zr = \"a~\"b\"");
+        Assert.Equal("a~b\"", Var("zr"));
+        Run("zr = \"x~@y\"");
+        Assert.Equal("x~@y", Var("zr"));
+    }
+
+    [Fact]
+    public void Text_keeps_double_percent_and_reads_ampersand_fields()
+    {
+        Assert.Equal("50% off %%% 100% %%v1", EchoOf("#say 50% off %%% 100% %%v1"));
+        Assert.Equal("R a&", EchoOf("#say R&D a&&b"));
+        Run("zr = R&D");
+        Assert.Equal("R", Var("zr"));
+        Input("say tom &jerry");
+        Assert.Equal(["say tom &jerry"], Host.Sent); // MUD text keeps &xxx
+    }
+
+    [Fact]
+    public void Keys_methods_and_the_record_and_field_without_a_database()
+    {
+        Run("zv = hi");
+        Assert.Equal("", EvalText("@zv.x"));
+        Assert.Equal(".x", EvalText("@nochans.x"));
+        Assert.Equal(".Add", EvalText("@nomsg.Add(2,3)"));
+        Assert.Equal(".Num", EvalText("%rec.Num"));
+        Assert.Equal("", EvalText("&Name"));
+        Assert.Equal("1.corpse", EchoOf("#LOOP 1 {#say %{i}.corpse}"));
+    }
+
+    [Fact]
+    public void Functions_that_answer_as_cmud_does()
+    {
+        Assert.Equal("4294967295|4294967023|287|255", EvalText("%concat(%hexnum(g),\"|\",%hexnum(xyz),\"|\",%hexnum(12g),\"|\",%hexnum(ff))"));
+        Assert.Equal("   2A", EvalText("%format(\"&5x\",42)"));
+        Assert.Equal("7 ", EvalText("%format(\"&d &\",7)"));
+        Assert.Equal("", EvalText("%format(\"a & b\")"));
+        Assert.Equal("15", EvalText("%bitshift(-1,-60)"));
+        Assert.Equal("-1", EvalText("%priority(nosuch)"));
+        Assert.Equal("-1", EvalText("%class(nosuch)"));
+        Assert.Equal("", EvalText("%class(nosuch,window)"));
+        Assert.Equal("", EvalText("%tick"));
+        Assert.Equal("", EvalText("%btnenable(99)"));
+        Assert.Equal("0", EvalText("%handle(main)"));
+        Assert.Equal("0", EvalText("%sessionnum"));
+        Assert.Equal("", EvalText("%sum(1|2|3)"));
+        Assert.Equal("0.333332985639572", EvalText("%norm(1.0/3.0)"));
+        Assert.Equal("Race=Dwarf", EvalText("%item(\"Name=Zugg|Race=Dwarf\",2)"));
+        Assert.Equal("", EvalText("%pathreverse(2fb)"));
+        Assert.Equal(".3s", EvalText("%pathreverse(3nx)"));
+        Assert.Equal(".w;.(open)3s", EvalText("%pathreverse(3n(open)e)"));
+        Assert.Equal("", EvalText("%filesize(3)"));
+        Run("zv = hi;zr = %literal(@zv)");
+        Assert.Equal("hi", Var("zr"));
+        Assert.Equal("[@zv]", EchoOf("#say {[%literal(@zv)]}"));
+        Run("zh = 5;zr = %expand(\"v <@zh> [@zh+1] @zh\",-1)");
+        Assert.Equal("v <5> [5+1] 5", Var("zr"));
+    }
+
+    [Fact]
+    public void Map_functions_give_empty_with_no_map()
+    {
+        foreach (var call in new[] { "%roomnum()", "%numrooms()", "%numzones", "%zonenum()", "%walkactive()", "%walkconfirm()", "%roomlink(1,n)", "%portal(home)", "%roommode()", "%parsemode(1)" })
+            Assert.Equal("", EvalText(call));
+        Assert.Equal("n|n", EvalText("%pathexpand(2n)")); // the path functions need no map
+    }
+
+    [Fact]
+    public void A_name_is_found_in_the_root_class_then_in_the_last_class_created()
+    {
+        Run("#VAR zq 5;#VAR zq 1 x newcls1");
+        Assert.Equal("5", EvalText("@zq"));
+        Run("#CLASS zcl3;#VAR zq3 3;#CLASS 0;#VAR zq3 4 x zcl4");
+        Assert.Equal("4", EvalText("@zq3"));
+        Assert.Equal("3", EvalText("@zcl3/zq3"));
+    }
+
+    [Fact]
+    public void Var_with_an_operator_for_its_default_does_not_compile()
+    {
+        Run("#VAR zq4 1 > 9;#VAR zq5 1 && 2");
+        Assert.Equal("1|1", Var("zq4") + "|" + Var("zq5"));
+        Run("#VAR zq6 1 = 2;#SAY ran");
+        Run("#VAR zq7 not 1;#SAY ran");
+        Run("#VAR zq8 0 || 3;#SAY ran");
+        Assert.Empty(Host.Echoes);
+        Assert.Equal("", Var("zq6") + Var("zq7") + Var("zq8"));
+    }
+
+    [Fact]
+    public void File_messages_and_the_last_line()
+    {
+        Host.Recent.Add(new StyledLine("shown") { IsLocal = true });
+        Assert.Equal("shown", EvalText("%line"));
     }
 }

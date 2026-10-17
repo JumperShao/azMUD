@@ -53,6 +53,9 @@ internal sealed class ScriptFiles
         if (slot is >= 1 and <= 10) _slots[slot] = null;
     }
 
+    /// <summary>The full path of an open slot, or null.</summary>
+    public string? PathOf(int slot) => slot is >= 1 and <= 10 ? _slots[slot]?.Path : null;
+
     public IEnumerable<(int Slot, string Path)> OpenFiles() =>
         Enumerable.Range(1, 10).Where(i => _slots[i] is not null).Select(i => (i, _slots[i]!.Path));
 

@@ -50,7 +50,7 @@ public sealed class FunctionTests : ScriptTestBase
     [InlineData("%ascii(\"a\")", "97")]
     [InlineData("%char(65)", "A")]
     [InlineData("%stripq(\"a\"\"b\")", "a\"b")] // cMUD 3.34: only surrounding quotes go
-    [InlineData("%literal(@notexpanded)", "@notexpanded")]
+    [InlineData("%literal(@notexpanded)", "")] // in an expression cMUD 3.34 expands it; in text it stays as written
     [InlineData("%quote(\"a;b@c\")", "a~;b~@c")]
     [InlineData("%quoteregex(\"a.b*\")", "a\\.b\\*")]
     [InlineData("%htmlencode(\"<b>&\")", "&lt;b&gt;&amp;")]
@@ -82,7 +82,7 @@ public sealed class FunctionTests : ScriptTestBase
     [InlineData("%round(2.4)", "2")]
     [InlineData("%round(2.567,2)", "2.57")]
     [InlineData("%trunc(2.9)", "2")]
-    [InlineData("%norm(1.0/3.0)", "0.333333")]
+    [InlineData("%norm(1.0/3.0)", "0.333332985639572")]
     [InlineData("%bitand(7,1)", "1")]
     [InlineData("%bitand(4,2)", "0")]
     [InlineData("%bitor(1,2)", "3")]
@@ -124,7 +124,7 @@ public sealed class FunctionTests : ScriptTestBase
     [InlineData("%dups(Athos|Bertrand|Caesar|Bertrand|Caesar|Bertrand)", "Athos|Bertrand|Caesar")]
     [InlineData("%expandlist(\"a|b|c\",\" , \")", "a , b , c")]
     [InlineData("%expandlist(\"a|b|c\")", "a b c")]
-    [InlineData("%sum(\"1|2|3\")", "6")]
+    [InlineData("%sum(\"1|2|3\")", "")] // cMUD 3.34: %sum needs an open database
     [InlineData("%countlist({kill orc|kill goblin|kill orc})", "kill orc=2|kill goblin=1")]
     [InlineData("%list(\"word1    word2   word3\",\" \",1)", "word1|word2|word3")]
     [InlineData("%parsenumbers(\"100/200hp 300/400mana\")", "100|200|300|400")]
@@ -141,7 +141,7 @@ public sealed class FunctionTests : ScriptTestBase
     [InlineData("%dbvalues(\"Name=Zugg|Race=Dwarf|Level=10\")", "Zugg|Dwarf|10")]
     [InlineData("%dbitems(\"Name=Zugg|Race=Dwarf\")", "Name|Zugg|Race|Dwarf")]
     [InlineData("%dbkey(\"Name=Zugg|Race=Dwarf\",1)", "Name")]
-    [InlineData("%item(\"Name=Zugg|Race=Dwarf\",2)", "Dwarf")]
+    [InlineData("%item(\"Name=Zugg|Race=Dwarf\",2)", "Race=Dwarf")] // cMUD 3.34
     [InlineData("%expanddb(\"Name=Zugg|Class=Warrior|Level=27\",\",\")", "Name=Zugg,Class=Warrior,Level=27")]
     [InlineData("%json(\"Level=20|Name=Zugg\")", "{\"Level\":20,\"Name\":\"Zugg\"}")]
     [InlineData("%json(\"a|b\")", "[\"a\",\"b\"]")]
@@ -179,9 +179,9 @@ public sealed class FunctionTests : ScriptTestBase
     [InlineData("%format(2,1.23456)", "1.23")]
     [InlineData("%format(\"&-5s|\",ab)", "ab   |")]
     [InlineData("%format(\"&5d\",42)", "   42")]
-    [InlineData("%format(\"&5x\",42)", "")] // "Any error in the format parameters will cause format to return null"
+    [InlineData("%format(\"&5x\",42)", "   2A")] // cMUD 3.34 formats hex
     [InlineData("%format(\"a &s b &q\",1)", "")]
-    [InlineData("%format(\"&d & more\",7)", "7 & more")]
+    [InlineData("%format(\"&d & more\",7)", "")] // "Any error in the format parameters will cause format to return null"
     public void Evaluates(string expression, string expected) => Assert.Equal(expected, EvalText(expression));
 
     [Fact]
@@ -391,8 +391,9 @@ public sealed class FunctionTests : ScriptTestBase
     [Fact]
     public void NotApplicableFunctionWarns()
     {
-        Assert.Equal("", EvalText("%handle(main)"));
-        Assert.Contains(Host.Errors, e => e.Contains("%handle is not supported on this platform: native window handles"));
+        Assert.Equal("", EvalText("%comactive(Excel.Application)"));
+        Assert.Contains(Host.Errors, e => e.Contains("%comactive is not supported on this platform: COM"));
+        Assert.Equal("0", EvalText("%handle(main)")); // no window handles here; cMUD 3.34 also gives 0 for a name it does not know
     }
 
     [Fact]

@@ -92,8 +92,11 @@ public sealed class UiFunctionTests : ScriptTestBase
         Assert.Equal("zugg@zuggsoft", EvalText("%expand(@email,1)"));
         Assert.Equal("zuggZugg's virtual home.", EvalText("%expand(@email)"));
         Run("hp = 5");
-        Assert.Equal("hp is 5 and 7", EvalText("%expand(\"hp is <@hp> and [@hp+2]\",-1)"));
-        Assert.Equal("hp is 5 and [@hp+2]", EvalText("%expand(\"hp is <@hp> and [@hp+2]\",-3)"));
+        // cMUD 3.34 has no <> and [] expansions any more: -1 and -3 expand the references once and keep the brackets in an
+        // expression, and change nothing in text.
+        Assert.Equal("hp is <5> and [5+2]", EvalText("%expand(\"hp is <@hp> and [@hp+2]\",-1)"));
+        Assert.Equal("hp is <5> and [5+2]", EvalText("%expand(\"hp is <@hp> and [@hp+2]\",-3)"));
+        Assert.Equal("[hp is <@hp> and [@hp+2]]", EchoOf("#say {[%expand(\"hp is <@hp> and [@hp+2]\",-1)]}"));
     }
 
     [Fact]
@@ -121,9 +124,9 @@ public sealed class UiFunctionTests : ScriptTestBase
         Host.ShowFiresTriggers = false;
         Run("a=123;b=999;#IF ((@a) AND (@b)) {#SHOW %exp %exp(1) %exp(2)}");
         Assert.Equal("1 123 999", Host.Shown.Single());
-        // With OR the second sub-expression is not evaluated: "123 123" (and %exp(2) is null).
+        // With OR the second sub-expression is not evaluated: "123 123" (and %exp(2) is null): OR gives its left side.
         Run("#IF ((@a) OR (@b)) {#SHOW %exp %exp(1) %exp(2)}");
-        Assert.Equal("1 123 ", Host.Shown[^1]);
+        Assert.Equal("123 123 ", Host.Shown[^1]);
     }
 
     [Fact]
@@ -233,11 +236,12 @@ public sealed class UiFunctionTests : ScriptTestBase
         Host.Recent.AddRange([new StyledLine("first"), new StyledLine("local echo") { IsLocal = true }, new StyledLine("second")]);
         Assert.Equal("second", EvalText("%line(0)"));
         Assert.Equal("local echo", EvalText("%line(1)"));
-        Assert.Equal("first", EvalText("%line2"));
+        Assert.Equal("local echo", EvalText("%line2")); // cMUD 3.34 counts local lines too
+        Assert.Equal("second", EvalText("%line"));
         Run("#TRIGGER {current} {#SAY %line(1) / %line2 / %line3}");
         var line = Host.ReceiveLine("current");
-        // In a trigger %line(1) is the line shown before the triggering one; %line2/%line3 skip local echoes.
-        Assert.Equal("second / second / first", line.InsertAfter.Single().Text);
+        // In a trigger %line(1) is the line shown before the triggering one; %line2/%line3 count local echoes as well.
+        Assert.Equal("second / second / local echo", line.InsertAfter.Single().Text);
     }
 
     [Fact]
@@ -251,7 +255,7 @@ public sealed class UiFunctionTests : ScriptTestBase
         ui.MenuCaption = "Look";
         ui.SessionNumber = 3;
         ui.ActiveWindow = "Other";
-        Assert.Equal("sel|the line|line|5|Look|3|Other|Test", EvalText("%concat(%selected,\"|\",%selline,\"|\",%selword,\"|\",%selpos,\"|\",%caption,\"|\",%sessionnum,\"|\",%curwin,\"|\",%window)"));
+        Assert.Equal("sel|the line|line|5|Look|2|Other|Test", EvalText("%concat(%selected,\"|\",%selline,\"|\",%selword,\"|\",%selpos,\"|\",%caption,\"|\",%sessionnum,\"|\",%curwin,\"|\",%window)"));
         Host.MxpEntityValues["hp"] = "100";
         Assert.Equal("100", EvalText("%mud.hp"));
         Host.GmcpValues["Char.Vitals"] = "{\"hp\":5}";

@@ -160,9 +160,11 @@ public class PreferenceConsumerTests
         var profile = s.Session!.Profile;
         var engine = s.Client!.Scripting!.ZScript;
 
-        s.Input.Submit("#IF (1 & 0) {#VAR r yes} {#VAR r no}");
+        // cMUD 3.34: a single & is AND in a condition (zMUD's operator) but text elsewhere.
+        s.Input.Submit("#IF (1 & 0) {#VAR r yes} {#VAR r no};t = 1 & 0");
         Ui.Drain();
-        Assert.Equal("yes", profile.FindVariable("r")!.Value); // cMUD: "1 & 0" is text
+        Assert.Equal("no", profile.FindVariable("r")!.Value);
+        Assert.Equal("1 & 0", profile.FindVariable("t")!.Value);
         p.Set("zMUDCompat", profile, "1");
         s.Input.Submit("#IF (1 & 0) {#VAR r yes} {#VAR r no}");
         Ui.Drain();

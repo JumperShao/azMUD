@@ -88,7 +88,7 @@ internal static class Lexer
                 }
                 if (c == '"')
                 {
-                    var q = Scan.QuoteClose(s, pos, end, esc);
+                    var q = Scan.QuoteClose(s, pos, end);
                     pos = q > 0 ? q + 1 : pos + 1;
                     continue;
                 }
@@ -203,7 +203,7 @@ internal static class Lexer
                 }
                 if (c == '"')
                 {
-                    var q = Scan.QuoteClose(s, i, end, esc);
+                    var q = Scan.QuoteClose(s, i, end);
                     i = q > 0 ? q + 1 : i + 1;
                     continue;
                 }
@@ -233,7 +233,7 @@ internal static class Lexer
             {
                 case '{' when Scan.BraceClose(s, start, end, esc) == end - 1:
                     return new ArgToken(start, end, ArgForm.Brace, start + 1, end - 1);
-                case '"' when Scan.QuoteClose(s, start, end, esc) == end - 1:
+                case '"' when Scan.QuoteClose(s, start, end) == end - 1:
                     return new ArgToken(start, end, ArgForm.Quoted, start + 1, end - 1);
                 case '(' when Scan.ParenClose(s, start, end, esc) == end - 1:
                     return new ArgToken(start, end, ArgForm.Paren, start + 1, end - 1);

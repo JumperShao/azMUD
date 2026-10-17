@@ -25,7 +25,8 @@ internal sealed class PredefinedVariables
             case "window": return _e.State.CurrentWindow(_e.Profile);
             case "curwin": return _e.Host?.Ui?.ActiveWindow ?? _e.State.CurrentWindow(_e.Profile);
             case "names": return ZValue.FromList(new ZList(_e.OpenWindowNames()));
-            case "windowid" or "curwinid" or "sessionnum": return _e.Host?.Ui?.SessionNumber ?? 1;
+            case "windowid" or "curwinid": return _e.Host?.Ui?.SessionNumber ?? 1;
+            case "sessionnum": return (_e.Host?.Ui?.SessionNumber ?? 1) - 1; // cMUD 3.34: 0 for the first session
             case "class": return _e.DefaultClass?.FullPath ?? "";
             case "context": return f.Source?.Parent?.Name ?? "";
             case "module": return ModuleOf(f.Source);
@@ -34,7 +35,8 @@ internal sealed class PredefinedVariables
             case "j": return f.OuterLoop(1)?.Value ?? ZValue.Null;
             case "key": return f.CurrentDbLoop()?.Key ?? ZValue.Null;
             case "val": return f.CurrentDbLoop()?.Val ?? ZValue.Null;
-            case "line" or "trigger": return f.Line?.Line.Text ?? History(_e.LastLines, 0);
+            // Outside a trigger, the last line in the output, a local echo included (cMUD 3.34: after #SAY text, %line is that text).
+            case "line" or "trigger": return f.Line?.Line.Text ?? (_e.Host?.RecentLines is { Count: > 0 } shown ? shown[^1].Text : History(_e.LastLines, 0));
             case "line2": return ReceivedLine(f, 1);
             case "line3": return ReceivedLine(f, 2);
             case "lastcom": return History(_e.LastCommands, 0);
@@ -46,7 +48,7 @@ internal sealed class PredefinedVariables
             case "ctime": return ConnectedSeconds();
             case "def": return DefString();
             case "ioresult": return _e.Files.IoResult;
-            case "tick": return _e.Ticks.SecondsLeft;
+            case "tick": return _e.Ticks.Running ? _e.Ticks.SecondsLeft : ZValue.Empty; // cMUD 3.34: "" while the tick timer is off
             case "zmap": return 0;
             case "selpos": return _e.Host?.Ui?.ClickedColumn ?? 0;
             case "selected": return _e.Host?.Ui?.SelectedText ?? "";
@@ -62,7 +64,8 @@ internal sealed class PredefinedVariables
             case "mxp": return Table(MxpAttributes(f));
             case "cmud" or "zmud" or "session":
                 return ZValue.Empty;
-            case "rec": return ScriptServices.For(_e).Database.CurrentRecordValue;
+            // No database open: "" (cMUD 3.34: %rec.Num is then the text .Num).
+            case "rec": return ScriptServices.For(_e).Database is { Open.Count: > 0 } db ? db.CurrentRecordValue : ZValue.Empty;
         }
         if (Predefined.IsIndexed(name, "param", out var p)) return p < f.Args.Count ? f.Args[p] : "";
         if (Predefined.IsIndexed(name, "t", out var t)) return StateCapture(f, t);
@@ -134,9 +137,9 @@ internal sealed class PredefinedVariables
     }
 
     /// <summary>
-    /// <c>%line2</c>/<c>%line3</c>: the lines received from the MUD before the current (triggering or last) line, from
-    /// the host's <see cref="Core.Scripting.IClientHost.RecentLines"/> (local echoes skipped); the engine's own history of
-    /// triggering lines when the host keeps none.
+    /// <c>%line2</c>/<c>%line3</c>: the lines shown before the current (triggering or last) line, from the host's
+    /// <see cref="Core.Scripting.IClientHost.RecentLines"/>, local echoes included as in cMUD 3.34 (after #FILE, %line2 is
+    /// its "Opened ..." message); the engine's own history of triggering lines when the host keeps none.
     /// </summary>
     private ZValue ReceivedLine(ExecutionFrame f, int back)
     {
@@ -144,10 +147,7 @@ internal sealed class PredefinedVariables
         if (recent is null || recent.Count == 0) return History(_e.LastLines, back);
         var skip = f.Line is null ? back : back - 1;
         for (var i = recent.Count - 1; i >= 0; i--)
-        {
-            if (recent[i].IsLocal) continue;
             if (skip-- == 0) return recent[i].Text;
-        }
         return "";
     }
 

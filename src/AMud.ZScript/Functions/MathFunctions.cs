@@ -24,7 +24,8 @@ internal static partial class FunctionRegistrations
             return (long)Math.Round(v, MidpointRounding.ToEven);
         });
         Ext("trunc", "Expression", c => c.Value(0).AsInteger(), "aMUD extension (zMUD compatibility): same as %int");
-        F("norm", c => Math.Round(c.Value(0).AsDouble(), 6));
+        // Rounded to 6 places in single precision, as cMUD 3.34 gives it: %norm(1.0/3.0) is 0.333332985639572.
+        F("norm", c => (double)(float)Math.Round(c.Value(0).AsDouble(), 6));
         F("random", c =>
         {
             var rnd = c.Engine.Options.Random;
@@ -58,7 +59,8 @@ internal static partial class FunctionRegistrations
         {
             var v = c.Int(0);
             var n = (int)Math.Clamp(c.Int(1), -63, 63);
-            return n >= 0 ? v << n : v >> -n;
+            // A right shift is logical (cMUD 3.34: %bitshift(-1,-60) is 15).
+            return n >= 0 ? v << n : (long)((ulong)v >> -n);
         });
         F("bitset", c =>
         {

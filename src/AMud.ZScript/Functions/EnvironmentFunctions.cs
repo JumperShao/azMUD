@@ -47,7 +47,7 @@ internal static partial class FunctionRegistrations
             var type = c.Has(1) ? c.Text(1).Trim().ToLowerInvariant() : "";
             var item = (type.Length == 0 ? CommandRegistrations.FindSettingById(c.Engine.Profile, c.Text(0), "trigger") : null)
                        ?? CommandRegistrations.FindSettingById(c.Engine.Profile, c.Text(0), type);
-            if (item is null) return ZValue.Null;
+            if (item is null) return -1; // cMUD 3.34
             var previous = item.Priority;
             if (c.Has(2))
             {
@@ -128,7 +128,7 @@ internal static partial class FunctionRegistrations
         F("btnenable", c =>
         {
             var button = FindButton(c, c.Text(0));
-            if (button is null) return 0;
+            if (button is null) return ZValue.Empty; // cMUD 3.34
             if (c.Has(1))
             {
                 button.Enabled = c.Bool(1);
@@ -142,24 +142,27 @@ internal static partial class FunctionRegistrations
             c.Engine.Files.Write((int)c.Int(0), c.Text(1), (int)c.Int(2));
             return c.Text(1);
         });
-        F("filesize", c => c.Engine.Files.Size((int)c.Int(0)));
+        F("filesize", c => c.Engine.Files.PathOf((int)c.Int(0)) is null ? ZValue.Empty : c.Engine.Files.Size((int)c.Int(0))); // "" for a closed slot (cMUD 3.34)
         F("grep", c =>
         {
             var regex = c.Engine.Patterns.CompileZMud(c.Text(1), caseSensitive: false);
             return ZValue.FromList(new ZList(c.Engine.Files.AllLines((int)c.Int(0)).Where(l => regex.IsMatch(l)).Select(ZValue.FromString)));
         });
         F("array", c => ZValue.FromList(new ZList(c.ValuesFrom(0).ToList()) { IsArray = true }));
+        // The %arr* functions take the variable's name; one that does not exist gives "" (cMUD 3.34), and %arrset does not
+        // create it.
         F("arrget", c =>
         {
-            var list = c.Engine.GetVariable(c.Raw(0).Trim().TrimStart('@')).AsList();
+            if (ArrayVariable(c) is not { } list) return ZValue.Empty;
             var i = c.Int(1);
             return i >= 0 && i < list.Count ? list[(int)i] : ZValue.Empty;
         });
-        F("arrhigh", c => c.Engine.GetVariable(c.Raw(0).Trim().TrimStart('@')).AsList().Count - 1);
+        F("arrhigh", c => ArrayVariable(c) is { } list ? list.Count - 1 : ZValue.Empty);
         F("arrset", c =>
         {
             var name = c.Raw(0).Trim().TrimStart('@');
-            var list = new ZList(c.Engine.GetVariable(name).AsList()) { IsArray = true };
+            if (ArrayVariable(c) is not { } current) return ZValue.Empty;
+            var list = new ZList(current) { IsArray = true };
             var i = (int)Math.Clamp(c.Int(1), 0, 100_000);
             while (list.Count <= i) list.Add(ZValue.Empty);
             list[i] = c.Value(2);
@@ -170,6 +173,17 @@ internal static partial class FunctionRegistrations
 
         foreach (var dde in new[] { "dde", "ddeclose", "ddemacro", "ddeopen", "ddepoke" })
             NotApplicable(dde, "DDE (Dynamic Data Exchange) is a Windows-only inter-process protocol");
+    }
+
+    /// <summary>The items of the array variable named by argument 0 (a string list counts as one), or null when there is no such variable.</summary>
+    private static ZList? ArrayVariable(FunctionContext c)
+    {
+        // %arrget(@za,1) names the variable whose name @za holds (an array reads "<Array>"), so it is "" (cMUD 3.34).
+        var raw = c.Raw(0).Trim();
+        var name = raw.StartsWith('@') ? c.Text(0).Trim() : raw;
+        if (c.Engine.Variables.Find(name, c.Frame) is null) return null;
+        var value = c.Engine.GetVariable(name);
+        return value.ArrayItems ?? value.AsList();
     }
 
     private static Button? FindButton(FunctionContext c, string id)
@@ -184,7 +198,9 @@ internal static partial class FunctionRegistrations
     private static ZValue SettingState(FunctionContext c)
     {
         var item = CommandRegistrations.FindSettingById(c.Engine.Profile, c.Text(0), c.Has(1) ? c.Text(1).ToLowerInvariant() : "");
-        return item is null ? -1 : item.IsEffectivelyEnabled ? 1 : 0;
+        // Not found: -1, but "" when a type was given (cMUD 3.34: %class(nosuch) is -1, %class(nosuch,window) is "").
+        if (item is null) return c.Has(1) ? ZValue.Empty : -1;
+        return item.IsEffectivelyEnabled ? 1 : 0;
     }
 
     private static bool IsDefined(FunctionContext c, string name, string type)
@@ -254,7 +270,7 @@ internal static partial class FunctionRegistrations
         {
             var script = c.Engine.GetScript(command.AsString());
             var frame = new ExecutionFrame(c.Frame.Context, c.Frame) { Capture = captured };
-            var run = c.Engine.Interpreter.RunBlockAsync(script.Root, frame);
+            var run = c.Engine.Interpreter.RunBlockAsync(c.Engine.Runnable(script, null), frame);
             if (run.IsCompleted) run.GetAwaiter().GetResult();
             else c.Engine.Track(run.AsTask());
         }

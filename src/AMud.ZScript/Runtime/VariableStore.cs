@@ -72,12 +72,16 @@ internal sealed class VariableStore
         {
             if (_index is not null && ReferenceEquals(_indexProfile, Profile) &&
                 Stopwatch.GetElapsedTime(_indexBuilt) < IndexLifetime) return _index;
+            // A name in the root class first, then in the classes "starting with the last class created" (cMUD's help,
+            // and cMUD 3.34: with zq3 in class A and later in class B, @zq3 is B's).
             var index = new Dictionary<string, Variable>(StringComparer.OrdinalIgnoreCase);
-            foreach (var v in Profile.All<Variable>())
+            void AddChildren(ClassFolder cls)
             {
-                if (!v.IsEffectivelyEnabled) continue;
-                index.TryAdd(BaseName(v.Name), v);
+                foreach (var child in cls.Children)
+                    if (child is Variable { IsEffectivelyEnabled: true } v) index.TryAdd(BaseName(v.Name), v);
             }
+            AddChildren(Profile.Root);
+            foreach (var cls in Profile.All<ClassFolder>().Reverse()) AddChildren(cls);
             _index = index;
             _indexProfile = Profile;
             _indexBuilt = Stopwatch.GetTimestamp();
@@ -293,8 +297,8 @@ internal sealed class VariableStore
         switch (value.Kind)
         {
             case ZValueKind.List:
-                v.Type = type ?? (value.AsList().IsArray ? VariableType.Array : VariableType.StringList);
-                v.Value = value.AsString();
+                v.Type = type ?? (value.ArrayItems is not null ? VariableType.Array : VariableType.StringList);
+                v.Value = value.ArrayItems is { } items ? ZFormat.FormatList(items) : value.AsString();
                 _parsed.AddOrUpdate(v, new ParsedCache { Raw = v.Value, Type = v.Type, Value = value });
                 return;
             case ZValueKind.Record:

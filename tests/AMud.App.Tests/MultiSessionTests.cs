@@ -137,8 +137,9 @@ public class MultiSessionTests
         one.Input.Submit("#VAR n %sessionnum;#VAR cur %curwin;#VAR w %window(Two)");
         two.Input.Submit("#VAR n %sessionnum;#VAR cur %curwin");
         Ui.Drain();
-        Assert.Equal(one.Number.ToString(), one.Session!.Profile.FindVariable("n")!.Value);
-        Assert.Equal(two.Number.ToString(), two.Session!.Profile.FindVariable("n")!.Value);
+        // %sessionnum counts from 0, as in cMUD 3.34.
+        Assert.Equal((one.Number - 1).ToString(), one.Session!.Profile.FindVariable("n")!.Value);
+        Assert.Equal((two.Number - 1).ToString(), two.Session!.Profile.FindVariable("n")!.Value);
         // %curwin is the window with the focus: One, seen from both sessions.
         Assert.Equal("One", one.Session.Profile.FindVariable("cur")!.Value);
         Assert.Equal("One", two.Session.Profile.FindVariable("cur")!.Value);

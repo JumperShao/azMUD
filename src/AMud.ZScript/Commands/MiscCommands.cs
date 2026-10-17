@@ -117,7 +117,7 @@ internal static partial class CommandRegistrations
             Flow flow;
             try
             {
-                flow = await c.Interp.RunBlockAsync(script.Root, frame);
+                flow = await c.Interp.RunBlockAsync(c.Engine.Runnable(script, null), frame);
             }
             catch (ZScriptRuntimeException ex)
             {

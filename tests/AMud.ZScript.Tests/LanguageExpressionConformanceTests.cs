@@ -99,7 +99,7 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
     // "+ (numeric add, or string concatenation if either operand is non-numeric)", evaluated left to right.
     [InlineData("\"a\"+\"b\"+\"c\"", "abc")]
     [InlineData("1+2+abc", "3abc")]
-    [InlineData("abc+1+2", "abc12")]
+    [InlineData("abc+1+2", "abc3")]
     [InlineData("1+abc+1", "1abc1")]
     [InlineData("\"\"+5", "5")]
     [InlineData("\"x\"+\"\"", "x")]
@@ -134,7 +134,7 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
     [InlineData("5 and 7", "1")]
     [InlineData("0 or 7", "1")]
     [InlineData("abc and 1", "1")]
-    [InlineData("\"\" and 1", "0")]
+    [InlineData("\"\" and 1", "")] // cMUD 3.34: the left side when it decides
     [InlineData("\"\" or \"\"", "0")]
     [InlineData("!\"\"", "1")]
     [InlineData("!\"abc\"", "0")]
@@ -188,7 +188,7 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
         Run("#FUNCTION bump() {#ADD calls 1;#RETURN 0}");
         Run("calls = 0");
         Assert.Equal("1", EvalText("1 or @bump()"));
-        Assert.Equal("1", EvalText("abc || @bump()"));
+        Assert.Equal("abc", EvalText("abc || @bump()")); // cMUD 3.34: the left side itself
         Assert.Equal("0", Var("calls"));
         Assert.Equal("0", EvalText("0 or @bump()"));
         Assert.Equal("1", Var("calls"));

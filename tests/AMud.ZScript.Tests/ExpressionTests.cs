@@ -126,10 +126,14 @@ public sealed class ExpressionTests : ScriptTestBase
     }
 
     [Fact]
-    public void DivisionByZeroIsAnError()
+    public void DivisionByZeroIsZero()
     {
-        Run("#var x (1/0)");
-        Assert.Contains(Host.Errors, e => e.Contains("Division by zero"));
+        // cMUD 3.34 gives 0, with no error: 5/0, 5\0 and 5.0/0.
+        Run("#var x (1/0);y = 5\\0;z = 5.0/0");
+        Assert.Equal("0", Var("x"));
+        Assert.Equal("0", Var("y"));
+        Assert.Equal("0", Var("z"));
+        AssertNoErrors();
     }
 
     [Fact]

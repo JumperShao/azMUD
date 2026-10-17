@@ -287,8 +287,7 @@ internal static partial class CommandRegistrations
             : c.Count == 1 ? c.Text(0) : c.TextFrom(0);
         if (text.Trim().Length == 0) return Flow.Normal;
         var script = c.Engine.GetScript(text);
-        c.Engine.ReportDiagnostics(script, null);
-        return await c.RunAsync(script.Root);
+        return await c.RunAsync(c.Engine.Runnable(script, null));
     }
 
     /// <summary>

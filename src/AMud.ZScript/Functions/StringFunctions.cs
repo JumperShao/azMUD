@@ -139,7 +139,10 @@ internal static partial class FunctionRegistrations
         F("stripq", c => c.Text(0) is ['"', .., '"'] q && q.Length >= 2 ? q[1..^1].Replace("\"\"", "\"") : c.Text(0));
         F("quote", c => Quote(c.Text(0), "~#;@%$&{}()[]*?^|" + c.Text(1), c.Text(2), '~'));
         F("quoteregex", c => Quote(c.Text(0), @"\.^$*+?()[]{}" + c.Text(1), c.Text(2), '\\'));
-        F("literal", c => c.Count == 0 ? "" : string.Join(",", c.Args.Select(a => a.Raw)));
+        // In text and conditions the arguments are kept as written; in an assignment cMUD 3.34 expands them
+        // (zr = %literal(@v) stores @v's value).
+        F("literal", c => c.Count == 0 ? "" : c.Evaluator.InText || c.Evaluator.InCondition ? string.Join(",", c.Args.Select(a => a.Raw))
+            : c.Evaluator.Render(c.Engine.GetTemplate(string.Join(",", c.Args.Select(a => a.Raw))), c.Frame));
         F("eval", c =>
         {
             if (c.Count == 0) return ZValue.Null;
@@ -163,7 +166,7 @@ internal static partial class FunctionRegistrations
         F("nltocr", c => c.Text(0).Replace("\r\n", "\r").Replace('\n', '\r'));
         F("htmlencode", c => c.Text(0).Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;"));
         F("htmldecode", c => WebUtility.HtmlDecode(c.Text(0)));
-        F("hexnum", c => long.TryParse(c.Text(0).Trim().TrimStart('$', '#').Replace("0x", ""), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v) ? v : 0);
+        F("hexnum", c => HexNum(c.Text(0)));
         F("hexstr", c =>
         {
             var s = c.Int(0).ToString("X", CultureInfo.InvariantCulture);
@@ -203,6 +206,18 @@ internal static partial class FunctionRegistrations
     }
 
     /// <summary>Splits into words: by a delimiter string, or by spaces (runs of spaces count once).</summary>
+    /// <summary>
+    /// %hexnum as cMUD 3.34 computes it: each character is a hex digit, and one that is not counts as -1; the result is
+    /// the low 32 bits, unsigned (%hexnum(ff) is 255, %hexnum(g) 4294967295, %hexnum(12g) 287).
+    /// </summary>
+    internal static long HexNum(string text)
+    {
+        long value = 0;
+        foreach (var ch in text)
+            value = unchecked(value * 16 + "0123456789ABCDEF".IndexOf(char.ToUpperInvariant(ch)));
+        return (uint)value;
+    }
+
     internal static List<string> Words(string s, string? delimiter, bool compress = false)
     {
         if (s.Length == 0) return [];
@@ -317,6 +332,7 @@ internal static partial class FunctionRegistrations
         for (var i = 0; i < fmt.Length; i++)
         {
             var ch = fmt[i];
+            if (ch == '&' && i + 1 >= fmt.Length) continue; // cMUD 3.34 drops a & that ends the format
             if (ch is not ('&' or '%') || i + 1 >= fmt.Length)
             {
                 sb.Append(ch);
@@ -340,11 +356,11 @@ internal static partial class FunctionRegistrations
                 while (j < fmt.Length && char.IsAsciiDigit(fmt[j])) j++;
                 precision = j > ps ? int.Parse(fmt.AsSpan(ps, j - ps), CultureInfo.InvariantCulture) : 0;
             }
-            if (j >= fmt.Length || "defgmns".IndexOf(char.ToLowerInvariant(fmt[j])) < 0)
+            if (j >= fmt.Length || "defgmnsx".IndexOf(char.ToLowerInvariant(fmt[j])) < 0)
             {
-                // "Any error in the format parameters will cause format to return null": an &-field whose type is a
-                // letter that is not a format type (&5x). Other text after & (and anything after %) is kept as it is.
-                if (ch == '&' && j < fmt.Length && char.IsAsciiLetter(fmt[j])) return ZValue.Empty;
+                // "Any error in the format parameters will cause format to return null": a & that does not start a field
+                // (cMUD 3.34: %format("&d & more",7) and %format("a & b") are ""). Anything after % is kept as it is.
+                if (ch == '&') return ZValue.Empty;
                 sb.Append(ch);
                 continue;
             }
@@ -358,6 +374,7 @@ internal static partial class FunctionRegistrations
                 'n' => arg.AsDouble().ToString("N" + (precision ?? 2), CultureInfo.InvariantCulture),
                 'm' => arg.AsDouble().ToString("N" + (precision ?? 2), CultureInfo.InvariantCulture),
                 'e' => arg.AsDouble().ToString("E" + (precision ?? 15), CultureInfo.InvariantCulture),
+                'x' => arg.AsInteger().ToString("X" + (precision ?? 0), CultureInfo.InvariantCulture), // %format("&5x",42) is "   2A"
                 _ => arg.AsDouble().ToString("G" + (precision ?? 15), CultureInfo.InvariantCulture),
             };
             if (text.Length < width) text = leftAlign ? text.PadRight(width) : text.PadLeft(width);

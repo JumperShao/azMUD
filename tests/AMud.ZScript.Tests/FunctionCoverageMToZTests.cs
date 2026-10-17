@@ -15,7 +15,7 @@ public sealed class FunctionCoverageMToZTests : ScriptTestBase
     [InlineData("%max(-1,-5)", "-1")]
     [InlineData("%mod(10,4)", "2")]
     [InlineData("%sqrt(81)", "9")]
-    [InlineData("%norm(2.0/3.0)", "0.666667")]
+    [InlineData("%norm(2.0/3.0)", "0.666666984558105")] // single precision, as cMUD 3.34
     [InlineData("%norm(5)", "5")]
     [InlineData("%norm(abc)", "0")]
     [InlineData("%rgb(255,0,0)", "255")]

@@ -102,7 +102,7 @@ internal static partial class FunctionRegistrations
         });
         DbF("dbmax", c => Extreme(c, max: true));
         DbF("dbmin", c => Extreme(c, max: false));
-        F("sum", c =>
+        DbF("sum", c => // with no database open even %sum(1|2|3) is "" in cMUD 3.34
         {
             if (IsColumnForm(c))
             {

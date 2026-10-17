@@ -190,7 +190,7 @@ internal static partial class CommandRegistrations
         if (c.Count == 1)
         {
             var value = ReadTarget(c, target);
-            c.Echo(value.Kind is ZValueKind.List && value.AsList().IsArray ? $"{target} = {value.AsList().ArrayText()}"
+            c.Echo(value.ArrayItems is { } items ? $"{target} = {items.ArrayText()}"
                 : value.Kind is ZValueKind.List or ZValueKind.Record ? $"{target} = {ZFormat.ToJson(value)}" : $"{target} = {value.AsString()}");
             return Flow.Normal;
         }

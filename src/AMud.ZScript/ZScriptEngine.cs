@@ -360,10 +360,10 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     {
         if (string.IsNullOrWhiteSpace(code)) return Task.CompletedTask;
         var script = GetScript(code);
-        ReportDiagnostics(script, context.Source);
+        var root = Runnable(script, context.Source);
         var frame = RootFrame(context);
         if (context.Line is { } line) RememberLine(line.Line.Text);
-        return Track(RunRootAsync(script.Root, frame));
+        return Track(RunRootAsync(root, frame));
     }
 
     public string Evaluate(string expression, ScriptContext context) => EvaluateExpression(expression, context).AsString();
@@ -377,11 +377,11 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     {
         if (string.IsNullOrWhiteSpace(code)) return null;
         var script = GetScript(code);
-        ReportDiagnostics(script, context.Source);
+        var root = Runnable(script, context.Source);
         var frame = new ExecutionFrame(context, null) { IsFunction = true, AbortGeneration = AbortGeneration };
         try
         {
-            var run = Interpreter.RunBlockAsync(script.Root, frame);
+            var run = Interpreter.RunBlockAsync(root, frame);
             if (!run.IsCompleted)
             {
                 Track(run.AsTask());
@@ -518,11 +518,11 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
             SendCommand(input, null);
             return Task.CompletedTask;
         }
-        ReportDiagnostics(script, null);
+        var root = Runnable(script, null);
         var frame = RootFrame(context ?? new ScriptContext());
         frame.OutputWindow = window;
         frame.Label = "command line";
-        return Track(RunRootAsync(script.Root, frame));
+        return Track(RunRootAsync(root, frame));
     }
 
     /// <summary>True when the line's first word is a #command or an alias (the smart command line then reports a syntax error).</summary>
@@ -820,7 +820,18 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
         if (!Options.ReportSyntaxErrors || !script.HasErrors) return;
         if (_reported.TryGetValue(script, out _)) return;
         _reported.Add(script, true);
-        foreach (var d in script.Errors) ReportError($"{Describe(source)}syntax {d}");
+        foreach (var d in script.Errors) ReportError($"{Describe(source)}syntax {d} (not run)");
+    }
+
+    /// <summary>
+    /// The statements to run of a script, after reporting its syntax errors. A script that does not compile does not run at
+    /// all, as in cMUD 3.34: an unknown function anywhere on a line stops the whole line, and #ALIAS with such a body
+    /// creates nothing.
+    /// </summary>
+    internal ScriptBlock Runnable(ParsedScript script, SettingItem? source)
+    {
+        ReportDiagnostics(script, source);
+        return script.HasErrors ? ScriptBlock.Empty : script.Root;
     }
 
     internal void ReportError(string message)
@@ -1301,8 +1312,7 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
         try
         {
             var script = GetScript(fn.Script);
-            ReportDiagnostics(script, fn);
-            var run = Interpreter.RunBlockAsync(script.Root, frame);
+            var run = Interpreter.RunBlockAsync(Runnable(script, fn), frame);
             if (run.IsCompleted) run.GetAwaiter().GetResult();
             else Track(run.AsTask());
             return frame.Result ?? ZValue.Null;

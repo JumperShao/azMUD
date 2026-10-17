@@ -145,17 +145,19 @@ public sealed class ObjectTests : ScriptTestBase
         Assert.Equal("Zugg", EvalText("@rec.name"));
         Run("rec.hp = 50");
         Assert.Equal("50", EvalText("@rec.hp"));
-        // Parentheses after a field, and a dot after a plain value, stay text.
+        // Parentheses after a field stay text; a key on a plain value is "" (cMUD 3.34).
         Run("#VAR who Bob;#SHOW @rec.name(s) @who.How are you");
-        Assert.Equal(["Zugg(s) Bob.How are you"], Host.Shown);
+        Assert.Equal(["Zugg(s)  are you"], Host.Shown);
         AssertNoErrors();
     }
 
     [Fact]
     public void AmpersandAndRecordNumbersAreTextWithoutADatabase()
     {
+        // cMUD 3.34 reads &D as a field even inside a word, "" with no database (R&D is "R", a&&b is "a&"); text sent to
+        // the MUD keeps &xxx.
         Run("#SHOW R&D @20.Hit a&&b");
-        Assert.Equal(["R&D @20.Hit a&&b"], Host.Shown);
+        Assert.Equal(["R @20.Hit a&"], Host.Shown);
         Run("say tom &jerry");
         Assert.Equal(["say tom &jerry"], Host.Sent);
         Assert.Equal("1", EvalText("1 && 1"));

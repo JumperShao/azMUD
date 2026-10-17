@@ -114,7 +114,7 @@ internal static partial class FunctionRegistrations
             return c.Text(1);
         });
 
-        NotApplicable("handle", "native window handles (HWND) only exist on Windows; zMUD plugins used them and aMUD has no plugin API");
+        F("handle", _ => 0, "always 0: native window handles (HWND) only exist on Windows; zMUD plugins used them and aMUD has no plugin API");
         NotApplicable("mss", "the Microsoft Script Control (VBScript, JScript) is a Windows-only ActiveX component; use #LUA or zScript");
         NotApplicable("gsl", "GSL is Simutronics' retired proprietary protocol (current Simutronics games use their XML protocol); it is not documented, so no client can decode it");
     }
@@ -191,10 +191,10 @@ internal static partial class FunctionRegistrations
         string Once(string s) => c.Evaluator.Render(c.Engine.GetTemplate(s), c.Frame);
         switch (level)
         {
-            case -1:
-                return ExpandBrackets(c, text, angle: true, square: true);
-            case -3:
-                return ExpandBrackets(c, text, angle: true, square: false);
+            // cMUD 3.34 no longer has zMUD's <> and [] expansions: -1 and -3 leave them as written. In an expression the
+            // references in the text are expanded once (%expand("v <@a> [@a+1]",-1) is "v <5> [5+1]"); in text nothing is.
+            case -1 or -3:
+                return c.Evaluator.InText ? text : Once(text);
             case -2:
                 return Once(text);
             case > 0:
@@ -211,45 +211,6 @@ internal static partial class FunctionRegistrations
         }
     }
 
-    /// <summary>The matching close bracket (nesting counted), or -1.</summary>
-    private static int FindClose(string s, int open, char openChar, char closeChar)
-    {
-        var depth = 0;
-        for (var i = open; i < s.Length; i++)
-        {
-            if (s[i] == '~') { i++; continue; }
-            if (s[i] == openChar) depth++;
-            else if (s[i] == closeChar && --depth == 0) return i;
-        }
-        return -1;
-    }
-
-    /// <summary>zMUD's <c>&lt;text&gt;</c> (expanded) and <c>[expression]</c> (evaluated) syntax.</summary>
-    private static string ExpandBrackets(FunctionContext c, string text, bool angle, bool square)
-    {
-        var sb = new StringBuilder();
-        for (var i = 0; i < text.Length; i++)
-        {
-            var ch = text[i];
-            var close = ch == '<' && angle ? '>' : ch == '[' && square ? ']' : '\0';
-            if (close != '\0')
-            {
-                var end = FindClose(text, i, ch, close);
-                if (end > i)
-                {
-                    var inner = text[(i + 1)..end];
-                    sb.Append(ch == '<'
-                        ? c.Evaluator.Render(c.Engine.GetTemplate(inner), c.Frame)
-                        : c.Engine.GetExpression(inner) is { } e ? c.Evaluator.Eval(e, c.Frame).AsString() : inner);
-                    i = end;
-                    continue;
-                }
-            }
-            sb.Append(ch);
-        }
-        return sb.ToString();
-    }
-
     /// <summary>
     /// %colorsyntax(s): converts ANSI colours in <paramref name="c"/>'s text to the MUD's colour-code syntax. The codes
     /// are the <c>colstxFore0..15</c>/<c>colstxBack0..7</c> preferences, else the profile's MUD colour codes
@@ -263,7 +224,7 @@ internal static partial class FunctionRegistrations
     /// %pref(id[, value]): the UI's preferences come first (<see cref="IClientUi.Preference"/>: the application's
     /// preferences registry, which stores, applies and re-applies them). An id the UI does not know is one the engine
     /// may own (special characters, tick timer, history size, word wrap, parsing), else it is only kept in the profile
-    /// options as <c>pref.id</c>, so it reads back. Returns the previous value.
+    /// options as <c>pref.id</c>, so it reads back. Returns the value after the call (cMUD 3.34).
     /// </summary>
     private static ZValue Preference(FunctionContext c)
     {

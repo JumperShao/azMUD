@@ -78,8 +78,10 @@ internal sealed class Evaluator
             case VariableExpr v:
                 return ApplyKeys(ReadVariable(v.Path, f, textContext), v.Keys, f);
             case DbFieldExpr db:
+                // With no database open &field is "" (cMUD 3.34); an unknown field stays as written.
                 return ScriptServices.For(_engine).Database.TryGetField(db.Field, out var field)
                     ? ApplyKeys(field, db.Keys, f)
+                    : ScriptServices.For(_engine).Database.Open.Count == 0 ? ZValue.Empty
                     : ZValue.FromString("&" + db.Field + KeysText(db.Keys, f));
             case IndirectVariableExpr iv:
                 return ApplyKeys(ReadVariable(Render(iv.Name, f).Trim(), f, textContext), iv.Keys, f);
@@ -159,14 +161,14 @@ internal sealed class Evaluator
     }
 
     /// <summary>The key segments as text (<c>.key</c>, <c>.method(args)</c>), for references that are kept literally.</summary>
-    private string KeysText(IReadOnlyList<KeySegment> keys, ExecutionFrame f)
+    private string KeysText(IReadOnlyList<KeySegment> keys, ExecutionFrame f, bool withArgs = true)
     {
         if (keys.Count == 0) return "";
         var sb = new StringBuilder();
         foreach (var k in keys)
         {
             sb.Append('.').Append(k.Literal ?? Eval(k.Dynamic!, f).AsString());
-            if (k.ArgsText is { } args) sb.Append('(').Append(Render(_engine.GetTemplate(args), f)).Append(')');
+            if (withArgs && k.ArgsText is { } args) sb.Append('(').Append(Render(_engine.GetTemplate(args), f)).Append(')');
         }
         return sb.ToString();
     }
@@ -223,8 +225,9 @@ internal sealed class Evaluator
                 // "@rec.name(s)" on a record: the parentheses are text.
                 return ZValue.FromString(member.AsString() + "(" + Render(_engine.GetTemplate(k.ArgsText), f) + ")" + KeysText(keys.Skip(i + 1).ToList(), f));
             }
-            // Not a record or list: the dot was ordinary text (e.g. "@name.How are you").
-            return ZValue.FromString(original.AsString() + KeysText(keys, f));
+            // Not a record or list. cMUD 3.34: a value with a key it does not have is "" (@zv.x with zv = hi), and an
+            // empty or undefined one keeps the key as text without a method's arguments (@nomsg.Add(2,3) is ".Add").
+            return original.IsEmpty ? ZValue.FromString(KeysText(keys, f, withArgs: false)) : ZValue.Empty;
         }
         return value;
     }
@@ -269,7 +272,8 @@ internal sealed class Evaluator
 
     public static ZValue Unary(UnaryOp op, ZValue v)
     {
-        if (op == UnaryOp.Not) return ZValue.FromBool(!v.AsBool());
+        // NOT tests the whole number (cMUD 3.34: !4294967296 is 0), where conditions test its low 32 bits.
+        if (op == UnaryOp.Not) return ZValue.FromBool(v.TryGetNumber(out var num) ? num.AsDouble == 0 : !v.AsBool());
         var n = v.AsNumber();
         return n.IsFloat ? ZValue.FromFloat(-n.Float) : ZValue.FromInteger(unchecked(-n.Integer));
     }
@@ -278,10 +282,17 @@ internal sealed class Evaluator
     {
         switch (b.Op)
         {
+            // When the left side decides, cMUD 3.34 gives the left side itself: `abc or 0` is abc, `"" and 1` is "".
             case BinaryOp.And:
-                return ZValue.FromBool(Eval(b.Left, f).AsBool() && Eval(b.Right, f).AsBool());
+            {
+                var l = Eval(b.Left, f);
+                return l.AsBool() ? ZValue.FromBool(Eval(b.Right, f).AsBool()) : l;
+            }
             case BinaryOp.Or:
-                return ZValue.FromBool(Eval(b.Left, f).AsBool() || Eval(b.Right, f).AsBool());
+            {
+                var l = Eval(b.Left, f);
+                return l.AsBool() ? l : ZValue.FromBool(Eval(b.Right, f).AsBool());
+            }
             case BinaryOp.Match or BinaryOp.NotMatch:
             {
                 // cMUD 3.34: =~ gives the position of the match (1-based), 0 when it does not match.
@@ -324,9 +335,8 @@ internal sealed class Evaluator
                 _ => cmp >= 0,
             });
         }
-        var divisor = Number(b.Right, r);
-        if (b.Op is BinaryOp.Divide or BinaryOp.Modulo && divisor.AsDouble == 0) return ZValue.FromInteger(0);
-        return Arith(b.Op, Number(b.Left, l), divisor);
+        if (b.Op == BinaryOp.Subtract && IsQuotedLiteral(b.Right)) return ZValue.FromInteger(0); // 7-"2" is 0
+        return Arith(b.Op, Number(b.Left, l), Number(b.Right, r));
     }
 
     /// <summary>Applies a binary operator to two values.</summary>
@@ -356,6 +366,8 @@ internal sealed class Evaluator
                 if (!l.TryGetNumber(out var la) || !r.TryGetNumber(out var ra))
                     return ZValue.FromString(l.AsString() + r.AsString());
                 return Arith(op, la, ra);
+            case BinaryOp.Subtract when !r.IsNumeric:
+                return ZValue.FromInteger(0); // cMUD 3.34: 5-abc is 0 (abc-5 is -5)
         }
         return Arith(op, l.AsNumber(), r.AsNumber());
     }
@@ -370,8 +382,9 @@ internal sealed class Evaluator
                 BinaryOp.Add => ZValue.FromFloat(x + y),
                 BinaryOp.Subtract => ZValue.FromFloat(x - y),
                 BinaryOp.Multiply => ZValue.FromFloat(x * y),
-                BinaryOp.Divide => y == 0 ? throw new ZScriptRuntimeException("Division by zero") : ZValue.FromFloat(x / y),
-                BinaryOp.Modulo => y == 0 ? throw new ZScriptRuntimeException("Division by zero") : ZValue.FromFloat(x % y),
+                // Dividing by zero gives 0, as cMUD 3.34 does (5/0, 5\0 and 5.0/0 are 0).
+                BinaryOp.Divide => y == 0 ? ZValue.FromInteger(0) : ZValue.FromFloat(x / y),
+                BinaryOp.Modulo => y == 0 ? ZValue.FromInteger(0) : ZValue.FromFloat(x % y),
                 _ => ZValue.Null,
             };
         }
@@ -381,8 +394,8 @@ internal sealed class Evaluator
             BinaryOp.Add => ZValue.FromInteger(unchecked(i + j)),
             BinaryOp.Subtract => ZValue.FromInteger(unchecked(i - j)),
             BinaryOp.Multiply => ZValue.FromInteger(unchecked(i * j)),
-            BinaryOp.Divide => j == 0 ? throw new ZScriptRuntimeException("Division by zero") : ZValue.FromInteger(j == -1 ? unchecked(-i) : i / j),
-            BinaryOp.Modulo => j == 0 ? throw new ZScriptRuntimeException("Division by zero") : ZValue.FromInteger(j == -1 ? 0 : i % j),
+            BinaryOp.Divide => j == 0 ? ZValue.FromInteger(0) : ZValue.FromInteger(j == -1 ? unchecked(-i) : i / j),
+            BinaryOp.Modulo => j == 0 ? ZValue.FromInteger(0) : ZValue.FromInteger(j == -1 ? 0 : i % j),
             _ => ZValue.Null,
         };
     }
@@ -464,13 +477,25 @@ internal sealed class Evaluator
                     RenderInto(sb, b.Inner, f, mud);
                     if (mud) sb.Append('}');
                     break;
+                case ExprPart { Expression: DbFieldExpr db } when mud && ScriptServices.For(_engine).Database.Open.Count == 0:
+                    // Text sent to the MUD keeps &xxx when no database is open (cMUD 3: "keeps &xxx text").
+                    sb.Append('&').Append(db.Field).Append(KeysText(db.Keys, f));
+                    break;
                 case ExprPart { Expression: VariableExpr v } when mud && IsUndefined(v, f):
                     // Text sent to the MUD keeps an @name that is no variable, as cMUD does: "say someone@example.com" sends
                     // just that (a #command's arguments still expand it to nothing).
                     sb.Append(_engine.Profile.Syntax.VariableChar).Append(v.Path).Append(KeysText(v.Keys, f));
                     break;
                 case ExprPart e:
-                    sb.Append(Eval(e.Expression, f, textContext: true).AsString());
+                    _templateDepth++;
+                    try
+                    {
+                        sb.Append(Eval(e.Expression, f, textContext: true).AsString());
+                    }
+                    finally
+                    {
+                        _templateDepth--;
+                    }
                     break;
             }
         }
@@ -481,9 +506,28 @@ internal sealed class Evaluator
         v.Path.Length > 0 && !char.IsAsciiDigit(v.Path[0]) && _engine.Variables.Find(v.Path, f) is null && _engine.FindFunction(v.Path, f) is null;
 
     /// <summary>The value of a template: the typed value of a single reference, else the expanded string.</summary>
+    /// <summary>
+    /// True while a reference inside text is evaluated (<c>#WRITE 1 {[%literal(@x)]}</c>), as opposed to an expression
+    /// (<c>zr = %literal(@x)</c>). cMUD 3.34's %literal and %expand(text,-1) differ between the two.
+    /// </summary>
+    public bool InText => _templateDepth > 0;
+
+    private int _templateDepth;
+
     public ZValue TemplateValue(TextTemplate t, ExecutionFrame f)
     {
-        if (t.SingleExpression is { } single) return Eval(single, f, textContext: true);
+        if (t.SingleExpression is { } single)
+        {
+            _templateDepth++;
+            try
+            {
+                return Eval(single, f, textContext: true);
+            }
+            finally
+            {
+                _templateDepth--;
+            }
+        }
         if (t.Parts is [BracedPart b]) return TemplateValue(b.Inner, f);
         return ZValue.FromString(Render(t, f));
     }
@@ -494,7 +538,7 @@ internal sealed class Evaluator
     public string ArgText(Arg a, ExecutionFrame f) => a.Form switch
     {
         ArgForm.Value => a.Raw,
-        ArgForm.Quoted => ScriptParser.DecodeQuoted(a.Content, 0, a.Content.Length, '~'),
+        ArgForm.Quoted => ScriptParser.DecodeQuoted(a.Content, 0, a.Content.Length),
         ArgForm.Brace => Render(a.ContentTemplate, f),
         _ => InBareArg(a, true, () => Render(a.Template, f)).AsString(),
     };
@@ -528,19 +572,36 @@ internal sealed class Evaluator
                     if (pe is not RecordedExpr) f.RecordExpression([value]); // (expr) arguments: %exp is its value
                     return value;
                 }
-                return ZValue.FromString(Render(a.Template, f));
+                // Not an expression: the text inside the parentheses (cMUD 3.34: zr = (1 & 0) stores "1 & 0").
+                return ZValue.FromString(Render(_engine.GetTemplate(a.Content), f));
             default:
                 if (a.Expression is { } e) return InBareArg(a, commandArg, () => Eval(e, f));
                 return ArgValue(a, f, commandArg);
         }
     }
 
-    public bool ArgBool(Arg a, ExecutionFrame f) => ArgExpr(a, f).AsBool();
+    public bool ArgBool(Arg a, ExecutionFrame f)
+    {
+        _conditionDepth++;
+        try
+        {
+            return ArgExpr(a, f).AsBool();
+        }
+        finally
+        {
+            _conditionDepth--;
+        }
+    }
+
+    /// <summary>True while a condition (#IF, #WHILE...) is evaluated: cMUD 3.34's %literal keeps its text there.</summary>
+    public bool InCondition => _conditionDepth > 0;
+
+    private int _conditionDepth;
 
     /// <summary>A raw-kind argument (Pattern, Literal, VarName...): the text inside braces/quotes, unexpanded.</summary>
     public static string ArgRaw(Arg a) => a.Form switch
     {
-        ArgForm.Quoted => ScriptParser.DecodeQuoted(a.Content, 0, a.Content.Length, '~'),
+        ArgForm.Quoted => ScriptParser.DecodeQuoted(a.Content, 0, a.Content.Length),
         ArgForm.Brace => a.Content,
         _ => a.Raw,
     };
@@ -560,8 +621,8 @@ internal sealed class Evaluator
     {
         if (a.Raw.Length == 0) return ZValue.Null;
         if (kind.IsRaw())
-            return a.IsQuoted ? ScriptParser.DecodeQuoted(a.Raw, 1, a.Raw.Length - 1, '~') : a.Raw;
-        if (a.IsQuoted) return ScriptParser.DecodeQuoted(a.Raw, 1, a.Raw.Length - 1, '~');
+            return a.IsQuoted ? ScriptParser.DecodeQuoted(a.Raw, 1, a.Raw.Length - 1) : a.Raw;
+        if (a.IsQuoted) return ScriptParser.DecodeQuoted(a.Raw, 1, a.Raw.Length - 1);
         if (kind.IsExpression())
         {
             if (a.Expression is { } e) return Eval(e, f);

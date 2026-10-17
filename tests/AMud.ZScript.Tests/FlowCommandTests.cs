@@ -321,10 +321,11 @@ public sealed class FlowCommandTests : ScriptTestBase
     }
 
     [Fact]
-    public void UnknownCommandWarnsOnce()
+    public void UnknownCommandStopsTheLine()
     {
-        Run("#frobnicate 1;#frobnicate 2");
+        Run("#frobnicate 1;#say ran");
         Assert.Single(Host.Errors, e => e.Contains("Unknown command #FROBNICATE"));
         Assert.Empty(Host.Sent);
+        Assert.Empty(Host.Echoes);
     }
 }

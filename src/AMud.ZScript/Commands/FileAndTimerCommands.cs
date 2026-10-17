@@ -21,10 +21,13 @@ internal static partial class CommandRegistrations
         {
             if (c.Count == 0)
             {
-                foreach (var (slot, path) in c.Engine.Files.OpenFiles()) c.Echo($"{slot}: {path}");
+                foreach (var (open, path) in c.Engine.Files.OpenFiles()) c.Echo($"{open}: {path}");
                 return Flow.Normal;
             }
-            if (!c.Engine.Files.Open((int)c.Expr(0).AsInteger(), c.Text(1))) c.Warn($"cannot open \"{c.Text(1)}\" (files must be inside the data directory)");
+            var slot = (int)c.Expr(0).AsInteger();
+            if (!c.Engine.Files.Open(slot, c.Text(1))) c.Warn($"cannot open \"{c.Text(1)}\" (files must be inside the data directory)");
+            // cMUD 3.34 shows "Opened <file> as file 1" (and #CLOSE "Closed <file> on file 1"), which %line then reads.
+            else if (c.Engine.Files.PathOf(slot) is { } path) c.Echo($"Opened {path} as file {slot}");
             return Flow.Normal;
         });
         Reg("WRITE", c =>
@@ -38,7 +41,10 @@ internal static partial class CommandRegistrations
             var target = c.Expr(0);
             if (target.IsInteger)
             {
-                c.Engine.Files.Close((int)target.AsInteger());
+                var slot = (int)target.AsInteger();
+                var path = c.Engine.Files.PathOf(slot);
+                c.Engine.Files.Close(slot);
+                if (path is not null) c.Echo($"Closed {path} on file {slot}");
                 return Flow.Normal;
             }
             var window = c.Text(0).Trim();
@@ -164,7 +170,8 @@ internal static partial class CommandRegistrations
         });
         Reg("SHOWARR", c =>
         {
-            var list = c.Engine.GetVariable(c.Raw(0).Trim().TrimStart('@')).AsList();
+            var value = c.Engine.GetVariable(c.Raw(0).Trim().TrimStart('@'));
+            var list = value.ArrayItems ?? value.AsList();
             c.Echo($"{c.Raw(0).Trim()}: {list.ArrayText()}");
             return Flow.Normal;
         });

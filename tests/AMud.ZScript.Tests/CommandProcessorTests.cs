@@ -292,21 +292,24 @@ public sealed class CommandProcessorTests : ScriptTestBase
     [Fact]
     public void SyntaxErrorsAreReportedOnce()
     {
-        Run("#alias bad {#if (1 +) {x}}");
+        // A setting whose script does not compile (here one loaded as it is, not made by #ALIAS) reports once and does not run.
+        Profile.Root.Add(new Alias { Name = "bad", Script = "#say ran;#if (1 +) {x}" });
+        Engine.SettingsChanged(null);
         Input("bad");
         var count = Host.Errors.Count(e => e.Contains("syntax"));
         Input("bad");
         Input("bad");
         Assert.Equal(count, Host.Errors.Count(e => e.Contains("syntax")));
         Assert.Contains(Host.Errors, e => e.Contains("Alias \"bad\"") && e.Contains("line 1"));
+        Assert.DoesNotContain("ran", Host.Echoes);
     }
 
     [Fact]
     public void RuntimeErrorsNameTheSetting()
     {
-        Run("#alias divide {#var x (1/0)}");
-        Input("divide");
-        Assert.Contains(Host.Errors, e => e.Contains("Alias \"divide\"") && e.Contains("Division by zero"));
+        Run("#alias query {#var x %sql(nosuchdb,\"select 1\")}");
+        Input("query");
+        Assert.Contains(Host.Errors, e => e.Contains("Alias \"query\"") && e.Contains("nosuchdb"));
     }
 
     [Fact]

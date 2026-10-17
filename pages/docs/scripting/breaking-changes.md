@@ -89,6 +89,34 @@ was silent or said otherwise.
   [[%line]] for the whole line.
 - **`%i` is the outermost loop's counter and `%j` the next one in**, for [[#LOOP]] and [[#FORALL]]. *Look for* nested
   loops that use `%i` for the inner loop; use `%j` there.
+- **A line that does not compile does not run at all.** An unknown function (`%nosuch()`), an unknown `#command`, a `!`
+  right after a value (`zr = abc !x`, and so `"abc" !~ "z"`), an argument that is only `=`, `=~`, `||` or `not`
+  (`#VAR v 1 = yes`), or a condition that starts with `.` (`#IF (.5)`) stops the whole line or script, and is reported.
+  Before, aMUD ran the rest. `#ALIAS` with such a body creates nothing. A command line whose first word is not a command
+  or alias is still sent to the MUD as typed (the smart command line).
+- **Numbers are added up when the expression compiles**: `abc+1+2` is `abc3` and `1+2+abc+3+4` is `3abc7` (before,
+  `abc12` and `3abc34`). Variables are not: with `n` = 5, `abc+@n+1` is `abc51`.
+- **AND and OR give the left side when it decides**: `abc or 0` is `abc`, `off or no` is `off`, `"" and 1` is "",
+  `4294967296 and 1` is `4294967296`. Otherwise they give 1 or 0, as before.
+- **A condition tests the low 32 bits of a whole number**: `#IF (4294967296)` and `%if(4294967296,a,b)` take the false
+  branch. `!4294967296` is still 0.
+- **A single `&` or `|` is AND or OR inside a condition** ([[#IF]], [[#WHILE]], [[#UNTIL]]): `#IF (1 & 0)` is false.
+  Elsewhere it is text: `zr = 1 & 0` stores `1 & 0`.
+- **Text that is not an expression stays text, as cMUD keeps it**: a word that starts with a letter goes on through a
+  hyphen (`abc-def`, `a-1`); a value that starts with `.` is stored as written (`zr = .5+.5`); `zr = (1 & 0)` stores
+  `1 & 0`; and before its first `|` such text loses its space (`zr = a b | c` stores `a b| c`).
+- **Dividing by zero gives 0** (`5/0`, `5.0/0`), with no error. `X - Y` is 0 when `Y` is not a number (`5-abc`,
+  `7-"2"`); a text `X` counts as 0.
+- **Inside quotes `~` is plain text**: `"a~b"` is `a~b`, and `"a~"b"` is `a~` followed by `b"`. Outside quotes it still
+  escapes the next character.
+- **`%%` is kept as written** (`50%%` stays `50%%`; before, it gave `50%`).
+- **`&name` is a database field even inside a word**: with no database open `R&D` is `R` and `a&&b` is `a&`. Text sent to
+  the MUD still keeps `&name` when no database is open.
+- **A key on a value that does not have it is empty**: `@who.How are you` is ` are you` when `@who` is `Bob`. A
+  variable that does not exist keeps the key as text, without a method's arguments (`@nomsg.Add(2,3)` is `.Add`).
+  `%{i}.corpse` still gives `1.corpse`.
+- **A variable name is looked up in the root class, then in the classes starting with the last one created**, as
+  cMUD's help says. Before, aMUD took the first class in the tree.
 
 ### Functions and commands (checked against cMUD 3.34 itself)
 
@@ -114,6 +142,22 @@ was silent or said otherwise.
 - `#VAR zr 1 and 0` takes the extra words as the default value and class (class `0` is no class), so it sets `zr` to 1.
 - `#EXEC {#WRITE 1 {two words}}` keeps the inner braces.
 - `[%w ]` and the other wildcards work inside a trigger range: `^name ([%w ]) end$`.
+- [[#FILE]] shows `Opened <file> as file 1` and [[#CLOSE]] `Closed <file> on file 1`. [[%line]], `%line2` and
+  `%line3` count every line shown, local echoes such as `#SAY` text included.
+- [[%hexnum]] counts a character that is not a hex digit as -1 and gives the low 32 bits (`%hexnum(g)` is 4294967295,
+  `%hexnum(12g)` 287); [[%format]] has `&x` (hexadecimal) and gives "" for a `&` that starts no field; [[%bitshift]]
+  shifts right logically.
+- [[%array]] makes an array that reads `<Array>` and is one item to the list functions; the `%arr*` functions take the
+  variable's name and give "" for one that does not exist.
+- [[%priority]] of a setting that does not exist is -1; [[%class]] with a type is "" for one that does not exist;
+  [[%btnenable]] of a missing button is ""; [[%tick]] is "" while the tick timer is off; [[%handle]] is 0;
+  `%sessionnum` counts from 0.
+- [[%sum]] is "" with no database open, even for a list; [[%norm]] rounds in single precision (`%norm(1.0/3.0)` is
+  0.333332985639572); [[%item]] of a record gives its `key=value` text.
+- [[%expand]] with level -1 or -3 no longer evaluates `<...>` and `[...]` (cMUD 3.34 removed them); in an expression it
+  expands the references once. [[%literal]] expands its argument in an assignment, and keeps it as written elsewhere.
+- With no map open the mapper's room, zone and walk functions ([[%roomnum]], [[%numzones]], [[%walkactive]]...) are "".
+  [[%pathreverse]] drops characters that are not directions (`%pathreverse(2fb)` is "" with no f or b direction).
 
 ### Smaller changes
 
@@ -146,6 +190,10 @@ These differences are deliberate. A cMUD script that depends on them needs a cha
 - **[[#LAUNCH]] opens web pages, folders and documents with their default program, and never runs programs.**
 - **[[#SQLDB]] opens SQLite databases in aMUD's data folder only.**
 - **Lua is Lua 5.4**, with aMUD's `amud` library; see [Lua scripting](lua.md).
+- **aMUD has functions cMUD 3.34 does not**: [[%reverse]], [[%trunc]], [[%date]], [[%connected]] and aMUD's other
+  extensions, [[%json]] conversion (cMUD 3.34 returns its argument unchanged), [[%addkey]] with several pairs (cMUD
+  uses the first), [[%subregex]]'s `(?...)` conditionals and [[%colorsyntax]]'s colour codes. In cMUD a line that uses
+  a function it does not have does not compile.
 
 For everything else, each command's and function's reference page has a **Differences from cMUD** section listing what
 aMUD does differently, including cases where cMUD's own documentation is unclear and aMUD made a choice.

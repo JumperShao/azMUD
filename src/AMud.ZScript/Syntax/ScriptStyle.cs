@@ -62,7 +62,7 @@ public static class ScriptStyle
                 i = next;
                 continue;
             }
-            if (c == '"' && Scan.QuoteClose(s, i, end, escape) is var q and > 0)
+            if (c == '"' && Scan.QuoteClose(s, i, end) is var q and > 0)
             {
                 sb.Append(s, i, q + 1 - i);
                 i = q + 1;

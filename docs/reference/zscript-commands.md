@@ -753,7 +753,7 @@ Entry layout:
 
 **Semantics**
 
-- Closes a file opened with `#FILE`.
+- Closes a file opened with `#FILE`, and shows `Closed <file> on file 1` (VERIFIED in cMUD 3.34).
 - Given a window name instead of a file number, it closes that window.
 - UNVERIFIED how a numeric window name is disambiguated. The DB kind is `FileNumber`, so a numeric value is a file.
 
@@ -1670,7 +1670,7 @@ Entry layout:
 
 **Semantics**
 
-- Opens a file for reading and writing. There are 10 file slots:
+- Opens a file for reading and writing, and shows `Opened <file> as file 1` (VERIFIED in cMUD 3.34; `%line` then reads that line). There are 10 file slots:
   - **1-5** are text files, read sequentially or appended to.
   - **6-10** are "string record files", read and written randomly by record number.
 - Opening an already-open slot closes the previous file.
@@ -2079,7 +2079,7 @@ Entry layout:
 **Semantics**
 
 - Evaluates the expression. If true (non-zero), the true-command runs; otherwise the optional false-command runs.
-- Expressions may contain variables, operators, and functions.
+- Expressions may contain variables, operators, and functions. In a condition (also #WHILE and #UNTIL) a single `&` or `|` is AND or OR as in zMUD (`#IF (1 & 0)` is false), and a whole number is tested on its low 32 bits (`#IF (4294967296)` is false) (VERIFIED in cMUD 3.34). A condition that starts with `.` does not compile (`#IF (.5)`), so the line does not run.
 - With `=~`/`LIKE`, captured sub-patterns are available through `%pat(n)`.
 - Minimum abbreviation `#I`.
 - Logical operators are short-circuit ("Expression optimization").
@@ -4965,6 +4965,7 @@ Alternatives: `varname = value`, `varname := value`.
   - Bare and parenthesized values are Auto-typed.
 - *defaultval* is the value restored at load or `#RESET`. `_nodef` or omitting it means no default.
 - *classname* is the class to create the variable in. Class `0` means no class, as in `#CLASS 0`.
+- An argument that is only an operator does not compile, so the line does not run: `#VAR zr 1 = yes`, `#VAR zr not 1`, `#VAR zr 0 || 3` (VERIFIED in cMUD 3.34; `#VAR zr 1 > 9` and `#VAR zr 1 && 2` set `zr` to 1).
 - Extra words after a bare value are these arguments, not part of the value: `#VAR zr 1 and 0` sets `zr` to 1 (default `and`, class `0`), and `#VAR zr2 hello world foo` sets `zr2` to `hello` and creates class `foo` (VERIFIED in cMUD 3.34).
 - A function call as the bare value keeps the spaces of its unquoted arguments: `#VAR zr %upper(a b)` is `A B`, where `zr = %upper(a b)` is `AB` (VERIFIED; language reference §4).
 - With no arguments, all variables are listed. With only a name, its value is shown; v3 shows the JSON form for lists and tables.

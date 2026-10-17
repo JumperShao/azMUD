@@ -37,7 +37,7 @@ public sealed class FunctionCoverageATests : ScriptTestBase
     [InlineData("%bitshift(2,1)", "4")]
     [InlineData("%bitshift(2,-1)", "1")]
     [InlineData("%bitshift(1,4)", "16")]
-    [InlineData("%bitshift(-8,-1)", "-4")]
+    [InlineData("%bitshift(-8,-1)", "9223372036854775804")] // a logical shift in cMUD 3.34 (which prints this number as 9223372036854772G00)
     [InlineData("%bittest(4,3)", "1")]
     [InlineData("%bittest(0,3)", "0")]
     [InlineData("%bittest(5,1)", "1")]
@@ -91,19 +91,21 @@ public sealed class FunctionCoverageATests : ScriptTestBase
     [Fact]
     public void Array_BuildsArray()
     {
-        Assert.Equal("3", EvalText("%numitems(%array(a,b,c))"));
-        Assert.Equal("b", EvalText("%item(%array(a,b,c),2)"));
+        // cMUD 3.34: %array makes a COM array, which reads <Array> and is one item to the list functions.
+        Assert.Equal("<Array>", EvalText("%array(a,b,c)"));
+        Assert.Equal("1", EvalText("%numitems(%array(a,b,c))"));
+        Assert.Equal("", EvalText("%item(%array(a,b,c),2)"));
     }
 
     [Fact]
     public void BtnEnable_ReadsAndSetsAButton()
     {
-        // %btnenable(button [, value]): the number counts from 1, or the ID; 0 disables; no such button gives 0.
+        // %btnenable(button [, value]): the number counts from 1, or the ID; 0 disables; no such button gives "" (cMUD 3.34).
         Run("#BUTTON 1 North {n}");
         Run("#BUTTON 2 South {s}");
         Assert.Equal("2", EvalText("%numbuttons"));
-        Assert.Equal("0", EvalText("%btnenable(9)"));
-        Assert.Equal("0", EvalText("%btnenable(Nope)"));
+        Assert.Equal("", EvalText("%btnenable(9)"));
+        Assert.Equal("", EvalText("%btnenable(Nope)"));
         Assert.Equal("1", EvalText("%btnenable(1)"));
         Assert.Equal("0", EvalText("%btnenable(1,0)"));
         Assert.False(Profile.All<Button>().First().Enabled);
