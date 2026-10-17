@@ -765,7 +765,7 @@
                          v:StatusHint.Text="Drawn next to the link's stubs when Draw Link is off (a link across the map)" />
                 <TextBlock Grid.Row="2" Classes="label" Text="Door" />
                 <TextBox Grid.Row="2" Grid.Column="1" x:Name="DoorNameBox" Text="{Binding DoorName}" PlaceholderText="the door's name"
-                         v:StatusHint.Text="The door's name (%1 of the door command); a name makes the link a door" />
+                         v:StatusHint.Text="The door's name (%2 of the door command; %1 is the direction); a name makes the link a door" />
                 <TextBlock Grid.Row="3" Classes="label" Text="Kind" />
                 <ComboBox Grid.Row="3" Grid.Column="1" x:Name="LinkKindBox" ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}"
                           HorizontalAlignment="Stretch" v:StatusHint.Text="The link's kind (the map's link kinds: normal, door, locked door…)">
@@ -786,7 +786,7 @@
         <Grid ColumnDefinitions="Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="12" VerticalAlignment="Top" Margin="0,18,0,0">
           <TextBlock Classes="label" Text="Room type" />
           <ComboBox Grid.Column="1" Grid.ColumnSpan="3" x:Name="KindBox" ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" HorizontalAlignment="Stretch"
-                    v:StatusHint.Text="The room's kind: its default colour, and what %roomkind returns">
+                    v:StatusHint.Text="The room's kind: its default colour, and what %roomtype returns">
             <ComboBox.ItemTemplate>
               <DataTemplate x:DataType="mm:MapRoomKind">
                 <TextBlock Text="{Binding Name}" />

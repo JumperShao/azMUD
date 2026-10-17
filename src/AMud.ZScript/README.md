@@ -412,5 +412,5 @@ The commands create and use the Core settings model directly:
 | Only SQLite SQL connections. | The other #SQLDB protocols were CMUDPro's remote database drivers. |
 | `%roommob` and `%roomobj` are kept in memory only. | The cMUD 3 map database has no column for them. |
 | `#CONFIG name` reads `name.zfg` from the map's folder as mapper ini keys (`[Options]`, `[Config]` or no section). | The .zfg format is undocumented; only the file name is used, so scripts cannot reach other folders. |
-| `%maplocked` only locks editing in the map view. | Scripts can still edit the map; the lock follows the mode (locked in Follow mode) until set. |
+| `%maplocked` only locks editing in the map view. | Scripts cannot edit a locked map either (the lock follows the mode, locked in Follow mode, until set), except portal state: `%portalenable`, `%portalenabled`, `#PORTAL` and `#UNPORTAL`. |
 | With a map loaded, slow walks (#SLOW and slow #WALK) send the next step on the MUD prompt. | This follows the cMUD help; a MUD that never sends a GA/EOR prompt needs `#OK 1`. |

@@ -347,7 +347,7 @@ public partial class MapPanel : UserControl
             items.Add(Item("Centre on My Location", () => vm.CenterOnMeCommand.Execute(null)));
             items.Add(Item("Zoom to Fit", () => vm.ZoomToFitCommand.Execute(null)));
             items.Add(Item("Zone Overview", () => vm.ZoneOverviewCommand.Execute(null)));
-            items.Add(Check("Edit Map", vm.EditMode, () => vm.EditMode = !vm.EditMode));
+            items.Add(Check("Edit map", vm.EditMode, () => vm.EditMode = !vm.EditMode));
         }
 
         var menu = new ContextMenu { ItemsSource = items, Placement = PlacementMode.Pointer };
@@ -360,7 +360,7 @@ public partial class MapPanel : UserControl
     /// cMUD's room menu, in cMUD's order: Set Current Position, Center | Cut, Copy, Paste | Speedwalk to room, Save path to
     /// room, Highlight path | Add to favorites, Set portal, Merge rooms (Ctrl+G), Execute Room Script, Delete Room (Del) |
     /// Label ▸ (None | the eight sides | Middle), aMUD's own editing items in one submenu (No Portal and No Recall among
-    /// them), Edit Map, and Properties (Ctrl+P) last, as in cMUD. What changes the map (Cut, Paste, Add to favorites, Set portal, Merge rooms, Delete Room, Label) is
+    /// them), Edit map, and Properties (Ctrl+P) last, as in cMUD. What changes the map (Cut, Paste, Add to favorites, Set portal, Merge rooms, Delete Room, Label) is
     /// disabled while Edit map is off, its tooltip saying so.
     /// </summary>
     internal static List<Control> RoomItems(MapperViewModel vm, MapContextEventArgs e, Geometry? propertiesIcon = null)
@@ -460,7 +460,7 @@ public partial class MapPanel : UserControl
         more.Add(Item("Edit Room Script…", () => vm.EditRoomScript(id))); // the session's settings, not the map
         items.Add(new Separator());
         items.Add(Submenu("Edit", more));
-        items.Add(Check("Edit Map", vm.EditMode, () => vm.EditMode = !vm.EditMode));
+        items.Add(Check("Edit map", vm.EditMode, () => vm.EditMode = !vm.EditMode));
         // Properties is the menu's last item, as in cMUD.
         items.Add(new Separator());
         var properties = Item("Properties", () => _ = vm.EditRoomAsync(id));
@@ -473,7 +473,7 @@ public partial class MapPanel : UserControl
     /// <summary>
     /// cMUD's link menu (a link or a stub), in its order: Delete link (Del), Relink Link (Ctrl+R) | One way, Door |
     /// Add bend, Delete bend, then aMUD's own items (the door kind and name, the other half's one way, Straighten) in the
-    /// Edit submenu, Edit Map, and Properties (Ctrl+P) last. What changes the map is disabled while Edit map is off.
+    /// Edit submenu, Edit map, and Properties (Ctrl+P) last. What changes the map is disabled while Edit map is off.
     /// </summary>
     internal static List<Control> LinkItems(MapperViewModel vm, MapContextEventArgs e)
     {
@@ -546,7 +546,7 @@ public partial class MapPanel : UserControl
         foreach (var c in more.OfType<MenuItem>().Skip(1)) c.IsEnabled = c.IsEnabled && edit;
         items.Add(new Separator());
         items.Add(Submenu("Edit", more));
-        items.Add(Check("Edit Map", vm.EditMode, () => vm.EditMode = !vm.EditMode));
+        items.Add(Check("Edit map", vm.EditMode, () => vm.EditMode = !vm.EditMode));
         // Properties last, as in cMUD's link menu.
         items.Add(new Separator());
         var properties = Item("Properties", () => _ = vm.EditRoomAsync(exit.FromId, exit.Id));

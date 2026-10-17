@@ -158,9 +158,18 @@ public sealed class MapServiceTests
     public void Map_query_runs_sql_where_clauses()
     {
         _map.SetRoomProperty(4, "name", "The West Road");
-        var keys = _map.MapQuery("[Name] LIKE '%road%'");
+        var keys = _map.MapQuery("[Name] LIKE '%road%'")!;
         Assert.Equal([4], keys);
-        Assert.Equal(9, _map.MapQuery("ZoneID = 1").Count);
+        Assert.Equal(9, _map.MapQuery("ZoneID = 1")!.Count);
+    }
+
+    [Fact]
+    public void Map_query_is_null_without_a_file_so_the_caller_falls_back()
+    {
+        var map = new MapService(MapDatabase.CreateNew(), DirectionTable.English);
+        Assert.Null(map.Database.FilePath);
+        Assert.Null(map.MapQuery("ZoneID = 1"));
+        Assert.Null(map.QueryRooms("ZoneID = 1"));
     }
 
     [Fact]

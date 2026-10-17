@@ -275,7 +275,7 @@ public static class MapPreferenceCatalog
         Switch("AlwaysConnect", "Interface", "Interface", "Always link to an existing room in that direction", p => p.AlwaysConnect, (p, v) => p.AlwaysConnect = v,
             "When mapping, a move to where a room already is links to it, whatever its name, rather than making a new room.");
         Switch("ShowOutput", "Interface", "Interface", "Output room info when offline", p => p.ShowOutput, (p, v) => p.ShowOutput = v,
-            "Without a connection, moving on the map (Keyboard Creation, Set as Current Room) shows the room's name, description and " +
+            "Without a connection, moving on the map (Keyboard Creation, Set Current Position) shows the room's name, description and " +
             "exits in the session window.", "Show the room in the session window when offline");
         list.Add(new MapIniOption(
             new PreferenceDefinition("AutoConnect", "Interface", "Interface", "Auto Connect", PreferenceKind.Choice, AutoConnectValue(defaults.AutoConnectMode))
@@ -328,7 +328,7 @@ public static class MapPreferenceCatalog
         Switch("SaveDoorPath", "Speedwalking", "Speedwalking", "Add door commands to Saved Paths", p => p.SaveDoorPath, (p, v) => p.SaveDoorPath = v,
             "The speedwalk paths the map makes (%pathfrom) include the door commands.", "Put the door commands in speedwalk paths");
         Switch("DoubleSpeed", "Speedwalking", "Speedwalking", "Speedwalk when double-click on room", p => p.DoubleSpeed, (p, v) => p.DoubleSpeed = v,
-            "Off: a double-click only selects the room; Walk Here in its menu still walks.", "double click walk");
+            "Off: a double-click only selects the room; Speedwalk to room in its menu still walks.", "double click walk");
         Switch("WalkRefresh", "Speedwalking", "Speedwalking", "Update map on each step", p => p.WalkRefresh, (p, v) => p.WalkRefresh = v,
             "On: while a Safe or Slow walk goes, the map scrolls with you at every step. Off: the marker moves, and the map scrolls to it " +
             "when the walk ends (a Fast walk jumps there at once either way). The key (WalkRefresh) is matched to this option by its name.",

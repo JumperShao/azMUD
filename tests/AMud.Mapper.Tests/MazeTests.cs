@@ -206,6 +206,24 @@ public sealed class MazeTests
     }
 
     [Fact]
+    public void A_safe_WALK_pauses_when_the_mapper_reaches_the_Pause_room_not_when_it_starts()
+    {
+        Pause(2);
+        _map.SetCurrentRoom(1);
+        var host = new ZScriptMapperTests.ScriptHost(_map);
+        var engine = new ZScriptEngine();
+        engine.Initialize(host);
+        engine.Execute("#CALL %walkmode(safe);#WALK 3", new ScriptContext());
+        Assert.Equal(["e"], host.Sent);
+        Assert.DoesNotContain(host.Events, e => e.Name == "onWalkPause");
+        Assert.False(_map.WalkPausedInRoom);
+
+        _map.SetCurrentRoom(2); // the MUD's room text puts the mapper in the Pause room
+        Assert.Contains(host.Events, e => e.Name == "onWalkPause" && e.Args[0] == "2" && e.Args[1] == "3");
+        Assert.True(_map.WalkPausedInRoom);
+    }
+
+    [Fact]
     public void STEP_also_goes_on_with_a_walk_waiting_at_a_maze()
     {
         Maze(4, 5, 6);

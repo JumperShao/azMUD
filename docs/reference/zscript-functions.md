@@ -2344,7 +2344,7 @@ Online KB revision (added from the online KB, k=3039, Apr 2011): the online arti
 - `u.PostParams("name") = zugg` and `u.PostParams("key") = value`, then `s = @u.Post`
 - `u = %url("http://www.whatever.com/script.php?arg=value")`, then `#SHOW @u.Params("arg")` displays `value`
 
-aMUD status: `UrlObject` ignores the arguments of `Params`/`PostParams`, so `@u.Params("arg")` returns the whole record and `u.PostParams("name") = zugg` replaces the whole record. Only the `@u.PostParams.name = zugg` form works today.
+aMUD status: both forms work: `@u.Params("arg")` returns that key (or the item at that index), `u.PostParams("name") = zugg` sets one key, and `@u.PostParams.name = zugg` still works.
 
 ### %vartype
 **Syntax:** `%vartype(varname_,type_)`

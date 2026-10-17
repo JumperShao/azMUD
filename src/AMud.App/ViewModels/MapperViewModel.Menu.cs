@@ -626,7 +626,7 @@ public sealed partial class MapperViewModel
         }
         if (_map.Database.GetRoom(_map.CurrentRoomId) is not { } from)
         {
-            ActionText = "Keyboard creation needs a current room: right-click a room › Set as Current Room, or add one.";
+            ActionText = "Keyboard creation needs a current room: right-click a room › Set Current Position, or add one.";
             return false;
         }
         var exit = _map.Database.FindExit(from.Id, dir);
@@ -769,7 +769,7 @@ public sealed partial class MapperViewModel
     /// <summary><see cref="AMud.Core.Model.Profile.Options"/> key of the configuration wizard's last move command.</summary>
     public const string WizardCommandOptionKey = "amud.mapper.wizard.command";
 
-    /// <summary>The session's speedwalk run command (Preferences › Scripting › Speedwalk run command; the speedwalker's option).</summary>
+    /// <summary>The session's speedwalk run command (Preferences › Scripting › General Scripting › Speedwalk run command; the speedwalker's option).</summary>
     public const string RunCommandOptionKey = "pref.SpeedwalkRun";
 
     /// <summary>

@@ -296,7 +296,7 @@ public sealed partial class MapperViewModel
 
     /// <summary>
     /// Set current location: the chosen tracker (<see cref="SelectedTracker"/>, this session by default) is now in the
-    /// selected room. For this session that is Set as Current Room (<c>#TELEPORT</c>); another session on the map moves
+    /// selected room. For this session that is Set Current Position (<c>#TELEPORT</c>); another session on the map moves
     /// in its own map; a marker moves as <c>#LOCATION name room</c> moves it.
     /// </summary>
     [RelayCommand]

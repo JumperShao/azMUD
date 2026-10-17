@@ -134,6 +134,18 @@ internal sealed class MapperState
         WalkRooms = rooms ?? [];
         WalkRoom = -1;
         SlowMapWalk = slow;
+        _atRoom = -1;
+        _atRoomAction = null;
+    }
+
+    private int _atRoom = -1;
+    private Action? _atRoomAction;
+
+    /// <summary>Runs <paramref name="action"/> once, when the walk in progress reaches <paramref name="room"/> (a Pause room on the way).</summary>
+    public void WhenWalkReaches(int room, Action action)
+    {
+        _atRoom = room;
+        _atRoomAction = action;
     }
 
     /// <summary>Ends the walk; raises onWalkEnd when <paramref name="raise"/> and a walk was active.</summary>
@@ -144,6 +156,8 @@ internal sealed class MapperState
         var dest = Destination;
         Destination = -1;
         SlowMapWalk = false;
+        _atRoom = -1;
+        _atRoomAction = null;
         WalkRooms = [];
         if (raise) _engine.Host?.RaiseEvent("onWalkEnd", map is null ? dest.ToString(CultureInfo.InvariantCulture) : Format(map, dest));
     }
@@ -180,6 +194,12 @@ internal sealed class MapperState
         {
             WalkRoom = room;
             _engine.Host?.RaiseEvent("onRoomWalk", Format(map, room));
+            if (room == _atRoom && _atRoomAction is { } reached)
+            {
+                _atRoom = -1;
+                _atRoomAction = null;
+                reached();
+            }
             if (SlowMapWalk) _engine.Speedwalk.ConfirmFromMapper();
             return;
         }

@@ -232,7 +232,7 @@ which is already a real dialog here.
 * **Map mode** creates rooms through the tracker. In an empty map, the first observed room is created at 0,0.
 * **Saving.** The map is saved on disconnect, when the last session using it closes, and every minute when it has
   changes (`AutoSaveInterval`). Tools › Map › Save Map saves it on demand.
-* **Walking** (double-click, "Walk Here", the search results): computes the path (door commands included per
+* **Walking** (double-click, "Speedwalk to room", the search results): computes the path (door commands included per
   AutoDoor) and walks it with a `MapWalker` in the walk mode (toolbar or Map Preferences › Speedwalking; stored per profile and
   mirrored to `%walkmode`, else the map's `MapSpeed`, Safe by default). **Fast** and **Safe** send every step at once: with a
   command processor as one speedwalk string (`.3en`) through the session input, so aliases and speedwalk processing
@@ -335,7 +335,7 @@ which is already a real dialog here.
   Speedwalk to room, Save path to room (a `#PATH`), Highlight path; Add to favorites, Set portal, Merge rooms, Execute
   Room Script, Delete Room; Label ▸ (None, the eight sides, Middle); aMUD's editing items in an Edit submenu
   (Colour, Kind, Link from, Unlink, Move to Zone, Move…, the **No Portal**, **No Recall** and **Maze** check items, Edit
-  Room Script…); Edit Map; and Properties last, as in cMUD (`MapPanel.RoomItems`, `MapperViewModel.RoomMenu.cs`). No Portal /
+  Room Script…); Edit map; and Properties last, as in cMUD (`MapPanel.RoomItems`, `MapperViewModel.RoomMenu.cs`). No Portal /
   No Recall / Maze apply to the selection when the room is in it (ticked when every room has the flag; then they clear it), as
   one undo step; clearing a bracketed form (`NoPortal(home)`) asks first, as its command may be used by scripts; like
   the other editing items they need Edit map;
@@ -348,7 +348,7 @@ which is already a real dialog here.
   room** (the room search over the map, Ctrl-F; cMUD's `#FIND` is Actions › Find Location on MUD), **Refresh current
   room** (`#LOOK`; with Edit map off it only locates the room), **Set
   current location** ▾ (moves the tracker chosen in its drop-down, this session by default, to the selected room: this
-  session is Set as Current Room, another session sharing the map moves in its own map, a `#LOCATION` marker moves as
+  session is Set Current Position, another session sharing the map moves in its own map, a `#LOCATION` marker moves as
   `#LOCATION name room` moves it), **Room properties** (the selected room's, else the current room's; disabled with
   neither) | **Fast**, **Safe**, **Slow** speedwalk mode (radio buttons) | **Up zone** (the parent zone) | **Zoom in**,
   **Zoom out** ▾ (Zoom In and Out step through cMUD's sizes; the drop-down lists them, 16% to 4800%, with the current
@@ -373,7 +373,7 @@ which is already a real dialog here.
   **direction queue**, "Dir: <none>" or the moves waiting for the MUD (and the steps of a Slow walk not sent yet, in
   parentheses), with the walk (target, mode, progress, pause reason), pause/resume and ✕ (clears the queue and stops the
   walk);
-* a right-click menu: Walk Here, Set as Current Room (teleport), Room Properties…, Add to Favourites…, Execute Room
+* a right-click menu: Speedwalk to room, Set Current Position (teleport), Room Properties…, Add to Favourites…, Execute Room
   Script, Delete Room, Undo/Redo (MapEditor), Centre, Zoom to Fit, Zone Overview, Edit Mode. In edit mode it depends on
   what is under the pointer: for a room (or the selection) Colour ▸, Kind ▸, Link from *the selected room*, Unlink ▸,
   Move to Zone ▸ (existing zones or New Zone…), Move… (the Move dialog), **Merge Rooms** (cMUD's Ctrl-G: the selected
@@ -412,8 +412,7 @@ selected link onto another room to move that end there: the link keeps its direc
 door, and the reverse half of a two-way link moves with it; it attaches on the edge it is dropped on, or keeps its side
 when dropped inside the room. Dropped on empty space (or on the room at its other end) nothing changes: cMUD's docs do
 not describe turning it into a stub, so aMUD does not. **Move…** in a room's menu opens the Move dialog for the room or
-the selection (with its selected labels): the level to move to (the zone's levels are listed) and an optional shift
-east/south in map units; the view then shows that level. Links to rooms left behind become cross-level stubs. Every
+the selection (with its selected labels): dX, dY and dZ (the compass buttons add a step; Use grid or Absolute map units); Apply moves now and Undo takes it back; the view then shows the level moved to. Links to rooms left behind become cross-level stubs. Every
 edit goes through the map's `MapEditor` as one undo step (a whole drag, a whole move), so scripts and the UI share one
 undo stack; Cmd+Z / Shift+Cmd+Z in the map view (and the toolbar and menu) undo and redo.
 
@@ -473,8 +472,7 @@ is locked the window is read only. The window is **not modal**, one per mapper (
 to the front and shows the room asked for): clicking a room on the map (or a link: its room's Exits page) shows it in the
 window, and the room the window moves to (the compass, Go To Room) is selected on the map. A change made elsewhere (a
 script, the map, Undo) is shown at once, except in a field typed here and not written yet; the room deleted closes it. Shown disabled, as their storage in
-cMUD's map is not known: Null Link, Generate Name from Desc, Room Name at beginning/end of line and Pause when
-speedwalking; left out: the room border (brush and width) and a link's Offset, and cMUD's Exits tools `#` and the line.
+cMUD's map is not known: Null Link, Generate Name from Desc and Room Name at beginning/end of line (Pause when speedwalking is live: a walk that reaches the room pauses there); left out: the room border (brush and width) and a link's Offset, and cMUD's Exits tools `#` and the line.
 `MoveRoomsWindow` (Move…, cMUD's Move Selection) takes dX, dY and dZ (the compass buttons add a step; Use grid or Absolute map units); Apply moves now and Undo takes it back, each move one undo step.
 
 **Colours.** The map follows the app theme (light or dark): `MapPanel` reads the `Map*Brush` resources of
@@ -556,7 +554,7 @@ screen is wider than the view; Shift and the wheel or a sideways swipe), the tim
 anchor line); one `TextLayout` is cached per line for the current wrap width and pruned when stale. Word wrap at
 the control width or a fixed column. Scrollback capacity is configurable (default 20 000 lines). Auto-scroll at
 the bottom; scrolling up locks the view (row-accurate), shows a "▼ N new lines below" button and, zMUD-style, a
-split pane with the live output at the bottom (resizable, toggle in View menu). Mouse selection (drag, Shift+click
+split pane with the live output at the bottom (resizable, toggle in Layout › Split Window). Mouse selection (drag, Shift+click
 extend, double-click word, triple-click line), Copy via ⌘C/Ctrl+C or context menu, clickable links (hand cursor).
 PageUp/PageDown scroll, ⌘/Ctrl+Home/End jump. Columns×rows are reported for NAWS on resize. cMUD's line spacing
 (`VerticalAdjust`, Styles › Session: pixels added to every row) and wrap indent (`WrapIndent`, Session › Word wrap, 3
@@ -602,8 +600,8 @@ Ctrl-E record path; `SessionViewModel.QuickCreate.cs`). Plain Ctrl letters belon
 commands. The output's right-click menu ends with **Create Trigger from Selection…** and **Create Alias from
 Selection…** (with nothing selected, **Create Trigger from This Line…**): the package editor opens on a new trigger with
 the Pattern Wizard showing the line as its sample and pattern, ready to mark the parts that change, or on a new alias
-whose script is the text; nothing is saved until the editor's Save. Tools has **Make Trigger from Selection…** (the last
-line from the MUD without a selection), **Make Alias…** (the command line's text), **Define Macro…** (`DefineMacroWindow`:
+whose script is the text; nothing is saved until the editor's Save. Actions has **Make Trigger…** (the last
+line from the MUD without a selection), **Make Alias…** (the command line's text), **Define Macro Key…** (`DefineMacroWindow`:
 press the key, the dialog says whether it has a macro and shows its command, type the command, Save or Cancel; Open in
 Package Editor saves and shows the macro with its options) and **Record Path**: the first time it starts recording the
 directions walked (#MARK; "Recording path: .3n2e" in the status bar, also after a script's #MARK), the second asks for
@@ -1387,7 +1385,7 @@ Session, Syntax Editor: the folders of cMUD's style tree, Syntax Editor with cMU
 group after the colours, and aMUD's Schemes), ANSI Colors (Attributes, Foreground
 Colors, Background Colors, Color Syntax), Sounds (one page, no tabs), MSP (Sound Protocol (MSP) Options), MXP (MXP/HTML
 Options, MXP Elements, MXP Tags), Protocols (GMCP, and aMUD's GMCP room data), then aMUD's Mapper. GMCP room data and the Mapper
-category's one page only say where their options went and open Map Preferences there (`PreferenceCatalog.LinkPages`). cMUD's tabs without any aMUD preference are not shown (Backups, Packages, DNS Lookup, MSP
+category's one page only say where their options went and open Map Preferences there (`PreferenceCatalog.LinkPages`). cMUD's tabs without any aMUD preference are not shown (Backups, DNS Lookup, MSP
 Sounds, MXP Entities, the GSL tabs, the SSH category); `PreferenceCatalog.AmudPages` marks aMUD's own (their tab's hint
 says so). The options of a tab are in cMUD's order, aMUD's own after them (`PreferenceCatalog.PageOrder`; the catalog's
 `Definitions` are in the window's order), with cMUD's labels where aMUD has the same option.

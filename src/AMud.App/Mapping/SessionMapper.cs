@@ -1091,7 +1091,7 @@ public sealed class SessionMapper : IDisposable
         if (Map is not { } map) return Report(WalkResult.NoMap, "No map is open.");
         if (Client is not { IsConnected: true } client) return Report(WalkResult.NotConnected, "Not connected.");
         var current = map.CurrentRoomId;
-        if (current < 0) return Report(WalkResult.UnknownLocation, "Your location on the map is unknown: right-click a room and choose Set as Current Room.");
+        if (current < 0) return Report(WalkResult.UnknownLocation, "Your location on the map is unknown: right-click a room and choose Set Current Position.");
         if (current == roomId) return WalkResult.AlreadyThere;
 
         var options = map.PathOptions with { DoorCommandsInSpeedwalk = map.PathOptions.SendDoorCommands };

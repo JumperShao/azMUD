@@ -53,7 +53,7 @@ public sealed class MapperConfigWizardHost
     /// <summary>The last GMCP room (Room.Info) the session received on this connection, or null.</summary>
     public Func<AMud.Mapper.Tracking.RoomObservation?>? LastGmcpRoom { get; init; }
 
-    /// <summary>The session's speedwalk run command (Preferences › Scripting › Speedwalk run command), or null.</summary>
+    /// <summary>The session's speedwalk run command (Preferences › Scripting › General Scripting › Speedwalk run command), or null.</summary>
     public string? RunCommand { get; init; }
 }
 

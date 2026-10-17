@@ -1118,7 +1118,7 @@ public sealed class MapService : IMapService
     public int FilteredRoom(int index) => index >= 1 && index <= FilteredRooms.Count ? FilteredRooms[index - 1] : -1;
 
     /// <summary><c>%mapquery</c>: <see cref="MapQuery"/>, or null for a map that has no file yet (SQL needs the file).</summary>
-    public IReadOnlyList<int>? QueryRooms(string whereClause) => Database.FilePath is null ? null : MapQuery(whereClause);
+    public IReadOnlyList<int>? QueryRooms(string whereClause) => MapQuery(whereClause);
 
     // ------------------------------------------------------------------ queue, walking, highlighting
 
@@ -1307,11 +1307,11 @@ public sealed class MapService : IMapService
 
     /// <summary>
     /// <c>%mapquery(where)</c>: runs an SQL WHERE clause over ObjectTbl and returns room keys. Pending changes are saved
-    /// first so the query sees them (cMUD's map is database-backed, so it behaves the same).
+    /// first so the query sees them (cMUD's map is database-backed, so it behaves the same). Null for a map that has no file yet.
     /// </summary>
-    public IReadOnlyList<int> MapQuery(string whereClause)
+    public IReadOnlyList<int>? MapQuery(string whereClause)
     {
-        if (Database.FilePath is null) return [];
+        if (Database.FilePath is null) return null; // SQL needs the file: the caller falls back to its own evaluation
         if (Database.HasChanges) Database.Save();
         return CmudMapStore.QueryRoomKeys(Database.FilePath, whereClause);
     }

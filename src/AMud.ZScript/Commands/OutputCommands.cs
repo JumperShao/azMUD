@@ -519,7 +519,7 @@ internal static partial class CommandRegistrations
         if (c.Ui?.ShowHelp(c.Count == 0 ? null : c.Raw(0).Trim()) == true) return Flow.Normal;
         if (c.Count == 0)
         {
-            c.Echo("zScript help: type #HELP <command> for its syntax. The full reference is in docs/reference/zscript-commands.md.");
+            c.Echo("zScript help: type #HELP <command> for its syntax. The full reference is at https://peter-dolkens.github.io/aMUD/reference/ .");
             return Flow.Normal;
         }
         var word = c.Raw(0).TrimStart('#');
