@@ -24,7 +24,7 @@ public enum WalkEndReason
     Stopped,
     /// <summary>The location moved to a room that is not on the path.</summary>
     LeftPath,
-    /// <summary>The location was set by hand (<c>#TELEPORT</c>, Set as Current Room).</summary>
+    /// <summary>The location was set by hand (<c>#TELEPORT</c>, Set Current Position).</summary>
     Teleported,
     /// <summary>A step failed (a failure message or <c>#NODIR</c>) during a Safe walk.</summary>
     Failed,

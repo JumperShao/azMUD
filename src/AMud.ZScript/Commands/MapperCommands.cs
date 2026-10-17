@@ -384,12 +384,15 @@ internal static partial class CommandRegistrations
         }
         if (stop == WalkStop.Pause)
         {
-            // cMUD's "Pause when speedwalking" room: the walk pauses there until #STEP (or %walkactive(1)).
+            // cMUD's "Pause when speedwalking" room: the walk pauses there, once it gets there, until #STEP (or %walkactive(1)).
             var name = MapperState.Format(map, target);
-            var room = rooms is { Count: > 0 } ? MapperState.Format(map, rooms[^1]) : "";
-            engine.EchoText($"The walk pauses in a Pause room: #STEP goes on to {name}.", frame);
-            engine.Host?.RaiseEvent("onWalkPause", room, name);
-            map.WaitForStep(target, Resume);
+            var pauseRoom = rooms is { Count: > 0 } ? rooms[^1] : target;
+            state.WhenWalkReaches(pauseRoom, () =>
+            {
+                engine.EchoText($"The walk pauses in a Pause room: #STEP goes on to {name}.", frame);
+                engine.Host?.RaiseEvent("onWalkPause", MapperState.Format(map, pauseRoom), name);
+                map.WaitForStep(target, Resume);
+            });
         }
         if (stop == WalkStop.Maze)
         {

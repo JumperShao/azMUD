@@ -130,7 +130,7 @@ public sealed class MapPreferences
 
     /// <summary>
     /// Interface › "Output room info when offline" (<c>ShowOutput</c>): while the session is not connected, moving on the map
-    /// (keyboard creation, Set as Current Room) shows the room's name, description and exits in the session window.
+    /// (keyboard creation, Set Current Position) shows the room's name, description and exits in the session window.
     /// </summary>
     public bool ShowOutput { get; set; } = true;
 

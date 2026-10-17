@@ -176,7 +176,7 @@ public class MapperEditingTests
 
         // cMUD's link menu: Delete link, Relink Link | One way, Door | Add bend, Delete bend | Properties; aMUD's own in Edit.
         var items = RightClick(window, panel, At(window, panel, 12, -12));
-        Assert.Equal(["Delete link", "Relink Link", "One way", "Door", "Add bend", "Delete bend", "Edit", "Edit Map", "Properties"],
+        Assert.Equal(["Delete link", "Relink Link", "One way", "Door", "Add bend", "Delete bend", "Edit", "Edit map", "Properties"],
             items.Select(i => i.Header as string));
         Assert.False(Find(items, "One way").IsChecked);
         MapPanel.Click(Find(items, "One way"));

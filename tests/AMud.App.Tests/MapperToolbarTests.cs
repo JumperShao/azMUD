@@ -295,7 +295,7 @@ public class MapperToolbarTests
         Assert.Same(vm.Trackers[0], vm.SelectedTracker); // this session by default
         Assert.True(((MenuItem)items[0]).IsChecked);
 
-        // This session: Set as Current Room.
+        // This session: Set Current Position.
         var market = h.Key(1004);
         vm.View.Select(market);
         var window = Show(vm);

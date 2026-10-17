@@ -103,7 +103,7 @@ public sealed partial class PortalsViewModel : ViewModelBase
             Error = TargetRoomId < 0 ? "Select a room on the map first." : "Type the portal's command (what is sent to the MUD).";
             return;
         }
-        var row = new PortalRow(null, command, TargetRoomId, 0, true, RoomText(_map, TargetRoomId));
+        var row = new PortalRow(null, command, TargetRoomId, 1, true, RoomText(_map, TargetRoomId));
         Rows.Add(row);
         Selected = row;
         NewCommand = "";

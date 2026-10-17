@@ -138,7 +138,7 @@ public sealed class MapEditLockTests
         [
             "Set Current Position", "Center", "---", "Cut", "Copy", "Paste", "---", "Speedwalk to room", "Save path to room",
             "Highlight path", "---", "Add to favorites", "Set portal", "Merge rooms", "Execute Room Script", "Delete Room", "---",
-            "Label", "---", "Edit", "Edit Map", "---", "Properties", // Properties last, as in cMUD
+            "Label", "---", "Edit", "Edit map", "---", "Properties", // Properties last, as in cMUD
         ], items.Select(Header));
         MenuItem Named(string header) => items.OfType<MenuItem>().Single(i => (string?)i.Header == header);
         Assert.Equal(["None", "---", "N", "NE", "E", "SE", "S", "SW", "W", "NW", "---", "Middle"], ((IEnumerable<Control>)Named("Label").ItemsSource!).Select(Header));

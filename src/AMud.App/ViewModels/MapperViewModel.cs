@@ -995,7 +995,7 @@ public sealed partial class MapperViewModel : ViewModelBase
     public async Task EditDoorNameAsync(int exitId)
     {
         if (_map?.Database.Exits.Get(exitId) is not { } exit || Dialogs is null || !CanEditMap) return;
-        var name = await Dialogs.PromptTextAsync("Door Name", "Name of the door (used as %1 in the open-door command):", exit.DoorName);
+        var name = await Dialogs.PromptTextAsync("Door Name", "Name of the door (used as %2 in the open-door command):", exit.DoorName);
         if (name is not null) View.SetDoorName(exitId, name);
     }
 
