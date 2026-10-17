@@ -14,7 +14,7 @@ Status:
 
 | | Implemented | Partial | n/a | Missing | Total |
 |---|---:|---:|---:|---:|---:|
-| Commands | 241 | 2 | 7 | 0 | 250 |
+| Commands | 242 | 1 | 7 | 0 | 250 |
 | Functions | 219 | 2 | 10 | 0 | 231 |
 
 Language features (parser and interpreter) are covered by the tests in `tests/AMud.ZScript.Tests`; see
@@ -70,7 +70,7 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | #DDE | #DD | n/a | DDE (Dynamic Data Exchange) is a Windows-only inter-process protocol |
 | #DEBUG | #DEB | implemented |  |
 | #DEBUGFILE | #DEBUGFILE | implemented |  |
-| #DEFAULT | #DEF | partial | the class character (position 10) is not configurable: class paths always use / |
+| #DEFAULT | #DEF | implemented |  |
 | #DELCLASS | #DELC | implemented |  |
 | #DELITEM | #DELI | implemented |  |
 | #DELKEY | #DELK | implemented |  |
