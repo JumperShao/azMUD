@@ -75,7 +75,7 @@ The mapper has three modes, chosen with the three buttons on the toolbar or in *
 | **Follow** | Moves the marker as you move through rooms the map already has. It never creates or changes rooms. |
 | **Map** | Does what Follow does, and also creates rooms and links when you move into unknown territory. |
 
-**Edit map** is separate. It is the switch that lets you change the map at all. It is a toggle on the toolbar (also **Tools › Map › Map Edit Mode**, and **Edit Map** in the map's right-click menus). Switching to Map mode turns it on, and switching to Follow turns it off, but you can set it either way in any mode.
+**Edit map** is separate. It is the switch that lets you change the map at all. It is a toggle on the toolbar (also **Tools › Map › Map Edit Mode**, and **Edit map** in the map's right-click menus). Switching to Map mode turns it on, and switching to Follow turns it off, but you can set it either way in any mode.
 
 With Edit map off, the map refuses every change: Map mode creates no rooms, the editing commands are greyed out with a hint, and scripts that try to change the map get "The map is locked". There is one exception: scripts can switch portals on and off ([[%portalenable]], [[#PORTAL]], [[#UNPORTAL]]) so that aliases can control portals while you play in Follow mode. [[%maplocked]] tells a script whether the map is locked.
 

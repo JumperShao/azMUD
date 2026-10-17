@@ -18,7 +18,7 @@ The map's path finder can use shortcuts and knows places it should not trust. A 
 
 2. Click the Town Square on the map to select it. Choose **Edit › Portals…** in the map's menu. At the bottom the dialog says it will add a portal to the Town Square.
 
-3. In the box, type `recall` and click **Add Portal**. A row appears: the command, a **Cost**, a **Type**, **Enabled** and where it **Leads to**. The Type is Recall, because a portal called `recall` or `home` starts as one. A new portal's Cost starts at 0: type `1` in the Cost box, and click **OK**.
+3. In the box, type `recall` and click **Add Portal**. A row appears: the command, a **Cost**, a **Type**, **Enabled** and where it **Leads to**. The Type is Recall, because a portal called `recall` or `home` starts as one. A new portal's Cost starts at 1, the cheapest a portal can be. Click **OK**.
 
     ![The Portals dialog with a recall portal](../images/shots/tut-portals-dialog.png){ .shot }
     *Edit › Portals… with one row: the command recall, Cost 1, Type Recall, Enabled ticked, Leads to the Town Square.*
