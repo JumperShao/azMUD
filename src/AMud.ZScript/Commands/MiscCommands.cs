@@ -15,7 +15,7 @@ internal static partial class CommandRegistrations
             var syntax = c.Profile.Syntax;
             var engine = c.Engine;
             engine.SyntaxStack.Push(SyntaxChars.From(syntax));
-            engine.ExtraCharStack.Push((engine.HistoryChar, engine.FocusChar, engine.MapDirChar));
+            engine.ExtraCharStack.Push((engine.HistoryChar, engine.FocusChar, engine.MapDirChar, engine.ClassChar));
             var spec = c.Count > 0 ? c.Raw(0) : "";
             var defaults = SyntaxChars.Default;
             char Pick(int i, char d) => i < spec.Length && spec[i] != 'x' ? spec[i] : d;
@@ -29,14 +29,15 @@ internal static partial class CommandRegistrations
             engine.HistoryChar = Pick(3, '!');
             engine.FocusChar = Pick(6, ':');
             engine.MapDirChar = Pick(8, '>');
+            engine.ClassChar = Pick(9, '/');
             return Flow.Normal;
-        }, "the class character (position 10) is not configurable: class paths always use /");
+        });
         Reg("NODEF", c =>
         {
             if (c.Engine.SyntaxStack.Count == 0) return Flow.Normal;
             var saved = c.Engine.SyntaxStack.Pop();
             if (c.Engine.ExtraCharStack.TryPop(out var extra))
-                (c.Engine.HistoryChar, c.Engine.FocusChar, c.Engine.MapDirChar) = extra;
+                (c.Engine.HistoryChar, c.Engine.FocusChar, c.Engine.MapDirChar, c.Engine.ClassChar) = extra;
             var syntax = c.Profile.Syntax;
             syntax.CommandChar = saved.Command;
             syntax.SeparatorChar = saved.Separator;

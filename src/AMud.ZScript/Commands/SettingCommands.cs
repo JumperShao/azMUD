@@ -508,11 +508,16 @@ internal static partial class CommandRegistrations
     {
         if (name.Length == 0) return null;
         bool Wants(string t) => type.Length == 0 || type == t;
-        if (Wants("class") || Wants("module"))
+        if (Wants("class") || Wants("module") || Wants("window"))
         {
+            // A module or window is a class of that kind (cMUD: %class "can be used to determine the enabled/disabled
+            // state of any named setting including windows and modules").
+            ClassObjectType? kind = type switch { "module" => ClassObjectType.Module, "window" => ClassObjectType.Window, _ => null };
             var path = name.StartsWith("//", StringComparison.Ordinal) ? name[2..] : name.StartsWith('/') ? name[1..] : name;
-            var cls = name.Contains('/') ? profile.Root.ResolveClass(path) : profile.FindClassByName(name);
-            if (cls is not null) return cls;
+            var cls = name.Contains('/') ? profile.Root.ResolveClass(path)
+                : kind is { } k ? profile.All<ClassFolder>().FirstOrDefault(f => f.ObjectType == k && string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase))
+                : profile.FindClassByName(name);
+            if (cls is not null && (kind is null || cls.ObjectType == kind)) return cls;
         }
         var all = profile.Root.Descendants().ToList();
         if (Wants("trigger"))
@@ -670,10 +675,16 @@ internal static partial class CommandRegistrations
             : buttons.FirstOrDefault(b => string.Equals(b.Name, id, StringComparison.OrdinalIgnoreCase));
         if (c.Count == 1)
         {
-            // Click the button.
+            // Click the button: a toggle runs the command of its state and flips.
             if (existing is null) return NotFound(c, "button");
-            var script = existing.IsToggle && existing.OffScript is { } off && !existing.Enabled ? off : existing.Script;
-            if (script.Length > 0) c.Host.RunScript(script, existing.Language, new Core.Scripting.ScriptContext { Source = existing });
+            if (existing.IsToggle) SetToggle(c, existing, !existing.IsOn);
+            else RunButtonScript(c, existing, existing.Script);
+            return Flow.Normal;
+        }
+        if (c.Count == 2 && existing is { IsToggle: true } toggle && c.Args[1].Form != ArgForm.Brace && c.Expr(1) is { IsNumeric: true } state)
+        {
+            // #BUTTON n 0|1 (DB p2): turns a toggle button off (zero) or on (non-zero).
+            SetToggle(c, toggle, state.AsBool());
             return Flow.Normal;
         }
         var explicitId = c.HasValue(21) ? c.Text(21).Trim() : null;
@@ -695,6 +706,25 @@ internal static partial class CommandRegistrations
             if (c.HasValue(index)) button.SetExtension(key, c.Raw(index));
         c.Engine.OnSettingsChanged(button);
         return Flow.Normal;
+    }
+
+    /// <summary>
+    /// Puts a toggle button in state <paramref name="on"/>: when the state changes, the On-command (turned on) or the
+    /// Off-command (turned off) runs, and the state goes to the button's variable, as a click on the button does.
+    /// </summary>
+    private static void SetToggle(CommandContext c, Button button, bool on)
+    {
+        if (button.IsOn == on) return;
+        var script = on ? button.Script : button.OffScript ?? "";
+        button.IsOn = on;
+        if (button.Variable is { Length: > 0 } variable) c.Engine.SetVariable(variable.TrimStart('@'), ZValue.FromInteger(on ? 1 : 0));
+        c.Engine.OnSettingsChanged(button);
+        RunButtonScript(c, button, script);
+    }
+
+    private static void RunButtonScript(CommandContext c, Button button, string script)
+    {
+        if (script.Length > 0) c.Host.RunScript(script, button.Language, new Core.Scripting.ScriptContext { Source = button });
     }
 
     /// <summary>

@@ -140,6 +140,27 @@ public class ButtonBarTests
     }
 
     [AvaloniaFact]
+    public async Task A_toggles_state_is_shared_with_BUTTON_in_scripts()
+    {
+        await using var h = TransportHarness.Create();
+        var tab = await h.ConnectAsync("ToggleState");
+        tab.Input.Submit("#BUTTON 0 {Off} {#VAR x on} {On} {#VAR x off}");
+        Ui.Drain();
+        await Ui.WaitUntil(() => tab.Buttons.Any(b => b.Model.Caption == "Off"), what: "the button");
+        var button = tab.Buttons.Single(b => b.Model.Caption == "Off");
+        button.ClickCommand.Execute(null); // the bar's click turns it on
+        Assert.True(button.Model.IsOn);
+        tab.Input.Submit("#BUTTON 1"); // the script's click follows: off, and the Off-command runs
+        Ui.Drain();
+        Assert.False(button.Model.IsOn);
+        await Ui.WaitUntil(() => !tab.Buttons.Single(b => ReferenceEquals(b.Model, button.Model)).IsOn, what: "the bar to show it off");
+        tab.Input.Submit("#BUTTON 1 1");
+        Ui.Drain();
+        await Ui.WaitUntil(() => tab.Buttons.Single(b => ReferenceEquals(b.Model, button.Model)).IsOn, what: "the bar to show it on");
+        Assert.Equal("On", tab.Buttons.Single(b => ReferenceEquals(b.Model, button.Model)).Caption);
+    }
+
+    [AvaloniaFact]
     public async Task A_buttons_Value_expression_follows_the_sessions_variables_and_is_edited_in_the_package_editor()
     {
         await using var h = TransportHarness.Create();

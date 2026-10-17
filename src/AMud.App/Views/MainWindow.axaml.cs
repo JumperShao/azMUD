@@ -112,7 +112,9 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         _subscribed = ViewModel;
         AttachViews(ViewModel); // MainWindow.SessionWindows.cs
         if (ViewModel is not { } vm) return;
-        NativeMenu.SetMenu(this, MainMenu.BuildWindowMenu(vm, this));
+        var menu = MainMenu.BuildWindowMenu(vm, this);
+        NativeMenu.SetMenu(this, menu);
+        vm.MenuPathRunner = path => MainMenu.ExecutePath(menu, path); // #MENU {File|Exit}
         vm.ActiveSessionChanged += OnActiveSessionChanged;
         vm.InputFocusRequested += OnInputFocusRequested;
         vm.IconStateChanged += OnIconStateChanged;

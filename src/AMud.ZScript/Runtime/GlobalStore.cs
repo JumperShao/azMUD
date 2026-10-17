@@ -3,7 +3,9 @@ namespace AMud.ZScript.Runtime;
 /// <summary>
 /// The <c>%getglobal</c>/<c>%setglobal</c> values: shared by every engine of the application and, when
 /// <see cref="ZScriptOptions.GlobalsFile"/> is set, kept in that file (an INI file with a <c>[User]</c> section, as
-/// cMUD's CMUD.INI). The file is read once and written on every change.
+/// cMUD's CMUD.INI). The file is read once; changes are written when the application exits or on #SAVE
+/// (<see cref="Flush"/>), as cMUD does: "The data is not actually written to the INI file on disk until CMUD exits ...
+/// The #SAVE command can be used to force the INI file contents to be saved."
 /// </summary>
 internal sealed class GlobalStore
 {
@@ -11,6 +13,9 @@ internal sealed class GlobalStore
     private static readonly object Lock = new();
     private readonly Dictionary<string, string> _values = new(StringComparer.OrdinalIgnoreCase);
     private readonly string? _path;
+    private bool _dirty;
+
+    static GlobalStore() => AppDomain.CurrentDomain.ProcessExit += (_, _) => FlushAll();
 
     private GlobalStore(string? path)
     {
@@ -53,17 +58,35 @@ internal sealed class GlobalStore
         lock (Lock)
         {
             _values[name.Trim()] = value;
-            if (_path is null) return;
+            _dirty = _path is not null;
+        }
+    }
+
+    /// <summary>Writes the changed values to the file (#SAVE, the application's exit).</summary>
+    public void Flush()
+    {
+        lock (Lock)
+        {
+            if (!_dirty || _path is null) return;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
                 File.WriteAllLines(_path, ["[User]", .. _values.Select(kv => $"{kv.Key}={Escape(kv.Value)}")]);
+                _dirty = false;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Keep the value in memory.
             }
         }
+    }
+
+    /// <summary>Writes every store's changes (the process is exiting).</summary>
+    public static void FlushAll()
+    {
+        List<GlobalStore> stores;
+        lock (Lock) stores = [.. Stores.Values];
+        foreach (var store in stores) store.Flush();
     }
 
     private static string Escape(string s) => s.Replace("\\", "\\\\").Replace("\r", "\\r").Replace("\n", "\\n");

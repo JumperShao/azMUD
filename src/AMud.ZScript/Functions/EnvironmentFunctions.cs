@@ -43,7 +43,10 @@ internal static partial class FunctionRegistrations
         });
         F("priority", c =>
         {
-            var item = CommandRegistrations.FindSettingById(c.Engine.Profile, c.Text(0), c.Has(1) ? c.Text(1).ToLowerInvariant() : "");
+            // cMUD: "If blank, all setting types are searched, starting with triggers."
+            var type = c.Has(1) ? c.Text(1).Trim().ToLowerInvariant() : "";
+            var item = (type.Length == 0 ? CommandRegistrations.FindSettingById(c.Engine.Profile, c.Text(0), "trigger") : null)
+                       ?? CommandRegistrations.FindSettingById(c.Engine.Profile, c.Text(0), type);
             if (item is null) return ZValue.Null;
             var previous = item.Priority;
             if (c.Has(2))

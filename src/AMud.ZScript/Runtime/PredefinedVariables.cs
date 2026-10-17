@@ -99,7 +99,7 @@ internal sealed class PredefinedVariables
     private string DefString()
     {
         var s = _e.Profile.Syntax;
-        return string.Concat(s.CommandChar, s.SeparatorChar, s.VariableChar, '!', s.ParamChar, s.SpeedwalkChar, ':', s.EscapeChar, '>', '/', s.DirectChar);
+        return string.Concat(s.CommandChar, s.SeparatorChar, s.VariableChar, '!', s.ParamChar, s.SpeedwalkChar, ':', s.EscapeChar, '>', _e.ClassChar, s.DirectChar);
     }
 
     /// <summary>

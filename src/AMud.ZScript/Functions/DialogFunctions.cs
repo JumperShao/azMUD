@@ -34,12 +34,17 @@ internal static partial class FunctionRegistrations
         });
         F("yesno", c =>
         {
-            var (buttons, _) = Dialogs.ParseButtons(c.ValuesFrom(1).Select(v => v.AsString()).ToList());
+            // Without buttons cMUD shows Yes, No and Cancel ("%yesno("Do you really want to quit now?") shows Yes, No and
+            // Cancel"); the result stays true/false, as #IF (%yesno(...)) uses it: Yes gives 1, No and Cancel 0.
+            var standard = c.Count <= 1;
+            List<DialogButton> buttons = standard
+                ? [new DialogButton("Yes", IsDefault: true), new DialogButton("No"), new DialogButton("Cancel")]
+                : Dialogs.ParseButtons(c.ValuesFrom(1).Select(v => v.AsString()).ToList()).Buttons;
             return Dialog(c, "yesno", ui => ui.YesNoAsync(c.Text(0), buttons), pressed =>
             {
                 // Two buttons give 1 (the first) or 0; more buttons give the button number. Escape gives 0.
                 if (pressed is not { } index || index < 0 || index >= buttons.Count) return 0;
-                return buttons.Count <= 2 ? (index == 0 ? 1 : 0) : index + 1;
+                return buttons.Count <= 2 || standard ? (index == 0 ? 1 : 0) : index + 1;
             });
         });
     }

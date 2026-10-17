@@ -180,6 +180,10 @@ public sealed class UiFunctionTests : ScriptTestBase
             engine.Initialize(host);
             engine.Execute("#CALL %setglobal(\"MyName\",\"Zugg\")", new ScriptContext());
             Assert.Equal("Zugg", engine.EvaluateExpression("%getglobal(\"MyName\")").AsString());
+            // cMUD: "The data is not actually written to the INI file on disk until CMUD exits ... The #SAVE command can
+            // be used to force the INI file contents to be saved."
+            Assert.False(File.Exists(file));
+            engine.Execute("#SAVE", new ScriptContext());
             Assert.Equal(["[User]", "MyName=Zugg"], File.ReadAllLines(file));
         }
         finally

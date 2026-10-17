@@ -170,10 +170,27 @@ internal static partial class CommandRegistrations
         });
         Reg("UPDATE", c =>
         {
-            var id = c.Text(0);
-            foreach (var item in c.Profile.Root.Descendants().Where(i => string.Equals(i.Name, id, StringComparison.OrdinalIgnoreCase) ||
-                                                                          i is ClassFolder cf && string.Equals(cf.Name, id, StringComparison.OrdinalIgnoreCase)).ToList())
-                c.Engine.OnSettingsChanged(item);
+            // #UPDATE id [type]: the button or status item with that id, or the items in the class of that name; the
+            // optional type (DB: "Optional type of item (button, status, etc)") limits it to items of that kind.
+            var id = c.Text(0).Trim();
+            var type = c.HasValue(1) ? c.Text(1).Trim().ToLowerInvariant() : "";
+            bool OfType(SettingItem i) => type switch
+            {
+                "" => true,
+                "button" or "buttons" => i is Button,
+                "status" or "statusbar" or "stw" => i is StatusBarItem,
+                "gauge" => i is Core.Model.Gauge or Button { Type: ButtonType.Gauge },
+                "class" => i is ClassFolder,
+                _ => string.Equals(i.Kind.ToString(), type, StringComparison.OrdinalIgnoreCase),
+            };
+            var items = new List<SettingItem>();
+            foreach (var item in c.Profile.Root.Descendants())
+            {
+                if (!string.Equals(item.Name, id, StringComparison.OrdinalIgnoreCase)) continue;
+                if (OfType(item)) items.Add(item);
+                else if (item is ClassFolder cls) items.AddRange(cls.Descendants().Where(OfType));
+            }
+            foreach (var item in items.Distinct()) c.Engine.OnSettingsChanged(item);
             c.Engine.RefreshStatus();
             return Flow.Normal;
         });
@@ -210,6 +227,7 @@ internal static partial class CommandRegistrations
         Reg("LOG", Log);
         Reg("SAVE", c =>
         {
+            GlobalStore.For(c.Engine.Options.GlobalsFile).Flush(); // the %setglobal values (cMUD: "#SAVE ... force the INI file contents to be saved")
             if (c.Ui is { } ui) ui.SaveSettings();
             else c.Host.RaiseEvent(ZScriptEvents.Save);
             return Flow.Normal;

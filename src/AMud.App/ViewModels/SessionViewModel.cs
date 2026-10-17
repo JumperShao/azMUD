@@ -1078,13 +1078,32 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     /// </summary>
     public bool ExecuteUiCommand(string command)
     {
-        // A menu path (cMUD's #MENU {mapper|file|map}): the mapper window's menus.
+        // A menu path (cMUD's #MENU {File|Exit}): the mapper window's menus (Mapper|...), else the window's menu bar,
+        // else the last item's caption as a #CMD name (File|Exit is Exit, Actions|Make Button is MakeButton).
         if (command.Contains('|'))
         {
             var path = command.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            return path.Length > 1 && path[0].ToLowerInvariant() is "mapper" or "automapper" or "map" && Mapper.ExecuteMenuPath(path[1..]);
+            if (path.Length < 2) return false;
+            if (path[0].ToLowerInvariant() is "mapper" or "automapper" or "map") return Mapper.ExecuteMenuPath(path[1..]);
+            return Shell.ExecuteMenuPath(path) || ExecuteUiCommand(path[^1]);
         }
         var name = new string(command.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        // cMUD's New... commands: a new setting of that kind in the package editor.
+        SettingKind? newKind = name switch
+        {
+            "newclass" => SettingKind.Class,
+            "newalias" => SettingKind.Alias,
+            "newvar" or "newvariable" => SettingKind.Variable,
+            "newpath" => SettingKind.Path,
+            "newtrigger" => SettingKind.Trigger,
+            "newmacro" => SettingKind.Macro,
+            "newbutton" => SettingKind.Button,
+            "newdir" or "newdirection" => SettingKind.Direction,
+            "newmenu" => SettingKind.Menu,
+            "newstatus" => SettingKind.StatusBar,
+            _ => null,
+        };
+        if (newKind is { } kind) return NewSetting(kind);
         Action? action = name switch
         {
             "reconnect" => () => ReconnectCommand.Execute(null),
@@ -1120,6 +1139,25 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             "statistics" => () => _ = ShowStatistics(),
             "spellcheck" => () => _ = SpellCheckCommandLine(),
             "recordalias" => () => _ = RecordAlias(),
+            "makealias" => () => MakeAliasCommand.Execute(null),
+            "triggerwizard" => () => Shell.NewTriggerWizardCommand.Execute(null),
+            "maketrigger" => () => Shell.MakeTriggerCommand.Execute(null),
+            "definemacro" => () => Shell.DefineMacroCommand.Execute(null),
+            "makebutton" => () => Shell.MakeButtonCommand.Execute(null),
+            "definestatusbar" => () => Shell.DefineStatusBarCommand.Execute(null),
+            "colorpicker" or "pickcolor" or "pickcolour" => () => Shell.PickColorCommand.Execute(null),
+            "ticktimer" => () => Shell.ShowTickTimerCommand.Execute(null),
+            "sessionproperties" => () => Shell.ShowSessionPropertiesCommand.Execute(null),
+            "parse" => () => Shell.ToggleParsingCommand.Execute(null),
+            "enabletriggers" => () => Shell.ToggleTriggersCommand.Execute(null),
+            "split" => () => Shell.ToggleSplitScrollbackCommand.Execute(null),
+            "loadlayout" => () => Shell.LoadLayoutCommand.Execute(null),
+            "savelayout" => SaveSessionLayout,
+            "locklayout" => () => Shell.ToggleLockLayoutCommand.Execute(null),
+            "resetwindows" => () => Shell.ResetLayoutCommand.Execute(null),
+            "nextwindow" => () => Shell.NextSessionCommand.Execute(null),
+            "gettingstarted" => () => ShowHelp("Getting started"),
+            "reference" => () => ShowHelp(null),
             "recordpath" => () => _ = RecordPath(),
             "speedwalktopath" => () => _ = SpeedwalkToPath(),
             "addtabword" => () => _ = AddTabWord(),

@@ -289,6 +289,66 @@ public sealed class SettingCommandTests : ScriptTestBase
     }
 
     [Fact]
+    public void Button_ToggleClicksFlipAndNumbersSetTheState()
+    {
+        // #BUTTON id|number Off-caption On-command On-caption Off-command Value Variable
+        Run("#BUTTON 0 {Off} {cmd on} {On} {cmd off} {} {state}");
+        var b = Profile.All<Button>().Single();
+        Assert.True(b.IsToggle);
+        Assert.False(b.IsOn);
+        Run("#BU 1"); // a click: the On-command runs and the button is on
+        Assert.Equal(["cmd on"], Host.Sent);
+        Assert.True(b.IsOn);
+        Assert.Equal("1", Var("state"));
+        Run("#BU 1"); // again: the Off-command, and off
+        Assert.Equal(["cmd on", "cmd off"], Host.Sent);
+        Assert.False(b.IsOn);
+        Assert.Equal("0", Var("state"));
+        // DB p2: "If zero, the button is turned off, if non-zero it is turned on."
+        Run("#BU 1 1");
+        Assert.True(b.IsOn);
+        Assert.Equal("cmd on", Host.Sent.Last());
+        Run("#BU 1 1"); // already on: nothing runs
+        Assert.Equal(3, Host.Sent.Count);
+        Run("#BU 1 0");
+        Assert.False(b.IsOn);
+        Assert.Equal("cmd off", Host.Sent.Last());
+        Assert.Equal("Off", b.Caption); // the state form does not redefine the caption
+    }
+
+    [Fact]
+    public void Key_AngleBracketForm()
+    {
+        // #KEY help: "Alternative syntax: <key>=command", <ALT-D>={drink water}.
+        Run("<ALT-D>={drink water}");
+        var m = Profile.All<Macro>().Single();
+        Assert.Equal("ALT-D", m.Key);
+        Assert.Equal("drink water", m.Script);
+        Input("<F5>={look;score}");
+        Assert.Equal("look;score", Profile.All<Macro>().Single(k => k.Key == "F5").Script);
+        Assert.Empty(Host.Sent);
+        Input("<b>bold</b>"); // not a key definition: sent to the MUD
+        Assert.Equal("<b>bold</b>", Host.Sent.Single());
+    }
+
+    [Fact]
+    public void Update_TypeLimitsTheItems()
+    {
+        Run("#BUTTON hp {HP @hp} {}");
+        Run("#STATUS {HP @hp} \"\" hp");
+        var changed = Host.ChangedSettings;
+        changed.Clear();
+        Run("#UPDATE hp button");
+        Assert.IsType<Button>(Assert.Single(changed));
+        changed.Clear();
+        Run("#UPDATE hp status");
+        Assert.IsType<StatusBarItem>(Assert.Single(changed));
+        changed.Clear();
+        Run("#UPDATE hp");
+        Assert.Equal(2, changed.Count);
+    }
+
+    [Fact]
     public void Path_DefineRunAndReverse()
     {
         Run("#PATH forest .3n2e");
@@ -369,6 +429,22 @@ public sealed class SettingCommandTests : ScriptTestBase
         Run("#TRIGGER \"autosplit\" {You get (%d) coins} {split %1}");
         Assert.Equal("0", EvalText("%priority(\"autosplit\",\"trigger\",10)"));
         Assert.Equal(10, Profile.All<Trigger>().Single().Priority);
+        // DB: "If blank, all setting types are searched, starting with triggers": not the class of that name.
+        Run("#CLASS autosplit 1");
+        Assert.Equal("10", EvalText("%priority(autosplit,,20)"));
+        Assert.Equal(20, Profile.All<Trigger>().Single().Priority);
+        Assert.Equal(0, Profile.FindClassByName("autosplit")!.Priority);
+    }
+
+    [Fact]
+    public void ClassFunction_FindsWindowsAndModulesByType()
+    {
+        Profile.Root.Add(new ClassFolder { Name = "Tells", ObjectType = ClassObjectType.Window, Enabled = false });
+        Profile.Root.Add(new ClassFolder { Name = "Lib", ObjectType = ClassObjectType.Module });
+        Assert.Equal("0", EvalText("%class(Tells,window)"));
+        Assert.Equal("1", EvalText("%class(Lib,module)"));
+        Assert.Equal("-1", EvalText("%class(Lib,window)"));
+        Assert.Equal("-1", EvalText("%class(Nothing,window)"));
     }
 
     [Fact]

@@ -753,6 +753,12 @@ public sealed class Button : ScriptedSetting
     /// <summary>Tooltip text.</summary>
     public string? ToolTip { get; set; }
 
+    /// <summary>
+    /// A toggle button's current state (on after a click runs its command; <c>#BUTTON n 0|1</c>). Runtime state, not
+    /// saved: the button bar and the scripts share it.
+    /// </summary>
+    public bool IsOn { get; set; }
+
     protected override void CopyScriptedMembers(ScriptedSetting source)
     {
         var b = (Button)source;

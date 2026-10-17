@@ -337,6 +337,11 @@ public sealed class CoreModelRuntimeTests : ScriptTestBase
         Run("#if (%yesno(\"Quit?\")) {#say yes} {#say no}");
         ui.CompleteYesNo(null);
         Assert.Equal(["yes", "no", "no"], Host.Echoes);
+        // Without buttons cMUD shows Yes, No and Cancel; Cancel is false, as No is.
+        Assert.All(ui.Questions, q => Assert.Equal(["Yes", "No", "Cancel"], q.Buttons.Select(b => b.Caption)));
+        Run("#if (%yesno(\"Quit?\")) {#say yes} {#say no}");
+        ui.CompleteYesNo(2);
+        Assert.Equal("no", Host.Echoes.Last());
         Run("#say %yesno(\"Where?\",\"a\",\"b\",\"c\")");
         ui.CompleteYesNo(2);
         Assert.Equal("3", Host.Echoes.Last());

@@ -149,7 +149,10 @@ public class FloatingButtonTests
         vm.ToggleLockButtonsCommand.Execute(null);
         Ui.Drain();
         Assert.All(tab.ButtonBars.Append(tab.FloatingButtons), b => Assert.False(b.IsUnlocked));
-        Click(window, ButtonControl(window, "Look"));
+        // The toggle kept its state while it moved (the state is the setting's, Button.IsOn); its click turns it off.
+        Assert.True(Item(tab, "Look").IsOn);
+        ButtonControl(window, "Look").Command!.Execute(null);
+        Ui.Drain();
         Assert.False(Item(tab, "Look").IsOn);
         window.Close();
         vm.Dispose();

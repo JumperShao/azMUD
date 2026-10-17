@@ -158,6 +158,9 @@ public sealed class UiCommandTests : ScriptTestBase, IDisposable
         Assert.Equal("1", EvalText("%window(Te)")); // partial match
         Assert.Equal("0", EvalText("%window(Nope)"));
         Assert.Equal("tank|Test", EvalText("%names"));
+        // DB: "If a number is specified, the function returns the name of the numbered window."
+        Assert.Equal("Test", EvalText("%window(2)"));
+        Assert.Equal("", EvalText("%window(3)"));
         Run("#CLOSE Test");
         Assert.Contains("CloseWindow Test", ui.Calls);
         Assert.Equal("0", EvalText("%window(Test)"));
@@ -403,6 +406,24 @@ public sealed class UiCommandTests : ScriptTestBase, IDisposable
         Run("#NODEF");
         Assert.Equal('!', Engine.HistoryChar);
         Assert.Equal(':', Engine.FocusChar);
+    }
+
+    [Fact]
+    public void Default_SetsTheClassCharacterOfTheCommandLine()
+    {
+        // Position 10 is the class character: typed paths use it, and / is plain text.
+        Run("#CLASS Combat;#VAR hp 5;#CLASS 0");
+        Run("#DEF {xxxxxxxxx\\}");
+        Assert.Equal('\\', Engine.ClassChar);
+        Input("#SAY @Combat\\hp @Combat/hp");
+        Assert.Equal("5 /hp", Host.Echoes.Last());
+        Input("Combat\\hp = 7");
+        Assert.Equal("7", Var("Combat/hp"));
+        Assert.Equal("\\", EvalText("%pref(iClassChar)"));
+        Run("#NODEF");
+        Assert.Equal('/', Engine.ClassChar);
+        Input("#SAY @Combat/hp");
+        Assert.Equal("7", Host.Echoes.Last());
     }
 
     [Fact]

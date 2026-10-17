@@ -30,6 +30,7 @@ public sealed partial class ZScriptEngine
     internal SyntaxChars CommandLineChars()
     {
         var chars = SyntaxChars.From(Profile.Syntax);
+        if (ClassChar != chars.Class) chars = chars with { Class = ClassChar };
         if (Profile.Options.Count == 0) return chars;
         char Pick(string id, char c) => SpecialCharEnabled(id) ? c : DisabledChar;
         var result = chars with
