@@ -202,7 +202,26 @@ public sealed class SoundManager : IDisposable
         _player.Beep();
     }
 
-    /// <summary>#MEDIA: <c>stop</c>/<c>close</c> stop everything, <c>pause</c> pauses, <c>play</c>/<c>resume</c> resume.</summary>
+    /// <summary>
+    /// #BEEP value: a non-zero value is the Windows event sound of that number (cMUD's <c>#BEEP 16</c>), which only
+    /// Windows has; the other platforms play their beep. 0 is <see cref="Beep()"/>.
+    /// </summary>
+    public void Beep(int sound)
+    {
+        if (sound == 0)
+        {
+            Beep();
+            return;
+        }
+        if (Muted || _disposed) return;
+        _player.Beep(sound);
+    }
+
+    /// <summary>
+    /// #MEDIA: <c>stop</c>/<c>close</c> stop everything, <c>pause</c> pauses, <c>play</c>/<c>resume</c> resume, <c>rewind</c>
+    /// starts what is playing again. cMUD's CD and video commands (<c>next</c>, <c>prev</c>, <c>eject</c>, <c>step</c>,
+    /// <c>back</c>) have nothing to act on: files have no tracks or frames to step through.
+    /// </summary>
     public void Command(string command)
     {
         List<Playing> all;
@@ -217,6 +236,11 @@ public sealed class SoundManager : IDisposable
                 break;
             case "play" or "resume":
                 foreach (var p in all) p.Handle?.Resume();
+                break;
+            case "rewind":
+                // cMUD: "send media back to beginning": what is playing starts again.
+                lock (_gate)
+                    foreach (var p in all) p.Rewind();
                 break;
         }
     }
@@ -258,6 +282,9 @@ public sealed class SoundManager : IDisposable
                 }
                 await handle.Completion.ConfigureAwait(false);
                 handle.Dispose();
+                bool rewound;
+                lock (_gate) rewound = playing.TakeRewind();
+                if (rewound) i--; // #MEDIA rewind: the same play again, from the start
             }
         }
         catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
@@ -434,6 +461,23 @@ public sealed class SoundManager : IDisposable
         {
             Stopped = true;
             Handle?.Stop();
+        }
+
+        private bool _rewind;
+
+        /// <summary>Ends the current play so that it starts again from the beginning (#MEDIA rewind).</summary>
+        public void Rewind()
+        {
+            if (Stopped || Handle is not { } handle) return;
+            _rewind = true;
+            handle.Stop();
+        }
+
+        public bool TakeRewind()
+        {
+            var rewind = _rewind;
+            _rewind = false;
+            return rewind;
         }
     }
 }

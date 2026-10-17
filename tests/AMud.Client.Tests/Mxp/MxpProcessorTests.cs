@@ -94,6 +94,22 @@ public class MxpProcessorTests
     }
 
     [Fact]
+    public void An_opening_tags_arguments_can_be_changed_before_it_is_acted_on()
+    {
+        // cMUD's #MXPTRIG {color red} {%mxp.fore=Blue} "" "Prompt|NoCr": "the Fore argument of the tag is changed from red to Blue".
+        var probe = new Probe();
+        var opened = new List<string>();
+        probe.Mxp.ElementOpening += e =>
+        {
+            opened.Add(e.Name);
+            if (e.Attributes is IDictionary<string, string> a && a.TryGetValue("fore", out var fore) && fore == "red") a["fore"] = "Blue";
+        };
+        var line = probe.Line("<color red>r</color> <b>b</b>");
+        Assert.Equal(RgbColor.FromHex("#0000FF"), StyleOf(line, "r").Foreground);
+        Assert.Equal(["COLOR", "B"], opened);
+    }
+
+    [Fact]
     public void Font_tag_sets_colours()
     {
         var line = new Probe().Line("<font Arial 12 yellow>x</font>");

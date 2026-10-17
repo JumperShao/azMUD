@@ -922,6 +922,19 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
         }
     }
 
+    /// <summary>
+    /// #SAY, #ECHO: local text that triggers see (<see cref="IClientHost.Say"/>), in the script's window. #ECHO
+    /// (<paramref name="focused"/>) goes to the session window with the keyboard focus when that is another one.
+    /// </summary>
+    internal void SayText(string text, ExecutionFrame? f, bool focused)
+    {
+        foreach (var line in DisplayText.ToLines(text))
+        {
+            if (f?.OutputWindow is { } window) WindowLine(window, line);
+            else if (!focused || Host?.Ui?.EchoToFocusedWindow(line) != true) Host?.Say(line, f?.Line);
+        }
+    }
+
     /// <summary>Shows a line in a named window (the UI's <see cref="IClientUi.WindowText"/>, else the WindowText event).</summary>
     internal void WindowLine(string window, StyledLine? line)
     {

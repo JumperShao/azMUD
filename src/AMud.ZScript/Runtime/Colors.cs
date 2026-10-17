@@ -130,17 +130,39 @@ public static class Colors
         return true;
     }
 
-    /// <summary>Converts a DOS text attribute (<c>fore + 16*back</c>, as returned by <c>%color</c>) to a colour spec.</summary>
+    /// <summary>The attribute bit of <c>%color(bold)</c>.</summary>
+    public const long BoldBit = 128;
+
+    /// <summary>The attribute bit of <c>%color(under)</c>.</summary>
+    public const long UnderlineBit = 256;
+
+    /// <summary>The attribute bit of <c>%color(blink)</c>.</summary>
+    public const long BlinkBit = 512;
+
+    /// <summary>The attribute bit of <c>%color(rev)</c>.</summary>
+    public const long ReverseBit = 1024;
+
+    /// <summary>
+    /// Converts a colour attribute (as returned by <c>%color</c>) to a colour spec. The zMUD/cMUD table: foreground 0-15,
+    /// background 0-7 × 16, <c>hi</c> 8 (the bright half of the foreground), <c>bold</c> 128, <c>under</c> 256,
+    /// <c>blink</c> 512, <c>rev</c> 1024. So <c>#COLOR 159</c> is bold white on blue, as cMUD's help says.
+    /// </summary>
     public static ColorSpec FromAttribute(long attr)
     {
         var fg = (int)(attr & 15);
         var bg = (int)((attr >> 4) & 7);
         var attrs = TextAttributes.None;
-        if ((attr & 128) != 0) attrs |= TextAttributes.Blink;
+        if ((attr & BoldBit) != 0) attrs |= TextAttributes.Bold;
+        if ((attr & UnderlineBit) != 0) attrs |= TextAttributes.Underline;
+        if ((attr & BlinkBit) != 0) attrs |= TextAttributes.Blink;
+        if ((attr & ReverseBit) != 0) attrs |= TextAttributes.Reverse;
         return new ColorSpec(Dos[fg], bg == 0 ? null : Dos[bg], attrs, fg >= 8);
     }
 
-    /// <summary>The DOS attribute number of a colour description (<c>%color(red,magenta)</c> = 84).</summary>
+    /// <summary>
+    /// The colour attribute of a colour description (<c>%color(red,magenta)</c> = 84), in the table of
+    /// <see cref="FromAttribute"/>: <c>hi</c> 8, <c>bold</c> 128, <c>under</c> 256, <c>blink</c> 512, <c>rev</c> 1024.
+    /// </summary>
     public static long ToAttribute(string fore, string? back)
     {
         long value = 0;
@@ -149,10 +171,11 @@ public static class Colors
         {
             var word = w.Trim().ToLowerInvariant();
             if (word.Length == 0) continue;
-            if (word is "hi" or "high" or "bold" or "bright") { high = true; continue; }
-            if (word == "blink") { value |= 128; continue; }
-            if (word is "rev" or "reverse") { value |= 256; continue; }
-            if (word is "under" or "underline") { value |= 512; continue; }
+            if (word is "hi" or "high" or "bright") { high = true; continue; }
+            if (word == "bold") { value |= BoldBit; continue; }
+            if (word == "blink") { value |= BlinkBit; continue; }
+            if (word is "rev" or "reverse") { value |= ReverseBit; continue; }
+            if (word is "under" or "underline") { value |= UnderlineBit; continue; }
             if (TryGetDosIndex(word, out var i)) value = (value & ~15L) | (uint)i;
             else if (int.TryParse(word, out var n)) value = (value & ~15L) | (uint)(n & 15);
         }

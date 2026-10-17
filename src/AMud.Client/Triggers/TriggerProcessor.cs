@@ -172,11 +172,24 @@ public sealed class TriggerProcessor : ITriggerControl
     /// A closed MXP element (#MXPTRIG). The pattern is matched against the tag: its name followed by its attribute
     /// values (<c>color red</c>). <c>%0</c> is the element's text, <c>%1..</c> the pattern captures.
     /// </summary>
-    public void ProcessMxp(string name, IReadOnlyDictionary<string, string> attributes, string text, LineContext? line = null)
+    public void ProcessMxp(string name, IReadOnlyDictionary<string, string> attributes, string text, LineContext? line = null) =>
+        ProcessMxpTag(name, attributes, text, line, opening: false);
+
+    /// <summary>
+    /// An MXP element being opened: cMUD's MXP triggers with the options "Prompt|NoCr" fire "on the initial use of the
+    /// MXP tag", before the client acts on it, and their script may change the tag's arguments through the %mxp record
+    /// (<c>%mxp.fore=Blue</c>): <paramref name="attributes"/> is the tag's own dictionary.
+    /// </summary>
+    public void ProcessMxpOpening(string name, IReadOnlyDictionary<string, string> attributes) =>
+        ProcessMxpTag(name, attributes, "", null, opening: true);
+
+    private void ProcessMxpTag(string name, IReadOnlyDictionary<string, string> attributes, string text, LineContext? line, bool opening)
     {
         var tag = attributes.Count == 0 ? name : name + " " + string.Join(' ', attributes.Values);
         var saved = _mxpAttributes;
+        var savedOpening = _mxpOpening;
         _mxpAttributes = attributes;
+        _mxpOpening = opening;
         try
         {
             ProcessEvent(TriggerConditionType.Mxp, tag, text, line, null);
@@ -184,8 +197,15 @@ public sealed class TriggerProcessor : ITriggerControl
         finally
         {
             _mxpAttributes = saved;
+            _mxpOpening = savedOpening;
         }
     }
+
+    /// <summary>The MXP tag being processed is being opened (<see cref="ProcessMxpOpening"/>), not closed.</summary>
+    private bool _mxpOpening;
+
+    /// <summary>An MXP trigger with "Prompt|NoCr" (on prompt, not on newline) fires on the opening tag, the others on the closing one.</summary>
+    private static bool FiresOnOpeningTag(TriggerFlags flags) => (flags & TriggerFlags.OnPrompt) != 0 && (flags & TriggerFlags.OnLine) == 0;
 
     /// <summary>A GMCP message: the pattern is matched against the package name; <c>%0</c> is the JSON. Every GMCP trigger may fire.</summary>
     /// <returns>True when a trigger fired.</returns>
@@ -322,7 +342,7 @@ public sealed class TriggerProcessor : ITriggerControl
     public void Fire(Trigger trigger, LineContext? line = null)
     {
         var st = GetOrCreateState(trigger);
-        FireState(trigger, st, line, null, advance: true, line is null ? null : new LineText(line.Line, _encoder));
+        FireState(trigger, st, line, null, advance: true, line is null ? null : new LineText(line, _encoder));
     }
 
     /// <summary>Pauses the clock of a trigger in a Wait/Duration/Alarm state (cMUD #SUSPEND).</summary>
@@ -474,7 +494,7 @@ public sealed class TriggerProcessor : ITriggerControl
         if (IgnoreTriggers) return;
         var waitForOnly = _noTriggerDepth > 0; // a notrig script is running or waiting: only #WAITFOR's trigger
         if (waitForOnly && !Triggers.Any(Trigger.IsWaitFor)) return;
-        var text = new LineText(ctx.Line, _encoder);
+        var text = new LineText(ctx, _encoder);
         _compileBudget = CompilesPerLine;
         var triggers = Triggers;
         var slots = _slots is { } current && ReferenceEquals(current.Triggers, triggers) ? current : _slots = new StateSlots(triggers);
@@ -533,6 +553,7 @@ public sealed class TriggerProcessor : ITriggerControl
         var cond = st.Index == 0 ? null : trigger.Conditions[st.Index - 1];
         var flags = cond?.Flags ?? trigger.Flags;
         if (type == TriggerConditionType.Gmcp && !InGmcpPhase(flags)) return;
+        if (type == TriggerConditionType.Mxp && FiresOnOpeningTag(flags) != _mxpOpening) return;
         Match? match = null;
         CompiledPattern? compiled = null;
         if (pattern.Length > 0)
@@ -598,7 +619,7 @@ public sealed class TriggerProcessor : ITriggerControl
         var flags = cond?.Flags ?? t.Flags;
         var (type, param) = StateType(t, st.Index);
         if (!Applies(type, flags, kind) || (excludePrompt && (flags & TriggerFlags.OnPrompt) != 0)) return;
-        if ((cond?.LineColor ?? t.LineColor) is { Length: > 0 } lineColor && kind != LineKind.Input && !LineStartsIn(ctx.Line, lineColor)) return;
+        if ((cond?.LineColor ?? t.LineColor) is { Length: > 0 } lineColor && kind != LineKind.Input && !LineStartsIn(ctx.MatchLine, lineColor)) return;
 
         var isLine = kind == LineKind.Line;
         switch (type)
@@ -744,10 +765,11 @@ public sealed class TriggerProcessor : ITriggerControl
         {
             if (ctx is not null && match is not null && text is not null && match.Success)
             {
+                // Matched in MatchLine (the line before any #SUB); #SUB, #CW... act on the line as it is now.
                 var (start, length) = PlainSpan(match.Index, match.Length, colored, text);
-                ctx.MatchStart = start;
-                ctx.MatchLength = length;
-                ctx.GroupSpans = GroupSpans(match, colored, text);
+                ctx.MatchStart = ctx.ToLinePosition(start);
+                ctx.MatchLength = ctx.ToLinePosition(start + length) - ctx.MatchStart;
+                ctx.GroupSpans = GroupSpans(match, colored, text, ctx);
             }
             var (args, named) = Captures(ctx, match, colored, text, matches?.Pattern, eventText);
             AssignVariableCaptures(t, match, colored, text, matches?.Pattern);
@@ -841,7 +863,7 @@ public sealed class TriggerProcessor : ITriggerControl
         return (start, end - start);
     }
 
-    private static IReadOnlyList<MatchSpan> GroupSpans(Match match, bool colored, LineText text)
+    private static IReadOnlyList<MatchSpan> GroupSpans(Match match, bool colored, LineText text, LineContext ctx)
     {
         var spans = new List<MatchSpan>();
         foreach (Group g in match.Groups)
@@ -850,7 +872,8 @@ public sealed class TriggerProcessor : ITriggerControl
             while (spans.Count <= number) spans.Add(MatchSpan.None);
             if (!g.Success) continue;
             var (start, length) = PlainSpan(g.Index, g.Length, colored, text);
-            spans[number] = new MatchSpan(start, length);
+            var lineStart = ctx.ToLinePosition(start);
+            spans[number] = new MatchSpan(lineStart, ctx.ToLinePosition(start + length) - lineStart);
         }
         return spans;
     }
@@ -859,7 +882,7 @@ public sealed class TriggerProcessor : ITriggerControl
         LineText? text, CompiledPattern? pattern, string? eventText)
     {
         if (match is null || !match.Success)
-            return ([eventText ?? ctx?.Line.Text ?? ""], new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+            return ([eventText ?? ctx?.MatchLine.Text ?? ""], new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
 
         var (args, named) = TriggerTester.Arguments(match, pattern, g => GroupText(g, colored, text));
         if (eventText is not null && args.Count > 0) args[0] = eventText; // protocol triggers: %0 is the message
@@ -1008,8 +1031,8 @@ public sealed class TriggerProcessor : ITriggerControl
         public CompiledPattern? Pattern;
     }
 
-    /// <summary>Lazily computed plain and ANSI-encoded text of a line, invalidated when a script runs.</summary>
-    private sealed class LineText(StyledLine line, AnsiEncoder encoder)
+    /// <summary>Lazily computed plain and ANSI-encoded text of a line (its <see cref="LineContext.MatchLine"/>), invalidated when a script runs.</summary>
+    private sealed class LineText(LineContext ctx, AnsiEncoder encoder)
     {
         private string? _plain;
         private string? _encoded;
@@ -1017,7 +1040,7 @@ public sealed class TriggerProcessor : ITriggerControl
         private bool? _plainIsAscii;
         private bool? _encodedIsAscii;
 
-        public string Plain => _plain ??= line.Text;
+        public string Plain => _plain ??= ctx.MatchLine.Text;
 
         /// <summary><see cref="Plain"/> is all ASCII (for <see cref="CompiledPattern.MayMatch"/>; tested once per line).</summary>
         public bool PlainIsAscii => _plainIsAscii ??= System.Text.Ascii.IsValid(Plain);
@@ -1029,7 +1052,7 @@ public sealed class TriggerProcessor : ITriggerControl
         {
             get
             {
-                if (_encoded is null) _encoded = encoder.Encode(line, out _map);
+                if (_encoded is null) _encoded = encoder.Encode(ctx.MatchLine, out _map);
                 return _encoded;
             }
         }

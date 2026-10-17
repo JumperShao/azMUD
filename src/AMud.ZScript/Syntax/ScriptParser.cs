@@ -274,7 +274,9 @@ public sealed class ScriptParser
     private AssignmentStatement? TryParseAssignment(int start, int end)
     {
         var i = start;
-        if (_s[i] == '$' || _s[i] == _c.Variable) i++;
+        // %mxp.name = value: an argument of the MXP tag an MXP trigger fired on (cMUD's #MXPTRIG example %mxp.fore=Blue).
+        var mxp = _s[i] == _c.Param && end - i > 5 && string.Compare(_s, i + 1, "mxp.", 0, 4, StringComparison.OrdinalIgnoreCase) == 0;
+        if (_s[i] == '$' || _s[i] == _c.Variable || mxp) i++;
         var nameStart = i;
         while (i < end)
         {
@@ -295,6 +297,7 @@ public sealed class ScriptParser
         else if (_s[j] == '=' && (j + 1 >= end || _s[j + 1] is not ('=' or '~'))) valueStart = j + 1;
         else return null;
         if (_s[start] == '$') target = "$" + target;
+        else if (mxp) target = "%" + target;
         else if (_s[start] == _c.Variable)
             _diags.Warning(start, 1, "'@name = value' is not valid in cMUD (write 'name = value'); accepted for zMUD compatibility");
 

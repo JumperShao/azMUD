@@ -186,6 +186,11 @@ public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
 
     public void PlaySound(string? path) => Sounds.Add(path);
 
+    /// <summary>The numbers of #BEEP n (Windows event sounds).</summary>
+    public List<int> Beeps { get; } = new();
+
+    public void Beep(int sound) => Beeps.Add(sound);
+
     public void Error(string message) => Errors.Add(message);
 
     public void ClearScreen() => Clears++;
@@ -318,7 +323,7 @@ public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
                 continue;
             }
             CompiledPatterns.Add((t.Pattern, compiled));
-            var m = compiled.Regex.Match(ctx.Line.Text);
+            var m = compiled.Regex.Match(ctx.MatchLine.Text);
             if (!m.Success) continue;
             ctx.MatchStart = m.Index;
             ctx.MatchLength = m.Length;
@@ -404,7 +409,7 @@ public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
     public bool ProcessLine(LineContext line)
     {
         if (!HostProcessesFire) return false;
-        FiredLines.Add(line.Line.Text);
+        FiredLines.Add(line.MatchLine.Text);
         RunTriggers(line, TriggerFlags.OnLine);
         return true;
     }
@@ -970,8 +975,25 @@ public sealed class FakeUi : IClientUi
     public void SetSystemStyle(int style, IReadOnlyDictionary<string, string> definition) =>
         Calls.Add($"SetSystemStyle {style} {string.Join(",", definition.Select(d => d.Key + ":" + d.Value))}");
 
-    public void ReplaceLine(int linesBack, StyledLine line) => ReplacedLines.Add((linesBack, line.Text));
+    public List<StyledLine> Replacements { get; } = new();
+    public void ReplaceLine(int linesBack, StyledLine line)
+    {
+        ReplacedLines.Add((linesBack, line.Text));
+        Replacements.Add(line);
+    }
     public void RemoveLines(int count) => Calls.Add("RemoveLines " + count);
+    public void RemoveLine(int linesBack) => Calls.Add("RemoveLine " + linesBack);
+
+    /// <summary>Another session window has the focus: #ECHO goes to <see cref="FocusedWindowLines"/>.</summary>
+    public bool OtherWindowFocused { get; set; }
+    public List<string> FocusedWindowLines { get; } = new();
+
+    public bool EchoToFocusedWindow(StyledLine line)
+    {
+        if (!OtherWindowFocused) return false;
+        FocusedWindowLines.Add(line.Text);
+        return true;
+    }
 
     public string? Preference(string id, string? newValue)
     {

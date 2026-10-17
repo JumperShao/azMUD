@@ -410,6 +410,7 @@ public sealed partial class SessionViewModel
         OnPropertyChanged(nameof(SoundsOn));
         _sound.Problem += OnSoundProblem;
         c.SoundRequested += OnSoundRequested;
+        c.BeepRequested += OnBeepRequested;
         c.MediaRequested += OnMediaRequested;
         c.MediaCommand += OnMediaCommand;
         c.Bell += OnBell;
@@ -441,6 +442,7 @@ public sealed partial class SessionViewModel
         if (_featureClient is { } c)
         {
             c.SoundRequested -= OnSoundRequested;
+            c.BeepRequested -= OnBeepRequested;
             c.MediaRequested -= OnMediaRequested;
             c.MediaCommand -= OnMediaCommand;
             c.Bell -= OnBell;
@@ -500,6 +502,8 @@ public sealed partial class SessionViewModel
     private void OnMediaCommand(object? sender, string command) => _sound?.Command(command);
 
     private void OnBell(object? sender, EventArgs e) => _sound?.Beep();
+
+    private void OnBeepRequested(object? sender, int sound) => _sound?.Beep(sound);
 
     /// <summary>MCP simpleedit: opens the editor; Save sends the text back on this session's connection.</summary>
     private void OnMcpEditRequested(object? sender, AMud.Client.Mcp.McpEditRequest request)

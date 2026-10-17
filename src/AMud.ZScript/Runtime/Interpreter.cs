@@ -448,6 +448,12 @@ internal sealed class Interpreter
     /// </summary>
     public void AssignTarget(string target, ZValue value, ExecutionFrame f, VariableType? type = null, string? className = null, bool forceCurrentClass = false)
     {
+        // %mxp.fore = Blue: an argument of the MXP tag a "Prompt|NoCr" MXP trigger fired on, before the tag is acted on.
+        if (target.StartsWith("%mxp.", StringComparison.OrdinalIgnoreCase))
+        {
+            PredefinedVariables.SetMxpAttribute(f, target[5..], value.AsString());
+            return;
+        }
         // A property of an object (row.Item("x") = 1, u.PostParams.name = zugg).
         if (ObjectPaths.TryAssign(_engine, target, value, f)) return;
         var isLocal = target.StartsWith('$');

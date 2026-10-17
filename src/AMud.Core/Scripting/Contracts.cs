@@ -43,7 +43,47 @@ public sealed class LineContext
         Kind = kind;
     }
 
+    /// <summary>
+    /// A line whose triggers match <paramref name="matchLine"/> while their scripts act on <paramref name="line"/>: #FIRE,
+    /// whose text is not shown, so that #COLOR, #SUB, #CW... in the triggers it fires "effect the current text on the
+    /// screen rather than the text processed by the trigger" (cMUD's help).
+    /// </summary>
+    public LineContext(StyledLine line, StyledLine matchLine, LineKind kind = LineKind.Line)
+        : this(line, kind) => _matchLine = matchLine;
+
     public StyledLine Line { get; }
+
+    /// <summary>
+    /// The text triggers match: <see cref="Line"/>, except once #SUB or #PSUB changed it, when it is the line as it was
+    /// before (cMUD: "substituted strings are not processed by further triggers"), and for #FIRE (the fired text).
+    /// </summary>
+    public StyledLine MatchLine => _matchLine ?? Line;
+
+    private StyledLine? _matchLine;
+    private List<(int Start, int Length, int NewLength)>? _substitutions;
+
+    /// <summary>
+    /// Called by #SUB/#PSUB before they replace <paramref name="length"/> characters of <see cref="Line"/> at
+    /// <paramref name="start"/> with <paramref name="newLength"/> characters: later triggers go on matching the line as it
+    /// was (<see cref="MatchLine"/>), and their match positions are moved onto the changed line (<see cref="ToLinePosition"/>).
+    /// </summary>
+    public void RecordSubstitution(int start, int length, int newLength)
+    {
+        _matchLine ??= Line.Clone();
+        (_substitutions ??= []).Add((start, length, newLength));
+    }
+
+    /// <summary>A position in <see cref="MatchLine"/> as a position in <see cref="Line"/>, through the substitutions made since.</summary>
+    public int ToLinePosition(int position)
+    {
+        if (_substitutions is null) return position;
+        foreach (var (start, length, newLength) in _substitutions)
+        {
+            if (position >= start + length) position += newLength - length;
+            else if (position > start) position = start + Math.Min(position - start, newLength);
+        }
+        return position;
+    }
 
     public LineKind Kind { get; }
 
@@ -255,6 +295,17 @@ public interface IClientHost
     /// <summary>Displays a line as if it came from the MUD, so triggers fire on it (#SHOW).</summary>
     void Show(string text);
 
+    /// <summary>
+    /// Displays a local line that triggers see (#SAY, #ECHO: cMUD's buffer that "is still triggerable, but only
+    /// recognizes display type codes"). In a trigger (<paramref name="trigger"/>) it is shown, and tested, after the
+    /// triggering line. The default shows it without triggers.
+    /// </summary>
+    void Say(StyledLine line, LineContext? trigger = null)
+    {
+        if (trigger is not null) trigger.InsertAfter.Add(line);
+        else Echo(line);
+    }
+
     /// <summary>Processes text as though the user typed it (aliases, commands, speedwalk).</summary>
     void ExecuteInput(string input, ScriptContext? context = null);
 
@@ -305,6 +356,12 @@ public interface IClientHost
 
     /// <summary>Plays a sound / beeps (#BEEP, #PLAY). Path may be null for a system beep.</summary>
     void PlaySound(string? path);
+
+    /// <summary>
+    /// #BEEP value: a non-zero <paramref name="sound"/> is the Windows event sound of that number (cMUD: "the
+    /// corresponding windows event is played instead"); 0 is the current beep sound. The default beeps.
+    /// </summary>
+    void Beep(int sound) => PlaySound(null);
 
     /// <summary>Writes a diagnostic message (script errors, warnings) to the output in a distinctive style.</summary>
     void Error(string message);

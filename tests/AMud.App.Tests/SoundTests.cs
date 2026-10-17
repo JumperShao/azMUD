@@ -187,6 +187,29 @@ public class SoundTests
         Assert.Equal(1, player.Beeps);
     }
 
+    [Fact]
+    public async Task Beep_WithANumber_AndMediaRewind()
+    {
+        var (m, player, dir) = Create();
+        using var _ = dir;
+        // #BEEP 16: "the corresponding windows event is played"; 0 is the current beep sound.
+        m.Beep(16);
+        m.Beep(0);
+        Assert.Equal([16], player.EventBeeps);
+        Assert.Equal(1, player.Beeps);
+
+        // #MEDIA rewind: "send media back to beginning": the file starts again.
+        m.PlayFile("rain.mp3");
+        m.Command("rewind");
+        await WaitUntil(() => player.Played.Count == 2, "the file to start again");
+        Assert.True(player.Played[0].Stopped);
+        Assert.EndsWith("rain.mp3", player.Played[1].Path);
+        Assert.Equal(1, m.ScriptedCount);
+        player.Played[1].Finish();
+        await WaitUntil(() => m.ScriptedCount == 0, "the file to end");
+        Assert.Equal(2, player.Played.Count);
+    }
+
     [AvaloniaFact]
     public async Task Session_PlaysMspPlayAndBeep()
     {
