@@ -9,6 +9,34 @@ each item where it is not obvious).
 Legend: **Bug** = likely wrong, **cMUD** = deviates from cMUD's documented behaviour, **UI** = inconsistent or
 confusing interface, **Docs** = an internal doc is out of date, **Q** = a decision for the maintainer.
 
+## Resolution (October 2026)
+
+The findings were worked through to bring aMUD back in line with cMUD, except where the maintainer had asked for the
+aMUD behaviour (the locked map refusing script changes apart from portal state, `%roomtype` alongside cMUD's
+`%roomkind`, mazes, Pause rooms, `#RUN`, a line per speedwalk step, Force Entry as bit 4). What changed for users is
+on the site's Breaking changes page (`pages/docs/scripting/breaking-changes.md`).
+
+**Fixed:**
+- Engine: 1 (`%eval`), 3 (`#ABORT` ends a loop), 6 (`#WAITFOR` matches prompts), 7 (`notrig` through waits), 8
+  (`#BUTTON` toggles), 9 (`#STEP` leading `.`), 10 (colour attributes 8/128/256/512/1024), 11 (`#SAY`/`#ECHO` fire
+  triggers, later triggers see the original line, `#COLOR`/`#GAG` act on the last line).
+- From 13: `%numkeys`/`%iskey` record numbers, `%time` quoted text, `%class` window/module types.
+- From 14: `#BEEP n`, `#ECHO` to the focused window, `#DESCRIBE` contents, `#CMD` names, `#DEFAULT` position 10,
+  `#MXPTRIG Prompt|NoCr`, `#MXP 0`, `#MEDIA rewind`, `#FIRE` on the screen line, `#MENU` paths, `#KEY <ALT-D>=`,
+  `#SEND` file prefix/suffix, `#REGEX` `\a` `\h` `\p`, `#SESSION` third argument, `#STYLE eolfilled`, `#UPDATE` type,
+  `%dicedev`, `%format` bad type, `%setglobal` written on exit/`#SAVE`, `%priority`, `%yesno` buttons, `%window(n)`,
+  `%btncol` on gauges, `%roomlink`'s fourth parameter, duplicate `%db`/`%sum` registrations.
+- User interface and internal docs: the texts, portal Cost 1, `onWalkPause` on arrival, `#HELP`, the READMEs.
+
+**Left as they are** (cMUD's documentation does not say what cMUD does, so a change would be a guess; each page's
+"Differences from cMUD" section describes aMUD's behaviour): 2 (rest-of-line expressions), 4 (`#BREAK` outside a
+loop), 5 (`#ADDITEM` case), 12 (the strings false/no/off — the comment was corrected), `%walk` to the current room,
+the class `remove` option, `#CAPTURE 0`, `#CONDITION` state number, `#CASE 0`, `#DEBUG` default, `#DOOR` stub,
+`#SENDRAW`, `#REPEAT` limit, `#SAVE` file name, `#WRAP`, `#TRIGGER` display form, `%ansi` bright background, `%isfloat`,
+`%match`, `%find`, `%json`, `%arrget`, `%stdev`, `%random`, `%right`, `%dups` case, `%string` quotes, `%proper`,
+`%roommob`, `%portal`/`%roomcol`, the previous-value returns. `#GAUGE`'s caption already matches cMUD (quote the
+caption to keep variables). `#SQLDB` (SQLite only) and the locked map (13, **Q**) are by design.
+
 ## zScript engine
 
 1. **Bug** `%eval` only re-evaluates a quoted argument: `%eval(@formula)` returns `50*2` unchanged
