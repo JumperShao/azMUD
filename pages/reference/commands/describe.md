@@ -17,7 +17,7 @@ related: ["#WALK", "#FIND", "#LOOK", "%roomname", "%roomdesc"]
 
 ## Details
 
-- The output is the room's name, its description if it has one, and a line `Exits:` with the command of each exit.
+- The output is the room's name, its description if it has one, a line `Exits:` with the command of each exit, and a line ending `Contents: ...` (the room's [[%roomcontents]]) when the room has contents.
 - If the room is not on the map, a warning says so. The mapper must be available in the session.
 
 ## Examples
@@ -34,4 +34,4 @@ Describes room 10 of the current zone.
 
 ## Differences from cMUD
 
-- cMUD also lists the room's contents. aMUD shows the name, description and exits.
+None.

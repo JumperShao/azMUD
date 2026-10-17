@@ -1,7 +1,7 @@
 ---
 summary: "Redraws a button or status item whose text depends on variables or functions."
 syntax:
-  - "#UPDATE id"
+  - "#UPDATE id [type]"
 categories: [User interface]
 related: ["#BUTTON", "#STATUS", "#STWIN", "#GAUGE"]
 ---
@@ -14,6 +14,7 @@ their value changes. `#UPDATE` makes aMUD work the text out again and redraw it.
 | Parameter | Description |
 |---|---|
 | `id` | The id of a button or status item. If it is the name of a class, every item in the class is updated. |
+| `type` | Optional. Only items of that kind: `button`, `status`, `gauge` or `class` (or a setting kind). With a class name as the id, the items of that kind inside it. |
 
 ## Details
 

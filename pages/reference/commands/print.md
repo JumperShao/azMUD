@@ -20,7 +20,7 @@ inside triggers without looping.
 - ANSI colour codes, `%ansi(...)` and MXP tags in the text are understood.
 - In a trigger the text appears after the line that fired the trigger. Inside a script that was started in a named
   window, it goes to that window.
-- `#PRINT` behaves the same as [[#SAY]] and [[#ECHO]]. Use [[#SHOW]] when triggers should see the text as well.
+- Unlike [[#SAY]] and [[#ECHO]], triggers never see `#PRINT`'s text. Use [[#SHOW]] when triggers should see the text as well.
 
 ## Examples
 

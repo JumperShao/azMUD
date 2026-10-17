@@ -4,6 +4,9 @@ aMUD takes **cMUD 3.34** as its reference. The goal is that your cMUD scripts ru
 only where cMUD accepts it. This page lists what you may notice when you bring scripts over, in three groups: what to do with
 zMUD scripts, what aMUD does differently from cMUD, and what aMUD adds.
 
+!!! note "Breaking changes"
+    [Breaking changes](breaking-changes.md) lists every change that can make an existing script behave differently, release by release, and the few places where aMUD differs from cMUD on purpose.
+
 ## Bringing your settings in
 
 **File > Import from zMUD or cMUD...** reads cMUD packages (`.pkg`), cMUD XML, zMUD `.MUD` settings files, text exports and
@@ -46,7 +49,7 @@ import handles most of them for you.
 | `#PRIORITY` blocked incoming text | Not needed: text is never processed while a script runs. | `#PRIORITY` just runs its commands. |
 | `#GAG` in an `#ONINPUT` trigger stopped the send | It only hides the echo. [[#NOINPUT]] stops the send. | Replace with `#NOINPUT`. |
 | `#SEND` sent raw text | `#SEND` echoes and goes through `#ONINPUT` triggers. `#SENDRAW` is the raw one. | Use [[#SENDRAW]] if you need zMUD's behaviour. |
-| `#MENU {File\|Exit}` ran a menu item | Use [[#CMD]] with a command name. | Change it. |
+| `#MENU {File\|Exit}` ran a menu item | aMUD runs the item of its own menu bar at that path; some cMUD paths do nothing because aMUD's menus differ. | Check the path, or use [[#CMD]] with a command name. |
 | `%btncol(btn,back,text)` | With both colours, text comes first. | Swap the arguments. |
 | `%lastcom` | Only set when text goes to the MUD. `%lastinput` holds the last command line. | Use the right one. |
 | 32-bit integers | 64-bit integers, double-precision floats. | Nothing to do. |
@@ -72,18 +75,18 @@ Scripts written for cMUD 3.34 should run as they are. These are the differences 
 | MUD text while a script runs | It is held while a long script has given way, and is processed at the next real wait, as in cMUD. Timers and typed commands still run. |
 | `*` in a pattern | Greedy. |
 | Text comparisons (`=`, `<`, `<>`) | Ignore case. |
-| Regular expressions | .NET's engine, not PCRE. A pattern needs balanced groups. cMUD's `\a`, `\h` (hex digit) and `\p` classes mean what .NET says: `\h` is a space or a tab. |
+| Regular expressions | .NET's engine, not PCRE. A pattern needs balanced groups. cMUD's `\a` (letter), `\h` (hex digit) and `\p` (the `\|` character) work as in cMUD's help. |
 | Files | `#FILE`, `#READ`, `#SEND file`, `#HISTSAVE`, `#DEBUGFILE`, `#IMAGE`, `#LOAD`, SQL, record databases and downloads can only reach the session's **data folder**. cMUD accepted any path. |
 | `true`, `yes`, `on`, `false`, `no`, `off` as the whole value of `#VAR` | Stored as the word, so `#SAY @autoloot` still shows `on`. Comparisons with the constants still work. |
-| [[%eval]] | Works out only an expression written in the call itself (`%eval(10-1)`, `%eval("2*3")`). Text that comes from a variable, such as a formula stored with `#VAR f {@hp*2}`, comes back unchanged. Use [[#VARFUNC]] and `@name()` for a stored formula. |
-| `#ECHO` and `#SAY` text | Never fires triggers. Use [[#SHOW]] for text that triggers should see. |
+| [[%eval]] | Also works out text that comes from a variable, such as a formula stored with `#VAR f {@hp*2}`. [[#VARFUNC]] and `@name()` are the better way to keep a formula. |
+| `#ECHO` and `#SAY` text | Fires triggers, as in cMUD. [[#PRINT]]'s text does not. Use [[#SHOW]] for text processed as if the MUD sent it. |
 | An expression with spaces in a command argument | Put it in parentheses: `#MATH x (@a * 2)`, `#EVALUATE (3 * 4)`. Without them, `#MATH` uses only the first word and `#EVALUATE` works out each word on its own. |
 | After `#WAITFOR` | The pattern's captures are `%pat(n)`, not `%1`. The `%1`... of the running alias or trigger keep their values. |
 | A statement with a dialog function (`%prompt`, `%pick`, `%yesno`) | Runs again once the dialog is answered, so anything earlier in the same statement happens twice. Put the dialog in a statement of its own. |
 | Dialog functions in gauges and expression triggers | Cannot wait. An open dialog gives an empty result and a warning. |
 | Databases | They are aMUD's own SQLite files in the data folder. cMUD's `.db` and `.dbd` files are not read. Fields are created when a record first uses them, and `%dbget`'s format argument returns raw values. `#DBLOAD` of a database that does not exist creates it. |
 | SQL | SQLite only. cMUD's other protocols were CMUDPro's remote drivers. |
-| `#DEFAULT` | The class character (position 10) cannot be changed. Class paths always use `/`. |
+| `#DEFAULT` | Position 10 sets the command line's class character. Stored scripts always use `/`. |
 | `#STYLE` | Fonts and sizes apply to the system styles only. User styles change colours and attributes. |
 | Map edits | Scripts change the map only when the mapper is in Edit map mode, as you do. The exception is switching portals ([[#PORTAL]], [[%portalenable]]), which works in Follow mode. |
 | Slow walks | With a map loaded, the next step is sent on the MUD's prompt. A MUD that sends no prompt marker needs `#OK 1`. |

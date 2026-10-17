@@ -7,15 +7,14 @@ related: ["%trigger", "%defined", "#CLASS", "#T+", "#T-", "%state"]
 ---
 
 `%class` reports the state of a class: enabled, disabled, or not there. It is not limited to classes: it works for
-any named setting, such as an alias, trigger, button, window or module. Windows and modules are found as classes, so
-use the type `class` (or none) for them.
+any named setting, such as an alias, trigger, button, window or module. The types `window` and `module` find only a window or module class of that name; `class` or no type finds any class.
 
 ## Parameters
 
 | Parameter | Description |
 |---|---|
 | `name` | The name (ID) of the class or setting. A class can also be given by its path (`Combat/Healing`). A trigger is also found by its pattern, a macro by its key and an event handler by its event name. |
-| `type` | Optional. The kind of setting to look for: `class` (or `module`), `alias`, `trigger`, `macro` (or `key`), `button`, `variable` (or `var`), `alarm`, `event`, `function` (or `func`), `menu`, `path`, `status`, `gauge`, `tab`, `direction` (or `dir`) or `location` (or `loc`). Case does not matter. Without it, all kinds are searched, classes first. |
+| `type` | Optional. The kind of setting to look for: `class`, `window`, `module`, `alias`, `trigger`, `macro` (or `key`), `button`, `variable` (or `var`), `alarm`, `event`, `function` (or `func`), `menu`, `path`, `status`, `gauge`, `tab`, `direction` (or `dir`) or `location` (or `loc`). Case does not matter. Without it, all kinds are searched, classes first. |
 
 ## Details
 

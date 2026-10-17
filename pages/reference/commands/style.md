@@ -30,6 +30,7 @@ The built-in styles you can change by number:
 
 - A user style applies colours and the bold, italic and underlined attributes. `font` and `size` are only used for the
   built-in styles (numbers 0 to 4): a line of text has no font of its own, so a user style cannot change it.
+- `eolfilled` makes the background run on to the right edge when the style ends the line.
 - A style can be used with [[#COLOR]], [[#CW]] and [[#PCOL]] anywhere you would give a colour name.
 - Defining a name again replaces the style. [[#UNSTYLE]] removes it.
 

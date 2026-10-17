@@ -23,6 +23,7 @@ characters, or to open a connection without a saved session.
 - With one argument, `name` must be a session you have saved. If none has that name, an error is shown.
 - With two arguments a new session is made for that host and port, without a saved profile of its own.
 - A saved session that asks for a password when it opens still does, so a script cannot get past that.
+- `#SES host port 1` (any third argument) connects the current window instead of opening a new one. A session ID with a third argument still opens a new window.
 - Where the user interface cannot open a session, `#SESSION host port` connects the current session instead.
 
 ## Examples
@@ -44,4 +45,4 @@ An alias that opens two saved sessions.
 
 ## Differences from cMUD
 
-- cMUD accepted a third argument to open the session in the current window. aMUD ignores it.
+- In cMUD a third argument opens the session in the current window. In aMUD that works with a host and port; a session ID with a third argument still opens a new window.

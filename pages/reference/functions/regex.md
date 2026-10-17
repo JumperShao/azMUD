@@ -15,7 +15,7 @@ zScript pattern.
 | Parameter | Description |
 |---|---|
 | `string` | The text to search. |
-| `pattern` | A Perl-style regular expression. |
+| `pattern` | A Perl-style regular expression. As in cMUD's `#REGEX` help, `\a` is a letter (a-zA-Z), `\h` a hex digit (0-9A-F) and `\p` the `\|` character; `\p{...}` is still a Unicode property. |
 | `var1, var2, ...` | Optional. The names of variables (without `@`) that receive the captured parts, in order: the first for the first pair of parentheses, and so on. A plain name sets a variable of the profile, created if needed. A name starting with `$` is a local variable of the script and is created for you. |
 
 ## Details

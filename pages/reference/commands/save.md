@@ -13,6 +13,7 @@ away, which is useful in a script that is about to do something risky, or before
 
 - It takes no arguments. cMUD's help documents none, though older zMUD help showed an optional file name; a file name
   is ignored.
+- It also writes the [[%setglobal]] values to the globals file.
 - Settings marked with [[#NOSAVE]] are still not saved.
 
 ## Examples

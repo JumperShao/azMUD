@@ -23,7 +23,7 @@ you would normally change in the Preferences window, so use it with care.
 - Preferences the Preferences window has are read and changed there, so a new value takes effect at once. A value that
   is not valid for the preference changes nothing. A preference of the application as a whole is changed for every
   session; any other is kept with the current session and applied again when it opens.
-- The special-character preferences (`iComChar`, `iSepChar`, `iVarChar`, `iParamChar`, `iMoveChar`, `iQuoteChar`,
+- The special-character preferences (`iComChar`, `iSepChar`, `iVarChar`, `iParamChar`, `iMoveChar`, `iQuoteChar`, `iClassChar`,
   `iHistChar`, `iFocusChar`, `iMapDirChar`), the tick timer (`TickOn`, `TickTime`, `TickMargin`, `TickCommand`,
   `TickMess`), word wrap (`WordWrap`, `AutoWrap`, `WrapCol`), `HistoryNum`, `DoParse` and `zMUDCompat` are always
   available.

@@ -46,6 +46,7 @@ A field is `&w.dx` (`%w.dx` also works):
 - `%format(2, 1.23456)` is the two-argument form: a whole number first and a number second. It returns `1.23`, and
   pads with zeros: `%format(2, 5)` is `5.00`.
 - An `&` or `%` that is not followed by a valid field stays as it is: `%format("&q")` is `&q`.
+- A field with a letter that is not a format type (such as `&5x`) makes the whole result empty, as in cMUD.
 
 ## Examples
 
@@ -71,5 +72,4 @@ Shows `1.23`.
 
 ## Differences from cMUD
 
-- A field with a bad type letter is copied as text; cMUD makes the whole result empty.
 - The money type `m` has no currency sign.

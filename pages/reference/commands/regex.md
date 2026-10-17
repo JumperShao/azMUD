@@ -28,7 +28,7 @@ when the line needs a precise match that `*` and `%w` cannot express: alternativ
 - Variables written `@name` in the pattern are replaced by their value when the line is tested. To match a literal `@`,
   write `~@` (the `~` is zScript's quote character, not `\`).
 - The usual regular expression syntax is supported: `. * + ? | [abc] [^a-z] ^ $`, and the escapes `\s \d \w \b`.
-  `\h` matches a space or a tab. `\Q...\E` matches the text between literally.
+  As in cMUD's `#REGEX` help, `\a` is a letter (a-zA-Z), `\h` a hex digit (0-9A-F) and `\p` the `|` character; `\p{...}` is still a Unicode property. `\Q...\E` matches the text between literally.
 - Matched text can be changed with [[#SUBSTITUTE]], coloured with [[#CW]] and so on, as in any trigger.
 
 ## Examples
@@ -57,4 +57,3 @@ Captures the number straight into the variable `Gold`.
 
 - aMUD uses the .NET regular expression engine, with the cMUD forms above translated to it. Expressions written for
   PCRE work in nearly every case.
-- cMUD's help defines `\a` as a letter, `\h` as a hex digit and `\p` as a pipe. aMUD does not: `\h` is a space or a tab, as in PCRE, and `\a` and `\p` keep their .NET meaning. Write `[a-zA-Z]`, `[0-9a-fA-F]` and `\|` instead.

@@ -20,7 +20,7 @@ line triggers, and each one that matches runs its script, but the text itself is
 - Only triggers that act on lines are tried. Triggers set to match input, prompts only, or events are skipped.
 - Captures work as for real lines: `%1`, `%2` and named captures are available to the trigger's script, and `&variable`
   captures are stored.
-- Changes a trigger makes to the line, such as [[#COLOR]] or [[#SUB]], are discarded, because the fired text is not shown.
+- What the triggers do to the line ([[#COLOR]], [[#SUB]], [[#CW]], [[#GAG]]...) applies to the text on the screen: in a trigger, the line that fired it; otherwise the last line received from the MUD. Text they `#SAY` is shown.
 
 ## Examples
 
@@ -32,5 +32,4 @@ Sets the variable `hitpoints` to 100.
 
 ## Differences from cMUD
 
-- In cMUD, display-changing triggers act on the text currently on the screen. In aMUD they have nothing to change and
-  do nothing visible.
+None.

@@ -227,7 +227,7 @@ If you want a loop that runs for ever, give it a [[#WAIT]] and it becomes a thre
 |---|---|
 | [[#BREAK]] | Leaves the innermost loop and carries on after it. |
 | [[#CONTINUE]] | Skips the rest of this round and starts the next one. |
-| [[#ABORT]] | Ends the current block of commands: the block of an `#IF`, or this round of a loop (the loop goes on with the next round). |
+| [[#ABORT]] | Ends the current block of commands: the block of an `#IF`, or the whole loop when it is in a loop's commands (use `#CONTINUE` to end only this round). |
 | `#ABORT all` | Stops this script and the scripts that called it. Other threads keep running. |
 | [[#EXIT]] | Ends the whole script it is in, whatever blocks and loops it is inside. The script that called it carries on. |
 | [[#RETURN]] | Ends a function and gives it a value. See [Functions](functions.md). |

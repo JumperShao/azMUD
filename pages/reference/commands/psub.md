@@ -22,7 +22,7 @@ The stretch is given by character positions, which a trigger gets from `%x1`..`%
 
 - In a trigger, `%x1` stands for the start and end positions of the first sub-pattern, so `#PSUB text %x1` replaces
   the text that `(...)` matched.
-- Text substituted this way is not tested by other triggers.
+- Text substituted this way is not tested by other triggers: later triggers match the line as it was received.
 
 ## Examples
 

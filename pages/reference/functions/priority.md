@@ -13,15 +13,14 @@ Settings are tried in order of priority. `%priority` returns the priority of a s
 | Parameter | Description |
 |---|---|
 | `name` | The setting's name (its id). |
-| `type` | Optional. The kind of setting: `trigger`, `alias`, `variable`, `alarm`, `macro`, `button`, `event`, `function`, `menu`, `class`, `module`, `direction`, `location`, `path`, `status`, `gauge` or `tab`. Use it when two kinds of setting share a name, such as a class and a trigger. Without it, all kinds are searched. |
+| `type` | Optional. The kind of setting: `trigger`, `alias`, `variable`, `alarm`, `macro`, `button`, `event`, `function`, `menu`, `class`, `module`, `direction`, `location`, `path`, `status`, `gauge` or `tab`. Use it when two kinds of setting share a name, such as a class and a trigger. Without it, triggers are searched first, then the other kinds. |
 | `newvalue` | Optional. The new priority. Without it, the priority is only read. |
 
 ## Details
 
 - Returns the priority the setting had before the call. When you set a value, the result is the old priority.
 - Returns an empty string when no setting has that name.
-- Without `type`, the search looks at classes first, then triggers, aliases, variables and the other kinds in the order
-  above, and uses the first match.
+- Without `type`, the search looks at triggers first, then the other kinds, and uses the first match.
 
 ## Examples
 
@@ -38,5 +37,4 @@ Shows the trigger's priority.
 
 ## Differences from cMUD
 
-- Without `type`, cMUD searches the triggers first. aMUD looks at classes first, so give `type` when a class and a
-  trigger have the same name.
+None.

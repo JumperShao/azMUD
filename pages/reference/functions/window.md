@@ -2,6 +2,7 @@
 summary: Returns 1 when a window with that name is open, otherwise 0.
 syntax:
   - "%window(name)"
+  - "%window(number)"
 categories: [Windows, Misc]
 related: ["#WINDOW", "#MAKEWINDOW", "#CLOSE", "%names"]
 ---
@@ -14,6 +15,7 @@ there.
 | Parameter | Description |
 |---|---|
 | `name` | The window's name, or the start of it. |
+| `number` | The position of an open window, counting from 1. |
 
 ## Details
 
@@ -21,6 +23,7 @@ there.
   `%window(Te)` is `1` when a window called `Test` is open.
 - It sees this session's own window, the named windows opened by scripts and the other windows the application reports.
 - An empty name gives `0`.
+- `%window(n)` with a number returns the name of the nth open window (in [[%names]] order), or empty.
 - Do not confuse the function `%window(name)` with the variable `%window` (no parentheses), which holds the name of the
   current window.
 
@@ -36,7 +39,3 @@ Opens the `Chat` window only when it is not open yet.
 ```
 Shows `1` when a window whose name starts with `Te` is open.
 
-## Differences from cMUD
-
-- cMUD's table also lets `%window(number)` return the name of the numbered window. aMUD does not support that form. Use
-  [[%names]] to list the open windows.

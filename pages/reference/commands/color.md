@@ -26,14 +26,12 @@ A colour can be written as:
   understood. Use commas, not spaces: `#COLOR high red` is read as the pattern `high` and the colour `red`.
 - A hexadecimal colour, `$FF8000`.
 - A web colour name, such as `orange` or `navy`.
-- A number: a text-attribute value (foreground + 16 × background, + 128 for blinking), as given by [[%color]]. `31` is
-  bright white on blue.
+- A number, as given by [[%color]]: foreground + 16 × background (0-7), +8 bright (`hi`), +128 bold, +256 underline, +512 blink, +1024 reverse. `159` is bold white on blue (cMUD's example); `31` is bright white on blue.
 - A style made with [[#STYLE]].
 
 Other points:
 
-- Without a pattern, `#COLOR` colours the line that fired the trigger. Outside a trigger there is no line to colour and
-  nothing happens. An unknown colour gives a warning.
+- Without a pattern, `#COLOR` colours the line that fired the trigger. Outside a trigger it colours the last line received from the MUD (your own echoes and messages are skipped). An unknown colour gives a warning.
 - With a pattern, `#COLOR` makes a trigger that runs [[#CW]] for the match, so only the matched words are coloured, not
   the whole line. `#COLOR {tells the group} red` equals `#TRIGGER {tells the group} {#CW red}`. For a whole-line
   colour, write `#TRIGGER {tells the group} {#COLOR red}`.
@@ -57,4 +55,4 @@ Colours the line bright white on blue.
 
 ## Differences from cMUD
 
-- In cMUD, `#COLOR` outside a trigger colours the last line received. In aMUD it only works in a trigger.
+None.

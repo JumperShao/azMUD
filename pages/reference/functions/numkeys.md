@@ -12,7 +12,7 @@ related: ["%dbkeys", "%dbvalues", "%numitems", "%db"]
 
 | Parameter | Description |
 |---|---|
-| `record` | A record: a variable that holds one (`@MyChar`) or a literal record in quotes. |
+| `record` | A record: a variable that holds one (`@MyChar`), a literal record in quotes, or the number of a record of the open database such as `1sa`. |
 
 ## Details
 
@@ -31,7 +31,7 @@ Shows how many keys the variable `RecordVar` has.
 ```
 Shows `2`.
 
-## Differences from cMUD
-
-- cMUD also accepts the number of a record of the open database, such as `1sa`. aMUD does not: read the record with
-  [[%dbget]] first, as in `%numkeys(%dbget(1sa))`.
+```
+#SHOW %numkeys(1sa)
+```
+Shows the number of keys of database record `1sa`.

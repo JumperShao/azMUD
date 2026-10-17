@@ -40,7 +40,7 @@ The positional order is: `id|number`, `caption`, `commands`, `on-caption`, `off-
 
 ## Details
 
-- `#BUTTON 2` runs the commands of the second button. It does not change a toggle button's on/off state.
+- `#BUTTON id|number` clicks the button: a toggle runs its On-command and turns on, or runs its Off-command and turns off, and its variable gets 1 or 0. `#BUTTON n 0` turns a toggle off and `#BUTTON n 1` turns it on, running that command only when the state changes.
   A button that does not exist gives a warning.
 - Without a number, a new button is named by the id you give. Using an existing id or number changes that button.
 - Buttons can be edited in the settings editor as well; the script form is what import and export use.
@@ -51,6 +51,11 @@ The positional order is: `id|number`, `caption`, `commands`, `on-caption`, `off-
 #BUTTON 1
 ```
 Clicks the first button.
+
+```
+#BUTTON 3 0
+```
+Turns toggle button 3 off, running its Off-command if it was on.
 
 ```
 #BUTTON test {Test Button} {look}
@@ -69,5 +74,4 @@ A toggle button. It shows `Rest` and sends `rest`; once on it shows `Stand` and 
 
 ## Differences from cMUD
 
-- cMUD's second argument for a click (`#BUTTON 3 0` turns a toggle off, `1` on) is not supported. In aMUD a second
-  argument is a caption, so `#BUTTON 3 0` changes the caption of button 3 to `0`.
+None.

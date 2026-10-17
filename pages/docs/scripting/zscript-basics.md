@@ -196,7 +196,7 @@ restore), and `#DEFAULT {xx$}` sets the third one to `$`.
     with the standard characters, so a script written for one profile works in any other. Write stored scripts with `#`, `;`,
     `@` and `%`, whatever the command line uses.
 
-The class character `/` cannot be changed.
+Position 10 of [[#DEFAULT]] sets the class character of the command line (`@Class/name`). Stored scripts always use `/`.
 
 ## The smart command line
 

@@ -12,7 +12,7 @@ related: ["#PLAY", "#ALARM"]
 
 | Parameter | Description |
 |---|---|
-| `value` | Optional. Accepted for compatibility and ignored. |
+| `value` | Optional. A number plays that Windows event sound instead, as MessageBeep numbers them (16 critical stop, 32 question, 48 exclamation, 64 asterisk); 0 or no number plays the beep sound. |
 
 ## Details
 
@@ -26,10 +26,15 @@ related: ["#PLAY", "#ALARM"]
 Plays the beep.
 
 ```
+#BEEP 16
+```
+Plays the critical stop sound.
+
+```
 #BEEP;#ALARM {+.5} {#BEEP}
 ```
 Beeps, and again half a second later.
 
 ## Differences from cMUD
 
-- cMUD's number picks a Windows event sound. aMUD always plays its own beep, whatever the number.
+- Windows event sounds exist only on Windows; on macOS and Linux a number plays the normal beep.

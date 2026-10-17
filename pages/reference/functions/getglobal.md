@@ -30,4 +30,4 @@ Stores a value and reads it back; it is still there after you restart aMUD.
 
 ## Differences from cMUD
 
-- cMUD keeps globals in `CMUD.INI`. aMUD keeps them in its own globals file.
+- cMUD keeps globals in `CMUD.INI`. aMUD keeps them in `globals.ini` in aMUD's data folder.

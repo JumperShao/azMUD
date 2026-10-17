@@ -1,8 +1,7 @@
 ---
 summary: Returns or sets where a room's exit in a direction leads.
 syntax:
-  - "%roomlink(room, direction)"
-  - "%roomlink(room, direction, destination [, reverse-direction])"
+  - "%roomlink([room], dir, value[, otherdir])"
 categories: [Rooms, Exits, Automapper]
 related: ["%roomportal", "%roomexit", "%roommode", "%doorname"]
 ---
@@ -17,7 +16,7 @@ of the map, or follows the map from room to room.
 | `room` | The room the exit leaves from: its number (a key or a vNum, see [[%roommode]]), its short name or name, or a `:location`. Leave it empty for the current room. |
 | `direction` | The exit's direction: a direction character (`n`, `se`, `u`) or the name of a non-standard exit. |
 | `destination` | Optional. Where the link goes: a room number, short name or name. `-1` deletes the link, `-2` makes an unexplored (unknown) exit, `-3` links the room back to itself. Without it the function only reads. |
-| `reverse-direction` | Optional. The direction of the link coming back from the destination. It defaults to the opposite of `direction`. |
+| `reverse-direction` | Optional (`otherdir`). The direction of the link's other end, coming back from the destination. It defaults to the opposite of `direction`. |
 
 ## Details
 

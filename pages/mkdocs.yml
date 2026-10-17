@@ -122,6 +122,7 @@ nav:
       - scripting/debugging.md
       - scripting/assistant.md
       - scripting/migrating-scripts.md
+      - scripting/breaking-changes.md
   - Tutorials:
       - tutorials/index.md
       - tutorials/your-first-alias.md

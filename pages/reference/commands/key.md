@@ -28,6 +28,7 @@ The options are:
 
 ## Details
 
+- cMUD's other syntax, `<key>=commands`, is the same: `<ALT-D>={drink water}`.
 - Normally pressing the key sends the commands and leaves the command line untouched.
 - Defining a key that already exists, in any class, replaces its commands and options. Remove one with [[#UNKEY]].
 - On macOS, some keys are taken by the system (Mission Control on `CTRL-UP`, for example), and `F1` to `F12` need
@@ -49,3 +50,8 @@ F1 appends `eat bread` to the command line and does not send it, so you can add 
 #KEY ALT-D {drink water}
 ```
 Alt-D sends `drink water`.
+
+```
+<ALT-D>={drink water}
+```
+The same key in cMUD's other syntax.

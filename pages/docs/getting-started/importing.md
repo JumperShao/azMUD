@@ -2,6 +2,9 @@
 
 aMUD is built so that you can bring your cMUD and zMUD settings over and carry on. Importing is meant to be lossless: what aMUD reads, it keeps, including the parts it does not understand yet, so that exporting writes it back to cMUD unchanged.
 
+!!! note "Breaking changes"
+    [Breaking changes](../scripting/breaking-changes.md) lists every change that can make an existing script behave differently, release by release, and the few places where aMUD differs from cMUD on purpose.
+
 !!! tip "Import is a copy"
     Importing never changes your cMUD files. Settings are read from them, and maps are copied into the session's folder by default. Your cMUD installation keeps working as it did.
 

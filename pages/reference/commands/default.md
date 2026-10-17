@@ -27,12 +27,13 @@ ones back.
 | 7 | Focus | `:` |
 | 8 | Quote (escape) | `~` |
 | 9 | Map direction | `>` |
-| 10 | Class | `/` (cannot be changed) |
+| 10 | Class | `/` |
 | 11 | Line escape | `` ` `` |
 
 ## Details
 
 - Without a string, all positions go to their defaults.
+- Position 10 sets the command line's class character (`@Class/name`). Stored scripts always use `/`. It is also `%pref(iClassChar)`.
 - The string can be in quotes or braces.
 
 ## Examples
@@ -49,4 +50,4 @@ Sets the variable character to `$`; the first two stay at the defaults.
 
 ## Differences from cMUD
 
-- Position 10, the class character, is ignored: class paths always use `/`.
+None.

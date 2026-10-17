@@ -14,11 +14,12 @@ a condition or an expression. [[#YESNO]] has more options and runs commands for 
 | Parameter | Description |
 |---|---|
 | `message` | The question to show. |
-| `button1`, `button2`, ... | Optional. The buttons. Without any, the dialog has Yes and No. Write `Caption:Value` to show a caption other than the value, and put `*` before a button to make it the default. |
+| `button1`, `button2`, ... | Optional. The buttons. Without any, the dialog has Yes, No and Cancel. Write `Caption:Value` to show a caption other than the value, and put `*` before a button to make it the default. |
 
 ## Details
 
-- With two buttons, the result is `1` for the first (Yes) and `0` for the second (No).
+- With the default buttons, Yes gives `1` and No or Cancel gives `0`.
+- With two buttons, the result is `1` for the first and `0` for the second.
 - With more than two buttons, the result is the number of the button, counting from 1, which suits [[#CASE]].
 - Closing the dialog with Escape gives `0`.
 - The script waits for the answer when the call is in a statement such as `#IF` or `#SAY`. Where a script cannot wait
@@ -38,6 +39,3 @@ Quits only after you press Yes.
 ```
 Shows three buttons and runs the command of the one you press.
 
-## Differences from cMUD
-
-- With no buttons given, aMUD shows Yes and No. cMUD's help says Yes, No and Cancel.

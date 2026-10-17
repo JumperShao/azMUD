@@ -21,8 +21,8 @@ two arguments it creates that trigger for you.
 
 - In a trigger script, only the text the trigger matched is replaced. The rest of the line stays.
 - With two arguments, `#SUBSTITUTE Zugg CMUD-Guru` is the same as `#TRIGGER {Zugg} {#SUBSTITUTE CMUD-Guru}`.
-- Triggers tested after this one see the line with the replacement in it.
-- Outside a trigger there is no line to change, and the one-argument form does nothing.
+- Triggers tested after this one still match the line as it was received (cMUD: substituted text is not processed by further triggers); what they colour or replace lands in the right place in the new text.
+- Outside a trigger there is no line to change, and the one-argument form does nothing (cMUD documents `#SUBSTITUTE` for triggers only).
 - [[#PSUB]] replaces a part of the line by position instead.
 
 ## Examples
@@ -41,8 +41,3 @@ Every `Zugg` in the output is shown as `CMUD-Guru`.
 #SUBSTITUTE {lt(%w)} {%lower(%1)}
 ```
 Shows the word after `lt` in lower case.
-
-## Differences from cMUD
-
-- In cMUD, substituted text is not tested by further triggers. In aMUD, triggers tested after the substitution see the
-  new text.

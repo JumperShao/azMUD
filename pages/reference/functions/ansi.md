@@ -32,8 +32,7 @@ background colour number (0 to 7): `%ansi(12,1)` is bright red on blue.
   `%ansi(12)Hello%ansi(4)World` shows `World` in plain red, not bright red.
 - A bright colour (`high,red`, `yellow`) is sent as bold plus the normal colour.
 - A list in one argument works as well: `%ansi("blue,bold")`.
-- A colour number carries its foreground, background and blink. The reverse (+256) and underline (+512) values of
-  [[%color]] are dropped; use the words `rev` and `under` for those.
+- A colour number carries all of its parts: foreground, background, bold (+128), underline (+256), blink (+512) and reverse (+1024) of [[%color]].
 - If nothing in the arguments is a colour, the result is an empty string.
 - To go from escape codes back to text, use [[%stripansi]], or [[%colorsyntax]] to turn them into the MUD's own colour codes.
 

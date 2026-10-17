@@ -23,11 +23,12 @@ An unknown name shows a warning and does nothing. These names work in aMUD:
 |---|---|
 | Connection | `Reconnect`, `Disconnect`, `Close` (disconnects), `Open`, `NewSession`, `Connect`, `Sessions` (open the session list), `CloseWindow`, `CloseSession`, `CloseAll`, `SaveSession`, `Save` |
 | Logging and printing | `Log`, `NewLog`, `AppendLog`, `CloseLog`, `SaveBuffer`, `Print`, `PrintScreen`, `PrintSelected`, `PrintBuffer`, `PrintScrollback`, `PrintColor` |
-| Window | `Clear`, `EmptyScrollback`, `ClearWindow`, `Find`, `Search`, `Freeze`, `SplitScreen`, `History`, `CommandHistory`, `Statistics`, `StatusWindow`, `SaveSessionLayout` |
+| Window | `Clear`, `EmptyScrollback`, `ClearWindow`, `Find`, `Search`, `Freeze`, `SplitScreen`, `History`, `CommandHistory`, `Statistics`, `StatusWindow`, `SaveSessionLayout`, `Split`, `LoadLayout`, `SaveLayout`, `LockLayout`, `ResetWindows`, `NextWindow` |
 | Setting editors | `Settings`, `AllSettings`, `Classes`, `Aliases`, `Variables`, `Paths`, `Triggers`, `Macros`, `Buttons`, `Menus`, `StatusBars`, `TabCompletion`, `Directions`, `Locations` |
+| New settings | `NewClass`, `NewAlias`, `NewVar`, `NewPath`, `NewTrigger`, `NewMacro`, `NewButton`, `NewDir`, `NewMenu`, `NewStatus` (each starts a new setting of that kind) |
 | Mapper | `AutoMapper`, `Mapper`, `RoomProperties` |
-| Tools | `Debugger`, `ScriptDebugger`, `SpellCheck`, `RecordAlias`, `RecordPath`, `SpeedwalkToPath`, `AddTabWord`, `SyncTimer`, `SendFile`, `ExecuteScript` |
-| Other | `About`, `Help`, `HelpSearch`, `HelpReference`, `Exit` |
+| Tools | `Debugger`, `ScriptDebugger`, `SpellCheck`, `RecordAlias`, `RecordPath`, `SpeedwalkToPath`, `AddTabWord`, `SyncTimer`, `SendFile`, `ExecuteScript`, `MakeAlias`, `TriggerWizard`, `MakeTrigger`, `DefineMacro`, `MakeButton`, `DefineStatusBar`, `ColorPicker`, `TickTimer` |
+| Other | `About`, `Help`, `HelpSearch`, `HelpReference`, `Exit`, `SessionProperties`, `Parse`, `EnableTriggers`, `GettingStarted`, `Reference` |
 | Preferences | Any name that starts with `Pref` (`PrefColors`, `PrefSounds`...) opens Preferences. |
 
 The mapper's menus can also be run by path: `#CMD {mapper|file|map}`.
@@ -46,5 +47,5 @@ Quits aMUD, as File › Exit does.
 
 ## Differences from cMUD
 
-- Only the names above exist. Others in cMUD's list (for example `Theme`, `InstallPlugin`, `Buy`) report an unknown
+- Only the names above exist. Others in cMUD's list (for example `Theme` or `InstallPlugin`) report an unknown
   command.

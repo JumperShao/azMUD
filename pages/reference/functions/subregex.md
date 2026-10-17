@@ -16,7 +16,7 @@ changed. The function returns the new text.
 | Parameter | Description |
 |---|---|
 | `text` | The text to change. |
-| `pattern` | The regular expression to look for. Case does not matter. |
+| `pattern` | The regular expression to look for. Case does not matter. As in cMUD's `#REGEX` help, `\a` is a letter (a-zA-Z), `\h` a hex digit (0-9A-F) and `\p` the `\|` character; `\p{...}` is still a Unicode property. |
 | `replacement` | What each match becomes. See below for the codes it may contain. |
 
 ## Details

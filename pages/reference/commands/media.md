@@ -21,8 +21,8 @@ The commands that aMUD acts on:
 | `pause` | Pauses everything that is playing. |
 | `play` or `resume` | Carries on from where it was paused. |
 | `stop`, `close` or `off` | Stops all sounds and music. |
+| `rewind` | Starts what is playing again from the beginning. |
 
 ## Differences from cMUD
 
-- cMUD also takes `back`, `eject`, `next`, `prev`, `rewind` and `step`, which control a CD or media player. aMUD accepts
-  them and ignores them.
+- cMUD also takes `back`, `eject`, `next`, `prev` and `step`, for CD and video devices; files have no tracks or frames, so aMUD ignores them.

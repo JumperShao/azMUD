@@ -196,7 +196,7 @@ for you.
 | Command | Effect |
 |---|---|
 | [[#GAG]] | Hides the line. `#GAG 2` hides this line and the next; `#GAG -1` removes the line before. |
-| [[#SUBSTITUTE]] | Replaces the matched text. Other triggers do not see the new text. |
+| [[#SUBSTITUTE]] | Replaces the matched text. Triggers tested later still match the line as it was received. |
 | [[#HIGHLIGHT]] and [[#COLOR]] | Make the line bold, or colour it. |
 
 ```

@@ -41,7 +41,7 @@ describe with a format string.
 - `m` or `mm` means minutes, not the month, when it follows an hour code directly or after a `:` or a space (`h:mm`,
   `hh mm`). Use `n` for minutes anywhere else.
 - Codes are not case sensitive: `HH:NN` is the same as `hh:nn`.
-- Text inside quotes is kept as it is: `"at" h:nn`. Characters that are not codes, such as `#`, `:` and `-`, pass
+- Text inside quotes is literal: `"at" h:nn`. An `am/pm` inside quotes does not switch to the 12-hour clock. Characters that are not codes, such as `#`, `:` and `-`, pass
   through.
 - The names of days and months, and the date and time forms, follow your computer's language settings.
 - `%time()` with no format is the same as `%time("ddd mmmm d, yyyy h:nn:ss am/pm")`.

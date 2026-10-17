@@ -22,8 +22,7 @@ An argument is a number when it is a whole number, or starts with `@`, `%` or `(
 
 ## Details
 
-- With no argument, it gags the line that fired the trigger. Outside a trigger there is no such line, and `#GAG` does
-  nothing.
+- With no argument, it gags the line that fired the trigger. Outside a trigger it removes the last line received from the MUD.
 - To undo a gag in a later trigger, use [[#UNGAG]].
 - In an [[#ONINPUT]] trigger, `#GAG` only hides the echo of the command. The command is still sent. Use
   [[#NOINPUT]] to stop it being sent.

@@ -37,7 +37,7 @@ An alias with waits in it is the easiest way to space out a sequence of commands
 
 ## #WAITFOR
 
-[[#WAITFOR]] pauses the script until a line from the MUD matches a pattern. It lets you follow a conversation with the MUD
+[[#WAITFOR]] pauses the script until a line from the MUD, or a prompt with no end of line yet, matches a pattern. It lets you follow a conversation with the MUD
 in a straight line instead of a chain of triggers:
 
 ```

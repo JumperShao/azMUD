@@ -17,11 +17,12 @@ related: ["#SAY", "#SHOW", "#ECHOPROMPT", "#EVALUATE", "#WINDOW"]
 ## Details
 
 - Inside a trigger, the echoed line appears just after the line that fired the trigger.
+- The text goes to the session window that has the keyboard focus. When that is another session's window, the line is
+  shown and triggered there.
 - When the script runs for a named window (typed in that window's command line, or run with [[#EXECWIN]]), the text
   goes to that window. Use [[#WINDOW]] to write to a window by name.
 - ANSI colour codes, `%ansi(...)` and MXP tags in the text are shown as colours.
-- The text is not run through triggers. [[#SHOW]] is the command that treats text as if the MUD had sent it.
-- [[#SAY]] and [[#PRINT]] do the same as `#ECHO`.
+- Triggers fire on the text. [[#SHOW]] is the command that treats text as if the MUD had sent it.
 
 ## Examples
 
@@ -37,7 +38,4 @@ Shows the value of the variable `gold`.
 
 ## Differences from cMUD
 
-- In cMUD, `#ECHO` shows its text in the window you are looking at, while `#SAY` uses the window of the session that ran
-  it. In aMUD `#ECHO` and `#SAY` are the same command.
-- In cMUD, triggers can fire on `#ECHO` and `#SAY` text. In aMUD they never do; use [[#SHOW]] for text that triggers
-  should see.
+None.

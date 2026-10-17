@@ -198,9 +198,8 @@ Sometimes the expression is not known when you write the script: it is in a vari
 #EVALUATE %eval("@hp+1")
 ```
 
-These show `6` and one more than `@hp`. `%eval` does not work out text that comes from a variable: with
-`#VAR formula {@hp*2}`, `%eval(@formula)` gives the text `50*2` back unchanged (when `@hp` is 50). aMUD never reads a
-variable's value as script, so a value that came from the MUD cannot run as code.
+These show `6` and one more than `@hp`. `%eval` also works out text that comes from a variable: with
+`#VAR formula {@hp*2}`, `%eval(@formula)` is `100` (when `@hp` is 50). It evaluates an expression only, never script commands.
 
 For a formula that is worked out every time you use it, make it an inline function with [[#VARFUNC]] and call it with
 parentheses:

@@ -22,6 +22,7 @@ related: ["#BUTTON", "%btnenable", "%btnimage", "%color", "%numbuttons"]
 - Returns the button's colour as one number: the text colour plus 16 times the background colour, as [[%color]] builds
   it. A button without colours of its own reports `112` (black text on grey).
 - Returns an empty string when there is no such button.
+- Works on a gauge too, by its name: one colour sets the gauge's background, two set its caption text and background.
 - Without colour arguments nothing changes; the call only reads.
 - When both colours are given the text colour comes first. A single colour sets the background only.
 
@@ -45,4 +46,4 @@ Sets text and background from one number: bright green text on blue.
 
 ## Differences from cMUD
 
-- cMUD can also use `%btncol` on a gauge. aMUD's `%btncol` works on buttons only.
+None.

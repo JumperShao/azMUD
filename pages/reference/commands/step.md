@@ -14,7 +14,7 @@ work. It also resumes a mapper walk that has paused.
 
 | Parameter | Description |
 |---|---|
-| `path` | Optional. A speedwalk such as `n2es` (written without the leading `.`) or the name of a stored path, to walk step by step. It replaces the slow walk in progress. The first step is sent now, and the walk goes on as a [[#SLOW]] walk: [[#OK]] confirms each step and sends the next. |
+| `path` | Optional. A speedwalk such as `n2es` (`.n2es` is the same) or the name of a stored path, to walk step by step. It replaces the slow walk in progress. The first step is sent now, and the walk goes on as a [[#SLOW]] walk: [[#OK]] confirms each step and sends the next. |
 
 ## Details
 

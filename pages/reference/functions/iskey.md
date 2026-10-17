@@ -12,7 +12,7 @@ related: ["%isvalue", "%delkey", "%addkey", "%dbkey", "%numkeys"]
 
 | Parameter | Description |
 |---|---|
-| `record` | The record. |
+| `record` | The record: a variable or literal record, or the number of a database record such as `1sa`. |
 | `key` | The key to look for. Case does not matter. |
 
 ## Details

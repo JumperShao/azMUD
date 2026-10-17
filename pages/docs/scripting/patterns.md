@@ -193,8 +193,8 @@ On `120/150 hp` this stores 120 in `@hp` and 150 in `@maxhp`.
 - `\Q...\E` matches the text between them literally. [[%quoteregex]] does the same for a variable's value.
 
 !!! warning "cMUD's old escapes"
-    cMUD's help gives `\a` as a letter, `\h` as a hex digit and `\p` as a pipe. aMUD does not: `\h` is a space or a tab, as in PCRE.
-    Write `[a-zA-Z]`, `[0-9a-fA-F]` and `\|`.
+    As in cMUD's help, `\a` is a letter (a-zA-Z), `\h` a hex digit (0-9A-F) and `\p` the `|` character. `\p{...}` is
+    still a Unicode property.
 
 ## Testing a pattern from a script
 
