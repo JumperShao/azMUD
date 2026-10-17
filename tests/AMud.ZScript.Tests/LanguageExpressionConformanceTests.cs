@@ -81,7 +81,7 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
     [InlineData("-9223372036854775807-1", "-9223372036854775808")]
     // A quoted literal is text, never a number (cMUD 3.34): it counts as 0, and + joins it.
     [InlineData("\"2\"*\"3\"", "0")] // cMUD 3.34: quoted literals are text, never numbers
-    [InlineData("\"10\"/\"4\"", "0")]
+    [InlineData("\"10\"*\"4\"", "0")] // a quoted literal is 0 in arithmetic ("10"/"4" divides by zero)
     [InlineData("\"1.5\"+1", "1.51")]
     public void Arithmetic(string expression, string expected) => Assert.Equal(expected, EvalText(expression));
 
@@ -99,7 +99,7 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
     // "+ (numeric add, or string concatenation if either operand is non-numeric)", evaluated left to right.
     [InlineData("\"a\"+\"b\"+\"c\"", "abc")]
     [InlineData("1+2+abc", "3abc")]
-    [InlineData("abc+1+2", "abc3")]
+    [InlineData("abc+1+2", "abc12")] // left to right (cMUD 3.34 folds it to abc3: its switch)
     [InlineData("1+abc+1", "1abc1")]
     [InlineData("\"\"+5", "5")]
     [InlineData("\"x\"+\"\"", "x")]
@@ -116,11 +116,11 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
     [InlineData("1.5>1", "1")]
     [InlineData("019=19", "1")]
     // Otherwise text comparison, case-sensitive (cMUD 3.34; expressions.md says "ignoring case").
-    [InlineData("\"a\"<\"B\"", "0")] // ordinal, case-sensitive
-    [InlineData("\"B\">\"a\"", "0")]
-    [InlineData("abc<>ABC", "1")]
+    [InlineData("\"a\"<\"B\"", "1")] // case is ignored (cMUD 3.34 sees case: its switch)
+    [InlineData("\"B\">\"a\"", "1")]
+    [InlineData("abc<>ABC", "0")]
     [InlineData("abc!=abd", "1")]
-    [InlineData("\"Zugg\"==\"zUGG\"", "0")]
+    [InlineData("\"Zugg\"==\"zUGG\"", "1")]
     [InlineData("\"10\"<\"9a\"", "1")]
     [InlineData("\"abc\">=\"abc\"", "1")]
     [InlineData("\"abc\"<=\"abb\"", "0")]
@@ -348,8 +348,8 @@ public sealed class LanguageExpressionConformanceTests : ScriptTestBase
         SetVar("mana", "30");
         SetVar("class", "Cleric");
         Assert.Equal("cast heal", RunAndSend("#IF (@hp < 50 && @mana > 20) {cast heal}"));
-        // Text comparison is case-sensitive in cMUD 3.34: "Cleric" is not "cleric".
-        Assert.Equal("", RunAndSend("#IF (@class = \"mage\" || @class = \"cleric\") {cast sanctuary}"));
+        // Text comparison ignores case (as cMUD's help says; cMUD 3.34 itself sees case, a compatibility switch).
+        Assert.Equal("cast sanctuary", RunAndSend("#IF (@class = \"mage\" || @class = \"cleric\") {cast sanctuary}"));
         Assert.Equal("cast sanctuary", RunAndSend("#IF (@class = \"mage\" || @class = \"Cleric\") {cast sanctuary}"));
         Run("fighting = 0");
         Assert.Equal("rest", RunAndSend("#IF (!@fighting) {rest}"));

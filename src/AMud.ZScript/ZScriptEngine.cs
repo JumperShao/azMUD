@@ -1392,8 +1392,36 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
         /// <summary>A //name path reaches only packages, modules and windows: @//cls/var is "" for an ordinary class cls.</summary>
         public const string PackagePaths = "CmudPackagePaths";
 
-        /// <summary>%iskey gives the key's place in SuperObject's hash order, not its position: %iskey("a=1|b=1",a) is 2.</summary>
-        public const string IskeyOrder = "CmudIskeyOrder";
+        /// <summary>
+        /// Tables keep their keys in SuperObject's hash order (descending), not the order they were added in: a stored
+        /// table lists level=20|name=Zugg, and %iskey("Name=Zugg|Level=20",level) is 1.
+        /// </summary>
+        public const string TableOrder = "CmudTableOrder";
+
+        /// <summary>Text comparisons see case: abc=ABC is 0 (cMUD's help says comparisons ignore case).</summary>
+        public const string CaseCompare = "CmudCaseCompare";
+
+        /// <summary>Dividing by zero gives 0 (/, \ and %mod) instead of stopping the script with an error.</summary>
+        public const string DivideByZero = "CmudDivideByZero";
+
+        /// <summary>Text on the right of - makes the result 0: 5-abc is 0 and 7-"2" is 0 (abc-5 is -5).</summary>
+        public const string TextSubtract = "CmudTextSubtract";
+
+        /// <summary>Numbers added to a sum that ends in a number join it when the line compiles: abc+1+2 is abc3, not abc12.</summary>
+        public const string FoldSums = "CmudFoldSums";
+
+        /// <summary>An assigned value that is not an expression loses the space before its first |: zr = a b | c stores "a b| c".</summary>
+        public const string BarSpace = "CmudBarSpace";
+
+        /// <summary>&amp;name inside a word is a database field: R&amp;D is "R" (the field D, empty with no database).</summary>
+        public const string AmpersandFields = "CmudAmpersandFields";
+
+        /// <summary>
+        /// String function edge cases: %begins(x,"") is 0, %numwords and %word count the empty words between two spaces,
+        /// %hexnum reads a character that is not a hex digit as -1 (in 32 bits), and %concat of digits gives a number
+        /// (%concat("00",5) is 5).
+        /// </summary>
+        public const string StringQuirks = "CmudStringQuirks";
 
         /// <summary>
         /// Whole-number arithmetic beyond 2^53 is done in floating point and printed with about 17 significant digits:
@@ -1414,7 +1442,11 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
         public const string ReexpandResults = "CmudReexpandResults";
 
         /// <summary>Every switch, in the order the Preferences page lists them.</summary>
-        public static IReadOnlyList<string> All { get; } = [Truth32, PackagePaths, IskeyOrder, BigNumbers, ListInPlace, ReexpandResults];
+        public static IReadOnlyList<string> All { get; } =
+        [
+            Truth32, CaseCompare, TextSubtract, DivideByZero, BigNumbers, FoldSums, AmpersandFields, BarSpace, ListInPlace,
+            ReexpandResults, PackagePaths, TableOrder, StringQuirks,
+        ];
 
         /// <summary>
         /// The extension of a package's module that sets its mode: <c>cmud</c> (every cMUD bug on for its scripts),

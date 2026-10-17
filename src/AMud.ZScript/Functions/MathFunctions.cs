@@ -14,7 +14,7 @@ internal static partial class FunctionRegistrations
         });
         F("min", c => MinMax(c, max: false));
         F("max", c => MinMax(c, max: true));
-        F("mod", c => Evaluator.Apply(Syntax.BinaryOp.Modulo, c.Value(0), c.Value(1)));
+        F("mod", c => c.Evaluator.Apply(Syntax.BinaryOp.Modulo, c.Value(0), c.Value(1), c.Frame));
         F("sqrt", c => Math.Sqrt(c.Value(0).AsDouble()));
         F("round", c =>
         {

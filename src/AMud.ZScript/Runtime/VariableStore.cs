@@ -238,6 +238,9 @@ internal sealed class VariableStore
     /// </summary>
     public Variable Set(string path, ZValue value, ExecutionFrame? frame, VariableType? type = null, string? className = null, bool forceCurrentClass = false)
     {
+        // cMUD 3.34 keeps a table in a hash tree, so a stored table lists its keys in hash order (level=20|name=Zugg).
+        if (value.Kind == ZValueKind.Record && _engine.CmudBug(ZScriptEngine.CmudBugs.TableOrder, frame))
+            value = ZValue.FromRecord(value.AsRecord().InHashOrder());
         Variable? v;
         ClassFolder? target = null;
         string name;

@@ -37,7 +37,8 @@ internal static partial class FunctionRegistrations
             return p.Length == 0 ? 0 : c.Text(1).IndexOf(p, StringComparison.OrdinalIgnoreCase) + 1;
         });
         // Case-sensitive (cMUD 3.34); an empty prefix does not match, an empty suffix does (%begins(x,"") is 0, %ends(x,"") 1).
-        F("begins", c => B(c.Text(1).Length > 0 && c.Text(0).StartsWith(c.Text(1), StringComparison.Ordinal)));
+        // cMUD 3.34: %begins(x,"") is 0 (while %ends(x,"") is 1); without that switch an empty prefix matches.
+        F("begins", c => B((c.Text(1).Length > 0 || !Quirks(c)) && c.Text(0).StartsWith(c.Text(1), StringComparison.Ordinal)));
         F("ends", c => B(c.Text(0).EndsWith(c.Text(1), StringComparison.Ordinal)));
         F("trim", c => c.Text(0).Trim(' ', '\t'));
         F("trimleft", c => c.Text(0).TrimStart(' ', '\t'));
@@ -75,7 +76,8 @@ internal static partial class FunctionRegistrations
             return s.Insert(at, c.Text(0));
         });
         // cMUD 3.34 gives a number when the result reads as an integer: %concat("00",5678) is 5678.
-        F("concat", c => string.Concat(c.ValuesFrom(0).Select(v => v.AsString())) is var s && ZNumber.TryParse(s, out var n) && !n.IsFloat ? n.Integer : s);
+        // cMUD 3.34 makes a result of digits a number (%concat("00",5678) is 5678); without that switch it is the text.
+        F("concat", c => string.Concat(c.ValuesFrom(0).Select(v => v.AsString())) is var s && Quirks(c) && ZNumber.TryParse(s, out var n) && !n.IsFloat ? n.Integer : s);
         F("repeat", c =>
         {
             var n = (int)Math.Clamp(c.Int(1), 0, 100_000);
@@ -87,8 +89,8 @@ internal static partial class FunctionRegistrations
             Array.Reverse(chars);
             return new string(chars);
         }, "aMUD extension: reverses a string");
-        F("word", c => Word(c.Text(0), c.Int(1, 1), c.Has(2) ? c.Text(2) : null));
-        F("numwords", c => Words(c.Text(0), c.Has(1) ? c.Text(1) : null, c.Has(2) && c.Bool(2)).Count);
+        F("word", c => Word(c.Text(0), c.Int(1, 1), c.Has(2) ? c.Text(2) : null, Quirks(c)));
+        F("numwords", c => Words(c.Text(0), c.Has(1) ? c.Text(1) : null, c.Has(2) && c.Bool(2), emptyWords: Quirks(c)).Count);
         F("subchar", c =>
         {
             var s = c.Text(0);
@@ -166,7 +168,7 @@ internal static partial class FunctionRegistrations
         F("nltocr", c => c.Text(0).Replace("\r\n", "\r").Replace('\n', '\r'));
         F("htmlencode", c => c.Text(0).Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;"));
         F("htmldecode", c => WebUtility.HtmlDecode(c.Text(0)));
-        F("hexnum", c => HexNum(c.Text(0)));
+        F("hexnum", c => Quirks(c) ? HexNum(c.Text(0)) : HexDigits(c.Text(0)));
         F("hexstr", c =>
         {
             var s = c.Int(0).ToString("X", CultureInfo.InvariantCulture);
@@ -218,21 +220,44 @@ internal static partial class FunctionRegistrations
         return (uint)value;
     }
 
-    internal static List<string> Words(string s, string? delimiter, bool compress = false)
+    /// <summary>cMUD 3.34's string function edge cases apply (its cMUD Compatibility switch, or a package that runs as cMUD).</summary>
+    private static bool Quirks(FunctionContext c) => c.Engine.CmudBug(ZScriptEngine.CmudBugs.StringQuirks, c.Frame);
+
+    /// <summary>
+    /// %hexnum without cMUD's quirk: the value of the hex digits (an optional <c>0x</c>, <c>$</c> or <c>#</c> first); 0 when
+    /// the text is not hex.
+    /// </summary>
+    internal static long HexDigits(string text)
+    {
+        var s = text.Trim();
+        if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) s = s[2..];
+        else if (s.StartsWith('$') || s.StartsWith('#')) s = s[1..];
+        long value = 0;
+        foreach (var ch in s)
+        {
+            var digit = "0123456789ABCDEF".IndexOf(char.ToUpperInvariant(ch));
+            if (digit < 0) return 0;
+            value = unchecked(value * 16 + digit);
+        }
+        return value;
+    }
+
+    internal static List<string> Words(string s, string? delimiter, bool compress = false, bool emptyWords = true)
     {
         if (s.Length == 0) return [];
-        // Spaces: the text is trimmed, then every single space separates (cMUD 3.34: %numwords("a b  c") is 4).
+        // Spaces: the text is trimmed, then every single space separates (cMUD 3.34: %numwords("a b  c") is 4); without
+        // cMUD's quirk a run of spaces is one separator.
         if (string.IsNullOrEmpty(delimiter) || delimiter == " ")
         {
             s = s.Trim(' ');
-            return s.Length == 0 ? [] : s.Split(' ').ToList();
+            return s.Length == 0 ? [] : s.Split(' ', emptyWords ? StringSplitOptions.None : StringSplitOptions.RemoveEmptyEntries).ToList();
         }
         return s.Split(delimiter, compress ? StringSplitOptions.RemoveEmptyEntries : StringSplitOptions.None).ToList();
     }
 
-    private static string Word(string s, long n, string? delimiter)
+    private static string Word(string s, long n, string? delimiter, bool emptyWords = true)
     {
-        var words = Words(s, delimiter);
+        var words = Words(s, delimiter, emptyWords: emptyWords);
         return n >= 1 && n <= words.Count ? words[(int)n - 1] : "";
     }
 

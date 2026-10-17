@@ -95,7 +95,7 @@ parentheses:
 #SWITCH (@food) ("bread") {eat bread} ("apple") {eat apple} {#ECHO nothing to eat}
 ```
 
-`("bread") {...}` means `(@food = "bread") {...}`, so the cases compare as `=` does (text case-sensitively, numbers as
+`("bread") {...}` means `(@food = "bread") {...}`, so the cases compare as `=` does (text ignoring case, numbers as
 numbers). The default block works the same way. [[%switch]] is the function form.
 
 ## #CASE

@@ -10,6 +10,12 @@ namespace AMud.ZScript.Tests;
 /// </summary>
 public sealed class CmudDifferentialTests : ScriptTestBase
 {
+    /// <summary>Turns on cMUD Compatibility switches: the behaviour these tests check is cMUD 3.34's bug.</summary>
+    private void Cmud(params string[] ids)
+    {
+        foreach (var id in ids) Profile.Options["pref." + id] = "1";
+    }
+
     [Fact]
     public void An_underscore_after_a_separator_starts_a_statement()
     {
@@ -109,6 +115,7 @@ public sealed class CmudDifferentialTests : ScriptTestBase
     [Fact]
     public void Text_comparison_is_case_sensitive_in_conditions()
     {
+        Cmud(ZScriptEngine.CmudBugs.CaseCompare);
         Run("#VAR v1 hello");
         Run("#IF (@v1 = HELLO) {#SAY then} {#SAY else}");
         Assert.Equal("else", Host.Echoes.Last());
@@ -155,6 +162,7 @@ public sealed class CmudDifferentialTests : ScriptTestBase
         Assert.Equal("0", EvalText("%isnumber(1.5)"));
         Assert.Equal("1", EvalText("%isnumber(-3)"));
         Assert.Equal("1", EvalText("%isnumber(1e3)"));
+        Cmud(ZScriptEngine.CmudBugs.StringQuirks);
         Assert.Equal("4", EvalText("%numwords(\"a b  c\")"));
         Assert.Equal("2", EvalText("%numwords(\" a b\")"));
         Assert.Equal("", EvalText("%word(\"a  b\",2)"));
@@ -182,6 +190,7 @@ public sealed class CmudDifferentialTests : ScriptTestBase
     [Fact]
     public void Constants_are_folded_when_an_expression_compiles()
     {
+        Cmud(ZScriptEngine.CmudBugs.FoldSums);
         Assert.Equal("abc3", EvalText("abc+1+2"));
         Assert.Equal("x6", EvalText("x+1+2+3"));
         Assert.Equal("1abc1", EvalText("1+abc+1"));
@@ -229,6 +238,7 @@ public sealed class CmudDifferentialTests : ScriptTestBase
         Assert.Equal("2", Var("zn"));
         Run("zr = (1 & 0)");
         Assert.Equal("1 & 0", Var("zr"));
+        Cmud(ZScriptEngine.CmudBugs.BarSpace);
         Run("zr = a b | c d | e");
         Assert.Equal("a b| c d | e", Var("zr"));
         AssertNoErrors();
@@ -244,6 +254,7 @@ public sealed class CmudDifferentialTests : ScriptTestBase
         Run("zr = .5+.5");
         Assert.Equal(".5+.5", Var("zr"));
         Assert.Equal("1", EvalText("2*.5"));
+        Cmud(ZScriptEngine.CmudBugs.TextSubtract, ZScriptEngine.CmudBugs.DivideByZero);
         Assert.Equal("0", EvalText("5-abc"));
         Run("zv = abc;zr = @zv-5");
         Assert.Equal("-5", Var("zr"));
@@ -276,6 +287,7 @@ public sealed class CmudDifferentialTests : ScriptTestBase
     public void Text_keeps_double_percent_and_reads_ampersand_fields()
     {
         Assert.Equal("50% off %%% 100% %%v1", EchoOf("#say 50% off %%% 100% %%v1"));
+        Cmud(ZScriptEngine.CmudBugs.AmpersandFields);
         Assert.Equal("R a&", EchoOf("#say R&D a&&b"));
         Run("zr = R&D");
         Assert.Equal("R", Var("zr"));
@@ -298,6 +310,7 @@ public sealed class CmudDifferentialTests : ScriptTestBase
     [Fact]
     public void Functions_that_answer_as_cmud_does()
     {
+        Cmud(ZScriptEngine.CmudBugs.StringQuirks);
         Assert.Equal("4294967295|4294967023|287|255", EvalText("%concat(%hexnum(g),\"|\",%hexnum(xyz),\"|\",%hexnum(12g),\"|\",%hexnum(ff))"));
         Assert.Equal("   2A", EvalText("%format(\"&5x\",42)"));
         Assert.Equal("7 ", EvalText("%format(\"&d &\",7)"));
@@ -383,7 +396,7 @@ public sealed class CmudDifferentialTests : ScriptTestBase
     public void A_profile_can_opt_in_to_cmuds_iskey_hash_order()
     {
         Assert.Equal("2", EvalText("%iskey(\"Name=Zugg|Level=20\",level)"));
-        Profile.Options["pref." + ZScriptEngine.CmudBugs.IskeyOrder] = "1";
+        Profile.Options["pref." + ZScriptEngine.CmudBugs.TableOrder] = "1";
         // cMUD 3.34 gave 1 and 2: its tables count along SuperObject's hash order.
         Assert.Equal("1", EvalText("%iskey(\"Name=Zugg|Level=20\",level)"));
         Assert.Equal("2", EvalText("%iskey(\"Name=Zugg|Level=20\",name)"));
@@ -436,6 +449,107 @@ public sealed class CmudDifferentialTests : ScriptTestBase
         Assert.Equal("hi||Ahi|@|hi|hi", string.Join("|", Var("zr"), Var("z2"), Var("z3"), Var("z4"), Var("z5"), Var("z6")));
         Run("z7 = \"@zv\"");
         Assert.Equal("@zv", Var("z7"));
+    }
+
+    [Fact]
+    public void Text_comparisons_ignore_case_unless_cmuds_switch_is_on()
+    {
+        Assert.Equal("1", EvalText("abc=ABC"));
+        Assert.Equal("1", EvalText("\"a\"<\"B\""));
+        Run("#SWITCH (Zugg) (zugg) {zs = yes} {zs = no}");
+        Assert.Equal("yes", Var("zs"));
+        Cmud(ZScriptEngine.CmudBugs.CaseCompare);
+        Assert.Equal("0", EvalText("abc=ABC"));
+        Assert.Equal("0", EvalText("\"a\"<\"B\""));
+        Run("#SWITCH (Zugg) (zugg) {zs = yes} {zs = no}");
+        Assert.Equal("no", Var("zs"));
+    }
+
+    [Fact]
+    public void Text_after_a_minus_counts_as_zero_unless_cmuds_switch_is_on()
+    {
+        Assert.Equal("5", EvalText("5-abc"));
+        Assert.Equal("7", EvalText("7-\"2\"")); // a quoted literal is text, so 0
+        Run("zv = abc");
+        Assert.Equal("-5", EvalText("@zv-5"));
+        Cmud(ZScriptEngine.CmudBugs.TextSubtract);
+        Assert.Equal("0", EvalText("5-abc"));
+        Assert.Equal("0", EvalText("7-\"2\""));
+        Assert.Equal("-5", EvalText("@zv-5"));
+    }
+
+    [Fact]
+    public void Dividing_by_zero_is_an_error_unless_cmuds_switch_is_on()
+    {
+        Run("zd = 1;zd = %mod(5,0);zd = 2");
+        Assert.Equal("1", Var("zd"));
+        Run("zd = 5.0/0");
+        Assert.Equal("1", Var("zd"));
+        Assert.Equal(2, Host.Errors.Count(e => e.Contains("division by zero")));
+        Cmud(ZScriptEngine.CmudBugs.DivideByZero);
+        Run("zd = 5/0;ze = 5.0/0;zf = %mod(5,0)");
+        Assert.Equal("0|0|0", Var("zd") + "|" + Var("ze") + "|" + Var("zf"));
+    }
+
+    [Fact]
+    public void Sums_work_left_to_right_unless_cmuds_switch_is_on()
+    {
+        Assert.Equal("abc12", EvalText("abc+1+2"));
+        Assert.Equal("3abc34", EvalText("1+2+abc+3+4"));
+        Assert.Equal("7", EvalText("1+2+4"));
+        Cmud(ZScriptEngine.CmudBugs.FoldSums);
+        Assert.Equal("abc3", EvalText("abc+1+2"));
+        Assert.Equal("3abc7", EvalText("1+2+abc+3+4"));
+    }
+
+    [Fact]
+    public void The_space_before_a_bar_stays_unless_cmuds_switch_is_on()
+    {
+        Run("zr = a b | c d | e");
+        Assert.Equal("a b | c d | e", Var("zr"));
+        Cmud(ZScriptEngine.CmudBugs.BarSpace);
+        Run("zr = a b | c d | e");
+        Assert.Equal("a b| c d | e", Var("zr"));
+    }
+
+    [Fact]
+    public void An_ampersand_inside_a_word_is_text_unless_cmuds_switch_is_on()
+    {
+        Assert.Equal("R&D a&&b", EchoOf("#say R&D a&&b"));
+        Run("zr = R&D");
+        Assert.Equal("R&D", Var("zr"));
+        Assert.Equal("", EvalText("&Name")); // at the start of a word it is still a field
+        Cmud(ZScriptEngine.CmudBugs.AmpersandFields);
+        Run("zr = R&D");
+        Assert.Equal("R", Var("zr"));
+    }
+
+    [Fact]
+    public void String_functions_drop_cmuds_edge_cases_unless_its_switch_is_on()
+    {
+        Assert.Equal("1", EvalText("%begins(\"Hello\",\"\")"));
+        Assert.Equal("3", EvalText("%numwords(\"a b  c\")"));
+        Assert.Equal("b", EvalText("%word(\"a  b\",2)"));
+        Assert.Equal("0|0|0|255|255", EvalText("%concat(%hexnum(g),\"|\",%hexnum(xyz),\"|\",%hexnum(12g),\"|\",%hexnum(ff),\"|\",%hexnum(0xff))"));
+        Assert.Equal("005678", EvalText("%concat(\"00\",5678)"));
+        Assert.Equal("3", EvalText("%numwords(\"a||b\",\"|\")")); // an explicit delimiter keeps empty words
+        Cmud(ZScriptEngine.CmudBugs.StringQuirks);
+        Assert.Equal("0", EvalText("%begins(\"Hello\",\"\")"));
+        Assert.Equal("4", EvalText("%numwords(\"a b  c\")"));
+        Assert.Equal("", EvalText("%word(\"a  b\",2)"));
+        Assert.Equal("4294967295|4294967023|287|255", EvalText("%concat(%hexnum(g),\"|\",%hexnum(xyz),\"|\",%hexnum(12g),\"|\",%hexnum(ff))"));
+        Assert.Equal("5678", EvalText("%concat(\"00\",5678)"));
+    }
+
+    [Fact]
+    public void Stored_tables_keep_their_keys_in_hash_order_with_cmuds_switch()
+    {
+        Run("#ADDKEY kt name Zugg;#ADDKEY kt level 20");
+        Assert.Equal("name=Zugg|level=20", Var("kt"));
+        Cmud(ZScriptEngine.CmudBugs.TableOrder);
+        Run("#ADDKEY ku name Zugg;#ADDKEY ku level 20");
+        Assert.Equal("level=20|name=Zugg", Var("ku")); // as cMUD 3.34 showed it
+        Assert.Equal("1", EvalText("%iskey(@ku,level)"));
     }
 
     [Fact]

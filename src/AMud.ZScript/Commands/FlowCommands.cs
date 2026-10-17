@@ -125,7 +125,7 @@ internal static partial class CommandRegistrations
         while (i < c.Count)
         {
             if (i == c.Count - 1) return await c.RunBlockAsync(i); // else branch
-            var matched = subject is { } s ? Evaluator.CompareOperands(s, c.Expr(i)) == 0 : c.Bool(i);
+            var matched = subject is { } s ? Evaluator.CompareOperands(s, c.Expr(i), c.Engine.Evaluator.RulesAt(c.Frame)) == 0 : c.Bool(i);
             if (matched) return await c.RunBlockAsync(i + 1);
             i += 2;
         }

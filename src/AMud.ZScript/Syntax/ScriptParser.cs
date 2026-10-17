@@ -500,7 +500,8 @@ public sealed class ScriptParser
         while (j < end && Scan.IsNameChar(_s[j])) j++;
         var name = _s[(i + 1)..j];
         var keys = ParseKeys(ref j, end);
-        return (new DbFieldExpr(name, keys) { Offset = i, Length = j - i }, j);
+        var midWord = i > 0 && (Scan.IsNameChar(_s[i - 1]) || _s[i - 1] == _c.Database);
+        return (new DbFieldExpr(name, keys) { Offset = i, Length = j - i, MidWord = midWord }, j);
     }
 
     private (Expr?, int, string?) ParseLocal(int i, int end)
@@ -893,7 +894,11 @@ public sealed class ScriptParser
                 && !BeyondDoublePrecision(op, ((LiteralExpr)left).Value, ((LiteralExpr)right).Value))
                 return new LiteralExpr(Evaluator.Apply(op, ((LiteralExpr)left).Value, ((LiteralExpr)right).Value)) { Offset = left.Offset, Length = right.Offset + right.Length - left.Offset };
             if (op == BinaryOp.Add && IsNumberLiteral(right) && left is BinaryExpr { Op: BinaryOp.Add, Right: LiteralExpr inner } sum && IsNumberLiteral(inner))
-                return new BinaryExpr(BinaryOp.Add, sum.Left, Fold(BinaryOp.Add, inner, right)) { Offset = sum.Offset, Length = right.Offset + right.Length - sum.Offset };
+                return new BinaryExpr(BinaryOp.Add, sum.Left, Fold(BinaryOp.Add, inner, right))
+                {
+                    Offset = sum.Offset, Length = right.Offset + right.Length - sum.Offset,
+                    Unfolded = new BinaryExpr(BinaryOp.Add, left, right) { Offset = sum.Offset, Length = right.Offset + right.Length - sum.Offset },
+                };
             return new BinaryExpr(op, left, right);
         }
 

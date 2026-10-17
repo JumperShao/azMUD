@@ -35,7 +35,7 @@ public sealed class FunctionTests : ScriptTestBase
     [InlineData("%remove(bcd,abcdabcd)", "aabcd")]
     [InlineData("%delete(\"abcdef\",2,3)", "aef")]
     [InlineData("%insert(\",\",1234,2)", "1,234")]
-    [InlineData("%concat(\"00\",5678)", "5678")] // cMUD 3.34: an integer result is a number
+    [InlineData("%concat(\"00\",5678)", "005678")] // text (cMUD 3.34 makes it the number 5678: a compatibility switch)
     [InlineData("%concat(a,b,c,d)", "abcd")]
     [InlineData("%repeat(\".\",5)", ".....")]
     [InlineData("%reverse(abc)", "cba")]

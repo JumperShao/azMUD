@@ -43,12 +43,13 @@ Text written in quotes is always text, even when it looks like a number: `"2"*"3
 #EVALUATE (abc + 1)
 ```
 
-The results are `2`, `2.5`, `3` and `abc1`. Dividing two integers gives an integer, with the fraction thrown away. Text
-that looks like a number counts as a number (`"2"` is 2), which is why `1 + "2"` is 3.
+The results are `2`, `2.5`, `12` and `abc1`. Dividing two integers gives an integer, with the fraction thrown away. A
+quoted value is text, never a number, which is why `1 + "2"` joins to `12` (a variable that holds `2` is a number).
 
 !!! warning "Integer division"
     `5 / 2` is `2`, not `2.5`. Make one side a float (`5.0 / 2`) or give the variable the Float type
-    (see [Variables](variables.md#types)) to keep the fraction. Dividing by zero is an error and the script stops.
+    (see [Variables](variables.md#types)) to keep the fraction. Dividing by zero is an error and the script stops
+    (cMUD 3.34 gives 0: a [compatibility switch](#cmud-compatibility-switches)).
 
 ## Operators
 
@@ -80,8 +81,9 @@ These show `14`, `20`, `1` and `3`.
 
 - If both sides are numbers, they are compared as numbers: `10 > 9` is true. `"10" > "9"` is false, because quoted
   values are text.
-- Otherwise they are compared as text, **case-sensitively**, by character code: `"abc" = "ABC"` is false,
-  `"abc" < "abd"` is true, and `"a" < "B"` is false. To ignore case, compare [[%lower]] of both sides.
+- Otherwise they are compared as text, ignoring case: `"abc" = "ABC"` is true, `"abc" < "abd"` is true, and `"a" < "B"`
+  is true. cMUD 3.34 compares by character code, seeing case, although its help says otherwise; a
+  [compatibility switch](#cmud-compatibility-switches) does the same.
 - The result is `1` for true and `0` for false.
 
 ```
@@ -128,8 +130,9 @@ sent to the MUD as typed instead.
 ### Joining text
 
 `+` joins text when either side is not a number. Two values written next to each other with nothing between them are
-joined as well. Numbers written in the expression are added up first, as cMUD does when it compiles the expression:
-`abc+1+2` is `abc3`, not `abc12` (a variable is not added in advance: `abc+@n+1` is `abc51` when `@n` is 5).
+joined as well. `+` works from left to right: `abc+1+2` is `abc12`. cMUD 3.34 adds numbers written in the expression first,
+when it compiles the line, so there `abc+1+2` is `abc3`; a [compatibility switch](#cmud-compatibility-switches) does the
+same.
 
 ```
 first = Zugg
@@ -287,9 +290,16 @@ package editor) can set **cMUD 3.34 behaviour** or **aMUD behaviour** for good; 
 
 | Switch (`%pref` name) | aMUD (off) | cMUD 3.34 (on) | Where it shows |
 |---|---|---|---|
+| Text comparisons see case (`CmudCaseCompare`) | `=`, `<>`, `<`, `>`, `<=`, `>=` ignore case: `abc=ABC` is 1, `"a"<"B"` is 1. | Text is compared by character code: `abc=ABC` is 0, `"a"<"B"` is 0 (cMUD's help says comparisons ignore case). | Every comparison, [[#SWITCH]]'s matching |
+| Text after a minus makes the result 0 (`CmudTextSubtract`) | Text that is not a number counts as 0 on either side: `5-abc` is 5, `7-"2"` is 7. | `5-abc` and `7-"2"` are 0 (while `abc-5` is -5). | `-` in any expression |
+| Dividing by zero gives 0 (`CmudDivideByZero`) | Dividing by zero is an error that stops the script. A quoted literal is 0 in arithmetic, so `"10"/"4"` divides by zero too. | `5/0`, `5\0`, `5.0/0` and `%mod(5,0)` are 0, with no message. | `/` and `\` in any expression, [[%mod]] |
+| Numbers join a sum when the line compiles (`CmudFoldSums`) | `+` works left to right: `abc+1+2` is `abc12`, `1+2+abc+3+4` is `3abc34`. | A number added to a sum that ends in a number joins it before the line runs: `abc3` and `3abc7`. A variable is not joined (`abc+@n+1` is `abc51` for n=5). | `+` in any expression |
+| &name inside a word is a database field (`CmudAmpersandFields`) | `&` starts a field only at the start of a word: `R&D` is `R&D`, `a&&b` is `a&&b`. | `&D` in `R&D` is the field `D`: `R&D` is `R` with no database, `a&&b` is `a&`. | Any text or expression |
+| The space before the first \| is dropped (`CmudBarSpace`) | `zr = a b \| c` stores `a b \| c`. | `zr = a b \| c` stores `a b\| c`. | `name = value` |
 | Conditions test only the low 32 bits of a whole number (`CmudTruth32`) | Any number that is not 0 is true: `#IF (4294967296)` runs the true block. | Only the low 32 bits count: 4294967296 is false, 4294967297 is true. `!4294967296` is still 0. | [[#IF]], [[#ELSEIF]], [[#SWITCH]], [[#WHILE]], [[#UNTIL]], [[%if]], [[%switch]], `AND`, `OR` |
 | `//name` paths reach only packages, modules and windows (`CmudPackagePaths`) | `@//Combat/hp` also reads `hp` from an ordinary top-level class `Combat`. | `@//Combat/hp` is empty unless `Combat` is a package, module or window. | Variable references and assignments (see [Variables](variables.md#classes)) |
-| %iskey counts keys in hash order (`CmudIskeyOrder`) | The key's place in the table: `%iskey("Name=Zugg|Level=20",level)` is 2. | The key's place in cMUD's hash order: the same call is 1. Missing keys are 0 either way. | [[%iskey]] |
+| Tables keep their keys in hash order (`CmudTableOrder`) | Keys stay in the order they were added: after `#ADDKEY t name Zugg;#ADDKEY t level 20`, `@t` is `name=Zugg\|level=20`, and `%iskey("Name=Zugg\|Level=20",level)` is 2. | A stored table lists its keys in cMUD's hash order (`level=20\|name=Zugg`), and `%iskey` gives that place (1). Missing keys are 0 either way. | [[#ADDKEY]], [[#VARIABLE]], `name = {...}`, [[%iskey]], [[#LOOPDB]] |
+| String functions' edge cases (`CmudStringQuirks`) | `%begins(x,"")` is 1; a run of spaces is one separator (`%numwords("a b  c")` is 3); `%hexnum` gives 0 for text that is not hex (`%hexnum(12g)` is 0; `0x`, `$` and `#` are allowed); `%concat("00",5678)` is `005678`. | `%begins(x,"")` is 0; every single space separates (4, and `%word("a  b",2)` is empty); a character that is not a hex digit counts as -1, in 32 bits (`%hexnum(12g)` is 287, `%hexnum(g)` 4294967295); `%concat("00",5678)` is the number 5678. | [[%begins]], [[%numwords]], [[%word]], [[%hexnum]], [[%concat]] |
 | Whole numbers beyond 2^53 lose digits (`CmudBigNumbers`) | `+`, `-` and `*` are exact up to 2^63: `9007199254740992+1` is `9007199254740993`. | Once the result passes 2^53 it is worked out in floating point (`9007199254740992`), a result past 2^63 is 0, and digits after the 17th print as zeros (`1234567890123456789*1` is `1234567890123456600`). Near 2^63 cMUD prints garbled digits (`9223372036854772G00`), which aMUD does not copy. | `+`, `-`, `*` in any expression, [[#ADD]], [[#MATH]], [[%eval]] |
 | {X\|@t.hp} changes @t.hp (`CmudListInPlace`) | A braced list only builds a list: `#SHOW {X|@t.hp}` shows `X|50`. | A braced list holding a key or item reference (`@t.hp`, `@list.1`) also adds the other items to that member: `#SHOW {X|@t.hp}` shows `50|X`, and `t.hp` becomes `50|X`. | Any braced argument or value: [[#SHOW]], [[#WRITE]], [[#ECHO]], [[#SAY]], [[#VARIABLE]], `name = {...}` |
 | Stored function results are expanded again (`CmudReexpandResults`) | An assignment stores what the function returned: `zr = %upper("@zv")` stores `@ZV`. | The result is expanded again and its end trimmed: `zr = %upper("@zv")` stores `@zv`'s value, `zr = %upper("%1")` stores nothing, `%concat("@zv","x")` reads `@zvx`. A quoted value (`zr = "@zv"`) is not affected. | `name = %func(...)`, [[#VARIABLE]], [[#TEMPVAR]] |

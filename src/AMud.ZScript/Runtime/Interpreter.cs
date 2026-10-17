@@ -425,8 +425,8 @@ internal sealed class Interpreter
 
     /// <summary>
     /// The value of <c>name = value</c>. As in cMUD 3.34, a value that starts with the speedwalk character is text as written
-    /// (<c>zr = .5+.5</c> stores ".5+.5"), and a value that is not an expression and holds a <c>|</c> loses the space
-    /// before its first <c>|</c> (<c>zr = a b | c</c> stores "a b| c").
+    /// (<c>zr = .5+.5</c> stores ".5+.5"). With cMUD's switch on, a value that is not an expression and holds a <c>|</c> loses
+    /// the space before its first <c>|</c> (<c>zr = a b | c</c> stores "a b| c").
     /// </summary>
     private ZValue AssignedValue(Arg value, ExecutionFrame f)
     {
@@ -435,7 +435,7 @@ internal sealed class Interpreter
         var result = Ev.ReexpandStored(value, Ev.ArgExpr(value, f, commandArg: false), f);
         if (value.Form == ArgForm.Bare && value.Expression is null && result.Kind == ZValueKind.String
             && result.AsString() is var text && text.IndexOf('|') is var bar and > 0 && char.IsWhiteSpace(text[bar - 1])
-            && ZFormat.HasTopLevelSeparator(value.Raw))
+            && ZFormat.HasTopLevelSeparator(value.Raw) && _engine.CmudBug(ZScriptEngine.CmudBugs.BarSpace, f))
         {
             var start = bar;
             while (start > 0 && char.IsWhiteSpace(text[start - 1])) start--;

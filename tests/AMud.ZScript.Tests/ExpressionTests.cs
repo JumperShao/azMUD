@@ -42,7 +42,7 @@ public sealed class ExpressionTests : ScriptTestBase
     [InlineData("3<=2", "0")]
     [InlineData("10>9", "1")]
     [InlineData("\"10\">\"9\"", "0")] // text comparison
-    [InlineData("abc=ABC", "0")] // case-sensitive
+    [InlineData("abc=ABC", "1")] // case is ignored (cMUD 3.34 sees case: a compatibility switch)
     [InlineData("\"abc\"<\"abd\"", "1")]
     [InlineData("b>a", "1")]
     [InlineData("1.0=1", "1")]
@@ -91,7 +91,7 @@ public sealed class ExpressionTests : ScriptTestBase
         SetVar("name", "Zugg");
         Assert.Equal("11", EvalText("@a+1"));
         Assert.Equal("1", EvalText("@name = \"Zugg\""));
-        Assert.Equal("0", EvalText("@name = \"zugg\"")); // cMUD 3.34 compares text case-sensitively
+        Assert.Equal("1", EvalText("@name = \"zugg\"")); // case is ignored (cMUD 3.34 sees case: a compatibility switch)
         Assert.Equal("1", EvalText("@a > 9"));
         Assert.Equal("1", EvalText("@hp < 100")); // "" vs 100: string comparison
         Assert.Equal("1", EvalText("%null(@undefined)"));
@@ -126,14 +126,12 @@ public sealed class ExpressionTests : ScriptTestBase
     }
 
     [Fact]
-    public void DivisionByZeroIsZero()
+    public void DivisionByZeroIsAnError()
     {
-        // cMUD 3.34 gives 0, with no error: 5/0, 5\0 and 5.0/0.
-        Run("#var x (1/0);y = 5\\0;z = 5.0/0");
-        Assert.Equal("0", Var("x"));
-        Assert.Equal("0", Var("y"));
-        Assert.Equal("0", Var("z"));
-        AssertNoErrors();
+        // An error that stops the script (cMUD 3.34 gives 0 with no error: a compatibility switch).
+        Run("y = 1;y = 5\\0;y = 2");
+        Assert.Equal("1", Var("y"));
+        Assert.Contains(Host.Errors, e => e.Contains("division by zero"));
     }
 
     [Fact]

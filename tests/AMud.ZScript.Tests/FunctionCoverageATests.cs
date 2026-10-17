@@ -21,7 +21,7 @@ public sealed class FunctionCoverageATests : ScriptTestBase
     [InlineData("%ascii(\"\")", "")]
     [InlineData("%ascii(\"ab\")", "97")]
     [InlineData("%begins(\"Hello\",\"he\")", "0")] // case-sensitive (cMUD 3.34)
-    [InlineData("%begins(\"Hello\",\"\")", "0")]
+    [InlineData("%begins(\"Hello\",\"\")", "1")] // an empty prefix matches (cMUD 3.34 gives 0: a compatibility switch)
     [InlineData("%begins(\"Hello\",\"lo\")", "0")]
     [InlineData("%bitand(7,1)", "1")]
     [InlineData("%bitand(2,4)", "0")]

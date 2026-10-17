@@ -420,6 +420,8 @@ DB description: "Retrieves the autohide state of a window." p2 is the "Optional 
 
 **Returns:** true if `s1` starts with `s2`. Related: `%ends`, `%left`, `%leftback`. Example: `#IF %begins(@row,"---=") {#SAY separator}`. Case-sensitive: `%begins("Hello","he")` is 0, and `%begins(x,"")` is 0 (VERIFIED in cMUD 3.34).
 
+**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk aMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise an empty prefix matches (`%begins(x,"")` is 1).
+
 ### %bitand
 **Syntax:** `%bitand(v1,v2)`
 
@@ -645,6 +647,8 @@ Optional property arguments follow the name: `%comget(Outlook, "GetNamespace", "
 **Returns:** "all strings concatenated together". The help says `%concat("00",@str)` with `str=5678` gives `005678`, but cMUD 3.34 gives `5678`: a result that reads as a whole number is a number (VERIFIED). zMUD allowed "up to nine parameters"; the cMUD help states no limit.
 
 v3 warning: building a list string with `%concat("{","item1","|","item2","}")` "will create @list as a string variable and not as a stringlist". Use `%list` to convert. Also "Do NOT attempt to create a database variable using the concat function".
+
+**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk aMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise the result is always text (`%concat("00",5678)` is `005678`; cMUD 3.34 gives the number 5678, VERIFIED).
 
 ### %copy
 **Syntax:** `%copy(string,start,len)`
@@ -1073,6 +1077,8 @@ Example: with a file holding 1..99, one per line, `%grep(1,"[35]$")` = `3|5|13|1
 
 **Returns:** the decimal value of a hex string. `%hexnum("FF")` = 255. **[v3]** cMUD 3.34 counts a character that is not a hex digit as -1 and gives the low 32 bits, unsigned: `%hexnum(g)` is 4294967295, `%hexnum(xyz)` 4294967023, `%hexnum(12g)` 287, `%hexnum(1ffffffff)` 4294967295 (VERIFIED).
 
+**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk aMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise text that is not hex gives 0, and a `0x`, `$` or `#` prefix is allowed (cMUD 3.34 counts a non-hex character as -1 in 32 bits: `%hexnum(12g)` is 287, VERIFIED).
+
 ### %hexstr
 **Syntax:** `%hexstr(i)`
 
@@ -1153,7 +1159,7 @@ Note: in `"%1"="darker"`, `%1` inside quotes is expanded in the help's own examp
 
 **DB params:** p1 ListRef (required) - "Database record to query"; p2 String (required) - "Key to search for". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** "the key number if the key exists in the record, otherwise returns zero (false)". "This function is not case-sensitive." Examples: `%iskey("1sa","Level")` (a database record number), `%iskey(@RecordVar,"abc")`. The key number is its 1-based position. In cMUD 3.34 it is the key's place in SuperObject's hash order instead (`%iskey("Name=Zugg|Level=20",level)` is 1; VERIFIED): a bug aMUD copies only with the cMUD Compatibility switch `CmudIskeyOrder` on, or in a package that runs as cMUD.
+**Returns:** "the key number if the key exists in the record, otherwise returns zero (false)". "This function is not case-sensitive." Examples: `%iskey("1sa","Level")` (a database record number), `%iskey(@RecordVar,"abc")`. The key number is its 1-based position. In cMUD 3.34 it is the key's place in SuperObject's hash order instead (`%iskey("Name=Zugg|Level=20",level)` is 1; VERIFIED): a bug aMUD copies only with the cMUD Compatibility switch `CmudTableOrder` on (which also stores tables in that order), or in a package that runs as cMUD.
 
 ### %ismember
 **Syntax:** `%ismember(s,list)`
@@ -1405,6 +1411,8 @@ The DB description says "Returns 1 if the string matches". The help says it retu
 
 **Returns:** "a modulus b. This is the remainder after dividing a by b." `%mod(8,3)` = 2 and `%mod(8,4)` = 0. The same operation as the `\` operator (`%i\2`). UNVERIFIED: the sign of the result for negative operands, and whether division by zero gives an error.
 
+**cMUD Compatibility:** cMUD 3.34 gives 0 for `%mod(a,0)` (VERIFIED). aMUD raises "division by zero" unless `CmudDivideByZero` is on or the script is in a package that runs as cMUD.
+
 ### %mss
 **Syntax:** `%mss(expression_, language_)`
 
@@ -1514,6 +1522,8 @@ The DB adds optional p2, a delimiter ("Optional delimiter between items in list"
 - `%numwords("Emergency +++ Enemies +++ Fire+Water elementals","+++")` = 3, so a multi-character delimiter is matched as a whole string.
 - The DB adds p3: "If not omitted and non zero, multiple delimeters are compressed." UNVERIFIED.
 - With the default delimiter the text is trimmed and every single space separates: `%numwords("a b  c")` is 4 and `%numwords(" a b")` is 2 (VERIFIED in cMUD 3.34).
+
+**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk aMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise a run of spaces is one separator (`%numwords("a b  c")` is 3; cMUD 3.34 gives 4, VERIFIED).
 
 ### %numzones
 **Syntax:** `%numzones()`
@@ -2427,6 +2437,8 @@ Example: `a=1`, then `#CALL %vartype(a,7)` makes `@a` floating point, so `(@a/2)
 **DB params:** p1 String (required) - "Source string S"; p2 Expression (required) - "The word number to return (I)"; p3 String (optional) - "The delimeter between words. If omitted, space is assumed.". DB flags: preexpand=0, repeat=-, app=0.
 
 **Returns:** "the nth word of string, delimited by string delimiter (if delimiter is missing, a space is used)". `%word("abc defg hijk lm",3)` = `hijk` and `%word("This, is a, test.",2,", ")` = `is a`. The DB marks `n` as required. UNVERIFIED: the default when `n` is omitted (presumably 1). Every single space separates: `%word("a  b",2)` is empty (VERIFIED in cMUD 3.34).
+
+**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk aMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise a run of spaces is one separator (`%word("a  b",2)` is `b`; cMUD 3.34 gives "", VERIFIED).
 
 ### %write
 **Syntax:** `%write(filenum,string_,recnum_)`

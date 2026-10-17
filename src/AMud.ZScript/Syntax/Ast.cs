@@ -343,6 +343,12 @@ public sealed class BinaryExpr(BinaryOp op, Expr left, Expr right) : Expr
     public BinaryOp Op { get; } = op;
     public Expr Left { get; } = left;
     public Expr Right { get; } = right;
+
+    /// <summary>
+    /// For a sum whose last number was joined to the number before it when the line compiled (<c>abc+1+2</c> as
+    /// <c>abc+3</c>, cMUD 3.34's folding), the sum as written, worked out left to right when that switch is off.
+    /// </summary>
+    public Expr? Unfolded { get; init; }
 }
 
 /// <summary>
@@ -360,6 +366,9 @@ public sealed class DbFieldExpr(string field, IReadOnlyList<KeySegment> keys) : 
 {
     public string Field { get; } = field;
     public IReadOnlyList<KeySegment> Keys { get; } = keys;
+
+    /// <summary>The &amp; follows a letter, digit or &amp; (<c>R&amp;D</c>): a field only by cMUD 3.34's rule, else text.</summary>
+    public bool MidWord { get; init; }
 }
 
 /// <summary><c>@name</c>, <c>@class/name</c>, <c>@//pkg/cls/name</c>, optionally followed by <c>.key</c> segments.</summary>

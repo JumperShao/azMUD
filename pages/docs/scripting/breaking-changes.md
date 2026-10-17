@@ -67,14 +67,13 @@ these features.
 ### Expressions (checked against cMUD 3.34 itself)
 
 aMUD ran the same scripts through cMUD 3.34 and aMUD side by side. These rules now follow what cMUD did, where the help
-was silent or said otherwise.
+was silent or said otherwise. Where what cMUD did is a bug (case-sensitive comparisons, dividing by zero giving 0 and
+others), aMUD keeps the expected behaviour and offers cMUD's as a switch: see
+[where aMUD differs on purpose](#by-design).
 
 - **A quoted literal is text, never a number.** `"2"*"3"` is 0, `1+"2"` is 12, `"1.5"+1` is 1.51, `"2"=2.0` is 0 and
   `"10">"9"` compares text (0). A variable that holds `5` is still a number: with `zn = "5"`, `@zn+1` is 6. *Look for*
   numbers written in quotes in expressions, such as `#IF (@count > "10")`; drop the quotes.
-- **Text comparisons are case-sensitive.** `abc=ABC` is 0, `"a"<"B"` is 0 (character codes), and
-  `#IF (@class = "cleric")` is false when `@class` is `Cleric`. *Look for* comparisons with text in a different case;
-  compare [[%lower]] of both sides.
 - **Only `true` and `false` are constants** (1 and 0, in any case). `yes`, `no`, `on` and `off` are ordinary words:
   `#IF (no)` is true, `1 = yes` is 0, `%if(1,yes,no)` is `yes`, and `#VAR v true` stores 1. *Look for* conditions
   like `#IF (@flag = on)` written for values such as `yes` or `1`.
@@ -94,22 +93,16 @@ was silent or said otherwise.
   (`#VAR v 1 = yes`), or a condition that starts with `.` (`#IF (.5)`) stops the whole line or script, and is reported.
   Before, aMUD ran the rest. `#ALIAS` with such a body creates nothing. A command line whose first word is not a command
   or alias is still sent to the MUD as typed (the smart command line).
-- **Numbers are added up when the expression compiles**: `abc+1+2` is `abc3` and `1+2+abc+3+4` is `3abc7` (before,
-  `abc12` and `3abc34`). Variables are not: with `n` = 5, `abc+@n+1` is `abc51`.
 - **AND and OR give the left side when it decides**: `abc or 0` is `abc`, `off or no` is `off`, and `"" and 1` is "".
   Otherwise they give 1 or 0, as before.
 - **A single `&` or `|` is AND or OR inside a condition** ([[#IF]], [[#WHILE]], [[#UNTIL]]): `#IF (1 & 0)` is false.
   Elsewhere it is text: `zr = 1 & 0` stores `1 & 0`.
 - **Text that is not an expression stays text, as cMUD keeps it**: a word that starts with a letter goes on through a
   hyphen (`abc-def`, `a-1`); a value that starts with `.` is stored as written (`zr = .5+.5`); `zr = (1 & 0)` stores
-  `1 & 0`; and before its first `|` such text loses its space (`zr = a b | c` stores `a b| c`).
-- **Dividing by zero gives 0** (`5/0`, `5.0/0`), with no error. `X - Y` is 0 when `Y` is not a number (`5-abc`,
-  `7-"2"`); a text `X` counts as 0.
+  `1 & 0`.
 - **Inside quotes `~` is plain text**: `"a~b"` is `a~b`, and `"a~"b"` is `a~` followed by `b"`. Outside quotes it still
   escapes the next character.
 - **`%%` is kept as written** (`50%%` stays `50%%`; before, it gave `50%`).
-- **`&name` is a database field even inside a word**: with no database open `R&D` is `R` and `a&&b` is `a&`. Text sent to
-  the MUD still keeps `&name` when no database is open.
 - **A key on a value that does not have it is empty**: `@who.How are you` is ` are you` when `@who` is `Bob`. A
   variable that does not exist keeps the key as text, without a method's arguments (`@nomsg.Add(2,3)` is `.Add`).
   `%{i}.corpse` still gives `1.corpse`.
@@ -120,8 +113,7 @@ was silent or said otherwise.
 
 - [[%round]] rounds halves to the even number: `%round(2.5)` is 2, `%round(-2.5)` is -2.
 - [[%isnumber]] is 0 for a number with a decimal point (`%isnumber(1.5)`); use [[%isfloat]] for those.
-- [[%numwords]] and [[%word]] count every single space: `%numwords("a b  c")` is 4 and `%word("a  b",2)` is empty.
-- [[%begins]] and [[%ends]] are case-sensitive, and `%begins(x,"")` is 0.
+- [[%begins]] and [[%ends]] are case-sensitive.
 - [[%vartype]] returns the type's name (`auto`, `literal`, `stringlist`, `record`...) and "" for no variable; it
   still sets a type from a number or a name.
 - [[%pref]] returns the value after the call (`%pref(HistoryNum,20)` is 20), and the character preferences are
@@ -133,7 +125,7 @@ was silent or said otherwise.
 - [[%reversedir]] gives the reverse direction's command (`%reversedir(ne)` is `sw`), not its speedwalk letter.
 - [[%sort]] reads whole numbers as numbers (`008` becomes `8`) but still sorts as text.
 - [[%replaceitem]] with item 0 puts the item in front, and past the end pads the list with empty items.
-- [[%concat]] gives a number when the result is a whole number (`%concat("00",5678)` is 5678); [[%stripq]] removes
+- [[%stripq]] removes
   only the surrounding quotes; `%ascii("")` is empty; [[%dice]] of text that is not a dice roll is 1.
 - [[%time]] with no format writes the full day name (`Saturday October 17, 2026 2:49:59 pm`).
 - Database functions such as [[%find]] return empty when no database is open, and the script goes on. [[#READ]] goes
@@ -143,8 +135,7 @@ was silent or said otherwise.
 - `[%w ]` and the other wildcards work inside a trigger range: `^name ([%w ]) end$`.
 - [[#FILE]] shows `Opened <file> as file 1` and [[#CLOSE]] `Closed <file> on file 1`. [[%line]], `%line2` and
   `%line3` count every line shown, local echoes such as `#SAY` text included.
-- [[%hexnum]] counts a character that is not a hex digit as -1 and gives the low 32 bits (`%hexnum(g)` is 4294967295,
-  `%hexnum(12g)` 287); [[%format]] has `&x` (hexadecimal) and gives "" for a `&` that starts no field; [[%bitshift]]
+- [[%format]] has `&x` (hexadecimal) and gives "" for a `&` that starts no field; [[%bitshift]]
   shifts right logically.
 - [[%array]] makes an array that reads `<Array>` and is one item to the list functions; the `%arr*` functions take the
   variable's name and give "" for one that does not exist.
@@ -194,10 +185,31 @@ These differences are deliberate. A cMUD script that depends on them needs a cha
   to turn the cMUD behaviour on for a session whose scripts rely on it:
   - *A condition tests only the low 32 bits of a whole number*: in cMUD `#IF (4294967296)` and `%if(4294967296,a,b)`
     take the false branch (while `!4294967296` is 0). aMUD tests the whole 64-bit value.
+  - *Text comparisons see case*: in cMUD `abc=ABC` is 0, `"a"<"B"` is 0 (character codes) and
+    `#IF (@class = "cleric")` is false when `@class` is `Cleric`, although cMUD's help says comparisons ignore case.
+    aMUD ignores case, in [[#SWITCH]]'s matching too.
+  - *Text after a minus makes the result 0*: in cMUD `5-abc` and `7-"2"` are 0 (while `abc-5` is -5). aMUD counts text
+    as 0 on either side, so `5-abc` is 5.
+  - *Dividing by zero gives 0*: in cMUD `5/0`, `5\0`, `5.0/0` and `%mod(5,0)` are 0, with no message. In aMUD dividing
+    by zero is an error that stops the script. Note that a quoted literal is text, which is 0 in arithmetic, so
+    `"10"/"4"` divides by zero too.
+  - *Numbers join a sum when the line compiles*: in cMUD `abc+1+2` is `abc3` and `1+2+abc+3+4` is `3abc7`. aMUD works
+    `+` out left to right: `abc12` and `3abc34`.
+  - *`&name` inside a word is a database field*: in cMUD `R&D` is `R` (the field `D`, empty with no database) and
+    `a&&b` is `a&`. In aMUD `&` starts a field only at the start of a word, so `R&D` stays `R&D`.
+  - *The space before the first `|` is dropped*: in cMUD `zr = a b | c` stores `a b| c`. aMUD stores the value as
+    written.
   - *`//name` paths reach only packages, modules and windows*: in cMUD `@//Combat/hp` is empty when `Combat` is an
     ordinary top-level class. aMUD also finds the class.
-  - *`%iskey` counts keys in hash order*: cMUD keeps a table's keys in a hash tree, so `%iskey("Name=Zugg|Level=20",level)`
-    is 1. aMUD gives the key's place in the table (2); both are true or false alike.
+  - *Tables keep their keys in hash order*: cMUD keeps a table's keys in a hash tree, so a stored table lists them in
+    that order (`level=20|name=Zugg` after adding `name`, then `level`), and `%iskey("Name=Zugg|Level=20",level)` is 1.
+    aMUD keeps keys in the order they were added, and [[%iskey]] gives that place (2).
+  - *String functions' edge cases*: in cMUD `%begins(x,"")` is 0 (while `%ends(x,"")` is 1); [[%numwords]] and
+    [[%word]] count the empty word between two spaces (`%numwords("a b  c")` is 4); [[%hexnum]] reads a character that
+    is not a hex digit as -1 and keeps 32 bits (`%hexnum(g)` is 4294967295, `%hexnum(12g)` 287); and [[%concat]] of
+    digits is a number (`%concat("00",5678)` is 5678). In aMUD an empty prefix matches, a run of spaces is one
+    separator, `%hexnum` gives 0 for text that is not hex (`%hexnum(12g)` is 0) and `%concat`
+    keeps the text (`005678`).
   - *Whole numbers beyond 2^53 lose digits*: cMUD works out `+`, `-` and `*` in floating point once the result passes
     2^53 (`9007199254740992+1` is `9007199254740992`), gives 0 past 2^63, and prints zeros after the 17th digit
     (`1234567890123456789*1` is `1234567890123456600`). aMUD keeps 64-bit integers exact. The switch prints most

@@ -379,6 +379,8 @@ Entry layout:
 - `#ADDKEY db {Name=Zugg|Level=20}`
 - `#ADDKEY db {Name|Level} ""` clears both keys.
 
+**cMUD Compatibility:** cMUD 3.34 stores a table's keys in SuperObject hash order (`#ADDKEY kt name Zugg;#ADDKEY kt level 20` shows `level=20|name=Zugg`, VERIFIED). aMUD keeps the order the keys were added unless `CmudTableOrder` is on or the script is in a package that runs as cMUD.
+
 ### #AFK
 
 **Syntax:** `#AFK [password]`
@@ -4231,6 +4233,8 @@ Entry layout:
 **Notes:** New in cMUD.
 
 **cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). aMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
+
+**cMUD Compatibility:** with a subject, cMUD 3.34 matches text case-sensitively (as its `=` does, VERIFIED). aMUD ignores case unless `CmudCaseCompare` is on or the script is in a package that runs as cMUD.
 
 ### #T+
 

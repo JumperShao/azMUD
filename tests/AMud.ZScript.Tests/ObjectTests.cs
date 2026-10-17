@@ -154,10 +154,10 @@ public sealed class ObjectTests : ScriptTestBase
     [Fact]
     public void AmpersandAndRecordNumbersAreTextWithoutADatabase()
     {
-        // cMUD 3.34 reads &D as a field even inside a word, "" with no database (R&D is "R", a&&b is "a&"); text sent to
-        // the MUD keeps &xxx.
+        // & inside a word is text (cMUD 3.34 reads &D as a field even there: a compatibility switch); text sent to the MUD
+        // keeps &xxx.
         Run("#SHOW R&D @20.Hit a&&b");
-        Assert.Equal(["R @20.Hit a&"], Host.Shown);
+        Assert.Equal(["R&D @20.Hit a&&b"], Host.Shown);
         Run("say tom &jerry");
         Assert.Equal(["say tom &jerry"], Host.Sent);
         Assert.Equal("1", EvalText("1 && 1"));

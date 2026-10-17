@@ -33,3 +33,7 @@ Shows `4`.
 #SHOW %numwords("Emergency +++ Enemies +++ Fire+Water elementals", "+++")
 ```
 Shows `3`.
+
+## Differences from cMUD
+
+- With the default delimiter a run of spaces is one separator: `%numwords("a b  c")` is 3. cMUD 3.34 counts every single space, so the empty word between two spaces counts (4). aMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **String functions' edge cases** (`CmudStringQuirks`) on, and in a package that runs as cMUD.

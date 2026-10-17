@@ -77,6 +77,8 @@ internal sealed class Evaluator
                 return ReadRecordNumber(v, f, textContext);
             case VariableExpr v:
                 return ApplyKeys(ReadVariable(v.Path, f, textContext), v.Keys, f);
+            case DbFieldExpr { MidWord: true } db when !_engine.CmudBug(ZScriptEngine.CmudBugs.AmpersandFields, f):
+                return ZValue.FromString("&" + db.Field + KeysText(db.Keys, f)); // R&D is text
             case DbFieldExpr db:
                 // With no database open &field is "" (cMUD 3.34); an unknown field stays as written.
                 return ScriptServices.For(_engine).Database.TryGetField(db.Field, out var field)
@@ -279,6 +281,8 @@ internal sealed class Evaluator
 
     private ZValue Binary(BinaryExpr b, ExecutionFrame f)
     {
+        // abc+1+2: cMUD 3.34 joined the numbers when it compiled the line ("abc3"); left to right it is "abc12".
+        if (b.Unfolded is { } unfolded && !_engine.CmudBug(ZScriptEngine.CmudBugs.FoldSums, f)) return Eval(unfolded, f);
         switch (b.Op)
         {
             // When the left side decides, cMUD 3.34 gives the left side itself: `abc or 0` is abc, `"" and 1` is "".
@@ -299,20 +303,29 @@ internal sealed class Evaluator
                 return b.Op == BinaryOp.Match ? ZValue.FromInteger(position) : ZValue.FromBool(position == 0);
             }
             case not (BinaryOp.Xor or BinaryOp.And or BinaryOp.Or) when IsQuotedLiteral(b.Left) || IsQuotedLiteral(b.Right):
-                return ApplyQuoted(b, Eval(b.Left, f), Eval(b.Right, f));
+                return ApplyQuoted(b, Eval(b.Left, f), Eval(b.Right, f), RulesAt(f));
         }
         return Apply(b.Op, Eval(b.Left, f), Eval(b.Right, f), f);
     }
 
-    /// <summary><see cref="Apply(BinaryOp, ZValue, ZValue)"/>, with cMUD 3.34's big-number arithmetic when that switch is on.</summary>
+    /// <summary>
+    /// <see cref="Apply(BinaryOp, ZValue, ZValue, OperatorRules)"/> with the operator rules of the script at
+    /// <paramref name="f"/> (the cMUD Compatibility switches), and cMUD 3.34's big-number arithmetic when that switch is on.
+    /// </summary>
     public ZValue Apply(BinaryOp op, ZValue l, ZValue r, ExecutionFrame f)
     {
         if (op is BinaryOp.Add or BinaryOp.Subtract or BinaryOp.Multiply
             && l.TryGetNumber(out var ln) && !ln.IsFloat && r.TryGetNumber(out var rn) && !rn.IsFloat
             && _engine.CmudBug(ZScriptEngine.CmudBugs.BigNumbers, f))
             return CmudBigInteger(op, ln.Integer, rn.Integer);
-        return Apply(op, l, r);
+        return Apply(op, l, r, RulesAt(f));
     }
+
+    /// <summary>The operator rules for the script at <paramref name="f"/>: cMUD 3.34's where its switches are on.</summary>
+    public OperatorRules RulesAt(ExecutionFrame? f) => new(
+        _engine.CmudBug(ZScriptEngine.CmudBugs.CaseCompare, f),
+        _engine.CmudBug(ZScriptEngine.CmudBugs.DivideByZero, f),
+        _engine.CmudBug(ZScriptEngine.CmudBugs.TextSubtract, f));
 
     /// <summary>
     /// cMUD 3.34's whole-number arithmetic: a result beyond 2^53 is worked out in floating point (so it loses its low
@@ -351,14 +364,14 @@ internal sealed class Evaluator
     /// text (a number literal as written: <c>"2"=2.0</c> is 0), <c>+</c> concatenates (<c>1+"2"</c> is 12), and the other
     /// arithmetic operators read the literal as 0 (<c>"2"*"3"</c> and <c>"10"/"4"</c> are 0).
     /// </summary>
-    private static ZValue ApplyQuoted(BinaryExpr b, ZValue l, ZValue r)
+    private static ZValue ApplyQuoted(BinaryExpr b, ZValue l, ZValue r, OperatorRules rules)
     {
         static string Text(Expr e, ZValue v) => e is LiteralExpr { SourceText: { } s } ? s : v.AsString();
         static ZNumber Number(Expr e, ZValue v) => IsQuotedLiteral(e) ? new ZNumber(0) : v.AsNumber();
         if (b.Op == BinaryOp.Add) return ZValue.FromString(l.AsString() + r.AsString());
         if (b.Op is BinaryOp.Equal or BinaryOp.NotEqual or BinaryOp.Less or BinaryOp.Greater or BinaryOp.LessOrEqual or BinaryOp.GreaterOrEqual)
         {
-            var cmp = string.CompareOrdinal(Text(b.Left, l), Text(b.Right, r));
+            var cmp = string.Compare(Text(b.Left, l), Text(b.Right, r), rules.TextComparison);
             return ZValue.FromBool(b.Op switch
             {
                 BinaryOp.Equal => cmp == 0,
@@ -369,12 +382,15 @@ internal sealed class Evaluator
                 _ => cmp >= 0,
             });
         }
-        if (b.Op == BinaryOp.Subtract && IsQuotedLiteral(b.Right)) return ZValue.FromInteger(0); // 7-"2" is 0
-        return Arith(b.Op, Number(b.Left, l), Number(b.Right, r));
+        if (b.Op == BinaryOp.Subtract && IsQuotedLiteral(b.Right) && rules.TextOnRightIsZero) return ZValue.FromInteger(0); // 7-"2" is 0
+        return Arith(b.Op, Number(b.Left, l), Number(b.Right, r), rules);
     }
 
+    /// <summary>Applies a binary operator to two values, by cMUD 3.34's rules.</summary>
+    public static ZValue Apply(BinaryOp op, ZValue l, ZValue r) => Apply(op, l, r, OperatorRules.Cmud);
+
     /// <summary>Applies a binary operator to two values.</summary>
-    public static ZValue Apply(BinaryOp op, ZValue l, ZValue r)
+    public static ZValue Apply(BinaryOp op, ZValue l, ZValue r, OperatorRules rules)
     {
         switch (op)
         {
@@ -385,29 +401,31 @@ internal sealed class Evaluator
             case BinaryOp.Or:
                 return ZValue.FromBool(l.AsBool() || r.AsBool());
             case BinaryOp.Equal:
-                return ZValue.FromBool(CompareOperands(l, r) == 0);
+                return ZValue.FromBool(CompareOperands(l, r, rules) == 0);
             case BinaryOp.NotEqual:
-                return ZValue.FromBool(CompareOperands(l, r) != 0);
+                return ZValue.FromBool(CompareOperands(l, r, rules) != 0);
             case BinaryOp.Less:
-                return ZValue.FromBool(CompareOperands(l, r) < 0);
+                return ZValue.FromBool(CompareOperands(l, r, rules) < 0);
             case BinaryOp.Greater:
-                return ZValue.FromBool(CompareOperands(l, r) > 0);
+                return ZValue.FromBool(CompareOperands(l, r, rules) > 0);
             case BinaryOp.LessOrEqual:
-                return ZValue.FromBool(CompareOperands(l, r) <= 0);
+                return ZValue.FromBool(CompareOperands(l, r, rules) <= 0);
             case BinaryOp.GreaterOrEqual:
-                return ZValue.FromBool(CompareOperands(l, r) >= 0);
+                return ZValue.FromBool(CompareOperands(l, r, rules) >= 0);
             case BinaryOp.Add:
                 if (!l.TryGetNumber(out var la) || !r.TryGetNumber(out var ra))
                     return ZValue.FromString(l.AsString() + r.AsString());
-                return Arith(op, la, ra);
-            case BinaryOp.Subtract when !r.IsNumeric:
+                return Arith(op, la, ra, rules);
+            case BinaryOp.Subtract when !r.IsNumeric && rules.TextOnRightIsZero:
                 return ZValue.FromInteger(0); // cMUD 3.34: 5-abc is 0 (abc-5 is -5)
         }
-        return Arith(op, l.AsNumber(), r.AsNumber());
+        return Arith(op, l.AsNumber(), r.AsNumber(), rules);
     }
 
-    private static ZValue Arith(BinaryOp op, ZNumber a, ZNumber b)
+    private static ZValue Arith(BinaryOp op, ZNumber a, ZNumber b, OperatorRules rules)
     {
+        if (op is BinaryOp.Divide or BinaryOp.Modulo && (b.IsFloat ? b.AsDouble == 0 : b.Integer == 0) && !rules.DivideByZeroIsZero)
+            throw new ZScriptRuntimeException("division by zero");
         if (a.IsFloat || b.IsFloat)
         {
             double x = a.AsDouble, y = b.AsDouble;
@@ -435,17 +453,17 @@ internal sealed class Evaluator
     }
 
     /// <summary>
-    /// The comparison operators: numerically when both values are numeric, else as case-sensitive (ordinal) strings
-    /// (cMUD 3.34: <c>abc=ABC</c> is 0, and <c>"a"&lt;"B"</c> is 0).
+    /// The comparison operators: numerically when both values are numeric, else as strings, ignoring case unless cMUD
+    /// 3.34's rule is on (there <c>abc=ABC</c> is 0, and <c>"a"&lt;"B"</c> is 0).
     /// </summary>
-    public static int CompareOperands(ZValue l, ZValue r)
+    public static int CompareOperands(ZValue l, ZValue r, OperatorRules rules)
     {
         if (l.TryGetNumber(out var a) && r.TryGetNumber(out var b))
         {
             if (!a.IsFloat && !b.IsFloat) return a.Integer.CompareTo(b.Integer);
             return a.AsDouble.CompareTo(b.AsDouble);
         }
-        return string.CompareOrdinal(l.AsString(), r.AsString());
+        return string.Compare(l.AsString(), r.AsString(), rules.TextComparison);
     }
 
     /// <summary>Orders values (sorting, %min/%max): numerically when both are numeric, else as case-insensitive strings.</summary>
@@ -799,4 +817,16 @@ internal sealed class Evaluator
             _bareCommandArg--;
         }
     }
+}
+
+/// <summary>
+/// How operators treat the cases where cMUD 3.34 has a bug (the cMUD Compatibility switches): text comparisons that see
+/// case, dividing by zero giving 0, and text on the right of <c>-</c> making the result 0.
+/// </summary>
+public readonly record struct OperatorRules(bool CaseSensitive, bool DivideByZeroIsZero, bool TextOnRightIsZero)
+{
+    /// <summary>cMUD 3.34's rules.</summary>
+    public static OperatorRules Cmud { get; } = new(true, true, true);
+
+    public StringComparison TextComparison => CaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 }
