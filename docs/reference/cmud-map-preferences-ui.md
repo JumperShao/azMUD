@@ -299,7 +299,10 @@ aMUD reads `AutoDoor` as "open doors while walking" (Map Preferences' "Open door
 `PathOptions.SendDoorCommands`). The window suggests `AutoDoor` is **Auto Door creation** (making a door on the link when
 the MUD says it is closed, as the help's `#TRIGGER {(%w) is closed} {#DOOR %lastdir() %1;#NODIR}` does), and that cMUD
 always sends the door strings for door links. If so, aMUD's "Open doors while walking" is an aMUD option stored under
-cMUD's key.
+cMUD's key. Evidence (October 2026, cMUD 3.34 on the user's Aardwolf map with `AutoDoor=1`): typing `n` from a room
+whose north link is a Door sends the door string before the move, so cMUD opens doors on typed moves as well as walks;
+aMUD now does the same under "Open doors while walking". Which key Auto Door creation writes is still not confirmed:
+unticking it on an untitled map wrote no `.ini` (the map had no file yet).
 
 **Not implemented in aMUD**: Auto Door creation (its key is the one aMUD reads as "Open doors while walking", open
 question 4). (October 2026: the door and locked-door strings are there, as the map's Door and Locked Door link kinds'

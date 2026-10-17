@@ -172,6 +172,16 @@ public interface IMapService
     /// </summary>
     string? ExitCommandFor(string command) => null;
 
+    /// <summary>
+    /// cMUD: a direction typed (or sent) towards a door link of the room the next move starts in opens the door first,
+    /// as walks do (the link kind's door script, <c>open %1</c>). The door commands to run before <paramref name="command"/>,
+    /// or empty when it is not a move through a door or door commands are off ("Open doors while walking").
+    /// </summary>
+    IReadOnlyList<string> DoorCommandsFor(string command) => [];
+
+    /// <summary>"Only send door command, do not send direction" (<c>SendDoorDir</c>): the door commands replace the move.</summary>
+    bool DoorCommandReplacesMove => false;
+
     /// <summary>Cancels the last pending move, or all of them (#NODIR [1], "You can't go that way").</summary>
     void CancelMove(bool all = false);
 

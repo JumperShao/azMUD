@@ -861,6 +861,9 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
 
     // ================================================================== sending and output
 
+    /// <summary>True while a door link's commands run before a move (<see cref="SendCommand"/>).</summary>
+    private bool _sendingDoorCommands;
+
     /// <summary>Sends a command to the MUD (or captures it inside %exec), tells the mapper about moves and records paths.</summary>
     internal void SendCommand(string text, ExecutionFrame? f)
     {
@@ -870,6 +873,22 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
             {
                 capture.Add(line);
                 continue;
+            }
+            // cMUD: a direction towards a door link opens the door first (the link kind's door script, run as a command
+            // so that an alias such as "opendoor %1 %2" works), as a walk does. Door commands do not open doors again.
+            if (!_sendingDoorCommands && Host?.Map is { } doorMap && doorMap.DoorCommandsFor(line) is { Count: > 0 } doors)
+            {
+                _sendingDoorCommands = true;
+                try
+                {
+                    foreach (var door in doors) Execute(door, new ScriptContext());
+                }
+                finally
+                {
+                    _sendingDoorCommands = false;
+                }
+                // "Only send door command, do not send direction": the door script makes the move itself.
+                if (doorMap.DoorCommandReplacesMove) continue;
             }
             // cMUD: a direction towards an exit with its own command (north = "enter underbrush") sends that command.
             var sent = Host?.Map?.ExitCommandFor(line) ?? line;

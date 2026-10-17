@@ -185,6 +185,10 @@ from the first query on; Dijkstra took 3.5 ms, 7.7 ms for nine in ten):
   `opendoor %1 %2`, an alias taking `$Direction, $DoorFlags`.
   `PathOptions.SendDoorCommands` corresponds to cMUD `AutoDoor` (on) and `DoorCommandsInSpeedwalk` to `SaveDoorPath`
   (off). `AvoidLockedDoors` is optional.
+- A direction typed (or sent by a script) towards a door link opens the door first, as in cMUD (October 2026, seen in
+  cMUD 3.34 on the user's Aardwolf map: `n` from a room whose north link is a Door): `MapService.DoorCommandsFor` gives
+  the step's door commands (`PathFinder.MakeStep`, the same as a walk), and the zScript engine runs them as commands, so
+  an alias door script works, before it sends the move. With `DoorCommandOnly` the door commands replace the move.
 - Portals (`PortalTbl`, enabled) can be used from any room, at a cost of `max(1, Cost)` plus the destination's entry
   cost. A portal whose `ZoneID > 0` is only offered from rooms in that zone (INFERRED). `RestrictToZone` gives
   `%walk(x,-1)`. Give a dear portal a high cost: Aardwolf's `recall` costs half your moves, so a cost of, say, 30–50

@@ -245,6 +245,27 @@ public sealed class MapService : IMapService
         return other?.Command.Trim();
     }
 
+    public IReadOnlyList<string> DoorCommandsFor(string command)
+    {
+        var text = command.Trim();
+        if (!PathOptions.SendDoorCommands || Tracker.Mode == MapperMode.Off || text.Length == 0 ||
+            Tracker.PredictedRoomId is not (var from and >= 0)) return [];
+        MapDir dir;
+        if (Directions.TryGetDirection(text, out var d)) dir = d;
+        else if (MapDirs.TryParse(text, out var md) && md.IsStandard()) dir = md;
+        else return [];
+        // The link the move follows: the plain exit that way, else the exit that way with a command of its own
+        // (as ExitCommandFor chooses).
+        var exit = Tracker.FindMoveExit(from, text) is { IsStub: false } plain &&
+                   (plain.Command.Length == 0 || Directions.TryGetDirection(plain.Command, out _))
+            ? plain
+            : Database.ExitsFrom(from).FirstOrDefault(e => e.Direction == dir && !e.IsStub && e.Command.Trim().Length > 0 &&
+                                                           !Directions.TryGetDirection(e.Command.Trim(), out _));
+        return exit is { Kind.IsDoor: true } ? PathFinder.MakeStep(exit, PathOptions).DoorCommands : [];
+    }
+
+    public bool DoorCommandReplacesMove => PathOptions.DoorCommandOnly;
+
     public bool NotifyMove(string command)
     {
         // A new command ends the room text tagged so far (#TAG without a prompt tag).
