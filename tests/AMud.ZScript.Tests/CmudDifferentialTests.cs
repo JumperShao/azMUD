@@ -380,6 +380,80 @@ public sealed class CmudDifferentialTests : ScriptTestBase
     }
 
     [Fact]
+    public void A_profile_can_opt_in_to_cmuds_iskey_hash_order()
+    {
+        Assert.Equal("2", EvalText("%iskey(\"Name=Zugg|Level=20\",level)"));
+        Profile.Options["pref." + ZScriptEngine.CmudBugs.IskeyOrder] = "1";
+        // cMUD 3.34 gave 1 and 2: its tables count along SuperObject's hash order.
+        Assert.Equal("1", EvalText("%iskey(\"Name=Zugg|Level=20\",level)"));
+        Assert.Equal("2", EvalText("%iskey(\"Name=Zugg|Level=20\",name)"));
+        Assert.Equal("0", EvalText("%iskey(\"Name=Zugg|Level=20\",race)"));
+    }
+
+    [Fact]
+    public void A_profile_can_opt_in_to_cmuds_big_number_arithmetic()
+    {
+        Assert.Equal("9007199254740993", EvalText("9007199254740992+1"));
+        Profile.Options["pref." + ZScriptEngine.CmudBugs.BigNumbers] = "1";
+        Assert.Equal("9007199254740992", EvalText("9007199254740992+1"));
+        Assert.Equal("1234567890123456", EvalText("1234567890123456*1"));
+        Assert.Equal("1234567890123456600", EvalText("1234567890123456789*1"));
+        Assert.Equal("0", EvalText("4294967296*4294967296"));
+        Assert.Equal("5", EvalText("2+3"));
+    }
+
+    [Fact]
+    public void A_profile_can_opt_in_to_cmuds_list_aliasing()
+    {
+        Run("#ADDKEY wt hp 50;#SHOW {X|@wt.hp}");
+        Assert.Equal("X|50", Host.Shown.Last());
+        Assert.Equal("50", EvalText("@wt.hp"));
+        Profile.Options["pref." + ZScriptEngine.CmudBugs.ListInPlace] = "1";
+        Run("#SHOW {X|@wt.hp}");
+        Assert.Equal("50|X", Host.Shown.Last());
+        Assert.Equal("50|X", EvalText("@wt.hp"));
+        Run("wl = {a|b};#SHOW {X|@wl.1}");
+        Assert.Equal("\"a|X\"|b", Var("wl"));
+        Run("#ADDKEY wv hp 50;zz = {@wv.hp|Q}");
+        Assert.Equal("50|Q", Var("zz"));
+    }
+
+    [Fact]
+    public void A_profile_can_opt_in_to_cmuds_reexpanded_function_results()
+    {
+        Run("zv = hi;zr = %upper(\"@zv\")");
+        Assert.Equal("@ZV", Var("zr"));
+        Profile.Options["pref." + ZScriptEngine.CmudBugs.ReexpandResults] = "1";
+        Run("zr = %upper(\"@zv\");z2 = %concat(\"@zv\",\"x\");z3 = %upper(\"a@zv\");z4 = %left(\"@zv\",1);z5 = %upper(\"@zv \");#VAR z6 %upper(\"@zv\")");
+        Assert.Equal("hi||Ahi|@|hi|hi", string.Join("|", Var("zr"), Var("z2"), Var("z3"), Var("z4"), Var("z5"), Var("z6")));
+        Run("z7 = \"@zv\"");
+        Assert.Equal("@zv", Var("z7"));
+    }
+
+    [Fact]
+    public void A_package_loaded_from_a_cmud_file_runs_with_every_cmud_bug()
+    {
+        var pkg = new ClassFolder { Name = "OldPkg", ObjectType = ClassObjectType.Module };
+        pkg.SetExtension(ZScriptEngine.CmudBugs.PackageFileExtension, "old.pkg");
+        Profile.Root.Add(pkg);
+        var alias = new Alias { Name = "big", Script = "zb = 9007199254740992+1" };
+        pkg.Add(alias);
+        Engine.InvalidateCaches();
+        Input("big");
+        Assert.Equal("9007199254740992", Var("zb"));
+        // Saved by aMUD: aMUD's behaviour, unless the package says otherwise.
+        pkg.SetExtension(ZScriptEngine.CmudBugs.SavedExtension, "1");
+        Input("big");
+        Assert.Equal("9007199254740993", Var("zb"));
+        pkg.SetExtension(ZScriptEngine.CmudBugs.ModeExtension, "cmud");
+        Input("big");
+        Assert.Equal("9007199254740992", Var("zb"));
+        // Outside the package the profile's switches apply.
+        Run("zc = 9007199254740992+1");
+        Assert.Equal("9007199254740993", Var("zc"));
+    }
+
+    [Fact]
     public void Iskey_takes_a_variable_name_too()
     {
         Run("#ADDKEY kt name Zugg;#ADDKEY kt level 20");

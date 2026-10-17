@@ -432,7 +432,7 @@ internal sealed class Interpreter
     {
         if (value.Form == ArgForm.Bare && value.Raw.Length > 1 && value.Raw[0] == _engine.Profile.Syntax.SpeedwalkChar && !char.IsWhiteSpace(value.Raw[1]))
             return ZValue.FromString(value.Raw);
-        var result = Ev.ArgExpr(value, f, commandArg: false);
+        var result = Ev.ReexpandStored(value, Ev.ArgExpr(value, f, commandArg: false), f);
         if (value.Form == ArgForm.Bare && value.Expression is null && result.Kind == ZValueKind.String
             && result.AsString() is var text && text.IndexOf('|') is var bar and > 0 && char.IsWhiteSpace(text[bar - 1])
             && ZFormat.HasTopLevelSeparator(value.Raw))

@@ -1391,10 +1391,77 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
 
         /// <summary>A //name path reaches only packages, modules and windows: @//cls/var is "" for an ordinary class cls.</summary>
         public const string PackagePaths = "CmudPackagePaths";
+
+        /// <summary>%iskey gives the key's place in SuperObject's hash order, not its position: %iskey("a=1|b=1",a) is 2.</summary>
+        public const string IskeyOrder = "CmudIskeyOrder";
+
+        /// <summary>
+        /// Whole-number arithmetic beyond 2^53 is done in floating point and printed with about 17 significant digits:
+        /// 1234567890123456789+0 is 1234567890123456600 (the last digits approximate cMUD's, which uses 80-bit arithmetic).
+        /// </summary>
+        public const string BigNumbers = "CmudBigNumbers";
+
+        /// <summary>
+        /// A braced list holding a table field or list item ({X|@t.hp}) is built in that field: it reads 50|X, and t.hp
+        /// becomes 50|X.
+        /// </summary>
+        public const string ListInPlace = "CmudListInPlace";
+
+        /// <summary>
+        /// An assignment or #VAR value that is a function's result is expanded once more: zr = %upper("@v") stores @v's
+        /// value, zr = %concat("@v","x") the value of @vx.
+        /// </summary>
+        public const string ReexpandResults = "CmudReexpandResults";
+
+        /// <summary>Every switch, in the order the Preferences page lists them.</summary>
+        public static IReadOnlyList<string> All { get; } = [Truth32, PackagePaths, IskeyOrder, BigNumbers, ListInPlace, ReexpandResults];
+
+        /// <summary>
+        /// The extension of a package's module that sets its mode: <c>cmud</c> (every cMUD bug on for its scripts),
+        /// <c>amud</c> (the session's switches) or absent (auto: <see cref="PackageRunsAsCmud"/>). Written to the
+        /// package's files as the module's <c>amudcompat</c> attribute.
+        /// </summary>
+        public const string ModeExtension = "xml:@amudcompat";
+
+        /// <summary>
+        /// The aMUD marker: set on a package created or saved by aMUD (the module's <c>amudsaved</c> attribute in its
+        /// files). Without it, a package loaded from a file is a cMUD package and runs in cMUD mode.
+        /// </summary>
+        public const string SavedExtension = "xml:@amudsaved";
+
+        /// <summary>The extension that marks a module loaded from a package file (its value is the file).</summary>
+        public const string PackageFileExtension = "amud.package";
+
+        /// <summary>
+        /// True when a package module runs in cMUD mode: set to cmud, or set to auto (no mode) and loaded from a package
+        /// file that aMUD did not create or save.
+        /// </summary>
+        public static bool PackageRunsAsCmud(ClassFolder module) => module.GetExtension(ModeExtension)?.Trim().ToLowerInvariant() switch
+        {
+            "cmud" => true,
+            "amud" => false,
+            _ => module.GetExtension(PackageFileExtension) is not null && module.GetExtension(SavedExtension) is null,
+        };
     }
 
-    /// <summary>True when the profile opted in to the cMUD 3.34 bug <paramref name="id"/> (<see cref="CmudBugs"/>).</summary>
-    internal bool CmudBug(string id) => IsOptionOn(Profile, "pref." + id);
+    /// <summary>
+    /// True when cMUD 3.34's bug <paramref name="id"/> (<see cref="CmudBugs"/>) applies to the script running in
+    /// <paramref name="frame"/>: its package runs in cMUD mode (<see cref="CmudBugs.PackageRunsAsCmud"/>), or the
+    /// session opted in to it (Preferences, Scripting / cMUD Compatibility).
+    /// </summary>
+    internal bool CmudBug(string id, ExecutionFrame? frame)
+    {
+        if (PackageOf(frame?.Source) is { } module && CmudBugs.PackageRunsAsCmud(module)) return true;
+        return IsOptionOn(Profile, "pref." + id);
+    }
+
+    /// <summary>The top-level class (package module, window or class) a setting belongs to, or null for the root.</summary>
+    private static ClassFolder? PackageOf(SettingItem? item)
+    {
+        ClassFolder? top = null;
+        for (var p = item as ClassFolder ?? item?.Parent; p is { IsRoot: false }; p = p.Parent) top = p;
+        return top;
+    }
 
     private static bool IsOptionOn(Profile profile, string key) =>
         profile.Options.TryGetValue(key, out var v) && v.Trim() is { Length: > 0 } t &&

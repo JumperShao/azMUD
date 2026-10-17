@@ -149,7 +149,7 @@ internal sealed class VariableStore
         // cMUD 3.34's bug, when the profile opts in: //name starts only at a package, module or window, so
         // @//cls/var is "" for an ordinary top-level class cls.
         if (path.StartsWith("//", StringComparison.Ordinal) && path.IndexOf('/', 2) is var slash and > 2
-            && _engine.CmudBug(ZScriptEngine.CmudBugs.PackagePaths)
+            && _engine.CmudBug(ZScriptEngine.CmudBugs.PackagePaths, frame)
             && Profile.Root.Children.OfType<ClassFolder>().FirstOrDefault(c => string.Equals(c.Name, path[2..slash], StringComparison.OrdinalIgnoreCase)) is not { IsObject: true })
             return null;
         var (cls, name, isExplicit) = SplitPath(path, frame);

@@ -285,12 +285,12 @@ internal sealed class Evaluator
             case BinaryOp.And:
             {
                 var l = Eval(b.Left, f);
-                return IsTrue(l) ? ZValue.FromBool(IsTrue(Eval(b.Right, f))) : l;
+                return IsTrue(l, f) ? ZValue.FromBool(IsTrue(Eval(b.Right, f), f)) : l;
             }
             case BinaryOp.Or:
             {
                 var l = Eval(b.Left, f);
-                return IsTrue(l) ? l : ZValue.FromBool(IsTrue(Eval(b.Right, f)));
+                return IsTrue(l, f) ? l : ZValue.FromBool(IsTrue(Eval(b.Right, f), f));
             }
             case BinaryOp.Match or BinaryOp.NotMatch:
             {
@@ -301,7 +301,37 @@ internal sealed class Evaluator
             case not (BinaryOp.Xor or BinaryOp.And or BinaryOp.Or) when IsQuotedLiteral(b.Left) || IsQuotedLiteral(b.Right):
                 return ApplyQuoted(b, Eval(b.Left, f), Eval(b.Right, f));
         }
-        return Apply(b.Op, Eval(b.Left, f), Eval(b.Right, f));
+        var (lv, rv) = (Eval(b.Left, f), Eval(b.Right, f));
+        if (b.Op is BinaryOp.Add or BinaryOp.Subtract or BinaryOp.Multiply
+            && lv.TryGetNumber(out var ln) && !ln.IsFloat && rv.TryGetNumber(out var rn) && !rn.IsFloat
+            && _engine.CmudBug(ZScriptEngine.CmudBugs.BigNumbers, f))
+            return CmudBigInteger(b.Op, ln.Integer, rn.Integer);
+        return Apply(b.Op, lv, rv);
+    }
+
+    /// <summary>
+    /// cMUD 3.34's whole-number arithmetic: a result beyond 2^53 is worked out in floating point (so it loses its low
+    /// digits), one beyond 2^63 is 0, and the digits past the 17th print as zeros.
+    /// </summary>
+    private static ZValue CmudBigInteger(BinaryOp op, long i, long j)
+    {
+        var exact = op switch { BinaryOp.Add => (Int128)i + j, BinaryOp.Subtract => (Int128)i - j, _ => (Int128)i * j };
+        if (Int128.Abs(exact) <= 1L << 53) return ZValue.FromInteger((long)exact);
+        double x = i, y = j;
+        var d = op switch { BinaryOp.Add => x + y, BinaryOp.Subtract => x - y, _ => x * y };
+        if (Math.Abs(d) >= 9223372036854775808.0) return ZValue.FromInteger(0);
+        var a = Math.Abs(d);
+        var e = (int)Math.Floor(Math.Log10(a));
+        var m = a / Math.Pow(10, e);
+        var sb = new System.Text.StringBuilder(d < 0 ? "-" : "");
+        for (var k = 0; k <= e; k++)
+        {
+            if (k >= 17) { sb.Append('0'); continue; }
+            var digit = (int)Math.Floor(m);
+            sb.Append((char)('0' + digit));
+            m = (m - digit) * 10;
+        }
+        return ZValue.FromString(sb.ToString());
     }
 
     private static bool IsQuotedLiteral(Expr e) => e switch
@@ -527,8 +557,58 @@ internal sealed class Evaluator
                 _templateDepth--;
             }
         }
-        if (t.Parts is [BracedPart b]) return TemplateValue(b.Inner, f);
+        if (t.Parts is [BracedPart b]) return BracedValue(b.Inner, f);
         return ZValue.FromString(Render(t, f));
+    }
+
+    /// <summary>
+    /// cMUD 3.34 expands the result of a function call again when it is stored (<c>zr = %upper("@zv")</c> stores zv's
+    /// value, <c>zr = %upper("%1")</c> stores ""), and trims its end. Only with that switch on.
+    /// </summary>
+    public ZValue ReexpandStored(Arg a, ZValue value, ExecutionFrame f)
+    {
+        if (a.Form != ArgForm.Bare || a.Expression is not FunctionCallExpr { Keys.Count: 0 } || value.Kind != ZValueKind.String
+            || !_engine.CmudBug(ZScriptEngine.CmudBugs.ReexpandResults, f)) return value;
+        return ZValue.FromString(Render(_engine.GetTemplate(value.AsString()), f).TrimEnd());
+    }
+
+    /// <summary>The value of <c>{...}</c>: its contents, or cMUD 3.34's list-in-place result when that switch is on.</summary>
+    private ZValue BracedValue(TextTemplate inner, ExecutionFrame f) =>
+        ListInPlace(inner, f) is { } inPlace ? ZValue.FromString(inPlace) : TemplateValue(inner, f);
+
+    /// <summary>
+    /// cMUD 3.34's list aliasing: a braced string list with a keyed reference among its items (<c>{X|@t.hp}</c>,
+    /// <c>{X|@list.1}</c>) adds the other items to that member in place, so the member becomes <c>50|X</c> and so does
+    /// the list. Null when the switch is off or the braces are not such a list.
+    /// </summary>
+    private string? ListInPlace(TextTemplate inner, ExecutionFrame f)
+    {
+        if (!inner.Parts.Any(p => p is LiteralPart l && l.Text.Contains('|'))) return null;
+        var items = new List<List<TextPart>> { new() };
+        foreach (var part in inner.Parts)
+        {
+            if (part is not LiteralPart l)
+            {
+                items[^1].Add(part);
+                continue;
+            }
+            var pieces = l.Text.Split('|');
+            for (var i = 0; i < pieces.Length; i++)
+            {
+                if (i > 0) items.Add([]);
+                if (pieces[i].Length > 0) items[^1].Add(new LiteralPart(pieces[i]));
+            }
+        }
+        var refIndex = items.FindIndex(p => p is [ExprPart { Expression: VariableExpr { Keys.Count: > 0 } }]);
+        if (refIndex < 0 || !_engine.CmudBug(ZScriptEngine.CmudBugs.ListInPlace, f)) return null;
+        var target = (VariableExpr)((ExprPart)items[refIndex][0]).Expression;
+        var list = new ZList();
+        list.Add(Eval(target, f));
+        for (var i = 0; i < items.Count; i++)
+            if (i != refIndex) list.Add(ZValue.FromString(Render(new TextTemplate(items[i]), f)));
+        var value = ZValue.FromList(list);
+        _engine.Interpreter.AssignTarget(target.Path + KeysText(target.Keys, f), value, f);
+        return value.AsString();
     }
 
     // ================================================================== command arguments
@@ -538,7 +618,7 @@ internal sealed class Evaluator
     {
         ArgForm.Value => a.Raw,
         ArgForm.Quoted => ScriptParser.DecodeQuoted(a.Content, 0, a.Content.Length),
-        ArgForm.Brace => Render(a.ContentTemplate, f),
+        ArgForm.Brace => ListInPlace(a.ContentTemplate, f) ?? Render(a.ContentTemplate, f),
         _ => InBareArg(a, true, () => Render(a.Template, f)).AsString(),
     };
 
@@ -547,7 +627,7 @@ internal sealed class Evaluator
     {
         ArgForm.Value => ZValue.FromString(a.Raw),
         ArgForm.Quoted => ZValue.FromString(ArgText(a, f)),
-        ArgForm.Brace => TemplateValue(a.ContentTemplate, f),
+        ArgForm.Brace => BracedValue(a.ContentTemplate, f),
         _ => InBareArg(a, commandArg, () => TemplateValue(a.Template, f)),
     };
 
@@ -584,7 +664,7 @@ internal sealed class Evaluator
         _conditionDepth++;
         try
         {
-            return IsTrue(ArgExpr(a, f));
+            return IsTrue(ArgExpr(a, f), f);
         }
         finally
         {
@@ -596,8 +676,8 @@ internal sealed class Evaluator
     /// The truth of a condition's value: any value but 0 and "" is true. A profile that opts in to cMUD 3.34's bug
     /// (<see cref="ZScriptEngine.CmudBugs.Truth32"/>) tests only the low 32 bits of a whole number, so 4294967296 is false.
     /// </summary>
-    public bool IsTrue(ZValue v) =>
-        _engine.CmudBug(ZScriptEngine.CmudBugs.Truth32) && v.Kind is ZValueKind.Integer or ZValueKind.String && v.IsInteger
+    public bool IsTrue(ZValue v, ExecutionFrame f) =>
+        _engine.CmudBug(ZScriptEngine.CmudBugs.Truth32, f) && v.Kind is ZValueKind.Integer or ZValueKind.String && v.IsInteger
             ? unchecked((int)v.AsInteger()) != 0
             : v.AsBool();
 

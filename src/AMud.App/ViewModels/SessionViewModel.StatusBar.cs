@@ -245,7 +245,7 @@ public sealed partial class SessionViewModel
             if (c.GetExtension(PackageLoader.PackageExtension) is null) continue;
             try
             {
-                PackageExport.SaveModule(c, new PackageLibrary());
+                PackageExport.SaveModule(c, new PackageLibrary(), _session?.Profile);
                 return null;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)

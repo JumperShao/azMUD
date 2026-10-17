@@ -1150,7 +1150,7 @@ Note: in `"%1"="darker"`, `%1` inside quotes is expanded in the help's own examp
 
 **DB params:** p1 ListRef (required) - "Database record to query"; p2 String (required) - "Key to search for". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** "the key number if the key exists in the record, otherwise returns zero (false)". "This function is not case-sensitive." Examples: `%iskey("1sa","Level")` (a database record number), `%iskey(@RecordVar,"abc")`. The key number is its 1-based position.
+**Returns:** "the key number if the key exists in the record, otherwise returns zero (false)". "This function is not case-sensitive." Examples: `%iskey("1sa","Level")` (a database record number), `%iskey(@RecordVar,"abc")`. The key number is its 1-based position. In cMUD 3.34 it is the key's place in SuperObject's hash order instead (`%iskey("Name=Zugg|Level=20",level)` is 1; VERIFIED): a bug aMUD copies only with the cMUD Compatibility switch `CmudIskeyOrder` on, or in a package that runs as cMUD.
 
 ### %ismember
 **Syntax:** `%ismember(s,list)`

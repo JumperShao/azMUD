@@ -189,21 +189,27 @@ These differences are deliberate. A cMUD script that depends on them needs a cha
 - **[[#LAUNCH]] opens web pages, folders and documents with their default program, and never runs programs.**
 - **[[#SQLDB]] opens SQLite databases in aMUD's data folder only.**
 - **Lua is Lua 5.4**, with aMUD's `amud` library; see [Lua scripting](lua.md).
-- **cMUD 3.34 bugs aMUD does not copy.** Preferences › Scripting › **cMUD Compatibility** has a switch for each one aMUD
-  can reproduce exactly, to turn the cMUD behaviour on for a session whose scripts rely on it:
+- **cMUD 3.34 bugs aMUD does not copy.** Preferences › Scripting › **cMUD Compatibility** has a switch for each one,
+  to turn the cMUD behaviour on for a session whose scripts rely on it:
   - *A condition tests only the low 32 bits of a whole number*: in cMUD `#IF (4294967296)` and `%if(4294967296,a,b)`
     take the false branch (while `!4294967296` is 0). aMUD tests the whole 64-bit value.
   - *`//name` paths reach only packages, modules and windows*: in cMUD `@//Combat/hp` is empty when `Combat` is an
     ordinary top-level class. aMUD also finds the class.
-
-  These cMUD bugs have no switch, because aMUD cannot reproduce them exactly:
-  - Arithmetic on whole numbers beyond about 2^53 loses precision in cMUD (`1234567890123456789+0` is
-    `1234567890123456600`), and near the 64-bit limit it prints garbled digits (`9223372036854772G00`). aMUD keeps
-    64-bit integers exact.
-  - `%iskey` returns a number that is not the key's position (every one-letter key gives 1, `zz` gives 2). aMUD gives
-    the position; both are true or false alike.
-  - `#WRITE 1 {X=@rec|@rec.hp}` changes `@rec.hp` in cMUD.
-  - In an assignment `%upper("@v")` gives `@v`'s value unchanged and `%concat("@v","x")` gives "".
+  - *`%iskey` counts keys in hash order*: cMUD keeps a table's keys in a hash tree, so `%iskey("Name=Zugg|Level=20",level)`
+    is 1. aMUD gives the key's place in the table (2); both are true or false alike.
+  - *Whole numbers beyond 2^53 lose digits*: cMUD works out `+`, `-` and `*` in floating point once the result passes
+    2^53 (`9007199254740992+1` is `9007199254740992`), gives 0 past 2^63, and prints zeros after the 17th digit
+    (`1234567890123456789*1` is `1234567890123456600`). aMUD keeps 64-bit integers exact. The switch prints most
+    results as cMUD does, not all: near 2^63 cMUD prints garbled digits (`9223372036854772G00`).
+  - *`{X|@t.hp}` changes `@t.hp`*: in cMUD a braced list holding a key or item reference adds the other items to that
+    member, so after `#SHOW {X|@t.hp}` `t.hp` is `50|X` (and so is the list). aMUD only builds the list (`X|50`).
+  - *Stored function results are expanded again*: in cMUD `zr = %upper("@zv")` stores `@zv`'s value, `zr = %upper("%1")`
+    stores nothing and `%concat("@v","x")` reads `@vx`. aMUD stores what the function returned.
+- **Packages from cMUD run with cMUD's bugs.** A package loaded from a file aMUD has not written runs with every switch
+  above on, whatever the preferences say, so an old package behaves as it did in cMUD. Once aMUD saves the package, or
+  for a package created in aMUD, it runs as aMUD. Package Properties (Edit › Package Properties) sets a package to
+  **cMUD 3.34 behaviour** or **aMUD behaviour** for good; **Auto** decides as above. The mark is kept in an aMUD package
+  and in a module's cMUD XML; for a cMUD `.pkg` the session remembers it.
 - **aMUD has functions cMUD 3.34 does not**: [[%reverse]], [[%trunc]], [[%date]], [[%connected]] and aMUD's other
   extensions, [[%json]] conversion (cMUD 3.34 returns its argument unchanged), [[%addkey]] with several pairs (cMUD
   uses the first), [[%subregex]]'s `(?...)` conditionals and [[%colorsyntax]]'s colour codes. In cMUD a line that uses

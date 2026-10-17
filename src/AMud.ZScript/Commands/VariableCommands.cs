@@ -164,7 +164,7 @@ internal static partial class CommandRegistrations
     {
         type = null;
         if (!c.Has(i)) return ZValue.Empty;
-        var value = c.Expr(i);
+        var value = c.Engine.Evaluator.ReexpandStored(c.Args[i], c.Expr(i), c.Frame);
         switch (c.Args[i].Form)
         {
             case ArgForm.Quoted:

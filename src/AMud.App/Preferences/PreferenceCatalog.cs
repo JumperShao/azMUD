@@ -1081,7 +1081,7 @@ public sealed partial class PreferenceCatalog
         });
 
         // aMUD's: cMUD 3.34 bugs a session can opt in to, for scripts that were written around them. Off by default; aMUD
-        // behaves correctly. Only bugs aMUD reproduces exactly have a switch (docs: Breaking changes, "on purpose").
+        // behaves correctly. Packages loaded from cMUD files turn them all on (docs: Breaking changes, "on purpose").
         void CmudBug(string id, string label, string help) =>
             l.Add(new(id, "Scripting", "cMUD Compatibility", label, PreferenceKind.Bool, "0")
             {
@@ -1098,6 +1098,18 @@ public sealed partial class PreferenceCatalog
         CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.PackagePaths, "//name paths reach only packages, modules and windows",
             "cMUD 3.34: @//Combat/hp reads hp from the package, module or window Combat; for an ordinary top-level class Combat " +
             "it is empty. Off: //Combat/hp also reaches an ordinary top-level class.");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.IskeyOrder, "%iskey counts keys in hash order",
+            "cMUD 3.34 keeps a table's keys in a hash tree, so %iskey gives a key's place in that tree's order, not in the table: " +
+            "%iskey(\"Name=Zugg|Level=20\",level) is 1. Off: it is the key's place in the table (2).");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.BigNumbers, "Whole numbers beyond 2^53 lose digits",
+            "cMUD 3.34 works out +, - and * in floating point once the result passes 2^53: 9007199254740992+1 is 9007199254740992, " +
+            "a result past 2^63 is 0, and digits after the 17th print as zeros. Off: whole numbers are exact up to 2^63.");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.ListInPlace, "{X|@t.hp} changes @t.hp",
+            "cMUD 3.34 bug: a braced list that holds a key or item reference adds the other items to that member as well as " +
+            "giving the list: after #SHOW {X|@t.hp}, t.hp is 50|X. Off: the braces only give the list (X|50).");
+        CmudBug(AMud.ZScript.ZScriptEngine.CmudBugs.ReexpandResults, "Stored function results are expanded again",
+            "cMUD 3.34 expands the result of a function call again when an assignment or #VAR stores it, and trims its end: " +
+            "zr = %upper(\"@zv\") stores zv's value, zr = %upper(\"%1\") stores nothing. Off: the result is stored as returned (@ZV).");
 
         void Special(string id, string label, char def, Func<ScriptSyntaxOptions, char> get, Action<ScriptSyntaxOptions, char> set, string help) =>
             l.Add(new(id, "Scripting", "Special Characters", label, PreferenceKind.Char, def.ToString())

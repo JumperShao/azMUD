@@ -116,7 +116,16 @@ internal static partial class FunctionRegistrations
             rec.Remove(c.Text(1));
             return ZValue.FromRecord(rec);
         });
-        F("iskey", c => RecordArg(c, 0).IndexOfKey(c.Text(1)));
+        F("iskey", c =>
+        {
+            var rec = RecordArg(c, 0);
+            var index = rec.IndexOfKey(c.Text(1));
+            if (index == 0 || !c.Engine.CmudBug(ZScriptEngine.CmudBugs.IskeyOrder, c.Frame)) return index;
+            // cMUD 3.34 keeps tables in a SuperObject hash tree and %iskey counts along it, so the
+            // number is the key's place in descending hash order, not its place in the table.
+            var hash = SuperObjectHash(rec.Keys.ElementAt(index - 1));
+            return 1 + rec.Keys.Count(k => SuperObjectHash(k) > hash);
+        });
         F("isvalue", c =>
         {
             var rec = c.Value(0).AsRecord();
@@ -145,5 +154,13 @@ internal static partial class FunctionRegistrations
             var valueDelim = c.Has(2) ? c.Text(2) : "=";
             return string.Join(delim, c.Value(0).AsRecord().Select(kv => kv.Key + valueDelim + kv.Value.AsString()));
         });
+    }
+
+    /// <summary>SuperObject's key hash, over the lower-cased key as cMUD stores table keys.</summary>
+    private static uint SuperObjectHash(string key)
+    {
+        uint h = 0;
+        foreach (var ch in key.ToLowerInvariant()) h = unchecked(h * 129 + ch + 0x9e370001);
+        return h;
     }
 }

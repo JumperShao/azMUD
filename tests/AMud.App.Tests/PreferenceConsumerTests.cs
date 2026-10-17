@@ -158,7 +158,8 @@ public class PreferenceConsumerTests
         var p = h.ViewModel.Prefs;
         var s = await h.ConnectAsync("Compat");
         var profile = s.Session!.Profile;
-        Assert.Equal(2, AMud.App.Preferences.PreferenceCatalog.Default.Definitions.Count(d => d.Category == "Scripting" && d.Page == "cMUD Compatibility"));
+        Assert.Equal(AMud.ZScript.ZScriptEngine.CmudBugs.All.Order(), AMud.App.Preferences.PreferenceCatalog.Default.Definitions
+            .Where(d => d.Category == "Scripting" && d.Page == "cMUD Compatibility").Select(d => d.Id).Order());
 
         s.Input.Submit("#IF (4294967296) {#VAR r yes} {#VAR r no}");
         Ui.Drain();

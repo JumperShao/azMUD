@@ -51,6 +51,7 @@ public static class PackageExport
         var name = source?.Name is { Length: > 0 } n ? n : module.Name;
         // A package that is its file's own module is written back as that module (see PackageLoader.OwnModuleExtension).
         var profile = IsOwnModule(module) ? ProfileOf(name, [AsModule(module)]) : ProfileOf(name, module.Children);
+        PackageCompat.WriteInto(module, profile); // aMUD writes it: an aMUD package from now on (PackageCompat)
         if (source is null) return profile;
         CopyHeader(source, profile);
         profile.Root.Id = source.Root.Id;
@@ -147,6 +148,7 @@ public static class PackageExport
         copy.Transient = false;
         copy.SetExtension(PackageLoader.PackageExtension, null);
         copy.SetExtension(PackageLoader.OwnModuleExtension, null);
+        copy.SetExtension(AMud.ZScript.ZScriptEngine.CmudBugs.SavedExtension, "1");
         return copy;
     }
 
@@ -159,7 +161,7 @@ public static class PackageExport
     /// <see cref="PackageLibrary.Save"/>; a package loaded from a file is written back to that file in its format. The
     /// file it overwrites is backed up first (<see cref="BackUp"/>). Returns where it went and the backup, if one was made.
     /// </summary>
-    public static (string File, string? Backup) SaveModule(ClassFolder module, PackageLibrary library)
+    public static (string File, string? Backup) SaveModule(ClassFolder module, PackageLibrary library, Profile? session = null)
     {
         var file = module.GetExtension(PackageLoader.PackageExtension) ?? throw new IOException($"{module.Name} is not a loaded package.");
         var profile = PackageProfile(module);
@@ -171,10 +173,12 @@ public static class PackageExport
             var backup = BackUp(Path.Combine(library.DirectoryFor(name), PackageLibrary.NativeFileName));
             var saved = library.Save(name, profile);
             module.SetExtension(PackageLoader.PackageExtension, saved.File); // now the native file
+            PackageCompat.MarkSaved(module, session);
             return (saved.File, backup);
         }
         var copy = BackUp(file);
         WriteFile(profile, file);
+        PackageCompat.MarkSaved(module, session);
         return (file, copy);
     }
 

@@ -39,7 +39,7 @@ internal static partial class FunctionRegistrations
             if (max < min) (min, max) = (max, min);
             return rnd.NextInt64(min, max + 1);
         });
-        F("if", c => c.Evaluator.IsTrue(c.Lazy(0)) ? c.Lazy(1) : c.Lazy(2));
+        F("if", c => c.Evaluator.IsTrue(c.Lazy(0), c.Frame) ? c.Lazy(1) : c.Lazy(2));
         F("case", c =>
         {
             var n = c.Lazy(0).AsInteger();
@@ -48,7 +48,7 @@ internal static partial class FunctionRegistrations
         F("switch", c =>
         {
             for (var i = 0; i + 1 < c.Count; i += 2)
-                if (c.Evaluator.IsTrue(c.Lazy(i))) return c.Lazy(i + 1);
+                if (c.Evaluator.IsTrue(c.Lazy(i), c.Frame)) return c.Lazy(i + 1);
             return ZValue.Empty;
         });
         F("bitand", c => c.Int(0) & c.Int(1));

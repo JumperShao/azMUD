@@ -95,7 +95,8 @@ The output font is under **Styles › Session**. The command line, the status wi
 **General Scripting** has the other switches for the scripting engine.
 
 **cMUD Compatibility** lists cMUD 3.34 bugs that aMUD does not copy, each with a switch to turn the cMUD behaviour on
-for this session, for scripts that were written around it. All are off by default. See
+for this session, for scripts that were written around it. All are off by default. A package loaded from a cMUD file
+runs with all of them on until aMUD saves it; its Package Properties can set it to cMUD or aMUD behaviour. See
 [Breaking changes](../scripting/breaking-changes.md#by-design) for the list.
 
 ### Network

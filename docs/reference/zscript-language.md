@@ -148,7 +148,7 @@ Expressions appear in `(...)`, in `#IF`/`#WHILE`/`#UNTIL`/`#SWITCH` conditions, 
 - `AND`, `OR`, `XOR` and `NOT` are logical. Use `%bitand`, `%bitor`, `%bitxor`, `%bitnot` and `%bitshift` for bitwise operations.
 - In cMUD, `|` and `&` are **not** OR/AND (help, "AND OR operators changed"). `|` is the string-list separator. Inside a condition (#IF, #WHILE, #UNTIL) cMUD 3.34 still reads a single `&` or `|` as zMUD's AND and OR: `#IF (1 & 0)` is false, while `zr = 1 & 0` stores the text `1 & 0` (VERIFIED).
 - String literals inside expressions: `"text"`. `(@a = "blueberries")`.
-- Numbers: integers are **64-bit signed**; floats are double precision (help, "64-bit integers"). `5/2` = 2, `5.0/2` = 2.5. A variable typed Float forces float arithmetic. (cMUD 3.34 prints integers close to the 64-bit limit wrongly, for example `9223372036854775807` as `9223372036854772G00`; aMUD prints the number.)
+- Numbers: integers are **64-bit signed**; floats are double precision (help, "64-bit integers"). `5/2` = 2, `5.0/2` = 2.5. A variable typed Float forces float arithmetic. (cMUD 3.34 works out `+`, `-` and `*` in floating point once a whole-number result passes 2^53, so `9007199254740992+1` is `9007199254740992`, a result past 2^63 is 0, digits after the 17th print as zeros, and near the 64-bit limit it prints garbled digits such as `9223372036854772G00` (VERIFIED). aMUD keeps the numbers exact; the cMUD Compatibility switch `CmudBigNumbers` copies cMUD, except the garbled digits.)
 
 ### 5.2 Assignment semantics (help, "#VAR command", "Variables")
 
@@ -159,6 +159,10 @@ Expressions appear in `(...)`, in `#IF`/`#WHILE`/`#UNTIL`/`#SWITCH` conditions, 
 | `b = {@a+1}` / `#VAR b {@a+1}` | `2+1` (expanded, not evaluated) | String (expanded) |
 | `b = "@a+1"` | `@a+1` (literal) | String (literal) |
 | `b = %concat(...)` | the function result | Auto |
+
+cMUD 3.34 expands a stored function result again (VERIFIED): `zr = %upper("@zv")` stores `@zv`'s value, `zr = %upper("%1")` stores "", `%concat("@zv","x")` reads `@zvx`, and the end is trimmed; a quoted value (`zr = "@zv"`) is not. aMUD stores the result as returned unless the cMUD Compatibility switch `CmudReexpandResults` is on (or the script is in a package that runs as cMUD).
+
+cMUD 3.34 also changes a member that a braced list refers to (VERIFIED): `{X|@t.hp}` adds `X` to `t.hp` itself, so `t.hp` and the list are both `50|X` (`{X|@list.1}` makes item 1 `a|X`). aMUD only builds the list (`X|50`) unless the switch `CmudListInPlace` is on.
 
 A string list or record assigned from a braced literal becomes a list or record: `list = {a|b|c}`, `db = {name=Zugg|level=20}`. v3 is stricter here and requires `{}`, not `""`, around list values.
 

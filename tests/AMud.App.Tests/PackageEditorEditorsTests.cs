@@ -272,6 +272,37 @@ public class PackageEditorEditorsTests
     }
 
     [AvaloniaFact]
+    public void Package_properties_set_whether_a_package_runs_with_cmuds_bugs()
+    {
+        using var dir = new TempDir();
+        var (rig, file) = LoadedPackage(dir);
+        var editor = rig.Editor;
+        var module = editor.SelectedPackage!.Node!.Folder;
+        Assert.True(PackageCompat.RunsAsCmud(module)); // read from a file aMUD did not write
+        var properties = editor.CreatePackageProperties();
+        Assert.True(properties.HasMode);
+        Assert.Equal((int)PackageMode.Auto, properties.ModeIndex);
+        Assert.Contains("cMUD 3.34", properties.ModeNote);
+        Assert.Contains("Scripts: cMUD 3.34 behaviour (Auto)", editor.PackageProperties());
+
+        properties.ModeIndex = (int)PackageMode.Amud;
+        properties.SaveCommand.Execute(null);
+        Assert.False(PackageCompat.RunsAsCmud(module)); // at once
+        Assert.True(editor.IsDirty);
+        editor.Save();
+        Assert.True(PackageCompat.IsSaved(module));
+
+        // A cMUD .pkg keeps no marks: the session remembers them for the file.
+        var again = PackageLoader.Load(editor.Profile, file);
+        Assert.Equal(PackageMode.Amud, PackageCompat.ModeOf(again));
+        Assert.True(PackageCompat.IsSaved(again));
+
+        // The session's own tab has no mode: the preferences decide.
+        editor.SelectedPackage = editor.Packages.Single(p => p.Kind == PackageTabKind.Session);
+        Assert.False(editor.CreatePackageProperties().HasMode);
+    }
+
+    [AvaloniaFact]
     public void Package_properties_Cancel_and_Revert_leave_them_as_they_were()
     {
         using var dir = new TempDir();

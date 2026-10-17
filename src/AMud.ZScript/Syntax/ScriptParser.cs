@@ -873,6 +873,14 @@ public sealed class ScriptParser
 
         private static bool IsNumberLiteral(Expr e) => e is LiteralExpr { IsQuoted: false, Value.Kind: ZValueKind.Integer or ZValueKind.Float };
 
+        private static bool BeyondDoublePrecision(BinaryOp op, ZValue l, ZValue r)
+        {
+            if (l.Kind != ZValueKind.Integer || r.Kind != ZValueKind.Integer) return false;
+            Int128 i = l.AsInteger(), j = r.AsInteger();
+            var exact = op switch { BinaryOp.Add => i + j, BinaryOp.Subtract => i - j, _ => i * j };
+            return Int128.Abs(exact) > 1L << 53;
+        }
+
         /// <summary>
         /// cMUD 3.34 folds constants when it compiles an expression: numbers are worked out at once (<c>2*3</c>), and a number
         /// added to a sum that ends in a number joins it, so <c>abc+1+2</c> is <c>abc+3</c> ("abc3") and <c>1+2+abc+3+4</c>
@@ -880,7 +888,9 @@ public sealed class ScriptParser
         /// </summary>
         private static Expr Fold(BinaryOp op, Expr left, Expr right)
         {
-            if (op is BinaryOp.Add or BinaryOp.Subtract or BinaryOp.Multiply && IsNumberLiteral(left) && IsNumberLiteral(right))
+            // A whole-number result beyond 2^53 is left to run time, where cMUD's big-number switch can see it.
+            if (op is BinaryOp.Add or BinaryOp.Subtract or BinaryOp.Multiply && IsNumberLiteral(left) && IsNumberLiteral(right)
+                && !BeyondDoublePrecision(op, ((LiteralExpr)left).Value, ((LiteralExpr)right).Value))
                 return new LiteralExpr(Evaluator.Apply(op, ((LiteralExpr)left).Value, ((LiteralExpr)right).Value)) { Offset = left.Offset, Length = right.Offset + right.Length - left.Offset };
             if (op == BinaryOp.Add && IsNumberLiteral(right) && left is BinaryExpr { Op: BinaryOp.Add, Right: LiteralExpr inner } sum && IsNumberLiteral(inner))
                 return new BinaryExpr(BinaryOp.Add, sum.Left, Fold(BinaryOp.Add, inner, right)) { Offset = sum.Offset, Length = right.Offset + right.Length - sum.Offset };

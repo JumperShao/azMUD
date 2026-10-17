@@ -83,4 +83,49 @@ public class PackageModuleTests
         Assert.Equal(2, module.Children.OfType<PathSetting>().Count());
         Assert.Null(module.GetExtension(PackageLoader.OwnModuleExtension));
     }
+
+    [Fact]
+    public void A_package_from_a_cmud_file_runs_with_cmuds_bugs_and_one_amud_wrote_does_not()
+    {
+        using var dir = new TempDir();
+        var file = dir.File("spellup.xml");
+        File.WriteAllText(file, SpellupXml);
+        var module = PackageLoader.Load(new Profile { Name = "S" }, file);
+        Assert.Equal(PackageMode.Auto, PackageCompat.ModeOf(module));
+        Assert.True(PackageCompat.RunsAsCmud(module));
+
+        // Written by aMUD (cMUD XML keeps the module's marks, an aMUD package keeps them too): aMUD behaviour.
+        foreach (var name in new[] { "copy.xml", "copy.json" })
+        {
+            var copy = dir.File(name);
+            PackageExport.Export([module], copy, "Spellup");
+            var again = PackageLoader.Load(new Profile { Name = "T" }, copy);
+            Assert.True(PackageCompat.IsSaved(again), name);
+            Assert.False(PackageCompat.RunsAsCmud(again), name);
+        }
+
+        // A mode set in the package goes with it.
+        PackageCompat.SetMode(module, PackageMode.Cmud, null);
+        var forced = dir.File("forced.json");
+        PackageExport.Export([module], forced, "Spellup");
+        var loaded = PackageLoader.Load(new Profile { Name = "U" }, forced);
+        Assert.Equal(PackageMode.Cmud, PackageCompat.ModeOf(loaded));
+        Assert.True(PackageCompat.RunsAsCmud(loaded));
+    }
+
+    [Fact]
+    public void A_wrapped_package_carries_its_marks_in_the_files_options()
+    {
+        using var dir = new TempDir();
+        var file = dir.File("paths.xml");
+        File.WriteAllText(file, """<?xml version="1.0" ?><cmud><path name="bank">3n2e</path></cmud>""");
+        var module = PackageLoader.Load(new Profile { Name = "S" }, file);
+        Assert.True(PackageCompat.RunsAsCmud(module));
+        PackageCompat.SetMode(module, PackageMode.Amud, null);
+        var copy = dir.File("paths.json");
+        PackageExport.Export([module], copy, "paths");
+        var again = PackageLoader.Load(new Profile { Name = "T" }, copy);
+        Assert.Equal(PackageMode.Amud, PackageCompat.ModeOf(again));
+        Assert.True(PackageCompat.IsSaved(again));
+    }
 }
