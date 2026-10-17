@@ -35,7 +35,7 @@ Defining a trigger with the same id (or, without an id, the same pattern) again 
 | `prompt` | Also test text that arrives without an end of line, such as a prompt. The trigger still tests complete lines unless you add `nocr`. When a prompt it has already tested is then ended by a newline with no new text, it is not tested again. |
 | `case` | The pattern is case sensitive. |
 | `verbatim` | The pattern is matched literally, with no wildcards. |
-| `notrig` | While this trigger runs, other triggers cannot fire. (The opposite of "Trigger on Trigger" in the editor.) |
+| `notrig` | While this trigger's script runs, including any time it waits ([[#WAIT]]), other triggers cannot fire. (The opposite of "Trigger on Trigger" in the editor.) |
 | `color` or `ansi` | The pattern contains ANSI colour sequences. `%e` stands for the escape character. |
 | `disable` | The trigger starts disabled. |
 | `stop` | Triggers of lower priority are not tested after this one fires. |

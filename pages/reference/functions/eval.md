@@ -15,14 +15,14 @@ was needed far more often, and where a function argument would otherwise only be
 
 | Parameter | Description |
 |---|---|
-| `expression` | The expression to compute. Written without quotes, it is evaluated as it stands. A quoted string is read as an expression and evaluated. |
+| `expression` | The expression to compute. Written without quotes, it is evaluated as it stands. Text, from a quoted string or from a variable or function, is read as an expression and evaluated. |
 
 ## Details
 
 - Returns the value of the expression: `%eval(10-1)` is `9` and `%eval(10!=1)` is `1`.
 - A quoted expression is evaluated too: `%eval("@hp+1")` is one more than `hp`.
-- The text that a variable or function returns is not evaluated again. With `#VAR formula {@hp*2}` and `hp` at 50,
-  `%eval(@formula)` returns the text `50*2`, not `100`.
+- The text that a variable or function returns is evaluated too, as cMUD compiles the argument when the script runs.
+  With `#VAR formula {@hp*2}` and `hp` at 50, `formula` holds the text `50*2`, and `%eval(@formula)` is `100`.
 - A word that is not an expression comes back as it is: `%eval(hello)` is `hello`. Without an argument the result is
   empty.
 
@@ -40,11 +40,13 @@ Shows `9`.
 Shows `42`.
 
 ```
+#VAR hp 50
+#VAR formula {@hp*2}
+#SHOW %eval(@formula)
+```
+Shows `100`: the text `50*2` in `formula` is evaluated.
+
+```
 #COLOR %eval(%color(hi)+%color(blue))
 ```
 Adds two colour numbers into one for [[#COLOR]].
-
-## Differences from cMUD
-
-- cMUD compiles the text of its argument when the script runs, so `%eval(@formula)` computes a formula stored in a
-  variable. aMUD returns that text unchanged; only an expression written in the call itself is evaluated.
