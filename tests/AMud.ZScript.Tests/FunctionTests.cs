@@ -204,6 +204,19 @@ public sealed class FunctionTests : ScriptTestBase
     }
 
     [Fact]
+    public void Eval_EvaluatesTheTextItIsGiven()
+    {
+        // cMUD: "its argument is treated as a string and only compiled at runtime".
+        Run("#VAR hp 50;#VAR formula {@hp*2}");
+        Assert.Equal("50*2", Var("formula"));
+        Assert.Equal("100", EvalText("%eval(@formula)"));
+        Assert.Equal("51", EvalText("%eval(\"@hp+1\")"));
+        Assert.Equal("7", EvalText("%eval(%concat(3,\"+\",4))"));
+        Assert.Equal("hello", EvalText("%eval(hello)"));
+        Assert.Equal("", EvalText("%eval()"));
+    }
+
+    [Fact]
     public void SubRegex()
     {
         Assert.Equal("110 gold, 210 silver", EvalText("%subregex(\"100 gold, 200 silver\", \"(\\d+)\", \"%eval(\\1+10)\")"));

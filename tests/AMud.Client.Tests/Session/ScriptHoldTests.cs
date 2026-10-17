@@ -132,6 +132,41 @@ public sealed class ScriptHoldTests
     }
 
     [Fact]
+    public async Task A_notrig_trigger_keeps_other_triggers_off_through_its_wait()
+    {
+        // help, "#WAIT": "other triggers stay disabled during the wait while MUD text still arrives".
+        var (h, engine) = await ZScriptSessionAsync();
+        h.Session.ExecuteInput("#TRIGGER {^start$} {phase = 1;#WAIT 1000;phase = 2} \"\" {notrig}");
+        h.Session.ExecuteInput("#TRIGGER {^check$} {#ADD seen 1}");
+        h.Run();
+
+        h.Transport.ServerSend(B("start\r\n"));
+        await h.WaitUntilAsync(() => engine.GetVariable("phase").AsString() == "1", "the script to start");
+        h.Transport.ServerSend(B("check\r\n"));
+        await h.WaitUntilAsync(() => h.Texts.Contains("check"), "the text to arrive");
+        Assert.Equal("", engine.GetVariable("seen").AsString());
+        h.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal("2", engine.GetVariable("phase").AsString());
+        h.Transport.ServerSend(B("check\r\n"));
+        await h.WaitUntilAsync(() => engine.GetVariable("seen").AsString() == "1", "the trigger to fire after the script");
+    }
+
+    [Fact]
+    public async Task A_notrig_trigger_can_still_waitfor()
+    {
+        var (h, engine) = await ZScriptSessionAsync();
+        h.Session.ExecuteInput("#TRIGGER {^start$} {#WAITFOR {^ready$};got = 1} \"\" {notrig}");
+        h.Session.ExecuteInput("#TRIGGER {^check$} {#ADD seen 1}");
+        h.Run();
+
+        h.Transport.ServerSend(B("start\r\ncheck\r\nready\r\n"));
+        await h.WaitUntilAsync(() => engine.GetVariable("got").AsString() == "1", "#WAITFOR to match");
+        Assert.Equal("", engine.GetVariable("seen").AsString());
+        h.Transport.ServerSend(B("check\r\n"));
+        await h.WaitUntilAsync(() => engine.GetVariable("seen").AsString() == "1", "the trigger to fire after the script");
+    }
+
+    [Fact]
     public async Task Esc_still_aborts_a_long_script_and_releases_the_data()
     {
         var (h, engine) = await ZScriptSessionAsync();

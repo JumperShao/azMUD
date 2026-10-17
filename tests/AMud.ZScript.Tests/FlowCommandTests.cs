@@ -149,6 +149,26 @@ public sealed class FlowCommandTests : ScriptTestBase
     }
 
     [Fact]
+    public void Abort_InALoopBodyEndsTheLoop()
+    {
+        // DB: "Within a script it aborts the current block, such as the current #IF or #LOOP block."
+        Run("#LOOP 5 {#SHOW %i;#IF (%i = 2) {#SHOW in-if};#IF (%i = 3) {#ABORT}};#SHOW after");
+        Assert.Equal(["1", "2", "in-if", "3", "4", "5", "after"], Host.Shown); // in an #IF only the #IF ends
+        Host.Shown.Clear();
+        Run("#LOOP 5 {#SHOW %i;#ABORT;#SHOW never};#SHOW after");
+        Assert.Equal(["1", "after"], Host.Shown);
+        Host.Shown.Clear();
+        Run("n = 0;#WHILE (@n < 5) {#ADD n 1;#SHOW @n;#ABORT};#SHOW after");
+        Assert.Equal(["1", "after"], Host.Shown);
+        Host.Shown.Clear();
+        Run("#FORALL {a|b|c} {#SHOW %i;#ABORT};#SHOW after");
+        Assert.Equal(["a", "after"], Host.Shown);
+        Host.Shown.Clear();
+        Run("#3 {#SHOW %i;#ABORT};#SHOW after");
+        Assert.Equal(["1", "after"], Host.Shown);
+    }
+
+    [Fact]
     public void AbortAllAlsoStopsCallers()
     {
         Run("#alias inner {one;#abort all;two}");

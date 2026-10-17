@@ -90,6 +90,12 @@ public sealed class CommandContext
 
     public ValueTask<Flow> RunAsync(ScriptBlock block) => Interp.RunNestedAsync(block, Frame);
 
+    /// <summary>
+    /// Runs a loop body. #ABORT in it comes back as <see cref="Flow.Abort"/>, which ends the loop: cMUD's #ABORT "aborts
+    /// the current block, such as the current #IF or #LOOP block" (in an #IF inside the body it ends only that #IF).
+    /// </summary>
+    public ValueTask<Flow> RunLoopBodyAsync(ScriptBlock block) => Interp.RunBlockAsync(block, Frame);
+
     /// <summary>Evaluates an expression argument as a condition.</summary>
     public bool Condition(Arg a) => Ev.ArgBool(a, Frame);
 

@@ -446,6 +446,12 @@ public sealed class Trigger : ScriptedSetting
 {
     public override SettingKind Kind => SettingKind.Trigger;
 
+    /// <summary>The name prefix of the temporary trigger a zScript #WAITFOR waits with (never saved).</summary>
+    public const string WaitForPrefix = "__waitfor_";
+
+    /// <summary>A #WAITFOR's temporary trigger: it still fires while a <c>notrig</c> trigger's script keeps the others off.</summary>
+    public static bool IsWaitFor(Trigger t) => t.Transient && t.Name.StartsWith(WaitForPrefix, StringComparison.Ordinal);
+
     public string Pattern { get; set; } = "";
     public TriggerPatternType PatternType { get; set; } = TriggerPatternType.ZMud;
     public TriggerFlags Flags { get; set; } = TriggerFlags.Default;

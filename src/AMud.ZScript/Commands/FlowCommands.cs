@@ -153,7 +153,7 @@ internal static partial class CommandRegistrations
         {
             CheckIterations(c, ++n);
             if (Aborted(c)) return Flow.AbortAll;
-            if (LoopFlow(await c.RunAsync(c.Block(1))) is { } end) return end;
+            if (LoopFlow(await c.RunLoopBodyAsync(c.Block(1))) is { } end) return end;
         }
         return Flow.Normal;
     }
@@ -165,7 +165,7 @@ internal static partial class CommandRegistrations
         {
             CheckIterations(c, ++n);
             if (Aborted(c)) return Flow.AbortAll;
-            if (LoopFlow(await c.RunAsync(c.Block(1))) is { } end) return end;
+            if (LoopFlow(await c.RunLoopBodyAsync(c.Block(1))) is { } end) return end;
         } while (!c.Condition(c.Args[0]));
         return Flow.Normal;
     }
@@ -181,7 +181,7 @@ internal static partial class CommandRegistrations
             {
                 if (set is null) loop.Value = v;
                 else set(loop, v);
-                if (LoopFlow(await c.RunAsync(body)) is { } end) return end;
+                if (LoopFlow(await c.RunLoopBodyAsync(body)) is { } end) return end;
             }
             return Flow.Normal;
         }
@@ -448,10 +448,10 @@ internal static partial class CommandRegistrations
         ScriptContext? match = null;
         var trigger = new Trigger
         {
-            Name = $"__waitfor_{thread.Id}",
+            Name = Trigger.WaitForPrefix + thread.Id,
             Pattern = pattern,
-            Script = $"#RESUME __waitfor_{thread.Id}",
-            Flags = TriggerFlags.OnLine | TriggerFlags.Temporary,
+            Script = "#RESUME " + Trigger.WaitForPrefix + thread.Id,
+            Flags = TriggerFlags.OnLine | TriggerFlags.OnPrompt | TriggerFlags.Temporary,
             Transient = true,
         };
         c.Engine.Waiters[trigger.Name] = ctx =>

@@ -125,6 +125,16 @@ public interface IScriptEngine
     /// <summary>Executes a script body (alias/trigger/alarm/etc.).</summary>
     void Execute(string code, ScriptContext context);
 
+    /// <summary>
+    /// Executes a script body like <see cref="Execute"/>; the task completes when the script ends, including any time it
+    /// spends waiting (#WAIT, #WAITFOR...). Engines whose scripts never wait complete it at once.
+    /// </summary>
+    Task ExecuteAsync(string code, ScriptContext context)
+    {
+        Execute(code, context);
+        return Task.CompletedTask;
+    }
+
     /// <summary>Evaluates an expression and returns its string value (used for gauges, status bars, #IF-like host needs).</summary>
     string Evaluate(string expression, ScriptContext context);
 
@@ -250,6 +260,16 @@ public interface IClientHost
 
     /// <summary>Runs a script body in a specific language.</summary>
     void RunScript(string code, ScriptLanguage language, ScriptContext context);
+
+    /// <summary>
+    /// Runs a script body like <see cref="RunScript"/>; the task completes when the script ends, including any time it
+    /// spends waiting (#WAIT, #WAITFOR...).
+    /// </summary>
+    Task RunScriptAsync(string code, ScriptLanguage language, ScriptContext context)
+    {
+        RunScript(code, language, context);
+        return Task.CompletedTask;
+    }
 
     IScriptEngine? GetEngine(ScriptLanguage language);
 
