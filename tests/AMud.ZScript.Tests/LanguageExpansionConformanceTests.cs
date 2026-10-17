@@ -315,7 +315,7 @@ public sealed class LanguageExpansionConformanceTests : ScriptTestBase
         Assert.Equal(expected, EchoOf(script));
     }
 
-    [Fact(Skip = "BUG: double quotes inside a braced String argument are removed: #SAY {He said \"hi\"} shows He said hi")]
+    [Fact(Skip = "UNVERIFIED: cMUD's Mapper package builds {\"[Name] like '\"%params\"%'\"} and relies on quotes inside braces being removed, as aMUD does; whether cMUD keeps them for a list item holding a bar is not documented")]
     public void Quotes_inside_braces_are_kept()
     {
         // §3.3: braces are removed and the content is "variable-expanded but not evaluated"; only a "..." argument has

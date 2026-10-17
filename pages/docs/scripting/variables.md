@@ -126,7 +126,7 @@ A variable has a type, and aMUD chooses it from the value. You can read and chan
 ```
 #VAR a 1
 #CALL %vartype(a,7)
-#EVALUATE @a / 2
+#EVALUATE (@a / 2)
 ```
 
 This makes `a` a Float, so the division shows `0.5`. An integer variable would give `0`.

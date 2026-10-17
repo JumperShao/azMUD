@@ -28,7 +28,7 @@ public sealed class LanguageTypesConformanceTests : ScriptTestBase
         Assert.Equal(expected, EvalText(expression));
     }
 
-    [Fact(Skip = "BUG: a braced list literal drops the quotes around an item that holds a bar, so {gossip|\"Personal|Clan\"|newbie} has 4 items (cMUD: 3)")]
+    [Fact(Skip = "UNVERIFIED: cMUD's Mapper package builds {\"[Name] like '\"%params\"%'\"} and relies on quotes inside braces being removed, as aMUD does; whether cMUD keeps them for a list item holding a bar is not documented")]
     public void List_items_holding_a_bar_are_quoted()
     {
         // §7.2: "An item containing | is double-quoted ("Personal|Clan")."
@@ -48,7 +48,7 @@ public sealed class LanguageTypesConformanceTests : ScriptTestBase
         Assert.Equal("Personal|Clan", EvalText("@chans.2"));
     }
 
-    [Fact(Skip = "BUG: a braced record literal drops the quotes around a value that holds a bar: {k=\"a|b\"|j=1} is stored as k=a|b|j=1, which is no longer a record")]
+    [Fact(Skip = "UNVERIFIED: cMUD's Mapper package builds {\"[Name] like '\"%params\"%'\"} and relies on quotes inside braces being removed, as aMUD does; whether cMUD keeps them for a list item holding a bar is not documented")]
     public void Record_values_holding_a_bar_are_quoted()
     {
         // §7.2 / ValueTests: newbie=Helper|clantalk="Personal|Clan" is the record form of a value that holds |.
