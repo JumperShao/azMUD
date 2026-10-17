@@ -696,8 +696,10 @@ too (`StatusFontName`/`StatusFontSize`), and so do the script editors (cMUD's Te
 `Controls/ScriptEditorFont` sets; empty or 0: the monospace font at 14). Pasting text that was copied from the output (`OutputClipboard` keeps its
 colours while the clipboard holds it) with the session's colour syntax on (`ColorSyntax`, ANSI Colors › Color Syntax, with
 the codes `colstxFore0..15`/`colstxBack0..7` and the commands `colsyxFore`/`colsyxBack`/`colsyxReset`) inserts the MUD's
-colour codes for its colours (`SessionViewModel.ColorSyntaxPaste`, `ColorSyntaxEncoder`, the same encoder as
-`%colorsyntax`). cMUD's anti-spam (Session › Anti spam: `SpamLimit`, `SpamLen`, `SpamCommand`) sends the chain-breaking
+colour codes where its colours change (`SessionViewModel.ColorSyntaxPaste`, `ColorSyntaxEncoder.EncodePasted`, the encoder of
+`%colorsyntax`): the colour the copied text starts in gets no code, so text copied in one colour pastes as it is, and a
+colour carried from one line to the next is not repeated. Shift with the paste (Ctrl+Shift+V, ⌘⇧V; Edit › Paste without
+Colour Codes, `CommandTextBox.PastePlain`) pastes the clipboard's text without any codes. cMUD's anti-spam (Session › Anti spam: `SpamLimit`, `SpamLen`, `SpamCommand`) sends the chain-breaking
 command when the same command would go out more than the limit in a row (AMud.Client, `ClientSession.AntiSpamBreak`).
 
 **Key macros** — `MainWindow` (and every floating dock window, `ToolHostWindow`) tunnels every KeyDown through `KeyNames` (`F1`, `CTRL-A`, `ALT-F2`, `SHIFT-F5`,

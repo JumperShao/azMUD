@@ -154,6 +154,24 @@ public sealed partial class CommandTextBox
         }
     }
 
+    /// <summary>
+    /// Pastes the clipboard's text as it is, without <see cref="PasteTransform"/> (no colour codes): Shift with the paste
+    /// (Ctrl+Shift+V, ⌘⇧V) or Edit › Paste without Colour Codes.
+    /// </summary>
+    public async void PastePlain()
+    {
+        if (IsReadOnly || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        try
+        {
+            var text = await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(clipboard);
+            if (!string.IsNullOrEmpty(text)) InsertText(text);
+        }
+        catch (Exception ex)
+        {
+            AMud.App.Services.CrashReporter.Report("pasting into the command line", ex);
+        }
+    }
+
     /// <summary>Replaces the selection (or inserts at the caret) with <paramref name="text"/>.</summary>
     internal void InsertText(string text)
     {

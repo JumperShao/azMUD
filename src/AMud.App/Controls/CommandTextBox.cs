@@ -1,4 +1,5 @@
 using AMud.App.Input;
+using AMud.App.Services;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -16,6 +17,9 @@ public sealed partial class CommandTextBox : TextBox
         AvaloniaProperty.Register<CommandTextBox, ICommandLineController?>(nameof(Controller));
 
     private bool _settingText;
+
+    /// <summary>The platform's paste modifier: ⌘ on macOS, Ctrl elsewhere.</summary>
+    private static readonly KeyModifiers PasteModifier = PlatformInfo.IsMacOS ? KeyModifiers.Meta : KeyModifiers.Control;
 
     public CommandTextBox()
     {
@@ -58,6 +62,13 @@ public sealed partial class CommandTextBox : TextBox
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        // Shift with the paste (Ctrl+Shift+V, ⌘⇧V): the clipboard's text without colour codes.
+        if (!e.Handled && e.Key == Key.V && e.KeyModifiers == (PasteModifier | KeyModifiers.Shift))
+        {
+            e.Handled = true;
+            PastePlain();
+            return;
+        }
         if (Controller is { } controller && !e.Handled && HandleKey(controller, e))
         {
             e.Handled = true;

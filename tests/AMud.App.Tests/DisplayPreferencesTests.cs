@@ -147,11 +147,11 @@ public class DisplayPreferencesTests
         Assert.Null(tab.ColorSyntaxPaste("Hi there")); // colour syntax is off
         h.ViewModel.Prefs.Set("ColorSyntax", profile, "1");
         Assert.True(profile.ColorCodes.Enabled);
-        Assert.Equal("@rHi @bthere", tab.ColorSyntaxPaste("Hi there")); // Aardwolf's codes: red, blue
+        Assert.Equal("Hi @bthere", tab.ColorSyntaxPaste("Hi there")); // Aardwolf's codes: no code for the colour it starts in (red), then blue
         Assert.Null(tab.ColorSyntaxPaste("something else")); // not the copied text: pasted as it is
         h.ViewModel.Prefs.Set("colsyxFore", profile, "{F");
         h.ViewModel.Prefs.Set("colstxFore4", profile, "R");
-        Assert.Equal("{RHi {bthere", tab.ColorSyntaxPaste("Hi there"));
+        Assert.Equal("Hi {bthere", tab.ColorSyntaxPaste("Hi there"));
         OutputClipboard.Clear();
     }
 
@@ -168,10 +168,59 @@ public class DisplayPreferencesTests
         line.Append("g", new TextStyle(AnsiPalette.ZMud.Get256(240), RgbColor.Default));
         line.Append("!", new TextStyle(AnsiPalette.ZMud[1], RgbColor.Default));
         OutputClipboard.Remember("Rag!", [line]);
-        Assert.Equal("@x202R@x208a@x240g@r!", tab.ColorSyntaxPaste("Rag!")); // Aardwolf's @x000-@x255, then a DOS colour
+        Assert.Equal("R@x208a@x240g@r!", tab.ColorSyntaxPaste("Rag!")); // Aardwolf's @x000-@x255 (none for the first colour), then a DOS colour
         h.ViewModel.Prefs.Set("colsyx256", profile, "{xN}");
-        Assert.Equal("{x202}R{x208}a{x240}g@r!", tab.ColorSyntaxPaste("Rag!"));
+        Assert.Equal("R{x208}a{x240}g@r!", tab.ColorSyntaxPaste("Rag!"));
         OutputClipboard.Clear();
+    }
+
+    [AvaloniaFact]
+    public async Task Colour_syntax_leaves_out_the_colour_the_copied_text_starts_in()
+    {
+        await using var h = TransportHarness.Create();
+        var tab = await h.ConnectAsync("Aard");
+        var profile = tab.Session!.Profile;
+        h.ViewModel.Prefs.Set("ColorSyntax", profile, "1");
+        // Text in one colour pastes without colour codes.
+        var green = new StyledLine();
+        green.Append("You say 'hello'", new TextStyle(AnsiPalette.ZMud[2], RgbColor.Default));
+        OutputClipboard.Remember("You say 'hello'", [green]);
+        Assert.Equal("You say 'hello'", tab.ColorSyntaxPaste("You say 'hello'"));
+        // Over several lines: a code where the colour changes, also from one line to the next, not on each line.
+        var first = new StyledLine();
+        first.Append("one", new TextStyle(AnsiPalette.ZMud[2], RgbColor.Default));
+        var second = new StyledLine();
+        second.Append("two ", new TextStyle(AnsiPalette.ZMud[2], RgbColor.Default));
+        second.Append("three", new TextStyle(AnsiPalette.ZMud[1], RgbColor.Default));
+        var third = new StyledLine();
+        third.Append("four", new TextStyle(AnsiPalette.ZMud[1], RgbColor.Default));
+        OutputClipboard.Remember("one\ntwo three\nfour", [first, second, third]);
+        Assert.Equal("one\ntwo @rthree\nfour", tab.ColorSyntaxPaste("one\ntwo three\nfour"));
+        OutputClipboard.Clear();
+    }
+
+    [AvaloniaFact]
+    public async Task Shift_with_the_paste_pastes_without_colour_codes()
+    {
+        var box = new CommandTextBox { PasteTransform = t => "@r" + t };
+        var window = new Window { Content = box };
+        window.Show();
+        await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(window.Clipboard!, "Hi there");
+        box.Text = "say ";
+        box.CaretIndex = 4;
+        var modifier = AMud.App.Services.PlatformInfo.IsMacOS ? Avalonia.Input.KeyModifiers.Meta : Avalonia.Input.KeyModifiers.Control;
+        box.RaiseEvent(new Avalonia.Input.KeyEventArgs
+        {
+            RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.V,
+            KeyModifiers = modifier | Avalonia.Input.KeyModifiers.Shift,
+        });
+        for (var i = 0; i < 50 && box.Text == "say "; i++)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10);
+        }
+        Assert.Equal("say Hi there", box.Text); // the transform (colour codes) is not used
+        window.Close();
     }
 
     [AvaloniaFact]

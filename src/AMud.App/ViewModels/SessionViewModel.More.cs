@@ -142,18 +142,22 @@ public sealed partial class SessionViewModel
 
     /// <summary>
     /// The command line's paste (cMUD's colour syntax): text copied from the output, pasted while the session's colour
-    /// syntax is on, gets the MUD's colour codes for its colours (<see cref="ColorSyntaxPaste"/>).
+    /// syntax is on, gets the MUD's colour codes where its colours change (<see cref="ColorSyntaxPaste"/>). Shift with the
+    /// paste (Ctrl+Shift+V, ⌘⇧V; Edit › Paste without Colour Codes) pastes the text as it is.
     /// </summary>
     public Func<string, string?> PasteTransform => ColorSyntaxPaste;
 
-    /// <summary>The text to paste for <paramref name="clipboardText"/>: coloured output text in the MUD's colour syntax, else null (as it is).</summary>
+    /// <summary>
+    /// The text to paste for <paramref name="clipboardText"/>: coloured output text in the MUD's colour syntax, else null
+    /// (as it is). The colour the text starts in gets no code, so text copied in one colour pastes without codes.
+    /// </summary>
     internal string? ColorSyntaxPaste(string clipboardText)
     {
         if (_session?.Profile is not { ColorCodes.Enabled: true } profile) return null;
         if (AMud.App.Output.OutputClipboard.LinesFor(clipboardText) is not { } lines) return null;
         var palette = Client?.Client.Options.Ansi.Palette ?? AMud.Client.Ansi.AnsiPalette.ZMud;
         int Dos(AMud.Core.Text.RgbColor c) => palette.IndexOf(c) is var ansi and >= 0 ? PreferenceCatalog.DosOfAnsi(ansi) : -1;
-        return string.Join("\n", lines.Select(l => AMud.ZScript.Runtime.ColorSyntaxEncoder.Encode(profile, l, Dos)));
+        return string.Join("\n", AMud.ZScript.Runtime.ColorSyntaxEncoder.EncodePasted(profile, lines, Dos));
     }
 
     private void ApplyStatusFont(PreferenceService p)

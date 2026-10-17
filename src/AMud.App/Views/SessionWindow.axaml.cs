@@ -205,6 +205,7 @@ public partial class SessionWindow : Window, IEditActions
     public Task CopyAsync(OutputCopyFormat format) => Main.CopyAsync(format);
     public Task CopyWithTimestampsAsync() => Main.CopyWithTimestampsAsync();
     public void Paste() => Main.Paste();
+    public void PastePlain() => Main.PastePlain();
     public void SelectAll() => Main.SelectAll();
     public void Clear() => Main.Clear();
     public void ScrollOutput(int rowsUp) => Main.ScrollOutput(rowsUp);

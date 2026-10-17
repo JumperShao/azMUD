@@ -20,6 +20,8 @@ public interface IEditActions
     /// <summary>Copies the output selection as text, each line with its timestamp.</summary>
     Task CopyWithTimestampsAsync();
     void Paste();
+    /// <summary>Edit › Paste without Colour Codes (Ctrl+Shift+V, ⌘⇧V): the command line gets the clipboard's text as it is.</summary>
+    void PastePlain();
     void SelectAll();
     /// <summary>Edit › Clear: deletes the command line's selection (the whole line without one).</summary>
     void Clear();
@@ -140,6 +142,7 @@ public static class MainMenu
             Item("Cut", new RelayCommand(edit.Cut), Gesture(Key.X)),
             Item("Copy", new AsyncRelayCommand(edit.CopyAsync), Gesture(Key.C)),
             Item("Paste", new RelayCommand(edit.Paste), Gesture(Key.V)),
+            Item("Paste without Colour Codes", new RelayCommand(edit.PastePlain), Gesture(Key.V, KeyModifiers.Shift)),
             Submenu("Copy Special", Menu(
                 Item("Copy as HTML", new AsyncRelayCommand(() => edit.CopyAsync(OutputCopyFormat.Html)), Gesture(Key.C, KeyModifiers.Shift)),
                 Item("Copy with ANSI Colours", new AsyncRelayCommand(() => edit.CopyAsync(OutputCopyFormat.Ansi))),

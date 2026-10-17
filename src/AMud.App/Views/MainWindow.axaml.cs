@@ -559,6 +559,18 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         view.CommandInput.Paste();
     }
 
+    /// <summary>Edit › Paste without Colour Codes: as <see cref="Paste"/>, but the command line gets the text as it is.</summary>
+    public void PastePlain()
+    {
+        if (OtherTextFocused() is not null || ActiveView is not { Document: not null } view || view.Document.IsCharTyping)
+        {
+            Paste(); // other text boxes and character mode have no colour codes to leave out
+            return;
+        }
+        view.CommandInput.Focus();
+        view.CommandInput.PastePlain();
+    }
+
     private async Task PasteKeysAsync(SessionViewModel session)
     {
         if (Clipboard is not { } clipboard) return;

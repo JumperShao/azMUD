@@ -20,6 +20,27 @@ public static class ColorSyntaxEncoder
     /// </summary>
     public static string Encode(Profile profile, StyledLine line, Func<RgbColor, int>? dosIndex = null)
     {
+        TextStyle? previous = null;
+        return Encode(profile, line, dosIndex, ref previous);
+    }
+
+    /// <summary>
+    /// Text copied from the output and pasted into the command line, line by line: no colour command for the colour the
+    /// text starts in (so a copy in one colour pastes as plain text), then one wherever the colour changes, also from one
+    /// line to the next.
+    /// </summary>
+    public static IEnumerable<string> EncodePasted(Profile profile, IEnumerable<StyledLine> lines, Func<RgbColor, int>? dosIndex = null)
+    {
+        TextStyle? previous = null;
+        foreach (var line in lines)
+        {
+            previous ??= line.Runs.FirstOrDefault() is { } first ? first.Style : null;
+            yield return Encode(profile, line, dosIndex, ref previous);
+        }
+    }
+
+    private static string Encode(Profile profile, StyledLine line, Func<RgbColor, int>? dosIndex, ref TextStyle? previous)
+    {
         dosIndex ??= c => Array.IndexOf(Colors.Dos, c);
         string? Pref(string id) => profile.Options.GetValueOrDefault("pref." + id) is { Length: > 0 } v ? v : null;
         var codes = profile.ColorCodes;
@@ -34,7 +55,6 @@ public static class ColorSyntaxEncoder
         var command256 = Pref("colsyx256") ?? escape + "xN";
 
         var sb = new StringBuilder();
-        TextStyle? previous = null;
         foreach (var run in line.Runs)
         {
             var style = run.Style;
