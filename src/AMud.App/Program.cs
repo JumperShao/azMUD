@@ -21,7 +21,20 @@ internal static class Program
         var crashes = CrashReporter.Install();
         // The Dock icon's badge (Activity); set only once the app runs, so it is the real NSApp's (not the tests').
         if (OperatingSystem.IsMacOS()) AMud.App.Views.DockBadge.Host = new AMud.App.Views.MacDockBadge();
-        var code = BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        // macOS: Avalonia cannot start while no display is awake (lid closed, display sleep): wait for one.
+        MacDisplayWait.WaitForDisplay();
+        int code;
+        try
+        {
+            code = BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        }
+        catch (Exception ex) when (MacDisplayWait.IsNoDisplayFailure(ex))
+        {
+            // The display slept between the check and the start: start again in a new process once one is awake.
+            if (!MacDisplayWait.RelaunchWhenDisplayWakes(args)) throw;
+            crashes.Stop();
+            return 0;
+        }
         crashes.Stop(); // a normal exit only: after a crash the marker must stay for the next launch
         return code;
     }
