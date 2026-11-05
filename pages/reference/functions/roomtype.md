@@ -51,5 +51,5 @@ Adds a type for a terrain the map does not have yet, then sets it.
 
 ## Differences from cMUD
 
-- `%roomtype` is aMUD's own. In cMUD, `%roomkind` was the only way to set a room's type, and it read numbers of 64
+- `%roomtype` is azMUD's own. In cMUD, `%roomkind` was the only way to set a room's type, and it read numbers of 64
   and above as flags.

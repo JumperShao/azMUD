@@ -29,4 +29,4 @@ Removes the type `shop`; its rooms become type 0.
 
 ## Differences from cMUD
 
-- `#UNROOMKIND` is aMUD's own, the counterpart of [[#ROOMKIND]].
+- `#UNROOMKIND` is azMUD's own, the counterpart of [[#ROOMKIND]].

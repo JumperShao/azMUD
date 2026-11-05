@@ -35,7 +35,7 @@ Class options:
 |---|---|
 | `enable` | The class is enabled when you connect. |
 | `disable` | The class is disabled when you connect. |
-| `remove` | Settings inherited into this class are not loaded. aMUD keeps this option when importing and exporting, but does not act on it. |
+| `remove` | Settings inherited into this class are not loaded. azMUD keeps this option when importing and exporting, but does not act on it. |
 | `hidden` | The class is not shown in the settings editor's tree, unless the editor is set to show hidden classes. |
 | `menu` | The class is a menu class: its items show as a submenu of the menu item that names it, not in the normal right-click menu. |
 | `setdef` | A setting created without a class by a trigger, alias or other setting in this class goes into this class, instead of the current class. |

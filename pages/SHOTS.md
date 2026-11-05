@@ -1,7 +1,7 @@
 # Screenshots and recordings
 
 Every image under `pages/docs/images/shots/` and every video under `pages/docs/media/` is rendered by the
-`DocShots` tests (`tests/AMud.App.Tests/DocShots/`) from the real windows, headless, against the built-in loopback
+`DocShots` tests (`tests/AzMud.App.Tests/DocShots/`) from the real windows, headless, against the built-in loopback
 MUD and a demo map (no real MUD's data). Regenerate them all with `pages/tools/shots.sh` (see pages/README.md).
 
 Reference them from a page as

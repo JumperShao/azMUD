@@ -7,7 +7,7 @@ related: ["#EVENT", "#UNEVENT"]
 ---
 
 Events let one part of a script announce that something happened and let any number of others react. `#RAISEEVENT` fires
-an event by name: both aMUD's own events (`onConnect`, `onWalkEnd`...) and events you make up.
+an event by name: both azMUD's own events (`onConnect`, `onWalkEnd`...) and events you make up.
 
 ## Parameters
 

@@ -7,7 +7,7 @@ related: ["%window"]
 ---
 
 The application icon can show a coloured mark, so a script can signal something (a tell, a fight, a lost
-connection) while aMUD is in the background.
+connection) while azMUD is in the background.
 
 ## Parameters
 

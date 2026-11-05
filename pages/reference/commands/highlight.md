@@ -13,7 +13,7 @@ related: ["#COLOR", "#CW", "#GAG", "#SUB", "#TRIGGER"]
 
 | Parameter | Description |
 |---|---|
-| `pattern` | Optional. A trigger pattern. aMUD creates a trigger that highlights every line that matches, the same as `#TRIGGER pattern {#HIGHLIGHT}`. |
+| `pattern` | Optional. A trigger pattern. azMUD creates a trigger that highlights every line that matches, the same as `#TRIGGER pattern {#HIGHLIGHT}`. |
 
 ## Details
 

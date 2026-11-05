@@ -6,7 +6,7 @@ categories: [Speedwalking, Automapper]
 related: ["#SLOW", "#STEP", "#STOP", "#PAUSE", "#WALK", "%walkconfirm"]
 ---
 
-In a slow walk ([[#SLOW]], or [[#WALK]] with the walk mode set to Slow) aMUD sends one step and waits for you to say
+In a slow walk ([[#SLOW]], or [[#WALK]] with the walk mode set to Slow) azMUD sends one step and waits for you to say
 that it worked. `#OK` says so. Put it in triggers that recognise the MUD's reply to a successful move.
 
 ## Parameters

@@ -38,7 +38,7 @@ Right-click empty space for **Add Room Here**, **Add Label Here…**, **Zone Pro
 A link joins two rooms through an exit. Unexplored exits show as short stubs coming off a room.
 
 * **Drag a stub** onto another room to link them. The link leaves by the stub's direction.
-* **Alt-drag from a room's edge** to another room links them in the direction of that edge, for places where there is no stub to drag. The edge is the outer band of the room's box: the top is north, the corners are the diagonals. aMUD adds this to cMUD's way of linking.
+* **Alt-drag from a room's edge** to another room links them in the direction of that edge, for places where there is no stub to drag. The edge is the outer band of the room's box: the top is north, the corners are the diagonals. azMUD adds this to cMUD's way of linking.
 * **Add Link** (Edit menu) links the two selected rooms both ways.
 * **Link from …** in a room's **Edit** submenu links the selected room to the room you right-clicked.
 

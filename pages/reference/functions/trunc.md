@@ -29,4 +29,4 @@ Shows your health in whole tens.
 
 ## Differences from cMUD
 
-- `%trunc` is not in cMUD 3.34. aMUD adds it for compatibility with zMUD scripts.
+- `%trunc` is not in cMUD 3.34. azMUD adds it for compatibility with zMUD scripts.

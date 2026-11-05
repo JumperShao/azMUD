@@ -1,6 +1,6 @@
 # Setting up the mapper
 
-To follow you, the mapper needs two things: a map file for the session, and a way to read the rooms the MUD sends. Many MUDs send rooms in a form aMUD reads on its own. For the rest you tell the mapper where the room name, description and exits are.
+To follow you, the mapper needs two things: a map file for the session, and a way to read the rooms the MUD sends. Many MUDs send rooms in a form azMUD reads on its own. For the rest you tell the mapper where the room name, description and exits are.
 
 ## Where room data comes from
 
@@ -41,7 +41,7 @@ The wizard works out the text-capture settings for a MUD that sends no GMCP or M
 
 It has three steps. **Room data from** at the top of the first step chooses where the mapper reads rooms from, as on Map Preferences; the text steps apply to Automatic and Text.
 
-1. **Room text.** Stand in a room, type a move that takes you out of it, and press **Send and Capture**. aMUD sends that move once (without alias expansion) and records what the MUD shows up to the prompt, waiting up to five seconds by default. In Map mode no room is made from this move. Offline you can paste the MUD's text into the box, or use **Load Log File…** to read the last 300 lines of a log. The text is editable.
+1. **Room text.** Stand in a room, type a move that takes you out of it, and press **Send and Capture**. azMUD sends that move once (without alias expansion) and records what the MUD shows up to the prompt, waiting up to five seconds by default. In Map mode no room is made from this move. Offline you can paste the MUD's text into the box, or use **Load Log File…** to read the last 300 lines of a log. The text is editable.
 2. **Mark the room.** The lines appear in their colours. The wizard highlights what it thinks is the **Room Name**, **Description**, **Exits** and **Prompt**. Select a line and press a button to mark it as something else, **Not Part of the Room**, or **Propose Again**. The mapper needs the exit line.
 3. **Settings.** The wizard shows the settings it derives (the name colour or line, the vnum pattern, the exit pattern, the prompt pattern, whether exits come first) before and after, and runs the capture over your text to check it finds the room you marked. This step also has **MUD run command (optional)**, for MUDs with their own speedwalk command. See [Walking](walking.md#the-muds-run-command).
 
@@ -51,8 +51,8 @@ The same settings are on **Map Preferences › Configuration**: **Room Name**, *
 
 Other Config items:
 
-* **Export Config › To txt File…** or **To Clipboard** writes the session's mapper settings as text, and **Import Config › From txt File…** or **From Clipboard** reads it back. The text is aMUD's own format: an INI `[Mapper]` section.
-* **Import Config › From zfg File…** reads a cMUD mapper configuration. cMUD's binary `.zfg` is only partly understood: aMUD imports its prompt pattern, and tells you if the file is blank or in a layout it does not know.
+* **Export Config › To txt File…** or **To Clipboard** writes the session's mapper settings as text, and **Import Config › From txt File…** or **From Clipboard** reads it back. The text is azMUD's own format: an INI `[Mapper]` section.
+* **Import Config › From zfg File…** reads a cMUD mapper configuration. cMUD's binary `.zfg` is only partly understood: azMUD imports its prompt pattern, and tells you if the file is blank or in a layout it does not know.
 * **Save Config** saves the session's profile, where the configuration lives.
 
 ## Opening, creating and importing maps
@@ -66,21 +66,21 @@ A session has one map file. The File menu in the map panel (and **Tools › Map*
 
 With no session, a map opens on its own for viewing and editing.
 
-The map saves when you disconnect, when the last session using it closes, and every minute while it has changes. **Tools › Map › Save Map** saves it on demand. While a map is open, a `.amud-lock` file sits next to it. If another running aMUD already holds the map, yours opens read-only with a warning in the status bar, so two copies never overwrite each other.
+The map saves when you disconnect, when the last session using it closes, and every minute while it has changes. **Tools › Map › Save Map** saves it on demand. While a map is open, a `.azmud-lock` file sits next to it. If another running azMUD already holds the map, yours opens read-only with a warning in the status bar, so two copies never overwrite each other.
 
 ### Maps from cMUD and zMUD
 
-aMUD uses cMUD 3's `.dbm` as its own format, so an imported map keeps its rooms, links, zones, room types, link kinds, portals, labels, notes and room scripts. The map's `.ini` file, which holds colours, the grid and the door options, is read and written too. aMUD writes back only the keys you change and keeps the ones it does not know.
+azMUD uses cMUD 3's `.dbm` as its own format, so an imported map keeps its rooms, links, zones, room types, link kinds, portals, labels, notes and room scripts. The map's `.ini` file, which holds colours, the grid and the door options, is read and written too. azMUD writes back only the keys you change and keeps the ones it does not know.
 
 Importing a whole cMUD session folder copies its map the same way. See [the guides](../guides/index.md) for importing sessions.
 
-Old maps sometimes have room numbers that are only unique within a zone. aMUD trusts a room's number outright only when the number came from the MUD. See [How rooms are recognised](following.md#how-rooms-are-recognised).
+Old maps sometimes have room numbers that are only unique within a zone. azMUD trusts a room's number outright only when the number came from the MUD. See [How rooms are recognised](following.md#how-rooms-are-recognised).
 
 ### Where you start
 
 Each session remembers its last room in its own profile, not in the map. When the map opens, the character is put back there before any room data arrives, so a MUD that sends no GMCP or MXP still shows you where you were. When GMCP or MXP room data arrives it corrects that.
 
-aMUD does not send MUD-specific requests such as Aardwolf's `request room` for you. If your MUD needs one after you log in, use a GMCP trigger of your own. A connect event is too early, as GMCP is not negotiated yet and you are not logged in.
+azMUD does not send MUD-specific requests such as Aardwolf's `request room` for you. If your MUD needs one after you log in, use a GMCP trigger of your own. A connect event is too early, as GMCP is not negotiated yet and you are not logged in.
 
 **Actions › Set Start Location** and **Set Recall Location** record the selected room (or the current one) in the map. **Recall** moves the marker there, as [[#RECALL]] does. Nothing is sent to the MUD: your recall command is your own alias or [portal](links-doors-portals.md#portals).
 

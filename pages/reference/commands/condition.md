@@ -66,4 +66,4 @@ Re-tests the same line for `Zugg` and counts it.
 
 ## Differences from cMUD
 
-- cMUD's help hints at an optional state number to replace a given state. aMUD always adds the new state at the end.
+- cMUD's help hints at an optional state number to replace a given state. azMUD always adds the new state at the end.

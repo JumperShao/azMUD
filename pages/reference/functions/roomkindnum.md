@@ -40,4 +40,4 @@ Renumbers the `shop` type to 70, and its rooms with it.
 
 ## Differences from cMUD
 
-- `%roomkindnum` is aMUD's own. cMUD could edit the room types only in zMapper.
+- `%roomkindnum` is azMUD's own. cMUD could edit the room types only in zMapper.

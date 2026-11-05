@@ -7,7 +7,7 @@ related: ["#BUTTON", "#STATUS", "#STWIN", "#GAUGE"]
 ---
 
 Button captions and status items can contain variables and function calls. Some of those do not notice by themselves when
-their value changes. `#UPDATE` makes aMUD work the text out again and redraw it.
+their value changes. `#UPDATE` makes azMUD work the text out again and redraw it.
 
 ## Parameters
 

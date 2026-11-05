@@ -26,4 +26,4 @@ Switches word wrap on or off.
 
 ## Differences from cMUD
 
-- In cMUD, `#WRAP` with no column wraps at the window width. In aMUD it toggles word wrap.
+- In cMUD, `#WRAP` with no column wraps at the window width. In azMUD it toggles word wrap.

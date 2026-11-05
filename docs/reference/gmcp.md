@@ -1,15 +1,15 @@
-# GMCP in aMUD
+# GMCP in azMUD
 
 GMCP (Generic MUD Communication Protocol, telnet option 201) carries JSON messages between the MUD and the client,
 outside the text. This page separates three things that are easy to mix up:
 
-1. **The standard**, from mudstandards.org. aMUD implements it natively.
-2. **cMUD's client-side conventions**: how cMUD 3.x exposes GMCP to scripts. cMUD packages rely on these, so aMUD
+1. **The standard**, from mudstandards.org. azMUD implements it natively.
+2. **cMUD's client-side conventions**: how cMUD 3.x exposes GMCP to scripts. cMUD packages rely on these, so azMUD
    emulates them.
-3. **MUD-specific extensions** (Aardwolf, IRE). aMUD does not special-case any MUD. Users handle these with their own
+3. **MUD-specific extensions** (Aardwolf, IRE). azMUD does not special-case any MUD. Users handle these with their own
    triggers, and the last section shows how.
 
-It ends with the aMUD implementation, the gap analysis and the remaining gaps.
+It ends with the azMUD implementation, the gap analysis and the remaining gaps.
 
 Sources (September 2026):
 
@@ -173,7 +173,7 @@ written for cMUD depend on them.
   player by it, and Map mode updates the vnums of old maps as you walk.
 - Room.Info is ignored while the mapper or the location is off (3.34).
 
-## 3. MUD-specific extensions (not special-cased by aMUD)
+## 3. MUD-specific extensions (not special-cased by azMUD)
 
 ### Aardwolf
 
@@ -200,28 +200,28 @@ written for cMUD depend on them.
   `IRE.Rift`, `IRE.Sound`, `IRE.Target`, `IRE.Tasks`, `IRE.Time`.
 - `Room.Info` uses `area`, `environment`, `coords` (a string) and `details` (an array).
 
-## 4. aMUD's implementation
+## 4. azMUD's implementation
 
-| Topic | aMUD | Where |
+| Topic | azMUD | Where |
 |---|---|---|
-| Negotiation | Accepts `WILL GMCP` unless the profile turns GMCP off (`amud.gmcp.enabled=0`, then `DONT`). `WONT` disables it. | `TelnetSession`, `ClientSession.TelnetOptionsFor` |
-| Core.Hello | `{"client":"aMUD","version":"<assembly version>"}` (lowercase keys, strings; the version comes from `Directory.Build.props`). TTYPE still reports `AMUD` in upper case, as MTTS expects. | `TelnetSessionOptions.DefaultClientVersion`, `TelnetSession.GmcpHelloJson` |
-| Core.Supports.Set | Sent after Core.Hello. The list is `GmcpModules.Standard`: `Char 1`, `Char.Items 1`, `Char.Skills 1`, `Comm 1`, `Comm.Channel 1`, `Room 1`, `Group 1`, `Client.Media 1`, with the profile's additions (`amud.gmcp.modules.add`, which can also change a version) and removals (`amud.gmcp.modules.remove`). No `IRE.*`: add `IRE.Composer 1` for cMUD's full default. | `GmcpModules`, `GmcpSettings` |
+| Negotiation | Accepts `WILL GMCP` unless the profile turns GMCP off (`azmud.gmcp.enabled=0`, then `DONT`). `WONT` disables it. | `TelnetSession`, `ClientSession.TelnetOptionsFor` |
+| Core.Hello | `{"client":"azMUD","version":"<assembly version>"}` (lowercase keys, strings; the version comes from `Directory.Build.props`). TTYPE still reports `AZMUD` in upper case, as MTTS expects. | `TelnetSessionOptions.DefaultClientVersion`, `TelnetSession.GmcpHelloJson` |
+| Core.Supports.Set | Sent after Core.Hello. The list is `GmcpModules.Standard`: `Char 1`, `Char.Items 1`, `Char.Skills 1`, `Comm 1`, `Comm.Channel 1`, `Room 1`, `Group 1`, `Client.Media 1`, with the profile's additions (`azmud.gmcp.modules.add`, which can also change a version) and removals (`azmud.gmcp.modules.remove`). No `IRE.*`: add `IRE.Composer 1` for cMUD's full default. | `GmcpModules`, `GmcpSettings` |
 | Handshake override | As cMUD: a GMCP trigger with "Trigger on Prompt" whose pattern matches `Core.Hello` fires instead of the default handshake. Other `core.hello` triggers fire right after the handshake. | `ClientSession.OverrideGmcpHandshake`, `OnGmcpHandshakeSent` |
-| Supports at runtime | `#SENDGMCP Core.Supports.Add {IRE.Rift 1}` (a single name is sent as a one-element array), `#SENDGMCP Core.Supports.Remove {Group}`, Lua `amud.gmcp.add(...)`, `amud.gmcp.remove(...)`, `amud.gmcp.supports()`. The session tracks every Set/Add/Remove sent (`ClientSession.GmcpSupports`). | `ClientSession.SendGmcp`, `TelnetSession.TrackGmcpSupports` |
-| Core.Ping | With `amud.gmcp.ping=<seconds>` the client pings on a timer after the handshake and sends the average of the last ten round trips in the next ping. `ClientSession.GmcpPingMs` is the last one. A Core.Ping from the server is not answered: the server answers client pings, so replying could loop. Off by default. | `ClientSession.Gmcp.cs` |
+| Supports at runtime | `#SENDGMCP Core.Supports.Add {IRE.Rift 1}` (a single name is sent as a one-element array), `#SENDGMCP Core.Supports.Remove {Group}`, Lua `azmud.gmcp.add(...)`, `azmud.gmcp.remove(...)`, `azmud.gmcp.supports()`. The session tracks every Set/Add/Remove sent (`ClientSession.GmcpSupports`). | `ClientSession.SendGmcp`, `TelnetSession.TrackGmcpSupports` |
+| Core.Ping | With `azmud.gmcp.ping=<seconds>` the client pings on a timer after the handshake and sends the average of the last ten round trips in the next ping. `ClientSession.GmcpPingMs` is the last one. A Core.Ping from the server is not answered: the server answers client pings, so replying could loop. Off by default. | `ClientSession.Gmcp.cs` |
 | Core.Goodbye | The reason is shown as a local line. | |
 | Case | Package names and data keys match case-insensitively everywhere (store, `%gmcp`, Lua `gmcp`, trigger patterns without Case Sensitive, event names, the Room.Info mapping). Names keep the casing the server used first, for display. | `GmcpNames`, `GmcpStore` |
-| Data | One tree per connection, cleared on connect. Each message is merged into the stored package as cMUD 3.23a does: the keys sent replace the stored ones, other keys stay; a non-object replaces the value. `amud.gmcp.merge=0` replaces instead (Mudlet's behaviour). Invalid JSON goes to `%gmcp_errors` and leaves the data alone. | `GmcpStore` |
+| Data | One tree per connection, cleared on connect. Each message is merged into the stored package as cMUD 3.23a does: the keys sent replace the stored ones, other keys stay; a non-object replaces the value. `azmud.gmcp.merge=0` replaces instead (Mudlet's behaviour). Invalid JSON goes to `%gmcp_errors` and leaves the data alone. | `GmcpStore` |
 | %gmcp | `%gmcp.Char.Vitals.hp`, case-insensitive, a missing key is empty; walkable with `#forall`/`%i.key`. Only the packages on the literal key path are decoded. There is no `@gmcp` variable (cMUD had none either). | `PredefinedVariables.Gmcp`, `Evaluator` |
 | GMCP triggers | `#TRIGGER {^Room\.Info$} {...} "" {gmcp|regex}` (add `prompt|nocr` for "Trigger on Prompt"). `%gmcp.module`, `.package`, `.message`, `.data` (after the merge), `.olddata`, `%0` = raw JSON. | `TriggerProcessor.ProcessGmcp`, `GmcpTriggerPhase` |
 | Order for one message | store; "Trigger on Prompt" GMCP triggers; the client's own handling (standard packages, then `GmcpReceived`, which the mapper uses); the `onGMCP` and `gmcp.<Package>` events; the other GMCP triggers. | `ClientSession.OnGmcp` |
-| Events | `onGMCP` (package, json) and `gmcp.<Package>` (package, json). These are aMUD extensions (cMUD has none; the second is Mudlet-style). | |
-| Lua | The `gmcp` table mirrors the merged data; package tables find keys in any case (`gmcp.char.vitals` and `gmcp.Char.Vitals`). `amud.ongmcp("Char", fn)` for a package and its sub-packages, `amud.gmcp.get("room.info")`, `amud.sendgmcp(package, data)`. cMUD's own Lua had no GMCP access. | `LuaScriptEngine.Services.cs`, `Prelude/05_amud.lua` |
-| Mapper | `GmcpRoomMapping`: the message (`Room.Info`) and, per field, the paths tried in order. Defaults: `num|vnum|id`, `name`, `area|zone`, `environment|terrain`, `desc|description`, `exits`, no flags, `coord.x|coords.x|coords#1`, `coord.y|coords.y|coords#2` (`#n` = the n-th comma-separated part of a string). This reads both the IRE and the Aardwolf shape. A negative room number (Aardwolf's -1 for a room that cannot be mapped) counts as none, and `maxnum` sets an upper limit. A profile changes it with `amud.gmcp.room.*` options. `Room.WrongDir` cancels the pending move like a failure message. | `src/AMud.Mapper/Tracking/GmcpRoomMapping.cs`, `MapService.OnGmcp`, `SessionMapper.OnGmcp` |
-| Client.Media | `Default`, `Load` and `Play` become the session's `MediaRequested`, which the App's sound system already plays and downloads (the URL is the base, the name the relative path). `type: music` uses the music channel; `volume`, `loops`, `priority` and `continue` map to MSP's V, L, P and C. `Stop` stops the channel its `type` names, or both. Fades, start/finish, `key`, `tag` and `caption` are ignored, and video is not played. `amud.gmcp.media=0` turns it off. | `GmcpMedia` |
-| Comm.Channel.Text | Opt-in: `amud.gmcp.channels.window=<window>` shows the `text` (ANSI and the profile's colour codes decoded) in a named window; `{channel}` in the name gives one window per channel. | `ClientSession.RouteChannelText` |
-| Char.Vitals gauges | Opt-in: `amud.gmcp.vitals.gauges=1` shows a gauge for every `x`/`maxx` pair of `Char.Vitals` (IRE's `hp`/`maxhp`, `mp`/`maxmp`...); `amud.gmcp.vitals.package` picks another package. `amud.gmcp.gauges` binds gauges to any paths, one per line: `HP = char.vitals.hp / char.maxstats.maxhp`. Gauge settings (#GAUGE) can also use `%gmcp` expressions. | `GmcpSettings`, `GmcpGaugeBinding` |
+| Events | `onGMCP` (package, json) and `gmcp.<Package>` (package, json). These are azMUD extensions (cMUD has none; the second is Mudlet-style). | |
+| Lua | The `gmcp` table mirrors the merged data; package tables find keys in any case (`gmcp.char.vitals` and `gmcp.Char.Vitals`). `azmud.ongmcp("Char", fn)` for a package and its sub-packages, `azmud.gmcp.get("room.info")`, `azmud.sendgmcp(package, data)`. cMUD's own Lua had no GMCP access. | `LuaScriptEngine.Services.cs`, `Prelude/05_azmud.lua` |
+| Mapper | `GmcpRoomMapping`: the message (`Room.Info`) and, per field, the paths tried in order. Defaults: `num|vnum|id`, `name`, `area|zone`, `environment|terrain`, `desc|description`, `exits`, no flags, `coord.x|coords.x|coords#1`, `coord.y|coords.y|coords#2` (`#n` = the n-th comma-separated part of a string). This reads both the IRE and the Aardwolf shape. A negative room number (Aardwolf's -1 for a room that cannot be mapped) counts as none, and `maxnum` sets an upper limit. A profile changes it with `azmud.gmcp.room.*` options. `Room.WrongDir` cancels the pending move like a failure message. | `src/AzMud.Mapper/Tracking/GmcpRoomMapping.cs`, `MapService.OnGmcp`, `SessionMapper.OnGmcp` |
+| Client.Media | `Default`, `Load` and `Play` become the session's `MediaRequested`, which the App's sound system already plays and downloads (the URL is the base, the name the relative path). `type: music` uses the music channel; `volume`, `loops`, `priority` and `continue` map to MSP's V, L, P and C. `Stop` stops the channel its `type` names, or both. Fades, start/finish, `key`, `tag` and `caption` are ignored, and video is not played. `azmud.gmcp.media=0` turns it off. | `GmcpMedia` |
+| Comm.Channel.Text | Opt-in: `azmud.gmcp.channels.window=<window>` shows the `text` (ANSI and the profile's colour codes decoded) in a named window; `{channel}` in the name gives one window per channel. | `ClientSession.RouteChannelText` |
+| Char.Vitals gauges | Opt-in: `azmud.gmcp.vitals.gauges=1` shows a gauge for every `x`/`maxx` pair of `Char.Vitals` (IRE's `hp`/`maxhp`, `mp`/`maxmp`...); `azmud.gmcp.vitals.package` picks another package. `azmud.gmcp.gauges` binds gauges to any paths, one per line: `HP = char.vitals.hp / char.maxstats.maxhp`. Gauge settings (#GAUGE) can also use `%gmcp` expressions. | `GmcpSettings`, `GmcpGaugeBinding` |
 | Inspector | Window › Script Debugger, GMCP tab: the packages with their message counts and last time (invalid JSON in red), the selected one's merged data, what Core.Supports told the server, the ping. | `DebuggerViewModel`, `DebuggerWindow` |
 
 ### Profile options
@@ -232,19 +232,19 @@ or off also has an All sessions default), and `%pref` sets them under the ids sh
 
 | Key | Default | Meaning |
 |---|---|---|
-| `amud.gmcp.enabled` | `1` | `0` refuses GMCP for this profile. |
-| `amud.gmcp.modules.add` | | Packages to announce, one per line (`IRE.Composer 1`). |
-| `amud.gmcp.modules.remove` | | Standard packages not to announce (`Group`). |
-| `amud.gmcp.merge` | `1` | `0` replaces each package's data instead of merging. |
-| `amud.gmcp.channels.window` | | Window for Comm.Channel.Text (`{channel}` allowed). |
-| `amud.gmcp.vitals.gauges` | `0` | Gauges for the vitals package. |
-| `amud.gmcp.vitals.package` | `Char.Vitals` | The package those gauges read. |
-| `amud.gmcp.gauges` | | Gauge bindings, `Caption = value.path / max.path` per line. |
-| `amud.gmcp.media` | `1` | Play Client.Media. |
-| `amud.gmcp.ping` | `0` | Core.Ping interval in seconds. |
-| `amud.gmcp.room.package` | `Room.Info` | The message with room data. |
-| `amud.gmcp.room.maxnum` | | Room numbers above this are not rooms (IRE: `0x70000000`). Negative numbers (Aardwolf's -1) never are. |
-| `amud.gmcp.room.num`, `.name`, `.zone`, `.terrain`, `.desc`, `.exits`, `.flags`, `.x`, `.y` | see above | Paths for each field, separated by `|`. |
+| `azmud.gmcp.enabled` | `1` | `0` refuses GMCP for this profile. |
+| `azmud.gmcp.modules.add` | | Packages to announce, one per line (`IRE.Composer 1`). |
+| `azmud.gmcp.modules.remove` | | Standard packages not to announce (`Group`). |
+| `azmud.gmcp.merge` | `1` | `0` replaces each package's data instead of merging. |
+| `azmud.gmcp.channels.window` | | Window for Comm.Channel.Text (`{channel}` allowed). |
+| `azmud.gmcp.vitals.gauges` | `0` | Gauges for the vitals package. |
+| `azmud.gmcp.vitals.package` | `Char.Vitals` | The package those gauges read. |
+| `azmud.gmcp.gauges` | | Gauge bindings, `Caption = value.path / max.path` per line. |
+| `azmud.gmcp.media` | `1` | Play Client.Media. |
+| `azmud.gmcp.ping` | `0` | Core.Ping interval in seconds. |
+| `azmud.gmcp.room.package` | `Room.Info` | The message with room data. |
+| `azmud.gmcp.room.maxnum` | | Room numbers above this are not rooms (IRE: `0x70000000`). Negative numbers (Aardwolf's -1) never are. |
+| `azmud.gmcp.room.num`, `.name`, `.zone`, `.terrain`, `.desc`, `.exits`, `.flags`, `.x`, `.y` | see above | Paths for each field, separated by `|`. |
 
 ## 5. Gap analysis
 
@@ -252,7 +252,7 @@ Before this work (HEAD 3bfe55c), checked in the code:
 
 | Area | State before | Now |
 |---|---|---|
-| Core.Hello | Sent `{"client":"AMUD","version":"0.1"}`: a hard-coded version. | The build's version, `aMUD`. |
+| Core.Hello | Sent `{"client":"AZMUD","version":"0.1"}`: a hard-coded version. | The build's version, `azMUD`. |
 | Core.Supports.Set | A fixed list in `TelnetSessionOptions`, the same for every profile. | Standard default plus per-profile additions and removals. |
 | Supports at runtime | #SENDGMCP could send Add/Remove, but a single name went out as a JSON string, and nothing tracked what the server had been told. | Normalised to arrays and tracked; Lua API. |
 | Handshake override | Missing: the client always sent its own handshake. | cMUD's "Trigger on Prompt" on core.hello. |
@@ -275,17 +275,17 @@ Before this work (HEAD 3bfe55c), checked in the code:
 ### Remaining gaps
 
 - cMUD's "Trigger on Prompt" triggers could change `%gmcp.room.info.name` before the mapper used it. `%gmcp` is
-  read-only in aMUD.
+  read-only in azMUD.
 - Client.Media: `key`, `tag`, `priority` on Stop, fades, start/finish and captions are not implemented; video is not
   played. Stop with a `name` stops the whole channel.
 - Char.Login (IRE and the Mudlet draft) is not implemented: the client never sends credentials over GMCP.
 - External.Discord, Client.GUI and Client.Map are stored and scriptable but have no built-in behaviour. They are not in
   the default Core.Supports list.
-- Mudlet raises `gmcp.Char` as well as `gmcp.Char.Vitals`; aMUD raises only the full name (plus `onGMCP`).
+- Mudlet raises `gmcp.Char` as well as `gmcp.Char.Vitals`; azMUD raises only the full name (plus `onGMCP`).
 
 ## 6. Doing the MUD-specific parts yourself
 
-aMUD sends nothing a particular MUD needs beyond the standard. These go in your own triggers and events.
+azMUD sends nothing a particular MUD needs beyond the standard. These go in your own triggers and events.
 
 **Aardwolf: ask for the room after a reconnect.** Aardwolf does not resend `room.info` when a link-dead character
 reconnects. Ask once the character's data starts to arrive. `onConnect` is too early: GMCP is not negotiated yet (a
@@ -300,7 +300,7 @@ reconnects. Ask once the character's data starts to arrive. `onConnect` is too e
 loopback MUD.
 
 **Aardwolf: the debug pseudo-module, the group monitor.** Add them to the announced list (profile option
-`amud.gmcp.modules.add` = `debug 1`), or at runtime after the handshake:
+`azmud.gmcp.modules.add` = `debug 1`), or at runtime after the handshake:
 
 ```
 #TRIGGER {core.hello} {#SENDGMCP Core.Supports.Add {debug 1}} "" {gmcp}
@@ -308,7 +308,7 @@ loopback MUD.
 ```
 
 **Aardwolf: vitals gauges.** Aardwolf's maxima are in another package, so bind them:
-`amud.gmcp.gauges` = `HP = char.vitals.hp / char.maxstats.maxhp`, `Mana = char.vitals.mana / char.maxstats.maxmana`,
+`azmud.gmcp.gauges` = `HP = char.vitals.hp / char.maxstats.maxhp`, `Mana = char.vitals.mana / char.maxstats.maxmana`,
 `Moves = char.vitals.moves / char.maxstats.maxmoves`. Or with #GAUGE and `%gmcp` expressions.
 
 **Aardwolf: channels to a window.** `comm.channel` is not the standard `Comm.Channel.Text`, so use a trigger:
@@ -317,16 +317,16 @@ loopback MUD.
 #TRIGGER {^comm\.channel$} {#WINDOW Chat %gmcp.comm.channel.msg} "" {gmcp|regex}
 ```
 
-**IRE: the composer, rifts, a full cMUD default list.** `amud.gmcp.modules.add` = `IRE.Composer 1`, `IRE.Rift 1`;
+**IRE: the composer, rifts, a full cMUD default list.** `azmud.gmcp.modules.add` = `IRE.Composer 1`, `IRE.Rift 1`;
 then handle `IRE.Composer.Edit` with a GMCP trigger and answer with `#SENDGMCP IRE.Composer.SetBuffer "text"`.
 
-**A MUD with its own room message.** Point the mapper at it with the `amud.gmcp.room.*` options, for example
-`amud.gmcp.room.package` = `Char.Room`, `amud.gmcp.room.name` = `title|brief`, `amud.gmcp.room.zone` = `region.name`.
+**A MUD with its own room message.** Point the mapper at it with the `azmud.gmcp.room.*` options, for example
+`azmud.gmcp.room.package` = `Char.Room`, `azmud.gmcp.room.name` = `title|brief`, `azmud.gmcp.room.zone` = `region.name`.
 
-**A different handshake.** A "Trigger on Prompt" GMCP trigger on `core.hello` replaces aMUD's:
+**A different handshake.** A "Trigger on Prompt" GMCP trigger on `core.hello` replaces azMUD's:
 
 ```
-#TRIGGER {^core\.hello$} {$r = "";#ADDKEY $r client "aMUD";#ADDKEY $r version "1.0";#SENDGMCP core.hello $r;#SENDGMCP core.supports.set {char 1|room 1|comm 1}} "" {gmcp|regex|prompt|nocr}
+#TRIGGER {^core\.hello$} {$r = "";#ADDKEY $r client "azMUD";#ADDKEY $r version "1.0";#SENDGMCP core.hello $r;#SENDGMCP core.supports.set {char 1|room 1|comm 1}} "" {gmcp|regex|prompt|nocr}
 ```
 
 **Reading the raw JSON.** `%0` in a GMCP trigger is the message as received, before merging: `$v = %json(%0)`.

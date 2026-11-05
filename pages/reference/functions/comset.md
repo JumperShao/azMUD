@@ -6,7 +6,7 @@ categories: [Misc]
 related: ["%comget", "%url", "%sqldb", "%sql", "#COM", "#CALL"]
 ---
 
-`%comset` changes a property of an object that a variable holds. In aMUD the objects are the ones made by [[%url]],
+`%comset` changes a property of an object that a variable holds. In azMUD the objects are the ones made by [[%url]],
 [[%sqldb]] and [[%sql]]. Use it with [[#CALL]]. It is the function form of `#VAR obj.Property value`.
 
 ## Parameters
@@ -34,4 +34,4 @@ Changes the host of the URL object. `#VAR u.Host example.org` does the same.
 ## Differences from cMUD
 
 - Names are not case sensitive; cMUD's COM property names are.
-- aMUD has no COM objects (see [[%comcreate]]); the objects are its own.
+- azMUD has no COM objects (see [[%comcreate]]); the objects are its own.

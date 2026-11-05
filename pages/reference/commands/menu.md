@@ -56,4 +56,4 @@ Chooses an item in the mapper window's menus.
 
 ## Differences from cMUD
 
-- `#MENU {File|Exit}` runs the item of aMUD's menu bar at that path (case, spaces and `...` ignored); when there is no such item, the last caption is tried as a [[#CMD]] name. aMUD's menus differ from cMUD's, so some zMUD/cMUD paths still do nothing.
+- `#MENU {File|Exit}` runs the item of azMUD's menu bar at that path (case, spaces and `...` ignored); when there is no such item, the last caption is tried as a [[#CMD]] name. azMUD's menus differ from cMUD's, so some zMUD/cMUD paths still do nothing.

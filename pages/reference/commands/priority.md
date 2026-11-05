@@ -7,7 +7,7 @@ related: ["#IF", "#SECTION"]
 ---
 
 In zMUD, `#PRIORITY` stopped incoming MUD text from being processed while its commands ran. cMUD no longer processes
-MUD text while a script runs, so the command is not needed. aMUD behaves like cMUD: the priority effect is ignored and
+MUD text while a script runs, so the command is not needed. azMUD behaves like cMUD: the priority effect is ignored and
 the commands are simply run.
 
 ## Parameters

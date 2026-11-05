@@ -1,6 +1,6 @@
 # The mapper
 
-The mapper draws the MUD as a map while you play. It knows which room you are in, shows where you can go, and walks you there when you ask. It reads and writes cMUD 3 maps (`.dbm` files), so a map you drew in cMUD or zMUD opens as it is, and a map you build in aMUD opens in cMUD.
+The mapper draws the MUD as a map while you play. It knows which room you are in, shows where you can go, and walks you there when you ask. It reads and writes cMUD 3 maps (`.dbm` files), so a map you drew in cMUD or zMUD opens as it is, and a map you build in azMUD opens in cMUD.
 
 ![The map docked beside the output, with the current room, coloured room types and exits](../images/shots/map.png){ .shot }
 *The map docked at the right of the output. The current room has the blue marker.*
@@ -9,9 +9,9 @@ The mapper draws the MUD as a map while you play. It knows which room you are in
 
 * **Follows you.** Each time you move, the mapper works out which room you arrived in and moves the marker. See [Following you](following.md).
 * **Draws new rooms.** In Map mode it creates rooms and links as you explore. See [Editing the map](editing.md).
-* **Walks for you.** Double-click a room and aMUD sends the steps. See [Walking](walking.md).
+* **Walks for you.** Double-click a room and azMUD sends the steps. See [Walking](walking.md).
 * **Stores what you know about a room.** Names, descriptions, notes, costs, room types, flags and room scripts. See [Room properties](room-properties.md).
-* **Talks to your scripts.** Room functions, events and the `amud.map` library in Lua. See [Scripting the mapper](scripting.md).
+* **Talks to your scripts.** Room functions, events and the `azmud.map` library in Lua. See [Scripting the mapper](scripting.md).
 
 ## The map panel
 
@@ -20,7 +20,7 @@ The map is a panel of the session window. By default it is docked at the right o
 * **Tools › AutoMapper** (++cmd+shift+m++ on macOS, ++ctrl+shift+m++ elsewhere) opens and closes it. The **Map** button on the main toolbar does the same.
 * **Tools › Map › Mapper Window** (++alt+cmd+m++ on macOS) floats it into its own window. You can also use the panel header's **▾** menu: **Float**, or **Dock At** › Top, Right or Bottom. **Tools › Map › Dock at Top** docks it above the output.
 * Drag the panel header to dock it anywhere else in the session.
-* **Stay on Top** keeps a floating map above aMUD's other windows while you play. It is the pin in the floating window's header, **View › Stay on Top** in the map's menu, or **Tools › Map › Stay on Top**. It does not put the map above other applications.
+* **Stay on Top** keeps a floating map above azMUD's other windows while you play. It is the pin in the floating window's header, **View › Stay on Top** in the map's menu, or **Tools › Map › Stay on Top**. It does not put the map above other applications.
 
 The panel carries its own menu bar, so the menus are there whether the map is docked, tabbed or floating. On macOS a floating map window shows the same menus in the menu bar at the top of the screen.
 
@@ -79,7 +79,7 @@ The mapper has three modes, chosen with the three buttons on the toolbar or in *
 
 With Edit map off, the map refuses every change: Map mode creates no rooms, the editing commands are greyed out with a hint, and scripts that try to change the map get "The map is locked". There is one exception: scripts can switch portals on and off ([[%portalenable]], [[#PORTAL]], [[#UNPORTAL]]) so that aliases can control portals while you play in Follow mode. [[%maplocked]] tells a script whether the map is locked.
 
-The first time you switch a session to Map mode, or turn on Edit map, aMUD opens the [mapper configuration wizard](setup.md#the-configuration-wizard), once per session, unless the session already has mapper settings of its own. **Cancel** closes it and changes nothing.
+The first time you switch a session to Map mode, or turn on Edit map, azMUD opens the [mapper configuration wizard](setup.md#the-configuration-wizard), once per session, unless the session already has mapper settings of its own. **Cancel** closes it and changes nothing.
 
 ## Where to go next
 
@@ -123,4 +123,4 @@ The first time you switch a session to Map mode, or turn on Edit map, aMUD opens
 
 </div>
 
-For the rest of aMUD, see [Getting started](../getting-started/index.md) and the [scripting overview](../scripting/index.md).
+For the rest of azMUD, see [Getting started](../getting-started/index.md) and the [scripting overview](../scripting/index.md).

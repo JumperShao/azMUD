@@ -6,7 +6,7 @@ A package is a file of settings: aliases, triggers, variables and the rest. You 
 
 ## What you need
 
-- aMUD open on a session, and a second session to load the package into. Any two sessions will do: a second character, or the same MUD under another name (**File › Open Session…** lists them, **File › New Connection…** makes one).
+- azMUD open on a session, and a second session to load the package into. Any two sessions will do: a second character, or the same MUD under another name (**File › Open Session…** lists them, **File › New Connection…** makes one).
 - Nothing else is required. If you did the [Auto-heal](auto-heal.md) tutorial, you will move its settings into the class instead of making new ones.
 
 ## Steps
@@ -44,15 +44,15 @@ A package is a file of settings: aliases, triggers, variables and the rest. You 
     ![The Packages menu with Export](../images/shots/tut-packages-export.png){ .shot }
     *The package editor with the Healing class selected and the Packages ▾ menu open: Load Package…, New Package…, Library, Unload, Export….*
 
-6. Choose `.pkg` as the file type, name the file `healing.pkg` and save it somewhere you can find again. The file holds the class and everything in it. cMUD can read the same file, and so can aMUD on any other machine.
+6. Choose `.pkg` as the file type, name the file `healing.pkg` and save it somewhere you can find again. The file holds the class and everything in it. cMUD can read the same file, and so can azMUD on any other machine.
 
-    The same menu exports cMUD XML or aMUD's own JSON. To export all your settings and your loaded packages at once, use **File › Export Settings…**, which lets you tick what to include.
+    The same menu exports cMUD XML or azMUD's own JSON. To export all your settings and your loaded packages at once, use **File › Export Settings…**, which lets you tick what to include.
 
 ### Load it into another session
 
 7. Open the second session (**File › Open Session…**) and choose **View › All Settings**.
 
-8. Click **Packages ▾** and **Load Package…**, and pick `healing.pkg`. aMUD copies the file into your package library and loads it. The **Package:** drop-down in the editor now lists `healing` beside **All**. Choose it to see only the package: the Healing class and its settings. A yellow banner says that this is a shared package and that **Save** writes it back to its file.
+8. Click **Packages ▾** and **Load Package…**, and pick `healing.pkg`. azMUD copies the file into your package library and loads it. The **Package:** drop-down in the editor now lists `healing` beside **All**. Choose it to see only the package: the Healing class and its settings. A yellow banner says that this is a shared package and that **Save** writes it back to its file.
 
     ![The package loaded into another session](../images/shots/tut-packages-loaded.png){ .shot }
     *The second session's package editor showing the healing package (Package: healing), the shared-package banner, the Healing class open and its trigger selected.*
@@ -61,7 +61,7 @@ A package is a file of settings: aliases, triggers, variables and the rest. You 
 
 ### Share it and take it away
 
-- A loaded package is shared: **Save changes** writes an edited package back to the library, and other sessions that load it get the change the next time they load it. Before aMUD first overwrites a package file it copies the old one beside it, as `<name>_bak.pkg`.
+- A loaded package is shared: **Save changes** writes an edited package back to the library, and other sessions that load it get the change the next time they load it. Before azMUD first overwrites a package file it copies the old one beside it, as `<name>_bak.pkg`.
 - To stop using it in a session, choose it in the **Package:** drop-down and click **Packages ▾ › Unload**. The class goes away from that session, and the file stays in the library.
 - To use a package someone sent you, **Load Package…** again. A cMUD or zMUD package file, session file or settings export can also be brought in with **File › Import from zMUD or cMUD…**, which asks what to do with what it finds.
 

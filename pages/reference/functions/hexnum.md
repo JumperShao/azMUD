@@ -27,4 +27,4 @@ Shows `255`.
 
 ## Differences from cMUD
 
-- Text that is not hex gives 0: `%hexnum(12g)` and `%hexnum(g)` are 0. cMUD 3.34 counts each character that is not a hex digit as -1 and keeps the low 32 bits, so `%hexnum(12g)` is 287 and `%hexnum(g)` 4294967295; it also allows no prefix. aMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **String functions' edge cases** (`CmudStringQuirks`) on, and in a package that runs as cMUD.
+- Text that is not hex gives 0: `%hexnum(12g)` and `%hexnum(g)` are 0. cMUD 3.34 counts each character that is not a hex digit as -1 and keeps the low 32 bits, so `%hexnum(12g)` is 287 and `%hexnum(g)` 4294967295; it also allows no prefix. azMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **String functions' edge cases** (`CmudStringQuirks`) on, and in a package that runs as cMUD.

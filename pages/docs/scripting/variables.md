@@ -21,7 +21,7 @@ kill @target
 #IF (@gold > 500) {#ECHO rich}
 ```
 
-Assignment is a statement of its own and has no `@` on the left. Write `gold = 5`, not `@gold = 5`. aMUD still accepts the
+Assignment is a statement of its own and has no `@` on the left. Write `gold = 5`, not `@gold = 5`. azMUD still accepts the
 second form for old zMUD scripts, and the syntax check warns about it.
 
 Names are not case sensitive, and variables are created the first time you assign to them. Reading a variable that does not
@@ -49,14 +49,14 @@ You can assign the same way: `char.name = Zugg`, `list.2 = ring`. `@a.@b` does n
 ### Classes
 
 Settings live in classes. A variable can name its class in the path: `@combat/hp` is `hp` in the class `combat`, `@/hp` is the
-top level, and `@./hp` the current class. `@//Package/Class/name` starts at a package, module or window, and in aMUD also at an ordinary top-level class (in cMUD 3.34
+top level, and `@./hp` the current class. `@//Package/Class/name` starts at a package, module or window, and in azMUD also at an ordinary top-level class (in cMUD 3.34
 `@//Combat/hp` is empty when `Combat` is an ordinary class; the
 [cMUD compatibility switch](expressions.md#cmud-compatibility-switches) `CmudPackagePaths` and packages that run as
 cMUD do the same). A plain `@hp` looks in the running
 setting's class, then its parents, then everywhere that is enabled. A variable in a disabled class is hidden unless you give
 the full path.
 
-When you assign to a variable that already exists, aMUD changes the existing one wherever it is. To create a separate one in
+When you assign to a variable that already exists, azMUD changes the existing one wherever it is. To create a separate one in
 the current class, use `#VAR ./name value` or [[#NEWVAR]].
 
 ## Local variables
@@ -112,7 +112,7 @@ For values shared by all your sessions, see [[%setglobal]] and [[%getglobal]].
 
 ## Types
 
-A variable has a type, and aMUD chooses it from the value. You can read and change it with [[%vartype]].
+A variable has a type, and azMUD chooses it from the value. You can read and change it with [[%vartype]].
 
 | Code | Type | Holds |
 |---|---|---|
@@ -140,7 +140,7 @@ This makes `a` a Float, so the division shows `0.5`. An integer variable would g
 
 ## String lists
 
-A string list is a value with items separated by `|`. Write one in braces and aMUD makes it a list:
+A string list is a value with items separated by `|`. Write one in braces and azMUD makes it a list:
 
 ```
 friends = {Zugg|Darker|Fang}
@@ -264,7 +264,7 @@ an element that does not exist reads as empty text. Use [[#CALL]] to run `%arrse
 
 ## Databases
 
-For larger collections, aMUD has record databases: files of records with named fields, kept in the session's data folder.
+For larger collections, azMUD has record databases: files of records with named fields, kept in the session's data folder.
 You open one with [[#DBLOAD]] and move around with [[#DBFIRST]], [[#DBNEXT]] and [[#DBGET]]. The current record is `%rec`, and its
 fields are `&Name`.
 

@@ -34,18 +34,18 @@ You do not need to know zScript or Lua first. Start with the first tutorial and 
 
 ## The practice world
 
-You can follow every tutorial on a real MUD, but most of them also work on **Loopback Town**, a small test world that is built into aMUD. It needs no account and no network, and you cannot hurt anything in it.
+You can follow every tutorial on a real MUD, but most of them also work on **Loopback Town**, a small test world that is built into azMUD. It needs no account and no network, and you cannot hurt anything in it.
 
-Start aMUD from a terminal with the `--loopback` option:
+Start azMUD from a terminal with the `--loopback` option:
 
 ```
-aMUD --loopback
+azMUD --loopback
 ```
 
 A session called Loopback Town opens and connects at once. You see a welcome line, then the first room:
 
 ```
-Welcome to Loopback Town, a test world inside aMUD.
+Welcome to Loopback Town, a test world inside azMUD.
 Town Square
 A weathered fountain gurgles in the middle of the cobbled square.
 [Exits: north east south west]
@@ -77,7 +77,7 @@ Type, for example, `#SHOW {Gandalf tells you, 'Have you seen my hat?'}` on the c
 
 ## Where to go from here
 
-- [Getting started](../getting-started/index.md) covers installing aMUD and connecting to your own MUD.
-- The [guides](../guides/index.md) explain how each part of aMUD works.
+- [Getting started](../getting-started/index.md) covers installing azMUD and connecting to your own MUD.
+- The [guides](../guides/index.md) explain how each part of azMUD works.
 - The [mapper](../mapper/index.md) section describes the map in full.
 - [Scripting](../scripting/index.md) teaches zScript and Lua, and the [reference](../reference/index.md) lists every command and function.

@@ -32,4 +32,4 @@ Shows `7.07`.
 
 ## Differences from cMUD
 
-- cMUD's function table still says "multiplied by 100", as zMUD did, but cMUD's help and aMUD return the plain root.
+- cMUD's function table still says "multiplied by 100", as zMUD did, but cMUD's help and azMUD return the plain root.

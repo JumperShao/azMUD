@@ -54,4 +54,4 @@ A named group fills the local variable `$who`.
 
 ## Differences from cMUD
 
-- aMUD fills a local variable from a named group `(?<name>...)`.
+- azMUD fills a local variable from a named group `(?<name>...)`.

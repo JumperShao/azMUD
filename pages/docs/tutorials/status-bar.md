@@ -6,7 +6,7 @@ A status bar keeps the numbers you care about in view without scrolling. In this
 
 ## What you need
 
-- aMUD open on a connected session. The steps use [Loopback Town](index.md#the-practice-world), whose prompt reads `<100hp 80m 120mv>`.
+- azMUD open on a connected session. The steps use [Loopback Town](index.md#the-practice-world), whose prompt reads `<100hp 80m 120mv>`.
 - Triggers are explained in [your first trigger](your-first-trigger.md); you do not need anything else first.
 
 ## Steps

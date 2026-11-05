@@ -132,5 +132,5 @@ An expression trigger: fires when `@hp` drops under 50, and again the next time 
 
 ## Differences from cMUD
 
-- aMUD also accepts the option words `repeat`, `temp` and `ansi`, and the type word `gmcp`.
+- azMUD also accepts the option words `repeat`, `temp` and `ansi`, and the type word `gmcp`.
 - A trigger of type `alarm` is stored as an alarm, as in the alarm editor.

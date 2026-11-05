@@ -330,7 +330,7 @@ Entry layout:
 
 **Notes:** When called from Lua it returns the Var object.
 
-**cMUD Compatibility:** cMUD 3.34 works out whole-number `+`, `-` and `*` in floating point past 2^53 and gives 0 past 2^63 (VERIFIED). aMUD is exact unless `CmudBigNumbers` is on or the script is in a package that runs as cMUD (language reference §5).
+**cMUD Compatibility:** cMUD 3.34 works out whole-number `+`, `-` and `*` in floating point past 2^53 and gives 0 past 2^63 (VERIFIED). azMUD is exact unless `CmudBigNumbers` is on or the script is in a package that runs as cMUD (language reference §5).
 
 ### #ADDITEM
 
@@ -379,7 +379,7 @@ Entry layout:
 - `#ADDKEY db {Name=Zugg|Level=20}`
 - `#ADDKEY db {Name|Level} ""` clears both keys.
 
-**cMUD Compatibility:** cMUD 3.34 stores a table's keys in SuperObject hash order (`#ADDKEY kt name Zugg;#ADDKEY kt level 20` shows `level=20|name=Zugg`, VERIFIED). aMUD keeps the order the keys were added unless `CmudTableOrder` is on or the script is in a package that runs as cMUD.
+**cMUD Compatibility:** cMUD 3.34 stores a table's keys in SuperObject hash order (`#ADDKEY kt name Zugg;#ADDKEY kt level 20` shows `level=20|name=Zugg`, VERIFIED). azMUD keeps the order the keys were added unless `CmudTableOrder` is on or the script is in a package that runs as cMUD.
 
 ### #AFK
 
@@ -1466,7 +1466,7 @@ Entry layout:
 
 **Example:** `#TRIGGER {The glow fades} {#ECHO {Sanc out in window %window}}`
 
-**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). aMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
+**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). azMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
 
 ### #ECHOPROMPT
 
@@ -2085,7 +2085,7 @@ Entry layout:
 **Semantics**
 
 - Evaluates the expression. If true (non-zero), the true-command runs; otherwise the optional false-command runs.
-- Expressions may contain variables, operators, and functions. In a condition (also #WHILE and #UNTIL) a single `&` or `|` is AND or OR as in zMUD (`#IF (1 & 0)` is false) (VERIFIED in cMUD 3.34). cMUD 3.34 tests only the low 32 bits of a whole number (`#IF (4294967296)` is false there); aMUD tests the whole 64-bit value on purpose. A condition that starts with `.` does not compile (`#IF (.5)`), so the line does not run.
+- Expressions may contain variables, operators, and functions. In a condition (also #WHILE and #UNTIL) a single `&` or `|` is AND or OR as in zMUD (`#IF (1 & 0)` is false) (VERIFIED in cMUD 3.34). cMUD 3.34 tests only the low 32 bits of a whole number (`#IF (4294967296)` is false there); azMUD tests the whole 64-bit value on purpose. A condition that starts with `.` does not compile (`#IF (.5)`), so the line does not run.
 - With `=~`/`LIKE`, captured sub-patterns are available through `%pat(n)`.
 - Minimum abbreviation `#I`.
 - Logical operators are short-circuit ("Expression optimization").
@@ -2098,7 +2098,7 @@ Entry layout:
 - `#IF (@gold < 100000) {emote is poor} {emote is RICH!}`
 - `#IF (@line =~ "You receive (%d) coins") {split %pat(1)}`
 
-**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). aMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
+**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). azMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
 
 ### #IGNORE
 
@@ -2549,7 +2549,7 @@ Entry layout:
 
 **Examples:** `#MATH test (1+3)*4` gives 16. `#MATH test2 @test-4`. `#ALIAS add {#MATH value %1+%2}`.
 
-**cMUD Compatibility:** cMUD 3.34 works out whole-number `+`, `-` and `*` in floating point past 2^53 and gives 0 past 2^63 (VERIFIED). aMUD is exact unless `CmudBigNumbers` is on or the script is in a package that runs as cMUD (language reference §5).
+**cMUD Compatibility:** cMUD 3.34 works out whole-number `+`, `-` and `*` in floating point past 2^53 and gives 0 past 2^63 (VERIFIED). azMUD is exact unless `CmudBigNumbers` is on or the script is in a package that runs as cMUD (language reference §5).
 
 ### #MEDIA
 
@@ -3207,7 +3207,7 @@ Entry layout:
 
 - Sends the Pueblo emulation acknowledgement to the MUD.
 - It is used internally by the trigger that responds to "This MUD is Pueblo Enhanced", and can be used manually.
-- aMUD: sends `PUEBLOCLIENT 2.01 md5="…"` (cMUD's version) and turns Pueblo emulation on in the session (unless `DoPueblo` is off); the client's own detection (`PuebloDetect`) does the same without a trigger.
+- azMUD: sends `PUEBLOCLIENT 2.01 md5="…"` (cMUD's version) and turns Pueblo emulation on in the session (unless `DoPueblo` is off); the client's own detection (`PuebloDetect`) does the same without a trigger.
 
 ### #PW
 
@@ -3364,7 +3364,7 @@ Entry layout:
 **Notes**
 
 - The DB p1 kind is `Literal` ("Regular expression (not expanded)"), while the help says "It is expanded for @var variable references". Reconciliation: the pattern is not expanded when the command is parsed, but `@var` is substituted at match time.
-- The help's definitions of `\a`, `\h`, `\p` differ from standard PCRE. PCRE's `\a` is BEL, `\h` is horizontal whitespace, and `\p` is a Unicode property. UNVERIFIED whether cMUD pre-translates these; a working cMUD regex trigger posted on the forum (`^.*M:(?:\a+ )?\a+ (\a+)`, references/extracted/forum-xml/t_0230d2d078.html) uses `\a` for letters, so aMUD follows the help.
+- The help's definitions of `\a`, `\h`, `\p` differ from standard PCRE. PCRE's `\a` is BEL, `\h` is horizontal whitespace, and `\p` is a Unicode property. UNVERIFIED whether cMUD pre-translates these; a working cMUD regex trigger posted on the forum (`^.*M:(?:\a+ )?\a+ (\a+)`, references/extracted/forum-xml/t_0230d2d078.html) uses `\a` for letters, so azMUD follows the help.
 
 ### #RENAME
 
@@ -3534,7 +3534,7 @@ Entry layout:
 
 **Notes:** Since v2, `<` and `>` are not special, so MXP tags may be written directly: `#say <color red>Hello, world!</color>`. zMUD required `~<`.
 
-**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). aMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
+**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). azMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
 
 ### #SAYADD
 
@@ -3830,7 +3830,7 @@ Entry layout:
 
 **Example:** `#SH You have @gold coins`
 
-**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). aMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
+**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). azMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
 
 ### #SHOWARR
 
@@ -4091,7 +4091,7 @@ Entry layout:
 **Semantics**
 
 - Resumes an aborted slow walk by sending the next step. The unconfirmed step is repeated.
-- aMUD: with no path, a map walk paused in a "Pause when speedwalking" room, or waiting at a maze, goes on to its destination from the current room (`onWalkResume`).
+- azMUD: with no path, a map walk paused in a "Pause when speedwalking" room, or waiting at a maze, goes on to its destination from the current room (`onWalkResume`).
 - With a *path*, that path becomes the current path: its first step is sent and the rest is saved.
 
 **Examples:** `#STEP`, `#STEP n2es`, `#TRIGGER {^Exits:} {#IF (%walkconfirm) {#STEP}}`
@@ -4232,9 +4232,9 @@ Entry layout:
 
 **Notes:** New in cMUD.
 
-**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). aMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
+**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). azMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
 
-**cMUD Compatibility:** with a subject, cMUD 3.34 matches text case-sensitively (as its `=` does, VERIFIED). aMUD ignores case unless `CmudCaseCompare` is on or the script is in a package that runs as cMUD.
+**cMUD Compatibility:** with a subject, cMUD 3.34 matches text case-sensitively (as its `=` does, VERIFIED). azMUD ignores case unless `CmudCaseCompare` is on or the script is in a package that runs as cMUD.
 
 ### #T+
 
@@ -4399,9 +4399,9 @@ Entry layout:
 
 **Notes:** New in v3.
 
-**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). aMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
+**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). azMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
 
-**cMUD Compatibility:** cMUD 3.34 expands a stored function result again and trims its end (`#VAR zr %upper("@zv")` stores `@zv`'s value; VERIFIED). aMUD stores the result as returned unless `CmudReexpandResults` is on or the script is in a package that runs as cMUD (language reference §5.2).
+**cMUD Compatibility:** cMUD 3.34 expands a stored function result again and trims its end (`#VAR zr %upper("@zv")` stores `@zv`'s value; VERIFIED). azMUD stores the result as returned unless `CmudReexpandResults` is on or the script is in a package that runs as cMUD (language reference §5.2).
 
 ### #TEST
 
@@ -4855,7 +4855,7 @@ Synonym: `#ACTION`.
 
 **Notes:** Minimum abbreviation `#UN`. `#UNT` is `#UNTRIGGER` (1.2).
 
-**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). aMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
+**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). azMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
 
 ### #UNTRIGGER
 
@@ -5012,9 +5012,9 @@ Alternatives: `varname = value`, `varname := value`.
 - `#GVAR`/`#GVARIABLE` do not exist.
 - Lua returns the Var object.
 
-**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). aMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
+**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). azMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
 
-**cMUD Compatibility:** cMUD 3.34 expands a stored function result again and trims its end (`#VAR zr %upper("@zv")` stores `@zv`'s value; VERIFIED). aMUD stores the result as returned unless `CmudReexpandResults` is on or the script is in a package that runs as cMUD (language reference §5.2).
+**cMUD Compatibility:** cMUD 3.34 expands a stored function result again and trims its end (`#VAR zr %upper("@zv")` stores `@zv`'s value; VERIFIED). azMUD stores the result as returned unless `CmudReexpandResults` is on or the script is in a package that runs as cMUD (language reference §5.2).
 
 ### #VERBATIM
 
@@ -5161,8 +5161,8 @@ Alternatives: `varname = value`, `varname := value`.
 - *zoneName* `-1` means only the current zone is checked. DB: if omitted, the current zone is looked in first.
 - v3: `:locname` walks to a location marker (`#WALK :Party`).
 - `OnWalkEnd` and `OnRoomWalk` events fire.
-- aMUD: a room marked "Pause when speedwalking" (Room Properties › Other) on the way pauses the walk there: `onWalkPause` (the room, the destination) is raised and `%walkactive` is 0 until `#STEP` (or Resume in the map's queue, or `%walkactive(1)`) goes on, raising `onWalkResume` (the destination). The destination itself never pauses.
-- aMUD: a path through a maze (rooms marked Maze) stops at the maze (Map Preferences › Speedwalking › Walks stop at a maze: in its first room, or before entering it), raises `onWalkMaze` (the destination) instead of `onWalkEnd`, and goes on to the destination once the player is out of the maze (`onWalkResume`); `#STEP` goes on at once, from wherever the mapper has you. `#STOP` or another walk forgets it.
+- azMUD: a room marked "Pause when speedwalking" (Room Properties › Other) on the way pauses the walk there: `onWalkPause` (the room, the destination) is raised and `%walkactive` is 0 until `#STEP` (or Resume in the map's queue, or `%walkactive(1)`) goes on, raising `onWalkResume` (the destination). The destination itself never pauses.
+- azMUD: a path through a maze (rooms marked Maze) stops at the maze (Map Preferences › Speedwalking › Walks stop at a maze: in its first room, or before entering it), raises `onWalkMaze` (the destination) instead of `onWalkEnd`, and goes on to the destination once the player is out of the maze (`onWalkResume`); `#STEP` goes on at once, from wherever the mapper has you. `#STOP` or another walk forgets it.
 
 **Example:** `#WALK temple`
 
@@ -5201,7 +5201,7 @@ Alternatives: `varname = value`, `varname := value`.
 
 **Example:** `#WHILE (@A <> 0) {#SHOW @A;#ADD A -1}`
 
-**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). aMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
+**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). azMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
 
 ### #WINDOW
 
@@ -5290,7 +5290,7 @@ Alternatives: `varname = value`, `varname := value`.
 
 **Examples:** `#FILE 1 log.txt;#WRI 1 {logged onto Dark Castle}`, `#FILE 6 rec.fil;#WRI 6 {this is record 3} 3`
 
-**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). aMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
+**cMUD Compatibility:** in cMUD 3.34 a braced argument that lists a key or item reference (`{X|@t.hp}`) also adds the other items to that member (VERIFIED with #WRITE, #SHOW and assignments). azMUD does so only when `CmudListInPlace` is on or the script is in a package that runs as cMUD (language reference §5.2).
 
 ### #WRITELOG
 
@@ -5459,9 +5459,9 @@ These are cases where the syntax-checker DB, which still carries zMUD-era text, 
 
 ---
 
-## 6. aMUD extensions
+## 6. azMUD extensions
 
-Commands aMUD adds; cMUD 3.34 does not have them.
+Commands azMUD adds; cMUD 3.34 does not have them.
 
 ### #CLAUDE
 

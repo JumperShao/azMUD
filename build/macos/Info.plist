@@ -6,15 +6,15 @@
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>aMUD</string>
+  <string>azMUD</string>
   <key>CFBundleName</key>
-  <string>aMUD</string>
+  <string>azMUD</string>
   <key>CFBundleExecutable</key>
-  <string>aMUD</string>
+  <string>azMUD</string>
   <key>CFBundleIdentifier</key>
   <string>@BUNDLE_ID@</string>
   <key>CFBundleIconFile</key>
-  <string>aMUD</string>
+  <string>azMUD</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundlePackageType</key>
@@ -26,10 +26,10 @@
   <key>CFBundleVersion</key>
   <string>@BUNDLE_VERSION@</string>
   <key>CFBundleGetInfoString</key>
-  <string>aMUD @VERSION@</string>
+  <string>azMUD @VERSION@</string>
   <key>NSHumanReadableCopyright</key>
   <string>@COPYRIGHT@</string>
-  <!-- KeraLua 1.4.9's liblua54.dylib is built for macOS 15 (see src/AMud.Lua/README.md). -->
+  <!-- KeraLua 1.4.9's liblua54.dylib is built for macOS 15 (see src/AzMud.Lua/README.md). -->
   <key>LSMinimumSystemVersion</key>
   <string>15.0</string>
   <key>LSApplicationCategoryType</key>

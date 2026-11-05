@@ -5,7 +5,7 @@ This document describes the language that cMUD's interpreter implements. It is w
 - `zscript-commands.md`: every `#COMMAND`, with its argument kinds
 - `zscript-functions.md`: every `%function`, every predefined `%variable`, and the argument pre-processing rules
 - `zmud-mapper.md`: the mapper
-- `zmud-to-cmud-changes.md`: every zMUD → cMUD behaviour change, and which one aMUD follows
+- `zmud-to-cmud-changes.md`: every zMUD → cMUD behaviour change, and which one azMUD follows
 - `../formats/cmud-package-pkg.md`: how settings are stored
 
 The main source is the cMUD 3.34 offline help (798 articles, extracted from the installer). It was checked against the online knowledge base in September 2026: the online text matches except for the revisions noted as "added from the online KB". Some facts are observed in real package scripts; those are marked (observed). Items the help does not settle are marked **UNVERIFIED**. zMUD behaviour is described only where cMUD keeps compatibility with it or deliberately differs from it (§17).
@@ -44,7 +44,7 @@ All of these can be changed per session (Preferences > Scripting > Special Chara
 | `&` | Database char | `&Field` = a field of the current record (`%rec`). In trigger patterns, `&var` captures into a variable (§9.1). |
 | `` ` `` | Line quote char | At the start of a line, sends the whole line to the MUD verbatim |
 
-The **Smart Command Line** preference (default on) lets text typed at the command line be sent verbatim when it does not look like a script. The help does not describe the checks; cMUD 3's change log does: a line that "doesn't compile and the first word isn't an alias or command" is "sent to the MUD verbatim instead of displaying the parse error message", and the smart command line "no longer strips spaces or quotes unless the first word on the command line is a valid alias (or command)" and keeps `&xxx` text. aMUD also treats `name:` as a window only when that window is open. This applies to the command line only, not to stored scripts.
+The **Smart Command Line** preference (default on) lets text typed at the command line be sent verbatim when it does not look like a script. The help does not describe the checks; cMUD 3's change log does: a line that "doesn't compile and the first word isn't an alias or command" is "sent to the MUD verbatim instead of displaying the parse error message", and the smart command line "no longer strips spaces or quotes unless the first word on the command line is a valid alias (or command)" and keeps `&xxx` text. azMUD also treats `name:` as a window only when that window is open. This applies to the command line only, not to stored scripts.
 
 ## 3. Lexical structure and statements
 
@@ -98,11 +98,11 @@ References expand at run time, when the statement or argument is evaluated. Prec
 | `%{name}` | Delimited predefined variable: `%{i}.corpse` (the braces end it, so `.corpse` is text: `1.corpse`). Without braces, `%i.corpse` means field `corpse` of record `i`. |
 | `%1`..`%99` | Alias, event or function arguments, or trigger captures (§9) |
 | `%-1`..`%-99` | "the parameter plus all text following it": `%-1` = all arguments, `%-2` = from the second argument on. `%params` / `%params(n)` are the function forms. |
-| `%0` | In an alias, the whole argument string. In a trigger, the captured text: empty for a pattern without parentheses, `%1` for `^PT2 (*)$` (VERIFIED in cMUD 3.34; aMUD joins several captures with spaces, UNVERIFIED). Use `%line` for the whole line. |
+| `%0` | In an alias, the whole argument string. In a trigger, the captured text: empty for a pattern without parentheses, `%1` for `^PT2 (*)$` (VERIFIED in cMUD 3.34; azMUD joins several captures with spaces, UNVERIFIED). Use `%line` for the whole line. |
 | `%t1`..`%t99` | Captures from any trigger state (multi-state triggers) |
 | `%x1`..`%x99` | Start/end column positions of the captures |
 | `$name` | Local variable or named parameter |
-| `&field` | Field of the current database record (`%rec.field`). cMUD 3.34 reads it even inside a word: with no database open `R&D` is `R` and `a&&b` is `a&` (VERIFIED); aMUD reads it only at the start of a word (`R&D` stays text) unless the cMUD Compatibility switch `CmudAmpersandFields` is on or the script is in a package that runs as cMUD. With no database open `%rec` is "" and `%rec.Num` the text `.Num` (VERIFIED in cMUD 3.34). Text sent to the MUD keeps `&field` while no database is open. |
+| `&field` | Field of the current database record (`%rec.field`). cMUD 3.34 reads it even inside a word: with no database open `R&D` is `R` and `a&&b` is `a&` (VERIFIED); azMUD reads it only at the start of a word (`R&D` stays text) unless the cMUD Compatibility switch `CmudAmpersandFields` is on or the script is in a package that runs as cMUD. With no database open `%rec` is "" and `%rec.Num` the text `.Num` (VERIFIED in cMUD 3.34). Text sent to the MUD keeps `&field` while no database is open. |
 | `%pat(n)` | Sub-pattern `n` captured by the last `=~`/`LIKE` expression. This replaces zMUD's `%%1`. |
 
 Rules:
@@ -134,21 +134,21 @@ Expressions appear in `(...)`, in `#IF`/`#WHILE`/`#UNTIL`/`#SWITCH` conditions, 
 | 6 | `\|\|`, `OR` (logical) |
 
 - Parentheses override precedence.
-- "If all parameters of the operation are numeric, then a numeric operation is used, otherwise a string operation is used." In cMUD 3.34 string comparisons are **case-sensitive**, by character code: `abc=ABC` is 0 and `"a"<"B"` is 0 (VERIFIED; zMUD ignored case, and cMUD's help says comparisons ignore case). aMUD ignores case (`OrdinalIgnoreCase`) unless the switch `CmudCaseCompare` is on; `#SWITCH`'s matching follows the same rule.
+- "If all parameters of the operation are numeric, then a numeric operation is used, otherwise a string operation is used." In cMUD 3.34 string comparisons are **case-sensitive**, by character code: `abc=ABC` is 0 and `"a"<"B"` is 0 (VERIFIED; zMUD ignored case, and cMUD's help says comparisons ignore case). azMUD ignores case (`OrdinalIgnoreCase`) unless the switch `CmudCaseCompare` is on; `#SWITCH`'s matching follows the same rule.
 - **A quoted literal is text, never a number** (VERIFIED in cMUD 3.34): `"2"*"3"` is 0 (text counts as 0; `"10"/"4"` is 0 too), `1+"2"` is `12`, `"1.5"+1` is `1.51`, `"2"=2.0` is 0 (the number as written) and `"10">"9"` is 0 (text). A value that comes from a variable is still a number when it reads as one: with `zn = "5"`, `@zn+1` is 6 and `@zn = 5` is true; `@zn > "10"` compares text.
 - Constants: `true` = 1 and `false` = 0, in any case (VERIFIED). `yes`, `no`, `on` and `off` are **not** constants in cMUD 3.34: they are words, so `#IF (no)` is true, `1 = yes` is 0, `yes+1` is `yes1` and `%if(1,yes,no)` is `yes`. Truthiness: 0 (also `"0"`, `0.0`) and the empty string are false; any other text, `" "` included, is true (VERIFIED).
 - `=~` gives the **position** of the match (`"abc" =~ "c"` is 3), 0 when it does not match (VERIFIED). cMUD 3.34 has no `!~` operator (a line using it does not compile).
 - **Short-circuit**: `AND`/`OR` stop evaluating once the result is known (help, "Expression optimization"). When the left side decides, the result is the left side itself: `abc or 0` is `abc`, `off or no` is `off`, `"" and 1` is ""; otherwise 1 or 0 (VERIFIED in cMUD 3.34).
-- **Truth of a whole number**: cMUD 3.34 tests only the low 32 bits of a whole number in a condition (and in `AND`, `OR` and `%if`), so there `#IF (4294967296)` is false, while `!4294967296` is 0 (VERIFIED). That is a bug: aMUD tests the whole 64-bit value, so any number that is not 0 is true (a deliberate difference). A profile can opt in to cMUD's test (Preferences › Scripting › cMUD Compatibility, `%pref(CmudTruth32,1)`).
-- **Constant folding** (cMUD 3.34; aMUD only with the switch `CmudFoldSums`, otherwise `+` is left to right and `abc+1+2` is `abc12`): numbers are worked out when the expression compiles, and a number added to a sum that ends in a number joins it: `abc+1+2` is `abc3`, `1+2+abc+3+4` is `3abc7`, `abc+1+2*3` is `abc7`. A variable is not a constant (`abc+@n+1` is `abc51` for n=5), and nothing is folded across `-` (`abc+1-2` is -2) (VERIFIED in cMUD 3.34).
-- **Arithmetic on text** (VERIFIED in cMUD 3.34): dividing by zero gives 0 (`5/0`, `5.0/0`, `%mod(5,0)`), with no error; `X - Y` is 0 when `Y` is not a number (`5-abc`, `7-"2"`), and a text `X` counts as 0 (`@zv-5` is -5 for zv = abc). aMUD makes dividing by zero a runtime error ("division by zero") unless `CmudDivideByZero` is on, and counts text as 0 on either side of `-` (`5-abc` is 5) unless `CmudTextSubtract` is on.
+- **Truth of a whole number**: cMUD 3.34 tests only the low 32 bits of a whole number in a condition (and in `AND`, `OR` and `%if`), so there `#IF (4294967296)` is false, while `!4294967296` is 0 (VERIFIED). That is a bug: azMUD tests the whole 64-bit value, so any number that is not 0 is true (a deliberate difference). A profile can opt in to cMUD's test (Preferences › Scripting › cMUD Compatibility, `%pref(CmudTruth32,1)`).
+- **Constant folding** (cMUD 3.34; azMUD only with the switch `CmudFoldSums`, otherwise `+` is left to right and `abc+1+2` is `abc12`): numbers are worked out when the expression compiles, and a number added to a sum that ends in a number joins it: `abc+1+2` is `abc3`, `1+2+abc+3+4` is `3abc7`, `abc+1+2*3` is `abc7`. A variable is not a constant (`abc+@n+1` is `abc51` for n=5), and nothing is folded across `-` (`abc+1-2` is -2) (VERIFIED in cMUD 3.34).
+- **Arithmetic on text** (VERIFIED in cMUD 3.34): dividing by zero gives 0 (`5/0`, `5.0/0`, `%mod(5,0)`), with no error; `X - Y` is 0 when `Y` is not a number (`5-abc`, `7-"2"`), and a text `X` counts as 0 (`@zv-5` is -5 for zv = abc). azMUD makes dividing by zero a runtime error ("division by zero") unless `CmudDivideByZero` is on, and counts text as 0 on either side of `-` (`5-abc` is 5) unless `CmudTextSubtract` is on.
 - **Words**: a word that starts with a letter goes on through a hyphen, so `abc-def` and `a-1` are text. A leading `.` makes a number in the middle of an expression (`2*.5` is 1), but an assignment value that starts with `.` is stored as written (`zr = .5+.5` stores `.5+.5`), and a condition that starts with `.` does not compile (`#IF (.5)`) (VERIFIED in cMUD 3.34).
-- **Text that is not an expression**: `zr = (1 & 0)` stores `1 & 0`, and in cMUD 3.34 such text loses the space before its first `|` (`zr = a b | c d | e` stores `a b| c d | e`) (VERIFIED). aMUD keeps the space unless `CmudBarSpace` is on.
+- **Text that is not an expression**: `zr = (1 & 0)` stores `1 & 0`, and in cMUD 3.34 such text loses the space before its first `|` (`zr = a b | c d | e` stores `a b| c d | e`) (VERIFIED). azMUD keeps the space unless `CmudBarSpace` is on.
 - **Lines that do not compile do not run.** cMUD compiles a whole line (or a setting's whole script) before it runs it, and runs none of it when that fails: an unknown function, an unknown `#command`, a `!` right after a value (`zr = abc !x`, which is why `"abc" !~ "z"` fails), an argument that is only an operator such as `=`, `=~`, `||` or `not` (`#VAR v 1 = yes`), a condition that starts with `.`. `#ALIAS` with such a body creates nothing. On the command line, a line whose first word is not a command or alias is sent to the MUD as typed instead (the smart command line) (VERIFIED in cMUD 3.34).
 - `AND`, `OR`, `XOR` and `NOT` are logical. Use `%bitand`, `%bitor`, `%bitxor`, `%bitnot` and `%bitshift` for bitwise operations.
 - In cMUD, `|` and `&` are **not** OR/AND (help, "AND OR operators changed"). `|` is the string-list separator. Inside a condition (#IF, #WHILE, #UNTIL) cMUD 3.34 still reads a single `&` or `|` as zMUD's AND and OR: `#IF (1 & 0)` is false, while `zr = 1 & 0` stores the text `1 & 0` (VERIFIED).
 - String literals inside expressions: `"text"`. `(@a = "blueberries")`.
-- Numbers: integers are **64-bit signed**; floats are double precision (help, "64-bit integers"). `5/2` = 2, `5.0/2` = 2.5. A variable typed Float forces float arithmetic. (cMUD 3.34 works out `+`, `-` and `*` in floating point once a whole-number result passes 2^53, so `9007199254740992+1` is `9007199254740992`, a result past 2^63 is 0, digits after the 17th print as zeros, and near the 64-bit limit it prints garbled digits such as `9223372036854772G00` (VERIFIED). aMUD keeps the numbers exact; the cMUD Compatibility switch `CmudBigNumbers` copies cMUD, except the garbled digits.)
+- Numbers: integers are **64-bit signed**; floats are double precision (help, "64-bit integers"). `5/2` = 2, `5.0/2` = 2.5. A variable typed Float forces float arithmetic. (cMUD 3.34 works out `+`, `-` and `*` in floating point once a whole-number result passes 2^53, so `9007199254740992+1` is `9007199254740992`, a result past 2^63 is 0, digits after the 17th print as zeros, and near the 64-bit limit it prints garbled digits such as `9223372036854772G00` (VERIFIED). azMUD keeps the numbers exact; the cMUD Compatibility switch `CmudBigNumbers` copies cMUD, except the garbled digits.)
 
 ### 5.2 Assignment semantics (help, "#VAR command", "Variables")
 
@@ -160,9 +160,9 @@ Expressions appear in `(...)`, in `#IF`/`#WHILE`/`#UNTIL`/`#SWITCH` conditions, 
 | `b = "@a+1"` | `@a+1` (literal) | String (literal) |
 | `b = %concat(...)` | the function result | Auto |
 
-cMUD 3.34 expands a stored function result again (VERIFIED): `zr = %upper("@zv")` stores `@zv`'s value, `zr = %upper("%1")` stores "", `%concat("@zv","x")` reads `@zvx`, and the end is trimmed; a quoted value (`zr = "@zv"`) is not. aMUD stores the result as returned unless the cMUD Compatibility switch `CmudReexpandResults` is on (or the script is in a package that runs as cMUD).
+cMUD 3.34 expands a stored function result again (VERIFIED): `zr = %upper("@zv")` stores `@zv`'s value, `zr = %upper("%1")` stores "", `%concat("@zv","x")` reads `@zvx`, and the end is trimmed; a quoted value (`zr = "@zv"`) is not. azMUD stores the result as returned unless the cMUD Compatibility switch `CmudReexpandResults` is on (or the script is in a package that runs as cMUD).
 
-cMUD 3.34 also changes a member that a braced list refers to (VERIFIED): `{X|@t.hp}` adds `X` to `t.hp` itself, so `t.hp` and the list are both `50|X` (`{X|@list.1}` makes item 1 `a|X`). aMUD only builds the list (`X|50`) unless the switch `CmudListInPlace` is on.
+cMUD 3.34 also changes a member that a braced list refers to (VERIFIED): `{X|@t.hp}` adds `X` to `t.hp` itself, so `t.hp` and the list are both `50|X` (`{X|@list.1}` makes item 1 `a|X`). azMUD only builds the list (`X|50`) unless the switch `CmudListInPlace` is on.
 
 A string list or record assigned from a braced literal becomes a list or record: `list = {a|b|c}`, `db = {name=Zugg|level=20}`. v3 is stricter here and requires `{}`, not `""`, around list values.
 
@@ -196,7 +196,7 @@ A string list or record assigned from a braced literal becomes a list or record:
 
 - `a/b/name`: relative to the current class, walking down.
 - `/name`: root class. `./name`: current class. `../name`: parent class. (zMUD had `/` and `./` the other way round.)
-- `//Package/Module/.../name` (two leading slashes): absolute path starting at a package or module, used in real packages (observed: `@//Mapper/Data/mapData`, `#t- {//Eventhandler/Triggers/Unsafe}`). In cMUD 3.34 it reaches only a package, module or window: `@//cls/var` is "" for an ordinary class `cls` (VERIFIED). aMUD also reaches an ordinary top-level class, unless the profile opts in to cMUD's rule (Preferences › Scripting › cMUD Compatibility, `%pref(CmudPackagePaths,1)`).
+- `//Package/Module/.../name` (two leading slashes): absolute path starting at a package or module, used in real packages (observed: `@//Mapper/Data/mapData`, `#t- {//Eventhandler/Triggers/Unsafe}`). In cMUD 3.34 it reaches only a package, module or window: `@//cls/var` is "" for an ordinary class `cls` (VERIFIED). azMUD also reaches an ordinary top-level class, unless the profile opts in to cMUD's rule (Preferences › Scripting › cMUD Compatibility, `%pref(CmudPackagePaths,1)`).
 - Read lookup: current class, then its parents up to the top of the package, then other *global* modules in the package, then *published* modules of other packages (help, "Classes").
 - **Assignment to an existing variable updates the nearest one in the parent chain.** `#VAR ./x` or `#NEWVAR` forces creation in the current class.
 - Variables in a disabled class are inaccessible unless you give the full path.
@@ -228,7 +228,7 @@ cMUD compiles zScript patterns to PCRE internally ("CMUD Patterns are compiled i
 | `%q` | like `%p`, but also matches at the start or end of the line |
 | `%t` | a direction command (one of the configured direction words) |
 | `%e` | the ESC character (for ANSI-colour patterns; needs the ANSI trigger option) |
-| `[range]` | one or more characters from the set: `[abc]`, `[a-c]`. Wildcards work inside: `^PT1 ([%w ]) end$` matches `PT1 ab cd end` with `%1` = `ab cd` (VERIFIED in cMUD 3.34; aMUD takes `%d %w %a %s %x %p`). |
+| `[range]` | one or more characters from the set: `[abc]`, `[a-c]`. Wildcards work inside: `^PT1 ([%w ]) end$` matches `PT1 ab cd end` with `%1` = `ab cd` (VERIFIED in cMUD 3.34; azMUD takes `%d %w %a %s %x %p`). |
 | `^` | anchors at the start of the line |
 | `$` | anchors at the end of the line. `$` on its own matches a blank line; `$` in the middle of a pattern matches a line boundary (multi-line pattern) |
 | `(pattern)` | capture into `%1..%99`, numbered by counting `(` from the left. Nesting is allowed. |
@@ -384,7 +384,7 @@ A trigger is a sequence of **states**. `#TRIGGER` creates state 0 and `#COND[ITI
 
 ## 17. zMUD compatibility: differences an importer must handle
 
-cMUD accepts most zMUD syntax. These are the deliberate differences (help, "Changes for zMUD users"). `zmud-to-cmud-changes.md` covers each one in detail and records which behaviour aMUD follows today.
+cMUD accepts most zMUD syntax. These are the deliberate differences (help, "Changes for zMUD users"). `zmud-to-cmud-changes.md` covers each one in detail and records which behaviour azMUD follows today.
 
 | Area | zMUD | cMUD |
 |---|---|---|

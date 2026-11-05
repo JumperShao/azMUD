@@ -1,12 +1,12 @@
 # The same auto-heal in Lua
 
-aMUD runs two scripting languages side by side: zScript, which cMUD players know, and Lua, a small general-purpose language. Every trigger, alias, alarm, event and button has a **Language** setting, and you can mix them freely in one session. In this tutorial you rewrite the [Auto-heal](auto-heal.md) trigger in Lua, so you can compare the two.
+azMUD runs two scripting languages side by side: zScript, which cMUD players know, and Lua, a small general-purpose language. Every trigger, alias, alarm, event and button has a **Language** setting, and you can mix them freely in one session. In this tutorial you rewrite the [Auto-heal](auto-heal.md) trigger in Lua, so you can compare the two.
 
 **You will build:** a trigger written in Lua that drinks a potion when your health is low, with the same cool-down and switch as the zScript version.
 
 ## What you need
 
-- aMUD open on a connected session. The steps use [Loopback Town](index.md#the-practice-world), as the Auto-heal tutorial does.
+- azMUD open on a connected session. The steps use [Loopback Town](index.md#the-practice-world), as the Auto-heal tutorial does.
 - If you made the zScript auto-heal, switch its trigger off first, or the two will both fire: choose **View › Triggers**, and untick the check box next to the trigger whose pattern starts `^<(%d)hp`.
 - You do not need to know Lua. Every line is explained.
 
@@ -40,16 +40,16 @@ It is the Auto-heal plan: three variables (`healat`, `healwait`, `autoheal`) and
 
     ```lua
     local hp = tonumber(matches[1])
-    amud.vars.hp = hp
+    azmud.vars.hp = hp
 
-    local healat = tonumber(amud.vars.healat) or 40
-    local waiting = tonumber(amud.vars.healwait) or 0
-    local enabled = tonumber(amud.vars.autoheal) or 0
+    local healat = tonumber(azmud.vars.healat) or 40
+    local waiting = tonumber(azmud.vars.healwait) or 0
+    local enabled = tonumber(azmud.vars.autoheal) or 0
 
     if hp < healat and waiting == 0 and enabled == 1 then
-      amud.send("quaff red")
-      amud.vars.healwait = 1
-      amud.after(10, function() amud.vars.healwait = 0 end)
+      azmud.send("quaff red")
+      azmud.vars.healwait = 1
+      azmud.after(10, function() azmud.vars.healwait = 0 end)
     end
     ```
 
@@ -63,13 +63,13 @@ Here is what each part does.
 | Lua | Meaning |
 |---|---|
 | `matches[1]` | the first `( )` part of the pattern, as text: your health. `tonumber` turns text into a number |
-| `amud.vars.hp = hp` | store it in the variable `hp`, the same as `#VAR hp %1` |
+| `azmud.vars.hp = hp` | store it in the variable `hp`, the same as `#VAR hp %1` |
 | `... or 40` | use 40 when the variable is empty |
 | `if ... then ... end` | do the lines between only when the condition is true |
-| `amud.send("quaff red")` | send a command to the MUD |
-| `amud.after(10, function() ... end)` | run the function once, in 10 seconds: the cool-down |
+| `azmud.send("quaff red")` | send a command to the MUD |
+| `azmud.after(10, function() ... end)` | run the function once, in 10 seconds: the cool-down |
 
-`amud` is the table of aMUD's own functions, and `matches` holds the trigger's captures. The [Lua guide](../scripting/index.md) lists them all.
+`azmud` is the table of azMUD's own functions, and `matches` holds the trigger's captures. The [Lua guide](../scripting/index.md) lists them all.
 
 ## Check it works
 
@@ -85,15 +85,15 @@ Here is what each part does.
 
 3. `#VAR autoheal 0` stops it.
 
-To try Lua without making a trigger, switch the command line to Lua with **Options › Lua Command Line** (Ctrl+` ). A **Lua** badge shows on the command line, and what you type runs as Lua. Type `amud.echo("hello", "bold red")` to see a line, or `amud.vars.hp` to read your health. Switch it off again the same way.
+To try Lua without making a trigger, switch the command line to Lua with **Options › Lua Command Line** (Ctrl+` ). A **Lua** badge shows on the command line, and what you type runs as Lua. Type `azmud.echo("hello", "bold red")` to see a line, or `azmud.vars.hp` to read your health. Switch it off again the same way.
 
 ### With GMCP
 
-On a MUD that sends GMCP vitals, the trigger can read them instead of parsing the prompt. aMUD keeps the latest data in a table called `gmcp`, and Aardwolf sends `char.vitals` before each prompt, so on a prompt trigger the table is already up to date. Replace the first two lines with:
+On a MUD that sends GMCP vitals, the trigger can read them instead of parsing the prompt. azMUD keeps the latest data in a table called `gmcp`, and Aardwolf sends `char.vitals` before each prompt, so on a prompt trigger the table is already up to date. Replace the first two lines with:
 
 ```lua
 local hp = tonumber(gmcp.char.vitals.hp)
-amud.vars.hp = hp
+azmud.vars.hp = hp
 ```
 
 Names are not case sensitive, so the same line works on IRE MUDs, which send `Char.Vitals`. The pattern only has to match your prompt line, however it looks.
@@ -104,16 +104,16 @@ Pattern: `^<(%d)hp (%d)m (%d)mv>`, Language: Lua, fires on prompt.
 
 ```lua
 local hp = tonumber(matches[1])
-amud.vars.hp = hp
+azmud.vars.hp = hp
 
-local healat = tonumber(amud.vars.healat) or 40
-local waiting = tonumber(amud.vars.healwait) or 0
-local enabled = tonumber(amud.vars.autoheal) or 0
+local healat = tonumber(azmud.vars.healat) or 40
+local waiting = tonumber(azmud.vars.healwait) or 0
+local enabled = tonumber(azmud.vars.autoheal) or 0
 
 if hp < healat and waiting == 0 and enabled == 1 then
-  amud.send("quaff red")
-  amud.vars.healwait = 1
-  amud.after(10, function() amud.vars.healwait = 0 end)
+  azmud.send("quaff red")
+  azmud.vars.healwait = 1
+  azmud.after(10, function() azmud.vars.healwait = 0 end)
 end
 ```
 

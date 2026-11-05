@@ -40,4 +40,4 @@ Aliases that turn a portal off in no-teleport rooms and back on.
 
 ## Differences from cMUD
 
-- Switching portals with Edit map off is aMUD's.
+- Switching portals with Edit map off is azMUD's.

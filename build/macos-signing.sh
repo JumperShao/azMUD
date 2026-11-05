@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A stable local code-signing identity for aMUD's macOS builds.
+# A stable local code-signing identity for azMUD's macOS builds.
 #
 #   build/macos-signing.sh create     make the identity (once; does nothing if it exists)
 #   build/macos-signing.sh show       print the identity's SHA-1 and where it lives
@@ -9,22 +9,22 @@
 # Why: an ad-hoc signature ("codesign -s -") is a new code identity for every build, so the macOS Keychain treats each
 # build as a different app and asks the user (for the login keychain's password) before it may read a password an
 # earlier build saved. A build signed with the same certificate every time keeps the same designated requirement
-# (identifier "com.amud.client" and certificate leaf = H"…"), so the Keychain trusts the next build as it did the last.
+# (identifier "com.azmud.client" and certificate leaf = H"…"), so the Keychain trusts the next build as it did the last.
 # That is the access list only: without an Apple Team ID each build is still a partition of its own (cdhash:…), so an
-# item a build saved through Security.framework asks once more for every new build. aMUD therefore reaches the Keychain
+# item a build saved through Security.framework asks once more for every new build. azMUD therefore reaches the Keychain
 # through /usr/bin/security by default (KeychainAccess = tool; SecurityToolCredentialStore), which no build is asked for.
 #
 # The identity is a self-signed code-signing certificate in a keychain of its own, outside the repository and outside
-# the login keychain: $AMUD_SIGNING_DIR (default ~/.aMUD-signing)/aMUD-signing.keychain-db, whose random password is in
+# the login keychain: $AZMUD_SIGNING_DIR (default ~/.azMUD-signing)/azMUD-signing.keychain-db, whose random password is in
 # keychain-password next to it (both readable only by you). The keychain is not added to your keychain search list.
 # It is not a Developer ID: Gatekeeper still treats the app as unidentified (right-click › Open the first time), and it
 # cannot be notarized. build/package-macos.sh uses it automatically when it exists (--adhoc turns that off).
 set -euo pipefail
 
-DIR="${AMUD_SIGNING_DIR:-$HOME/.aMUD-signing}"
-KEYCHAIN="$DIR/aMUD-signing.keychain-db"
+DIR="${AZMUD_SIGNING_DIR:-$HOME/.azMUD-signing}"
+KEYCHAIN="$DIR/azMUD-signing.keychain-db"
 PASSFILE="$DIR/keychain-password"
-NAME="aMUD Local Code Signing"
+NAME="azMUD Local Code Signing"
 
 password() { cat "$PASSFILE"; }
 
@@ -47,7 +47,7 @@ create() {
   mkdir -p "$DIR"
   chmod 700 "$DIR"
   local tmp saved
-  tmp="$(mktemp -d -t amud-signing)"
+  tmp="$(mktemp -d -t azmud-signing)"
   trap 'rm -rf "$tmp"' RETURN
   (umask 077; openssl rand -hex 24 > "$PASSFILE")
 

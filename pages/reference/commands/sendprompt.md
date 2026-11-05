@@ -17,7 +17,7 @@ trigger sees it. It is useful for MUD prompts that wait for a single key.
 
 ## Details
 
-- `#SENDPROMPT` and [[#SENDRAW]] are the same command in aMUD.
+- `#SENDPROMPT` and [[#SENDRAW]] are the same command in azMUD.
 - To end the text with a new line, add `%crlf`, or use [[#SEND]] or [[#CR]].
 
 ## Examples

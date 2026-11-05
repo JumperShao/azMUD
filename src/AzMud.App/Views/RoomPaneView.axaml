@@ -1,0 +1,144 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AzMud.App.ViewModels"
+             xmlns:mm="using:AzMud.Mapper.Model"
+             x:Class="AzMud.App.Views.RoomPaneView"
+             x:DataType="vm:RoomPaneViewModel"
+             Background="{DynamicResource PanelBackgroundBrush}">
+  <!-- cMUD 3's Room Properties docked (its Description page): the current room's name, description and notes beside the
+       compass that moves around the game, the key under it, and the room's exits. A draft, as in the Room Properties
+       window: Apply writes it (one undo step), Revert drops it; More… opens every page of the window. -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://AzMud.App/Styles/RoomPropertiesIcons.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="Button.pad">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="1" />
+      <Setter Property="CornerRadius" Value="15" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.pad PathIcon">
+      <Setter Property="Width" Value="13" />
+      <Setter Property="Height" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource ToolbarActiveBrush}" />
+    </Style>
+    <Style Selector="Button.pad:disabled PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+    <Style Selector="Button.pad.rose PathIcon">
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+    </Style>
+    <Style Selector="TextBlock.caption">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="TextBox.multi">
+      <Setter Property="AcceptsReturn" Value="True" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+    </Style>
+  </UserControl.Styles>
+
+  <Panel>
+    <TextBlock x:Name="EmptyText" Text="{Binding EmptyText}" IsVisible="{Binding HasNoRoom}" Classes="caption" FontSize="13"
+               HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="16" />
+    <DockPanel IsVisible="{Binding HasRoom}" Margin="10,8">
+      <!-- Apply / Revert, More… -->
+      <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+          <Button x:Name="MoreButton" Content="More…" Command="{Binding ShowPropertiesCommand}" ToolTip.Tip="Every page of Room Properties" />
+          <Button x:Name="RevertButton" Content="Revert" Command="{Binding RevertCommand}" ToolTip.Tip="Drops the changes not applied" />
+          <Button x:Name="ApplyButton" Content="Apply" Command="{Binding ApplyCommand}" Classes="accent" ToolTip.Tip="Writes the changes (one undo step); needs Edit map"
+                  ToolTip.ShowOnDisabled="True" />
+        </StackPanel>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock x:Name="HeldText" Text="{Binding HeldText}" Classes="caption" TextWrapping="Wrap"
+                     Foreground="{DynamicResource EditorWarningBrush}" IsVisible="{Binding IsHeld}" />
+          <TextBlock x:Name="ReadOnlyText" Text="{Binding ReadOnlyText}" Classes="caption" TextWrapping="Wrap"
+                     IsVisible="{Binding ReadOnlyText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+      </DockPanel>
+
+      <!-- The compass (cMUD 3: "a graphical compass that can be clicked on to move around the game"), the key and zone -->
+      <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0" Spacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <Grid x:Name="Compass" ColumnDefinitions="Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto">
+            <Button Classes="pad" x:Name="MoveNorthWest" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.NorthWest}" ToolTip.Tip="Northwest">
+              <PathIcon Data="{StaticResource RoomPadArrow}" RenderTransform="rotate(-45deg)" />
+            </Button>
+            <Button Grid.Column="1" Classes="pad" x:Name="MoveNorth" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.North}" ToolTip.Tip="North">
+              <PathIcon Data="{StaticResource RoomPadArrow}" />
+            </Button>
+            <Button Grid.Column="2" Classes="pad" x:Name="MoveNorthEast" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.NorthEast}" ToolTip.Tip="Northeast">
+              <PathIcon Data="{StaticResource RoomPadArrow}" RenderTransform="rotate(45deg)" />
+            </Button>
+            <Button Grid.Row="1" Classes="pad" x:Name="MoveWest" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.West}" ToolTip.Tip="West">
+              <PathIcon Data="{StaticResource RoomPadArrow}" RenderTransform="rotate(-90deg)" />
+            </Button>
+            <Button Grid.Row="1" Grid.Column="1" Classes="pad rose" x:Name="CenterButton" Command="{Binding CenterCommand}" ToolTip.Tip="Show the room on the map">
+              <PathIcon Data="{StaticResource RoomPadRose}" />
+            </Button>
+            <Button Grid.Row="1" Grid.Column="2" Classes="pad" x:Name="MoveEast" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.East}" ToolTip.Tip="East">
+              <PathIcon Data="{StaticResource RoomPadArrow}" RenderTransform="rotate(90deg)" />
+            </Button>
+            <Button Grid.Row="2" Classes="pad" x:Name="MoveSouthWest" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.SouthWest}" ToolTip.Tip="Southwest">
+              <PathIcon Data="{StaticResource RoomPadArrow}" RenderTransform="rotate(-135deg)" />
+            </Button>
+            <Button Grid.Row="2" Grid.Column="1" Classes="pad" x:Name="MoveSouth" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.South}" ToolTip.Tip="South">
+              <PathIcon Data="{StaticResource RoomPadArrow}" RenderTransform="rotate(180deg)" />
+            </Button>
+            <Button Grid.Row="2" Grid.Column="2" Classes="pad" x:Name="MoveSouthEast" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.SouthEast}" ToolTip.Tip="Southeast">
+              <PathIcon Data="{StaticResource RoomPadArrow}" RenderTransform="rotate(135deg)" />
+            </Button>
+          </Grid>
+          <StackPanel VerticalAlignment="Center" Spacing="2">
+            <Button Classes="pad" x:Name="MoveUp" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.Up}" ToolTip.Tip="Up">
+              <PathIcon Data="{StaticResource RoomPadUp}" />
+            </Button>
+            <Button Classes="pad" x:Name="MoveDown" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.Down}" ToolTip.Tip="Down">
+              <PathIcon Data="{StaticResource RoomPadDown}" />
+            </Button>
+          </StackPanel>
+        </StackPanel>
+        <TextBlock x:Name="KeyLabel" Text="{Binding KeyText}" HorizontalAlignment="Right" FontSize="13" ToolTip.Tip="The room's key" />
+        <TextBlock Text="{Binding ZoneText}" HorizontalAlignment="Right" Classes="caption" TextTrimming="CharacterEllipsis" MaxWidth="140" />
+        <TextBlock Text="Exits" Classes="caption" Margin="0,6,0,0" />
+        <ItemsControl x:Name="ExitList" ItemsSource="{Binding Exits}" MaxWidth="160">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:RoomPaneExit">
+              <TextBlock Text="{Binding Text}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <!-- The Description page: name and short name, description, notes -->
+      <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,120">
+        <TextBox x:Name="NameBox" Text="{Binding Name}" IsReadOnly="{Binding !CanEdit}" PlaceholderText="Room name" ToolTip.Tip="The room's name" />
+        <TextBox Grid.Column="1" x:Name="ShortNameBox" Text="{Binding ShortName}" IsReadOnly="{Binding !CanEdit}" PlaceholderText="Short name" Margin="6,0,0,0"
+                 ToolTip.Tip="The short name: the room's label, and an ID for #WALK and %roomid" />
+        <TextBox Grid.Row="1" Grid.ColumnSpan="2" x:Name="DescriptionBox" Classes="multi" Text="{Binding Description}" IsReadOnly="{Binding !CanEdit}" Margin="0,6,0,0"
+                 PlaceholderText="Description" />
+        <TextBox Grid.Row="2" Grid.ColumnSpan="2" x:Name="NotesBox" Classes="multi" Text="{Binding Notes}" IsReadOnly="{Binding !CanEdit}" Margin="0,6,0,0" Height="54"
+                 PlaceholderText="Notes" ToolTip.Tip="The room's notes" />
+      </Grid>
+    </DockPanel>
+  </Panel>
+</UserControl>

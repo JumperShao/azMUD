@@ -1,0 +1,281 @@
+<!--
+  All azMUD colours and brushes live here, per theme variant, so that alternative looks (e.g. a macOS-native
+  theme or a classic zMUD black console) can be added as another dictionary without touching views or controls.
+-->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <!-- MUD output console -->
+      <SolidColorBrush x:Key="MudOutputBackgroundBrush" Color="#FBFBFA" />
+      <SolidColorBrush x:Key="MudOutputForegroundBrush" Color="#2A2A2A" />
+      <SolidColorBrush x:Key="MudOutputLiveBackgroundBrush" Color="#F2F4F7" />
+      <SolidColorBrush x:Key="MudSelectionBrush" Color="#5C3A7BD5" />
+      <SolidColorBrush x:Key="MudLinkBrush" Color="#1565C0" />
+      <SolidColorBrush x:Key="MudSplitterBrush" Color="#C9CED6" />
+      <SolidColorBrush x:Key="MoreBelowBackgroundBrush" Color="#E61E6FD9" />
+      <SolidColorBrush x:Key="MoreBelowForegroundBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="MudSearchHighlightBrush" Color="#80F2C94C" />
+      <SolidColorBrush x:Key="MudCurrentMatchBrush" Color="#C0F58A1F" />
+
+      <!-- Session tabs, find bar, Lua command line, debugger -->
+      <SolidColorBrush x:Key="SessionTabBackgroundBrush" Color="#E4E4E4" />
+      <SolidColorBrush x:Key="SessionTabActiveBackgroundBrush" Color="#FBFBFA" />
+      <SolidColorBrush x:Key="SessionIconBackgroundBrush" Color="#2C5FB8" />
+      <SolidColorBrush x:Key="SessionIconForegroundBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="LuaAccentBrush" Color="#2C5FB8" />
+      <SolidColorBrush x:Key="ErrorForegroundBrush" Color="#C62828" />
+
+      <!-- Chrome -->
+      <SolidColorBrush x:Key="TitleBarBackgroundBrush" Color="#ECECEC" />
+      <SolidColorBrush x:Key="TitleBarForegroundBrush" Color="#3C3C3C" />
+      <SolidColorBrush x:Key="ToolbarIconBrush" Color="#6E6E6E" />
+      <SolidColorBrush x:Key="ToolbarActiveBrush" Color="#2C5FB8" />
+      <!-- The map panel's icon buttons: hover, pressed and checked (a tint of the accent). -->
+      <SolidColorBrush x:Key="MapToolHoverBrush" Color="#14000000" />
+      <SolidColorBrush x:Key="MapToolPressedBrush" Color="#26000000" />
+      <SolidColorBrush x:Key="MapToolCheckedBrush" Color="#1F2C5FB8" />
+      <SolidColorBrush x:Key="ChromeBorderBrush" Color="#D0D0D0" />
+      <SolidColorBrush x:Key="StatusBarBackgroundBrush" Color="#F0F0F0" />
+      <SolidColorBrush x:Key="StatusBarForegroundBrush" Color="#555555" />
+      <SolidColorBrush x:Key="InputAreaBackgroundBrush" Color="#F6F6F6" />
+      <SolidColorBrush x:Key="SubtleForegroundBrush" Color="#808080" />
+      <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#F7F7F7" />
+      <SolidColorBrush x:Key="ConnectedBrush" Color="#2EA043" />
+      <SolidColorBrush x:Key="ReconnectedBrush" Color="#C99A06" />
+      <SolidColorBrush x:Key="DisconnectedBrush" Color="#A0A0A0" />
+      <SolidColorBrush x:Key="ConnectionLostBrush" Color="#CF222E" />
+      <SolidColorBrush x:Key="UnreadBrush" Color="#1A7F37" />
+      <SolidColorBrush x:Key="PasswordModeBrush" Color="#D29922" />
+
+      <!-- Mapper -->
+      <SolidColorBrush x:Key="MapBackgroundBrush" Color="#FAFAF7" />
+      <SolidColorBrush x:Key="MapGridBrush" Color="#E3E3DE" />
+      <SolidColorBrush x:Key="MapForegroundBrush" Color="#707070" />
+      <!-- Map drawing (AzMud.Mapper.UI.MapTheme), unless the profile uses cMUD colours or the map defines its own -->
+      <SolidColorBrush x:Key="MapLabelBrush" Color="#2A2A2A" />
+      <SolidColorBrush x:Key="MapLineBrush" Color="#3C3C3C" />
+      <SolidColorBrush x:Key="MapRoomBorderBrush" Color="#4A4A4A" />
+      <SolidColorBrush x:Key="MapRoomFillBrush" Color="#C8C8C4" />
+      <SolidColorBrush x:Key="MapShadowBrush" Color="#C9C9C4" />
+      <SolidColorBrush x:Key="MapPathBrush" Color="#E07A10" />
+      <SolidColorBrush x:Key="MapChipBrush" Color="#E6E8EC" />
+
+      <!-- Settings kinds (tree badges) -->
+      <SolidColorBrush x:Key="KindClassBrush" Color="#C9A227" />
+      <SolidColorBrush x:Key="KindAliasBrush" Color="#2F7ED8" />
+      <SolidColorBrush x:Key="KindTriggerBrush" Color="#D9534F" />
+      <SolidColorBrush x:Key="KindVariableBrush" Color="#8E5CC7" />
+      <SolidColorBrush x:Key="KindAlarmBrush" Color="#E08A1E" />
+      <SolidColorBrush x:Key="KindMacroBrush" Color="#2BA58A" />
+      <SolidColorBrush x:Key="KindButtonBrush" Color="#5A6ACF" />
+      <SolidColorBrush x:Key="KindEventBrush" Color="#C2458E" />
+      <SolidColorBrush x:Key="KindPathBrush" Color="#6C8F2E" />
+      <SolidColorBrush x:Key="KindFunctionBrush" Color="#1F8FA8" />
+      <SolidColorBrush x:Key="KindMenuBrush" Color="#9A6B3F" />
+      <SolidColorBrush x:Key="KindTabWordBrush" Color="#5D7A99" />
+      <SolidColorBrush x:Key="KindDirectionBrush" Color="#3E8E5E" />
+      <SolidColorBrush x:Key="KindLocationBrush" Color="#2456C8" />
+      <SolidColorBrush x:Key="KindOtherBrush" Color="#7A7A7A" />
+
+      <!-- Package editor -->
+      <SolidColorBrush x:Key="EditorHeaderBackgroundBrush" Color="#E9EEF6" />
+      <SolidColorBrush x:Key="EditorHeaderForegroundBrush" Color="#1F3A5F" />
+      <SolidColorBrush x:Key="EditorAccentBrush" Color="#2F6FD0" />
+      <SolidColorBrush x:Key="EditorTabActiveBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="EditorFilterCheckedBrush" Color="#D6E4FA" />
+      <SolidColorBrush x:Key="EditorModifiedBrush" Color="#D08A10" />
+      <SolidColorBrush x:Key="EditorNoticeBackgroundBrush" Color="#FFF4D6" />
+      <SolidColorBrush x:Key="EditorNoticeForegroundBrush" Color="#6A4B00" />
+      <SolidColorBrush x:Key="EditorMatchBrush" Color="#2E8B3E" />
+      <SolidColorBrush x:Key="EditorNoMatchBrush" Color="#C62828" />
+      <SolidColorBrush x:Key="EditorWarningBrush" Color="#C77700" />
+      <!-- Script editor: the matching brace, the indentation guides, the parameter hint under the editor, folding markers -->
+      <SolidColorBrush x:Key="ScriptBraceMatchBrush" Color="#502F6FD0" />
+      <SolidColorBrush x:Key="ScriptBraceMismatchBrush" Color="#60C62828" />
+      <SolidColorBrush x:Key="ScriptIndentGuideBrush" Color="#26000000" />
+      <SolidColorBrush x:Key="ScriptHintBackgroundBrush" Color="#EEF2F8" />
+      <SolidColorBrush x:Key="ScriptHintForegroundBrush" Color="#2A3A50" />
+      <SolidColorBrush x:Key="WizardPart0Brush" Color="#F6A623" />
+      <SolidColorBrush x:Key="WizardPart1Brush" Color="#4AA3DF" />
+      <SolidColorBrush x:Key="WizardPart2Brush" Color="#7DC35B" />
+      <SolidColorBrush x:Key="WizardPart3Brush" Color="#D46BC4" />
+      <SolidColorBrush x:Key="WizardPart4Brush" Color="#E8694A" />
+      <SolidColorBrush x:Key="WizardPart5Brush" Color="#9C8CE0" />
+      <!-- Dock chrome (Dock.Avalonia's Fluent theme tokens, see Styles/Dock.axaml) -->
+      <SolidColorBrush x:Key="DockSurfaceWorkbenchBrush" Color="#ECECEC" />
+      <SolidColorBrush x:Key="DockSurfaceSidebarBrush" Color="#F0F0F0" />
+      <SolidColorBrush x:Key="DockSurfaceEditorBrush" Color="#FBFBFA" />
+      <SolidColorBrush x:Key="DockSurfacePanelBrush" Color="#F7F7F7" />
+      <SolidColorBrush x:Key="DockSurfaceHeaderBrush" Color="#E6E6E6" />
+      <SolidColorBrush x:Key="DockSurfaceHeaderActiveBrush" Color="#DCE6F7" />
+      <SolidColorBrush x:Key="DockBorderSubtleBrush" Color="#D0D0D0" />
+      <SolidColorBrush x:Key="DockBorderStrongBrush" Color="#B8B8B8" />
+      <SolidColorBrush x:Key="DockSeparatorBrush" Color="#D0D0D0" />
+      <SolidColorBrush x:Key="DockSplitterIdleBrush" Color="#D6D9DE" />
+      <SolidColorBrush x:Key="DockSplitterHoverBrush" Color="#2C5FB8" />
+      <SolidColorBrush x:Key="DockSplitterDragBrush" Color="#2C5FB8" />
+      <SolidColorBrush x:Key="DockTabBackgroundBrush" Color="#00000000" />
+      <SolidColorBrush x:Key="DockTabHoverBackgroundBrush" Color="#E2E2E2" />
+      <SolidColorBrush x:Key="DockTabActiveBackgroundBrush" Color="#DCE6F7" />
+      <SolidColorBrush x:Key="DockTabActiveIndicatorBrush" Color="#2C5FB8" />
+      <SolidColorBrush x:Key="DockTabForegroundBrush" Color="#3C3C3C" />
+      <SolidColorBrush x:Key="DockTabSelectedForegroundBrush" Color="#1F4F9E" />
+      <SolidColorBrush x:Key="DockTabActiveForegroundBrush" Color="#1A1A1A" />
+      <SolidColorBrush x:Key="DockTabCloseHoverBackgroundBrush" Color="#D0D6E0" />
+      <SolidColorBrush x:Key="DockDocumentTabStripBackgroundBrush" Color="#ECECEC" />
+      <SolidColorBrush x:Key="DockDocumentTabSelectedForegroundBrush" Color="#1A1A1A" />
+      <SolidColorBrush x:Key="DockDocumentTabPointerOverForegroundBrush" Color="#1A1A1A" />
+      <SolidColorBrush x:Key="DockDocumentContentBorderBrush" Color="#D0D0D0" />
+      <SolidColorBrush x:Key="DockTargetIndicatorBrush" Color="#2C5FB8" />
+      <SolidColorBrush x:Key="DockChromeButtonForegroundBrush" Color="#555555" />
+      <SolidColorBrush x:Key="DockChromeButtonHoverBackgroundBrush" Color="#DDDDDD" />
+      <SolidColorBrush x:Key="DockChromeButtonPressedBackgroundBrush" Color="#CCCCCC" />
+      <SolidColorBrush x:Key="DockChromeButtonDangerHoverBrush" Color="#E5A0A0" />
+      <SolidColorBrush x:Key="DockWindowChromeBackgroundBrush" Color="#FBFBFA" />
+      <SolidColorBrush x:Key="DockWindowChromeBorderBrush" Color="#D0D0D0" />
+      <SolidColorBrush x:Key="DockWindowChromeTitleBarBackgroundBrush" Color="#ECECEC" />
+      <SolidColorBrush x:Key="DockWindowChromeForegroundBrush" Color="#3C3C3C" />
+      <SolidColorBrush x:Key="DockApplicationAccentBrushLow" Color="#2C5FB8" />
+      <SolidColorBrush x:Key="DockApplicationAccentBrushMed" Color="#3D72CC" />
+      <SolidColorBrush x:Key="DockApplicationAccentBrushHigh" Color="#6D98E0" />
+      <SolidColorBrush x:Key="DockApplicationAccentBrushIndicator" Color="#2C5FB8" />
+      <SolidColorBrush x:Key="DockApplicationAccentForegroundBrush" Color="#FFFFFF" />
+    </ResourceDictionary>
+
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="MudOutputBackgroundBrush" Color="#141414" />
+      <SolidColorBrush x:Key="MudOutputForegroundBrush" Color="#C8C8C8" />
+      <SolidColorBrush x:Key="MudOutputLiveBackgroundBrush" Color="#1B1E23" />
+      <SolidColorBrush x:Key="MudSelectionBrush" Color="#704A8FE7" />
+      <SolidColorBrush x:Key="MudLinkBrush" Color="#6CB6FF" />
+      <SolidColorBrush x:Key="MudSplitterBrush" Color="#3A3F47" />
+      <SolidColorBrush x:Key="MoreBelowBackgroundBrush" Color="#E62F6FD0" />
+      <SolidColorBrush x:Key="MoreBelowForegroundBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="MudSearchHighlightBrush" Color="#70C9A227" />
+      <SolidColorBrush x:Key="MudCurrentMatchBrush" Color="#C0E07A10" />
+
+      <SolidColorBrush x:Key="SessionTabBackgroundBrush" Color="#262626" />
+      <SolidColorBrush x:Key="SessionTabActiveBackgroundBrush" Color="#141414" />
+      <SolidColorBrush x:Key="SessionIconBackgroundBrush" Color="#3A6FC8" />
+      <SolidColorBrush x:Key="SessionIconForegroundBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="LuaAccentBrush" Color="#5A8FE8" />
+      <SolidColorBrush x:Key="ErrorForegroundBrush" Color="#FF6B6B" />
+
+      <SolidColorBrush x:Key="TitleBarBackgroundBrush" Color="#2B2B2B" />
+      <SolidColorBrush x:Key="TitleBarForegroundBrush" Color="#D6D6D6" />
+      <SolidColorBrush x:Key="ToolbarIconBrush" Color="#9AA0A8" />
+      <SolidColorBrush x:Key="ToolbarActiveBrush" Color="#6EA8FE" />
+      <SolidColorBrush x:Key="MapToolHoverBrush" Color="#1AFFFFFF" />
+      <SolidColorBrush x:Key="MapToolPressedBrush" Color="#2AFFFFFF" />
+      <SolidColorBrush x:Key="MapToolCheckedBrush" Color="#296EA8FE" />
+      <SolidColorBrush x:Key="ChromeBorderBrush" Color="#3A3A3A" />
+      <SolidColorBrush x:Key="StatusBarBackgroundBrush" Color="#232323" />
+      <SolidColorBrush x:Key="StatusBarForegroundBrush" Color="#A8A8A8" />
+      <SolidColorBrush x:Key="InputAreaBackgroundBrush" Color="#1E1E1E" />
+      <SolidColorBrush x:Key="SubtleForegroundBrush" Color="#8A8A8A" />
+      <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#252525" />
+      <SolidColorBrush x:Key="ConnectedBrush" Color="#3FB950" />
+      <SolidColorBrush x:Key="ReconnectedBrush" Color="#E3B341" />
+      <SolidColorBrush x:Key="DisconnectedBrush" Color="#6E6E6E" />
+      <SolidColorBrush x:Key="ConnectionLostBrush" Color="#F85149" />
+      <SolidColorBrush x:Key="UnreadBrush" Color="#56D364" />
+      <SolidColorBrush x:Key="PasswordModeBrush" Color="#E3B341" />
+
+      <SolidColorBrush x:Key="MapBackgroundBrush" Color="#161616" />
+      <SolidColorBrush x:Key="MapGridBrush" Color="#2A2A2A" />
+      <SolidColorBrush x:Key="MapForegroundBrush" Color="#8A8A8A" />
+      <SolidColorBrush x:Key="MapLabelBrush" Color="#D0D0D0" />
+      <SolidColorBrush x:Key="MapLineBrush" Color="#A8A8A8" />
+      <SolidColorBrush x:Key="MapRoomBorderBrush" Color="#0C0C0C" />
+      <SolidColorBrush x:Key="MapRoomFillBrush" Color="#8E8E8A" />
+      <SolidColorBrush x:Key="MapShadowBrush" Color="#444444" />
+      <SolidColorBrush x:Key="MapPathBrush" Color="#FF9A30" />
+      <SolidColorBrush x:Key="MapChipBrush" Color="#33373D" />
+
+      <SolidColorBrush x:Key="KindClassBrush" Color="#D4AF37" />
+      <SolidColorBrush x:Key="KindAliasBrush" Color="#4A90E2" />
+      <SolidColorBrush x:Key="KindTriggerBrush" Color="#E5625E" />
+      <SolidColorBrush x:Key="KindVariableBrush" Color="#A57FE0" />
+      <SolidColorBrush x:Key="KindAlarmBrush" Color="#F0A040" />
+      <SolidColorBrush x:Key="KindMacroBrush" Color="#3CC4A2" />
+      <SolidColorBrush x:Key="KindButtonBrush" Color="#7B89E8" />
+      <SolidColorBrush x:Key="KindEventBrush" Color="#DB6BAA" />
+      <SolidColorBrush x:Key="KindPathBrush" Color="#8DB84A" />
+      <SolidColorBrush x:Key="KindFunctionBrush" Color="#3FB3CC" />
+      <SolidColorBrush x:Key="KindMenuBrush" Color="#C08A57" />
+      <SolidColorBrush x:Key="KindTabWordBrush" Color="#7F9CBB" />
+      <SolidColorBrush x:Key="KindDirectionBrush" Color="#56B07A" />
+      <SolidColorBrush x:Key="KindLocationBrush" Color="#5A86E8" />
+      <SolidColorBrush x:Key="KindOtherBrush" Color="#8A8A8A" />
+
+      <SolidColorBrush x:Key="EditorHeaderBackgroundBrush" Color="#1F2A3A" />
+      <SolidColorBrush x:Key="EditorHeaderForegroundBrush" Color="#D8E6FA" />
+      <SolidColorBrush x:Key="EditorAccentBrush" Color="#5A8FE8" />
+      <SolidColorBrush x:Key="EditorTabActiveBrush" Color="#141414" />
+      <SolidColorBrush x:Key="EditorFilterCheckedBrush" Color="#2B3D59" />
+      <SolidColorBrush x:Key="EditorModifiedBrush" Color="#F0A040" />
+      <SolidColorBrush x:Key="EditorNoticeBackgroundBrush" Color="#3A3020" />
+      <SolidColorBrush x:Key="EditorNoticeForegroundBrush" Color="#F2D48A" />
+      <SolidColorBrush x:Key="EditorMatchBrush" Color="#3FB950" />
+      <SolidColorBrush x:Key="EditorNoMatchBrush" Color="#FF6B6B" />
+      <SolidColorBrush x:Key="EditorWarningBrush" Color="#E3B341" />
+      <!-- Script editor: the matching brace, the indentation guides, the parameter hint under the editor, folding markers -->
+      <SolidColorBrush x:Key="ScriptBraceMatchBrush" Color="#605A8FE8" />
+      <SolidColorBrush x:Key="ScriptBraceMismatchBrush" Color="#70E05050" />
+      <SolidColorBrush x:Key="ScriptIndentGuideBrush" Color="#2EFFFFFF" />
+      <SolidColorBrush x:Key="ScriptHintBackgroundBrush" Color="#1E2633" />
+      <SolidColorBrush x:Key="ScriptHintForegroundBrush" Color="#C8D6EA" />
+      <SolidColorBrush x:Key="WizardPart0Brush" Color="#C98410" />
+      <SolidColorBrush x:Key="WizardPart1Brush" Color="#2F7FBF" />
+      <SolidColorBrush x:Key="WizardPart2Brush" Color="#4F9A33" />
+      <SolidColorBrush x:Key="WizardPart3Brush" Color="#A9479A" />
+      <SolidColorBrush x:Key="WizardPart4Brush" Color="#C04E30" />
+      <SolidColorBrush x:Key="WizardPart5Brush" Color="#6E5EC0" />
+      <SolidColorBrush x:Key="DockSurfaceWorkbenchBrush" Color="#2B2B2B" />
+      <SolidColorBrush x:Key="DockSurfaceSidebarBrush" Color="#232323" />
+      <SolidColorBrush x:Key="DockSurfaceEditorBrush" Color="#141414" />
+      <SolidColorBrush x:Key="DockSurfacePanelBrush" Color="#1E1E1E" />
+      <SolidColorBrush x:Key="DockSurfaceHeaderBrush" Color="#2B2B2B" />
+      <SolidColorBrush x:Key="DockSurfaceHeaderActiveBrush" Color="#2E3A50" />
+      <SolidColorBrush x:Key="DockBorderSubtleBrush" Color="#3A3A3A" />
+      <SolidColorBrush x:Key="DockBorderStrongBrush" Color="#4A4A4A" />
+      <SolidColorBrush x:Key="DockSeparatorBrush" Color="#3A3A3A" />
+      <SolidColorBrush x:Key="DockSplitterIdleBrush" Color="#2E3238" />
+      <SolidColorBrush x:Key="DockSplitterHoverBrush" Color="#5A8FE8" />
+      <SolidColorBrush x:Key="DockSplitterDragBrush" Color="#5A8FE8" />
+      <SolidColorBrush x:Key="DockTabBackgroundBrush" Color="#00000000" />
+      <SolidColorBrush x:Key="DockTabHoverBackgroundBrush" Color="#333333" />
+      <SolidColorBrush x:Key="DockTabActiveBackgroundBrush" Color="#2E3A50" />
+      <SolidColorBrush x:Key="DockTabActiveIndicatorBrush" Color="#5A8FE8" />
+      <SolidColorBrush x:Key="DockTabForegroundBrush" Color="#C8C8C8" />
+      <SolidColorBrush x:Key="DockTabSelectedForegroundBrush" Color="#8DB4F2" />
+      <SolidColorBrush x:Key="DockTabActiveForegroundBrush" Color="#F0F0F0" />
+      <SolidColorBrush x:Key="DockTabCloseHoverBackgroundBrush" Color="#44506A" />
+      <SolidColorBrush x:Key="DockDocumentTabStripBackgroundBrush" Color="#232323" />
+      <SolidColorBrush x:Key="DockDocumentTabSelectedForegroundBrush" Color="#F0F0F0" />
+      <SolidColorBrush x:Key="DockDocumentTabPointerOverForegroundBrush" Color="#F0F0F0" />
+      <SolidColorBrush x:Key="DockDocumentContentBorderBrush" Color="#3A3A3A" />
+      <SolidColorBrush x:Key="DockTargetIndicatorBrush" Color="#5A8FE8" />
+      <SolidColorBrush x:Key="DockChromeButtonForegroundBrush" Color="#B0B0B0" />
+      <SolidColorBrush x:Key="DockChromeButtonHoverBackgroundBrush" Color="#3A3A3A" />
+      <SolidColorBrush x:Key="DockChromeButtonPressedBackgroundBrush" Color="#474747" />
+      <SolidColorBrush x:Key="DockChromeButtonDangerHoverBrush" Color="#8A3A3A" />
+      <SolidColorBrush x:Key="DockWindowChromeBackgroundBrush" Color="#141414" />
+      <SolidColorBrush x:Key="DockWindowChromeBorderBrush" Color="#3A3A3A" />
+      <SolidColorBrush x:Key="DockWindowChromeTitleBarBackgroundBrush" Color="#2B2B2B" />
+      <SolidColorBrush x:Key="DockWindowChromeForegroundBrush" Color="#D6D6D6" />
+      <SolidColorBrush x:Key="DockApplicationAccentBrushLow" Color="#3D6FC4" />
+      <SolidColorBrush x:Key="DockApplicationAccentBrushMed" Color="#5A8FE8" />
+      <SolidColorBrush x:Key="DockApplicationAccentBrushHigh" Color="#86ACEE" />
+      <SolidColorBrush x:Key="DockApplicationAccentBrushIndicator" Color="#5A8FE8" />
+      <SolidColorBrush x:Key="DockApplicationAccentForegroundBrush" Color="#FFFFFF" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+
+  <x:Double x:Key="TitleBarHeight">52</x:Double>
+  <!-- macOS: the compact title bar (Room Properties, the package editor, floating panels). The traffic lights sit about
+       18 points down in a window's extended title bar; a 36-point header centres its contents on them. -->
+  <x:Double x:Key="CompactTitleBarHeight">36</x:Double>
+  <x:Double x:Key="StatusBarHeight">24</x:Double>
+</ResourceDictionary>

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Draws the aMUD placeholder app icon with the standard library only (no Pillow, no numpy).
+"""Draws the azMUD placeholder app icon with the standard library only (no Pillow, no numpy).
 
 The icon is a macOS-style rounded square with a dark blue gradient, three lines of "MUD output" in ANSI-like
 colours and an amber prompt chevron with a cursor. Every shape is a signed distance field, so each size is drawn
 directly at its resolution (no resampling) and the edges are anti-aliased.
 
 Writes, next to this script:
-  aMUD.iconset/     the PNGs iconutil turns into aMUD.icns (macOS: iconutil -c icns aMUD.iconset)
-  aMUD.ico          Windows icon (PNG-compressed entries, 16-256 px)
-  png/aMUD-<n>.png  Linux hicolor sizes (16-512) and the 1024 px master
+  azMUD.iconset/     the PNGs iconutil turns into azMUD.icns (macOS: iconutil -c icns azMUD.iconset)
+  azMUD.ico          Windows icon (PNG-compressed entries, 16-256 px)
+  png/azMUD-<n>.png  Linux hicolor sizes (16-512) and the 1024 px master
 
 Usage: python3 build/icon/make-icon.py        (build/package-macos.sh runs iconutil afterwards)
 """
@@ -188,16 +188,16 @@ def main():
         pngs[s] = png_bytes(s, render(s))
         print(f"rendered {s}x{s}")
 
-    iconset = os.path.join(HERE, "aMUD.iconset")
+    iconset = os.path.join(HERE, "azMUD.iconset")
     for base in (16, 32, 128, 256, 512):
         write(os.path.join(iconset, f"icon_{base}x{base}.png"), pngs[base])
         write(os.path.join(iconset, f"icon_{base}x{base}@2x.png"), pngs[base * 2])
 
-    write(os.path.join(HERE, "aMUD.ico"), ico_bytes([(s, pngs[s]) for s in (16, 24, 32, 48, 64, 128, 256)]))
+    write(os.path.join(HERE, "azMUD.ico"), ico_bytes([(s, pngs[s]) for s in (16, 24, 32, 48, 64, 128, 256)]))
 
     for s in (16, 24, 32, 48, 64, 128, 256, 512, 1024):
-        write(os.path.join(HERE, "png", f"aMUD-{s}.png"), pngs[s])
-    print("wrote aMUD.iconset/, aMUD.ico and png/")
+        write(os.path.join(HERE, "png", f"azMUD-{s}.png"), pngs[s])
+    print("wrote azMUD.iconset/, azMUD.ico and png/")
 
 
 if __name__ == "__main__":

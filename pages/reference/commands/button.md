@@ -36,7 +36,7 @@ commands. With a caption and commands, it creates or changes a button.
 
 The positional order is: `id|number`, `caption`, `commands`, `on-caption`, `off-command`, `value`, `variable`,
 `bitmap`, `autosize`, `width`, `height`, `autopos`, `top`, `left`, `off-color`, `on-color`, `kind`, `margin`, `class`,
-`options`, `tooltip`, `id`, `panel`. This is the form aMUD writes when it exports settings.
+`options`, `tooltip`, `id`, `panel`. This is the form azMUD writes when it exports settings.
 
 ## Details
 

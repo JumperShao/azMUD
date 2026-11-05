@@ -37,5 +37,5 @@ Marks the room at the location `Maze1` Force Entry.
 
 ## Differences from cMUD
 
-- cMUD keeps this mark as 64 added to the number [[%roomkind]] returns. `%roomforceentry` is aMUD's way to read and set
+- cMUD keeps this mark as 64 added to the number [[%roomkind]] returns. `%roomforceentry` is azMUD's way to read and set
   it on its own.

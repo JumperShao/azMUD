@@ -1,7 +1,7 @@
 # Aliases
 
 An alias is a name you type on the command line that runs other commands. Define `kk` as `kill %1;kick %1`, type
-`kk orc`, and aMUD sends `kill orc` and `kick orc`.
+`kk orc`, and azMUD sends `kill orc` and `kick orc`.
 
 ## Make an alias
 

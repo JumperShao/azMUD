@@ -69,5 +69,5 @@ The first line makes an alarm that fires every 5 seconds; the second changes it 
 
 ## Differences from cMUD
 
-- cMUD shows the time pattern unexpanded and expands it internally. aMUD expands variables in the pattern once, when the
+- cMUD shows the time pattern unexpanded and expands it internally. azMUD expands variables in the pattern once, when the
   alarm is created, and stores the result. To change the time later, use [[%alarm]] or `#ALARM id {timepattern}`.

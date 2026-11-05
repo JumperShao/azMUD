@@ -24,9 +24,9 @@ From a script or the command line, [[#LOG]] does the same:
 #LOG session.html new      start a fresh HTML log
 ```
 
-With no file name aMUD makes a dated file name. A relative name is in the session's `logs` folder,
-`sessions/<session>/logs/` in your settings folder (`~/.aMUD` on macOS, `%USERPROFILE%\.aMUD` on Windows,
-`~/.local/share/amud` on Linux). An absolute path goes where you say. If the file
+With no file name azMUD makes a dated file name. A relative name is in the session's `logs` folder,
+`sessions/<session>/logs/` in your settings folder (`~/.azMUD` on macOS, `%USERPROFILE%\.azMUD` on Windows,
+`~/.local/share/azmud` on Linux). An absolute path goes where you say. If the file
 cannot be opened, an error says so and nothing is logged.
 
 To add text of your own to a log, use [[#WRITELOG]]. To keep one line out of the log, use [[#GAGLOG]] in a trigger.
@@ -61,7 +61,7 @@ A log is written line by line and flushed at once, so a crash does not lose it.
 ## Read a log
 
 **File › View Log…** opens a `.log`, `.txt`, `.ans` or `.htm`/`.html` file read only, with its colours, links that open in
-the browser, and Find (++cmd+f++ or ++ctrl+f++). It reads aMUD's logs, and the HTML logs of cMUD and zMUD.
+the browser, and Find (++cmd+f++ or ++ctrl+f++). It reads azMUD's logs, and the HTML logs of cMUD and zMUD.
 
 ## Examples
 

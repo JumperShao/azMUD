@@ -47,5 +47,5 @@ Clears the caption of the `hp` gauge.
 
 ## Differences from cMUD
 
-- cMUD's gauges are buttons on the button bar, with a silver background. aMUD shows them in the status strip by default,
+- cMUD's gauges are buttons on the button bar, with a silver background. azMUD shows them in the status strip by default,
   with a dark grey background.

@@ -29,5 +29,5 @@ Shows `5`, the number of characters in the text of the number.
 
 ## Differences from cMUD
 
-- cMUD's help says quotes are added around the value. aMUD returns a plain string, and the result still counts as
+- cMUD's help says quotes are added around the value. azMUD returns a plain string, and the result still counts as
   a string, so no quotes show.

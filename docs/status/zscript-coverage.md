@@ -1,7 +1,7 @@
 # zScript engine coverage (cMUD 3.34)
 
-Generated from the command and function tables of `src/AMud.ZScript` by `tests/AMud.ZScript.Tests/CoverageDocumentTests.cs`
-(run the tests with `AMUD_UPDATE_COVERAGE=1` to regenerate). Every documented command and function is listed; the
+Generated from the command and function tables of `src/AzMud.ZScript` by `tests/AzMud.ZScript.Tests/CoverageDocumentTests.cs`
+(run the tests with `AZMUD_UPDATE_COVERAGE=1` to regenerate). Every documented command and function is listed; the
 lists come from cMUD's internal syntax table (`docs/reference/zscript-commands.md`, `docs/reference/zscript-functions.md`).
 
 Status:
@@ -17,8 +17,8 @@ Status:
 | Commands | 242 | 1 | 7 | 0 | 250 |
 | Functions | 219 | 3 | 9 | 0 | 231 |
 
-Language features (parser and interpreter) are covered by the tests in `tests/AMud.ZScript.Tests`; see
-`src/AMud.ZScript/README.md` for the design and the documented deviations from cMUD.
+Language features (parser and interpreter) are covered by the tests in `tests/AzMud.ZScript.Tests`; see
+`src/AzMud.ZScript/README.md` for the design and the documented deviations from cMUD.
 
 ## Commands
 
@@ -275,14 +275,14 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | #YESNO | #YE | implemented |  |
 | #ZONE | #ZONE | implemented |  |
 
-### aMUD command extensions
+### azMUD command extensions
 
 | Command | Notes |
 |---|---|
 | #ELSE | `#ELSE {cmds}` after an `#IF` |
 | #ELSEIF | `#ELSEIF (cond) {cmds}` after an `#IF` |
 | #GMCP | same as `#SENDGMCP` |
-| #CLAUDE | `#CLAUDE [text]`: the Claude assistant's pane, with an optional message for Claude (aMUD's own) |
+| #CLAUDE | `#CLAUDE [text]`: the Claude assistant's pane, with an optional message for Claude (azMUD's own) |
 | #RUN |  |
 | #ROOMKIND |  |
 | #UNROOMKIND |  |
@@ -375,7 +375,7 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | %getglobal | implemented |  |
 | %grep | implemented |  |
 | %gsl | n/a | GSL is Simutronics' retired proprietary protocol (current Simutronics games use their XML protocol); it is not documented, so no client can decode it |
-| %handle | partial | always 0: native window handles (HWND) only exist on Windows; zMUD plugins used them and aMUD has no plugin API |
+| %handle | partial | always 0: native window handles (HWND) only exist on Windows; zMUD plugins used them and azMUD has no plugin API |
 | %hexcolor | implemented |  |
 | %hexnum | implemented |  |
 | %hexstr | implemented |  |
@@ -524,13 +524,13 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | %zonenum | implemented |  |
 | %zonevnum | implemented |  |
 
-### aMUD function extensions
+### azMUD function extensions
 
 | Function | Notes |
 |---|---|
-| %connected | aMUD extension: 1 if the session is connected |
-| %date | aMUD extension (zMUD compatibility): the date, formatted like %time (default: short date) |
-| %reverse | aMUD extension: reverses a string |
+| %connected | azMUD extension: 1 if the session is connected |
+| %date | azMUD extension (zMUD compatibility): the date, formatted like %time (default: short date) |
+| %reverse | azMUD extension: reverses a string |
 | %roomdonotenter | Do Not Enter: paths avoid the room unless it is where they go (its cost is 2147483647); a second argument (1 or 0) sets it (Edit map) |
 | %roomforceentry | Force Entry: a move into the room is accepted without waiting for its room text; a second argument (1 or 0) sets it (Edit map) |
 | %roomkindcolor | a room type's colour; a second argument sets it (a colour name, #RRGGBB or a number; empty: none) (Edit map) |
@@ -540,7 +540,7 @@ Language features (parser and interpreter) are covered by the tests in `tests/AM
 | %roomkinds | the map's room types as a database variable, number=name (%db(%roomkinds(), 64) is type 64's name) |
 | %roompause | Pause when speedwalking: a walk that reaches the room pauses there until #STEP; a second argument (1 or 0) sets it (Edit map) |
 | %roomtype | a room's type, by number or name (the map's types, any number); a second argument sets it (Edit map). Never Force Entry or Do Not Enter |
-| %trunc | aMUD extension (zMUD compatibility): same as %int |
+| %trunc | azMUD extension (zMUD compatibility): same as %int |
 | %isdefined | same as `%defined` |
 
 ## Predefined variables

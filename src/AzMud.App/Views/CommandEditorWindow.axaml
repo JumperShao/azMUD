@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AzMud.App.ViewModels"
+        x:Class="AzMud.App.Views.CommandEditorWindow"
+        x:DataType="vm:CommandEditorViewModel"
+        Title="Command Editor"
+        Width="720" Height="460" MinWidth="360" MinHeight="200"
+        WindowStartupLocation="CenterOwner">
+  <!-- cMUD's command editor (Ctrl-Shift-Enter on the command line): the command line's text in a large editor; Send
+       (Ctrl-Shift-Enter again) sends it, a line per command, and closes; Cancel keeps the command line as it was. -->
+  <DockPanel Margin="12">
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+        <Button x:Name="CancelButton" Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
+        <Button x:Name="SendButton" Content="Send" Command="{Binding SendCommand}" Classes="accent"
+                ToolTip.Tip="Send the text to the MUD, a line per command, and close" />
+      </StackPanel>
+      <TextBlock Classes="detail" VerticalAlignment="Center" Text="{x:Static vm:CommandEditorViewModel.SendKeyHint}" />
+    </DockPanel>
+    <TextBox x:Name="EditorBox" Text="{Binding Text}" AcceptsReturn="True" TextWrapping="Wrap"
+             FontFamily="{DynamicResource MonospaceFontFamily}"
+             ScrollViewer.VerticalScrollBarVisibility="Auto" />
+  </DockPanel>
+</Window>

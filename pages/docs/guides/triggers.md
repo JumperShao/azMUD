@@ -102,7 +102,7 @@ argument, separated by `|`.
 | **ID** | an id before the pattern | A short name for [[#T+]], [[#T-]], [[#STATE]] and [[#CONDITION]]. |
 | **Priority** | `pri=n` | Triggers with a smaller number are tested first. |
 
-**Prompts.** A prompt is a line without a line ending. aMUD treats text as a prompt when the MUD sends a go-ahead or
+**Prompts.** A prompt is a line without a line ending. azMUD treats text as a prompt when the MUD sends a go-ahead or
 end-of-record marker, or after 250 milliseconds with nothing more. A prompt trigger therefore needs **Trigger on prompt**:
 
 ```
@@ -222,7 +222,7 @@ Heal at low hit points, using a prompt:
 #TRIGGER {^<(%d)hp (%d)mana>} {#VAR hp %1;#VAR mana %2;#IF (@hp < 100) {cast 'cure light'}} "" "prompt"
 ```
 
-Log in when the MUD asks (aMUD's AutoLog can set this up for you):
+Log in when the MUD asks (azMUD's AutoLog can set this up for you):
 
 ```
 #TRIGGER {^Username:} {#CH}

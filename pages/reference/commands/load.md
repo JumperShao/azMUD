@@ -15,7 +15,7 @@ To run a script file instead, use [[#READ]].
 
 | Parameter | Description |
 |---|---|
-| `filename` | The package file, in the session's data folder. If there is no such file, aMUD loads the package of that name from your library of packages instead. |
+| `filename` | The package file, in the session's data folder. If there is no such file, azMUD loads the package of that name from your library of packages instead. |
 
 ## Details
 

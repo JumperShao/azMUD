@@ -1,0 +1,38 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AzMud.App.ViewModels"
+        x:Class="AzMud.App.Views.PackagePropertiesWindow"
+        x:DataType="vm:PackagePropertiesViewModel"
+        Title="Package Properties"
+        Width="540" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <!--
+    cMUD's Package Properties (Edit › Package Properties): the package's name, version and description, and its file at the
+    bottom. Save Changes makes them unsaved edits of the package editor; Cancel leaves them.
+  -->
+  <StackPanel Margin="18" Spacing="8">
+    <TextBlock Classes="detail" Text="{Binding Kind}" TextWrapping="Wrap" />
+    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="8" Margin="0,4,0,0">
+      <TextBlock Classes="fieldLabel" Text="Name:" VerticalAlignment="Center" />
+      <TextBox Grid.Column="1" Name="PackageNameBox" Text="{Binding Name}"
+               ToolTip.Tip="The package's name (its tab shows it; the modules and windows inside keep their own names)" />
+      <TextBlock Grid.Row="1" Classes="fieldLabel" Text="Version:" VerticalAlignment="Center" />
+      <TextBox Grid.Row="1" Grid.Column="1" Name="PackageVersionBox" Text="{Binding Version}" Width="160" HorizontalAlignment="Left" PlaceholderText="1.0" />
+      <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Description:" VerticalAlignment="Top" Margin="0,5,0,0" />
+      <TextBox Grid.Row="2" Grid.Column="1" Name="PackageDescriptionBox" Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap"
+               MinHeight="72" MaxHeight="160" PlaceholderText="What the package does" />
+    </Grid>
+    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4" IsVisible="{Binding HasMode}">
+      <TextBlock Classes="fieldLabel" Text="Scripts run with:" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" Name="PackageModeBox" ItemsSource="{Binding Modes}" SelectedIndex="{Binding ModeIndex}" MinWidth="200"
+                ToolTip.Tip="cMUD 3.34 behaviour turns on every switch of the cMUD Compatibility preferences page for this package's scripts" />
+      <TextBlock Grid.Row="1" Grid.Column="1" Classes="detail" Text="{Binding ModeNote}" TextWrapping="Wrap" />
+    </Grid>
+    <TextBlock Classes="detail" Text="{Binding Details}" TextWrapping="Wrap" Margin="0,4,0,0" />
+    <SelectableTextBlock Classes="detail" Text="{Binding File, StringFormat='File: {0}'}" TextWrapping="Wrap" IsVisible="{Binding HasFile}" />
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,8,0,0">
+      <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
+      <Button Content="Save Changes" Command="{Binding SaveCommand}" IsDefault="True" Classes="accent" />
+    </StackPanel>
+  </StackPanel>
+</Window>

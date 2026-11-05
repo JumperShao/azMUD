@@ -1,5 +1,5 @@
 ---
-summary: "Adds code to the Microsoft Script Control. Not available in aMUD."
+summary: "Adds code to the Microsoft Script Control. Not available in azMUD."
 syntax:
   - "#SCRIPT [script [language]]"
 categories: [Other languages]
@@ -7,7 +7,7 @@ related: ["#LUA", "#SS", "#CALL"]
 ---
 
 In cMUD, `#SCRIPT` added VBScript (or JScript) code to Microsoft's Script Control, which `#MSS` could then run. That
-control is a Windows-only component, so it cannot exist in aMUD.
+control is a Windows-only component, so it cannot exist in azMUD.
 
 ## Details
 

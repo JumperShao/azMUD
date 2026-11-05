@@ -1,7 +1,7 @@
 # Events
 
 An event handler is a script that runs when something happens: you connect, you enter a room, a walk ends, a GMCP message
-arrives. aMUD raises these events for you, and your own scripts can raise events of their own to tell other scripts that
+arrives. azMUD raises these events for you, and your own scripts can raise events of their own to tell other scripts that
 something happened. Events replace zMUD's special aliases such as `atconnect`.
 
 Several handlers can listen to the same event, in different classes or packages, and all of them run.
@@ -31,7 +31,7 @@ makes a second handler.
 An event's arguments arrive as `%1`, `%2` and so on, `%-1` and `%params` for all of them, and as named parameters if you
 declared them in the **Params** box or after the name: `OnKill($target)`.
 
-## Events aMUD raises
+## Events azMUD raises
 
 | Event | When it is raised, and its arguments |
 |---|---|
@@ -56,7 +56,7 @@ declared them in the **Params** box or after the name: `OnKill($target)`.
 
 The room argument of the mapper events is the room's key (or its number, depending on the map's room mode). The mapper
 events are described in the [mapper guide](../mapper/index.md). `onGMCP`, `gmcp.<Package>`, `onMSDP`, `onMSSP`,
-`onZoneEnter` and the three `onWalk…` events beyond `onWalkEnd` are aMUD's own additions: cMUD does not have them.
+`onZoneEnter` and the three `onWalk…` events beyond `onWalkEnd` are azMUD's own additions: cMUD does not have them.
 
 !!! note "Maze and pause walks"
     A walk that stops at a maze or pauses in a Pause room waits for you. It continues with [[#STEP]] (or

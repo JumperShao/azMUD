@@ -4,8 +4,8 @@ zMUD keeps a character's settings (aliases, triggers, variables, macros, classes
 preferences in one binary file per character, `<character>.MUD`. `DEFAULT.MUD` is loaded first for every character and
 `GLOBAL.MUD` holds the global settings (zMUD manual, "Settings Files"). Child windows have their own file
 (`Tells.mud` for a window called Tells). cMUD converts a `.MUD` to a `.pkg` when it is set as a session's file or
-opened in the package editor (cMUD help, "Importing zMUD files"); aMUD reads it directly
-(`src/AMud.Import/ZMud/ZMudSettingsFile.cs`, converted by `ZMudSettingsReader.cs`).
+opened in the package editor (cMUD help, "Importing zMUD files"); azMUD reads it directly
+(`src/AzMud.Import/ZMud/ZMudSettingsFile.cs`, converted by `ZMudSettingsReader.cs`).
 
 Nothing about this format is published. Everything below was reverse-engineered from the six `.MUD` files in the
 official zMUD 7.21 installer (`zmud721.exe`, NSIS; kept locally in `references/downloads/zmud721`, not redistributed):
@@ -28,7 +28,7 @@ sample or none distinguishes it), UNKNOWN.
 
 ## 1. Encoding
 
-- Little-endian. Text is Windows ANSI (aMUD decodes it as Latin-1).
+- Little-endian. Text is Windows ANSI (azMUD decodes it as Latin-1).
 - A **string** is a `UInt16` length, the characters, and a `00` byte, except that an empty string is just `00 00`
   (VERIFIED: every string in the six files).
 - A **list** is written in one of three ways (VERIFIED):
@@ -89,7 +89,7 @@ Empty lists are a single `00` (or `00 00` for the macros).
 
 ## 5. Records
 
-`??` marks an option byte with a known meaning; the other bytes have the value shown in every sample, and aMUD notes
+`??` marks an option byte with a known meaning; the other bytes have the value shown in every sample, and azMUD notes
 any other value as an "unverified bits" import message, so a file that uses them can be decoded later.
 
 ### 5.1 Class
@@ -198,10 +198,10 @@ After the last button comes `02` (VERIFIED in every file, with or without button
 After the status line `Sample.mud` has a `UInt16` count of child windows (3) with their names and settings files
 (`tell`, `tell.MUD`), two 16-colour tables (`TColor`), the speed menu (`Kill %selword` / `kill %selword`), the colour
 codes (`&+F`, `&-B`, `&=FB`, `&n`), tab completion (`look`), the database module (`Sample.mdb`, `sample.dbd`), a
-second copy of the special characters, and preferences. The other files have parts of this. aMUD does not read them
+second copy of the special characters, and preferences. The other files have parts of this. azMUD does not read them
 and says so in an import message.
 
-## 7. How aMUD converts it
+## 7. How azMUD converts it
 
 `ZMudSettingsReader` builds the settings as cMUD's zMUD import does (cMUD help, "Changes for zMUD users"):
 

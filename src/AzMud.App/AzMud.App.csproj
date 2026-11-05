@@ -1,0 +1,83 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <!--
+    Packaging (see build/ and the "Building and packaging" section of the top-level README). The version comes from
+    Directory.Build.props. RuntimeIdentifiers is deliberately not set: it would make every restore download the
+    runtime packs of every platform; the package scripts pass -r instead.
+  -->
+  <PropertyGroup Label="Packaging">
+    <AssemblyTitle>azMUD</AssemblyTitle>
+    <ApplicationIcon>..\..\build\icon\azMUD.ico</ApplicationIcon>
+    <!-- ReadyToRun (precompiled) code: startup 2.6 s -> 1.5 s on Apple Silicon, about +20% size. Only affects dotnet publish -r. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <!--
+      Trimming: 139 MB -> 91 MB (osx-arm64, with ReadyToRun). Everything the app loads is trim-safe: the libraries are
+      IsAotCompatible, JSON uses source-generated contexts or JsonNode, and the trim analyzer runs on every build so a
+      new reflection use is a build warning (CI treats warnings as errors). Set only for publish: PublishTrimmed also
+      switches off runtime features such as hot reload (MetadataUpdaterSupport) for plain builds.
+      Opt out with -p:PublishTrimmed=false (what the package scripts' no-trim option passes).
+    -->
+    <PublishTrimmed Condition="'$(PublishTrimmed)' == '' And '$(_IsPublishing)' == 'true'">true</PublishTrimmed>
+    <TrimMode>full</TrimMode>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <!-- Also for debug runs, so reflection-based System.Text.Json fails in development as it would in the trimmed app. -->
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <!-- The libraries' XML documentation is not needed at run time. -->
+    <PublishDocumentationFile>false</PublishDocumentationFile>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Assets/azMUD.png is a copy of build/icon/png/azMUD-256.png: the window icon on Windows and Linux. -->
+    <AvaloniaResource Include="Assets\**" />
+    <!-- The command reference (#HELP, Help › Command Reference) is docs/reference, embedded. -->
+    <EmbeddedResource Include="..\..\docs\guide\azmud-user-guide.md" LogicalName="Help.azmud-user-guide.md" />
+    <EmbeddedResource Include="..\..\docs\reference\zscript-commands.md" LogicalName="Help.zscript-commands.md" />
+    <EmbeddedResource Include="..\..\docs\reference\zscript-functions.md" LogicalName="Help.zscript-functions.md" />
+    <EmbeddedResource Include="..\..\docs\reference\zscript-language.md" LogicalName="Help.zscript-language.md" />
+    <EmbeddedResource Include="..\..\docs\reference\zmud-mapper.md" LogicalName="Help.zmud-mapper.md" />
+    <!-- The Lua API, for Claude's get_reference only (Claude/ClaudeReference.cs). -->
+    <EmbeddedResource Include="..\AzMud.Lua\README.md" LogicalName="Claude.lua-api.md" />
+    <!-- Spell checking off macOS: Hunspell with SCOWL's en_US dictionary (licence: Spelling/Dictionaries/LICENSE-en_US.txt). -->
+    <EmbeddedResource Include="Spelling\Dictionaries\en_US.dic" LogicalName="Spelling.en_US.dic" />
+    <EmbeddedResource Include="Spelling\Dictionaries\en_US.aff" LogicalName="Spelling.en_US.aff" />
+    <None Include="Spelling\Dictionaries\LICENSE-en_US.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.3" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.3" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.3" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.3" />
+    <PackageReference Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <!-- Docking and floating panels (map, named windows, status strip, button bar, debugger). See Docking/. -->
+    <PackageReference Include="Dock.Avalonia" Version="12.1.0.6" />
+    <PackageReference Include="Dock.Avalonia.Themes.Fluent" Version="12.1.0.6" />
+    <PackageReference Include="Dock.Model.Mvvm" Version="12.1.0.6" />
+    <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3">
+      <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
+      <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="WeCantSpell.Hunspell" Version="7.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AzMud.Core\AzMud.Core.csproj" />
+    <ProjectReference Include="..\AzMud.Client\AzMud.Client.csproj" />
+    <ProjectReference Include="..\AzMud.Import\AzMud.Import.csproj" />
+    <ProjectReference Include="..\AzMud.Mapper\AzMud.Mapper.csproj" />
+    <ProjectReference Include="..\AzMud.Mapper.UI\AzMud.Mapper.UI.csproj" />
+    <ProjectReference Include="..\AzMud.ZScript\AzMud.ZScript.csproj" />
+    <ProjectReference Include="..\AzMud.Lua\AzMud.Lua.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AzMud.App.Tests" />
+  </ItemGroup>
+</Project>

@@ -44,4 +44,4 @@ Shows the first word of the current line.
 
 ## Differences from cMUD
 
-- With the default delimiter a run of spaces is one separator: `%word("a  b",2)` is `b`. cMUD 3.34 counts every single space, so word 2 is the empty word between the two spaces. aMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **String functions' edge cases** (`CmudStringQuirks`) on, and in a package that runs as cMUD.
+- With the default delimiter a run of spaces is one separator: `%word("a  b",2)` is `b`. cMUD 3.34 counts every single space, so word 2 is the empty word between the two spaces. azMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **String functions' edge cases** (`CmudStringQuirks`) on, and in a package that runs as cMUD.

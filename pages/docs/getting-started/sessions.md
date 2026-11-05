@@ -4,7 +4,7 @@ A session is one saved connection together with its settings. Most players keep 
 
 ## One session per character
 
-Create a session for each character (see [Your first session](first-session.md)). Each one gets its own folder in the `sessions/` folder of your settings folder (`~/.aMUD/sessions/` on macOS; see [Where your settings live](installing.md#where-your-settings-live)), holding:
+Create a session for each character (see [Your first session](first-session.md)). Each one gets its own folder in the `sessions/` folder of your settings folder (`~/.azMUD/sessions/` on macOS; see [Where your settings live](installing.md#where-your-settings-live)), holding:
 
 - its connection details, aliases, triggers, variables and other settings;
 - its map;
@@ -33,7 +33,7 @@ To start a new character from an existing one, select the session and choose **D
 | **Open Offline** | Opens the selected session without connecting |
 | **Connect** | Opens the selected session in a new tab and connects |
 
-Each session can have an **icon** (an image file, shown at 32 by 32; **Browse…** picks one) and **notes**, which appear under the list when the session is selected. Under the list, aMUD also shows when you last connected and your total time on the session.
+Each session can have an **icon** (an image file, shown at 32 by 32; **Browse…** picks one) and **notes**, which appear under the list when the session is selected. Under the list, azMUD also shows when you last connected and your total time on the session.
 
 ### Folders
 
@@ -44,7 +44,7 @@ Folders keep a long list tidy, for example one per game.
 - Double-click a folder to open it. Right-click a folder to rename or delete it. Deleting a folder moves its sessions and folders up one level; it does not delete them.
 - A new session goes into the folder you are looking at.
 
-Folders exist only in aMUD's list. They do not change the session folders on disk.
+Folders exist only in azMUD's list. They do not change the session folders on disk.
 
 ## Several sessions at once
 
@@ -60,7 +60,7 @@ Sessions can also talk to each other from scripts. `name:command` sends a comman
 
 A **package** is a bundle of settings (aliases, triggers, macros, variables and so on) that you can load into a session. cMUD and zMUD users will know them as `.pkg` files. The same package can be loaded into any number of sessions, which is the way to share one set of scripts between your characters.
 
-aMUD keeps shared packages in its **package library**, the `packages/` folder of your settings folder. A session lists the packages it uses and loads them when it opens.
+azMUD keeps shared packages in its **package library**, the `packages/` folder of your settings folder. A session lists the packages it uses and loads them when it opens.
 
 To work with packages, open the package editor (**Settings** on the toolbar, or **View › All Settings**). Its **Package** drop-down picks which package you are editing, and the **Packages ▾** button has:
 
@@ -71,21 +71,21 @@ To work with packages, open the package editor (**Settings** on the toolbar, or 
 | **Library ▾** | Lists the library, with a **Load** button for each package |
 | ▲ and ▼ | Move the selected package in the session's package list. This is the load order. |
 | **Unload** | Takes the package out of this session |
-| **Export…** | Writes the selected class or package out as a cMUD `.pkg`, cMUD XML or aMUD `.json` file |
+| **Export…** | Writes the selected class or package out as a cMUD `.pkg`, cMUD XML or azMUD `.json` file |
 
 The same thing is available from a script: [[#LOAD]] loads a package, and [[#UNLOAD]] unloads one.
 
 !!! warning "A shared package is shared"
-    When you edit a setting that lives in a shared package, **Save** writes the change back to the package. The first time in a run, aMUD copies the old file beside it as a backup (`<name>_bak<ext>`). Every other session that uses the package gets the change the next time it loads the package. The package's tab and its settings say that it is shared. If you want a change for one character only, put the setting in that session's own settings instead of in the package.
+    When you edit a setting that lives in a shared package, **Save** writes the change back to the package. The first time in a run, azMUD copies the old file beside it as a backup (`<name>_bak<ext>`). Every other session that uses the package gets the change the next time it loads the package. The package's tab and its settings say that it is shared. If you want a change for one character only, put the setting in that session's own settings instead of in the package.
 
 Packages loaded into a session are not saved into the session's own settings. They are loaded again from the library each time.
 
 ## Protecting a session
 
-If you share a computer, tick **Prompt for password** in a session's details. aMUD then asks for the password before the session can be opened, edited, duplicated or deleted. The session's details stay hidden in the list behind **Unlock…** until you enter it. See [Your first session](first-session.md#passwords-and-the-keychain).
+If you share a computer, tick **Prompt for password** in a session's details. azMUD then asks for the password before the session can be opened, edited, duplicated or deleted. The session's details stay hidden in the list behind **Unlock…** until you enter it. See [Your first session](first-session.md#passwords-and-the-keychain).
 
 ## Backing up and moving sessions
 
-A session folder is self-contained: the paths inside it are relative. To back a session up, or to move it to another computer, copy its folder from `sessions/` in your settings folder (`~/.aMUD/sessions/` on macOS, `%USERPROFILE%\.aMUD\sessions\` on Windows, `~/.local/share/amud/sessions/` on Linux). Passwords are not in the folder, so enter them again on the new machine.
+A session folder is self-contained: the paths inside it are relative. To back a session up, or to move it to another computer, copy its folder from `sessions/` in your settings folder (`~/.azMUD/sessions/` on macOS, `%USERPROFILE%\.azMUD\sessions\` on Windows, `~/.local/share/azmud/sessions/` on Linux). Passwords are not in the folder, so enter them again on the new machine.
 
-To back up everything, copy the whole settings folder (on Linux, the `amud` folders under `~/.local/share` and `~/.config`).
+To back up everything, copy the whole settings folder (on Linux, the `azmud` folders under `~/.local/share` and `~/.config`).

@@ -1,0 +1,413 @@
+<!--
+  The look of the Preferences window and Map Preferences (cMUD's two preferences windows): the colours, the category
+  list, the scope segments, the tab strip, the blocks of rows and their editors. Included by both windows
+  (<StyleInclude Source="/Styles/PreferenceWindow.axaml" />); every colour and style here applies inside them only.
+  Window.mac (macOS: the client area extends under the title bar) and Window.narrow (the larger editors go under their
+  label) are set by the windows' code-behind (PreferenceWindowChrome).
+-->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:styles="using:AzMud.App.Styles">
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <styles:PreferenceIcons />
+      </ResourceDictionary.MergedDictionaries>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="PrefsBackgroundBrush" Color="#17181A" />
+          <SolidColorBrush x:Key="PrefsChromeBrush" Color="#1D1E21" />
+          <SolidColorBrush x:Key="PrefsHairlineBrush" Color="#2A2C30" />
+          <SolidColorBrush x:Key="PrefsCardBrush" Color="#1F2124" />
+          <SolidColorBrush x:Key="PrefsCardBorderBrush" Color="#2B2D32" />
+          <SolidColorBrush x:Key="PrefsSeparatorBrush" Color="#282A2E" />
+          <SolidColorBrush x:Key="PrefsHoverBrush" Color="#232529" />
+          <SolidColorBrush x:Key="PrefsSelectedBrush" Color="#243248" />
+          <SolidColorBrush x:Key="PrefsSelectedForegroundBrush" Color="#A8C7F7" />
+          <SolidColorBrush x:Key="PrefsAccentBrush" Color="#5A8FE8" />
+          <SolidColorBrush x:Key="PrefsForegroundBrush" Color="#E2E3E6" />
+          <SolidColorBrush x:Key="PrefsMutedBrush" Color="#9398A1" />
+          <SolidColorBrush x:Key="PrefsFaintBrush" Color="#62676F" />
+          <SolidColorBrush x:Key="PrefsSegmentTrackBrush" Color="#141517" />
+          <SolidColorBrush x:Key="PrefsSegmentCheckedBrush" Color="#2E3136" />
+          <SolidColorBrush x:Key="PrefsEditedBrush" Color="#E3A33F" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="PrefsBackgroundBrush" Color="#F5F5F7" />
+          <SolidColorBrush x:Key="PrefsChromeBrush" Color="#ECECEF" />
+          <SolidColorBrush x:Key="PrefsHairlineBrush" Color="#D9D9DE" />
+          <SolidColorBrush x:Key="PrefsCardBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="PrefsCardBorderBrush" Color="#E0E0E5" />
+          <SolidColorBrush x:Key="PrefsSeparatorBrush" Color="#EBEBEF" />
+          <SolidColorBrush x:Key="PrefsHoverBrush" Color="#F4F5F8" />
+          <SolidColorBrush x:Key="PrefsSelectedBrush" Color="#DCE6F7" />
+          <SolidColorBrush x:Key="PrefsSelectedForegroundBrush" Color="#1F4F9E" />
+          <SolidColorBrush x:Key="PrefsAccentBrush" Color="#2F6FD0" />
+          <SolidColorBrush x:Key="PrefsForegroundBrush" Color="#1E1F22" />
+          <SolidColorBrush x:Key="PrefsMutedBrush" Color="#62666E" />
+          <SolidColorBrush x:Key="PrefsFaintBrush" Color="#9A9DA4" />
+          <SolidColorBrush x:Key="PrefsSegmentTrackBrush" Color="#E2E2E7" />
+          <SolidColorBrush x:Key="PrefsSegmentCheckedBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="PrefsEditedBrush" Color="#C77700" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <!-- Chrome: the list, the page's header and the button bar -->
+  <Style Selector="Border.prefsSidebar">
+    <Setter Property="Background" Value="{DynamicResource PrefsChromeBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrefsHairlineBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,1,0" />
+  </Style>
+  <!-- The title bar's parts (the list's top, the page's header): the height of the main window's, room for the traffic
+       lights on macOS -->
+  <Style Selector="Border.titleSpace">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Height" Value="4" />
+  </Style>
+  <Style Selector="Window.mac Border.titleSpace">
+    <Setter Property="Height" Value="{DynamicResource TitleBarHeight}" />
+  </Style>
+  <Style Selector="Border.pageHeader">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Height" Value="{DynamicResource TitleBarHeight}" />
+    <Setter Property="Padding" Value="28,4,24,0" />
+  </Style>
+  <Style Selector="Window.mac Border.pageHeader">
+    <Setter Property="Padding" Value="28,0,24,0" />
+  </Style>
+  <Style Selector="Border.prefsButtons">
+    <Setter Property="Background" Value="{DynamicResource PrefsChromeBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrefsHairlineBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="16,10" />
+  </Style>
+  <Style Selector="Border.prefsButtons Button">
+    <Setter Property="MinWidth" Value="76" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.pageTitle">
+    <Setter Property="FontSize" Value="19" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource PrefsForegroundBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="TextBlock.hint">
+    <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <!-- The search box -->
+  <Style Selector="TextBox.search">
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="4,5,8,5" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <!-- The category list (cMUD's column of icons and names) -->
+  <Style Selector="ListBox.prefsCategories">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="8,0,8,8" />
+  </Style>
+  <Style Selector="ListBox.prefsCategories ListBoxItem">
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="Margin" Value="0,1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Foreground" Value="{DynamicResource PrefsForegroundBrush}" />
+  </Style>
+  <Style Selector="ListBox.prefsCategories ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="ListBox.prefsCategories ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PrefsHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource PrefsForegroundBrush}" />
+  </Style>
+  <Style Selector="ListBox.prefsCategories ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.prefsCategories ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PrefsSelectedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource PrefsSelectedForegroundBrush}" />
+  </Style>
+  <Style Selector="ListBox.prefsCategories ListBoxItem PathIcon">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+  </Style>
+  <Style Selector="ListBox.prefsCategories ListBoxItem:selected PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource PrefsAccentBrush}" />
+  </Style>
+  <Style Selector="ListBox.prefsCategories ListBoxItem:selected TextBlock">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <!-- The scope: a segmented control -->
+  <Style Selector="Border.segments">
+    <Setter Property="Background" Value="{DynamicResource PrefsSegmentTrackBrush}" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Padding" Value="2" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="RadioButton.segment">
+    <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="12,4" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="RadioButton.segment:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource PrefsForegroundBrush}" />
+  </Style>
+  <Style Selector="RadioButton.segment:checked">
+    <Setter Property="Background" Value="{DynamicResource PrefsSegmentCheckedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource PrefsForegroundBrush}" />
+  </Style>
+  <Style Selector="RadioButton.segment:disabled">
+    <Setter Property="Opacity" Value="0.45" />
+  </Style>
+
+  <!-- The category's pages (cMUD's tabs): a tab strip, the page shown underlined -->
+  <Style Selector="ListBox.prefTabs">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="ListBox.prefTabs ListBoxItem">
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="1,8,1,7" />
+    <Setter Property="Margin" Value="0,0,20,0" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0,0,0,2" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+  </Style>
+  <Style Selector="ListBox.prefTabs ListBoxItem /template/ ContentPresenter#PART_ContentPresenter, ListBox.prefTabs ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.prefTabs ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter, ListBox.prefTabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.prefTabs ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.prefTabs ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource PrefsForegroundBrush}" />
+  </Style>
+  <Style Selector="ListBox.prefTabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.prefTabs ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource PrefsForegroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrefsAccentBrush}" />
+  </Style>
+
+  <!-- The options: a block (card) per group, one row per option -->
+  <Style Selector="TextBlock.groupTitle">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Margin" Value="4,0,0,6" />
+    <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+  </Style>
+  <Style Selector="Border.prefCard">
+    <Setter Property="Background" Value="{DynamicResource PrefsCardBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrefsCardBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.prefRow">
+    <Setter Property="Padding" Value="4,9,8,9" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrefsSeparatorBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="ItemsControl.prefRows ContentPresenter:nth-child(1) > Border.prefRow">
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Border.prefRow:pointerover">
+    <Setter Property="Background" Value="{DynamicResource PrefsHoverBrush}" />
+  </Style>
+  <Style Selector="TextBlock.prefLabel">
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource PrefsForegroundBrush}" />
+  </Style>
+  <Style Selector="TextBlock.prefId">
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+    <Setter Property="Foreground" Value="{DynamicResource PrefsFaintBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="TextBlock.prefHelp">
+    <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="LineHeight" Value="15" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.prefNote">
+    <Setter Property="Foreground" Value="{DynamicResource PrefsFaintBrush}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontStyle" Value="Italic" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.prefError">
+    <Setter Property="Foreground" Value="{DynamicResource ErrorForegroundBrush}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="Ellipse.changedMark">
+    <Setter Property="Fill" Value="{DynamicResource PrefsAccentBrush}" />
+  </Style>
+  <Style Selector="Ellipse.editedMark">
+    <Setter Property="Fill" Value="{DynamicResource PrefsEditedBrush}" />
+  </Style>
+  <Style Selector="PathIcon.rowHint">
+    <Setter Property="Width" Value="13" />
+    <Setter Property="Height" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource PrefsFaintBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.rowReset">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+  </Style>
+  <Style Selector="Button.rowReset:pointerover PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource PrefsAccentBrush}" />
+  </Style>
+
+  <!-- A row's editor is in the column right of the text, or, in a narrow window, the larger editors go under their
+       label and help so that the text keeps its width (set here, not on the element: a style cannot override that) -->
+  <Style Selector="Border.prefRow StackPanel.editor">
+    <Setter Property="Grid.Column" Value="3" />
+  </Style>
+  <Style Selector="Window.narrow Border.prefRow:not(.smallEditor) StackPanel.editor">
+    <Setter Property="Grid.Row" Value="1" />
+    <Setter Property="Grid.Column" Value="1" />
+    <Setter Property="Grid.ColumnSpan" Value="3" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Margin" Value="2,8,0,0" />
+  </Style>
+
+  <!-- The editors: one height, compact -->
+  <Style Selector="Border.prefRow TextBox, Border.prefRow AutoCompleteBox, Border.prefRow NumericUpDown">
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+  <Style Selector="Border.prefRow TextBox">
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.prefRow ComboBox">
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="10,3,6,3" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+  <Style Selector="Border.prefRow Button.small">
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="10,3" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <!-- A suggestion: a link under the editor -->
+  <Style Selector="Border.prefRow Button.suggest">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0,1" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="Foreground" Value="{DynamicResource PrefsAccentBrush}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Border.prefRow Button.suggest:pointerover /template/ ContentPresenter#PART_ContentPresenter, Border.prefRow Button.suggest:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource PrefsSelectedForegroundBrush}" />
+  </Style>
+  <Style Selector="Border.prefRow Button.suggest:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource PrefsFaintBrush}" />
+  </Style>
+  <Style Selector="Window.narrow Border.prefRow Button.suggest">
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Border.prefRow NumericUpDown /template/ ButtonSpinner">
+    <Setter Property="MinHeight" Value="28" />
+  </Style>
+  <Style Selector="Border.prefRow NumericUpDown /template/ TextBox">
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="8,3" />
+  </Style>
+  <!-- A stepper: the up and down buttons one above the other, as macOS's -->
+  <Style Selector="Border.prefRow NumericUpDown /template/ ButtonSpinner /template/ StackPanel#PART_SpinnerPanel">
+    <Setter Property="Orientation" Value="Vertical" />
+  </Style>
+  <Style Selector="Border.prefRow NumericUpDown /template/ ButtonSpinner /template/ RepeatButton">
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="13" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Border.prefRow NumericUpDown /template/ ButtonSpinner /template/ RepeatButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Opacity" Value="0.35" />
+  </Style>
+  <Style Selector="Border.prefRow NumericUpDown /template/ ButtonSpinner /template/ RepeatButton PathIcon">
+    <Setter Property="Width" Value="9" />
+    <Setter Property="Height" Value="5" />
+  </Style>
+  <Style Selector="Border.prefRow ToggleSwitch">
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="OnContent" Value="{x:Null}" />
+    <Setter Property="OffContent" Value="{x:Null}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <!-- The switch's template keeps a gap for its caption, which these have none of -->
+    <Setter Property="Margin" Value="0,0,-12,0" />
+  </Style>
+  <Style Selector="Button.rowSwatch">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Padding" Value="3" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrefsCardBorderBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="TextBox.prefText">
+    <Setter Property="Width" Value="260" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+  </Style>
+  <Style Selector="TextBox.prefText.char">
+    <Setter Property="Width" Value="48" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBox.code">
+    <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+  </Style>
+  <Style Selector="TextBlock.unit">
+    <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="0,0,4,0" />
+  </Style>
+</Styles>

@@ -1,0 +1,139 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AzMud.App.ViewModels"
+             xmlns:v="using:AzMud.App.Views"
+             x:Class="AzMud.App.Views.PatternWizardView"
+             x:DataType="vm:PatternWizardViewModel">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <Grid ColumnDefinitions="*,230" ColumnSpacing="14" Margin="12,10">
+      <StackPanel Spacing="9">
+        <TextBlock Classes="detail" Text="The pattern is a regular expression: the tester works, wildcards do not." IsVisible="{Binding IsRegex}" />
+        <!-- Sample text -->
+        <Grid ColumnDefinitions="60,*,Auto,Auto,Auto" ColumnSpacing="6">
+          <TextBlock Classes="fieldLabel" Text="Text:" />
+          <TextBox Grid.Column="1" Name="SampleBox" Classes="mono" Text="{Binding SampleText}"
+                   SelectionStart="{Binding SelectionStart, Mode=TwoWay}" SelectionEnd="{Binding SelectionEnd, Mode=TwoWay}"
+                   PlaceholderText="a line from the MUD, e.g. You get 120 coins — then press Enter" />
+          <Button Grid.Column="2" Content="↑" Command="{Binding UseTextCommand}" Padding="8,3" IsEnabled="{Binding CanBuild}"
+                  ToolTip.Tip="Use the text as the pattern (Enter)" />
+          <Button Grid.Column="3" Content="↓" Command="{Binding SampleFromPatternCommand}" Padding="8,3"
+                  ToolTip.Tip="Put the pattern's sample text back into the Text field" />
+          <ComboBox Grid.Column="4" ItemsSource="{Binding RecentLines}" SelectedItem="{Binding SelectedRecentLine}" Width="120"
+                    PlaceholderText="Recent…" ToolTip.Tip="A recent line from the MUD">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Text="{Binding}" FontFamily="{DynamicResource MonospaceFontFamily}" FontSize="12" MaxWidth="480" TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </Grid>
+        <!-- The pattern's parts, coloured: each wildcard over the text it stands for; click one to change it -->
+        <ItemsControl Name="PartsList" ItemsSource="{Binding Parts}" Margin="66,0,0,0">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:PatternPartViewModel">
+              <Button Classes="wizardPartButton" IsHitTestVisible="{Binding IsWildcard}" ToolTip.Tip="{Binding Tip}"
+                      Command="{Binding Select}" CommandParameter="{Binding}">
+                <Border Classes="wizardPart" Classes.wildcard="{Binding IsWildcard}"
+                        Background="{Binding Converter={x:Static v:WizardPartBrushConverter.Instance}}">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Text}" />
+                    <TextBlock Classes="partSample" Text="{Binding Sample}" IsVisible="{Binding IsWildcard}" />
+                  </StackPanel>
+                </Border>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <!-- Match indicator -->
+        <Border Classes="matchBanner" Classes.matches="{Binding IsMatch}" HorizontalAlignment="Left" Margin="66,0,0,0">
+          <TextBlock Text="{Binding MatchStatus}" />
+        </Border>
+        <TextBlock Classes="errorText" Text="{Binding PatternError}" IsVisible="{Binding PatternError, Converter={x:Static ObjectConverters.IsNotNull}}"
+                   TextWrapping="Wrap" Margin="66,0,0,0" />
+
+        <!-- Wildcard choice -->
+        <Border Classes="panel" BorderThickness="1" CornerRadius="6" Padding="10,8" IsVisible="{Binding CanBuild}">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <TextBlock Classes="fieldLabel" Text="Highlighted:" />
+              <TextBlock Grid.Column="1" FontFamily="{DynamicResource MonospaceFontFamily}" VerticalAlignment="Center"
+                         Text="{Binding SelectedTextDisplay}" />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,260,Auto,*" ColumnSpacing="8">
+              <TextBlock Classes="fieldLabel" Text="Match:" />
+              <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:PatternWizardViewModel.Choices}" SelectedItem="{Binding SelectedChoice}"
+                        HorizontalAlignment="Stretch" ToolTip.Tip="Select the type of match from this list" />
+              <TextBlock Grid.Column="2" Classes="fieldLabel" Text="Items:" IsVisible="{Binding IsListChoice}" />
+              <TextBox Grid.Column="3" Classes="mono" Text="{Binding ListItems}" IsVisible="{Binding IsListChoice}" PlaceholderText="coins|gold" />
+            </Grid>
+            <WrapPanel>
+              <CheckBox Content="Save captured subpattern" IsChecked="{Binding SaveCapture}" Margin="0,0,14,0"
+                        ToolTip.Tip="Put the match in %1, %2… (adds parentheses)" />
+              <TextBlock Classes="fieldLabel" Text="Name:" />
+              <TextBox Text="{Binding CaptureName}" Width="120" PlaceholderText="(optional)" Margin="0,0,10,0"
+                       ToolTip.Tip="A name for the capture: ($name:%d), used in the script as $name" />
+              <CheckBox Content="into a variable (&amp;)" IsChecked="{Binding CaptureIntoVariable}"
+                        ToolTip.Tip="Capture straight into the variable @name (&amp;%d{name}) instead of the local $name" />
+            </WrapPanel>
+            <WrapPanel>
+              <Button Content="Merge" Command="{Binding MergeCommand}" Classes="accent" Margin="0,0,6,0"
+                      ToolTip.Tip="Apply the match to the highlighted text; without a highlight, merge the text into the pattern" />
+              <Button Content="Undo" Command="{Binding UndoCommand}" Margin="0,0,6,0" />
+              <Button Content="Redo" Command="{Binding RedoCommand}" Margin="0,0,18,0" />
+              <CheckBox Content="Force match at start of line (^)" IsChecked="{Binding AnchorStart}" Margin="0,0,14,0" />
+              <CheckBox Content="Force match at end of line ($)" IsChecked="{Binding AnchorEnd}" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Classes="detail" Text="{Binding HelpText}" TextWrapping="Wrap" TextTrimming="None" />
+
+        <!-- Regex preview -->
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+          <TextBlock Classes="fieldLabel" Text="Regex:" />
+          <Border Grid.Column="1" Classes="codeBox" Padding="6,3">
+            <SelectableTextBlock Classes="code" Text="{Binding RegexPreview}" TextWrapping="Wrap" />
+          </Border>
+          <Button Grid.Column="2" Content="Copy" Command="{Binding CopyRegexCommand}" Padding="8,2" ToolTip.Tip="Copy the regular expression" />
+        </Grid>
+        <Button Content="Next: Add Actions →" Command="{Binding NextCommand}" HorizontalAlignment="Right" />
+      </StackPanel>
+
+      <!-- Captured subpatterns, and the recent lines the pattern matches -->
+      <StackPanel Grid.Column="1" Spacing="4">
+        <TextBlock Classes="fieldLabel" Text="Captured subpatterns" />
+        <Border Classes="codeBox" Padding="0" MinHeight="100">
+          <ListBox ItemsSource="{Binding Captures}" Background="Transparent">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Text="{Binding}" FontFamily="{DynamicResource MonospaceFontFamily}" FontSize="12" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+        <TextBlock Classes="fieldLabel" Text="Matching recent lines" Margin="0,6,0,0" />
+        <TextBlock Classes="detail" Text="{Binding RecentMatchStatus}" TextWrapping="Wrap" />
+        <Border Classes="codeBox" Padding="0" MinHeight="60" MaxHeight="220">
+          <ListBox ItemsSource="{Binding RecentMatches}" Background="Transparent" ToolTip.Tip="Click a line to use it as the sample text">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:RecentLineMatch">
+                <Button Classes="wizardPartButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                        Command="{Binding Use}" CommandParameter="{Binding}">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Text}" FontFamily="{DynamicResource MonospaceFontFamily}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="detail" Text="{Binding Summary}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

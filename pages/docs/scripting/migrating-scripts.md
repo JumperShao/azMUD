@@ -1,11 +1,11 @@
 # Coming from cMUD or zMUD
 
-aMUD takes **cMUD 3.34** as its reference. The goal is that your cMUD scripts run unchanged, and zMUD-only syntax is accepted
+azMUD takes **cMUD 3.34** as its reference. The goal is that your cMUD scripts run unchanged, and zMUD-only syntax is accepted
 only where cMUD accepts it. This page lists what you may notice when you bring scripts over, in three groups: what to do with
-zMUD scripts, what aMUD does differently from cMUD, and what aMUD adds.
+zMUD scripts, what azMUD does differently from cMUD, and what azMUD adds.
 
 !!! note "Breaking changes"
-    [Breaking changes](breaking-changes.md) lists every change that can make an existing script behave differently, release by release, and the few places where aMUD differs from cMUD on purpose.
+    [Breaking changes](breaking-changes.md) lists every change that can make an existing script behave differently, release by release, and the few places where azMUD differs from cMUD on purpose.
 
 ## Bringing your settings in
 
@@ -13,7 +13,7 @@ zMUD scripts, what aMUD does differently from cMUD, and what aMUD adds.
 whole session folders into the current session or a new one. See the [Guides](../guides/index.md).
 
 - A cMUD package keeps its structure. Every script is read as it is.
-- A zMUD `.MUD` file is always **converted** to cMUD's syntax. For a text export, aMUD asks first and suggests the conversion when it
+- A zMUD `.MUD` file is always **converted** to cMUD's syntax. For a text export, azMUD asks first and suggests the conversion when it
   finds zMUD-only syntax. It tells you what it found.
 - After a conversion, a **Compatibility Report** lists what was changed and what needs your attention. You can copy it or
   save it.
@@ -24,15 +24,15 @@ syntax such as `@var = value`, `[expr]`, `<@var>`, `%%1`, single `|` and `&`, `#
 
 **File > Export Settings...** writes your settings back out as a cMUD 3 package or XML, so you can go back to cMUD.
 
-!!! warning "aMUD-only features do not export"
-    A script that uses `#ELSE` or `#ELSEIF`, the `amud` Lua API, or other additions listed below will not work in cMUD.
+!!! warning "azMUD-only features do not export"
+    A script that uses `#ELSE` or `#ELSEIF`, the `azmud` Lua API, or other additions listed below will not work in cMUD.
 
 ## From zMUD
 
-cMUD changed zMUD's language in some places, and aMUD follows cMUD. If you wrote zMUD scripts, check these. The conversion at
+cMUD changed zMUD's language in some places, and azMUD follows cMUD. If you wrote zMUD scripts, check these. The conversion at
 import handles most of them for you.
 
-| zMUD | cMUD and aMUD | What to do |
+| zMUD | cMUD and azMUD | What to do |
 |---|---|---|
 | `[expr]` evaluated at once | Not supported. `[` and `]` are ordinary text. | Use `(expr)`, or drop the brackets. |
 | `<text>` expanded at once, as in `#ALIAS @spell {cast <@spell>}` | Not supported. | Use a local: `$spell = heal;#ALIAS $spell {cast $spell}`. |
@@ -43,13 +43,13 @@ import handles most of them for you.
 | `%1` inside `"..."` was substituted before parsing | Nothing expands inside quotes. `%1` is a value read at run time. | Do not quote `%1`. |
 | Unused alias arguments are appended | Not appended. Write `%-1` where the rest of the line goes. | Imported aliases keep the old behaviour through the **Auto append** option. |
 | `./x` is the root class, `/x` the current one | Reversed: `/x` is the root, `./x` the current class, `../x` the parent. | Check class paths. |
-| `@var = value` | Write `var = value`. aMUD still accepts the old form and warns. | Remove the `@`. |
+| `@var = value` | Write `var = value`. azMUD still accepts the old form and warns. | Remove the `@`. |
 | `atconnect`, `atexit` aliases | Events: `onConnect`, `onExit`. | Rewrite as [[#EVENT]] handlers. |
 | `#GALIAS`, `#GVAR` | Removed. They are reported as unknown commands. | Use packages. |
 | `#PRIORITY` blocked incoming text | Not needed: text is never processed while a script runs. | `#PRIORITY` just runs its commands. |
 | `#GAG` in an `#ONINPUT` trigger stopped the send | It only hides the echo. [[#NOINPUT]] stops the send. | Replace with `#NOINPUT`. |
 | `#SEND` sent raw text | `#SEND` echoes and goes through `#ONINPUT` triggers. `#SENDRAW` is the raw one. | Use [[#SENDRAW]] if you need zMUD's behaviour. |
-| `#MENU {File\|Exit}` ran a menu item | aMUD runs the item of its own menu bar at that path; some cMUD paths do nothing because aMUD's menus differ. | Check the path, or use [[#CMD]] with a command name. |
+| `#MENU {File\|Exit}` ran a menu item | azMUD runs the item of its own menu bar at that path; some cMUD paths do nothing because azMUD's menus differ. | Check the path, or use [[#CMD]] with a command name. |
 | `%btncol(btn,back,text)` | With both colours, text comes first. | Swap the arguments. |
 | `%lastcom` | Only set when text goes to the MUD. `%lastinput` holds the last command line. | Use the right one. |
 | 32-bit integers | 64-bit integers, double-precision floats. | Nothing to do. |
@@ -64,17 +64,17 @@ conversion report points these out.
 ## From cMUD
 
 Scripts written for cMUD 3.34 should run as they are. These are the differences you may notice. Commands and functions
-aMUD dropped (DDE, COM, the Windows Script Host and others) are listed in
-[What aMUD leaves out](../getting-started/not-in-amud.md); a script that uses them still loads, but those lines do
+azMUD dropped (DDE, COM, the Windows Script Host and others) are listed in
+[What azMUD leaves out](../getting-started/not-in-azmud.md); a script that uses them still loads, but those lines do
 nothing. Packages from cMUD run with cMUD 3.34's bugs turned on; see
 [cMUD compatibility switches](expressions.md#cmud-compatibility-switches).
 
 ### Deliberate differences
 
-| Behaviour | In aMUD |
+| Behaviour | In azMUD |
 |---|---|
 | Recursion | An alias or function that calls itself stops after 200 levels with a "nesting too deep" error. cMUD hangs. Use `~kill` to send a word that is also an alias name. |
-| Runaway loops | A loop of more than a million rounds stops with an error. A script that runs for a long time without waiting gives way to the rest of aMUD every 50 ms, so Esc works. |
+| Runaway loops | A loop of more than a million rounds stops with an error. A script that runs for a long time without waiting gives way to the rest of azMUD every 50 ms, so Esc works. |
 | Threads | Threads are cooperative: they take turns on one script thread and switch at waits. Races can only happen across a wait. [[#SECTION]] still works. |
 | MUD text while a script runs | It is held while a long script has given way, and is processed at the next real wait, as in cMUD. Timers and typed commands still run. |
 | `*` in a pattern | Greedy. |
@@ -86,7 +86,7 @@ nothing. Packages from cMUD run with cMUD 3.34's bugs turned on; see
 | After `#WAITFOR` | The pattern's captures are `%pat(n)`, not `%1`. The `%1`... of the running alias or trigger keep their values. |
 | A statement with a dialog function (`%prompt`, `%pick`, `%yesno`) | Runs again once the dialog is answered, so anything earlier in the same statement happens twice. Put the dialog in a statement of its own. |
 | Dialog functions in gauges and expression triggers | Cannot wait. An open dialog gives an empty result and a warning. |
-| Databases | They are aMUD's own SQLite files in the data folder. cMUD's `.db` and `.dbd` files are not read. Fields are created when a record first uses them, and `%dbget`'s format argument returns raw values. `#DBLOAD` of a database that does not exist creates it. |
+| Databases | They are azMUD's own SQLite files in the data folder. cMUD's `.db` and `.dbd` files are not read. Fields are created when a record first uses them, and `%dbget`'s format argument returns raw values. `#DBLOAD` of a database that does not exist creates it. |
 | SQL | SQLite only. cMUD's other protocols were CMUDPro's remote drivers. |
 | `#DEFAULT` | Position 10 sets the command line's class character. Stored scripts always use `/`. |
 | `#STYLE` | Fonts and sizes apply to the system styles only. User styles change colours and attributes. |
@@ -105,10 +105,10 @@ on.
 - `%gsl`, Simutronics' retired protocol, and the `%cmud` and `%session` objects.
 - Partly available: `%roommob` and `%roomobj` are kept in memory only, since the map has no place to store them.
 
-### What aMUD adds
+### What azMUD adds
 
 - `#ELSEIF` and `#ELSE` as statements of their own. cMUD has only `#IF (test) {then} {else}`, which still works.
-- **Lua 5.4** and the `amud` API (triggers and timers with function callbacks, GMCP, the map, line editing, JSON), alongside cMUD's
+- **Lua 5.4** and the `azmud` API (triggers and timers with function callbacks, GMCP, the map, line editing, JSON), alongside cMUD's
   `zs`. See [Lua scripting](lua.md). cMUD's Lua was 5.1.
 - `%gmcp` in zScript and a GMCP inspector in the debugger, plus the events `onGMCP`, `onMSDP` and `onMSSP`.
 - The [Claude assistant](assistant.md) and [[#CLAUDE]].
@@ -128,5 +128,5 @@ on.
 5. If a script needs a zMUD operator you cannot change, turn on **zMUD compatibility** for that profile.
 6. Ask the [Claude assistant](assistant.md) to explain a script you do not understand, or to rewrite it.
 
-The detailed list of every cMUD behaviour and what aMUD does is kept with the project's source. Open an issue if a script
-that runs in cMUD does not run in aMUD: that is a bug.
+The detailed list of every cMUD behaviour and what azMUD does is kept with the project's source. Open an issue if a script
+that runs in cMUD does not run in azMUD: that is a bug.

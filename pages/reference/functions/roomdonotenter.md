@@ -39,5 +39,5 @@ Marks the current room Do Not Enter.
 
 ## Differences from cMUD
 
-- cMUD keeps this mark as 128 added to the number [[%roomkind]] returns. `%roomdonotenter` is aMUD's way to read and
+- cMUD keeps this mark as 128 added to the number [[%roomkind]] returns. `%roomdonotenter` is azMUD's way to read and
   set it on its own.

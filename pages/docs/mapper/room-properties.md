@@ -48,7 +48,7 @@ The list shows each of the room's links: **TO**, **DIR**, **DIRTO** and **NAME**
 
 The kind, door name, label and Draw Link are set on both halves, as the link menu does.
 
-**Null Link** is shown disabled. aMUD does not store it yet.
+**Null Link** is shown disabled. azMUD does not store it yet.
 
 ## Appearance
 
@@ -84,11 +84,11 @@ The three flags are also in a room's right-click menu under **Edit**, and apply 
 
 **Force entry** is for rooms the mapper cannot recognise by their text, such as a dark room or a room that gives no output. The mapper moves the marker as soon as the move is queued instead of waiting for room data. Room text that then arrives without a queued move is taken as that room's even if the name differs. A move along an unexplored stub still waits, as the destination is not known.
 
-**Generate Name from Desc**, **Room Name at beginning of line** and **Room Name at end of line** are shown disabled. aMUD does not store them yet.
+**Generate Name from Desc**, **Room Name at beginning of line** and **Room Name at end of line** are shown disabled. azMUD does not store them yet.
 
 ## Contents
 
-The Contents page lists the objects of cMUD's Database module that are in the room ([[%roomcontents]]). aMUD has no Database module yet, so it lists them by their reference and lets you delete them and move them up and down. **Add** is disabled.
+The Contents page lists the objects of cMUD's Database module that are in the room ([[%roomcontents]]). azMUD has no Database module yet, so it lists them by their reference and lets you delete them and move them up and down. **Add** is disabled.
 
 ## Script
 
@@ -96,6 +96,6 @@ A room can run a script when you enter it. cMUD 3 keeps it in a folder of settin
 
 The Script page shows the room's script read-only. **Edit Scripts for This Room** closes the window and opens the folder in the Settings editor, making it when it does not exist. In the map, **Edit Room Script…** in the room menu does the same, and **Execute Room Script** runs the script without entering the room.
 
-Old zMUD and cMUD 2 maps keep room scripts in the room itself. aMUD copies them into room folders when it opens the map, and leaves the originals alone.
+Old zMUD and cMUD 2 maps keep room scripts in the room itself. azMUD copies them into room folders when it opens the map, and leaves the originals alone.
 
 The room's script runs before the `onRoomEnter` event. See [Scripting the mapper](scripting.md#events).

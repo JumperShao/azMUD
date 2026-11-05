@@ -1,6 +1,6 @@
 # Functions
 
-A function takes values and gives a value back. aMUD has hundreds of built-in functions, written `%name(arguments)`, and you
+A function takes values and gives a value back. azMUD has hundreds of built-in functions, written `%name(arguments)`, and you
 can write your own, called `@name(arguments)`.
 
 ## Calling a built-in function
@@ -71,7 +71,7 @@ This shows `4`. The parts:
 - The script is in braces. It can hold any commands.
 - [[#RETURN]] gives the function its value and stops it.
 
-You call it with `@` in front of the name. That is how aMUD tells your functions from the built-in `%` ones. The `@` form
+You call it with `@` in front of the name. That is how azMUD tells your functions from the built-in `%` ones. The `@` form
 works in expressions and in text:
 
 ```
@@ -174,10 +174,10 @@ This shows `120`. For anything that needs more than one expression, a `#FUNCTION
 ## Functions in Lua
 
 The body of a function can be Lua. Choose Lua in the setting's **Language** box and the body is a Lua chunk: its arguments are
-`...` and `zs.param(n)`, and `return` gives the value. From a script, create one with `amud.func`:
+`...` and `zs.param(n)`, and `return` gives the value. From a script, create one with `azmud.func`:
 
 ```lua
-amud.func("double", function(x) return x * 2 end)
+azmud.func("double", function(x) return x * 2 end)
 ```
 
 Now `@double(21)` works in zScript and gives 42. A function made this way is not saved with your session, because the Lua

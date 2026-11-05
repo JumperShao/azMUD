@@ -6,7 +6,7 @@ categories: [Other languages, Functions]
 related: ["#CALL", "%comget", "%comset", "%sqldb", "%url"]
 ---
 
-`#COM` calls a method on an object. The objects aMUD has are the SQL connection ([[%sqldb]]), the SQL query (`%sql`) and
+`#COM` calls a method on an object. The objects azMUD has are the SQL connection ([[%sqldb]]), the SQL query (`%sql`) and
 the URL object ([[%url]]). `#CALL @var.Method` does the same and is easier to read.
 
 ## Parameters
@@ -36,5 +36,5 @@ The same call.
 
 ## Differences from cMUD
 
-- cMUD's objects are Windows COM (OLE Automation) objects. They do not exist on aMUD, so `%comcreate` is not
-  available, and no outside programs can be driven this way. `#COM` works on aMUD's own objects only.
+- cMUD's objects are Windows COM (OLE Automation) objects. They do not exist on azMUD, so `%comcreate` is not
+  available, and no outside programs can be driven this way. `#COM` works on azMUD's own objects only.

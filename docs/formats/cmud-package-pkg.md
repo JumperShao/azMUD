@@ -237,7 +237,7 @@ cMUD 3 room scripts: "Each room containing a script is converted to a Class fold
 | `name` | Variable name |
 | `val` | Current value (text form) |
 | `subkind` | **Variable type** (VERIFIED `5` = record/database variable, matching the help's order). Full order from the help, "Editing Variables": `0` AutoType, `1` Integer, `2` String (expanded), `3` String (literal), `4` String list, `5` Database record, `6` Array (COM), `7` Float, `8` COM object. Only `5` appears in the samples; the rest follow the documented order. |
-| `userval` | The **JSON form** of the value, for record (and list) variables: `{"ExplorableRooms":32902,"Home":5,"RoomKind":["city","field",…]}` (VERIFIED: all 31 record variables of the 2021 package, whose `val` holds the same data as a string list). Empty for other types. aMUD keeps it (`cmud.json`) and drops it when the value is edited, so cMUD does not load a stale JSON form. |
+| `userval` | The **JSON form** of the value, for record (and list) variables: `{"ExplorableRooms":32902,"Home":5,"RoomKind":["city","field",…]}` (VERIFIED: all 31 record variables of the 2021 package, whose `val` holds the same data as a string list). Empty for other types. azMUD keeps it (`cmud.json`) and drops it when the value is edited, so cMUD does not load a stale JSON form. |
 | `opt` | bit 0 = **Use Default** (INFERRED: set on the three variables of the 2021 package that are reset on load: `myTunes` with a `<defval>`, `dbtemp`, `MobDataTemp`; on no other) |
 | `options` | `<arglist>` for "inline functions" created by `#VARFUNC` (help: "Params: named arguments for user-defined functions"); `<defval>` = the **default value** (VERIFIED: `MovementData` `<defval>InSpeedwalk=0\|LastRoom=Unknown</defval>`, `RoomWalkData`, `myTunes` `<defval>0</defval>`) |
 
@@ -362,7 +362,7 @@ The stock "English Directions" package shows the whole encoding:
 
 - `name` = the **single speedwalk character** (help, "Directions"). The stock diagonals are `h`=nw, `j`=ne, `k`=sw, `l`=se.
 - `subkind` = **mapper direction code**, the same enum as the map's `ExitTbl.DirType`: 0 n, 1 ne, 2 e, 3 se, 4 s, 5 sw, 6 w, 7 nw, 8 u, 9 d, 10 other, 11 none. VERIFIED against the COM `cMapDirType` enum.
-- `userint` = ASCII code of the **reverse direction character** (0 if none). The stock package repeats it in `opt`; cMUD 3.34 session packages leave `opt` 0 (2021: `n` `userint 115`, `opt 0`). Read `opt`, else `userint`; aMUD writes back whichever form the row had.
+- `userint` = ASCII code of the **reverse direction character** (0 if none). The stock package repeats it in `opt`; cMUD 3.34 session packages leave `opt` 0 (2021: `n` `userint 115`, `opt 0`). Read `opt`, else `userint`; azMUD writes back whichever form the row had.
 - `val` = string list of the MUD commands for this direction. The first item is what speedwalking sends (INFERRED); every item is recognised by the mapper as a movement in this direction (INFERRED).
 
 ### 4.8 kind 7: button (no sample)
@@ -460,12 +460,12 @@ CREATE TABLE comments (id INTEGER PRIMARY KEY, pkgid INTEGER, author INTEGER, co
   - `valkind` 1 is read as Lua.
   - Macro option bits: 1 = daisy chain, 2 = send, 4 = append.
   - Class option bits above bit 0 follow the `#CLASS` keyword order.
-  - Multi-state trigger conditions were written as kind-5 rows with `owner` pointing at the first state. The 2021 package showed cMUD's layout (`parent` = the first state, `owner` = the class, §4.5); since October 2026 aMUD writes that, and still reads the old form.
+  - Multi-state trigger conditions were written as kind-5 rows with `owner` pointing at the first state. The 2021 package showed cMUD's layout (`parent` = the first state, `owner` = the class, §4.5); since October 2026 azMUD writes that, and still reads the old form.
 
-## 9. aMUD model mapping
+## 9. azMUD model mapping
 
-Every kind is now a first-class setting in aMUD's Core model (`AMud.Core.Model`); the importer keeps the original rows only
-to write packages back byte for byte. The full column mapping is in `src/AMud.Import/README.md` ("Where cMUD data goes").
+Every kind is now a first-class setting in azMUD's Core model (`AzMud.Core.Model`); the importer keeps the original rows only
+to write packages back byte for byte. The full column mapping is in `src/AzMud.Import/README.md` ("Where cMUD data goes").
 Choices that go beyond the evidence above:
 
 - **Kind 0/1 `val`** is read as the object's or class's OnEnable script (`ClassFolder.OnEnableScript`); `Combat.pkg`'s
@@ -476,8 +476,8 @@ Choices that go beyond the evidence above:
   with a regex pattern; Command Input 3 also sets the OnInput flag). GMCP is 17 (§4.5); Telnet has no known code and is
   written as Pattern with a warning. `userint` is the state parameter (`Trigger.Param`), `<TrigColor>` the line colour.
 - **Variable `subkind`** maps one to one to `VariableType` (2 = `ExpandedString`, 3 = `String`, 6 = `Array`,
-  8 = `ComObject`). aMUD's own `Expression` type is written as 2.
-- **Direction `subkind`** 0..9 equal AMud.Core's `Direction`; 10 (other) is `Direction.Other`, and 11 (none) is a
+  8 = `ComObject`). azMUD's own `Expression` type is written as 2.
+- **Direction `subkind`** 0..9 equal AzMud.Core's `Direction`; 10 (other) is `Direction.Other`, and 11 (none) is a
   direction setting whose `MapDirection` is null. Core's `In`/`Out` are written as 10.
 - **Location `subkind`** (a BGR `TColor`) is converted to an RGB colour; `val` is the room key.
 - **Kinds 9, 10 and 13** (menu item, tab word, function) are read as `MenuItem` (`name` = caption, `idname` = id),
@@ -486,7 +486,7 @@ Choices that go beyond the evidence above:
 - **Buttons**: `subkind` is the button type; `options` tags other than the known ones are kept as `button.<tag>`
   extensions and written back as tags.
 - **`config`** 51 (session icon), 141-155/164/168 (MUD colour codes: the 15 code letters in DOS colour order 1..15, the
-  prefix, enabled) are mapped to `Profile.SessionIcon` and `Profile.ColorCodes`. The prefix Aardwolf stores is `@F`; aMUD
+  prefix, enabled) are mapped to `Profile.SessionIcon` and `Profile.ColorCodes`. The prefix Aardwolf stores is `@F`; azMUD
   uses its first character as the code escape.
 
 ## 10. The 2021 session package (`references/new-cmud/CMUD/Aardwolf/Aardwolf.pkg`)
@@ -499,7 +499,7 @@ variables, 82 paths, 286 trigger rows (269 triggers, 13 extra states, 4 alarms),
 
 It is the first sample with multi-state triggers, GMCP triggers, record variables with a JSON form, Use Default
 variables, Lua functions, paths, functions and a menu item, and it corrected four guesses of the importer (§4.4, §4.5,
-§4.6, §4.7). aMUD imports it, and the shared packages of the same folder, with no warnings, and writes all of them back
+§4.6, §4.7). azMUD imports it, and the shared packages of the same folder, with no warnings, and writes all of them back
 with identical `settings`, `config`, `desc` and `views` tables (`SamplePackageTests`; the fixes of October 2026: the
 states' parent/owner and IDs, trigger type 17, the variables' JSON form, default value and Use Default, and the
 directions' `opt`). `Aardwolf_2021_session_package_multi_state_gmcp_and_json_variables` spot-checks it.

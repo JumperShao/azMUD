@@ -44,5 +44,5 @@ Adds the word `bank` to the current room's flags.
 
 ## Differences from cMUD
 
-- aMUD's mapper reads and writes the words `NoPortal`, `NoRecall` and `Maze` in this text. Maps and scripts from cMUD
+- azMUD's mapper reads and writes the words `NoPortal`, `NoRecall` and `Maze` in this text. Maps and scripts from cMUD
   that already use those words keep working.

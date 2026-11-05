@@ -7,7 +7,7 @@ categories: [User interface]
 related: ["#YESNO", "#PROMPT", "#ALIAS"]
 ---
 
-`#PICK` opens a pick list. You select one or more entries and press OK, and aMUD runs each selected entry as a command, in
+`#PICK` opens a pick list. You select one or more entries and press OK, and azMUD runs each selected entry as a command, in
 list order. Escape runs nothing. The script waits for your answer.
 
 ## Parameters

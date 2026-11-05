@@ -1,12 +1,12 @@
 # Speedwalking
 
-Speedwalking sends a whole route as one command. aMUD gives you three ways: type the route yourself (`.3n2e`), record a route once and name it, and let the map find the route to any room it knows. In this tutorial you do all three.
+Speedwalking sends a whole route as one command. azMUD gives you three ways: type the route yourself (`.3n2e`), record a route once and name it, and let the map find the route to any room it knows. In this tutorial you do all three.
 
 **You will build:** a typed speedwalk, a recorded path called `docks` that you can walk forwards and backwards, and a walk to a room chosen on the map.
 
 ## What you need
 
-- aMUD open on a connected session, with the map docked beside the output. The steps use [Loopback Town](index.md#the-practice-world), which has both. Start in the Town Square.
+- azMUD open on a connected session, with the map docked beside the output. The steps use [Loopback Town](index.md#the-practice-world), which has both. Start in the Town Square.
 - The [alias tutorial](your-first-alias.md) is a good warm-up.
 
 ## Steps
@@ -19,9 +19,9 @@ Speedwalking sends a whole route as one command. aMUD gives you three ways: type
     .2n
     ```
 
-    The dot at the start says "this is a speedwalk". `2n` means two steps north, and aMUD sends `n` twice. You end in the Temple of the Dawn.
+    The dot at the start says "this is a speedwalk". `2n` means two steps north, and azMUD sends `n` twice. You end in the Temple of the Dawn.
 
-2. Come back with `.2s`. A speedwalk can mix directions and counts: `.3e` is three steps east, and `.3en` would continue north. The letters are your MUD's directions as aMUD knows them (`n`, `s`, `e`, `w`, `u` and `d`, and `h`, `j`, `k` and `l` for the diagonals).
+2. Come back with `.2s`. A speedwalk can mix directions and counts: `.3e` is three steps east, and `.3en` would continue north. The letters are your MUD's directions as azMUD knows them (`n`, `s`, `e`, `w`, `u` and `d`, and `h`, `j`, `k` and `l` for the diagonals).
 
 3. Put an ordinary command in the middle by putting it in parentheses. Type:
 
@@ -29,11 +29,11 @@ Speedwalking sends a whole route as one command. aMUD gives you three ways: type
     .3e(look)s
     ```
 
-    aMUD walks east three times, sends `look`, and walks south: you end at the Docks, having looked at the Harbour Walk on the way. Type `.n3w` to go back to the Town Square.
+    azMUD walks east three times, sends `look`, and walks south: you end at the Docks, having looked at the Harbour Walk on the way. Type `.n3w` to go back to the Town Square.
 
 ### Record a path
 
-4. Start recording. Type [[#MARK]], or choose **Actions › Record Path**. aMUD now writes down every direction you send.
+4. Start recording. Type [[#MARK]], or choose **Actions › Record Path**. azMUD now writes down every direction you send.
 
 5. Walk the route yourself, one command at a time: `e`, `e`, `e`, `s`. You are at the Docks.
 
@@ -45,7 +45,7 @@ Speedwalking sends a whole route as one command. aMUD gives you three ways: type
     #PATH docks
     ```
 
-    (If you chose Actions › Record Path in step 4, choose it again here: aMUD asks for the name.) The path is now a setting called `docks`.
+    (If you chose Actions › Record Path in step 4, choose it again here: azMUD asks for the name.) The path is now a setting called `docks`.
 
     ![Recording a path](../images/shots/tut-speedwalk-record.png){ .shot }
     *The status line reading Recording path: .3es while the player stands at the Docks, with the Record Path item of the Actions menu in view.*

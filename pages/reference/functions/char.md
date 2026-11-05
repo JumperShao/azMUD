@@ -23,7 +23,7 @@ related: ["%ascii", "%hexstr", "#SEND"]
 - With a special character, returns the character that now plays that role. If you changed the command character from
   `#` to `/` in the special characters preferences, `%char(#)` returns `/`. A special character you have not changed
   returns itself. This lets scripts work whatever the user has set.
-- aMUD looks up the command (`#`), separator (`;`), variable (`@`), parameter (`%`), speedwalk (`.`), quote (`~`) and
+- azMUD looks up the command (`#`), separator (`;`), variable (`@`), parameter (`%`), speedwalk (`.`), quote (`~`) and
   direct (`` ` ``) characters. The others in the list always return themselves.
 - `%char` without parentheses is a different thing: the predefined variable that holds the name of the character you
   are playing.

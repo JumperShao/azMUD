@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-  Builds self-contained Windows packages of aMUD: artifacts/windows/aMUD-<version>-win-<arch>.zip.
+  Builds self-contained Windows packages of azMUD: artifacts/windows/azMUD-<version>-win-<arch>.zip.
 
 .DESCRIPTION
   Runs on Windows, and with PowerShell 7 (pwsh) on macOS/Linux too: .NET cross-publishes, including the
-  executable's icon (build/icon/aMUD.ico) and version resources.
-  The zip holds a folder aMUD-<version>-win-<arch>\ with aMUD.exe and everything it needs; unzip and run.
+  executable's icon (build/icon/azMUD.ico) and version resources.
+  The zip holds a folder azMUD-<version>-win-<arch>\ with azMUD.exe and everything it needs; unzip and run.
 
 .EXAMPLE
   pwsh build/package-windows.ps1                 # win-x64 and win-arm64
@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $root = Split-Path -Parent $PSScriptRoot
-$project = Join-Path $root 'src/AMud.App/AMud.App.csproj'
+$project = Join-Path $root 'src/AzMud.App/AzMud.App.csproj'
 if (-not $Out) { $Out = Join-Path $root 'artifacts/windows' }
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 
@@ -41,27 +41,27 @@ if (-not $Version) {
 }
 $r2r = if ($NoReadyToRun) { 'false' } else { 'true' }
 $trim = if ($NoTrim) { 'false' } else { 'true' }
-Write-Host "==> aMUD $Version for Windows ($($Arch -join ', '); ReadyToRun=$r2r; trimmed=$trim)"
+Write-Host "==> azMUD $Version for Windows ($($Arch -join ', '); ReadyToRun=$r2r; trimmed=$trim)"
 
 foreach ($a in $Arch) {
     $rid = "win-$a"
-    $name = "aMUD-$Version-win-$a"
+    $name = "azMUD-$Version-win-$a"
     $stage = Join-Path $Out $name
     Write-Host "`n==> dotnet publish $rid"
     if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
     # Clean intermediates: incremental ReadyToRun would reuse images from a previous trimmed/untrimmed publish.
-    $obj = Join-Path $root "src/AMud.App/obj/Release/net10.0/$rid"
+    $obj = Join-Path $root "src/AzMud.App/obj/Release/net10.0/$rid"
     if (Test-Path $obj) { Remove-Item -Recurse -Force $obj }
     Invoke-Native dotnet @('publish', $project, '-c', 'Release', '-r', $rid, '--self-contained', 'true',
         "-p:Version=$Version", "-p:PublishReadyToRun=$r2r", "-p:PublishTrimmed=$trim", '-o', $stage, '-nologo')
 
-    # The app host is named after the assembly; ship it as aMUD.exe (it finds AMud.App.dll by its embedded name).
-    Move-Item -Force (Join-Path $stage 'AMud.App.exe') (Join-Path $stage 'aMUD.exe')
+    # The app host is named after the assembly; ship it as azMUD.exe (it finds AzMud.App.dll by its embedded name).
+    Move-Item -Force (Join-Path $stage 'AzMud.App.exe') (Join-Path $stage 'azMUD.exe')
     # SkiaSharp and HarfBuzzSharp ship their native PDBs (about 105 MB); users don't need them.
-    Get-ChildItem $stage -Filter '*.pdb' | Where-Object { $_.Name -notlike 'AMud.*' } | Remove-Item -Force
+    Get-ChildItem $stage -Filter '*.pdb' | Where-Object { $_.Name -notlike 'AzMud.*' } | Remove-Item -Force
 
     $missing = @('lua54.dll', 'libSkiaSharp.dll', 'libHarfBuzzSharp.dll', 'e_sqlite3.dll', 'coreclr.dll', 'hostfxr.dll',
-        'AMud.App.dll') | Where-Object { -not (Test-Path (Join-Path $stage $_)) }
+        'AzMud.App.dll') | Where-Object { -not (Test-Path (Join-Path $stage $_)) }
     if ($missing) { throw "missing from ${rid}: $($missing -join ', ')" }
     Write-Host "  native libraries OK: lua54.dll libSkiaSharp.dll libHarfBuzzSharp.dll e_sqlite3.dll coreclr.dll"
 
@@ -72,6 +72,6 @@ foreach ($a in $Arch) {
 }
 
 Write-Host "`n==> Done"
-Get-ChildItem (Join-Path $Out "aMUD-$Version-win-*.zip") | ForEach-Object {
+Get-ChildItem (Join-Path $Out "azMUD-$Version-win-*.zip") | ForEach-Object {
     '  {0,6:N1} MB  {1}' -f ($_.Length / 1MB), $_.FullName
 }

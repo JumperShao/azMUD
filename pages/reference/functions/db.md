@@ -45,4 +45,4 @@ Shows the `Name` of the current database record.
 
 ## Differences from cMUD
 
-- cMUD takes a third argument that chooses between raw and formatted values. aMUD accepts it, and ignores it.
+- cMUD takes a third argument that chooses between raw and formatted values. azMUD accepts it, and ignores it.

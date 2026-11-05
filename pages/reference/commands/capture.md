@@ -39,4 +39,4 @@ Copies each tell into a window called `tell` and hides it from the main window.
 
 ## Differences from cMUD
 
-- In cMUD, `0` captures a block of lines ending with a blank line. In aMUD `0` captures one line.
+- In cMUD, `0` captures a block of lines ending with a blank line. In azMUD `0` captures one line.

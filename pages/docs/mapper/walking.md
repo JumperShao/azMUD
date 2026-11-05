@@ -99,7 +99,7 @@ In a maze, the exits cannot be trusted, so a walk through it cannot be either. M
 *The walk has stopped in the maze's first room. You find the way through by hand.*
 
 * Paths avoid maze rooms when there is another way. If a maze is the only way, they go through it rather than through a Do Not Enter room.
-* A walk whose path crosses a maze is cut short. By default, it goes into the maze's first room and **stops there**, before the first step out of a Maze room. aMUD says so (in the status bar for a walk started on the map, in the output for [[#WALK]] and [[#RUN]]), and raises `onWalkMaze` with the destination, in place of `onWalkEnd`.
+* A walk whose path crosses a maze is cut short. By default, it goes into the maze's first room and **stops there**, before the first step out of a Maze room. azMUD says so (in the status bar for a walk started on the map, in the output for [[#WALK]] and [[#RUN]]), and raises `onWalkMaze` with the destination, in place of `onWalkEnd`.
 * You find your way through. When you are in a room that is not a Maze room after being in one, the walk goes on to its destination from where you are, in the same mode, and raises `onWalkResume`.
 * When the destination is itself inside the maze, the walk stops at the maze in the same way, and does not go on by itself.
 * A new walk, [[#STOP]] or the status bar's ✕ button makes the mapper forget the waiting walk. [[#STEP]] goes on at once, from wherever the mapper has you.

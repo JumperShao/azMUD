@@ -1,5 +1,5 @@
-/* aMUD documentation: small additions to Material's theme. */
-.amud-badge {
+/* azMUD documentation: small additions to Material's theme. */
+.azmud-badge {
   display: inline-block;
   padding: 0.1em 0.55em;
   border-radius: 0.8em;
@@ -9,15 +9,15 @@
   vertical-align: middle;
   border: 1px solid currentColor;
 }
-.amud-badge--ext { color: var(--md-accent-fg-color); }
-.amud-badge--success { color: #2e7d32; }
-.amud-badge--warning { color: #e65100; }
-.amud-badge--info { color: #1565c0; }
-.amud-badge--failure { color: #c62828; }
-[data-md-color-scheme="slate"] .amud-badge--success { color: #81c784; }
-[data-md-color-scheme="slate"] .amud-badge--warning { color: #ffb74d; }
-[data-md-color-scheme="slate"] .amud-badge--info { color: #64b5f6; }
-[data-md-color-scheme="slate"] .amud-badge--failure { color: #e57373; }
+.azmud-badge--ext { color: var(--md-accent-fg-color); }
+.azmud-badge--success { color: #2e7d32; }
+.azmud-badge--warning { color: #e65100; }
+.azmud-badge--info { color: #1565c0; }
+.azmud-badge--failure { color: #c62828; }
+[data-md-color-scheme="slate"] .azmud-badge--success { color: #81c784; }
+[data-md-color-scheme="slate"] .azmud-badge--warning { color: #ffb74d; }
+[data-md-color-scheme="slate"] .azmud-badge--info { color: #64b5f6; }
+[data-md-color-scheme="slate"] .azmud-badge--failure { color: #e57373; }
 
 /* Screenshots: a soft frame so dark shots stand out on the dark theme too. */
 .md-typeset img.shot, .md-typeset video.shot {
@@ -31,23 +31,23 @@
 .md-typeset figcaption { font-size: 0.72rem; color: var(--md-default-fg-color--light); }
 
 /* The syntax, abbreviation and category block at the top of each reference page. */
-.md-typeset table.amud-meta { border-collapse: collapse; margin: 0.6em 0 1.4em; font-size: 0.78rem; }
-.md-typeset table.amud-meta th { text-align: left; font-weight: 600; padding: 0.35em 1.2em 0.35em 0; white-space: nowrap;
+.md-typeset table.azmud-meta { border-collapse: collapse; margin: 0.6em 0 1.4em; font-size: 0.78rem; }
+.md-typeset table.azmud-meta th { text-align: left; font-weight: 600; padding: 0.35em 1.2em 0.35em 0; white-space: nowrap;
   color: var(--md-default-fg-color--light); vertical-align: top; }
-.md-typeset table.amud-meta td { padding: 0.35em 0; }
-.md-typeset table.amud-meta tr + tr th, .md-typeset table.amud-meta tr + tr td { border-top: 1px solid var(--md-default-fg-color--lightest); }
+.md-typeset table.azmud-meta td { padding: 0.35em 0; }
+.md-typeset table.azmud-meta tr + tr th, .md-typeset table.azmud-meta tr + tr td { border-top: 1px solid var(--md-default-fg-color--lightest); }
 
 /* The home page's hero. */
-.amud-hero { display: flex; gap: 1.6rem; align-items: center; flex-wrap: wrap; margin: 1rem 0 2rem; }
-.amud-hero img { width: 112px; height: 112px; }
-.amud-hero > p { margin: 0; flex: 0 0 auto; }
-.amud-hero > div { flex: 1 1 20rem; }
-.amud-hero h1 { margin: 0 0 0.3rem; }
-.amud-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.9rem; }
-.amud-cards a.amud-card {
+.azmud-hero { display: flex; gap: 1.6rem; align-items: center; flex-wrap: wrap; margin: 1rem 0 2rem; }
+.azmud-hero img { width: 112px; height: 112px; }
+.azmud-hero > p { margin: 0; flex: 0 0 auto; }
+.azmud-hero > div { flex: 1 1 20rem; }
+.azmud-hero h1 { margin: 0 0 0.3rem; }
+.azmud-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.9rem; }
+.azmud-cards a.azmud-card {
   display: block; padding: 0.9rem 1rem; border-radius: 8px; border: 1px solid var(--md-default-fg-color--lightest);
   color: inherit; transition: border-color .15s, transform .15s;
 }
-.amud-cards a.amud-card:hover { border-color: var(--md-accent-fg-color); transform: translateY(-2px); }
-.amud-cards a.amud-card strong { display: block; margin-bottom: 0.25rem; color: var(--md-primary-fg-color); }
-[data-md-color-scheme="slate"] .amud-cards a.amud-card strong { color: var(--md-accent-fg-color); }
+.azmud-cards a.azmud-card:hover { border-color: var(--md-accent-fg-color); transform: translateY(-2px); }
+.azmud-cards a.azmud-card strong { display: block; margin-bottom: 0.25rem; color: var(--md-primary-fg-color); }
+[data-md-color-scheme="slate"] .azmud-cards a.azmud-card strong { color: var(--md-accent-fg-color); }

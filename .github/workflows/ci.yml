@@ -45,11 +45,11 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
 
       - name: Restore
-        run: dotnet restore AMud.slnx
+        run: dotnet restore AzMud.slnx
 
       # Warnings are errors in CI only (Directory.Build.props keeps them as warnings for local work).
       - name: Build
-        run: dotnet build AMud.slnx -c Release --no-restore -warnaserror
+        run: dotnet build AzMud.slnx -c Release --no-restore -warnaserror
 
       # The Avalonia tests run headless (Avalonia.Headless + Skia): no display and no xvfb. libSkiaSharp.so only
       # needs fontconfig, which ubuntu-latest already has; installing it keeps other images (containers) working.
@@ -62,7 +62,7 @@ jobs:
         id: test
         continue-on-error: true
         run: >
-          dotnet test AMud.slnx -c Release --no-build
+          dotnet test AzMud.slnx -c Release --no-build
           --logger trx --results-directory TestResults
           --blame-hang-timeout 10m
 
@@ -87,7 +87,7 @@ jobs:
           )
           if [ -z "$filter" ]; then echo "The test run failed without a failed test to retry"; exit 1; fi
           echo "Retrying: $filter"
-          dotnet test AMud.slnx -c Release --no-build --logger trx --results-directory TestResults-retry --blame-hang-timeout 10m --filter "$filter"
+          dotnet test AzMud.slnx -c Release --no-build --logger trx --results-directory TestResults-retry --blame-hang-timeout 10m --filter "$filter"
 
       - name: Upload test results
         if: always()

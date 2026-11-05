@@ -11,7 +11,7 @@ hp = 120
 ```
 
 For the rules of the language (expressions, quoting, functions), see [Scripting](../scripting/index.md). This guide is
-about creating and managing variables. The variables aMUD sets for you (`%line`, `%time`, `%gmcp` and so on) are
+about creating and managing variables. The variables azMUD sets for you (`%line`, `%time`, `%gmcp` and so on) are
 on the [predefined variables](../reference/variables.md) page.
 
 ## Make a variable
@@ -51,7 +51,7 @@ a list depending on how you use it.
 | **Float** | A number with a decimal point. |
 | **StringList** | Items separated by `\|`: `Bob\|Alice\|Zugg`. |
 | **Record** | A database variable: keys and values, like `hp=120\|mana=80`. Read a key as `@char.hp`. |
-| **Expression** | aMUD's own: an expression worked out each time the variable is read. |
+| **Expression** | azMUD's own: an expression worked out each time the variable is read. |
 | **Json** | JSON text, such as data from the MUD. |
 | **ExpandedString** | cMUD's "String (expanded)": `@variables`, `%functions` and parameters in the value are worked out each time it is read. |
 
@@ -66,11 +66,11 @@ move it, and the blank last row adds to the end. **Edit as text** shows the raw 
 
 - **Default** sets the value the variable goes back to with [[#RESET]] or when settings load.
 - Tick **Use default (reset on load, don't save the value)** for a variable that should start fresh every session, such as
-  a counter. aMUD does not save its value.
+  a counter. azMUD does not save its value.
 - Tick **Sorted** to keep a list in order.
 - **Not saved**, in the options panel, keeps the whole setting out of the saved file.
 
-Variables are saved with your session. A script that changes a variable does not need you to save anything: aMUD saves the
+Variables are saved with your session. A script that changes a variable does not need you to save anything: azMUD saves the
 session in the background a couple of seconds after the last change. Variables in a loaded package are written back to
 the package only when you save the package in the editor.
 

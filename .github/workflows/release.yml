@@ -1,9 +1,9 @@
 name: Release
 
-# Publishing a GitHub release (tag vX.Y.Z) builds aMUD for every target and attaches the packages to that release:
-#   macOS:   aMUD-<v>-macos-universal.dmg (+ .zip), aMUD-<v>-macos-arm64.dmg, aMUD-<v>-macos-x64.dmg
-#   Windows: aMUD-<v>-win-x64.zip, aMUD-<v>-win-arm64.zip
-#   Linux:   aMUD-<v>-linux-x64.tar.gz, aMUD-<v>-linux-arm64.tar.gz
+# Publishing a GitHub release (tag vX.Y.Z) builds azMUD for every target and attaches the packages to that release:
+#   macOS:   azMUD-<v>-macos-universal.dmg (+ .zip), azMUD-<v>-macos-arm64.dmg, azMUD-<v>-macos-x64.dmg
+#   Windows: azMUD-<v>-win-x64.zip, azMUD-<v>-win-arm64.zip
+#   Linux:   azMUD-<v>-linux-x64.tar.gz, azMUD-<v>-linux-arm64.tar.gz
 # The version comes from the tag (v0.2.6 -> 0.2.6). Run it by hand (Actions › Release › Run workflow) to rebuild an
 # existing release's packages; files of the same name are replaced.
 #

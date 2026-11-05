@@ -17,7 +17,7 @@ related: ["#DBLOAD", "#DBCLOSE"]
 - Without a name, every open database is saved to its own file.
 - With a name, the current database is written to that file, and that becomes its name. The new two-letter database
   name is the first two letters of it.
-- An existing file that is not an aMUD database is never overwritten.
+- An existing file that is not an azMUD database is never overwritten.
 - Databases are also saved automatically a few minutes after a change.
 
 ## Examples

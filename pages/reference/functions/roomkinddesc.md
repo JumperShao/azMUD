@@ -36,4 +36,4 @@ Sets it.
 
 ## Differences from cMUD
 
-- `%roomkinddesc` is aMUD's own. cMUD could edit the room types only in zMapper.
+- `%roomkinddesc` is azMUD's own. cMUD could edit the room types only in zMapper.

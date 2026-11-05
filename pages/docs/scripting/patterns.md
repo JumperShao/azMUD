@@ -1,6 +1,6 @@
 # Trigger patterns
 
-A trigger's **pattern** says which lines it reacts to. aMUD patterns are the ones cMUD and zMUD use: plain text with a few
+A trigger's **pattern** says which lines it reacts to. azMUD patterns are the ones cMUD and zMUD use: plain text with a few
 wildcards. This page covers the pattern language itself. The [Triggers guide](../guides/triggers.md) shows the trigger editor, the Pattern
 Wizard and the Test tab.
 
@@ -185,7 +185,7 @@ When wildcards are not enough, you can write the pattern as a regular expression
 
 On `120/150 hp` this stores 120 in `@hp` and 150 in `@maxhp`.
 
-- aMUD uses the .NET regular expression engine. Patterns written for Perl or PCRE work in nearly every case.
+- azMUD uses the .NET regular expression engine. Patterns written for Perl or PCRE work in nearly every case.
 - `(?:...)` groups without capturing. `(?<name>...)` is a named group.
 - `(?Gold:\d+)` captures into the **variable** `Gold`, the same job as `&Gold` in a wildcard pattern.
 - `@variable` in the regex is replaced by its value. To match a literal `@`, write `~@`, not `\@`.

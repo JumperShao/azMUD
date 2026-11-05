@@ -8,7 +8,7 @@ right relative link.
 
 The canonical list of commands and functions, with each one's minimum abbreviation and implementation status, is
 docs/status/zscript-coverage.md, which the engine's tests generate from its own tables (run the ZScript tests with
-AMUD_UPDATE_COVERAGE=1). A command or function without a curated page still gets a page, with a "not written yet" note,
+AZMUD_UPDATE_COVERAGE=1). A command or function without a curated page still gets a page, with a "not written yet" note,
 and is reported, so the reference always covers everything the engine has.
 
 Usage: python3 pages/tools/gen_reference.py [--strict] [--check] [--list-missing]
@@ -55,7 +55,7 @@ class Entry:
     abbrev: str = ""
     status: str = "implemented"
     note: str = ""
-    amud: bool = False             # an aMUD extension (not in cMUD 3.34)
+    azmud: bool = False             # an azMUD extension (not in cMUD 3.34)
     aliases: list[str] = field(default_factory=list)
     meta: dict = field(default_factory=dict)
     body: str = ""
@@ -98,7 +98,7 @@ def load_catalogue() -> dict[str, Entry]:
     for row in table_rows(lines, heads["## Functions"]):
         name, status, note = (row + ["", "", ""])[:3]
         entries[name.lower()] = Entry(name.lower(), "function", "", status, note)
-    for head, kind in (("### aMUD command extensions", "command"), ("### aMUD function extensions", "function")):
+    for head, kind in (("### azMUD command extensions", "command"), ("### azMUD function extensions", "function")):
         if head not in heads:
             continue
         for row in table_rows(lines, heads[head]):
@@ -110,7 +110,7 @@ def load_catalogue() -> dict[str, Entry]:
                 continue
             if name in entries:
                 continue
-            entries[name] = Entry(name, kind, name if kind == "command" else "", "implemented", note, amud=True)
+            entries[name] = Entry(name, kind, name if kind == "command" else "", "implemented", note, azmud=True)
     return entries
 
 
@@ -207,7 +207,7 @@ def fix_media_paths(text: str) -> str:
 STATUS = {
     "implemented": ("success", "Implemented"),
     "partial": ("warning", "Partly implemented"),
-    "n/a": ("info", "Dropped in aMUD"),
+    "n/a": ("info", "Dropped in azMUD"),
     "missing": ("failure", "Not implemented yet"),
 }
 
@@ -234,11 +234,11 @@ def render_entry(e: Entry) -> str:
         "",
     ]
     badges = []
-    if e.amud:
-        badges.append('<span class="amud-badge amud-badge--ext" title="Not in cMUD 3.34: added by aMUD">aMUD extension</span>')
+    if e.azmud:
+        badges.append('<span class="azmud-badge azmud-badge--ext" title="Not in cMUD 3.34: added by azMUD">azMUD extension</span>')
     kind, label = STATUS.get(e.status, ("info", e.status))
     if e.status != "implemented":
-        badges.append(f'<span class="amud-badge amud-badge--{kind}">{label}</span>')
+        badges.append(f'<span class="azmud-badge azmud-badge--{kind}">{label}</span>')
     if badges:
         out += [" ".join(badges), ""]
     if summary:
@@ -254,13 +254,13 @@ def render_entry(e: Entry) -> str:
     if e.aliases:
         rows.append(("Also", ", ".join(code(a) for a in e.aliases)))
     rows.append(("Category", ", ".join(f'<a href="../#{slug_cat(c)}">{html.escape(c)}</a>' for c in cats)))
-    out += ['<table class="amud-meta">', *(f"<tr><th>{k}</th><td>{v}</td></tr>" for k, v in rows), "</table>", ""]
+    out += ['<table class="azmud-meta">', *(f"<tr><th>{k}</th><td>{v}</td></tr>" for k, v in rows), "</table>", ""]
     if e.status == "n/a":
-        # A cMUD command or function aMUD does not have: the page stays, so imported scripts and searches find why.
+        # A cMUD command or function azMUD does not have: the page stays, so imported scripts and searches find why.
         reason = f"{e.note[0].upper()}{e.note[1:]}." if e.note else ""
         out += [f'!!! info "{label}"',
-                f"    aMUD accepts this cMUD {e.kind} so imported scripts still load, but it does "
-                f"nothing beyond a one-time message. {reason} See [what aMUD leaves out](../../getting-started/not-in-amud.md).", ""]
+                f"    azMUD accepts this cMUD {e.kind} so imported scripts still load, but it does "
+                f"nothing beyond a one-time message. {reason} See [what azMUD leaves out](../../getting-started/not-in-azmud.md).", ""]
     elif e.status != "implemented" and e.note:
         out += [f'!!! {"warning" if e.status in ("partial", "missing") else "info"} "{label}"', f"    {e.note}", ""]
     if e.written:
@@ -291,9 +291,9 @@ def render_index(kind: str, entries: list[Entry]) -> str:
     out += [f"## A–Z", "", f"| {noun[:-1]} | What it does |", "|---|---|"]
     for e in sorted(entries, key=lambda x: x.name.lstrip("#%").lower()):
         summary = (e.meta.get("summary") or e.note or "").strip()
-        extra = " <span class=\"amud-badge amud-badge--ext\">aMUD</span>" if e.amud else ""
+        extra = " <span class=\"azmud-badge azmud-badge--ext\">azMUD</span>" if e.azmud else ""
         if e.status not in ("implemented",):
-            extra += f" <span class=\"amud-badge amud-badge--{STATUS.get(e.status, ('info',))[0]}\">{e.status}</span>"
+            extra += f" <span class=\"azmud-badge azmud-badge--{STATUS.get(e.status, ('info',))[0]}\">{e.status}</span>"
         out.append(f"| [`{e.name}`]({e.slug}.md){extra} | {md_escape(summary)} |")
     cats: dict[str, list[Entry]] = {}
     for e in entries:
@@ -314,7 +314,7 @@ def render_variables(rows: list[list[str]]) -> str:
     out += ["| Variable | Meaning |", "|---|---|"]
     for row in rows:
         name, status, note = (row + ["", "", ""])[:3]
-        badge = "" if status == "implemented" else f" <span class=\"amud-badge amud-badge--info\">{status}</span>"
+        badge = "" if status == "implemented" else f" <span class=\"azmud-badge azmud-badge--info\">{status}</span>"
         out.append(f"| `{md_escape(name)}`{badge} | {md_escape(note)} |")
     return "\n".join(out)
 

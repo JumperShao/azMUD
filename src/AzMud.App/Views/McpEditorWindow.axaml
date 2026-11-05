@@ -1,0 +1,25 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AzMud.App.ViewModels"
+        x:Class="AzMud.App.Views.McpEditorWindow"
+        x:DataType="vm:McpEditorViewModel"
+        Title="{Binding Title}"
+        Width="720" Height="480" MinWidth="360" MinHeight="200"
+        WindowStartupLocation="CenterOwner">
+  <!-- MCP simpleedit: text the MUD sent to edit. Save sends it back (dns-org-mud-moo-simpleedit-set) and closes; Cancel
+       discards the changes. -->
+  <DockPanel Margin="12">
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+        <Button x:Name="CancelButton" Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True"
+                ToolTip.Tip="Close without sending the changes" />
+        <Button x:Name="SaveButton" Content="Save" Command="{Binding SaveCommand}" Classes="accent"
+                ToolTip.Tip="Send the text back to the MUD and close" />
+      </StackPanel>
+      <TextBlock Classes="detail" VerticalAlignment="Center" Text="{Binding Reference}" TextTrimming="CharacterEllipsis" />
+    </DockPanel>
+    <TextBox x:Name="EditorBox" Text="{Binding Text}" AcceptsReturn="{Binding AcceptsReturn}" AcceptsTab="True"
+             TextWrapping="Wrap" FontFamily="{DynamicResource MonospaceFontFamily}"
+             ScrollViewer.VerticalScrollBarVisibility="Auto" />
+  </DockPanel>
+</Window>

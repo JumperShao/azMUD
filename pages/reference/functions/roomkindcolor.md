@@ -44,4 +44,4 @@ Removes the fill colour of type 64.
 
 ## Differences from cMUD
 
-- `%roomkindcolor` is aMUD's own. cMUD could edit the room types only in zMapper.
+- `%roomkindcolor` is azMUD's own. cMUD could edit the room types only in zMapper.

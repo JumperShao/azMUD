@@ -1,5 +1,5 @@
 ---
-summary: "Runs a Microsoft Script (VBScript, JScript). Not available in aMUD."
+summary: "Runs a Microsoft Script (VBScript, JScript). Not available in azMUD."
 syntax:
   - "#SS [language script]"
 categories: [Other languages]
@@ -7,7 +7,7 @@ related: ["#LUA", "#SCRIPT", "#CALL"]
 ---
 
 `#SS` was cMUD's internal command for triggers and aliases written in a Windows scripting language. It needs Microsoft's
-Script Control, a Windows-only component, so it cannot exist in aMUD.
+Script Control, a Windows-only component, so it cannot exist in azMUD.
 
 ## Details
 

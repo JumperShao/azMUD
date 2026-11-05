@@ -1,0 +1,970 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AzMud.App.ViewModels"
+        xmlns:v="using:AzMud.App.Views"
+        xmlns:mm="using:AzMud.Mapper.Model"
+        xmlns:svc="using:AzMud.App.Services"
+        x:Class="AzMud.App.Views.RoomPropertiesWindow"
+        x:DataType="vm:RoomPropertiesViewModel"
+        Title="{Binding Title}"
+        Width="760" Height="520" MinWidth="680" MinHeight="470"
+        Background="{DynamicResource RpBackgroundBrush}"
+        Foreground="{DynamicResource RpForegroundBrush}"
+        WindowStartupLocation="CenterOwner"
+        ExtendClientAreaToDecorationsHint="{x:Static svc:PlatformInfo.IsMacOS}"
+        ExtendClientAreaTitleBarHeightHint="{DynamicResource CompactTitleBarHeight}">
+  <!-- cMUD 3's Room Properties window (screenshots: Description, Exits, Appearance, Other, Contents, Script): the pages'
+       icon tabs down the right, the map and the hint of the control under the pointer in the status bar. As in cMUD, each
+       change is written to the map as it is made (a typed field shortly after the last keystroke; one undo step each), and
+       the window is not modal: it shows the room selected on the map.
+       On macOS there is no separate title bar: the header is it (room for the traffic lights; dragging its empty parts
+       moves the window, a double click zooms it), as in Preferences and the package editor. -->
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://AzMud.App/Styles/RoomPropertiesIcons.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="RpBackgroundBrush" Color="#17181A" />
+          <SolidColorBrush x:Key="RpChromeBrush" Color="#1D1E21" />
+          <SolidColorBrush x:Key="RpHairlineBrush" Color="#2A2C30" />
+          <SolidColorBrush x:Key="RpCardBrush" Color="#1F2124" />
+          <SolidColorBrush x:Key="RpCardBorderBrush" Color="#2B2D32" />
+          <SolidColorBrush x:Key="RpHoverBrush" Color="#26282C" />
+          <SolidColorBrush x:Key="RpSelectedBrush" Color="#243248" />
+          <SolidColorBrush x:Key="RpSelectedForegroundBrush" Color="#A8C7F7" />
+          <SolidColorBrush x:Key="RpAccentBrush" Color="#5A8FE8" />
+          <SolidColorBrush x:Key="RpForegroundBrush" Color="#E2E3E6" />
+          <SolidColorBrush x:Key="RpMutedBrush" Color="#9398A1" />
+          <SolidColorBrush x:Key="RpFaintBrush" Color="#62676F" />
+          <SolidColorBrush x:Key="RpPadBrush" Color="#222428" />
+          <SolidColorBrush x:Key="RpPadBorderBrush" Color="#2F3237" />
+          <SolidColorBrush x:Key="RpSegmentTrackBrush" Color="#141517" />
+          <SolidColorBrush x:Key="RpSegmentCheckedBrush" Color="#2E3136" />
+          <SolidColorBrush x:Key="RpNoticeBrush" Color="#2E2718" />
+          <SolidColorBrush x:Key="RpNoticeBorderBrush" Color="#4A3D22" />
+          <SolidColorBrush x:Key="RpNoticeForegroundBrush" Color="#F2D48A" />
+          <SolidColorBrush x:Key="RpEditedBrush" Color="#E3A33F" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="RpBackgroundBrush" Color="#F5F5F7" />
+          <SolidColorBrush x:Key="RpChromeBrush" Color="#ECECEF" />
+          <SolidColorBrush x:Key="RpHairlineBrush" Color="#D9D9DE" />
+          <SolidColorBrush x:Key="RpCardBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="RpCardBorderBrush" Color="#E0E0E5" />
+          <SolidColorBrush x:Key="RpHoverBrush" Color="#E6E7EB" />
+          <SolidColorBrush x:Key="RpSelectedBrush" Color="#DCE6F7" />
+          <SolidColorBrush x:Key="RpSelectedForegroundBrush" Color="#1F4F9E" />
+          <SolidColorBrush x:Key="RpAccentBrush" Color="#2F6FD0" />
+          <SolidColorBrush x:Key="RpForegroundBrush" Color="#1E1F22" />
+          <SolidColorBrush x:Key="RpMutedBrush" Color="#62666E" />
+          <SolidColorBrush x:Key="RpFaintBrush" Color="#A3A6AD" />
+          <SolidColorBrush x:Key="RpPadBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="RpPadBorderBrush" Color="#DADBE0" />
+          <SolidColorBrush x:Key="RpSegmentTrackBrush" Color="#E2E2E7" />
+          <SolidColorBrush x:Key="RpSegmentCheckedBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="RpNoticeBrush" Color="#FFF4DC" />
+          <SolidColorBrush x:Key="RpNoticeBorderBrush" Color="#EBD39B" />
+          <SolidColorBrush x:Key="RpNoticeForegroundBrush" Color="#6B4A00" />
+          <SolidColorBrush x:Key="RpEditedBrush" Color="#C77700" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <Window.Styles>
+    <!-- The header (the title bar on macOS) -->
+    <Style Selector="Border.rpHeader">
+      <Setter Property="Background" Value="{DynamicResource RpChromeBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RpHairlineBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="Padding" Value="16,0,10,0" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+    <!-- macOS: the compact title bar, the titles level with the traffic lights. -->
+    <Style Selector="Window.mac Border.rpHeader">
+      <Setter Property="Height" Value="{DynamicResource CompactTitleBarHeight}" />
+      <Setter Property="Padding" Value="80,0,10,0" />
+    </Style>
+    <Style Selector="TextBlock.pageTitle">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.roomTitle">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource RpMutedBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="Border.keyChip">
+      <Setter Property="Background" Value="{DynamicResource RpSegmentTrackBrush}" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.keyChip TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{DynamicResource RpMutedBrush}" />
+    </Style>
+
+    <!-- The pages' icon tabs down the right (cMUD 3) -->
+    <Style Selector="Border.rpTabs">
+      <Setter Property="Background" Value="{DynamicResource RpChromeBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RpHairlineBrush}" />
+      <Setter Property="BorderThickness" Value="1,0,0,0" />
+      <Setter Property="Width" Value="52" />
+    </Style>
+    <Style Selector="ListBox.rpTabs">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="6,8" />
+    </Style>
+    <Style Selector="ListBox.rpTabs ListBoxItem">
+      <Setter Property="Width" Value="38" />
+      <Setter Property="Height" Value="38" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,0,0,4" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="ListBox.rpTabs ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="CornerRadius" Value="7" />
+    </Style>
+    <Style Selector="ListBox.rpTabs ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource RpHoverBrush}" />
+    </Style>
+    <Style Selector="ListBox.rpTabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.rpTabs ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource RpSelectedBrush}" />
+    </Style>
+    <Style Selector="ListBox.rpTabs ListBoxItem PathIcon">
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+    </Style>
+    <Style Selector="ListBox.rpTabs ListBoxItem:pointerover PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource RpForegroundBrush}" />
+    </Style>
+    <Style Selector="ListBox.rpTabs ListBoxItem:selected PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource ToolbarActiveBrush}" />
+    </Style>
+
+    <!-- The status bar: the map and the hint -->
+    <Style Selector="Border.rpStatus">
+      <Setter Property="Background" Value="{DynamicResource RpChromeBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RpHairlineBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="10,4,10,4" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="Foreground" Value="{DynamicResource RpMutedBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="{DynamicResource ErrorForegroundBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="Border.mapChip">
+      <Setter Property="BorderBrush" Value="{DynamicResource RpHairlineBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,1,0" />
+      <Setter Property="Padding" Value="0,0,12,0" />
+      <Setter Property="Margin" Value="0,0,12,0" />
+    </Style>
+    <Style Selector="Border.mapChip PathIcon">
+      <Setter Property="Width" Value="13" />
+      <Setter Property="Height" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+    </Style>
+
+    <!-- The question about changes not applied -->
+    <Style Selector="Border.notice">
+      <Setter Property="Background" Value="{DynamicResource RpNoticeBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RpNoticeBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="16,8,12,8" />
+    </Style>
+    <Style Selector="TextBlock.noticeText">
+      <Setter Property="Foreground" Value="{DynamicResource RpNoticeForegroundBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Border.notice Button">
+      <Setter Property="MinWidth" Value="74" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="12,4" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- The pages -->
+    <Style Selector="TextBlock.caption">
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource RpMutedBrush}" />
+      <Setter Property="Margin" Value="2,0,0,5" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource RpMutedBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="Margin" Value="0,0,10,0" />
+    </Style>
+    <Style Selector="TextBlock.note">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource RpMutedBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="LineHeight" Value="17" />
+    </Style>
+    <Style Selector="Grid.page TextBox, Grid.page ComboBox, Grid.page NumericUpDown">
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <!-- A stepper: the up and down buttons one above the other, as macOS's (as in Preferences) -->
+    <Style Selector="Grid.page NumericUpDown /template/ ButtonSpinner /template/ StackPanel#PART_SpinnerPanel">
+      <Setter Property="Orientation" Value="Vertical" />
+    </Style>
+    <Style Selector="Grid.page NumericUpDown /template/ ButtonSpinner /template/ RepeatButton">
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Width" Value="22" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Grid.page NumericUpDown /template/ ButtonSpinner /template/ RepeatButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Opacity" Value="0.35" />
+    </Style>
+    <Style Selector="Grid.page NumericUpDown /template/ ButtonSpinner /template/ RepeatButton PathIcon">
+      <Setter Property="Width" Value="9" />
+      <Setter Property="Height" Value="5" />
+    </Style>
+    <Style Selector="Grid.page NumericUpDown /template/ TextBox">
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Padding" Value="10,4" />
+    </Style>
+    <Style Selector="Grid.page TextBox">
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.page TextBox.multi">
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="AcceptsReturn" Value="True" />
+      <Setter Property="Padding" Value="10,8" />
+    </Style>
+    <Style Selector="TextBox.code">
+      <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+      <Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <Style Selector="Grid.page CheckBox">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="MinHeight" Value="28" />
+    </Style>
+    <Style Selector="Grid.page CheckBox:disabled">
+      <Setter Property="Opacity" Value="0.55" />
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource RpCardBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RpCardBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+
+    <!-- The compass (Description) -->
+    <Style Selector="Border.pad">
+      <Setter Property="Background" Value="{DynamicResource RpCardBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RpCardBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="10" />
+    </Style>
+    <Style Selector="Button.pad">
+      <Setter Property="Width" Value="34" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="2" />
+      <Setter Property="CornerRadius" Value="17" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.pad:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource RpHoverBrush}" />
+    </Style>
+    <Style Selector="Button.pad:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.pad PathIcon">
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="Foreground" Value="{DynamicResource RpAccentBrush}" />
+    </Style>
+    <Style Selector="Button.pad:disabled PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource RpFaintBrush}" />
+      <Setter Property="Opacity" Value="0.5" />
+    </Style>
+    <Style Selector="Button.pad.rose PathIcon">
+      <Setter Property="Width" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Foreground" Value="{DynamicResource RpEditedBrush}" />
+    </Style>
+    <Style Selector="Button.pad.rose:disabled PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource RpEditedBrush}" />
+      <Setter Property="Opacity" Value="0.55" />
+    </Style>
+
+    <!-- The direction pickers (Exits' From/To, Appearance's Label Position): cMUD's lettered compass -->
+    <Style Selector="v|DirectionPicker">
+      <Setter Property="Padding" Value="6" />
+      <Setter Property="Background" Value="{DynamicResource RpCardBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RpCardBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="v|DirectionPicker ToggleButton.dir">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="1" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource RpMutedBrush}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="v|DirectionPicker ToggleButton.dir.cardinal">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="v|DirectionPicker ToggleButton.dir.level">
+      <Setter Property="Width" Value="46" />
+    </Style>
+    <Style Selector="v|DirectionPicker ToggleButton.dir:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource RpHoverBrush}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource RpForegroundBrush}" />
+    </Style>
+    <Style Selector="v|DirectionPicker ToggleButton.dir:checked /template/ ContentPresenter#PART_ContentPresenter, v|DirectionPicker ToggleButton.dir:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource RpSelectedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RpAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource RpSelectedForegroundBrush}" />
+    </Style>
+    <Style Selector="v|DirectionPicker ToggleButton.dir:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource RpFaintBrush}" />
+    </Style>
+    <Style Selector="v|DirectionPicker Button.dirRose">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="1" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="v|DirectionPicker Button.dirRose:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource RpHoverBrush}" />
+    </Style>
+    <Style Selector="v|DirectionPicker Button.dirRose PathIcon">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Foreground" Value="{DynamicResource RpEditedBrush}" />
+    </Style>
+
+    <!-- The Exits page: the link list, its tools, the segmented Normal / One-way -->
+    <Style Selector="ListBox.links">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="4" />
+    </Style>
+    <Style Selector="ListBox.links ListBoxItem">
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="ListBox.links ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="CornerRadius" Value="5" />
+    </Style>
+    <Style Selector="ListBox.links ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource RpHoverBrush}" />
+    </Style>
+    <Style Selector="ListBox.links ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.links ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource RpSelectedBrush}" />
+    </Style>
+    <Style Selector="ListBox.links ListBoxItem:selected TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource RpSelectedForegroundBrush}" />
+    </Style>
+    <Style Selector="TextBlock.columnHeader">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource RpFaintBrush}" />
+    </Style>
+    <Style Selector="Border.listFooter">
+      <Setter Property="BorderBrush" Value="{DynamicResource RpCardBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="4" />
+    </Style>
+    <Style Selector="Button.tool">
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.tool:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource RpHoverBrush}" />
+    </Style>
+    <Style Selector="Button.tool:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.tool PathIcon">
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+    </Style>
+    <Style Selector="Button.tool:pointerover PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource ToolbarActiveBrush}" />
+    </Style>
+    <Style Selector="Button.tool:disabled PathIcon">
+      <Setter Property="Opacity" Value="0.4" />
+    </Style>
+    <Style Selector="Border.segments">
+      <Setter Property="Background" Value="{DynamicResource RpSegmentTrackBrush}" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="2" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector=":is(ToggleButton).segment">
+      <Setter Property="Foreground" Value="{DynamicResource RpMutedBrush}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="12,4" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector=":is(ToggleButton).segment:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource RpForegroundBrush}" />
+    </Style>
+    <Style Selector=":is(ToggleButton).segment:checked">
+      <Setter Property="Background" Value="{DynamicResource RpSegmentCheckedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource RpForegroundBrush}" />
+    </Style>
+    <Style Selector=":is(ToggleButton).segment:disabled">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+    <Style Selector=":is(ToggleButton).segment PathIcon">
+      <Setter Property="Width" Value="12" />
+      <Setter Property="Height" Value="12" />
+    </Style>
+
+    <!-- The colour swatch (Appearance) -->
+    <Style Selector="Button.swatchButton">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="3" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RpCardBorderBrush}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    </Style>
+
+    <!-- The Contents page's buttons -->
+    <Style Selector="StackPanel.sideButtons Button">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="MinWidth" Value="128" />
+      <Setter Property="Padding" Value="10,5" />
+    </Style>
+    <Style Selector="StackPanel.sideButtons Button PathIcon">
+      <Setter Property="Width" Value="12" />
+      <Setter Property="Height" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel>
+    <!-- The header: the page, the room and its key (the title bar on macOS) -->
+    <Border DockPanel.Dock="Top" x:Name="Header" Classes="rpHeader" PointerPressed="OnTitleBarPointerPressed">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <TextBlock Classes="pageTitle" x:Name="PageTitle" Text="{Binding SelectedPage.Name}" />
+        <TextBlock Grid.Column="1" Classes="roomTitle" Text="{Binding RoomTitle}" Margin="10,0,12,0" />
+        <Border Grid.Column="2" Classes="keyChip" v:StatusHint.Text="The room's key: its number in the map">
+          <TextBlock Text="{Binding KeyText, StringFormat='Room {0}'}" />
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- The map is locked (Edit map off): the room is shown read only. -->
+    <Border DockPanel.Dock="Top" x:Name="ReadOnlyBar" Classes="notice" IsVisible="{Binding IsReadOnly}" Margin="12,6,12,0">
+      <TextBlock Classes="noticeText" Text="Read only: turn on Edit map to change the room." />
+    </Border>
+
+    <!-- The status bar: the map, the hint of the control under the pointer (or why a change was not written). The window's
+         own close button (or Escape) closes it: changes are written as they are made. -->
+    <Border DockPanel.Dock="Bottom" Classes="rpStatus">
+      <DockPanel>
+        <Border Classes="mapChip" v:StatusHint.Text="The map the room is in">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon Data="{StaticResource ToolbarIconMap}" VerticalAlignment="Center" />
+            <TextBlock Classes="hint" Text="{Binding MapName}" Foreground="{DynamicResource RpForegroundBrush}" />
+          </StackPanel>
+        </Border>
+        <Panel>
+          <TextBlock Classes="hint" x:Name="HintText" Text="{Binding StatusHint}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNull}}" />
+          <TextBlock Classes="error" x:Name="ErrorText" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </Panel>
+      </DockPanel>
+    </Border>
+
+    <!-- The pages' icon tabs (cMUD 3: down the right) -->
+    <Border DockPanel.Dock="Right" Classes="rpTabs">
+      <ListBox x:Name="PageTabs" Classes="rpTabs" SelectedIndex="{Binding SelectedPageIndex}">
+        <ListBoxItem ToolTip.Tip="Description" v:StatusHint.Text="Description: the room's name, description and notes">
+          <PathIcon Data="{StaticResource RoomPageDescription}" />
+        </ListBoxItem>
+        <ListBoxItem ToolTip.Tip="Exits" v:StatusHint.Text="Exits: the room's links">
+          <PathIcon Data="{StaticResource RoomPageExits}" />
+        </ListBoxItem>
+        <ListBoxItem ToolTip.Tip="Appearance" v:StatusHint.Text="Appearance: room type, size, fill colour and label position">
+          <PathIcon Data="{StaticResource RoomPageAppearance}" />
+        </ListBoxItem>
+        <ListBoxItem ToolTip.Tip="Other" v:StatusHint.Text="Other: vnum, user values, cost, hint and the room's flags">
+          <PathIcon Data="{StaticResource RoomPageOther}" />
+        </ListBoxItem>
+        <ListBoxItem ToolTip.Tip="Contents" v:StatusHint.Text="Contents: the Database records in the room">
+          <PathIcon Data="{StaticResource RoomPageContents}" />
+        </ListBoxItem>
+        <ListBoxItem ToolTip.Tip="Script" v:StatusHint.Text="Script: the room's script, run when you enter the room">
+          <PathIcon Data="{StaticResource RoomPageScript}" />
+        </ListBoxItem>
+      </ListBox>
+    </Border>
+
+    <Panel Margin="20,16,20,16">
+      <!-- Description: the name, the short name, the description and the notes; the compass shows the neighbouring rooms -->
+      <Grid x:Name="DescriptionPage" Classes="page" IsVisible="{Binding IsDescriptionPage}"
+            ColumnDefinitions="*,Auto" RowDefinitions="Auto,*,Auto" ColumnSpacing="18">
+        <Grid ColumnDefinitions="*,150" ColumnSpacing="10">
+          <StackPanel>
+            <TextBlock Classes="caption" Text="Name" />
+            <TextBox x:Name="NameBox" Text="{Binding Name}" PlaceholderText="The room's name, as the MUD shows it"
+                     v:StatusHint.Text="The room's name, as captured from the MUD" />
+          </StackPanel>
+          <StackPanel Grid.Column="1">
+            <TextBlock Classes="caption" Text="Short name" />
+            <TextBox x:Name="ShortNameBox" Text="{Binding ShortName}" PlaceholderText="ID"
+                     v:StatusHint.Text="Short name: the room's label on the map, and an ID for #WALK and %roomid" />
+          </StackPanel>
+        </Grid>
+        <DockPanel Grid.Row="1" Margin="0,12,0,0">
+          <TextBlock DockPanel.Dock="Top" Classes="caption" Text="Description" />
+          <TextBox x:Name="DescriptionBox" Classes="multi" Text="{Binding Description}"
+                   v:StatusHint.Text="The room's description, as captured from the MUD" />
+        </DockPanel>
+        <StackPanel Grid.Row="2" Margin="0,12,0,0">
+          <TextBlock Classes="caption" Text="Notes" />
+          <TextBox x:Name="NotesBox" Classes="multi" Text="{Binding Notes}" Height="58" PlaceholderText="What the room holds, who is there…"
+                   v:StatusHint.Text="Your notes about the room (%roomnote)" />
+        </StackPanel>
+
+        <DockPanel Grid.Column="1" Grid.RowSpan="3">
+          <StackPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,0,2,4" v:StatusHint.Text="The room's key: its number in the map">
+            <TextBlock Text="Key" Classes="caption" HorizontalAlignment="Right" Margin="0,0,0,1" />
+            <TextBlock x:Name="KeyLabel" Text="{Binding KeyText}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Right"
+                       Foreground="{DynamicResource RpMutedBrush}" />
+          </StackPanel>
+          <StackPanel Spacing="0">
+            <TextBlock Classes="caption" Text="Go to" />
+            <Border Classes="pad" v:StatusHint.Text="Shows the neighbouring room's properties; the rose shows the room you are in">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Grid x:Name="Compass" ColumnDefinitions="Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto">
+                  <Button Classes="pad" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.NorthWest}" ToolTip.Tip="Northwest">
+                    <PathIcon Data="{StaticResource RoomPadArrow}" RenderTransform="rotate(-45deg)" />
+                  </Button>
+                  <Button Grid.Column="1" Classes="pad" x:Name="GoNorth" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.North}" ToolTip.Tip="North">
+                    <PathIcon Data="{StaticResource RoomPadArrow}" />
+                  </Button>
+                  <Button Grid.Column="2" Classes="pad" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.NorthEast}" ToolTip.Tip="Northeast">
+                    <PathIcon Data="{StaticResource RoomPadArrow}" RenderTransform="rotate(45deg)" />
+                  </Button>
+                  <Button Grid.Row="1" Classes="pad" x:Name="GoWest" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.West}" ToolTip.Tip="West">
+                    <PathIcon Data="{StaticResource RoomPadArrow}" RenderTransform="rotate(-90deg)" />
+                  </Button>
+                  <Button Grid.Row="1" Grid.Column="1" Classes="pad rose" x:Name="GoHere" Command="{Binding GoToCurrentRoomCommand}" ToolTip.Tip="The room you are in">
+                    <PathIcon Data="{StaticResource RoomPadRose}" />
+                  </Button>
+                  <Button Grid.Row="1" Grid.Column="2" Classes="pad" x:Name="GoEast" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.East}" ToolTip.Tip="East">
+                    <PathIcon Data="{StaticResource RoomPadArrow}" RenderTransform="rotate(90deg)" />
+                  </Button>
+                  <Button Grid.Row="2" Classes="pad" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.SouthWest}" ToolTip.Tip="Southwest">
+                    <PathIcon Data="{StaticResource RoomPadArrow}" RenderTransform="rotate(-135deg)" />
+                  </Button>
+                  <Button Grid.Row="2" Grid.Column="1" Classes="pad" x:Name="GoSouth" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.South}" ToolTip.Tip="South">
+                    <PathIcon Data="{StaticResource RoomPadArrow}" RenderTransform="rotate(180deg)" />
+                  </Button>
+                  <Button Grid.Row="2" Grid.Column="2" Classes="pad" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.SouthEast}" ToolTip.Tip="Southeast">
+                    <PathIcon Data="{StaticResource RoomPadArrow}" RenderTransform="rotate(135deg)" />
+                  </Button>
+                </Grid>
+                <StackPanel VerticalAlignment="Center" Spacing="4">
+                  <Button Classes="pad" x:Name="GoUp" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.Up}" ToolTip.Tip="Up">
+                    <PathIcon Data="{StaticResource RoomPadUp}" />
+                  </Button>
+                  <Button Classes="pad" x:Name="GoDown" Command="{Binding GoCommand}" CommandParameter="{x:Static mm:MapDir.Down}" ToolTip.Tip="Down">
+                    <PathIcon Data="{StaticResource RoomPadDown}" />
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </DockPanel>
+      </Grid>
+
+      <!-- Exits: the room's links (From / To, the list, its tools) and the selected link's properties -->
+      <Grid x:Name="ExitsPage" Classes="page" IsVisible="{Binding IsExitsPage}" ColumnDefinitions="250,*" RowDefinitions="Auto,*" ColumnSpacing="18">
+        <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Margin="2,0,0,10" ColumnSpacing="8" RowSpacing="1">
+          <TextBlock Classes="label" Text="From" HorizontalAlignment="Left" Margin="0" />
+          <TextBlock Grid.Column="1" x:Name="FromLine" Text="{Binding FromText}" FontSize="13" TextTrimming="CharacterEllipsis" />
+          <TextBlock Grid.Row="1" Classes="label" Text="To" HorizontalAlignment="Left" Margin="0" />
+          <TextBlock Grid.Row="1" Grid.Column="1" x:Name="ToLine" Text="{Binding ToText}" FontSize="13" TextTrimming="CharacterEllipsis" />
+        </Grid>
+
+        <Border Grid.Row="1" Classes="card">
+          <DockPanel>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="46,38,42,*" Margin="13,8,12,2">
+              <TextBlock Classes="columnHeader" Text="TO" />
+              <TextBlock Grid.Column="1" Classes="columnHeader" Text="DIR" />
+              <TextBlock Grid.Column="2" Classes="columnHeader" Text="DIRTO" />
+              <TextBlock Grid.Column="3" Classes="columnHeader" Text="NAME" />
+            </Grid>
+            <Border DockPanel.Dock="Bottom" Classes="listFooter">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Classes="tool" x:Name="GoToLinkedRoomButton" Command="{Binding GoToLinkedRoomCommand}" ToolTip.Tip="Go to the linked room"
+                        v:StatusHint.Text="Jump To Room: shows the properties of the room the link leads to">
+                  <PathIcon Data="{StaticResource RoomToolGo}" />
+                </Button>
+                <Button Classes="tool" x:Name="AddLinkButton" Command="{Binding AddLinkCommand}" ToolTip.Tip="Add a link"
+                        v:StatusHint.Text="Adds an unexplored exit; pick its direction on the From compass">
+                  <PathIcon Data="{StaticResource RoomToolAdd}" />
+                </Button>
+                <Button Classes="tool" x:Name="DeleteLinkButton" Command="{Binding DeleteLinkCommand}" ToolTip.Tip="Delete the link"
+                        v:StatusHint.Text="Deletes the link (both halves)">
+                  <PathIcon Data="{StaticResource RoomToolDelete}" />
+                </Button>
+              </StackPanel>
+            </Border>
+            <Panel>
+              <TextBlock Classes="note" Text="This room has no links." Margin="13,8" IsVisible="{Binding !HasExits}" />
+              <ListBox x:Name="ExitList" Classes="links" ItemsSource="{Binding Exits}" SelectedItem="{Binding SelectedExit}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:RoomExitItem">
+                    <Grid ColumnDefinitions="46,38,42,*">
+                      <TextBlock Text="{Binding ToKeyText}" FontFamily="{DynamicResource MonospaceFontFamily}" FontSize="12.5" />
+                      <TextBlock Grid.Column="1" Text="{Binding DirText}" />
+                      <TextBlock Grid.Column="2" Text="{Binding DirToText}" />
+                      <TextBlock Grid.Column="3" Text="{Binding Command}" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Panel>
+          </DockPanel>
+        </Border>
+
+        <TextBlock Grid.Row="1" Grid.Column="1" Classes="note" Text="Select a link, or add one with +." IsVisible="{Binding !HasSelectedExit}" />
+        <ScrollViewer Grid.Row="1" Grid.Column="1" x:Name="LinkProperties" IsVisible="{Binding HasSelectedExit}">
+          <Grid DataContext="{Binding SelectedExit}" x:DataType="vm:RoomExitItem" RowDefinitions="Auto,Auto" Margin="0,0,6,0">
+            <!-- cMUD's two compasses: the side the link leaves this room from, the side of the other room it arrives at -->
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <StackPanel>
+                <TextBlock Classes="caption" Text="Leaves by" />
+                <v:DirectionPicker x:Name="FromPicker" Direction="{Binding Direction}"
+                                   v:StatusHint.Text="The direction the link leaves this room in: how it is drawn and walked" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="caption" Text="Arrives at" />
+                <v:DirectionPicker x:Name="ToPicker" Direction="{Binding ArrivalDirection}" IsEnabled="{Binding !IsStub}"
+                                   v:StatusHint.Text="The side of the other room the link arrives at" />
+              </StackPanel>
+            </StackPanel>
+
+            <!-- cMUD's layout: the link's type and switches on the left, its fields on the right -->
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="18" Margin="0,14,0,0">
+              <StackPanel Spacing="8">
+                <Border Classes="segments" IsEnabled="{Binding CanChangeWay}"
+                        v:StatusHint.Text="Normal: a two-way link; One-way: no way back">
+                  <StackPanel Orientation="Horizontal" Spacing="2">
+                    <RadioButton Classes="segment" GroupName="way" Content="Normal" x:Name="NormalButton" IsChecked="{Binding IsTwoWay}" />
+                    <RadioButton Classes="segment" GroupName="way" Content="One-way" x:Name="OneWayButton" IsChecked="{Binding IsOneWay}" />
+                  </StackPanel>
+                </Border>
+                <Border Classes="segments" v:StatusHint.Text="Door: the map's door command opens it before the link is crossed">
+                  <ToggleButton Classes="segment" x:Name="DoorButton" IsChecked="{Binding IsDoor}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource RoomToolDoor}" />
+                      <TextBlock Text="Door" />
+                    </StackPanel>
+                  </ToggleButton>
+                </Border>
+                <StackPanel Margin="0,2,0,0">
+                  <CheckBox x:Name="DrawLinkBox" Content="Draw Link" IsChecked="{Binding DrawLink}"
+                            v:StatusHint.Text="Draws the link's line; off, only a stub and the label are drawn at each end" />
+                  <CheckBox Content="Null Link" IsEnabled="False"
+                            v:StatusHint.Text="Null Link: not in azMUD yet (where cMUD stores it is not known)" />
+                  <CheckBox Content="Door Locked" x:Name="DoorLockedBox" IsChecked="{Binding IsLocked}"
+                            v:StatusHint.Text="Drawn as a locked door (it has no other function)" />
+                  <CheckBox Content="Tested" IsChecked="{Binding Tested}"
+                            v:StatusHint.Text="The link was walked; untested links are drawn dashed" />
+                </StackPanel>
+              </StackPanel>
+
+              <Grid Grid.Column="1" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8" VerticalAlignment="Top">
+                <TextBlock Classes="label" Text="Name" />
+                <TextBox Grid.Column="1" x:Name="LinkNameBox" Text="{Binding Command}" PlaceholderText="its direction"
+                         v:StatusHint.Text="The command that crosses the link (cMUD's Other Com), instead of its direction" />
+                <TextBlock Grid.Row="1" Classes="label" Text="Label" />
+                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Label}"
+                         v:StatusHint.Text="Drawn next to the link's stubs when Draw Link is off (a link across the map)" />
+                <TextBlock Grid.Row="2" Classes="label" Text="Door" />
+                <TextBox Grid.Row="2" Grid.Column="1" x:Name="DoorNameBox" Text="{Binding DoorName}" PlaceholderText="the door's name"
+                         v:StatusHint.Text="The door's name (%2 of the door command; %1 is the direction); a name makes the link a door" />
+                <TextBlock Grid.Row="3" Classes="label" Text="Kind" />
+                <ComboBox Grid.Row="3" Grid.Column="1" x:Name="LinkKindBox" ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}"
+                          HorizontalAlignment="Stretch" v:StatusHint.Text="The link's kind (the map's link kinds: normal, door, locked door…)">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="mm:MapExitKind">
+                      <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </Grid>
+            </Grid>
+          </Grid>
+        </ScrollViewer>
+      </Grid>
+
+      <!-- Appearance: room type, size, fill colour; the label position -->
+      <Grid x:Name="AppearancePage" Classes="page" IsVisible="{Binding IsAppearancePage}" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="36">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="12" VerticalAlignment="Top" Margin="0,18,0,0">
+          <TextBlock Classes="label" Text="Room type" />
+          <ComboBox Grid.Column="1" Grid.ColumnSpan="3" x:Name="KindBox" ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" HorizontalAlignment="Stretch"
+                    v:StatusHint.Text="The room's kind: its default colour, and what %roomtype returns">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="mm:MapRoomKind">
+                <TextBlock Text="{Binding Name}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+
+          <TextBlock Grid.Row="1" Classes="label" Text="Width" />
+          <NumericUpDown Grid.Row="1" Grid.Column="1" x:Name="WidthBox" Value="{Binding RoomWidth}" Minimum="0" Maximum="100000" Increment="10"
+                         FormatString="0" Width="120" v:StatusHint.Text="The room's width in map units; 0 is the zone's room size" />
+          <TextBlock Grid.Row="1" Grid.Column="2" Classes="label" Text="Height" Margin="18,0,10,0" />
+          <NumericUpDown Grid.Row="1" Grid.Column="3" x:Name="HeightBox" Value="{Binding RoomHeight}" Minimum="0" Maximum="100000" Increment="10"
+                         FormatString="0" Width="120" v:StatusHint.Text="The room's height in map units; 0 is the zone's room size" />
+
+          <TextBlock Grid.Row="2" Classes="label" Text="Fill colour" />
+          <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="8"
+                      v:StatusHint.Text="The room's fill colour; empty: its kind's colour">
+            <Button Classes="swatchButton" x:Name="SwatchButton" ToolTip.Tip="Pick a standard colour">
+              <Panel>
+                <Border CornerRadius="4" Background="{Binding ColorPreview}" />
+                <Line StartPoint="4,18" EndPoint="18,4" Stroke="{DynamicResource RpFaintBrush}" StrokeThickness="1.5" IsVisible="{Binding HasNoColor}" />
+              </Panel>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft">
+                  <ItemsControl ItemsSource="{Binding Swatches}" Width="236">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <WrapPanel />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:RoomColorChoice">
+                        <Button Classes="swatch" Width="24" Height="24" Background="{Binding Brush}" ToolTip.Tip="{Binding Name}"
+                                Command="{Binding $parent[Window].((vm:RoomPropertiesViewModel)DataContext).PickColorCommand, FallbackValue={x:Null}}"
+                                CommandParameter="{Binding}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <TextBox x:Name="ColorBox" Text="{Binding ColorText}" Width="140" Classes="code" PlaceholderText="the kind's" />
+          </StackPanel>
+        </Grid>
+
+        <StackPanel Grid.Column="1" VerticalAlignment="Top">
+          <TextBlock Classes="caption" Text="Label position" />
+          <v:DirectionPicker x:Name="LabelPicker" Direction="{Binding LabelPosition}" ShowLevels="False"
+                             v:StatusHint.Text="Where the room's label (its short name, else its name) is drawn; the rose: no label" />
+        </StackPanel>
+      </Grid>
+
+      <!-- Other: vnum, user values, cost; the room's flags -->
+      <Grid x:Name="OtherPage" Classes="page" IsVisible="{Binding IsOtherPage}" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="10">
+        <Grid ColumnDefinitions="64,110,Auto,110,Auto,110,*">
+          <TextBlock Classes="label" Text="VNum" />
+          <TextBox Grid.Column="1" x:Name="VnumBox" Text="{Binding Vnum}" v:StatusHint.Text="The room's number on the MUD (unique within its zone); %roomvnum" />
+          <TextBlock Grid.Column="2" Classes="label" Text="UserInt" Margin="18,0,10,0" />
+          <TextBox Grid.Column="3" x:Name="UserIntBox" Text="{Binding UserInt}" v:StatusHint.Text="User defined number value (%roomint)" />
+          <TextBlock Grid.Column="4" Classes="label" Text="Cost" Margin="18,0,10,0" />
+          <TextBox Grid.Column="5" x:Name="CostBox" Text="{Binding Cost}" IsEnabled="{Binding !DoNotEnter}"
+                   v:StatusHint.Text="What entering the room costs the path finder (0 is 1)" />
+          <CheckBox Grid.Column="6" Content="Do Not Enter" x:Name="DoNotEnterBox" IsChecked="{Binding DoNotEnter}" Margin="16,0,0,0"
+                    v:StatusHint.Text="Paths avoid this room unless it is where they go" />
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="64,*,Auto,Auto,Auto">
+          <TextBlock Classes="label" Text="UserStr" />
+          <TextBox Grid.Column="1" x:Name="UserStrBox" Text="{Binding UserString}" v:StatusHint.Text="User defined text value (%roomflags)" />
+          <!-- Words in UserStr (RoomTravelFlags), so cMUD and scripts (%roomflags) see them as before. -->
+          <CheckBox Grid.Column="2" Content="No Portal" x:Name="NoPortalBox" IsChecked="{Binding NoPortal}" IsEnabled="{Binding CanEdit}" Margin="16,0,0,0"
+                    ToolTip.Tip="Paths do not use portal items (port …) from this room"
+                    v:StatusHint.Text="No Portal: paths do not use portal items from this room. Stored in the room's flags (UserStr, %roomflags) as NoPortal" />
+          <CheckBox Grid.Column="3" Content="No Recall" x:Name="NoRecallBox" IsChecked="{Binding NoRecall}" IsEnabled="{Binding CanEdit}" Margin="12,0,0,0"
+                    ToolTip.Tip="Paths do not recall (recall, home) from this room"
+                    v:StatusHint.Text="No Recall: paths do not use recall or home from this room. Stored in the room's flags (UserStr, %roomflags) as NoRecall" />
+          <CheckBox Grid.Column="4" Content="Maze" x:Name="MazeBox" IsChecked="{Binding Maze}" IsEnabled="{Binding CanEdit}" Margin="12,0,0,0"
+                    ToolTip.Tip="Part of a maze: paths avoid it, and walks stop there for you to find the way through"
+                    v:StatusHint.Text="Maze: paths avoid this room when they can; a walk through it stops at the maze and goes on once you are out. Stored in the room's flags (UserStr, %roomflags) as Maze" />
+        </Grid>
+        <Grid Grid.Row="2" ColumnDefinitions="64,*">
+          <TextBlock Classes="label" Text="Hint" />
+          <TextBox Grid.Column="1" x:Name="HintBox" Text="{Binding RoomHint}" v:StatusHint.Text="The room's hint: its tooltip on the map" />
+        </Grid>
+        <Grid Grid.Row="3" ColumnDefinitions="64,Auto,*" Margin="0,6,0,0">
+          <StackPanel Grid.Column="1" Spacing="2">
+            <CheckBox x:Name="ReloadNameBox" Content="Reload Room Name" IsChecked="{Binding ReloadName}"
+                      v:StatusHint.Text="Reads the name again the next time you enter the room in Map mode (#LOOK sets it)" />
+            <CheckBox x:Name="ReloadDescriptionBox" Content="Reload Room Description" IsChecked="{Binding ReloadDescription}"
+                      v:StatusHint.Text="Reads the description again the next time you enter the room in Map mode" />
+            <CheckBox x:Name="ReloadExitsBox" Content="Reload Room Exits" IsChecked="{Binding ReloadExits}"
+                      v:StatusHint.Text="Reads the exits again the next time you enter the room in Map mode" />
+            <CheckBox x:Name="MudRoomNumberBox" Content="MUD Room Number" IsChecked="{Binding MudRoomNumber}"
+                      v:StatusHint.Text="The vnum is the MUD's own room number (from GMCP or the room's text)" />
+            <CheckBox Content="Generate Name from Desc" IsEnabled="False"
+                      v:StatusHint.Text="Generate Name from Desc: not in azMUD yet (where cMUD stores it is not known)" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Spacing="2" Margin="36,0,0,0">
+            <CheckBox Content="Room Name at beginning of line" IsEnabled="False"
+                      v:StatusHint.Text="The room's own speedwalk match (beginning of line): not in azMUD yet (where cMUD stores it is not known)" />
+            <CheckBox Content="Room Name at end of line" IsEnabled="False"
+                      v:StatusHint.Text="The room's own speedwalk match (end of line): not in azMUD yet (where cMUD stores it is not known)" />
+            <CheckBox x:Name="PauseWalkBox" Content="Pause when speedwalking" IsChecked="{Binding PauseWalk}"
+                      v:StatusHint.Text="A walk that reaches this room pauses here until Resume (the map's queue) or #STEP" />
+            <CheckBox x:Name="ForceEntryBox" Content="Force entry into this room" IsChecked="{Binding ForceEntry}"
+                      v:StatusHint.Text="Moving into this room is accepted without checking the MUD's output: for rooms the mapper cannot recognise" />
+          </StackPanel>
+        </Grid>
+      </Grid>
+
+      <!-- Contents: the Database records in the room -->
+      <Grid x:Name="ContentsPage" Classes="page" IsVisible="{Binding IsContentsPage}" RowDefinitions="Auto,*" ColumnDefinitions="*,Auto" ColumnSpacing="14">
+        <StackPanel Grid.ColumnSpan="2" Spacing="2" Margin="2,0,0,12">
+          <TextBlock Classes="note" Text="The objects in the room: records of the Database module (%roomcontents)." />
+          <TextBlock Classes="note" Foreground="{DynamicResource RpFaintBrush}"
+                     Text="cMUD adds to this list from a record's AddToRoom; azMUD has no Database module yet, so the records are listed by their reference." />
+        </StackPanel>
+        <Border Grid.Row="1" Classes="card">
+          <Panel>
+            <TextBlock Classes="note" Text="No objects in this room." Margin="14,10" IsVisible="{Binding !HasContentItems}" />
+            <ListBox x:Name="ContentList" Classes="links" ItemsSource="{Binding ContentItems}" SelectedItem="{Binding SelectedContent}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="mm:RoomContentItem">
+                  <StackPanel Orientation="Horizontal" Spacing="12">
+                    <TextBlock Text="{Binding Raw}" FontFamily="{DynamicResource MonospaceFontFamily}" FontSize="12.5" MinWidth="56" />
+                    <TextBlock Text="{Binding Description}" Foreground="{DynamicResource RpMutedBrush}" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Panel>
+        </Border>
+        <StackPanel Grid.Row="1" Grid.Column="1" Classes="sideButtons" Spacing="6">
+          <Button IsEnabled="False" v:StatusHint.Text="Add: from a record's AddToRoom in the Database module (not in azMUD yet)">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource RoomToolAdd}" />
+              <TextBlock Text="Add" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="DeleteContentButton" Command="{Binding DeleteContentCommand}" v:StatusHint.Text="Removes the object from the room">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource RoomToolDelete}" />
+              <TextBlock Text="Delete" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="MoveUpButton" Command="{Binding MoveContentUpCommand}" Margin="0,12,0,0" v:StatusHint.Text="Moves the object up the list">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource RoomToolUp}" />
+              <TextBlock Text="Move Up" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="MoveDownButton" Command="{Binding MoveContentDownCommand}" v:StatusHint.Text="Moves the object down the list">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource RoomToolDown}" />
+              <TextBlock Text="Move Down" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <!-- Script: the room folder's OnEnable script, edited in the settings editor -->
+      <Grid x:Name="ScriptPage" Classes="page" IsVisible="{Binding IsScriptPage}" RowDefinitions="Auto,Auto,*">
+        <TextBlock Classes="note" Margin="2,0,0,12"
+                   Text="The room's script runs when you enter the room, before its text arrives; settings in the room's folder are active only there. Edit it in the Settings editor." />
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="16" Margin="0,0,0,12">
+          <Button x:Name="EditScriptsButton" Content="Edit Scripts for This Room" Command="{Binding EditScriptsCommand}" Padding="16,6"
+                  v:StatusHint.Text="Closes Room Properties and opens the room's folder in the Settings editor" />
+          <TextBlock Classes="label" Text="{Binding ScriptKey, StringFormat='Key: {0}'}" HorizontalAlignment="Left"
+                     v:StatusHint.Text="The room's folder in the map object is named by the room key" />
+        </StackPanel>
+        <Border Grid.Row="2" Classes="card">
+          <Panel>
+            <TextBox x:Name="ScriptPreview" Text="{Binding RoomScript}" IsReadOnly="True" Classes="code" AcceptsReturn="True" TextWrapping="Wrap"
+                     VerticalContentAlignment="Top" BorderThickness="0" Background="Transparent" Padding="12,10"
+                     v:StatusHint.Text="The room's script (its folder's OnEnable), read only here" />
+            <TextBlock Classes="note" Text="This room has no script." Margin="14,10" IsVisible="{Binding !HasScript}" IsHitTestVisible="False" />
+          </Panel>
+        </Border>
+      </Grid>
+    </Panel>
+  </DockPanel>
+</Window>

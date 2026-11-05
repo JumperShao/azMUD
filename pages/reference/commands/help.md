@@ -16,7 +16,7 @@ related: ["#HISTORY", "#CMD"]
 
 ## Details
 
-- If the help window has no topics, aMUD opens the online help in your web browser instead.
+- If the help window has no topics, azMUD opens the online help in your web browser instead.
 - Without a user interface (for example when a script runs headless), `#HELP command` writes the command's name, its
   shortest abbreviation and its parameters to the output.
 

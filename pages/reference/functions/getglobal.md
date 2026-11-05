@@ -6,7 +6,7 @@ categories: [Settings, Variables]
 related: ["%setglobal"]
 ---
 
-A global is a value stored in aMUD's globals file, outside any profile, so every profile and session can read it. It is
+A global is a value stored in azMUD's globals file, outside any profile, so every profile and session can read it. It is
 a different thing from a variable: it has nothing to do with the variables in your classes and packages, and only
 [[%setglobal]] changes it.
 
@@ -26,8 +26,8 @@ a different thing from a variable: it has nothing to do with the variables in yo
 #CALL %setglobal(lastzone, "Aylor")
 #SHOW %getglobal(lastzone)
 ```
-Stores a value and reads it back; it is still there after you restart aMUD.
+Stores a value and reads it back; it is still there after you restart azMUD.
 
 ## Differences from cMUD
 
-- cMUD keeps globals in `CMUD.INI`. aMUD keeps them in `globals.ini` in aMUD's data folder.
+- cMUD keeps globals in `CMUD.INI`. azMUD keeps them in `globals.ini` in azMUD's data folder.

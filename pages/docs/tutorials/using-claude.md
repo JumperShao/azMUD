@@ -1,12 +1,12 @@
 # Using Claude
 
-aMUD has an assistant built in. You describe what you want in plain words, Claude writes the aliases, triggers or other settings, checks them with aMUD's own compilers, tries them in a sandbox, and proposes them to you. Nothing changes in your session until you say so. In this tutorial you ask for a trigger, read the proposal, add it, and save it.
+azMUD has an assistant built in. You describe what you want in plain words, Claude writes the aliases, triggers or other settings, checks them with azMUD's own compilers, tries them in a sandbox, and proposes them to you. Nothing changes in your session until you say so. In this tutorial you ask for a trigger, read the proposal, add it, and save it.
 
 **You will build:** a trigger written by Claude, reviewed by you, saved in your session.
 
 ## What you need
 
-- **Claude Code**, Anthropic's command-line tool, installed on your computer and signed in. aMUD finds it by itself. If it is not installed, the assistant is not shown anywhere in aMUD (no menu item, no button), and `#CLAUDE` says that it is not available.
+- **Claude Code**, Anthropic's command-line tool, installed on your computer and signed in. azMUD finds it by itself. If it is not installed, the assistant is not shown anywhere in azMUD (no menu item, no button), and `#CLAUDE` says that it is not available.
 - A session. The example works in [Loopback Town](index.md#the-practice-world), and the steps are the same on a real MUD.
 - Five minutes. Claude may take a minute to think.
 
@@ -65,7 +65,7 @@ Writing settings is the main job. Sometimes Claude also wants to do something in
 - After **Add to package** the trigger was in the editor marked as modified, and after **Save changes** it was not.
 - `#SHOW {Gandalf tells you, 'Have you seen my hat?'}` shows the line in the Tells window.
 
-If the pane says Claude Code is not installed, install it, restart aMUD, and the assistant appears. If a proposal does not do what you meant, say what is wrong in the message box: Claude sees its own previous answer and fixes it.
+If the pane says Claude Code is not installed, install it, restart azMUD, and the assistant appears. If a proposal does not do what you meant, say what is wrong in the message box: Claude sees its own previous answer and fixes it.
 
 ## Other ways in
 

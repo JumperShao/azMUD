@@ -1,6 +1,6 @@
 # Map Preferences
 
-Map Preferences holds every option of the mapper. It looks like cMUD's mapper preferences window, with the same categories and tabs in the same order, and a few tabs of aMUD's own.
+Map Preferences holds every option of the mapper. It looks like cMUD's mapper preferences window, with the same categories and tabs in the same order, and a few tabs of azMUD's own.
 
 ![Map Preferences on the Speedwalking tab](../images/shots/map-preferences.png){ .shot }
 *Map Preferences › Speedwalking.*
@@ -22,13 +22,13 @@ Like the main Preferences window, it has a search box, and **OK**, **Apply** and
 
 The top of every tab says where its options live.
 
-* **In the map's `.ini`.** The file next to the `.dbm`, with the same name. It holds the options of the map, so they apply to every session that uses the map. Only the keys you change are written, and keys aMUD does not know are kept. Most of Appearance, Interface and Strings and Doors are here, and some options on Speedwalking.
+* **In the map's `.ini`.** The file next to the `.dbm`, with the same name. It holds the options of the map, so they apply to every session that uses the map. Only the keys you change are written, and keys azMUD does not know are kept. Most of Appearance, Interface and Strings and Doors are here, and some options on Speedwalking.
 * **With the session.** In the session's profile, so they apply to whichever map the session opens. All of Configuration (except the prompt waits), the walk mode, step confirmation, the Safe burst, the maze stop, and the run command are here. Scripts read and write them with `%pref`.
 * **In the map database.** The grid spacing belongs to the zone, and the two door strings to the Door and Locked Door link kinds.
 
 A tab that has options of more than one kind says so on the option's row.
 
-A map whose `.ini` never set a colour keeps following aMUD's light or dark theme. Choosing a colour of your own keeps it. A background colour in the `.ini` makes the whole map use cMUD's colours (see Use cMUD's colours below).
+A map whose `.ini` never set a colour keeps following azMUD's light or dark theme. Choosing a colour of your own keeps it. A background colour in the `.ini` makes the whole map use cMUD's colours (see Use cMUD's colours below).
 
 ## Appearance
 
@@ -43,7 +43,7 @@ A map whose `.ini` never set a colour keeps following aMUD's light or dark theme
 | **Color rooms without Real vNum** | Draws rooms whose number the MUD has not given yet in one colour, so you can see which still need a visit |
 | **Color of rooms without Real vNum** | The colour for those rooms |
 | **Font**, **Size**, **Font style**, **Color** (Set Map Font) | The font of room names, room numbers and labels without a style of their own. The size is at 100% zoom and grows with the zoom. Style is Regular, Bold, Italic or Bold italic |
-| **Show room names on the map** | aMUD's own |
+| **Show room names on the map** | azMUD's own |
 | **Show the grid** | Draws the grid, in edit mode too. Also **View › Grid › Grid** |
 
 ### Colors
@@ -123,7 +123,7 @@ The three prompt-wait options are saved in the map's `.ini`.
 | **Auto Connect** | **All directions**, **Not diagonals** or **None**: links a room made in Map mode to its neighbours on the grid |
 | **Only autoconnect using keypad** | Auto Connect links only rooms made with Zone › Keyboard Creation |
 | **Only autoconnect stub exits** | A move to where a room of the same name stands links to it, if its exit back is a stub or missing |
-| **Hint** | The room tooltip. Use `@vars`, `%func`, `\n`, `<id>`, `<vnum>`, `<name>`, `<x>` and `<y>`. Empty uses aMUD's own tooltip (name, key, vnum, zone) |
+| **Hint** | The room tooltip. Use `@vars`, `%func`, `\n`, `<id>`, `<vnum>`, `<name>`, `<x>` and `<y>`. Empty uses azMUD's own tooltip (name, key, vnum, zone) |
 | **Drag to select rooms** | Dragging empty space selects rooms. Off, it scrolls the map |
 | **Always link to an existing room in that direction** | A move to where a room already is links to it, whatever its name |
 | **Grid X spacing**, **Grid Y spacing** | The grid of the zone you are viewing, in map units. Rooms are 120 by default. Also on Zone Properties |

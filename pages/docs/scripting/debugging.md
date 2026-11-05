@@ -1,6 +1,6 @@
 # Debugging
 
-When a script does not do what you expect, aMUD gives you four things to look at: the **debugger window**, the **messages**
+When a script does not do what you expect, azMUD gives you four things to look at: the **debugger window**, the **messages**
 scripts report, the **syntax check**, and the **hints** in the script editor. This page goes through them in the order you
 will want them.
 
@@ -37,7 +37,7 @@ compiler, and trigger patterns through the pattern compiler. The report lists er
 one to open the setting with the caret on the problem. Use **Check Again** after fixing, and **Show warnings** to include the
 less serious ones. Copy and Save keep the report.
 
-The same report points out zMUD syntax that cMUD and aMUD do not accept. See
+The same report points out zMUD syntax that cMUD and azMUD do not accept. See
 [Coming from cMUD or zMUD](migrating-scripts.md).
 
 ### Errors and warnings
@@ -52,7 +52,7 @@ but runs.
 | `Unknown function %nosuch` | There is no such function. |
 | `#ELSE without a matching #IF` | `#ELSE` or `#ELSEIF` has no `#IF` before it. |
 | `Empty expression` | `( )` with nothing in it. |
-| `'@name = value' is not valid in cMUD (write 'name = value')` | You assigned with an `@`. aMUD runs it anyway. |
+| `'@name = value' is not valid in cMUD (write 'name = value')` | You assigned with an `@`. azMUD runs it anyway. |
 | `Division by zero` | An expression divided by zero. The script stops. |
 | `Script nesting too deep` | Something calls itself, or braces nest absurdly. Calls stop at 200 levels. |
 | a command `is not supported on this platform` | Windows-only commands such as `#DDE`. The script carries on. |
@@ -61,7 +61,7 @@ Lua errors name the setting, its class and the line, for example
 `Lua error in alias "heal" (Magic) line 2: attempt to call a nil value (global 'sned')`.
 
 !!! tip "The smart command line hides some errors"
-    If what you type does not parse and starts with a word that is not a command or an alias, aMUD sends it to the MUD as typed
+    If what you type does not parse and starts with a word that is not a command or an alias, azMUD sends it to the MUD as typed
     instead of showing an error. If a script you typed seems to do nothing, start it with `#` or run Ctrl+K on it.
 
 ## The script debugger
@@ -86,7 +86,7 @@ The **Show** list on the left chooses what is recorded. Tick what you need:
 | Line changes | `"original" -> "new"`, and gags |
 | ANSI codes | the colour codes of each line, as colour triggers see them |
 | Raw input and output | the bytes sent and received, with telnet commands named |
-| Text sent | what aMUD sent to the MUD |
+| Text sent | what azMUD sent to the MUD |
 | Variable changes | `@hp: 100 -> 95`, and other settings that change |
 | Compiles | when a script is parsed |
 
@@ -153,11 +153,11 @@ The brackets show an empty variable as `[]`. When a script misbehaves, the cause
 - **Another trigger got there first.** A trigger with the `stop` option ends testing for lower-priority ones.
 
 !!! tip "Let Claude look"
-    The [Claude assistant](assistant.md) can read your settings and variables, check a script with aMUD's own parser, run it in a
+    The [Claude assistant](assistant.md) can read your settings and variables, check a script with azMUD's own parser, run it in a
     sandbox against lines you give it, and tell you what it sent and showed. Describe what is wrong and what you expected.
 
 ## Stopping a script
 
 Esc stops every running script, including threads and waits. If a script loops for ever, it is stopped by the loop limit of a
-million rounds, and a script that runs for a long time without waiting gives way to the rest of aMUD every 50
+million rounds, and a script that runs for a long time without waiting gives way to the rest of azMUD every 50
 milliseconds, so Esc always works. `#STOP name` ends one thread. See [Threads and timing](threads.md).

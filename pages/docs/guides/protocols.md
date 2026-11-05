@@ -1,13 +1,13 @@
 # Protocols
 
 Many MUDs send more than text. They send data your client can use (your hit points, the room you are in), pictures and
-clickable links, sounds, and compressed text. aMUD understands the common protocols and hands the data to your scripts.
+clickable links, sounds, and compressed text. azMUD understands the common protocols and hands the data to your scripts.
 
 Most of these are negotiated automatically when you connect. Switches for them are in **Preferences › Session ›
 Emulation** (telnet options, per session with an All sessions default, from the next connection), **Preferences ›
 Protocols › GMCP**, **Preferences › MXP** and **Preferences › MSP**.
 
-| Protocol | What it gives you | aMUD |
+| Protocol | What it gives you | azMUD |
 |---|---|---|
 | GMCP | JSON data from the MUD: vitals, room, chat channels | Supported; read with `%gmcp`, triggers and events |
 | MXP | Colours, links, images, windows, status gauges | Supported; Pueblo in part |
@@ -26,7 +26,7 @@ text. It is on by default. **Preferences › Protocols › GMCP** has the switch
 
 ### The handshake
 
-When the MUD offers GMCP, aMUD accepts, sends `Core.Hello` with its name and version, then `Core.Supports.Set` with the
+When the MUD offers GMCP, azMUD accepts, sends `Core.Hello` with its name and version, then `Core.Supports.Set` with the
 packages it understands: `Char`, `Char.Items`, `Char.Skills`, `Comm`, `Comm.Channel`, `Room`, `Group` and `Client.Media`.
 The **Protocols › GMCP** page lets you add packages your MUD wants (`IRE.Composer 1`) or leave one out. From a script,
 [[#SENDGMCP]] sends anything, for example:
@@ -77,21 +77,21 @@ matches in any case). See [events](events.md).
 **A trigger.** In the [package editor](package-editor.md), set a trigger's type to **Gmcp**. The pattern is matched against
 the package name, such as `Room.Info`. In the script, `%gmcp.module`, `%gmcp.package`, `%gmcp.message`, `%gmcp.data` (after
 the merge) and `%gmcp.olddata` describe the message, and `%0` is the JSON as received. **Trigger on prompt** makes it fire
-before aMUD itself handles the message.
+before azMUD itself handles the message.
 
 ```
 #TRIGGER {^Room\.Info$} {#SHOW You are in %gmcp.room.info.name} "" "gmcp|regex"
 ```
 
 **Gauges and status.** Gauges and status items can use `%gmcp...` expressions (see [windows and gauges](windows.md)).
-On **Protocols › GMCP**, you can have aMUD draw a gauge for every `hp`/`maxhp`-style pair in `Char.Vitals`, or bind
+On **Protocols › GMCP**, you can have azMUD draw a gauge for every `hp`/`maxhp`-style pair in `Char.Vitals`, or bind
 gauges to any GMCP paths, one per line: `HP = char.vitals.hp / char.maxstats.maxhp`.
 
 ### Other things GMCP does
 
 - **Chat to a window.** The option to route `Comm.Channel.Text` to a named window shows each message there; put
   `{channel}` in the window's name for one window per channel.
-- **Media.** `Client.Media` messages play sounds and music through aMUD's sound system.
+- **Media.** `Client.Media` messages play sounds and music through azMUD's sound system.
 - **Room data for the mapper.** The **GMCP room data** tab tells the mapper which message holds your room (`Room.Info` by
   default). See the [mapper guide](../mapper/index.md).
 - **The inspector.** The **GMCP** tab of the **Script Debugger** (**Tools › Script Debugger**) lists the packages received,
@@ -100,7 +100,7 @@ gauges to any GMCP paths, one per line: `HP = char.vitals.hp / char.maxstats.max
 ## MXP
 
 MXP (the MUD eXtension Protocol) lets a MUD send markup: colours and styles, clickable links, images, and text for a
-window. aMUD starts MXP when the MUD offers it, and shows what it understands. Text is never lost: a tag aMUD does not know
+window. azMUD starts MXP when the MUD offers it, and shows what it understands. Text is never lost: a tag azMUD does not know
 is shown as it was sent.
 
 - **Links.** A `<send>` link runs its first command when clicked. A right-click shows all of its commands as a menu.
@@ -119,13 +119,13 @@ downloading images, showing the tags for debugging, and what to do with the MUD'
 off). The **MXP** tab of the Script Debugger lists the MUD's elements and entities, each with a check box to switch it off.
 
 [[#MXP]] shows text as MXP, secure tags included. Pueblo, a similar markup, is switched on when the MUD announces it
-(the Pueblo options are on **Preferences › Session › Emulation** and the MXP page), or with [[#PUEBLO]]; aMUD reads its links, images and colours, but not its HTML
+(the Pueblo options are on **Preferences › Session › Emulation** and the MXP page), or with [[#PUEBLO]]; azMUD reads its links, images and colours, but not its HTML
 layout.
 
 ## MSDP and MSSP
 
 MSDP sends variables from the MUD as the game changes them, and MSSP sends the MUD's own description (name, players,
-uptime). Their switches are in **Preferences › Session › Emulation**, and both are off by default. aMUD raises `onMSDP` with the variable's name
+uptime). Their switches are in **Preferences › Session › Emulation**, and both are off by default. azMUD raises `onMSDP` with the variable's name
 and its value as JSON, and `onMSSP` when the data arrives:
 
 ```
@@ -134,7 +134,7 @@ and its value as JSON, and `onMSSP` when the data arrives:
 
 ## MSP and sounds
 
-MSP sounds and music (`!!SOUND(...)` and `!!MUSIC(...)` in the text, or MXP `<SOUND>` and `<MUSIC>`) play through aMUD. Sound
+MSP sounds and music (`!!SOUND(...)` and `!!MUSIC(...)` in the text, or MXP `<SOUND>` and `<MUSIC>`) play through azMUD. Sound
 files are looked for in the session's `sounds` folder, and downloaded if the preference allows. **Preferences › MSP** has
 the switches: MSP on or off, echoing the MSP text, inline MSP, downloads and a default URL. **Options › MSP Sounds…** lists
 the sounds the MUD has asked for, each with its file, a Play button, and switches to turn one sound or a class of sounds
@@ -144,22 +144,22 @@ off. Sounds you start from a script use [[#PLAY]], [[#BEEP]] and [[#MEDIA]].
 
 **MCCP** (versions 1, 2 and 3) compresses text from the MUD, and from you with version 3. It is switched in **Preferences › Session › Emulation** ("Compression (MCCP)"); **Tools › Statistics…** shows how many bytes it saved.
 
-Besides these, aMUD handles **NAWS** (it tells the MUD your window size), **TTYPE** and **MTTS** (it reports itself as `AMUD`,
+Besides these, azMUD handles **NAWS** (it tells the MUD your window size), **TTYPE** and **MTTS** (it reports itself as `AZMUD`,
 then `XTERM-256COLOR`, then the MTTS capability flags), **MNES** (it answers `NEW-ENVIRON` requests with client name, version,
 terminal type, MTTS and character set), **CHARSET** negotiation, and **EOR/GA** end-of-prompt marks. If you switch **Telnet
-Options** off, aMUD does no negotiation at all and so none of these run.
+Options** off, azMUD does no negotiation at all and so none of these run.
 
 **ATCP**, the old protocol of Iron Realms games, is not supported, because those games use GMCP. If a MUD still sends it,
-a trigger with type **Telnet** and the option number as its parameter reads the data, and aMUD agrees to the option for
+a trigger with type **Telnet** and the option number as its parameter reads the data, and azMUD agrees to the option for
 you:
 
 ```
 #TRIGGER {Char.Name (%w)} {#VAR CharName %1} "" {telnet|param=200}
 ```
 
-[[#SENDSB]] sends a raw telnet subnegotiation for protocols aMUD has no built-in support for.
+[[#SENDSB]] sends a raw telnet subnegotiation for protocols azMUD has no built-in support for.
 
 ## Seeing what is going on
 
 The **Script Debugger** shows the raw data and telnet negotiation by name (`telnet: GMCP (201) on, done by the MUD`), so
-you can see what the MUD and aMUD agreed. Passwords are never shown. [[#DEBUGFILE]] writes the same to files.
+you can see what the MUD and azMUD agreed. Passwords are never shown. [[#DEBUGFILE]] writes the same to files.

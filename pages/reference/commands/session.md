@@ -45,4 +45,4 @@ An alias that opens two saved sessions.
 
 ## Differences from cMUD
 
-- In cMUD a third argument opens the session in the current window. In aMUD that works with a host and port; a session ID with a third argument still opens a new window.
+- In cMUD a third argument opens the session in the current window. In azMUD that works with a host and port; a session ID with a third argument still opens a new window.

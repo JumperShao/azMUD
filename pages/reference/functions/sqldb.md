@@ -25,7 +25,7 @@ want control over opening and closing, transactions or read-only access. For the
 - With only a name, returns the existing connection, or an empty value and a warning when there is none.
 - With a database it creates the connection, replacing (and closing) one of the same name.
 - Only SQLite is supported. Other protocols give an error when you open the connection. Database files must be inside
-  aMUD's data directory.
+  azMUD's data directory.
 - `%sqldb` does not open the file, and the file is created when the connection is opened.
 
 **Properties:** `Filename`, `Database`, `Server`, `Port`, `Username`, `Password`, `LoginPrompt`, `ConnectionString`, `ReadOnly`,
@@ -46,4 +46,4 @@ Creates `mydata.db`, opens it, makes a table and queries it.
 
 ## Differences from cMUD
 
-- cMUD needed CMUDPro for any database other than SQLite. aMUD supports SQLite only.
+- cMUD needed CMUDPro for any database other than SQLite. azMUD supports SQLite only.

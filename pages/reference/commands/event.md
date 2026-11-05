@@ -1,12 +1,12 @@
 ---
-summary: "Defines an event handler, a script that runs when aMUD or your own script raises an event."
+summary: "Defines an event handler, a script that runs when azMUD or your own script raises an event."
 syntax:
   - "#EVENT [name[(param, ...)] {commands} [class]]"
 categories: [Triggers and events, Settings]
 related: ["#RAISEEVENT", "#UNEVENT", "#ALIAS", "#TRIGGER", "#TIMER"]
 ---
 
-An event handler runs its commands whenever the event it is named after is raised. aMUD raises events for
+An event handler runs its commands whenever the event it is named after is raised. azMUD raises events for
 connecting, disconnecting, walking, ticks and more, and your own scripts can raise events with [[#RAISEEVENT]]. Events
 replace the special aliases of zMUD, such as `atconnect`.
 
@@ -30,7 +30,7 @@ arguments lists the handlers you have defined.
 - Handlers in a disabled class do not run.
 - Remove a handler with [[#UNEVENT]].
 
-Events that aMUD raises itself:
+Events that azMUD raises itself:
 
 | Event | When it is raised, and its arguments |
 |---|---|
@@ -70,5 +70,5 @@ Runs on every connect, with the host name as its second argument.
 
 ## Differences from cMUD
 
-- aMUD raises the extra events `onZoneEnter`, `onWalkPause`, `onWalkResume`, `onWalkMaze`, `onGMCP`, `gmcp.Package`,
+- azMUD raises the extra events `onZoneEnter`, `onWalkPause`, `onWalkResume`, `onWalkMaze`, `onGMCP`, `gmcp.Package`,
   `onMSDP` and `onMSSP`.

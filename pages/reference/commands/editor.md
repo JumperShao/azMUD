@@ -19,7 +19,7 @@ settings list.
 ## Details
 
 - If no such setting exists, a warning is shown.
-- It needs aMUD's window.
+- It needs azMUD's window.
 
 ## Examples
 

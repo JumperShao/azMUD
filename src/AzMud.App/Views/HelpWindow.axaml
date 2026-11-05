@@ -1,0 +1,49 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AzMud.App.ViewModels"
+        xmlns:svc="using:AzMud.App.Services"
+        x:Class="AzMud.App.Views.HelpWindow"
+        x:DataType="vm:HelpViewModel"
+        Title="azMUD Help"
+        Width="980" Height="680" MinWidth="560" MinHeight="320">
+  <!-- #HELP [topic], the Help menu: the user guide (docs/guide) and the zScript reference (docs/reference), searchable,
+       with links between topics and Back and Forward. -->
+  <Grid ColumnDefinitions="280,5,*">
+    <Border Classes="panel" BorderThickness="0,0,1,0">
+      <DockPanel>
+        <TextBox DockPanel.Dock="Top" x:Name="SearchBox" Margin="8" Text="{Binding SearchText}" PlaceholderText="Search the guide, commands and functions" />
+        <Button DockPanel.Dock="Bottom" Margin="8" Content="Search the online cMUD help" Command="{Binding OpenOnlineCommand}"
+                ToolTip.Tip="{x:Static svc:HelpLibrary.OnlineUrl}" HorizontalAlignment="Stretch" />
+        <ListBox x:Name="TopicList" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedTopic}" Background="Transparent">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="svc:HelpTopic">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Classes="detail" Text="{Binding Book}" Margin="8,0,0,0" />
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+    <GridSplitter Grid.Column="1" Classes="mapSplitter" ResizeDirection="Columns" />
+    <DockPanel Grid.Column="2">
+    <!-- cMUD's help browser: Back and Forward through the topics read. -->
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="4" Margin="16,8,16,0">
+      <Button x:Name="BackButton" Content="‹ Back" Command="{Binding GoBackCommand}" Padding="10,3"
+              ToolTip.Tip="The topic read before this one" />
+      <Button x:Name="ForwardButton" Content="Forward ›" Command="{Binding GoForwardCommand}" Padding="10,3"
+              ToolTip.Tip="The topic read after this one" />
+      <Button x:Name="ContentsButton" Content="Contents" Command="{Binding OpenTopicCommand}" CommandParameter="Welcome to azMUD" Padding="10,3"
+              ToolTip.Tip="The user guide's first page" />
+    </StackPanel>
+    <ScrollViewer x:Name="TopicScroller" Padding="24,12,24,16">
+      <StackPanel Spacing="6">
+        <TextBlock Classes="detail" Text="{Binding BookText}" />
+        <SelectableTextBlock Classes="helpHeading" Text="{Binding Heading}" />
+        <StackPanel x:Name="Body" Spacing="6" />
+      </StackPanel>
+    </ScrollViewer>
+    </DockPanel>
+  </Grid>
+</Window>

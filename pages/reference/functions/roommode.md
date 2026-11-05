@@ -43,4 +43,4 @@ Reads the name of the room with vNum 1234, then puts the mode back.
 
 ## Differences from cMUD
 
-- aMUD starts a map in mode 1, room keys. Set `%roommode(0)` in a script that expects vNums.
+- azMUD starts a map in mode 1, room keys. Set `%roommode(0)` in a script that expects vNums.

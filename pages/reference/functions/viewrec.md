@@ -15,7 +15,7 @@ script goes through a view one record at a time.
 |---|---|
 | `n` | The position of the record in the view. The first record is 0, and the last is `%numrec` minus 1. |
 | `view` | Optional. A string list: the view's name, then, optionally, the database's name (`Potions|eq`). Without it, the current database and view are used. |
-| `format` | Optional. cMUD uses it to return formatted values. aMUD accepts it and ignores it. |
+| `format` | Optional. cMUD uses it to return formatted values. azMUD accepts it and ignores it. |
 
 ## Details
 

@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# Builds self-contained Linux packages of aMUD (works on Linux and, cross-publishing, on macOS).
+# Builds self-contained Linux packages of azMUD (works on Linux and, cross-publishing, on macOS).
 #
-#   build/package-linux.sh                     linux-x64 and linux-arm64 -> artifacts/linux/aMUD-<v>-linux-<arch>.tar.gz
+#   build/package-linux.sh                     linux-x64 and linux-arm64 -> artifacts/linux/azMUD-<v>-linux-<arch>.tar.gz
 #   build/package-linux.sh --arch x64
 #   build/package-linux.sh --appimage          also build an AppImage (Linux only; needs appimagetool on PATH)
 #
 # Options: --arch x64|arm64 (repeatable), --version X, --no-r2r, --no-trim, --appimage, --out DIR (default artifacts/linux)
 #
 # The tarball contains:
-#   aMUD-<v>-linux-<arch>/app/          the self-contained publish output; the executable is app/amud
-#   aMUD-<v>-linux-<arch>/amud.desktop  menu entry, icons/amud-<size>.png, install.sh (per-user or system install)
-# Run it in place with ./app/amud, or ./install.sh for a menu entry. Runtime dependencies are the usual X11 and
+#   azMUD-<v>-linux-<arch>/app/          the self-contained publish output; the executable is app/azmud
+#   azMUD-<v>-linux-<arch>/azmud.desktop  menu entry, icons/azmud-<size>.png, install.sh (per-user or system install)
+# Run it in place with ./app/azmud, or ./install.sh for a menu entry. Runtime dependencies are the usual X11 and
 # fontconfig libraries (libx11-6, libice6, libsm6, libfontconfig1) and ICU (libicu), present on desktop distros.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROJECT="$ROOT/src/AMud.App/AMud.App.csproj"
+PROJECT="$ROOT/src/AzMud.App/AzMud.App.csproj"
 ARCHS=""; VERSION=""; R2R=true; TRIM=true; APPIMAGE=false
 OUT="$ROOT/artifacts/linux"
 
@@ -40,7 +40,7 @@ if [ -z "$VERSION" ]; then
   # From git tags (MinVer, see Directory.Build.props): 1.2.3 on a tagged commit, else 1.2.4-alpha.0.N.
   VERSION="$(dotnet msbuild "$PROJECT" -restore -t:MinVer -getProperty:MinVerVersion -nologo | tr -d '[:space:]')"
 fi
-log "aMUD $VERSION for linux ($ARCHS; ReadyToRun=$R2R; trimmed=$TRIM)"
+log "azMUD $VERSION for linux ($ARCHS; ReadyToRun=$R2R; trimmed=$TRIM)"
 mkdir -p "$OUT"
 
 # macOS tar (bsdtar) would add AppleDouble ._ files for extended attributes.
@@ -62,43 +62,43 @@ check_natives() { # dir arch
 
 for a in $ARCHS; do
   rid="linux-$a"
-  name="aMUD-$VERSION-linux-$a"
+  name="azMUD-$VERSION-linux-$a"
   stage="$OUT/$name"
   log "dotnet publish $rid"
   rm -rf "$stage"
   # Clean intermediates: incremental ReadyToRun would reuse images from a previous trimmed/untrimmed publish.
-  rm -rf "$ROOT/src/AMud.App/obj/Release/net10.0/$rid"
+  rm -rf "$ROOT/src/AzMud.App/obj/Release/net10.0/$rid"
   dotnet publish "$PROJECT" -c Release -r "$rid" --self-contained true \
     -p:Version="$VERSION" -p:PublishReadyToRun="$R2R" -p:PublishTrimmed="$TRIM" -o "$stage/app" -nologo
-  mv "$stage/app/AMud.App" "$stage/app/amud"
-  chmod +x "$stage/app/amud"
+  mv "$stage/app/AzMud.App" "$stage/app/azmud"
+  chmod +x "$stage/app/azmud"
   rm -f "$stage/app/"*.dbg        # native debug symbols, if any
   check_natives "$stage/app" "$a"
 
-  cp "$ROOT/build/linux/amud.desktop" "$stage/amud.desktop"
+  cp "$ROOT/build/linux/azmud.desktop" "$stage/azmud.desktop"
   cp "$ROOT/build/linux/install.sh" "$stage/install.sh"
   chmod +x "$stage/install.sh"
   mkdir -p "$stage/icons"
-  for s in 16 24 32 48 64 128 256 512; do cp "$ROOT/build/icon/png/aMUD-$s.png" "$stage/icons/amud-$s.png"; done
+  for s in 16 24 32 48 64 128 256 512; do cp "$ROOT/build/icon/png/azMUD-$s.png" "$stage/icons/azmud-$s.png"; done
 
   log "Creating $name.tar.gz"
   # shellcheck disable=SC2086
   tar $TAR_EXTRA -C "$OUT" -czf "$OUT/$name.tar.gz" "$name"
 
   if $APPIMAGE; then
-    # AppImage: AppDir = AppRun + desktop file + icon + the app under usr/lib/amud. appimagetool runs on Linux only;
+    # AppImage: AppDir = AppRun + desktop file + icon + the app under usr/lib/azmud. appimagetool runs on Linux only;
     # the target architecture is taken from ARCH (x86_64 / aarch64).
     if [ "$(uname -s)" != "Linux" ] || ! command -v appimagetool >/dev/null 2>&1; then
       echo "  skipping the AppImage: needs Linux and appimagetool (https://github.com/AppImage/appimagetool)"
     else
       appdir="$OUT/$name.AppDir"
-      rm -rf "$appdir"; mkdir -p "$appdir/usr/lib/amud" "$appdir/usr/share/icons/hicolor/256x256/apps"
-      cp -R "$stage/app/." "$appdir/usr/lib/amud/"
-      printf '#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/lib/amud/amud" "$@"\n' > "$appdir/AppRun"
+      rm -rf "$appdir"; mkdir -p "$appdir/usr/lib/azmud" "$appdir/usr/share/icons/hicolor/256x256/apps"
+      cp -R "$stage/app/." "$appdir/usr/lib/azmud/"
+      printf '#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/lib/azmud/azmud" "$@"\n' > "$appdir/AppRun"
       chmod +x "$appdir/AppRun"
-      sed 's|^Exec=.*|Exec=amud %U|' "$ROOT/build/linux/amud.desktop" > "$appdir/amud.desktop"
-      cp "$ROOT/build/icon/png/aMUD-256.png" "$appdir/amud.png"
-      cp "$ROOT/build/icon/png/aMUD-256.png" "$appdir/usr/share/icons/hicolor/256x256/apps/amud.png"
+      sed 's|^Exec=.*|Exec=azmud %U|' "$ROOT/build/linux/azmud.desktop" > "$appdir/azmud.desktop"
+      cp "$ROOT/build/icon/png/azMUD-256.png" "$appdir/azmud.png"
+      cp "$ROOT/build/icon/png/azMUD-256.png" "$appdir/usr/share/icons/hicolor/256x256/apps/azmud.png"
       [ "$a" = "x64" ] && export ARCH=x86_64 || export ARCH=aarch64
       appimagetool "$appdir" "$OUT/$name.AppImage"
       rm -rf "$appdir"
@@ -107,5 +107,5 @@ for a in $ARCHS; do
 done
 
 log "Done"
-ls -1 "$OUT"/aMUD-"$VERSION"-linux-*.tar.gz "$OUT"/aMUD-"$VERSION"-linux-*.AppImage 2>/dev/null \
+ls -1 "$OUT"/azMUD-"$VERSION"-linux-*.tar.gz "$OUT"/azMUD-"$VERSION"-linux-*.AppImage 2>/dev/null \
   | while read -r f; do echo "  $(du -sh "$f" | cut -f1)	$f"; done || true

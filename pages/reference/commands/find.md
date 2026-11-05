@@ -24,7 +24,7 @@ out which room you are in.
 - The matching records are listed in the output window, or `No matching records.` is shown. The first match becomes the
   current record.
 - Use [[#LOOPVIEW]] afterwards to go through the records that were found, or [[%find]] to get them as a list.
-- With no arguments, aMUD sends the MUD's look command and compares the room that comes back with the map: first by
+- With no arguments, azMUD sends the MUD's look command and compares the room that comes back with the map: first by
   room number (vnum), then by a name and description that only one room has, then by a name that only one room has. The
   room it finds becomes the current room. This needs a map; without one, a warning says so.
 

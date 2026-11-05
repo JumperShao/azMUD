@@ -35,4 +35,4 @@ Joins two variables with a space.
 
 ## Differences from cMUD
 
-- The result is always text: `%concat("00",5678)` is `005678`. cMUD 3.34 turns a result made of digits into a number, so it gives 5678. aMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **String functions' edge cases** (`CmudStringQuirks`) on, and in a package that runs as cMUD.
+- The result is always text: `%concat("00",5678)` is `005678`. cMUD 3.34 turns a result made of digits into a number, so it gives 5678. azMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **String functions' edge cases** (`CmudStringQuirks`) on, and in a package that runs as cMUD.

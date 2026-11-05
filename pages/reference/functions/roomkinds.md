@@ -32,4 +32,4 @@ Shows every room type as `number = name`.
 
 ## Differences from cMUD
 
-- `%roomkinds` is aMUD's own. cMUD could edit the room types only in zMapper.
+- `%roomkinds` is azMUD's own. cMUD could edit the room types only in zMapper.

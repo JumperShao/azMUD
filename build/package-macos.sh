@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Builds aMUD.app for macOS and packs it into a .dmg (and optionally a .zip).
+# Builds azMUD.app for macOS and packs it into a .dmg (and optionally a .zip).
 #
-#   build/package-macos.sh                    universal app (Apple Silicon + Intel) -> artifacts/macos/aMUD-<v>-macos-universal.dmg
-#   build/package-macos.sh --per-arch         one app per architecture -> aMUD-<v>-macos-arm64.dmg, -x64.dmg
+#   build/package-macos.sh                    universal app (Apple Silicon + Intel) -> artifacts/macos/azMUD-<v>-macos-universal.dmg
+#   build/package-macos.sh --per-arch         one app per architecture -> azMUD-<v>-macos-arm64.dmg, -x64.dmg
 #   build/package-macos.sh --arch arm64       a single architecture
 #
 # Options:
 #   --universal | --per-arch | --arch arm64|x64   bundle layout (default: --universal)
 #   --version X        version to stamp (default: from git tags, MinVer; see Directory.Build.props)
 #   --sign IDENTITY    codesign identity, e.g. "Developer ID Application: Name (TEAMID)". A real identity also enables
-#                      the hardened runtime with build/macos/aMUD.entitlements.
+#                      the hardened runtime with build/macos/azMUD.entitlements.
 #                      Default: the local signing identity of build/macos-signing.sh when it exists (the same code
-#                      identity for every build, so the Keychain keeps trusting aMUD), else ad-hoc ("-").
+#                      identity for every build, so the Keychain keeps trusting azMUD), else ad-hoc ("-").
 #   --adhoc            ad-hoc signing even when the local signing identity exists
 #   --no-r2r           skip ReadyToRun (smaller, slower startup)
 #   --no-trim          don't trim (PublishTrimmed=false; the default trims, see README "ReadyToRun and trimming")
@@ -24,17 +24,17 @@
 # Why "universal" is not a plain `lipo` of two publishes: lipo merges Mach-O files only. A self-contained .NET app
 # also contains architecture-specific *managed* files (System.Private.CoreLib.dll and, with ReadyToRun, every
 # precompiled assembly), which cannot be merged. So the universal bundle keeps one complete self-contained tree per
-# architecture (Contents/MacOS/arm64/, Contents/MacOS/x64/) and the main executable Contents/MacOS/aMUD is a lipo'd
-# universal .NET app host whose arm64 slice starts arm64/AMud.App.dll and whose x86_64 slice starts x64/AMud.App.dll.
-# macOS picks the slice, the bundle identity (menu, Dock icon, Info.plist) stays that of aMUD.app. The price is size:
+# architecture (Contents/MacOS/arm64/, Contents/MacOS/x64/) and the main executable Contents/MacOS/azMUD is a lipo'd
+# universal .NET app host whose arm64 slice starts arm64/AzMud.App.dll and whose x86_64 slice starts x64/AzMud.App.dll.
+# macOS picks the slice, the bundle identity (menu, Dock icon, Info.plist) stays that of azMUD.app. The price is size:
 # the universal app is the two trees side by side (see README for numbers); --per-arch halves the download.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROJECT="$ROOT/src/AMud.App/AMud.App.csproj"
-APPHOST_NAME="AMud.App"            # the SDK's app host (named after the assembly)
-EXE_NAME="aMUD"                    # CFBundleExecutable
-BUNDLE_ID="com.amud.client"
+PROJECT="$ROOT/src/AzMud.App/AzMud.App.csproj"
+APPHOST_NAME="AzMud.App"            # the SDK's app host (named after the assembly)
+EXE_NAME="azMUD"                    # CFBundleExecutable
+BUNDLE_ID="com.azmud.client"
 
 LAYOUT="universal"; ARCHS="arm64 x64"
 VERSION=""; SIGN_ID=""; R2R=true; TRIM=true; MAKE_ZIP=false; MAKE_DMG=true; SMOKE=0
@@ -99,15 +99,15 @@ COPYRIGHT="$(dotnet msbuild "$PROJECT" -getProperty:Copyright -nologo | sed 's/^
 SIGN_NAME="$SIGN_ID"
 $LOCAL_SIGN && SIGN_NAME="local identity $SIGN_ID"
 [ "$SIGN_ID" = "-" ] && SIGN_NAME="ad-hoc"
-log "aMUD $VERSION ($LAYOUT: $ARCHS; ReadyToRun=$R2R; trimmed=$TRIM; signing: $SIGN_NAME)"
+log "azMUD $VERSION ($LAYOUT: $ARCHS; ReadyToRun=$R2R; trimmed=$TRIM; signing: $SIGN_NAME)"
 
 # ------------------------------------------------------------------ icon
-ICNS="$ROOT/build/icon/aMUD.icns"
+ICNS="$ROOT/build/icon/azMUD.icns"
 if [ ! -f "$ICNS" ]; then
   log "Generating the icon"
   python3 "$ROOT/build/icon/make-icon.py"
-  iconutil -c icns "$ROOT/build/icon/aMUD.iconset" -o "$ICNS"
-  rm -rf "$ROOT/build/icon/aMUD.iconset"
+  iconutil -c icns "$ROOT/build/icon/azMUD.iconset" -o "$ICNS"
+  rm -rf "$ROOT/build/icon/azMUD.iconset"
 fi
 
 # ------------------------------------------------------------------ publish
@@ -118,7 +118,7 @@ publish() { # arch
   rm -rf "$dir"
   # A clean intermediate folder: the SDK's incremental ReadyToRun step keeps precompiled images that are newer than
   # their inputs, so after a trimmed publish an untrimmed one would reuse the trimmed (smaller) framework images.
-  rm -rf "$ROOT/src/AMud.App/obj/Release/net10.0/$rid"
+  rm -rf "$ROOT/src/AzMud.App/obj/Release/net10.0/$rid"
   dotnet publish "$PROJECT" -c Release -r "$rid" --self-contained true \
     -p:Version="$VERSION" -p:PublishReadyToRun="$R2R" -p:PublishTrimmed="$TRIM" -o "$dir" -nologo
 }
@@ -131,19 +131,19 @@ write_plist() { # app
       "$ROOT/build/macos/Info.plist" > "$1/Contents/Info.plist"
   plutil -lint -s "$1/Contents/Info.plist"
   printf 'APPL????' > "$1/Contents/PkgInfo"
-  cp "$ICNS" "$1/Contents/Resources/aMUD.icns"
+  cp "$ICNS" "$1/Contents/Resources/azMUD.icns"
 }
 
-# Rewrites the app path embedded in a .NET app host (a 1024-byte, NUL-padded slot that holds "AMud.App.dll").
+# Rewrites the app path embedded in a .NET app host (a 1024-byte, NUL-padded slot that holds "AzMud.App.dll").
 patch_apphost() { # file new-relative-path
   python3 - "$1" "$2" <<'PY'
 import sys
 path, new = sys.argv[1], sys.argv[2].encode()
 data = bytearray(open(path, "rb").read())
-old = b"AMud.App.dll\0"
+old = b"AzMud.App.dll\0"
 i = data.find(old)
 if i < 0 or data.find(old, i + 1) >= 0:
-    sys.exit("app host: expected exactly one embedded AMud.App.dll path")
+    sys.exit("app host: expected exactly one embedded AzMud.App.dll path")
 if any(data[i + len(old):i + 1024]) or len(new) >= 1024:
     sys.exit("app host: unexpected slot layout")
 data[i:i + len(new) + 1] = new + b"\0"
@@ -157,7 +157,7 @@ sign_app() { # app
   local app="$1" opts=()
   # The local identity is self-signed: no hardened runtime (library validation needs a team ID) and no timestamp.
   if [ "$SIGN_ID" != "-" ] && ! $LOCAL_SIGN; then
-    opts=(--options runtime --timestamp --entitlements "$ROOT/build/macos/aMUD.entitlements")
+    opts=(--options runtime --timestamp --entitlements "$ROOT/build/macos/azMUD.entitlements")
   fi
   log "Signing $(basename "$app") ($SIGN_NAME)"
   xattr -cr "$app" 2>/dev/null || true
@@ -201,7 +201,7 @@ new_app() { # app
 # ------------------------------------------------------------------ assemble
 APPS=""
 if [ "$LAYOUT" = "universal" ]; then
-  APP="$OUT/universal/aMUD.app"
+  APP="$OUT/universal/azMUD.app"
   log "Assembling $APP"
   new_app "$APP"
   slices=""
@@ -210,7 +210,7 @@ if [ "$LAYOUT" = "universal" ]; then
     check_natives "$APP/Contents/MacOS/$a" "$a"
     host="$OUT/universal/apphost-$a"
     mv "$APP/Contents/MacOS/$a/$APPHOST_NAME" "$host"
-    patch_apphost "$host" "$a/AMud.App.dll"
+    patch_apphost "$host" "$a/AzMud.App.dll"
     slices="$slices $host"
   done
   # shellcheck disable=SC2086
@@ -222,7 +222,7 @@ if [ "$LAYOUT" = "universal" ]; then
   APPS="$APP:universal"
 else
   for a in $ARCHS; do
-    APP="$OUT/$a/aMUD.app"
+    APP="$OUT/$a/azMUD.app"
     log "Assembling $APP"
     new_app "$APP"
     ditto "$PUBLISH_ROOT/osx-$a" "$APP/Contents/MacOS"
@@ -237,16 +237,16 @@ fi
 # ------------------------------------------------------------------ smoke test
 smoke_test() { # app [machine arch to run, e.g. x86_64 under Rosetta]
   local app="$1" run_arch="${2:-}" exe="$1/Contents/MacOS/$EXE_NAME" err pid libs lib failed=0
-  err="$(mktemp -t amud-smoke)"
-  # A throwaway home: the test must never read the user's ~/.aMUD profiles (and so their Keychain passwords) or run the
+  err="$(mktemp -t azmud-smoke)"
+  # A throwaway home: the test must never read the user's ~/.azMUD profiles (and so their Keychain passwords) or run the
   # migration from the old app-data folder.
-  local home; home="$(mktemp -d -t amud-smoke-home)"
+  local home; home="$(mktemp -d -t azmud-smoke-home)"
   log "Smoke test: $exe --loopback for ${SMOKE}s${run_arch:+ ($run_arch)}"
-  # DOTNET_DebugWriteToStdErr sends Trace output (Avalonia's log sink, aMUD's own warnings) to stderr.
+  # DOTNET_DebugWriteToStdErr sends Trace output (Avalonia's log sink, azMUD's own warnings) to stderr.
   if [ -n "$run_arch" ]; then
-    AMUD_HOME="$home" DOTNET_DebugWriteToStdErr=1 arch "-$run_arch" "$exe" --loopback 2>"$err" >/dev/null &
+    AZMUD_HOME="$home" DOTNET_DebugWriteToStdErr=1 arch "-$run_arch" "$exe" --loopback 2>"$err" >/dev/null &
   else
-    AMUD_HOME="$home" DOTNET_DebugWriteToStdErr=1 "$exe" --loopback 2>"$err" >/dev/null &
+    AZMUD_HOME="$home" DOTNET_DebugWriteToStdErr=1 "$exe" --loopback 2>"$err" >/dev/null &
   fi
   pid=$!
   sleep "$SMOKE"
@@ -298,7 +298,7 @@ fi
 # ------------------------------------------------------------------ dmg / zip
 for entry in $APPS; do
   app="${entry%%:*}"; kind="${entry##*:}"
-  base="aMUD-$VERSION-macos-$kind"
+  base="azMUD-$VERSION-macos-$kind"
   if $MAKE_ZIP; then
     log "Zipping $base.zip"
     rm -f "$OUT/$base.zip"
@@ -306,11 +306,11 @@ for entry in $APPS; do
   fi
   if $MAKE_DMG; then
     log "Creating $base.dmg"
-    stage="$(mktemp -d -t amud-dmg)"
-    ditto "$app" "$stage/aMUD.app"
+    stage="$(mktemp -d -t azmud-dmg)"
+    ditto "$app" "$stage/azMUD.app"
     ln -s /Applications "$stage/Applications"
     rm -f "$OUT/$base.dmg"
-    hdiutil create -quiet -volname "aMUD $VERSION" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$OUT/$base.dmg"
+    hdiutil create -quiet -volname "azMUD $VERSION" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$OUT/$base.dmg"
     rm -rf "$stage"
     if [ "$SIGN_ID" != "-" ] && ! $LOCAL_SIGN; then codesign --force --sign "$SIGN_ID" --timestamp "$OUT/$base.dmg"; fi
   fi
@@ -321,4 +321,4 @@ for entry in $APPS; do
   app="${entry%%:*}"
   echo "  $(du -sh "$app" | cut -f1)	$app"
 done
-ls -1 "$OUT"/aMUD-"$VERSION"-macos-* 2>/dev/null | while read -r f; do echo "  $(du -sh "$f" | cut -f1)	$f"; done || true
+ls -1 "$OUT"/azMUD-"$VERSION"-macos-* 2>/dev/null | while read -r f; do echo "  $(du -sh "$f" | cut -f1)	$f"; done || true

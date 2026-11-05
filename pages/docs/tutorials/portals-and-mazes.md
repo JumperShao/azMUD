@@ -6,7 +6,7 @@ The map's path finder can use shortcuts and knows places it should not trust. A 
 
 ## What you need
 
-- aMUD open on a connected session with its map open. The steps use [Loopback Town](index.md#the-practice-world), where you start in the Town Square. Loopback Town does not know `recall`, so the tutorial asks the map for routes and never sends the command.
+- azMUD open on a connected session with its map open. The steps use [Loopback Town](index.md#the-practice-world), where you start in the Town Square. Loopback Town does not know `recall`, so the tutorial asks the map for routes and never sends the command.
 - The map in **Edit map** mode when you change it. Click the toolbar's **Edit map** button. If the mapper configuration wizard opens (once per session, the first time), click **Cancel**.
 - [Speedwalking](speedwalking.md) first: this tutorial builds on `#WALK` and `%walk`.
 

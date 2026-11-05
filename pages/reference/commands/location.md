@@ -17,7 +17,7 @@ The location you name also becomes the current location that the `%room...` func
 | Parameter | Description |
 |---|---|
 | `name` | Optional. The marker's name. Without any arguments, the markers are listed with their rooms. |
-| `room` | Optional. The room to put the marker on, by number or as `:othermarker`. If it is not a number, aMUD takes it as the colour instead. Without it, a new marker starts in the room you are in. |
+| `room` | Optional. The room to put the marker on, by number or as `:othermarker`. If it is not a number, azMUD takes it as the colour instead. Without it, a new marker starts in the room you are in. |
 | `color` | Optional. The colour of the marker on the map. |
 
 ## Details

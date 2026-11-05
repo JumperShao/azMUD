@@ -2,7 +2,7 @@
 
 ## Connecting
 
-### aMUD will not connect
+### azMUD will not connect
 
 Check these in order:
 
@@ -16,7 +16,7 @@ Check these in order:
 
 Change **Encoding** in the session's details. Most MUDs use UTF-8; some older ones use Latin-1.
 
-### aMUD keeps reconnecting, or does not reconnect
+### azMUD keeps reconnecting, or does not reconnect
 
 Automatic reconnect is on by default, up to 20 tries. It never starts after **Disconnect**, and not when your last command was a quit command (`quit`, `logout` or `logoff` by default). To switch it off, untick **Auto reconnect** in **Preferences › Network › Connection**. See [Your first session](first-session.md#disconnecting-and-reconnecting).
 
@@ -24,11 +24,11 @@ Automatic reconnect is on by default, up to 20 tries. It never starts after **Di
 
 It should not: auto-login switches itself off after you have typed five command lines. If a MUD's prompts are unusual, open **Options › Set Up Auto-Login…** and check the prompt patterns it will answer. If your password reached the MUD as a command, change it and tell the project.
 
-### macOS says aMUD cannot be opened, or asks about the Keychain
+### macOS says azMUD cannot be opened, or asks about the Keychain
 
 Unsigned builds are blocked by Gatekeeper at first. See [Installing](installing.md#macos). The Keychain asks when it does not recognise the app reading a saved password; the default setting avoids this. See [Passwords and the Keychain](first-session.md#passwords-and-the-keychain).
 
-## Using aMUD
+## Using azMUD
 
 ### The mapper does not follow me
 
@@ -36,7 +36,7 @@ Work through these:
 
 1. **Is there a map?** The session needs a map file. Check **Map file** in the session's details, or use **Tools › Map › Open Map…** or **New Map…**.
 2. **Is the map showing, and in the right mode?** **Tools › AutoMapper** shows the map panel. The mapper's mode (in the map panel's **File** menu) must be **Follow**, or **Map** to draw as you go, not **Off**.
-3. **Does aMUD know where you are?** Many MUDs send room data over GMCP, and aMUD uses it. For a MUD that does not, aMUD reads the room's name, description and exits from the text. Use the mapper's configuration wizard (**New Configuration…** or **Reconfigure…** in the map panel's **Config** menu) to mark the room name in a sample of the MUD's output.
+3. **Does azMUD know where you are?** Many MUDs send room data over GMCP, and azMUD uses it. For a MUD that does not, azMUD reads the room's name, description and exits from the text. Use the mapper's configuration wizard (**New Configuration…** or **Reconfigure…** in the map panel's **Config** menu) to mark the room name in a sample of the MUD's output.
 4. **Is it the right map?** The map has to hold the room you are standing in. If you are somewhere new, switch to **Map** mode to add it.
 
 If you cannot change the map by hand, switch on **Edit map** (**Tools › Map › Map Edit Mode**). Changes to rooms, exits and zones need it; scripts cannot change a locked map either, except to switch portals on and off. See the [Mapper](../mapper/index.md) section.
@@ -57,7 +57,7 @@ If it still differs, [report it](#how-do-i-report-a-bug) with the script. These 
 
 ### The keys do not do what cMUD's did
 
-On macOS the shortcuts use ++cmd++ where Windows and Linux use ++ctrl++. On Windows and Linux, ++ctrl+r++ and ++ctrl+k++ belong to the command line (parsing, and a syntax check), so Reconnect is ++ctrl+shift+r++ and Empty Scrollback is ++ctrl+j++. Macros you define come before aMUD's own shortcuts: while a macro uses a key, the menu shortcut on that key is switched off ("Macros override menu shortcuts" in **Preferences › User Interface › Command line**, on by default).
+On macOS the shortcuts use ++cmd++ where Windows and Linux use ++ctrl++. On Windows and Linux, ++ctrl+r++ and ++ctrl+k++ belong to the command line (parsing, and a syntax check), so Reconnect is ++ctrl+shift+r++ and Empty Scrollback is ++ctrl+j++. Macros you define come before azMUD's own shortcuts: while a macro uses a key, the menu shortcut on that key is switched off ("Macros override menu shortcuts" in **Preferences › User Interface › Command line**, on by default).
 
 ### My panes have gone missing, or the window is a mess
 
@@ -75,20 +75,20 @@ What goes into a log, such as commands, colours and timestamps, is set in **Pref
 
 ### How do I get a clean start?
 
-Quit aMUD, and rename your settings folder (`~/.aMUD` on macOS, `%USERPROFILE%\.aMUD` on Windows; on Linux, the `amud` folders under `~/.local/share` and `~/.config`) to something else, for example `.aMUD-old`. aMUD makes a fresh one. Copy session folders back from the old one when you want them. To reset only the program's preferences, rename `aMUD.json` inside it.
+Quit azMUD, and rename your settings folder (`~/.azMUD` on macOS, `%USERPROFILE%\.azMUD` on Windows; on Linux, the `azmud` folders under `~/.local/share` and `~/.config`) to something else, for example `.azMUD-old`. azMUD makes a fresh one. Copy session folders back from the old one when you want them. To reset only the program's preferences, rename `azMUD.json` inside it.
 
 ## Logs and crash reports
 
 ### Where are the logs and crash reports?
 
-Crash and error logs are in the `crash` folder: `~/.aMUD/crash` on macOS, `%USERPROFILE%\.aMUD\crash` on Windows, `~/.local/state/amud/crash` on Linux. aMUD keeps the 20 newest.
+Crash and error logs are in the `crash` folder: `~/.azMUD/crash` on macOS, `%USERPROFILE%\.azMUD\crash` on Windows, `~/.local/state/azmud/crash` on Linux. azMUD keeps the 20 newest.
 
 | File | What it is |
 |---|---|
-| `crash-<time>.log` | An unhandled exception that ended aMUD: the error with its stack, the version, the operating system and the memory use |
-| `errors-<time>.log` | Errors that did not end aMUD. The active tab shows a red line with the log's path. |
+| `crash-<time>.log` | An unhandled exception that ended azMUD: the error with its stack, the version, the operating system and the memory use |
+| `errors-<time>.log` | Errors that did not end azMUD. The active tab shows a red line with the log's path. |
 
-If aMUD ends in a way that leaves no log (it was killed, ran out of memory, or crashed in native code), the next launch tells you that it "did not shut down normally", and what it knows: when it was last seen running, and how much memory it was using.
+If azMUD ends in a way that leaves no log (it was killed, ran out of memory, or crashed in native code), the next launch tells you that it "did not shut down normally", and what it knows: when it was last seen running, and how much memory it was using.
 
 Session logs (the ones you start yourself) are in the session's `logs` folder, inside `sessions/<session>/`.
 
@@ -96,16 +96,16 @@ Session logs (the ones you start yourself) are in the session's `logs` folder, i
 
 ### How do I report a bug?
 
-Open an issue on the project's GitHub page, at [github.com/peter-dolkens/aMUD](https://github.com/peter-dolkens/aMUD). The more of this you include, the faster it can be fixed:
+Open an issue on the project's GitHub page, at [github.com/peter-dolkens/azMUD](https://github.com/peter-dolkens/azMUD). The more of this you include, the faster it can be fixed:
 
 - **What you did, what you expected, and what happened.** The shortest steps that show the problem are best.
-- **Your version and system.** The version is in the About box (it looks like `0.2.6 (1a2b3c4)`, the version and the commit): **aMUD › About aMUD** on macOS, **Help › About aMUD** on Windows and Linux. Say which operating system you use.
+- **Your version and system.** The version is in the About box (it looks like `0.2.6 (1a2b3c4)`, the version and the commit): **azMUD › About azMUD** on macOS, **Help › About azMUD** on Windows and Linux. Say which operating system you use.
 - **The crash log**, if there is one. Attach the newest file from the `crash` folder.
 - **A script or trigger that misbehaves**, as text, with a line or two of the MUD output that it ran on.
 - **For an import problem**, the Compatibility Report from the import (**Copy** or **Save…** in its window), and, if you can share it, the file you imported.
 
 !!! warning "Keep private things out of reports"
-    Passwords are never in the files aMUD writes, but a log or a script may contain your character's name or other private text. Read what you attach before you post it.
+    Passwords are never in the files azMUD writes, but a log or a script may contain your character's name or other private text. Read what you attach before you post it.
 
 ### Is there a way to ask for a feature?
 

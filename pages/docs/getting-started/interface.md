@@ -1,6 +1,6 @@
 # The main window
 
-Everything in aMUD happens in one window: a menu bar, a toolbar, a strip of session tabs, and under them the session itself, which is a set of panes arranged around the output.
+Everything in azMUD happens in one window: a menu bar, a toolbar, a strip of session tabs, and under them the session itself, which is a set of panes arranged around the output.
 
 ![The main window](../images/shots/main-window.png){ .shot }
 
@@ -24,7 +24,7 @@ On macOS the menus are in the screen's menu bar. On Windows and Linux they are i
 
 A **Scripts** menu appears before Window while the session has `#MENU` items.
 
-The Preferences window is **aMUD › Preferences…** on macOS (++cmd+comma++), and **Options › General…** everywhere (++ctrl+comma++ on Windows and Linux).
+The Preferences window is **azMUD › Preferences…** on macOS (++cmd+comma++), and **Options › General…** everywhere (++ctrl+comma++ on Windows and Linux).
 
 ## The toolbar
 
@@ -34,7 +34,7 @@ The toolbar sits under the title bar. From the left:
 - **Settings** opens the package editor on everything. **Aliases**, **Variables**, **Paths**, **Triggers**, **Macros** and **Buttons** open it on that kind of setting.
 - **Prefs** opens Preferences, and **Map** shows or hides the map panel.
 
-The toolbar can be hidden with **Layout › Main Toolbar**. **Library** is there for cMUD's community package library, which aMUD does not have, so it is disabled.
+The toolbar can be hidden with **Layout › Main Toolbar**. **Library** is there for cMUD's community package library, which azMUD does not have, so it is disabled.
 
 ## Session tabs
 
@@ -105,7 +105,7 @@ Several commands on one line are separated with `;`: `get all;wear all`.
 ### History
 
 - ++up++ and ++down++ walk through earlier commands.
-- Type the first few letters, then press ++up++: aMUD recalls the last command that starts with them.
+- Type the first few letters, then press ++up++: azMUD recalls the last command that starts with them.
 - ++down++ on a line you have typed, without sending it, puts the line in the history and clears the box. Use it to park a long message while you send something urgent.
 - The arrow beside the line lists the last 20 commands. **Tools › Command History…** shows them all (++cmd+y++ on macOS, ++ctrl+h++ elsewhere).
 
@@ -178,7 +178,7 @@ Any pane can be:
 
 ### Saving layouts
 
-aMUD saves each session's layout as you change it (**Layout › Auto-save Layout**). The Layout menu also has:
+azMUD saves each session's layout as you change it (**Layout › Auto-save Layout**). The Layout menu also has:
 
 - **Save Layout As…** and **Load Layout…** for named layouts, kept in the session's folder.
 - **Save Layout as Default**, the layout used by sessions that do not have their own.
@@ -189,7 +189,7 @@ aMUD saves each session's layout as you change it (**Layout › Auto-save Layout
 
 ## Themes and text size
 
-aMUD starts in a dark theme. **Options › Theme** switches between **Dark**, **Light** and **Follow the System**. **View › Bigger Text**, **Smaller Text** and **Actual Size** (++cmd+plus++, ++cmd+minus++, ++cmd+0++; ++ctrl++ on Windows and Linux) change the output's text size.
+azMUD starts in a dark theme. **Options › Theme** switches between **Dark**, **Light** and **Follow the System**. **View › Bigger Text**, **Smaller Text** and **Actual Size** (++cmd+plus++, ++cmd+minus++, ++cmd+0++; ++ctrl++ on Windows and Linux) change the output's text size.
 
 ![The main window in the light theme](../images/shots/main-window-light.png){ .shot }
 

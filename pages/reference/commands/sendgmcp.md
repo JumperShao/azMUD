@@ -15,7 +15,7 @@ Use a GMCP trigger to react to what comes back.
 | Parameter | Description |
 |---|---|
 | `Module.Message` | The name of the GMCP package, which may have sub-modules: `Char.Items.Inv`. |
-| `data` | Optional. The data to send, which aMUD turns into JSON: a record such as `{group=elemancy|name=firelash}` becomes a JSON object, a list a JSON array, and a number a number. Text that already is JSON is sent as it is. Anything else is sent as a JSON string. |
+| `data` | Optional. The data to send, which azMUD turns into JSON: a record such as `{group=elemancy|name=firelash}` becomes a JSON object, a list a JSON array, and a number a number. Text that already is JSON is sent as it is. Anything else is sent as a JSON string. |
 
 ## Details
 

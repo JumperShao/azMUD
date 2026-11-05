@@ -31,7 +31,7 @@ In **Map** mode, a move into unknown territory creates a room. See [Editing the 
 
 ## Failed moves
 
-When a move fails, the mapper must be told, or it will move the marker to a room you never reached. aMUD checks every line from the MUD against a list of failure messages. A match while moves are queued cancels the last queued move, just like a [[#NODIR]] trigger would. In Map mode that also means no room is created.
+When a move fails, the mapper must be told, or it will move the marker to a room you never reached. azMUD checks every line from the MUD against a list of failure messages. A match while moves are queued cancels the last queued move, just like a [[#NODIR]] trigger would. In Map mode that also means no room is created.
 
 The built-in list covers common messages such as "Alas, you cannot go that way", "You can't go that direction", "There is no exit in that direction" and "The door is closed". Add your MUD's own on **Map Preferences › Configuration › Failed moves**, one regular expression per line (plain text matches literally). GMCP's `Room.WrongDir` cancels the move too.
 

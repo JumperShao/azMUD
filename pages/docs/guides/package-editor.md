@@ -81,7 +81,7 @@ A **class** is a folder. Put the aliases, triggers and variables for one job, su
 you can switch the whole job off at once. Classes nest.
 
 A **package** is a file of settings you can load into more than one session. The tabs above the tree are **All**, your
-session's own settings, and one tab for every loaded package. Packages are made of **modules**; a package made in aMUD
+session's own settings, and one tab for every loaded package. Packages are made of **modules**; a package made in azMUD
 has one module with its own name.
 
 | Button | What it does |
@@ -91,10 +91,10 @@ has one module with its own name.
 | **Library ▾** | Lists the packages in the library, to load one. |
 | **Unload** | Removes the package from this session (the same as [[#UNLOAD]]). |
 | **▲ / ▼** | Moves the package in the session's list. Packages load in that order, and a setting of the same name in an earlier module wins. |
-| **Export…** | Writes the selected class, or the tab's settings, as a cMUD `.pkg`, cMUD XML or aMUD `.json`. |
+| **Export…** | Writes the selected class, or the tab's settings, as a cMUD `.pkg`, cMUD XML or azMUD `.json`. |
 
 A loaded package is shared: saving writes your edits back to the package, and other sessions get them the next time they
-load it. The first time aMUD overwrites a package file in a run, it copies the old file beside it as `<name>_bak<ext>`
+load it. The first time azMUD overwrites a package file in a run, it copies the old file beside it as `<name>_bak<ext>`
 (with a date if a backup already exists).
 
 **Edit › Package Properties…** edits the package's name, version and description. Packages from cMUD's default list are
@@ -112,7 +112,7 @@ the session. **Revert** throws every draft away.
 - If a script changes a setting you are editing, the header shows a notice with **Reload** and **Keep mine**. Saving
   after **Keep mine** overwrites the script's change.
 
-Separately from the editor, aMUD saves the session in the background a couple of seconds after a script changes
+Separately from the editor, azMUD saves the session in the background a couple of seconds after a script changes
 anything (a variable, say), so a crash loses very little.
 
 ## The script box
@@ -134,7 +134,7 @@ Scripts are written in the **Script Text** tab, an editor with highlighting, lin
 Besides **Script Text**, the tabs under the form (++cmd+1++ and up select them) are:
 
 - **Pattern**, **Wizard** and **Test Pattern** for triggers: see [triggers](triggers.md).
-- **Compiled Code** (shown with **View › Show advanced tabs**): how aMUD understood the script, with every error and warning and its line, and for a trigger the
+- **Compiled Code** (shown with **View › Show advanced tabs**): how azMUD understood the script, with every error and warning and its line, and for a trigger the
   regular expression its pattern became.
 - **XML** (also with **View › Show advanced tabs**): the setting as cMUD XML.
 

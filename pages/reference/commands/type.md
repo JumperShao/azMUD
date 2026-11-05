@@ -18,7 +18,7 @@ related: ["#FILE", "#READ", "#WRITE", "#CLOSE", "#ERASE"]
 ## Details
 
 - The whole file is shown, from the first line.
-- Files must be inside aMUD's data directory.
+- Files must be inside azMUD's data directory.
 
 ## Examples
 

@@ -7,7 +7,7 @@ related: ["#SENDRAW", "#SENDSB"]
 ---
 
 Pueblo is an old protocol that lets a MUD send formatted text and links. A Pueblo MUD announces itself with a line such as
-`This world is Pueblo 2.50 enhanced`, and expects the client to answer. aMUD answers on its own when it sees that line,
+`This world is Pueblo 2.50 enhanced`, and expects the client to answer. azMUD answers on its own when it sees that line,
 so you rarely need `#PUEBLO`. Run it yourself for a MUD that does not announce itself.
 
 ## Details

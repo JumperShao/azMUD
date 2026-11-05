@@ -39,4 +39,4 @@ Renames type 64 to `store`.
 
 ## Differences from cMUD
 
-- `%roomkindname` is aMUD's own. cMUD could edit the room types only in zMapper.
+- `%roomkindname` is azMUD's own. cMUD could edit the room types only in zMapper.

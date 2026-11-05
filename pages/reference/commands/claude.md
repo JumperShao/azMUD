@@ -6,7 +6,7 @@ categories: [Claude, User interface]
 related: ["#CMD", "#ALIAS"]
 ---
 
-`#CLAUDE` is aMUD's own command. It brings up the Claude assistant pane with the cursor in its message box. Claude
+`#CLAUDE` is azMUD's own command. It brings up the Claude assistant pane with the cursor in its message box. Claude
 can write and explain aliases, triggers and other scripts for the session.
 
 ## Parameters

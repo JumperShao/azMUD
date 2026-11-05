@@ -18,9 +18,9 @@
     <MinVerTagPrefix>v</MinVerTagPrefix>
     <MinVerMinimumMajorMinor>0.2</MinVerMinimumMajorMinor>
     <MinVerDefaultPreReleaseIdentifiers>alpha.0</MinVerDefaultPreReleaseIdentifiers>
-    <Product>aMUD</Product>
-    <Company>aMUD</Company>
-    <Copyright>Copyright © aMUD contributors</Copyright>
+    <Product>azMUD</Product>
+    <Company>azMUD</Company>
+    <Copyright>Copyright © azMUD contributors</Copyright>
   </PropertyGroup>
 
   <ItemGroup>

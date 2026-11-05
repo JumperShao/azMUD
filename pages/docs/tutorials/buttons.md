@@ -6,7 +6,7 @@ Buttons put commands one click away. A push button runs its commands when you cl
 
 ## What you need
 
-- aMUD open on a connected session. The steps use [Loopback Town](index.md#the-practice-world).
+- azMUD open on a connected session. The steps use [Loopback Town](index.md#the-practice-world).
 - The same ten minutes as the other beginner tutorials. The toggle is used again in [Auto-heal](auto-heal.md).
 
 ## Steps

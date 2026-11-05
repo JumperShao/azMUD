@@ -24,7 +24,7 @@ of the map, or follows the map from room to room.
   when the room has no exit that way.
 - Setting to a room makes a two-way link: the exit from `room` in `direction`, and the exit back from the destination in the
   reverse direction. An existing link in that direction is replaced. A destination that does not exist changes nothing.
-- A direction aMUD does not know changes nothing.
+- A direction azMUD does not know changes nothing.
 - The function returns what the link reads as afterwards, so `%roomlink(3, n, 4)` returns `4`.
 - Setting changes the map, so Edit map must be on. Reading works at any time.
 - For exits with a command of their own (`enter portal`), see [[%roomportal]].
@@ -53,4 +53,4 @@ Deletes it.
 
 ## Differences from cMUD
 
-- None. With room mode 1 aMUD, like cMUD, returns room keys instead of vNums.
+- None. With room mode 1 azMUD, like cMUD, returns room keys instead of vNums.

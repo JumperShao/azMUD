@@ -38,7 +38,7 @@ The menus act on the active tab. Every tab keeps its own scroll position and com
 connection is gone and yellow after an automatic reconnect. On macOS the Dock icon's badge counts the sessions with new
 text.
 
-**Closing.** The tab's × closes the session and disconnects it. If the session's package editor has unsaved changes, aMUD
+**Closing.** The tab's × closes the session and disconnects it. If the session's package editor has unsaved changes, azMUD
 asks first. A session the MUD disconnected keeps its tab, so you can read the output and reconnect with **File ›
 Reconnect**.
 
@@ -83,7 +83,7 @@ colon is not swallowed.
 #ALIAS camp {#ALL {sleep}}
 ```
 
-If aMUD cannot reach the other sessions, for example when a script runs without a window, the commands run in the current
+If azMUD cannot reach the other sessions, for example when a script runs without a window, the commands run in the current
 session only.
 
 ## A group that follows its leader
@@ -123,5 +123,5 @@ one screen and the fighter on another.
 
 ## Start the same way every time
 
-By default aMUD shows the sessions list when it starts. **Preferences › User Interface › Window options** has "Reopen the
-sessions that were open when aMUD quit" (`RestoreSessions`), off by default: with it on, aMUD opens the tabs that were open when you quit, connected ones connected and the rest offline.
+By default azMUD shows the sessions list when it starts. **Preferences › User Interface › Window options** has "Reopen the
+sessions that were open when azMUD quit" (`RestoreSessions`), off by default: with it on, azMUD opens the tabs that were open when you quit, connected ones connected and the rest offline.

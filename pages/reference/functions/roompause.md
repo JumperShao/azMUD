@@ -40,5 +40,5 @@ Tests the current room.
 
 ## Differences from cMUD
 
-- `%roompause` is aMUD's own. cMUD keeps the mark as bit 512 of the room's flags, which scripts cannot reach through
+- `%roompause` is azMUD's own. cMUD keeps the mark as bit 512 of the room's flags, which scripts cannot reach through
   `%roomkind`.

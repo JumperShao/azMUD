@@ -1,0 +1,200 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AzMud.App.ViewModels"
+        x:Class="AzMud.App.Views.MapperConfigWizardWindow"
+        x:DataType="vm:MapperConfigWizardViewModel"
+        Title="{Binding Title}"
+        Width="800" Height="620" MinWidth="640" MinHeight="480"
+        WindowStartupLocation="CenterOwner">
+  <!-- cMUD's mapper configuration wizard (help topics 2772 and 2773): the room text (a move sent once, or pasted text or a
+       log file offline), the room's parts highlighted and marked, then the settings. Finish stores them; Cancel changes nothing. -->
+  <Window.Styles>
+    <Style Selector="ListBox.configLines ListBoxItem">
+      <Setter Property="Padding" Value="4,1" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="TextBlock.configLine">
+      <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource MudOutputForegroundBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- A line in the MUD's own colour; the default colour is the output's. -->
+    <Style Selector="TextBlock.configLine.colored" x:DataType="vm:ConfigLineViewModel">
+      <Setter Property="Foreground" Value="{Binding Foreground}" />
+    </Style>
+    <Style Selector="Border.roleChip">
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="5,0" />
+      <Setter Property="Margin" Value="0,1,8,1" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.roleChip TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#101010" />
+    </Style>
+    <Style Selector="Border.roleChip.name"><Setter Property="Background" Value="{DynamicResource WizardPart0Brush}" /></Style>
+    <Style Selector="Border.roleChip.description"><Setter Property="Background" Value="{DynamicResource WizardPart1Brush}" /></Style>
+    <Style Selector="Border.roleChip.exits"><Setter Property="Background" Value="{DynamicResource WizardPart2Brush}" /></Style>
+    <Style Selector="Border.roleChip.prompt"><Setter Property="Background" Value="{DynamicResource WizardPart3Brush}" /></Style>
+    <Style Selector="Border.roleBar">
+      <Setter Property="Width" Value="3" />
+      <Setter Property="Margin" Value="0,0,6,0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.roleBar.name"><Setter Property="Background" Value="{DynamicResource WizardPart0Brush}" /></Style>
+    <Style Selector="Border.roleBar.description"><Setter Property="Background" Value="{DynamicResource WizardPart1Brush}" /></Style>
+    <Style Selector="Border.roleBar.exits"><Setter Property="Background" Value="{DynamicResource WizardPart2Brush}" /></Style>
+    <Style Selector="Border.roleBar.prompt"><Setter Property="Background" Value="{DynamicResource WizardPart3Brush}" /></Style>
+    <Style Selector="Border.changes">
+      <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="10,8" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel Margin="16">
+    <TextBlock DockPanel.Dock="Top" Classes="detail" Text="{Binding StepText}" Margin="0,0,0,10" />
+
+    <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,12,0,0">
+      <TextBlock Classes="errorText" Text="{Binding Error}" TextWrapping="Wrap"
+                 IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      <DockPanel>
+        <Button DockPanel.Dock="Left" Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+          <Button Content="‹ Back" Command="{Binding BackCommand}" />
+          <Button Content="Next ›" Command="{Binding NextCommand}" IsDefault="True" Classes="accent" IsVisible="{Binding !IsLastStep}" />
+          <Button Content="Finish" Command="{Binding FinishCommand}" Classes="accent" IsVisible="{Binding IsLastStep}" />
+        </StackPanel>
+      </DockPanel>
+    </StackPanel>
+
+    <Panel>
+      <!-- Step 1: the room text -->
+      <DockPanel IsVisible="{Binding IsTextStep}">
+        <StackPanel DockPanel.Dock="Top" Spacing="8">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="fieldLabel" Text="Room data from" VerticalAlignment="Center" />
+            <ComboBox ItemsSource="{x:Static vm:MapperConfigWizardViewModel.Methods}" SelectedItem="{Binding Method}" MinWidth="120"
+                      ToolTip.Tip="Where the mapper takes rooms from (Map Preferences › Configuration › Room data from)" />
+          </StackPanel>
+          <TextBlock Classes="detail" Text="{Binding MethodHelp}" TextWrapping="Wrap" />
+          <TextBlock Classes="detail" Text="{Binding GmcpRoomText}" TextWrapping="Wrap" IsVisible="{Binding HasGmcpRoomText}" />
+          <StackPanel Spacing="8" IsVisible="{Binding UsesText}">
+          <TextBlock TextWrapping="Wrap"
+                     Text="Stand in a room and enter a command that moves you out of it. Send and Capture sends it to the MUD once, and what the MUD shows up to the prompt comes into the box below, where you can edit it. Offline, paste the MUD's text into the box or load a log file." />
+          <Grid ColumnDefinitions="Auto,170,Auto,Auto,64,Auto" ColumnSpacing="8">
+            <TextBlock Classes="fieldLabel" Text="Move command" VerticalAlignment="Center" />
+            <TextBox Grid.Column="1" Name="MoveBox" Text="{Binding MoveCommand}" PlaceholderText="south" />
+            <Button Grid.Column="2" Content="Send and Capture" Command="{Binding SendAndCaptureCommand}"
+                    ToolTip.Tip="Sends the command to the MUD once and captures the room it shows" />
+            <TextBlock Grid.Column="3" Classes="fieldLabel" Text="Wait up to" VerticalAlignment="Center" Margin="8,0,0,0" />
+            <NumericUpDown Grid.Column="4" Value="{Binding WaitSeconds}" Minimum="1" Maximum="60" Increment="1" FormatString="0"
+                           ShowButtonSpinner="False" ToolTip.Tip="Seconds to wait for the prompt (raise it on a slow MUD)" />
+            <TextBlock Grid.Column="5" Classes="detail" Text="s for the prompt" VerticalAlignment="Center" />
+          </Grid>
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Load Log File…" Command="{Binding LoadLogFileCommand}" Margin="8,0,0,0"
+                    ToolTip.Tip="Read the last lines of a log (text, ANSI or HTML) into the box" />
+            <TextBlock Classes="detail" Text="{Binding OfflineHint}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </DockPanel>
+          <TextBlock Classes="detail" Text="{Binding CaptureStatus}" TextWrapping="Wrap"
+                     IsVisible="{Binding CaptureStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,10,0,0" IsVisible="{Binding UsesText}">
+          <TextBlock Classes="detail" Text="{Binding MethodNote}" TextWrapping="Wrap" IsVisible="{Binding HasMethodNote}" />
+          <StackPanel Orientation="Horizontal" Spacing="16">
+            <TextBlock Classes="fieldLabel" Text="Detect:" VerticalAlignment="Center" />
+            <CheckBox Content="Room name" IsChecked="{Binding DetectName}" ToolTip.Tip="Off for a MUD that shows no room names" />
+            <CheckBox Content="Room description" IsChecked="{Binding DetectDescription}" ToolTip.Tip="Off for a MUD in brief mode" />
+            <CheckBox Content="Room exits" IsChecked="True" IsEnabled="False" ToolTip.Tip="Always: the mapper finds rooms by their exit line" />
+          </StackPanel>
+        </StackPanel>
+        <TextBox Name="RoomTextBox" Text="{Binding Text}" IsVisible="{Binding UsesText}" AcceptsReturn="True" TextWrapping="NoWrap" Classes="mono" Margin="0,10,0,0"
+                 VerticalContentAlignment="Top" PlaceholderText="The MUD's text: the room name, its description, the exit line and the prompt" />
+      </DockPanel>
+
+      <!-- Step 2: mark the room -->
+      <DockPanel IsVisible="{Binding IsMarkStep}">
+        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap"
+                   Text="The proposed room is highlighted: the name, the description, the exit line and the prompt. Select a line and mark it as another part if it is wrong. The mapper needs the exit line." />
+        <WrapPanel DockPanel.Dock="Top" Margin="0,8,0,8">
+          <Button Content="Room Name" Command="{Binding MarkCommand}" CommandParameter="Name" Margin="0,0,6,4" />
+          <Button Content="Description" Command="{Binding MarkCommand}" CommandParameter="Description" Margin="0,0,6,4" />
+          <Button Content="Exits" Command="{Binding MarkCommand}" CommandParameter="Exits" Margin="0,0,6,4" />
+          <Button Content="Prompt" Command="{Binding MarkCommand}" CommandParameter="Prompt" Margin="0,0,6,4" />
+          <Button Content="Not Part of the Room" Command="{Binding MarkCommand}" CommandParameter="None" Margin="0,0,18,4" />
+          <Button Content="Propose Again" Command="{Binding ProposeCommand}" Margin="0,0,0,4"
+                  ToolTip.Tip="The automatic proposal again (the marks made are lost)" />
+        </WrapPanel>
+        <TextBlock DockPanel.Dock="Bottom" Classes="detail" Text="{Binding MarkSummary}" TextWrapping="Wrap" Margin="0,8,0,0" />
+        <Border Background="{DynamicResource MudOutputBackgroundBrush}" CornerRadius="4" ClipToBounds="True">
+          <ListBox Name="LinesList" Classes="configLines" ItemsSource="{Binding Lines}" SelectedItem="{Binding SelectedLine}" Background="Transparent">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ConfigLineViewModel">
+                <Grid ColumnDefinitions="Auto,62,*" ToolTip.Tip="{Binding Tip}" Background="Transparent">
+                  <Border Classes="roleBar" Classes.name="{Binding IsName}" Classes.description="{Binding IsDescription}"
+                          Classes.exits="{Binding IsExits}" Classes.prompt="{Binding IsPrompt}" />
+                  <Border Grid.Column="1" Classes="roleChip" Classes.name="{Binding IsName}" Classes.description="{Binding IsDescription}"
+                          Classes.exits="{Binding IsExits}" Classes.prompt="{Binding IsPrompt}" IsVisible="{Binding IsRoomPart}">
+                    <TextBlock Text="{Binding RoleText}" />
+                  </Border>
+                  <TextBlock Grid.Column="2" Classes="configLine" Classes.colored="{Binding HasColor}" Text="{Binding Text}" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+      </DockPanel>
+
+      <!-- Step 3: the settings -->
+      <DockPanel IsVisible="{Binding IsSettingsStep}">
+        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap"
+                   Text="These are the session's text capture settings for the marked room (Map Preferences › Configuration). Finish stores them with the session; Cancel changes nothing." />
+        <Border DockPanel.Dock="Bottom" Classes="changes" Margin="0,10,0,0">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="fieldLabel" Text="Test on the room text" />
+            <TextBlock Text="{Binding CheckText}" TextWrapping="Wrap" Classes.errorText="{Binding !CheckOk}" />
+          </StackPanel>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Classes="changes" Margin="0,10,0,0">
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10" RowDefinitions="Auto,Auto">
+            <TextBlock Classes="fieldLabel" VerticalAlignment="Center" Text="MUD run command (optional)" />
+            <TextBox Grid.Column="1" Name="RunCommandBox" Text="{Binding RunCommand}" PlaceholderText="none (a line per step)" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Classes="detail" TextWrapping="Wrap" Margin="0,4,0,0"
+                       Text="For MUDs with their own speedwalk command (Aardwolf: run). Set, #RUN temple or #RUN 2n6e sends the path as run 2n6e instead of a line per step (doors and other commands go between the runs; %1 marks where the path goes). Empty, #RUN walks as #WALK; #WALK itself never uses it." />
+          </Grid>
+        </Border>
+        <Border Classes="changes" Margin="0,10,0,0">
+          <Grid RowDefinitions="Auto,*">
+            <Grid ColumnDefinitions="210,*,*" ColumnSpacing="10" Margin="0,0,0,6">
+              <TextBlock Classes="fieldLabel" Text="Setting" />
+              <TextBlock Grid.Column="1" Classes="fieldLabel" Text="Now" />
+              <TextBlock Grid.Column="2" Classes="fieldLabel" Text="After Finish" />
+            </Grid>
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <TextBlock Classes="detail" Text="The session's settings already fit this room: nothing changes." IsVisible="{Binding HasNoChanges}" />
+                <ItemsControl ItemsSource="{Binding Changes}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ConfigSettingChange">
+                      <Grid ColumnDefinitions="210,*,*" ColumnSpacing="10" Margin="0,3">
+                        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="1" Classes="detail" Text="{Binding Before}" TextWrapping="Wrap" FontFamily="{DynamicResource MonospaceFontFamily}" />
+                        <TextBlock Grid.Column="2" Text="{Binding After}" TextWrapping="Wrap" FontFamily="{DynamicResource MonospaceFontFamily}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+      </DockPanel>
+    </Panel>
+  </DockPanel>
+</Window>

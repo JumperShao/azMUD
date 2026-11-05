@@ -59,7 +59,7 @@ opens them as a menu.
 
 ### Move buttons around
 
-Buttons are locked when aMUD starts. Switch off **Layout › Lock Buttons** and the buttons get an outline and a move
+Buttons are locked when azMUD starts. Switch off **Layout › Lock Buttons** and the buttons get an outline and a move
 cursor. Drag a button to another bar, or onto the output, and drop it: the button is saved there at once. Press ++esc++
 or drop it elsewhere to cancel. Switch **Lock Buttons** on again to click normally.
 

@@ -23,7 +23,7 @@ An MXP trigger matches a tag in the MUD's MXP text rather than a line of text. I
 
 - The trigger fires when the tag is closed. `%0` is the text between the opening and closing tags, and `%1`, `%2` and so on
   are captures from the pattern.
-- With the options `Prompt|NoCr` the trigger fires when the tag is opened, before aMUD acts on it, and the script can change the tag's arguments. There is no `%0` then.
+- With the options `Prompt|NoCr` the trigger fires when the tag is opened, before azMUD acts on it, and the script can change the tag's arguments. There is no `%0` then.
 - The tag's arguments are in the `%mxp` record, for example `%mxp.fore`.
 - Tags that MXP does not define, such as ordinary XML tags, also fire triggers.
 

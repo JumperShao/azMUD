@@ -13,7 +13,7 @@ arguments it toggles: it stops the log if one is running, and starts one in a ne
 
 | Parameter | Description |
 |---|---|
-| `filename` | Optional. The log file. A relative name is in the session's log folder. Without it, aMUD makes a dated file name. |
+| `filename` | Optional. The log file. A relative name is in the session's log folder. Without it, azMUD makes a dated file name. |
 | `new` | Optional. The word `new` replaces an existing file. Otherwise new text is added to the end of it. |
 
 ## Details

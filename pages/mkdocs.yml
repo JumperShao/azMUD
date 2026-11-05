@@ -1,14 +1,14 @@
-# aMUD's documentation site. Build with pages/build.sh (see pages/README.md); the reference pages under
+# azMUD's documentation site. Build with pages/build.sh (see pages/README.md); the reference pages under
 # docs/reference/commands and docs/reference/functions are generated from pages/reference/ by tools/gen_reference.py.
-site_name: aMUD Documentation
+site_name: azMUD Documentation
 site_description: The cross-platform MUD client that carries on cMUD and zMUD — guides, tutorials and the complete zScript reference.
-site_url: https://peter-dolkens.github.io/aMUD/
-repo_url: https://github.com/peter-dolkens/aMUD
-repo_name: peter-dolkens/aMUD
+site_url: https://peter-dolkens.github.io/azMUD/
+repo_url: https://github.com/peter-dolkens/azMUD
+repo_name: peter-dolkens/azMUD
 edit_uri: ""
 docs_dir: .build/docs
 site_dir: site
-copyright: aMUD is not affiliated with Zugg Software. cMUD and zMUD are trademarks of their owners.
+copyright: azMUD is not affiliated with Zugg Software. cMUD and zMUD are trademarks of their owners.
 
 theme:
   name: material
@@ -82,7 +82,7 @@ nav:
       - getting-started/sessions.md
       - getting-started/preferences.md
       - getting-started/importing.md
-      - getting-started/not-in-amud.md
+      - getting-started/not-in-azmud.md
       - getting-started/faq.md
   - Guides:
       - guides/index.md

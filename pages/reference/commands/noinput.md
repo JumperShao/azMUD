@@ -24,4 +24,4 @@ Typing `target orc` stores `orc` in `@target` and sends nothing to the MUD.
 
 ## Differences from cMUD
 
-None. In zMUD, `#GAG` stopped a command inside `#ONINPUT`; since cMUD that is `#NOINPUT`, and aMUD follows cMUD.
+None. In zMUD, `#GAG` stopped a command inside `#ONINPUT`; since cMUD that is `#NOINPUT`, and azMUD follows cMUD.

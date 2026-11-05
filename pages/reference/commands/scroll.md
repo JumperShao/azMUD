@@ -41,4 +41,4 @@ Shows the four most recent.
 
 ## Differences from cMUD
 
-- The search covers the lines aMUD keeps for scripts (1000 by default), not the whole scrollback buffer.
+- The search covers the lines azMUD keeps for scripts (1000 by default), not the whole scrollback buffer.

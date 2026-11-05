@@ -37,4 +37,4 @@ Tests the value of the room that the location marker `Home` points to.
 
 ## Differences from cMUD
 
-- None. `%roomint` is new in cMUD 3, and aMUD keeps it in the map as cMUD does.
+- None. `%roomint` is new in cMUD 3, and azMUD keeps it in the map as cMUD does.

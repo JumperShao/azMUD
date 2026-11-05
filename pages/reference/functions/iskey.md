@@ -35,4 +35,4 @@ Shows `2`.
 
 ## Differences from cMUD
 
-- The number is the key's place in the table, in the order the keys were added: `%iskey("Name=Zugg|Level=20",level)` is 2. cMUD 3.34 keeps a table's keys in its internal hash order and gives that place instead (1 here); both are 0 for a missing key. aMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **Tables keep their keys in hash order** (`CmudTableOrder`) on, and in a package that runs as cMUD.
+- The number is the key's place in the table, in the order the keys were added: `%iskey("Name=Zugg|Level=20",level)` is 2. cMUD 3.34 keeps a table's keys in its internal hash order and gives that place instead (1 here); both are 0 for a missing key. azMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **Tables keep their keys in hash order** (`CmudTableOrder`) on, and in a package that runs as cMUD.

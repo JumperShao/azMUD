@@ -25,4 +25,4 @@ Shows `my hp is 120`.
 
 ## Differences from cMUD
 
-- cMUD has no help article for `#EXPAND` and gives no abbreviation for it. In aMUD you type the full name.
+- cMUD has no help article for `#EXPAND` and gives no abbreviation for it. In azMUD you type the full name.

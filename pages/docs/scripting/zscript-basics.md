@@ -1,6 +1,6 @@
 # zScript basics
 
-zScript is the scripting language of cMUD and zMUD. A script is plain text that aMUD reads one statement at a time. This
+zScript is the scripting language of cMUD and zMUD. A script is plain text that azMUD reads one statement at a time. This
 page covers the shape of the language: what a statement is, how arguments are written, and which characters are special.
 
 ## Statements
@@ -11,7 +11,7 @@ A script is one or more **statements**. A statement ends at a `;` or at the end 
 kill orc;get all corpse
 ```
 
-This is two statements. aMUD sends `kill orc` and then `get all corpse` to the MUD.
+This is two statements. azMUD sends `kill orc` and then `get all corpse` to the MUD.
 
 In a stored script (an alias, a trigger, a button) you can put each statement on its own line instead:
 
@@ -30,7 +30,7 @@ On the command line, Shift+Enter starts a new line, which works like a `;`.
 
 ### What a statement can be
 
-aMUD looks at the start of each statement to decide what it is. In this order:
+azMUD looks at the start of each statement to decide what it is. In this order:
 
 1. **A command**, which starts with `#`: `#ECHO hello`.
 2. **A speedwalk**, which starts with `.`: `.3n2e` walks three steps north and two east. See [[#WALK]] and the
@@ -81,7 +81,7 @@ This sends `kill mound` ten times, the same as `#REPEAT 10 {kill mound}`. See [[
 ### Unknown commands
 
 A word that starts with `#` and is not a command is reported as an error (`Unknown command #FROBNICATE`) and is never sent to
-the MUD. The same is true for commands that cannot work on this platform, such as [[#DDE]]. Either way aMUD tells you
+the MUD. The same is true for commands that cannot work on this platform, such as [[#DDE]]. Either way azMUD tells you
 once per command name and carries on with the script.
 
 ## Arguments
@@ -129,12 +129,12 @@ single value `john mary joseph`.
 
 !!! tip "Quotes and %1"
     Do not put quotes around `%1`, `@var` or `$local` when you want their value. `#VAR message "%1"` stores the text
-    `%1`. Write `#VAR message %1`. In aMUD (as in cMUD) a value such as `%1` is read when the script runs, so a word that holds
+    `%1`. Write `#VAR message %1`. In azMUD (as in cMUD) a value such as `%1` is read when the script runs, so a word that holds
     a `;` or a `{` cannot change what the script does.
 
 ## Comments
 
-Comments are for you. aMUD ignores them.
+Comments are for you. azMUD ignores them.
 
 ```
 // This line is a comment
@@ -164,7 +164,7 @@ Inside a command's arguments, an unknown variable becomes empty text.
 
 ## The special characters
 
-Some characters mean something to aMUD wherever they appear in a script.
+Some characters mean something to azMUD wherever they appear in a script.
 
 | Character | Name | What it does |
 |---|---|---|
@@ -201,14 +201,14 @@ Position 10 of [[#DEFAULT]] sets the class character of the command line (`@Clas
 ## The smart command line
 
 The **Smart command line** preference (on by default) lets you type MUD text freely. When what you type does not read as a
-script, aMUD sends it to the MUD exactly as typed.
+script, azMUD sends it to the MUD exactly as typed.
 
 ```
 say {oops
 ```
 
 That has an unclosed brace, which would be a syntax error in a script. Because the first word, `say`, is neither a command
-nor an alias, aMUD sends the line to the MUD unchanged and shows no error.
+nor an alias, azMUD sends the line to the MUD unchanged and shows no error.
 
 The rules:
 

@@ -1,0 +1,165 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:AzMud.App.ViewModels"
+        xmlns:svc="using:AzMud.App.Services"
+        xmlns:v="using:AzMud.App.Views"
+        mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="700"
+        x:Class="AzMud.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding MainTab.Title}"
+        Icon="/Assets/azMUD.png"
+        Width="1100" Height="760" MinWidth="480" MinHeight="320"
+        WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="{x:Static svc:PlatformInfo.IsMacOS}"
+        ExtendClientAreaTitleBarHeightHint="{DynamicResource TitleBarHeight}">
+
+  <DockPanel>
+    <!-- Renders the NativeMenu in-window on Windows/Linux; hides itself when the OS shows a global menu bar. -->
+    <NativeMenuBar DockPanel.Dock="Top" />
+
+    <!--
+      The main toolbar, as cMUD's (Sessions ▾, Settings, Library | Aliases, Variables, Paths, Triggers, Macros, Buttons |
+      Prefs | Map), in the unified title bar on macOS (the client area extends under it, next to the traffic lights).
+      cMUD's DB and FTP buttons are left out: azMUD has no database module or FTP client.
+    -->
+    <Border x:Name="TitleBar" DockPanel.Dock="Top" Classes="titleBar" IsVisible="{Binding ShowToolbar}">
+      <Grid ColumnDefinitions="Auto,*">
+        <StackPanel x:Name="MainToolbar" Grid.Column="0" Orientation="Horizontal" Spacing="1" Margin="4,0,0,0">
+          <SplitButton x:Name="SessionsButton" Classes="toolbar" Command="{Binding ConnectCommand}"
+                       ToolTip.Tip="Sessions: open a session (the ▾ lists the saved ones, Reconnect and Disconnect)">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconSessions}" />
+              <TextBlock Text="Sessions" />
+            </StackPanel>
+            <SplitButton.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedLeft" />
+            </SplitButton.Flyout>
+          </SplitButton>
+          <Button Classes="toolbar" Command="{Binding ShowSettingsOfCommand}" CommandParameter="All"
+                  ToolTip.Tip="Settings: the package editor with all of the session's settings (View › All Settings)">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconSettings}" />
+              <TextBlock Text="Settings" />
+            </StackPanel>
+          </Button>
+          <!-- cMUD's Library is its community package library: not in azMUD yet, so the button is there but disabled. -->
+          <Button Classes="toolbar" IsEnabled="False" ToolTip.ShowOnDisabled="True"
+                  ToolTip.Tip="Library: cMUD's community package library (not available yet)">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconLibrary}" />
+              <TextBlock Text="Library" />
+            </StackPanel>
+          </Button>
+          <Rectangle Classes="toolbarSeparator" />
+          <Button Classes="toolbar" Command="{Binding ShowSettingsOfCommand}" CommandParameter="Alias" ToolTip.Tip="Aliases (View › Aliases)">
+            <StackPanel Classes="toolbarItem">
+              <TextBlock Classes="toolbarGlyph" Text="abc" />
+              <TextBlock Text="Aliases" />
+            </StackPanel>
+          </Button>
+          <Button Classes="toolbar" Command="{Binding ShowSettingsOfCommand}" CommandParameter="Variable" ToolTip.Tip="Variables (View › Variables)">
+            <StackPanel Classes="toolbarItem">
+              <TextBlock Classes="toolbarGlyph" Text="@A" />
+              <TextBlock Text="Variables" />
+            </StackPanel>
+          </Button>
+          <Button Classes="toolbar" Command="{Binding ShowSettingsOfCommand}" CommandParameter="Path" ToolTip.Tip="Paths (View › Paths)">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconPaths}" />
+              <TextBlock Text="Paths" />
+            </StackPanel>
+          </Button>
+          <Button Classes="toolbar" Command="{Binding ShowSettingsOfCommand}" CommandParameter="Trigger" ToolTip.Tip="Triggers (View › Triggers)">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconTriggers}" />
+              <TextBlock Text="Triggers" />
+            </StackPanel>
+          </Button>
+          <Button Classes="toolbar" Command="{Binding ShowSettingsOfCommand}" CommandParameter="Macro" ToolTip.Tip="Macros (View › Macro Keys)">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconMacros}" />
+              <TextBlock Text="Macros" />
+            </StackPanel>
+          </Button>
+          <Button Classes="toolbar" Command="{Binding ShowSettingsOfCommand}" CommandParameter="Button" ToolTip.Tip="Buttons (View › Buttons)">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconButtons}" />
+              <TextBlock Text="Buttons" />
+            </StackPanel>
+          </Button>
+          <Rectangle Classes="toolbarSeparator" />
+          <Button Classes="toolbar" Command="{Binding ShowPreferencesPageCommand}" ToolTip.Tip="Prefs: the Preferences window (Options › General)">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconPrefs}" />
+              <TextBlock Text="Prefs" />
+            </StackPanel>
+          </Button>
+          <Rectangle Classes="toolbarSeparator" />
+          <ToggleButton Classes="toolbar" IsChecked="{Binding IsMapperVisible}"
+                        ToolTip.Tip="Map: show or hide the map panel (Tools › AutoMapper); drag its title to dock or float it">
+            <StackPanel Classes="toolbarItem">
+              <PathIcon Data="{StaticResource ToolbarIconMap}" />
+              <TextBlock Text="Map" />
+            </StackPanel>
+          </ToggleButton>
+        </StackPanel>
+        <TextBlock Grid.Column="1" Classes="title" Text="{Binding MainTab.Title}" HorizontalAlignment="Center" Margin="12,0"
+                   TextTrimming="CharacterEllipsis" IsHitTestVisible="False"
+                   IsVisible="{x:Static svc:PlatformInfo.IsMacOS}" />
+      </Grid>
+    </Border>
+
+    <!--
+      Session tabs: one per session in the main window (File › Open Session… opens a new one; × closes the tab and
+      disconnects). A tab dragged off the strip (or double-clicked, or its menu's Move to New Window) goes into a window of
+      its own; that window's caption dragged onto the strip (or double-clicked) brings it back.
+    -->
+    <Border x:Name="SessionTabsBar" DockPanel.Dock="Top" Classes="sessionTabs">
+      <ItemsControl x:Name="SessionTabs" ItemsSource="{Binding MainTabs}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:SessionViewModel">
+            <Button Classes="sessionTab" Classes.active="{Binding IsShown}" Classes.unread="{Binding HasUnread}"
+                    Command="{Binding SelectTabCommand}" ToolTip.Tip="{Binding ConnectionText}">
+              <Button.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="Move to New Window" Command="{Binding MoveToNewWindowCommand}" IsEnabled="{Binding HasSession}" />
+                  <Separator />
+                  <MenuItem Header="Close" Command="{Binding CloseTabCommand}" />
+                </ContextMenu>
+              </Button.ContextMenu>
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <!-- cMUD's tab icons: new text, disconnected (red), reconnected (yellow), connecting (a bolt). -->
+                <Panel VerticalAlignment="Center" ToolTip.Tip="{Binding ActivityText}">
+                  <Ellipse Classes="connection" Classes.connected="{Binding IsConnected}" Classes.reconnected="{Binding WasAutoReconnected}"
+                           Classes.unread="{Binding HasUnread}" Classes.lost="{Binding IsConnectionLost}" IsVisible="{Binding !IsConnecting}" />
+                  <TextBlock Classes="connectingBolt" Text="⚡" IsVisible="{Binding IsConnecting}" />
+                </Panel>
+                <Ellipse Classes="iconState" Fill="{Binding IconStateBrush}" IsVisible="{Binding HasIconState}" />
+                <TextBlock Text="{Binding TabCaption}" VerticalAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis" />
+                <Button Classes="tabClose" Content="×" Command="{Binding CloseTabCommand}"
+                        ToolTip.Tip="Close this session (disconnects it)" />
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border>
+
+    <!-- The status bar of the tab the main window shows (a session in a window of its own has its own). -->
+    <v:SessionStatusBar x:Name="StatusBar" DockPanel.Dock="Bottom" DataContext="{Binding MainTab}" />
+
+    <!--
+      The tabs' contents: every session keeps its own view (scroll position, command line) and only the shown one is
+      visible. The views are made in code (MainWindow.SessionWindows.cs), so a session's view can move into a window of
+      its own and back as it is.
+    -->
+    <Panel x:Name="SessionsHost" />
+  </DockPanel>
+</Window>

@@ -1,12 +1,12 @@
 # Your first alias
 
-An alias is a short word that stands for one or more commands. You type the word, aMUD sends the commands. In this tutorial you make three aliases, one of them with a parameter, then open them in the package editor and change one.
+An alias is a short word that stands for one or more commands. You type the word, azMUD sends the commands. In this tutorial you make three aliases, one of them with a parameter, then open them in the package editor and change one.
 
 **You will build:** `tt` (walk to the temple), `back` (walk home), and `greet <name>` (say hello to someone).
 
 ## What you need
 
-- aMUD open on a connected session. The steps use [Loopback Town](index.md#the-practice-world), but any MUD works: only the room names differ.
+- azMUD open on a connected session. The steps use [Loopback Town](index.md#the-practice-world), but any MUD works: only the room names differ.
 - About ten minutes.
 
 ## Steps
@@ -19,9 +19,9 @@ An alias is a short word that stands for one or more commands. You type the word
     #ALIAS tt {n;n}
     ```
 
-    [[#ALIAS]] defines an alias. `tt` is its name, the braces hold what it does, and `;` separates commands. Nothing is sent to the MUD yet: aMUD has only stored the alias.
+    [[#ALIAS]] defines an alias. `tt` is its name, the braces hold what it does, and `;` separates commands. Nothing is sent to the MUD yet: azMUD has only stored the alias.
 
-3. Type `tt` and press Enter. aMUD sends `n` twice, you walk north along the North Road and into the Temple of the Dawn, and the map marker follows you.
+3. Type `tt` and press Enter. azMUD sends `n` twice, you walk north along the North Road and into the Temple of the Dawn, and the map marker follows you.
 
     ![The temple after typing tt](../images/shots/tut-first-alias-temple.png){ .shot }
     *The output after `tt`: the Temple of the Dawn, and the map showing you there.*
@@ -40,9 +40,9 @@ An alias is a short word that stands for one or more commands. You type the word
     #ALIAS greet {say Hello, %1;wave %1}
     ```
 
-    Everything you type after the alias name is split into words, and `%1` is the first word. Type `greet Mira`. aMUD sends `say Hello, Mira` and `wave Mira`. Loopback Town does not know either command, so it answers `Huh?` twice; a real MUD would show the greeting. `%2` is the second word, and `%-1` is everything you typed after the name.
+    Everything you type after the alias name is split into words, and `%1` is the first word. Type `greet Mira`. azMUD sends `say Hello, Mira` and `wave Mira`. Loopback Town does not know either command, so it answers `Huh?` twice; a real MUD would show the greeting. `%2` is the second word, and `%-1` is everything you typed after the name.
 
-6. List your aliases. Type [[#ALIAS]] with nothing after it. aMUD prints every alias with its commands, `tt`, `back` and `greet` among them.
+6. List your aliases. Type [[#ALIAS]] with nothing after it. azMUD prints every alias with its commands, `tt`, `back` and `greet` among them.
 
 ## Change an alias in the editor
 
@@ -90,7 +90,7 @@ look
 
 ## What next
 
-- [Your first trigger](your-first-trigger.md): make aMUD react to what the MUD sends.
+- [Your first trigger](your-first-trigger.md): make azMUD react to what the MUD sends.
 - [A button bar](buttons.md): put your aliases on buttons you can click.
 - [Speedwalking](speedwalking.md): `.3n2e` and recorded paths, an alias for a whole route.
 - Scripting: [aliases in depth](../scripting/index.md), and the [command reference](../reference/index.md).

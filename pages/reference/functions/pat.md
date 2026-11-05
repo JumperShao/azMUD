@@ -36,4 +36,4 @@ Says who was hit and for how much, when the variable `line` holds such a line.
 
 ## Differences from cMUD
 
-- zMUD used `%%1` for the same thing; it is gone in cMUD and aMUD.
+- zMUD used `%%1` for the same thing; it is gone in cMUD and azMUD.

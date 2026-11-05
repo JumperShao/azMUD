@@ -1,6 +1,6 @@
 # Alarms and the tick timer
 
-aMUD has two kinds of timer. An **alarm** runs commands at a time you choose. The **tick timer** counts down to your MUD's
+azMUD has two kinds of timer. An **alarm** runs commands at a time you choose. The **tick timer** counts down to your MUD's
 regular tick, so you can see it coming.
 
 ## Alarms
@@ -104,7 +104,7 @@ The best way to teach the timer is a trigger on the MUD's own tick message. The 
 
 ### Before the tick
 
-Five seconds before the tick, aMUD shows `TICK IN 5 SECONDS.`. Triggers can match that line, and the `onTickWarning` event
+Five seconds before the tick, azMUD shows `TICK IN 5 SECONDS.`. Triggers can match that line, and the `onTickWarning` event
 is raised at the same moment. When the tick itself arrives, `onTick` is raised. You can also set a script and the warning
 time with `#TIMER`:
 

@@ -2,7 +2,7 @@
 
 Writing and reviewing `pages/` (the online documentation) meant checking every command, function, window and tutorial
 step against the code. These are the things found along the way that look like **bugs, unintended deviations from
-cMUD, UI inconsistencies or stale internal docs**. The documentation describes aMUD as it behaves today (with
+cMUD, UI inconsistencies or stale internal docs**. The documentation describes azMUD as it behaves today (with
 "Differences from cMUD" sections), so fixing any of these means updating the matching page too (the page is named in
 each item where it is not obvious).
 
@@ -11,8 +11,8 @@ confusing interface, **Docs** = an internal doc is out of date, **Q** = a decisi
 
 ## Resolution (October 2026)
 
-The findings were worked through to bring aMUD back in line with cMUD, except where the maintainer had asked for the
-aMUD behaviour (the locked map refusing script changes apart from portal state, `%roomtype` alongside cMUD's
+The findings were worked through to bring azMUD back in line with cMUD, except where the maintainer had asked for the
+azMUD behaviour (the locked map refusing script changes apart from portal state, `%roomtype` alongside cMUD's
 `%roomkind`, mazes, Pause rooms, `#RUN`, a line per speedwalk step, Force Entry as bit 4). What changed for users is
 on the site's Breaking changes page (`pages/docs/scripting/breaking-changes.md`).
 
@@ -29,7 +29,7 @@ on the site's Breaking changes page (`pages/docs/scripting/breaking-changes.md`)
 - User interface and internal docs: the texts, portal Cost 1, `onWalkPause` on arrival, `#HELP`, the READMEs.
 
 **Left as they are** (cMUD's documentation does not say what cMUD does, so a change would be a guess; each page's
-"Differences from cMUD" section describes aMUD's behaviour): 2 (rest-of-line expressions), 4 (`#BREAK` outside a
+"Differences from cMUD" section describes azMUD's behaviour): 2 (rest-of-line expressions), 4 (`#BREAK` outside a
 loop), 5 (`#ADDITEM` case), 12 (the strings false/no/off — the comment was corrected), `%walk` to the current room,
 the class `remove` option, `#CAPTURE 0`, `#CONDITION` state number, `#CASE 0`, `#DEBUG` default, `#DOOR` stub,
 `#SENDRAW`, `#REPEAT` limit, `#SAVE` file name, `#WRAP`, `#TRIGGER` display form, `%ansi` bright background, `%isfloat`,
@@ -40,7 +40,7 @@ caption to keep variables). `#SQLDB` (SQLite only) and the locked map (13, **Q**
 ## zScript engine
 
 1. **Bug** `%eval` only re-evaluates a quoted argument: `%eval(@formula)` returns `50*2` unchanged
-   (`src/AMud.ZScript/Functions/StringFunctions.cs:139-146`, whose comment says expanded strings are evaluated too).
+   (`src/AzMud.ZScript/Functions/StringFunctions.cs:139-146`, whose comment says expanded strings are evaluated too).
    Imported scripts that store formulas in variables likely break. Page: `reference/functions/eval.md`.
 2. **cMUD** Expression parameters drop extra words without a warning: `#MATH x 2 * 2` stores 2, `#EVALUATE 7 / 2`
    shows `7 / 2` (`ScriptParser.cs:197-206` only joins the rest of the line when `RestFrom` is set). cMUD most likely
@@ -92,8 +92,8 @@ caption to keep variables). `#SQLDB` (SQLite only) and the locked map (13, **Q**
       type letter through, treats `m` as `n`, accepts `%` as a field start; `%expand` stops after 32 passes;
       `%isfloat(3)` is 0; `%dups`/`%ismember`/`%iskey`/`%isvalue` ignore case; `%match` returns the 1-based position;
       `%find` is a contains-match and errors if the view is closed; `%json` parses only `{`/`[` text.
-    - `%arrget`: cMUD's own example contradicts its zero-based rule (aMUD is zero-based); `%comget`/`%comset` work on
-      aMUD's objects only (members case-insensitive); COM/DDE are removed on every platform; `%db`/`%dbget` ignore the
+    - `%arrget`: cMUD's own example contradicts its zero-based rule (azMUD is zero-based); `%comget`/`%comset` work on
+      azMUD's objects only (members case-insensitive); COM/DDE are removed on every platform; `%db`/`%dbget` ignore the
       "formatted" argument; `%db` and `%sum` are registered twice (`ListFunctions` and `DatabaseFunctions`, the latter
       wins, so the former's notes are dead); `%btncol` works on buttons only; bit functions are 64-bit; `%countlist`
       keys ignore case; `%ansi` sends a bright background as plain 47; `%clip` needs a UI.
@@ -137,16 +137,16 @@ caption to keep variables). `#SQLDB` (SQLite only) and the locked map (13, **Q**
   in-memory fallback in `MapQuery.Run` makes `%mapquery` work there.
 - **Q** `#ALL` passes its block unexpanded (`UiCommands.cs:110-114`), as cMUD does, so a calling alias's `%1` and
   `$locals` never reach the other sessions. Documented; worth keeping in mind.
-- **Q** The FAQ links issues to `github.com/peter-dolkens/aMUD`; make sure the repository is public (or change the link)
+- **Q** The FAQ links issues to `github.com/peter-dolkens/azMUD`; make sure the repository is public (or change the link)
   before the site is published.
 
 ## Internal docs out of date
 
-- `src/AMud.ZScript/README.md`'s deviation row on `%maplocked` says scripts can still edit a locked map; since
+- `src/AzMud.ZScript/README.md`'s deviation row on `%maplocked` says scripts can still edit a locked map; since
   October 2026 they cannot, except portal state.
-- `src/AMud.App/README.md` describes the Move dialog as picking a level (it has dX/dY/dZ, Use grid, Absolute, Apply,
+- `src/AzMud.App/README.md` describes the Move dialog as picking a level (it has dX/dY/dZ, Use grid, Absolute, Apply,
   Undo) and lists "Pause when speedwalking" as disabled (it is live).
-- `src/AMud.App/README.md` also says Tools has Make Trigger from Selection…/Make Alias…/Define Macro… (they are
+- `src/AzMud.App/README.md` also says Tools has Make Trigger from Selection…/Make Alias…/Define Macro… (they are
   Actions › Make Trigger…, Make Alias…, Define Macro Key…), that the split scrollback is in the View menu (it is
   Layout › Split Window), and that Scripting › Packages is not shown (it is), and names the Speedwalk run command's
   page as Scripting (it is Scripting › General Scripting).

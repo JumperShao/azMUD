@@ -36,25 +36,25 @@ No `# Title` (the generator adds it). Sections, in this order, leaving out any t
 3. `## Details`: how it behaves, edge cases, what it returns (functions), interactions with other settings. Bullets
    are fine.
 4. `## Examples`: fenced code blocks (no language tag, or `text`), each followed by one line saying what it does or shows.
-   Examples must work in aMUD as written.
-5. `## Differences from cMUD` (only when aMUD differs, extends it, or a cMUD feature is not available): plain
-   statements, for example "aMUD also accepts a room type name."
+   Examples must work in azMUD as written.
+5. `## Differences from cMUD` (only when azMUD differs, extends it, or a cMUD feature is not available): plain
+   statements, for example "azMUD also accepts a room type name."
 
 ## Accuracy
 
-The page documents **aMUD's** behaviour. Sources, in order of authority:
+The page documents **azMUD's** behaviour. Sources, in order of authority:
 
-1. The implementation: `src/AMud.ZScript/Commands/*.cs`, `src/AMud.ZScript/Functions/*.cs` (and the services they
-   call, e.g. `src/AMud.Mapper/Services/MapService.cs`), and their tests in `tests/AMud.ZScript.Tests`,
-   `tests/AMud.Mapper.Tests`.
+1. The implementation: `src/AzMud.ZScript/Commands/*.cs`, `src/AzMud.ZScript/Functions/*.cs` (and the services they
+   call, e.g. `src/AzMud.Mapper/Services/MapService.cs`), and their tests in `tests/AzMud.ZScript.Tests`,
+   `tests/AzMud.Mapper.Tests`.
 2. `docs/reference/zscript-commands.md` and `docs/reference/zscript-functions.md`: research notes for implementers,
    built from cMUD 3.34's help. Use their facts and examples, never their voice: no "UNVERIFIED", "DB", "the help
    says", "INFERRED", "p1/p2", parameter-kind codes or citations.
 3. `docs/status/zscript-coverage.md`: the status and limitation notes (the header already shows them; mention a
    limitation in Details only when it changes how a user should use it).
 
-When cMUD's help and aMUD's code disagree, describe what aMUD does (and add it under Differences from cMUD). If you cannot
-tell what aMUD does, read the code; never guess.
+When cMUD's help and azMUD's code disagree, describe what azMUD does (and add it under Differences from cMUD). If you cannot
+tell what azMUD does, read the code; never guess.
 
 ## Links
 
@@ -65,7 +65,7 @@ build checks every one. Link guides with ordinary relative links from the genera
 ## Style
 
 Plain, direct English for players and script writers, in the second person ("you"). Short sentences. Name the user
-interface as it appears in aMUD (Map Preferences › Speedwalking). Use `code` for script text, names and values. No
+interface as it appears in azMUD (Map Preferences › Speedwalking). Use `code` for script text, names and values. No
 filler, no marketing words, no exclamation marks.
 
 ## Categories

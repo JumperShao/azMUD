@@ -6,7 +6,7 @@ categories: [String, Conversion]
 related: ["%nltocr", "%stripansi"]
 ---
 
-`%crtonl` converts text that uses a carriage return (CR) alone as its line end to the CR+LF pairs that aMUD and most
+`%crtonl` converts text that uses a carriage return (CR) alone as its line end to the CR+LF pairs that azMUD and most
 text uses. Use it on text from the clipboard or a file made by other programs. [[%nltocr]] does the reverse.
 
 ## Parameters

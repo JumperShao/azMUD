@@ -1,0 +1,144 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AzMud.App.ViewModels"
+             xmlns:mxp="using:AzMud.Client.Mxp"
+             x:Class="AzMud.App.Views.DebuggerView"
+             x:DataType="vm:DebuggerViewModel">
+  <!-- cMUD's Script Debugger (#DEBUG, Window › Script Debugger): #DEBUG messages, #WATCH values, script errors and, while
+       enabled, cMUD's other categories (session text, threads, triggers, line changes, ANSI codes, raw I/O, sent text,
+       variable changes, compiles) as ticked under Show, filtered by the class tree and the search box; and the GMCP
+       inspector. A dock tool; it opens in its own window. -->
+  <TabControl>
+    <TabItem Header="Script">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Classes="mapToolbar">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="Add Separator" Command="{Binding AddSeparatorCommand}" />
+                <Button Content="Clear" Command="{Binding ClearCommand}" />
+                <Button Content="Save…" Command="{Binding SaveCommand}" />
+              </StackPanel>
+              <CheckBox DockPanel.Dock="Left" Content="Enabled" IsChecked="{Binding IsEnabled}"
+                        ToolTip.Tip="Record the categories ticked under Show (#DEBUG, #WATCH and errors are always kept)" Margin="0,0,12,0" />
+              <TextBlock DockPanel.Dock="Right" Classes="debugCount" Text="{Binding CountText}" VerticalAlignment="Center" Margin="8,0" />
+              <TextBox x:Name="SearchBox" Classes="debugSearch" Text="{Binding SearchText}" PlaceholderText="Search the messages"
+                       MaxWidth="360" HorizontalAlignment="Left" />
+            </DockPanel>
+          </Border>
+          <!-- cMUD's Show options and class tree, at the left of the messages. -->
+          <Grid ColumnDefinitions="210,4,*">
+            <Grid Grid.Column="0" Classes="debugSide" RowDefinitions="Auto,Auto,*">
+              <TextBlock Grid.Row="0" Classes="debugHeading" Text="Show" Margin="8,6,4,0" />
+              <ItemsControl Grid.Row="0" ItemsSource="{Binding Categories}" Margin="6,24,4,2">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:DebugCategoryViewModel">
+                    <CheckBox Classes="debugCategory" Content="{Binding Caption}" IsChecked="{Binding IsShown}" ToolTip.Tip="{Binding Description}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <DockPanel Grid.Row="1" Margin="8,6,4,2">
+                <Button DockPanel.Dock="Right" Padding="6,1" FontSize="11.5" Content="Refresh" Command="{Binding RefreshClassesCommand}"
+                        ToolTip.Tip="Refresh Class Tree: read the session's classes again" />
+                <TextBlock Classes="debugHeading" Text="Classes" VerticalAlignment="Center" />
+              </DockPanel>
+              <TreeView Grid.Row="2" ItemsSource="{Binding Classes}" Classes="debugClasses">
+                <TreeView.ItemTemplate>
+                  <TreeDataTemplate x:DataType="vm:DebugClassNode" ItemsSource="{Binding Children}">
+                    <CheckBox Content="{Binding Name}" IsChecked="{Binding IsChecked}" ToolTip.Tip="Unticked: this class's messages are hidden" />
+                  </TreeDataTemplate>
+                </TreeView.ItemTemplate>
+              </TreeView>
+            </Grid>
+            <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+            <ListBox Grid.Column="2" x:Name="EntryList" ItemsSource="{Binding VisibleEntries}" Classes="debugger">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:DebugEntry">
+                  <Panel>
+                    <Border Classes="debugSeparator" IsVisible="{Binding IsSeparator}" />
+                    <DockPanel IsVisible="{Binding !IsSeparator}">
+                      <TextBlock DockPanel.Dock="Left" Classes="debugTime" Text="{Binding TimeText}" />
+                      <TextBlock DockPanel.Dock="Left" Classes="debugKind" Classes.error="{Binding IsError}"
+                                 Classes.thread="{Binding IsThread}" Classes.data="{Binding IsData}"
+                                 Text="{Binding KindText}" />
+                      <SelectableTextBlock Classes="debugText" Text="{Binding Text}" TextWrapping="Wrap" />
+                    </DockPanel>
+                  </Panel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+        </DockPanel>
+    </TabItem>
+    <!-- GMCP inspector: the packages received on this connection and the stored (merged) data of the selected one. -->
+    <TabItem Header="GMCP" IsSelected="{Binding IsGmcpTabSelected}">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" Classes="mapToolbar">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshGmcpCommand}" />
+            <TextBlock Text="{Binding GmcpSummary}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </DockPanel>
+        </Border>
+        <Grid ColumnDefinitions="260,4,*">
+          <ListBox Grid.Column="0" ItemsSource="{Binding GmcpPackages}" SelectedItem="{Binding SelectedGmcpPackage}" Classes="debugger">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:GmcpPackageRow">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Classes="debugTime" Text="{Binding LastReceived}" />
+                  <StackPanel>
+                    <TextBlock Classes="debugText" Classes.error="{Binding IsError}" Text="{Binding Package}" />
+                    <TextBlock Classes="debugKind" Text="{Binding CountText}" />
+                  </StackPanel>
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+          <TextBox Grid.Column="2" Text="{Binding GmcpDetail}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                   FontFamily="{DynamicResource MonospaceFontFamily}" />
+        </Grid>
+      </DockPanel>
+    </TabItem>
+    <!-- MXP tag table (cMUD's MXP Elements and Entities pages): the MUD's, #MXP's and the built-in elements, each with its
+         switch, and the entities. -->
+    <TabItem Header="MXP" IsSelected="{Binding Session.MxpTables.IsShown}">
+      <DockPanel DataContext="{Binding Session.MxpTables}" x:DataType="vm:MxpTablesViewModel">
+        <Border DockPanel.Dock="Top" Classes="mapToolbar">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshCommand}" />
+            <ComboBox DockPanel.Dock="Left" ItemsSource="{x:Static vm:MxpTablesViewModel.Filters}" SelectedItem="{Binding Filter}"
+                      Margin="0,0,8,0" ToolTip.Tip="Where the elements and entities come from" />
+            <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </DockPanel>
+        </Border>
+        <Grid RowDefinitions="2*,4,*">
+          <ListBox Grid.Row="0" x:Name="MxpElementList" ItemsSource="{Binding Elements}" Classes="debugger">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:MxpElementRow">
+                <DockPanel>
+                  <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsEnabled}" Margin="0,0,6,0"
+                            ToolTip.Tip="Off: the element's tags are ignored and its text is shown plainly" />
+                  <TextBlock DockPanel.Dock="Left" Classes="debugKind" Text="{Binding Origin}" Width="52" />
+                  <TextBlock DockPanel.Dock="Left" Classes="debugText" Text="{Binding Name}" FontWeight="SemiBold" MinWidth="90" />
+                  <TextBlock DockPanel.Dock="Left" Classes="debugKind" Text="{Binding Kind}" Margin="8,0" />
+                  <SelectableTextBlock Classes="debugText" Text="{Binding Details}" TextWrapping="Wrap" />
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <GridSplitter Grid.Row="1" ResizeDirection="Rows" />
+          <ListBox Grid.Row="2" x:Name="MxpEntityList" ItemsSource="{Binding Entities}" Classes="debugger">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="mxp:MxpEntitySummary">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Left" Classes="debugKind" Text="{Binding Origin}" Width="52" />
+                  <TextBlock DockPanel.Dock="Left" Classes="debugText" Text="{Binding Name, StringFormat='&amp;{0};'}" MinWidth="90" />
+                  <SelectableTextBlock Classes="debugText" Text="{Binding Value, FallbackValue='(private)', TargetNullValue='(private)'}" TextWrapping="Wrap" />
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+      </DockPanel>
+    </TabItem>
+  </TabControl>
+</UserControl>

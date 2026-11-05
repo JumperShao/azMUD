@@ -14,7 +14,7 @@ with [[#SHOWDB]], or copy it into another record with [[#DBPUT]].
 | Parameter | Description |
 |---|---|
 | `record` | Optional. The record number, followed by the database's two-letter code if more than one database is open (`20eq`). Without it, the current record. |
-| `format` | Optional. cMUD uses it to ask for formatted instead of raw values. aMUD accepts it and ignores it. |
+| `format` | Optional. cMUD uses it to ask for formatted instead of raw values. azMUD accepts it and ignores it. |
 
 ## Details
 

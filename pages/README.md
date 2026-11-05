@@ -1,6 +1,6 @@
-# aMUD's documentation site
+# azMUD's documentation site
 
-The source of aMUD's online documentation (guides, tutorials, the mapper, scripting and the complete zScript
+The source of azMUD's online documentation (guides, tutorials, the mapper, scripting and the complete zScript
 reference), built with [MkDocs Material](https://squidfunk.github.io/mkdocs-material/) and published with GitHub Pages.
 
 ```
@@ -42,8 +42,8 @@ pages/build.sh --strict   # what CI should run: fails on missing reference pages
 - Link a command or function with `[[#WALK]]`, `[[%roomtype]]` or `[[%roomtype|other text]]`: the build turns it into
   a link to its reference page from wherever the page is, accepts cMUD abbreviations (`[[#VAR]]`), links predefined
   variables (`[[%i]]`) to the variables page, and reports anything it cannot resolve.
-- Describe what aMUD does, with the names its windows and menus use. When in doubt, read the code
-  (`src/AMud.App/Views/*.axaml` for labels) or the component READMEs; never document a feature from memory of cMUD.
+- Describe what azMUD does, with the names its windows and menus use. When in doubt, read the code
+  (`src/AzMud.App/Views/*.axaml` for labels) or the component READMEs; never document a feature from memory of cMUD.
 - Style: plain, direct English, second person, short paragraphs, no marketing words.
 
 ## The reference
@@ -54,7 +54,7 @@ One file per command and function in `reference/commands/` and `reference/functi
 The list of commands and functions, their shortest abbreviations and their implementation status come from
 `docs/status/zscript-coverage.md`, which the engine's tests generate from its own tables. So when the engine changes:
 
-1. Regenerate the coverage file: `AMUD_UPDATE_COVERAGE=1 dotnet test tests/AMud.ZScript.Tests --filter CoverageDocumentIsCurrent`.
+1. Regenerate the coverage file: `AZMUD_UPDATE_COVERAGE=1 dotnet test tests/AzMud.ZScript.Tests --filter CoverageDocumentIsCurrent`.
 2. `python3 pages/tools/gen_reference.py --list-missing` lists every command or function without a page (they still
    get a "not written yet" page, so the reference never has holes); write the missing ones.
 3. Update the pages of anything whose behaviour changed, and its `## Differences from cMUD` section.
@@ -65,7 +65,7 @@ The list of commands and functions, their shortest abbreviations and their imple
 
 Every image in `docs/images/shots/` and every video in `docs/media/` is generated from the **real app**, rendered
 headless (no screen, no other windows, identical on every machine), by opt-in tests in
-`tests/AMud.App.Tests/DocShots/`:
+`tests/AzMud.App.Tests/DocShots/`:
 
 | File | What it holds |
 |---|---|
@@ -82,10 +82,10 @@ pages/tools/shots.sh          # every screenshot and recording (a minute or two)
 pages/tools/shots.sh Map      # only the scenes with "Map" in their name
 ```
 
-`shots.sh` builds the test project, runs the scenes with `AMUD_DOCSHOTS=1` (the scenes skip themselves otherwise, so
+`shots.sh` builds the test project, runs the scenes with `AZMUD_DOCSHOTS=1` (the scenes skip themselves otherwise, so
 the normal test run is unaffected), and runs `tools/encode.sh`, which encodes the frames in `pages/.build/frames/` to
 H.264 `.mp4` files with a poster image, using `ffmpeg` if it is installed or the `linuxserver/ffmpeg` Docker image.
-Set `AMUD_DOCSHOTS_DIR=/some/dir` to write the screenshots somewhere else (to compare before replacing them).
+Set `AZMUD_DOCSHOTS_DIR=/some/dir` to write the screenshots somewhere else (to compare before replacing them).
 
 To add a screenshot: add its row to `SHOTS.md`, write the scene in `DocShotTests.cs` (copy a neighbour: start a
 session with `StartAsync()`, set up the state, `Save(window, "name.png")`), run `pages/tools/shots.sh <SceneName>`,

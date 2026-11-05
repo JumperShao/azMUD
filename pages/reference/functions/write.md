@@ -23,7 +23,7 @@ you wrote, so you can write and use a value in one step.
 - Files 1 to 5 are text files: the text is always added at the end as a new line, and `record` is ignored.
 - Files 6 to 10 are record files with one record per line. A `record` number past the end of the file adds empty
   records to reach it.
-- Files can only be inside aMUD's data directory, and program or package files (`.exe`, `.dll`, `.mud`, `.pkg` and
+- Files can only be inside azMUD's data directory, and program or package files (`.exe`, `.dll`, `.mud`, `.pkg` and
   similar) are refused.
 
 ## Examples

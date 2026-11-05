@@ -30,4 +30,4 @@ Names each room as the walk reaches it.
 
 ## Differences from cMUD
 
-- cMUD's help describes it as the room that is running its walk script. aMUD gives the room the walk has reached.
+- cMUD's help describes it as the room that is running its walk script. azMUD gives the room the walk has reached.

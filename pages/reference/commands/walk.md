@@ -53,6 +53,6 @@ An alias that walks to the location marker called `Home`.
 
 ## Differences from cMUD
 
-- aMUD stops at mazes and in Pause rooms as described above, and raises `onWalkMaze`, `onWalkPause` and
+- azMUD stops at mazes and in Pause rooms as described above, and raises `onWalkMaze`, `onWalkPause` and
   `onWalkResume`.
 - [[#RUN]] walks the same path with the MUD's own speedwalk command (`run 3en`) when one is set.

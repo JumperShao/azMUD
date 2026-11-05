@@ -41,7 +41,7 @@ alone. When there is no such room, or no map is open, the result is an empty str
   an error. Reading works at any time.
 
 **Warning.** A script that sets `%roomkind` to 64 or more on a map that has a room type of that very number most
-likely meant the type, not the flags. aMUD sets the flags as cMUD would, and shows a warning once for each such
+likely meant the type, not the flags. azMUD sets the flags as cMUD would, and shows a warning once for each such
 number, pointing to `%roomtype`.
 
 The Pause when speedwalking flag is not part of this number. Use [[%roompause]].
@@ -74,4 +74,4 @@ Tests the Do Not Enter bit of the value.
   alone. cMUD could not have such a type.
 - Types of 64 and more can only be set with [[%roomtype]] (or by name here). `%roomkind` cannot, because it reads 64
   and 128 as flags.
-- aMUD shows the one-time warning described above.
+- azMUD shows the one-time warning described above.

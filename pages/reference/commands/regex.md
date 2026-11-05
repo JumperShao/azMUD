@@ -55,5 +55,5 @@ Captures the number straight into the variable `Gold`.
 
 ## Differences from cMUD
 
-- aMUD uses the .NET regular expression engine, with the cMUD forms above translated to it. Expressions written for
+- azMUD uses the .NET regular expression engine, with the cMUD forms above translated to it. Expressions written for
   PCRE work in nearly every case.

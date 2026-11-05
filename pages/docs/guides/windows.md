@@ -107,7 +107,7 @@ A gauge is a bar that fills in proportion to a value. [[#GAUGE]] makes one:
 
 The arguments are the id, the caption, the value, the maximum, a low threshold, a class, the colour of the bar and its
 colour below the threshold. The value and maximum are expressions, written without working them out (`@hp`, not its value),
-because aMUD works them out again whenever it draws the gauge. Run `#GAUGE` with the same id to change a gauge.
+because azMUD works them out again whenever it draws the gauge. Run `#GAUGE` with the same id to change a gauge.
 
 A gauge goes on the status bar, or on a button bar if its **Toolbar** option names one (see [buttons](buttons.md)). In the
 [package editor](package-editor.md), **New ▾ › Gauge** has fields for the value, **Maximum**, **Low value** and **Colour**.

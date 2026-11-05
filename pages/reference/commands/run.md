@@ -45,4 +45,4 @@ Sends the path `2n3s6e` with the run command.
 
 ## Differences from cMUD
 
-- `#RUN` is aMUD's own.
+- `#RUN` is azMUD's own.

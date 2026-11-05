@@ -41,4 +41,4 @@ Greets with one of four phrases at random.
 
 ## Differences from cMUD
 
-- cMUD leaves a negative index undefined. aMUD wraps it round, as it does a too-large index.
+- cMUD leaves a negative index undefined. azMUD wraps it round, as it does a too-large index.

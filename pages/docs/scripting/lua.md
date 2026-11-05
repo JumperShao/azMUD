@@ -1,6 +1,6 @@
 # Lua scripting
 
-aMUD runs real **Lua 5.4** in any setting whose language is Lua: triggers, aliases, alarms, events, keys, buttons and
+azMUD runs real **Lua 5.4** in any setting whose language is Lua: triggers, aliases, alarms, events, keys, buttons and
 functions. Use it when zScript gets awkward: when you want tables, your own functions, string handling, or a trigger whose
 action is a function.
 
@@ -8,7 +8,7 @@ Lua gives you two sets of tools, and you can mix them in one script:
 
 - **cMUD's Lua**: the `zs` object, `print`, `echo`, `send` and friends. Scripts written for cMUD's integrated Lua run
   unchanged.
-- **aMUD's own API**: the `amud` table, plus `matches` and `gmcp`. Sending, coloured output, variables, triggers and timers that
+- **azMUD's own API**: the `azmud` table, plus `matches` and `gmcp`. Sending, coloured output, variables, triggers and timers that
   take a Lua function, events, GMCP, the map, line changes and JSON.
 
 ## Where Lua runs
@@ -44,12 +44,12 @@ A trigger's captures and an alias's arguments reach Lua three ways:
 ```lua
 -- trigger pattern:  ^You have (\d+) gold\.$     (regex, language Lua)
 local gold = tonumber(zs.param(1))      -- cMUD style
-local gold2 = tonumber(matches[1])      -- aMUD style, same value
+local gold2 = tonumber(matches[1])      -- azMUD style, same value
 local g = ...                           -- the chunk's arguments
 if gold > 1000 then send("deposit all") end
 ```
 
-| cMUD | aMUD | Meaning |
+| cMUD | azMUD | Meaning |
 |---|---|---|
 | `zs.param(0)` | `matches[0]` | the whole match (a trigger), or all the arguments (an alias) |
 | `zs.param(n)` | `matches[n]`, `...` | `%n` |
@@ -63,28 +63,28 @@ if gold > 1000 then send("deposit all") end
 form. `send(text)` sends a line to the MUD and `sendraw(text)` sends it as it is.
 
 ```lua
-amud.send("n", "e", "open door")        -- each argument is a line, sent without alias processing
-amud.echo("Low HP!", "bold red")        -- local output with a style
-amud.echo("text", "yellow", "blue")     -- foreground, background
-amud.cecho("<red>Danger:<reset> run!")  -- colour markup; << is a literal <
-amud.show("A line as if from the MUD")  -- triggers fire on it
-amud.execute("kill orc;loot")           -- full command-line processing: aliases, #commands, speedwalks
-amud.wait(1.5)                          -- pause this script for 1.5 seconds; aMUD keeps running
+azmud.send("n", "e", "open door")        -- each argument is a line, sent without alias processing
+azmud.echo("Low HP!", "bold red")        -- local output with a style
+azmud.echo("text", "yellow", "blue")     -- foreground, background
+azmud.cecho("<red>Danger:<reset> run!")  -- colour markup; << is a literal <
+azmud.show("A line as if from the MUD")  -- triggers fire on it
+azmud.execute("kill orc;loot")           -- full command-line processing: aliases, #commands, speedwalks
+azmud.wait(1.5)                          -- pause this script for 1.5 seconds; azMUD keeps running
 ```
 
 A **style** is words separated by spaces. The attributes are `bold`, `italic`, `underline`, `blink`, `reverse`, `strike` and
 `faint`. A colour is a name (`red`, `bright red`, `orange`...), `#rgb` or `#rrggbb`, an ANSI number 0 to 15 or `default`. A colour
 after `on` is the background: `"bold yellow on #000080"`.
 
-`amud.send` skips aliases. `amud.execute` runs them. Pick the one you mean.
+`azmud.send` skips aliases. `azmud.execute` runs them. Pick the one you mean.
 
 ## Variables
 
-Your session's variables are in `zs.var` (cMUD) and `amud.vars` (the same table). They are saved with the session like any
+Your session's variables are in `zs.var` (cMUD) and `azmud.vars` (the same table). They are saved with the session like any
 other variable.
 
 ```lua
-amud.vars.hp = 100
+azmud.vars.hp = 100
 print(zs.var.hp + 10)                -- 110
 zs.var["//WA/URL"] = "http://..."    -- class paths work
 for name, value in pairs(zs.var) do print(name, value) end
@@ -100,22 +100,22 @@ for name, value in pairs(zs.var) do print(name, value) end
 Assigning goes the other way. An array becomes a string list, a table becomes a record (nested tables are stored as JSON),
 `true` and `false` become 1 and 0, and `nil` becomes empty.
 
-More ways in: `amud.getvar("hp")`, `amud.setvar("gold", 50, "Money")` (with a class) and `amud.delvar("gold")`.
+More ways in: `azmud.getvar("hp")`, `azmud.setvar("gold", 50, "Money")` (with a class) and `azmud.delvar("gold")`.
 
 ## Settings with Lua functions
 
-`amud.trigger`, `amud.alias`, `amud.timer`, `amud.key`, `amud.button`, `amud.func`, `amud.menu`, `amud.tab` and
-`amud.direction` create real settings. They show in the package editor and follow class enabling. Their action can be a Lua
+`azmud.trigger`, `azmud.alias`, `azmud.timer`, `azmud.key`, `azmud.button`, `azmud.func`, `azmud.menu`, `azmud.tab` and
+`azmud.direction` create real settings. They show in the package editor and follow class enabling. Their action can be a Lua
 **function**, a string of Lua, or `zscript = "..."`.
 
 ```lua
-amud.trigger("^(\\w+) hits you", function(who) amud.echo(who .. " attacks!", "red") end,
+azmud.trigger("^(\\w+) hits you", function(who) azmud.echo(who .. " attacks!", "red") end,
              { regex = true, name = "hit", class = "Combat" })
-amud.alias("heal", function(target) amud.send("cast heal " .. (target or "me")) end)
-amud.timer(30, function() amud.send("save") end, { name = "autosave" })    -- every 30 seconds
-amud.timer{ interval = 5, once = true, zscript = "#ECHO five seconds" }    -- once, in 5
-amud.key("F5", function() amud.send("flee") end)
-amud.func("double", function(x) return x * 2 end)                         -- @double(21) in zScript
+azmud.alias("heal", function(target) azmud.send("cast heal " .. (target or "me")) end)
+azmud.timer(30, function() azmud.send("save") end, { name = "autosave" })    -- every 30 seconds
+azmud.timer{ interval = 5, once = true, zscript = "#ECHO five seconds" }    -- once, in 5
+azmud.key("F5", function() azmud.send("flee") end)
+azmud.func("double", function(x) return x * 2 end)                         -- @double(21) in zScript
 ```
 
 Each takes `(primary, action, options)` or a single table. Trigger options include `regex`, `name` (a trigger with the same name
@@ -125,10 +125,10 @@ The call returns a settings object with `:enable()`, `:disable()`, `:remove()` a
 and `:fire()`; alarms have `:suspend()`, `:resume()` and a `remaining` property.
 
 ```lua
-amud.enable("Combat")  amud.disable("hit")  amud.remove("hit")
+azmud.enable("Combat")  azmud.disable("hit")  azmud.remove("hit")
 ```
 
-`amud.enable` and `amud.disable` take a class or a setting name.
+`azmud.enable` and `azmud.disable` take a class or a setting name.
 
 !!! warning "Function callbacks are not saved"
     A Lua function cannot be written to a file. A setting that calls one is marked **not saved** and is removed when the
@@ -138,34 +138,34 @@ amud.enable("Combat")  amud.disable("hit")  amud.remove("hit")
 ### Events and timers
 
 ```lua
-local h = amud.on("onLevel", function(level, class) print(level, class) end)
-amud.raise("onLevel", 10, "mage")      -- same as #RAISEEVENT
-amud.off(h)
+local h = azmud.on("onLevel", function(level, class) print(level, class) end)
+azmud.raise("onLevel", 10, "mage")      -- same as #RAISEEVENT
+azmud.off(h)
 ```
 
-aMUD's own events (`onConnect`, `onDisconnect`, `onGMCP` and the rest, see [[#EVENT]]) work the same way.
+azMUD's own events (`onConnect`, `onDisconnect`, `onGMCP` and the rest, see [[#EVENT]]) work the same way.
 
-For a short delay or a repeat that should leave no setting behind, use `amud.after` and `amud.every`. They are never saved:
+For a short delay or a repeat that should leave no setting behind, use `azmud.after` and `azmud.every`. They are never saved:
 
 ```lua
-local t = amud.after(2, function() amud.send("look") end)
-local r = amud.every(1, function() amud.echo("tick") return false end)   -- return false to stop
+local t = azmud.after(2, function() azmud.send("look") end)
+local r = azmud.every(1, function() azmud.echo("tick") return false end)   -- return false to stop
 t:cancel()
 ```
 
 ## Changing the line a trigger fired on
 
-In a trigger, `amud.line` describes the line. It is `nil` anywhere else.
+In a trigger, `azmud.line` describes the line. It is `nil` anywhere else.
 
 ```lua
 -- trigger: ^(\w+) arrives from the (\w+)
-amud.line:color("bold yellow")        -- colour the matched text
-amud.line:sub("ORC")                  -- replace the matched text
-amud.line:insert("(he looks angry)", "red")   -- show another line after this one
-amud.line:gag()                       -- hide the line (also amud.gag())
+azmud.line:color("bold yellow")        -- colour the matched text
+azmud.line:sub("ORC")                  -- replace the matched text
+azmud.line:insert("(he looks angry)", "red")   -- show another line after this one
+azmud.line:gag()                       -- hide the line (also azmud.gag())
 ```
 
-Other members: `amud.line.text`, `.prompt`, `.matchstart`, `.matchlength`, `.matchtext`, `:replace(text)`, `:colorall(style)`,
+Other members: `azmud.line.text`, `.prompt`, `.matchstart`, `.matchlength`, `.matchtext`, `:replace(text)`, `:colorall(style)`,
 `:stop()` (no further triggers on this line) and `:styles()`, which lists the coloured pieces of the line.
 
 ## GMCP
@@ -174,36 +174,36 @@ The `gmcp` table follows the data your MUD sends. A message `Char.Vitals {"hp":9
 Package names are not case sensitive, and a message that carries only some keys keeps the rest.
 
 ```lua
-amud.sendgmcp("Core.Supports.Set", { "Char 1", "Room 1" })     -- a table is sent as JSON
-amud.ongmcp("Char", function(data, package, json) print(package) end)
+azmud.sendgmcp("Core.Supports.Set", { "Char 1", "Room 1" })     -- a table is sent as JSON
+azmud.ongmcp("Char", function(data, package, json) print(package) end)
 print(gmcp.Char.Vitals.hp)
 ```
 
 ## The map
 
-`amud.map` reads and moves around the [map](../mapper/index.md):
+`azmud.map` reads and moves around the [map](../mapper/index.md):
 
 ```lua
-local r = amud.map.room()                -- the current room: id, name, zone, exits and more
+local r = azmud.map.room()                -- the current room: id, name, zone, exits and more
 print(r.name, #r.exits)
-amud.map.find("temple")                  -- search for rooms
-amud.map.path(1234)                      -- the path from here to room 1234
-amud.map.speedwalk(1234)                 -- the same as a speedwalk
-amud.map.walk(1234)                      -- walk there
-amud.map.onchange(function(id) print("now in", id) end)
+azmud.map.find("temple")                  -- search for rooms
+azmud.map.path(1234)                      -- the path from here to room 1234
+azmud.map.speedwalk(1234)                 -- the same as a speedwalk
+azmud.map.walk(1234)                      -- walk there
+azmud.map.onchange(function(id) print("now in", id) end)
 ```
 
-The map's room types, properties and directions have functions too (`amud.map.kinds`, `amud.map.getprop`,
-`amud.map.directions` and others). Changing the map needs Edit map mode, as everywhere else.
+The map's room types, properties and directions have functions too (`azmud.map.kinds`, `azmud.map.getprop`,
+`azmud.map.directions` and others). Changing the map needs Edit map mode, as everywhere else.
 
 ## JSON and colours
 
 ```lua
-amud.json.encode({ a = {1, 2} })        -- '{"a":[1,2]}'
-amud.json.decode('{"hp": 5}')           -- a table
-amud.ansi("bold red")                   -- an ANSI escape sequence
-amud.stripansi(text)
-amud.color.parse("bold red on blue")    -- a table of colour fields
+azmud.json.encode({ a = {1, 2} })        -- '{"a":[1,2]}'
+azmud.json.decode('{"hp": 5}')           -- a table
+azmud.ansi("bold red")                   -- an ANSI escape sequence
+azmud.stripansi(text)
+azmud.color.parse("bold red on blue")    -- a table of colour fields
 ```
 
 ## Calling zScript from Lua
@@ -212,9 +212,9 @@ Lua can run anything zScript can.
 
 | From Lua | What it does |
 |---|---|
-| `amud.zscript("#ECHO hi")` | runs a zScript script |
-| `amud.execute("kill orc;loot")` | runs it as if typed on the command line, aliases included |
-| `amud.eval("@hp * 2")` | works out a zScript expression and returns the value |
+| `azmud.zscript("#ECHO hi")` | runs a zScript script |
+| `azmud.execute("kill orc;loot")` | runs it as if typed on the command line, aliases included |
+| `azmud.eval("@hp * 2")` | works out a zScript expression and returns the value |
 | `zs.cmd.echo("hi")` | runs a `#command`. The arguments are already values: they are not parsed again. |
 | `zs.func.upper("hi")` | calls a `%function` |
 | `zs.sys.char` | reads a predefined variable (`%char`) |
@@ -234,12 +234,12 @@ a.value = "#show new script"
 | From zScript | What it does |
 |---|---|
 | `#LUA {code}` | runs Lua in the shared state |
-| `@name(args)` | calls a function whose language is Lua (or one made with `amud.func`) and uses its `return` value |
+| `@name(args)` | calls a function whose language is Lua (or one made with `azmud.func`) and uses its `return` value |
 | `#RAISEEVENT name args` | runs every handler, Lua or zScript |
 | a variable | both languages read and write the same variables |
 
 ```
-#LUA {function greet(name) amud.echo("Hello, " .. name, "green") end}
+#LUA {function greet(name) azmud.echo("Hello, " .. name, "green") end}
 #LUA {greet("Zugg")}
 ```
 
@@ -271,7 +271,7 @@ print(v.class.name, v.name, v.value)
 ```
 
 The objects have cMUD's properties (`name`, `class`, `value`, `enabled`, `priority`, `comment`...) and kind-specific ones (a
-trigger's `isregex`, a button's `oncaption`...). aMUD adds `uid`, `kind`, `classpath` and `transient`. Every property you set
+trigger's `isregex`, a button's `oncaption`...). azMUD adds `uid`, `kind`, `classpath` and `transient`. Every property you set
 is saved.
 
 ## Limits and safety
@@ -287,7 +287,7 @@ is saved.
 
 ## Differences from Lua 5.1 and cMUD
 
-cMUD embedded Lua 5.1. aMUD runs 5.4 and adds back the functions 5.4 removed (`loadstring`, `unpack`, `table.getn`,
+cMUD embedded Lua 5.1. azMUD runs 5.4 and adds back the functions 5.4 removed (`loadstring`, `unpack`, `table.getn`,
 `math.pow`, `string.gfind`, `setfenv` and others). What is still different:
 
 - Integers and floats are separate types. `print(10/2)` shows `5`, but `10/2 .. ""` is `"5.0"`. Use `//` or `math.floor`

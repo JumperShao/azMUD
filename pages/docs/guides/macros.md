@@ -100,7 +100,7 @@ the [mapper guide](../mapper/index.md).
 ## When a key does nothing
 
 - Check that the macro and its class are enabled.
-- Check that the key name is right: **Actions › Define Macro Key…** shows how aMUD names the key you press.
+- Check that the key name is right: **Actions › Define Macro Key…** shows how azMUD names the key you press.
 - The key may be one of the menus' shortcuts. On a Mac a plain ++cmd++ key is always a menu shortcut.
 - In character mode (**Preferences › Session › Keyboard**) ++ctrl++ keys go to the MUD as control codes when the
   preference **Enable Macros in Character Mode** (`CharMacros`) is off. It is on by default, so a macro on a ++ctrl++ key

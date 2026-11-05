@@ -28,4 +28,4 @@ Shows `desserts`.
 
 ## Differences from cMUD
 
-- `%reverse` is an aMUD function. cMUD does not have it.
+- `%reverse` is an azMUD function. cMUD does not have it.

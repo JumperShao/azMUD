@@ -1,6 +1,6 @@
 # Expressions
 
-An expression is something aMUD works out to a value: `@hp * 2`, `@name = "Zugg"`, `%len(@word) > 3`. Conditions,
+An expression is something azMUD works out to a value: `@hp * 2`, `@name = "Zugg"`, `%len(@word) > 3`. Conditions,
 calculations and many assignments are expressions.
 
 ## Where expressions appear
@@ -24,7 +24,7 @@ These show `3`, `3.5` and `abcdef`.
 
 ## Numbers and text
 
-A value is a number or text, and aMUD decides which when it uses it.
+A value is a number or text, and azMUD decides which when it uses it.
 
 - **Integers** are 64-bit and signed, so they are big enough for any experience total. 2147483647 + 1 is 2147483648.
 - **Floating-point numbers** have a decimal point and double precision: `0.1 + 0.2` shows `0.3`.
@@ -99,7 +99,7 @@ because empty text sorts first). When a value may be missing, test for that firs
 
 `&&` (or `AND`), `||` (or `OR`), `XOR` and `!` (or `NOT`) work on truth values. 0 and empty text are false. Anything else is true.
 Any number that is not 0 is true, however large (cMUD 3.34 looks only at the low 32 bits of a whole number, so there
-`4294967296` is false; aMUD copies that bug only with a [cMUD compatibility switch](#cmud-compatibility-switches)). The result is 1 or 0,
+`4294967296` is false; azMUD copies that bug only with a [cMUD compatibility switch](#cmud-compatibility-switches)). The result is 1 or 0,
 except that when the left side of `AND` or `OR` decides, the result is that left side: `abc or 0` is `abc`, and
 `"" and 1` is empty.
 
@@ -115,7 +115,7 @@ except that when the left side of `AND` or `OR` decides, the result is that left
 Use [[%bitand]], [[%bitor]], [[%bitxor]], [[%bitnot]] and [[%bitshift]] for bit operations.
 
 !!! warning "A single | or & is not or / and, except in a condition"
-    In cMUD and in aMUD, `|` is the list separator and `&` marks a database field. Write `||` and `&&`, or `OR` and `AND`.
+    In cMUD and in azMUD, `|` is the list separator and `&` marks a database field. Write `||` and `&&`, or `OR` and `AND`.
     zMUD used the single characters, and cMUD 3.34 still reads them that way inside the condition of [[#IF]],
     [[#WHILE]] and [[#UNTIL]]: `#IF (1 & 0)` is false, while `zr = 1 & 0` stores the text `1 & 0`. See
     [zMUD compatibility mode](#zmud-compatibility-mode) below.
@@ -123,7 +123,7 @@ Use [[%bitand]], [[%bitor]], [[%bitxor]], [[%bitnot]] and [[%bitshift]] for bit 
 ### When a line does not compile
 
 cMUD reads a whole line before it runs any of it, and runs none of it when something cannot be read: an unknown function
-or `#command`, a `!` right after a value (`zr = abc !x`), or an argument that is only `=` (`#VAR v 1 = yes`). aMUD
+or `#command`, a `!` right after a value (`zr = abc !x`), or an argument that is only `=` (`#VAR v 1 = yes`). azMUD
 does the same and reports the error. A line typed on the command line whose first word is not a command or alias is
 sent to the MUD as typed instead.
 
@@ -261,7 +261,7 @@ See [Functions](functions.md).
 ## zMUD compatibility mode
 
 cMUD changed the logical operators from zMUD: `|` and `&` became ordinary characters, and `||`, `&&`, `OR` and `AND` are
-the operators. aMUD follows cMUD.
+the operators. azMUD follows cMUD.
 
 If you have scripts written for zMUD that use a single `|` or `&` as or and and, turn on the profile preference **zMUD
 compatibility: single | and & are OR and AND** (Preferences > Scripting > General Scripting). A script can set it too:
@@ -270,25 +270,25 @@ compatibility: single | and & are OR and AND** (Preferences > Scripting > Genera
 #CALL %pref(zMUDCompat,1)
 ```
 
-With it on, `1 | 0` is 1 and `1 & 0` is 0 in expressions. aMUD reads the preference whenever it parses a script, so scripts
+With it on, `1 | 0` is 1 and `1 & 0` is 0 in expressions. azMUD reads the preference whenever it parses a script, so scripts
 already in use are parsed again.
 
 !!! note "It is a per-profile setting"
     The switch belongs to the profile (session), not to a script. It is off by default. When you import a zMUD file,
-    aMUD offers to convert `|` and `&` to `||` and `&&` for you, which is the better long-term fix. See
+    azMUD offers to convert `|` and `&` to `||` and `&&` for you, which is the better long-term fix. See
     [Coming from cMUD or zMUD](migrating-scripts.md).
 
 ## cMUD compatibility switches { #cmud-compatibility-switches }
 
-cMUD 3.34 has a few bugs that aMUD does not copy. Each has a switch in **Preferences › Scripting › cMUD Compatibility**,
+cMUD 3.34 has a few bugs that azMUD does not copy. Each has a switch in **Preferences › Scripting › cMUD Compatibility**,
 for a session whose scripts were written around the bug. All are off by default. A script can turn one on with
 [[%pref]], for example `#CALL %pref(CmudTruth32,1)`.
 
 A package loaded from a cMUD file runs with **all** of them on, whatever the preferences say, so it behaves as it did in
-cMUD. A package aMUD created or saved runs without them. Its Package Properties (Edit › Package Properties in the
-package editor) can set **cMUD 3.34 behaviour** or **aMUD behaviour** for good; **Auto** decides as described here.
+cMUD. A package azMUD created or saved runs without them. Its Package Properties (Edit › Package Properties in the
+package editor) can set **cMUD 3.34 behaviour** or **azMUD behaviour** for good; **Auto** decides as described here.
 
-| Switch (`%pref` name) | aMUD (off) | cMUD 3.34 (on) | Where it shows |
+| Switch (`%pref` name) | azMUD (off) | cMUD 3.34 (on) | Where it shows |
 |---|---|---|---|
 | Text comparisons see case (`CmudCaseCompare`) | `=`, `<>`, `<`, `>`, `<=`, `>=` ignore case: `abc=ABC` is 1, `"a"<"B"` is 1. | Text is compared by character code: `abc=ABC` is 0, `"a"<"B"` is 0 (cMUD's help says comparisons ignore case). | Every comparison, [[#SWITCH]]'s matching |
 | Text after a minus makes the result 0 (`CmudTextSubtract`) | Text that is not a number counts as 0 on either side: `5-abc` is 5, `7-"2"` is 7. | `5-abc` and `7-"2"` are 0 (while `abc-5` is -5). | `-` in any expression |
@@ -300,11 +300,11 @@ package editor) can set **cMUD 3.34 behaviour** or **aMUD behaviour** for good; 
 | `//name` paths reach only packages, modules and windows (`CmudPackagePaths`) | `@//Combat/hp` also reads `hp` from an ordinary top-level class `Combat`. | `@//Combat/hp` is empty unless `Combat` is a package, module or window. | Variable references and assignments (see [Variables](variables.md#classes)) |
 | Tables keep their keys in hash order (`CmudTableOrder`) | Keys stay in the order they were added: after `#ADDKEY t name Zugg;#ADDKEY t level 20`, `@t` is `name=Zugg\|level=20`, and `%iskey("Name=Zugg\|Level=20",level)` is 2. | A stored table lists its keys in cMUD's hash order (`level=20\|name=Zugg`), and `%iskey` gives that place (1). Missing keys are 0 either way. | [[#ADDKEY]], [[#VARIABLE]], `name = {...}`, [[%iskey]], [[#LOOPDB]] |
 | String functions' edge cases (`CmudStringQuirks`) | `%begins(x,"")` is 1; a run of spaces is one separator (`%numwords("a b  c")` is 3); `%hexnum` gives 0 for text that is not hex (`%hexnum(12g)` is 0; `0x`, `$` and `#` are allowed); `%concat("00",5678)` is `005678`. | `%begins(x,"")` is 0; every single space separates (4, and `%word("a  b",2)` is empty); a character that is not a hex digit counts as -1, in 32 bits (`%hexnum(12g)` is 287, `%hexnum(g)` 4294967295); `%concat("00",5678)` is the number 5678. | [[%begins]], [[%numwords]], [[%word]], [[%hexnum]], [[%concat]] |
-| Whole numbers beyond 2^53 lose digits (`CmudBigNumbers`) | `+`, `-` and `*` are exact up to 2^63: `9007199254740992+1` is `9007199254740993`. | Once the result passes 2^53 it is worked out in floating point (`9007199254740992`), a result past 2^63 is 0, and digits after the 17th print as zeros (`1234567890123456789*1` is `1234567890123456600`). Near 2^63 cMUD prints garbled digits (`9223372036854772G00`), which aMUD does not copy. | `+`, `-`, `*` in any expression, [[#ADD]], [[#MATH]], [[%eval]] |
+| Whole numbers beyond 2^53 lose digits (`CmudBigNumbers`) | `+`, `-` and `*` are exact up to 2^63: `9007199254740992+1` is `9007199254740993`. | Once the result passes 2^53 it is worked out in floating point (`9007199254740992`), a result past 2^63 is 0, and digits after the 17th print as zeros (`1234567890123456789*1` is `1234567890123456600`). Near 2^63 cMUD prints garbled digits (`9223372036854772G00`), which azMUD does not copy. | `+`, `-`, `*` in any expression, [[#ADD]], [[#MATH]], [[%eval]] |
 | {X\|@t.hp} changes @t.hp (`CmudListInPlace`) | A braced list only builds a list: `#SHOW {X|@t.hp}` shows `X|50`. | A braced list holding a key or item reference (`@t.hp`, `@list.1`) also adds the other items to that member: `#SHOW {X|@t.hp}` shows `50|X`, and `t.hp` becomes `50|X`. | Any braced argument or value: [[#SHOW]], [[#WRITE]], [[#ECHO]], [[#SAY]], [[#VARIABLE]], `name = {...}` |
 | Stored function results are expanded again (`CmudReexpandResults`) | An assignment stores what the function returned: `zr = %upper("@zv")` stores `@ZV`. | The result is expanded again and its end trimmed: `zr = %upper("@zv")` stores `@zv`'s value, `zr = %upper("%1")` stores nothing, `%concat("@zv","x")` reads `@zvx`. A quoted value (`zr = "@zv"`) is not affected. | `name = %func(...)`, [[#VARIABLE]], [[#TEMPVAR]] |
 
-See [Breaking changes](breaking-changes.md#by-design) for why aMUD differs.
+See [Breaking changes](breaking-changes.md#by-design) for why azMUD differs.
 
 ## Quick reference
 

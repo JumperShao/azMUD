@@ -7,7 +7,7 @@ related: ["#LAUNCH", "#URL"]
 ---
 
 `#FTP` was a zMUD command for file transfers. cMUD 3.34 lists it but its own help says that it is not implemented, and
-aMUD is the same.
+azMUD is the same.
 
 Running it reports that the command is not supported on this platform, once, and does nothing. A script that contains
 `#FTP` still loads and runs.
@@ -18,4 +18,4 @@ Running it reports that the command is not supported on this platform, once, and
 
 ## Differences from cMUD
 
-- Not in aMUD, as it was not in cMUD 3.34 either. Use [[#URL]] or [[#LAUNCH]] to open files and web pages.
+- Not in azMUD, as it was not in cMUD 3.34 either. Use [[#URL]] or [[#LAUNCH]] to open files and web pages.

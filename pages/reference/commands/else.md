@@ -37,4 +37,4 @@ A chain of three branches.
 
 ## Differences from cMUD
 
-- `#ELSE` is aMUD's own. cMUD has only `#IF (test) {then} {else}`, which also works here.
+- `#ELSE` is azMUD's own. cMUD has only `#IF (test) {then} {else}`, which also works here.

@@ -47,7 +47,7 @@ read the answer. Use it to fetch a web page or a JSON file from a script, or to 
 - `Post` sends `PostParams` as a form and returns the page.
 - `Header` sends a HEAD request and returns the response headers.
 - `Browse` opens the address in your web browser.
-- `Download(file [, post])` saves the answer to a file in aMUD's data directory. Use `1` for `post` to send a POST. It returns `1` when the file
+- `Download(file [, post])` saves the answer to a file in azMUD's data directory. Use `1` for `post` to send a POST. It returns `1` when the file
   was saved.
 
 ## Examples
@@ -73,5 +73,5 @@ Shows the status of the last request, for example `200`.
 
 ## Differences from cMUD
 
-- cMUD offers `%url` only in CMUDPro. aMUD has no such limit.
-- `Download` saves only inside aMUD's data directory.
+- cMUD offers `%url` only in CMUDPro. azMUD has no such limit.
+- `Download` saves only inside azMUD's data directory.

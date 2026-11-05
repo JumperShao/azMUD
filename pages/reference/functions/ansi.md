@@ -7,7 +7,7 @@ categories: [Colour, String]
 related: ["%color", "%colorname", "%stripansi", "%colorsyntax", "#COLOR"]
 ---
 
-`%ansi` builds the escape sequence that makes a terminal, and aMUD's own display, switch to a colour. Put it in front of
+`%ansi` builds the escape sequence that makes a terminal, and azMUD's own display, switch to a colour. Put it in front of
 text you show with [[#SHOW]], [[#ECHO]] or [[#SAY]] to colour that text.
 
 ## Parameters

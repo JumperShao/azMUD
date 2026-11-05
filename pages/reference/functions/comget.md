@@ -7,7 +7,7 @@ related: ["%comset", "%url", "%sqldb", "%sql", "#COM", "#CALL"]
 ---
 
 `%comget` reads a property of an object that a variable holds, or calls a method of it and returns the result. In
-aMUD the objects are the ones made by [[%url]], [[%sqldb]] and [[%sql]]. It is the function form of the dot syntax:
+azMUD the objects are the ones made by [[%url]], [[%sqldb]] and [[%sql]]. It is the function form of the dot syntax:
 `%comget(u,"Host")` is the same as `@u.Host`, and `%comget(u,"Get")` is `@u.Get`.
 
 ## Parameters
@@ -35,4 +35,4 @@ Shows `example.com`.
 ## Differences from cMUD
 
 - Names are not case sensitive; cMUD's COM property names are.
-- aMUD has no COM objects (see [[%comcreate]]); the objects are its own.
+- azMUD has no COM objects (see [[%comcreate]]); the objects are its own.

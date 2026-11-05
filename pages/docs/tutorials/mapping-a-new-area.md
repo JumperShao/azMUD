@@ -6,7 +6,7 @@ The mapper draws a map as you explore. You switch it to Map mode, walk around, a
 
 ## What you need
 
-- aMUD open on a connected session with the map docked beside the output (**Tools › AutoMapper** shows or hides it).
+- azMUD open on a connected session with the map docked beside the output (**Tools › AutoMapper** shows or hides it).
 - The steps use [Loopback Town](index.md#the-practice-world). A new map **replaces the session's map**: Loopback Town gives you its own map again each time you start it with `--loopback`, so nothing is lost. On your own MUD, a session without a map starts with this very step.
 - [Speedwalking](speedwalking.md) is useful but not required.
 
@@ -14,7 +14,7 @@ The mapper draws a map as you explore. You switch it to Map mode, walk around, a
 
 ### Start a map
 
-1. Choose **Tools › Map › New Map…**. aMUD makes an empty map, `map.dbm`, in the session's folder and opens it. The map pane shows nothing yet.
+1. Choose **Tools › Map › New Map…**. azMUD makes an empty map, `map.dbm`, in the session's folder and opens it. The map pane shows nothing yet.
 
 2. Choose Map mode. In the map's toolbar click the button whose tooltip reads **Mapper map mode**, or use the map's **File › Map**. In Map mode the map is unlocked for editing, and the toolbar's **Edit map** button lights up. (In Follow mode the mapper only shows where you are, and cannot change the map.)
 
@@ -54,7 +54,7 @@ Everything on the map can be changed by hand while **Edit map** is on. Suppose t
 
 10. When the area is done, switch back to Follow mode, or click **Edit map** off. With Edit map off nothing can change the map, by you, by scripts or by automapping. This is deliberate: you cannot damage a finished map by wandering around.
 
-11. Choose **Tools › Map › Save Map** (⌥⌘S). aMUD also saves every minute and when you disconnect, so this only makes certain.
+11. Choose **Tools › Map › Save Map** (⌥⌘S). azMUD also saves every minute and when you disconnect, so this only makes certain.
 
 ## Set up the mapper for a MUD without GMCP
 

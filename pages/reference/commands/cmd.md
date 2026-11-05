@@ -1,5 +1,5 @@
 ---
-summary: "Runs one of aMUD's menu and window actions by name."
+summary: "Runs one of azMUD's menu and window actions by name."
 syntax:
   - "#CMD command"
 categories: [User interface]
@@ -17,7 +17,7 @@ script to open an editor, start a log, show the mapper and so on. The names come
 
 ## Details
 
-An unknown name shows a warning and does nothing. These names work in aMUD:
+An unknown name shows a warning and does nothing. These names work in azMUD:
 
 | Group | Names |
 |---|---|
@@ -43,7 +43,7 @@ Opens the aliases editor.
 ```
 #CMD Exit
 ```
-Quits aMUD, as File › Exit does.
+Quits azMUD, as File › Exit does.
 
 ## Differences from cMUD
 

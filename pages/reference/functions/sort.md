@@ -45,5 +45,5 @@ Shows `Alice|bob|Zugg`.
 
 ## Differences from cMUD
 
-- None. cMUD's release notes mention numeric sorting options, but the `%sort` help describes none, and aMUD sorts by
+- None. cMUD's release notes mention numeric sorting options, but the `%sort` help describes none, and azMUD sorts by
   text only.

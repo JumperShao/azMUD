@@ -1,0 +1,1215 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:AzMud.App.Controls">
+  <Styles.Resources>
+    <!-- The map panel's icon buttons (Button, ToggleButton, RadioButton): a flat 21×24 button (1 px apart) with the icon, a soft
+         background on hover, and the accent tint and colour while checked (the mode and walk-mode radios). -->
+    <ControlTheme x:Key="MapIconButtonTheme" TargetType="Button">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="0" />
+      <!-- Near square (cMUD's toolbar); with the 1px gaps the whole toolbar fits one row in the default docked map. -->
+      <Setter Property="Width" Value="23" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Arrow" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <ContentPresenter Name="PART_ContentPresenter"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover">
+        <Setter Property="Background" Value="{DynamicResource MapToolHoverBrush}" />
+      </Style>
+      <Style Selector="^:pressed">
+        <Setter Property="Background" Value="{DynamicResource MapToolPressedBrush}" />
+      </Style>
+      <Style Selector="^:checked">
+        <Setter Property="Background" Value="{DynamicResource MapToolCheckedBrush}" />
+      </Style>
+      <Style Selector="^:disabled">
+        <Setter Property="Opacity" Value="0.38" />
+      </Style>
+    </ControlTheme>
+
+    <!-- The nearby pane's tabs (radio buttons): a caption, underlined in the accent colour while selected. -->
+    <ControlTheme x:Key="MapTabTheme" TargetType="RadioButton">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0,0,0,2" />
+      <Setter Property="Padding" Value="7,5,7,4" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}" />
+      </Style>
+      <Style Selector="^:checked">
+        <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ToolbarActiveBrush}" />
+      </Style>
+    </ControlTheme>
+  </Styles.Resources>
+
+
+  <!-- MUD output -->
+  <Style Selector="c|MudTextView">
+    <Setter Property="Background" Value="{DynamicResource MudOutputBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource MudOutputForegroundBrush}" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource MudSelectionBrush}" />
+    <Setter Property="LinkForeground" Value="{DynamicResource MudLinkBrush}" />
+    <Setter Property="SearchHighlightBrush" Value="{DynamicResource MudSearchHighlightBrush}" />
+    <Setter Property="CurrentMatchBrush" Value="{DynamicResource MudCurrentMatchBrush}" />
+  </Style>
+  <Style Selector="c|MudOutputView">
+    <Setter Property="Background" Value="{DynamicResource MudOutputBackgroundBrush}" />
+  </Style>
+  <Style Selector="c|MudTextView.live">
+    <Setter Property="Background" Value="{DynamicResource MudOutputLiveBackgroundBrush}" />
+  </Style>
+  <Style Selector="GridSplitter.outputSplitter">
+    <Setter Property="Height" Value="5" />
+    <Setter Property="Background" Value="{DynamicResource MudSplitterBrush}" />
+  </Style>
+  <Style Selector="Button.moreBelow">
+    <Setter Property="Background" Value="{DynamicResource MoreBelowBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource MoreBelowForegroundBrush}" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="12,4" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontFamily" Value="{x:Static FontFamily.Default}" />
+  </Style>
+
+  <!-- Mapper panel -->
+  <!-- The map panel's own menu bar (cMUD's AutoMapper window menus), and the package editor's (paneMenu): compact, on the panel's chrome. -->
+  <Style Selector="Menu.mapMenu, Menu.paneMenu">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="Padding" Value="2,0" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="Menu.mapMenu > MenuItem, Menu.paneMenu > MenuItem">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="Menu.mapMenu MenuItem MenuItem, Menu.paneMenu MenuItem MenuItem">
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="Border.mapToolbar">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="4,3" />
+  </Style>
+  <Style Selector="Border.mapToolbar Button, Border.mapToolbar ToggleButton">
+    <Setter Property="Padding" Value="7,2" />
+    <Setter Property="MinWidth" Value="26" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Margin" Value="0,1,3,1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.mapToolbar ComboBox">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="6,1" />
+    <Setter Property="Margin" Value="0,1,3,1" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.mapToolbar TextBlock">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="2,0,5,0" />
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+  </Style>
+  <!-- The Claude pane's header (Views/ClaudeChatView): quiet, borderless buttons. Here, not in the pane, as the row is
+       its floating window's title bar on macOS (Views/ToolHeader). -->
+  <Style Selector="Border.chatHeader Button">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="6,3" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="Border.chatHeader Button:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource EditorFilterCheckedBrush}" />
+  </Style>
+  <Style Selector="Border.chatHeader PathIcon">
+    <Setter Property="Width" Value="13" />
+    <Setter Property="Height" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+  </Style>
+  <Style Selector="Border.chatHeader PathIcon.chevron">
+    <Setter Property="Width" Value="8" />
+    <Setter Property="Height" Value="8" />
+  </Style>
+  <!-- The Claude pane's model drop-down under the message box: its small print, made clickable. -->
+  <Style Selector="Button.modelPicker">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="Button.modelPicker:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource EditorFilterCheckedBrush}" />
+  </Style>
+  <Style Selector="Button.modelPicker PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+  </Style>
+  <!-- The map panel's toolbars (cMUD's AutoMapper window): icon buttons in groups, the zone row, the Draw toolbar. -->
+  <Style Selector="Border.mapBar">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="4,4" />
+  </Style>
+  <!-- A touch of room between the buttons (the split buttons' halves stay together). -->
+  <Style Selector=":is(Button).mapIcon">
+    <Setter Property="Theme" Value="{StaticResource MapIconButtonTheme}" />
+    <Setter Property="Margin" Value="1,0,0,0" />
+  </Style>
+  <Style Selector=":is(Button).mapIcon PathIcon">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+  </Style>
+  <Style Selector=":is(Button).mapIcon:pointerover PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}" />
+  </Style>
+  <Style Selector=":is(Button).mapIcon:checked PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarActiveBrush}" />
+  </Style>
+  <!-- A split button's two halves (Set current location ▾, Zoom Out ▾): the icon, then a narrow drop-down arrow. -->
+  <Style Selector="Button.mapIcon.splitMain">
+    <Setter Property="CornerRadius" Value="5,0,0,5" />
+    <Setter Property="Margin" Value="1,0,0,0" />
+  </Style>
+  <Style Selector="Button.mapIcon.mapDrop">
+    <Setter Property="Width" Value="9" />
+    <Setter Property="CornerRadius" Value="0,5,5,0" />
+    <Setter Property="Margin" Value="0,0,1,0" />
+  </Style>
+  <Style Selector="Button.mapIcon.mapDrop PathIcon">
+    <Setter Property="Width" Value="9" />
+    <Setter Property="Height" Value="9" />
+  </Style>
+  <Style Selector=":is(Button).mapIcon.mapSmall">
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+  <Style Selector=":is(Button).mapIcon.mapSmall PathIcon">
+    <Setter Property="Width" Value="11" />
+    <Setter Property="Height" Value="11" />
+  </Style>
+  <Style Selector="StackPanel.mapGroup">
+    <Setter Property="Orientation" Value="Horizontal" />
+  </Style>
+  <!-- Groups after the first start with a hairline, as cMUD's toolbar separators. -->
+  <Style Selector="Rectangle.mapSep">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Margin" Value="1,0,1,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Fill" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+  <Style Selector="Border.mapZoneBar">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="8,3,4,3" />
+  </Style>
+  <Style Selector="Border.mapZoneBar TextBlock.caption">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="0,0,8,0" />
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+  </Style>
+  <Style Selector="Border.mapZoneBar TextBlock.caption.level">
+    <Setter Property="Margin" Value="8,0,4,0" />
+    <Setter Property="MinWidth" Value="34" />
+    <Setter Property="TextAlignment" Value="Right" />
+    <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}" />
+  </Style>
+  <Style Selector="ComboBox.mapCombo">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="8,0,4,0" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ComboBox.mapTracker">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="MinHeight" Value="20" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="MaxWidth" Value="150" />
+    <Setter Property="Padding" Value="6,0,2,0" />
+    <Setter Property="Margin" Value="4,0,6,0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ComboBox.mapTracker:pointerover /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource MapToolHoverBrush}" />
+  </Style>
+  <Style Selector="Border.mapStatus TextBlock.dirLabel">
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+  </Style>
+  <Style Selector="Border.mapStatus TextBlock.dirNone">
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+    <Setter Property="FontStyle" Value="Italic" />
+  </Style>
+  <Style Selector="Border.mapStatus TextBlock.statusLine">
+    <Setter Property="Margin" Value="2,0,8,0" />
+  </Style>
+  <!-- The nearby pane. -->
+  <Style Selector="Border.mapSidePane">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+  </Style>
+  <Style Selector="Border.mapPaneTabs">
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="4,0,3,0" />
+  </Style>
+  <Style Selector="RadioButton.mapTab">
+    <Setter Property="Theme" Value="{StaticResource MapTabTheme}" />
+  </Style>
+  <Style Selector="ListBox.mapPaneList">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.mapPaneList ListBoxItem">
+    <Setter Property="Padding" Value="10,3" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="TextBlock.paneEmpty">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Margin" Value="12" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+  </Style>
+  <Style Selector="StackPanel.paneActions">
+    <Setter Property="Orientation" Value="Horizontal" />
+    <Setter Property="Spacing" Value="4" />
+    <Setter Property="Margin" Value="6" />
+  </Style>
+  <Style Selector="Button.paneAction">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="Focusable" Value="False" />
+  </Style>
+  <Style Selector="GridSplitter.mapPaneSplitter">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="MinWidth" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+  <Style Selector="TextBox.mapSearch">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.mapStatus">
+    <Setter Property="Background" Value="{DynamicResource StatusBarBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="8,3" />
+  </Style>
+  <Style Selector="Border.mapStatus TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource StatusBarForegroundBrush}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.mapEmpty">
+    <Setter Property="Background" Value="{DynamicResource MapBackgroundBrush}" />
+  </Style>
+  <Style Selector="Border.mapEmpty TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource MapForegroundBrush}" />
+  </Style>
+  <Style Selector="Border.queueItem">
+    <Setter Property="Background" Value="{DynamicResource MapChipBrush}" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="4,0" />
+  </Style>
+  <Style Selector="Border.mapStatus TextBlock.walkText">
+    <Setter Property="Margin" Value="0,0,4,0" />
+  </Style>
+  <Style Selector="Button.queueButton">
+    <Setter Property="Padding" Value="5,0" />
+    <Setter Property="MinHeight" Value="18" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Margin" Value="2,0,0,0" />
+  </Style>
+  <Style Selector="Border.mapSearchResults">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="BoxShadow" Value="0 3 12 0 #40000000" />
+  </Style>
+  <Style Selector="Border.mapSearchResults ListBoxItem">
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="Button.swatch">
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="MinWidth" Value="18" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0,0,3,3" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+  <Style Selector="GridSplitter.mapSplitter">
+    <Setter Property="Width" Value="5" />
+    <Setter Property="Background" Value="{DynamicResource MudSplitterBrush}" />
+  </Style>
+
+  <!-- Title / tool bar -->
+  <Style Selector="Border.titleBar">
+    <Setter Property="Background" Value="{DynamicResource TitleBarBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="MinHeight" Value="{DynamicResource TitleBarHeight}" />
+  </Style>
+  <!-- macOS: leave room for the traffic lights when the client area is extended into the title bar. -->
+  <Style Selector="Window.mac Border.titleBar">
+    <Setter Property="Padding" Value="88,0,0,0" />
+  </Style>
+  <Style Selector="Border.titleBar TextBlock.title">
+    <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- The main toolbar: cMUD's icon-over-caption buttons. -->
+  <Style Selector="Border.titleBar :is(Button).toolbar, Border.titleBar SplitButton.toolbar">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="6,3" />
+    <Setter Property="MinWidth" Value="50" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="StackPanel.toolbarItem">
+    <Setter Property="Orientation" Value="Vertical" />
+    <Setter Property="Spacing" Value="2" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="StackPanel.toolbarItem > PathIcon">
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="Margin" Value="0,1" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+  </Style>
+  <Style Selector=":is(Button).toolbar:pointerover StackPanel.toolbarItem > PathIcon, SplitButton.toolbar:pointerover StackPanel.toolbarItem > PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.toolbar:checked StackPanel.toolbarItem > PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarActiveBrush}" />
+  </Style>
+  <Style Selector="StackPanel.toolbarItem > TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}" />
+  </Style>
+  <!-- cMUD draws Aliases and Variables as text ("abc", "@A"). -->
+  <Style Selector="StackPanel.toolbarItem > TextBlock.toolbarGlyph">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontStyle" Value="Italic" />
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+  </Style>
+  <Style Selector="Rectangle.toolbarSeparator">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Margin" Value="4,10" />
+    <Setter Property="Fill" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+  <Style Selector="Border.titleBar Button, Border.titleBar ToggleButton">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Status bar -->
+  <Style Selector="Border.statusBar">
+    <Setter Property="Background" Value="{DynamicResource StatusBarBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="MinHeight" Value="{DynamicResource StatusBarHeight}" />
+    <Setter Property="Padding" Value="10,2" />
+  </Style>
+  <Style Selector="Border.statusBar TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource StatusBarForegroundBrush}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Ellipse.connection">
+    <Setter Property="Width" Value="8" />
+    <Setter Property="Height" Value="8" />
+    <Setter Property="Fill" Value="{DynamicResource DisconnectedBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Ellipse.connection.connected">
+    <Setter Property="Fill" Value="{DynamicResource ConnectedBrush}" />
+  </Style>
+  <!-- cMUD's yellow dot: the session dropped and reconnected on its own. -->
+  <Style Selector="Ellipse.connection.connected.reconnected">
+    <Setter Property="Fill" Value="{DynamicResource ReconnectedBrush}" />
+  </Style>
+  <!-- cMUD's red tab icon: the connection is gone (not offline, not connecting). -->
+  <Style Selector="Ellipse.connection.lost">
+    <Setter Property="Fill" Value="{DynamicResource ConnectionLostBrush}" />
+  </Style>
+  <!-- cMUD's green tab icon: new text you have not seen (a brighter, larger dot; the caption is bold too). -->
+  <Style Selector="Ellipse.connection.connected.unread">
+    <Setter Property="Fill" Value="{DynamicResource UnreadBrush}" />
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Height" Value="10" />
+  </Style>
+  <Style Selector="Button.sessionTab.unread TextBlock">
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <!-- cMUD's bolt: a connection is being made. -->
+  <Style Selector="TextBlock.connectingBolt">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="Foreground" Value="{DynamicResource ReconnectedBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.passwordMode">
+    <Setter Property="Foreground" Value="{DynamicResource PasswordModeBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <!-- Input area -->
+  <Style Selector="Border.inputArea">
+    <Setter Property="Background" Value="{DynamicResource InputAreaBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="6" />
+  </Style>
+  <!-- The command line docked at the top of the window (CommandLinePosition): its border is below it. -->
+  <Style Selector="Border.inputArea.top">
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <!-- The command line's toolbar buttons (cMUD's: history, parse, triggers) and its grip. -->
+  <Style Selector="Border.inputArea Button.commandLineTool">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="4,2" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.inputArea Button.commandLineTool PathIcon">
+    <Setter Property="Width" Value="15" />
+    <Setter Property="Height" Value="15" />
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+  </Style>
+  <Style Selector="Border.inputArea Button.commandLineTool:pointerover PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}" />
+  </Style>
+  <!-- Off (no parsing, triggers disabled): dimmed, as cMUD crosses its icon out. -->
+  <Style Selector="Border.inputArea Button.commandLineTool.off PathIcon">
+    <Setter Property="Opacity" Value="0.35" />
+  </Style>
+  <Style Selector="Border.inputArea Button.commandLineTool Line.strike">
+    <Setter Property="Stroke" Value="{DynamicResource EditorWarningBrush}" />
+    <Setter Property="StrokeThickness" Value="2" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.inputArea Button.commandLineTool TextBlock">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+  </Style>
+  <!-- In the Lua command line the parse button reads Lua (cMUD swaps its computer icon for a Lua one). -->
+  <Style Selector="Border.inputArea Button.commandLineTool TextBlock.lua">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource LuaAccentBrush}" />
+  </Style>
+  <Style Selector="Border.commandLineGrip">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Cursor" Value="SizeAll" />
+    <Setter Property="Padding" Value="0,0,4,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.commandLineGrip PathIcon">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+  </Style>
+  <Style Selector="c|CommandTextBox">
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ItemsControl.buttonBar Button, ItemsControl.buttonBar DropDownButton">
+    <Setter Property="Margin" Value="0,0,4,4" />
+    <Setter Property="Padding" Value="10,2" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Focusable" Value="False" />
+  </Style>
+  <Style Selector="Border.buttonSeparator">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Margin" Value="4,2,8,6" />
+    <Setter Property="Background" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+
+  <!-- Script status strip (#GAUGE, #STATUS) -->
+  <Style Selector="Border.scriptStrip">
+    <Setter Property="Background" Value="{DynamicResource StatusBarBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="8,3" />
+  </Style>
+  <Style Selector="Panel.gauge">
+    <Setter Property="Height" Value="18" />
+    <Setter Property="Margin" Value="0,1,8,1" />
+  </Style>
+  <Style Selector="Panel.gauge TextBlock">
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.statusItem">
+    <Setter Property="Foreground" Value="{DynamicResource StatusBarForegroundBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Margin" Value="0,1,16,1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- A gauge with a command (a gauge button's script) is clickable. -->
+  <Style Selector="Panel.gauge.clickable">
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Panel.barGauge">
+    <Setter Property="Margin" Value="0,0,4,4" />
+    <Setter Property="MinHeight" Value="18" />
+  </Style>
+
+  <!-- The status window (#STWIN) -->
+  <!-- #MAKEWINDOW scrolling=no: a named window without a scroll bar. -->
+  <Style Selector="c|MudOutputView.noScroll ScrollBar">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+
+  <!-- The script editor's parameter hint (the syntax of the command or function at the caret). -->
+  <Style Selector="Border.scriptHint">
+    <Setter Property="Background" Value="{DynamicResource ScriptHintBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="TextBlock.scriptHint">
+    <Setter Property="Foreground" Value="{DynamicResource ScriptHintForegroundBrush}" />
+    <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+  </Style>
+
+  <Style Selector="Border.statusWindow">
+    <Setter Property="Background" Value="{DynamicResource StatusBarBackgroundBrush}" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+  <Style Selector="TextBlock.statusWindowLine">
+    <Setter Property="Foreground" Value="{DynamicResource StatusBarForegroundBrush}" />
+    <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="TextWrapping" Value="NoWrap" />
+  </Style>
+
+  <!-- Button options from cMUD: Toolbar Style (borders only under the mouse) and Inset. -->
+  <Style Selector="ItemsControl.buttonBar Button.toolStyle, ItemsControl.buttonBar DropDownButton.toolStyle">
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="ItemsControl.buttonBar Button.toolStyle:pointerover, ItemsControl.buttonBar DropDownButton.toolStyle:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+  <Style Selector="ItemsControl.buttonBar Button.inset">
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+  <!-- Buttons unlocked (Layout › Lock Buttons off): an accent outline and the move cursor; a drag moves them. -->
+  <Style Selector="Border.buttonBarArea.unlocked ItemsControl.buttonBar Button, Border.buttonBarArea.unlocked ItemsControl.buttonBar DropDownButton">
+    <Setter Property="Cursor" Value="SizeAll" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorAccentBrush}" />
+  </Style>
+  <Style Selector="Border.buttonDragGhost">
+    <Setter Property="Opacity" Value="0.8" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+
+  <!-- Named windows (#WIN, MXP <DEST>) and #MESSAGE -->
+  <Style Selector="GridSplitter.windowSplitter">
+    <Setter Property="Height" Value="5" />
+    <Setter Property="Background" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+  <Style Selector="TabControl.namedWindows">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+  </Style>
+  <Style Selector="TabControl.namedWindows TabItem">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Padding" Value="10,2" />
+  </Style>
+  <Style Selector="Button.tabClose">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.scriptMessage">
+    <Setter Property="Background" Value="{DynamicResource MoreBelowBackgroundBrush}" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="14,8" />
+    <Setter Property="BoxShadow" Value="0 2 8 0 #60000000" />
+  </Style>
+  <Style Selector="Border.scriptMessage TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource MoreBelowForegroundBrush}" />
+  </Style>
+  <Style Selector="Border.scriptMessage Button">
+    <Setter Property="Foreground" Value="{DynamicResource MoreBelowForegroundBrush}" />
+  </Style>
+
+  <!-- Settings editor -->
+  <Style Selector="TextBlock.detail">
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="TextBlock.fieldLabel">
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="0,0,10,0" />
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+  </Style>
+  <Style Selector="TextBlock.sectionHeader">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="Margin" Value="0,0,0,8" />
+  </Style>
+  <Style Selector="TextBox.mono, c|KeyCaptureBox">
+    <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+  </Style>
+  <!-- cMUD's editor font (EditorFontName, EditorFontSize; ScriptEditorFont sets the resources). -->
+  <Style Selector="c|ScriptEditor">
+    <Setter Property="FontFamily" Value="{DynamicResource ScriptEditorFontFamily}" />
+    <Setter Property="FontSize" Value="{DynamicResource ScriptEditorFontSize}" />
+  </Style>
+  <Style Selector="Border.panel">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+  <Style Selector="Border.scriptFrame">
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="ClipToBounds" Value="True" />
+    <Setter Property="MinHeight" Value="120" />
+  </Style>
+
+  <!-- Package editor (SettingsEditorWindow) -->
+  <Style Selector="Border.editorToolbar">
+    <Setter Property="Background" Value="{DynamicResource TitleBarBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="6,4" />
+  </Style>
+  <Style Selector="Border.editorToolbar Button, Border.editorToolbar DropDownButton, Border.editorToolbar ToggleButton">
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Margin" Value="0,0,3,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.editorToolbar TextBlock.toolbarLabel">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+  </Style>
+  <Style Selector="Border.toolbarSeparator">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Margin" Value="5,3" />
+    <Setter Property="Background" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+  <Style Selector="ListBox.strip">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+  </Style>
+  <Style Selector="ListBox.strip ListBoxItem">
+    <Setter Property="Padding" Value="10,3" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Margin" Value="0,0,2,0" />
+    <Setter Property="CornerRadius" Value="4,4,0,0" />
+    <Setter Property="BorderThickness" Value="1,1,1,0" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SessionTabBackgroundBrush}" />
+  </Style>
+  <Style Selector="ListBox.strip ListBoxItem:selected /template/ ContentPresenter, ListBox.strip ListBoxItem:selected:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource EditorHeaderBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorAccentBrush}" />
+  </Style>
+  <Style Selector="ListBox.strip ListBoxItem:selected">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource EditorHeaderForegroundBrush}" />
+  </Style>
+  <Style Selector="StackPanel.packageButtons Button">
+    <Setter Property="Padding" Value="7,1" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Margin" Value="3,0,0,0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ListBox.bottomStrip ListBoxItem">
+    <Setter Property="CornerRadius" Value="0,0,4,4" />
+    <Setter Property="BorderThickness" Value="1,0,1,1" />
+  </Style>
+  <Style Selector="Border.packageStrip">
+    <Setter Property="Background" Value="{DynamicResource TitleBarBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="6,3,6,0" />
+  </Style>
+  <Style Selector="Border.filterBar">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,1,0" />
+    <Setter Property="Padding" Value="3,4" />
+  </Style>
+  <Style Selector="Border.filterBar ToggleButton, Border.filterBar Button">
+    <Setter Property="Width" Value="30" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0,0,0,2" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Focusable" Value="False" />
+  </Style>
+  <Style Selector="Border.filterBar ToggleButton:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource EditorFilterCheckedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorAccentBrush}" />
+  </Style>
+  <Style Selector="Border.editorHeader">
+    <Setter Property="Background" Value="{DynamicResource EditorHeaderBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="10,5" />
+  </Style>
+  <Style Selector="Border.editorHeader TextBlock.headerTitle">
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource EditorHeaderForegroundBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.modified">
+    <Setter Property="Foreground" Value="{DynamicResource EditorModifiedBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.notice">
+    <Setter Property="Background" Value="{DynamicResource EditorNoticeBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="10,4" />
+  </Style>
+  <Style Selector="Border.notice TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource EditorNoticeForegroundBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="Border.notice Button">
+    <Setter Property="Padding" Value="8,1" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Margin" Value="6,0,0,0" />
+  </Style>
+  <Style Selector="Border.morePanel">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="10,8" />
+  </Style>
+  <Style Selector="Border.primaryRow">
+    <Setter Property="Padding" Value="10,6" />
+  </Style>
+  <Style Selector="TreeViewItem.greyed">
+    <Setter Property="Opacity" Value="0.5" />
+  </Style>
+  <Style Selector="TextBlock.modifiedDot">
+    <Setter Property="Foreground" Value="{DynamicResource EditorModifiedBrush}" />
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.matchBanner">
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="Background" Value="{DynamicResource EditorNoMatchBrush}" />
+  </Style>
+  <Style Selector="Border.matchBanner.matches">
+    <Setter Property="Background" Value="{DynamicResource EditorMatchBrush}" />
+  </Style>
+  <Style Selector="Border.matchBanner TextBlock">
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <!-- An icon button beside a field (the trigger panel's Pattern Wizard, Test Pattern and Script Wizard buttons). -->
+  <Style Selector="Button.fieldIcon">
+    <Setter Property="Padding" Value="6,4" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.fieldIcon PathIcon">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+  </Style>
+  <Style Selector="Button.fieldIcon:pointerover PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarActiveBrush}" />
+  </Style>
+  <Style Selector="Button.fieldIcon.overlay">
+    <Setter Property="Opacity" Value="0.75" />
+  </Style>
+  <Style Selector="Button.fieldIcon.overlay:pointerover">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <!-- The pattern's parts in the Pattern Wizard: click a wildcard to change it. -->
+  <Style Selector="Button.wizardPartButton">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="Button.wizardPartButton:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <!-- The Script Wizard's Overview: each step is a link to it. -->
+  <Style Selector="Button.overviewLink TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource ToolbarActiveBrush}" />
+  </Style>
+  <Style Selector="Button.overviewLink:pointerover TextBlock">
+    <Setter Property="TextDecorations" Value="Underline" />
+  </Style>
+  <Style Selector="Border.wizardPart">
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="4,1" />
+    <Setter Property="Margin" Value="0,0,2,2" />
+  </Style>
+  <Style Selector="Border.wizardPart TextBlock.partSample">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="Opacity" Value="0.85" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.wizardPart TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+  </Style>
+  <Style Selector="Border.wizardPart.wildcard TextBlock">
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Border.codeBox">
+    <Setter Property="Background" Value="{DynamicResource MudOutputBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+  <Style Selector="Border.codeBox SelectableTextBlock, SelectableTextBlock.code">
+    <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <!-- MSP Sounds: a sound switched off. -->
+  <Style Selector="TextBlock.disabledSound">
+    <Setter Property="Opacity" Value="0.5" />
+    <Setter Property="TextDecorations" Value="Strikethrough" />
+  </Style>
+  <Style Selector="TextBlock.errorText, SelectableTextBlock.errorText">
+    <Setter Property="Foreground" Value="{DynamicResource ErrorForegroundBrush}" />
+  </Style>
+  <Style Selector="c|ScriptEditor">
+    <Setter Property="ErrorBrush" Value="{DynamicResource ErrorForegroundBrush}" />
+    <Setter Property="WarningBrush" Value="{DynamicResource EditorWarningBrush}" />
+  </Style>
+
+  <!-- Session tabs -->
+  <Style Selector="Border.sessionTabs">
+    <Setter Property="Background" Value="{DynamicResource TitleBarBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="6,3,6,0" />
+  </Style>
+  <Style Selector="Button.sessionTab">
+    <Setter Property="Background" Value="{DynamicResource SessionTabBackgroundBrush}" />
+    <Setter Property="Padding" Value="10,3,4,3" />
+    <Setter Property="Margin" Value="0,0,3,0" />
+    <Setter Property="CornerRadius" Value="5,5,0,0" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="BorderThickness" Value="1,1,1,0" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+  <Style Selector="Button.sessionTab.active">
+    <Setter Property="Background" Value="{DynamicResource SessionTabActiveBackgroundBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <!-- A session in a window of its own: its caption bar (the title bar on macOS, beside the traffic lights). -->
+  <Style Selector="Border.sessionWindowBar">
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Padding" Value="6,5,6,0" />
+  </Style>
+  <Style Selector="Window.mac Border.sessionWindowBar">
+    <Setter Property="Padding" Value="78,5,6,0" />
+  </Style>
+  <Style Selector="PathIcon.captionIcon">
+    <Setter Property="Width" Value="11" />
+    <Setter Property="Height" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+  </Style>
+  <!-- The main window's tab strip while a session window's caption is dragged over it: dropping merges it. -->
+  <Style Selector="Border.sessionTabs.dropTarget">
+    <Setter Property="BorderBrush" Value="{DynamicResource ToolbarActiveBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,2" />
+  </Style>
+  <Style Selector="Button.sessionTab.dragging">
+    <Setter Property="Opacity" Value="0.5" />
+  </Style>
+  <Style Selector="Ellipse.iconState">
+    <Setter Property="Width" Value="8" />
+    <Setter Property="Height" Value="8" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Find bar -->
+  <Style Selector="Border.findBar">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="6,3" />
+  </Style>
+  <Style Selector="Border.findBar TextBox.findBox">
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Margin" Value="0,0,6,0" />
+  </Style>
+  <Style Selector="Border.findBar Button, Border.findBar ToggleButton">
+    <Setter Property="Padding" Value="7,2" />
+    <Setter Property="MinWidth" Value="26" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.findSummary">
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="MinWidth" Value="70" />
+    <Setter Property="TextAlignment" Value="Right" />
+    <Setter Property="Margin" Value="0,0,4,0" />
+  </Style>
+  <Style Selector="TextBlock.findSummary.error">
+    <Setter Property="Foreground" Value="{DynamicResource ErrorForegroundBrush}" />
+  </Style>
+
+  <!-- Lua command line (Ctrl+`) -->
+  <Style Selector="Border.luaBadge">
+    <Setter Property="Background" Value="{DynamicResource LuaAccentBrush}" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Margin" Value="0,0,6,0" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Border.luaBadge TextBlock">
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="c|CommandTextBox.lua">
+    <Setter Property="BorderBrush" Value="{DynamicResource LuaAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <!-- The Syntax and Compatibility Report's kind badges. -->
+  <Style Selector="Border.problemKind">
+    <Setter Property="Background" Value="{DynamicResource SubtleForegroundBrush}" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="6,1" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Border.problemKind.error">
+    <Setter Property="Background" Value="{DynamicResource ErrorForegroundBrush}" />
+  </Style>
+  <Style Selector="Border.problemKind.zmud">
+    <Setter Property="Background" Value="{DynamicResource EditorWarningBrush}" />
+  </Style>
+  <Style Selector="Border.problemKind TextBlock">
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <!-- Parsing off (Ctrl+R): the line goes to the MUD as typed. -->
+  <Style Selector="Border.verbatimBadge">
+    <Setter Property="Background" Value="{DynamicResource EditorWarningBrush}" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Margin" Value="0,0,6,0" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Border.verbatimBadge TextBlock">
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- cMUD's command-line clock. -->
+  <Style Selector="TextBlock.commandClock">
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="8,0,2,0" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="TextBlock.statusBadge">
+    <Setter Property="Foreground" Value="{DynamicResource LuaAccentBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <!-- #IMAGE pane -->
+  <Style Selector="Border.imagePane">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="6" />
+    <Setter Property="BoxShadow" Value="0 2 8 0 #50000000" />
+  </Style>
+  <Style Selector="TextBlock.imageCaption">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="MaxWidth" Value="360" />
+  </Style>
+
+  <!-- Toggle/multi-state buttons that are "on" -->
+  <Style Selector="ItemsControl.buttonBar Button.on">
+    <Setter Property="Background" Value="{DynamicResource LuaAccentBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+
+  <!-- Script debugger -->
+  <Style Selector="ListBox.debugger ListBoxItem">
+    <Setter Property="Padding" Value="8,1" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="Border.debugSeparator">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Margin" Value="0,4" />
+    <Setter Property="Background" Value="{DynamicResource ChromeBorderBrush}" />
+  </Style>
+  <Style Selector="TextBlock.debugTime">
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+    <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Margin" Value="0,0,8,0" />
+  </Style>
+  <Style Selector="TextBlock.debugKind">
+    <Setter Property="Foreground" Value="{DynamicResource LuaAccentBrush}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="MinWidth" Value="52" />
+    <Setter Property="Margin" Value="0,0,8,0" />
+  </Style>
+  <Style Selector="TextBlock.debugKind.error">
+    <Setter Property="Foreground" Value="{DynamicResource ErrorForegroundBrush}" />
+  </Style>
+  <Style Selector="TextBlock.debugKind.thread">
+    <Setter Property="Foreground" Value="{DynamicResource KindMacroBrush}" />
+  </Style>
+  <Style Selector="TextBlock.debugKind.data">
+    <Setter Property="Foreground" Value="{DynamicResource KindVariableBrush}" />
+  </Style>
+  <Style Selector="Grid.debugSide">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+  </Style>
+  <Style Selector="CheckBox.debugCategory">
+    <Setter Property="MinHeight" Value="20" />
+    <Setter Property="Height" Value="23" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Padding" Value="4,0,0,0" />
+  </Style>
+  <Style Selector="TreeView.debugClasses TreeViewItem">
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="TextBlock.debugHeading">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="TextBlock.debugCount">
+    <Setter Property="Foreground" Value="{DynamicResource SubtleForegroundBrush}" />
+    <Setter Property="FontSize" Value="11.5" />
+  </Style>
+  <Style Selector="TextBox.debugSearch">
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="SelectableTextBlock.debugText">
+    <Setter Property="FontFamily" Value="{DynamicResource MonospaceFontFamily}" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <!-- Command reference -->
+  <Style Selector="SelectableTextBlock.helpHeading">
+    <Setter Property="FontSize" Value="22" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Margin" Value="0,0,0,6" />
+  </Style>
+  <Style Selector="SelectableTextBlock.helpSubheading">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Margin" Value="0,8,0,0" />
+  </Style>
+  <Style Selector="Border.helpCode">
+    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChromeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+  <Style Selector="SelectableTextBlock.helpTable">
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+</Styles>

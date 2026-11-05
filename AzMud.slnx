@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AzMud.Core/AzMud.Core.csproj" />
+    <Project Path="src/AzMud.Client/AzMud.Client.csproj" />
+    <Project Path="src/AzMud.ZScript/AzMud.ZScript.csproj" />
+    <Project Path="src/AzMud.Lua/AzMud.Lua.csproj" />
+    <Project Path="src/AzMud.Mapper/AzMud.Mapper.csproj" />
+    <Project Path="src/AzMud.Import/AzMud.Import.csproj" />
+    <Project Path="src/AzMud.Mapper.UI/AzMud.Mapper.UI.csproj" />
+    <Project Path="src/AzMud.App/AzMud.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AzMud.App.Tests/AzMud.App.Tests.csproj" />
+    <Project Path="tests/AzMud.Client.Tests/AzMud.Client.Tests.csproj" />
+    <Project Path="tests/AzMud.ZScript.Tests/AzMud.ZScript.Tests.csproj" />
+    <Project Path="tests/AzMud.Lua.Tests/AzMud.Lua.Tests.csproj" />
+    <Project Path="tests/AzMud.Mapper.Tests/AzMud.Mapper.Tests.csproj" />
+    <Project Path="tests/AzMud.Import.Tests/AzMud.Import.Tests.csproj" />
+  </Folder>
+</Solution>

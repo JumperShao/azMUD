@@ -22,4 +22,4 @@ Sends `look` only when there is a connection.
 
 ## Differences from cMUD
 
-- `%connected` is aMUD's own function; cMUD has no function for it.
+- `%connected` is azMUD's own function; cMUD has no function for it.

@@ -18,7 +18,7 @@ related: ["%nltocr", "%stripansi"]
 
 - Without an argument, returns the clipboard text, or an empty string if there is none.
 - With an argument, puts the text on the clipboard and returns it.
-- Needs the aMUD window; a script running without one gets an empty string and a warning.
+- Needs the azMUD window; a script running without one gets an empty string and a warning.
 
 ## Examples
 

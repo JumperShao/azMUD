@@ -8,7 +8,7 @@ categories: [Settings, Miscellaneous]
 related: ["#ALIAS", "#MARK", "#PATH"]
 ---
 
-`#RECORD` is a quick way to make an alias: do the commands once, and aMUD writes them down.
+`#RECORD` is a quick way to make an alias: do the commands once, and azMUD writes them down.
 
 ## Parameters
 

@@ -6,7 +6,7 @@ categories: [Speedwalking]
 related: ["#OK", "#STEP", "#WALK", "%walkmode", "%walkactive"]
 ---
 
-In slow walk mode aMUD sends one step and waits for you to confirm it, with [[#OK]] or a trigger, before it sends the
+In slow walk mode azMUD sends one step and waits for you to confirm it, with [[#OK]] or a trigger, before it sends the
 next. `%walkconfirm` shows whether the step has been confirmed.
 
 ## Parameters

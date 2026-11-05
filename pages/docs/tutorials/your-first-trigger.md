@@ -6,7 +6,7 @@ A trigger watches the text the MUD sends and runs commands when a line matches a
 
 ## What you need
 
-- aMUD open on a connected session. The tutorial uses [Loopback Town](index.md#the-practice-world), which never sends tells by itself. You make it send one with [[#SHOW]], which shows text and runs your triggers on it as if the MUD had sent it.
+- azMUD open on a connected session. The tutorial uses [Loopback Town](index.md#the-practice-world), which never sends tells by itself. You make it send one with [[#SHOW]], which shows text and runs your triggers on it as if the MUD had sent it.
 - Ten minutes.
 
 ## Steps

@@ -1,0 +1,31 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:AzMud.App.Views"
+             x:Class="AzMud.App.App"
+             Name="azMUD"
+             RequestedThemeVariant="Dark">
+  <!-- Dark by default (most MUDs assume a black background); Preferences › User Interface › Window options (Theme) can pick Light or follow the OS. -->
+
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="/Styles/Theme.axaml" />
+        <ResourceInclude Source="/Styles/ToolbarIcons.axaml" />
+        <ResourceInclude Source="/Styles/EditorIcons.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <!-- The views of the dock tools and the output document (see Docking/ and Views/DockViewLocator.cs). -->
+  <Application.DataTemplates>
+    <v:DockViewLocator />
+  </Application.DataTemplates>
+
+  <Application.Styles>
+    <FluentTheme />
+    <DockFluentTheme />
+    <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+    <StyleInclude Source="/Styles/Controls.axaml" />
+    <StyleInclude Source="/Styles/Dock.axaml" />
+  </Application.Styles>
+</Application>

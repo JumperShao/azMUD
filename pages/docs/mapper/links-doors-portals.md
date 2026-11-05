@@ -36,7 +36,7 @@ A door is a link that needs a command before you walk through it.
 * Doors draw as markers on the link, in the **Door fill** and **Door border** colours of the link's kind, so a locked door can look different from an open one.
 * From a script, [[#DOOR]] `direction [name]` puts a door in a direction from the current room, and [[%doorname]] reads a door's name. "The door is closed" is in the built-in list of [failed moves](following.md#failed-moves), so the move you tried is cancelled without a trigger of your own.
 
-When a [walk](walking.md) crosses a door, aMUD first sends the door script of the link's kind. The default scripts are `open %1` for a door and `unlock %1;open %1` for a locked door. `%1` becomes the direction's long name ("open north"), and `%2` is the door's name, or the map's default door name when the link has none.
+When a [walk](walking.md) crosses a door, azMUD first sends the door script of the link's kind. The default scripts are `open %1` for a door and `unlock %1;open %1` for a locked door. `%1` becomes the direction's long name ("open north"), and `%2` is the door's name, or the map's default door name when the link has none.
 
 You set the two door strings, and a few related options, on **Map Preferences › Strings and Doors**:
 
@@ -80,7 +80,7 @@ The two types differ in where they are blocked:
 * A **Portal** is a portal item or spell (`port <key>`). It is not used from a **No Portal** room.
 * A **Recall** is `recall` or `home`. It is not used from a **No Recall** room.
 
-A new portal whose command is `recall` or `home` starts as a Recall, and any other as a Portal. Maps cMUD saved have no type, and aMUD reads them the same way, by command. Set **No Portal** and **No Recall** on a room in [Room Properties](room-properties.md#other) or its right-click menu under **Edit**.
+A new portal whose command is `recall` or `home` starts as a Recall, and any other as a Portal. Maps cMUD saved have no type, and azMUD reads them the same way, by command. Set **No Portal** and **No Recall** on a room in [Room Properties](room-properties.md#other) or its right-click menu under **Edit**.
 
 When a room blocks a portal the path needs, the path may walk to a room that allows it first, if that is the cheapest way.
 

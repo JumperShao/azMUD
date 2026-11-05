@@ -13,13 +13,13 @@ related: ["#BEEP", "#MEDIA"]
 
 | Parameter | Description |
 |---|---|
-| `filename` | The file to play. A full path is used as given. A short name is looked for in aMUD's sounds folder and in your profile's folder. |
+| `filename` | The file to play. A full path is used as given. A short name is looked for in azMUD's sounds folder and in your profile's folder. |
 | `off` | Stops every sound started by `#PLAY`. |
 
 ## Details
 
 - If the file cannot be found, a message says so and nothing plays.
-- Sound can be muted from aMUD's sound settings, in which case `#PLAY` is silent.
+- Sound can be muted from azMUD's sound settings, in which case `#PLAY` is silent.
 - Which formats play depends on the sound player of your system.
 
 ## Examples

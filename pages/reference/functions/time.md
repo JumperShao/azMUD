@@ -77,4 +77,4 @@ Shows a table of what each code gives at each length.
 
 - `%time` follows cMUD's codes (they are Delphi's date formats). Unusual combinations, such as a code repeated more
   times than the table shows, may give a different result.
-- aMUD also has [[%date]], which formats the same way and defaults to the short date.
+- azMUD also has [[%date]], which formats the same way and defaults to the short date.

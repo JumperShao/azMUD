@@ -16,7 +16,7 @@ other triggers still see it.
 | Parameter | Description |
 |---|---|
 | `number` | Optional. How many lines to gag. `#GAG 2` gags the current line and the next line from the MUD. A negative number removes that many lines that are already on the screen (in a trigger, the lines before the one that fired it). |
-| `pattern` | Optional. A trigger pattern. aMUD creates a trigger that gags every line that matches, the same as `#TRIGGER pattern {#GAG}`. |
+| `pattern` | Optional. A trigger pattern. azMUD creates a trigger that gags every line that matches, the same as `#TRIGGER pattern {#GAG}`. |
 
 An argument is a number when it is a whole number, or starts with `@`, `%` or `(`. Anything else is a pattern.
 

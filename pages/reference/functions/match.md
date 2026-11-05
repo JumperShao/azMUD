@@ -72,4 +72,4 @@ Puts the speaker and the message into local variables.
 
 ## Differences from cMUD
 
-- cMUD ignores `($name:pattern)` in `%match`; aMUD fills the local variable `$name`.
+- cMUD ignores `($name:pattern)` in `%match`; azMUD fills the local variable `$name`.

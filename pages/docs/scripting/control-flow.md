@@ -50,7 +50,7 @@ The first test that is true runs and the rest are skipped. `#ELSEIF` and `#ELSE`
 `#ELSEIF`, and the `#IF` must not have a second block of its own. Anywhere else they are errors.
 
 !!! note "cMUD has no #ELSE"
-    In cMUD you write `#IF (a) {x} {y}`, or nest another `#IF` in the false block. Both still work in aMUD. A script that
+    In cMUD you write `#IF (a) {x} {y}`, or nest another `#IF` in the false block. Both still work in azMUD. A script that
     uses `#ELSEIF` or `#ELSE` will not run in cMUD.
 
 ### Matching and captures
@@ -193,7 +193,7 @@ This counts 3, 2, 1.
 
 The same count, written with `#UNTIL`, which stops when the condition becomes true.
 
-A loop with a wait in it runs as a thread, so the rest of aMUD carries on between rounds:
+A loop with a wait in it runs as a thread, so the rest of azMUD carries on between rounds:
 
 ```
 #WHILE (@hp < 50) {drink potion;#WAIT 2000}
@@ -216,8 +216,8 @@ The first shows `round 1` to `round 3`. The second is the short form for a fixed
 ### Safety limits
 
 A loop that would run more than a million times is stopped with an error (a `#LOOP` with a range that large does not start
-at all). A condition that never changes, such as `#WHILE (1) {...}`, therefore ends instead of freezing aMUD. A script that runs for a long time without waiting also gives
-way to the rest of aMUD every 50 milliseconds, so the window stays usable and **Esc** stops it.
+at all). A condition that never changes, such as `#WHILE (1) {...}`, therefore ends instead of freezing azMUD. A script that runs for a long time without waiting also gives
+way to the rest of azMUD every 50 milliseconds, so the window stays usable and **Esc** stops it.
 
 If you want a loop that runs for ever, give it a [[#WAIT]] and it becomes a thread you can stop with [[#STOP]].
 

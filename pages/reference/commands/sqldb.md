@@ -9,7 +9,7 @@ related: ["#SQLCLOSE", "%sql", "%sqldb"]
 ---
 
 `#SQLDB` creates a connection to an SQL database and opens it. You then query it with [[%sql]], which returns rows you
-can step through. In aMUD the database is a SQLite file.
+can step through. In azMUD the database is a SQLite file.
 
 ## Parameters
 
@@ -48,4 +48,4 @@ Lists the connections.
 ## Differences from cMUD
 
 - Only SQLite works. cMUD Pro could also connect to MySQL, PostgreSQL, MS SQL, Firebird, Oracle and other databases, and
-  to ADO sources; aMUD reports that those protocols are not supported and does not open them.
+  to ADO sources; azMUD reports that those protocols are not supported and does not open them.

@@ -58,12 +58,12 @@ Layout of version 214 (every byte accounted for; *n* and *m* are the two string 
 The three "Wait for prompt in SAFE/SLOW speedwalking" and "Allow blank line …" check boxes on the same tab are not in
 the `.zfg`: they are the `.ini` keys `PromptStepSafe`, `PromptStepSlow` and `BlankPrompt` (§2).
 
-**aMUD** (`CmudMapperConfigFile` in `src/AMud.Mapper/Services/`): the map menu's Config › Import Config › From zfg File
+**azMUD** (`CmudMapperConfigFile` in `src/AzMud.Mapper/Services/`): the map menu's Config › Import Config › From zfg File
 reads a binary `.zfg` in this layout (version 214, and only when the whole file is accounted for) and imports the
 prompt trigger pattern into the session's mapper settings (a zScript pattern is converted to a regex when the PERL flag
 is off). A blank file (the 2009 ones) reports that there is nothing to import, and any other layout is refused rather
 than misread. `#CONFIG name` accepts a binary `.zfg` without applying anything to the map. The exit keyword is decoded
-but not applied (aMUD's exit line is a regular expression, `TextCaptureOptions.DefaultExitPattern`); the flag bytes
+but not applied (azMUD's exit line is a regular expression, `TextCaptureOptions.DefaultExitPattern`); the flag bytes
 wait for a second sample with known settings. To decode them, save a `.zfg` from cMUD with one check box changed at a
 time and compare.
 
@@ -77,12 +77,12 @@ user's 2021 `references/new-cmud/CMUD/Aardwolf/Aardwolf.ini` have the same keys;
 The meanings below pair each key with a label of cMUD's Map Preferences dialog (screenshots in
 `references/screenshots - mapper configuration/`; the dialog is transcribed in
 `docs/reference/cmud-map-preferences-ui.md`). The pairing is by name and by elimination: INFERRED unless a row says
-otherwise. The last column says what aMUD does with the key (`MapPreferences` reads every key; unknown ones are kept,
+otherwise. The last column says what azMUD does with the key (`MapPreferences` reads every key; unknown ones are kept,
 and saving writes only the keys an edit changed).
 
 `[Options]` (booleans are 0/1; "2021" is the user's value):
 
-| Key | 2021 | Map Preferences label (page) | Meaning | aMUD |
+| Key | 2021 | Map Preferences label (page) | Meaning | azMUD |
 |---|---|---|---|---|
 | `MaxSteps` | 0 | "Maximum steps in Safe mode" (Speedwalking) | A Safe walk sends this many steps, then waits for their rooms; 0 = all at once | **Used**: the default of the session's Safe-mode burst (`MapperSettings.SafeWalkBurst`, preference `MapSafeBurst`, key `walk.burst`), which overrides it when set |
 | `DoubleSpeed` | 1 | "Speedwalk when double-click on room" (Speedwalking) | Double-clicking a room walks there | **Used** (`MapViewModel.WalkOnDoubleClick`; edited in Map Preferences since October 2026) |
@@ -92,13 +92,13 @@ and saving writes only the keys an edit changed).
 | `ShowPath` | 1 | "Highlight speedwalk path" (Speedwalking) | The walk's rooms and links are highlighted | **Used** (October 2026; `#PATHHIGH` highlights either way) |
 | `SaveDoorPath` | 0 | "Add door commands to Saved Paths" (Speedwalking) | Door commands go into the speedwalk strings of saved paths | **Used** (`PathOptions.DoorCommandsInSpeedwalk`) |
 | `WarnWalk` | 1 | "Warn about long speedwalks" (Speedwalking) | Ask before a long walk | **Used** (October 2026): a walk started from the map with more than `WarnWalkSteps` steps asks first; cMUD's limit is not known |
-| `WarnWalkSteps` | – | aMUD's own key ("A long speedwalk has more than", Speedwalking) | The step count `WarnWalk` warns above (50 by default) | **Used** (aMUD only; cMUD ignores it) |
+| `WarnWalkSteps` | – | azMUD's own key ("A long speedwalk has more than", Speedwalking) | The step count `WarnWalk` warns above (50 by default) | **Used** (azMUD only; cMUD ignores it) |
 | `PromptStepSafe` | 0 | "Wait for prompt in SAFE speedwalking" (Configuration › MUD Prompt) | A Safe walk's next burst waits for the prompt | **Used** (October 2026): a Safe walk sending bursts (`MaxSteps`) sends the next one on the prompt after the last room is confirmed (`MapWalker.WaitForPromptSafe`) |
 | `PromptStepSlow` | 1 | "Wait for prompt in SLOW speedwalking" (MUD Prompt) | Slow walking sends the next step when the prompt arrives (the `#OK` help: "the next step will be sent to the MUD when the MUD Prompt is received") | **Used** (October 2026): the next step goes on the prompt after the room is confirmed (`MapWalker.WaitForPromptSlow`); no prompt within the Slow walking timeout, it goes anyway |
 | `BlankPrompt` | 1 | "Allow blank line to trigger speedwalking as prompt" (MUD Prompt) | A blank line counts as the prompt for the two waits | **Used** (October 2026) |
 | `DefDoor` | `door` | "Default door name if %2 is not defined" (Strings and Doors) | `%2` of a door script when the link has no door name | **Used** (`PathOptions.DefaultDoorName`, in walks and `%pathfrom`) |
 | `SendDoorDir` | 0 | "Only send door command, do not send direction" (Strings and Doors) | After opening a door, do not send the move itself (INFERRED; the key's name reads the other way) | **Used** (October 2026: `PathOptions.DoorCommandOnly`) |
-| `AutoDoor` | 1 | "Auto Door creation" (Strings and Doors) | Create a door when the MUD reports one (INFERRED from the dialog: it is the page's only other door check box). aMUD reads it as "send door commands while walking" (`PathOptions.SendDoorCommands`), a doubtful reading | used (as the walk's door commands) |
+| `AutoDoor` | 1 | "Auto Door creation" (Strings and Doors) | Create a door when the MUD reports one (INFERRED from the dialog: it is the page's only other door check box). azMUD reads it as "send door commands while walking" (`PathOptions.SendDoorCommands`), a doubtful reading | used (as the walk's door commands) |
 | `LookCommand` | `look` | "Look Command" (Strings and Doors) | `%look` | **Used** |
 | `ShowTested` | 0 | "Show untested links as gray" (Appearance › General) | `ExitTbl.Tested` | **Used** |
 | `ShowRoomNum` | 0 | "Show room numbers" (Appearance › General) | | **Used** |
@@ -112,10 +112,10 @@ and saving writes only the keys an edit changed).
 | `ShowOutput` | 1 | "Output room info when offline" (Interface) | Print the room's name and description when moving on the map offline | **Used** (October 2026: the room's name, description and exits as local lines) |
 | `UseRoomName` | 1 | "Use Room ID value instead of vNum" (Interface)? | Label rooms with their short name (ID) | **Used** (room labels) |
 | `AutoConnect`, `AutoDiag` | 0, 0 | Auto Connect: "All directions" / "Not diagonals" / "None" (Interface) | `AutoConnect` off = None; on, `AutoDiag` picks all directions or not diagonals | **Used** (October 2026: `RoomTracker.AutoConnect`, Map mode only) |
-| `AlwaysConnect` | 0 | "Only autoconnect using keypad" (Interface), inverted (INFERRED) | | **Used** (the tracker), as aMUD's "Always link to an existing room in that direction" |
-| `AutoConnectKeypad` | 1 | aMUD's own key for "Only autoconnect using keypad" (Interface), until cMUD's is known | Auto Connect only for Keyboard Creation's rooms | **Used** (aMUD only; cMUD ignores it) |
+| `AlwaysConnect` | 0 | "Only autoconnect using keypad" (Interface), inverted (INFERRED) | | **Used** (the tracker), as azMUD's "Always link to an existing room in that direction" |
+| `AutoConnectKeypad` | 1 | azMUD's own key for "Only autoconnect using keypad" (Interface), until cMUD's is known | Auto Connect only for Keyboard Creation's rooms | **Used** (azMUD only; cMUD ignores it) |
 | `ConnectStub` | 1 | "Only autoconnect stub exits" (Interface) | | **Used** (the tracker) |
-| `RoomHint` | `<name>\n#<id>` | "Hint" (Interface): "Use @vars, %func, \n, <id>, <vnum>, <name>, <x>, <y>" | The room tooltip | **Used** (October 2026: `RoomHintTemplate`; absent or empty: aMUD's own tooltip) |
+| `RoomHint` | `<name>\n#<id>` | "Hint" (Interface): "Use @vars, %func, \n, <id>, <vnum>, <name>, <x>, <y>" | The room tooltip | **Used** (October 2026: `RoomHintTemplate`; absent or empty: azMUD's own tooltip) |
 | `ShowGrid`, `GridInc`, `GridIncY` | 0, 120, 120 | View › Grid | Grid display and spacing | `ShowGrid` **used**; the spacing comes from the zone |
 | `DragSelect` | 0 | View › Drag to Select Rooms | | **Used** |
 | `ParseMode` | – | (`%parsemode`) | | **Used** |
@@ -133,15 +133,15 @@ room (`#RECALL`), and the room the map was left in. The 2021 file has `StartRoom
 `[Colors]`: `TColor` integers in BGR; negative values are Windows system colours (`0xFF0000nn`). Keys: `MapHue` (-1 or
 hue; "Overall Hue" / "Fine tune Hue"), `Color` (background), `RoomCol`, `LineCol`, `SelectCol` (255 = red), `AboveCol`,
 `BelowCol`, `GridCol`, `HighlightColor`, `DimColor`. The dialog's "Marker color" is the location object's colour in the
-package (cmud-package-pkg.md §4.10). Since October 2026 aMUD's Map Preferences edits `Color`, `RoomCol`, `LineCol`,
+package (cmud-package-pkg.md §4.10). Since October 2026 azMUD's Map Preferences edits `Color`, `RoomCol`, `LineCol`,
 `SelectCol`, `AboveCol`, `BelowCol` and `GridCol` (writing only the keys changed, so a map that never set one keeps
-following aMUD's theme); `MapHue`, `HighlightColor` and `DimColor` are kept, not used.
+following azMUD's theme); `MapHue`, `HighlightColor` and `DimColor` are kept, not used.
 
 `MapHue`: the user said Overall Hue picks one of cMUD's predefined colour schemes, but the list of schemes and what each
 sets are not known (the screenshot shows "Red" and a Fine tune Hue of -1). One clue: both samples have `MapHue=142` with
 blue colours, and 142 on Windows' 0–239 hue scale is 213°, the hue of their `Color` (214°), `AboveCol` (212°), `BelowCol`
 (213°) and `GridCol` (213°). So a scheme probably tints the background, the level shades and the grid with one hue,
-which Fine tune Hue sets directly (INFERRED). aMUD leaves the hue out until the schemes are known.
+which Fine tune Hue sets directly (INFERRED). azMUD leaves the hue out until the schemes are known.
 
 `[Config]`: a list of `.zfg` paths used with this map, each followed by `=` (2021: the full Windows path and
 `aardwolf.zfg=`).
@@ -158,7 +158,7 @@ Other elements: `Left`, `Right`, `Top`, `Bottom`, `Controls`, `Tabs`.
 - Captions in the sample: Clan, Ftalk, Group, Personal, Helper, Aardwolf, AardMap Map, Status Window, Reference, Editor, TempDock.
 - The 2021 `Aardwolf/Aardwolf.xly` docks nothing in the main form (`<Site TypeId="0" HasMainItem="false">` with four empty `Controls`): the map ("Aardwolf Map"), three channel windows (clantalk, auction, wangrp) and cMUD's Room Properties float in their own `Site TypeId="1"` with `FormBounds`; 11 more channel windows and the Status Window, Reference, Editor and TempDock are listed as closed in the top-level `Controls`.
 - `settings.xly` in cMUD's data folder is the package editor's own layout ("Tree Panel", "Class Panel", "Editor Panel"), not a session's.
-- **aMUD** (`CmudLayoutImport`, App README *Dock layout*): windows become tools by caption; a layout with nothing docked in the main form gives the session window alone plus the floating windows; cMUD's own windows (Editor, Reference, TempDock, Room Properties, the package editor's panels) are left out.
+- **azMUD** (`CmudLayoutImport`, App README *Dock layout*): windows become tools by caption; a layout with nothing docked in the main form gives the session window alone plus the floating windows; cMUD's own windows (Editor, Reference, TempDock, Room Properties, the package editor's panels) are left out.
 
 ## 4. `*.tbz`: toolbar and menu layout
 
@@ -226,12 +226,12 @@ Main Menu (`MapBarManagerBar2`): File (`dxBarSubItem1`: `ItemNew1`, `ItemOpen1`,
 `ItemFind`), Config (`ItemNewConfig`, `ItemReconfig`, | `ItemImportConfig` ▸ `ItemImportzfg`, `ItemImportText`,
 `ItemImportClip`, `ItemExportConfig` ▸ `ItemExportText`, `ItemExportClip`, `dxBarButton45` (probably Save Config; an
 `ItemSaveConfig` submenu with `ItemSaveZone` exists but is not linked), | `ItemConfig`), Help (`ItemHelpStart`, `ItemHelpEdit`, `ItemHelpConfig`,
-`ItemHelpZone`, `ItemHelpSpeedwalk`). Two menu items are not in aMUD's menu yet: File › Print (`ItemPrint`) and Edit ›
+`ItemHelpZone`, `ItemHelpSpeedwalk`). Two menu items are not in azMUD's menu yet: File › Print (`ItemPrint`) and Edit ›
 Relink (`ItemRelink`); `ItemXSpace`/`ItemYSpace` are the grid spacing.
 
 - **Importer guidance**: a `.tbz` only says which of cMUD's built-in buttons are shown and where, so there is nothing
   to import into a package; user buttons live in the package (`kind=7`). The tables above are the reference for
-  rebuilding the map window's toolbars. aMUD's session-folder import records the session's `.tbz` path
+  rebuilding the map window's toolbars. azMUD's session-folder import records the session's `.tbz` path
   (`cmud.toolbarFile`) and does not read it.
 
 ## 5. `aardwolf.txt`: MUD description
@@ -313,9 +313,9 @@ Conventions:
 - `id` is the setting id in the source package. On import, ignore it or remap it.
 - `language` is omitted for zScript and is `Lua` for Lua scripts.
 
-### 6.3 aMUD mapping
+### 6.3 azMUD mapping
 
-aMUD's reader and writer (`src/AMud.Import/Xml`) map the XML onto the Core model:
+azMUD's reader and writer (`src/AzMud.Import/Xml`) map the XML onto the Core model:
 
 - `saved="false"` → `SettingItem.Transient`. `verbatim`, `trigontrig="false"`/`notrig`, `linecolor` → trigger flags and
   `LineColor`; `type` → `TriggerType` (including `Telnet` and `GMCP`), `param` → `Param`.
@@ -328,7 +328,7 @@ aMUD's reader and writer (`src/AMud.Import/Xml`) map the XML onto the Core model
 - `func` → `FunctionSetting`, `menu` → `MenuItem` (`id`, `submenu`, `<caption>`), `tab` → `TabWord`, `dir` →
   `DirectionSetting` (`name`, `reverse`, `mapdir`), `module`/`window` → class folders with that object type (`<uid>` is
   the GUID). Class `<onenable>`/`<ondisable>` hold the class scripts. `location` (`name`, `room`, `map`, `color`) is an
-  aMUD extension for map markers. These layouts are UNVERIFIED: no cMUD export of them has been seen.
+  azMUD extension for map markers. These layouts are UNVERIFIED: no cMUD export of them has been seen.
 - Unknown attributes and child elements are kept as `xml:@name` / `xml:name` extensions and written back.
 
 ## 7. zMUD text script format (future)
@@ -353,7 +353,7 @@ The form is one command per setting, using the normal creation syntax (see `docs
 
 The per-command syntax (option lists `{prompt|nocr|case|...}`, `#VAR name value default`, `#COND` state options `{Type|Param=n}`) is the same in cMUD. The zMUD dialect differences listed in `docs/reference/zscript-language.md` apply (`[]`, `<>`, `%%1`, `|`/`&` operators, `./` vs `/` class paths). The exact layout zMUD writes (the order of settings, and quoting of the default and options arguments) is **UNVERIFIED**, because no sample export is available.
 
-The zMUD binary settings file (`*.MUD`) and its inheritance from `DEFAULT.MUD`: cMUD converts a `*.MUD` file to `*.pkg` automatically when it is set as a session's primary file. The zMUD import wizard then enables the "Auto append" option on imported aliases (help, "Aliases (Auto-append)"). The binary layout is in [`zmud-mud-file.md`](zmud-mud-file.md); aMUD reads it (`AMud.Import/ZMud`) but does not merge `DEFAULT.MUD` in.
+The zMUD binary settings file (`*.MUD`) and its inheritance from `DEFAULT.MUD`: cMUD converts a `*.MUD` file to `*.pkg` automatically when it is set as a session's primary file. The zMUD import wizard then enables the "Auto append" option on imported aliases (help, "Aliases (Auto-append)"). The binary layout is in [`zmud-mud-file.md`](zmud-mud-file.md); azMUD reads it (`AzMud.Import/ZMud`) but does not merge `DEFAULT.MUD` in.
 
 ## 8. cMUD's data folder (`My Games/CMUD/`)
 
@@ -361,16 +361,16 @@ The files next to the session folders, from the user's 2021 folder `references/n
 `Aardwolf/`, shared packages in `Packages/`). No password or key was read for this page: the tables that hold them
 are described by their columns only.
 
-| File | Format | What it holds | aMUD |
+| File | Format | What it holds | azMUD |
 |---|---|---|---|
 | `sessions.db` (and `sessions-works.db`, `sessions-darkside.db`: copies from other machines) | SQLite 3 | **The session list.** `chardb` (one row per session: `RecNum`, `Title`, `CharName`, `MUDType`, `hostid` → `hosts.id`, `pid` → `sessionkeys.db` `userkeys`, `Host`, `Port`, `Filename` = the session package's Windows path, `Password`, `LastTime`, `Packages` = the session's packages as `file.pkg=Name|…`, `cName`, `Notes`, `IconIndex`, `FolderIndex`, `RecKind`, `Layoutname`, `UseLayout`, `Autolog`, `PromptPass`, `Imagefile`, `layout`, `modules` and `hosts` = INI text of per-window settings (`[{window GUID}]` `HostID=-1`, `English Directions.pkg=0` …), `ConnType`, `Flags`, `KeyFile`); `hosts` (the host list: `id`, `host`, `port`, `username`, `password`, `title`); `version`. cMUD 3.34 leaves the session's own `Host`/`Port` empty and points `hostid` at its `hosts` row (`aardmud.org:4000`). | **Read** by the sessions dialog's Import cMUD Sessions and by the session-folder import (`CmudSessionsDb`): one session per `chardb` row, the host from `hosts` when `Host` is empty, and the session folder found next to `sessions.db` when the recorded `C:\…` folder does not exist here, and `PromptPass` (`Y`/`N`) as "Prompt for password". Before October 2026 a heuristic read `hostid` ("5") as the host |
-| `sessionkeys.db` | SQLite 3 | Saved credentials: `version` (`master`, `usepass`, `passkey`: the master password option), `userkeys` (`pid`, `username`, `password`), `hostkeys` (`hostid`, `hostname`, `sshkey`). Presumably encrypted with the master key (UNVERIFIED; not inspected). | Not read (aMUD keeps passwords in the system's credential store) |
+| `sessionkeys.db` | SQLite 3 | Saved credentials: `version` (`master`, `usepass`, `passkey`: the master password option), `userkeys` (`pid`, `username`, `password`), `hostkeys` (`hostid`, `hostname`, `sshkey`). Presumably encrypted with the master key (UNVERIFIED; not inspected). | Not read (azMUD keeps passwords in the system's credential store) |
 | `muds.db` | SQLite 3 | The MUD list of the session dialog: `mudlist` (`Title`, `Host`, `Port`, `Kind`, `MXP`/`MSP`/`MCCP`, `Desc`, `URL`, …; empty here), `mudtype` (1 row). | Not read |
 | `cmudstartup.ini` | INI | The built-in MUD list entries (`[RetroMUD]`, `[Nodeka]`, `[Shattered Kingdoms]`: `Kind`, `Title`, `Folder`, `HelpStr`, `Host`, `Port`, `Imagefile`, `Filelist`). | Not read |
-| `cmud.ini` | INI | Application state: `[Settings]` (theme index, class panel, print and back colours, wizard options, `DefPackages`, debugger styles), `[Init]` (licence number, version), and window placements (`IsMaxed`, `Top`, `Left`, `Width`, `Height`, `OnTop`, `Rollup`, `Scale2`, `Taskbar`, `Alpha`) for `[Char]` (the session dialog, with its sort column), `[SettingEdit]`, `[MainScreen]`, `[MapConfig]`, `[MapProp]`, `[Pref]`, `[RoomProp]`, `[PkgLib]`, `[Library]`, `[Portals]`, `[Choose]`, `[EditSearch]`, `[EditReplace]`, `[EditConfirm]`, `[WalkPath]`, `[MapView]`; `[Server] SyncVersion`. | Not read: aMUD has its own window placement; nothing in it changes a session |
+| `cmud.ini` | INI | Application state: `[Settings]` (theme index, class panel, print and back colours, wizard options, `DefPackages`, debugger styles), `[Init]` (licence number, version), and window placements (`IsMaxed`, `Top`, `Left`, `Width`, `Height`, `OnTop`, `Rollup`, `Scale2`, `Taskbar`, `Alpha`) for `[Char]` (the session dialog, with its sort column), `[SettingEdit]`, `[MainScreen]`, `[MapConfig]`, `[MapProp]`, `[Pref]`, `[RoomProp]`, `[PkgLib]`, `[Library]`, `[Portals]`, `[Choose]`, `[EditSearch]`, `[EditReplace]`, `[EditConfirm]`, `[WalkPath]`, `[MapView]`; `[Server] SyncVersion`. | Not read: azMUD has its own window placement; nothing in it changes a session |
 | `styles.ini` | INI | The editor's syntax styles (Preferences › Editor styles): `[General] Version=2`, the command line, status window and text editor styles, then `[Syntax Editor]` and one section per language (`[zScript]`, `[Lua]`, `[SQL]`, `[HTML]`, … 21 languages), each `style.<n>.<Name>=fore:<colour>,back:<colour>,size:<pt>,font:<name>,bold,italic,hotspot` with Delphi colour names (`clBlue`, `clWindowText`) or `#RRGGBB`. zScript's styles: Commands, Functions, Variables, Aliases, Local Variables, Comments, Operators, Delimiters, Numbers, Strings, Escaped char, Bad identifier. | Not read. It is the source for a Preferences › Styles tree and for importing the user's editor colours |
 | `languages.ini` | INI | The syntax-highlighting language definitions (keywords per language), shipped with cMUD (2010). | Not read |
-| `peter_Spell.cfg`, `peter.adu` | INI; text | The spell checker (Addict 4.0): `peter_Spell.cfg` its options for the user (`_soUpcase`, `_soNumbers`, `_soLiveSpelling`, dictionaries), `peter.adu` the user dictionary ("Addict User Dictionary, Version 4.0" then one word per line). | Not read (aMUD's spell checker has its own dictionary; a user dictionary import is possible) |
+| `peter_Spell.cfg`, `peter.adu` | INI; text | The spell checker (Addict 4.0): `peter_Spell.cfg` its options for the user (`_soUpcase`, `_soNumbers`, `_soLiveSpelling`, dictionaries), `peter.adu` the user dictionary ("Addict User Dictionary, Version 4.0" then one word per line). | Not read (azMUD's spell checker has its own dictionary; a user dictionary import is possible) |
 | `cmud.img` | binary | cMUD's image list (2006). | Not read |
 | `mapper.tbz`, `settings.tbz`, `settings.xly` | §4, §3 | The map window's and the package editor's bars and layout. | §4, §3 |
 | `help/cmudhelp.db` | SQLite | The offline help: the same 798 articles as `references/extracted/cmud-help/`. | Used for the reference docs |

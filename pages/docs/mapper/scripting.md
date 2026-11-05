@@ -24,7 +24,7 @@ Each of these reads a property of a room, and with a second argument sets it. Th
 | [[%roomnote]] | Notes |
 | [[%roomflags]] | The user string (`UserStr`), where No Portal, No Recall and Maze are stored as words |
 | [[%roomint]] | The user number |
-| [[%roomload]] | The reload flags: 1 name, 2 description, 4 exits; aMUD adds 8 for MUD Room Number |
+| [[%roomload]] | The reload flags: 1 name, 2 description, 4 exits; azMUD adds 8 for MUD Room Number |
 | [[%roomcontents]] | Database-module contents |
 | [[%roomtype]] | Room type alone. See [Room types](room-types.md) |
 | [[%roomkind]] | cMUD's type and flags in one number: the type (1 to 63), +64 Force Entry, +128 Do Not Enter |
@@ -116,7 +116,7 @@ The mapper raises events that your settings can listen for. Their arguments are 
 
 When a move changes zone, things happen in this order: the room you left switches off its folder, the zone's folders change, `onZoneEnter` is raised, the new room's folder switches on, then `onRoomEnter`. The room scripts and zone scripts are described in [Room properties](room-properties.md#script) and [Editing the map](editing.md#zones-and-levels).
 
-`onWalkMaze`, `onWalkPause` and `onWalkResume` are aMUD's own. There is no built-in `onRoomInfo` event: some cMUD packages define one themselves and raise it from a GMCP trigger, and such packages work in aMUD as they are.
+`onWalkMaze`, `onWalkPause` and `onWalkResume` are azMUD's own. There is no built-in `onRoomInfo` event: some cMUD packages define one themselves and raise it from a GMCP trigger, and such packages work in azMUD as they are.
 
 A few ideas:
 
@@ -134,26 +134,26 @@ A few ideas:
 
 ## Lua
 
-Lua scripts get the `amud.map` library. It works from the session's current map.
+Lua scripts get the `azmud.map` library. It works from the session's current map.
 
 ```lua
-amud.map.available()  amud.map.current()        -- is there a map; the current room id or nil
-local r = amud.map.room()                       -- id, vnum, name, description, zone, x, y, z, shortname, notes, exits...
-amud.map.room(1234)   amud.map.find("temple")
-amud.map.path(1234)   amud.map.speedwalk(1234)  amud.map.walk(1234)
-amud.map.pathrooms(1234)                        -- room ids along the path
-amud.map.setroom(1234)                          -- move the marker
-amud.map.getprop(id, key)  amud.map.setprop(id, key, value)
-amud.map.getprop(id, "type")                    -- the type alone; "kind" is %roomkind with its bits
+azmud.map.available()  azmud.map.current()        -- is there a map; the current room id or nil
+local r = azmud.map.room()                       -- id, vnum, name, description, zone, x, y, z, shortname, notes, exits...
+azmud.map.room(1234)   azmud.map.find("temple")
+azmud.map.path(1234)   azmud.map.speedwalk(1234)  azmud.map.walk(1234)
+azmud.map.pathrooms(1234)                        -- room ids along the path
+azmud.map.setroom(1234)                          -- move the marker
+azmud.map.getprop(id, key)  azmud.map.setprop(id, key, value)
+azmud.map.getprop(id, "type")                    -- the type alone; "kind" is %roomkind with its bits
                                                 -- "forceentry", "pause", "donotenter": 1 or 0
-amud.map.kinds()                                -- {[number] = name}
-amud.map.setkind("shop", "red", 64)             -- add a type, or change the one of that name
-amud.map.removekind("shop")
-amud.map.kindprop("shop", "num")                -- name, num, color, desc, rooms
-amud.map.move("n")                              -- tell the mapper a command is sent
-amud.map.cancelmove()  amud.map.confirmmove()   -- like #NODIR and #OK
-amud.map.directions()                           -- the session's directions
-local l = amud.map.onchange(function(id) end)   -- the current room changed; l.cancel() stops it
+azmud.map.kinds()                                -- {[number] = name}
+azmud.map.setkind("shop", "red", 64)             -- add a type, or change the one of that name
+azmud.map.removekind("shop")
+azmud.map.kindprop("shop", "num")                -- name, num, color, desc, rooms
+azmud.map.move("n")                              -- tell the mapper a command is sent
+azmud.map.cancelmove()  azmud.map.confirmmove()   -- like #NODIR and #OK
+azmud.map.directions()                           -- the session's directions
+local l = azmud.map.onchange(function(id) end)   -- the current room changed; l.cancel() stops it
 ```
 
 A room's `exits` is a list of `{dir, command, to, door, locked, hidden}`. As with the commands, changing a room or its types needs Edit map on.

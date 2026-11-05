@@ -6,7 +6,7 @@ categories: [Sounds and programs]
 related: ["#PLAY", "#ALARM"]
 ---
 
-`#BEEP` plays aMUD's beep sound.
+`#BEEP` plays azMUD's beep sound.
 
 ## Parameters
 

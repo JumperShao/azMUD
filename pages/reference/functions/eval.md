@@ -53,4 +53,4 @@ Adds two colour numbers into one for [[#COLOR]].
 
 ## Differences from cMUD
 
-- Whole-number results are exact up to 2^63: `9007199254740992+1` is `9007199254740993`. cMUD 3.34 works them out in floating point once they pass 2^53 (`9007199254740992`), gives 0 past 2^63 and prints zeros after the 17th digit. aMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **Whole numbers beyond 2^53 lose digits** (`CmudBigNumbers`) on, and in a package that runs as cMUD.
+- Whole-number results are exact up to 2^63: `9007199254740992+1` is `9007199254740993`. cMUD 3.34 works them out in floating point once they pass 2^53 (`9007199254740992`), gives 0 past 2^63 and prints zeros after the 17th digit. azMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **Whole numbers beyond 2^53 lose digits** (`CmudBigNumbers`) on, and in a package that runs as cMUD.

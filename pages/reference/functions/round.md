@@ -39,4 +39,4 @@ Shows your health as a percentage with one decimal place.
 
 ## Differences from cMUD
 
-- The optional `decimals` argument is in cMUD's function table but not in its help text. aMUD supports it.
+- The optional `decimals` argument is in cMUD's function table but not in its help text. azMUD supports it.

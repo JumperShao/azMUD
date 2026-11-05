@@ -1,7 +1,7 @@
 # Threads and timing
 
 Most scripts run from start to end in a moment. Some need to pause: send a command, wait two seconds, send the next. A script
-that waits becomes a **thread**, and aMUD carries on with everything else while it waits.
+that waits becomes a **thread**, and azMUD carries on with everything else while it waits.
 
 ## #WAIT
 
@@ -19,7 +19,7 @@ This waits two seconds, then attacks.
 
 This attacks ten bears, five seconds apart.
 
-The wait does not freeze aMUD. The MUD's text keeps arriving, triggers keep firing, and you can type commands. The rest of
+The wait does not freeze azMUD. The MUD's text keeps arriving, triggers keep firing, and you can type commands. The rest of
 the script runs when the time is up.
 
 An alias with waits in it is the easiest way to space out a sequence of commands:
@@ -159,7 +159,7 @@ seconds on the clock are a multiple of 10. Alarms are settings: you can find the
 
 ## What blocks and what does not
 
-| This... | ...does not block aMUD | Notes |
+| This... | ...does not block azMUD | Notes |
 |---|---|---|
 | [[#WAIT]], [[#WAITFOR]], [[#WAITSIGNAL]], [[#WAITTHREAD]] | yes, it is a wait | the rest of the script runs later |
 | [[#PROMPT]], [[#PICK]], [[#YESNO]] and their functions | yes, it waits for the dialog | cancelling leaves the variable unchanged |
@@ -168,7 +168,7 @@ seconds on the clock are a multiple of 10. Alarms are settings: you can find the
 
 ### Long scripts
 
-A script that runs for more than about 50 milliseconds without waiting gives way to the rest of aMUD, so the window stays
+A script that runs for more than about 50 milliseconds without waiting gives way to the rest of azMUD, so the window stays
 usable and **Esc** can stop it. While it has given way, the MUD's incoming text is held until the script ends or reaches a
 real wait. This keeps a long loop from seeing the game change in the middle of its work. Timers, alarms and commands you
 type still run in the meantime.
@@ -177,7 +177,7 @@ If a long calculation should let the MUD's text through, put a `#WAIT 1` in the 
 
 ### Threads are cooperative
 
-Threads in aMUD take turns on one script thread. They switch at a wait, and when a long script gives way. Two threads never run
+Threads in azMUD take turns on one script thread. They switch at a wait, and when a long script gives way. Two threads never run
 at the same instant, so a short script that does not wait cannot be interrupted. Races can only happen across waits. This is
 more predictable than cMUD, where the same scripts could race at any time.
 

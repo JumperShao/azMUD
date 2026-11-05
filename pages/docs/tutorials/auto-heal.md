@@ -6,7 +6,7 @@ When your health drops below a threshold, drink a potion. It sounds like one lin
 
 ## What you need
 
-- aMUD open on a connected session. The steps use [Loopback Town](index.md#the-practice-world): its prompt is `<100hp 80m 120mv>`, and it answers `Huh?` to `quaff red`, which is how you can see the command was sent.
+- azMUD open on a connected session. The steps use [Loopback Town](index.md#the-practice-world): its prompt is `<100hp 80m 120mv>`, and it answers `Huh?` to `quaff red`, which is how you can see the command was sent.
 - On your own MUD, replace `quaff red` with the real command, and the prompt pattern with your prompt's shape (see the end of the tutorial).
 - [Your first trigger](your-first-trigger.md) first, if triggers are new to you.
 
@@ -62,7 +62,7 @@ On every prompt the trigger stores your health in `hp` and checks three things: 
     #SHOWPROMPT {<35hp 80m 120mv>}
     ```
 
-    `quaff red` is sent to the MUD. aMUD does not show the commands a trigger sends in the output, so you see no `quaff red` line, but Loopback Town answers `Huh?`, and that answer is the proof.
+    `quaff red` is sent to the MUD. azMUD does not show the commands a trigger sends in the output, so you see no `quaff red` line, but Loopback Town answers `Huh?`, and that answer is the proof.
 
     ![The MUD's answer to quaff red](../images/shots/tut-auto-heal-output.png){ .shot }
     *The output after the `#SHOWPROMPT`: the low prompt, the Huh? that answers the quaff red the trigger sent, and the normal prompt.*
@@ -87,7 +87,7 @@ You do not need a prompt pattern on a MUD with GMCP. A GMCP trigger runs wheneve
 #TRIGGER {^char\.vitals$} {#VAR hp %gmcp.char.vitals.hp;#IF (@hp < @healat and @healwait = 0 and @autoheal = 1) {quaff red;#VAR healwait 1;#ALARM {+10} {#VAR healwait 0}}} "" {gmcp|regex}
 ```
 
-Aardwolf sends `char.vitals` and IRE MUDs `Char.Vitals`; the pattern matches both. Some MUDs send only the values that changed, so the trigger can fire on a message that carries mana but not hp: `%gmcp.char.vitals.hp` still holds the last health, because aMUD keeps the merged data.
+Aardwolf sends `char.vitals` and IRE MUDs `Char.Vitals`; the pattern matches both. Some MUDs send only the values that changed, so the trigger can fire on a message that carries mana but not hp: `%gmcp.char.vitals.hp` still holds the last health, because azMUD keeps the merged data.
 
 ### Make it fit your MUD
 

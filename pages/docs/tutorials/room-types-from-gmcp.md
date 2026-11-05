@@ -6,7 +6,7 @@ A room type gives rooms of one kind a colour on the map: forest rooms green, wat
 
 ## What you need
 
-- aMUD open on a connected session with its map open. The steps use [Loopback Town](index.md#the-practice-world), whose GMCP room data names the terrain `city` for every room; on a real MUD such as Aardwolf the terrain changes from room to room, and so do the colours.
+- azMUD open on a connected session with its map open. The steps use [Loopback Town](index.md#the-practice-world), whose GMCP room data names the terrain `city` for every room; on a real MUD such as Aardwolf the terrain changes from room to room, and so do the colours.
 - **Edit map** switched on. Changing a room's type changes the map, and every change to the map needs it. (Map mode switches it on by itself.)
 - [Mapping a new area](mapping-a-new-area.md) first, if you have not used the map before.
 
@@ -18,7 +18,7 @@ A room type gives rooms of one kind a colour on the map: forest rooms green, wat
 
 2. Choose **Edit › Room Types…** in the map's menu. The dialog lists the map's room types. Click **Add Type** and fill in the boxes:
 
-    - **Number**: leave the number aMUD suggests (the next free one). The number is what scripts use, and a room's type is stored as it.
+    - **Number**: leave the number azMUD suggests (the next free one). The number is what scripts use, and a room's type is stored as it.
     - **Name**: `city`. GMCP names terrain, so this name must be the terrain exactly, though case does not matter.
     - **Room color**: `#5B8DB8`, a colour name, or a number.
 
@@ -43,7 +43,7 @@ A room type gives rooms of one kind a colour on the map: forest rooms green, wat
 
     [[%roomtype]] sets the type of a room, by name or number; the empty first argument means the room you are standing in. [[#CALL]] runs a function and throws its result away. The room you stand in is now filled with the city colour. Type `#SHOW %roomtype()` to read it back: the number of the type.
 
-    `%roomtype` sets the type and nothing else, whatever its number. cMUD's [[%roomkind]] reads a number of 64 or more as the room flags Force Entry (+64) and Do Not Enter (+128), so it can set only types 1 to 63 by number. That is why aMUD has the separate function.
+    `%roomtype` sets the type and nothing else, whatever its number. cMUD's [[%roomkind]] reads a number of 64 or more as the room flags Force Entry (+64) and Do Not Enter (+128), so it can set only types 1 to 63 by number. That is why azMUD has the separate function.
 
 ### Do it for every room, from GMCP
 
@@ -64,7 +64,7 @@ A room type gives rooms of one kind a colour on the map: forest rooms green, wat
 
 ### A cMUD package's way
 
-Some cMUD packages that colour rooms by terrain define an event of their own, often called `onRoomInfo`, and raise it from a GMCP trigger with [[#RAISEEVENT]]. aMUD has no built-in event of that name; the package's own trigger raises it. Its script has the same shape as above, with named parameters for the room and the GMCP data, for example:
+Some cMUD packages that colour rooms by terrain define an event of their own, often called `onRoomInfo`, and raise it from a GMCP trigger with [[#RAISEEVENT]]. azMUD has no built-in event of that name; the package's own trigger raises it. Its script has the same shape as above, with named parameters for the room and the GMCP data, for example:
 
 ```
 #CALL %roomtype($RoomKey, $RoomInfo.terrain)

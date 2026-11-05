@@ -41,7 +41,7 @@ A room is filled with its own colour if it has one, else its type's colour, else
 #SHOW %roomkindname(%roomtype())
 ```
 
-**GMCP terrain.** Many MUDs send a terrain with each room. aMUD reads it but does not turn it into a room type by itself, so you can decide what each terrain maps to. Make a type for each terrain once, with the same names as the MUD uses:
+**GMCP terrain.** Many MUDs send a terrain with each room. azMUD reads it but does not turn it into a room type by itself, so you can decide what each terrain maps to. Make a type for each terrain once, with the same names as the MUD uses:
 
 ```
 #ROOMKIND forest green
@@ -74,12 +74,12 @@ Reading these needs no Edit map. Changing them does.
 
 ## Why %roomkind only sets types 1 to 63
 
-[[%roomkind]] is cMUD's function, and aMUD keeps it as cMUD has it. In cMUD it carries more than the room's type:
+[[%roomkind]] is cMUD's function, and azMUD keeps it as cMUD has it. In cMUD it carries more than the room's type:
 
 * a number under 64 is the type;
 * 64 added means **Force Entry**, and 128 added means **Do Not Enter**.
 
-So `%roomkind(,66)` in cMUD means type 2 plus Force Entry, even if you meant your type 66, `inside`. aMUD does the same, so that your imported scripts behave as they did. A number of 64 or more sets the type to what is left under 64 and turns on the flags its 64 and 128 stand for. It does not turn a flag off: `%roomkind(,0)` clears both. A name, such as `%roomkind(,inside)`, sets the type of that name, whatever its number.
+So `%roomkind(,66)` in cMUD means type 2 plus Force Entry, even if you meant your type 66, `inside`. azMUD does the same, so that your imported scripts behave as they did. A number of 64 or more sets the type to what is left under 64 and turns on the flags its 64 and 128 stand for. It does not turn a flag off: `%roomkind(,0)` clears both. A name, such as `%roomkind(,inside)`, sets the type of that name, whatever its number.
 
 When a map has a room type numbered 64 or more, use [[%roomtype]] to set it. It sets only the type, and reads back as that number. The flags have functions of their own:
 
@@ -91,4 +91,4 @@ When a map has a room type numbered 64 or more, use [[%roomtype]] to set it. It 
 
 A script that passes [[%roomkind]] a number of 64 or more on a map that has a type of that very number gets a warning, once, pointing to [[%roomtype]].
 
-In Lua, `amud.map.getprop(id, "type")` is the type alone, and `"kind"` is cMUD's `%roomkind` with its bits. See [Scripting the mapper](scripting.md#lua).
+In Lua, `azmud.map.getprop(id, "type")` is the type alone, and `"kind"` is cMUD's `%roomkind` with its bits. See [Scripting the mapper](scripting.md#lua).

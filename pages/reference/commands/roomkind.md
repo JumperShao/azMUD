@@ -50,4 +50,4 @@ Lists every room type.
 
 ## Differences from cMUD
 
-- `#ROOMKIND` and `#UNROOMKIND` are aMUD's own. cMUD only edited room types in its map window.
+- `#ROOMKIND` and `#UNROOMKIND` are azMUD's own. cMUD only edited room types in its map window.

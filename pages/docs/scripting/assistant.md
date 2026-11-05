@@ -1,11 +1,11 @@
 # The Claude assistant
 
-aMUD can ask **Claude**, Anthropic's AI assistant, to write your scripts. You say what you want in plain words ("when I'm
+azMUD can ask **Claude**, Anthropic's AI assistant, to write your scripts. You say what you want in plain words ("when I'm
 hungry, eat bread from my bag") and Claude writes the aliases, triggers, macros, variables, event handlers, functions, buttons
-or alarms. It checks them with aMUD's own parser, tests them in a sandbox, and shows you the result as a proposal. Nothing
+or alarms. It checks them with azMUD's own parser, tests them in a sandbox, and shows you the result as a proposal. Nothing
 changes in your settings until you click Apply and Save.
 
-cMUD has nothing like it. aMUD only shows the assistant when it can find the Claude Code program on your computer.
+cMUD has nothing like it. azMUD only shows the assistant when it can find the Claude Code program on your computer.
 
 ![The Claude assistant pane with a proposed trigger](../images/shots/claude.png){ .shot }
 
@@ -47,15 +47,15 @@ The assistant runs through **Claude Code**, Anthropic's command-line program (`c
     Claude Code can also be installed with npm (`npm install -g @anthropic-ai/claude-code`).
 
 2. Open a terminal, run `claude`, and log in when it asks. Use your Claude account or the access Anthropic has given you.
-3. Start aMUD. It looks for `claude` once at startup, in your PATH, in your login shell's PATH and in the places the
+3. Start azMUD. It looks for `claude` once at startup, in your PATH, in your login shell's PATH and in the places the
    installers use (`~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and others). It looks again when you open the package
    editor.
 
-If you do not have Claude Code, aMUD shows no Claude button, no menu item and no Agents preferences page, and [[#CLAUDE]]
+If you do not have Claude Code, azMUD shows no Claude button, no menu item and no Agents preferences page, and [[#CLAUDE]]
 tells you it is not available.
 
 !!! note "Claude Code is Anthropic's program"
-    Using it is covered by Anthropic's terms and your own account with them. aMUD only starts it and talks to it.
+    Using it is covered by Anthropic's terms and your own account with them. azMUD only starts it and talks to it.
 
 ## Using the assistant
 
@@ -100,7 +100,7 @@ drops the proposal. Nothing changes before you click.
 
 A conversation goes on across messages until you start a new one, so "make it eat two" refers to what Claude just wrote. The title at
 the top lists this session's conversations (the most recent first) so you can go back to an earlier one, start a new one with
-the bubble button, or delete one. aMUD keeps up to 30 per session. The **...** menu sets the model and effort for the
+the bubble button, or delete one. azMUD keeps up to 30 per session. The **...** menu sets the model and effort for the
 current chat, and the line under the message box names the ones in use. **Cancel** stops Claude.
 
 ## Letting Claude look at your game
@@ -109,11 +109,11 @@ Claude works safely by default: it can read and test, and it can only act on you
 
 | Claude can... | Without asking |
 |---|---|
-| read aMUD's command reference and the Lua API | yes |
+| read azMUD's command reference and the Lua API | yes |
 | read your settings, with their scripts | yes |
 | read your variables (names and values) | yes |
 | read the recent output | yes, unless you turn it off |
-| check a script or a pattern with aMUD's parser | yes |
+| check a script or a pattern with azMUD's parser | yes |
 | test settings in a sandbox | yes. Nothing reaches your session or the MUD. |
 | send a line to the MUD | **no: you click Allow each time** |
 | run an alias, macro, button, event, function or script in your session | **no: you click Allow each time** |
@@ -170,9 +170,9 @@ Using the assistant sends information to Anthropic, through Claude Code. Read th
 - Lines shown while the MUD had input hidden (a password prompt) are replaced by a note. Text after `Password:` and your own
   typed line right after it are masked, and your saved password is masked wherever it appears, in the output and in
   simulations.
-- Claude has no shell, no file access and no web access. aMUD starts it in an empty folder of its own (`~/.aMUD/claude`) with
-  only aMUD's tools, so none of your files, projects or other Claude settings are used.
-- It talks to aMUD over a private connection that only the program aMUD started can use.
+- Claude has no shell, no file access and no web access. azMUD starts it in an empty folder of its own (`~/.azMUD/claude`) with
+  only azMUD's tools, so none of your files, projects or other Claude settings are used.
+- It talks to azMUD over a private connection that only the program azMUD started can use.
 
 Turn off the scrollback if your output holds things you do not want to share, such as private tells. Your own variables may hold
 names and details too: ask Claude for what it needs and nothing more.
@@ -184,7 +184,7 @@ Anthropic's own policies apply to what reaches it. See Anthropic's documentation
 - A turn is stopped after the timeout without a sign of life. Claude answers with at most 60 tool calls per message.
 - Ask for one thing at a time. Claude does well with "write a trigger for this line of output" and less well with a whole
   system in one message.
-- Review each proposal's script before you apply it. Claude checks the syntax with aMUD's parser, but you know your MUD.
+- Review each proposal's script before you apply it. Claude checks the syntax with azMUD's parser, but you know your MUD.
 - It tests with sample lines it makes up or reads from the scrollback. If a pattern depends on something odd, give it a real
   line.
 - For a large profile, Claude searches before it reads. If it seems to miss a setting, name the class or the setting.

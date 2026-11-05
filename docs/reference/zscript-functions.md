@@ -193,7 +193,7 @@ Predefined ("system") variables start with `%`, take no arguments, and are never
 | Variable | Source | Meaning |
 |---|---|---|
 | `%-1..%-99` | `#ALIAS`, "Aliases", "Introduction to Aliases/Events" | "Special parameters %-1 through %-99 are also defined which represent the parameter plus all text following it. Thus, %-1 contains all text following the alias. %-2 contains everything past the first parameter". Equivalent to `%params(n)`. They also work in events. |
-| `%0` | `#MXPTRIG`, "GMCP Support" | In an MXP trigger that fires on the closing tag, "%0 can be used to reference text between the opening and closing tags" (without embedded tags, unlike `%mxp.data`). In a GMCP trigger, "the raw string value received with the message. Should normally be a JSON string". In an ordinary (pattern) trigger, cMUD 3.34 gives the captured text: empty for a pattern without parentheses, `%1` for `^PT2 (*)$` (VERIFIED; with several captures aMUD joins them with spaces, UNVERIFIED). In an alias, the whole argument string. |
+| `%0` | `#MXPTRIG`, "GMCP Support" | In an MXP trigger that fires on the closing tag, "%0 can be used to reference text between the opening and closing tags" (without embedded tags, unlike `%mxp.data`). In a GMCP trigger, "the raw string value received with the message. Should normally be a JSON string". In an ordinary (pattern) trigger, cMUD 3.34 gives the captured text: empty for a pattern without parentheses, `%1` for `^PT2 (*)$` (VERIFIED; with several captures azMUD joins them with spaces, UNVERIFIED). In an alias, the whole argument string. |
 | `%gmcp` | "GMCP Support" (v3) | One large table that holds all received GMCP data: `%gmcp.package.message.key`, for example `%gmcp.Room.Info.name`. Inside GMCP triggers these are also set: `%gmcp.module` (main package name), `%gmcp.package` ("actually the subpackage"), `%gmcp.message`, `%gmcp.data` ("the data received for this package as a database variable/string list") and `%gmcp.olddata` ("the previous data for this message"). |
 | `%gmcp_errors` | "GMCP Support" (v3) | "If the data sent by the MUD does not parse as proper JSON, the raw string is stored within the %gmcp_errors.package.subpackage.message array." |
 | `$name` | Local variables, named arguments | Not a `%` variable, but created by `alias($a,...)`, `#FUNCTION f($a,...)`, `#EVENT e($a,...)`, trigger patterns `($name:wildcard)` and `%match`/`%regex` capture targets. |
@@ -309,7 +309,7 @@ Function names are case-insensitive: the help writes `%addItem`, `%delItem` and 
 
 **Returns:** the modified record (database variable/table).
 
-"Add a key-value pair to a record variable and return the modified record." The DB marks p3 as repeating (repeat=3), but cMUD 3.34 uses only the first pair: `%addkey("",Name,Zugg,Race,Dwarf)` is `Name=Zugg`, and `%addkey("A=1","B=2|C=3")` is `A=1` (VERIFIED). aMUD adds every pair, an aMUD extension (§5.1).
+"Add a key-value pair to a record variable and return the modified record." The DB marks p3 as repeating (repeat=3), but cMUD 3.34 uses only the first pair: `%addkey("",Name,Zugg,Race,Dwarf)` is `Name=Zugg`, and `%addkey("A=1","B=2|C=3")` is `A=1` (VERIFIED). azMUD adds every pair, an azMUD extension (§5.1).
 
 ### %alarm
 **Syntax:** `%alarm(pattern|id_, setTime_)`
@@ -420,7 +420,7 @@ DB description: "Retrieves the autohide state of a window." p2 is the "Optional 
 
 **Returns:** true if `s1` starts with `s2`. Related: `%ends`, `%left`, `%leftback`. Example: `#IF %begins(@row,"---=") {#SAY separator}`. Case-sensitive: `%begins("Hello","he")` is 0, and `%begins(x,"")` is 0 (VERIFIED in cMUD 3.34).
 
-**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk aMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise an empty prefix matches (`%begins(x,"")` is 1).
+**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk azMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise an empty prefix matches (`%begins(x,"")` is 1).
 
 ### %bitand
 **Syntax:** `%bitand(v1,v2)`
@@ -603,7 +603,7 @@ Note that the list spells `lightgrey` but `darkgray`, `dimgray`, `lightslategray
 
 **Returns:** `s` with ANSI colour codes converted to the user's Color Syntax notation. **[v3]**
 
-Example: "Assuming you have the Color Syntax set to represent ANSI red as ^FR", `%colorsyntax(%concat(%ansi(red), "Red text"))` gives `^FRRed text`. The Color Syntax is a preference (`%pref` ids `ColorSyntax`, `colsyx*`). UNVERIFIED: the default syntax characters. cMUD 3.34 as installed returns the text without colour codes (`Red text`), so aMUD's conversion is an extension (§5.1).
+Example: "Assuming you have the Color Syntax set to represent ANSI red as ^FR", `%colorsyntax(%concat(%ansi(red), "Red text"))` gives `^FRRed text`. The Color Syntax is a preference (`%pref` ids `ColorSyntax`, `colsyx*`). UNVERIFIED: the default syntax characters. cMUD 3.34 as installed returns the text without colour codes (`Red text`), so azMUD's conversion is an extension (§5.1).
 
 ### %comactive
 **Syntax:** `%comactive(objectname)`
@@ -648,7 +648,7 @@ Optional property arguments follow the name: `%comget(Outlook, "GetNamespace", "
 
 v3 warning: building a list string with `%concat("{","item1","|","item2","}")` "will create @list as a string variable and not as a stringlist". Use `%list` to convert. Also "Do NOT attempt to create a database variable using the concat function".
 
-**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk aMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise the result is always text (`%concat("00",5678)` is `005678`; cMUD 3.34 gives the number 5678, VERIFIED).
+**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk azMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise the result is always text (`%concat("00",5678)` is `005678`; cMUD 3.34 gives the number 5678, VERIFIED).
 
 ### %copy
 **Syntax:** `%copy(string,start,len)`
@@ -921,7 +921,7 @@ The help still uses it where it is needed:
 
 UNVERIFIED: whether "brackets" in that text means `(...)` or the zMUD `[...]` syntax, which another help article says was removed. The examples use `(...)`.
 
-**cMUD Compatibility:** cMUD 3.34 works out whole-number `+`, `-` and `*` in floating point past 2^53 and gives 0 past 2^63 (VERIFIED). aMUD is exact unless `CmudBigNumbers` is on or the script is in a package that runs as cMUD (language reference §5).
+**cMUD Compatibility:** cMUD 3.34 works out whole-number `+`, `-` and `*` in floating point past 2^53 and gives 0 past 2^63 (VERIFIED). azMUD is exact unless `CmudBigNumbers` is on or the script is in a package that runs as cMUD (language reference §5).
 
 ### %exec
 **Syntax:** `%exec(string)`
@@ -990,7 +990,7 @@ Example: with `#VAR zuggsoft "Zugg's virtual home."` and `#VAR email "zugg@zuggs
 **Returns:** "a list of records in a database whose first column contains the string s". "If view is specified, it is a string list whose first value is the name of the View to search, and optional second item is the two-character database name. Column is the name of the column to search instead of the first column and is optional. The string list that is returned is a list of record numbers with the database name attached."
 - DB: the column "Can also be a number representing the column to search".
 - Example: `%find("blue",Potions)` gives `8eq|20eq`.
-- With no database open, cMUD 3.34 returns "" and the script goes on (VERIFIED: `%find(b,"a|b")`). The other database functions (`%query`, `%numrec`, `%viewrec`, `%count`, `%dblist`, `%average`, `%stdev`, `%dbmax`, `%dbmin`) do the same in aMUD.
+- With no database open, cMUD 3.34 returns "" and the script goes on (VERIFIED: `%find(b,"a|b")`). The other database functions (`%query`, `%numrec`, `%viewrec`, `%count`, `%dblist`, `%average`, `%stdev`, `%dbmax`, `%dbmin`) do the same in azMUD.
 - Works in database offline mode. The equivalent command is `#FIND`: "If the first column is a number field, the number must match the #FIND argument exactly."
 
 ### %float
@@ -1061,7 +1061,7 @@ Example: with a file holding 1..99, one per line, `%grep(1,"[35]$")` = `3|5|13|1
 
 **DB params:** p1 WindowName (required) - "Name of window to return handle of, or the window number". DB flags: preexpand=2, repeat=-, app=0.
 
-**Returns:** the numeric window handle of the named window. "Used by plugins... System windows such as AutoMapper and Database are not detected by this function." DB: the argument may also be "the window number". OS-specific. aMUD has no window handles and gives 0, as cMUD 3.34 does for a window name it does not know.
+**Returns:** the numeric window handle of the named window. "Used by plugins... System windows such as AutoMapper and Database are not detected by this function." DB: the argument may also be "the window number". OS-specific. azMUD has no window handles and gives 0, as cMUD 3.34 does for a window name it does not know.
 
 ### %hexcolor
 **Syntax:** `%hexcolor(n)`
@@ -1077,7 +1077,7 @@ Example: with a file holding 1..99, one per line, `%grep(1,"[35]$")` = `3|5|13|1
 
 **Returns:** the decimal value of a hex string. `%hexnum("FF")` = 255. **[v3]** cMUD 3.34 counts a character that is not a hex digit as -1 and gives the low 32 bits, unsigned: `%hexnum(g)` is 4294967295, `%hexnum(xyz)` 4294967023, `%hexnum(12g)` 287, `%hexnum(1ffffffff)` 4294967295 (VERIFIED).
 
-**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk aMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise text that is not hex gives 0, and a `0x`, `$` or `#` prefix is allowed (cMUD 3.34 counts a non-hex character as -1 in 32 bits: `%hexnum(12g)` is 287, VERIFIED).
+**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk azMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise text that is not hex gives 0, and a `0x`, `$` or `#` prefix is allowed (cMUD 3.34 counts a non-hex character as -1 in 32 bits: `%hexnum(12g)` is 287, VERIFIED).
 
 ### %hexstr
 **Syntax:** `%hexstr(i)`
@@ -1124,7 +1124,7 @@ Examples:
 All parameters are ExpressionStore. UNVERIFIED: whether only the chosen branch is evaluated (section 1.4).
 Note: in `"%1"="darker"`, `%1` inside quotes is expanded in the help's own example, even though the help elsewhere says variable references are not expanded within quotes. UNVERIFIED: `%1..%99` inside quoted strings within expressions may be a special case, or the example predates the change.
 
-**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). aMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
+**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). azMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
 
 ### %insert
 **Syntax:** `%insert(item,string,start)`
@@ -1159,7 +1159,7 @@ Note: in `"%1"="darker"`, `%1` inside quotes is expanded in the help's own examp
 
 **DB params:** p1 ListRef (required) - "Database record to query"; p2 String (required) - "Key to search for". DB flags: preexpand=0, repeat=-, app=0.
 
-**Returns:** "the key number if the key exists in the record, otherwise returns zero (false)". "This function is not case-sensitive." Examples: `%iskey("1sa","Level")` (a database record number), `%iskey(@RecordVar,"abc")`. The key number is its 1-based position. In cMUD 3.34 it is the key's place in SuperObject's hash order instead (`%iskey("Name=Zugg|Level=20",level)` is 1; VERIFIED): a bug aMUD copies only with the cMUD Compatibility switch `CmudTableOrder` on (which also stores tables in that order), or in a package that runs as cMUD.
+**Returns:** "the key number if the key exists in the record, otherwise returns zero (false)". "This function is not case-sensitive." Examples: `%iskey("1sa","Level")` (a database record number), `%iskey(@RecordVar,"abc")`. The key number is its 1-based position. In cMUD 3.34 it is the key's place in SuperObject's hash order instead (`%iskey("Name=Zugg|Level=20",level)` is 1; VERIFIED): a bug azMUD copies only with the cMUD Compatibility switch `CmudTableOrder` on (which also stores tables in that order), or in a package that runs as cMUD.
 
 ### %ismember
 **Syntax:** `%ismember(s,list)`
@@ -1213,7 +1213,7 @@ Example: `%isvalue(@dbvar,"Dwarf")` = 2, and `%dbkey(@dbvar, %isvalue(@dbvar,"Dw
 - A string list gives a JSON array (see `%list`).
 - `db = %json("{""Level"":20,""Name"":""Zugg""}")` then `@db.Name` = `Zugg`. Quotes are doubled only when the JSON is written literally in a script.
 
-UNVERIFIED: how cMUD tells the two modes apart. p1 is a String kind, so it probably checks whether the value is already a list/table or parses as JSON text. cMUD 3.34 as installed returned its input unchanged for both forms (`%json("a|b")` is `a|b`), so aMUD's conversion is an extension (§5.1). The help says `%json(@s)` of a plain string that contains `|` "shows that the variable is still a normal literal string", so a plain string gives its JSON string form.
+UNVERIFIED: how cMUD tells the two modes apart. p1 is a String kind, so it probably checks whether the value is already a list/table or parses as JSON text. cMUD 3.34 as installed returned its input unchanged for both forms (`%json("a|b")` is `a|b`), so azMUD's conversion is an extension (§5.1). The help says `%json(@s)` of a plain string that contains `|` "shows that the variable is still a normal literal string", so a plain string gives its JSON string form.
 
 ### %lastdir
 **Syntax:** `%lastdir()`
@@ -1411,7 +1411,7 @@ The DB description says "Returns 1 if the string matches". The help says it retu
 
 **Returns:** "a modulus b. This is the remainder after dividing a by b." `%mod(8,3)` = 2 and `%mod(8,4)` = 0. The same operation as the `\` operator (`%i\2`). UNVERIFIED: the sign of the result for negative operands, and whether division by zero gives an error.
 
-**cMUD Compatibility:** cMUD 3.34 gives 0 for `%mod(a,0)` (VERIFIED). aMUD raises "division by zero" unless `CmudDivideByZero` is on or the script is in a package that runs as cMUD.
+**cMUD Compatibility:** cMUD 3.34 gives 0 for `%mod(a,0)` (VERIFIED). azMUD raises "division by zero" unless `CmudDivideByZero` is on or the script is in a package that runs as cMUD.
 
 ### %mss
 **Syntax:** `%mss(expression_, language_)`
@@ -1523,7 +1523,7 @@ The DB adds optional p2, a delimiter ("Optional delimiter between items in list"
 - The DB adds p3: "If not omitted and non zero, multiple delimeters are compressed." UNVERIFIED.
 - With the default delimiter the text is trimmed and every single space separates: `%numwords("a b  c")` is 4 and `%numwords(" a b")` is 2 (VERIFIED in cMUD 3.34).
 
-**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk aMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise a run of spaces is one separator (`%numwords("a b  c")` is 3; cMUD 3.34 gives 4, VERIFIED).
+**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk azMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise a run of spaces is one separator (`%numwords("a b  c")` is 3; cMUD 3.34 gives 4, VERIFIED).
 
 ### %numzones
 **Syntax:** `%numzones()`
@@ -1601,7 +1601,7 @@ zMUD used `%%1` for this. Related: `%exp`.
 
 **DB params:** p1 String (required) - "Path to expand". DB flags: preexpand=0, repeat=-, app=1.
 
-**Returns:** the speedwalk path as a string list. `%pathexpand("3nwe;open door;n")` = `n|n|n|w|e|open door|n`. Semicolon-separated commands become separate items. Speedwalk syntax: an optional count of up to 999 per direction, and commands embedded in `(...)` (from "Paths"). A later segment's leading `.(command)` is kept as it is: `%pathexpand(.3n;.(port aylor)2e)` = `n|n|n|.(port aylor)|e|e` (VERIFIED in cMUD 3.34). Walking such a path in aMUD sends `port aylor`.
+**Returns:** the speedwalk path as a string list. `%pathexpand("3nwe;open door;n")` = `n|n|n|w|e|open door|n`. Semicolon-separated commands become separate items. Speedwalk syntax: an optional count of up to 999 per direction, and commands embedded in `(...)` (from "Paths"). A later segment's leading `.(command)` is kept as it is: `%pathexpand(.3n;.(port aylor)2e)` = `n|n|n|.(port aylor)|e|e` (VERIFIED in cMUD 3.34). Walking such a path in azMUD sends `port aylor`.
 
 ### %pathfrom
 **Syntax:** `pathfrom(_vNum_, ToKey)` (sic)
@@ -1899,7 +1899,7 @@ Return or set the room description. `#SHOW %roomdesc()` shows the current room's
 ### %roomdonotenter
 **Syntax:** `%roomdonotenter(room[, 0|1])`
 
-aMUD's: 1 when the room is Do Not Enter (paths avoid it unless it is where they go; stored as its cost, 2147483647, as cMUD does); a second argument sets or clears it (needs Edit map). `%roomkind`'s +128.
+azMUD's: 1 when the room is Do Not Enter (paths avoid it unless it is where they go; stored as its cost, 2147483647, as cMUD does); a second argument sets or clears it (needs Edit map). `%roomkind`'s +128.
 
 ### %roomexit
 **Syntax:** `%roomexit(_vNum,exitlist_)`
@@ -1918,7 +1918,7 @@ Return or set the user-defined flags for the room. "The flags are a string value
 ### %roomforceentry
 **Syntax:** `%roomforceentry(room[, 0|1])`
 
-aMUD's: 1 when the room is Force Entry (a move into it is accepted without waiting for its room text; cMUD's room flag bit 4); a second argument sets or clears it (needs Edit map). `%roomkind`'s +64.
+azMUD's: 1 when the room is Force Entry (a move into it is accepted without waiting for its room text; cMUD's room flag bit 4); a second argument sets or clears it (needs Edit map). `%roomkind`'s +64.
 
 ### %roomid
 **Syntax:** `%roomid(_vNum,name_)`
@@ -1941,7 +1941,7 @@ Return or set "the user-defined integer value for the room". **[v3]**
 
 **Returns:** "the database key for specified room. If no parameter is supplied it returns the key for the currently selected room. The first parameter is vNum irregardless of roomode."
 
-Online KB revision (added from the online KB, k=2368, Dec 2010): with no parameter it returns the key for "the current location marker", not the selected room. aMUD already does this (an empty or -1 room means the scripting location's room).
+Online KB revision (added from the online KB, k=2368, Dec 2010): with no parameter it returns the key for "the current location marker", not the selected room. azMUD already does this (an empty or -1 room means the scripting location's room).
 
 DB details:
 - p1: "(-1 or missing for current room) (can also be the short name of a room)".
@@ -1954,7 +1954,7 @@ DB details:
 
 Return or set "the type of the room". "Add 128 to set Do Not Enter flag... Custom room types can be defined using zMapper." DB: "64 for a ForceEntry room 128 for a DoNotEnter room". v3 lets you set room types directly from cMUD.
 
-**aMUD:** as cMUD: a name is the map's room type of that name; a number under 64 is the type; any other number is the type plus 64 (Force Entry) and 128 (Do Not Enter), which it sets; `%roomkind(,0)` clears both. Reading returns the type plus 64 and 128 for the flags. Those bits leave `%roomkind` only the types 1-63 (cMUD read the user's `%roomkind(,66)`, meant for type 66 `inside`, as Force Entry + type 2), so aMUD has a function for each part:
+**azMUD:** as cMUD: a name is the map's room type of that name; a number under 64 is the type; any other number is the type plus 64 (Force Entry) and 128 (Do Not Enter), which it sets; `%roomkind(,0)` clears both. Reading returns the type plus 64 and 128 for the flags. Those bits leave `%roomkind` only the types 1-63 (cMUD read the user's `%roomkind(,66)`, meant for type 66 `inside`, as Force Entry + type 2), so azMUD has a function for each part:
 - `%roomtype(room[, type])`: the type alone, by number or name, any number the map has (a room of type 64 or more reads as its type from `%roomkind` too);
 - `%roomforceentry(room[, 0|1])`, `%roompause(room[, 0|1])`, `%roomdonotenter(room[, 0|1])`: the flags.
 
@@ -1963,27 +1963,27 @@ A script that passes `%roomkind` 64 or more on a map that has a room type of tha
 ### %roomkindcolor
 **Syntax:** `%roomkindcolor(type[, color])`
 
-aMUD's: a room type's fill colour (TColor; 536870911 = none). The type is its number or its name. A second argument sets it: a colour name, `#RRGGBB` or a number; empty: none (needs Edit map). See `%roomkinds`.
+azMUD's: a room type's fill colour (TColor; 536870911 = none). The type is its number or its name. A second argument sets it: a colour name, `#RRGGBB` or a number; empty: none (needs Edit map). See `%roomkinds`.
 
 ### %roomkinddesc
 **Syntax:** `%roomkinddesc(type[, text])`
 
-aMUD's: a room type's description; a second argument sets it (needs Edit map). See `%roomkinds`.
+azMUD's: a room type's description; a second argument sets it (needs Edit map). See `%roomkinds`.
 
 ### %roomkindname
 **Syntax:** `%roomkindname(type[, name])`
 
-aMUD's: a room type's name (`%roomkindname(64)` → `shop`); a second argument renames it (needs Edit map; a name another type has is refused). See `%roomkinds`.
+azMUD's: a room type's name (`%roomkindname(64)` → `shop`); a second argument renames it (needs Edit map; a name another type has is refused). See `%roomkinds`.
 
 ### %roomkindnum
 **Syntax:** `%roomkindnum(type[, number])`
 
-aMUD's: a room type's number, what `%roomkind` sets (`%roomkindnum(shop)` → `64`; -1 when there is none). A second argument renumbers it, its rooms with it (needs Edit map; a number already used, or below 1, is refused). See `%roomkinds`.
+azMUD's: a room type's number, what `%roomkind` sets (`%roomkindnum(shop)` → `64`; -1 when there is none). A second argument renumbers it, its rooms with it (needs Edit map; a number already used, or below 1, is refused). See `%roomkinds`.
 
 ### %roomkinds
 **Syntax:** `%roomkinds()`
 
-aMUD's: the map's room types (`KindTbl`, which cMUD could only edit in zMapper) as a database variable, number=name: `%db(%roomkinds(), 64)` is type 64's name, and `#LOOPDB %roomkinds() {...}` goes through them. `%roomkindname`, `%roomkindnum`, `%roomkindcolor` and `%roomkinddesc` read and change one type; `#ROOMKIND name [color] [number]` adds one (or changes the one of that name) and `#UNROOMKIND type` removes one (its rooms become type 0); Edit › Room Types is the same in a dialog. Changing types needs Edit map, as every change to the map does; reading does not.
+azMUD's: the map's room types (`KindTbl`, which cMUD could only edit in zMapper) as a database variable, number=name: `%db(%roomkinds(), 64)` is type 64's name, and `#LOOPDB %roomkinds() {...}` goes through them. `%roomkindname`, `%roomkindnum`, `%roomkindcolor` and `%roomkinddesc` read and change one type; `#ROOMKIND name [color] [number]` adds one (or changes the one of that name) and `#UNROOMKIND type` removes one (its rooms become type 0); Edit › Room Types is the same in a dialog. Changing types needs Edit map, as every change to the map does; reading does not.
 
 ### %roomlink
 **Syntax:** `%roomlink(_vNum _,direction _,value_)`
@@ -2054,7 +2054,7 @@ DB: "Retrieve/change number of objects in a room on the map". **[zMUD compat]** 
 ### %roompause
 **Syntax:** `%roompause(room[, 0|1])`
 
-aMUD's: 1 when the room is "Pause when speedwalking" (a walk that reaches it pauses there until `#STEP`; cMUD's room flag bit 512); a second argument sets or clears it (needs Edit map).
+azMUD's: 1 when the room is "Pause when speedwalking" (a walk that reaches it pauses there until `#STEP`; cMUD's room flag bit 512); a second argument sets or clears it (needs Edit map).
 
 ### %roomportal
 **Syntax:** `%roomportal(_vNum_ ,exitname _,value,zone_)`
@@ -2072,7 +2072,7 @@ Examples:
 ### %roomtype
 **Syntax:** `%roomtype(room[, type])`
 
-aMUD's: the room's type alone (the map's `KindTbl`, any number; never Force Entry or Do Not Enter, unlike `%roomkind`). A second argument sets it, by number or name: a name is matched with the map's types regardless of case (`%roomtype(, Shop)` sets type 64 `shop`); a type the map does not have is refused, with a warning, and returns -1 (`#ROOMKIND` adds one). Needs Edit map to set. `%roomkindname(%roomtype())` is the room's type name.
+azMUD's: the room's type alone (the map's `KindTbl`, any number; never Force Entry or Do Not Enter, unlike `%roomkind`). A second argument sets it, by number or name: a name is matched with the map's types regardless of case (`%roomtype(, Shop)` sets type 64 `shop`); a type the map does not have is refused, with a warning, and returns -1 (`#ROOMKIND` adds one). Needs Edit map to set. `%roomkindname(%roomtype())` is the room's type name.
 
 **Example** (GMCP's terrain as the room's type): `#call %roomtype($RoomKey, $RoomInfo.terrain)`
 
@@ -2200,7 +2200,7 @@ Example: `db = %sqldb("MyDB", "dbname", "mysql", "server.com", 3305)`, then `db.
 
 **Returns:** `s` with internal quotes removed. **[compat]**
 
-"This is provided for backwards compatibility with older versions of CMUD. In older versions, internal quotes passed to functions were automatically removed. In newer versions, only the outside quotes are removed." See section 1.2 for the `@test("@a"@a"@a")` example. cMUD 3.34: `%stripq("a""b")` is `a"b`; aMUD removes surrounding quotes and undoubles the quotes inside them, and leaves a quote that is part of the text.
+"This is provided for backwards compatibility with older versions of CMUD. In older versions, internal quotes passed to functions were automatically removed. In newer versions, only the outside quotes are removed." See section 1.2 for the `@test("@a"@a"@a")` example. cMUD 3.34: `%stripq("a""b")` is `a"b`; azMUD removes surrounding quotes and undoubles the quotes inside them, and leaves a quote that is part of the text.
 
 ### %subchar
 **Syntax:** `%subchar(string,oldlist_,newlist_)`
@@ -2240,7 +2240,7 @@ The help text for the `\n` example is internally inconsistent. It shows `"\n \z"
 - `(?MEMBER:ref)`: "gives the position in a list of alternates that was matched for the reference". It is like `%ismember`. `%subregex("abcdef","(a|b|d|e)","(?MEMBER:1)")` = `12c34f`.
 - `(?LIST:ref)`: "a | seperated list of every match for that reference".
 - **Instancing**: any reference can be followed by `:instance`, either absolute or relative. `\'1:7'` is capture 1 on the 7th match. `(?MEMBER:3:-1)` is the previous match. `(?LIST:x:+1)` is the next match. `$` means the final match instance, as in `(?LIST:7:$)`.
-- **Conditionals** (the help's; cMUD 3.34 as installed leaves `(?...)` constructs in the result as written, so aMUD's support is an extension, §5.1): `(?(ref)true|false)` is true "when the reference was captured on the specific instance". The instance counter can be tested directly: `(?(>7)true)`, `(?(!=4)true|false)`. `(?($)...)` and `(?(^)...)` place text at the end or start of the returned string, for example `(?($)(?LIST:4))`. `(?(^)(?LIST:4))` gives nothing because the list is still empty at that point; use `(?(^)(?LIST:4:$))`.
+- **Conditionals** (the help's; cMUD 3.34 as installed leaves `(?...)` constructs in the result as written, so azMUD's support is an extension, §5.1): `(?(ref)true|false)` is true "when the reference was captured on the specific instance". The instance counter can be tested directly: `(?(>7)true)`, `(?(!=4)true|false)`. `(?($)...)` and `(?(^)...)` place text at the end or start of the returned string, for example `(?($)(?LIST:4))`. `(?(^)(?LIST:4))` gives nothing because the list is still empty at that point; use `(?(^)(?LIST:4:$))`.
 
 ### %sum
 **Syntax:** `%sum(column_,view_)`
@@ -2259,7 +2259,7 @@ The help text for the `\n` example is internally inconsistent. It shows `"\n \z"
 Example: with `a=10`, `%switch(@a=1,"a is one",@a < 0,"a is negative",@a=10,"a is ten",@a >= 10,"a is ge ten")` = `a is ten`.
 "Note that you can implement an "else" clause at the end by using an expression of "1" or true." UNVERIFIED: the result when nothing matches (presumably empty).
 
-**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). aMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
+**cMUD Compatibility:** cMUD 3.34 tests only the low 32 bits of a whole-number condition (4294967296 is false; VERIFIED). azMUD tests all 64 bits unless `CmudTruth32` is on or the script is in a package that runs as cMUD (language reference §5.1).
 
 ### %threadid
 **Syntax:** `%threadid(_name_)`
@@ -2360,14 +2360,14 @@ Online KB revision (added from the online KB, k=3039, Apr 2011): the online arti
 - `u.PostParams("name") = zugg` and `u.PostParams("key") = value`, then `s = @u.Post`
 - `u = %url("http://www.whatever.com/script.php?arg=value")`, then `#SHOW @u.Params("arg")` displays `value`
 
-aMUD status: both forms work: `@u.Params("arg")` returns that key (or the item at that index), `u.PostParams("name") = zugg` sets one key, and `@u.PostParams.name = zugg` still works.
+azMUD status: both forms work: `@u.Params("arg")` returns that key (or the item at that index), `u.PostParams("name") = zugg` sets one key, and `@u.PostParams.name = zugg` still works.
 
 ### %vartype
 **Syntax:** `%vartype(varname_,type_)`
 
 **DB params:** p1 String (required) - "Name of the variable to test. Do not include the @"; p2 Expression (optional) - "Optional value to set the variable to the specified type.". DB flags: preexpand=0, repeat=0, app=0.
 
-**Returns:** the current type of a variable. With `type`, the variable is changed to that type. "Do not include the @ character in the name of the variable." **[new in cMUD]** cMUD 3.34 returns the type's **name**, in lower case as its XML files write it, not the number: `auto`, `literal`, `record` (VERIFIED), and by the same table `integer`, `string`, `stringlist`, `array`, `float`, `com`; "" when there is no such variable. aMUD sets a type from its number or its name.
+**Returns:** the current type of a variable. With `type`, the variable is changed to that type. "Do not include the @ character in the name of the variable." **[new in cMUD]** cMUD 3.34 returns the type's **name**, in lower case as its XML files write it, not the number: `auto`, `literal`, `record` (VERIFIED), and by the same table `integer`, `string`, `stringlist`, `array`, `float`, `com`; "" when there is no such variable. azMUD sets a type from its number or its name.
 
 Types:
 - 0 Autotype
@@ -2438,7 +2438,7 @@ Example: `a=1`, then `#CALL %vartype(a,7)` makes `@a` floating point, so `(@a/2)
 
 **Returns:** "the nth word of string, delimited by string delimiter (if delimiter is missing, a space is used)". `%word("abc defg hijk lm",3)` = `hijk` and `%word("This, is a, test.",2,", ")` = `is a`. The DB marks `n` as required. UNVERIFIED: the default when `n` is omitted (presumably 1). Every single space separates: `%word("a  b",2)` is empty (VERIFIED in cMUD 3.34).
 
-**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk aMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise a run of spaces is one separator (`%word("a  b",2)` is `b`; cMUD 3.34 gives "", VERIFIED).
+**cMUD Compatibility:** the cMUD 3.34 behaviour above is a quirk azMUD copies only with the switch `CmudStringQuirks` on (or in a package that runs as cMUD). Otherwise a run of spaces is one separator (`%word("a  b",2)` is `b`; cMUD 3.34 gives "", VERIFIED).
 
 ### %write
 **Syntax:** `%write(filenum,string_,recnum_)`
@@ -2512,18 +2512,18 @@ These points matter when running scripts imported from zMUD `.MUD` files. They a
 
 ### 5.0 Results with no map or database open (VERIFIED in cMUD 3.34)
 
-- The mapper's room, zone and walk functions give "" while no map is open, not -1 or 0: `%roomnum()`, `%roomkey`, `%roomvnum`, `%roomlink`, `%roomexit`, `%numrooms`, `%numzones`, `%zonenum`, `%zonevnum`, `%portal`, `%walkactive()`, `%walkconfirm()`, `%walkmode`, `%walkroom`, `%destroom`, `%nextroom`, `%inwalk`, `%roommode`, `%parsemode`. The path functions (`%pathexpand`, `%pathcompress`, `%pathreverse`, `%reversedir`) work without a map. aMUD's walk functions also answer during a slow walk of a speedwalk, which needs no map.
+- The mapper's room, zone and walk functions give "" while no map is open, not -1 or 0: `%roomnum()`, `%roomkey`, `%roomvnum`, `%roomlink`, `%roomexit`, `%numrooms`, `%numzones`, `%zonenum`, `%zonevnum`, `%portal`, `%walkactive()`, `%walkconfirm()`, `%walkmode`, `%walkroom`, `%destroom`, `%nextroom`, `%inwalk`, `%roommode`, `%parsemode`. The path functions (`%pathexpand`, `%pathcompress`, `%pathreverse`, `%reversedir`) work without a map. azMUD's walk functions also answer during a slow walk of a speedwalk, which needs no map.
 - The database functions (`%find`, `%query`, `%numrec`, `%viewrec`, `%count`, `%dblist`, `%average`, `%stdev`, `%dbmax`, `%dbmin`, `%sum`) give "" while no database is open, and the script goes on.
 
-### 5.1 aMUD functions and forms that cMUD 3.34 does not have
+### 5.1 azMUD functions and forms that cMUD 3.34 does not have
 
-A run of the same scripts through cMUD 3.34 and aMUD (October 2026) showed these aMUD additions. A script that uses them does not run the same way in cMUD.
+A run of the same scripts through cMUD 3.34 and azMUD (October 2026) showed these azMUD additions. A script that uses them does not run the same way in cMUD.
 
-- `%reverse(s)` (reverses a string), `%trunc(n)` (zMUD's name for `%int`), `%date`, `%connected` and aMUD's other extensions: not functions in cMUD 3.34, where a line that uses one does not compile.
-- `%json`: cMUD 3.34 returns its argument unchanged; aMUD converts to and from JSON as the v3 help describes.
-- `%addkey` with several `key,value` pairs: cMUD 3.34 uses only the first pair; aMUD adds them all.
+- `%reverse(s)` (reverses a string), `%trunc(n)` (zMUD's name for `%int`), `%date`, `%connected` and azMUD's other extensions: not functions in cMUD 3.34, where a line that uses one does not compile.
+- `%json`: cMUD 3.34 returns its argument unchanged; azMUD converts to and from JSON as the v3 help describes.
+- `%addkey` with several `key,value` pairs: cMUD 3.34 uses only the first pair; azMUD adds them all.
 - `%subregex` `(?...)` conditionals and `(?LIST)`/`(?INSTANCE)` symbols: cMUD 3.34 leaves them in the result as written.
-- `%colorsyntax`: cMUD 3.34 returns the text without its colour codes; aMUD writes the Color Syntax codes.
+- `%colorsyntax`: cMUD 3.34 returns the text without its colour codes; azMUD writes the Color Syntax codes.
 
 ---
 

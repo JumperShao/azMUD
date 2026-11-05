@@ -6,7 +6,7 @@ In a busy fight, tells and channel talk scroll your room descriptions away. A na
 
 ## What you need
 
-- aMUD open on a connected session. The tutorial uses [Loopback Town](index.md#the-practice-world) and [[#SHOW]] to make the MUD "send" chat. On a real MUD, your channels will do it for you.
+- azMUD open on a connected session. The tutorial uses [Loopback Town](index.md#the-practice-world) and [[#SHOW]] to make the MUD "send" chat. On a real MUD, your channels will do it for you.
 - Having made [your first trigger](your-first-trigger.md) helps, but is not required.
 
 ## Steps

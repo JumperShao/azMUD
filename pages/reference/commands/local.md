@@ -39,4 +39,4 @@ Uses a local as a running total. Shows 15.
 
 ## Differences from cMUD
 
-- aMUD also accepts the names without `$` and separated by commas.
+- azMUD also accepts the names without `$` and separated by commas.

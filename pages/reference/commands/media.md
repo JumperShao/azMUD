@@ -14,7 +14,7 @@ related: ["#PLAY", "#BEEP"]
 |---|---|
 | `command` | What to do with the sound. |
 
-The commands that aMUD acts on:
+The commands that azMUD acts on:
 
 | Command | Effect |
 |---|---|
@@ -25,4 +25,4 @@ The commands that aMUD acts on:
 
 ## Differences from cMUD
 
-- cMUD also takes `back`, `eject`, `next`, `prev` and `step`, for CD and video devices; files have no tracks or frames, so aMUD ignores them.
+- cMUD also takes `back`, `eject`, `next`, `prev` and `step`, for CD and video devices; files have no tracks or frames, so azMUD ignores them.

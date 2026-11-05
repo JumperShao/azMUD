@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AzMud.App.ViewModels"
+             xmlns:v="using:AzMud.App.Views"
+             x:Class="AzMud.App.Views.SettingDestinationPicker"
+             x:DataType="vm:DestinationPickerViewModel">
+  <!--
+    The package editor tree menu's Copy to / Move to picker (cMUD's): the session's and the packages' modules and classes,
+    ✓ OK and ✕ Cancel at the bottom. Shown inside the item's submenu (PackageEditorTreeMenu).
+  -->
+  <UserControl.Styles>
+    <Style Selector="TreeView#Destinations PathIcon">
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="Foreground" Value="{DynamicResource ToolbarIconBrush}" />
+    </Style>
+    <Style Selector="StackPanel.pickerButtons PathIcon">
+      <Setter Property="Width" Value="11" />
+      <Setter Property="Height" Value="11" />
+    </Style>
+  </UserControl.Styles>
+  <DockPanel Width="290" Margin="4">
+    <TextBlock DockPanel.Dock="Top" Classes="detail" Text="{Binding Title}" Margin="4,0,4,6" TextTrimming="CharacterEllipsis" />
+    <StackPanel DockPanel.Dock="Bottom" Classes="pickerButtons" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6" Margin="0,8,0,0">
+      <Button Name="OkButton" Classes="accent" Command="{Binding OkCommand}" ToolTip.Tip="Copy or move the setting to the place picked (then Save)">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <PathIcon Data="{StaticResource EditorIconSave}" />
+          <TextBlock Text="OK" />
+        </StackPanel>
+      </Button>
+      <Button Name="CancelButton" Command="{Binding CancelCommand}">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <PathIcon Data="{StaticResource EditorIconCancel}" />
+          <TextBlock Text="Cancel" />
+        </StackPanel>
+      </Button>
+    </StackPanel>
+    <Border BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="1" CornerRadius="3">
+      <TreeView Name="Destinations" ItemsSource="{Binding Roots}" SelectedItem="{Binding Selected}" MinHeight="140" MaxHeight="320"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <TreeView.Styles>
+          <Style Selector="TreeViewItem" x:DataType="vm:DestinationViewModel">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="2,0" />
+          </Style>
+        </TreeView.Styles>
+        <TreeView.ItemTemplate>
+          <TreeDataTemplate DataType="vm:DestinationViewModel" ItemsSource="{Binding Children}">
+            <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent">
+              <PathIcon Data="{Binding IconKey, Converter={x:Static v:EditorIconConverter.Instance}}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+            </StackPanel>
+          </TreeDataTemplate>
+        </TreeView.ItemTemplate>
+      </TreeView>
+    </Border>
+  </DockPanel>
+</UserControl>

@@ -2,7 +2,7 @@
 
 Preferences hold the options for the whole program and for each session: fonts, colours, scripting switches, networking, logging and more. The window follows cMUD's, so cMUD users will find the options in the places they remember, and every option keeps cMUD's `%pref` name where cMUD has one.
 
-Open it with **Options › General…**, or with **Prefs** on the toolbar. On macOS it is also **aMUD › Preferences…** (++cmd+comma++). On Windows and Linux ++ctrl+comma++ opens it too.
+Open it with **Options › General…**, or with **Prefs** on the toolbar. On macOS it is also **azMUD › Preferences…** (++cmd+comma++). On Windows and Linux ++ctrl+comma++ opens it too.
 
 ![Preferences with the search box](../images/shots/preferences.png){ .shot }
 
@@ -75,14 +75,14 @@ The list on the left has these categories. Each category's pages are the tabs ac
 
 The look of the output is spread over a few pages:
 
-- **Styles › Session** has the output font and size, the default text and background colours, the colour for aMUD's own messages, and line spacing.
+- **Styles › Session** has the output font and size, the default text and background colours, the colour for azMUD's own messages, and line spacing.
 - **Session › Scrollback** has how many lines to keep, the split scrolling, and timestamps.
 - **Session › Word wrap** has automatic wrapping and a fixed wrap column.
 - **User Interface › Window options** has the theme: Dark (the default), Light, or Follow the system.
 
 ### Colours and the ANSI palette
 
-**ANSI Colors** sets the sixteen foreground and eight background colours the MUD's ANSI codes use. **Styles › Schemes** is aMUD's own page for colour schemes: pick one, or save the colours shown under a name with **Save as Scheme**.
+**ANSI Colors** sets the sixteen foreground and eight background colours the MUD's ANSI codes use. **Styles › Schemes** is azMUD's own page for colour schemes: pick one, or save the colours shown under a name with **Save as Scheme**.
 
 ### Fonts
 
@@ -94,9 +94,9 @@ The output font is under **Styles › Session**. The command line, the status wi
 
 **General Scripting** has the other switches for the scripting engine.
 
-**cMUD Compatibility** lists cMUD 3.34 bugs that aMUD does not copy, each with a switch to turn the cMUD behaviour on
+**cMUD Compatibility** lists cMUD 3.34 bugs that azMUD does not copy, each with a switch to turn the cMUD behaviour on
 for this session, for scripts that were written around it. All are off by default. A package loaded from a cMUD file
-runs with all of them on until aMUD saves it; its Package Properties can set it to cMUD or aMUD behaviour. See
+runs with all of them on until azMUD saves it; its Package Properties can set it to cMUD or azMUD behaviour. See
 [Breaking changes](../scripting/breaking-changes.md#by-design) for the list.
 
 ### Network
@@ -106,7 +106,7 @@ runs with all of them on until aMUD saves it; its Package Properties can set it 
 - the connect timeout (30 seconds by default);
 - **Auto reconnect**, its retry intervals and the number of tries;
 - "Connect with TLS (encrypted)";
-- on macOS, how aMUD reaches saved passwords in the Keychain.
+- on macOS, how azMUD reaches saved passwords in the Keychain.
 
 **Network › Proxy server** sets up a SOCKS4, SOCKS5 or telnet proxy. Its passwords are stored in your system's credential store, like session passwords.
 
@@ -124,4 +124,4 @@ The mapper's options are not in Preferences. **Options › Map Preferences…** 
 
 ## Where preferences are stored
 
-Program-wide values are in `aMUD.json` in your settings folder (see [Where your settings live](installing.md#where-your-settings-live)). A session's own values are in its `session.amud.json`. Scripts can read and change them too, with the [[%pref]] function.
+Program-wide values are in `azMUD.json` in your settings folder (see [Where your settings live](installing.md#where-your-settings-live)). A session's own values are in its `session.azmud.json`. Scripts can read and change them too, with the [[%pref]] function.

@@ -4,7 +4,7 @@ These guides cover the things you build to play a MUD your way: aliases, trigger
 timers, extra windows and logs. Each guide shows how to make the setting in the package editor and how the same thing is
 written as a script, so you can use whichever you like.
 
-New to aMUD? Start with [Getting started](../getting-started/index.md), then come back here. If you are bringing
+New to azMUD? Start with [Getting started](../getting-started/index.md), then come back here. If you are bringing
 settings over from cMUD or zMUD, they arrive as ordinary settings you can open in the [package editor](package-editor.md).
 For the language itself, see [Scripting](../scripting/index.md); for every command and function, the
 [Reference](../reference/index.md).

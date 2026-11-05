@@ -36,4 +36,4 @@ Shows `two`.
 
 ## Differences from cMUD
 
-- zMUD took up to 8 strings; aMUD, like cMUD, has no limit.
+- zMUD took up to 8 strings; azMUD, like cMUD, has no limit.

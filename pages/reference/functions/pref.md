@@ -27,8 +27,8 @@ you would normally change in the Preferences window, so use it with care.
   `iHistChar`, `iFocusChar`, `iMapDirChar`), the tick timer (`TickOn`, `TickTime`, `TickMargin`, `TickCommand`,
   `TickMess`), word wrap (`WordWrap`, `AutoWrap`, `WrapCol`), `HistoryNum`, `DoParse` and `zMUDCompat` are always
   available.
-- Any other name is only stored with the session under that name and read back. It does not change how aMUD behaves.
-  Many names come from zMUD and have no use in cMUD or aMUD.
+- Any other name is only stored with the session under that name and read back. It does not change how azMUD behaves.
+  Many names come from zMUD and have no use in cMUD or azMUD.
 - Yes/no preferences are 1 and 0.
 
 ## Examples
@@ -50,4 +50,4 @@ Sets the tick time to 60 seconds and keeps the old one.
 
 ## Differences from cMUD
 
-- The names are cMUD's. A name aMUD has no setting for is stored and read back, but does nothing.
+- The names are cMUD's. A name azMUD has no setting for is stored and read back, but does nothing.

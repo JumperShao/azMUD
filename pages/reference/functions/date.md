@@ -36,4 +36,4 @@ Shows `2026-10-17`.
 
 ## Differences from cMUD
 
-- `%date` is not in cMUD, which uses `%time`. aMUD has it for zMUD scripts that do.
+- `%date` is not in cMUD, which uses `%time`. azMUD has it for zMUD scripts that do.

@@ -29,4 +29,4 @@ Shows `2 0`.
 
 ## Differences from cMUD
 
-- `%mod(a,0)` is an error that stops the script, as dividing by zero is. cMUD 3.34 gives 0 with no message. aMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **Dividing by zero gives 0** (`CmudDivideByZero`) on, and in a package that runs as cMUD.
+- `%mod(a,0)` is an error that stops the script, as dividing by zero is. cMUD 3.34 gives 0 with no message. azMUD does the same with the [cMUD compatibility switch](../../scripting/expressions.md#cmud-compatibility-switches) **Dividing by zero gives 0** (`CmudDivideByZero`) on, and in a package that runs as cMUD.

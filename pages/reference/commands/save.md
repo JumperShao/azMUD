@@ -6,7 +6,7 @@ categories: [Files, Settings]
 related: ["#LOAD", "#UNLOAD", "#NOSAVE", "#BACKUP"]
 ---
 
-aMUD saves your aliases, triggers, variables and layout in the background as you change them. `#SAVE` does it right
+azMUD saves your aliases, triggers, variables and layout in the background as you change them. `#SAVE` does it right
 away, which is useful in a script that is about to do something risky, or before you close the program from a script.
 
 ## Details

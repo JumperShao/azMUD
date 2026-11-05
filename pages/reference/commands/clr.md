@@ -12,7 +12,7 @@ redirects output to another window and it clears that window.
 ## Details
 
 - It takes no arguments.
-- aMUD has a single output buffer, so `#CLR` removes the text from the scrollback as well.
+- azMUD has a single output buffer, so `#CLR` removes the text from the scrollback as well.
 
 ## Examples
 
@@ -28,4 +28,4 @@ Clears the screen when a line arrives.
 
 ## Differences from cMUD
 
-- cMUD's `#CLR` clears only the visible screen and leaves the scrollback buffer. aMUD clears all of it.
+- cMUD's `#CLR` clears only the visible screen and leaves the scrollback buffer. azMUD clears all of it.

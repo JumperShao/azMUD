@@ -1,0 +1,135 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AzMud.App.ViewModels"
+        xmlns:v="using:AzMud.App.Views"
+        xmlns:styles="using:AzMud.App.Styles"
+        xmlns:svc="using:AzMud.App.Services"
+        x:Class="AzMud.App.Views.MapPreferencesWindow"
+        x:DataType="vm:MapPreferencesViewModel"
+        Title="{Binding Title}"
+        Width="900" Height="600" MinWidth="680" MinHeight="420"
+        Background="{DynamicResource PrefsBackgroundBrush}"
+        WindowStartupLocation="CenterOwner"
+        ExtendClientAreaToDecorationsHint="{x:Static svc:PlatformInfo.IsMacOS}"
+        ExtendClientAreaTitleBarHeightHint="{DynamicResource TitleBarHeight}">
+  <!-- cMUD's Map Preferences (docs/reference/cmud-map-preferences-ui.md): the categories in a list on the left
+       (Appearance, Configuration, Interface, Strings and Doors, Speedwalking), each category's pages as tabs across the
+       top, and the page. azMUD adds the search, a line at the top of each tab saying where its options are saved (the
+       map's .ini, the zone, or the session), and OK / Apply / Cancel (cMUD applies each change at once). The look is the
+       Preferences window's (Styles/PreferenceWindow.axaml, Views/PreferenceGroupsView.axaml). On macOS the client
+       area extends under the title bar, as in the Preferences window: the list's top and the page's header move the
+       window. -->
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <styles:PreferenceIcons />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <Window.Styles>
+    <StyleInclude Source="/Styles/PreferenceWindow.axaml" />
+    <!-- The scope line at the top of the tab -->
+    <Style Selector="Border.scopeLine">
+      <Setter Property="Margin" Value="0,0,0,14" />
+      <Setter Property="Padding" Value="4,0" />
+    </Style>
+    <Style Selector="Border.scopeLine PathIcon">
+      <Setter Property="Width" Value="13" />
+      <Setter Property="Height" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource PrefsMutedBrush}" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="0,1,8,0" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel>
+    <!-- OK, Apply, Cancel (the user's rule for azMUD; cMUD's window has none) -->
+    <Border DockPanel.Dock="Bottom" Classes="prefsButtons">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+          <Button x:Name="OkButton" Content="OK" Command="{Binding OkCommand}" IsDefault="True" Classes="accent" />
+          <Button x:Name="ApplyButton" Content="Apply" Command="{Binding ApplyCommand}" />
+          <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
+        </StackPanel>
+        <!-- Why nothing was stored, else what OK or Apply will store -->
+        <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,16,0">
+          <TextBlock Classes="prefError" x:Name="ErrorText" Text="{Binding Error}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                     VerticalAlignment="Center" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <Ellipse Classes="editedMark" Width="7" Height="7" VerticalAlignment="Center" IsVisible="{Binding HasChanges}" />
+          <TextBlock Classes="hint" x:Name="ChangesStatus" Text="{Binding ChangesText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Grid ColumnDefinitions="200,*">
+      <!-- The search and the categories (cMUD's list on the left) -->
+      <Border Classes="prefsSidebar">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Classes="titleSpace" PointerPressed="OnTitleBarPointerPressed" />
+          <TextBox DockPanel.Dock="Top" x:Name="SearchBox" Classes="search clearButton" Text="{Binding SearchText}" Margin="12,8,12,10"
+                   PlaceholderText="Search">
+            <TextBox.InnerLeftContent>
+              <PathIcon Data="{StaticResource PrefIconSearch}" Width="13" Height="13" Margin="9,0,2,0"
+                        Foreground="{DynamicResource PrefsMutedBrush}" />
+            </TextBox.InnerLeftContent>
+          </TextBox>
+          <ListBox x:Name="Categories" Classes="prefsCategories" ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedCategory}">
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="vm:PreferencePageNode">
+                <StackPanel Orientation="Horizontal" Spacing="11" ToolTip.Tip="{Binding Tip}">
+                  <PathIcon Data="{Binding Category, Converter={x:Static v:PreferenceIconConverter.Instance}}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <DockPanel Grid.Column="1">
+        <!-- The page's header: the category (or what the search found), and the map and session edited -->
+        <Border DockPanel.Dock="Top" x:Name="PageHeader" Classes="pageHeader" PointerPressed="OnTitleBarPointerPressed">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="pageTitle" Text="{Binding PageTitle}" Margin="0,0,16,0" />
+            <TextBlock Grid.Column="1" Classes="hint" x:Name="ContextText" Text="{Binding ContextText}" TextWrapping="NoWrap"
+                       TextTrimming="CharacterEllipsis" MaxWidth="320" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+
+        <!-- The category's pages (cMUD's tabs across the top) -->
+        <Border DockPanel.Dock="Top" Margin="0,6,0,0" BorderBrush="{DynamicResource PrefsHairlineBrush}" BorderThickness="0,0,0,1"
+                IsVisible="{Binding ShowTabs}">
+          <ListBox x:Name="Tabs" Classes="prefTabs" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedNode}" Margin="27,0,20,-1">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="vm:PreferencePageNode">
+                <TextBlock Text="{Binding Title}" ToolTip.Tip="{Binding Tip}" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+        <Border DockPanel.Dock="Top" Margin="0,12,0,0" BorderBrush="{DynamicResource PrefsHairlineBrush}" BorderThickness="0,0,0,1"
+                IsVisible="{Binding !ShowTabs}" />
+
+        <ScrollViewer x:Name="Pages" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="24,14,24,20" MaxWidth="900" HorizontalAlignment="Stretch">
+            <!-- Where the tab's options are saved: the map's .ini (every session using the map) or this session -->
+            <Border Classes="scopeLine" IsVisible="{Binding HasScopeText}">
+              <DockPanel>
+                <PathIcon DockPanel.Dock="Left" Data="{StaticResource PrefIconSave}" />
+                <TextBlock Classes="hint" x:Name="ScopeText" Text="{Binding ScopeText}" />
+              </DockPanel>
+            </Border>
+            <v:PreferenceGroupsView />
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</Window>
