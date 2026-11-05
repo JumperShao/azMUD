@@ -1,0 +1,162 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="AzMud.App.Views.SplashWindow"
+        Title="azMUD"
+        Icon="/Assets/azMUD.png"
+        Width="720" Height="440" CanResize="False"
+        WindowDecorations="None" ShowInTaskbar="False" Topmost="True"
+        WindowStartupLocation="CenterScreen"
+        Background="#0D0B24" Cursor="Hand">
+  <!-- The splash screen at startup (SplashSeconds, a hidden preference): a click anywhere but the donate buttons closes it. -->
+  <Window.Styles>
+    <Style Selector="Button.donate">
+      <Setter Property="Background" Value="#FFC439" />
+      <Setter Property="Foreground" Value="#111111" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Padding" Value="16,6" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Button.donate:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#F2B21F" />
+      <Setter Property="Foreground" Value="#111111" />
+    </Style>
+    <Style Selector="Button.donate:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#E0A010" />
+      <Setter Property="Foreground" Value="#111111" />
+    </Style>
+    <Style Selector="TextBlock.blurb">
+      <Setter Property="Foreground" Value="#E6E0F0" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="LineHeight" Value="20" />
+    </Style>
+  </Window.Styles>
+
+  <Grid>
+    <!-- The scene: a moonlit sky over the mountains, a castle, and a dragon crossing the moon. -->
+    <Canvas Width="720" Height="440" IsHitTestVisible="False">
+      <Rectangle Width="720" Height="440">
+        <Rectangle.Fill>
+          <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+            <GradientStop Offset="0" Color="#0D0B24" />
+            <GradientStop Offset="0.45" Color="#2A1640" />
+            <GradientStop Offset="0.78" Color="#6B2A3A" />
+            <GradientStop Offset="1" Color="#C2552D" />
+          </LinearGradientBrush>
+        </Rectangle.Fill>
+      </Rectangle>
+      <Path Fill="#CCFFFFFF"
+            Data="M40,30 m-1.2,0 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0
+                  M120,70 m-1,0 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0
+                  M210,24 m-1.4,0 a1.4,1.4 0 1,0 2.8,0 a1.4,1.4 0 1,0 -2.8,0
+                  M300,60 m-1,0 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0
+                  M360,18 m-1.2,0 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0
+                  M640,30 m-1.3,0 a1.3,1.3 0 1,0 2.6,0 a1.3,1.3 0 1,0 -2.6,0
+                  M698,96 m-1,0 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0
+                  M410,40 m-0.9,0 a0.9,0.9 0 1,0 1.8,0 a0.9,0.9 0 1,0 -1.8,0
+                  M440,170 m-0.9,0 a0.9,0.9 0 1,0 1.8,0 a0.9,0.9 0 1,0 -1.8,0
+                  M680,190 m-1,0 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0
+                  M600,250 m-0.8,0 a0.8,0.8 0 1,0 1.6,0 a0.8,0.8 0 1,0 -1.6,0
+                  M380,120 m-0.8,0 a0.8,0.8 0 1,0 1.6,0 a0.8,0.8 0 1,0 -1.6,0" />
+      <Ellipse Canvas.Left="410" Canvas.Top="-10" Width="280" Height="280">
+        <Ellipse.Fill>
+          <RadialGradientBrush>
+            <GradientStop Offset="0" Color="#73FFE9A8" />
+            <GradientStop Offset="1" Color="#00FFE9A8" />
+          </RadialGradientBrush>
+        </Ellipse.Fill>
+      </Ellipse>
+      <Ellipse Canvas.Left="480" Canvas.Top="60" Width="140" Height="140">
+        <Ellipse.Fill>
+          <RadialGradientBrush GradientOrigin="45%,40%" Center="45%,40%" RadiusX="60%" RadiusY="60%">
+            <GradientStop Offset="0" Color="#FFF6D8" />
+            <GradientStop Offset="1" Color="#E8C77A" />
+          </RadialGradientBrush>
+        </Ellipse.Fill>
+      </Ellipse>
+      <Ellipse Canvas.Left="511" Canvas.Top="91" Width="18" Height="18" Fill="#80D9B86A" />
+      <Ellipse Canvas.Left="562" Canvas.Top="137" Width="26" Height="26" Fill="#66D9B86A" />
+      <Ellipse Canvas.Left="590" Canvas.Top="96" Width="12" Height="12" Fill="#59D9B86A" />
+      <!-- Far mountains. -->
+      <Path Fill="#3A1D3F"
+            Data="M0,330 L60,280 L110,300 L180,240 L240,290 L300,260 L360,300 L430,230 L500,285 L560,255 L630,295 L720,250 L720,440 L0,440 Z" />
+      <!-- Near mountains, with a castle on the ridge. -->
+      <Path Fill="#1C0F22"
+            Data="M0,380 L70,340 L130,360 L200,320 L250,336 L440,336 L470,318 L476,318 L476,300 L482,300 L482,308 L488,308 L488,300 L494,300 L494,280 L500,270 L506,280 L506,300 L512,300 L512,308 L518,308 L518,300 L524,300 L524,318 L532,318 L560,340 L600,362 L660,332 L720,350 L720,440 L0,440 Z" />
+      <!-- The dragon: a far wing, then the body, the near wing and the tail, and an ember of an eye. -->
+      <Canvas RenderTransformOrigin="0%,0%">
+        <Canvas.RenderTransform>
+          <TransformGroup>
+            <ScaleTransform ScaleX="0.88" ScaleY="0.88" />
+            <TranslateTransform X="372" Y="40" />
+          </TransformGroup>
+        </Canvas.RenderTransform>
+        <Path Fill="#120A14" Opacity="0.75"
+              Data="M146,92 Q132,64 112,40 L84,10 Q104,26 120,26 Q122,44 140,48 Q144,64 160,72 Z" />
+        <Path Fill="#120A14">
+          <Path.Data>
+            M6,96 Q14,88 26,86 L34,80 Q36,70 30,58 Q42,66 46,76 L56,78 Q74,80 90,90 Q108,100 130,96
+            L150,58 L168,24 L186,0 Q190,36 212,30 Q214,10 240,8 Q232,40 254,46 Q270,30 290,34 Q262,64 228,84 Q220,96 212,104
+            Q238,104 260,96 Q296,82 324,92 Q344,100 356,90 L372,82 L366,96 L378,104 L356,104 Q340,118 318,112
+            Q292,104 262,118 Q240,130 214,128 L222,142 L230,146 L214,148 L204,136 Q186,134 166,130 L166,144 L174,150 L156,150 L152,134
+            Q134,126 116,118 Q96,112 80,106 Q66,102 54,104 L44,108 Q36,106 34,102 Q22,104 6,96 Z
+          </Path.Data>
+        </Path>
+        <Ellipse Canvas.Left="38" Canvas.Top="86" Width="4" Height="4" Fill="#F0A030" />
+      </Canvas>
+      <!-- Shade behind the text, fading out towards the moon. -->
+      <Rectangle Width="720" Height="440">
+        <Rectangle.Fill>
+          <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+            <GradientStop Offset="0" Color="#B30D0B24" />
+            <GradientStop Offset="0.5" Color="#660D0B24" />
+            <GradientStop Offset="0.62" Color="#000D0B24" />
+          </LinearGradientBrush>
+        </Rectangle.Fill>
+      </Rectangle>
+    </Canvas>
+
+    <TextBlock x:Name="CountdownLabel" FontSize="12" Foreground="#D6CDE8"
+               HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,16,0" />
+
+    <StackPanel Margin="36,32,0,0" Width="372" HorizontalAlignment="Left" VerticalAlignment="Top" Spacing="14">
+      <StackPanel Orientation="Horizontal" Spacing="14">
+        <Image Source="/Assets/azMUD.png" Width="64" Height="64" />
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="azMUD" FontSize="38" FontWeight="Bold" Foreground="#F5DFA8" />
+          <TextBlock x:Name="VersionText" FontSize="11" Foreground="#A99FC0" />
+        </StackPanel>
+      </StackPanel>
+      <TextBlock Text="A spiritual successor to zMUD and cMUD" FontSize="16" FontStyle="Italic" Foreground="#E9C987" />
+      <TextBlock Classes="blurb"
+                 Text="azMUD picks up where zMUD and cMUD left off. Bring your triggers, aliases, zScript, packages and maps with you, and keep playing on Windows, macOS and Linux." />
+      <TextBlock Classes="blurb" FontSize="13" Foreground="#B8AECB"
+                 Text="zMUD and cMUD were made by Zuggsoft. If they gave you years of adventures, consider thanking them too." />
+    </StackPanel>
+
+    <Grid ColumnDefinitions="*,16,*" Margin="36,0,36,28" VerticalAlignment="Bottom" Cursor="Arrow">
+      <Border x:Name="ZuggsoftPane" Grid.Column="0" Background="#B3120A18" CornerRadius="8" Padding="14,10">
+        <StackPanel Spacing="8">
+          <StackPanel>
+            <TextBlock Text="Thank Zuggsoft" FontWeight="SemiBold" Foreground="#F5DFA8" />
+            <TextBlock Text="The makers of zMUD and cMUD" FontSize="12" Foreground="#B8AECB" />
+          </StackPanel>
+          <Button x:Name="ZuggsoftDonate" Classes="donate" Content="Donate with PayPal" Cursor="Hand"
+                  ToolTip.Tip="Opens PayPal's donation page for Zuggsoft in your browser" />
+        </StackPanel>
+      </Border>
+      <Border x:Name="AzMudPane" Grid.Column="2" Background="#B3120A18" CornerRadius="8" Padding="14,10">
+        <StackPanel Spacing="8">
+          <StackPanel>
+            <TextBlock Text="Support azMUD" FontWeight="SemiBold" Foreground="#F5DFA8" />
+            <TextBlock Text="Help keep it growing" FontSize="12" Foreground="#B8AECB" />
+          </StackPanel>
+          <Button x:Name="AzMudDonate" Classes="donate" Content="Donate with PayPal" Cursor="Hand"
+                  ToolTip.Tip="Opens PayPal's donation page for azMUD's developer in your browser" />
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

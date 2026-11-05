@@ -486,7 +486,8 @@ editor-assistance pass 9 cMUD IDs (the editor colours `stxBackground`, `stxText`
 `stxVariable`, `stxFunction`, `stxOperator`, `stxLogical`, `stxDelim`); and the sessions, logging, MXP and display pass 67 cMUD
 IDs (the window bounds, the command-line and status fonts, `VerticalAdjust`, `WrapIndent`, the 29 colour-syntax IDs, the
 seven spelling IDs, the anti-spam, `LogAfterTrig`, the eleven special-character switches and six MXP options) and 5 of
-azMUD's own (`RestoreWindow`, `RestoreSessions`, `WindowMaximized`, `MXPTags`, `MXPDisabledElements`).
+azMUD's own (`RestoreWindow`, `RestoreSessions`, `WindowMaximized`, `MXPTags`, `MXPDisabledElements`), plus
+azMUD's hidden `SplashSeconds` (the splash screen at startup; 0: none).
 
 **Counts** (one per `%pref` ID, 325 in all)
 

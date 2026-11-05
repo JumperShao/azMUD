@@ -89,10 +89,13 @@ public partial class App : Application
                 // async void: nothing may escape (it would end the app).
                 try
                 {
-                    if (Environment.GetEnvironmentVariable(DevScreenshotTour.EnvironmentVariable) is { Length: > 0 } dir)
-                        _ = DevScreenshotTour.RunAsync(desktop, window, vm, dir);
-                    if (Environment.GetEnvironmentVariable(DevControl.EnvironmentVariable) is { Length: > 0 } control)
-                        _ = DevControl.RunAsync(desktop, window, vm, control);
+                    var tour = Environment.GetEnvironmentVariable(DevScreenshotTour.EnvironmentVariable);
+                    var control = Environment.GetEnvironmentVariable(DevControl.EnvironmentVariable);
+                    if (tour is { Length: > 0 }) _ = DevScreenshotTour.RunAsync(desktop, window, vm, tour);
+                    if (control is { Length: > 0 }) _ = DevControl.RunAsync(desktop, window, vm, control);
+                    // The splash screen, for SplashSeconds (a hidden preference; 0: none). Not over automated runs.
+                    if (string.IsNullOrEmpty(tour) && string.IsNullOrEmpty(control))
+                        SplashWindow.ShowFor(window, vm.Prefs.GetInt(Preferences.PreferenceCatalog.SplashSecondsId, null));
                     // Before startup: it may wait for the sessions list, and the notice should not wait for that.
                     if (CrashReporter.Current?.PreviousRunNotice is { } notice) ShowPreviousRunNotice(vm, notice);
                     await vm.StartupAsync(args);

@@ -1,3 +1,4 @@
+using System.Globalization;
 using AzMud.App.Services;
 using AzMud.App.Spelling;
 using AzMud.Client.Mxp;
@@ -26,6 +27,11 @@ public sealed partial class PreferenceCatalog
 
     /// <summary>The lowest <c>Alpha</c> azMUD applies (a fifth opaque).</summary>
     public const int MinAlpha = 51;
+
+    /// <summary>How long the splash screen shows at startup, in seconds (0: not at all). Hidden: no editor in the app.</summary>
+    public const string SplashSecondsId = "SplashSeconds";
+
+    public const int DefaultSplashSeconds = 5;
 
     private static void More(List<PreferenceDefinition> l)
     {
@@ -101,6 +107,17 @@ public sealed partial class PreferenceCatalog
             AppStorage = AppSlot.Value("WindowMaximized"),
             Target = PreferenceTarget.App,
             Help = "The main window was maximised (zoomed) when azMUD last closed.",
+        });
+        // Hidden on purpose: set it in azMUD.json or with %pref/#PREF; there is no editor for it in the app.
+        l.Add(new(SplashSecondsId, "User Interface", "Window options", "Splash screen (seconds; 0: none)", PreferenceKind.Integer, DefaultSplashSeconds.ToString(CultureInfo.InvariantCulture))
+        {
+            Hidden = true,
+            Min = 0, Max = 120,
+            AppStorage = AppSlot.Value(SplashSecondsId),
+            Target = PreferenceTarget.App,
+            Timing = PreferenceTiming.NextUse,
+            Help = "How long the splash screen shows when azMUD starts, in seconds; a click closes it sooner. 0 turns it off.",
+            Keywords = "splash startup donate",
         });
 
         // ---------------------------------------------------------- Styles (fonts) and Session › Word wrap

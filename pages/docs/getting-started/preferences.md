@@ -125,3 +125,15 @@ The mapper's options are not in Preferences. **Options › Map Preferences…** 
 ## Where preferences are stored
 
 Program-wide values are in `azMUD.json` in your settings folder (see [Where your settings live](installing.md#where-your-settings-live)). A session's own values are in its `session.azmud.json`. Scripts can read and change them too, with the [[%pref]] function.
+
+## The splash screen
+
+When azMUD starts, a splash screen shows for 5 seconds, counting down in its corner. Click anywhere on it, or press Escape, to close it sooner. It waits while your pointer is over one of its donate panes. Its two PayPal buttons let you donate to Zuggsoft, who made zMUD and cMUD, or to azMUD's development; after you use one, the splash stays open until you click it away.
+
+There is no setting for it in the Preferences window. Change how long it shows, in seconds, with `SplashSeconds`, and use 0 to turn it off:
+
+```
+#CALL %pref(SplashSeconds, 0)
+```
+
+You can also set `"SplashSeconds": "0"` under `"Values"` in `azMUD.json` while azMUD is closed.
