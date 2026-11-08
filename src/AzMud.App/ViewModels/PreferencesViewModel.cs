@@ -36,6 +36,12 @@ public sealed class PreferencesContext(PreferenceService service, Profile? sessi
     /// none are when null.
     /// </summary>
     public Func<string, bool>? FeatureAvailable { get; init; }
+
+    /// <summary>
+    /// Opens the app icon picker with an icon selected (App icon's Choose Icon…); the icon picked, or null when it was
+    /// cancelled. The App icon row has no button when null.
+    /// </summary>
+    public Func<string, Task<string?>>? PickAppIcon { get; init; }
 }
 
 /// <summary>
@@ -109,6 +115,13 @@ public sealed partial class PreferencesViewModel : PreferencePagesViewModel, IPr
     public bool HasLink => Link is not null && !IsSearching;
 
     private bool CanOpenLink() => Link is not null && _context.OpenMapPreferences is not null;
+
+    /// <summary>The App icon row can open the icon picker.</summary>
+    public bool CanPickAppIcon => _context.PickAppIcon is not null;
+
+    /// <summary>The icon picker, with <paramref name="current"/> selected: the icon picked, or null.</summary>
+    public Task<string?> PickAppIconAsync(string current) =>
+        _context.PickAppIcon?.Invoke(current) ?? Task.FromResult<string?>(null);
 
     /// <summary>Opens Map Preferences at the link's page; the rows are read again after it (it may have changed some).</summary>
     [RelayCommand(CanExecute = nameof(CanOpenLink))]

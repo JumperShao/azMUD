@@ -56,6 +56,12 @@ public partial class App : Application
             // usual install folders).
             vm.Claude = AzMud.App.Claude.ClaudeIntegration.CreateDefault();
             window.DataContext = vm;
+            // The picked app icon (AppIcon): every window's and the Dock's, before the window shows; live when it changes.
+            AppIcons.Apply(vm.Prefs.Get(Preferences.PreferenceCatalog.AppIconId, null), force: true);
+            vm.Prefs.Changed += (_, e) =>
+            {
+                if (e.Profile is null) AppIcons.Apply(vm.Prefs.Get(Preferences.PreferenceCatalog.AppIconId, null));
+            };
             // "Prompt for password" asks Touch ID or the Mac's password (LocalAuthentication) where there is one.
             vm.SystemAuthenticator = MacLocalAuthentication.TryCreate();
             NativeMenu.SetMenu(this, MainMenu.BuildApplicationMenu(vm));
@@ -95,7 +101,12 @@ public partial class App : Application
                     if (control is { Length: > 0 }) _ = DevControl.RunAsync(desktop, window, vm, control);
                     // The splash screen, for SplashSeconds (a hidden preference; 0: none). Not over automated runs.
                     if (string.IsNullOrEmpty(tour) && string.IsNullOrEmpty(control))
-                        SplashWindow.ShowFor(window, vm.Prefs.GetInt(Preferences.PreferenceCatalog.SplashSecondsId, null));
+                    {
+                        var splash = SplashWindow.ShowFor(window, vm.Prefs.GetInt(Preferences.PreferenceCatalog.SplashSecondsId, null));
+                        // The first launch asks which app icon to use (once; Preferences changes it later), after the splash.
+                        if (splash is null) AppIconPickerWindow.ShowIfNotAnswered(window, vm.Prefs);
+                        else splash.Closed += (_, _) => AppIconPickerWindow.ShowIfNotAnswered(window, vm.Prefs);
+                    }
                     // Before startup: it may wait for the sessions list, and the notice should not wait for that.
                     if (CrashReporter.Current?.PreviousRunNotice is { } notice) ShowPreviousRunNotice(vm, notice);
                     await vm.StartupAsync(args);

@@ -27,5 +27,9 @@
     <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
     <StyleInclude Source="/Styles/Controls.axaml" />
     <StyleInclude Source="/Styles/Dock.axaml" />
+    <!-- Every window's icon is the picked app icon (AppIcon; Services/AppIcons sets the resource, and changes it live). -->
+    <Style Selector=":is(Window)">
+      <Setter Property="Icon" Value="{DynamicResource AppWindowIcon}" />
+    </Style>
   </Application.Styles>
 </Application>

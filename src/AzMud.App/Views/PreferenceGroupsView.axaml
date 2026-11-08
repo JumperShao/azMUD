@@ -28,6 +28,15 @@
         </NumericUpDown.InnerRightContent>
       </NumericUpDown>
     </DataTemplate>
+    <!-- App icon: the icon chosen, and Choose Icon… (the icon picker; what it picks is this row's edit until OK). -->
+    <DataTemplate DataType="vm:AppIconPreferenceItem">
+      <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+        <Image Source="{Binding Picture}" Width="40" Height="40" RenderOptions.BitmapInterpolationMode="HighQuality" />
+        <TextBlock Text="{Binding Caption}" VerticalAlignment="Center" MinWidth="100" />
+        <Button Content="Choose Icon…" Classes="accent" Command="{Binding ChooseCommand}" IsEnabled="{Binding CanChoose}"
+                VerticalAlignment="Center" ToolTip.Tip="Open the icon picker" />
+      </StackPanel>
+    </DataTemplate>
     <DataTemplate DataType="vm:ChoicePreferenceItem">
       <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" Width="220" IsEnabled="{Binding IsEditable}" HorizontalAlignment="Right" />
     </DataTemplate>

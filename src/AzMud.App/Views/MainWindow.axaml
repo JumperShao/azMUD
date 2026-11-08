@@ -9,7 +9,6 @@
         x:Class="AzMud.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding MainTab.Title}"
-        Icon="/Assets/azMUD.png"
         Width="1100" Height="760" MinWidth="480" MinHeight="320"
         WindowStartupLocation="CenterScreen"
         ExtendClientAreaToDecorationsHint="{x:Static svc:PlatformInfo.IsMacOS}"

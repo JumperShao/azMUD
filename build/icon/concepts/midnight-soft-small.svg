@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Small-size companion (32 px and below) for the kept app icon "M3 · Soft Palette" (midnight-soft.svg):
+       [az] with M3's brackets and white/amber split. Text is Manrope 800; convert to paths before shipping. -->
+  <defs>
+    <clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2E4379"/><stop offset="1" stop-color="#0E1628"/></linearGradient>
+    <radialGradient id="glow" cx="300" cy="230" r="520" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3FA7C9" stop-opacity=".3"/><stop offset="1" stop-color="#3FA7C9" stop-opacity="0"/></radialGradient>
+  </defs>
+  <g clip-path="url(#sq)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#bg)"/>
+    <rect x="100" y="100" width="824" height="824" fill="url(#glow)"/>
+    <rect x="104" y="104" width="816" height="816" rx="182" fill="none" stroke="#FFFFFF" stroke-opacity=".10" stroke-width="6"/>
+    <polyline points="306,322 252,322 252,702 306,702" fill="none" stroke="#B8C4DA" stroke-opacity=".8" stroke-width="44"/>
+    <polyline points="718,322 772,322 772,702 718,702" fill="none" stroke="#B8C4DA" stroke-opacity=".8" stroke-width="44"/>
+    <text x="512" y="626" text-anchor="middle" font-family="Manrope, Avenir Next, sans-serif" font-weight="800" font-size="320" letter-spacing="-8"><tspan fill="#EAF0FA">a</tspan><tspan fill="#F4B63F">z</tspan></text>
+  </g>
+</svg>

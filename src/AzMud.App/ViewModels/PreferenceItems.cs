@@ -1,5 +1,6 @@
 using System.Globalization;
 using AzMud.App.Preferences;
+using AzMud.App.Services;
 using AzMud.Client.Ansi;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -317,6 +318,8 @@ public abstract partial class PreferenceItemViewModel : ViewModelBase
     {
         PreferenceKind.Bool => new BoolPreferenceItem(owner, d),
         PreferenceKind.Integer => new IntegerPreferenceItem(owner, d),
+        PreferenceKind.Choice when d.Id == PreferenceCatalog.AppIconId && owner is PreferencesViewModel window
+            => new AppIconPreferenceItem(window, d),
         PreferenceKind.Choice => new ChoicePreferenceItem(owner, d),
         PreferenceKind.Color => new ColorPreferenceItem(owner, d),
         PreferenceKind.Font => new FontPreferenceItem(owner, d),
@@ -378,6 +381,35 @@ public sealed class ChoicePreferenceItem(IPreferenceItemHost owner, PreferenceDe
 
     protected override string Describe(string value) =>
         Choices.FirstOrDefault(c => string.Equals(c.Value, value, StringComparison.OrdinalIgnoreCase))?.Caption ?? value;
+}
+
+/// <summary>
+/// App icon: the icon chosen, as a picture with its name, and Choose Icon…, which opens the icon picker (the one asked at
+/// the first launch). The icon picked there is this row's edit, kept with OK like any other.
+/// </summary>
+public sealed partial class AppIconPreferenceItem(PreferencesViewModel owner, PreferenceDefinition definition) : PreferenceItemViewModel(owner, definition)
+{
+    /// <summary>The icon chosen (the draft's while one is pending).</summary>
+    public Avalonia.Media.Imaging.Bitmap? Picture => AppIcons.Picture(AppIcons.Find(Value).Id);
+
+    public string Caption => AppIcons.Find(Value).Name;
+
+    public bool CanChoose => IsEditable && owner.CanPickAppIcon;
+
+    protected override void OnValueChanged()
+    {
+        OnPropertyChanged(nameof(Picture));
+        OnPropertyChanged(nameof(Caption));
+    }
+
+    protected override string Describe(string value) => AppIcons.Find(value).Name;
+
+    [RelayCommand]
+    private async Task Choose()
+    {
+        if (!CanChoose) return;
+        if (await owner.PickAppIconAsync(AppIcons.Find(Value).Id) is { } id) SetValue(id);
+    }
 }
 
 /// <summary>

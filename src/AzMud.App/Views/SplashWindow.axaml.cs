@@ -45,6 +45,7 @@ public partial class SplashWindow : Window
         AvaloniaXamlLoader.Load(this);
         this.FindControl<TextBlock>("VersionText")!.Text = "Version " + TelnetSessionOptions.DefaultClientVersion;
         _countdown = this.FindControl<TextBlock>("CountdownLabel")!;
+        this.FindControl<Image>("AppIconImage")!.Source = AzMud.App.Services.AppIcons.Picture(AzMud.App.Services.AppIcons.Current);
         this.FindControl<Button>("ZuggsoftDonate")!.Click += (_, e) => Donate(ZuggsoftDonateUrl, e);
         this.FindControl<Button>("AzMudDonate")!.Click += (_, e) => Donate(AzMudDonateUrl, e);
         if (seconds > 0)

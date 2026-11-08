@@ -163,6 +163,14 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
         await dialog.ShowDialog(Owner);
     }
 
+    public Task<string?> PickAppIconAsync(string current)
+    {
+        // Over the window in front: the Preferences window, when its App icon row asks.
+        var front = (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
+            ?.Windows.FirstOrDefault(w => w.IsActive && w.IsVisible);
+        return AppIconPickerWindow.ChooseAsync(front ?? Owner, current);
+    }
+
     public async Task<string?> PickFileAsync(string title, IReadOnlyList<FileFilter> filters)
     {
         var files = await Owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions

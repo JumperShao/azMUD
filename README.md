@@ -90,10 +90,15 @@ azMUD's. This doubles the size, so `--per-arch` is there for smaller downloads. 
 `NSHighResolutionCapable`, and `LSMinimumSystemVersion` 15.0, because KeraLua 1.4.9's `liblua54.dylib` needs
 macOS 15 (see [`src/AzMud.Lua/README.md`](src/AzMud.Lua/README.md)).
 
-**Icon.** [`build/icon/make-icon.py`](build/icon/make-icon.py) draws the placeholder icon with the Python standard
-library. It writes `png/` (the Linux sizes and the 1024 px master) and `azMUD.ico` (embedded in `azMUD.exe` via
-`ApplicationIcon`), plus an iconset that `iconutil -c icns` turns into `azMUD.icns`. The generated files are checked
-in. To change the icon, edit the script and run it again.
+**Icons.** [`build/icon/IconRender`](build/icon/IconRender) draws every app icon with SkiaSharp
+(`dotnet run --project build/icon/IconRender`; the letters are Manrope, in [`build/icon/fonts`](build/icon/fonts) with
+its OFL licence). Each icon has a large drawing and, where that is too detailed below 64 px, a small one, and each size is
+drawn for itself. It writes the choices of the app icon picker (`src/AzMud.App/Assets/AppIcons/<id>.ico` and `.png`) and,
+for the installed icon (Soft Terminal), `png/` (the Linux sizes and the 1024 px master), `azMUD.ico` (embedded in
+`azMUD.exe` via `ApplicationIcon`) and an iconset that `iconutil -c icns build/icon/azMUD.iconset -o build/icon/azMUD.icns`
+turns into `azMUD.icns`. The generated files are checked in (not the iconset). To change an icon, edit
+`IconRender/Designs.cs` and run it again. The installed icon cannot change after the build; the picked one is what the
+running app shows (Dock, taskbar, windows).
 
 ### Signing and notarization (macOS)
 

@@ -105,7 +105,7 @@ log "azMUD $VERSION ($LAYOUT: $ARCHS; ReadyToRun=$R2R; trimmed=$TRIM; signing: $
 ICNS="$ROOT/build/icon/azMUD.icns"
 if [ ! -f "$ICNS" ]; then
   log "Generating the icon"
-  python3 "$ROOT/build/icon/make-icon.py"
+  dotnet run --project "$ROOT/build/icon/IconRender"
   iconutil -c icns "$ROOT/build/icon/azMUD.iconset" -o "$ICNS"
   rm -rf "$ROOT/build/icon/azMUD.iconset"
 fi

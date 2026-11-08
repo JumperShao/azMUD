@@ -44,6 +44,9 @@ public interface IWindowService
 
     Task ShowMessageAsync(string title, string message);
 
+    /// <summary>The app icon picker over the window in front, with <paramref name="current"/> selected: the icon picked, or null.</summary>
+    Task<string?> PickAppIconAsync(string current) => Task.FromResult<string?>(null);
+
     void OpenUri(Uri uri);
 
     void Quit();

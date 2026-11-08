@@ -1,0 +1,43 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:AzMud.App.Views"
+        x:Class="AzMud.App.Views.AppIconPickerWindow"
+        Title="Choose azMUD's Icon"
+        Width="640" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <!-- Asked once, at the first launch (AppIconChosen): which app icon azMUD shows while it runs (AppIcon). A click tries an icon at once. -->
+  <StackPanel Margin="20" Spacing="14">
+    <TextBlock Text="Choose azMUD's icon" FontSize="18" FontWeight="SemiBold" />
+    <TextBlock x:Name="Hint" Classes="detail" TextWrapping="Wrap"
+               Text="It shows in the Dock or the taskbar and on azMUD's windows. Click one to try it. You can change it later in Preferences › User Interface › Window options." />
+    <ListBox x:Name="Choices" SelectionMode="Single" Background="Transparent">
+      <ListBox.Styles>
+        <Style Selector="ListBoxItem">
+          <Setter Property="CornerRadius" Value="10" />
+          <Setter Property="Margin" Value="4" />
+        </Style>
+      </ListBox.Styles>
+      <ListBox.ItemsPanel>
+        <ItemsPanelTemplate>
+          <UniformGrid Columns="3" />
+        </ItemsPanelTemplate>
+      </ListBox.ItemsPanel>
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="v:AppIconTile">
+          <StackPanel Margin="4,8" Spacing="6" HorizontalAlignment="Center">
+            <Image Source="{Binding Picture}" Width="112" Height="112" HorizontalAlignment="Center"
+                   RenderOptions.BitmapInterpolationMode="HighQuality" />
+            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            <TextBlock Text="{Binding Description}" Classes="detail" TextWrapping="Wrap" TextAlignment="Center"
+                       MaxWidth="170" HorizontalAlignment="Center" />
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button x:Name="NotNowButton" Content="Not Now" IsCancel="True"
+              ToolTip.Tip="Keep the Soft Terminal icon; Preferences can change it later" />
+      <Button x:Name="UseButton" Content="Use This Icon" IsDefault="True" Classes="accent" />
+    </StackPanel>
+  </StackPanel>
+</Window>

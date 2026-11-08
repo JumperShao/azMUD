@@ -22,7 +22,7 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
 {
     private static readonly KeyModifiers Primary = PlatformInfo.IsMacOS ? KeyModifiers.Meta : KeyModifiers.Control;
     private MainWindowViewModel? _subscribed;
-    private WindowIcon? _baseIcon;
+    // The badged icons of the picked app icon (AppIcons.Current), by %iconstate; rebuilt when the app icon changes.
     private readonly Dictionary<int, WindowIcon> _stateIcons = new();
 
     public MainWindow()
@@ -53,7 +53,9 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         }
         AttachTabDragging();
         FocusedPaneMenuBar.Attach(this); // macOS: the docked package editor's menus while it has the keyboard
-        _baseIcon = Icon;
+        // The app icon (AppIcon) changed: the badged icons are of the old one.
+        AppIcons.Changed += OnAppIconChanged;
+        Closed += (_, _) => AppIcons.Changed -= OnAppIconChanged;
         SessionsFlyout.Opening += (_, _) => FillSessionsFlyout();
         // macOS: the client area covers the title bar, so the toolbar and the tab strip's empty space move the window.
         if (PlatformInfo.IsMacOS)
@@ -647,11 +649,10 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
     {
         if (ViewModel is not { } vm) return;
         DockBadge.Set(vm.DockBadgeText);
-        if (_baseIcon is null) return;
         var state = vm.Active.EffectiveIconState;
         if (state is < 2 or > 4)
         {
-            Icon = _baseIcon;
+            ClearValue(IconProperty); // the app icon, from App.axaml's Window style
             return;
         }
         if (!_stateIcons.TryGetValue(state, out var icon))
@@ -663,12 +664,18 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         Icon = icon;
     }
 
+    private void OnAppIconChanged(object? sender, EventArgs e)
+    {
+        _stateIcons.Clear();
+        OnIconStateChanged(this, EventArgs.Empty);
+    }
+
     private static WindowIcon? BadgeIcon(IBrush badge)
     {
         try
         {
-            using var stream = Avalonia.Platform.AssetLoader.Open(new Uri("avares://AzMud.App/Assets/azMUD.png"));
-            using var source = new Bitmap(stream);
+            using var source = AppIcons.Picture(AppIcons.Current);
+            if (source is null) return null;
             var size = source.PixelSize;
             using var target = new RenderTargetBitmap(size);
             using (var ctx = target.CreateDrawingContext())

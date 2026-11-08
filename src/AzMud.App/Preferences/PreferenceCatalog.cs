@@ -390,6 +390,16 @@ public sealed partial class PreferenceCatalog
             AppStorage = AppText(p => p.Theme, (p, v) => p.Theme = v, "Dark"),
             Target = PreferenceTarget.Theme,
         });
+        l.Add(new(AppIconId, "User Interface", "Window options", "App icon", PreferenceKind.Choice, AppIcons.DefaultId)
+        {
+            Choices = AppIcons.All.Select(c => new PreferenceChoice(c.Id, c.Name)).ToList(),
+            AppStorage = AppSlot.Value(AppIconId),
+            Target = PreferenceTarget.App,
+            Help = "The icon azMUD shows: in the Dock or the taskbar and on its windows. On macOS the app in Finder and " +
+                   "Launchpad takes it too (as a custom icon, like one pasted in Get Info). On Windows and Linux, shortcuts and " +
+                   "the Start menu keep the Soft Terminal icon.",
+            Keywords = "icon dock taskbar logo picture",
+        });
         l.Add(new("ShowSessionsOnStartup", "User Interface", "Window options", "Show the sessions list on startup and when the last session is closed",
             PreferenceKind.Bool, "1")
         {

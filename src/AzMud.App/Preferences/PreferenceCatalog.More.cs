@@ -33,6 +33,12 @@ public sealed partial class PreferenceCatalog
 
     public const int DefaultSplashSeconds = 5;
 
+    /// <summary>The app icon azMUD shows while it runs (an id of <see cref="AppIcons.All"/>).</summary>
+    public const string AppIconId = "AppIcon";
+
+    /// <summary>The first-launch icon picker was answered (Use This Icon or Not Now): it is not shown again. Hidden.</summary>
+    public const string AppIconChosenId = "AppIconChosen";
+
     private static void More(List<PreferenceDefinition> l)
     {
         // ---------------------------------------------------------- User Interface › Window options
@@ -118,6 +124,14 @@ public sealed partial class PreferenceCatalog
             Timing = PreferenceTiming.NextUse,
             Help = "How long the splash screen shows when azMUD starts, in seconds; a click closes it sooner. 0 turns it off.",
             Keywords = "splash startup donate",
+        });
+        // Hidden: set when the first-launch icon picker is answered, so it asks only once.
+        l.Add(new(AppIconChosenId, "User Interface", "Window options", "App icon chosen", PreferenceKind.Bool, "0")
+        {
+            Hidden = true,
+            AppStorage = AppSlot.Value(AppIconChosenId),
+            Target = PreferenceTarget.App,
+            Help = "The icon picker shown at the first launch was answered; it is not shown again.",
         });
 
         // ---------------------------------------------------------- Styles (fonts) and Session › Word wrap

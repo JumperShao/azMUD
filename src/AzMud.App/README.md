@@ -36,7 +36,7 @@ client session gets both script engines (see *Scripting* below).
 | `Claude/` | the Claude assistant (see *The Claude assistant*): `ClaudeLocator` + `ClaudeIntegration` (finding `claude`), `ClaudeArguments` (the command line), `ClaudeRunner` (`IClaudeRunner`, `ClaudeProcessRunner`: stream-json), `McpBridge` + `McpBridgeHost` (the relay and its Unix domain socket), `AzMudMcpServer` (the tools), `ClaudeContext` (the snapshot, `ScrollbackMasker`), `ClaudeReference` (the documentation), `ClaudeProposals` (proposals to settings), `ClaudeSimulator` (the sandbox), `ClaudeLiveSession` (Allow / Deny for the live session), `ClaudeProbe` (probes: watchers, the collector, the per-conversation results), `ClaudePrompts` |
 | `Services/` | `IProfileStore` + `NativeProfileStore` (session folders, AzMud.Import native JSON), `CredentialProfileStore` + `ICredentialStore` (`KeychainCredentialStore`, `WindowsCredentialStore`, `SecretToolCredentialStore`), `ProfileLibrary` (the single in-memory set of profiles), `PackageLoader` (#LOAD, the profile's packages), `CmudSessionList` (cMUD's `sessions.db`), `HelpLibrary` (the embedded `docs/reference`), `ImageLoader`, `ProgramLauncher` (#LAUNCH), `IClipboardService`, `AppPreferences` + `JsonPreferencesStore`, `IWindowService`, `IScriptDialogService`, `IImportService` + `CmudImportService`, `AppPaths`/`SessionPaths`/`SessionFolders` (where data lives), `AppDataMigration` (the old app-data folder), `PackageLibrary` (shared packages), `PackageExport` (writing a package back, exports), `PlatformInfo`, `AppInfo` (version for the About box, from the assembly's informational version), `SampleProfiles`, `CrashReporter` (crash and error logs, the abnormal-exit notice), `BackgroundActivity` (no App Nap while connected), `CmudConfigColors` (an imported package's window colours from its `config` rows) |
 | `Styles/` | `Theme.axaml` — **every** colour/brush, per theme variant (Light/Dark), the dock chrome's `Dock*` tokens included; `Controls.axaml` — control styles referencing those resources; `Dock.axaml` — the dock chrome (tool menu, document tabs, floating windows, splitters); `ToolbarIcons.axaml` — the main toolbar's icons; `EditorIcons.axaml` — the package editor's setting-kind, toolbar and right-click menu icons |
-| `Assets/` | `Highlighting/ZScript.xshd`, `Highlighting/Lua.xshd` for the script editor; `azMUD.png` (a copy of `build/icon/png/azMUD-256.png`), the window icon |
+| `Assets/` | `Highlighting/ZScript.xshd`, `Highlighting/Lua.xshd` for the script editor; `AppIcons/<id>.ico` and `<id>.png`, the app icons to choose from (written by `build/icon/IconRender`; see App icon) |
 
 `App.axaml.cs` is the composition root.
 
@@ -764,7 +764,7 @@ disabled (Print Setup, the thesaurus, the database, FTP, the Editor (cMUD's plai
 message log, Windows themes, the licence and update items). Check marks are refreshed as a menu opens. On Windows and Linux, where the menu shortcuts use Ctrl,
 cMUD's Ctrl+R and Ctrl+K belong to the command line, so Reconnect is Ctrl+Shift+R and Empty Scrollback is Ctrl+J (cMUD's
 "clear window"). The window icon is
-`Assets/azMUD.png` (Windows and Linux; macOS uses the bundle's icon).
+the picked app icon (see App icon below).
 
 **Sessions dialog** — profile list with name/address, New/Duplicate/Delete, editable name/host/port/encoding/
 character/password/map file, "Save the password in the macOS Keychain" (or the platform's store), "Log in
@@ -1442,6 +1442,35 @@ they are kept in the credential store, as session passwords are (`PreferenceSecr
 terminal type, cMUD's "Telnet options" (`TelnetOptions`: off, no negotiation at all) and azMUD's `TelnetExtraOptions`
 (option numbers the MUD may use for its own protocols, so Telnet triggers get their data; an enabled Telnet trigger's
 option is accepted without being listed).
+
+## App icon
+
+`Services/AppIcons` lists the icons to choose from, in the picker's order: Classic Refined; Soft Terminal (the default
+and the installed icon); [az]; Prompt az; azMUD Wave; Terminal Z. Their files are `Assets/AppIcons/<id>.ico` (16-256 px, each size drawn for
+itself, with the small drawing under 64 px: the window icon on Windows) and `<id>.png` (512 px: the Dock, the window
+icon elsewhere, the picker). `build/icon/IconRender` draws them all, along with the packaging icons. The `AppIcon`
+preference (User Interface › Window options) holds the choice. `AppIcons.Apply` sets the `AppWindowIcon` resource, which
+App.axaml's `:is(Window)` style gives every window, so open windows change at once. The main window's `%iconstate`
+badges are drawn on the current icon and redrawn when it changes. Through `AppIcons.Host` (`MacAppIconHost`, set in
+`Program.cs` for the real app only) the icon also goes to the Dock (`[NSApp setApplicationIconImage:]`) and onto the
+installed bundle as a custom icon (`[NSWorkspace setIcon:forFile:options:]`, the same as Finder's Get Info). That adds
+an `Icon\r` file and a Finder flag to the bundle but leaves its signed contents alone: `codesign --verify` still
+passes, and only `--strict` objects to the flag. Picking the default removes the custom icon. At start-up, a picked
+icon goes back only on a bundle that has none (after an update). The Dock keeps the icon it read when azMUD started:
+after quitting, it shows that icon until azMUD next starts from Finder, the Dock or Spotlight. None of these
+changed that: a `noteFileSystemChanged:`/`LSRegisterURL` refresh, a hidden background start after quitting, and a
+restart prompt that relaunched azMUD with `open -n`. The Dock only took the new icon when someone started azMUD
+themselves. So azMUD does none of them. Windows and Linux keep the installed icon
+(`azMUD.exe`'s embedded icon, the .desktop entry).
+
+The Preferences window shows `AppIcon` as `AppIconPreferenceItem`: the icon and its name, and **Choose Icon…**, which
+opens the same picker through `PreferencesContext.PickAppIcon` (`IWindowService.PickAppIconAsync`,
+`AppIconPickerWindow.ChooseAsync`). In that mode the picker stores nothing. It returns the icon picked, or null for
+Cancel, and puts the icon in use back. The row takes the pick as its draft, which OK applies.
+
+The first launch asks once (`AppIconPickerWindow`, after the splash). Clicking a tile applies it straight away. **Use
+This Icon** stores `AppIcon`. **Not Now**, or closing the window, goes back to the icon in use before. Both answers set
+the hidden `AppIconChosen`, so the picker is not shown again.
 
 ## Where azMUD keeps your data
 

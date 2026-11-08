@@ -21,6 +21,8 @@ internal static class Program
         var crashes = CrashReporter.Install();
         // The Dock icon's badge (Activity); set only once the app runs, so it is the real NSApp's (not the tests').
         if (OperatingSystem.IsMacOS()) AzMud.App.Views.DockBadge.Host = new AzMud.App.Views.MacDockBadge();
+        // The picked app icon in the Dock (AppIcon); likewise only the real app's.
+        if (OperatingSystem.IsMacOS()) AppIcons.Host = new MacAppIconHost();
         // macOS: Avalonia cannot start while no display is awake (lid closed, display sleep): wait for one.
         MacDisplayWait.WaitForDisplay();
         int code;

@@ -137,3 +137,21 @@ There is no setting for it in the Preferences window. Change how long it shows, 
 ```
 
 You can also set `"SplashSeconds": "0"` under `"Values"` in `azMUD.json` while azMUD is closed.
+
+## The app icon
+
+The first time azMUD starts, after the splash screen, it asks which icon you want: Classic Refined, Soft Terminal, [az],
+Prompt az, azMUD Wave or Terminal Z. Click an icon to try it in the Dock or the taskbar, then choose
+**Use This Icon**. **Not Now** keeps Soft Terminal. azMUD asks only once.
+
+To change the icon later, go to **Preferences › User Interface › Window options › App icon** and choose **Choose
+Icon…**. The same picker opens: click an icon to try it, then **Use This Icon**. The row then shows your pick, and
+**OK** keeps it (**Cancel** keeps the icon you had).
+
+The icon you pick shows in the Dock or the taskbar and on azMUD's windows. On macOS azMUD also puts it on the app in
+Finder and Launchpad, so the Dock shows it while azMUD is closed too. This is the same as pasting an icon in Finder's
+**Get Info**. An update replaces the app and removes the custom icon, and azMUD puts it back the next time it starts.
+Picking Soft Terminal again removes the custom icon. The Dock remembers an app's icon from when the app started, so
+after you change the icon, the Dock shows the old one when azMUD quits. The new one appears from the next time you start
+azMUD yourself. On Windows and Linux, shortcuts and the Start menu always show
+Soft Terminal, because the installed icon is part of the program file.

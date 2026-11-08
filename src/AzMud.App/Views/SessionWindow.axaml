@@ -6,7 +6,6 @@
         x:Class="AzMud.App.Views.SessionWindow"
         x:DataType="vm:SessionViewModel"
         Title="{Binding Title}"
-        Icon="/Assets/azMUD.png"
         Width="900" Height="640" MinWidth="360" MinHeight="240"
         ExtendClientAreaToDecorationsHint="{x:Static svc:PlatformInfo.IsMacOS}"
         ExtendClientAreaTitleBarHeightHint="34">

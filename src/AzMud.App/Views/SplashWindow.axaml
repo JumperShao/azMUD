@@ -2,7 +2,6 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="AzMud.App.Views.SplashWindow"
         Title="azMUD"
-        Icon="/Assets/azMUD.png"
         Width="720" Height="440" CanResize="False"
         WindowDecorations="None" ShowInTaskbar="False" Topmost="True"
         WindowStartupLocation="CenterScreen"
@@ -123,7 +122,7 @@
 
     <StackPanel Margin="36,32,0,0" Width="372" HorizontalAlignment="Left" VerticalAlignment="Top" Spacing="14">
       <StackPanel Orientation="Horizontal" Spacing="14">
-        <Image Source="/Assets/azMUD.png" Width="64" Height="64" />
+        <Image x:Name="AppIconImage" Width="64" Height="64" />
         <StackPanel VerticalAlignment="Center">
           <TextBlock Text="azMUD" FontSize="38" FontWeight="Bold" Foreground="#F5DFA8" />
           <TextBlock x:Name="VersionText" FontSize="11" Foreground="#A99FC0" />

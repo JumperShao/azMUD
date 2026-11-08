@@ -33,6 +33,9 @@ internal static class MacWindows
     private static extern IntPtr Send(IntPtr receiver, IntPtr selector, IntPtr a, IntPtr b);
 
     [DllImport(ObjC, EntryPoint = "objc_msgSend")]
+    private static extern IntPtr Send(IntPtr receiver, IntPtr selector, IntPtr a, IntPtr b, IntPtr c);
+
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")]
     private static extern IntPtr Send(IntPtr receiver, IntPtr selector, IntPtr a, IntPtr b, IntPtr c, IntPtr d);
 
     [DllImport(ObjC, EntryPoint = "objc_msgSend")]
@@ -276,6 +279,86 @@ internal static class MacWindows
         {
             PoolPop(pool);
         }
+    }
+
+    /// <summary>
+    /// The Dock icon while azMUD runs (<c>[NSApp setApplicationIconImage:]</c>): <paramref name="png"/>'s picture, or the
+    /// bundle's icon again for null. Only for the real app: <see cref="Services.MacAppIconHost"/> calls it.
+    /// </summary>
+    public static bool SetApplicationIcon(byte[]? png)
+    {
+        if (!Available.Value) return false;
+        var pool = PoolPush();
+        try
+        {
+            var app = Send(GetClass("NSApplication"), Selector("sharedApplication"));
+            if (app == IntPtr.Zero) return false;
+            var image = IntPtr.Zero;
+            if (png is { Length: > 0 })
+            {
+                var data = SendBytes(GetClass("NSData"), Selector("dataWithBytes:length:"), png, (nuint)png.Length);
+                if (data != IntPtr.Zero) image = Send(Send(GetClass("NSImage"), Selector("alloc")), Selector("initWithData:"), data);
+            }
+            Send(app, Selector("setApplicationIconImage:"), image);
+            if (image != IntPtr.Zero) Send(image, Selector("release"));
+            return true;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or SEHException)
+        {
+            return false;
+        }
+        finally
+        {
+            PoolPop(pool);
+        }
+    }
+
+    /// <summary>
+    /// The installed app's custom icon, as Finder's Get Info sets one (<c>[NSWorkspace setIcon:forFile:options:]</c>, which
+    /// writes an <c>Icon\r</c> file and a Finder flag into the bundle, not its signed contents): <paramref name="png"/>'s
+    /// picture, or none (the bundle's own icon) for null. Only when azMUD runs from an .app bundle; with
+    /// <paramref name="ifMissing"/>, a picture goes only on a bundle that has no custom icon (an update took it away).
+    /// Fails quietly where the bundle cannot be written (an admin-owned /Applications, a read-only volume). True when the
+    /// bundle's icon changed.
+    /// </summary>
+    public static bool SetBundleIcon(byte[]? png, bool ifMissing)
+    {
+        if (!Available.Value) return false;
+        if (BundlePath() is not { } app) return false;
+        var hasCustom = File.Exists(Path.Combine(app, "Icon\r"));
+        if (png is null ? !hasCustom : ifMissing && hasCustom) return false; // nothing to remove, or already there
+        var pool = PoolPush();
+        try
+        {
+            var image = IntPtr.Zero;
+            if (png is { Length: > 0 })
+            {
+                var data = SendBytes(GetClass("NSData"), Selector("dataWithBytes:length:"), png, (nuint)png.Length);
+                if (data != IntPtr.Zero) image = Send(Send(GetClass("NSImage"), Selector("alloc")), Selector("initWithData:"), data);
+                if (image == IntPtr.Zero) return false;
+            }
+            var workspace = Send(GetClass("NSWorkspace"), Selector("sharedWorkspace"));
+            // A BOOL: only the low byte is defined.
+            var ok = workspace != IntPtr.Zero && (Send(workspace, Selector("setIcon:forFile:options:"), image, NSString(app), IntPtr.Zero) & 0xFF) != 0;
+            if (image != IntPtr.Zero) Send(image, Selector("release"));
+            return ok;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or SEHException)
+        {
+            return false;
+        }
+        finally
+        {
+            PoolPop(pool);
+        }
+    }
+
+    /// <summary>The .app azMUD runs from (…/azMUD.app/Contents/MacOS/, or …/MacOS/arm64/ in the universal app), or null.</summary>
+    public static string? BundlePath()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !dir.Name.EndsWith(".app", StringComparison.OrdinalIgnoreCase)) dir = dir.Parent;
+        return dir?.FullName;
     }
 
     /// <summary>An autoreleased <c>NSString</c> for a .NET string.</summary>

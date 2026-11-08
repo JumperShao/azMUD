@@ -33,7 +33,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Assets/azMUD.png is a copy of build/icon/png/azMUD-256.png: the window icon on Windows and Linux. -->
+    <!-- Assets/AppIcons: the app icons to choose from (AppIcon), written by build/icon/IconRender. -->
     <AvaloniaResource Include="Assets\**" />
     <!-- The command reference (#HELP, Help › Command Reference) is docs/reference, embedded. -->
     <EmbeddedResource Include="..\..\docs\guide\azmud-user-guide.md" LogicalName="Help.azmud-user-guide.md" />
