@@ -11,6 +11,29 @@ few places where azMUD differs from cMUD on purpose.
 
 Each entry says what changed, what to look for in your scripts, and what to do.
 
+## Since v0.2.14 { #v0-2-15 }
+
+**aMUD is now azMUD**, and the names it uses on disk and in scripts changed with it. azMUD does not look for the old
+names, so after upgrading from aMUD 0.2.14 or earlier:
+
+- **Your data folder is `~/.azMUD`** (was `~/.aMUD`). *Do this:* quit the app, rename `~/.aMUD` to `~/.azMUD`, then
+  start azMUD. Without that it starts with no sessions or settings.
+- **Session and package files end in `.azmud.json`** (were `.amud.json`). *Do this:* rename each
+  `~/.azMUD/sessions/<session>/session.amud.json` to `session.azmud.json`, and any `.amud.json` package you keep.
+- **The Lua API is `azmud.*`** (was `amud.*`). *Look for* `amud.` in your Lua scripts and change it to `azmud.`.
+- **Environment variables start with `AZMUD_`** (`AZMUD_HOME` was `AMUD_HOME`).
+- **Saved passwords are not found**: they are stored under the name azMUD now (aMUD before). *Do this:* type each
+  password again in the session's settings, with "Save the password" on.
+- **On macOS the app is `com.azmud.client`**, so macOS treats it as a new app: it asks again for the permissions aMUD
+  had (notifications, the Keychain).
+- **The Claude assistant's tools are `mcp__azmud__…`** (were `mcp__amud__…`). *Look for* `mcp__amud__` in your Claude
+  Code settings' allowed tools and change it to `mcp__azmud__`.
+- **MUDs see `azMUD`** in GMCP's `Core.Hello`, MXP's `<VERSION>` and TTYPE. A MUD script that checks for `aMUD` needs
+  the new name.
+
+The icon also changed: azMUD asks which one you want the first time it starts, and **Preferences › User Interface ›
+Window options › App icon** changes it later.
+
 ## Since v0.2.13 { #v0-2-14 }
 
 - **A direction typed towards a door opens the door first**, as cMUD does (checked in cMUD 3.34): from a room whose
