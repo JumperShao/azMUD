@@ -44,6 +44,7 @@ public static class MainMenu
     public static NativeMenu BuildApplicationMenu(MainWindowViewModel vm) =>
     [
         Item("About azMUD", vm.AboutCommand),
+        Item("Check for Updates…", vm.CheckForUpdatesCommand),
         new NativeMenuItemSeparator(),
         Item("Preferences…", vm.ShowPreferencesCommand, new KeyGesture(Key.OemComma, Primary)),
     ];
@@ -396,6 +397,7 @@ public static class MainMenu
         if (!PlatformInfo.IsMacOS)
         {
             help.Add(Separator());
+            help.Add(Item("Check for Updates…", vm.CheckForUpdatesCommand));
             help.Add(Item("About azMUD", vm.AboutCommand));
         }
 

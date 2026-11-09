@@ -36,6 +36,18 @@ public sealed partial class PreferenceCatalog
     /// <summary>The app icon azMUD shows while it runs (an id of <see cref="AppIcons.All"/>).</summary>
     public const string AppIconId = "AppIcon";
 
+    /// <summary>What azMUD does with a newer release (<see cref="Updates.UpdateMode"/>): exit, notify, now or off.</summary>
+    public const string AutoUpdateId = "AutoUpdate";
+
+    /// <summary>The <see cref="AutoUpdateId"/> value for a mode.</summary>
+    public static Updates.UpdateMode UpdateModeOf(string value) => value switch
+    {
+        "off" => Updates.UpdateMode.Off,
+        "notify" => Updates.UpdateMode.Notify,
+        "now" => Updates.UpdateMode.Now,
+        _ => Updates.UpdateMode.OnExit,
+    };
+
     /// <summary>The first-launch icon picker was answered (Use This Icon or Not Now): it is not shown again. Hidden.</summary>
     public const string AppIconChosenId = "AppIconChosen";
 
@@ -125,6 +137,24 @@ public sealed partial class PreferenceCatalog
             Help = "How long the splash screen shows when azMUD starts, in seconds; a click closes it sooner. 0 turns it off.",
             Keywords = "splash startup donate",
         });
+        // ---------------------------------------------------------- User Interface › Updates
+        l.Add(new(AutoUpdateId, "User Interface", "Updates", "Updates", PreferenceKind.Choice, "exit")
+        {
+            Choices =
+            [
+                new("exit", "Download in the background and install when azMUD quits"),
+                new("notify", "Download in the background and tell me when it is ready"),
+                new("now", "Download in the background and restart to install it straight away"),
+                new("off", "Don't check for updates"),
+            ],
+            AppStorage = AppSlot.Value(AutoUpdateId),
+            Target = PreferenceTarget.App,
+            Help = "azMUD looks for a newer release on GitHub shortly after it starts and every 12 hours while it runs, and " +
+                   "downloads it while you play. Nothing runs when azMUD is closed. Help › Check for Updates… checks now, " +
+                   "even when this is off.",
+            Keywords = "update upgrade auto download release version new",
+        });
+
         // Hidden: set when the first-launch icon picker is answered, so it asks only once.
         l.Add(new(AppIconChosenId, "User Interface", "Window options", "App icon chosen", PreferenceKind.Bool, "0")
         {

@@ -875,6 +875,22 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void ShowDebugger() => _active.ShowDebugger(true);
 
+    /// <summary>The updater (set by the app at start-up; null in tests and automated runs).</summary>
+    public AzMud.App.Updates.AppUpdater? Updater { get; set; }
+
+    /// <summary>Help › Check for Updates…: checks now (and downloads a newer release), then says what it found.</summary>
+    [RelayCommand]
+    private async Task CheckForUpdates()
+    {
+        if (Updater is not { } updater)
+        {
+            await Windows.ShowMessageAsync("Check for Updates", "This copy of azMUD does not update itself.");
+            return;
+        }
+        await updater.CheckAsync(manual: true);
+        await Windows.ShowMessageAsync("Check for Updates", updater.StatusText);
+    }
+
     [RelayCommand]
     private Task About() => Windows.ShowMessageAsync("About azMUD",
         $"azMUD {AppInfo.DisplayVersion}\n\nA modern, cross-platform successor to zMUD and cMUD.\n\n"

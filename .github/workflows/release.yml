@@ -73,11 +73,12 @@ jobs:
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
-      - name: Package macOS (universal .dmg and .zip, plus per-architecture .dmg)
+      # The .zip files are what azMUD's own updater downloads (Updates/), one per layout: universal, arm64, x64.
+      - name: Package macOS (universal and per-architecture .dmg and .zip)
         if: matrix.name == 'macos'
         run: |
           build/package-macos.sh --version "$VERSION" --adhoc --zip
-          build/package-macos.sh --version "$VERSION" --adhoc --per-arch
+          build/package-macos.sh --version "$VERSION" --adhoc --per-arch --zip
 
       - name: Package Windows (x64, arm64 .zip)
         if: matrix.name == 'windows'

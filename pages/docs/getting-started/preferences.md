@@ -155,3 +155,28 @@ Picking Soft Terminal again removes the custom icon. The Dock remembers an app's
 after you change the icon, the Dock shows the old one when azMUD quits. The new one appears from the next time you start
 azMUD yourself. On Windows and Linux, shortcuts and the Start menu always show
 Soft Terminal, because the installed icon is part of the program file.
+
+## Updates
+
+azMUD keeps itself up to date. About 30 seconds after it starts, and every 12 hours while it runs, it checks GitHub for
+a newer release. It downloads the release while you play. Nothing runs to update azMUD while azMUD is closed.
+
+**Preferences › User Interface › Updates** chooses what happens once a release has downloaded:
+
+- **Download in the background and install when azMUD quits** (the default): the new version is in place the next
+  time you start azMUD.
+- **Download in the background and tell me when it is ready**: azMUD asks whether to restart now. If you choose
+  **When I Quit**, it installs when you quit, as above.
+- **Download in the background and restart to install it straight away**: azMUD closes your sessions, installs the
+  new version and starts again. If the package editor has unsaved changes, azMUD asks about them first.
+- **Don't check for updates.**
+
+**Help › Check for Updates…** (on macOS, in the azMUD menu) checks straight away, even with updates turned off, and
+says what it found.
+
+A failed check (no network, or GitHub unavailable) changes nothing. azMUD tries again at the next check. A download is
+checked against GitHub's checksum before it is used.
+
+azMUD can only update itself where it is allowed to write. If it is installed somewhere only an administrator can
+change, such as `/opt` or `Program Files`, Check for Updates says so and links to the release to download.
+Development builds (versions such as `0.2.16-alpha.0.3`) never update themselves.

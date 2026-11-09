@@ -86,7 +86,18 @@ public partial class App : Application
                 }
                 vm.Dispose();
             };
-            desktop.Exit += (_, _) => vm.Dispose();
+            // Updates (AutoUpdate): checked and downloaded inside azMUD while it runs; a ready release goes in as it exits.
+            var updater = Updates.AppUpdater.CreateDefault(() =>
+                Preferences.PreferenceCatalog.UpdateModeOf(vm.Prefs.Get(Preferences.PreferenceCatalog.AutoUpdateId, null)));
+            vm.Updater = updater;
+            _updater = updater;
+            updater.ReadyToInstall += (_, _) => Dispatcher.UIThread.Post(() => _ = OnUpdateReadyAsync(desktop, window, vm, updater));
+            desktop.Exit += (_, _) =>
+            {
+                vm.Dispose();
+                updater.InstallOnExit();
+                updater.Dispose();
+            };
             var args = desktop.Args ?? [];
             if (CrashReporter.Current is { } crashes)
                 crashes.NonFatalError += (message, log) => Dispatcher.UIThread.Post(() => ShowInternalError(vm, message, log));
@@ -102,6 +113,8 @@ public partial class App : Application
                     // The splash screen, for SplashSeconds (a hidden preference; 0: none). Not over automated runs.
                     if (string.IsNullOrEmpty(tour) && string.IsNullOrEmpty(control))
                     {
+                        // The first check a while after start-up, so it never competes with it; then every 12 hours.
+                        updater.Start(TimeSpan.FromSeconds(30), TimeSpan.FromHours(12));
                         var splash = SplashWindow.ShowFor(window, vm.Prefs.GetInt(Preferences.PreferenceCatalog.SplashSecondsId, null));
                         // The first launch asks which app icon to use (once; Preferences changes it later), after the splash.
                         if (splash is null) AppIconPickerWindow.ShowIfNotAnswered(window, vm.Prefs);
@@ -125,13 +138,52 @@ public partial class App : Application
     {
         try
         {
-            if (!await vm.ResolveUnsavedEditsAsync()) return;
+            if (!await vm.ResolveUnsavedEditsAsync())
+            {
+                if (_updater is { } updater) updater.RelaunchAfterInstall = false; // a cancelled quit is no update restart
+                return;
+            }
             vm.QuitConfirmed = true;
             desktop.Shutdown();
         }
         catch (Exception ex)
         {
             CrashReporter.Report("quitting", ex);
+        }
+    }
+
+    private static Updates.AppUpdater? _updater;
+
+    /// <summary>
+    /// A newer release is downloaded and unpacked. "Tell me" asks (Restart Now, or When I Quit); "straight away" restarts
+    /// now; otherwise a note says it installs when azMUD quits. A restart quits the normal way (unsaved package editor
+    /// edits are asked about first) and azMUD starts again once the new version is in place.
+    /// </summary>
+    private static async Task OnUpdateReadyAsync(IClassicDesktopStyleApplicationLifetime desktop, Window main, MainWindowViewModel vm,
+        Updates.AppUpdater updater)
+    {
+        try
+        {
+            var version = updater.ReadyVersion?.ToString() ?? "";
+            var mode = Preferences.PreferenceCatalog.UpdateModeOf(vm.Prefs.Get(Preferences.PreferenceCatalog.AutoUpdateId, null));
+            var restart = mode switch
+            {
+                Updates.UpdateMode.Now => true,
+                Updates.UpdateMode.Notify => await UpdateReadyWindow.AskAsync(
+                    desktop.Windows.FirstOrDefault(w => w.IsActive && w.IsVisible) ?? main, version, updater.ReadyPage),
+                _ => false,
+            };
+            if (!restart)
+            {
+                vm.Active.ShowMessage($"azMUD {version} has downloaded. It installs when you quit azMUD.", TimeSpan.FromSeconds(12));
+                return;
+            }
+            updater.RelaunchAfterInstall = true;
+            desktop.TryShutdown(); // with unsaved edits it waits for the answer (QuitAfterAskingAsync)
+        }
+        catch (Exception ex)
+        {
+            CrashReporter.Report("installing an update", ex);
         }
     }
 

@@ -32,7 +32,7 @@ public sealed partial class PreferenceCatalog
     /// </summary>
     public static IReadOnlyList<(string Category, string[] Pages)> Layout { get; } =
     [
-        ("User Interface", ["Command line", "Spelling", "Window options", "Backups", "Buttons", "Package editor"]),
+        ("User Interface", ["Command line", "Spelling", "Window options", "Backups", "Buttons", "Package editor", "Updates"]),
         ("Session", ["Emulation", "Keyboard", "Scrollback", "Logging", "Word wrap", "Prompt", "Anti spam"]),
         ("Scripting", ["General Scripting", "Special Characters", "Slow walking", "Packages", "Tick timer", "cMUD Compatibility"]),
         ("Network", ["Proxy server", "Connection", "DNS Lookup"]),
@@ -52,7 +52,7 @@ public sealed partial class PreferenceCatalog
     /// <summary>The pages ("Category/Page") and categories of <see cref="Layout"/> that are azMUD's own, not cMUD's.</summary>
     public static IReadOnlySet<string> AzMudPages { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "User Interface/Package editor", "Scripting/Tick timer", "Scripting/cMUD Compatibility", "Styles/Schemes", "Protocols/GMCP room data",
+        "User Interface/Package editor", "User Interface/Updates", "Scripting/Tick timer", "Scripting/cMUD Compatibility", "Styles/Schemes", "Protocols/GMCP room data",
         "Mapper", "Mapper/Map Preferences", "Agents", "Agents/Claude",
     };
 

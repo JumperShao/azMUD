@@ -1472,6 +1472,30 @@ The first launch asks once (`AppIconPickerWindow`, after the splash). Clicking a
 This Icon** stores `AppIcon`. **Not Now**, or closing the window, goes back to the icon in use before. Both answers set
 the hidden `AppIconChosen`, so the picker is not shown again.
 
+## Updates (`Updates/`)
+
+`AppUpdater` checks GitHub's latest release (`GitHubReleases.LatestAsync`: `GET /repos/peter-dolkens/azMUD/releases/latest`,
+anonymous, 20 s limit) 30 s after start-up and every 12 h (`Start`), from a thread-pool timer, while `AutoUpdate` is
+not `off`. Help › Check for Updates… (`MainWindowViewModel.CheckForUpdatesCommand`) checks whatever the setting.
+Nothing escapes a check: no network, a private repository (404), a missing package or a bad download sets `State` /
+`StatusText` and waits for the next one. A newer, non-pre-release version downloads the package for this install
+(`InstallTarget.AssetName`: `azMUD-<v>-macos-<universal|arm64|x64>.zip`, `-win-<arch>.zip`, `-linux-<arch>.tar.gz`, so
+the release workflow attaches a .zip for each macOS layout). The package is streamed into `InstallTarget.Staging`,
+checked against the asset's GitHub `digest` (SHA-256) and unpacked there. That is a hidden folder beside the install
+(`.azMUD.app.update`): on the same volume, and not named `.app`, so Launch Services does not register a second azMUD.
+macOS unpacks with `ditto`, which keeps the signature's extended attributes; Windows uses `ZipFile`; Linux uses
+`TarFile`, which keeps the executable bit. `ready.txt` marks a complete unpack, so a download survives a crash and
+installs at the next exit.
+
+`App` raises `ReadyToInstall`. For `notify` it shows `UpdateReadyWindow` (Restart Now / When I Quit); for `now` it
+restarts. A restart sets `RelaunchAfterInstall` and quits the normal way, so the unsaved-edits question comes first,
+and cancelling it clears the flag. `desktop.Exit` calls `InstallOnExit`. On macOS and Linux that is two renames in the
+exiting process (the install into `Staging/previous`, `Staging/ready` into its place), then `Staging` is deleted and,
+for a restart, the new copy started (`open -n`, with `--env AZMUD_HOME` when set). Windows cannot rename a running
+program's folder, so a .cmd in the temp folder waits for the process to end, does the same moves and deletes itself.
+Nothing else stays running. A development build (`-alpha` version) or a run from `bin/` reports Unavailable, and so
+does an install whose folder cannot be written (`CannotInstallReason`), with a link to download by hand.
+
 ## Where azMUD keeps your data
 
 Everything is in one folder, `~/.azMUD` (`%USERPROFILE%\.azMUD` on Windows). The `AZMUD_HOME` environment variable moves
