@@ -272,7 +272,7 @@ public sealed class UpdaterTests : IDisposable
         using (var updated = Updater("0.3.0", target, http, null))
             Assert.Equal(UpdateState.Idle, updated.State);
         // Already this version: the leftovers go, in the background.
-        for (var i = 0; i < 100 && Directory.Exists(target.Staging); i++) await Task.Delay(20);
+        for (var i = 0; i < 100 && Directory.Exists(target.Staging); i++) await Task.Delay(20, TestContext.Current.CancellationToken);
         Assert.False(Directory.Exists(target.Staging));
     }
 
