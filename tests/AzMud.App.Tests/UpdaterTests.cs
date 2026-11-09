@@ -91,7 +91,8 @@ public sealed class UpdaterTests : IDisposable
         Assert.Equal("azMUD-0.3.0-win-x64.zip", new InstallTarget(UpdatePlatform.Windows, @"C:\azMUD", "x64", "azMUD.exe").AssetName(v));
         Assert.Equal("azMUD-0.3.0-linux-arm64.tar.gz", new InstallTarget(UpdatePlatform.Linux, "/opt/azmud", "arm64", "azmud").AssetName(v));
         // Unpacked beside the install, under a name that is not an .app.
-        Assert.Equal(Path.Combine("/Applications", ".azMUD.app.update"), new InstallTarget(UpdatePlatform.MacOS, "/Applications/azMUD.app", "arm64", "azMUD").Staging);
+        var app = Path.Combine(_dir, "Applications", "azMUD.app");
+        Assert.Equal(Path.Combine(_dir, "Applications", ".azMUD.app.update"), new InstallTarget(UpdatePlatform.MacOS, app, "arm64", "azMUD").Staging);
     }
 
     [Fact]
