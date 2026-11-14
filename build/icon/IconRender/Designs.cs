@@ -111,7 +111,7 @@ internal static class Designs
     private static void Classic(SKCanvas c)
     {
         Tile(c, GoldGround);
-        ClassicZ(c, 1f);
+        ClassicZ(c, 0.92f);
         Shadowed(c, () =>
         {
             Slanted(c, 512, 600, () =>
@@ -124,7 +124,7 @@ internal static class Designs
     private static void ClassicSmall(SKCanvas c)
     {
         Tile(c, GoldGround);
-        ClassicZ(c, 1.06f);
+        ClassicZ(c, 0.94f);
     }
 
     /// <summary>azMUD Wave: the slanted wordmark between a gold arc above and a blue one below.</summary>
@@ -241,11 +241,10 @@ internal static class Designs
     /// <summary>Classic Refined's slanted blue Z, with a dark rim and a gold-tinted shadow.</summary>
     private static void ClassicZ(SKCanvas c, float scale)
     {
-        var z = ZuggsoftZ();
+        using var z = ZuggsoftZ();
         c.Save();
         c.Translate(512, 515);
         c.Scale(scale);
-        c.Skew(-0.22f, 0);
         c.Translate(-512, -515);
         Shadowed(c, () =>
         {
@@ -253,15 +252,15 @@ internal static class Designs
             {
                 IsAntialias = true,
                 Shader = SKShader.CreateLinearGradient(new SKPoint(0, 212), new SKPoint(0, 818),
-                    [SKColor.Parse("#4F8FFF"), SKColor.Parse("#1D4FE6"), SKColor.Parse("#0B2FB0")], [0, 0.55f, 1],
+                    [SKColor.Parse("#2424FF"), SKColor.Parse("#1010EF"), SKColor.Parse("#0808BC")], [0, 0.55f, 1],
                     SKShaderTileMode.Clamp),
             };
             c.DrawPath(z, fill);
-            using var rim = Stroke(SKColor.Parse("#0A1F78"), 14);
-            rim.StrokeJoin = SKStrokeJoin.Round;
+            using var rim = Stroke(SKColor.Parse("#0A1F78"), 10);
+            rim.StrokeJoin = SKStrokeJoin.Miter;
             c.DrawPath(z, rim);
             using var shine = Stroke(SKColor.Parse("#BFD6FF").WithAlpha(150), 5);
-            shine.StrokeJoin = SKStrokeJoin.Round;
+            shine.StrokeJoin = SKStrokeJoin.Miter;
             c.Save();
             c.ClipPath(z);
             c.Translate(0, 9);
@@ -272,33 +271,28 @@ internal static class Designs
     }
 
     /// <summary>
-    /// The Zuggsoft "Z" (zMUD's and cMUD's), as Zugg asked for it in Classic Refined: the top bar starts with a serif that
-    /// hooks down at its left end, and the bottom bar ends in a tail that sweeps up at its right. Bars 112 units thick,
-    /// the diagonal as thick (perpendicular) as a bar; drawn upright, Classic Refined slants it.
+    /// The Zuggsoft "Z", manually traced in the supplied 96 px reference's coordinates.
+    /// Preserve its diagonal-cut entry serif, inset corner, angular tail shoulder and rounded lower-left transition.
+    /// The reference already includes the slant: map its tile to ours without applying another skew.
     /// </summary>
     private static SKPath ZuggsoftZ()
     {
-        const float left = 250, right = 790, top = 226, bottom = 804, bar = 112;
-        var height = bottom - top - 2 * bar;
-        var width = right - left;
-        var shift = bar * MathF.Sqrt(width * width + height * height) / height; // the diagonal's horizontal thickness
         var path = new SKPath();
-        // The serif: a point below the top bar's left end, rising into the bar's top edge.
-        path.MoveTo(left - 34, top + bar + 84);
-        path.CubicTo(left - 36, top + 70, left - 16, top + 6, left + 40, top);
-        path.LineTo(right + 14, top);                         // the top edge
-        path.LineTo(right - 6, top + bar);                    // the top bar's right end, cut at a slant
-        path.LineTo(left + shift, bottom - bar);              // down the diagonal's right side
-        path.LineTo(right - 70, bottom - bar);                // the bottom bar's top edge, towards the tail
-        // The tail: the bottom bar sweeps up to a point beyond its right end, then back along its underside.
-        path.CubicTo(right - 6, bottom - bar, right + 40, bottom - bar - 40, right + 74, bottom - bar - 150);
-        path.CubicTo(right + 70, bottom - 40, right + 14, bottom, right - 80, bottom);
-        path.LineTo(left - 14, bottom);                       // the bottom edge
-        path.LineTo(left + 8, bottom - bar);                  // the bottom bar's left end, cut at a slant
-        path.LineTo(right - shift, top + bar);                // up the diagonal's left side
-        path.LineTo(left + 54, top + bar);                    // the top bar's bottom edge, back to the serif
-        path.CubicTo(left + 10, top + bar, left - 18, top + bar + 30, left - 34, top + bar + 84);
+        path.MoveTo(9, 25);                                  // pointed entry serif
+        path.LineTo(18.5f, 12.25f);                           // straight, diagonal outer cut
+        path.LineTo(85.75f, 12.25f);                          // long top edge, ending in a sharp corner
+        path.LineTo(21, 71);                                 // diagonal's right edge
+        path.LineTo(75.25f, 71);                             // straight lower bar and angular tail shoulder
+        path.LineTo(87.5f, 85);                              // straight outer cut to the tail's point
+        path.CubicTo(82, 81.5f, 78, 80.5f, 73, 80.5f);       // subtly curved underside of the tail
+        path.LineTo(3.75f, 80.5f);                           // flat lower edge
+        path.CubicTo(4, 75.25f, 6.25f, 71.5f, 12.25f, 65.5f);// rounded lower-left entry into the diagonal
+        path.LineTo(60, 21.5f);                              // diagonal's left edge, meeting the inset corner
+        path.LineTo(18.75f, 21.5f);                          // underside of the upper bar
         path.Close();
+        const float referenceTile = 96, tileSize = 824, tileInset = 100;
+        path.Transform(SKMatrix.CreateScale(tileSize / referenceTile, tileSize / referenceTile));
+        path.Transform(SKMatrix.CreateTranslation(tileInset, tileInset));
         return path;
     }
 
