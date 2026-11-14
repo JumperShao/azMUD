@@ -241,7 +241,7 @@ internal static class Designs
     /// <summary>Classic Refined's slanted blue Z, with a dark rim and a gold-tinted shadow.</summary>
     private static void ClassicZ(SKCanvas c, float scale)
     {
-        var z = ZPath(250, 226, 790, 804, 112);
+        var z = ZuggsoftZ();
         c.Save();
         c.Translate(512, 515);
         c.Scale(scale);
@@ -269,6 +269,37 @@ internal static class Designs
             c.Restore();
         }, dy: 14, blur: 12, colour: SKColor.Parse("#7A4A00").WithAlpha(90));
         c.Restore();
+    }
+
+    /// <summary>
+    /// The Zuggsoft "Z" (zMUD's and cMUD's), as Zugg asked for it in Classic Refined: the top bar starts with a serif that
+    /// hooks down at its left end, and the bottom bar ends in a tail that sweeps up at its right. Bars 112 units thick,
+    /// the diagonal as thick (perpendicular) as a bar; drawn upright, Classic Refined slants it.
+    /// </summary>
+    private static SKPath ZuggsoftZ()
+    {
+        const float left = 250, right = 790, top = 226, bottom = 804, bar = 112;
+        var height = bottom - top - 2 * bar;
+        var width = right - left;
+        var shift = bar * MathF.Sqrt(width * width + height * height) / height; // the diagonal's horizontal thickness
+        var path = new SKPath();
+        // The serif: a point below the top bar's left end, rising into the bar's top edge.
+        path.MoveTo(left - 34, top + bar + 84);
+        path.CubicTo(left - 36, top + 70, left - 16, top + 6, left + 40, top);
+        path.LineTo(right + 14, top);                         // the top edge
+        path.LineTo(right - 6, top + bar);                    // the top bar's right end, cut at a slant
+        path.LineTo(left + shift, bottom - bar);              // down the diagonal's right side
+        path.LineTo(right - 70, bottom - bar);                // the bottom bar's top edge, towards the tail
+        // The tail: the bottom bar sweeps up to a point beyond its right end, then back along its underside.
+        path.CubicTo(right - 6, bottom - bar, right + 40, bottom - bar - 40, right + 74, bottom - bar - 150);
+        path.CubicTo(right + 70, bottom - 40, right + 14, bottom, right - 80, bottom);
+        path.LineTo(left - 14, bottom);                       // the bottom edge
+        path.LineTo(left + 8, bottom - bar);                  // the bottom bar's left end, cut at a slant
+        path.LineTo(right - shift, top + bar);                // up the diagonal's left side
+        path.LineTo(left + 54, top + bar);                    // the top bar's bottom edge, back to the serif
+        path.CubicTo(left + 10, top + bar, left - 18, top + bar + 30, left - 34, top + bar + 84);
+        path.Close();
+        return path;
     }
 
     /// <summary>A Z in the box (left, top, right, bottom) with horizontal bars <paramref name="bar"/> thick.</summary>

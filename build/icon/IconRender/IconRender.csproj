@@ -3,7 +3,7 @@
   <!--
     Draws azMUD's app icons (every choice in the first-launch icon picker) with SkiaSharp and writes the packaging icons
     (build/icon) and the app's runtime icons (src/AzMud.App/Assets/AppIcons). Not part of the solution: run it when an
-    icon changes and commit what it writes.  Usage: dotnet run --project build/icon/IconRender
+    icon changes and commit what it writes. Usage: see build/icon/IconRender/Program.cs (dotnet run, project build/icon/IconRender)
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
