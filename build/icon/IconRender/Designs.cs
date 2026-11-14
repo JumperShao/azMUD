@@ -158,22 +158,26 @@ internal static class Designs
 
     private static void DrawTerminalZ(SKCanvas c, bool small)
     {
-        Tile(c, MidnightGround);
+        // Classic Refined's gold tile; the terminal is a solid navy window on it, with a soft shadow instead of a glow.
+        Tile(c, GoldGround);
         var window = small ? new SKRect(170, 190, 770, 650) : new SKRect(180, 200, 760, 640);
-        var border = small ? 34f : 16f;
+        var border = small ? 30f : 14f;
         var radius = small ? 64f : 44f;
-        using (var body = Fill(SKColor.Parse("#06163A").WithAlpha(220)))
-            c.DrawRoundRect(window, radius, radius, body);
-        using (var glow = Stroke(SKColor.Parse("#2E8BFF").WithAlpha(170), border + 14, SKStrokeCap.Butt))
+        Shadowed(c, () =>
         {
-            glow.MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 16);
-            c.DrawRoundRect(window, radius, radius, glow);
-        }
-        using (var edge = Stroke(SKColor.Parse("#3B97FF"), border, SKStrokeCap.Butt))
+            using var body = new SKPaint
+            {
+                IsAntialias = true,
+                Shader = SKShader.CreateLinearGradient(new SKPoint(0, window.Top), new SKPoint(0, window.Bottom),
+                    [SKColor.Parse("#16246A"), SKColor.Parse("#0A1240")], SKShaderTileMode.Clamp),
+            };
+            c.DrawRoundRect(window, radius, radius, body);
+        }, dy: 12, blur: 14, colour: SKColor.Parse("#6B3E00").WithAlpha(110));
+        using (var edge = Stroke(SKColor.Parse("#0A1F78"), border, SKStrokeCap.Butt))
             c.DrawRoundRect(window, radius, radius, edge);
         if (!small)
         {
-            using var bar = Stroke(SKColor.Parse("#2E8BFF").WithAlpha(110), 6, SKStrokeCap.Butt);
+            using var bar = Stroke(SKColor.Parse("#3B5BD6").WithAlpha(120), 6, SKStrokeCap.Butt);
             c.DrawLine(window.Left, 292, window.Right, 292, bar);
             foreach (var (x, colour) in new[] { (242f, "#FF5F57"), (300f, "#FEBC2E"), (358f, "#28C840") })
             {
@@ -195,29 +199,9 @@ internal static class Designs
                 c.DrawLine(376, 486, 470, 486, prompt);
             }
         });
-        // the Z, slanted, in front of the window's bottom-right corner
-        var z = small
-            ? ZPath(520, 480, 880, 860, 92)
-            : ZPath(566, 530, 862, 836, 70);
-        Shadowed(c, () =>
-        {
-            c.Save();
-            var pivot = small ? new SKPoint(700, 670) : new SKPoint(700, 680);
-            c.Translate(pivot.X, pivot.Y);
-            c.Skew(-0.2f, 0);
-            c.Translate(-pivot.X, -pivot.Y);
-            using var fill = new SKPaint
-            {
-                IsAntialias = true,
-                Shader = SKShader.CreateLinearGradient(new SKPoint(0, z.Bounds.Top), new SKPoint(0, z.Bounds.Bottom),
-                    [SKColor.Parse("#5AB6FF"), SKColor.Parse("#1543E0")], SKShaderTileMode.Clamp),
-            };
-            c.DrawPath(z, fill);
-            using var rim = Stroke(SKColor.Parse("#A9D6FF").WithAlpha(120), 6);
-            rim.StrokeJoin = SKStrokeJoin.Round;
-            c.DrawPath(z, rim);
-            c.Restore();
-        }, dy: 14, blur: 16, colour: SKColor.Parse("#000814").WithAlpha(170));
+        // Classic Refined's Zuggsoft Z (already slanted), in front of the window's bottom-right corner
+        using var z = Fit(ZuggsoftZ(), small ? new SKRect(440, 450, 930, 890) : new SKRect(500, 490, 905, 865));
+        PaintZuggsoftZ(c, z, z.Bounds.Top, z.Bounds.Bottom, small ? 12 : 8);
     }
 
     // ------------------------------------------------------------------ parts
@@ -238,25 +222,23 @@ internal static class Designs
         }
     }
 
-    /// <summary>Classic Refined's slanted blue Z, with a dark rim and a gold-tinted shadow.</summary>
-    private static void ClassicZ(SKCanvas c, float scale)
-    {
-        using var z = ZuggsoftZ();
-        c.Save();
-        c.Translate(512, 515);
-        c.Scale(scale);
-        c.Translate(-512, -515);
+    /// <summary>
+    /// The Zuggsoft Z as Classic Refined paints it (Terminal Z too): a deep blue gradient from <paramref name="top"/> to
+    /// <paramref name="bottom"/>, a dark rim <paramref name="rimWidth"/> wide, a light edge inside its top, and a
+    /// gold-tinted shadow.
+    /// </summary>
+    private static void PaintZuggsoftZ(SKCanvas c, SKPath z, float top, float bottom, float rimWidth) =>
         Shadowed(c, () =>
         {
             using var fill = new SKPaint
             {
                 IsAntialias = true,
-                Shader = SKShader.CreateLinearGradient(new SKPoint(0, 212), new SKPoint(0, 818),
+                Shader = SKShader.CreateLinearGradient(new SKPoint(0, top), new SKPoint(0, bottom),
                     [SKColor.Parse("#2424FF"), SKColor.Parse("#1010EF"), SKColor.Parse("#0808BC")], [0, 0.55f, 1],
                     SKShaderTileMode.Clamp),
             };
             c.DrawPath(z, fill);
-            using var rim = Stroke(SKColor.Parse("#0A1F78"), 10);
+            using var rim = Stroke(SKColor.Parse("#0A1F78"), rimWidth);
             rim.StrokeJoin = SKStrokeJoin.Miter;
             c.DrawPath(z, rim);
             using var shine = Stroke(SKColor.Parse("#BFD6FF").WithAlpha(150), 5);
@@ -267,6 +249,16 @@ internal static class Designs
             c.DrawPath(z, shine);
             c.Restore();
         }, dy: 14, blur: 12, colour: SKColor.Parse("#7A4A00").WithAlpha(90));
+
+    /// <summary>Classic Refined's slanted blue Z, with a dark rim and a gold-tinted shadow.</summary>
+    private static void ClassicZ(SKCanvas c, float scale)
+    {
+        using var z = ZuggsoftZ();
+        c.Save();
+        c.Translate(512, 515);
+        c.Scale(scale);
+        c.Translate(-512, -515);
+        PaintZuggsoftZ(c, z, 212, 818, 10);
         c.Restore();
     }
 
@@ -293,6 +285,17 @@ internal static class Designs
         const float referenceTile = 96, tileSize = 824, tileInset = 100;
         path.Transform(SKMatrix.CreateScale(tileSize / referenceTile, tileSize / referenceTile));
         path.Transform(SKMatrix.CreateTranslation(tileInset, tileInset));
+        return path;
+    }
+
+    /// <summary><paramref name="path"/> scaled evenly to fit <paramref name="box"/> and centred in it.</summary>
+    private static SKPath Fit(SKPath path, SKRect box)
+    {
+        var b = path.TightBounds;
+        var scale = Math.Min(box.Width / b.Width, box.Height / b.Height);
+        path.Transform(SKMatrix.CreateTranslation(-b.MidX, -b.MidY));
+        path.Transform(SKMatrix.CreateScale(scale, scale));
+        path.Transform(SKMatrix.CreateTranslation(box.MidX, box.MidY));
         return path;
     }
 
