@@ -1089,6 +1089,17 @@ public sealed partial class PreferenceCatalog
             Target = PreferenceTarget.Scripting,
             Help = "cMUD treats | as the string-list separator and needs || and && (or OR and AND). Turn this on for old zMUD scripts.",
         });
+        l.Add(new("zMUDParams", "Scripting", "General Scripting", "zMUD compatibility: %1 and %%1 in settings made by scripts", PreferenceKind.Bool, "0")
+        {
+            Scope = PreferenceScope.Profile,
+            ProfileStorage = ProfileSlot.Option(AzMud.ZScript.ZScriptEngine.ZMudParamsOption),
+            Target = PreferenceTarget.Scripting,
+            Help = "When an alias or trigger creates a setting, zMUD put the alias's %1 in everywhere and turned %%1 into %1 " +
+                   "(#ALIAS make {#ALIAS %1 {cast %1 %%1}}). cMUD reversed this: inside the new setting %1 is its own " +
+                   "parameter and %%1 is the creating alias's (#ALIAS make {#ALIAS %1 {cast %%1 %1}}). Turn this on for old " +
+                   "zMUD scripts; off is cMUD's behaviour.",
+            Keywords = "zmud parameters %%1 delayed",
+        });
 
         // azMUD's: cMUD 3.34 bugs a session can opt in to, for scripts that were written around them. Off by default; azMUD
         // behaves correctly. Packages loaded from cMUD files turn them all on (docs: Breaking changes, "on purpose").
@@ -1144,6 +1155,10 @@ public sealed partial class PreferenceCatalog
             "word between two spaces, %hexnum reads a character that is not a hex digit as -1 (%hexnum(12g) is 287), and " +
             "%concat(\"00\",5678) is 5678. Off: an empty prefix matches, a run of spaces is one separator, %hexnum gives 0 " +
             "for text that is not hex, and %concat keeps the text (005678).");
+        CmudBug(AzMud.ZScript.ZScriptEngine.CmudBugs.ReadStatements, "#READ works statement by statement",
+            "cMUD 3.34's #READ skips lines that start with ;, joins lines until their { and } balance (so a multi-line " +
+            "#ALIAS {...} is one statement), and runs each statement on its own, so a $local set on one line is gone on " +
+            "the next. Off: each line runs by itself (a { } block must be on one line) and ; follows the comment setting.");
 
         void Special(string id, string label, char def, Func<ScriptSyntaxOptions, char> get, Action<ScriptSyntaxOptions, char> set, string help) =>
             l.Add(new(id, "Scripting", "Special Characters", label, PreferenceKind.Char, def.ToString())

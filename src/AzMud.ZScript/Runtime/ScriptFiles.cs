@@ -92,7 +92,12 @@ internal sealed class ScriptFiles
                 index = s.Position;
                 s.Position++;
             }
-            else index = record - 1;
+            else
+            {
+                index = record - 1;
+                // cMUD reopens the file and reads up to the record, so sequential reads go on after it.
+                if (slot <= 5) s.Position = record;
+            }
             if (index < 0 || index >= lines.Length)
             {
                 Fail(-1);
@@ -117,6 +122,8 @@ internal sealed class ScriptFiles
             if (slot <= 5 || record <= 0)
             {
                 File.AppendAllText(s.Path, value + Environment.NewLine);
+                // cMUD closes and reopens a text file to append, which rewinds sequential reading.
+                if (slot <= 5) s.Position = 0;
                 return Ok();
             }
             var lines = Lines(s).ToList();
@@ -128,6 +135,33 @@ internal sealed class ScriptFiles
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return Fail();
+        }
+    }
+
+    /// <summary>
+    /// %grep: the lines from the current read position to the end that match, then rewinds (cMUD's TypeFile). Record
+    /// files are searched whole.
+    /// </summary>
+    public List<string> Grep(int slot, Func<string, bool> match)
+    {
+        if (Get(slot) is not { } s)
+        {
+            Fail();
+            return [];
+        }
+        try
+        {
+            var lines = Lines(s);
+            var start = slot <= 5 ? Math.Clamp(s.Position, 0, lines.Length) : 0;
+            var hits = lines.Skip(start).Where(match).ToList();
+            if (slot <= 5) s.Position = 0;
+            Ok();
+            return hits;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Fail();
+            return [];
         }
     }
 

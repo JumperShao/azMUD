@@ -66,7 +66,9 @@ azMUD reads cMUD's and zMUD's files directly; it never changes the originals.
   Total Time, and "Prompt for password" come over.
 - **Settings**: File › Import from zMUD or cMUD… reads a cMUD package (`.pkg`), an XML export, a zScript text export or a
   session folder into the open session (or a new one). For zMUD scripts azMUD offers to convert zMUD's syntax to cMUD's,
-  and shows a Compatibility Report of what it changed.
+  and shows a Compatibility Report of what it changed. zMUD scripts that build settings with `%%1` need Preferences ›
+  Scripting › "zMUD compatibility: %1 and %%1 in settings made by scripts", because cMUD reversed the meaning of `%1`
+  and `%%1` there.
 - **Maps**: Tools › Map › Import Map… opens a cMUD or zMUD map. "Copy into Session" (the default) copies it into the
   session's folder, so the original is never written.
 - **Layouts**: File › Import cMUD Layout… reads a cMUD window layout (`.xly`).
@@ -179,6 +181,9 @@ azMUD follows cMUD 3.34 closely, but some things are different:
 - **Saving**: the sessions list and the package editor have explicit Save and Revert, and Preferences OK, Apply and
   Cancel; nothing changes until you save.
 - **Look**: azMUD has its own dark (or light) theme rather than cMUD's Windows themes (Options › Theme).
+- **#READ** runs a script file one line at a time. cMUD joins a `{...}` block that spans lines into one statement and
+  skips lines starting with `;`; turn on Preferences › Scripting › cMUD Compatibility › "#READ works statement by
+  statement" for that.
 - **Scripting languages**: zScript and Lua. VBScript, JScript, COM objects and DDE are Windows-only and not available.
 - **Not there yet**: cMUD's database window and its community package library. Database commands (`#DB…`) work on
   azMUD's own files.

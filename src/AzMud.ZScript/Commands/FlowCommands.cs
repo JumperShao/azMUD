@@ -443,7 +443,7 @@ internal static partial class CommandRegistrations
     /// </summary>
     private static async ValueTask<Flow> WaitFor(CommandContext c)
     {
-        var pattern = c.Engine.SubstituteStored(c.Raw(0), c.Frame);
+        var pattern = c.Engine.SubstitutePattern(c.Raw(0), c.Frame);
         var timeout = c.HasValue(1) ? c.Expr(1).AsInteger() : 0;
         var thread = CurrentThread(c);
         var tcs = new TaskCompletionSource<bool>();

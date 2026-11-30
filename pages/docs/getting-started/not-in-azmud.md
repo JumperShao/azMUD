@@ -42,7 +42,8 @@ For cMUD behaviour that azMUD changed rather than removed, see [Breaking changes
 - [[#TEST]]: an undocumented internal cMUD command.
 - [[#CMD]] names that are not in azMUD's list (`Theme`, `InstallPlugin` and others) report an unknown command.
 - [[%pref]] names azMUD has no setting for are stored and read back, but do nothing.
-- zMUD leftovers that cMUD had already dropped: `#GALIAS`, `#GVAR`, `[expr]`, `<text>`, `%%1` and `@@var`.
+- zMUD leftovers that cMUD had already dropped: `#GALIAS`, `#GVAR`, `[expr]`, `<text>` and `@@var`. (`%%1` is still
+  there, with cMUD's meaning; see [Migrating scripts](../scripting/migrating-scripts.md).)
 
 **Reduced:**
 

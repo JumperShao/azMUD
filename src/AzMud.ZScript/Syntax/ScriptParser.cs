@@ -174,7 +174,7 @@ public sealed class ScriptParser
     /// <c>#KEY key commands</c>. The key name is letters, digits, <c>-</c> and <c>_</c> (at least one letter), and the
     /// <c>=</c> follows the <c>&gt;</c> directly.
     /// </summary>
-    /// <summary>A variable path with the class character (#DEFAULT position 10, <c>iClassChar</c>) as <c>/</c>, which the variables use.</summary>
+    /// <summary>A variable path with the class character (#DEFAULT position 11, <c>iClassChar</c>) as <c>/</c>, which the variables use.</summary>
     private string ClassPath(string path) => _c.Class == '/' ? path : path.Replace(_c.Class, '/');
 
     private CommandStatement? TryParseKeyDefinition(int start, int end)

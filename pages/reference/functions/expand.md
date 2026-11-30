@@ -14,14 +14,16 @@ argument reaches `%expand` unexpanded, so you decide how much expansion happens.
 | Parameter | Description |
 |---|---|
 | `text` | The text to expand. |
-| `level` | Optional. 0 or left out: expand again and again until nothing changes. A positive number N: expand exactly N times. `-1`: expand only the `<...>` sections and evaluate the `[...]` sections, leaving the rest alone. `-2`: expand once, the way a trigger pattern is expanded (the same as 1). `-3`: expand only the `<...>` sections. |
+| `level` | Optional. 0 or left out: expand again and again until nothing changes. A positive number N: allow N variable lookups; the last one gives the variable's stored text instead of its value. `-1` and `-3`: zMUD's `<...>` and `[...]` sections, which cMUD 3.34 no longer has (see below). `-2`: expand once, the way a trigger pattern is expanded. |
 
 ## Details
 
 - Returns the expanded text.
 - Full expansion stops after 32 passes, so a variable that refers to itself does not hang the script.
-- With `hp` at 5, `%expand("hp is <@hp> and [@hp+2]", -1)` is `hp is 5 and 7`, and with `-3` it is
-  `hp is 5 and [@hp+2]`.
+- The level counts variables, not passes over the text. With `a=1`, `#VARFUNC b @a` and `#VARFUNC c @b`,
+  `%expand(@c,1)` is `@b` (c's stored text), `%expand(@c,2)` is `@a`, and `%expand(@c)` is 1.
+- With level -1 or -3 the `<...>` and `[...]` stay as written: in an expression the references are expanded once
+  (`%expand("v <@a> [@a+1]",-1)` is `v <5> [5+1]` when `@a` is 5), and in text nothing changes.
 
 ## Examples
 
@@ -36,3 +38,7 @@ Expands once and shows `zugg@zuggsoft`; the `@zuggsoft` inside the value is left
 #SHOW %expand(@email)
 ```
 Expands fully: the `@zuggsoft` inside the value is expanded as well, and it shows `zuggZugg's virtual home.`.
+
+## Differences from cMUD
+
+None known. The level's meaning follows the cMUD source (a budget of variable lookups).

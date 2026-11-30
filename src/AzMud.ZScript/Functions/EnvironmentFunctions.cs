@@ -136,7 +136,9 @@ internal static partial class FunctionRegistrations
             }
             return B(button.Enabled);
         });
-        F("read", c => c.Engine.Files.Read((int)c.Int(0), (int)c.Int(1)) ?? "");
+        // cMUD expands what %read and %grep return with the call's own arguments as %1.. (file, record or pattern, then
+        // the extras), so a stored "Passed: %3 %4" fills in.
+        F("read", c => ExpandWithArgs(c, c.Engine.Files.Read((int)c.Int(0), (int)c.Int(1)) ?? ""));
         F("write", c =>
         {
             c.Engine.Files.Write((int)c.Int(0), c.Text(1), (int)c.Int(2));
@@ -146,7 +148,11 @@ internal static partial class FunctionRegistrations
         F("grep", c =>
         {
             var regex = c.Engine.Patterns.CompileZMud(c.Text(1), caseSensitive: false);
-            return ZValue.FromList(new ZList(c.Engine.Files.AllLines((int)c.Int(0)).Where(l => regex.IsMatch(l)).Select(ZValue.FromString)));
+            var hits = c.Engine.Files.Grep((int)c.Int(0), l => regex.IsMatch(l));
+            if (hits.Count == 0) return ZValue.Empty;
+            var joined = string.Join("|", hits);
+            var expanded = ExpandWithArgs(c, joined);
+            return expanded.AsString() == joined ? ZValue.FromList(new ZList(hits.Select(ZValue.FromString))) : expanded;
         });
         F("array", c => ZValue.FromList(new ZList(c.ValuesFrom(0).ToList()) { IsArray = true }));
         // The %arr* functions take the variable's name; one that does not exist gives "" (cMUD 3.34), and %arrset does not
@@ -275,5 +281,15 @@ internal static partial class FunctionRegistrations
             else c.Engine.Track(run.AsTask());
         }
         return ZValue.FromList(new ZList(captured.Select(ZValue.FromString)));
+    }
+
+    /// <summary>Expands <paramref name="text"/> with the function's arguments bound to %1..%n (cMUD's ExpandStr).</summary>
+    private static ZValue ExpandWithArgs(FunctionContext c, string text)
+    {
+        if (text.Length == 0 || !text.Contains(c.Engine.Profile.Syntax.ParamChar) && !text.Contains(c.Engine.Profile.Syntax.VariableChar)) return text;
+        var values = Enumerable.Range(0, c.Count).Select(c.Text).ToList();
+        var args = new List<string> { string.Join(' ', values) };
+        args.AddRange(values);
+        return c.Engine.Expand(text, new ScriptContext { Args = args });
     }
 }

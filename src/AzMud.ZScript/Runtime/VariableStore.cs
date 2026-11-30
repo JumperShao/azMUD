@@ -230,6 +230,52 @@ internal sealed class VariableStore
         }
     }
 
+    /// <summary>How cMUD reads an Auto variable's text (VarRec.UpdateValueKind).</summary>
+    internal enum AutoKind
+    {
+        /// <summary>Used as is.</summary>
+        Plain,
+        /// <summary>Expanded as a string (<c>@var</c>, <c>%func()</c>).</summary>
+        Expand,
+        /// <summary>Evaluated as an expression.</summary>
+        Expression,
+    }
+
+    /// <summary>
+    /// cMUD's rule for reading an Auto variable: numbers and empty text are plain; text that starts with
+    /// <c>@ % ( - { &amp;</c> is an expression (unless it is a record); a number followed by an operator
+    /// (<c>+ - * / &amp; &lt; &gt; ! ~</c>) is an expression (<c>100/@temp</c>, <c>5-3</c>); anything else holding
+    /// <c>@</c> or <c>%</c> is expanded; the rest is plain.
+    /// </summary>
+    internal static AutoKind ClassifyAuto(string s, char varChar, char paramChar, char dbChar)
+    {
+        if (s.Length == 0 || ZNumber.TryParse(s, out _)) return AutoKind.Plain;
+        var first = s[0];
+        bool HasRefs() => s.IndexOf(varChar) >= 0 || s.IndexOf(paramChar) >= 0;
+        if (char.IsAsciiDigit(first) || first == '-')
+        {
+            var i = first == '-' ? 1 : 0;
+            while (i < s.Length && char.IsAsciiDigit(s[i])) i++;
+            if (i < s.Length && s[i] == '.')
+            {
+                i++;
+                while (i < s.Length && char.IsAsciiDigit(s[i])) i++;
+            }
+            if (i < s.Length && char.ToUpperInvariant(s[i]) == 'E')
+            {
+                i++;
+                if (i < s.Length && s[i] == '-') i++;
+                while (i < s.Length && char.IsAsciiDigit(s[i])) i++;
+            }
+            while (i < s.Length && s[i] == ' ') i++;
+            if (i < s.Length && "+-*/&<>!~".Contains(s[i])) return AutoKind.Expression;
+            return HasRefs() ? AutoKind.Expand : AutoKind.Plain;
+        }
+        if (first == varChar || first == paramChar || first == '(' || first == '{' || first == dbChar)
+            return ZFormat.LooksLikeRecord(s) ? AutoKind.Plain : AutoKind.Expression;
+        return HasRefs() ? AutoKind.Expand : AutoKind.Plain;
+    }
+
     // ------------------------------------------------------------------ writing
 
     /// <summary>

@@ -116,7 +116,7 @@ A variable has a type, and azMUD chooses it from the value. You can read and cha
 
 | Code | Type | Holds |
 |---|---|---|
-| 0 | Auto | whatever you give it: a number stays a number |
+| 0 | Auto | whatever you give it: a number stays a number (see below) |
 | 1 | Integer | a whole number |
 | 2 | String (expanded) | text with variables replaced when it is read |
 | 3 | String (literal) | text, exactly as typed |
@@ -133,6 +133,18 @@ A variable has a type, and azMUD chooses it from the value. You can read and cha
 ```
 
 This makes `a` a Float, so the division shows `0.5`. An integer variable would give `0`.
+
+**How an Auto variable is read.** cMUD looks at an Auto value each time it is read, and azMUD does the same:
+
+- A number, or plain text, is used as it is.
+- A value that starts with `@`, `%`, `(`, `-`, `{` or `&` is worked out as an expression (a record's `key=value` text
+  is not).
+- A number followed by an operator (`+ - * / & < > ! ~`) is worked out: `5-3` reads as 2, `100/@temp` as 20 when
+  `@temp` is 5.
+- Other text with `@` or `%` in it is expanded: `hi @who` reads as `hi Zugg`.
+
+So text from the MUD such as `10/20`, stored in an Auto variable, reads as `0` (whole-number division). Store such
+text in quotes (`#VAR hp "10/20"`) or give the variable the String type to keep it as text.
 
 !!! note "How a value is stored"
     `#VAR b @a+1` stores the result (3 when `a` is 2). `#VAR b {@a+1}` stores the text `2+1`. `#VAR b "@a+1"` stores the

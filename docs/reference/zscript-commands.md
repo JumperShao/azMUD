@@ -100,11 +100,11 @@ The "Smart command line" preference is on by default: "the command line will per
 
 ### 1.4 Named parameters, `%1..%99`, and locals
 
-- **Positional parameters.** Aliases, events, functions, and triggers receive arguments in `%1..%99`. `%-1..%-99` hold the n-th argument plus all following text. `%param(n)`, `%params(n)`, `%numparam`, and `%0` are also available; `%0` is the whole matched text in some trigger kinds.
+- **Positional parameters.** Aliases, events, functions, and triggers receive arguments in `%1..%99`. `%-1..%-99` hold the n-th argument and every argument after it, each parsed (quotes removed) and joined with single spaces (cMUD source); with Parse arguments off, `%-1` is the text as typed. `%param(n)`, `%params(n)`, `%numparam`, and `%0` are also available; `%0` is the whole matched text in some trigger kinds.
 - **Named parameters.** Write `name($a,$b)` immediately after the setting name, with no space before `(`. Each name must begin with `$`, because each one creates a local variable. This works for `#ALIAS`, `#EVENT`, `#FUNCTION`, and `#VARFUNC`.
 - **Run-time expansion.** In cMUD, `%1..%99` "are expanded at runtime as normal variable references and cannot cause parsing problems depending upon their values." Do not put them inside `""` quotes, because "variable references are not expanded within quotes in CMUD."
 - **Local variables.** Locals (`$x`) are scoped to the `{}` script block where they are defined. Referencing an undefined local is an error.
-- **Removed zMUD syntax.** zMUD's `%%1` and `@@var` delayed-expansion syntax does not exist in cMUD. Named parameters and locals replace it.
+- **Parameter levels.** cMUD's help says `%%1` was removed, but the cMUD source (checked 2026-11-30) and Zugg's release test script show that it counts **parameter levels** instead. Code runs at level 1; a stored argument (an alias body, a trigger's commands, a #VARFUNC value) is level 2, and a stored argument inside that is level 3. A reference with as many `%` signs as its level is the creating script's parameter; any other is kept as written for the new setting. So `#ALIAS make {#ALIAS %1 {cast %%1 %1}}` then `make heal` stores `cast heal %1`, and `heal Zugg` sends `cast heal Zugg`. This reverses zMUD, where `%1` was immediate and `%%1` delayed. Command blocks such as `#IF {...}` add no level. zMUD's `@@var` does not exist in cMUD. Named parameters and locals are the clearer way to build settings. azMUD's `zMUDParams` switch (Preferences › Scripting) brings back zMUD's meaning for old scripts.
 
 ### 1.5 Argument conventions (braces, quotes, parentheses, bare words)
 
@@ -453,7 +453,8 @@ Entry layout:
 - *classname* is the class to create the alias in; the default is the current class. The class is created if missing, and nested classes use `"tells|darker"`.
 - **Arguments.**
   - `%1..%99` hold the words after the alias name.
-  - `%-1..%-99` hold that parameter plus all following text: `%-1` is everything, `%-2` is everything from the second word.
+  - `%-1..%-99` hold that parameter and all the ones after it: `%-1` is every argument, `%-2` every argument from the second. cMUD joins the parsed arguments with single spaces, so quotes are removed and runs of spaces become one (`tl a "b c"` gives `%-2` = `b c`).
+  - An argument that starts with `(` is an expression running to the next unbracketed space, and the alias gets its value: `sh (@a+1)` passes 124 when `@a` is 123 (cMUD source). `{...}` is expanded, `"..."` is literal.
   - `%param(n)` and `%params(n)` are equivalents.
   - Given the input `alias foo bar`: `%1`=`foo`, `%2`=`bar`, `%-1`=`foo bar`, `%-2`=`bar`.
 - **Named parameters:** `#ALIAS kk($target) {kill $target;kick $target}`. Names must begin with `$` and are separated by commas, with **no space** between the alias name and `(`.
@@ -471,7 +472,7 @@ Entry layout:
 
 **Notes**
 
-- zMUD's `%%1` nested-parameter syntax is removed in cMUD.
+- `%%1` inside a stored block is the creating alias's `%1` (parameter levels, section 1.4); `%1` there belongs to the new setting.
 - zMUD's special aliases (`atconnect`, `atexit`, ...) are replaced by events (`onConnect`, ...).
 - Lua returns the Alias object.
 
@@ -1282,7 +1283,7 @@ Entry layout:
 **Semantics**
 
 - Pushes the current special characters onto a stack and sets the defaults. Restore them with `#NODEF`.
-- An optional quoted 11-character string sets new values, with `x` meaning "leave as default". Positions:
+- An optional quoted 12-character string sets new values, with `x` (or a missing position) meaning the default. Positions, from the cMUD source (`PrefData.SpecialChar`; `%def` returns them in the same order):
   1. Command `#`
   2. Separator `;`
   3. Variable `@`
@@ -1292,8 +1293,10 @@ Entry layout:
   7. Focus `:`
   8. Quote `~`
   9. Map Direction `>`
-  10. Class `/`
-  11. Line escape `` ` ``
+  10. Database `&`
+  11. Class `/`
+  12. Line escape `` ` ``
+- The help lists 11 positions without the database character (Class 10, Line 11). The source has the database character at 10; azMUD follows the source.
 - The help says the string "must be enclosed in quotes", but its own example uses braces: `#DEF {xx$}`. The DB describes an 8-character order (Com Separ Var Hist Param Move Focus Quote), from zMUD. Accept either delimiter and a short string. UNVERIFIED.
 
 **Examples:** `#DEF`, `#DEF {xx$}` sets the variable char to `$`.
@@ -3294,6 +3297,7 @@ Entry layout:
 **Semantics**
 
 - **Script form:** reads the named file line by line and executes each line as if typed. An error in one line is reported and the next line runs (VERIFIED in cMUD 3.34).
+  - cMUD itself skips lines whose first character is `;`, joins lines until their `{` and `}` balance (ignoring braces in quotes and after `~`), and runs each statement on its own. azMUD does this only with the cMUD Compatibility switch "#READ works statement by statement" (`CmudReadStatements`); by default each line runs by itself.
 - **File-number form** (file opened with `#FILE`):
   - For slots 1-5 (text), *recnum* is a line number. 0 or omitted reads the next sequential line.
   - For slots 6-10 (structured), *recnum* is the record number. 0 or omitted reads the next record.
@@ -4958,7 +4962,8 @@ Synonym: `#ACTION`.
 
 - Creates an **inline** user function: a variable whose value is an expression, called as `@name(args)`. No `@` in the name.
 - Arguments are `%1..%99` or named parameters (`#VARFUNC MySum($a,$b) {$a+$b}`).
-- Arguments are **expanded, not evaluated**. Use `%eval` where arithmetic on arguments is needed.
+- The value's delimiters set the variable's type (cMUD source): `{...}` is a String (expanded) variable, expanded but not evaluated when read as text (`#VARFUNC D {%1+20}`, `@D(2)` is `2+20`; use `%eval` for arithmetic); `"..."` is a literal; `(...)` is a number, evaluated when read; no delimiter is Auto, which is evaluated when read if it looks like an expression (`#VARFUNC B @A+1` reads as 2).
+- **Auto variables** (every untyped variable, not just #VARFUNC) are read by cMUD's rule: numbers and plain text are used as they are; text starting with `@ % ( - { &` is evaluated (unless it is a record); a number followed by an operator (`5-3`, `100/@temp`) is evaluated; other text holding `@` or `%` is expanded.
 
 **Examples:** `#VARFUNC fact {%if(%1<=1,1,%1*@fact(%eval(%1-1)))}`, then `#EVAL @fact(5)` gives 120 and `#SHOW @fact(5)` gives `5*4*3*2*1`.
 
@@ -5403,7 +5408,7 @@ This is a summary of the cMUD help's "Changes for zMUD users" articles, plus the
 - **`[]` and `<>` removed.** zMUD immediate evaluation `[expr]` and immediate expansion `<expr>` are not supported.
   - Remove them, or use `()` or local variables: `$spell="heal";#ALIAS $spell {cast $spell}`.
   - Because `<` and `>` are no longer special, MXP tags in `#SAY`/`#SHOW` no longer need `~<`.
-- **`%%1` and `@@var` removed.** Use named parameters `name($p)` and locals.
+- **`@@var` removed; `%%1` changed meaning.** `%%1` now reaches one parameter level up (section 1.4). Named parameters `name($p)` and locals are clearer.
 - **`%1..%99` are runtime references,** not text substitution. Do not wrap them in `""`, where they would not expand. `{}` and `""` "protection" of arguments is unnecessary.
 - **`|` and `&` are no longer OR and AND.** Use `||`/`OR` and `&&`/`AND`.
 - **Class path specifiers are reversed.** `./name` is the current class and `/name` is the root class (zMUD: `./` root, `/` current).

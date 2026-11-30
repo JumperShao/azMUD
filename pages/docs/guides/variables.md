@@ -45,7 +45,7 @@ a list depending on how you use it.
 
 | Type | What it holds |
 |---|---|
-| **Auto** | cMUD's auto-type: a string that behaves as a number or a list when it is used as one. |
+| **Auto** | cMUD's auto-type: a string that behaves as a number or a list when it is used as one. As in cMUD, a value that looks like an expression is worked out each time it is read (`5-3` reads as 2, `@hp+1` as one more than `@hp`), and other text with `@` or `%` in it is expanded. Use **String** for text that must stay as it is. |
 | **String** | Text, used exactly as written. |
 | **Integer** | A whole number. |
 | **Float** | A number with a decimal point. |

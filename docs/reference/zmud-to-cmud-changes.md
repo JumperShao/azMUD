@@ -46,7 +46,7 @@ Everything else below follows cMUD.
 | Compiled scripts [2636] | Every script was re-parsed each time it ran | Compiled to byte code, cached, recompiled after an edit; no way to switch the compiler off; `#EXEC`/`%exec` compile at run time | The parsed syntax tree is cached per script text and special characters (`ZScriptEngine.GetScript`), so an edit gets a new parse. `#EXEC`/`%exec` parse at run time. There is no "Compiled Code" tab | **cMUD** (the tab is missing, gap §3) |
 | `[expr]` immediate evaluation removed [2623] | `#VAR hp [@maxhp/2]` evaluated at once | Not supported. Drop the brackets or use `(...)` | `[` and `]` are ordinary text in the parser and templates. `%expand(text,-1)` still evaluates zMUD `[...]` and `<...>` on request (`UiFunctionTests`) | **cMUD** |
 | `<text>` immediate expansion removed [2623] | `#ALIAS @spell {cast <@spell>}` | Not supported. Use a local: `$spell = "heal";#ALIAS $spell {cast $spell}`. `<` needs no escaping (MXP text: `#say <color red>Hello</color>`) | `<` and `>` are not special. `$locals` and `%1..%99` of the creating script are substituted into stored settings (`SubstituteStored` in `ZScriptEngine.cs`) | **cMUD** |
-| `%%1` / `@@var` delayed expansion removed [2624] | `#ALIAS make {#ALIAS %1 {cast %1 %%1}}` | Not supported. Use named arguments: `#ALIAS make($spell) {#ALIAS $spell($target) {cast $spell $target}}` | Named arguments work. `%%` is an escaped `%` (`ScriptParser` and `SubstituteStored`), so the zMUD example still creates `heal` with `cast heal %1`. `@@var` gives a literal `@` followed by the value | **Both** for `%%1`; `@@` matches neither but is harmless |
+| `%%1` / `@@var` delayed expansion [2624] | `#ALIAS make {#ALIAS %1 {cast %1 %%1}}` (`%1` immediate, `%%1` delayed) | The help says removed, but the source counts parameter levels, the reverse of zMUD: in a stored block `%%1` is the creating script's `%1` and `%1` the new setting's. Zugg's test: `#ALIAS make {#ALIAS %1 {cast %%1 %1}}` | `SubstituteStored` counts levels as cMUD does, so the cMUD form works. The zMUD form (`cast %1 %%1`) gives `cast %1 heal`; azMUD's switch `zMUDParams` (Preferences › Scripting, "zMUD compatibility: %1 and %%1 in settings made by scripts") makes it work as in zMUD. `@@var` gives a literal `@` followed by the value | **cMUD** for `%%1`; `@@` matches neither but is harmless |
 | Quotes around `%1..%99` [2628] | `%1` was substituted into the text before parsing, so `"%1"` or `{%1}` protected spaces and `;` | `%1` is a run-time value. Nothing expands inside `"..."`, so `#VAR message "%1"` stores `%1` | Arguments are run-time values; nothing expands inside quotes (README "Deliberate deviations", `ExpansionTests`) | **cMUD** |
 | Lines must start with a command [2992] | `#forall @list {%i}` sent each item | Write `{#exec %i}` or `{#send %i}` ("a bug", to be fixed) | The expanded text is sent; the zMUD-source import reports such lines | **zMUD**, kept (summary #3) |
 | Variable assignment syntax [3003] | `VarName = 2592` and `@VarName = 2592` | Only `VarName = 2592`; the `@` form does not compile | Both forms work; the zMUD-source import converts the `@` form | **Both** (summary #4) |
@@ -149,11 +149,16 @@ cMUD itself had few switches: the per-alias **Auto Append** option (on for impor
 `VarAssign`, `StripQuotes`, `ExpandVars`, `NullVar`; see `cmud-features-gap.md` §19.7). It relied on the
 Compatibility Report to find what a converted script needed. azMUD takes the same approach:
 
-1. **cMUD is the only run-time dialect.** The supersets that cannot break a cMUD script (`@var = value`, `%%1`,
-   `{%i}` lines) are kept, and the zMUD-source import converts or reports them.
-2. **One per-profile "zMUD operators" switch**, `%pref(zMUDCompat)` (`Profile.Options["pref.zMUDCompat"]`), drives
-   zMUD's single `|`/`&` as OR/AND. It is off by default. The zMUD-source import does not turn it on, because it
-   converts the operators; it is for scripts typed or pasted in zMUD syntax later. There is no Preferences UI for it yet.
+1. **cMUD is the default run-time dialect.** The supersets that cannot break a cMUD script (`@var = value`, `{%i}`
+   lines) are kept, and the zMUD-source import converts or reports them. `%%1` follows cMUD's parameter levels, which
+   reverse zMUD's meaning.
+2. **Two per-profile zMUD switches**, both off by default:
+   - `%pref(zMUDCompat)` (`Profile.Options["pref.zMUDCompat"]`) makes zMUD's single `|`/`&` OR and AND. The zMUD-source
+     import does not turn it on, because it converts the operators; it is for scripts typed or pasted in zMUD syntax later.
+   - `%pref(zMUDParams)` (`Profile.Options["pref.zMUDParams"]`, azMUD's own) makes a running alias or trigger put its
+     `%1` into the settings it creates at any depth and turn `%%1` into `%1`, as zMUD did. The import reports `%%1` and
+     points to it rather than turning it on, since the switch applies to every script of the session.
+   Both are checkboxes in Preferences › Scripting › General Scripting.
 3. **The two run-time deviations** (`#GAG` in `#ONINPUT`, text processed during long scripts) follow cMUD, with no
    setting. zMUD scripts that relied on `#GAG` stopping the send are converted to `#NOINPUT` at import.
 4. **The zMUD-source import mode plus a Compatibility Report** (summary #6 and #8) converts what can be converted
@@ -174,7 +179,7 @@ Compatibility Report to find what a converted script needed. azMUD takes the sam
 | `@var = value` | `var = value` | KB 3003 |
 | `#GAG` alone in an `#ONINPUT` script | `#NOINPUT` | KB 2739 |
 
-Reported, not converted: `%%1` and `@@var` [2624], other `<...>` and `[...]` expressions, `#GALIAS`/`#GVAR` [2632],
+Reported, not converted: `%%1` (see the `zMUDParams` switch) and `@@var` [2624], other `<...>` and `[...]` expressions, `#GALIAS`/`#GVAR` [2632],
 `#MENU` with a menu path [2630], `#T+`/`#T-` of a class the file does not define [2844], `#VAR` with a bare
 expression (zMUD stored the text, cMUD evaluates it) [2629], lines that are only a parameter [2992], `#PRIORITY`
 [2627] and `%lastcom` [2633].

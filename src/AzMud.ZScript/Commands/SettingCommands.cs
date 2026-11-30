@@ -127,12 +127,12 @@ internal static partial class CommandRegistrations
         {
             var basePart = raw[..paren];
             var expanded = basePart.Contains('$') || basePart.Contains('@') || basePart.Contains('%')
-                ? c.RenderText(c.Engine.SubstituteStored(basePart, c.Frame))
+                ? c.RenderText(c.Engine.SubstituteStored(basePart, c.Frame, level: 1))
                 : basePart;
             var parameters = raw[(paren + 1)..^1].Split(',').Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
             return (expanded.Trim(), parameters);
         }
-        return (c.Engine.SubstituteStored(c.Text(i), c.Frame).Trim(), []);
+        return (c.Engine.SubstituteStored(c.Text(i), c.Frame, level: 1).Trim(), []);
     }
 
     /// <summary>The <c>($a,$b)</c> suffix for listings.</summary>
@@ -334,7 +334,7 @@ internal static partial class CommandRegistrations
         var id = hasId ? c.Text(0) : "";
         var patternArg = c.Args[offset];
         var isExpression = patternArg.Form == ArgForm.Paren;
-        var pattern = c.Engine.SubstituteStored(isExpression ? patternArg.Content : c.Raw(offset), c.Frame);
+        var pattern = isExpression ? c.Engine.SubstituteStored(patternArg.Content, c.Frame) : c.Engine.SubstitutePattern(c.Raw(offset), c.Frame);
         var script = c.Count > offset + 1 ? c.Stored(offset + 1) : "";
         var className = c.HasValue(offset + 2) ? c.Text(offset + 2) : null;
         var options = c.Count > offset + 3 ? string.Join('|', Enumerable.Range(offset + 3, c.Count - offset - 3).Select(c.Text)) : "";
@@ -416,7 +416,7 @@ internal static partial class CommandRegistrations
         var patternArg = c.Args[offset];
         var condition = new TriggerCondition
         {
-            Pattern = c.Engine.SubstituteStored(patternArg.Form == ArgForm.Paren ? patternArg.Content : c.Raw(offset), c.Frame),
+            Pattern = patternArg.Form == ArgForm.Paren ? c.Engine.SubstituteStored(patternArg.Content, c.Frame) : c.Engine.SubstitutePattern(c.Raw(offset), c.Frame),
             Script = c.Count > offset + 1 ? c.Stored(offset + 1) : "",
             ConditionType = patternArg.Form == ArgForm.Paren ? TriggerConditionType.Expression : TriggerConditionType.Pattern,
         };

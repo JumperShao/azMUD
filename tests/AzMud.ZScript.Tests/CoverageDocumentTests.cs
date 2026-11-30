@@ -105,7 +105,7 @@ public sealed class CoverageDocumentTests
     private static readonly (string Name, string Status, string Note)[] Predefined =
     [
         ("1..%99, %0", "implemented", "trigger captures, alias/event/function arguments"),
-        ("-1..%-99", "implemented", "rest of the arguments with the original spacing (aliases)"),
+        ("-1..%-99", "implemented", "the parsed arguments from n on, joined with single spaces (cMUD); the typed text when Parse arguments is off"),
         ("i, %repeatnum", "implemented", "innermost #LOOP/#FORALL/#REPEAT/#nnn counter; loops in calling scripts are visible"),
         ("j", "implemented", "the next outer loop counter (zMUD)"),
         ("key, %val", "implemented", "#LOOPDB"),

@@ -242,6 +242,21 @@ public sealed class PatternCompiler
             return i + 1;
         }
         var k = p[i + 1];
+        if (char.IsAsciiDigit(k))
+        {
+            // TinTin-style %N: a greedy capture that lands at group N, padding with empty groups (cMUD's ConvertRegEx).
+            var j = i + 1;
+            while (j < end && char.IsAsciiDigit(p[j])) j++;
+            var n = int.Parse(p.AsSpan(i + 1, j - i - 1));
+            while (st.Groups + 1 < n)
+            {
+                st.Groups++;
+                sb.Append($"(?<{st.Groups}>)");
+            }
+            st.Groups++;
+            sb.Append($"(?<{st.Groups}>.+)");
+            return j;
+        }
         switch (char.ToLowerInvariant(k))
         {
             case 'd': sb.Append(@"\d+"); return i + 2;

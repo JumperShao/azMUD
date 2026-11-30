@@ -278,6 +278,22 @@ already in use are parsed again.
     azMUD offers to convert `|` and `&` to `||` and `&&` for you, which is the better long-term fix. See
     [Coming from cMUD or zMUD](migrating-scripts.md).
 
+### zMUD parameters in settings that scripts create
+
+zMUD and cMUD read `%1` and `%%1` the opposite way when a running alias or trigger creates a setting. In zMUD, `%1` was
+the creating alias's argument everywhere and `%%1` became `%1` in the new setting. In cMUD (and azMUD), `%1` in the new
+setting's commands is its own argument and `%%1` is the creating alias's:
+
+```
+#ALIAS make {#ALIAS %1 {cast %1 %%1}}    zMUD's way
+#ALIAS make {#ALIAS %1 {cast %%1 %1}}    cMUD's way
+```
+
+Either way, `make heal` then `heal Zugg` sends `cast heal Zugg`, but only with the matching setting. For zMUD scripts,
+turn on **zMUD compatibility: %1 and %%1 in settings made by scripts** (Preferences > Scripting > General Scripting), or
+`#CALL %pref(zMUDParams,1)`. With it on, a trigger pattern made by a running alias takes the alias's `%1` too
+(`#TEMP {%1 arrives}`). It is a per-profile setting, off by default.
+
 ## cMUD compatibility switches { #cmud-compatibility-switches }
 
 cMUD 3.34 has a few bugs that azMUD does not copy. Each has a switch in **Preferences › Scripting › cMUD Compatibility**,
@@ -302,6 +318,7 @@ package editor) can set **cMUD 3.34 behaviour** or **azMUD behaviour** for good;
 | String functions' edge cases (`CmudStringQuirks`) | `%begins(x,"")` is 1; a run of spaces is one separator (`%numwords("a b  c")` is 3); `%hexnum` gives 0 for text that is not hex (`%hexnum(12g)` is 0; `0x`, `$` and `#` are allowed); `%concat("00",5678)` is `005678`. | `%begins(x,"")` is 0; every single space separates (4, and `%word("a  b",2)` is empty); a character that is not a hex digit counts as -1, in 32 bits (`%hexnum(12g)` is 287, `%hexnum(g)` 4294967295); `%concat("00",5678)` is the number 5678. | [[%begins]], [[%numwords]], [[%word]], [[%hexnum]], [[%concat]] |
 | Whole numbers beyond 2^53 lose digits (`CmudBigNumbers`) | `+`, `-` and `*` are exact up to 2^63: `9007199254740992+1` is `9007199254740993`. | Once the result passes 2^53 it is worked out in floating point (`9007199254740992`), a result past 2^63 is 0, and digits after the 17th print as zeros (`1234567890123456789*1` is `1234567890123456600`). Near 2^63 cMUD prints garbled digits (`9223372036854772G00`), which azMUD does not copy. | `+`, `-`, `*` in any expression, [[#ADD]], [[#MATH]], [[%eval]] |
 | {X\|@t.hp} changes @t.hp (`CmudListInPlace`) | A braced list only builds a list: `#SHOW {X|@t.hp}` shows `X|50`. | A braced list holding a key or item reference (`@t.hp`, `@list.1`) also adds the other items to that member: `#SHOW {X|@t.hp}` shows `50|X`, and `t.hp` becomes `50|X`. | Any braced argument or value: [[#SHOW]], [[#WRITE]], [[#ECHO]], [[#SAY]], [[#VARIABLE]], `name = {...}` |
+| #READ works statement by statement (`CmudReadStatements`) | [[#READ]] runs each line of a script file on its own, so a `{...}` block must be on one line; `;` follows the comment setting. | Lines starting with `;` are skipped, lines are joined until their `{` and `}` balance, and each statement runs on its own. | [[#READ]] with a file name |
 | Stored function results are expanded again (`CmudReexpandResults`) | An assignment stores what the function returned: `zr = %upper("@zv")` stores `@ZV`. | The result is expanded again and its end trimmed: `zr = %upper("@zv")` stores `@zv`'s value, `zr = %upper("%1")` stores nothing, `%concat("@zv","x")` reads `@zvx`. A quoted value (`zr = "@zv"`) is not affected. | `name = %func(...)`, [[#VARIABLE]], [[#TEMPVAR]] |
 
 See [Breaking changes](breaking-changes.md#by-design) for why azMUD differs.

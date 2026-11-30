@@ -23,9 +23,14 @@ An alias is a name you type on the command line that runs other commands. Define
 
 - With no arguments, `#ALIAS` lists every alias. With only a name, it shows that alias.
 - Defining a name that exists changes that alias.
-- **Arguments.** `%1` to `%99` are the words you typed after the alias name. `%-1` is all the text after the name,
-  `%-2` everything from the second word on, and so on. With the input `kk orc fast`, `%1` is `orc`, `%2` is `fast`,
-  `%-1` is `orc fast` and `%-2` is `fast`. `%param(n)` and `%params(n)` give the same values.
+- **Arguments.** `%1` to `%99` are the words you typed after the alias name. `%-1` is all of them, `%-2` everything
+  from the second word on, and so on. With the input `kk orc fast`, `%1` is `orc`, `%2` is `fast`, `%-1` is
+  `orc fast` and `%-2` is `fast`. `%param(n)` and `%params(n)` give the same values.
+  - `%-1` is built from the words as `%1`, `%2`... see them, joined with single spaces: quotes around a word are
+    removed and runs of spaces become one (`zt "hello  there"` gives `hello  there`, `zt hello   there` gives
+    `hello there`). Turn off the alias's Parse arguments option to get the line exactly as typed.
+  - A word in quotes is one argument, without the quotes. A word in braces is expanded. A word that starts with `(` is
+    worked out: `kk (@count+1)` passes the number.
 - **Named parameters.** `#ALIAS kk($target) {kill $target;kick $target}` gives the words names, which start with `$`
   and are separated by commas. Write no space between the name and `(`.
 - **Unused arguments are not added to the end of the commands.** Use `%-1` where the rest of the line should go.
@@ -34,6 +39,10 @@ An alias is a name you type on the command line that runs other commands. Define
   uses whatever `@container` holds then.
 - An alias can define other aliases: `#ALIAS make($spell) {#ALIAS $spell($target) {cast $spell $target}}`, then
   `make heal` creates the alias `heal`.
+- Inside the commands of a setting that an alias creates, `%1` is the new setting's own argument and `%%1` is the
+  creating alias's: `#ALIAS make {#ALIAS %1 {cast %%1 %1}}` then `make heal` creates `heal` as `cast heal %1`. This is
+  the reverse of zMUD; Preferences › Scripting › "zMUD compatibility: %1 and %%1 in settings made by scripts" brings
+  zMUD's meaning back.
 - [[#UNALIAS]] removes an alias.
 
 ## Examples
@@ -61,5 +70,6 @@ The same as above, with a named parameter.
 ## Differences from cMUD
 
 - Aliases imported from zMUD `.MUD` files keep zMUD's Auto Append behaviour.
-- zMUD's `%%1` nested parameters and its special aliases (`atconnect`, `atexit`) are gone, as in cMUD. Use the events
-  `onConnect` and similar; importing a zMUD file turns the special aliases into those events.
+- zMUD's special aliases (`atconnect`, `atexit`) are gone, as in cMUD. Use the events `onConnect` and similar;
+  importing a zMUD file turns the special aliases into those events.
+- `%%1` works as in cMUD (one parameter level up), which reverses zMUD's meaning; see Details.

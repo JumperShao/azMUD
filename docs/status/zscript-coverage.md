@@ -548,7 +548,7 @@ Language features (parser and interpreter) are covered by the tests in `tests/Az
 | Variable | Status | Notes |
 |---|---|---|
 | %1..%99, %0 | implemented | trigger captures, alias/event/function arguments |
-| %-1..%-99 | implemented | rest of the arguments with the original spacing (aliases) |
+| %-1..%-99 | implemented | the parsed arguments from n on, joined with single spaces (cMUD); the typed text when Parse arguments is off |
 | %i, %repeatnum | implemented | innermost #LOOP/#FORALL/#REPEAT/#nnn counter; loops in calling scripts are visible |
 | %j | implemented | the next outer loop counter (zMUD) |
 | %key, %val | implemented | #LOOPDB |

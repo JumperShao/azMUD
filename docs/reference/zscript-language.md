@@ -228,6 +228,7 @@ cMUD compiles zScript patterns to PCRE internally ("CMUD Patterns are compiled i
 | `%q` | like `%p`, but also matches at the start or end of the line |
 | `%t` | a direction command (one of the configured direction words) |
 | `%e` | the ESC character (for ANSI-colour patterns; needs the ANSI trigger option) |
+| `%1`..`%99` | TinTin style: a greedy capture (`.+`) that lands at that number, with empty captures before it if needed (`{%1 follows you}`; a lone `%3` gives empty `%1` and `%2`). Always a wildcard, even when the trigger is created inside an alias (cMUD source). |
 | `[range]` | one or more characters from the set: `[abc]`, `[a-c]`. Wildcards work inside: `^PT1 ([%w ]) end$` matches `PT1 ab cd end` with `%1` = `ab cd` (VERIFIED in cMUD 3.34; azMUD takes `%d %w %a %s %x %p`). |
 | `^` | anchors at the start of the line |
 | `$` | anchors at the end of the line. `$` on its own matches a blank line; `$` in the middle of a pattern matches a line boundary (multi-line pattern) |
@@ -245,6 +246,7 @@ cMUD compiles zScript patterns to PCRE internally ("CMUD Patterns are compiled i
 | `%/regex/%` | an embedded PCRE fragment (v2.0) |
 | `%%func()` | call a cMUD function and match its result (v2.06). UNVERIFIED: whether the result is matched literally or as a pattern. |
 | other `@var` | "the name of the variable will be replaced with its value before the pattern match is performed" |
+| `${name}` | the value of a local of the script that creates the trigger, written into the stored pattern once (`$a=123;#TRIGGER {${a}test}` stores `123test`). A bare `$name` works the same when the local exists (the forum's `$mob arrives`); any other `$` is the end anchor. |
 
 Notes:
 
@@ -390,7 +392,7 @@ cMUD accepts most zMUD syntax. These are the deliberate differences (help, "Chan
 |---|---|---|
 | Immediate evaluation `[expr]` | supported | **removed**. Drop the brackets or use `(expr)`. |
 | Immediate expansion `<text>` | supported | **removed**. Use a `$local`. `<` and `>` no longer need escaping (MXP text). |
-| Delayed parameters `%%1`, `@@var` | supported | **removed**. Use named arguments or locals. |
+| Delayed parameters `%%1`, `@@var` | `%%1` delayed | `@@var` removed. `%%1` reaches one parameter level up (the reverse of zMUD); named arguments or locals are clearer. |
 | Logical `\|` and `&` | OR, AND | must be `\|\|` / `&&` (or `OR` / `AND`) |
 | `#VAR x @a+1` | stores `2+1` | **evaluates** to 3. Use `{}` to keep the text, `""` for a literal. |
 | `#FUNC` | inline function | renamed `#VARFUNC`. `#FUNCTION` now defines full script functions. |

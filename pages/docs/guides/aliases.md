@@ -41,6 +41,11 @@ The words you type after the alias name are its arguments.
 
 With the input `kk orc fast`: `%1` is `orc`, `%2` is `fast`, `%-1` is `orc fast` and `%-2` is `fast`.
 
+As in cMUD, `%-1` is made from the words as `%1`, `%2`... see them, joined with one space: quotes around a word are
+removed and runs of spaces become one. A word in quotes is one argument (`zt "hello there"`), and a word that starts
+with `(` is worked out (`kk (@count+1)` passes the number). Turn off the alias's **Parse arguments** option to get the
+rest of the line exactly as you typed it.
+
 Unused arguments are **not** added to the end of the commands. If the alias is `tell zugg` and you type `tt hello`,
 nothing but `tell zugg` is sent. Write `%-1` where the rest of the line should go:
 

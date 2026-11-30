@@ -71,10 +71,21 @@ Defining a trigger with the same id (or, without an id, the same pattern) again 
 | `&nn` | Exactly `nn` characters. |
 | `&name` | Stores what `*` matches in the variable `name`. Another wildcard goes after the `&`, as in `&%dGold`. Use braces to end the name: `&%d{Gold}gp`. Records and database fields can be targets: `&char.Gold`. |
 | `%/regex/%` | A regular expression inside the pattern. |
+| `%1` to `%99` | TinTin style: any text (at least one character), captured as that number. `{%1 follows you}` sets `%1` to the name. A lone `%3` gives empty `%1` and `%2`. |
+| `${name}` | The value of a local variable of the script that creates the trigger, written into the pattern once. `$name` without braces works the same when that local exists; otherwise `$` is the end of the line. |
 | `%%function()` | The text the function returns, matched literally: `%%eval(@n+1) apples` matches `6 apples` when `@n` is 5. |
 
 In the commands, `%1` to `%99` are the captured parts (`&` captures count too), `%t1` to `%t99` are the captures from
-any state of a multi-state trigger, and `%line` is the whole line. Write `%1` without quotes around it. When an alias or another script creates the trigger, its own `%1` and `$local` values are put into the pattern and commands as the trigger is created: `#ALIAS hunt {#TEMP {%1 arrives} {kill %1}}` makes `hunt orc` create a trigger on `orc arrives` that sends `kill orc`.
+any state of a multi-state trigger, and `%line` is the whole line. Write `%1` without quotes around it.
+
+When an alias or another script creates the trigger, as in cMUD:
+
+- `%1` in the pattern stays a wildcard, and `%1` in the commands is the trigger's own capture.
+- `%%1` in the commands is the creating alias's `%1`, and `$local` values are put in as the trigger is created:
+  `#ALIAS hunt {$who=%1;#TEMP {^${who} arrives} {kill %%1}}` makes `hunt orc` create a trigger on `^orc arrives`
+  that sends `kill orc`.
+- Preferences › Scripting › "zMUD compatibility: %1 and %%1 in settings made by scripts" brings back zMUD's way, where
+  the alias's `%1` is put in everywhere: `#ALIAS hunt {#TEMP {%1 arrives} {kill %1}}`.
 
 ## Trigger types
 
@@ -134,3 +145,5 @@ An expression trigger: fires when `@hp` drops under 50, and again the next time 
 
 - azMUD also accepts the option words `repeat`, `temp` and `ansi`, and the type word `gmcp`.
 - A trigger of type `alarm` is stored as an alarm, as in the alarm editor.
+- A bare `$name` in a pattern is the local's value when that local exists. The older cMUD source reads it as the end of
+  the line (which cannot match there); the cMUD forum shows `$mob=orc;#TRIGGER {$mob arrives}` working.

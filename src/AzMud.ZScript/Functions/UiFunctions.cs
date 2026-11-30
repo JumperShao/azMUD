@@ -181,7 +181,8 @@ internal static partial class FunctionRegistrations
     }
 
     /// <summary>
-    /// %expand(s[, level]): 0 or omitted expands until nothing is left to expand; N expands N times; -1 and -3 expand
+    /// %expand(s[, level]): 0 or omitted expands until nothing is left to expand; N lets N variable lookups run, the
+    /// last giving the variable's stored text (cMUD's ExpandLimit); -1 and -3 expand
     /// only zMUD's <c>&lt;...&gt;</c> (and for -1 also <c>[...]</c>) syntax; -2 expands as a trigger pattern (once).
     /// </summary>
     private static ZValue Expand(FunctionContext c)
@@ -198,8 +199,17 @@ internal static partial class FunctionRegistrations
             case -2:
                 return Once(text);
             case > 0:
-                for (var i = 0; i < level; i++) text = Once(text);
-                return text;
+                // cMUD counts variable lookups, not passes: %expand(@c,1) is @c's stored text, 2 goes one level further.
+                var saved = c.Evaluator.ExpandBudget;
+                c.Evaluator.ExpandBudget = level;
+                try
+                {
+                    return Once(text);
+                }
+                finally
+                {
+                    c.Evaluator.ExpandBudget = saved;
+                }
             default:
                 for (var i = 0; i < 32; i++)
                 {
@@ -264,6 +274,7 @@ internal static partial class FunctionRegistrations
             case "ihistchar": previous = Code(e.HistoryChar); if (Char() is { } h) e.HistoryChar = h; return previous;
             case "ifocuschar": previous = Code(e.FocusChar); if (Char() is { } f) e.FocusChar = f; return previous;
             case "imapdirchar": previous = Code(e.MapDirChar); if (Char() is { } d) e.MapDirChar = d; return previous;
+            case "idbchar": previous = Code(e.DbChar); if (Char() is { } g) e.DbChar = g; return previous;
             case "iclasschar": previous = Code(e.ClassChar); if (Char() is { } k) e.ClassChar = k; return previous;
             case "historynum":
                 previous = e.History.Capacity.ToString(CultureInfo.InvariantCulture);

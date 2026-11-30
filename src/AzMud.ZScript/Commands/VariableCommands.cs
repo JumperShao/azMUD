@@ -297,7 +297,7 @@ internal static partial class CommandRegistrations
     {
         if (c.Count == 0)
         {
-            foreach (var v in c.Profile.All<Variable>().Where(v => v.Type == VariableType.ExpandedString))
+            foreach (var v in c.Profile.All<Variable>().Where(v => v.Type == VariableType.ExpandedString || v.Parameters.Count > 0))
                 c.Echo($"{v.Name}{ParameterSuffix(v.Parameters)} = {v.Value}");
             return Flow.Normal;
         }
@@ -311,8 +311,17 @@ internal static partial class CommandRegistrations
         variable.Name = name;
         variable.Parameters.Clear();
         variable.Parameters.AddRange(parameters);
-        variable.Type = VariableType.ExpandedString;
-        variable.Value = c.Count > 1 ? c.Stored(1) : "";
+        // cMUD types a #VARFUNC by its delimiters: {..} expanded string, ".." literal, (..) number, none Auto (which is
+        // evaluated on read when it looks like an expression: #VARFUNC B @A+1 reads as 2).
+        var form = c.Count > 1 ? c.Args[1].Form : ArgForm.Brace;
+        variable.Type = form switch
+        {
+            ArgForm.Brace => VariableType.ExpandedString,
+            ArgForm.Quoted => VariableType.String,
+            ArgForm.Paren => VariableType.Integer,
+            _ => VariableType.Auto,
+        };
+        variable.Value = c.Count <= 1 ? "" : form == ArgForm.Paren ? c.Engine.SubstituteStored(c.Args[1].Content, c.Frame) : c.Stored(1);
         if (created) c.Engine.OnVariableCreated(variable);
         else c.Engine.OnVariableChanged(variable);
         return Flow.Normal;

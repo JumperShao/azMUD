@@ -205,7 +205,7 @@ The zMUD 7 list is identical to cMUD's except for these differences:
 
 - `%zmud` (zMUDApplication COM object) is replaced by `%cmud` (CMUDApplication).
 - `%random` is a zMUD predefined variable, "a random number from 0 to 99". cMUD's predefined list does not include it, but `%random` called as a function with no arguments "returns a random integer between 0 and 99 (inclusive)", so a bare `%random` still behaves the same.
-- `%%1..%%99` ("used to keep %nn from being expanded when creating a setting and with =~") is **removed** in cMUD. See section 5.
+- `%%1..%%99`: cMUD's help says these are removed, but its source counts parameter levels: in a stored block `%%1` is the creating script's `%1` (see zscript-commands.md section 1.4). For `=~` captures use `%pat(n)`.
 - `%secs` changed from "milliseconds since midnight" to "a millisecond precision timer".
 - `%lastcom` semantics changed (see 2.1).
 - These exist only in cMUD: `%context`, `%module`, `%curwinid`, `%windowid`, `%sessionnum`, `%pass`, `%cmud`, `%gmcp`, `%gmcp_errors`.
@@ -528,7 +528,7 @@ Example: `%case(%random(1,4),"Hi","Hello","Hiya","Hail")`. zMUD limited this to 
 
 **Returns:** "the ASCII character associated with the number I."
 
-"This function is also used to translate the special characters (#;:@%!.>&/) to their current values if they have been changed." In that form the argument is one of those special characters instead of a number. Example: `#SENDP %char(10)` sends a LF.
+"This function is also used to translate the special characters (#;:@%!.>&/) to their current values if they have been changed." In that form the argument is one of those special characters instead of a number. cMUD maps exactly those ten (`!` the history character, `&` the database character, `/` the class character...); any other character comes back unchanged. Example: `#SENDP %char(10)` sends a LF.
 Do not confuse it with the `%char` predefined variable (character name).
 
 ### %charcomment
@@ -957,6 +957,8 @@ Note that for OR the whole expression's value is `123` (the value of the first t
 - `-2`: "the string is expanded as a trigger pattern (which changes the meaning of the [] characters for example)"
 - `-3`: "the <> syntax is expanded for a trigger pattern"
 
+cMUD source (checked 2026-11-30): N counts **variable lookups**, not passes. Each lookup uses one; the last gives the variable's stored text. With `a=1;#VARFUNC b @a;#VARFUNC c @b`, `%expand(@c,1)` is `@b`, `%expand(@c,2)` is `@a`, and `%expand(@c)` is 1.
+
 Example: with `#VAR zuggsoft "Zugg's virtual home."` and `#VAR email "zugg@zuggsoft"`, `#SHOW w/o expand: @email` displays `zuggZugg's virtual home.`, while `%expand(@email,1)` displays `zugg@zuggsoft`. The example appears to show that `#SHOW` of plain text re-expands `@zuggsoft` inside the variable's value, while level 1 stops after one expansion. UNVERIFIED: the exact recursive-expansion semantics of `#SHOW`. p1 is a Literal kind, so `%expand` itself controls all expansion of its argument.
 
 ### %expanddb
@@ -1046,6 +1048,8 @@ UNVERIFIED: the currency symbol for `m` (probably locale-dependent), and whether
 **DB params:** p1 FileNumber (required) - "The file number to search"; p2 String (required) - "The pattern to be tested". DB flags: preexpand=0, repeat=-, app=0.
 
 **Returns:** a string list of the lines in file `filenum` that match `pattern`.
+
+cMUD source: the search runs from the current read position to the end, then rewinds; the result is expanded with the call's own arguments as `%1..%n`, so a line `Passed: %3 %4` comes back from `%grep(1,"3",abc,def)` as `Passed: abc def`.
 
 Example: with a file holding 1..99, one per line, `%grep(1,"[35]$")` = `3|5|13|15|...|95`. The pattern uses zScript trigger-pattern syntax (`[range]`, `$`).
 
@@ -1765,7 +1769,7 @@ UNVERIFIED (conflict): the DB says "Return a random integer >= I and < J", which
 
 **Returns:** the record or line read.
 
-"read the specified record from the filenum file. If recnum is omitted, zero is assumed. For text files, recnum is the line number to be read (0 reads the next sequential line)." Example: `#FILE 1 "kagi.txt"`, `#SAY %read(1,3)`, `#CLOSE 1` displays one line of the file. UNVERIFIED: whether line numbers are 0- or 1-based. 0 is reserved for "next sequential line", which suggests 1-based. `%ioresult` gives the I/O status.
+"read the specified record from the filenum file. If recnum is omitted, zero is assumed. For text files, recnum is the line number to be read (0 reads the next sequential line)." Example: `#FILE 1 "kagi.txt"`, `#SAY %read(1,3)`, `#CLOSE 1` displays one line of the file. Line numbers are 1-based. cMUD source: reading line N leaves the position after it, so the next `%read(1,0)` gives line N+1, and `#WRITE` rewinds to the start. The line is expanded with the call's arguments as `%1..%n` (`%read(1,5,"abc","xxx")` turns `Passed: %3 %4` into `Passed: abc xxx`). `%ioresult` gives the I/O status.
 
 ### %ref
 **Syntax:** `%ref(var)`

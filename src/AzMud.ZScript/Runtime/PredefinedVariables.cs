@@ -102,7 +102,9 @@ internal sealed class PredefinedVariables
     private string DefString()
     {
         var s = _e.Profile.Syntax;
-        return string.Concat(s.CommandChar, s.SeparatorChar, s.VariableChar, '!', s.ParamChar, s.SpeedwalkChar, ':', s.EscapeChar, '>', _e.ClassChar, s.DirectChar);
+        // cMUD's order, the same twelve positions #DEFAULT takes.
+        return string.Concat(s.CommandChar, s.SeparatorChar, s.VariableChar, _e.HistoryChar, s.ParamChar, s.SpeedwalkChar, _e.FocusChar,
+            s.EscapeChar, _e.MapDirChar, _e.DbChar, _e.ClassChar, s.DirectChar);
     }
 
     /// <summary>

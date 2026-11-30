@@ -111,10 +111,18 @@ internal static partial class FunctionRegistrations
         F("format", Format);
         F("char", c =>
         {
+            // cMUD: a number gives that character; otherwise the first character, translated if it is one of the ten
+            // special characters (#;:@%!.>&/).
             var raw = c.Raw(0).Trim();
-            if (raw.Length == 1 && "#;:@%!.>&/~`".Contains(raw[0])) return SpecialChar(c, raw[0]);
-            var code = c.Int(0);
-            return code is > 0 and <= char.MaxValue ? ((char)code).ToString() : "";
+            if (raw.Length == 1 && "#;:@%!.>&/".Contains(raw[0])) return SpecialChar(c, raw[0]);
+            var value = c.Value(0);
+            if (value.IsNumeric)
+            {
+                var code = value.AsInteger();
+                return code is > 0 and <= char.MaxValue ? ((char)code).ToString() : "";
+            }
+            var text = value.AsString().Trim();
+            return text.Length == 0 ? "" : SpecialChar(c, text[0]);
         });
         F("ascii", c =>
         {
@@ -271,8 +279,12 @@ internal static partial class FunctionRegistrations
             '@' => s.VariableChar.ToString(),
             '%' => s.ParamChar.ToString(),
             '.' => s.SpeedwalkChar.ToString(),
-            '~' => s.EscapeChar.ToString(),
-            '`' => s.DirectChar.ToString(),
+            // cMUD's %char maps these ten and nothing else (~ and ` come back unchanged).
+            '!' => c.Engine.HistoryChar.ToString(),
+            ':' => c.Engine.FocusChar.ToString(),
+            '>' => c.Engine.MapDirChar.ToString(),
+            '&' => c.Engine.DbChar.ToString(),
+            '/' => c.Engine.ClassChar.ToString(),
             _ => ch.ToString(),
         };
     }

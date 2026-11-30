@@ -282,12 +282,27 @@ internal sealed class Interpreter
             string[] single = t.Args.Count == 0 ? [] : [whole];
             return await CallAliasAsync(alias, single, [whole, whole], f);
         }
-        var values = t.Args.Select(a => Ev.ArgText(a, f)).ToList();
-        // %-n: the text from argument n on, with the original spacing (MUD rendering keeps quotes).
+        var values = t.Args.Select(a => AliasArg(a, f)).ToList();
+        // %-n: cMUD evaluates arguments n..last and joins them with single spaces (quotes already stripped, so %-2 agrees
+        // with %2 for one quoted word). %0 keeps the text as typed.
         var rest = new string[values.Count + 1];
         rest[0] = t.Args.Count == 0 ? "" : RenderRest(t, 0, f);
-        for (var i = 0; i < t.Args.Count; i++) rest[i + 1] = RenderRest(t, i, f);
+        for (var i = 0; i < t.Args.Count; i++) rest[i + 1] = string.Join(' ', values.Skip(i));
         return await CallAliasAsync(alias, values, rest, f);
+    }
+
+    /// <summary>
+    /// One parsed alias argument. As in cMUD, an argument that starts with <c>(</c> is an expression that runs to the
+    /// next unbracketed space and passes its value (<c>sh (@a+1)</c> gives 124); text that does not parse as an
+    /// expression passes the text inside the parentheses. Other forms are expanded (<c>{..}</c>, <c>@var</c>) or literal
+    /// (<c>"..."</c>).
+    /// </summary>
+    private string AliasArg(Arg a, ExecutionFrame f)
+    {
+        if (a.Form == ArgForm.Paren) return Ev.ArgExpr(a, f).AsString();
+        if (a.Form is not (ArgForm.Value or ArgForm.Quoted or ArgForm.Brace) && a.Raw.StartsWith('(') && _engine.GetExpression(a.Raw) is { } e)
+            return Ev.Eval(e, f).AsString();
+        return Ev.ArgText(a, f);
     }
 
     /// <summary>

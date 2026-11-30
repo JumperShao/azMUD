@@ -92,9 +92,10 @@ The output font is under **Styles › Session**. The command line, the status wi
 
 **Scripting › Special Characters** lists the characters that give the command line its meaning, with their defaults: `#` for commands, `;` between commands, `@` for variables, `%` for functions and parameters, `.` for speedwalks, `~` to quote the next character. Change one if a MUD uses it a lot in commands you type.
 
-**General Scripting** has the other switches for the scripting engine.
+**General Scripting** has the other switches for the scripting engine, including two for old zMUD scripts: single `|`
+and `&` as OR and AND, and zMUD's meaning of `%1` and `%%1` in settings that scripts create.
 
-**cMUD Compatibility** lists cMUD 3.34 bugs that azMUD does not copy, each with a switch to turn the cMUD behaviour on
+**cMUD Compatibility** lists cMUD 3.34 behaviours that azMUD does not copy by default, each with a switch to turn the cMUD behaviour on
 for this session, for scripts that were written around it. All are off by default. A package loaded from a cMUD file
 runs with all of them on until azMUD saves it; its Package Properties can set it to cMUD or azMUD behaviour. See
 [Breaking changes](../scripting/breaking-changes.md#by-design) for the list.

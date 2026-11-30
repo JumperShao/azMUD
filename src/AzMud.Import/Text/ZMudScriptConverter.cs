@@ -155,7 +155,7 @@ internal sealed partial class ZMudScriptConverter(Action<CompatibilityIssueKind,
         if (ImmediateOther().IsMatch(body))
             Report(CompatibilityIssueKind.Warning, "zMUD's <...> immediate expansion of an expression is not supported in cMUD; assign the value to a $local first and use the local.");
         if (DelayedExpansion().IsMatch(body))
-            Report(CompatibilityIssueKind.Warning, "zMUD's delayed expansion (%%1, @@var) is not supported in cMUD; use named arguments, e.g. #ALIAS make($spell) {#ALIAS $spell($target) {cast $spell $target}}.");
+            Report(CompatibilityIssueKind.Warning, "zMUD's delayed expansion (%%1, @@var): cMUD reverses %1 and %%1 in settings made by scripts and has no @@var. Turn on Preferences › Scripting › \"zMUD compatibility: %1 and %%1 in settings made by scripts\", or use named arguments, e.g. #ALIAS make($spell) {#ALIAS $spell($target) {cast $spell $target}}.");
         if (body.Contains("%lastcom", StringComparison.OrdinalIgnoreCase))
             Report(CompatibilityIssueKind.Info, "%lastcom is only set when text is sent to the MUD in cMUD; %lastinput is the last command line.");
 

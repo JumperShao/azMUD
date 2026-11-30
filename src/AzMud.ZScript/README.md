@@ -406,7 +406,10 @@ The commands create and use the Core settings model directly:
 | Trigger patterns using `%t` that the host has already compiled are not recompiled when the directions change. | `CompiledPattern` can only report variable dependencies; the engine's own pattern cache does follow direction changes. |
 | MCP (`%mcp`) negotiates only the `mcp-negotiate` package. | Other packages' messages are still received and kept for `%mcp`; scripts answer them with #SEND. |
 | `#STYLE` fonts and sizes only reach the UI for system styles (0-4). | A `StyledLine` run has no font; user styles apply colours and attributes. |
-| `#DEFAULT` cannot change the class character (position 10). | Class paths always use `/` (the Core settings model has no class character). |
+| `#DEFAULT`'s database character (position 10) and `%pref(iDBChar)` are recorded for `%char("&")` and `%def`, but `&field` always uses `&` when scripts are parsed. | The parser's database character is fixed; changing it is rare. The class character (position 11) does change typed paths. |
+| `#READ` runs each line of a script file on its own by default. | cMUD skips `;` lines, joins lines until braces balance and gives each statement its own scope; that is the cMUD Compatibility switch `CmudReadStatements` ("#READ works statement by statement"). |
+| A bare `$name` in a trigger pattern is the local's value when a local by that name exists. | The older cMUD source reads such a `$` as the end anchor, which makes the pattern unmatchable; the forum shows `$mob=orc;#TRIGGER {$mob arrives}` working. `${name}` and any other `$` follow the source. |
+| `%if`, `%case` and `%switch` evaluate their branches as expressions (bare `true` is 1). | This follows cMUD 3.34's shipped `cmd.db`. The older source tree (and Zugg's test script, which expects "true") declared them as strings. |
 | Record databases are azMUD SQLite files; cMUD's .db/.dbd files are not read. | Fields have no types, number formats or formulas, so the "format" argument of %dbget/%viewrec returns the raw values. |
 | `#DBLOAD` of a database that does not exist creates it. | cMUD created databases only in the database window. |
 | Only SQLite SQL connections. | The other #SQLDB protocols were CMUDPro's remote database drivers. |

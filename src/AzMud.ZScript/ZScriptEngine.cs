@@ -137,10 +137,13 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     public char MapDirChar { get; set; } = '>';
 
     /// <summary>
-    /// The class character of the command line (<c>/</c> in <c>@Class/name</c>; #DEFAULT position 10, <c>%pref(iClassChar)</c>).
+    /// The class character of the command line (<c>/</c> in <c>@Class/name</c>; #DEFAULT position 11, <c>%pref(iClassChar)</c>).
     /// Stored scripts always use <c>/</c>.
     /// </summary>
     public char ClassChar { get; set; } = '/';
+
+    /// <summary>The database character (<c>&amp;</c> in <c>&amp;field</c>; #DEFAULT position 10, <c>%char("&amp;")</c>).</summary>
+    public char DbChar { get; set; } = '&';
 
     internal ClientState State { get; } = new();
 
@@ -258,7 +261,7 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     internal readonly Dictionary<string, List<Action>> SignalWaiters = new(StringComparer.OrdinalIgnoreCase);
     internal readonly Dictionary<int, ScriptThread> Threads = new();
     internal readonly Stack<SyntaxChars> SyntaxStack = new();
-    internal readonly Stack<(char History, char Focus, char MapDir, char Class)> ExtraCharStack = new();
+    internal readonly Stack<(char History, char Focus, char MapDir, char Class, char Db)> ExtraCharStack = new();
     internal readonly Dictionary<string, Action<ScriptContext>> Waiters = new(StringComparer.OrdinalIgnoreCase);
     internal readonly ThreadStopTable ThreadStopHandlers = new();
     internal List<string>? RecordedCommands;
@@ -1194,12 +1197,20 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     }
 
     /// <summary>
-    /// Substitutes the creating script's <c>%1..%99</c> and defined <c>$locals</c> into text that will be stored in
-    /// a setting (CommandStore arguments), and reduces zMUD's <c>%%</c> to <c>%</c>.
+    /// Substitutes the creating script's parameters and defined <c>$locals</c> into text that will be stored in a setting
+    /// (CommandStore, ExpressionStore and StringStore arguments), as cMUD does. cMUD counts parameter levels: code runs at
+    /// level 1, a stored argument is one level deeper, and a stored argument inside it deeper again. Only a reference
+    /// with as many <c>%</c> signs as its level is the creating script's parameter (<c>%%1</c> in a stored block,
+    /// <c>%%%1</c> two blocks down); every other <c>%1</c> or <c>%%1</c> is kept as written, for the new setting's own
+    /// parameters. So <c>#ALIAS make {#ALIAS %1 {cast %%1 %1}}</c> then <c>make heal</c> stores <c>cast heal %1</c>.
     /// </summary>
-    internal string SubstituteStored(string raw, ExecutionFrame f)
+    /// <param name="level">The level of <paramref name="raw"/>: 2 for a stored argument, 1 for text at the creating
+    /// script's own level (a setting name).</param>
+    internal string SubstituteStored(string raw, ExecutionFrame f, int level = 2)
     {
         if (raw.IndexOf('%') < 0 && raw.IndexOf('$') < 0) return raw;
+        if (level > 1 && IsOptionOn(Profile, ZMudParamsOption)) return SubstituteZMud(raw, f);
+        var depth = raw.IndexOf('%') >= 0 && level > 1 ? StoredDepths(raw) : null;
         var sb = new StringBuilder(raw.Length);
         var args = f.Args;
         for (var i = 0; i < raw.Length; i++)
@@ -1210,22 +1221,25 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
                 sb.Append(c).Append(raw[++i]);
                 continue;
             }
-            if (c == '%' && i + 1 < raw.Length)
+            if (c == '%')
             {
-                if (raw[i + 1] == '%')
+                var k = i;
+                while (k < raw.Length && raw[k] == '%') k++;
+                var signs = k - i;
+                var j = k;
+                while (j < raw.Length && j - k < 2 && char.IsAsciiDigit(raw[j])) j++;
+                if (j > k)
                 {
-                    sb.Append('%');
-                    i++;
-                    continue;
-                }
-                var j = i + 1;
-                while (j < raw.Length && j - i <= 2 && char.IsAsciiDigit(raw[j])) j++;
-                if (j > i + 1 && int.TryParse(raw.AsSpan(i + 1, j - i - 1), out var n) && n >= 1 && n < args.Count)
-                {
-                    sb.Append(args[n]);
+                    var wanted = level + (depth?[i] ?? 0);
+                    if (signs == wanted && int.TryParse(raw.AsSpan(k, j - k), out var n) && n >= 1 && n < args.Count)
+                        sb.Append(args[n]);
+                    else sb.Append(raw, i, j - i);
                     i = j - 1;
                     continue;
                 }
+                sb.Append(raw, i, signs);
+                i = k - 1;
+                continue;
             }
             if (c == '$' && i + 1 < raw.Length && Scan.IsNameStart(raw[i + 1]))
             {
@@ -1233,6 +1247,146 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
                 while (j < raw.Length && Scan.IsNameChar(raw[j])) j++;
                 var name = raw[(i + 1)..j];
                 if (f.TryGetLocal(name, out var value))
+                {
+                    sb.Append(value.AsString());
+                    i = j - 1;
+                    continue;
+                }
+            }
+            sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// zMUD's parameters (<see cref="ZMudParamsOption"/>): a running setting's body has its <c>%1..%99</c> replaced at any
+    /// depth, and every other run of <c>%</c> signs before a number loses one (<c>%%1</c> becomes <c>%1</c>). Text typed
+    /// on the command line has no parameters and is stored as written. Defined <c>$locals</c> are substituted as usual.
+    /// </summary>
+    private string SubstituteZMud(string raw, ExecutionFrame f)
+    {
+        var running = f.Context.Source is not null;
+        var sb = new StringBuilder(raw.Length);
+        var args = f.Args;
+        for (var i = 0; i < raw.Length; i++)
+        {
+            var c = raw[i];
+            if (c == '~' && i + 1 < raw.Length)
+            {
+                sb.Append(c).Append(raw[++i]);
+                continue;
+            }
+            if (c == '%')
+            {
+                var k = i;
+                while (k < raw.Length && raw[k] == '%') k++;
+                var signs = k - i;
+                var j = k;
+                while (j < raw.Length && j - k < 2 && char.IsAsciiDigit(raw[j])) j++;
+                if (running && j > k)
+                {
+                    if (signs == 1 && int.TryParse(raw.AsSpan(k, j - k), out var n) && n >= 1 && n < args.Count) sb.Append(args[n]);
+                    else sb.Append('%', signs == 1 ? 1 : signs - 1).Append(raw, k, j - k);
+                    i = j - 1;
+                    continue;
+                }
+                sb.Append(raw, i, (j > k ? j : k) - i);
+                i = (j > k ? j : k) - 1;
+                continue;
+            }
+            if (c == '$' && i + 1 < raw.Length && Scan.IsNameStart(raw[i + 1]))
+            {
+                var j = i + 1;
+                while (j < raw.Length && Scan.IsNameChar(raw[j])) j++;
+                if (f.TryGetLocal(raw[(i + 1)..j], out var value))
+                {
+                    sb.Append(value.AsString());
+                    i = j - 1;
+                    continue;
+                }
+            }
+            sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// For each character of stored script text, how many stored arguments (of commands inside it) enclose it. A
+    /// command block such as <c>#IF {..}</c> runs in place and adds nothing. Null when the text does not parse.
+    /// </summary>
+    private static int[]? StoredDepths(string text)
+    {
+        try
+        {
+            var depths = new int[text.Length];
+            var parser = new ScriptParser(text);
+            Walk(parser.ParseBlock(0, text.Length));
+            return depths;
+
+            void Walk(ScriptBlock block)
+            {
+                foreach (var st in block.Statements)
+                {
+                    if (st is not CommandStatement cs) continue;
+                    foreach (var a in cs.Args) WalkArg(a);
+                    foreach (var e in cs.ElseClauses) WalkArg(e.Block);
+                }
+            }
+
+            void WalkArg(Arg a)
+            {
+                if (a.Kind is ParamKind.CommandStore or ParamKind.ExpressionStore or ParamKind.StringStore)
+                {
+                    var from = Math.Clamp(a.Offset, 0, text.Length);
+                    var to = Math.Clamp(a.Offset + a.Raw.Length, from, text.Length);
+                    for (var x = from; x < to; x++) depths[x]++;
+                    if (a.Kind == ParamKind.CommandStore && a.Form == ArgForm.Brace) Walk(a.Block);
+                }
+                else if (a.Kind == ParamKind.Command && a.Form == ArgForm.Brace) Walk(a.Block);
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Fills a trigger pattern from the creating script, as cMUD does when #TRIGGER runs: <c>${name}</c> and
+    /// <c>$name</c> become the value of a defined local (the forum confirms <c>$mob=orc;#TRIGGER {$mob arrives}</c>;
+    /// the older cMUD source reads a bare <c>$</c> there as the end anchor, which could never match). Any other
+    /// <c>$</c> is the anchor, and <c>%N</c> is a wildcard, never the creating script's parameter.
+    /// </summary>
+    internal string SubstitutePattern(string raw, ExecutionFrame f)
+    {
+        // zMUD parameters: a pattern made by a running alias takes its %1 (#TEMP {%1 arrives} in a hunt alias).
+        if (raw.IndexOf('%') >= 0 && IsOptionOn(Profile, ZMudParamsOption)) raw = SubstituteZMud(raw, f);
+        if (raw.IndexOf('$') < 0) return raw;
+        var sb = new StringBuilder(raw.Length);
+        for (var i = 0; i < raw.Length; i++)
+        {
+            var c = raw[i];
+            if (c == '~' && i + 1 < raw.Length)
+            {
+                sb.Append(c).Append(raw[++i]);
+                continue;
+            }
+            if (c == '$' && i + 2 < raw.Length && raw[i + 1] == '{' && Scan.IsNameStart(raw[i + 2]))
+            {
+                var j = i + 2;
+                while (j < raw.Length && Scan.IsNameChar(raw[j])) j++;
+                if (j < raw.Length && raw[j] == '}' && f.TryGetLocal(raw[(i + 2)..j], out var value))
+                {
+                    sb.Append(value.AsString());
+                    i = j;
+                    continue;
+                }
+            }
+            else if (c == '$' && i + 1 < raw.Length && Scan.IsNameStart(raw[i + 1]))
+            {
+                var j = i + 1;
+                while (j < raw.Length && Scan.IsNameChar(raw[j])) j++;
+                if (f.TryGetLocal(raw[(i + 1)..j], out var value))
                 {
                     sb.Append(value.AsString());
                     i = j - 1;
@@ -1369,7 +1523,29 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     /// </summary>
     internal ZValue CallVariableFunction(Variable v, IReadOnlyList<string> values, ExecutionFrame caller, bool textContext)
     {
-        if (v.Type is not (VariableType.Expression or VariableType.ExpandedString)) return Variables.Read(v);
+        var raw = v.Value ?? "";
+        switch (v.Type)
+        {
+            case VariableType.Expression or VariableType.ExpandedString:
+                break;
+            case VariableType.Auto:
+                // cMUD evaluates or expands an Auto value that looks like an expression or holds references, on each read.
+                var kind = VariableStore.ClassifyAuto(raw, Profile.Syntax.VariableChar, Profile.Syntax.ParamChar, DbChar);
+                if (kind == VariableStore.AutoKind.Plain) return Variables.Read(v);
+                return EvaluateStoredValue(v, values, caller, kind == VariableStore.AutoKind.Expand ? Mode.Expand : Mode.Evaluate);
+            case VariableType.Integer or VariableType.Float when raw.Length > 0 && !ZNumber.TryParse(raw.Trim(), out _):
+                // cMUD: a numeric variable holding something else is evaluated as an expression.
+                return EvaluateStoredValue(v, values, caller, Mode.Evaluate);
+            default:
+                return Variables.Read(v);
+        }
+        return EvaluateStoredValue(v, values, caller, textContext ? Mode.Expand : Mode.RenderThenEvaluate);
+    }
+
+    private enum Mode { Expand, Evaluate, RenderThenEvaluate }
+
+    private ZValue EvaluateStoredValue(Variable v, IReadOnlyList<string> values, ExecutionFrame caller, Mode mode)
+    {
         if (caller.Depth > 200) throw new ZScriptRuntimeException($"@{v.Name} nesting too deep (recursive function?)");
         var (args, named) = BindArguments(v, values);
         var ctx = new ScriptContext { Args = args, Named = named, Line = caller.Line, Source = v };
@@ -1377,8 +1553,10 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
         try
         {
             frame.PushScope();
-            var expanded = Evaluator.Render(GetTemplate(v.Value ?? ""), frame);
-            if (textContext) return ZValue.FromString(expanded);
+            var text = v.Value ?? "";
+            if (mode == Mode.Evaluate && GetExpression(text) is { } direct) return Evaluator.Eval(direct, frame);
+            var expanded = Evaluator.Render(GetTemplate(text), frame);
+            if (mode != Mode.RenderThenEvaluate) return ZValue.FromString(expanded);
             var expr = GetExpression(expanded);
             return expr is null ? ZValue.FromString(expanded) : Evaluator.Eval(expr, frame);
         }
@@ -1413,6 +1591,13 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     /// <c>|</c>/<c>&amp;</c> as OR/AND; missing or "0" is cMUD's behaviour.
     /// </summary>
     public const string ZMudCompatOption = "pref.zMUDCompat";
+
+    /// <summary>
+    /// azMUD's per-profile "zMUD parameters" switch (<c>%pref(zMUDParams)</c>): when a running alias or trigger stores
+    /// text in a new setting, <c>%1</c> is its parameter at any depth and <c>%%1</c> becomes <c>%1</c>, as zMUD did
+    /// (<c>#ALIAS make {#ALIAS %1 {cast %1 %%1}}</c>). Off is cMUD's parameter levels, the reverse.
+    /// </summary>
+    public const string ZMudParamsOption = "pref.zMUDParams";
 
     /// <summary>True when <paramref name="profile"/> has the zMUD compatibility preference turned on (<see cref="ZMudCompatOption"/>).</summary>
     public static bool IsZMudCompatible(Profile profile) => IsOptionOn(profile, ZMudCompatOption);
@@ -1478,11 +1663,17 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
         /// </summary>
         public const string ReexpandResults = "CmudReexpandResults";
 
+        /// <summary>
+        /// #READ works as cMUD's does: lines starting with ; are skipped, lines are joined until their braces balance, and
+        /// each statement runs on its own (its $locals end with it).
+        /// </summary>
+        public const string ReadStatements = "CmudReadStatements";
+
         /// <summary>Every switch, in the order the Preferences page lists them.</summary>
         public static IReadOnlyList<string> All { get; } =
         [
             Truth32, CaseCompare, TextSubtract, DivideByZero, BigNumbers, FoldSums, AmpersandFields, BarSpace, ListInPlace,
-            ReexpandResults, PackagePaths, TableOrder, StringQuirks,
+            ReexpandResults, PackagePaths, TableOrder, StringQuirks, ReadStatements,
         ];
 
         /// <summary>

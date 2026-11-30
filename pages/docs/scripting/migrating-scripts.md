@@ -36,7 +36,7 @@ import handles most of them for you.
 |---|---|---|
 | `[expr]` evaluated at once | Not supported. `[` and `]` are ordinary text. | Use `(expr)`, or drop the brackets. |
 | `<text>` expanded at once, as in `#ALIAS @spell {cast <@spell>}` | Not supported. | Use a local: `$spell = heal;#ALIAS $spell {cast $spell}`. |
-| `%%1` and `@@var` delayed expansion | Use named arguments: `#ALIAS make($spell) {#ALIAS $spell($target) {cast $spell $target}}`. | Rewrite with named arguments. |
+| `%1` immediate and `%%1` delayed when a script creates a setting: `#ALIAS make {#ALIAS %1 {cast %1 %%1}}` | Reversed: in the new setting `%1` is its own argument and `%%1` the creating alias's: `#ALIAS make {#ALIAS %1 {cast %%1 %1}}`. `@@var` is gone. | Swap them, use named arguments (`#ALIAS make($spell) {#ALIAS $spell($target) {cast $spell $target}}`), or turn on Preferences › Scripting › **zMUD compatibility: %1 and %%1 in settings made by scripts**. |
 | `\|` and `&` as or and and | Only `\|\|`, `&&`, `OR` and `AND`. A single `\|` is the list separator. | Convert, or turn on the **zMUD compatibility** preference. See [Expressions](expressions.md#zmud-compatibility-mode). |
 | `#VAR x @a+1` stores the text `2+1` | It **calculates**: `x` is 3. | Write `{@a+1}` for the text, or `"@a+1"` for the literal. |
 | `#FUNC` makes an inline function | It is `#VARFUNC`. `#FUNCTION` makes a full script function. | Rename. See [Functions](functions.md). |

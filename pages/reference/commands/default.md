@@ -14,7 +14,7 @@ ones back.
 
 | Parameter | Description |
 |---|---|
-| `characters` | Optional. A string of up to 11 characters, one for each position below. An `x` leaves that position at its default. |
+| `characters` | Optional. A string of up to 12 characters, one for each position below. An `x` (or a missing position) leaves that position at its default. |
 
 | Position | Character | Default |
 |---|---|---|
@@ -27,13 +27,17 @@ ones back.
 | 7 | Focus | `:` |
 | 8 | Quote (escape) | `~` |
 | 9 | Map direction | `>` |
-| 10 | Class | `/` |
-| 11 | Line escape | `` ` `` |
+| 10 | Database | `&` |
+| 11 | Class | `/` |
+| 12 | Line escape | `` ` `` |
 
 ## Details
 
 - Without a string, all positions go to their defaults.
-- Position 10 sets the command line's class character (`@Class/name`). Stored scripts always use `/`. It is also `%pref(iClassChar)`.
+- Position 11 sets the command line's class character (`@Class/name`). Stored scripts always use `/`. It is also `%pref(iClassChar)`.
+- Position 10 sets the database character that [[%char]]`("&")` and `%def` report (also `%pref(iDBChar)`); `&field`
+  references are always written with `&`.
+- `%def` returns the twelve characters in this order.
 - The string can be in quotes or braces.
 
 ## Examples
@@ -50,4 +54,6 @@ Sets the variable character to `$`; the first two stay at the defaults.
 
 ## Differences from cMUD
 
-None.
+- The order follows the cMUD source, which has the database character at position 10. cMUD's help lists 11 positions
+  without it (Class at 10, Line escape at 11).
+- The database character position does not change how `&field` is parsed.

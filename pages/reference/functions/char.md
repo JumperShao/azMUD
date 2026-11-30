@@ -14,7 +14,7 @@ related: ["%ascii", "%hexstr", "#SEND"]
 | Parameter | Description |
 |---|---|
 | `code` | The character code (Unicode), a number from 1 to 65535. |
-| `special` | One of the special characters of zScript: `#` `;` `:` `@` `%` `!` `.` `>` `&` `/` `~` `` ` ``. |
+| `special` | One of the special characters of zScript: `#` `;` `:` `@` `%` `!` `.` `>` `&` `/`. Any other text gives its first character. |
 
 ## Details
 
@@ -23,8 +23,9 @@ related: ["%ascii", "%hexstr", "#SEND"]
 - With a special character, returns the character that now plays that role. If you changed the command character from
   `#` to `/` in the special characters preferences, `%char(#)` returns `/`. A special character you have not changed
   returns itself. This lets scripts work whatever the user has set.
-- azMUD looks up the command (`#`), separator (`;`), variable (`@`), parameter (`%`), speedwalk (`.`), quote (`~`) and
-  direct (`` ` ``) characters. The others in the list always return themselves.
+- The ten are the command (`#`), separator (`;`), focus (`:`), variable (`@`), parameter (`%`), history (`!`), speedwalk
+  (`.`), map direction (`>`), database (`&`) and class (`/`) characters, as in cMUD. Text that is neither a number nor
+  one of these gives its first character (`%char(x)` is `x`).
 - `%char` without parentheses is a different thing: the predefined variable that holds the name of the character you
   are playing.
 
@@ -44,3 +45,7 @@ Shows `AB`.
 #SHOW The command character is %char(#)
 ```
 Shows the character that starts commands in this profile.
+
+## Differences from cMUD
+
+None known (checked against the cMUD source).

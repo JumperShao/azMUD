@@ -116,17 +116,30 @@ public sealed class SettingCommandTests : ScriptTestBase
     }
 
     [Fact]
-    public void Trigger_StoredScriptSubstitutesCreatorParameters()
+    public void Trigger_PatternKeepsPercentWildcardsWhenCreatedInAnAlias()
     {
-        Run("#alias hunt {#TEMP {%1 arrives} {kill %1}}");
+        // cMUD: %N in a pattern is always a wildcard, and %1 in the stored script is the trigger's own capture.
+        Run("#alias hunt {#TEMP {^%1 arrives} {kill %1}}");
         Input("hunt orc");
         var t = Profile.All<Trigger>().Single();
-        Assert.Equal("orc arrives", t.Pattern);
-        Assert.Equal("kill orc", t.Script);
+        Assert.Equal("^%1 arrives", t.Pattern);
+        Assert.Equal("kill %1", t.Script);
         Assert.True(t.Has(TriggerFlags.Temporary));
-        Host.ReceiveLine("An orc arrives");
-        Assert.Equal("kill orc", Host.Sent.Single());
+        Host.ReceiveLine("goblin arrives");
+        Assert.Equal("kill goblin", Host.Sent.Single());
         Assert.Empty(Profile.All<Trigger>());
+    }
+
+    [Fact]
+    public void Trigger_StoredScriptTakesCreatorParametersOneLevelUp()
+    {
+        // cMUD: %%1 in a stored block is the creating script's %1.
+        Run("#alias hunt {#TEMP {^(%w) arrives} {kill %%1 %1}}");
+        Input("hunt orc");
+        var t = Profile.All<Trigger>().Single();
+        Assert.Equal("kill orc %1", t.Script);
+        Host.ReceiveLine("goblin arrives");
+        Assert.Equal("kill orc goblin", Host.Sent.Single());
     }
 
     [Fact]

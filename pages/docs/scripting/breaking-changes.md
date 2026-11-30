@@ -11,6 +11,55 @@ few places where azMUD differs from cMUD on purpose.
 
 Each entry says what changed, what to look for in your scripts, and what to do.
 
+## Since v0.2.17 { #v0-2-18 }
+
+These changes follow the cMUD source code and Zugg's own release test script, which azMUD now passes except where cMUD
+3.34 itself changed since (bare `true` in [[%if]] is 1, as 3.34 has it).
+
+### Variables
+
+- **An Auto variable that looks like an expression is worked out when it is read**, as in cMUD. `5-3` reads as 2,
+  `100/@temp` as 20, a value starting with `@`, `%`, `(` or `-` is evaluated, and other text with `@` or `%` in it is
+  expanded (`hi @who` reads as `hi Zugg`). *Look for* variables that hold text from the MUD such as `10/20` or
+  `-5 hp`: store them in quotes (`#VAR hp "10/20"`) or give them the String type.
+- **[[#VARFUNC]]'s delimiters set its type**: `{...}` is String (expanded) as before, `"..."` a literal, `(...)` a
+  number, and no delimiter is Auto, so `#VARFUNC B @A+1` reads as 2 (before, `1+1`).
+- **[[%expand]]'s level counts variable lookups**: `%expand(@c,1)` is the variable's stored text, one level further
+  per extra lookup. Before, each level expanded the whole text once.
+
+### Aliases and settings made by scripts
+
+- **`%%1` reaches the creating alias's argument, and `%1` in a nested block stays as written**, as in cMUD:
+  `#ALIAS make {#ALIAS %1 {cast %%1 %1}}` then `make heal` creates `heal` as `cast heal %1`. Before, every `%1` was
+  filled in and `%%` became `%`. *Look for* scripts that create aliases, triggers or buttons and use `%1` inside the
+  new setting's commands; use `%%1` for the creator's argument, or a local. zMUD scripts can turn on Preferences ›
+  Scripting › **zMUD compatibility: %1 and %%1 in settings made by scripts**.
+- **`%1` in a trigger pattern is a wildcard**, even when an alias creates the trigger: `{%1 follows you}` captures the
+  name. Before, it matched the text `%1`, or took the alias's argument.
+- **`${name}` in a trigger pattern is filled in when the trigger is created** (`$a=123;#TRIGGER {${a}test}` stores
+  `123test`).
+- **An alias argument that starts with `(` is worked out**: `sh (@a+1)` passes 124 when `@a` is 123. Before, the text
+  with its parentheses was passed.
+- **`%-1`, `%-2`... are the parsed arguments joined with single spaces**: quotes are removed and runs of spaces become
+  one. Before, they kept the text as typed. Turn off the alias's Parse arguments option for the typed text.
+
+### Files and special characters
+
+- **[[%read]] by line number moves the read position**, so the next `%read(1,0)` gives the following line, and
+  [[#WRITE]] starts reading from the top again. [[%read]] and [[%grep]] fill in `%3`, `%4`... from their extra
+  arguments, and `%grep` searches from the read position.
+- **[[%char]] translates all ten special characters** (`!` is the history character, `&` the database character...),
+  no longer `~` and `` ` ``, and gives the first character of other text (`%char(x)` is `x`).
+- **[[#DEFAULT]]'s positions follow cMUD's**: 10 is the database character, 11 the class character (was 10), 12 the
+  line escape (was 11). `%def` lists all twelve.
+
+### New switches
+
+- **#READ works statement by statement** (Preferences › Scripting › cMUD Compatibility): cMUD's way of reading a
+  script file. azMUD still runs each line by itself unless it is on, or the script is in a package loaded from cMUD.
+- **zMUD compatibility: %1 and %%1 in settings made by scripts** (Preferences › Scripting › General Scripting): zMUD's
+  meaning of `%1` and `%%1`, for old zMUD scripts.
+
 ## Since v0.2.14 { #v0-2-15 }
 
 **aMUD is now azMUD**, and the names it uses on disk and in scripts changed with it. azMUD does not look for the old
@@ -194,7 +243,7 @@ others), azMUD keeps the expected behaviour and offers cMUD's as a switch: see
 - `%window(n)` with a number returns the name of the nth window ([[%window]]).
 - [[#KEY]] accepts cMUD's other form, `<ALT-D>={drink water}`.
 - [[#UPDATE]] takes an optional type; [[#MENU]] runs menu bar items by their path (`#MENU {File|Exit}`).
-- [[#DEFAULT]] position 10 sets the command line's class character.
+- [[#DEFAULT]] position 10 sets the command line's class character (position 11 since v0.2.18).
 - [[%class]] finds windows and modules by type; [[%iskey]] and [[%numkeys]] accept database record numbers (`1sa`).
 - `#MXP 0 text` shows the text with secure mode off; [[#MXPTRIG]] with `Prompt|NoCr` fires on the opening tag.
 - `#BEEP 16` plays that Windows event sound (on Windows) ([[#BEEP]]); [[#STYLE]] understands `eolfilled`;
@@ -215,6 +264,11 @@ These differences are deliberate. A cMUD script that depends on them needs a cha
   warn once and do nothing. [[%comget]] and [[%comset]] work on azMUD's own objects ([[%url]], [[%sqldb]]).
   [What azMUD leaves out](../getting-started/not-in-azmud.md) lists every cMUD feature azMUD does not have.
 - **[[#LAUNCH]] opens web pages, folders and documents with their default program, and never runs programs.**
+- **A bare `$name` in a trigger pattern is the local's value when that local exists** (`$mob=orc;#TRIGGER {$mob
+  arrives}`, which the cMUD forum shows working). The older cMUD source reads it as the end of the line, which could
+  never match there. `${name}` and any other `$` work as in cMUD.
+- **[[#DEFAULT]]'s database character (position 10) is reported by [[%char]] and `%def` but does not change parsing**:
+  `&field` is always written with `&`.
 - **[[#SQLDB]] opens SQLite databases in azMUD's data folder only.**
 - **Lua is Lua 5.4**, with azMUD's `azmud` library; see [Lua scripting](lua.md).
 - **cMUD 3.34 bugs azMUD does not copy.** Preferences › Scripting › **cMUD Compatibility** has a switch for each one,
@@ -252,6 +306,9 @@ These differences are deliberate. A cMUD script that depends on them needs a cha
     results as cMUD does, not all: near 2^63 cMUD prints garbled digits (`9223372036854772G00`).
   - *`{X|@t.hp}` changes `@t.hp`*: in cMUD a braced list holding a key or item reference adds the other items to that
     member, so after `#SHOW {X|@t.hp}` `t.hp` is `50|X` (and so is the list). azMUD only builds the list (`X|50`).
+  - *#READ works statement by statement*: cMUD's [[#READ]] skips lines that start with `;`, joins lines until their
+    `{` and `}` balance, and runs each statement on its own. azMUD runs each line by itself. This is a difference in
+    design rather than a cMUD bug; the switch is here so a cMUD script file runs as it did.
   - *Stored function results are expanded again*: in cMUD `zr = %upper("@zv")` stores `@zv`'s value, `zr = %upper("%1")`
     stores nothing and `%concat("@v","x")` reads `@vx`. azMUD stores what the function returned.
 - **Packages from cMUD run with cMUD's bugs.** A package loaded from a file azMUD has not written runs with every switch

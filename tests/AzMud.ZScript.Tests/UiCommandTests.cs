@@ -421,9 +421,9 @@ public sealed class UiCommandTests : ScriptTestBase, IDisposable
     [Fact]
     public void Default_SetsTheClassCharacterOfTheCommandLine()
     {
-        // Position 10 is the class character: typed paths use it, and / is plain text.
+        // Position 11 is the class character (cMUD: 10 is the database character): typed paths use it, and / is plain text.
         Run("#CLASS Combat;#VAR hp 5;#CLASS 0");
-        Run("#DEF {xxxxxxxxx\\}");
+        Run("#DEF {xxxxxxxxxx\\}");
         Assert.Equal('\\', Engine.ClassChar);
         Input("#SAY @Combat\\hp @Combat/hp");
         Assert.Equal("5 /hp", Host.Echoes.Last());

@@ -137,16 +137,42 @@ internal sealed class Evaluator
         return path;
     }
 
+    /// <summary>
+    /// %expand(text, N): how many more variable lookups may run (cMUD's ExpandLimit). At 1 a variable gives its stored
+    /// text; above 1 the lookup uses one up and the variable is read as usual. 0 means no limit.
+    /// </summary>
+    internal int ExpandBudget { get; set; }
+
     private ZValue ReadVariable(string path, ExecutionFrame f, bool textContext)
     {
         var v = _engine.Variables.Find(path, f);
         if (v is null) return ZValue.Null;
+        if (ExpandBudget == 1) return ZValue.FromString(v.Value ?? "");
+        if (ExpandBudget > 1)
+        {
+            ExpandBudget--;
+            try
+            {
+                return ReadVariableValue(v, f, textContext);
+            }
+            finally
+            {
+                ExpandBudget++;
+            }
+        }
+        return ReadVariableValue(v, f, textContext);
+    }
+
+    private ZValue ReadVariableValue(Variable v, ExecutionFrame f, bool textContext)
+    {
         return v.Type switch
         {
             // azMUD expression variable: evaluated on each read.
             VariableType.Expression => _engine.CallVariableFunction(v, [], f, textContext),
             // cMUD "String (expanded)": @var and %func() in the value are expanded on each read.
             VariableType.ExpandedString => _engine.CallVariableFunction(v, [], f, textContext: true),
+            // cMUD reads Auto (and non-numeric Integer/Float) values by their look: see VariableStore.ClassifyAuto.
+            VariableType.Auto or VariableType.Integer or VariableType.Float => _engine.CallVariableFunction(v, [], f, textContext),
             _ => _engine.Variables.Read(v),
         };
     }

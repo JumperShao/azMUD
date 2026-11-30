@@ -23,7 +23,10 @@ related: ["#FILE", "#RESET", "#DEBUGFILE", "#EXECUTE"]
 - Files must be inside the data folder. Program and package files are refused.
 - A number as the first argument always means a file number.
 - `#READ file raw` replays a raw capture made with [[#DEBUGFILE]], as if the MUD had sent it again.
-- A file that cannot be read gives an error and nothing runs.
+- A file that cannot be read gives an error and nothing runs. An error in one line is reported and the next line runs.
+- Each line runs on its own, so a `{...}` block must be on one line. Preferences › Scripting › cMUD Compatibility ›
+  **#READ works statement by statement** makes it work as cMUD's does (see below). Packages loaded from cMUD files run
+  that way too.
 
 ## Examples
 
@@ -44,4 +47,6 @@ The same, with `%1` in that line replaced by `zugg`.
 
 ## Differences from cMUD
 
-None.
+cMUD skips lines whose first character is `;`, joins lines until their `{` and `}` balance (so a multi-line
+`#ALIAS foo {...}` is one statement), and runs each statement on its own, so a `$local` set on one line is gone on
+the next. azMUD runs each line by itself and leaves `;` to the comment setting, unless the switch above is on.

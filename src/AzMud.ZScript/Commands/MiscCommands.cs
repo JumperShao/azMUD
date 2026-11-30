@@ -15,7 +15,7 @@ internal static partial class CommandRegistrations
             var syntax = c.Profile.Syntax;
             var engine = c.Engine;
             engine.SyntaxStack.Push(SyntaxChars.From(syntax));
-            engine.ExtraCharStack.Push((engine.HistoryChar, engine.FocusChar, engine.MapDirChar, engine.ClassChar));
+            engine.ExtraCharStack.Push((engine.HistoryChar, engine.FocusChar, engine.MapDirChar, engine.ClassChar, engine.DbChar));
             var spec = c.Count > 0 ? c.Raw(0) : "";
             var defaults = SyntaxChars.Default;
             char Pick(int i, char d) => i < spec.Length && spec[i] != 'x' ? spec[i] : d;
@@ -25,11 +25,13 @@ internal static partial class CommandRegistrations
             syntax.ParamChar = syntax.FunctionChar = Pick(4, defaults.Param);
             syntax.SpeedwalkChar = Pick(5, defaults.Speedwalk);
             syntax.EscapeChar = syntax.VerbatimChar = Pick(7, defaults.Escape);
-            syntax.DirectChar = Pick(10, defaults.Direct);
+            // cMUD's order (PrefData.SpecialChar): ... 9 MapDir, 10 DB, 11 Class, 12 Line (the direct-send character).
+            syntax.DirectChar = Pick(11, defaults.Direct);
             engine.HistoryChar = Pick(3, '!');
             engine.FocusChar = Pick(6, ':');
             engine.MapDirChar = Pick(8, '>');
-            engine.ClassChar = Pick(9, '/');
+            engine.DbChar = Pick(9, '&');
+            engine.ClassChar = Pick(10, '/');
             return Flow.Normal;
         });
         Reg("NODEF", c =>
@@ -37,7 +39,7 @@ internal static partial class CommandRegistrations
             if (c.Engine.SyntaxStack.Count == 0) return Flow.Normal;
             var saved = c.Engine.SyntaxStack.Pop();
             if (c.Engine.ExtraCharStack.TryPop(out var extra))
-                (c.Engine.HistoryChar, c.Engine.FocusChar, c.Engine.MapDirChar, c.Engine.ClassChar) = extra;
+                (c.Engine.HistoryChar, c.Engine.FocusChar, c.Engine.MapDirChar, c.Engine.ClassChar, c.Engine.DbChar) = extra;
             var syntax = c.Profile.Syntax;
             syntax.CommandChar = saved.Command;
             syntax.SeparatorChar = saved.Separator;
@@ -109,10 +111,14 @@ internal static partial class CommandRegistrations
         if (extra is ["_noexpand"]) extra.Clear();
         var args = new List<string> { string.Join(' ', extra) };
         args.AddRange(extra);
+        var cmud = c.Engine.CmudBug(ZScriptEngine.CmudBugs.ReadStatements, c.Frame);
+        if (cmud) lines = CmudStatements(lines, c.Profile.Syntax.EscapeChar);
         var frame = new ExecutionFrame(new ScriptContext { Args = args, Line = c.Line }, c.Frame);
         foreach (var line in lines)
         {
             if (line.Trim().Length == 0) continue;
+            // cMUD compiles each statement on its own, so its $locals don't reach the next one.
+            if (cmud) frame = new ExecutionFrame(new ScriptContext { Args = args, Line = c.Line }, c.Frame);
             var script = c.Engine.GetScript(line, SyntaxChars.From(c.Profile.Syntax));
             Flow flow;
             try
@@ -128,5 +134,42 @@ internal static partial class CommandRegistrations
             if (flow == Flow.AbortAll) return flow;
         }
         return Flow.Normal;
+    }
+
+    /// <summary>
+    /// cMUD's #READ: drops lines whose first character is <c>;</c> and joins physical lines until <c>{</c> and
+    /// <c>}</c> balance, ignoring braces inside <c>"..."</c> and after the escape character.
+    /// </summary>
+    internal static string[] CmudStatements(IReadOnlyList<string> lines, char escape)
+    {
+        var result = new List<string>();
+        var current = new System.Text.StringBuilder();
+        var depth = 0;
+        foreach (var line in lines)
+        {
+            if (current.Length == 0 && line.StartsWith(';')) continue;
+            if (current.Length > 0) current.Append("\r\n");
+            current.Append(line);
+            var quoted = false;
+            for (var i = 0; i < line.Length; i++)
+            {
+                var ch = line[i];
+                if (ch == escape)
+                {
+                    i++;
+                    continue;
+                }
+                if (ch == '"') quoted = !quoted;
+                else if (!quoted && ch == '{') depth++;
+                else if (!quoted && ch == '}' && depth > 0) depth--;
+            }
+            if (depth == 0)
+            {
+                result.Add(current.ToString());
+                current.Clear();
+            }
+        }
+        if (current.Length > 0) result.Add(current.ToString());
+        return result.ToArray();
     }
 }
