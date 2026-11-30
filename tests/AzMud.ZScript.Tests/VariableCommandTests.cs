@@ -32,7 +32,7 @@ public sealed class VariableCommandTests : ScriptTestBase
         Assert.Equal("@a+1", Var("d"));
         Assert.Equal("3", Var("e"));
         Assert.Equal(VariableType.String, Find("d")!.Type);
-        Assert.Equal(VariableType.String, Find("c")!.Type);
+        Assert.Equal(VariableType.ExpandedString, Find("c")!.Type); // cMUD 3.34: %vartype gives "string"
     }
 
     [Fact]

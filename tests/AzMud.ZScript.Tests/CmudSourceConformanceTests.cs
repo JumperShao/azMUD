@@ -91,6 +91,70 @@ public sealed class CmudSourceConformanceTests : ScriptTestBase
         Assert.Equal("100/@temp", EchoOf("#SAY @temp2"));
     }
 
+    [Fact]
+    public void Braced_values_are_expanded_strings_as_in_cmud()
+    {
+        // Observed in cMUD 3.34 itself (2026-11-30).
+        Run("#VAR zv 5;#VAR bx {a@zv};#VAR zv 9");
+        Assert.Equal("[a5] [string]", EchoOf("#SAY [@bx] [%vartype(bx)]"));
+        Run("#VAR bt {%concat(\"@\",\"zv\")}");
+        Assert.Equal("[9] [string]", EchoOf("#SAY [@bt] [%vartype(bt)]"));
+        Run("#VAR bs {5-3};#MATH r @bs*2");
+        Assert.Equal("[5-3] [string] [0] [2]", EchoOf("#SAY [@bs] [%vartype(bs)] [@r] [%eval(@bs)]"));
+        Run("bq = {5-3};#VAR bl {x|@zv};#VAR lit \"a@zv\"");
+        Assert.Equal("[5-3] [string] [x|9] [stringlist] [a@zv] [literal]",
+            EchoOf("#SAY [@bq] [%vartype(bq)] [@bl] [%vartype(bl)] [@lit] [%vartype(lit)]"));
+    }
+
+    [Fact]
+    public void Alias_function_expands_the_body_and_parentheses_show_their_value()
+    {
+        // Observed in cMUD 3.34 itself (2026-11-30).
+        Run("#ALIAS hw2 {say %1 and %2};#VAR who Zugg;#ALIAS hw3 {tell @who %1}");
+        Assert.Equal("[say  and ]", EchoOf("#SAY [%alias(hw2)]"));
+        Assert.Equal("[tell Zugg x]", EchoOf("#SAY [%alias(hw3,x)]"));
+        Input("#SHOW (@zz+1)");
+        Assert.Equal("1", Host.Shown.Last());
+    }
+
+    [Theory]
+    [InlineData("#SHOW (1+2)", "3")]
+    [InlineData("#SHOW (@a + 1)", "3")]
+    [InlineData("#SHOW a (1+2) b", "a 3 b")]
+    [InlineData("#SHOW \"T: \" (5-2) ms", "T:  3 ms")]
+    [InlineData("#SHOW (abc)", "abc")]
+    [InlineData("#SHOW (hello world)", "hello world")]
+    [InlineData("#SHOW {(1+2)}", "(1+2)")]
+    [InlineData("#SHOW \"(1+2)\"", "(1+2)")]
+    [InlineData("#SHOW %concat((1+2),x)", "3x")]
+    public void Parenthesised_words_in_command_text_are_worked_out(string script, string shown)
+    {
+        // Observed in cMUD 3.34 itself (2026-11-30).
+        Run("#VAR a 2");
+        Input(script);
+        Assert.Equal(shown, Host.Shown.Last());
+    }
+
+    [Fact]
+    public void Parenthesised_words_sent_to_the_mud_stay_as_typed()
+    {
+        Input("say (1+2)");
+        Assert.Equal("say (1+2)", Host.Sent.Last());
+        Input("#SEND (1+2)");
+        Assert.Equal("3", Host.Sent.Last());
+        Assert.Equal("3", EchoOf("#SAY (1+2)"));
+    }
+
+    [Fact]
+    public void Trigger_captures_read_by_cmuds_rules()
+    {
+        // Observed in cMUD 3.34 itself (2026-11-30): #VAR x %1 is Auto (10/20 reads as 0), #VAR x {%1} is a string.
+        Run("#TRIGGER {^HP (*)$} {#VAR hpt %1};#TRIGGER {^XP (*)$} {#VAR xpt {%1}}");
+        Host.ReceiveLine("HP 10/20");
+        Host.ReceiveLine("XP 10/20");
+        Assert.Equal("[0] [auto] [10/20] [string]", EchoOf("#SAY [@hpt] [%vartype(hpt)] [@xpt] [%vartype(xpt)]"));
+    }
+
     // ------------------------------------------------------------------ %expand
 
     [Fact]

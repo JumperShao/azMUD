@@ -118,7 +118,7 @@ A variable has a type, and azMUD chooses it from the value. You can read and cha
 |---|---|---|
 | 0 | Auto | whatever you give it: a number stays a number (see below) |
 | 1 | Integer | a whole number |
-| 2 | String (expanded) | text with variables replaced when it is read |
+| 2 | String (expanded) | text with variables replaced when it is read; what `#VAR x {...}` gives. It is never worked out as a calculation (`{5-3}` stays `5-3`; use [[%eval]]) |
 | 3 | String (literal) | text, exactly as typed |
 | 4 | String list | items separated by `\|` |
 | 5 | Database record | `key=value` pairs |

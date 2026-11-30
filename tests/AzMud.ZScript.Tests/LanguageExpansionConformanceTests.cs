@@ -16,7 +16,7 @@ public sealed class LanguageExpansionConformanceTests : ScriptTestBase
     [InlineData("#SAY @{hp}left", "100left")]
     [InlineData("#SAY @hp@mana", "10050")]
     [InlineData("#SAY [@hp]", "[100]")]
-    [InlineData("#SAY (@hp)", "(100)")]
+    [InlineData("#SAY (@hp)", "100")] // cMUD 3.34: a (...) word is worked out
     [InlineData("#SAY @hp,@mana", "100,50")]
     [InlineData("#SAY @HP", "100")]
     [InlineData("#SAY @hp-@mana", "100-50")]
@@ -303,7 +303,7 @@ public sealed class LanguageExpansionConformanceTests : ScriptTestBase
     [InlineData("#SAY {@a}", "2")]
     [InlineData("#SAY \"@a\"", "@a")]
     [InlineData("#SAY {@a + 1}", "2 + 1")]
-    [InlineData("#SAY (@a + 1)", "(2 + 1)")]
+    [InlineData("#SAY (@a + 1)", "3")] // cMUD 3.34 (checked 2026-11-30)
     [InlineData("#SAY {a;b}", "a;b")]
     [InlineData("#SAY \"a;b\"", "a;b")]
     [InlineData("#SAY \"%len(abc)\"", "%len(abc)")]

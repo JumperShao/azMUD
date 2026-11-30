@@ -163,6 +163,14 @@ internal sealed class Evaluator
         return ReadVariableValue(v, f, textContext);
     }
 
+    /// <summary>True when stored text holds the variable or parameter character: cMUD expands a String (expanded) value again only then.</summary>
+    private bool HasReferences(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return false;
+        var s = _engine.Profile.Syntax;
+        return value.IndexOf(s.VariableChar) >= 0 || value.IndexOf(s.ParamChar) >= 0;
+    }
+
     private ZValue ReadVariableValue(Variable v, ExecutionFrame f, bool textContext)
     {
         return v.Type switch
@@ -170,7 +178,7 @@ internal sealed class Evaluator
             // azMUD expression variable: evaluated on each read.
             VariableType.Expression => _engine.CallVariableFunction(v, [], f, textContext),
             // cMUD "String (expanded)": @var and %func() in the value are expanded on each read.
-            VariableType.ExpandedString => _engine.CallVariableFunction(v, [], f, textContext: true),
+            VariableType.ExpandedString => HasReferences(v.Value) ? _engine.CallVariableFunction(v, [], f, textContext: true) : _engine.Variables.Read(v),
             // cMUD reads Auto (and non-numeric Integer/Float) values by their look: see VariableStore.ClassifyAuto.
             VariableType.Auto or VariableType.Integer or VariableType.Float => _engine.CallVariableFunction(v, [], f, textContext),
             _ => _engine.Variables.Read(v),
@@ -668,8 +676,73 @@ internal sealed class Evaluator
         ArgForm.Value => a.Raw,
         ArgForm.Quoted => ScriptParser.DecodeQuoted(a.Content, 0, a.Content.Length),
         ArgForm.Brace => ListInPlace(a.ContentTemplate, f) ?? Render(a.ContentTemplate, f),
-        _ => InBareArg(a, true, () => Render(a.Template, f)).AsString(),
+        ArgForm.Paren => ParenWord(a.Content, f).AsString(),
+        _ => InBareArg(a, true, () => RenderParenWords(a.Raw, f) is { } text ? ZValue.FromString(text) : ZValue.FromString(Render(a.Template, f))).AsString(),
     };
+
+    /// <summary>
+    /// A <c>(...)</c> word in a command's text argument: its value as an expression (cMUD 3.34: <c>#SHOW (1+2)</c> shows
+    /// 3), or the text inside when it is no expression (<c>#SHOW (abc)</c> shows abc).
+    /// </summary>
+    private ZValue ParenWord(string inner, ExecutionFrame f) =>
+        _engine.GetExpression(inner) is { } e ? Eval(e, f) : ZValue.FromString(Render(_engine.GetTemplate(inner), f));
+
+    /// <summary>
+    /// Renders bare command text in which <c>(...)</c> groups that stand alone as words (space or the text's ends on both
+    /// sides, outside quotes and braces) are worked out, as cMUD does: <c>#SHOW a (1+2) b</c> shows <c>a 3 b</c>. Null
+    /// when there is no such group. A group joined to other text is a parse error in cMUD; azMUD keeps it as text.
+    /// </summary>
+    private string? RenderParenWords(string raw, ExecutionFrame f)
+    {
+        if (raw.IndexOf('(') < 0) return null;
+        var escape = _engine.Profile.Syntax.EscapeChar;
+        List<(int Start, int End)>? groups = null;
+        var quoted = false;
+        var braces = 0;
+        for (var i = 0; i < raw.Length; i++)
+        {
+            var c = raw[i];
+            if (c == escape && !quoted)
+            {
+                i++;
+                continue;
+            }
+            if (c == '"' && braces == 0) quoted = !quoted;
+            else if (quoted) continue;
+            else if (c == '{') braces++;
+            else if (c == '}' && braces > 0) braces--;
+            else if (c == '(' && braces == 0 && (i == 0 || char.IsWhiteSpace(raw[i - 1])))
+            {
+                var depth = 0;
+                var inQuote = false;
+                var j = i;
+                for (; j < raw.Length; j++)
+                {
+                    var d = raw[j];
+                    if (d == '"') inQuote = !inQuote;
+                    else if (inQuote) continue;
+                    else if (d == '(') depth++;
+                    else if (d == ')' && --depth == 0) break;
+                }
+                if (j < raw.Length && (j + 1 == raw.Length || char.IsWhiteSpace(raw[j + 1])))
+                {
+                    (groups ??= new()).Add((i, j));
+                    i = j;
+                }
+            }
+        }
+        if (groups is null) return null;
+        var sb = new System.Text.StringBuilder();
+        var at = 0;
+        foreach (var (start, end) in groups)
+        {
+            if (start > at) sb.Append(Render(_engine.GetTemplate(raw[at..start]), f));
+            sb.Append(ParenWord(raw[(start + 1)..end], f).AsString());
+            at = end + 1;
+        }
+        if (at < raw.Length) sb.Append(Render(_engine.GetTemplate(raw[at..]), f));
+        return sb.ToString();
+    }
 
     /// <summary>Like <see cref="ArgText"/> but keeps the type of a single reference (e.g. a list variable).</summary>
     public ZValue ArgValue(Arg a, ExecutionFrame f, bool commandArg = true) => a.Form switch
@@ -677,7 +750,8 @@ internal sealed class Evaluator
         ArgForm.Value => ZValue.FromString(a.Raw),
         ArgForm.Quoted => ZValue.FromString(ArgText(a, f)),
         ArgForm.Brace => BracedValue(a.ContentTemplate, f),
-        _ => InBareArg(a, commandArg, () => TemplateValue(a.Template, f)),
+        ArgForm.Paren when commandArg => ParenWord(a.Content, f),
+        _ => InBareArg(a, commandArg, () => commandArg && RenderParenWords(a.Raw, f) is { } text ? ZValue.FromString(text) : TemplateValue(a.Template, f)),
     };
 
     /// <summary>
@@ -765,9 +839,29 @@ internal sealed class Evaluator
             if (a.Expression is { } e) return Eval(e, f);
             return ZValue.FromString(Render(a.Template, f));
         }
+        // A text argument that is one (...) group is worked out, as in cMUD 3.34: %concat((1+2),x) is 3x.
+        if (kind.IsText() && WholeParenGroup(a.Raw) is { } inner) return ParenWord(inner, f);
         if (_bareCommandArg == 0 && kind.IsText() && HasLooseSpace(a.Template, kind == ParamKind.List))
             return ZValue.FromString(RenderWithoutSpaces(a.Template, f, kind == ParamKind.List));
         return TemplateValue(a.Template, f);
+    }
+
+    /// <summary>The text inside <paramref name="raw"/> when all of it (trimmed) is one balanced <c>(...)</c> group.</summary>
+    private static string? WholeParenGroup(string raw)
+    {
+        var s = raw.Trim();
+        if (s.Length < 2 || s[0] != '(' || s[^1] != ')') return null;
+        var depth = 0;
+        var quoted = false;
+        for (var i = 0; i < s.Length; i++)
+        {
+            var c = s[i];
+            if (c == '"') quoted = !quoted;
+            else if (quoted) continue;
+            else if (c == '(') depth++;
+            else if (c == ')' && --depth == 0 && i < s.Length - 1) return null;
+        }
+        return depth == 0 ? s[1..^1] : null;
     }
 
     /// <summary>

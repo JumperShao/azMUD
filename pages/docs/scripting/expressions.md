@@ -10,6 +10,9 @@ calculations and many assignments are expressions.
 - In [[#MATH]], [[#EVALUATE]], [[#CALL]] and [[%eval]].
 - In expression triggers: `#TRIGGER (@hp < 50) {drink potion}`.
 - In gauges and button conditions, wherever the editor asks for an expression.
+- As a `( ... )` word in a command's text, as cMUD does: `#SHOW a (1+2) b` shows `a 3 b`, `#SAY (@hp)` shows the
+  value, and `%concat((1+2),x)` is `3x`. A group with no operators loses its brackets (`#SHOW (abc)` shows `abc`).
+  Inside braces or quotes it stays as written (`#SHOW {(1+2)}`), and text sent to the MUD keeps it (`say (1+2)`).
 
 You can try any expression with [[#EVALUATE]]. Put the expression in parentheses: a command's arguments are separated
 by spaces, so `#EVALUATE 7 / 2` would work out `7`, `/` and `2` one by one and show `7 / 2`.

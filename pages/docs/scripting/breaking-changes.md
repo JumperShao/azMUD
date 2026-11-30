@@ -13,8 +13,8 @@ Each entry says what changed, what to look for in your scripts, and what to do.
 
 ## Since v0.2.17 { #v0-2-18 }
 
-These changes follow the cMUD source code and Zugg's own release test script, which azMUD now passes except where cMUD
-3.34 itself changed since (bare `true` in [[%if]] is 1, as 3.34 has it).
+These changes follow the cMUD source code, Zugg's own release test script (which azMUD now passes except where cMUD
+3.34 itself changed since: bare `true` in [[%if]] is 1, as 3.34 has it) and checks run in cMUD 3.34 itself.
 
 ### Variables
 
@@ -24,6 +24,10 @@ These changes follow the cMUD source code and Zugg's own release test script, wh
   `-5 hp`: store them in quotes (`#VAR hp "10/20"`) or give them the String type.
 - **[[#VARFUNC]]'s delimiters set its type**: `{...}` is String (expanded) as before, `"..."` a literal, `(...)` a
   number, and no delimiter is Auto, so `#VARFUNC B @A+1` reads as 2 (before, `1+1`).
+- **A braced value is String (expanded)**, as cMUD 3.34 does (checked in cMUD itself): `#VAR x {...}` and
+  `x = {...}` expand the value when it is set and again when it is read if it still holds `@` or `%`, and never work it
+  out as an expression (`#VAR bs {5-3}`, then `@bs*2` is 0; use [[%eval]]). [[%vartype]] gives `string`. Before, the
+  type was String (literal).
 - **[[%expand]]'s level counts variable lookups**: `%expand(@c,1)` is the variable's stored text, one level further
   per extra lookup. Before, each level expanded the whole text once.
 
@@ -42,6 +46,12 @@ These changes follow the cMUD source code and Zugg's own release test script, wh
   with its parentheses was passed.
 - **`%-1`, `%-2`... are the parsed arguments joined with single spaces**: quotes are removed and runs of spaces become
   one. Before, they kept the text as typed. Turn off the alias's Parse arguments option for the typed text.
+
+- **A `( ... )` word in a command's text is worked out** (checked in cMUD 3.34): `#SHOW a (1+2) b` shows `a 3 b`,
+  `#SAY (@hp)` the value, `#SHOW (abc)` just `abc`, and a function argument in brackets too (`%concat((1+2),x)` is
+  `3x`). Before, the text kept its brackets. Braces or quotes keep them: `#SHOW {(1+2)}`.
+- **[[%alias]] expands the alias's text** with its extra arguments as `%1`, `%2`... (missing ones empty), variables and
+  functions included: with `#ALIAS hw2 {say %1 and %2}`, `%alias(hw2)` is `say  and `.
 
 ### Files and special characters
 
@@ -267,6 +277,8 @@ These differences are deliberate. A cMUD script that depends on them needs a cha
 - **A bare `$name` in a trigger pattern is the local's value when that local exists** (`$mob=orc;#TRIGGER {$mob
   arrives}`, which the cMUD forum shows working). The older cMUD source reads it as the end of the line, which could
   never match there. `${name}` and any other `$` work as in cMUD.
+- **A `( ... )` group joined to other text** (`#SHOW (1+2)x`, `#SHOW x(1+2)`, `#SHOW (@a)(@a)`, `#SHOW [(5)]`) is a
+  Parse Error in cMUD 3.34, and the line does not run. azMUD shows it as text.
 - **[[#DEFAULT]]'s database character (position 10) is reported by [[%char]] and `%def` but does not change parsing**:
   `&field` is always written with `&`.
 - **[[#SQLDB]] opens SQLite databases in azMUD's data folder only.**

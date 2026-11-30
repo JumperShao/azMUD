@@ -18,14 +18,12 @@ internal static partial class FunctionRegistrations
         {
             var alias = c.Engine.FindAlias(c.Text(0));
             if (alias is null) return ZValue.Empty;
+            // cMUD expands the alias's text with the extra arguments as %1.. (missing ones empty), variables and functions
+            // included: with #ALIAS hw2 {say %1 and %2}, %alias(hw2) is "say  and " (checked in cMUD 3.34).
             var values = c.ValuesFrom(1).Select(v => v.AsString()).ToList();
             var args = new List<string> { string.Join(' ', values) };
             args.AddRange(values);
-            return System.Text.RegularExpressions.Regex.Replace(alias.Script, @"%(\d{1,2})", m =>
-            {
-                var n = int.Parse(m.Groups[1].Value);
-                return n < args.Count ? args[n] : "";
-            });
+            return c.Engine.Expand(alias.Script, new ScriptContext { Args = args });
         });
         F("alarm", c =>
         {

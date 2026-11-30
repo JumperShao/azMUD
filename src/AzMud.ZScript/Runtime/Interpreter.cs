@@ -459,7 +459,10 @@ internal sealed class Interpreter
         return result;
     }
 
-    /// <summary>A braced value becomes a list or record when it has that form (<c>{a|b}</c>, <c>{k=v}</c>).</summary>
+    /// <summary>
+    /// A braced value becomes a list or record when it has that form (<c>{a|b}</c>, <c>{k=v}</c>), and otherwise cMUD's
+    /// String (expanded).
+    /// </summary>
     public static VariableType InferBraceType(ZValue value)
     {
         if (value.Kind == ZValueKind.List) return VariableType.StringList;
@@ -467,7 +470,10 @@ internal sealed class Interpreter
         var s = value.AsString();
         if (ZFormat.LooksLikeRecord(s)) return VariableType.Record;
         if (ZFormat.HasTopLevelSeparator(s)) return VariableType.StringList;
-        return VariableType.String;
+        // cMUD 3.34 (checked in cMUD itself, 2026-11-30): a braced value is "String (expanded)". It is expanded when
+        // assigned, expanded again when read if it still holds @ or % (#VAR bt {%concat("@","zv")} reads as zv's
+        // value), and never worked out as an expression (#VAR bs {5-3}, then @bs*2 is 0).
+        return VariableType.ExpandedString;
     }
 
     /// <summary>

@@ -114,9 +114,9 @@ What each delimiter does to an argument's value (Help, Variables and "#VAR comma
 
 | Form | Meaning |
 |---|---|
-| `{text}` | String with variable/function expansion but **no expression evaluation**. "{} works similar to "" quotes. The difference is that variables are expanded within {}, but not expanded within ""." For command-block arguments (`Command`/`CommandStore` kinds), `{}` delimits a script that is compiled and executed or stored, not expanded at call time. |
+| `{text}` | String with variable/function expansion but **no expression evaluation**. As a `#VAR`/assignment value it gives the type String (expanded): re-expanded on read when it still holds `@` or `%`, never evaluated (VERIFIED in cMUD 3.34, 2026-11-30). "{} works similar to "" quotes. The difference is that variables are expanded within {}, but not expanded within ""." For command-block arguments (`Command`/`CommandStore` kinds), `{}` delimits a script that is compiled and executed or stored, not expanded at call time. |
 | `"text"` | Literal string: no variable expansion. The enclosing quotes are not part of the value. `#SEND "hello there"` sends the text "without the quotes". `#VAR b "@a+1"` stores `@a+1`. |
-| `(expr)` | Forces expression evaluation. It is required around the condition of `#IF`, `#WHILE`, `#UNTIL`, and `#SWITCH` (`Boolean` kind). |
+| `(expr)` | Forces expression evaluation. It is required around the condition of `#IF`, `#WHILE`, `#UNTIL`, and `#SWITCH` (`Boolean` kind). VERIFIED in cMUD 3.34 (2026-11-30): in a text argument a `(...)` group standing alone as a word is evaluated too (`#SHOW a (1+2) b` shows `a 3 b`; `#SHOW (abc)` shows `abc`; `%concat((1+2),x)` is `3x`), while one joined to other text (`(1+2)x`, `x(1+2)`, `[(5)]`) is a Parse Error. In braces or quotes it is literal, and text sent to the MUD keeps it. |
 | bare `value` | Depends on the parameter kind (1.6). For `#VAR`, "the #VAR command will evaluate expressions as expected": `#VAR b @a+1` stores 3. For `String` kinds, the bare word is expanded. |
 
 - **Leading `@`.** Commands that take a variable name (`VarName` kind, and `Name` for most settings) expect the name **without** the leading `@`. A leading `@` is treated as an indirect reference: `#VA @simple def` creates the variable whose name is the value of `@simple`. `#SHOWDB` is the exception: it expects `@dbvar`.

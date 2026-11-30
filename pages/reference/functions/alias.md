@@ -21,6 +21,8 @@ by the arguments you give.
 - Returns the expanded text, or an empty string when there is no alias of that name.
 - `%0` is replaced by all the arguments joined with spaces.
 - Parameters that you do not supply become empty.
+- Variables and functions in the text are expanded too, as cMUD does: with `#ALIAS tz {tell @who %1}` and `@who` set
+  to Zugg, `%alias(tz,hi)` is `tell Zugg hi`.
 - The alias is only expanded: nothing in it runs.
 
 ## Examples
@@ -35,3 +37,7 @@ Shows `backstab` followed by two spaces, because both parameters are empty.
 #SHOW %alias(bs, cat, dagger)
 ```
 Shows `backstab cat dagger`.
+
+## Differences from cMUD
+
+None known (checked in cMUD 3.34).
