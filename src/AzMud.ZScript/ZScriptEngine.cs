@@ -1204,6 +1204,8 @@ public sealed partial class ZScriptEngine : IScriptEngine, ICommandProcessor, IP
     /// <c>%%%1</c> two blocks down); every other <c>%1</c> or <c>%%1</c> is kept as written, for the new setting's own
     /// parameters. So <c>#ALIAS make {#ALIAS %1 {cast %%1 %1}}</c> then <c>make heal</c> stores <c>cast heal %1</c>.
     /// </summary>
+    /// <param name="raw">The argument text as written.</param>
+    /// <param name="f">The frame of the script that creates the setting (its parameters and locals).</param>
     /// <param name="level">The level of <paramref name="raw"/>: 2 for a stored argument, 1 for text at the creating
     /// script's own level (a setting name).</param>
     internal string SubstituteStored(string raw, ExecutionFrame f, int level = 2)
