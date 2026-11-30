@@ -81,7 +81,7 @@ public class TriggerOrderTests
     [AvaloniaFact]
     public async Task A_gagged_lines_trigger_output_is_shown_where_the_line_would_have_been()
     {
-        var (h, tab) = await Connect(new Trigger { Pattern = "^Spam line$", Script = "#GAG;#ECHO (gagged)" });
+        var (h, tab) = await Connect(new Trigger { Pattern = "^Spam line$", Script = "#GAG;#ECHO {(gagged)}" });
         await using var _ = h;
         h.ServerSend(tab.Tab, "Before.\r\nSpam line\r\nAfter.\r\n");
         await Ui.WaitUntil(() => TransportHarness.Lines(tab.Tab).Contains("After."));
