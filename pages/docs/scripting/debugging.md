@@ -93,6 +93,9 @@ The **Show** list on the left chooses what is recorded. Tick what you need:
 Debug messages, watches and errors are always recorded. The other categories are recorded while debugging is on, which it is
 once the window has been shown. Passwords never appear in the debugger.
 
+**Double-click a Triggers entry** to open that trigger in the Package Editor: its node is selected, the Script tab is shown,
+and the jump goes into the editor's Back/Forward history. Other kinds of entries do nothing when double-clicked.
+
 Under the Show list is a **class tree**. Untick a class to hide the messages of everything in it, which helps when one noisy
 package buries the rest. **Refresh** reads the classes again. The search box above the messages shows only the entries that
 contain its text, and tells you how many matched. **Add Separator** puts a bar in the list, and one is added for each command

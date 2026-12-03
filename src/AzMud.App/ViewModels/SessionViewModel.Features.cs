@@ -658,7 +658,7 @@ public sealed partial class SessionViewModel
         var where = trigger.Parent is { IsRoot: false } cls ? $" in {cls.Name}" : "";
         var args = captures.Count > 1 ? "  " + string.Join("  ", captures.Skip(1).Select((v, i) => $"%{i + 1}={v}")) : "";
         Debugger.Add(DebugKind.Trigger, $"{name}{where}{(state > 0 ? $" state {state}" : "")} fired on \"{captures.FirstOrDefault()}\"{args}",
-            trigger.Parent is { IsRoot: false } folder ? folder : null);
+            trigger.Parent is { IsRoot: false } folder ? folder : null, trigger);
     }
 
     private void OnZScriptDiagnostic(string message) => Debugger.Add(DebugKind.Error, message);

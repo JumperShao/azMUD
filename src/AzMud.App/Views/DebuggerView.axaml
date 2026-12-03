@@ -50,7 +50,8 @@
               </TreeView>
             </Grid>
             <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
-            <ListBox Grid.Column="2" x:Name="EntryList" ItemsSource="{Binding VisibleEntries}" Classes="debugger">
+            <ListBox Grid.Column="2" x:Name="EntryList" ItemsSource="{Binding VisibleEntries}" Classes="debugger"
+                     ToolTip.Tip="Double-click a trigger entry to edit that trigger in the package editor.">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:DebugEntry">
                   <Panel>

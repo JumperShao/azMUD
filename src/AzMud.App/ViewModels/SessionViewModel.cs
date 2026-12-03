@@ -490,6 +490,16 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         return editor.SelectItem(item);
     }
 
+    /// <summary>
+    /// Opens the settings editor at <paramref name="item"/> the way a script link does: selected, on its script tab, with
+    /// Back/Forward updated (e.g. double-clicking a trigger in the script debugger).
+    /// </summary>
+    public bool OpenSettingLink(SettingItem item)
+    {
+        if (OpenSettingsEditor() is not { } editor) return false;
+        return editor.OpenLink(item);
+    }
+
     /// <summary>The tab was clicked: show it.</summary>
     [RelayCommand]
     private void SelectTab() => Shell.Activate(this);

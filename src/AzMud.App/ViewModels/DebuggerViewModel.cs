@@ -43,7 +43,8 @@ public enum DebugKind
 
 /// <summary>One line of the script debugger.</summary>
 /// <param name="Class">The class the message comes from (a trigger's, a variable's, a script's), for the class filter.</param>
-public sealed record DebugEntry(DateTime Time, DebugKind Kind, string Text, ClassFolder? Class = null)
+/// <param name="Setting">The setting a trigger entry came from, so double-clicking it opens the package editor.</param>
+public sealed record DebugEntry(DateTime Time, DebugKind Kind, string Text, ClassFolder? Class = null, SettingItem? Setting = null)
 {
     public string TimeText => Time.ToString("HH:mm:ss.fff");
 
@@ -213,18 +214,18 @@ public sealed partial class DebuggerViewModel : ViewModelBase, IDisposable
     /// <summary>Raised when the view should scroll to the newest entry.</summary>
     public event Action<DebugEntry>? EntryAdded;
 
-    /// <summary>Records a message (from any thread; it is added on the UI thread).</summary>
-    public void Add(DebugKind kind, string text, ClassFolder? cls = null)
+    /// <summary>Records a message (from any thread; it is added on the UI thread). A trigger entry can carry its setting.</summary>
+    public void Add(DebugKind kind, string text, ClassFolder? cls = null, SettingItem? setting = null)
     {
         if (!Records(kind)) return;
-        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Append(kind, text, cls);
-        else Avalonia.Threading.Dispatcher.UIThread.Post(() => Append(kind, text, cls));
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Append(kind, text, cls, setting);
+        else Avalonia.Threading.Dispatcher.UIThread.Post(() => Append(kind, text, cls, setting));
     }
 
-    private void Append(DebugKind kind, string text, ClassFolder? cls)
+    private void Append(DebugKind kind, string text, ClassFolder? cls, SettingItem? setting)
     {
         if (kind == DebugKind.Separator && Entries.Count > 0 && Entries[^1].IsSeparator) return;
-        var entry = new DebugEntry(DateTime.Now, kind, text, cls);
+        var entry = new DebugEntry(DateTime.Now, kind, text, cls, setting);
         Entries.Add(entry);
         while (Entries.Count > Capacity)
         {

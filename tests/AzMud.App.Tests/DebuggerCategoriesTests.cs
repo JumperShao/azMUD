@@ -3,8 +3,11 @@ using AzMud.App.Tests.Support;
 using AzMud.App.ViewModels;
 using AzMud.App.Views;
 using AzMud.Core.Model;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.VisualTree;
 
 namespace AzMud.App.Tests;
 
@@ -18,6 +21,15 @@ public class DebuggerCategoriesTests
     private static void ShowAll(DebuggerViewModel debugger)
     {
         foreach (var category in debugger.Categories) category.IsShown = true;
+    }
+
+    private static void DoubleTap(Control target, Window root)
+    {
+        var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true);
+        var args = new PointerEventArgs(InputElement.PointerMovedEvent, target, pointer, root, new Point(4, 4), 0,
+            new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased), KeyModifiers.None);
+        target.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, args));
+        Ui.Drain();
     }
 
     [AvaloniaFact]
@@ -149,6 +161,45 @@ public class DebuggerCategoriesTests
         Ui.Drain();
         Assert.Equal(debugger.VisibleEntries.Count, view.Entries.ItemCount);
         UiShots.Save(window, "debugger-categories.png");
+        window.Close();
+        Assert.Empty(errors.Errors);
+    }
+
+    [AvaloniaFact]
+    public async Task Double_clicking_a_trigger_entry_opens_that_trigger_in_the_package_editor()
+    {
+        using var errors = new BindingErrors();
+        await using var h = TransportHarness.Create();
+        var s = await h.ConnectAsync("Jump");
+        var debugger = s.Debugger;
+        s.Input.Submit("#TRIGGER {^A goblin} {#VAR seen goblin} combat");
+        s.ShowDebugger(true);
+        Ui.Drain();
+        h.ServerSend(s, "A goblin snarls.\r\n");
+        await Ui.WaitUntil(() => debugger.Entries.Any(e => e.Kind == DebugKind.Trigger), what: "the trigger entry");
+
+        var entry = debugger.VisibleEntries.First(e => e.Kind == DebugKind.Trigger);
+        var trigger = s.Session!.Profile.All<Trigger>().Single();
+        Assert.Same(trigger, entry.Setting);
+
+        var view = new DebuggerView { DataContext = debugger };
+        var window = new Window { Content = view, Width = 1000, Height = 560 };
+        window.Show();
+        Ui.Drain();
+
+        ListBoxItem ItemOf(DebugEntry e) =>
+            view.Entries.GetVisualDescendants().OfType<ListBoxItem>().ElementAt(debugger.VisibleEntries.IndexOf(e));
+        var other = ItemOf(debugger.VisibleEntries.First(e => e.Setting is null));
+        DoubleTap(other, window);
+        Assert.Empty(h.Windows.SettingsEditors); // other debugger messages have nowhere to jump
+
+        var item = ItemOf(entry);
+        Assert.Same(entry, item.DataContext);
+        DoubleTap(item, window);
+
+        var editor = Assert.Single(h.Windows.SettingsEditors);
+        Assert.Same(trigger, editor.Selected!.Model);
+        Assert.Equal(EditorTab.Script, editor.ActiveTab!.Tab);
         window.Close();
         Assert.Empty(errors.Errors);
     }
