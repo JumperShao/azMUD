@@ -1,4 +1,5 @@
 using AzMud.App.Preferences;
+using AzMud.App.Services;
 using AzMud.App.Tests.Support;
 using AzMud.App.Views;
 using Avalonia;
@@ -11,7 +12,8 @@ namespace AzMud.App.Tests;
 
 /// <summary>
 /// The splash screen at startup: shown for <c>SplashSeconds</c> (a hidden preference, set in azMUD.json or with
-/// <c>%pref</c>; 0 turns it off), closed by a click, with PayPal donation links for Zuggsoft and for azMUD.
+/// <c>%pref</c>; 0 turns it off), or skipped altogether by the hidden <c>SkipDonatePrompt</c> preference. It closes by
+/// a click, and has PayPal donation links for Zuggsoft and for azMUD.
 /// </summary>
 public class SplashWindowTests
 {
@@ -32,6 +34,35 @@ public class SplashWindowTests
         tab.Input.Submit("#CALL %pref(SplashSeconds, 500)");
         Ui.Drain();
         Assert.Equal(120, vm.Prefs.GetInt(PreferenceCatalog.SplashSecondsId, null)); // clamped
+    }
+
+    [AvaloniaFact]
+    public void SkipDonatePrompt_is_hidden_defaults_to_false_and_skips_the_splash()
+    {
+        var app = new AppPreferences();
+        var prefs = new PreferenceService(app);
+        var definition = prefs.Definition(PreferenceCatalog.SkipDonatePromptId);
+        Assert.True(definition.Hidden); // no editor in the Preferences window
+        Assert.Equal(PreferenceScope.App, definition.Scope);
+        Assert.False(app.SkipDonatePrompt);
+        Assert.False(prefs.GetBool(PreferenceCatalog.SkipDonatePromptId, null));
+
+        var owner = new Window();
+        owner.Show();
+        var shown = SplashWindow.ShowFor(owner, prefs); // default: shown for SplashSeconds
+        Assert.NotNull(shown);
+        shown!.Close();
+
+        Assert.True(prefs.Set(definition, null, "1"));
+        Assert.True(app.SkipDonatePrompt);
+        Assert.Null(SplashWindow.ShowFor(owner, prefs)); // true: not shown, however long SplashSeconds is
+
+        Assert.True(prefs.Set(definition, null, "0"));
+        Assert.False(app.SkipDonatePrompt);
+        shown = SplashWindow.ShowFor(owner, prefs);
+        Assert.NotNull(shown);
+        shown!.Close();
+        owner.Close();
     }
 
     [AvaloniaFact]

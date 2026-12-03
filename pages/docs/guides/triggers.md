@@ -102,6 +102,10 @@ argument, separated by `|`.
 | **ID** | an id before the pattern | A short name for [[#T+]], [[#T-]], [[#STATE]] and [[#CONDITION]]. |
 | **Priority** | `pri=n` | Triggers with a smaller number are tested first. |
 
+**When a new trigger takes effect.** A trigger you create or enable from inside another trigger's script
+(`#TRIGGER`, `#T+`, or the editor's enable toggle) does **not** test the line currently being processed — it
+starts on the next line. Disabling a trigger (`#T-`) takes effect immediately, even on the current line.
+
 **Prompts.** A prompt is a line without a line ending. azMUD treats text as a prompt when the MUD sends a go-ahead or
 end-of-record marker, or after 250 milliseconds with nothing more. A prompt trigger therefore needs **Trigger on prompt**:
 

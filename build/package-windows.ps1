@@ -6,11 +6,15 @@
   Runs on Windows, and with PowerShell 7 (pwsh) on macOS/Linux too: .NET cross-publishes, including the
   executable's icon (build/icon/azMUD.ico) and version resources.
   The zip holds a folder azMUD-<version>-win-<arch>\ with azMUD.exe and everything it needs; unzip and run.
+  Publishing is single-file by default: every managed DLL (and the .NET runtime) is bundled into azMUD.exe, so the
+  folder holds only azMUD.exe, the native Skia/HarfBuzz/SQLite/Lua libraries and Spelling/. PDBs are embedded in the
+  assemblies. -NoSingleFile keeps the old layout with the hundreds of loose DLLs.
 
 .EXAMPLE
   pwsh build/package-windows.ps1                 # win-x64 and win-arm64
   pwsh build/package-windows.ps1 -Arch x64 -Version 1.2.3
   pwsh build/package-windows.ps1 -NoTrim         # untrimmed (PublishTrimmed=false)
+  pwsh build/package-windows.ps1 -NoSingleFile   # the old, loose-DLL layout
 #>
 [CmdletBinding()]
 param(
@@ -19,6 +23,7 @@ param(
     [string] $Version = '',
     [switch] $NoReadyToRun,
     [switch] $NoTrim,
+    [switch] $NoSingleFile,
     [string] $Out = ''
 )
 
@@ -41,7 +46,7 @@ if (-not $Version) {
 }
 $r2r = if ($NoReadyToRun) { 'false' } else { 'true' }
 $trim = if ($NoTrim) { 'false' } else { 'true' }
-Write-Host "==> azMUD $Version for Windows ($($Arch -join ', '); ReadyToRun=$r2r; trimmed=$trim)"
+Write-Host "==> azMUD $Version for Windows ($($Arch -join ', '); ReadyToRun=$r2r; trimmed=$trim; single-file=$(-not $NoSingleFile))"
 
 foreach ($a in $Arch) {
     $rid = "win-$a"
@@ -52,18 +57,29 @@ foreach ($a in $Arch) {
     # Clean intermediates: incremental ReadyToRun would reuse images from a previous trimmed/untrimmed publish.
     $obj = Join-Path $root "src/AzMud.App/obj/Release/net10.0/$rid"
     if (Test-Path $obj) { Remove-Item -Recurse -Force $obj }
-    Invoke-Native dotnet @('publish', $project, '-c', 'Release', '-r', $rid, '--self-contained', 'true',
+    $arguments = @('publish', $project, '-c', 'Release', '-r', $rid, '--self-contained', 'true',
         "-p:Version=$Version", "-p:PublishReadyToRun=$r2r", "-p:PublishTrimmed=$trim", '-o', $stage, '-nologo')
+    if (-not $NoSingleFile) {
+        # Bundle the managed assemblies (including the runtime) into the exe. Native libraries stay loose so the app
+        # does not extract them to %TEMP% on every start; only a handful remain beside the exe. Embedded PDBs keep
+        # stack traces useful without scattering 8 more files next to it.
+        $arguments += @('-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=false', '-p:DebugType=embedded')
+    }
+    Invoke-Native dotnet $arguments
 
-    # The app host is named after the assembly; ship it as azMUD.exe (it finds AzMud.App.dll by its embedded name).
+    # The app host is named after the assembly; ship it as azMUD.exe. In single-file mode the exe *is* the app.
     Move-Item -Force (Join-Path $stage 'AzMud.App.exe') (Join-Path $stage 'azMUD.exe')
-    # SkiaSharp and HarfBuzzSharp ship their native PDBs (about 105 MB); users don't need them.
-    Get-ChildItem $stage -Filter '*.pdb' | Where-Object { $_.Name -notlike 'AzMud.*' } | Remove-Item -Force
+    # SkiaSharp and HarfBuzzSharp ship their native PDBs (about 105 MB); users don't need them. ForEach-Object keeps
+    # Remove-Item from failing to bind its pipeline input on Windows PowerShell 5.1.
+    Get-ChildItem $stage -Filter '*.pdb' | Where-Object { $_.Name -notlike 'AzMud.*' } | ForEach-Object {
+        Remove-Item -Force $_.FullName
+    }
 
-    $missing = @('lua54.dll', 'libSkiaSharp.dll', 'libHarfBuzzSharp.dll', 'e_sqlite3.dll', 'coreclr.dll', 'hostfxr.dll',
-        'AzMud.App.dll') | Where-Object { -not (Test-Path (Join-Path $stage $_)) }
+    $required = @('azMUD.exe', 'lua54.dll', 'libSkiaSharp.dll', 'libHarfBuzzSharp.dll', 'e_sqlite3.dll', 'av_libglesv2.dll')
+    if ($NoSingleFile) { $required += @('coreclr.dll', 'hostfxr.dll', 'AzMud.App.dll') } # bundled into the exe otherwise
+    $missing = $required | Where-Object { -not (Test-Path (Join-Path $stage $_)) }
     if ($missing) { throw "missing from ${rid}: $($missing -join ', ')" }
-    Write-Host "  native libraries OK: lua54.dll libSkiaSharp.dll libHarfBuzzSharp.dll e_sqlite3.dll coreclr.dll"
+    Write-Host "  native libraries OK: lua54.dll libSkiaSharp.dll libHarfBuzzSharp.dll e_sqlite3.dll av_libglesv2.dll"
 
     $zip = Join-Path $Out "$name.zip"
     if (Test-Path $zip) { Remove-Item -Force $zip }

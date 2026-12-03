@@ -22,6 +22,7 @@ public sealed class TelnetSession : IDisposable
     private const byte TtypeIs = 0, TtypeSend = 1;
     private const byte CharsetRequest = 1, CharsetAccepted = 2, CharsetRejected = 3;
     private static readonly byte[] EscapedIac = [TelnetCommand.IAC];
+    private const byte Gt = (byte)'>', Space = (byte)' ';
 
     private readonly TelnetSessionOptions _options;
     private readonly bool _isSecure;
@@ -37,6 +38,8 @@ public sealed class TelnetSession : IDisposable
     private byte _compressionOption;
     private ZlibDeflater? _deflater;
     private int _ttypeIndex;
+    private readonly byte[] _held = new byte[2]; // a trailing "> " withheld from DataReceived until we see what follows
+    private int _heldCount;
     private bool _disposed;
 
     public TelnetSession(TelnetSessionOptions? options = null, bool isSecure = false)
@@ -188,22 +191,31 @@ public sealed class TelnetSession : IDisposable
                     switch (b)
                     {
                         case TelnetCommand.IAC:
+                            FlushHeld();
                             DataReceived?.Invoke(EscapedIac);
                             break;
                         case TelnetCommand.WILL or TelnetCommand.WONT or TelnetCommand.DO or TelnetCommand.DONT:
+                            FlushHeld();
                             _verb = b;
                             _state = State.Negotiate;
                             break;
                         case TelnetCommand.SB:
+                            FlushHeld();
                             _state = State.SubOption;
                             break;
                         case TelnetCommand.GA or TelnetCommand.EOR:
+                            if (b == TelnetCommand.GA && _heldCount == 2)
+                                _heldCount = 0; // "> " before IAC GA: drop it as if the server never sent it
+                            else
+                                FlushHeld();
                             PromptMarkerReceived?.Invoke(b);
                             break;
                         case TelnetCommand.SE:
+                            FlushHeld();
                             ProtocolError?.Invoke("Stray IAC SE");
                             break;
                         default:
+                            FlushHeld();
                             CommandReceived?.Invoke(b);
                             break;
                     }
@@ -278,8 +290,39 @@ public sealed class TelnetSession : IDisposable
     private void FlushRun(ReadOnlySpan<byte> data, ref int runStart, int end)
     {
         if (runStart < 0) return;
-        if (end > runStart) DataReceived?.Invoke(data[runStart..end]);
+        EmitData(data[runStart..end]);
         runStart = -1;
+    }
+
+    /// <summary>Sends bytes held back from the previous data run before anything that follows them.</summary>
+    private void FlushHeld()
+    {
+        if (_heldCount == 0) return;
+        DataReceived?.Invoke(_held.AsSpan(0, _heldCount));
+        _heldCount = 0;
+    }
+
+    /// <summary>
+    /// Emits application data. With <see cref="TelnetSessionOptions.StripGaPromptMarker"/> on, a trailing "&gt; " is
+    /// withheld: IAC GA drops it, anything else (including EOR) sends it on. Holding the two bytes across
+    /// <see cref="Receive"/> calls also catches a prompt split between packets.
+    /// </summary>
+    private void EmitData(ReadOnlySpan<byte> data)
+    {
+        if (!_options.StripGaPromptMarker)
+        {
+            if (!data.IsEmpty) DataReceived?.Invoke(data);
+            return;
+        }
+        FlushHeld(); // a held marker was not followed by GA
+        if (data.Length >= 2 && data[^2] == Gt && data[^1] == Space)
+        {
+            _held[0] = Gt;
+            _held[1] = Space;
+            _heldCount = 2;
+            data = data[..^2];
+        }
+        if (!data.IsEmpty) DataReceived?.Invoke(data);
     }
 
     private void AppendSub(byte b)
@@ -684,6 +727,7 @@ public sealed class TelnetSession : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        FlushHeld(); // do not lose a trailing "> " that never got its GA
         _disposed = true;
         _inflater?.Dispose();
         _deflater?.Dispose();

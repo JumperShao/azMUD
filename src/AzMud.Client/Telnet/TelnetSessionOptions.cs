@@ -74,6 +74,12 @@ public sealed class TelnetSessionOptions
     /// <summary>Agree to MSP (option 90) when the server offers it.</summary>
     public bool EnableMsp { get; set; } = true;
 
+    /// <summary>
+    /// Drop a literal trailing "&gt; " (0x3E 0x20) from application data immediately before IAC GA, so it looks as if
+    /// the server never sent it. Works across packet boundaries; IAC EOR and other commands are unaffected.
+    /// </summary>
+    public bool StripGaPromptMarker { get; set; }
+
     /// <summary>Agree to MXP (option 91) when the server offers it. Interpretation is done by the MXP layer.</summary>
     public bool EnableMxp { get; set; } = true;
 

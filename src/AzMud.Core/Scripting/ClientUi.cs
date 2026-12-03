@@ -200,6 +200,12 @@ public interface IClientUi
     /// <summary>#IMAGE: shows an image file in a popup window; null closes the popup.</summary>
     void ShowImage(string? path) { }
 
+    /// <summary>#SHOWPIC: shows an image file in its own floating window (drag to move, double-click to close); an empty path closes it.</summary>
+    void ShowPicture(string path) { }
+
+    /// <summary>#PKU_FULLME: downloads and joins the PKUXKX (北侠) verification pictures for a filename number.</summary>
+    void PkuFullme(string filename) { }
+
     /// <summary>%iconstate: the application icon state (1 normal, 2 green, 3 red, 4 yellow).</summary>
     void SetIconState(int state) { }
 

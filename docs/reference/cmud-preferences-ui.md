@@ -259,7 +259,9 @@ Nothing missing.
 | Text that session prompt starts with | text | (empty) | `MUDPrompt` | — (`#SETPROMPT` only) |
 | Variables to load with numbers from promp[t] (truncated) | list (multi-line text) | (empty) | `PromptVars` | — (`#SETPROMPT` only) |
 
-azMUD puts its prompt detection options on this tab: `PromptTimeout`, `PromptMarkerEndsLine`, `EchoOnPromptLine`.
+azMUD puts its prompt detection options on this tab: `PromptTimeout`, `PromptMarkerEndsLine`, `EchoOnPromptLine`,
+`HidePromptMarker` (drop the `> ` some MUDs send just before IAC GA in the Telnet layer, so prompts, triggers and logs
+all see the stripped text).
 
 **Not implemented in azMUD**: both fields as preferences (`#SETPROMPT` sets them).
 

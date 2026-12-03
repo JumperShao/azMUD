@@ -237,6 +237,8 @@ public class PreferenceConsumerTests
         p.Set("DoMXP", s.Session!.Profile, "0");
         Assert.False(s.Client.Client.Options.EnableMxp);
         Assert.False(telnet.EnableMxp);
+        p.Set("BypassPkuxkxMxpImage", s.Session.Profile, "1");
+        Assert.True(s.Client.Client.Options.BypassPkuxkxMxpImage);
         p.Set("DoMCP", null, "0");
         Assert.False(s.Client.Client.Options.EnableMcp);
         Assert.True(s.Client.Client.Options.EnablePueblo && s.Client.Client.Options.DetectPueblo && s.Client.Client.Options.PuebloPopups);
@@ -248,6 +250,9 @@ public class PreferenceConsumerTests
         Assert.False(s.Client.Client.Options.PuebloPopups);
         p.Set("PromptTimeout", null, "600");
         Assert.Equal(TimeSpan.FromMilliseconds(600), s.Client.Client.Options.PromptTimeout);
+        Assert.False(telnet.StripGaPromptMarker); // default
+        p.Set("HidePromptMarker", null, "1");
+        Assert.True(telnet.StripGaPromptMarker);
     }
 
     [AvaloniaFact]

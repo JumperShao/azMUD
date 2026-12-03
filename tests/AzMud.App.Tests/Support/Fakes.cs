@@ -4,6 +4,7 @@ using AzMud.App.ViewModels;
 using AzMud.Core.Model;
 using AzMud.Core.Scripting;
 using AzMud.Core.Text;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 
 namespace AzMud.App.Tests.Support;
@@ -32,6 +33,17 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
 {
     /// <summary>How often the sessions list was shown.</summary>
     public int SessionsShown { get; private set; }
+
+    /// <summary>#SHOWPIC windows requested by the app (this fake does not open real windows).</summary>
+    public List<(Bitmap Bitmap, string Caption, string? Path)> PictureWindows { get; } = [];
+
+    /// <summary>How often #SHOWPIC without an argument asked to close the picture window.</summary>
+    public int PictureWindowsClosed { get; private set; }
+
+    public void ShowPictureWindow(Bitmap bitmap, string caption, string? sourcePath = null) =>
+        PictureWindows.Add((bitmap, caption, sourcePath));
+
+    public void ClosePictureWindow() => PictureWindowsClosed++;
 
     /// <summary>What the sessions list answers, in order (the profile to connect to); empty = closed without connecting.</summary>
     public Queue<Profile?> SessionsAnswers { get; } = new();

@@ -563,6 +563,47 @@ public class MxpProcessorTests
     }
 
     [Fact]
+    public void BypassPkuxkxImage_drops_a_fullme_zmud_image_at_its_position()
+    {
+        const string tag = "<IMAGE fname=XXXXX, url='http://fullme.pkuxkx.net/zmud/', W=500, H=100 align=left>";
+        var line = new Probe(new MxpOptions { BypassPkuxkxImage = true }).Line(Secure + "before " + tag + " after");
+
+        // The tag leaves no placeholder at all: the surrounding text closes up and nothing is drawn.
+        Assert.Equal("before  after", line.Text);
+        for (var i = 0; i < line.Text.Length; i++) Assert.Null(line.StyleAt(i).Image);
+    }
+
+    [Fact]
+    public void BypassPkuxkxImage_off_shows_the_same_image()
+    {
+        const string tag = "<IMAGE fname=XXXXX, url='http://fullme.pkuxkx.net/zmud/', W=500, H=100 align=left>";
+        var line = new Probe().Line(Secure + "before " + tag + " after");
+        var at = line.Text.IndexOf(InlineImage.Placeholder);
+        Assert.Equal("before " + InlineImage.Placeholder + " after", line.Text);
+        Assert.Equal("http://fullme.pkuxkx.net/zmud/", line.StyleAt(at).Image!.Url);
+    }
+
+    [Theory]
+    [InlineData("http://fullme.pkuxkx.net/b2evo_captcha_tmp123.jpg")] // what #PKU_FULLME injects
+    [InlineData("http://fullme.pkuxkx.net/robot.php?filename=123")]
+    [InlineData("http://zmud.example.com/pictures/")]
+    [InlineData("http://mud.example.com/img/")]
+    public void BypassPkuxkxImage_keeps_images_that_do_not_match_both_parts(string url)
+    {
+        var line = new Probe(new MxpOptions { BypassPkuxkxImage = true })
+            .Line(Secure + $"<IMAGE fname=a.png url=\"{url}\">");
+        Assert.Contains(InlineImage.Placeholder, line.Text);
+    }
+
+    [Fact]
+    public void BypassPkuxkxImage_matches_the_url_case_insensitively()
+    {
+        var line = new Probe(new MxpOptions { BypassPkuxkxImage = true })
+            .Line(Secure + "before<IMAGE url=\"HTTP://FULLME.PKUXKX.NET/ZMUD/captcha.jpg\">after");
+        Assert.Equal("beforeafter", line.Text);
+    }
+
+    [Fact]
     public void An_image_map_in_a_send_link_appends_the_click_coordinates()
     {
         // MXP: "<SEND href="go"><IMAGE map.gif ISMAP></SEND>": a click at 10,20 on the image sends "go?10,20".
@@ -728,6 +769,33 @@ public class MxpProcessorTests
         Assert.False(MxpColors.TryParse("#12", out _));
         Assert.False(MxpColors.TryParse("notacolour", out _));
         Assert.False(MxpColors.TryParse(null, out _));
+    }
+
+    // ------------------------------------------------------------------ loose MXP (no handshake / no secure mode)
+
+    private const string LooseMarkup =
+        "<H2>悦来客店 -</H2>\n" +
+        "你可以看看(look):<send \"look paizi\" hint=\"paizi\">paizi</send>\n";
+
+    [Fact]
+    public void LooseMxp_interprets_secure_tags_without_a_handshake()
+    {
+        var p = new Probe(new MxpOptions { Loose = true }).Feed(LooseMarkup);
+        // The heading keeps its text but loses the literal tags; the <send> becomes a clickable link.
+        Assert.Equal("悦来客店 -", p.Texts[0]);
+        Assert.Equal("你可以看看(look):paizi", p.Texts[1]);
+        var link = LinkOf(p.Lines[1], "paizi");
+        Assert.Equal("look paizi", Assert.Single(link.Commands));
+        Assert.Equal("paizi", Assert.Single(link.Hints));
+    }
+
+    [Fact]
+    public void LooseMxp_off_shows_the_same_tags_literally()
+    {
+        var p = new Probe().Feed(LooseMarkup);
+        Assert.Equal("<H2>悦来客店 -</H2>", p.Texts[0]);
+        Assert.Equal("你可以看看(look):<send \"look paizi\" hint=\"paizi\">paizi</send>", p.Texts[1]);
+        Assert.Null(p.Lines[1].StyleAt(p.Lines[1].Text.IndexOf("paizi", StringComparison.Ordinal)).Link);
     }
 }
 

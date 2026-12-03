@@ -131,13 +131,24 @@ Program-wide values are in `azMUD.json` in your settings folder (see [Where your
 
 When azMUD starts, a splash screen shows for 5 seconds, counting down in its corner. Click anywhere on it, or press Escape, to close it sooner. It waits while your pointer is over one of its donate panes. Its two PayPal buttons let you donate to Zuggsoft, who made zMUD and cMUD, or to azMUD's development; after you use one, the splash stays open until you click it away.
 
-There is no setting for it in the Preferences window. Change how long it shows, in seconds, with `SplashSeconds`, and use 0 to turn it off:
+There is no setting for it in the Preferences window. To skip it altogether, set the hidden `SkipDonatePrompt` preference to `true` in `azMUD.json` (while azMUD is closed):
+
+```json
+{
+  "Version": 4,
+  "SkipDonatePrompt": true
+}
+```
+
+Add the `"SkipDonatePrompt": true` line to your existing `azMUD.json`; it is a JSON boolean (not a string, and not under `"Values"`). It is `false` by default, so the splash shows as before until you set it. A script can set it too: `#CALL %pref(SkipDonatePrompt, 1)` (use `0` to show the splash again).
+
+To keep the splash but change how long it stays, in seconds, use `SplashSeconds`; 0 turns it off:
 
 ```
 #CALL %pref(SplashSeconds, 0)
 ```
 
-You can also set `"SplashSeconds": "0"` under `"Values"` in `azMUD.json` while azMUD is closed.
+You can also set `"SplashSeconds": "0"` under `"Values"` in `azMUD.json` while azMUD is closed. `SkipDonatePrompt` takes precedence: when it is `true`, the splash does not show whatever `SplashSeconds` says.
 
 ## The app icon
 

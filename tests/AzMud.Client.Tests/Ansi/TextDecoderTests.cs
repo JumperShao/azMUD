@@ -50,6 +50,9 @@ public class TextDecoderTests
     [Theory]
     [InlineData("utf-8", 65001)]
     [InlineData("UTF8", 65001)]
+    [InlineData("gbk", 936)]
+    [InlineData("GBK", 936)]
+    [InlineData("gb2312", 936)]
     [InlineData("", 65001)]
     [InlineData(null, 65001)]
     [InlineData("nonsense-charset", 65001)]
@@ -68,6 +71,17 @@ public class TextDecoderTests
     public void Utf8_encoding_has_no_bom()
     {
         Assert.Empty(TextEncodings.Resolve("utf-8").GetPreamble());
+    }
+
+    [Fact]
+    public void Gbk_decodes_and_encodes_chinese_text()
+    {
+        var encoding = TextEncodings.Resolve("gbk");
+        Assert.Equal(936, encoding.CodePage);
+        const string text = "中文 mud 测试";
+        byte[] bytes = encoding.GetBytes(text);
+        Assert.Equal(text, encoding.GetString(bytes));
+        Assert.Equal(text, new IncrementalTextDecoder(encoding).Decode(bytes));
     }
 
     [Fact]

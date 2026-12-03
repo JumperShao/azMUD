@@ -106,6 +106,20 @@ public sealed class ClientSessionOptions
     public bool EnableMxp { get; set; } = true;
 
     /// <summary>
+    /// Loose MXP: also interpret MXP markup from servers that never negotiate the protocol and never enter secure
+    /// mode (common with Chinese MUDs that emit raw &lt;send&gt;/&lt;H2&gt; tags). Such servers are auto-detected from
+    /// the tags they send; all elements are then allowed in open mode. Off by default. Needs <see cref="EnableMxp"/>.
+    /// </summary>
+    public bool LooseMxp { get; set; }
+
+    /// <summary>
+    /// Do not display MXP &lt;IMAGE&gt; tags whose url contains both "fullme" and "zmud" (PKUXKX fullme captcha
+    /// images): the inline placeholder is left out, so nothing is downloaded or drawn. Off by default. Applies to
+    /// the next connection.
+    /// </summary>
+    public bool BypassPkuxkxMxpImage { get; set; }
+
+    /// <summary>
     /// The MXP preferences that change how MXP text is interpreted (links underlined, tags shown for debugging, the
     /// custom line tags 20–99, elements switched off). The same object is used by every MXP interpreter the session
     /// makes, so a change applies to the text that follows.

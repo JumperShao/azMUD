@@ -286,6 +286,8 @@ Language features (parser and interpreter) are covered by the tests in `tests/Az
 | #RUN |  |
 | #ROOMKIND |  |
 | #UNROOMKIND |  |
+| #SHOWPIC |  |
+| #PKU_FULLME |  |
 | #ZAP | same as `#DISCONNECT` (zMUD) |
 
 ## Functions

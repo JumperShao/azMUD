@@ -257,6 +257,64 @@ public class CoreModelTriggerTests
     }
 
     [Fact]
+    public void Trigger_enabled_from_a_script_starts_on_the_next_line()
+    {
+        Trigger? second = null;
+        _h.Engine.On("first", _ =>
+        {
+            second!.Enabled = true;
+            _h.Session.NotifySettingsChanged(second);
+        });
+        _h.AddTrigger("^start$", "first", TriggerFlags.OnLine | TriggerFlags.NoTriggerOnTrigger, priority: 0);
+        second = _h.AddTrigger("^start$", "second", TriggerFlags.OnLine | TriggerFlags.NoTriggerOnTrigger, priority: 1);
+        second.Enabled = false;
+        _h.Session.NotifySettingsChanged(second);
+
+        _h.Receive("start\n");
+        Assert.Equal(["first"], _h.Engine.Executed);
+
+        _h.Engine.Executions.Clear();
+        _h.Receive("start\n");
+        Assert.Equal(["first", "second"], _h.Engine.Executed);
+    }
+
+    [Fact]
+    public void Trigger_created_from_a_script_starts_on_the_next_line()
+    {
+        var created = false;
+        _h.Engine.On("first", _ =>
+        {
+            if (created) return;
+            created = true;
+            _h.AddTrigger("^start$", "second", TriggerFlags.OnLine | TriggerFlags.NoTriggerOnTrigger, priority: 1);
+        });
+        _h.AddTrigger("^start$", "first", TriggerFlags.OnLine | TriggerFlags.NoTriggerOnTrigger, priority: 0);
+
+        _h.Receive("start\n");
+        Assert.Equal(["first"], _h.Engine.Executed);
+
+        _h.Engine.Executions.Clear();
+        _h.Receive("start\n");
+        Assert.Equal(["first", "second"], _h.Engine.Executed);
+    }
+
+    [Fact]
+    public void Trigger_disabled_from_a_script_stops_on_the_same_line()
+    {
+        Trigger? second = null;
+        _h.Engine.On("first", _ =>
+        {
+            second!.Enabled = false;
+            _h.Session.NotifySettingsChanged(second);
+        });
+        _h.AddTrigger("^start$", "first", TriggerFlags.OnLine | TriggerFlags.NoTriggerOnTrigger, priority: 0);
+        second = _h.AddTrigger("^start$", "second", TriggerFlags.OnLine | TriggerFlags.NoTriggerOnTrigger, priority: 1);
+
+        _h.Receive("start\n");
+        Assert.Equal(["first"], _h.Engine.Executed);
+    }
+
+    [Fact]
     public void No_trigger_on_trigger_stops_other_triggers_on_generated_text()
     {
         _h.Engine.On("show", _ => _h.Session.Show("echoed"));

@@ -204,7 +204,7 @@ public sealed class ScriptParser
             return new RepeatStatement { Count = count, Body = body, Offset = start, Length = end - start };
         }
         if (!char.IsAsciiLetter(_s[i])) return null;
-        while (i < end && char.IsAsciiLetterOrDigit(_s[i])) i++;
+        while (i < end && (char.IsAsciiLetterOrDigit(_s[i]) || _s[i] == '_')) i++; // underscores are allowed in command names (e.g. #PKU_FULLME)
         if (i == start + 2 && i < end && _s[i] is '+' or '-' or '?') i++; // #T+ #T- #T? #C+ #C- #H+ #H-
         var name = _s[(start + 1)..i];
         var rawArgs = _s[i..end].TrimStart();

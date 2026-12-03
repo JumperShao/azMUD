@@ -1,5 +1,6 @@
 using System.Windows.Input;
 using AzMud.App.Docking;
+using AzMud.App.Localization;
 using AzMud.App.Output;
 using AzMud.App.Services;
 using AzMud.App.ViewModels;
@@ -43,10 +44,10 @@ public static class MainMenu
     /// <summary>macOS application menu (the "azMUD" menu): About, Preferences. Avalonia adds Hide/Quit.</summary>
     public static NativeMenu BuildApplicationMenu(MainWindowViewModel vm) =>
     [
-        Item("About azMUD", vm.AboutCommand),
-        Item("Check for Updates…", vm.CheckForUpdatesCommand),
+        Item(UiLanguage.T("About azMUD"), vm.AboutCommand),
+        Item(UiLanguage.T("Check for Updates…"), vm.CheckForUpdatesCommand),
         new NativeMenuItemSeparator(),
-        Item("Preferences…", vm.ShowPreferencesCommand, new KeyGesture(Key.OemComma, Primary)),
+        Item(UiLanguage.T("Preferences…"), vm.ShowPreferencesCommand, new KeyGesture(Key.OemComma, Primary)),
     ];
 
     /// <summary>
@@ -67,7 +68,7 @@ public static class MainMenu
         NativeMenuItem Check(string header, ICommand command, string property, Func<bool> value, KeyGesture? gesture = null, object? parameter = null,
             bool radio = false)
         {
-            var item = new NativeMenuItem(header)
+            var item = new NativeMenuItem(UiLanguage.T(header))
             {
                 Command = command, CommandParameter = parameter, Gesture = gesture, IsChecked = value(),
                 ToggleType = radio ? MenuItemToggleType.Radio : MenuItemToggleType.CheckBox,
@@ -87,11 +88,11 @@ public static class MainMenu
             return menu;
         }
         NativeMenuItem Settings(string header, SettingKind? kind, KeyGesture? gesture = null) =>
-            new(header) { Command = vm.ShowSettingsOfCommand, CommandParameter = kind?.ToString() ?? "All", Gesture = gesture };
+            new(UiLanguage.T(header)) { Command = vm.ShowSettingsOfCommand, CommandParameter = kind?.ToString() ?? "All", Gesture = gesture };
         NativeMenuItem Page(string header, string page, KeyGesture? gesture = null) =>
-            new(header) { Command = vm.ShowPreferencesPageCommand, CommandParameter = page, Gesture = gesture };
+            new(UiLanguage.T(header)) { Command = vm.ShowPreferencesPageCommand, CommandParameter = page, Gesture = gesture };
         NativeMenuItem Help(string header, string? topic, KeyGesture? gesture = null) =>
-            new(header) { Command = vm.ShowHelpTopicCommand, CommandParameter = topic, Gesture = gesture };
+            new(UiLanguage.T(header)) { Command = vm.ShowHelpTopicCommand, CommandParameter = topic, Gesture = gesture };
         NativeMenuItemSeparator Separator() => new();
 
         // ---------------------------------------------------------------- File
@@ -126,9 +127,9 @@ public static class MainMenu
             Separator(),
             // cMUD's Print: the screen, the selection or the scrollback, in colour or black and white.
             Submenu("Print", Menu(
-                new NativeMenuItem("Screen…") { Command = vm.PrintCommand, CommandParameter = "Screen" },
-                new NativeMenuItem("Selection…") { Command = vm.PrintCommand, CommandParameter = "Selection" },
-                new NativeMenuItem("Scrollback…") { Command = vm.PrintCommand, CommandParameter = "Scrollback" },
+                new NativeMenuItem(UiLanguage.T("Screen…")) { Command = vm.PrintCommand, CommandParameter = "Screen" },
+                new NativeMenuItem(UiLanguage.T("Selection…")) { Command = vm.PrintCommand, CommandParameter = "Selection" },
+                new NativeMenuItem(UiLanguage.T("Scrollback…")) { Command = vm.PrintCommand, CommandParameter = "Scrollback" },
                 Separator(),
                 Check("Colour", vm.TogglePrintColourCommand, nameof(MainWindowViewModel.PrintInColour), () => vm.PrintInColour))));
         if (!PlatformInfo.IsMacOS)
@@ -253,7 +254,7 @@ public static class MainMenu
             Item("Import Map…", vm.ImportMapCommand),
             Item("Export Map Image…", vm.ExportMapImageCommand));
         // azMUD's Claude assistant: only while Claude Code is installed (hidden, not disabled, otherwise).
-        var claudeAssistant = new NativeMenuItem("Claude Assistant") { Command = vm.ShowClaudeAssistantCommand, IsVisible = vm.IsClaudeAvailable };
+        var claudeAssistant = new NativeMenuItem(UiLanguage.T("Claude Assistant")) { Command = vm.ShowClaudeAssistantCommand, IsVisible = vm.IsClaudeAvailable };
         var tools = Menu(
             Check("AutoMapper", vm.ToggleMapperPanelCommand, nameof(MainWindowViewModel.IsMapperVisible), () => vm.IsMapperVisible, Gesture(Key.M, KeyModifiers.Shift)),
             Submenu("Map", map),
@@ -288,12 +289,12 @@ public static class MainMenu
                     panels.Items.Add(new NativeMenuItemSeparator());
                     floating.Items.Add(new NativeMenuItemSeparator());
                 }
-                panels.Items.Add(new NativeMenuItem(tool.MenuTitle)
+                panels.Items.Add(new NativeMenuItem(UiLanguage.T(tool.MenuTitle))
                 {
                     Command = vm.TogglePanelCommand, CommandParameter = tool.Id,
                     ToggleType = MenuItemToggleType.CheckBox, IsChecked = layout.IsEnabled(tool),
                 });
-                floating.Items.Add(new NativeMenuItem(tool.MenuTitle)
+                floating.Items.Add(new NativeMenuItem(UiLanguage.T(tool.MenuTitle))
                 {
                     Command = vm.ToggleFloatPanelCommand, CommandParameter = tool.Id,
                     ToggleType = MenuItemToggleType.CheckBox, IsChecked = layout.IsFloating(tool),
@@ -337,13 +338,13 @@ public static class MainMenu
                 window.Items.Add(Separator());
             }
             // cMUD's system menu: Stay on Top and Transparency for the main window.
-            window.Items.Add(new NativeMenuItem("Stay on Top")
+            window.Items.Add(new NativeMenuItem(UiLanguage.T("Stay on Top"))
             {
                 Command = vm.ToggleStayOnTopCommand, ToggleType = MenuItemToggleType.CheckBox, IsChecked = vm.IsStayOnTop,
             });
             var transparency = new NativeMenu();
             foreach (var percent in MainWindowViewModel.TransparencySteps)
-                transparency.Add(new NativeMenuItem(percent == 0 ? "Opaque" : $"{percent} %")
+                transparency.Add(new NativeMenuItem(percent == 0 ? UiLanguage.T("Opaque") : $"{percent} %")
                 {
                     Command = vm.SetTransparencyCommand, CommandParameter = percent,
                     ToggleType = MenuItemToggleType.Radio, IsChecked = vm.TransparencyPercent == percent,
@@ -354,8 +355,8 @@ public static class MainMenu
             window.Items.Add(Item("Previous Window", vm.PreviousSessionCommand, Gesture(Key.OemOpenBrackets, KeyModifiers.Shift)));
             // cMUD's session windows float and dock: a tab torn off into a window of its own, and back.
             window.Items.Add(vm.IsActiveDetached
-                ? new NativeMenuItem("Merge into Main Window") { Command = vm.MergeIntoMainCommand }
-                : new NativeMenuItem("Move to New Window") { Command = vm.MoveToNewWindowCommand, IsEnabled = vm.CanMoveToNewWindow(vm.Active) });
+                ? new NativeMenuItem(UiLanguage.T("Merge into Main Window")) { Command = vm.MergeIntoMainCommand }
+                : new NativeMenuItem(UiLanguage.T("Move to New Window")) { Command = vm.MoveToNewWindowCommand, IsEnabled = vm.CanMoveToNewWindow(vm.Active) });
             window.Items.Add(Separator());
             window.Items.Add(Item("Status Window", vm.ShowStatusWindowCommand));
             window.Items.Add(Help("Reference", null));
@@ -470,6 +471,7 @@ public static class MainMenu
             Submenu("Help", help),
         ];
         ScriptMenuBar.Attach(vm, bar, lifetime); // the session's #MENU items and menu classes, while it has some
+        UiLanguage.Localize(bar); // keeps English captions for #MENU paths and tooltips
         return bar;
     }
 
@@ -485,7 +487,7 @@ public static class MainMenu
         for (var i = 0; i < path.Count; i++)
         {
             var key = Key(path[i]);
-            if (menu.Items.OfType<NativeMenuItem>().FirstOrDefault(item => item is not NativeMenuItemSeparator && item.IsVisible && Key(item.Header) == key)
+            if (menu.Items.OfType<NativeMenuItem>().FirstOrDefault(item => item is not NativeMenuItemSeparator && item.IsVisible && Key(UiLanguage.OriginalHeader(item)) == key)
                 is not { } found) return false;
             if (i < path.Count - 1)
             {
@@ -507,7 +509,7 @@ public static class MainMenu
         var recent = vm.RecentSessions();
         foreach (var profile in recent)
             menu.Items.Add(new NativeMenuItem(profile.Name) { Command = vm.OpenRecentCommand, CommandParameter = profile });
-        if (recent.Count == 0) menu.Items.Add(new NativeMenuItem("No Recent Sessions: Open Session…") { Command = vm.ConnectCommand });
+        if (recent.Count == 0) menu.Items.Add(new NativeMenuItem(UiLanguage.T("No Recent Sessions: Open Session…")) { Command = vm.ConnectCommand });
     }
 
     /// <summary>
@@ -523,7 +525,7 @@ public static class MainMenu
             foreach (var profile in vm.RecentSessions())
                 menu.Items.Add(new NativeMenuItem(profile.Name) { Command = vm.OpenRecentCommand, CommandParameter = profile });
             if (menu.Items.Count > 0) menu.Items.Add(new NativeMenuItemSeparator());
-            menu.Items.Add(new NativeMenuItem("Sessions…") { Command = vm.ConnectCommand });
+            menu.Items.Add(new NativeMenuItem(UiLanguage.T("Sessions…")) { Command = vm.ConnectCommand });
         }
         Rebuild();
         vm.RecentSessionsChanged += (_, _) => Rebuild();
@@ -534,7 +536,7 @@ public static class MainMenu
     private static KeyGesture Gesture(Key key, KeyModifiers extra = KeyModifiers.None) => new(key, Primary | extra);
 
     private static NativeMenuItem Item(string header, ICommand command, KeyGesture? gesture = null) =>
-        new(header) { Command = command, Gesture = gesture };
+        new(UiLanguage.T(header)) { Command = command, Gesture = gesture };
 
-    private static NativeMenuItem Submenu(string header, NativeMenu menu) => new(header) { Menu = menu };
+    private static NativeMenuItem Submenu(string header, NativeMenu menu) => new(UiLanguage.T(header)) { Menu = menu };
 }

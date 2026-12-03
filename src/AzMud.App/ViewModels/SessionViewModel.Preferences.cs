@@ -151,12 +151,15 @@ public sealed partial class SessionViewModel
             o.PuebloPopups = p.GetBool("PuebloPopup", profile);
             o.Ansi.Vt100 = p.GetBool("DoVT100", profile); // read by the parser as text arrives
             o.EnableMxp = telnet.EnableMxp = p.GetBool("DoMXP", profile);
+            o.LooseMxp = p.GetBool("LooseMxp", profile);
+            o.BypassPkuxkxMxpImage = p.GetBool("BypassPkuxkxMxpImage", profile);
             o.EnableMsp = telnet.EnableMsp = p.GetBool("DoMSP", profile);
             o.InlineMsp = p.GetBool("InlineMSP", profile);
             o.EchoMsp = p.GetBool("EchoMSP", profile);
             o.PromptTimeout = TimeSpan.FromMilliseconds(p.GetInt("PromptTimeout", profile));
             o.PromptMarkerEndsLine = p.GetBool("PromptMarkerEndsLine", profile);
             o.EchoOnPromptLine = p.GetBool("EchoOnPromptLine", profile);
+            telnet.StripGaPromptMarker = p.GetBool("HidePromptMarker", profile);
             o.LogCommands = p.GetBool("LogCommands", profile);
             o.LogGaggedLines = p.GetBool("LogGagged", profile);
         }

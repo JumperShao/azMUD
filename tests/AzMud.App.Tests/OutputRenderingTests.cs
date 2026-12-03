@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.InteropServices;
 using AzMud.App.Controls;
 using AzMud.App.Output;
@@ -267,6 +268,74 @@ public class OutputRenderingTests
         var image = line.StyleAt(line.Text.IndexOf(InlineImage.Placeholder)).Image!;
         Assert.Equal(Path.Combine(tab.ProfileDirectory, "images", "door.png"), tab.InlineImages.Resolve(image));
         Assert.False(tab.IsImageVisible); // not the #IMAGE pane
+    }
+
+    [AvaloniaFact]
+    public async Task ShowMxp_renders_a_typed_image_tag_inline_without_a_handshake()
+    {
+        await using var h = TransportHarness.Create();
+        var tab = await h.ConnectAsync("Pics");
+        WritePng(Path.Combine(tab.ProfileDirectory, "images", "door.png"), 16, 16);
+        // #MXP / a typed tag (ExpandMXP) routes through ShowMxp: the tag is parsed in secure mode, like a server <IMAGE>.
+        tab.Client!.Client.ShowMxp("<IMAGE door.png>");
+        await Ui.WaitUntil(() => TransportHarness.Lines(tab).Any(l => l.Contains(InlineImage.Placeholder)), what: "the image line");
+        var line = tab.Output[tab.Output.EndIndex - 1];
+        var image = line.StyleAt(line.Text.IndexOf(InlineImage.Placeholder)).Image!;
+        Assert.Equal(Path.Combine(tab.ProfileDirectory, "images", "door.png"), tab.InlineImages.Resolve(image));
+        Assert.False(tab.IsImageVisible); // inline, not the #IMAGE pane
+    }
+
+    [AvaloniaFact]
+    public async Task Pku_inline_image_is_inserted_at_the_current_position_with_an_escaped_url()
+    {
+        await using var h = TransportHarness.Create();
+        var tab = await h.ConnectAsync("Pics");
+        // The ampersand has to survive XML escaping in the #MXP tag and entity decoding in the MXP processor.
+        const string url = "http://fullme.pkuxkx.net/b2evo_captcha_tmp123.jpg?x=1&y=2";
+
+        h.ServerSend(tab, "before\r\n");
+        await Ui.WaitUntil(() => TransportHarness.Lines(tab).Contains("before"), what: "the first line");
+
+        // #PKU_FULLME's first picture goes through this private helper on the UI thread before the later text arrives.
+        var show = typeof(AzMud.App.ViewModels.SessionViewModel)
+            .GetMethod("ShowInlineMxpUrl", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        show.Invoke(tab, [url]);
+
+        h.ServerSend(tab, "after\r\n");
+        await Ui.WaitUntil(() => TransportHarness.Lines(tab).Contains("after"), what: "the second line");
+        await Ui.WaitUntil(() => TransportHarness.Lines(tab).Any(l => l.Contains(InlineImage.Placeholder)),
+            what: "the inline image line");
+
+        var lines = TransportHarness.Lines(tab);
+        Assert.True(lines.IndexOf("before") < lines.IndexOf(InlineImage.Placeholder.ToString()));
+        Assert.True(lines.IndexOf(InlineImage.Placeholder.ToString()) < lines.IndexOf("after"));
+        StyledLine? imageLine = null;
+        for (var i = tab.Output.FirstIndex; i < tab.Output.EndIndex; i++)
+            if (tab.Output[i].Text.Contains(InlineImage.Placeholder)) { imageLine = tab.Output[i]; break; }
+        Assert.NotNull(imageLine);
+        var image = imageLine!.StyleAt(imageLine.Text.IndexOf(InlineImage.Placeholder)).Image!;
+        Assert.Equal(url, image.Url);
+        Assert.Equal(url, tab.InlineImages.Resolve(image));
+        Assert.False(tab.IsImageVisible); // inline, not the #IMAGE pane
+    }
+
+    [AvaloniaFact]
+    public async Task Showpic_resolves_images_from_the_mxp_images_folder_and_data_directory()
+    {
+        await using var h = TransportHarness.Create();
+        var tab = await h.ConnectAsync("Pics");
+        var images = Path.Combine(tab.ProfileDirectory, "images");
+        var data = tab.Client!.Scripting!.DataDirectory;
+        WritePng(Path.Combine(images, "shared.png"), 16, 16);
+        WritePng(Path.Combine(images, "only-in-images.png"), 16, 16);
+        WritePng(Path.Combine(data, "only-in-data.png"), 16, 16);
+
+        // A name present in both folders resolves to the MXP images folder, exactly like <IMAGE> would.
+        WritePng(Path.Combine(data, "shared.png"), 16, 16);
+        Assert.Equal(Path.Combine(images, "shared.png"), tab.ResolvePictureSource("shared.png"));
+        Assert.Equal(Path.Combine(images, "only-in-images.png"), tab.ResolvePictureSource("only-in-images.png"));
+        Assert.Equal(Path.Combine(data, "only-in-data.png"), tab.ResolvePictureSource("only-in-data.png"));
+        Assert.Equal("http://example.com/x.png", tab.ResolvePictureSource("http://example.com/x.png"));
     }
 
     // ------------------------------------------------------------------ word wrap off: sideways scrolling

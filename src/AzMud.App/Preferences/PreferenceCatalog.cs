@@ -1,4 +1,5 @@
 using System.Globalization;
+using AzMud.App.Localization;
 using AzMud.App.Services;
 using AzMud.Client.Ansi;
 using AzMud.Client.Gmcp;
@@ -84,6 +85,9 @@ public sealed partial class PreferenceCatalog
     /// <summary>azMUD's <c>CommandLinePosition</c>: "bottom" (cMUD's) or "top".</summary>
     public const string CommandLinePositionId = "CommandLinePosition";
 
+    /// <summary>azMUD's <c>UiLanguage</c>: "en" or "zh-CN" for the interface language.</summary>
+    public const string UiLanguageId = "UiLanguage";
+
     private static Dictionary<string, string[]> PageOrder => new(StringComparer.OrdinalIgnoreCase)
     {
         ["User Interface/Command line"] =
@@ -95,7 +99,7 @@ public sealed partial class PreferenceCatalog
         ["User Interface/Window options"] = ["AutoFront", "Activity", "AutoCopySelection"],
         ["User Interface/Buttons"] = ["Toolbar1", "Toolbar2", "Toolbar3", "Toolbar4", "DefButtonWidth", "DefButtonHeight"],
         ["User Interface/Spelling"] = ["SpellCheck", "AutoCorrect", "SpellCommands", "SpellFunctions", "SpellVars", "SpellAliases", "IgnoreFirst"],
-        ["Session/Emulation"] = ["DoVT100", "DoMCP", "DoPueblo", "TelnetOptions", "DoMXP", "DoMCCP", "DoNAWS", "DoEOR", "TermType"],
+        ["Session/Emulation"] = ["DoVT100", "DoMCP", "DoPueblo", "TelnetOptions", "DoMXP", "DoMCCP", "DoNAWS", "DoEOR", "TermType", "LooseMxp", "BypassPkuxkxMxpImage"],
         ["Session/Scrollback"] = ["MemMain", "MemChild", "SplitScroll", "ShowTime", "DeltaTime", TimestampFormatId],
         ["Session/Logging"] = ["LogCommands", "LogAfterTrig", "LogANSI", "LogTimestamps", "SaveScrollback"],
         ["Scripting/Special Characters"] =
@@ -380,6 +384,16 @@ public sealed partial class PreferenceCatalog
             Help = "Selecting text in a session's output (or a window's) copies it as you let go of the mouse, as cMUD does. " +
                    "Off: copy with ⌘C or the right-click menu.",
             Keywords = "copy clipboard selection highlight",
+        });
+        l.Add(new(UiLanguageId, "User Interface", "Window options", "Interface language", PreferenceKind.Choice, UiLanguage.English)
+        {
+            IsCmud = false,
+            Choices = [new(UiLanguage.English, "English"), new(UiLanguage.Chinese, "简体中文")],
+            AppStorage = AppSlot.Value(UiLanguageId),
+            Target = PreferenceTarget.App,
+            Timing = PreferenceTiming.Immediately,
+            Help = "The language of azMUD's menus, dialogs and preferences. Applies immediately; scripts and MUD output are not translated.",
+            Keywords = "language chinese english localization i18n 中文 语言",
         });
         l.Add(new("ThemeName", "User Interface", "Window options", "Theme", PreferenceKind.Choice, "Dark")
         {
@@ -1374,6 +1388,17 @@ public sealed partial class PreferenceCatalog
             Target = PreferenceTarget.Protocols,
             Help = "zMUD style: \"<100hp> look\". Off: the command gets its own line.",
         });
+        l.Add(new("HidePromptMarker", "Session", "Prompt", "Strip \"> \" before IAC GA", PreferenceKind.Bool, "0")
+        {
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("HidePromptMarker"),
+            ProfileStorage = ProfileSlot.Option(Pref("HidePromptMarker")),
+            Target = PreferenceTarget.Protocols,
+            Help = "Some MUDs send \"> \" just before IAC GA. On: remove those two bytes in the Telnet layer, so it is " +
+                   "as if the server never sent them — the prompt, triggers and logs all see the stripped text. Works " +
+                   "across packet boundaries; IAC EOR is not affected. Off: keep them.",
+            Keywords = "prompt ga marker hide telnet",
+        });
     }
 
     // ------------------------------------------------------------------ Network › Proxy server
@@ -1539,6 +1564,14 @@ public sealed partial class PreferenceCatalog
         l.Add(Room("GmcpRoomY", "y", "Y coordinate", Paths(room.Y), "#n is the n-th comma-separated part of a string."));
 
         l.Add(Switch("DoMXP", true, "Emulation", "MXP/HTML", "Telnet option 91: MXP colours, links, sounds, images, room tags and gauges."));
+        l.Add(Switch("LooseMxp", false, "Emulation", "Loose MXP (no handshake)",
+            "Parse MXP tags from servers that do not negotiate the protocol (e.g. Chinese MUDs sending raw <send>/<H2> " +
+            "tags). Off: MXP starts only after a Telnet handshake, as the standard requires. On: secure elements are also " +
+            "allowed in open mode. Applies to the next connection.", def: false));
+        l.Add(Switch("BypassPkuxkxMxpImage", false, "Emulation", "BYPASS PKUXKX MXP IMAGE Show",
+            "Skip MXP <IMAGE> tags whose url contains both \"fullme\" and \"zmud\" (the PKUXKX fullme captcha images): " +
+            "no placeholder is inserted and nothing is downloaded or drawn. Off: images are shown normally. " +
+            "Applies to the next connection.", def: false));
         const string mxp = "MXP/HTML Options";
         l.Add(Switch("MXPGauges", true, mxp, "Automatic Gauges", "The MUD's <GAUGE hp Max=maxhp Caption=HP> tags make gauges in the status bar that follow the entities.",
             timing: PreferenceTiming.Immediately, target: PreferenceTarget.StatusBar, category: "MXP"));

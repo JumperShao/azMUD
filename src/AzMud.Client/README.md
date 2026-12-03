@@ -273,6 +273,15 @@ cMUD `#ALARM` time patterns:
 
 - MXP starts on `IAC WILL/DO MXP` or `IAC SB MXP IAC SE`, or manually with `SetMxpEnabled`, and
   stops on `<MXP OFF>`.
+- **Loose MXP** (`ClientSessionOptions.LooseMxp` → `MxpOptions.Loose`, off by default): for servers that emit MXP
+  markup without negotiating the protocol and without entering secure mode (e.g. Chinese MUDs sending raw `<send>` /
+  `<H2>`). The interpreter is mounted on connect without a handshake and every known element — including the secure
+  ones — is allowed in open mode, so the tags become links/formatting instead of literal text. With it off, secure
+  tags outside secure mode are still shown literally as the standard requires.
+- **Bypass PKUXKX MXP image** (`ClientSessionOptions.BypassPkuxkxMxpImage` → `MxpOptions.BypassPkuxkxImage`, off by
+  default): an `<IMAGE>` whose `url` contains both `fullme` and `zmud` (the PKUXKX fullme captcha pictures) is dropped
+  entirely — no inline placeholder, no download, nothing drawn. Other images are unaffected; `#PKU_FULLME` still
+  shows its captcha through the normal commands.
 - Line modes come from `ESC[n z`:
   - 0, 1, 2: open, secure or locked for the current line.
   - 3: reset.
@@ -445,6 +454,7 @@ individual arguments, and `$params` are bound by position. The built-in events a
 | `gmcp.<Package>` | package, json (azMUD extension, Mudlet-style; the name matches case-insensitively) |
 | `onMSDP` | variable, json |
 | `onMSSP` | (none) |
+| `onGA` | (none; raised for IAC GA, not for IAC EOR) |
 
 ## Testing
 

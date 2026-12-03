@@ -1,5 +1,6 @@
 using System.Windows.Input;
 using AzMud.App.Controls;
+using AzMud.App.Localization;
 using AzMud.App.Services;
 using AzMud.App.ViewModels;
 using AzMud.Core.Model;
@@ -265,7 +266,7 @@ public static class PackageEditorMenu
             editor.PropertyChanged -= OnChanged;
         });
 
-        return
+        NativeMenu bar =
         [
             Submenu("File", file),
             Submenu("Edit", edit),
@@ -273,6 +274,8 @@ public static class PackageEditorMenu
             Submenu("Editor", editorMenu),
             Submenu("Help", help),
         ];
+        UiLanguage.Localize(bar);
+        return bar;
     }
 
     /// <summary>Runs its action once, when disposed.</summary>
@@ -287,7 +290,7 @@ public static class PackageEditorMenu
     internal static KeyGesture Gesture(Key key, KeyModifiers extra = KeyModifiers.None) => new(key, Primary | extra);
 
     private static NativeMenuItem Item(string header, ICommand command, KeyGesture? gesture = null) =>
-        new(header) { Command = command, Gesture = gesture };
+        new(UiLanguage.T(header)) { Command = command, Gesture = gesture };
 
-    private static NativeMenuItem Submenu(string header, NativeMenu menu) => new(header) { Menu = menu };
+    private static NativeMenuItem Submenu(string header, NativeMenu menu) => new(UiLanguage.T(header)) { Menu = menu };
 }

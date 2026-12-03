@@ -66,6 +66,38 @@ public class TelnetStreamTests
     }
 
     [Fact]
+    public void StripGaPromptMarker_drops_the_marker_before_ga()
+    {
+        var p = new TelnetProbe(new TelnetSessionOptions { StripGaPromptMarker = true });
+        p.Receive(Bytes("hp> ", IAC, GA, "tail"));
+        Assert.Equal("hptail", p.Text);
+        Assert.Equal(["prompt:GA@2"], p.Events);
+    }
+
+    [Fact]
+    public void StripGaPromptMarker_works_across_packets_but_not_for_eor()
+    {
+        var p = new TelnetProbe(new TelnetSessionOptions { StripGaPromptMarker = true });
+        p.Receive(Bytes("hp> "));
+        p.Receive(IAC, GA);
+        Assert.Equal("hp", p.Text);
+        Assert.Equal(["prompt:GA@2"], p.Events);
+
+        p.Receive(Bytes("x> ", IAC, EOR));
+        Assert.Equal("hpx> ", p.Text); // EOR keeps the marker
+    }
+
+    [Fact]
+    public void StripGaPromptMarker_releases_the_marker_before_other_commands()
+    {
+        var p = new TelnetProbe(new TelnetSessionOptions { StripGaPromptMarker = true });
+        p.Receive(Bytes("hp> "));
+        p.Receive(IAC, TelnetCommand.NOP);
+        Assert.Equal("hp> ", p.Text);
+        Assert.Equal(["cmd:NOP"], p.Events);
+    }
+
+    [Fact]
     public void Other_commands_are_reported()
     {
         var p = new TelnetProbe();

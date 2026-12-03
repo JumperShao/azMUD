@@ -53,10 +53,11 @@ declared them in the **Params** box or after the name: `OnKill($target)`.
 | `gmcp.<Package>` | The same message, as an event named after the package: `gmcp.Char.Vitals`. |
 | `onMSDP` | An MSDP variable changes. Arguments: the variable and its value as JSON. |
 | `onMSSP` | The server sends its MSSP data. |
+| `onGA` | The server sends a Telnet **GA** (Go Ahead) command: the prompt is complete. No arguments. IAC EOR does not raise it. |
 
 The room argument of the mapper events is the room's key (or its number, depending on the map's room mode). The mapper
 events are described in the [mapper guide](../mapper/index.md). `onGMCP`, `gmcp.<Package>`, `onMSDP`, `onMSSP`,
-`onZoneEnter` and the three `onWalk…` events beyond `onWalkEnd` are azMUD's own additions: cMUD does not have them.
+`onGA`, `onZoneEnter` and the three `onWalk…` events beyond `onWalkEnd` are azMUD's own additions: cMUD does not have them.
 
 !!! note "Maze and pause walks"
     A walk that stops at a maze or pauses in a Pause room waits for you. It continues with [[#STEP]] (or

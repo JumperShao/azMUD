@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using AzMud.App.Localization;
 
 namespace AzMud.App.Views;
 
@@ -60,7 +61,7 @@ internal sealed class FocusedPaneMenuBar
         if (pane is null || bar is null || pane.CreateMenuBarItems() is not { } menus) return;
         _pane = pane;
         _subscription = menus.Subscription;
-        var windowMenu = bar.Items.OfType<NativeMenuItem>().LastOrDefault(i => i.Header == "Window");
+        var windowMenu = bar.Items.OfType<NativeMenuItem>().LastOrDefault(i => UiLanguage.IsHeader(i, "Window"));
         foreach (var item in bar.Items.OfType<NativeMenuItem>().ToList())
             if (item.IsVisible && !ReferenceEquals(item, windowMenu))
             {

@@ -497,12 +497,17 @@ public sealed class TriggerProcessor : ITriggerControl
         var text = new LineText(ctx, _encoder);
         _compileBudget = CompilesPerLine;
         var triggers = Triggers;
+        // A trigger switched on from a trigger script on this very line must not fire on that line: snapshot
+        // the enabled state as the line arrives. Disabling still takes effect at once via the live check below.
+        // Triggers created mid-line are missing from this list anyway, so they start on the next line too.
+        var enabledAtLineStart = new bool[triggers.Count];
+        for (var i = 0; i < enabledAtLineStart.Length; i++) enabledAtLineStart[i] = triggers[i].IsEffectivelyEnabled;
         var slots = _slots is { } current && ReferenceEquals(current.Triggers, triggers) ? current : _slots = new StateSlots(triggers);
         for (var k = 0; k < triggers.Count; k++)
         {
             var trigger = triggers[k];
             if (ctx.StopProcessing) break;
-            if (trigger.Parent is null || !trigger.IsEffectivelyEnabled) continue;
+            if (trigger.Parent is null || !enabledAtLineStart[k] || !trigger.IsEffectivelyEnabled) continue;
             if (waitForOnly && !Trigger.IsWaitFor(trigger)) continue;
             // Not Guard(): a closure per trigger per line adds up (this loop runs for every line received).
             try

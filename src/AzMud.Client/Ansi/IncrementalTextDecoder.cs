@@ -100,7 +100,7 @@ public sealed class IncrementalTextDecoder
     }
 }
 
-/// <summary>Resolves encoding names used in profiles ("utf-8", "latin1", "cp1252", "cp437", ...).</summary>
+/// <summary>Resolves encoding names used in profiles ("utf-8", "gbk", "latin1", "cp1252", "cp437", ...).</summary>
 public static class TextEncodings
 {
     static TextEncodings() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -113,6 +113,8 @@ public static class TextEncodings
         switch (n)
         {
             case "utf8" or "utf-8": return Utf8;
+            // Chinese MUDs commonly announce/use GBK (code page 936); GB2312 is its subset and shares the code page.
+            case "gbk" or "gb2312": return TryCodePage(936);
             case "latin1" or "latin-1" or "iso-8859-1" or "iso8859-1": return Encoding.Latin1;
             // 7-bit ASCII would turn every byte above 127 into "?" (a room called -=]·Sn00bie HQ·[=- showed -=]?Sn00bie HQ?[=-).
             // cMUD's "ASCII" was the Windows ANSI code page: Windows-1252, ASCII for the bytes below 128.

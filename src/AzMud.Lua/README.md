@@ -272,7 +272,7 @@ local h = azmud.on("onLevel", function(level, class) ... end)          -- { name
 azmud.raise("onLevel", 10, "mage")
 azmud.off(h)
 ```
-Built-in events include `onConnect`, `onDisconnect`, `onGMCP` (package, json) and `gmcp.<Package>`.
+Built-in events include `onConnect`, `onDisconnect`, `onGMCP` (package, json), `gmcp.<Package>` and `onGA` (Telnet Go Ahead, no arguments).
 
 ### Transient timers
 ```lua

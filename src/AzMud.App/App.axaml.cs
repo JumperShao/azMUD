@@ -1,4 +1,5 @@
 using AzMud.App.Docking;
+using AzMud.App.Localization;
 using AzMud.App.Services;
 using AzMud.App.Session;
 using AzMud.App.Sound;
@@ -15,6 +16,9 @@ namespace AzMud.App;
 
 public partial class App : Application
 {
+    private NativeMenu? _appMenu;
+    private NativeMenu? _dockMenu;
+
     /// <summary>
     /// Creates sessions for profiles: real <see cref="ClientSessionFactory"/> sessions (the demo profile stays fake).
     /// </summary>
@@ -52,6 +56,9 @@ public partial class App : Application
             var window = new MainWindow();
             var windows = new WindowService(window, library);
             var vm = new MainWindowViewModel(library, SessionFactory, windows, ImportService, new JsonPreferencesStore());
+            // Interface language: load the saved preference before any window shows, then switch it live.
+            UiLanguage.Initialize(vm.Prefs.Get(Preferences.PreferenceCatalog.UiLanguageId, null));
+            UiLanguage.Attach(() => desktop.Windows);
             // The Claude assistant, when Claude Code is installed: looked for in the background (PATH, the login shell, the
             // usual install folders).
             vm.Claude = AzMud.App.Claude.ClaudeIntegration.CreateDefault();
@@ -61,12 +68,25 @@ public partial class App : Application
             vm.Prefs.Changed += (_, e) =>
             {
                 if (e.Profile is null) AppIcons.Apply(vm.Prefs.Get(Preferences.PreferenceCatalog.AppIconId, null));
+                if (e.Contains(Preferences.PreferenceCatalog.UiLanguageId))
+                    UiLanguage.Set(vm.Prefs.Get(Preferences.PreferenceCatalog.UiLanguageId, null));
+            };
+            UiLanguage.Changed += (_, _) =>
+            {
+                if (_appMenu is not null) UiLanguage.Localize(_appMenu);
+                if (_dockMenu is not null) UiLanguage.Localize(_dockMenu);
+                UiLanguage.ApplyToOpenWindows();
             };
             // "Prompt for password" asks Touch ID or the Mac's password (LocalAuthentication) where there is one.
             vm.SystemAuthenticator = MacLocalAuthentication.TryCreate();
-            NativeMenu.SetMenu(this, MainMenu.BuildApplicationMenu(vm));
+            _appMenu = MainMenu.BuildApplicationMenu(vm);
+            NativeMenu.SetMenu(this, _appMenu);
             // The Dock icon's menu: the recent sessions (azMUD's stand-in for cMUD's desktop session icons).
-            if (PlatformInfo.IsMacOS) NativeDock.SetMenu(this, MainMenu.BuildDockMenu(vm));
+            if (PlatformInfo.IsMacOS)
+            {
+                _dockMenu = MainMenu.BuildDockMenu(vm);
+                NativeDock.SetMenu(this, _dockMenu);
+            }
             // cMUD's WindowLeft/Top/Width/Height: the window opens where it was (RestoreWindow).
             WindowPlacement.Restore(window, vm.Prefs);
             window.Closing += (_, e) =>
@@ -110,12 +130,12 @@ public partial class App : Application
                     var control = Environment.GetEnvironmentVariable(DevControl.EnvironmentVariable);
                     if (tour is { Length: > 0 }) _ = DevScreenshotTour.RunAsync(desktop, window, vm, tour);
                     if (control is { Length: > 0 }) _ = DevControl.RunAsync(desktop, window, vm, control);
-                    // The splash screen, for SplashSeconds (a hidden preference; 0: none). Not over automated runs.
+                    // The splash screen, for SplashSeconds (hidden; 0: none), unless SkipDonatePrompt is on. Not over automated runs.
                     if (string.IsNullOrEmpty(tour) && string.IsNullOrEmpty(control))
                     {
                         // The first check a while after start-up, so it never competes with it; then every 12 hours.
                         updater.Start(TimeSpan.FromSeconds(30), TimeSpan.FromHours(12));
-                        var splash = SplashWindow.ShowFor(window, vm.Prefs.GetInt(Preferences.PreferenceCatalog.SplashSecondsId, null));
+                        var splash = SplashWindow.ShowFor(window, vm.Prefs);
                         // The first launch asks which app icon to use (once; Preferences changes it later), after the splash.
                         if (splash is null) AppIconPickerWindow.ShowIfNotAnswered(window, vm.Prefs);
                         else splash.Closed += (_, _) => AppIconPickerWindow.ShowIfNotAnswered(window, vm.Prefs);

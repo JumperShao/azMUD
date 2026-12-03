@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using AzMud.App.Docking;
+using AzMud.App.Localization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Recycling;
@@ -306,27 +307,26 @@ public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
     private NativeMenuItem BuildWindowMenu()
     {
         var minimize = new Avalonia.Input.KeyGesture(Avalonia.Input.Key.M, Avalonia.Input.KeyModifiers.Meta);
-        return new NativeMenuItem("Window")
-        {
-            Menu =
-            [
-                new NativeMenuItem("Minimize")
-                {
-                    Command = new CommunityToolkit.Mvvm.Input.RelayCommand(() => WindowState = WindowState.Minimized),
-                    Gesture = Session?.Shell.MacroTakesShortcut(minimize) == true ? null : minimize,
-                },
-                new NativeMenuItem("Zoom")
-                {
-                    Command = new CommunityToolkit.Mvvm.Input.RelayCommand(() =>
-                        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized),
-                },
-                new NativeMenuItemSeparator(),
-                new NativeMenuItem(MainOwner is SessionWindow ? "Session Window" : "Main Window")
-                {
-                    Command = new CommunityToolkit.Mvvm.Input.RelayCommand(() => MainOwner.Activate()),
-                },
-            ],
-        };
+        NativeMenu items =
+        [
+            new NativeMenuItem(UiLanguage.T("Minimize"))
+            {
+                Command = new CommunityToolkit.Mvvm.Input.RelayCommand(() => WindowState = WindowState.Minimized),
+                Gesture = Session?.Shell.MacroTakesShortcut(minimize) == true ? null : minimize,
+            },
+            new NativeMenuItem(UiLanguage.T("Zoom"))
+            {
+                Command = new CommunityToolkit.Mvvm.Input.RelayCommand(() =>
+                    WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized),
+            },
+            new NativeMenuItemSeparator(),
+            new NativeMenuItem(UiLanguage.T(MainOwner is SessionWindow ? "Session Window" : "Main Window"))
+            {
+                Command = new CommunityToolkit.Mvvm.Input.RelayCommand(() => MainOwner.Activate()),
+            },
+        ];
+        UiLanguage.Localize(items);
+        return new NativeMenuItem(UiLanguage.T("Window")) { Menu = items };
     }
 
     /// <summary>The session whose panel this window shows.</summary>

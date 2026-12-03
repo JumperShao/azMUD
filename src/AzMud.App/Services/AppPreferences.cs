@@ -60,6 +60,12 @@ public sealed class AppPreferences
     public bool ShowSessionsOnStartup { get; set; } = true;
 
     /// <summary>
+    /// Skip the splash screen with its donate buttons at startup. Hidden preference, written as a JSON boolean in azMUD.json;
+    /// false by default.
+    /// </summary>
+    public bool SkipDonatePrompt { get; set; }
+
+    /// <summary>
     /// The map panel was last shown (Tools › AutoMapper): a session without a saved layout starts with the map docked at the
     /// right. Each session's layout file remembers the rest.
     /// </summary>

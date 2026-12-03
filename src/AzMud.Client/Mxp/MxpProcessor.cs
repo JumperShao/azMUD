@@ -436,6 +436,11 @@ public sealed class MxpProcessor : ITextSink
         var file = Decode(a.GetValueOrDefault("fname"))?.Trim() ?? "";
         var url = Decode(a.GetValueOrDefault("url"))?.Trim();
         if (file.Length == 0 && string.IsNullOrEmpty(url)) return;
+        // Some MUDs advertise the PKUXKX fullme captcha with an <IMAGE> tag. Leave it out entirely (no placeholder,
+        // no download) so it cannot be mistaken for a normal picture; #PKU_FULLME remains the way to show it.
+        if (_options.BypassPkuxkxImage && url is not null &&
+            url.Contains("fullme", StringComparison.OrdinalIgnoreCase) &&
+            url.Contains("zmud", StringComparison.OrdinalIgnoreCase)) return;
         static int? Pixels(string? v) => int.TryParse(v?.Trim().TrimEnd('p', 'x', 'P', 'X'), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n > 0 ? Math.Min(n, 4096) : null;
         var image = new InlineImage(file, string.IsNullOrEmpty(url) ? null : url, a.GetValueOrDefault("t") is { Length: > 0 } t ? t.Trim() : null)
         {
@@ -643,7 +648,7 @@ public sealed class MxpProcessor : ITextSink
 
     private bool Allowed(string name, bool secure)
     {
-        if (secure) return true;
+        if (secure || _options.Loose) return true;
         if (_elements.TryGetValue(name, out var def)) return def.Open;
         return MxpElementInfo.Find(name)?.Open ?? false;
     }
@@ -855,9 +860,9 @@ public sealed class MxpProcessor : ITextSink
             if (!known || !Allowed(tag.Name, secure)) Literal(raw);
             return;
         }
-        if (_stack[index].Secure && !secure)
+        if (_stack[index].Secure && !secure && !_options.Loose)
         {
-            Literal(raw); // closing a secure element requires secure mode
+            Literal(raw); // closing a secure element requires secure mode (unless Loose MXP)
             return;
         }
         PopTo(index);

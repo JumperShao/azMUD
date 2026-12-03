@@ -57,6 +57,25 @@ internal static partial class CommandRegistrations
             else UiEvent(c, "ShowImage", path ?? "");
             return Flow.Normal;
         });
+        Reg("SHOWPIC", c =>
+        {
+            // No argument closes the picture window; a file argument shows it. The UI resolves the name against both
+            // the session's images folder (as MXP <IMAGE> does) and zScript's data directory, so keep the raw name and
+            // let the UI decide. Still reject names that escape the data directory for safety.
+            var name = c.HasValue(0) ? c.Text(0).Trim() : "";
+            if (name.Length > 0 && DataFile(c, name, anyExtension: true) is null) return Flow.Normal;
+            if (c.Ui is { } ui) ui.ShowPicture(name);
+            else UiEvent(c, "ShowPicture", name);
+            return Flow.Normal;
+        });
+        Reg("PKU_FULLME", c =>
+        {
+            var filename = c.Text(0).Trim();
+            if (filename.Length == 0) return Flow.Normal;
+            if (c.Ui is { } ui) ui.PkuFullme(filename);
+            else UiEvent(c, "PkuFullme", filename);
+            return Flow.Normal;
+        });
         Reg("LAUNCH", c =>
         {
             var commandLine = c.Text(0).Trim();

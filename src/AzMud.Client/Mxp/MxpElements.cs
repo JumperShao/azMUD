@@ -93,6 +93,20 @@ public sealed class MxpOptions
     public bool UnderlineLinks { get; set; } = true;
 
     /// <summary>
+    /// Loose MXP: interpret tags from servers that emit MXP markup without the Telnet handshake and without entering
+    /// secure mode. All known elements (including the secure ones such as &lt;SEND&gt; and &lt;H2&gt;) are allowed in
+    /// open mode, so the tags become links/formatting instead of showing literally. Off by default for standards
+    /// compliance; a server that really sends "&lt;...&gt;" as text may still be affected when this is on.
+    /// </summary>
+    public bool Loose { get; set; }
+
+    /// <summary>
+    /// Skip MXP &lt;IMAGE&gt; tags whose url contains both "fullme" and "zmud" (PKUXKX fullme captcha images). No
+    /// inline placeholder is emitted, so nothing is downloaded or drawn. Off by default.
+    /// </summary>
+    public bool BypassPkuxkxImage { get; set; }
+
+    /// <summary>
     /// The user's MXP preferences (underlined links, tags shown for debugging, elements switched off, the line tags'
     /// properties), read as text arrives; the session shares one between its interpreters. Null: none.
     /// </summary>

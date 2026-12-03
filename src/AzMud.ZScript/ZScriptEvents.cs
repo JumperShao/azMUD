@@ -46,7 +46,7 @@ public static class ZScriptEvents
     /// The other user-interface commands without a UI (else the <c>IClientUi</c> member of the same name): args = the
     /// <c>IClientUi</c> member (<c>OpenWindow</c>, <c>CloseWindow</c>, <c>ClearWindow</c>, <c>RedirectOutput</c>,
     /// <c>ExecuteInWindow</c>, <c>ExecuteInAllSessions</c>, <c>OpenSession</c>, <c>RenameWindow</c>, <c>FocusWindow</c>,
-    /// <c>LockAsync</c>, <c>EditSetting</c>, <c>SetFrozen</c>, <c>SetWordWrap</c>, <c>ShowImage</c>, <c>SetIconState</c>,
+    /// <c>LockAsync</c>, <c>EditSetting</c>, <c>SetFrozen</c>, <c>SetWordWrap</c>, <c>ShowImage</c>, <c>ShowPicture</c>, <c>SetIconState</c>,
     /// <c>LaunchProgram</c>, <c>LoadPackage</c>, <c>UnloadPackage</c>, <c>SetPackages</c>, <c>ShowDebugger</c>,
     /// <c>ShowHelp</c>, <c>SetSystemStyle</c>, <c>RemoveLines</c>), then its arguments as text.
     /// </summary>

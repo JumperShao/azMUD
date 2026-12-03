@@ -950,6 +950,19 @@ Pueblo: `DoPueblo` (Session › Emulation), `PuebloDetect` and `PuebloPopup` (th
 set `ClientSessionOptions.EnablePueblo`, `DetectPueblo` and `PuebloPopups`; a Pueblo `<xch_pane>` arrives as a `FRAME`
 tag, so it opens frames as MXP's does.
 
+`LooseMxp` (Session › Emulation, "Loose MXP (no handshake)", off by default) sets
+`ClientSessionOptions.LooseMxp` → `MxpOptions.Loose`: the MXP interpreter is mounted on connect without waiting for a
+Telnet handshake, and secure elements (`<SEND>`, `<H2>`, `<A>`, …) are allowed in open mode. It is for servers — notably
+Chinese MUDs — that emit raw MXP markup but neither negotiate MXP (option 91) nor send `ESC[1z` to enter secure mode;
+with it off those tags stay literal text. As with any MXP parsing, a server that intends `<...>` as plain text may be
+affected while it is on.
+
+`BypassPkuxkxMxpImage` (Session › Emulation, "BYPASS PKUXKX MXP IMAGE Show", off by default) sets
+`ClientSessionOptions.BypassPkuxkxMxpImage` → `MxpOptions.BypassPkuxkxImage`. When it is on, an MXP `<IMAGE>` tag
+whose `url` contains both `fullme` and `zmud` (the PKUXKX fullme captcha pictures, e.g.
+`http://fullme.pkuxkx.net/zmud/`) is skipped: no placeholder is inserted into the output, so nothing is downloaded or
+drawn. Other images and `#PKU_FULLME` are unaffected. Applies to the next connection.
+
 **Packages** (`PackageLoader`) — a profile can list extra `.pkg` (or XML/text export) files or library packages
 (`Profile.Options["azmud.packages"]`, managed in the package editor; the sessions dialog only lists them): each is read with AzMud.Import when the session
 opens and added as a module class named after the file, marked not-saved (so it never goes into the profile file,

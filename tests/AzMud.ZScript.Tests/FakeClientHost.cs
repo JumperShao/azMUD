@@ -961,6 +961,8 @@ public sealed class FakeUi : IClientUi
     public void SetFrozen(bool frozen) => Calls.Add("SetFrozen " + frozen);
     public void SetWordWrap(bool enabled, int column) => Calls.Add($"SetWordWrap {enabled} {column}");
     public void ShowImage(string? path) => Calls.Add("ShowImage " + (path is null ? "(close)" : Path.GetFileName(path)));
+    public void ShowPicture(string path) => Calls.Add("ShowPicture " + (string.IsNullOrEmpty(path) ? "(close)" : Path.GetFileName(path)));
+    public void PkuFullme(string filename) => Calls.Add("PkuFullme " + filename);
     public void SetIconState(int state) => Calls.Add("SetIconState " + state);
     public string? ClipboardText { get => Clipboard; set => Clipboard = value; }
 

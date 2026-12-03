@@ -238,6 +238,27 @@ public sealed class UiCommandTests : ScriptTestBase, IDisposable
     }
 
     [Fact]
+    public void ShowPic_ShowsAnImageInsideTheDataDirectory()
+    {
+        var ui = UseUi();
+        File.WriteAllText(Path.Combine(Path.GetTempPath(), "azmud-showpic.png"), "x");
+        Run("#SHOWPIC azmud-showpic.png");
+        Assert.Equal(["ShowPicture azmud-showpic.png"], ui.Calls);
+        Run("#SHOWPIC");
+        Assert.Equal(["ShowPicture azmud-showpic.png", "ShowPicture (close)"], ui.Calls);
+        Run("#SHOWPIC ../../etc/passwd");
+        Assert.Contains(Host.Errors, e => e.Contains("inside the data directory"));
+    }
+
+    [Fact]
+    public void PkuFullme_PassesTheFilenameToTheUi()
+    {
+        var ui = UseUi();
+        Run("#PKU_FULLME 1796092866859753");
+        Assert.Equal(["PkuFullme 1796092866859753"], ui.Calls);
+    }
+
+    [Fact]
     public void UiCommandsWithoutAUiRaiseTheUiEvent()
     {
         Run("#FREEZE;#NAME tank");

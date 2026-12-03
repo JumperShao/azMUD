@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Security;
 using AzMud.App.Controls;
 using AzMud.App.Scripting;
 using AzMud.App.Services;
@@ -137,6 +138,133 @@ public sealed partial class SessionViewModel
         Image = null;
         ImageCaption = "";
         old?.Dispose();
+    }
+
+    /// <summary>#SHOWPIC file: loads the image and shows it in its own floating window; no file closes that window.</summary>
+    public void ShowPicture(string source)
+    {
+        if (string.IsNullOrWhiteSpace(source)) Shell.Windows.ClosePictureWindow();
+        else _ = ShowPictureAsync(source);
+    }
+
+    private PkuCaptcha? _pkuCaptcha;
+
+    /// <summary>
+    /// #PKU_FULLME filename: puts the first PKUXKX (北侠) verification picture into the output as an inline MXP image
+    /// at the current position, with the client's MXP image loader doing the download. The other three are fetched
+    /// normally and joined into one under the session's images folder. The joined picture is not opened automatically:
+    /// the user decides whether and when to show it with #SHOWPIC. Status lines go through #SAY so triggers and #GAG
+    /// can act on them.
+    /// </summary>
+    public void PkuFullme(string filename)
+    {
+        if (string.IsNullOrWhiteSpace(filename)) return;
+        _ = PkuFullmeAsync(filename.Trim());
+    }
+
+    private async Task PkuFullmeAsync(string filename)
+    {
+        try
+        {
+            var images = Path.Combine(ProfileDirectory, "images");
+            _pkuCaptcha ??= new PkuCaptcha();
+
+            void Finish(PkuCaptcha.Result result)
+            {
+                // The joined picture stays on disk: opening it is the user's job (#SHOWPIC).
+                SayStatus($"fullme {filename}: saved {result.SavedPath}");
+                foreach (var error in result.Errors) SayStatus($"  {error}", error: true);
+            }
+
+            if (ImageDownloadsAllowed)
+            {
+                // Only the small robot.php page is fetched here. Its real picture URL goes straight to #MXP,
+                // which inserts the <IMAGE> placeholder at the current output position at once and lets the
+                // MXP image loader download the picture in the background.
+                var url = await _pkuCaptcha.ResolveImageUrlAsync(filename);
+                if (url is not null) ShowInlineMxpUrl(url);
+                else SayStatus($"fullme {filename}: could not resolve the first picture URL", error: true);
+
+                Finish(await _pkuCaptcha.DownloadAsync(filename, images));
+            }
+            else
+            {
+                // MXP cannot fetch remote URLs while DownloadImage is off: download the first picture locally and
+                // show that file through #MXP instead. The callback runs on a thread-pool continuation.
+                var result = await _pkuCaptcha.DownloadAsync(filename, images, 4, (index, path) =>
+                {
+                    if (index == 0) Dispatcher.UIThread.Post(() => ShowInlineMxpImage(path));
+                });
+                Finish(result);
+            }
+        }
+        catch (Exception ex)
+        {
+            SayStatus($"fullme {filename}: {ex.Message}", error: true);
+        }
+    }
+
+    /// <summary>
+    /// Prints a #PKU_FULLME status line through #SAY, so line triggers (including #GAG) see it; the styling stays the
+    /// same as other azMUD local messages. Without a client there is no trigger pipeline to run.
+    /// </summary>
+    private void SayStatus(string text, bool error = false)
+    {
+        if (Client?.Client is { } client)
+            client.Say(new StyledLine(text, error ? LocalErrorStyle : LocalStyle) { IsLocal = true });
+        else LocalLine(text, error);
+    }
+
+    /// <summary>
+    /// Inserts a remote picture URL as an inline MXP image at the current output position (#MXP). The client's image
+    /// loader fetches the URL; the placeholder stays where the tag was even when more text arrives.
+    /// </summary>
+    private void ShowInlineMxpUrl(string url) =>
+        Client?.Client?.ShowMxp($"<IMAGE url=\"{SecurityElement.Escape(url)}\">");
+
+    /// <summary>
+    /// Displays an already-downloaded captcha inside the output line, using the same path as #MXP / MXP &lt;IMAGE&gt;.
+    /// Used when DownloadImage is off, so MXP can only show a local file.
+    /// </summary>
+    private void ShowInlineMxpImage(string path)
+    {
+        var file = SecurityElement.Escape(Path.GetFileName(path));
+        Client?.Client?.ShowMxp($"<IMAGE fname=\"{file}\">");
+    }
+
+    /// <summary>As <see cref="ShowPicture"/>; completes when the image is shown (or failed).</summary>
+    public async Task<bool> ShowPictureAsync(string source)
+    {
+        source = source.Trim();
+        try
+        {
+            var resolved = ResolvePictureSource(source);
+            var bitmap = await ImageLoader.LoadAsync(resolved);
+            var caption = Uri.TryCreate(resolved, UriKind.Absolute, out var u) && !u.IsFile ? u.ToString() : Path.GetFileName(resolved);
+            Shell.Windows.ShowPictureWindow(bitmap, caption, resolved);
+            return true;
+        }
+        catch (ImageLoadException ex)
+        {
+            StatusText = ex.Message;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Resolves a #SHOWPIC name with the same rules as MXP &lt;IMAGE&gt;: an absolute path or http(s) URL, or a file in
+    /// the session's <c>images/</c> folder (optionally under its <c>T</c> subfolder), the session folder, and finally
+    /// zScript's <c>data/</c> directory for compatibility. Keeps #SHOWPIC and MXP images pointing at the same files.
+    /// </summary>
+    internal string ResolvePictureSource(string source)
+    {
+        // SessionImages.Resolve covers absolute paths, http(s) URLs, images/[T]/ and the session folder.
+        var fromSession = InlineImages.Resolve(new InlineImage(source));
+        if (fromSession is not null) return fromSession;
+        // Compatibility: a plain name (or relative path) in the zScript data directory.
+        var data = Path.GetFullPath(source, Client?.Scripting?.DataDirectory ?? AppPaths.Home);
+        if (File.Exists(data)) return data;
+        return source; // let ImageLoader report the missing file
     }
 
     private void OnMxpTag(object? sender, MxpTagEventArgs tag)

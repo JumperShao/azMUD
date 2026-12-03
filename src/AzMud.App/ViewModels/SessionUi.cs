@@ -170,6 +170,10 @@ internal sealed class SessionUi(SessionViewModel owner, ClientMudSession session
 
     public void ShowImage(string? path) => OnUi(() => owner.ShowImage(path));
 
+    public void ShowPicture(string path) => OnUi(() => owner.ShowPicture(path));
+
+    public void PkuFullme(string filename) => OnUi(() => owner.PkuFullme(filename));
+
     public void SetIconState(int state) => OnUi(() =>
     {
         owner.IconState = state is >= 1 and <= 4 ? state : 1;

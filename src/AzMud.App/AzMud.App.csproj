@@ -43,6 +43,8 @@
     <EmbeddedResource Include="..\..\docs\reference\zmud-mapper.md" LogicalName="Help.zmud-mapper.md" />
     <!-- The Lua API, for Claude's get_reference only (Claude/ClaudeReference.cs). -->
     <EmbeddedResource Include="..\AzMud.Lua\README.md" LogicalName="Claude.lua-api.md" />
+    <!-- The Simplified Chinese interface language pack (Localization/UiLanguage.cs). -->
+    <EmbeddedResource Include="Localization\zh-CN.txt" LogicalName="Localization.zh-CN.txt" />
     <!-- Spell checking off macOS: Hunspell with SCOWL's en_US dictionary (licence: Spelling/Dictionaries/LICENSE-en_US.txt). -->
     <EmbeddedResource Include="Spelling\Dictionaries\en_US.dic" LogicalName="Spelling.en_US.dic" />
     <EmbeddedResource Include="Spelling\Dictionaries\en_US.aff" LogicalName="Spelling.en_US.aff" />

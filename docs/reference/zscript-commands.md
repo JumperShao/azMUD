@@ -2138,6 +2138,50 @@ Entry layout:
 
 **Examples:** `#IM image.gif`, `#IM`
 
+### #SHOWPIC
+
+> azMUD extension (not in cMUD's command table).
+
+**Syntax:** `#SHOWPIC [filename]`
+
+- **Min. abbreviation:** `#SHOWPIC`
+- **Params:** p1 `String` (optional) — the image file; a name in the session's `images/` folder (as with MXP `<IMAGE>`), a path in the data directory, or an http(s) URL. Omit it to close the picture window.
+- **DB summary:** Show an image in its own floating window.
+
+**Semantics**
+
+- Loads the image file (BMP, GIF, JPG, PNG, ...) and shows it in a separate, borderless floating window. Name resolution is the same as MXP `<IMAGE>` (`SessionImages.Resolve`): an absolute path or http(s) URL, or a file under the session's `images/` folder (optionally its `T` subfolder) or the session folder; a plain name falling back to zScript's data directory for compatibility. `DownloadImage` governs URL downloads.
+- With no argument, closes the picture window (if one is open).
+- The window is sized to the image, can be dragged with the mouse from anywhere on it, and closes on a double-click or Escape.
+- Only one picture window exists at a time: each `#SHOWPIC` reuses it, swapping in the new image and resizing the window to that image (the previous bitmap is released). Every call also brings the window to the front.
+- The window's last position is remembered (also across restarts), so it reopens where it was last dragged. Showing or updating it does not take the keyboard focus from the input line.
+- **Mouse wheel:** scrolling over the window cycles through the newest 10 image files **whose name (without the extension) ends in `_4`** in that picture's directory, e.g. `1796092866859753_4.jpg` (oldest to newest, wrapping around). Single captcha tiles (`_1`..`_3`) and other images are skipped. Scroll down for the next, up for the previous. If the current picture is such a file and older than those 10, it is used as the 10th entry, so cycling starts from the image on screen; a current file without the `_4` suffix is not added. Each switch resizes the window to the new image and does not steal the input focus. URL images have no local directory and cannot be cycled. Only common image extensions (png, jpg, jpeg, gif, bmp, webp) are included.
+- Unlike `#IMAGE` (which is a pane over the output), this is an independent window.
+
+**Examples:** `#SHOWPIC map.png`, `#SHOWPIC` (close)
+
+### #PKU_FULLME
+
+> azMUD extension (not in cMUD's command table).
+
+**Syntax:** `#PKU_FULLME filename`
+
+- **Min. abbreviation:** `#PKU_FULLME`
+- **Params:** p1 `String` (required) — the numeric `filename` from a PKUXKX (北侠) `fullme` URL, e.g. `1796092866859753` from `http://fullme.pkuxkx.net/robot.php?filename=1796092866859753`.
+- **DB summary:** Download and join the PKUXKX fullme verification pictures.
+
+**Semantics**
+
+- Requests `http://fullme.pkuxkx.net/robot.php?filename=<filename>`, reads the small returned page and extracts the captcha id between `/b2evo_captcha_tmp` and `.jpg`. The page URL itself is HTML, not a picture: the id is needed to build the real `.jpg` URL.
+- The first picture is handed to `#MXP` as `<IMAGE url="http://fullme.pkuxkx.net/b2evo_captcha_tmp<id>.jpg">`. The placeholder is inserted at the current output position at once, and the app's MXP image loader downloads the picture in the background — the same rendering and download path as a MUD-sent `<IMAGE>`, so later text is appended after it. No local copy is written for this picture.
+- The other 3 pictures use the original flow: each page request yields a fresh id; they are saved as `<filename>_1.jpg` .. `_3.jpg`, padded with blank tiles when missing, joined side by side or stacked (whichever fits the overall shape) with a 5-pixel black gap, and saved as `<filename>_4.png` in the session's `images/` folder.
+- The joined picture is **not** opened automatically — use `#SHOWPIC <filename>_4.png` (or the full saved path printed in the status line) when you want to see it. The first picture above is still inserted inline at the current output position.
+- The completion/error messages are emitted through `#SAY`, so triggers and `#GAG` can match them (e.g. `#GA {fullme *: saved *}`).
+- `DownloadImage` off: MXP is not allowed to fetch remote URLs, so the first picture is downloaded locally as `<filename>_0.jpg` and shown through `<IMAGE fname="...">` instead. With `MXPDebug` on, the injected tag itself is also displayed, as with any other MXP tag.
+- Command names may contain underscores, so `#PKU_FULLME` can be typed and abbreviated like other commands.
+
+**Example:** `#PKU_FULLME 1796092866859753` then `#SHOWPIC 1796092866859753_4.png` if you want the joined image in the floating window.
+
 ### #INPUT
 
 **Syntax:** `#IN string [highlight]`

@@ -80,7 +80,11 @@ public static class McpBridge
     public static string? DotnetRoot()
     {
         if (Environment.GetEnvironmentVariable("DOTNET_ROOT") is { Length: > 0 } set) return set;
+        // In the packaged app (self-contained, and single-file for Windows) Location is empty: that is the "null" case
+        // below, not an error. Only a framework-dependent development build has a .NET runtime directory to find.
+#pragma warning disable IL3000 // Assembly.Location is empty by design in a single-file app
         var runtime = Path.GetDirectoryName(typeof(object).Assembly.Location); // …/shared/Microsoft.NETCore.App/<version>
+#pragma warning restore IL3000
         if (string.IsNullOrEmpty(runtime)) return null;
         var framework = Directory.GetParent(runtime);
         if (framework is null || !string.Equals(framework.Name, "Microsoft.NETCore.App", StringComparison.OrdinalIgnoreCase)) return null;
@@ -96,7 +100,9 @@ public static class McpBridge
         var process = Environment.ProcessPath ?? "azMUD";
         var name = Path.GetFileNameWithoutExtension(process);
         if (string.Equals(name, "dotnet", StringComparison.OrdinalIgnoreCase))
+#pragma warning disable IL3000 // this branch is a development build run under `dotnet`, never a published single-file exe
             return (process, [typeof(McpBridge).Assembly.Location]);
+#pragma warning restore IL3000
         return (process, []);
     }
 }

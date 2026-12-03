@@ -1,12 +1,15 @@
+using System.Globalization;
 using AzMud.App.Services;
 using AzMud.App.ViewModels;
 using AzMud.Core.Scripting;
 using Profile = AzMud.Core.Model.Profile;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using AvaloniaApplication = Avalonia.Application;
 
 namespace AzMud.App.Views;
@@ -15,6 +18,13 @@ namespace AzMud.App.Views;
 public sealed partial class WindowService(Window owner, ProfileLibrary library) : IWindowService, IScriptDialogService
 {
     private readonly Dictionary<object, Window> _open = new();
+
+    // #SHOWPIC keeps a single reused window: its last position is remembered across calls and app restarts.
+    private PictureWindow? _pictureWindow;
+    private string? _picturePath; // resolved path of the picture currently shown; the seed for wheel cycling
+    private int _cycling; // 0 = idle, 1 = a wheel-triggered load is in flight (ignore rapid repeated scrolls)
+    private const string PicturePositionKey = "azmud.showpic.position";
+    private static readonly string[] PictureExtensions = [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"];
 
     /// <summary>
     /// The owner of dialogs and pickers: the active session's own window while it is torn off (the dialog belongs to that
@@ -202,6 +212,169 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
         room.ActivateRequested += window.Activate;
         window.Closed += (_, _) => room.WindowClosed();
         window.Show(MapperOwner());
+    }
+
+    /// <summary>
+    /// #SHOWPIC: one reused, borderless window sized to the image (drag to move, double-click to close). A later call
+    /// swaps the picture in the same window, resizes it and restores its last position without stealing the focus.
+    /// Mouse-wheel scroll over the window cycles through the newest joined (_4) images in the same directory.
+    /// </summary>
+    public void ShowPictureWindow(Avalonia.Media.Imaging.Bitmap bitmap, string caption, string? sourcePath = null)
+    {
+        // Showing/activating a window normally takes the keyboard focus. Remember what had it and give it back
+        // afterwards, so a command typed into the input line (or a trigger fired while typing) is not interrupted.
+        var focused = Owner.FocusManager?.GetFocusedElement();
+        _picturePath = sourcePath;
+
+        if (_pictureWindow is { } existing)
+        {
+            existing.SetPicture(bitmap, caption);
+        }
+        else
+        {
+            var window = new PictureWindow(bitmap, caption, ReadPicturePosition());
+            window.PositionCallback = SavePicturePosition;
+            window.WheelCallback = delta => _ = CyclePictureAsync(delta);
+            window.Closed += (_, _) => { _pictureWindow = null; _picturePath = null; };
+            _pictureWindow = window;
+            // Show() without an owner keeps this a truly independent floating window. Showing it as owned makes the
+            // platform relocate it relative to the main window on open, which loses the remembered position.
+            window.Show();
+        }
+
+        // The picture window is independent (no owner), so the main window can cover it. Bring it to the front on
+        // every #SHOWPIC so a new picture is always visible even if the window was previously behind the main one.
+        // Activate() may grab focus; the restore below puts it back on the input line.
+        _pictureWindow.Activate();
+
+        if (focused is not null) Dispatcher.UIThread.Post(() => focused.Focus());
+    }
+
+    /// <summary>#SHOWPIC without an argument: closes the single reused picture window (its Closed handler saves the position).</summary>
+    public void ClosePictureWindow() => _pictureWindow?.Close();
+
+    /// <summary>
+    /// Builds the list a wheel scroll cycles through: the newest 10 image files whose name (without the extension)
+    /// ends in <c>_4</c> in the current picture's directory, in oldest-to-newest order. If such a current file is not
+    /// among those 10, it is used as the 10th entry (so scrolling starts from the picture currently on screen). A
+    /// current file without the <c>_4</c> suffix is not added: only joined pictures are cycled. A URL or a directory
+    /// with no matching local images yields an empty list.
+    /// </summary>
+    internal static IReadOnlyList<string> BuildPictureCycle(string? currentPath)
+    {
+        if (string.IsNullOrWhiteSpace(currentPath)) return [];
+        if (Uri.TryCreate(currentPath, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https") return [];
+
+        string full;
+        try { full = Path.GetFullPath(currentPath); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return []; }
+        var dir = Path.GetDirectoryName(full);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return [];
+
+        var images = new List<string>();
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(dir))
+            {
+                if (IsJoinedPicture(file))
+                    images.Add(Path.GetFullPath(file));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+
+        // Newest last; keep only the 10 most recent, preserving oldest -> newest order for intuitive cycling.
+        var cycle = images
+            .OrderBy(f => SafeLastWrite(f))
+            .ThenBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .TakeLast(10)
+            .ToList();
+
+        var current = Path.GetFullPath(full);
+        if (!cycle.Any(f => string.Equals(f, current, StringComparison.OrdinalIgnoreCase)))
+        {
+            // Only joined pictures are cycled. A different file (e.g. a single _1.._3 captcha tile) is just the
+            // starting point, never a wheel entry.
+            if (!IsJoinedPicture(current)) return cycle;
+            // The current file is older than the newest 10: prepend the 9 newest neighbours and append it as #10.
+            var result = cycle.TakeLast(9).ToList();
+            result.Add(current);
+            return result;
+        }
+        return cycle;
+    }
+
+    /// <summary>An image whose name (without the extension) ends in <c>_4</c>, e.g. <c>123456_4.jpg</c>.</summary>
+    private static bool IsJoinedPicture(string path) =>
+        PictureExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase) &&
+        Path.GetFileNameWithoutExtension(path).EndsWith("_4", StringComparison.Ordinal);
+
+    private static DateTime SafeLastWrite(string path)
+    {
+        try { return File.GetLastWriteTimeUtc(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return DateTime.MinValue; }
+    }
+
+    /// <summary>Loads the neighbouring picture on a wheel scroll and swaps it into the reused window (resizing it).</summary>
+    private async Task CyclePictureAsync(int step)
+    {
+        var window = _pictureWindow;
+        var currentPath = _picturePath;
+        if (window is null || currentPath is null) return;
+        if (Interlocked.Exchange(ref _cycling, 1) == 1) return; // a load is already running; ignore extra wheel notches
+
+        try
+        {
+            var cycle = BuildPictureCycle(currentPath);
+            if (cycle.Count < 2) return;
+
+            var current = Path.GetFullPath(currentPath);
+            var index = -1;
+            for (var i = 0; i < cycle.Count; i++)
+            {
+                if (string.Equals(cycle[i], current, StringComparison.OrdinalIgnoreCase)) { index = i; break; }
+            }
+            if (index < 0) index = cycle.Count - 1;
+            var next = (index + step + cycle.Count) % cycle.Count;
+            var path = cycle[next];
+            if (string.Equals(path, current, StringComparison.OrdinalIgnoreCase)) return;
+
+            var bitmap = await ImageLoader.LoadAsync(path).ConfigureAwait(false);
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                // The window may have been closed while the image was loading; don't leak the decoded bitmap.
+                if (!ReferenceEquals(_pictureWindow, window)) { bitmap.Dispose(); return; }
+                _picturePath = path;
+                window.SetPicture(bitmap, Path.GetFileName(path));
+            });
+        }
+        catch (ImageLoadException)
+        {
+            // A broken/unreadable neighbour: keep showing the current picture.
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _cycling, 0);
+        }
+    }
+
+    private PixelPoint? ReadPicturePosition()
+    {
+        if (owner.DataContext is not MainWindowViewModel shell) return null;
+        if (!shell.Preferences.Values.TryGetValue(PicturePositionKey, out var saved)) return null;
+        var parts = saved.Split(',');
+        return parts.Length == 2
+               && int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var x)
+               && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var y)
+            ? new PixelPoint(x, y)
+            : null;
+    }
+
+    private void SavePicturePosition(PixelPoint p)
+    {
+        if (owner.DataContext is not MainWindowViewModel shell) return;
+        shell.Preferences.Values[PicturePositionKey] =
+            $"{p.X.ToString(CultureInfo.InvariantCulture)},{p.Y.ToString(CultureInfo.InvariantCulture)}";
+        shell.SavePreferences();
     }
 
     public async Task ShowMessageAsync(string title, string message)

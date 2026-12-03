@@ -45,6 +45,59 @@ public class ClientSessionTests
     }
 
     [Fact]
+    public void Ga_raises_onGA_event_but_eor_does_not()
+    {
+        var h = new SessionHarness();
+        h.Profile.Root.Add(new EventSetting { EventName = "onGA", Script = "ga" });
+        var raised = new List<ScriptEventArgs>();
+        h.Session.EventRaised += (_, e) => raised.Add(e);
+
+        h.Receive(B("<100hp> ", IAC, GA));
+        Assert.Equal("onGA", Assert.Single(raised).Name);
+        Assert.Empty(raised[0].Args);
+        Assert.Contains("ga", h.Engine.Executed);
+
+        // A bare GA (no prompt text) still raises it.
+        h.Receive(B(IAC, GA));
+        Assert.Equal(2, raised.Count(e => e.Name == "onGA"));
+
+        // EOR marks a prompt but is not a GA.
+        h.Receive(B("<100hp> ", IAC, TelnetCommand.EOR));
+        Assert.Equal(2, raised.Count(e => e.Name == "onGA"));
+    }
+
+    [Fact]
+    public void StripGaPromptMarker_removes_the_marker_before_prompt_processing()
+    {
+        var h = new SessionHarness(options: new ClientSessionOptions { Telnet = { StripGaPromptMarker = true } });
+        h.Profile.Root.Add(new EventSetting { EventName = "onGA", Script = "ga" });
+        h.AddTrigger("^<100hp> $", "seen", TriggerFlags.OnPrompt);
+
+        h.Receive(B("<100hp> > ", IAC, GA));
+        Assert.Equal("<100hp> ", h.Prompts.Single()!.Text);
+        Assert.Contains("seen", h.Engine.Executed); // triggers see the stripped text too
+        Assert.Contains("ga", h.Engine.Executed);
+
+        h.Receive("\r\n");
+        Assert.Equal(["<100hp> "], h.Texts);
+    }
+
+    [Fact]
+    public void StripGaPromptMarker_handles_split_packets_and_a_bare_marker()
+    {
+        var h = new SessionHarness(options: new ClientSessionOptions { Telnet = { StripGaPromptMarker = true } });
+        h.Receive(B("<100hp> > "));
+        h.Receive(B(IAC, GA));
+        Assert.Equal("<100hp> ", h.Prompts.Single()!.Text);
+
+        var bare = new SessionHarness(options: new ClientSessionOptions { Telnet = { StripGaPromptMarker = true } });
+        bare.Receive(B("> ", IAC, GA));
+        Assert.Empty(bare.Prompts);
+        bare.Receive("\r\n");
+        Assert.DoesNotContain("> ", bare.Texts);
+    }
+
+    [Fact]
     public void Prompt_triggers_fire_on_prompts_and_not_again_when_the_line_completes()
     {
         var h = new SessionHarness();

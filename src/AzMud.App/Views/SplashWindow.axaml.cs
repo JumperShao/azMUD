@@ -1,3 +1,4 @@
+using AzMud.App.Preferences;
 using AzMud.Client.Telnet;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -121,6 +122,15 @@ public partial class SplashWindow : Window
         splash.Show(owner);
         return splash;
     }
+
+    /// <summary>
+    /// Shows the splash for startup: the hidden <c>SkipDonatePrompt</c> preference (set in azMUD.json) suppresses it,
+    /// otherwise <c>SplashSeconds</c> gives how long it stays. As above, nothing shows when the duration is 0 or less.
+    /// </summary>
+    public static SplashWindow? ShowFor(Window owner, PreferenceService prefs) =>
+        ShowFor(owner, prefs.GetBool(PreferenceCatalog.SkipDonatePromptId, null)
+            ? 0
+            : prefs.GetInt(PreferenceCatalog.SplashSecondsId, null));
 
     private void Donate(string url, RoutedEventArgs e)
     {

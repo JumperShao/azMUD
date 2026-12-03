@@ -35,7 +35,8 @@ namespace AzMud.Client;
 /// <para><b>Built-in script events</b> (<see cref="RaiseEvent"/>; handled by <see cref="EventSetting"/> settings and
 /// <see cref="EventRaised"/>): <c>onConnect</c> (window/profile name, host, reconnect flag "0"/"1", as in cMUD);
 /// <c>onDisconnect</c> (reason); <c>onGMCP</c> (package, json) and
-/// <c>gmcp.&lt;Package&gt;</c> (package, json); <c>onMSDP</c> (variable, json); <c>onMSSP</c>.</para>
+/// <c>gmcp.&lt;Package&gt;</c> (package, json); <c>onMSDP</c> (variable, json); <c>onMSSP</c>;
+/// <c>onGA</c> (no arguments, on IAC GA only — IAC EOR still only marks a prompt).</para>
 /// </remarks>
 public sealed partial class ClientSession : IClientHost, IAsyncDisposable
 {
@@ -412,6 +413,10 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         _telnet = CreateTelnet(connection.IsSecure);
         _decoder = new IncrementalTextDecoder(Encoding = TextEncodings.Resolve(Profile.Encoding), Options.Latin1Fallback);
         DeactivateMxp();
+        // Loose MXP: servers that emit MXP markup without the Telnet handshake never reach the paths in
+        // CreateTelnet that activate it. Mount it up front so those tags are parsed from the very first byte;
+        // a normal handshake (if any) is idempotent because ActivateMxp is a no-op when already active.
+        if (Options.LooseMxp) ActivateMxp();
         _parser.ResetStyle();
         _parser.ResetScreen(); // a new terminal: no scroll region, the main screen
         ResetGmcp();
@@ -521,7 +526,11 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     {
         var t = new TelnetSession(TelnetOptionsFor(Profile), secure);
         t.DataReceived += OnTelnetData;
-        t.PromptMarkerReceived += _ => HandlePrompt(marker: true);
+        t.PromptMarkerReceived += command =>
+        {
+            HandlePrompt(marker: true);
+            if (command == TelnetCommand.GA) RaiseEvent("onGA");
+        };
         t.EchoChanged += serverEchoes =>
         {
             if (IsPasswordMode == serverEchoes) return;
@@ -654,6 +663,8 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             ClientVersion = Options.Telnet.ClientVersion,
             Palette = Options.Ansi.Palette,
             Display = Options.Mxp,
+            Loose = Options.LooseMxp,
+            BypassPkuxkxImage = Options.BypassPkuxkxMxpImage,
         });
         m.Reply += text => SendRaw(text + "\r\n");
         m.TagReceived += OnMxpTag;

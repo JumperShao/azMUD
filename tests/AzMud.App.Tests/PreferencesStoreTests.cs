@@ -53,6 +53,21 @@ public class PreferencesStoreTests
     }
 
     [Fact]
+    public void SkipDonatePrompt_is_a_json_boolean_defaulting_to_false()
+    {
+        using var dir = new TempDir();
+        var path = dir.File("preferences.json");
+        var store = new JsonPreferencesStore(path);
+        Assert.False(store.Load().SkipDonatePrompt); // no file: the default
+
+        File.WriteAllText(path, """{ "Version": 4, "SkipDonatePrompt": true }""");
+        Assert.True(store.Load().SkipDonatePrompt);
+
+        File.WriteAllText(path, """{ "Version": 4 }""");
+        Assert.False(store.Load().SkipDonatePrompt); // an older file without the key
+    }
+
+    [Fact]
     public void Load_PartialUnknownAndBrokenFiles()
     {
         using var dir = new TempDir();

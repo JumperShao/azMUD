@@ -42,6 +42,16 @@ public interface IWindowService
     /// </summary>
     void ShowRoomProperties(RoomPropertiesViewModel room);
 
+    /// <summary>
+    /// #SHOWPIC: shows a bitmap in its own borderless floating window, sized to the image, dragged with the mouse and
+    /// closed on double-click. <paramref name="sourcePath"/> is the resolved image path, used to cycle through the
+    /// newest images in the same directory on mouse-wheel scroll. The window owns the bitmap and disposes it when closed.
+    /// </summary>
+    void ShowPictureWindow(Avalonia.Media.Imaging.Bitmap bitmap, string caption, string? sourcePath = null) { }
+
+    /// <summary>#SHOWPIC without an argument: closes the picture window if one is open.</summary>
+    void ClosePictureWindow() { }
+
     Task ShowMessageAsync(string title, string message);
 
     /// <summary>The app icon picker over the window in front, with <paramref name="current"/> selected: the icon picked, or null.</summary>

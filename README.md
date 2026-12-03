@@ -62,11 +62,14 @@ The packages are self-contained: users don't need .NET. Everything goes to the g
 |---|---|---|
 | `build/macos-signing.sh` | a stable local code-signing identity (`create`, `show`, `delete`) that `package-macos.sh` uses | macOS |
 | `build/package-macos.sh` | `azMUD.app` and `azMUD-<v>-macos-universal.dmg` (Apple Silicon + Intel); `--per-arch` builds `-arm64.dmg` and `-x64.dmg` instead, `--zip` adds a zip | macOS (needs `codesign`, `lipo`, `hdiutil`) |
-| `pwsh build/package-windows.ps1` | `azMUD-<v>-win-x64.zip`, `azMUD-<v>-win-arm64.zip` (a folder with `azMUD.exe`) | Windows, or PowerShell 7 on macOS/Linux |
+| `pwsh build/package-windows.ps1` | `azMUD-<v>-win-x64.zip`, `azMUD-<v>-win-arm64.zip` (a folder with `azMUD.exe` and only the native libraries it loads) | Windows, or PowerShell 7 on macOS/Linux |
 | `build/package-linux.sh` | `azMUD-<v>-linux-x64.tar.gz`, `azMUD-<v>-linux-arm64.tar.gz` (`app/azmud`, `azmud.desktop`, icons and `install.sh`); `--appimage` also builds an AppImage when `appimagetool` is installed | Linux or macOS |
 
 Every script takes `--version`/`-Version`, `--no-r2r`/`-NoReadyToRun` and `--no-trim`/`-NoTrim`. Each checks that
-the Lua, Skia, HarfBuzz, SQLite and .NET runtime native libraries are in the output for the right architecture. The macOS script also takes
+the Lua, Skia, HarfBuzz, SQLite and .NET runtime native libraries are in the output for the right architecture (in the
+Windows package the .NET runtime is bundled into `azMUD.exe`). The Windows script publishes **single-file** by default:
+all managed assemblies go into `azMUD.exe`, leaving only the handful of native libraries beside it; `-NoSingleFile`
+keeps the older folder with one loose DLL per dependency. The macOS script also takes
 `--smoke-test [seconds]`. It starts the finished app with `--loopback` (both slices of a universal app; the Intel
 one under Rosetta) and checks three things: the app stays up, `liblua54`, `libSkiaSharp`, `libHarfBuzzSharp`,
 `libAvaloniaNative` and `libcoreclr` are loaded from inside the bundle, and stderr has no exceptions.
