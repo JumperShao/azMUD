@@ -84,6 +84,24 @@ The look of the output is spread over a few pages:
 
 **ANSI Colors** sets the sixteen foreground and eight background colours the MUD's ANSI codes use. **Styles › Schemes** is azMUD's own page for colour schemes: pick one, or save the colours shown under a name with **Save as Scheme**.
 
+### Command echo style
+
+**Session › Prompt › Command echo format** lets you style the line azMUD echoes when you send a command. Leave it empty for the plain echo (the command in the command colour, after the prompt as usual). Otherwise it is a template:
+
+```
+<cyan>></> %command <gray>[%time]</>
+```
+
+`%command` is what you typed, `%time` is the current time in the **TimeFormat** format (`hh:nn:ss` by default), and `%%` is a literal `%`. Colour tags apply to the text after them: `<red>`, `<cyan>`, `<white>`, `<yellow>`, `<gray>`, `<brightred>`, `<#RRGGBB>`, `<b>`, `<i>`, `<u>`, `<s>`, `<on blue>`, and `</>` to reset. The example above echoes `> look [12:34:56]` with a cyan `>`, yellow command and gray timestamp. It works both on the prompt line (`<100hp> > look [12:34:56]`) and for a command on its own line.
+
+You can also reference script variables. `%name` reads a cMUD predefined variable and `@name` reads one of your own `#VAR` variables, both re-read on every echo, so the value is current. For example, with the character name set to `Zugg` and a variable `hp` set to `42`:
+
+```
+<cyan>%char></> %command <gray>[@hp %time]</>
+```
+
+ echoes `Zugg> look [42 12:34:56]`. Names may contain letters, digits, `_` and `.` (so `@rec.key` works). A variable that does not exist — or a session without scripting attached — expands to nothing. Note that `%command` and `%time` are always the echo's own values and are not overridden by script variables of the same name.
+
 ### Fonts
 
 The output font is under **Styles › Session**. The command line, the status window and the text editor each have their own font under **Styles › General**. Leave one empty to use the output's font. The quickest way to change the size is **View › Bigger Text** and **Smaller Text**.

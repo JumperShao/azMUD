@@ -1388,6 +1388,22 @@ public sealed partial class PreferenceCatalog
             Target = PreferenceTarget.Protocols,
             Help = "zMUD style: \"<100hp> look\". Off: the command gets its own line.",
         });
+        l.Add(new("CommandEchoFormat", "Session", "Prompt", "Command echo format", PreferenceKind.Text, "")
+        {
+            IsCmud = false,
+            AllowEmpty = true, Placeholder = "none (echo the command as typed)",
+            Scope = PreferenceScope.ProfileWithAppDefault,
+            AppStorage = AppSlot.Value("CommandEchoFormat"),
+            ProfileStorage = ProfileSlot.Option(Pref("CommandEchoFormat")),
+            Target = PreferenceTarget.Protocols,
+            Help = "Empty: echo the command as typed (default). Otherwise a template shown instead: %command is the " +
+                   "command, %time its timestamp, %% a literal %, %name a cMUD predefined variable (e.g. %char, %host) " +
+                   "and @name a user variable (e.g. @hp); both are read at each echo, missing values are empty. " +
+                   "Colour tags set the style of the text that follows: <red>, <cyan>, <white>, <yellow>, <gray>, " +
+                   "<#RRGGBB>, <b>, <i>, <u>, <s>, <on blue>, <high,red> and </> to reset. " +
+                   "Example: <cyan>%char></> %command <gray>[%time]</>.",
+            Keywords = "command echo format colour color template prompt variable char",
+        });
         l.Add(new("HidePromptMarker", "Session", "Prompt", "Strip \"> \" before IAC GA", PreferenceKind.Bool, "0")
         {
             Scope = PreferenceScope.ProfileWithAppDefault,

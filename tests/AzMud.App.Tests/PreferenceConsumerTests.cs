@@ -253,6 +253,11 @@ public class PreferenceConsumerTests
         Assert.False(telnet.StripGaPromptMarker); // default
         p.Set("HidePromptMarker", null, "1");
         Assert.True(telnet.StripGaPromptMarker);
+        Assert.Equal("", s.Client.Client.Options.CommandEchoFormat); // default
+        p.Set("CommandEchoFormat", null, "<red>%command</>");
+        Assert.Equal("<red>%command</>", s.Client.Client.Options.CommandEchoFormat);
+        Assert.NotNull(s.Client.Client.Options.CommandEchoTimeFormatter); // uses the TimeFormat preference
+        Assert.NotNull(s.Client.Client.Options.CommandEchoVariableResolver); // resolves %predefined / @user variables
     }
 
     [AvaloniaFact]

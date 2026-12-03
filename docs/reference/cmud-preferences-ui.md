@@ -261,7 +261,9 @@ Nothing missing.
 
 azMUD puts its prompt detection options on this tab: `PromptTimeout`, `PromptMarkerEndsLine`, `EchoOnPromptLine`,
 `HidePromptMarker` (drop the `> ` some MUDs send just before IAC GA in the Telnet layer, so prompts, triggers and logs
-all see the stripped text).
+all see the stripped text), and `CommandEchoFormat` (azMUD's own: a template for the command echo, e.g.
+`<cyan>></> %command <gray>[%time]</>` — `%command` and `%time` are placeholders, `<red>`/`<#RRGGBB>`/`<b>`/`<i>`/
+`<u>`/`<s>`/`<on blue>`/`</>` are colour tags; `%time` uses the `TimeFormat` preference. Empty keeps the plain echo).
 
 **Not implemented in azMUD**: both fields as preferences (`#SETPROMPT` sets them).
 

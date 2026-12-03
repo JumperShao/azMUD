@@ -36,6 +36,29 @@ public sealed class ClientSessionOptions
     public TextStyle LocalEchoStyle { get; set; } = new(RgbColor.FromHex("#C0C000"), RgbColor.Default);
 
     /// <summary>
+    /// User-defined command-echo template, e.g. <c>&lt;cyan&gt;&gt;&lt;/&gt; %command &lt;gray&gt;[%time]&lt;/&gt;</c>.
+    /// Empty (default): the command is echoed as-is in <see cref="LocalEchoStyle"/> (cMUD/zMUD behaviour).
+    /// Placeholders: <c>%command</c>, <c>%time</c>, <c>%%</c>, plus <c>%name</c> (a cMUD predefined variable) and
+    /// <c>@name</c> (a user variable), resolved by <see cref="CommandEchoVariableResolver"/> on each echo.
+    /// Tags: <c>&lt;red&gt;</c>, <c>&lt;#RRGGBB&gt;</c>, <c>&lt;on blue&gt;</c>, <c>&lt;b&gt;</c>, <c>&lt;i&gt;</c>,
+    /// <c>&lt;u&gt;</c>, <c>&lt;/&gt;</c> (reset).
+    /// </summary>
+    public string CommandEchoFormat { get; set; } = "";
+
+    /// <summary>
+    /// Formats the timestamp for the <c>%time</c> placeholder in <see cref="CommandEchoFormat"/>. Supplied by the app
+    /// so the Client layer need not depend on ZScript; null uses <c>HH:mm:ss</c>.
+    /// </summary>
+    public Func<DateTime, string>? CommandEchoTimeFormatter { get; set; }
+
+    /// <summary>
+    /// Resolves a <c>%name</c> or <c>@name</c> placeholder in <see cref="CommandEchoFormat"/> (the token includes the
+    /// <c>%</c>/<c>@</c> sigil). Supplied by the app so the Client layer need not depend on ZScript; null or an empty
+    /// result renders as an empty string. Called on the script thread, once per echo, so variables are current.
+    /// </summary>
+    public Func<string, string?>? CommandEchoVariableResolver { get; set; }
+
+    /// <summary>
     /// When a command is sent while a prompt is displayed, append the echoed command to the prompt line and
     /// finish it (zMUD behaviour: "&lt;100hp&gt; look"). The server's next line break is then absorbed.
     /// </summary>

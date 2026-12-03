@@ -48,7 +48,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     private readonly Dictionary<ScriptLanguage, IScriptEngine> _engines = new();
     private readonly Dictionary<string, MsdpValue> _msdp = new(StringComparer.OrdinalIgnoreCase);
     private readonly AnsiParser _parser;
-    private readonly List<string?> _deferredPromptEchoes = new();
+    private readonly List<StyledLine?> _deferredPromptEchoes = new();
     private readonly List<StyledLine> _recent = new();
     private StyledLine? _localPrompt;       // #ECHOPROMPT text waiting for the rest of its line
     private McpSession _mcp;
@@ -1133,15 +1133,15 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             _deferredPromptEchoes.Clear();
             if (!Options.EchoOnPromptLine || !CommitPrompt(echoes[0]))
             {
-                if (echoes[0] is { } first) Display(EchoLine(first));
+                if (echoes[0] is { } first) Display(first);
             }
             foreach (var echo in echoes.Skip(1))
-                if (echo is not null) Display(EchoLine(echo));
+                if (echo is not null) Display(echo);
         }
     }
 
     /// <summary>Finishes the partial line (prompt) because the user sent a command, appending the echo.</summary>
-    private bool CommitPrompt(string? echo)
+    private bool CommitPrompt(StyledLine? echo)
     {
         if (!_parser.HasPartialLine) return false;
         if (_parser.PartialLineVersion != _promptVersion)
@@ -1167,26 +1167,36 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             if (Log is not null)
             {
                 var logged = raw.Clone();
-                if (echo is not null && Options.LogCommands) logged.Append(echo, Options.LocalEchoStyle);
+                if (echo is not null && Options.LogCommands) AppendStyled(logged, echo);
                 WriteLog(logged);
             }
-            if (echo is not null) line.Append(echo, Options.LocalEchoStyle);
+            if (echo is not null) AppendStyled(line, echo);
             if (!gagged) Display(line, log: false);
-            else if (echo is not null) Display(EchoLine(echo), log: false);
+            else if (echo is not null) Display(echo, log: false);
             return true;
         }
         if (echo is not null && !Options.LogCommands && !gagged)
         {
             // The prompt goes to the log without the command (LogCommands off).
             WriteLog(line.Clone());
-            line.Append(echo, Options.LocalEchoStyle);
+            AppendStyled(line, echo);
             Display(line, log: false);
             return true;
         }
-        if (echo is not null) line.Append(echo, Options.LocalEchoStyle);
+        if (echo is not null) AppendStyled(line, echo);
         if (!gagged) Display(line);
-        else if (echo is not null) Display(EchoLine(echo));
+        else if (echo is not null) Display(echo);
         return true;
+    }
+
+    /// <summary>Appends an echo line's styled runs to <paramref name="line"/> (keeping their colours).</summary>
+    private static void AppendStyled(StyledLine line, StyledLine echo)
+    {
+        for (var i = 0; i < echo.SpanCount; i++)
+        {
+            var span = echo.SpanAt(i);
+            line.Append(echo.Text.Substring(span.Start, span.Length), span.Style);
+        }
     }
 
     private void ResetPromptState()
@@ -1312,24 +1322,31 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
 
     private void EchoCommand(string command, bool hidden = false)
     {
-        var echo = Options.LocalEcho && !IsPasswordMode && !hidden ? command : null;
+        var echo = Options.LocalEcho && !IsPasswordMode && !hidden ? EchoLine(command) : null;
         switch (_currentContext)
         {
             case { IsPrompt: true }:
                 _deferredPromptEchoes.Add(echo);
                 return;
             case { } line:
-                if (echo is not null) line.InsertAfter.Add(EchoLine(echo)); // after the line that triggered it
+                if (echo is not null) line.InsertAfter.Add(echo); // after the line that triggered it
                 return;
         }
         if (Options.EchoOnPromptLine && CommitPrompt(echo)) return;
-        if (echo is not null) Display(EchoLine(echo));
+        if (echo is not null) Display(echo);
     }
 
     private StyledLine EchoLine(string text)
     {
-        var line = new StyledLine { IsLocal = true, Timestamp = _time.GetLocalNow().DateTime };
-        line.Append(text, Options.LocalEchoStyle);
+        var now = _time.GetLocalNow().DateTime;
+        var formatter = Options.CommandEchoTimeFormatter ?? (t => t.ToString("HH:mm:ss"));
+        var line = EchoFormat.Render(Options.CommandEchoFormat, text, now, Options.LocalEchoStyle, formatter,
+            Options.CommandEchoVariableResolver);
+        if (line is null)
+        {
+            line = new StyledLine { IsLocal = true, Timestamp = now };
+            line.Append(text, Options.LocalEchoStyle);
+        }
         _echoLines.AddOrUpdate(line, EchoMarker);
         return line;
     }

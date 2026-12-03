@@ -1,3 +1,4 @@
+using AzMud.App.Output;
 using AzMud.App.Preferences;
 using AzMud.App.Sound;
 using AzMud.Client.Ansi;
@@ -159,6 +160,10 @@ public sealed partial class SessionViewModel
             o.PromptTimeout = TimeSpan.FromMilliseconds(p.GetInt("PromptTimeout", profile));
             o.PromptMarkerEndsLine = p.GetBool("PromptMarkerEndsLine", profile);
             o.EchoOnPromptLine = p.GetBool("EchoOnPromptLine", profile);
+            o.CommandEchoFormat = p.Get("CommandEchoFormat", profile);
+            var echoTimeFormat = p.Get(PreferenceCatalog.TimestampFormatId, profile);
+            o.CommandEchoTimeFormatter = t => OutputTimestamps.Format(t, echoTimeFormat);
+            o.CommandEchoVariableResolver = ResolveEchoVariable;
             telnet.StripGaPromptMarker = p.GetBool("HidePromptMarker", profile);
             o.LogCommands = p.GetBool("LogCommands", profile);
             o.LogGaggedLines = p.GetBool("LogGagged", profile);
@@ -179,6 +184,25 @@ public sealed partial class SessionViewModel
         }
 
         ApplyMorePreferences(p, profile, changed, targets); // SessionViewModel.More.cs
+    }
+
+    /// <summary>
+    /// Resolves a <c>%name</c> (cMUD predefined) or <c>@name</c> (user variable) token in the command-echo template,
+    /// on every echo. Called on the script thread (the echo happens there), so reading the engines is safe. No engine
+    /// attached, or a missing variable, renders as an empty string.
+    /// </summary>
+    private string? ResolveEchoVariable(string token)
+    {
+        var z = Client?.Scripting?.ZScript;
+        if (z is null) return "";
+        try
+        {
+            return token[0] == '%' ? z.GetPredefined(token).AsString() : z.GetVariable(token).AsString();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return "";
+        }
     }
 
     /// <summary>The ANSI palette (<c>ForeCol*</c>, <c>BackCol*</c>), bold (<c>ANSIBold</c>) and <c>LockBack</c>, for the parser and the colour triggers.</summary>

@@ -247,6 +247,68 @@ public class ClientSessionTests
     }
 
     [Fact]
+    public async Task CommandEchoFormat_renders_the_echo_with_prefix_colours_and_time()
+    {
+        var h = new SessionHarness(options: new ClientSessionOptions
+        {
+            EchoOnPromptLine = false,
+            CommandEchoFormat = "<cyan>></> %command <gray>[%time]</>",
+            CommandEchoTimeFormatter = _ => "12:34:56",
+        });
+        await h.ConnectAsync();
+        h.Session.SubmitInput("look");
+        await h.WaitForSentAsync("look\r\n");
+        var echo = h.Lines.Single();
+        Assert.Equal("> look [12:34:56]", echo.Text);
+        Assert.True(echo.IsLocal);
+        Assert.Equal(RgbColor.FromHex("#008080"), echo.StyleAt(0).Foreground); // the "> " prefix
+        Assert.Equal(RgbColor.FromHex("#C0C0C0"), echo.StyleAt(echo.Text.IndexOf('[')).Foreground); // time
+    }
+
+    [Fact]
+    public async Task CommandEchoFormat_in_prompt_mode_appends_the_styled_echo_to_the_prompt()
+    {
+        var h = new SessionHarness(options: new ClientSessionOptions
+        {
+            EchoOnPromptLine = true,
+            CommandEchoFormat = "<cyan>></> %command <gray>[%time]</>",
+            CommandEchoTimeFormatter = _ => "12:34:56",
+        });
+        await h.ConnectAsync();
+        h.Receive(B("<100hp> ", IAC, GA));
+        h.Session.SubmitInput("north");
+        await h.WaitForSentAsync("north\r\n");
+        var line = h.Lines.Single();
+        Assert.Equal("<100hp> > north [12:34:56]", line.Text);
+        var echoStart = line.Text.IndexOf("<100hp> ", StringComparison.Ordinal) + "<100hp> ".Length;
+        Assert.Equal(RgbColor.FromHex("#008080"), line.StyleAt(echoStart).Foreground); // the echo's "> " prefix
+        Assert.Equal(RgbColor.FromHex("#C0C0C0"), line.StyleAt(line.Text.IndexOf('[')).Foreground);
+    }
+
+    [Fact]
+    public async Task CommandEchoFormat_resolves_variables_on_each_echo()
+    {
+        var calls = new List<string>();
+        var h = new SessionHarness(options: new ClientSessionOptions
+        {
+            EchoOnPromptLine = false,
+            CommandEchoFormat = "<cyan>%char></> %command <gray>[%time @target %missing]</>",
+            CommandEchoTimeFormatter = _ => "12:34:56",
+            CommandEchoVariableResolver = token =>
+            {
+                calls.Add(token);
+                return token switch { "%char" => "Zugg", "@target" => "mud.example.org", _ => null };
+            },
+        });
+        await h.ConnectAsync();
+        h.Session.SubmitInput("look");
+        await h.WaitForSentAsync("look\r\n");
+        Assert.Equal("Zugg> look [12:34:56 mud.example.org ]", h.Lines.Single().Text);
+        Assert.Contains("%char", calls);
+        Assert.Contains("@target", calls);
+    }
+
+    [Fact]
     public async Task Echo_is_suppressed_in_password_mode()
     {
         var h = new SessionHarness();
