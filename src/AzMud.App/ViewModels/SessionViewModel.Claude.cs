@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using AzMud.App.Claude;
 using AzMud.App.Mapping;
 using AzMud.App.Preferences;
+using AzMud.App.Services;
 using AzMud.Core.Model;
 using AzMud.Core.Text;
 using AzMud.ZScript;
@@ -204,7 +205,7 @@ public sealed partial class SessionViewModel
             {
                 var editor = owner._editor is { } e && ReferenceEquals(e.Profile, profile) ? e : null;
                 return editor?.ClaudeSandboxProfile() ?? ClaudeSimulator.CopyForSandbox(profile ?? new Profile { Name = owner.SessionName });
-            }), scripts, [profile?.Password]);
+            }), scripts, [profile?.Password], AppPaths.CommonDirectory);
         }
 
         /// <summary>Runs <paramref name="f"/> on the UI thread (waiting for it from another thread), timed.</summary>

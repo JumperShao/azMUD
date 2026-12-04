@@ -27,7 +27,7 @@ how panels dock.
 The tree shows your settings as classes (folders) and the settings inside them. Every row has the icon and colour of its
 kind, a check box that switches it on or off, and a short detail: a script preview, or a variable's value.
 
-- A disabled setting, and everything in a disabled class, is greyed.
+- A row is greyed only when its own switch is off. A class never greys the rows inside it.
 - A dot marks a setting with unsaved changes.
 - Click ▸ or double-click a class to open it. The arrow keys, ++enter++, ++plus++ and ++minus++ also work, and
   <kbd>*</kbd> opens everything inside.
@@ -70,10 +70,11 @@ they run, and the editor keeps up with changes made by scripts while it is open.
 
 ### Switch settings on and off
 
-Tick or clear the check box on a row, or use **Edit › Enabled**. A disabled trigger never fires; a disabled class
-disables everything inside it, and a class can run scripts when it is switched on or off (**Script when the class is
-enabled** and **Script when the class is disabled**). The command [[#CLASS]] does the same from a script, and [[#T+]] and
-[[#T-]] switch triggers and classes.
+Tick or clear the check box on a row, or use **Edit › Enabled**. A disabled trigger never fires. Switching a class
+writes the same state to every nested class and to all settings inside them (triggers, aliases, variables, ...); the
+whole tree is one Undo step. Switching a single setting changes only that setting. A class can also run scripts when it is switched on or off (**Script when the class is
+enabled** and **Script when the class is disabled**). The command [[#CLASS]] does the same from a script, and [[#T+]]
+and [[#T-]] switch one trigger or class at a time.
 
 ## Classes, packages and modules
 

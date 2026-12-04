@@ -177,8 +177,9 @@ public class AlarmSchedulerTests
     [Fact]
     public void Disabled_class_suppresses_alarms()
     {
-        var cls = _h.Profile.Root.Add(new ClassFolder { Name = "Timers", Enabled = false });
+        var cls = _h.Profile.Root.Add(new ClassFolder { Name = "Timers" });
         var a = cls.Add(new Alarm { TimeSpec = "*1", Script = "x" });
+        cls.SetEnabledTree(false); // a folder toggle writes the whole subtree
         _h.Session.NotifySettingsChanged(a);
         _h.Advance(TimeSpan.FromSeconds(2));
         Assert.Equal(0, Count("x"));

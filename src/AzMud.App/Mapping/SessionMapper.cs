@@ -1022,7 +1022,7 @@ public sealed class SessionMapper : IDisposable
         var folder = existing ?? ZoneFolders.GetOrCreate(Profile, map.Database, zone);
         if (existing is null)
         {
-            if (zoneId == _zoneId) folder.Enabled = true; // the character is in the zone already
+            if (zoneId == _zoneId) folder.SetEnabledTree(true); // the character is in the zone already
             Client?.NotifySettingsChanged(null);
             LocationChanged?.Invoke(this, EventArgs.Empty);
         }

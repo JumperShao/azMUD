@@ -265,6 +265,10 @@ Every call returns a settings object with the same properties as the zs objects,
 azmud.enable("Combat")  azmud.disable("hit")  azmud.isenabled("Combat")   -- classes first, then triggers, then anything
 azmud.get("hit")  azmud.remove("hit")  azmud.class("Combat/Healing"):disable()  azmud.resettriggers()
 ```
+Enabling/disabling a class (including `:enable()`/`:disable()` on its object, `zs.cmd('class')` and
+`azmud.enable`/`azmud.disable`) also toggles every nested folder and every setting inside them (triggers, aliases,
+variables, ...); their own switches are written. An item's active state is read from its own switch alone: folders do
+not affect the settings inside them.
 
 ### Events
 ```lua
@@ -356,7 +360,10 @@ azmud.color.rgb(255, 128, 0)  azmud.color.frombgr(255)  azmud.color.tobgr("#ff00
 
 ### Modules
 `require("mylib.utils")` loads `mylib/utils.lua` or `mylib/utils/init.lua` from the profile's scripts directory.
-`dofile` and `loadfile` also resolve paths there. Other paths are refused.
+`dofile` and `loadfile` resolve paths there too. Hosts can add shared roots with `AdditionalScriptDirectories`: they are
+searched in order after the profile's own folder, so one copy of a large library can serve every profile (azMUD puts
+the user data directory's `common/` folder there). A file in the profile's own scripts directory always wins over
+one with the same name in a shared folder. Paths outside these roots are refused.
 
 ---
 
@@ -372,7 +379,7 @@ azmud.color.rgb(255, 128, 0)  azmud.color.frombgr(255)  azmud.color.tobgr("#ff00
   * the `debug` library, except `debug.traceback`
   * loading binary chunks
   * C modules
-  * files outside the scripts directory
+  * files outside the configured script directories
 
   `os.time`, `os.clock` and `os.date` remain. `LuaEngineOptions.AllowedUnsafeFeatures` can re-enable each one.
 * **No .NET access.** Scripts cannot reach .NET types. azMUD uses KeraLua, the plain Lua C API binding from the
@@ -386,7 +393,11 @@ azmud.color.rgb(255, 128, 0)  azmud.color.frombgr(255)  azmud.color.tobgr("#ff00
 ## 5. For host developers
 
 ```csharp
-var lua = new LuaScriptEngine(new LuaEngineOptions { ScriptsDirectory = profileScriptsDir })
+var lua = new LuaScriptEngine(new LuaEngineOptions
+{
+    ScriptsDirectory = profileScriptsDir,
+    AdditionalScriptDirectories = [sharedScriptsDir], // optional, searched after the profile's own folder
+})
 {
     Bridge = zscriptBridge,          // IZScriptBridge over the zScript engine (optional)
 };

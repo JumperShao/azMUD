@@ -25,7 +25,7 @@ public enum LuaUnsafeFeatures
     /// <summary><c>package.loadlib</c> and C modules via <c>require</c>.</summary>
     NativeModules = 32,
 
-    /// <summary><c>dofile</c>/<c>loadfile</c>/<c>require</c> from any path, not just <see cref="LuaEngineOptions.ScriptsDirectory"/>.</summary>
+    /// <summary><c>dofile</c>/<c>loadfile</c>/<c>require</c> from any path, not just the configured script directories.</summary>
     AnyFilePath = 64,
 
     /// <summary>Everything above.</summary>
@@ -62,6 +62,15 @@ public sealed class LuaEngineOptions
     /// Null means only <c>package.preload</c> modules can be required.
     /// </summary>
     public string? ScriptsDirectory { get; init; }
+
+    /// <summary>
+    /// Extra directories searched by <c>require</c>, <c>dofile</c> and <c>loadfile</c> after
+    /// <see cref="ScriptsDirectory"/>, in the order given. Use this for shared code (for example a
+    /// <c>common</c> folder in the user data directory) that every profile can read but cannot change
+    /// by accident: a module in the profile's own scripts directory always wins over one here.
+    /// Paths are still sandboxed: nothing outside these directories can be loaded.
+    /// </summary>
+    public IReadOnlyList<string>? AdditionalScriptDirectories { get; init; }
 
     /// <summary>Sandbox relaxations. Default <see cref="LuaUnsafeFeatures.None"/>.</summary>
     public LuaUnsafeFeatures AllowedUnsafeFeatures { get; init; } = LuaUnsafeFeatures.None;

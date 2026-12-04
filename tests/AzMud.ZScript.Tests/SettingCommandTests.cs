@@ -211,6 +211,60 @@ public sealed class SettingCommandTests : ScriptTestBase
     }
 
     [Fact]
+    public void Class_toggle_recurses_into_folders_and_all_settings()
+    {
+        var main = Profile.Root.ResolveClass("main", create: true)!;
+        var a = main.ResolveClass("a", create: true)!;
+        var b = main.ResolveClass("b", create: true)!;
+        var deep = a.ResolveClass("deep", create: true)!;
+        var trigger = a.Add(new Trigger { Name = "in-a", Pattern = "hello" });
+        var alias = deep.Add(new Alias { Name = "in-deep" });
+        var variable = b.Add(new Variable { Name = "in-b" });
+        var off = main.Add(new Trigger { Name = "was-off", Pattern = "bye", Enabled = false });
+        var settings = new SettingItem[] { trigger, alias, variable, off };
+
+        Run("#CLASS main 0");
+        Assert.All(new[] { main, a, b, deep }, f => Assert.False(f.Enabled));
+        Assert.All(settings, s => Assert.False(s.Enabled)); // the settings' own switches are written too
+
+        Run("#CLASS main|a 1");
+        Assert.False(main.Enabled);
+        Assert.True(a.Enabled);
+        Assert.True(deep.Enabled);
+        Assert.False(b.Enabled);
+        Assert.True(a.IsEffectivelyEnabled);      // parent is disabled, folder a is still active
+        Assert.True(deep.IsEffectivelyEnabled);
+        Assert.False(main.IsEffectivelyEnabled);
+        Assert.False(b.IsEffectivelyEnabled);
+        Assert.True(trigger.IsEffectivelyEnabled); // active from its own switch alone
+        Assert.True(alias.Enabled);
+        Assert.True(alias.IsEffectivelyEnabled);
+        Assert.False(variable.Enabled);
+        Assert.False(off.Enabled);                // outside the selected subtree
+
+        Run("#CLASS main/b 1");                    // '/' path works the same way
+        Assert.True(b.Enabled);
+        Assert.True(b.IsEffectivelyEnabled);
+        Assert.True(variable.Enabled);
+
+        Run("#CLASS main|a 0");
+        Assert.False(trigger.IsEffectivelyEnabled);
+        Assert.False(deep.Enabled);                // recursion reached the grandchild
+        Assert.False(trigger.Enabled);
+        Assert.False(alias.Enabled);
+
+        Run("#CLASS main 1");
+        Assert.All(new[] { main, a, b, deep }, f => Assert.True(f.Enabled));
+        Assert.All(settings, s => Assert.True(s.Enabled)); // including one disabled before the toggle
+
+        // A folder's own switch never reaches its items: only an explicit subtree toggle writes them.
+        a.Enabled = false;
+        Assert.True(trigger.IsEffectivelyEnabled);
+        Assert.True(alias.IsEffectivelyEnabled);
+        a.Enabled = true;
+    }
+
+    [Fact]
     public void ToggleClassesAndSettings()
     {
         Run("#trig \"nextPage\" {$} {pr} Triggers;#class Unsafe 1");

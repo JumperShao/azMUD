@@ -289,8 +289,8 @@ public class PreferencesTests
         Assert.Equal("User Interface", prefs.SelectedCategory!.Category);
         Assert.Equal("Command line", prefs.SelectedNode!.Page);
         Assert.Equal("User Interface › Command line", prefs.Heading);
-        // cMUD's categories, in its order, without those azMUD has nothing for (SSH), and azMUD's Mapper last.
-        Assert.Equal(["User Interface", "Session", "Scripting", "Network", "Styles", "ANSI Colors", "Sounds", "MSP", "MXP", "Protocols", "Mapper"],
+        // cMUD's categories, in its order, without those azMUD has nothing for (SSH), then azMUD's Application and Mapper.
+        Assert.Equal(["User Interface", "Session", "Scripting", "Network", "Styles", "ANSI Colors", "Sounds", "MSP", "MXP", "Protocols", "Application", "Mapper"],
             prefs.Nodes.Select(n => n.Category));
 
         // Choosing a category shows its first tab; the tabs are its pages.
@@ -696,7 +696,10 @@ public class PreferencesTests
             {
                 prefs.SelectedNode = node;
                 Ui.Drain();
-                if (prefs.HasLink) Assert.True(window.FindControl<Avalonia.Controls.Button>("LinkButton")!.IsEffectivelyVisible, node.Path);
+                if (prefs.IsDataDirectoryPage)
+                    Assert.True(window.GetVisualDescendants().OfType<TextBlock>()
+                        .Any(t => t.Text == prefs.DataDirectory.CurrentCaption && t.IsEffectivelyVisible), node.Path);
+                else if (prefs.HasLink) Assert.True(window.FindControl<Avalonia.Controls.Button>("LinkButton")!.IsEffectivelyVisible, node.Path);
                 else Assert.Contains(window.GetVisualDescendants().OfType<ContentControl>(), c => c.Content is PreferenceItemViewModel);
             }
             // Screenshots of a few pages, the search, and both scopes.

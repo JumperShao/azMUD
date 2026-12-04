@@ -1,4 +1,10 @@
+using AzMud.App.Tests.Support;
 using AzMud.App.Views;
+using Avalonia;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Media.Imaging;
 
 namespace AzMud.App.Tests;
 
@@ -24,6 +30,44 @@ public class PictureCycleTests : IDisposable
         File.WriteAllBytes(path, []);
         File.SetLastWriteTimeUtc(path, writeTime);
         return path;
+    }
+
+    private const string OnePixelPng =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+
+    private static Bitmap NewBitmap() => new(new MemoryStream(Convert.FromBase64String(OnePixelPng)));
+
+    [AvaloniaFact]
+    public void Ctrl_wheel_zooms_without_cycling_and_a_new_picture_resets_the_zoom()
+    {
+        var cycles = new List<int>();
+        var window = new PictureWindow(NewBitmap(), "one", null) { WheelCallback = cycles.Add };
+        window.Show();
+        Ui.Drain();
+        Assert.Equal(1, window.Zoom);
+
+        window.MouseWheel(new Point(0, 0), new Vector(0, 1), RawInputModifiers.Control);
+        Ui.Drain();
+        Assert.True(window.Zoom > 1);
+        Assert.True(window.Width > 1); // the window follows the scaled image
+        Assert.Empty(cycles); // Ctrl zoom does not cycle
+
+        window.MouseWheel(new Point(0, 0), new Vector(0, -1), RawInputModifiers.Control);
+        Ui.Drain();
+        Assert.Equal(1, window.Zoom, 6);
+
+        window.MouseWheel(new Point(0, 0), new Vector(0, 1), RawInputModifiers.None);
+        Ui.Drain();
+        Assert.Equal([-1], cycles); // plain wheel still cycles (positive delta = previous)
+
+        window.MouseWheel(new Point(0, 0), new Vector(0, 1), RawInputModifiers.Control);
+        Ui.Drain();
+        Assert.True(window.Zoom > 1);
+        window.SetPicture(NewBitmap(), "two");
+        Assert.Equal(1, window.Zoom);
+        Assert.Equal(1, window.Width);
+
+        window.Close();
     }
 
     [Fact]

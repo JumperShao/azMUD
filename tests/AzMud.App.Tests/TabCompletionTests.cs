@@ -89,8 +89,9 @@ public class TabCompletionTests
     public void Disabled_tab_words_and_no_profile_fall_back_to_the_output()
     {
         var (input, profile) = Setup();
-        var cls = profile.Root.Add(new ClassFolder { Name = "off", Enabled = false });
+        var cls = profile.Root.Add(new ClassFolder { Name = "off" });
         cls.Add(new TabWord { Name = "zzhidden" });
+        cls.SetEnabledTree(false); // a folder toggle writes the whole subtree; a bare folder.Enabled change does not
         input.Words.AddText("zzvisible");
         Assert.Equal("zzvisible", input.Complete("zz", 2, outputOnly: false)?.Text);
 

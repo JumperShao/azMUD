@@ -248,7 +248,7 @@ public sealed class VariableCommandTests : ScriptTestBase
     public void VariablesInDisabledClassesAreHidden()
     {
         Run("#var secret 1 \"\" Hidden");
-        Profile.FindClassByName("Hidden")!.Enabled = false;
+        Profile.FindClassByName("Hidden")!.SetEnabledTree(false);
         Engine.InvalidateCaches();
         Assert.Equal("", Var("secret"));
         Assert.Equal("1", EvalText("@Hidden/secret"));

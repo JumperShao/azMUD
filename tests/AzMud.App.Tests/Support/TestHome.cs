@@ -20,6 +20,10 @@ internal static class TestHome
         Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"azmud-app-tests-home-{Environment.ProcessId}-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path);
         Environment.SetEnvironmentVariable(AzMud.App.Services.AppPaths.HomeVariable, Path);
+        // The data-directory choice is read from a bootstrap file in the user profile, outside AZMUD_HOME; keep
+        // tests from picking up the real user's saved choice (they do not run Program.Main to isolate it).
+        AzMud.App.Services.DataLocation.LocationFileOverride =
+            System.IO.Path.Combine(Path, AzMud.App.Services.DataLocation.LocationFileName);
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
             try { Directory.Delete(Path, recursive: true); }

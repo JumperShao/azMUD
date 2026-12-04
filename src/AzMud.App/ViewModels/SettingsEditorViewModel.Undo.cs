@@ -112,10 +112,13 @@ public sealed partial class SettingsEditorViewModel
         return new UndoScope(this);
     }
 
-    private readonly struct UndoScope(SettingsEditorViewModel owner) : IDisposable
+    internal readonly struct UndoScope(SettingsEditorViewModel owner) : IDisposable
     {
         public void Dispose() => owner._undoGroup--;
     }
+
+    /// <summary>One undo step for a folder toggle that also changes every folder below it.</summary>
+    internal UndoScope GroupFolderToggle() => UndoGroup("Enabled");
 
     /// <summary>
     /// Before a field of <paramref name="node"/> changes (<see cref="SettingNodeViewModel.BeforeEdit"/>): records the

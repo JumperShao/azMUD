@@ -13,6 +13,11 @@ public sealed class SandboxTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, "scripts", "mylib", "init.lua"), "return { name = ... }");
         File.WriteAllText(Path.Combine(_dir, "scripts", "mylib", "broken.lua"), "return {");
         File.WriteAllText(Path.Combine(_dir, "scripts", "data.lua"), "loaded_data = 42");
+        Directory.CreateDirectory(Path.Combine(_dir, "common"));
+        File.WriteAllText(Path.Combine(_dir, "common", "shared.lua"), "return { name = 'shared' }");
+        File.WriteAllText(Path.Combine(_dir, "common", "util.lua"), "return { double = function(x) return x * 3 end }");
+        File.WriteAllText(Path.Combine(_dir, "common", "commononly.lua"), "shared_data = 7");
+        File.WriteAllText(Path.Combine(_dir, "common", "broken.lua"), "return { go = function() error('boom') end }");
         File.WriteAllText(Path.Combine(_dir, "secret.lua"), "return 'secret'");
     }
 
@@ -92,6 +97,34 @@ public sealed class SandboxTests : IDisposable
         Assert.Equal(true, Run(engine, host, $"local f, err = loadfile('{secret}') return f == nil"));
         engine.Run("dofile('missing.lua')", new ScriptContext());
         Assert.Contains("cannot open missing.lua", host.Errors.Last());
+    }
+
+    [Fact]
+    public void Shared_directory_supplies_modules_ButTheProfilesOwnFilesWin()
+    {
+        var (engine, host) = Create(new LuaEngineOptions
+        {
+            ScriptsDirectory = Path.Combine(_dir, "scripts"),
+            AdditionalScriptDirectories = [Path.Combine(_dir, "common")],
+        });
+        using var _ = engine;
+        Assert.Equal("shared", Run(engine, host, "return require('shared').name"));
+        Assert.Equal(true, Run(engine, host, "return require('shared') == require('shared')"));
+        Assert.Equal(42L, Run(engine, host, "return require('util').double(21)")); // profile's util.lua, not common's
+        Assert.Equal(7L, Run(engine, host, "dofile('commononly.lua') return shared_data"));
+        Assert.Equal(true, Run(engine, host, "local f, err = loadfile('../secret.lua') return f == nil and err:find('scripts directory') ~= nil"));
+
+        engine.Run("require('broken').go()", new ScriptContext());
+        Assert.Contains("(common/broken.lua:1): boom", host.Errors.Single());
+    }
+
+    [Fact]
+    public void Shared_directory_is_not_read_unless_configured()
+    {
+        var (engine, host) = Create();
+        using var _ = engine;
+        engine.Run("require('shared')", new ScriptContext());
+        Assert.Contains("module 'shared' not found", host.Errors.Single());
     }
 
     [Fact]

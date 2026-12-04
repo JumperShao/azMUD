@@ -19,6 +19,7 @@ namespace AzMud.App.Services;
 ///     history.txt                the command history, when saved
 ///   packages/&lt;package&gt;/        the shared package library (see <see cref="PackageLibrary"/>)
 ///     package.pkg | package.azmud.json, plus any assets
+///   common/                      Lua modules shared by every session (require, dofile)
 ///   crash/                       crash and error logs
 /// </code>
 /// On Linux the same tree follows the XDG Base Directory specification (<see cref="Xdg"/>): the data in
@@ -38,6 +39,7 @@ public static class AppPaths
     public const string PreferencesFileName = "azMUD.json";
     public const string SessionsFolderName = "sessions";
     public const string PackagesFolderName = "packages";
+    public const string CommonFolderName = "common";
     public const string CrashFolderName = "crash";
 
     private static string? _home;
@@ -117,6 +119,9 @@ public static class AppPaths
 
     /// <summary>The shared package library (<see cref="PackageLibrary"/>).</summary>
     public static string PackagesDirectory => Path.Combine(Home, PackagesFolderName);
+
+    /// <summary>Lua modules available to every session (<c>require</c>/<c>dofile</c> after its own scripts/).</summary>
+    public static string CommonDirectory => Path.Combine(Home, CommonFolderName);
 
     /// <summary>Crash and error logs (<see cref="CrashReporter"/>).</summary>
     public static string CrashDirectory => Path.Combine(Layout.State, CrashFolderName);

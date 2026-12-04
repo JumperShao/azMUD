@@ -450,8 +450,8 @@ public sealed class CoreModelSettingTests : ScriptTestBase
         Profile.Root.Add(new DirectionSetting { Character = "f", ReverseCharacter = "b", MapDirection = Direction.North, Commands = { "forward", "fw" } });
         Profile.Root.Add(new DirectionSetting { Character = "b", ReverseCharacter = "f", MapDirection = Direction.South, Commands = { "back" } });
         var hidden = Profile.Root.ResolveClass("Off", create: true)!;
-        hidden.Enabled = false;
         hidden.Add(new DirectionSetting { Character = "x", Commands = { "xyzzy" } });
+        hidden.SetEnabledTree(false); // a folder toggle writes its whole subtree
         Engine.SettingsChanged(null);
         Input(".2fb");
         Assert.Equal(["forward", "forward", "back"], Host.Sent);

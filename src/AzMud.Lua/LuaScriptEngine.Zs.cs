@@ -245,8 +245,8 @@ public sealed partial class LuaScriptEngine
                 if (args.Count > 1)
                 {
                     var state = Arg(args, 1).ToLowerInvariant();
-                    if (state is "0" or "off" or "disable" or "disabled") cls.Enabled = false;
-                    else if (state is "1" or "on" or "enable" or "enabled") cls.Enabled = true;
+                    if (state is "0" or "off" or "disable" or "disabled") cls.SetEnabledTree(false);
+                    else if (state is "1" or "on" or "enable" or "enabled") cls.SetEnabledTree(true);
                 }
                 return Changed(cls);
             }

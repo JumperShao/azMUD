@@ -540,21 +540,53 @@ public sealed partial class LuaScriptEngine
 
     // ================================================================== files
 
-    private string ScriptsDirectory =>
-        Options.ScriptsDirectory is { Length: > 0 } dir
-            ? Path.GetFullPath(dir)
-            : throw new LuaApiException("no scripts directory is configured for this profile");
+    /// <summary>
+    /// Allowed roots in search order: the profile's own scripts directory first, then the shared ones.
+    /// The label is null for the profile folder and the folder name for shared folders, so error messages can
+    /// tell a profile's util.lua from the shared common/util.lua.
+    /// </summary>
+    private IReadOnlyList<(string Directory, string? Label)> ScriptRoots
+    {
+        get
+        {
+            var roots = new List<(string, string?)>();
+            var seen = new HashSet<string>(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+                ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
-    /// <summary>Resolves a path for dofile/loadfile: relative to the scripts directory, which it may not leave.</summary>
+            void Add(string? path, string? label)
+            {
+                if (path is not { Length: > 0 }) return;
+                string full;
+                try { full = Path.GetFullPath(path); }
+                catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return; }
+                if (!seen.Add(full)) return;
+                roots.Add((full, label));
+            }
+
+            Add(Options.ScriptsDirectory, null);
+            if (Options.AdditionalScriptDirectories is not null)
+                foreach (var dir in Options.AdditionalScriptDirectories)
+                {
+                    var trimmed = dir?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    Add(dir, trimmed is { Length: > 0 } ? Path.GetFileName(trimmed) : null);
+                }
+            return roots;
+        }
+    }
+
+    /// <summary>Resolves a path for dofile/loadfile: first match in the allowed roots, which it may not leave.</summary>
     private string ResolveScriptPath(string path)
     {
         if (Options.AllowedUnsafeFeatures.HasFlag(LuaUnsafeFeatures.AnyFilePath) && Path.IsPathRooted(path))
             return Path.GetFullPath(path);
-        var dir = ScriptsDirectory;
-        var full = Path.GetFullPath(Path.Combine(dir, path));
-        if (!IsInside(dir, full))
-            throw new LuaApiException($"cannot open '{path}': scripts may only load files from the profile's scripts directory");
-        return full;
+        var roots = ScriptRoots;
+        if (roots.Count == 0) throw new LuaApiException("no scripts directory is configured for this profile");
+        foreach (var (dir, _) in roots)
+        {
+            var full = Path.GetFullPath(Path.Combine(dir, path));
+            if (IsInside(dir, full) && File.Exists(full)) return full;
+        }
+        throw new LuaApiException($"cannot open {path}: scripts may only load files from the profile's scripts directory or a shared script directory");
     }
 
     private static bool IsInside(string dir, string full)
@@ -579,34 +611,36 @@ public sealed partial class LuaScriptEngine
         var name = Str(L, 1, "require");
         if (name.Length == 0 || name.Contains("..") || name.IndexOfAny(['/', '\\', ':']) >= 0 || name.StartsWith('.'))
             throw new LuaApiException($"module '{name}' not found: invalid module name (use dots, e.g. 'mylib.utils')");
-        if (Options.ScriptsDirectory is not { Length: > 0 })
+        var roots = ScriptRoots;
+        if (roots.Count == 0)
         {
             L.PushNil();
             L.PushString("no scripts directory is configured for this profile");
             return 2;
         }
-        var dir = ScriptsDirectory;
         var rel = name.Replace('.', Path.DirectorySeparatorChar);
         var candidates = new[] { rel + ".lua", Path.Combine(rel, "init.lua") };
         foreach (var candidate in candidates)
-        {
-            var full = Path.GetFullPath(Path.Combine(dir, candidate));
-            if (!IsInside(dir, full) || !File.Exists(full)) continue;
-            L.PushString(File.ReadAllText(full));
-            L.PushString("@" + ChunkPath(full));
-            return 2;
-        }
+            foreach (var (dir, _) in roots)
+            {
+                var full = Path.GetFullPath(Path.Combine(dir, candidate));
+                if (!IsInside(dir, full) || !File.Exists(full)) continue;
+                L.PushString(File.ReadAllText(full));
+                L.PushString("@" + ChunkPath(full));
+                return 2;
+            }
         L.PushNil();
-        L.PushString(string.Join("\n\t", candidates.Select(c => $"no file '{c.Replace('\\', '/')}' in the scripts directory")));
+        L.PushString(string.Join("\n\t", candidates.Select(c => $"no file '{c.Replace('\\', '/')}' in the scripts directory or a shared script directory")));
         return 2;
     }
 
     private string ChunkPath(string full)
     {
-        if (Options.ScriptsDirectory is { Length: > 0 } dir)
+        foreach (var (dir, label) in ScriptRoots)
         {
-            var root = Path.GetFullPath(dir);
-            if (IsInside(root, full)) return Path.GetRelativePath(root, full).Replace('\\', '/');
+            if (!IsInside(dir, full)) continue;
+            var relative = Path.GetRelativePath(dir, full).Replace('\\', '/');
+            return label is null ? relative : $"{label}/{relative}";
         }
         return Path.GetFileName(full);
     }

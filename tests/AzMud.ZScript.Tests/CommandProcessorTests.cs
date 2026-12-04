@@ -167,7 +167,7 @@ public sealed class CommandProcessorTests : ScriptTestBase
     public void AliasInDisabledClassIsIgnored()
     {
         Run("#alias foo {bar} Off");
-        Profile.FindClassByName("Off")!.Enabled = false;
+        Profile.FindClassByName("Off")!.SetEnabledTree(false);
         Engine.InvalidateCaches();
         Input("foo");
         Assert.Equal(["foo"], Host.Sent);

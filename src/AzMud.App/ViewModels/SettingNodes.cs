@@ -152,8 +152,11 @@ public abstract partial class SettingNodeViewModel : ViewModelBase
     /// <summary>The tree item is visible: <see cref="IsShownInTree"/> and <see cref="IsFilteredIn"/>.</summary>
     public bool IsVisibleInTree => IsShownInTree && IsFilteredIn;
 
-    /// <summary>Disabled, or inside a disabled class: drawn greyed, as cMUD does.</summary>
-    public bool IsGreyed => !Current.Enabled || (Parent?.IsGreyed ?? false);
+    /// <summary>
+    /// Drawn greyed only when this item's own switch is off. A folder does not grey what is inside it: toggling a
+    /// folder writes every item in its subtree, so an item's own state is the whole story.
+    /// </summary>
+    public bool IsGreyed => !Current.Enabled;
 
     // ------------------------------------------------------------------ drafts
 
@@ -343,8 +346,23 @@ public abstract partial class SettingNodeViewModel : ViewModelBase
         get => Current.Enabled;
         set
         {
-            if (Set<SettingItem, bool>(m => m.Enabled, (m, v) => m.Enabled = v, value)) RefreshGreyed();
+            if (Current.Enabled == value) return;
+            // A class toggle applies to the whole subtree (#CLASS semantics), all in one undo step.
+            using (Owner.GroupFolderToggle())
+            {
+                ApplyEnabledTree(value);
+                RefreshGreyed();
+            }
         }
+    }
+
+    /// <summary>Writes <paramref name="value"/> to this setting and, for a class, to every node below it.</summary>
+    private void ApplyEnabledTree(bool value)
+    {
+        Set<SettingItem, bool>(m => m.Enabled, (m, v) => m.Enabled = v, value, nameof(Enabled));
+        if (Current is ClassFolder && Children is { } children)
+            foreach (var child in children)
+                child.ApplyEnabledTree(value);
     }
 
     public decimal? Priority

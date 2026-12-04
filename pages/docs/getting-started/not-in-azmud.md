@@ -70,7 +70,7 @@ For cMUD behaviour that azMUD changed rather than removed, see [Breaking changes
 - [[%prompt]], [[%pick]] and [[%yesno]] cannot wait inside a gauge or an expression trigger.
 - Lua is Lua 5.4 in a sandbox: no `io`, `os.execute`, `os.exit`, `os.getenv`, `os.remove`, `os.rename`, `debug` (except
   `debug.traceback`), binary chunks, C modules, `module()` or `setfenv(0, ...)`, and files can be read only from the
-  profile's scripts folder. See [Lua scripting](../scripting/lua.md).
+  profile's scripts folder and the shared `common/` folder. See [Lua scripting](../scripting/lua.md).
 
 ## Protocols
 

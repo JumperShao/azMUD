@@ -100,7 +100,7 @@ public sealed partial class AutoLog
         CommandsSent += Math.Max(1, text.Count(c => c == '\n') + 1);
         if (before < MaxCommands && CommandsSent >= MaxCommands && FindClass(Profile) is { Enabled: true } cls)
         {
-            cls.Enabled = false; // cMUD: disabled after five command lines, enabled again on the next connect
+            cls.SetEnabledTree(false); // cMUD: disabled after five command lines, enabled again on the next connect
             _session.NotifySettingsChanged(cls);
         }
     }
@@ -148,7 +148,8 @@ public sealed partial class AutoLog
         {
             var on = enabled && !(blank && UsesCredentials(cls));
             changed |= cls.Enabled != on;
-            cls.Enabled = on;
+            cls.SetEnabledTree(on); // a folder toggle writes its whole subtree; a bare Enabled change would leave
+                                    // the auto-login triggers on now that an item only reads its own switch
             if (changed) _session.NotifySettingsChanged(cls);
         }
         if (!enabled || !blank || IsNever(profile)) return;
@@ -177,7 +178,7 @@ public sealed partial class AutoLog
     public static void SetEnabled(Profile profile, bool enabled)
     {
         profile.Options[OptionKey] = enabled ? "1" : "0";
-        if (!enabled && FindClass(profile) is { } cls) cls.Enabled = false;
+        if (!enabled && FindClass(profile) is { } cls) cls.SetEnabledTree(false);
     }
 
     /// <summary>The user chose "Never" for this session.</summary>

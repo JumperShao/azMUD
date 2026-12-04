@@ -125,7 +125,8 @@ layouts of a few screens of lines (about 13 KB each), not of every line a flood 
   `DataDirectory` (`#FILE`, `#READ`, `#SQLDB`, record databases, `%getglobal`, `#LOAD`, `#IMAGE`), `scripts/` is Lua's
   `ScriptsDirectory` (`require`, `dofile`), `logs/` holds logs and `sounds/` sounds. `SessionScripting.Attach` creates
   them and marks the folder in use (`SessionFolders.Use`), so renaming the session does not move it under the engines.
-  `ClientSessionFactory.DataDirectory` changes the root (the tests use a temp folder).
+  Lua also searches the data root's `common/` folder after the session's own scripts, so one copy of a library can serve
+  every session. `ClientSessionFactory.DataDirectory` changes the root (the tests use a temp folder).
 * Events: `onLoad` is raised once before the first connect, `onConnect`/`onDisconnect` by the client session and
   `onExit` when the session closes; handlers in either language run. Settings-editor edits call
   `NotifySettingsChanged`, which drops the engines' caches (`IScriptEngine.SettingsChanged`).
@@ -1531,6 +1532,7 @@ it elsewhere (tests, portable installs). `AppPaths` is the single source of trut
   layouts/default.json         Layout › Save Layout as Default: the layout sessions without their own start with
   packages/<package>/          the shared package library
     package.pkg | package.azmud.json, plus any assets
+  common/                      Lua modules shared by all sessions (require, dofile, after their own scripts/)
   crash/                       crash and error logs
 ```
 

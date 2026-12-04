@@ -88,7 +88,7 @@
         <Border DockPanel.Dock="Top" x:Name="PageHeader" Classes="pageHeader" PointerPressed="OnTitleBarPointerPressed">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Classes="pageTitle" Text="{Binding PageTitle}" Margin="0,0,16,0" />
-            <Border Grid.Column="1" Classes="segments" ToolTip.Tip="{Binding ScopeHint}">
+            <Border Grid.Column="1" Classes="segments" ToolTip.Tip="{Binding ScopeHint}" IsVisible="{Binding !IsDataDirectoryPage}">
               <StackPanel Orientation="Horizontal" Spacing="2">
                 <RadioButton Classes="segment" GroupName="scope" Content="All sessions" IsChecked="{Binding IsAllSessionsScope}" />
                 <RadioButton Classes="segment" GroupName="scope" IsChecked="{Binding IsSessionScope}" IsEnabled="{Binding HasSession}">
@@ -120,10 +120,39 @@
 
         <ScrollViewer x:Name="Pages" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Margin="24,14,24,20" MaxWidth="900" HorizontalAlignment="Stretch">
-            <TextBlock Classes="hint" Text="{Binding ScopeHint}" Margin="4,0,0,12" IsVisible="{Binding !HasLink}" />
+            <TextBlock Classes="hint" Text="{Binding ScopeHint}" Margin="4,0,0,12" IsVisible="{Binding ShowScopeHint}" />
+            <!-- Application/Data directory: a card of its own (the choice is kept outside the data folder, see
+                 DataDirectoryViewModel), not the registry's rows -->
+            <Border Classes="prefCard" Padding="20,16" IsVisible="{Binding IsDataDirectoryPage}">
+              <StackPanel Spacing="14" DataContext="{Binding DataDirectory}">
+                <TextBlock Text="{Binding Intro}" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource PrefsForegroundBrush}" />
+                <StackPanel Spacing="8">
+                  <RadioButton GroupName="dataLocation" Content="{Binding UserHomeCaption}" IsChecked="{Binding UserHomeSelected}" />
+                  <RadioButton GroupName="dataLocation" Content="{Binding AppDirectoryCaption}" IsChecked="{Binding AppDirectorySelected}" />
+                  <RadioButton GroupName="dataLocation" Content="{Binding CustomCaption}" IsChecked="{Binding CustomSelected}" />
+                </StackPanel>
+                <DockPanel IsVisible="{Binding CustomSelected}" LastChildFill="True">
+                  <Button DockPanel.Dock="Right" Content="{Binding BrowseCaption}" Command="{Binding BrowseCommand}"
+                          IsEnabled="{Binding CanBrowse}" Margin="8,0,0,0" />
+                  <TextBox Text="{Binding CustomPath}" PlaceholderText="{Binding PathHint}" />
+                </DockPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="prefHelp" Text="{Binding CurrentCaption}" />
+                  <TextBlock Text="{Binding CurrentFolder}" Classes="code" TextWrapping="Wrap" />
+                  <TextBlock Classes="prefHelp" Text="{Binding NewCaption}" />
+                  <TextBlock Text="{Binding TargetFolder}" Classes="code" TextWrapping="Wrap" />
+                </StackPanel>
+                <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{DynamicResource PrefsMutedBrush}"
+                           IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="{Binding ApplyCaption}" Command="{Binding ApplyCommand}" IsEnabled="{Binding CanApply}" Classes="accent" />
+                  <Button Content="{Binding RevertCaption}" Command="{Binding RevertCommand}" IsEnabled="{Binding HasChanges}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
             <!-- A page whose options moved to Map Preferences (the Mapper category, GMCP room data): what it says, and a
                  button that opens Map Preferences there -->
-            <Border x:Name="LinkCard" Classes="prefCard" Padding="20,16" IsVisible="{Binding HasLink}">
+            <Border x:Name="LinkCard" Classes="prefCard" Padding="20,16" IsVisible="{Binding ShowLinkCard}">
               <StackPanel Spacing="12">
                 <TextBlock x:Name="LinkText" Text="{Binding LinkText}" TextWrapping="Wrap" FontSize="13"
                            Foreground="{DynamicResource PrefsForegroundBrush}" />
@@ -131,7 +160,7 @@
                         Classes="accent" HorizontalAlignment="Left" />
               </StackPanel>
             </Border>
-            <v:PreferenceGroupsView />
+            <v:PreferenceGroupsView IsVisible="{Binding !IsDataDirectoryPage}" />
           </StackPanel>
         </ScrollViewer>
       </DockPanel>

@@ -82,13 +82,15 @@ public sealed class ClaudeSimulator
 
     private readonly Lazy<Profile> _base;
     private readonly string? _scriptsDirectory;
+    private readonly string? _commonScriptsDirectory;
     private readonly string[] _secrets;
 
     /// <param name="baseProfile">A detached copy of the session's settings as edited (this class never changes it).</param>
     /// <param name="scriptsDirectory">The session's Lua <c>scripts/</c> folder (read only: Lua has no file writing).</param>
     /// <param name="secrets">Texts masked wherever they appear in the result (the session's saved password).</param>
-    public ClaudeSimulator(Profile baseProfile, string? scriptsDirectory = null, IEnumerable<string?>? secrets = null)
-        : this(() => baseProfile, scriptsDirectory, secrets)
+    public ClaudeSimulator(Profile baseProfile, string? scriptsDirectory = null, IEnumerable<string?>? secrets = null,
+        string? commonScriptsDirectory = null)
+        : this(() => baseProfile, scriptsDirectory, secrets, commonScriptsDirectory)
     {
     }
 
@@ -96,10 +98,12 @@ public sealed class ClaudeSimulator
     /// Makes the copy of the session's settings when the first simulation needs it (the app copies them on the UI thread,
     /// briefly; a turn without a simulation never pays for it).
     /// </param>
-    public ClaudeSimulator(Func<Profile> baseProfile, string? scriptsDirectory = null, IEnumerable<string?>? secrets = null)
+    public ClaudeSimulator(Func<Profile> baseProfile, string? scriptsDirectory = null, IEnumerable<string?>? secrets = null,
+        string? commonScriptsDirectory = null)
     {
         _base = new Lazy<Profile>(baseProfile, LazyThreadSafetyMode.ExecutionAndPublication);
         _scriptsDirectory = scriptsDirectory;
+        _commonScriptsDirectory = commonScriptsDirectory;
         _secrets = (secrets ?? []).Where(s => s is { Length: >= 3 }).Select(s => s!).ToArray();
     }
 
@@ -220,7 +224,11 @@ public sealed class ClaudeSimulator
                 HttpHandler = new RefusingHttpHandler(),
                 ZMudLogicalOperators = ZScriptEngine.IsZMudCompatible(profile),
             });
-            lua = new LuaScriptEngine(new LuaEngineOptions { ScriptsDirectory = _scriptsDirectory ?? dataDirectory })
+            lua = new LuaScriptEngine(new LuaEngineOptions
+            {
+                ScriptsDirectory = _scriptsDirectory ?? dataDirectory,
+                AdditionalScriptDirectories = _commonScriptsDirectory is { Length: > 0 } ? [_commonScriptsDirectory] : null,
+            })
             {
                 Bridge = new AzMud.App.Scripting.ZScriptBridge(zscript),
             };

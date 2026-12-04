@@ -47,14 +47,20 @@ public sealed partial class PreferenceCatalog
         ("SSH", ["General", "Algorithms", "Terminal", "Environment"]),
         // azMUD's: the Claude assistant, shown only while Claude Code is installed (PreferenceCatalog.Agents.cs).
         ("Agents", ["Claude"]),
+        // azMUD's data-directory choice: its own page (a card, not registry rows; see PreferencesViewModel).
+        ("Application", ["Data directory"]),
         ("Mapper", ["Map Preferences"]),
     ];
+
+    /// <summary>The "Application/Data directory" page: where azMUD keeps its data (a dedicated card).</summary>
+    public const string DataDirectoryPage = "Application/Data directory";
 
     /// <summary>The pages ("Category/Page") and categories of <see cref="Layout"/> that are azMUD's own, not cMUD's.</summary>
     public static IReadOnlySet<string> AzMudPages { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "User Interface/Package editor", "User Interface/Updates", "Scripting/Tick timer", "Scripting/cMUD Compatibility", "Styles/Schemes", "Protocols/GMCP room data",
         "Mapper", "Mapper/Map Preferences", "Agents", "Agents/Claude",
+        "Application", "Application/Data directory",
     };
 
     /// <summary>

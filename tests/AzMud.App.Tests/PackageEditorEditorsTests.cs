@@ -381,4 +381,117 @@ public class PackageEditorEditorsTests
         Assert.False(window.IsVisible);
         Assert.Equal("1.5", rig.Editor.PackageMetadataOf(rig.Editor.SelectedPackage!.Node!.Folder).Version);
     }
+
+    [AvaloniaFact]
+    public void Greying_depends_only_on_the_item_itself()
+    {
+        var main = new ClassFolder { Name = "main" };
+        var a = new ClassFolder { Name = "a" };
+        var deep = new ClassFolder { Name = "deep" };
+        var inA = new Alias { Name = "in-a", Script = "x" };
+        var inDeep = new Alias { Name = "in-deep", Script = "x" };
+        main.Add(a);
+        a.Add(deep);
+        a.Add(inA);
+        deep.Add(inDeep);
+        var rig = new Rig(main);
+
+        var nodes = rig.Editor.AllNodes().ToDictionary(n => n.Label);
+        var mainNode = nodes["main"];
+        var aNode = nodes["a"];
+        var deepNode = nodes["deep"];
+        var inANode = nodes["in-a"];
+        var inDeepNode = nodes["in-deep"];
+        Assert.All(new[] { mainNode, aNode, deepNode, inANode, inDeepNode }, n => Assert.False(n.IsGreyed));
+
+        // Change the models directly: the editor's Enabled toggle now recurses, which is a separate behaviour.
+        // Greyness never follows a folder: it reads only the item's own switch.
+        main.Enabled = false;
+        Assert.True(mainNode.IsGreyed);
+        Assert.All(new[] { aNode, deepNode, inANode, inDeepNode }, n => Assert.False(n.IsGreyed));
+
+        a.Enabled = false;
+        Assert.True(aNode.IsGreyed);
+        Assert.All(new[] { deepNode, inANode, inDeepNode }, n => Assert.False(n.IsGreyed));
+
+        inDeep.Enabled = false;
+        Assert.True(inDeepNode.IsGreyed);
+        Assert.False(inANode.IsGreyed);
+    }
+
+    [AvaloniaFact]
+    public void Toggling_a_folder_toggles_its_whole_subtree_and_undoes_as_one_step()
+    {
+        var main = new ClassFolder { Name = "main" };
+        var a = new ClassFolder { Name = "a" };
+        var deep = new ClassFolder { Name = "deep" };
+        var inMain = new Variable { Name = "in-main" };
+        var inA = new Trigger { Name = "in-a", Pattern = "x" };
+        var inDeep = new Alias { Name = "in-deep", Script = "x" };
+        main.Add(a);
+        main.Add(inMain);
+        a.Add(deep);
+        a.Add(inA);
+        deep.Add(inDeep);
+        var rig = new Rig(main);
+        var nodes = rig.Editor.AllNodes().ToDictionary(n => n.Label);
+        var mainNode = nodes["main"];
+        var aNode = nodes["a"];
+        var deepNode = nodes["deep"];
+        var variableNode = nodes["in-main"];
+        var triggerNode = nodes["x"]; // a trigger's label is its pattern
+        var aliasNode = nodes["in-deep"];
+        var undoBefore = rig.Editor.UndoCount;
+
+        mainNode.Enabled = false;
+        Assert.False(mainNode.Enabled);
+        Assert.False(aNode.Enabled);
+        Assert.False(deepNode.Enabled);
+        Assert.False(variableNode.Enabled);
+        Assert.False(triggerNode.Enabled);
+        Assert.False(aliasNode.Enabled);
+        Assert.Equal(undoBefore + 1, rig.Editor.UndoCount); // the whole tree is one step
+
+        rig.Editor.Undo();
+        Assert.All(new[] { mainNode, aNode, deepNode, variableNode, triggerNode, aliasNode }, n => Assert.True(n.Enabled));
+
+        mainNode.Enabled = false;
+        rig.Editor.Save();
+        Assert.False(main.Enabled);
+        Assert.False(a.Enabled);
+        Assert.False(deep.Enabled);
+        Assert.False(inMain.Enabled);
+        Assert.False(inA.Enabled);
+        Assert.False(inDeep.Enabled);
+    }
+
+    [AvaloniaFact]
+    public void Toggling_a_single_setting_only_changes_that_setting()
+    {
+        var main = new ClassFolder { Name = "main" };
+        var a = new ClassFolder { Name = "a" };
+        var inA = new Trigger { Name = "in-a", Pattern = "x" };
+        var sibling = new Alias { Name = "sibling", Script = "y" };
+        main.Add(a);
+        a.Add(inA);
+        a.Add(sibling);
+        var rig = new Rig(main);
+        var nodes = rig.Editor.AllNodes().ToDictionary(n => n.Label);
+        var mainNode = nodes["main"];
+        var aNode = nodes["a"];
+        var triggerNode = nodes["x"]; // a trigger's label is its pattern
+        var siblingNode = nodes["sibling"];
+
+        triggerNode.Enabled = false;
+        Assert.True(mainNode.Enabled);
+        Assert.True(aNode.Enabled);
+        Assert.False(triggerNode.Enabled);
+        Assert.True(siblingNode.Enabled);
+
+        rig.Editor.Save();
+        Assert.True(main.Enabled);
+        Assert.True(a.Enabled);
+        Assert.False(inA.Enabled);
+        Assert.True(sibling.Enabled);
+    }
 }

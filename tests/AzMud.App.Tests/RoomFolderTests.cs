@@ -52,19 +52,18 @@ public class RoomFolderTests
     }
 
     [AvaloniaFact]
-    public async Task Disabling_the_map_object_stops_the_room_scripts()
+    public async Task Disabling_the_map_object_does_not_stop_the_room_scripts()
     {
-        // cMUD 3.03 version history: "Disabling a parent class to a Room class now prevents onEnable and onDisable
-        // scripts from running".
+        // azMUD class semantics: a folder's effective state ignores its ancestors, so the room folder's OnEnable
+        // still runs when the Map object is disabled (unlike cMUD 3.03, where the parent disabled the scripts).
         await using var h = await LoopbackHarness.StartAsync();
         var map = h.Profile.Root.Add(new ClassFolder { Name = "loopback Map", ObjectType = ClassObjectType.Map, Enabled = false });
         map.Add(new ClassFolder { Name = h.Key(1004).ToString(System.Globalization.CultureInfo.InvariantCulture), Enabled = false, OnEnableScript = "#ADD entered 1" });
         h.Client.NotifySettingsChanged(map);
         h.ViewModel.Input.Submit("east");
         await Ui.WaitUntil(() => h.CurrentVnum == 1004, what: "move east");
-        await Task.Delay(50);
-        Ui.Drain();
-        Assert.Null(Var(h, "entered"));
+        await Ui.WaitUntil(() => Var(h, "entered") == "1", what: "OnEnable");
+        Assert.False(map.Enabled);
     }
 
     [AvaloniaFact]

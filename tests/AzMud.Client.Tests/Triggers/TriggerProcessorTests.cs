@@ -122,11 +122,11 @@ public class TriggerProcessorTests
         _h.AddTrigger("hit", "in-class", folder: cls);
         var disabled = _h.AddTrigger("hit", "disabled");
         disabled.Enabled = false;
-        cls.Enabled = false;
+        cls.SetEnabledTree(false); // folder toggle writes the whole subtree
         _h.Receive("hit\n");
         Assert.Empty(Fired);
 
-        cls.Enabled = true; // enabled without notification: evaluated live
+        cls.SetEnabledTree(true); // enabled without notification: evaluated live
         _h.Receive("hit\n");
         Assert.Equal(["in-class"], Fired);
     }

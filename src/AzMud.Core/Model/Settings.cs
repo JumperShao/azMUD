@@ -73,8 +73,11 @@ public abstract class SettingItem
 
     public abstract SettingKind Kind { get; }
 
-    /// <summary>Enabled and every containing class is enabled.</summary>
-    public bool IsEffectivelyEnabled => Enabled && (Parent?.IsEffectivelyEnabled ?? true);
+    /// <summary>
+    /// Active when this item's own switch is on. Classes do not affect their contents: toggling a folder writes
+    /// every item in its subtree (see <see cref="ClassFolder.SetEnabledTree"/>), so there is no parent lookup here.
+    /// </summary>
+    public bool IsEffectivelyEnabled => Enabled;
 
     /// <summary>This setting or a containing class is <see cref="Transient"/> (so it is not saved).</summary>
     public bool IsEffectivelyTransient => Transient || (Parent?.IsEffectivelyTransient ?? false);
@@ -201,6 +204,17 @@ public sealed class ClassFolder : SettingItem
     public ScriptLanguage ScriptLanguage { get; set; } = ScriptLanguage.ZScript;
 
     public bool Has(ClassFlags f) => (Flags & f) == f;
+
+    /// <summary>
+    /// Sets this folder, every nested folder and every setting inside them to <paramref name="enabled"/>
+    /// (#CLASS name 0/1 semantics). The settings' own switches are written, not just their effective state.
+    /// </summary>
+    public void SetEnabledTree(bool enabled)
+    {
+        Enabled = enabled;
+        foreach (var item in Descendants())
+            item.Enabled = enabled;
+    }
 
     public IReadOnlyList<SettingItem> Children => _children;
 

@@ -110,7 +110,7 @@ public sealed class ZoneFolders(Profile profile, Action<SettingItem?> notifyChan
     {
         foreach (var (folder, id) in All(Profile, Map).ToList())
         {
-            if (id != currentZoneId) folder.Enabled = false;
+            if (id != currentZoneId) folder.SetEnabledTree(false);
             notifyChanged(folder);
         }
     }
@@ -126,13 +126,13 @@ public sealed class ZoneFolders(Profile profile, Action<SettingItem?> notifyChan
         if (previousZoneId == newZoneId) return folders.Any(z => z.ZoneId == newZoneId);
         foreach (var (left, _) in folders.Where(z => z.ZoneId != newZoneId && z.Folder.Enabled).OrderBy(z => z.ZoneId == previousZoneId ? 0 : 1))
         {
-            left.Enabled = false;
+            left.SetEnabledTree(false);
             notifyChanged(left);
         }
         if (folders.FirstOrDefault(z => z.ZoneId == newZoneId).Folder is not { } entered) return false;
         if (!entered.Enabled)
         {
-            entered.Enabled = true;
+            entered.SetEnabledTree(true);
             notifyChanged(entered);
         }
         return true;

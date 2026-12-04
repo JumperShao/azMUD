@@ -54,7 +54,9 @@ public sealed partial class LuaScriptEngine
             var item = FindTarget(l, 1, OptStr(l, 3));
             if (item is not null)
             {
-                item.Enabled = Truthy(l, 2);
+                var enabled = Truthy(l, 2);
+                if (item is ClassFolder folder) folder.SetEnabledTree(enabled);
+                else item.Enabled = enabled;
                 Host.NotifySettingsChanged(item);
             }
             l.PushBoolean(item is not null);

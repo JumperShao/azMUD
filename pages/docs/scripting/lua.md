@@ -18,7 +18,7 @@ Lua gives you two sets of tools, and you can mix them in one script:
 | The **Language** box of a setting | Choose Lua and the whole script of that alias, trigger, event, button or function is Lua. |
 | [[#LUA]] | `#LUA {code}` runs a piece of Lua from inside a zScript script. |
 | The Lua command line | Ctrl+` switches the command line to Lua. A blue LUA badge shows it, and Enter runs the line (an expression prints its value). Ctrl+` again goes back to zScript. |
-| `require` | Loads a `.lua` file from the profile's scripts folder. |
+| `require` | Loads a `.lua` file from the profile's scripts folder, then from the shared `common/` folder in the user data directory. |
 
 ```
 #LUA {a=1;print("value is",a)}
@@ -36,6 +36,27 @@ print("called " .. count .. " times")
 
 Each call shows a higher number. Plain Lua globals are not saved when you close the session. Use a settings variable (below)
 for anything that has to survive.
+
+## Sharing Lua code between sessions
+
+Put shared modules in `common/` in the user data directory (the folder azMUD creates at startup). Every session can load
+them with `require` or `dofile`; the session's own `scripts/` folder is searched first, so it can override a shared module
+with a local copy of the same name:
+
+```lua
+-- in common/combat.lua
+local M = {}
+function M.heal() send("heal") end
+return M
+
+-- in any session's trigger or alias
+require("combat").heal()
+```
+
+`common/` uses the same layout as a session's `scripts/`: `require("foo.bar")` finds `common/foo/bar.lua` (or
+`common/foo/bar/init.lua`). Only the code is shared — each session still has its own Lua state and globals, so changing
+a shared module on disk does not change a module already loaded in a running session (restart the session, or clear
+`package.loaded`).
 
 ## Captures and arguments
 
@@ -128,7 +149,9 @@ and `:fire()`; alarms have `:suspend()`, `:resume()` and a `remaining` property.
 azmud.enable("Combat")  azmud.disable("hit")  azmud.remove("hit")
 ```
 
-`azmud.enable` and `azmud.disable` take a class or a setting name.
+`azmud.enable` and `azmud.disable` take a class or a setting name. For a class they also toggle every nested folder
+and every setting inside those folders (triggers, aliases, variables, ...), writing their own switches. An item's
+active state is read from its own switch alone: folders do not affect the settings inside them.
 
 !!! warning "Function callbacks are not saved"
     A Lua function cannot be written to a file. A setting that calls one is marked **not saved** and is removed when the
@@ -279,8 +302,8 @@ is saved.
 - **Runaway scripts are stopped.** One run of a script may use up to 200 million Lua instructions, 5 seconds and 512 MB.
   Past that you see `script stopped: it exceeded the limit` and the script ends. `pcall` cannot catch it.
 - **Sandbox.** `io`, `os.execute`, `os.exit`, `os.getenv`, `os.remove`, `os.rename`, the `debug` library (except
-  `debug.traceback`), binary chunks and C modules are not available. Files can only be read from the profile's scripts folder.
-  `os.time`, `os.clock` and `os.date` work.
+  `debug.traceback`), binary chunks and C modules are not available. Files can only be read from the profile's scripts
+  folder and the shared `common/` folder. `os.time`, `os.clock` and `os.date` work.
 - **No .NET access.** Scripts cannot reach anything outside this API.
 - **Errors** name the setting, its class and the line: `Lua error in alias "heal" (Magic) line 2: attempt to call a nil value
   (global 'sned')`. Errors inside a file you loaded name the file too.

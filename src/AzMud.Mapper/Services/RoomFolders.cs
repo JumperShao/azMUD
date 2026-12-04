@@ -122,7 +122,7 @@ public sealed class RoomFolders(Profile profile, Action<SettingItem?> notifyChan
     {
         foreach (var (folder, id) in All(Profile).ToList())
         {
-            if (id != currentRoomId) folder.Enabled = false;
+            if (id != currentRoomId) folder.SetEnabledTree(false);
             notifyChanged(folder);
         }
     }
@@ -139,7 +139,7 @@ public sealed class RoomFolders(Profile profile, Action<SettingItem?> notifyChan
         if (folders.FirstOrDefault(r => r.RoomId == currentRoomId).Folder is not { } entered) return false;
         if (!entered.Enabled)
         {
-            entered.Enabled = true;
+            entered.SetEnabledTree(true);
             notifyChanged(entered);
         }
         return true;
@@ -158,7 +158,7 @@ public sealed class RoomFolders(Profile profile, Action<SettingItem?> notifyChan
         // The room left first, then any other.
         foreach (var (left, _) in folders.Where(r => r.RoomId != keepRoomId && r.Folder.Enabled).OrderBy(r => r.RoomId == previousRoomId ? 0 : 1))
         {
-            left.Enabled = false;
+            left.SetEnabledTree(false);
             notifyChanged(left);
         }
     }
@@ -172,10 +172,10 @@ public sealed class RoomFolders(Profile profile, Action<SettingItem?> notifyChan
         if (Find(Profile, roomId) is not { } folder) return false;
         if (folder.Enabled)
         {
-            folder.Enabled = false;
+            folder.SetEnabledTree(false);
             notifyChanged(folder);
         }
-        folder.Enabled = true;
+        folder.SetEnabledTree(true);
         notifyChanged(folder);
         return true;
     }

@@ -42,6 +42,12 @@ public sealed class PreferencesContext(PreferenceService service, Profile? sessi
     /// cancelled. The App icon row has no button when null.
     /// </summary>
     public Func<string, Task<string?>>? PickAppIcon { get; init; }
+
+    /// <summary>
+    /// Opens the folder picker for the data-directory page ("Application/Data directory"); the picked folder, or null
+    /// when cancelled. The page is not offered when null.
+    /// </summary>
+    public Func<string, Task<string?>>? PickDataFolder { get; init; }
 }
 
 /// <summary>
@@ -69,12 +75,14 @@ public sealed partial class PreferencesViewModel : PreferencePagesViewModel, IPr
         var nodes = PreferenceCatalog.Layout
             .Select(c => new PreferencePageNode(c.Category, null,
                 c.Pages.Where(pg => PreferenceCatalog.LinkPages.ContainsKey($"{c.Category}/{pg}") ||
+                                    $"{c.Category}/{pg}" == PreferenceCatalog.DataDirectoryPage ||
                                     _items.Keys.Any(d => d.Category == c.Category && d.Page == pg))
                     .Select(pg => new PreferencePageNode(c.Category, pg)).ToList()))
             .Where(n => n.Children.Count > 0)
             .ToList();
         IsSessionScope = sessionScope && context.Session is not null;
         Initialize(nodes, page);
+        DataDirectory = new DataDirectoryViewModel(context.PickDataFolder);
     }
 
     public PreferenceService Service => _context.Service;
@@ -97,10 +105,19 @@ public sealed partial class PreferencesViewModel : PreferencePagesViewModel, IPr
         OnPropertyChanged(nameof(Link));
         OnPropertyChanged(nameof(LinkText));
         OnPropertyChanged(nameof(LinkCaption));
+        OnPropertyChanged(nameof(IsDataDirectoryPage));
+        OnPropertyChanged(nameof(ShowLinkCard));
+        OnPropertyChanged(nameof(ShowScopeHint));
         OpenLinkCommand.NotifyCanExecuteChanged();
     }
 
-    protected override void OnRebuilt() => OnPropertyChanged(nameof(HasLink));
+    protected override void OnRebuilt()
+    {
+        OnPropertyChanged(nameof(HasLink));
+        OnPropertyChanged(nameof(IsDataDirectoryPage));
+        OnPropertyChanged(nameof(ShowLinkCard));
+        OnPropertyChanged(nameof(ShowScopeHint));
+    }
 
     // ------------------------------------------------------------------ pages that moved to Map Preferences
 
@@ -113,6 +130,12 @@ public sealed partial class PreferencesViewModel : PreferencePagesViewModel, IPr
 
     /// <summary>The page area shows the link (not while searching).</summary>
     public bool HasLink => Link is not null && !IsSearching;
+
+    /// <summary>The link card, only on its own pages (never on the data-directory card).</summary>
+    public bool ShowLinkCard => HasLink && !IsDataDirectoryPage;
+
+    /// <summary>The scope hint, on ordinary pages without a link and not on the data-directory card.</summary>
+    public bool ShowScopeHint => !HasLink && !IsDataDirectoryPage;
 
     private bool CanOpenLink() => Link is not null && _context.OpenMapPreferences is not null;
 
@@ -133,6 +156,12 @@ public sealed partial class PreferencesViewModel : PreferencePagesViewModel, IPr
     }
 
     // ------------------------------------------------------------------ scope
+
+    /// <summary>The data-directory card (Application/Data directory), separate from the registry's rows.</summary>
+    public DataDirectoryViewModel DataDirectory { get; private set; } = null!;
+
+    /// <summary>True while the data-directory card (not the registry rows) is shown.</summary>
+    public bool IsDataDirectoryPage => SelectedNode?.Path == PreferenceCatalog.DataDirectoryPage;
 
     /// <summary>A session is open, so its own values can be edited.</summary>
     public bool HasSession => _context.Session is not null;

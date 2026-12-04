@@ -820,6 +820,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             OpenMapPreferences = page => tab.Mapper.ShowMapPreferencesAsync(page),
             FeatureAvailable = feature => feature == AzMud.App.Preferences.PreferenceCatalog.ClaudeFeature && Claude.IsAvailable,
             PickAppIcon = Windows.PickAppIconAsync,
+            PickDataFolder = Windows.PickFolderAsync,
         };
     }
 

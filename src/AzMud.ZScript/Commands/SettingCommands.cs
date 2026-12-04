@@ -475,7 +475,7 @@ internal static partial class CommandRegistrations
             target.Flags = flags;
         }
         else if (second.Length == 0 && c.Args[1].Form == ArgForm.Brace) target.Flags = ClassFlags.None;
-        else target.Enabled = c.Expr(1).AsBool();
+        else target.SetEnabledTree(c.Expr(1).AsBool());
         c.Engine.OnSettingsChanged(target);
         return Flow.Normal;
     }

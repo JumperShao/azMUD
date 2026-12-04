@@ -3,6 +3,7 @@ using AzMud.App.Scripting;
 using AzMud.App.Tests.Support;
 using AzMud.App.ViewModels;
 using AzMud.Core.Model;
+using AzMud.Core.Scripting;
 using AzMud.Lua;
 using AzMud.ZScript;
 using Avalonia.Headless.XUnit;
@@ -49,7 +50,19 @@ public class ScriptingTests
         Assert.Equal(Path.Combine(h.Dir.Path, "sessions", "Loopback Town"), scripting.ProfileDirectory);
         Assert.Equal(Path.Combine(scripting.ProfileDirectory, "scripts"), scripting.Lua.Options.ScriptsDirectory);
         Assert.Equal(Path.Combine(scripting.ProfileDirectory, "data"), scripting.ZScript.Options.DataDirectory);
+        Assert.Equal(Path.Combine(h.Dir.Path, "common"), scripting.CommonScriptsDirectory);
+        Assert.Equal(scripting.CommonScriptsDirectory, Assert.Single(scripting.Lua.Options.AdditionalScriptDirectories!));
+        Assert.True(Directory.Exists(scripting.CommonScriptsDirectory));
         Assert.All(new[] { "scripts", "logs", "sounds", "data" }, d => Assert.True(Directory.Exists(Path.Combine(scripting.ProfileDirectory, d))));
+    }
+
+    [AvaloniaFact]
+    public async Task SharedCommonModules_AreVisibleToTheSession()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        var scripting = h.Scripting!;
+        File.WriteAllText(Path.Combine(scripting.CommonScriptsDirectory, "shared.lua"), "return { answer = 42 }");
+        Assert.Equal(42L, scripting.Lua.Run("return require('shared').answer", new ScriptContext()));
     }
 
     [AvaloniaFact]

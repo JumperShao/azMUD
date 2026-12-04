@@ -20,7 +20,8 @@ namespace AzMud.App.Scripting;
 /// with it (<see cref="Session.ClientMudSession.Dispose"/>). Per-session files live in the session folder,
 /// <c>~/.azMUD/sessions/&lt;session&gt;/</c> (<see cref="SessionPaths"/>): Lua modules in <c>scripts/</c> (<c>require</c>,
 /// <c>dofile</c>), zScript's data directory in <c>data/</c> (<c>#FILE</c>/<c>#READ</c>, <c>#SQLDB</c>, record databases,
-/// <c>%getglobal</c>, <c>#LOAD</c>), logs in <c>logs/</c> and sounds in <c>sounds/</c>. The folder is marked in use
+/// <c>%getglobal</c>, <c>#LOAD</c>), logs in <c>logs/</c> and sounds in <c>sounds/</c>. Lua also searches the
+/// application-wide <c>common/</c> folder after the session's own scripts. The folder is marked in use
 /// (<see cref="SessionFolders.Use"/>) while the engines live, so renaming the session does not move it under them.
 /// </remarks>
 public sealed class SessionScripting : IDisposable
@@ -36,10 +37,18 @@ public sealed class SessionScripting : IDisposable
         SessionFolders.Register(session.Profile, ProfileDirectory);
         _folderUse = SessionFolders.Use(ProfileDirectory);
         Paths = new SessionPaths(ProfileDirectory).Ensure();
+        // Lua modules shared by every session: the session's own scripts/ wins, common/ is the fallback.
+        var common = Path.Combine(dataRoot, AppPaths.CommonFolderName);
+        Directory.CreateDirectory(common);
+        CommonScriptsDirectory = common;
         // %setglobal values are the application's (cMUD's [User] section of CMUD.INI), kept beside the sessions.
         ZScript = new ZScriptEngine(new ZScriptOptions { DataDirectory = Paths.Data, GlobalsFile = Path.Combine(dataRoot, "globals.ini") });
         Bridge = new ZScriptBridge(ZScript);
-        Lua = new LuaScriptEngine(new LuaEngineOptions { ScriptsDirectory = Paths.Scripts })
+        Lua = new LuaScriptEngine(new LuaEngineOptions
+        {
+            ScriptsDirectory = Paths.Scripts,
+            AdditionalScriptDirectories = [common],
+        })
         {
             Bridge = Bridge,
         };
@@ -62,6 +71,9 @@ public sealed class SessionScripting : IDisposable
 
     /// <summary>The files and folders of the session folder.</summary>
     public SessionPaths Paths { get; }
+
+    /// <summary>Lua modules available to every session (the data directory's <c>common/</c> folder).</summary>
+    public string CommonScriptsDirectory { get; }
 
     /// <summary>zScript's data directory (<c>data/</c> in the session folder).</summary>
     public string DataDirectory => Paths.Data;

@@ -721,7 +721,13 @@ Entry layout:
 
 **Semantics**
 
-- `#CLASS name state` enables the class if *state* is true (1) and disables it if false (0).
+- `#CLASS name state` enables the class if *state* is true (1) and disables it if false (0). The state applies to
+  **the whole subtree**: the class, every folder nested in it, and every setting (trigger, alias, variable, ...) inside
+  those folders. Their own switches are written, so `#CLASS a/b 0` disables `a/b`, all of its subfolders and everything
+  in them; `#CLASS a/b 1` enables them all again, including settings that were individually switched off.
+- Every item's active state depends only on **its own** switch. Neither a folder nor a setting inherits it from a
+  parent folder: switching a folder off directly does not silence anything inside it — use `#CLASS name 0` for that.
+  This is a deliberate difference from cMUD's inherited class states.
 - `#CLASS` with no arguments lists all classes with their status.
 - `#CLASS name` sets the **default class**, the class new settings are created in when no class is given. `#CLASS 0` returns to the `<None>` default. DB: "Use or 0 to set default to the top of the current module"; the empty-string form was apparently lost from the DB text.
 - `#CLASS name {options}` creates the class with an options string list (import/export form):
@@ -739,6 +745,8 @@ Entry layout:
 **Examples**
 
 - `#CLASS Automapper 1`
+- `#CLASS main 0;#CLASS main|a 1` — switch off `main` and its whole subtree, then switch `main|a` and everything in
+  it back on; `main|a` (and its triggers, aliases, ...) is active even though `main` is off.
 - `#CLASS`
 - `#CLASS MyClass`, then `#ALIAS test {this is a test}`, then `#CLASS 0`
 - `#CLASS MyMenu {menu}`
@@ -2156,6 +2164,7 @@ Entry layout:
 - Only one picture window exists at a time: each `#SHOWPIC` reuses it, swapping in the new image and resizing the window to that image (the previous bitmap is released). Every call also brings the window to the front.
 - The window's last position is remembered (also across restarts), so it reopens where it was last dragged. Showing or updating it does not take the keyboard focus from the input line.
 - **Mouse wheel:** scrolling over the window cycles through the newest 10 image files **whose name (without the extension) ends in `_4`** in that picture's directory, e.g. `1796092866859753_4.jpg` (oldest to newest, wrapping around). Single captcha tiles (`_1`..`_3`) and other images are skipped. Scroll down for the next, up for the previous. If the current picture is such a file and older than those 10, it is used as the 10th entry, so cycling starts from the image on screen; a current file without the `_4` suffix is not added. Each switch resizes the window to the new image and does not steal the input focus. URL images have no local directory and cannot be cycled. Only common image extensions (png, jpg, jpeg, gif, bmp, webp) are included.
+- **Ctrl+wheel** (Meta on macOS) zooms the picture instead of cycling it: scroll up enlarges, down shrinks (10%–1000%), and the window grows/shrinks with the image. The zoom returns to 1:1 whenever the picture changes (wheel cycle or a new `#SHOWPIC`).
 - Unlike `#IMAGE` (which is a pane over the output), this is an independent window.
 
 **Examples:** `#SHOWPIC map.png`, `#SHOWPIC` (close)

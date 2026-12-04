@@ -31,6 +31,9 @@ public interface IWindowService
 
     Task<string?> PickFileAsync(string title, IReadOnlyList<FileFilter> filters);
 
+    /// <summary>Asks for an existing folder (the data directory); returns its path, or null if cancelled.</summary>
+    Task<string?> PickFolderAsync(string title) => Task.FromResult<string?>(null);
+
     /// <summary>Asks for a file to create; returns its path, or null if cancelled.</summary>
     Task<string?> PickSaveFileAsync(string title, string suggestedName, IReadOnlyList<FileFilter> filters);
 

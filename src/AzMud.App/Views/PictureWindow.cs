@@ -8,13 +8,18 @@ namespace AzMud.App.Views;
 
 /// <summary>
 /// A borderless window that shows one image (#SHOWPIC). It is sized to the image, can be dragged with the mouse,
-/// and closes on a double-click (or Escape). A single instance is reused: <see cref="SetPicture"/> swaps the bitmap
-/// and resizes the window. The bitmap is owned by the window and disposed when it is replaced or the window closes.
+/// and closes on a double-click (or Escape). Ctrl+wheel zooms it (Meta on macOS); the zoom returns to 1:1 when the
+/// picture changes. A single instance is reused: <see cref="SetPicture"/> swaps the bitmap and resizes the window.
+/// The bitmap is owned by the window and disposed when it is replaced or the window closes.
 /// </summary>
 public sealed class PictureWindow : Window
 {
+    private const double MinZoom = 0.1;
+    private const double MaxZoom = 10.0;
+
     private Bitmap _bitmap;
     private readonly Image _image;
+    private readonly ScaleTransform _zoom = new(1, 1);
     private readonly PixelPoint? _initialPosition;
     private PixelPoint _currentPosition;
 
@@ -26,6 +31,9 @@ public sealed class PictureWindow : Window
     /// (previous image), so the caller can cycle through the neighbouring pictures.
     /// </summary>
     public Action<int>? WheelCallback { get; set; }
+
+    /// <summary>The image's current scale (tests, zoom state); 1 = the bitmap's own size.</summary>
+    internal double Zoom => _zoom.ScaleX;
 
     public PictureWindow(Bitmap bitmap, string caption, PixelPoint? position)
     {
@@ -39,15 +47,17 @@ public sealed class PictureWindow : Window
         WindowStartupLocation = WindowStartupLocation.Manual;
         if (position is { } p) Position = p;
 
-        ApplySize(bitmap);
         _image = new Image
         {
             Source = bitmap,
             Stretch = Stretch.None,
-            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
+            RenderTransform = _zoom,
+            RenderTransformOrigin = new RelativePoint(0, 0, RelativeUnit.Relative),
         };
         Content = _image;
+        ApplyZoom();
 
         // Show() can have the platform settle the window's final spot just after it opens; re-apply the saved position
         // then so the remembered location (on any monitor) wins over that default.
@@ -73,7 +83,8 @@ public sealed class PictureWindow : Window
     }
 
     /// <summary>
-    /// Replaces the picture in the same window: the new bitmap decides the window size, the old one is released.
+    /// Replaces the picture in the same window: the new bitmap decides the window size, the old one is released, and
+    /// the zoom returns to 1:1 so a newly shown picture is always seen whole.
     /// </summary>
     public void SetPicture(Bitmap bitmap, string caption)
     {
@@ -81,15 +92,22 @@ public sealed class PictureWindow : Window
         _bitmap = bitmap;
         _image.Source = bitmap;
         Title = caption;
-        ApplySize(bitmap);
+        SetZoom(1);
         old.Dispose();
     }
 
-    private void ApplySize(Bitmap bitmap)
+    /// <summary>Scales the image from its top-left corner and sizes the window to the scaled picture.</summary>
+    private void SetZoom(double scale)
     {
-        var size = bitmap.Size;
-        Width = Math.Max(1, size.Width);
-        Height = Math.Max(1, size.Height);
+        _zoom.ScaleX = _zoom.ScaleY = Math.Clamp(scale, MinZoom, MaxZoom);
+        ApplyZoom();
+    }
+
+    private void ApplyZoom()
+    {
+        var size = _bitmap.Size;
+        Width = Math.Max(1, size.Width * _zoom.ScaleX);
+        Height = Math.Max(1, size.Height * _zoom.ScaleY);
     }
 
     /// <summary>Double-click anywhere closes; a single left press drags the window (the whole window is the handle).</summary>
@@ -102,11 +120,21 @@ public sealed class PictureWindow : Window
         e.Handled = true;
     }
 
-    /// <summary>Wheel scroll cycles pictures; the sign follows the wheel direction (up = previous, down = next).</summary>
+    /// <summary>
+    /// Ctrl+wheel (Meta on macOS) zooms the picture; plain wheel scroll cycles pictures, the sign following the wheel
+    /// direction (up = previous, down = next). A zoom is discarded by <see cref="SetPicture"/>.
+    /// </summary>
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
-        if (WheelCallback is not null && e.Delta.Y != 0)
+        if (e.Delta.Y == 0) return;
+        if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+        {
+            SetZoom(_zoom.ScaleX * Math.Pow(1.15, e.Delta.Y));
+            e.Handled = true;
+            return;
+        }
+        if (WheelCallback is not null)
         {
             WheelCallback(e.Delta.Y > 0 ? -1 : 1);
             e.Handled = true;
