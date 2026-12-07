@@ -165,6 +165,62 @@ public class ScriptingTests
         Assert.Empty(Errors(h.ViewModel));
     }
 
+    [AvaloniaFact]
+    public async Task LuaPrint_IsTriggerable_And_UppercasePrint_IsNot()
+    {
+        await using var h = await LoopbackHarness.StartAsync(withMap: false, configure: p =>
+        {
+            p.Root.Add(new Trigger
+            {
+                Pattern = "^PRINT_PROBE$",
+                Language = ScriptLanguage.Lua,
+                Script = "zs.var.printHits = (tonumber(zs.var.printHits) or 0) + 1",
+            });
+        });
+
+        h.ViewModel.Input.Submit("#LUA {print('PRINT_PROBE')}");
+        await Ui.WaitUntil(() => Var(h, "printHits") == "1", what: "Lua print output to fire a trigger");
+
+        h.ViewModel.Input.Submit("#LUA {Print('PRINT_PROBE')}");
+        Ui.Drain();
+        Assert.Equal("1", Var(h, "printHits"));
+        Assert.Empty(Errors(h.ViewModel));
+    }
+
+    [AvaloniaFact]
+    public async Task LuaPrint_InTrigger_WaitsForTheCurrentLine()
+    {
+        await using var h = await LoopbackHarness.StartAsync(withMap: false, configure: p =>
+        {
+            p.Root.Add(new Trigger
+            {
+                Pattern = "^OUTER$",
+                Language = ScriptLanguage.Lua,
+                Script = "zs.var.order = (zs.var.order or '') .. 'first;'; print('INNER'); zs.var.order = zs.var.order .. 'second;'",
+            });
+            p.Root.Add(new Trigger
+            {
+                Pattern = "^OUTER$",
+                Language = ScriptLanguage.Lua,
+                Script = "zs.var.order = zs.var.order .. 'outer;'",
+            });
+            p.Root.Add(new Trigger
+            {
+                Pattern = "^INNER$",
+                Language = ScriptLanguage.Lua,
+                Script = "zs.var.order = zs.var.order .. 'inner;'",
+            });
+        });
+
+        Receive(h, "\r\nOUTER\r\nDONE\r\n");
+        await WaitForLine(h.ViewModel, "DONE");
+        Assert.Empty(Errors(h.ViewModel));
+        Assert.Equal("first;second;outer;inner;", Var(h, "order"));
+        var lines = Lines(h.ViewModel);
+        Assert.True(lines.IndexOf("OUTER") < lines.IndexOf("INNER"));
+        Assert.True(lines.IndexOf("INNER") < lines.IndexOf("DONE"));
+    }
+
     // ------------------------------------------------------------------ Lua ⇄ zScript
 
     [AvaloniaFact]

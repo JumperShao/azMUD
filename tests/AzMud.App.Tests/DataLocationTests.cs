@@ -43,19 +43,22 @@ public class DataLocationTests
     }
 
     [Fact]
-    public void EffectivePath_UserHomeIsTheDefaultFolder_NotTheTestsOverride()
+    public void EffectivePath_UserHomeUsesTheUserProfile_NotTheTestsOverride()
     {
-        // Even with AZMUD_HOME set (the test home), the user-directory choice resolves to ~/.azMUD, not to that override.
+        // Even with AZMUD_HOME set (the test home), the user-directory choice resolves to the profile's .azMUD.
         var path = DataLocation.EffectivePath(DataLocationSetting.UserHome);
         Assert.EndsWith(AppPaths.HomeFolderName, path);
         Assert.NotEqual(TestHome.Path, path);
     }
 
     [Fact]
-    public void ReadWrite_RoundTripsEveryMode_AndMissingFileMeansUserHome()
+    public void ReadWrite_RoundTripsEveryMode_AndMissingFileMeansTheFreshInstallDefault()
     {
         using var file = new File(Temp("location.txt"));
-        Assert.Equal(DataLocationMode.UserHome, DataLocation.Read(file.Path).Mode);
+        var fresh = DataLocation.Read(file.Path);
+        Assert.Equal(DataLocation.Default.Mode, fresh.Mode);
+        Assert.Equal(System.IO.Path.GetFullPath(System.IO.Path.Combine(DataLocation.InstallDirectory, "data")),
+            DataLocation.ResolveHome(fresh));
         foreach (var setting in new[]
                  {
                      DataLocationSetting.UserHome,
@@ -69,13 +72,27 @@ public class DataLocationTests
     }
 
     [Fact]
-    public void Read_DamagedFileFallsBackToUserHome()
+    public void Read_DamagedFileFallsBackToTheFreshInstallDefault()
     {
         using var file = new File(Temp("bad.txt"));
         System.IO.File.WriteAllText(file.Path, "mode=nonsense\npath=\n");
-        Assert.Equal(DataLocationSetting.UserHome, DataLocation.Read(file.Path));
+        Assert.Equal(DataLocation.Default, DataLocation.Read(file.Path));
         System.IO.File.WriteAllText(file.Path, "mode=custom\npath=\n");
-        Assert.Equal(DataLocationSetting.UserHome, DataLocation.Read(file.Path));
+        Assert.Equal(DataLocation.Default, DataLocation.Read(file.Path));
+    }
+
+    [Fact]
+    public void Read_MissingFileWithExistingUserData_KeepsUserHome()
+    {
+        using var profile = new Dir(Temp("profile"));
+        Directory.CreateDirectory(System.IO.Path.Combine(profile.Path, AppPaths.HomeFolderName, "sessions")); // old data
+        using var file = new File(Temp("location.txt"));
+        Assert.Equal(DataLocationMode.UserHome, DataLocation.Read(file.Path, profile.Path).Mode);
+
+        // An empty folder is not data: a fresh install still gets the application folder.
+        using var emptyProfile = new Dir(Temp("empty-profile"));
+        Directory.CreateDirectory(System.IO.Path.Combine(emptyProfile.Path, AppPaths.HomeFolderName));
+        Assert.Equal(DataLocationMode.AppDirectory, DataLocation.Read(file.Path, emptyProfile.Path).Mode);
     }
 
     [Fact]
@@ -129,10 +146,9 @@ public class DataLocationTests
         Assert.True(prefs.ShowLinkCard == false);
         Assert.False(prefs.ShowScopeHint);
 
-        // The card reads the bootstrap file in the test home (none yet): user home is selected.
-        Assert.True(prefs.DataDirectory.UserHomeSelected);
-        Assert.Equal(AppPaths.ResolveHome(null, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)),
-            prefs.DataDirectory.TargetFolder);
+        // No bootstrap file and no existing user data: the application folder is selected.
+        Assert.True(prefs.DataDirectory.AppDirectorySelected);
+        Assert.Equal(DataLocation.EffectivePath(DataLocationSetting.AppDirectory), prefs.DataDirectory.TargetFolder);
 
         prefs.DataDirectory.CustomSelected = true;
         Assert.True(prefs.DataDirectory.HasChanges);
@@ -143,12 +159,12 @@ public class DataLocationTests
 
         prefs.DataDirectory.RevertCommand.Execute(null);
         Assert.False(prefs.DataDirectory.HasChanges);
-        Assert.True(prefs.DataDirectory.UserHomeSelected);
+        Assert.True(prefs.DataDirectory.AppDirectorySelected);
         await Task.CompletedTask;
     }
 
     [AvaloniaFact]
-    public void Preferences_ChoosingAppDirectory_EnablesCopyDataAndSave()
+    public void Preferences_ChoosingADifferentFolder_EnablesCopyDataAndSave()
     {
         var vm = Shell();
         using var _ = vm;
@@ -162,14 +178,15 @@ public class DataLocationTests
         Assert.Equal(3, radios.Count);
         var apply = window.GetVisualDescendants().OfType<Button>()
             .Single(b => Equals(b.Content, prefs.DataDirectory.ApplyCaption));
+        Assert.True(prefs.DataDirectory.AppDirectorySelected); // the fresh-install default
         Assert.False(prefs.DataDirectory.CanApply);
         Assert.False(apply.IsEnabled);
         var notifications = 0;
         prefs.DataDirectory.ApplyCommand.CanExecuteChanged += (_, _) => notifications++;
 
-        radios[1].IsChecked = true;
+        radios[0].IsChecked = true; // switch to the user directory
         Ui.Drain();
-        Assert.True(prefs.DataDirectory.AppDirectorySelected);
+        Assert.True(prefs.DataDirectory.UserHomeSelected);
         Assert.True(prefs.DataDirectory.CanApply);
         Assert.True(prefs.DataDirectory.ApplyCommand.CanExecute(null));
         Assert.True(notifications > 0, "the command must announce the state change");

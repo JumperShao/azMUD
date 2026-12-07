@@ -40,6 +40,7 @@ end
 ------------------------------------------------------------------------------------------------------------------
 function azmud.echo(text, fg, bg) return W.echo(tostr(text), fg, bg) end
 function azmud.cecho(markup) return W.cecho(tostr(markup)) end
+function azmud.say(text) return W.say(tostr(text)) end
 function azmud.send(...)
   local n = select("#", ...)
   for i = 1, n do X(2, N.sendline(tostr((select(i, ...))))) end
@@ -51,6 +52,7 @@ function azmud.execute(text) return W.execute(tostr(text)) end
 function azmud.zscript(code) return W.zscript(tostr(code)) end
 azmud.eval = W.eval
 azmud.print = print
+azmud.Print = Print
 azmud.status = W.status
 azmud.sound = W.sound
 function azmud.beep() return W.sound(nil) end

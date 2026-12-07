@@ -80,8 +80,12 @@ if gold > 1000 then send("deposit all") end
 
 ## Output and input
 
-`print(...)` and `echo(...)` show their arguments, separated by spaces, in the output window. Tables are printed in nested
-form. `send(text)` sends a line to the MUD and `sendraw(text)` sends it as it is.
+`print(...)`, `echo(...)` and `azmud.print(...)` show their arguments, separated by spaces, in the output window.
+Tables are printed in nested form. Their output goes through trigger processing with `#SAY` timing: inside a trigger it
+is queued until that line has been processed by all its triggers and displayed. `azmud.say(...)` is the direct form of
+the same path. `Print(...)` / `azmud.Print(...)` format values the same way but write local output that triggers do not
+see; `azmud.echo(...)` and `azmud.cecho(...)` are also local. `send(text)` sends a line to the MUD and `sendraw(text)`
+sends it as it is.
 
 ```lua
 azmud.send("n", "e", "open door")        -- each argument is a line, sent without alias processing

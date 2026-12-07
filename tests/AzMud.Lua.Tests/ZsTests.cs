@@ -40,7 +40,7 @@ public sealed class ZsTests : LuaTestBase
     {
         Profile.GetOrCreateVariable("hp").Value = "90";
         Run("print(zs.var.hp) zs.var.hp = zs.var.hp + 10");
-        Assert.Equal("90", Host.Echoes.Single());
+        Assert.Equal("90", Host.Said.Single());
         Assert.Equal("100", Profile.FindVariable("hp")!.Value);
         Assert.Contains(Profile.FindVariable("hp"), Host.SettingsChanged);
         Assert.Equal(100L, Run("return zs.var['hp']"));
@@ -139,7 +139,7 @@ public sealed class ZsTests : LuaTestBase
     public void Var_command_returns_a_var_object()
     {
         Run("local v = zs.cmd.var('gold', 100) print(v.name, v.value) zs.cmd.var('HashT', {})");
-        Assert.Equal("gold 100", Host.Echoes.Single());
+        Assert.Equal("gold 100", Host.Said.Single());
         Assert.Equal("100", Profile.FindVariable("gold")!.Value);
         Assert.NotNull(Profile.FindVariable("HashT"));
         Run("zs.cmd.unvar('gold')");

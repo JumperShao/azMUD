@@ -57,7 +57,7 @@ public sealed class ZsBridgeTests : LuaTestBase
         Assert.Equal("item1,item2,item3", Run("return table.concat(zs.func.additem('item3', 'item1|item2'), ',')"));
         Assert.Equal(3.5, Run("return zs.func.eval('7/2')"));
         Run("print(zs.func.additem('item3', 'item1|item2'))");
-        Assert.Equal("{\"item1\", \"item2\", \"item3\"}", Host.Echoes.Single());
+        Assert.Equal("{\"item1\", \"item2\", \"item3\"}", Host.Said.Single());
     }
 
     [Fact]

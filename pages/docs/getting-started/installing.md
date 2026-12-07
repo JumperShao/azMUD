@@ -97,8 +97,9 @@ A session folder is self-contained, so you can back it up, copy it or move it to
 
 !!! tip "A portable install"
     Set the `AZMUD_HOME` environment variable to keep everything in one folder of your choice, for example on a USB stick.
-    You can also pick the folder in the app: **Preferences › Application › Data directory** offers your home directory
-    (the default), a `data` folder inside the application's install folder, or a folder you choose. Switching copies
+    You can also pick the folder in the app: **Preferences › Application › Data directory** offers a `data` folder
+    inside the application's install folder (the default on a fresh install), your home directory, or a folder you
+    choose. An existing `~/.azMUD` (or the XDG folders on Linux) is always kept: upgrades do not move. Switching copies
     your current data into the new folder (files already there are kept) and takes effect the next time you start
     azMUD. The choice is saved in a small `.azmud-data-location` file in your home directory, outside any data folder;
     an `AZMUD_HOME` variable always wins over it.

@@ -62,6 +62,6 @@ public sealed class CompatTests : LuaTestBase
     public void Numbers_print_like_lua_51()
     {
         Run("print(10 / 2, 3.5, 2^53, 1e100)");
-        Assert.Equal("5 3.5 9.007199254741e+15 1e+100", Host.Echoes.Single());
+        Assert.Equal("5 3.5 9.007199254741e+15 1e+100", Host.Said.Single());
     }
 }

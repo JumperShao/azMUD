@@ -241,8 +241,12 @@ local function joinargs(...)
 end
 I.joinargs = joinargs
 
--- cMUD: print/echo are redirected to #ECHO (nested tables are printed); send → #SEND; sendraw → #SENDRAW.
-print = function(...) return W.echo(joinargs(...)) end
+-- cMUD: print/echo are redirected to #ECHO, so triggers see the output (nested tables are printed).
+-- They use #SAY timing: inside a trigger the line is queued until that line is fully processed and shown.
+-- Print is azMUD's local counterpart: same formatting, but triggers do not fire on it.
+-- send → #SEND; sendraw → #SENDRAW.
+print = function(...) return W.say(joinargs(...)) end
 echo = print
+Print = function(...) return W.echo(joinargs(...)) end
 send = function(...) return W.sendline(joinargs(...)) end
 sendraw = function(...) return W.sendraw(joinargs(...)) end

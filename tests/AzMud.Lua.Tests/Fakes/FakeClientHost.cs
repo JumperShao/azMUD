@@ -17,6 +17,7 @@ public sealed class FakeClientHost : IClientHost
     public List<string> SentRaw { get; } = new();
     public List<string> Echoes { get; } = new();
     public List<StyledLine> EchoLines { get; } = new();
+    public List<string> Said { get; } = new();
     public List<string> Shown { get; } = new();
     public List<string> MxpShown { get; } = new();
     public List<string> Inputs { get; } = new();
@@ -60,6 +61,12 @@ public sealed class FakeClientHost : IClientHost
     {
         EchoLines.Add(line);
         Echoes.Add(line.Text);
+    }
+
+    public void Say(StyledLine line, LineContext? trigger = null)
+    {
+        Said.Add(line.Text);
+        if (trigger is not null) trigger.InsertAfter.Add(line);
     }
 
     public void Show(string text) => Shown.Add(text);

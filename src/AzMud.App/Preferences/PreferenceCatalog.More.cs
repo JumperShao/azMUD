@@ -33,7 +33,7 @@ public sealed partial class PreferenceCatalog
 
     public const int DefaultSplashSeconds = 5;
 
-    /// <summary>Skip the startup splash (with its donate buttons). Hidden: set it in azMUD.json; no editor in the app.</summary>
+    /// <summary>Skip the startup splash (with its donate buttons). Hidden: set it in azMUD.json; on by default.</summary>
     public const string SkipDonatePromptId = "SkipDonatePrompt";
 
     /// <summary>The app icon azMUD shows while it runs (an id of <see cref="AppIcons.All"/>).</summary>
@@ -141,14 +141,14 @@ public sealed partial class PreferenceCatalog
             Keywords = "splash startup donate",
         });
         // Hidden: "SkipDonatePrompt": true in azMUD.json (or %pref) suppresses the splash and its donate buttons.
-        l.Add(new(SkipDonatePromptId, "User Interface", "Window options", "Skip the startup splash (donate prompt)", PreferenceKind.Bool, "0")
+        l.Add(new(SkipDonatePromptId, "User Interface", "Window options", "Skip the startup splash (donate prompt)", PreferenceKind.Bool, "1")
         {
             Hidden = true,
-            AppStorage = AppBool(p => p.SkipDonatePrompt, (p, v) => p.SkipDonatePrompt = v, false),
+            AppStorage = AppBool(p => p.SkipDonatePrompt, (p, v) => p.SkipDonatePrompt = v, true),
             Target = PreferenceTarget.App,
             Timing = PreferenceTiming.NextUse,
-            Help = "On: azMUD does not show the splash screen and its donate buttons at startup. Off (the default): it shows " +
-                   "for SplashSeconds seconds.",
+            Help = "On (the default): azMUD does not show the splash screen and its donate buttons at startup. Off: it " +
+                   "shows for SplashSeconds seconds.",
             Keywords = "splash startup donate skip",
         });
         // ---------------------------------------------------------- User Interface › Updates

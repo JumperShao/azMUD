@@ -30,8 +30,8 @@ public sealed partial class DataDirectoryViewModel : ViewModelBase
     public string Intro => UiLanguage.T(
         "Where azMUD keeps sessions, packages, preferences and logs. The change takes effect the next time you start azMUD; " +
         "your current data is copied into the new folder (existing files are kept).");
-    public string UserHomeCaption => UiLanguage.T("User home directory (default)");
-    public string AppDirectoryCaption => UiLanguage.T("Application folder") + " › " + UiLanguage.T("data");
+    public string UserHomeCaption => UiLanguage.T("User home directory");
+    public string AppDirectoryCaption => UiLanguage.T("Application folder (default)") + " › " + UiLanguage.T("data");
     public string CustomCaption => UiLanguage.T("Custom folder") + "…";
     public string BrowseCaption => UiLanguage.T("Browse") + "…";
     public string PathHint => UiLanguage.T("Folder path");

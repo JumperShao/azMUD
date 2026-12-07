@@ -5,7 +5,7 @@ namespace AzMud.App.Services;
 /// <summary>Where azMUD keeps its data, as chosen in Preferences › Application › Data directory.</summary>
 public enum DataLocationMode
 {
-    /// <summary>The platform default: <c>~/.azMUD</c> (or the XDG folders on Linux).</summary>
+    /// <summary>The user's existing data: <c>~/.azMUD</c> (or the XDG folders on Linux). Kept for upgrades.</summary>
     UserHome,
 
     /// <summary>A <c>data</c> folder next to the application (a portable install).</summary>
@@ -47,6 +47,9 @@ public static class DataLocation
     /// <summary>Name of the data folder inside the application's install directory.</summary>
     public const string AppDataFolderName = "data";
 
+    /// <summary>A fresh install keeps its data with the application; an existing user directory is never abandoned.</summary>
+    public static DataLocationSetting Default => DataLocationSetting.AppDirectory;
+
     /// <summary>
     /// Test hook: redirects <see cref="LocationFile"/> into the temporary test home. Production code never sets it.
     /// The tests must not read the real user's saved choice (they do not start through Program.Main,
@@ -54,14 +57,46 @@ public static class DataLocation
     /// </summary>
     public static string? LocationFileOverride { get; set; }
 
-    /// <summary>The bootstrap file: always in the user profile, never inside a data directory.</summary>
-    public static string LocationFile => LocationFileOverride ?? Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), LocationFileName);
+    /// <summary>
+    /// Test hook: redirects the user profile used for the default-data check. Production code never sets it.
+    /// </summary>
+    public static string? UserProfileOverride { get; set; }
 
-    private static string UserProfile => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    /// <summary>The bootstrap file: always in the user profile, never inside a data directory.</summary>
+    public static string LocationFile => LocationFileOverride ?? Path.Combine(UserProfile, LocationFileName);
+
+    private static string UserProfile => UserProfileOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     /// <summary>The install directory the app runs from (single-file publish: the folder holding azMUD.exe).</summary>
     public static string InstallDirectory => Path.GetFullPath(AppContext.BaseDirectory);
+
+    /// <summary>
+    /// True when the user already has an azMUD data directory (an empty folder is a fresh install). Linux may use the
+    /// XDG folders, so all three are checked; an unreadable existing folder counts as data rather than silently moving on.
+    /// </summary>
+    public static bool HasExistingUserData(string? userProfile = null)
+    {
+        userProfile ??= UserProfile;
+        var layout = OperatingSystem.IsLinux()
+            ? AppPaths.Xdg(Environment.GetEnvironmentVariable, userProfile, Directory.Exists)
+            : AppPaths.XdgLayout.Single(AppPaths.ResolveHome(null, userProfile));
+        return ContainsData(layout.Data) || ContainsData(layout.Config) || ContainsData(layout.State);
+    }
+
+    private static bool ContainsData(string path)
+    {
+        try
+        {
+            return Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true; // better to keep the old folder than to treat an unreadable one as empty
+        }
+    }
+
+    private static DataLocationSetting DefaultFor(string userProfile) =>
+        HasExistingUserData(userProfile) ? DataLocationSetting.UserHome : Default;
 
     /// <summary>
     /// Applies the saved choice before <see cref="AppPaths"/> is first touched. Call at the very start of
@@ -104,14 +139,18 @@ public static class DataLocation
     public static string EffectivePath(DataLocationSetting setting) =>
         ResolveHome(setting) ?? AppPaths.ResolveHome(null, UserProfile);
 
-    /// <summary>Reads the bootstrap file; a missing or damaged file means the user-directory default.</summary>
-    public static DataLocationSetting Read(string? file = null)
+    /// <summary>
+    /// Reads the bootstrap file. A missing or damaged file means "keep existing user data, otherwise use the app folder".
+    /// </summary>
+    public static DataLocationSetting Read(string? file = null, string? userProfile = null)
     {
         file ??= LocationFile;
+        userProfile ??= UserProfile;
+        var fallback = DefaultFor(userProfile);
         try
         {
-            if (!File.Exists(file)) return DataLocationSetting.UserHome;
-            var mode = DataLocationMode.UserHome;
+            if (!File.Exists(file)) return fallback;
+            var mode = fallback.Mode;
             string? custom = null;
             foreach (var line in File.ReadAllLines(file))
             {
@@ -124,17 +163,18 @@ public static class DataLocation
                     {
                         "app" or "appdirectory" => DataLocationMode.AppDirectory,
                         "custom" => DataLocationMode.Custom,
-                        _ => DataLocationMode.UserHome,
+                        "user" or "userhome" => DataLocationMode.UserHome,
+                        _ => fallback.Mode,
                     };
                 else if (key.Equals("path", StringComparison.OrdinalIgnoreCase))
                     custom = value;
             }
-            if (mode == DataLocationMode.Custom && string.IsNullOrEmpty(custom)) return DataLocationSetting.UserHome;
+            if (mode == DataLocationMode.Custom && string.IsNullOrEmpty(custom)) return fallback;
             return new DataLocationSetting(mode, mode == DataLocationMode.Custom ? custom : null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return DataLocationSetting.UserHome;
+            return fallback;
         }
     }
 
@@ -217,7 +257,7 @@ public static class DataLocation
         {
             DataLocationMode.AppDirectory => $"Application folder: {home}",
             DataLocationMode.Custom => $"Custom folder: {home}",
-            _ => "User home directory (default)",
+            _ => "User home directory",
         };
     }
 }

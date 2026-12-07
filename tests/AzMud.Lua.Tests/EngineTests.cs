@@ -231,7 +231,7 @@ public sealed class EngineTests : LuaTestBase
         Engine.ExecuteCommandLine("y = 5");
         Engine.ExecuteCommandLine("y * 2 -- comment");
         Engine.ExecuteCommandLine("azmud.send('n')");
-        Assert.Equal(["3 x", "10"], Host.Echoes);
+        Assert.Equal(["3 x", "10"], Host.Said);
         Assert.Equal(["n"], Host.Sent);
         Engine.ExecuteCommandLine("oops(");
         Assert.StartsWith("Lua syntax error in command line", Host.Errors.Single());

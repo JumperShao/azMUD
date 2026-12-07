@@ -20,8 +20,18 @@ public sealed class AzMudApiTests : LuaTestBase
     [Fact]
     public void Print_and_echo_display_values_like_cmud()
     {
-        Run("print('value is', 1) echo(10/2) print({1, 'two', {x = true}}) print(nil) azmud.print('p')");
-        Assert.Equal(["value is 1", "5", "{1, \"two\", {x = true}}", "nil", "p"], Host.Echoes);
+        Run("print('value is', 1) echo(10/2) print({1, 'two', {x = true}}) print(nil) azmud.print('p') azmud.say('s')");
+        Assert.Equal(["value is 1", "5", "{1, \"two\", {x = true}}", "nil", "p", "s"], Host.Said);
+        Assert.Empty(Host.Echoes);
+        Assert.Empty(Host.Shown);
+    }
+
+    [Fact]
+    public void Uppercase_Print_is_local_output_without_triggers()
+    {
+        Run("Print('local', 10/2, {1, 'two'}) azmud.Print('p')");
+        Assert.Equal(["local 5 {1, \"two\"}", "p"], Host.Echoes);
+        Assert.Empty(Host.Shown);
     }
 
     [Fact]

@@ -37,31 +37,29 @@ public class SplashWindowTests
     }
 
     [AvaloniaFact]
-    public void SkipDonatePrompt_is_hidden_defaults_to_false_and_skips_the_splash()
+    public void SkipDonatePrompt_is_hidden_defaults_to_true_and_skips_the_splash()
     {
         var app = new AppPreferences();
         var prefs = new PreferenceService(app);
         var definition = prefs.Definition(PreferenceCatalog.SkipDonatePromptId);
         Assert.True(definition.Hidden); // no editor in the Preferences window
         Assert.Equal(PreferenceScope.App, definition.Scope);
-        Assert.False(app.SkipDonatePrompt);
-        Assert.False(prefs.GetBool(PreferenceCatalog.SkipDonatePromptId, null));
+        Assert.True(app.SkipDonatePrompt);
+        Assert.True(prefs.GetBool(PreferenceCatalog.SkipDonatePromptId, null));
 
         var owner = new Window();
         owner.Show();
-        var shown = SplashWindow.ShowFor(owner, prefs); // default: shown for SplashSeconds
+        Assert.Null(SplashWindow.ShowFor(owner, prefs)); // default: no splash, however long SplashSeconds is
+
+        Assert.True(prefs.Set(definition, null, "0"));
+        Assert.False(app.SkipDonatePrompt);
+        var shown = SplashWindow.ShowFor(owner, prefs); // explicit opt-in: shown for SplashSeconds
         Assert.NotNull(shown);
         shown!.Close();
 
         Assert.True(prefs.Set(definition, null, "1"));
         Assert.True(app.SkipDonatePrompt);
-        Assert.Null(SplashWindow.ShowFor(owner, prefs)); // true: not shown, however long SplashSeconds is
-
-        Assert.True(prefs.Set(definition, null, "0"));
-        Assert.False(app.SkipDonatePrompt);
-        shown = SplashWindow.ShowFor(owner, prefs);
-        Assert.NotNull(shown);
-        shown!.Close();
+        Assert.Null(SplashWindow.ShowFor(owner, prefs));
         owner.Close();
     }
 

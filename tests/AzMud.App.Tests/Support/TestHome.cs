@@ -20,8 +20,11 @@ internal static class TestHome
         Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"azmud-app-tests-home-{Environment.ProcessId}-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path);
         Environment.SetEnvironmentVariable(AzMud.App.Services.AppPaths.HomeVariable, Path);
-        // The data-directory choice is read from a bootstrap file in the user profile, outside AZMUD_HOME; keep
-        // tests from picking up the real user's saved choice (they do not run Program.Main to isolate it).
+        // The data-directory choice and the "is this a fresh install?" check both use the user profile, outside
+        // AZMUD_HOME. Keep tests away from the real user's data and saved choice (Program.Main normally isolates it).
+        var profile = System.IO.Path.Combine(Path, "profile");
+        Directory.CreateDirectory(profile);
+        AzMud.App.Services.DataLocation.UserProfileOverride = profile;
         AzMud.App.Services.DataLocation.LocationFileOverride =
             System.IO.Path.Combine(Path, AzMud.App.Services.DataLocation.LocationFileName);
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>

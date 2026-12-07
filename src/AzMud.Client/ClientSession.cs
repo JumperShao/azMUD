@@ -1413,6 +1413,12 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
 
     public void Echo(StyledLine line) => Display(line);
 
+    /// <summary>Lua print/echo: local text with #SAY timing, parsed like other locally generated output.</summary>
+    public void Say(string text, LineContext? trigger)
+    {
+        foreach (var line in ParseLocal(text, local: true, secureMxp: false)) Say(line, trigger);
+    }
+
     /// <summary>
     /// #SAY/#ECHO: local text that line triggers see (cMUD: "the particular buffer is still triggerable, but only
     /// recognizes display type codes"), then shown. In a trigger it is tested and shown after the triggering line.

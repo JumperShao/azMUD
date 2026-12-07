@@ -296,6 +296,12 @@ public interface IClientHost
     void Show(string text);
 
     /// <summary>
+    /// Displays local text with #SAY timing: inside a trigger (<paramref name="trigger"/>) it is queued and tested
+    /// after the triggering line; outside one it is shown at once. Hosts that parse colour markup override this.
+    /// </summary>
+    void Say(string text, LineContext? trigger = null) => Say(new StyledLine(text, TextStyle.Default), trigger);
+
+    /// <summary>
     /// Displays a local line that triggers see (#SAY, #ECHO: cMUD's buffer that "is still triggerable, but only
     /// recognizes display type codes"). In a trigger (<paramref name="trigger"/>) it is shown, and tested, after the
     /// triggering line. The default shows it without triggers.

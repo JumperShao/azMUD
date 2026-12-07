@@ -36,8 +36,12 @@ Captures:
 | `zs.params(n)` | | `%-n`: argument n and everything after it |
 | `zs.numparam` | `#matches` | number of captures |
 
-`print(...)` and `echo(...)` display their arguments separated by spaces. Tables are printed in nested form, e.g.
-`{1, "two", {x = true}}`. Numbers print the way Lua 5.1 printed them: `10/2` shows `5`, not `5.0`.
+`print(...)`, `echo(...)` and `azmud.print(...)` display their arguments separated by spaces. Tables are printed in
+nested form, e.g. `{1, "two", {x = true}}`. Numbers print the way Lua 5.1 printed them: `10/2` shows `5`, not `5.0`.
+Their output goes through trigger processing with `#SAY` timing: inside a trigger it is queued until that line has been
+processed by all its triggers and displayed. `azmud.say(...)` is the direct form of the same path. `Print(...)` /
+`azmud.Print(...)` use the same formatting but write local output that triggers do not see; `azmud.echo(...)` and
+`azmud.cecho(...)` are also local.
 
 ---
 

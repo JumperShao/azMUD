@@ -432,8 +432,9 @@ Apply the changes to the session and save=应用更改到会话并保存
 # ---------------------------------------------------------------- 数据目录设置
 Data directory=数据目录
 Where azMUD keeps sessions, packages, preferences and logs. The change takes effect the next time you start azMUD; your current data is copied into the new folder (existing files are kept).=azMUD 存放会话、包、首选项和日志的位置。更改将在下次启动 azMUD 时生效；当前数据会被复制到新目录（已存在的文件保持不变）。
-User home directory (default)=用户主目录（默认）
+User home directory=用户主目录
 Application folder=应用程序目录
+Application folder (default)=应用程序目录（默认）
 Custom folder=自定义目录
 Browse=浏览
 Folder path=文件夹路径

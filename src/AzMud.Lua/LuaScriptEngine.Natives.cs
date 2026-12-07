@@ -88,6 +88,7 @@ public sealed partial class LuaScriptEngine
         // output / input
         Add(L, t, "echo", NEcho);
         Add(L, t, "cecho", l => { Host.Echo(LuaStyles.ParseMarkup(Str(l, 1, "cecho"))); return 0; });
+        Add(L, t, "say", l => { Host.Say(Text(l, 1), CurrentContext.Line); return 0; });
         Add(L, t, "sendline", l => { Host.Send(Text(l, 1)); return 0; });
         Add(L, t, "sendraw", l => { Host.SendRaw(Text(l, 1)); return 0; });
         Add(L, t, "show", l => { Host.Show(Text(l, 1)); return 0; });
