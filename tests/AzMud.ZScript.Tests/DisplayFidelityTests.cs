@@ -151,4 +151,80 @@ public sealed class DisplayFidelityTests : ScriptTestBase
         Assert.Equal(TriggerConditionType.Mxp, t.TriggerType);
         Assert.Equal(TriggerFlags.OnPrompt, t.Flags & (TriggerFlags.OnPrompt | TriggerFlags.OnLine));
     }
+
+    // ------------------------------------------------------------------ $TOKEN$ colour aliases (local output only)
+
+    [Theory]
+    [InlineData("$BLK$", "\u001b[30m")]
+    [InlineData("$RED$", "\u001b[31m")]
+    [InlineData("$WHT$", "\u001b[37m")]
+    [InlineData("$B_RED$", "\u001b[41m")]
+    [InlineData("$B_WHT$", "\u001b[47m")]
+    [InlineData("$HIK$", "\u001b[90m")]
+    [InlineData("$HIR$", "\u001b[91m")]
+    [InlineData("$HIW$", "\u001b[97m")]
+    [InlineData("$NOR$", "\u001b[0m")]
+    [InlineData("$C8$", "\u001b[38;5;8m")]
+    [InlineData("$CF4$", "\u001b[38;5;244m")]
+    [InlineData("$C244$", "\u001b[38;5;244m")]
+    [InlineData("$CFF$", "\u001b[38;5;255m")]
+    [InlineData("$BC8$", "\u001b[48;5;8m")]
+    [InlineData("$BCF4$", "\u001b[48;5;244m")]
+    [InlineData("$BCFF$", "\u001b[48;5;255m")]
+    public void MudColorAlias_TransformsToSgr(string alias, string sgr) =>
+        Assert.Equal(sgr, MudColorAliases.Parse(alias));
+
+    [Fact]
+    public void MudColorAlias_LeavesUnknownTokensAndTrailingResetAlone()
+    {
+        Assert.Equal("$FOO$", MudColorAliases.Parse("$FOO$"));       // unrecognised: unchanged
+        Assert.Equal("a\u001b[31mb", MudColorAliases.Parse("a$RED$b"));
+        Assert.Equal("plain", MudColorAliases.Parse("plain"));       // no trailing RESET
+        Assert.Equal("", MudColorAliases.Parse(""));
+        Assert.Equal("$RED", MudColorAliases.Parse("$RED"));         // unterminated token: unchanged
+    }
+
+    [Fact]
+    public void DisplayText_ExpandsAliasesIntoStyles()
+    {
+        var line = DisplayText.ToLine("$RED$hi$B_BLU$ there$NOR$ok");
+        Assert.Equal("hi thereok", line.Text);
+        Assert.Equal(Colors.Dos[4], line.StyleAt(0).Foreground);      // $RED$
+        Assert.Equal(Colors.Dos[1], line.StyleAt(2).Background);      // $B_BLU$
+        Assert.Equal(TextStyle.Default.Foreground, line.StyleAt(8).Foreground); // $NOR$ resets foreground
+        Assert.Equal(RgbColor.Default, line.StyleAt(8).Background);   // and background
+    }
+
+    [Fact]
+    public void ScriptEcho_TransformsAliases()
+    {
+        UseUi();
+        Run("#ECHO $RED$hi");
+        // #ECHO goes through DisplayText: the SGR is parsed into the style, not left in the text.
+        Assert.Equal("hi", Host.Echoes.Single());
+        Assert.Equal(Colors.Dos[4], Host.EchoLines.Single().StyleAt(0).Foreground);
+    }
+
+    [Fact]
+    public void MudColorAlias_SupportsTrueColourRgb()
+    {
+        Assert.Equal("\u001b[38;2;255;0;255m", MudColorAliases.Parse("$#FF00FF$"));
+        Assert.Equal("\u001b[48;2;255;0;255m", MudColorAliases.Parse("$B#FF00FF$"));
+        Assert.Equal("\u001b[38;2;255;0;255m", MudColorAliases.Parse("$#F0F$"));      // 3-digit shorthand
+        Assert.Equal("\u001b[48;2;255;0;255m", MudColorAliases.Parse("$B#F0F$"));
+        Assert.Equal("a\u001b[38;2;0;128;64mb", MudColorAliases.Parse("a$#008040$b"));
+        Assert.Equal("$#GGGGGG$", MudColorAliases.Parse("$#GGGGGG$"));               // invalid: unchanged
+        Assert.Equal("$#12345$", MudColorAliases.Parse("$#12345$"));                 // wrong length: unchanged
+        Assert.Equal("$B#$", MudColorAliases.Parse("$B#$"));                         // empty RGB: unchanged
+        Assert.Equal("\u001b[38;5;8m", MudColorAliases.Parse("$C8$"));              // 256-colour form still intact
+    }
+
+    [Fact]
+    public void DisplayText_ExpandsRgbAliasesIntoStyles()
+    {
+        var line = DisplayText.ToLine("$#FF00FF$hi$B#00FF00$ there");
+        Assert.Equal("hi there", line.Text);
+        Assert.Equal(new RgbColor(255, 0, 255), line.StyleAt(0).Foreground);
+        Assert.Equal(new RgbColor(0, 255, 0), line.StyleAt(2).Background);
+    }
 }

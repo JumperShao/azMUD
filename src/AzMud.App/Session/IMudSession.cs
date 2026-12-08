@@ -5,8 +5,7 @@ namespace AzMud.App.Session;
 
 /// <summary>
 /// The UI-facing view of one MUD session. This is the only thing the UI knows about a connection:
-/// the real <c>AzMud.Client</c> session is adapted to it (see README), and <see cref="DemoSession"/>
-/// fakes a MUD so the app can run standalone.
+/// the real <c>AzMud.Client</c> session is adapted to it (see README).
 /// </summary>
 /// <remarks>
 /// <para>Threading: events may be raised on any thread; the UI marshals them to the UI thread (in order).
@@ -82,7 +81,7 @@ public interface IMudSession : IDisposable
     void AbortScripts() { }
 }
 
-/// <summary>Creates sessions for profiles. The lead swaps <see cref="DemoSessionFactory"/> for one that builds real client sessions.</summary>
+/// <summary>Creates sessions for profiles. The lead supplies a factory that builds real client sessions.</summary>
 public interface ISessionFactory
 {
     IMudSession Create(Profile profile);

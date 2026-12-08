@@ -61,6 +61,28 @@ internal static partial class CommandRegistrations
             c.Host.RunScript(c.Raw(0), ScriptLanguage.Lua, c.Script);
             return Flow.Normal;
         });
+        Reg("RELOADLUA", c =>
+        {
+            // #RELOADLUA [rerunOnLoad]: a fresh Lua state (globals, require cache, Lua-made settings...).
+            var engine = c.Host.GetEngine(ScriptLanguage.Lua);
+            if (engine is null)
+            {
+                c.Error("the Lua engine is not available in this session");
+                return Flow.Normal;
+            }
+            try
+            {
+                engine.Reset();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+            {
+                c.Error($"cannot reload Lua: {ex.Message}");
+                return Flow.Normal;
+            }
+            // Startup Lua lives in onLoad handlers, so re-run it by default; 0 leaves the fresh state empty.
+            if (!c.HasValue(0) || c.Expr(0).AsBool()) c.Host.RaiseEvent("onLoad");
+            return Flow.Normal;
+        });
         Reg("IGNORE", c =>
         {
             // #IGNORE [value]: suspends (1) or resumes (0) all trigger processing; toggles without a value.

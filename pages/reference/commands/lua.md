@@ -28,6 +28,16 @@ related: ["#CALL", "#EXECUTE", "#MSS"]
 ```
 Runs two Lua statements and shows `value is 1`.
 
+## Resetting Lua
+
+`#RELOADLUA [0|1]` throws away the whole Lua state and builds a fresh one: global variables and `package.loaded`
+are emptied, compiled chunks and transient timers are dropped, and triggers/aliases/etc. created from Lua functions
+are removed from the settings tree. Requiring the same modules afterwards loads their files again.
+
+By default `#RELOADLUA` re-raises `onLoad` so startup Lua runs again in the fresh state. Use `#RELOADLUA 0` to skip
+that and leave the new state empty. Calling it from inside a Lua script is refused; run it from the command line or
+from zScript.
+
 ## Differences from cMUD
 
 - azMUD adds its own `azmud` table, for example for the map and room types, and the `matches` and `gmcp` tables.

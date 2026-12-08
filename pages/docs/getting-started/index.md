@@ -20,7 +20,7 @@ azMUD speaks telnet with the protocols MUDs use: MCCP compression, GMCP, MXP, MS
 
 - **[Your first session](first-session.md)**
 
-    Create a session, connect, log in, and try the built-in Demo World.
+    Create a session, connect, log in, and try the in-process loopback world.
 
 - **[The main window](interface.md)**
 

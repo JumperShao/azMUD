@@ -130,15 +130,12 @@ public sealed class ClientMudSession : IMudSession
 }
 
 /// <summary>
-/// Creates real client sessions. The "Demo World" sample profile keeps using <see cref="DemoSession"/>; profiles for
-/// <see cref="LoopbackMud.Host"/> connect to <see cref="Loopback"/> in-process.
+/// Creates real client sessions. Profiles for <see cref="LoopbackMud.Host"/> connect to <see cref="Loopback"/> in-process.
 /// Every session runs on the UI thread (<see cref="Dispatcher"/>, see <see cref="AvaloniaScriptDispatcher"/>) and gets a
 /// <see cref="SessionMapper"/>. <see cref="Configure"/> hooks attach script engines and other subsystems.
 /// </summary>
 public sealed class ClientSessionFactory : ISessionFactory
 {
-    private readonly DemoSessionFactory _demo = new();
-
     /// <param name="scripting">Attach the zScript and Lua engines to every session (<see cref="SessionScripting"/>).</param>
     public ClientSessionFactory(bool scripting = true)
     {
@@ -165,7 +162,6 @@ public sealed class ClientSessionFactory : ISessionFactory
 
     public IMudSession Create(Profile profile)
     {
-        if (SampleProfiles.IsDemo(profile)) return _demo.Create(profile);
         var transport = TransportFactory
                         ?? (string.Equals(profile.Host, LoopbackMud.Host, StringComparison.OrdinalIgnoreCase) ? Loopback.CreateTransport : null);
         var session = new ClientSession(profile, dispatcher: Dispatcher, transportFactory: transport);

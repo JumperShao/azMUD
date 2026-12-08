@@ -35,7 +35,7 @@ read.
 
 Next: [Connecting and the sessions list](Connecting and the sessions list), [The command line](The command line).
 
-There is also a built-in practice world: run azMUD with `--demo` to connect to it without a network.
+There is also an in-process practice world: run azMUD with `--loopback` to connect to it without a network.
 
 ## Connecting and the sessions list
 

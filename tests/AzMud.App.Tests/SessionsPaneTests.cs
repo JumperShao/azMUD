@@ -50,7 +50,8 @@ public class SessionsPaneTests
     public async Task Startup_WithASession_OrThePreferenceOff_DoesNotShowTheList()
     {
         var (vm, windows, _) = Create();
-        await vm.StartupAsync(["--demo"]);
+        vm.Library.Add(NewProfile("Startup"));
+        await vm.StartupAsync(["--connect", "Startup"]);
         Assert.Equal(0, windows.SessionsShown);
         Assert.True(vm.Active.HasSession);
         vm.Dispose();

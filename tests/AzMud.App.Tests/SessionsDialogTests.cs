@@ -285,6 +285,7 @@ public class SessionsDialogTests
     {
         var library = new ProfileLibrary(new MemoryProfileStore());
         var alpha = library.Add(new Profile { Name = "Alpha", Host = "alpha.invalid", Port = 4000 });
+        library.Add(new Profile { Name = "Beta", Host = "beta.invalid", Port = 4000 });
         var main = new MainWindow { Width = 900, Height = 600 };
         main.DataContext = new MainWindowViewModel(library, new FakeSessionFactory(p => new FakeMudSession(p)), new FakeWindowService(),
             new UnavailableImportService(), new MemoryPreferencesStore());

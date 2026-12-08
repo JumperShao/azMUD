@@ -30,8 +30,22 @@ internal sealed class ZlibInflater : IDisposable
     {
         if (IsFinished) return 0;
         _feed.SetInput(input);
+        // FeedStream hands zlib one byte at a time so that input past the end of the compressed stream is
+        // not consumed. That makes ZLibStream.Read produce one output byte per call, so collect the whole
+        // batch before reporting it: callers (e.g. the "> " prompt marker stripper) look at a run's tail,
+        // which is meaningless when the run arrives one byte at a time.
+        var accumulated = 0;
         int n;
-        while ((n = _zlib.Read(_output)) > 0) onOutput(_output.AsSpan(0, n));
+        while ((n = _zlib.Read(_output.AsSpan(accumulated))) > 0)
+        {
+            accumulated += n;
+            if (accumulated == _output.Length)
+            {
+                onOutput(_output.AsSpan(0, accumulated));
+                accumulated = 0;
+            }
+        }
+        if (accumulated > 0) onOutput(_output.AsSpan(0, accumulated));
         // Read returned 0: either all input was consumed (need more) or the stream finished.
         var consumed = _feed.Consumed;
         if (_feed.Remaining > 0) IsFinished = true;

@@ -67,7 +67,7 @@ To remove it, run `./install.sh --uninstall` from the extracted folder.
 
 ## First launch
 
-On the first launch azMUD creates its settings folder and opens the **sessions list**, with one ready-made session called **Demo World**. Continue with [Your first session](first-session.md).
+On the first launch azMUD creates its settings folder and opens the **sessions list**. Create a session there, or try the in-process loopback world. Continue with [Your first session](first-session.md).
 
 If a previous run ended abnormally (a crash, or the process was killed), azMUD says so on the next launch and tells you where the crash log is. See the [FAQ](faq.md#where-are-the-logs-and-crash-reports).
 

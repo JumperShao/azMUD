@@ -107,7 +107,7 @@ public sealed class TelnetSessionOptions
             EnableEndOfRecord = EnableEndOfRecord, EnableMccp2 = EnableMccp2, EnableMccp1 = EnableMccp1,
             EnableMccp3 = EnableMccp3, EnableGmcp = EnableGmcp, EnableMsdp = EnableMsdp, EnableMssp = EnableMssp,
             EnableMsp = EnableMsp, EnableMxp = EnableMxp, MaxSubnegotiationLength = MaxSubnegotiationLength,
-            EnableNegotiation = EnableNegotiation,
+            EnableNegotiation = EnableNegotiation, StripGaPromptMarker = StripGaPromptMarker,
         };
         c.ExtraOptions.UnionWith(ExtraOptions);
         c.GmcpSupports.Clear();

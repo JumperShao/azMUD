@@ -299,6 +299,56 @@ public sealed partial class LuaScriptEngine : IScriptEngine, IDisposable
         }
     }
 
+    /// <summary>
+    /// Replaces the Lua state with a fresh one: globals and <c>package.loaded</c> are emptied, compiled chunks,
+    /// timers, suspended scripts and settings created with Lua functions are discarded. The host and options stay,
+    /// so <see cref="Initialize"/> can rebuild the sandbox in place. Call from the script thread only.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A Lua script is currently running (including one suspended by <c>azmud.wait</c>).</exception>
+    public void Reset()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var host = _host ?? throw new InvalidOperationException("The Lua engine has not been initialized.");
+        if (_depth > 0 || _states.Count > 0 || _frames.Count > 0)
+            throw new InvalidOperationException("cannot reload Lua while a Lua script is running");
+
+        // Invalidate any completion that still belongs to a suspended script.
+        RequestAbort();
+
+        foreach (var w in _waiting.Values) w.Timer?.Dispose();
+        _waiting.Clear();
+        DisposeTimers();
+        UnsubscribeMap();
+        RemoveCallbackSettings();
+
+        if (_lua is not null)
+        {
+            EnginesByState.TryRemove(_lua.Handle, out _);
+            _lua.Close();
+            _lua = null;
+        }
+
+        _lru.Clear();
+        _cache.Clear();
+        _natives.Clear();              // closure indices start over with the new state
+        _handleItems.Clear();
+        _handleItems.Add(null);
+        _handles.Clear();
+        _gmcpSeen.Clear();
+        _mapListening = false;
+        _subscribedMap = null;
+        _nextTimerId = 0;
+        _depth = 0;
+        _ticks = 0;
+        _maxTicks = 0;
+        _startTimestamp = 0;
+        _limitMessage = null;
+        _abortRequested = false;
+        CompileCount = 0;
+
+        Initialize(host);
+    }
+
     // ================================================================== execution core
 
     private sealed record Frame(ScriptContext Context, string Where, string? Chunk);

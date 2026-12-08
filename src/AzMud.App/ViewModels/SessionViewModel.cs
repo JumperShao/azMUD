@@ -1352,7 +1352,6 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
     private void WriteWelcome()
     {
         LocalLine("Welcome to azMUD.");
-        LocalLine($"Open a session with File › Open Session… ({PlatformInfo.CommandKeyLabel}O). The \"Demo World\" profile runs a built-in fake MUD.");
     }
 
     // ------------------------------------------------------------------ layout

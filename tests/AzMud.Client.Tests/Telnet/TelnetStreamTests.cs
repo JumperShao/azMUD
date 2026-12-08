@@ -98,6 +98,22 @@ public class TelnetStreamTests
     }
 
     [Fact]
+    public void StripGaPromptMarker_strips_a_coloured_marker_but_keeps_the_ansi_code()
+    {
+        var p = new TelnetProbe(new TelnetSessionOptions { StripGaPromptMarker = true });
+        p.Receive(Bytes("hp> > ", "\x1b[0m", IAC, GA, "tail"));
+        Assert.Equal("hp> \x1b[0mtail", p.Text); // "> " dropped, reset code preserved
+        Assert.Equal(["prompt:GA@8"], p.Events);
+    }
+
+    [Fact]
+    public void StripGaPromptMarker_survives_clone()
+    {
+        var options = new TelnetSessionOptions { StripGaPromptMarker = true };
+        Assert.True(options.Clone().StripGaPromptMarker);
+    }
+
+    [Fact]
     public void Other_commands_are_reported()
     {
         var p = new TelnetProbe();

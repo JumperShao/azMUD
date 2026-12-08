@@ -2,15 +2,9 @@
 
 A **session** is a saved connection: a name, a host and port, and everything you set up for it (aliases, triggers, a map, a layout). Each session has its own settings folder, so your characters never share anything unless you want them to.
 
-## Try the Demo World
+## Try the loopback world
 
-azMUD creates a session called **Demo World** the first time it runs. It is a small made-up MUD built into the program, so it needs no network and no account. It is a safe place to try the command line, scrollback, find and the package editor.
-
-1. In the sessions list, select **Demo World**.
-2. Choose **Connect**, or double-click it.
-
-!!! tip "Try the mapper and GMCP without a MUD"
-    Start azMUD from a terminal with `--loopback`: `/Applications/azMUD.app/Contents/MacOS/azMUD --loopback` on macOS, `azMUD.exe --loopback` on Windows, `azmud --loopback` on Linux. It connects to a test MUD running inside azMUD that sends GMCP room data, with a matching map in its session folder (**Loopback Town**).
+Start azMUD from a terminal with `--loopback`: `/Applications/azMUD.app/Contents/MacOS/azMUD --loopback` on macOS, `azMUD.exe --loopback` on Windows, `azmud --loopback` on Linux. It connects to a test MUD running inside azMUD that sends GMCP room data, with a matching map in its session folder (**Loopback Town**). It needs no network and no account, and is a safe place to try the command line, scrollback, find and the package editor.
 
 ## Create a session for your MUD
 

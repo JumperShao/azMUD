@@ -25,6 +25,32 @@ public class CompressionTests
         return p;
     }
 
+    private static TelnetProbe NegotiatedMccp2WithStrip()
+    {
+        var p = new TelnetProbe(new TelnetSessionOptions { StripGaPromptMarker = true });
+        p.Receive(IAC, WILL, TelnetOption.Mccp2);
+        p.TakeOutput();
+        return p;
+    }
+
+    [Fact]
+    public void StripGaPromptMarker_works_inside_a_compressed_stream()
+    {
+        // Decompressed output used to arrive one byte at a time, so the stripper never saw a complete "> ".
+        var p = NegotiatedMccp2WithStrip();
+        p.Receive(Bytes(IAC, SB, TelnetOption.Mccp2, IAC, SE, Compress(Bytes("hp> ", IAC, GA, "tail"))));
+        Assert.Equal("hptail", p.Text);
+        Assert.Contains(p.Events, e => e.StartsWith("prompt:GA"));
+    }
+
+    [Fact]
+    public void StripGaPromptMarker_strips_a_coloured_marker_inside_a_compressed_stream()
+    {
+        var p = NegotiatedMccp2WithStrip();
+        p.Receive(Bytes(IAC, SB, TelnetOption.Mccp2, IAC, SE, Compress(Bytes("hp> \x1b[0m", IAC, GA, "tail"))));
+        Assert.Equal("hp\x1b[0mtail", p.Text); // "> " dropped, reset code preserved
+    }
+
     [Fact]
     public void Mccp2_stream_starting_mid_buffer_is_decompressed()
     {

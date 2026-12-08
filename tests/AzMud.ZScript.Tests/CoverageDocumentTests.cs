@@ -71,7 +71,7 @@ public sealed class CoverageDocumentTests
         sb.AppendLine("| Command | Notes |");
         sb.AppendLine("|---|---|");
         foreach (var c in extensions)
-            sb.AppendLine($"| #{c.Name} | {c.Name switch { "ELSE" => "`#ELSE {cmds}` after an `#IF`", "ELSEIF" => "`#ELSEIF (cond) {cmds}` after an `#IF`", "GMCP" => "same as `#SENDGMCP`", "CLAUDE" => "`#CLAUDE [text]`: the Claude assistant's pane, with an optional message for Claude (azMUD's own)", _ => "" }} |");
+            sb.AppendLine($"| #{c.Name} | {c.Name switch { "ELSE" => "`#ELSE {cmds}` after an `#IF`", "ELSEIF" => "`#ELSEIF (cond) {cmds}` after an `#IF`", "GMCP" => "same as `#SENDGMCP`", "CLAUDE" => "`#CLAUDE [text]`: the Claude assistant's pane, with an optional message for Claude (azMUD's own)", "RELOADLUA" => "`#RELOADLUA [0|1]`: resets the Lua state (globals, require cache, Lua-made settings); re-runs onLoad unless 0", _ => "" }} |");
         foreach (var c in CommandTable.All.Where(c => c.Aliases.Count > 0))
             foreach (var alias in c.Aliases)
                 sb.AppendLine($"| #{alias} | same as `#{c.Name}` (zMUD) |");

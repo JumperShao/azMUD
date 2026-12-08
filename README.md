@@ -15,7 +15,6 @@ Built with C# / .NET 10 and Avalonia 12.
 
 ```sh
 dotnet run --project src/AzMud.App                 # sessions list
-dotnet run --project src/AzMud.App -- --demo       # built-in fake MUD, no network
 dotnet run --project src/AzMud.App -- --loopback   # in-process MUD with GMCP, a map and the script engines
 AZMUD_LOG=1 dotnet run --project src/AzMud.App -- --loopback   # also print Avalonia's warnings (binding errors) to stderr
 dotnet test AzMud.slnx                             # all tests
@@ -173,10 +172,9 @@ Trimming is safe because nothing the app runs relies on reflection the trimmer c
   reports IL2104 for `Dock.Avalonia` and `Dock.Avalonia.Themes.Fluent` because of them (see *Dock layout* in the App
   README). The layout files use a source-generated `LayoutJsonContext`.
 
-Checked in the trimmed builds: the `--smoke-test` of the arm64, x64 and universal apps (both slices), the screenshot
-tour (`AZMUD_SCREENSHOT_DIR=<dir> azMUD --demo`) on arm64 and on x64 under Rosetta, and `--loopback` for Linux x64 and
-arm64 under Xvfb in Docker. They show the same output as the untrimmed builds. The Windows build is packaged and
-checked for its files, but has not been run.
+Checked in the trimmed builds: the `--smoke-test` of the arm64, x64 and universal apps (both slices), and `--loopback`
+for Linux x64 and arm64 under Xvfb in Docker. They show the same output as the untrimmed builds. The Windows build is
+packaged and checked for its files, but has not been run.
 
 The package scripts delete the App's intermediate folder for the runtime (`obj/Release/net10.0/<rid>`) before they
 publish. The SDK's incremental ReadyToRun step keeps precompiled images that are newer than their inputs. So an

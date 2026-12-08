@@ -37,7 +37,6 @@ public sealed class ProfileLibrary : IDisposable
         _time = time ?? TimeProvider.System;
         _dispatcher = dispatcher ?? AvaloniaScriptDispatcher.Shared;
         Profiles = new ObservableCollection<Profile>(store.LoadAll());
-        if (Profiles.Count == 0) Add(SampleProfiles.CreateDemo());
     }
 
     public ObservableCollection<Profile> Profiles { get; }

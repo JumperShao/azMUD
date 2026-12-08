@@ -22,6 +22,11 @@ related: ["#SAY", "#SHOW", "#ECHOPROMPT", "#EVALUATE", "#WINDOW"]
 - When the script runs for a named window (typed in that window's command line, or run with [[#EXECWIN]]), the text
   goes to that window. Use [[#WINDOW]] to write to a window by name.
 - ANSI colour codes, `%ansi(...)` and MXP tags in the text are shown as colours.
+- MUD-style `$TOKEN$` colour aliases are expanded too: `$BLK$`..`$WHT$` (foreground 30-37), `$B_BLK$`..`$B_WHT$`
+  (background 40-47), `$HIK$`..`$HIW$` (bright foreground 90-97), `$NOR$` (reset), `$C<n>$`/`$BC<n>$` (256 colours),
+  and `$#RRGGBB$`/`$B#RRGGBB$` (24-bit RGB, e.g. `$#FF00FF$`, `$B#00FF00$`; `$#F0F$` shorthand works too).
+  `<n>` is 1-3 digits, decimal first then hex, 0-255; an unknown token is left as written. This applies to all local
+  output (`#SAY`, `#ECHO`, `#PRINT`, `#SHOW`, and Lua `print`/`Print`/`azmud.say`), not to lines received from the MUD.
 - Triggers fire on the text. [[#SHOW]] is the command that treats text as if the MUD had sent it.
 
 ## Examples

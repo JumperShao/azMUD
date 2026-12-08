@@ -29,6 +29,7 @@ internal static partial class CommandTable
         Add(new CommandInfo("UNROOMKIND", "UNROOMKIND", [(ParamKind.String, false)], '-') { IsExtension = true });
         Add(new CommandInfo("SHOWPIC", "SHOWPIC", [(ParamKind.String, true)], '-') { IsExtension = true });
         Add(new CommandInfo("PKU_FULLME", "PKU_FULLME", [(ParamKind.String, false)], '-') { IsExtension = true });
+        Add(new CommandInfo("RELOADLUA", "RELOADLUA", [(ParamKind.Expression, true)], '-') { IsExtension = true });
 
         CommandRegistrations.RegisterAll();
     }

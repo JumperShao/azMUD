@@ -7,8 +7,9 @@
   executable's icon (build/icon/azMUD.ico) and version resources.
   The zip holds a folder azMUD-<version>-win-<arch>\ with azMUD.exe and everything it needs; unzip and run.
   Publishing is single-file by default: every managed DLL (and the .NET runtime) is bundled into azMUD.exe, so the
-  folder holds only azMUD.exe, the native Skia/HarfBuzz/SQLite/Lua libraries and Spelling/. PDBs are embedded in the
-  assemblies. -NoSingleFile keeps the old layout with the hundreds of loose DLLs.
+  folder holds only azMUD.exe, the native Skia/HarfBuzz/SQLite/Lua libraries and Spelling/, plus data/common with the
+  shared Lua scripts from the repository. PDBs are embedded in the assemblies. -NoSingleFile keeps the old layout with
+  the hundreds of loose DLLs.
 
 .EXAMPLE
   pwsh build/package-windows.ps1                 # win-x64 and win-arm64
@@ -80,6 +81,17 @@ foreach ($a in $Arch) {
     $missing = $required | Where-Object { -not (Test-Path (Join-Path $stage $_)) }
     if ($missing) { throw "missing from ${rid}: $($missing -join ', ')" }
     Write-Host "  native libraries OK: lua54.dll libSkiaSharp.dll libHarfBuzzSharp.dll e_sqlite3.dll av_libglesv2.dll"
+
+    # Ship the shared Lua scripts. A fresh install keeps its data in the application folder, so this lands at
+    # <install>/data/common and is visible to every session's Lua engine from the first launch.
+    $commonSource = Join-Path $root 'data/common'
+    if (-not (Test-Path -LiteralPath $commonSource -PathType Container)) {
+        throw "missing shared Lua scripts: $commonSource"
+    }
+    $dataTarget = Join-Path $stage 'data'
+    New-Item -ItemType Directory -Force -Path $dataTarget | Out-Null
+    Copy-Item -Recurse -Force -LiteralPath $commonSource -Destination $dataTarget
+    Write-Host "  shared Lua scripts OK: data/common"
 
     $zip = Join-Path $Out "$name.zip"
     if (Test-Path $zip) { Remove-Item -Force $zip }

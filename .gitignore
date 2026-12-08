@@ -8,6 +8,7 @@ TestResults/
 references/
 .claude/scheduled_tasks.lock
 artifacts/
+docs.zip
 .env
 .claude/worktrees/
 testData/

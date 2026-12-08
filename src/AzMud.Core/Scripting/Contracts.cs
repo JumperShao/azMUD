@@ -193,6 +193,12 @@ public interface IScriptEngine
     void Abort() { }
 
     /// <summary>
+    /// Replaces the engine's runtime with a fresh one (globals, loaded modules, caches and transient state).
+    /// Engines that cannot be reset leave this as a no-op. Called from the script thread only.
+    /// </summary>
+    void Reset() { }
+
+    /// <summary>
     /// Called by the host after the settings tree changed (through the UI, another engine or the host itself) so the
     /// engine can drop cached lookups; <paramref name="item"/> is null for bulk changes. Must not call
     /// <see cref="IClientHost.NotifySettingsChanged"/>.

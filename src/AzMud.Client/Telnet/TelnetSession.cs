@@ -23,6 +23,7 @@ public sealed class TelnetSession : IDisposable
     private const byte CharsetRequest = 1, CharsetAccepted = 2, CharsetRejected = 3;
     private static readonly byte[] EscapedIac = [TelnetCommand.IAC];
     private const byte Gt = (byte)'>', Space = (byte)' ';
+    private const byte Esc = 0x1B, Bracket = (byte)'[';
 
     private readonly TelnetSessionOptions _options;
     private readonly bool _isSecure;
@@ -38,8 +39,10 @@ public sealed class TelnetSession : IDisposable
     private byte _compressionOption;
     private ZlibDeflater? _deflater;
     private int _ttypeIndex;
-    private readonly byte[] _held = new byte[2]; // a trailing "> " withheld from DataReceived until we see what follows
+    // A trailing "> " (and any ANSI SGR codes that follow it) withheld from DataReceived until we see what follows.
+    private readonly byte[] _held = new byte[64];
     private int _heldCount;
+    private int _heldMarkerLength; // bytes of _held that are the marker itself; the rest is trailing ANSI to keep
     private bool _disposed;
 
     public TelnetSession(TelnetSessionOptions? options = null, bool isSecure = false)
@@ -204,8 +207,8 @@ public sealed class TelnetSession : IDisposable
                             _state = State.SubOption;
                             break;
                         case TelnetCommand.GA or TelnetCommand.EOR:
-                            if (b == TelnetCommand.GA && _heldCount == 2)
-                                _heldCount = 0; // "> " before IAC GA: drop it as if the server never sent it
+                            if (b == TelnetCommand.GA && _heldMarkerLength > 0)
+                                DropHeldMarker(); // "> " before IAC GA: drop it, keep the ANSI codes that followed it
                             else
                                 FlushHeld();
                             PromptMarkerReceived?.Invoke(b);
@@ -300,12 +303,23 @@ public sealed class TelnetSession : IDisposable
         if (_heldCount == 0) return;
         DataReceived?.Invoke(_held.AsSpan(0, _heldCount));
         _heldCount = 0;
+        _heldMarkerLength = 0;
+    }
+
+    /// <summary>IAC GA arrived: emit the held bytes except the leading "&gt; " marker.</summary>
+    private void DropHeldMarker()
+    {
+        if (_heldCount > _heldMarkerLength)
+            DataReceived?.Invoke(_held.AsSpan(_heldMarkerLength, _heldCount - _heldMarkerLength));
+        _heldCount = 0;
+        _heldMarkerLength = 0;
     }
 
     /// <summary>
     /// Emits application data. With <see cref="TelnetSessionOptions.StripGaPromptMarker"/> on, a trailing "&gt; " is
-    /// withheld: IAC GA drops it, anything else (including EOR) sends it on. Holding the two bytes across
-    /// <see cref="Receive"/> calls also catches a prompt split between packets.
+    /// withheld: IAC GA drops it, anything else (including EOR) sends it on. ANSI SGR codes directly after the marker
+    /// (e.g. "&gt; \u001b[0m") are held with it and sent back on GA, so a coloured marker is stripped too. Holding
+    /// across <see cref="Receive"/> calls also catches a prompt split between packets.
     /// </summary>
     private void EmitData(ReadOnlySpan<byte> data)
     {
@@ -315,12 +329,30 @@ public sealed class TelnetSession : IDisposable
             return;
         }
         FlushHeld(); // a held marker was not followed by GA
-        if (data.Length >= 2 && data[^2] == Gt && data[^1] == Space)
+
+        // Look at the tail of this run: skip any trailing ANSI SGR sequences, then see if a "> " sits before them.
+        var tail = data.Length;
+        while (tail > 0 && data[tail - 1] == (byte)'m') // SGR ends in 'm'
         {
-            _held[0] = Gt;
-            _held[1] = Space;
-            _heldCount = 2;
-            data = data[..^2];
+            var esc = tail - 1;
+            while (esc > 0 && data[esc - 1] != Esc) esc--;
+            if (esc == 0 || esc >= tail - 1 || data[esc] != Bracket || esc + 2 > tail - 1) break;
+            tail = esc - 1; // move the end before this ESC[...m sequence
+        }
+        if (tail >= 2 && data[tail - 2] == Gt && data[tail - 1] == Space)
+        {
+            var keep = data[tail..]; // ANSI codes after the marker (re-emitted on GA)
+            var heldLen = 2 + keep.Length;
+            if (heldLen <= _held.Length)
+            {
+                _held[0] = Gt;
+                _held[1] = Space;
+                keep.CopyTo(_held.AsSpan(2));
+                _heldCount = heldLen;
+                _heldMarkerLength = 2;
+                data = data[..(tail - 2)];
+            }
+            // If the tail is larger than the buffer, leave the data untouched rather than truncate it.
         }
         if (!data.IsEmpty) DataReceived?.Invoke(data);
     }

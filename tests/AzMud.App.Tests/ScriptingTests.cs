@@ -80,6 +80,27 @@ public class ScriptingTests
         Assert.Null(client.Ui);
     }
 
+    [AvaloniaFact]
+    public async Task ReloadLua_ResetsGlobalsAndRerunsOnLoad()
+    {
+        await using var h = await LoopbackHarness.StartAsync(withMap: false, configure: p =>
+        {
+            p.Root.Add(new EventSetting { EventName = "onLoad", Script = "#LUA {reload_probe = 7}" });
+        });
+        var lua = h.Scripting!.Lua;
+        h.ViewModel.Input.Submit(
+            "#LUA {reload_probe = 1; package.loaded.reload_probe = {answer = 1}; azmud.trigger('^reload-never$', function() end)}");
+        await Ui.WaitUntil(() => lua.Run("return reload_probe", new ScriptContext()) is long n && n == 1,
+            what: "Lua global set");
+        Assert.Contains(h.Profile.All<Trigger>(), t => t.Transient);
+
+        h.ViewModel.Input.Submit("#RELOADLUA");
+        await Ui.WaitUntil(() => lua.Run("return reload_probe", new ScriptContext()) is long n && n == 7,
+            what: "Lua reloaded and onLoad re-run");
+        Assert.DoesNotContain(h.Profile.All<Trigger>(), t => t.Transient);
+        Assert.Null(lua.Run("return package.loaded.reload_probe", new ScriptContext()));
+    }
+
     // ------------------------------------------------------------------ command line
 
     [AvaloniaFact]
@@ -612,6 +633,58 @@ public class ScriptingTests
         Ui.Drain();
         Assert.Empty(Errors(vm));
         Assert.NotEmpty(h.Profile.Root.Descendants());
+    }
+
+    [AvaloniaFact]
+    public async Task LuaPrint_ExpandsColorAliases()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        var vm = h.ViewModel;
+
+        vm.Input.Submit("#LUA {print('$RED$printprobe')}");
+        await WaitForLine(vm, "printprobe");
+        vm.Input.Submit("#LUA {Print('$GRN$printprobe2')}");
+        await WaitForLine(vm, "printprobe2");
+
+        var printLine = LastLine(vm, "printprobe");
+        Assert.Equal("printprobe", printLine.Text); // token consumed, not shown literally
+        Assert.NotEqual(AzMud.Core.Text.RgbColor.Default, printLine.StyleAt(0).Foreground);
+
+        var print2Line = LastLine(vm, "printprobe2");
+        Assert.Equal("printprobe2", print2Line.Text);
+        Assert.NotEqual(AzMud.Core.Text.RgbColor.Default, print2Line.StyleAt(0).Foreground);
+    }
+
+    [AvaloniaFact]
+    public async Task Show_ExpandsColorAliases_ButServerLinesDoNot()
+    {
+        await using var h = await LoopbackHarness.StartAsync();
+        var vm = h.ViewModel;
+
+        vm.Input.Submit("#SHOW $RED$showprobe");
+        await WaitForLine(vm, "showprobe");
+        var showLine = LastLine(vm, "showprobe");
+        Assert.Equal("showprobe", showLine.Text);
+        Assert.NotEqual(AzMud.Core.Text.RgbColor.Default, showLine.StyleAt(0).Foreground);
+
+        // A line received from the MUD keeps the literal token: server lines bypass MudColorAliases.
+        // (The loopback MUD prefixes a prompt, so match on the tail.)
+        Receive(h, "\r\n$RED$serverprobe\r\n");
+        await WaitForLine(vm, "serverprobe");
+        var serverLine = LastLine(vm, "serverprobe");
+        Assert.EndsWith("$RED$serverprobe", serverLine.Text);
+        var redPos = serverLine.Text.IndexOf("$RED$", StringComparison.Ordinal);
+        Assert.Equal(AzMud.Core.Text.RgbColor.Default, serverLine.StyleAt(redPos).Foreground);
+    }
+
+    private static AzMud.Core.Text.StyledLine LastLine(MainWindowViewModel vm, string text)
+    {
+        for (var i = vm.Output.FirstIndex; i < vm.Output.EndIndex; i++)
+        {
+            var line = vm.Output[i];
+            if (line.Text.Contains(text, StringComparison.Ordinal)) return line;
+        }
+        throw new InvalidOperationException($"no output line containing '{text}'");
     }
 
     private static string? FindReference(string relative)

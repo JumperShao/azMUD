@@ -1492,6 +1492,9 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     /// <summary>Parses locally generated text (ANSI, plus MXP unless disabled) into complete lines.</summary>
     private List<StyledLine> ParseLocal(string text, bool local, bool secureMxp)
     {
+        // MUD-style $TOKEN$ colour aliases in script output (Lua print/Print, #SHOW, ...).
+        // Server lines never reach here — they go through AnsiParser directly — so they stay untouched.
+        text = MudColorAliases.Parse(text);
         var parser = new AnsiParser(Options.Ansi, local, _time) { EmulateVt100 = false }; // not a terminal's text
         var lines = new List<StyledLine>();
         parser.LineCompleted += lines.Add;

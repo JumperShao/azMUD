@@ -387,7 +387,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     // ------------------------------------------------------------------ startup
 
-    /// <summary>Called once the window is shown. Supports <c>--demo</c> and <c>--connect "Profile name"</c>.</summary>
+    /// <summary>Called once the window is shown. Supports <c>--loopback</c> and <c>--connect "Profile name"</c>.</summary>
     public async Task StartupAsync(IReadOnlyList<string> args)
     {
         // cMUD's StartupSound preference.
@@ -399,11 +399,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             var loopback = LoopbackMud.CreateProfile();
             ConnectTo(LoopbackMud.CreateProfileWithMap(SessionScripting.ProfileDirectoryFor(
                 (SessionFactory as ClientSessionFactory)?.DataDirectory ?? AppPaths.Home, loopback)));
-            return;
-        }
-        if (args.Contains("--demo"))
-        {
-            ConnectTo(Library.Profiles.FirstOrDefault(SampleProfiles.IsDemo) ?? Library.Add(SampleProfiles.CreateDemo()));
             return;
         }
         if (connectIndex >= 0 && connectIndex + 1 < args.Count && Library.Find(args[connectIndex + 1]) is { } profile)

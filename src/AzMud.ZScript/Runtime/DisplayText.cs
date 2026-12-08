@@ -58,6 +58,9 @@ public static class DisplayText
 
         public StyledLine ParseLine(string text)
         {
+            // Local script output: expand $TOKEN$ colour aliases into ANSI SGR before the normal SGR/MXP parse.
+            // Server lines use AnsiParser instead and are deliberately left alone.
+            text = MudColorAliases.Parse(text);
             var line = new StyledLine { IsLocal = true };
             var sb = new StringBuilder();
             void Flush()

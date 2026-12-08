@@ -126,12 +126,10 @@ public partial class App : Application
                 // async void: nothing may escape (it would end the app).
                 try
                 {
-                    var tour = Environment.GetEnvironmentVariable(DevScreenshotTour.EnvironmentVariable);
                     var control = Environment.GetEnvironmentVariable(DevControl.EnvironmentVariable);
-                    if (tour is { Length: > 0 }) _ = DevScreenshotTour.RunAsync(desktop, window, vm, tour);
                     if (control is { Length: > 0 }) _ = DevControl.RunAsync(desktop, window, vm, control);
                     // The splash screen, for SplashSeconds (hidden; 0: none), unless SkipDonatePrompt is on. Not over automated runs.
-                    if (string.IsNullOrEmpty(tour) && string.IsNullOrEmpty(control))
+                    if (string.IsNullOrEmpty(control))
                     {
                         // The first check a while after start-up, so it never competes with it; then every 12 hours.
                         updater.Start(TimeSpan.FromSeconds(30), TimeSpan.FromHours(12));

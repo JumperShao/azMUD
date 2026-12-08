@@ -56,7 +56,8 @@ require("combat").heal()
 `common/` uses the same layout as a session's `scripts/`: `require("foo.bar")` finds `common/foo/bar.lua` (or
 `common/foo/bar/init.lua`). Only the code is shared — each session still has its own Lua state and globals, so changing
 a shared module on disk does not change a module already loaded in a running session (restart the session, or clear
-`package.loaded`).
+`package.loaded`). `#RELOADLUA` does the whole job at once: it builds a fresh Lua state, so every `require` starts from
+disk again, and re-runs `onLoad` unless you write `#RELOADLUA 0`.
 
 ## Captures and arguments
 
