@@ -264,7 +264,7 @@ close_trigger("walk.error_check")
 function dowalk()
     walk.error = 0 
 
-    --printf("[lua] walk path %s", walk.route)
+    -- printf("[lua] walk path %s", walk.route)
 
     local act = walk_next_path() or ""
 
@@ -339,7 +339,7 @@ function walk_error_process()
 		-- jumper, 出错后, 重新寻找路线.
         walk.retryCount = walk.retryCount  - 1
 
-        printf("$BNK$$HIM$$REV$$HIW$[lua] 走路出错, 重试 %d 次, 要去 %s, 当前: %s, 等几秒后继续走$NOR$", walk.retryCount, walk.targetRoomName, curRoom.name)
+        printf("$BNK$$B#F0F$$HIW$[lua] 走路出错, 重试 %d 次, 要去 %s, 当前: %s, 等几秒后继续走$NOR$", walk.retryCount, walk.targetRoomName, curRoom.name)
 		walk_wait(3, function()
 			-- 这里, 等个3秒, 可以杀一下拦路的NPC
             exe("walk_set_go")

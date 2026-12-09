@@ -283,7 +283,7 @@ end
 
 function gps_fail()
 
-	printf("$BNK$$HIR$$REV$$HIW$[lua] !!! gps_fail !!!, room:<%s> $NOR$", curRoom.name)
+	printf("$BNK$$B_RED$$HIW$[lua] !!! gps_fail !!!, room:<%s> $NOR$", curRoom.name)
 	
 	-- 韩世忠任务有点问题, 总进入后自动寻路, 发现是韩世忠副本, 就停下
 	if (string.find(curRoom.name, "韩世忠任务副本")) then 
@@ -350,7 +350,7 @@ function gps_fail()
     gps_fail_times = gps_fail_times + 1
 
     if gps_fail_times > 100 then
-        printf("$BNK$$HIR$$REV$$HIW$[lua] !!! gps_fail_times > %d , 停止定位, 请检查地图或脚本!!!  当前房间:<%s> $NOR$", curRoom.name, gps_fail_times)
+        printf("$BNK$$B_RED$$HIW$[lua] !!! gps_fail_times > %d , 停止定位, 请检查地图或脚本!!!  当前房间:<%s> $NOR$", curRoom.name, gps_fail_times)
         return
     end
 
@@ -392,7 +392,7 @@ function xiyu_move()
 	add_trigger("walk.xiyu_move.check", "<GA RoomInfo>.*id: (.*)<", function()
 		if (move_count > 20) then
 			del_trigger("walk.xiyu_move.check")
-	        printf("$BNK$$HIR$$REV$$HIW$[lua] !!! 西域找路失败!请检查地图或脚本!!!$NOR$")
+	        printf("$BNK$$B_RED$$HIW$[lua] !!! 西域找路失败!请检查地图或脚本!!!$NOR$")
 		elseif (curRoom.id == 0) then
 			move_count = move_count + 1
 			gps_last_move_dir = get_random_move(curRoom.exit, gps_last_move_dir)

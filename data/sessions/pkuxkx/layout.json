@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "root": {
+    "type": "split",
+    "id": "main",
+    "orientation": "horizontal",
+    "children": [
+      {
+        "type": "split",
+        "id": "center",
+        "proportion": 1,
+        "orientation": "vertical",
+        "children": [
+          {
+            "type": "tools",
+            "id": "dock.top",
+            "proportion": 0.1608,
+            "alignment": "top",
+            "items": [
+              {
+                "id": "window:chat",
+                "name": "chat"
+              }
+            ],
+            "active": "window:chat"
+          },
+          {
+            "type": "documents",
+            "id": "documents",
+            "proportion": 0.8392,
+            "items": [
+              {
+                "id": "output"
+              }
+            ],
+            "active": "output"
+          }
+        ]
+      }
+    ]
+  },
+  "windows": [],
+  "closed": [
+    "buttons"
+  ],
+  "floatingWhenClosed": {
+    "buttons": {
+      "x": 815,
+      "y": 267,
+      "width": 520,
+      "height": 90
+    },
+    "debugger": {
+      "x": -988,
+      "y": 120,
+      "width": 897,
+      "height": 674
+    },
+    "editor": {
+      "x": 372,
+      "y": 176,
+      "width": 1113,
+      "height": 589
+    }
+  }
+}

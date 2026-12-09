@@ -184,9 +184,9 @@ add_alias("gf", function(p)
 		end
 
 		if range == 0 then 
-			printf(">>> 在 $HIG$%s$NOR$ 的范围内搜索 $HIY$%s$NOR$ <<<", targetStr, filter)
+			Printf(">>> 在 $HIG$%s$NOR$ 的范围内搜索 $HIY$%s$NOR$ <<<", targetStr, filter)
 		else
-			printf(">>> 在 $HIG$%s$NOR$ 及附近 $HIM$%d$NOR$ 步的范围内搜索 $HIY$%s$NOR$ <<<", targetStr, range, filter)
+			Printf(">>> 在 $HIG$%s$NOR$ 及附近 $HIM$%d$NOR$ 步的范围内搜索 $HIY$%s$NOR$ <<<", targetStr, range, filter)
 		end
 
 		-- 设置范围

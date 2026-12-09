@@ -164,6 +164,8 @@ public sealed class DisplayFidelityTests : ScriptTestBase
     [InlineData("$HIR$", "\u001b[91m")]
     [InlineData("$HIW$", "\u001b[97m")]
     [InlineData("$NOR$", "\u001b[0m")]
+    [InlineData("$BNK$", "\u001b[5m")]
+    [InlineData("$REV$", "\u001b[7m")]
     [InlineData("$C8$", "\u001b[38;5;8m")]
     [InlineData("$CF4$", "\u001b[38;5;244m")]
     [InlineData("$C244$", "\u001b[38;5;244m")]
@@ -193,6 +195,16 @@ public sealed class DisplayFidelityTests : ScriptTestBase
         Assert.Equal(Colors.Dos[1], line.StyleAt(2).Background);      // $B_BLU$
         Assert.Equal(TextStyle.Default.Foreground, line.StyleAt(8).Foreground); // $NOR$ resets foreground
         Assert.Equal(RgbColor.Default, line.StyleAt(8).Background);   // and background
+    }
+
+    [Fact]
+    public void DisplayText_ExpandsBlinkAndReverseAliasesIntoAttributes()
+    {
+        var line = DisplayText.ToLine("$BNK$$HIR$$REV$$HIW$alert$NOR$ok");
+        Assert.Equal("alertok", line.Text);
+        const TextAttributes flags = TextAttributes.Blink | TextAttributes.Reverse;
+        Assert.Equal(flags, line.StyleAt(0).Attributes & flags);
+        Assert.Equal(TextAttributes.None, line.StyleAt(5).Attributes & flags); // $NOR$ turns both off
     }
 
     [Fact]

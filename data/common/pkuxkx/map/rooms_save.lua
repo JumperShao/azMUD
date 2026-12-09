@@ -11,22 +11,22 @@ end
 
 function save_rooms(filename) --保存rooms信息到 rooms.lua
 
-	local file
+	-- azMUD: io and debug.getinfo are removed by the Lua sandbox. Write through
+	-- azmud.writefile() with a path relative to the script root, in one pass
+	-- (a 5+ MB map would be very slow via #FILE/#WRITE line by line).
 	local fname
 
-	local script_dir = debug.getinfo(1, "S").source:match("^@(.*[/\\])")  -- 当前目录, 结尾带"\"
 
-
-	if filename == '' then 
-		fname = script_dir .. "rooms.lua"
-	else 
-		fname = script_dir .. "rooms".. filename .. ".lua"
+	local prefix = "pkuxkx/map/"
+	if not filename or filename == '' then
+		fname = prefix .. "rooms.lua"
+	else
+		fname = prefix .. "rooms" .. filename .. ".lua"
 	end
 
-	file = io.open(fname,"w+")
-
-	file:write("-- 生成日期 " .. os.date("%Y/%m/%d %H:%M:%S") .. "\n")
-	file:write("rooms = {\n")
+	local out = {}
+	table.insert(out, "-- 生成日期 " .. os.date("%Y/%m/%d %H:%M:%S") .. "\n")
+	table.insert(out, "rooms = {\n")
 
 	local arr = {}
 	for k, v in pairs(id_map) do
@@ -168,14 +168,12 @@ function save_rooms(filename) --保存rooms信息到 rooms.lua
 
 			output = output .. ("    },\n")
 			
-			file:write(output)
-		
+			table.insert(out, output)
+
 		end
 	end
-	file:write("}\n")
-	
-	file:close()
-	file = nil
+	table.insert(out, "}\n")
+	azmud.writefile(fname, table.concat(out))
 	print("$HIC$写入 " .. fname .. " 成功!!!$NOR$")
 	collectgarbage("collect")
 end

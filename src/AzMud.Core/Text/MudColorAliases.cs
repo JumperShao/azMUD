@@ -5,8 +5,9 @@ namespace AzMud.Core.Text;
 
 /// <summary>
 /// Converts MUD-style <c>$TOKEN$</c> colour aliases into ANSI SGR sequences for local script output.
-/// Supports 16-colour foreground/background/high aliases, <c>$NOR$</c> reset, 256-colour
-/// <c>$C&lt;n&gt;$</c>/<c>$BC&lt;n&gt;$</c> and 24-bit RGB <c>$#RRGGBB$</c>/<c>$B#RRGGBB$</c>.
+/// Supports 16-colour foreground/background/high aliases, <c>$NOR$</c> reset, <c>$BNK$</c> blink,
+/// <c>$REV$</c> reverse video, 256-colour <c>$C&lt;n&gt;$</c>/<c>$BC&lt;n&gt;$</c> and
+/// 24-bit RGB <c>$#RRGGBB$</c>/<c>$B#RRGGBB$</c>.
 /// Unrecognised tokens are left untouched; no trailing reset is appended.
 /// </summary>
 /// <remarks>
@@ -105,6 +106,8 @@ public static partial class MudColorAliases
         for (var i = 0; i < hi.Length; i++)
             map[hi[i]] = $"{Esc}{90 + i}m";
         map["NOR"] = Esc + "0m";
+        map["BNK"] = Esc + "5m"; // slow blink; $NOR$ (SGR 0) turns it off
+        map["REV"] = Esc + "7m"; // reverse video; $NOR$ (SGR 0) turns it off
         return map;
     }
 }

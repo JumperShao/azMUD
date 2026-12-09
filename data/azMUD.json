@@ -1,0 +1,28 @@
+{
+  "Version": 4,
+  "Theme": "Dark",
+  "FontFamily": "Consolas, Cascadia Mono, Courier New",
+  "FontSize": 12,
+  "ScrollbackLines": 20000,
+  "HistorySize": 500,
+  "KeepInputSelected": true,
+  "SplitScrollback": true,
+  "ScrollToEndOnInput": true,
+  "WarnUndefinedVariables": false,
+  "HideScriptWizard": false,
+  "KeypadNavigation": true,
+  "WrapColumn": 0,
+  "ShowSessionsOnStartup": true,
+  "SkipDonatePrompt": true,
+  "MapperDocked": false,
+  "MapperPanelWidth": 380,
+  "OpenSessions": [
+    "pkuxkx"
+  ],
+  "ActiveSession": 0,
+  "SessionFolders": [],
+  "SessionsShowAll": false,
+  "Values": {
+    "AppIconChosen": "1"
+  }
+}

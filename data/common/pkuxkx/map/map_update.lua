@@ -98,7 +98,7 @@ add_trigger("lua_desc_done", "系统回馈：R:walking done", function(p)
 		count = count + 1
 	end
 
-	printf("$GRN$$REV$$HIB$[lua] desc 执行完毕, 总共有 %d 个房间描述更新, 增加 %d 个多重描述, 有 %d 的房间描述没有抓到$NOR$", count, count3, count2)
+	printf("$B#00F$$HIB$[lua] desc 执行完毕, 总共有 %d 个房间描述更新, 增加 %d 个多重描述, 有 %d 的房间描述没有抓到$NOR$", count, count3, count2)
 end)
 close_trigger("lua_desc_done")
 
@@ -199,7 +199,7 @@ add_trigger("lua_minimap_done", "系统回馈：R:walking done", function(p)
 		end
 		count = count + 1
 	end
-	printf("$GRN$$REV$$HIB$[lua] minimap 执行完毕, 总共有 %d 个房间描述更新, 有 %d 的房间描述没有抓到$NOR$", count, count2)
+	printf(" $B#0F0$$HIB$[lua] minimap 执行完毕, 总共有 %d 个房间描述更新, 有 %d 的房间描述没有抓到$NOR$", count, count2)
 
     count = 0;
     count2 = 0;
@@ -211,7 +211,7 @@ add_trigger("lua_minimap_done", "系统回馈：R:walking done", function(p)
 
         count = count + 1
 	end
-	printf("$GRN$$REV$$HIB$[lua] minimap 执行完毕, 总共有 %d 个房间出口更新$NOR$", count)
+	printf(" $B#0F0$$HIB$[lua] minimap 执行完毕, 总共有 %d 个房间出口更新$NOR$", count)
 
 
 end)

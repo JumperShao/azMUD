@@ -369,6 +369,12 @@ searched in order after the profile's own folder, so one copy of a large library
 the user data directory's `common/` folder there). A file in the profile's own scripts directory always wins over
 one with the same name in a shared folder. Paths outside these roots are refused.
 
+`azmud.readfile(path)` returns the full text of a file found in the same roots, raising an error when it is missing
+or lies outside a root. `azmud.writefile(path, contents)` writes a whole text file inside the same roots and returns
+the full path it wrote. An existing file is overwritten in place (preferring the shared copy); a new file is created
+in the profile's own scripts directory. `io.open` is not available in the default sandbox, so these are the supported
+ways for scripts to load and save data such as generated Lua modules.
+
 ---
 
 ## 4. Safety

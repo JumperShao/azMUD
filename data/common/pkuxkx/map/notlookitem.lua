@@ -73,27 +73,25 @@ end
 
 local function no_look_id_read()
 
-    -- local filename = "no_look_id.txt"
+    local filename = "pkuxkx/map/no_look_id.txt"
 
-    -- local fp = io.open(filename)			
-    -- if fp == nil then 
-    --     printf("[lua] 无法打开 %s, 请修改lua中的文件位置.", filename)
-    --     return
-    -- end
-    -- fp:close()
+    local ok, content = pcall(function() return azmud.readfile(filename) end)
+    if not ok or content == nil then
+        printf("[lua] 无法打开 %s, 请确认文件在脚本目录内.", filename)
+        return
+    end
 
-    -- local count = 0
+    local count = 0
 
-    -- for line in io.lines(filename) do 
-    --     --printf("[file] %s", line)
-    --     if (string.find(line, '.*:.*')) then
-    --         local name, idStr
-    --         _, _, name, idStr = string.find(line, '(.*):(.*)')
-    --         no_look_list[name] = idStr
-    --         count = count + 1
-    --     end
-    -- end
-    --printf("[lua] 花朵数据加载完毕, 共加载%d个记录.", count)
+    for line in string.gmatch(content, "[^\r\n]+") do
+        if (string.find(line, '.*:.*')) then
+            local name, idStr
+            _, _, name, idStr = string.find(line, '(.*):(.*)')
+            no_look_list[name] = idStr
+            count = count + 1
+        end
+    end
+    printf("[lua] 花朵数据加载完毕, 共加载%d个记录.", count)
 
 end
 

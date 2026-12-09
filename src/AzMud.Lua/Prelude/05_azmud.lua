@@ -50,6 +50,13 @@ function azmud.show(text) return W.show(tostr(text)) end
 function azmud.mxp(text) return W.mxp(tostr(text)) end
 function azmud.execute(text) return W.execute(tostr(text)) end
 function azmud.zscript(code) return W.zscript(tostr(code)) end
+
+-- Reads a text file inside a configured script directory (shared or profile).
+-- Paths are relative to those roots. Raises an error if the file is missing or outside a root.
+function azmud.readfile(path) return W.readfile(tostr(path)) end
+-- Writes a text file inside a configured script directory (shared or profile), in one pass.
+-- Paths are relative to those roots; the function returns the full path actually written.
+function azmud.writefile(path, contents) return W.writefile(tostr(path), tostr(contents)) end
 azmud.eval = W.eval
 azmud.print = print
 azmud.Print = Print

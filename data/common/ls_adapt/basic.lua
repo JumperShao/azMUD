@@ -58,7 +58,9 @@ end
 
 --------------- exe ------------------------
 function exe(cmd)
-    azmud.zscript(cmd)
+    azmud.after(0, function()
+        azmud.execute(cmd)
+    end)
 end 
 
 

@@ -12,6 +12,9 @@ docs.zip
 .env
 .claude/worktrees/
 testData/
+# Session runtime data: keep config/layout, ignore generated media and logs for any session.
+data/sessions/*/images/
+data/sessions/*/logs/
 pages/.build/
 pages/site/
 pages/.venv/

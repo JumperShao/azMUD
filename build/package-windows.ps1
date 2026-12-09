@@ -93,6 +93,32 @@ foreach ($a in $Arch) {
     Copy-Item -Recurse -Force -LiteralPath $commonSource -Destination $dataTarget
     Write-Host "  shared Lua scripts OK: data/common"
 
+    # Default global preferences. The app rewrites this file at runtime; shipping a default makes
+    # the first launch (theme, font, donation prompt, etc.) deterministic instead of blank.
+    $appConfig = Join-Path $root 'data/azMUD.json'
+    if (Test-Path -LiteralPath $appConfig -PathType Leaf) {
+        Copy-Item -Force -LiteralPath $appConfig -Destination $dataTarget
+        Write-Host "  global preferences OK: data/azMUD.json"
+    }
+
+    # Ship each bundled session's settings (top-level JSON files only). Runtime folders
+    # (data/, images/, logs/, scripts/, sounds/) are deliberately left out of the package.
+    $sessionsSource = Join-Path $root 'data/sessions'
+    if (Test-Path -LiteralPath $sessionsSource -PathType Container) {
+        $sessionCount = 0
+        Get-ChildItem -LiteralPath $sessionsSource -Directory | ForEach-Object {
+            $session = $_
+            $settings = @(Get-ChildItem -LiteralPath $session.FullName -File -Filter '*.json')
+            if ($settings.Count -gt 0) {
+                $sessionTarget = Join-Path (Join-Path $dataTarget 'sessions') $session.Name
+                New-Item -ItemType Directory -Force -Path $sessionTarget | Out-Null
+                $settings | ForEach-Object { Copy-Item -Force -LiteralPath $_.FullName -Destination $sessionTarget }
+                $sessionCount++
+            }
+        }
+        Write-Host "  session settings OK: data/sessions ($sessionCount session(s), JSON only)"
+    }
+
     $zip = Join-Path $Out "$name.zip"
     if (Test-Path $zip) { Remove-Item -Force $zip }
     Write-Host "==> Creating $name.zip"

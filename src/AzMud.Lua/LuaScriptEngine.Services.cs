@@ -101,8 +101,9 @@ public sealed partial class LuaScriptEngine
             return 1;
         });
 
-        // files (require / dofile / loadfile)
+        // files (require / dofile / loadfile / writefile)
         Add(L, t, "readfile", NReadFile);
+        Add(L, t, "writefile", NWriteFile);
         Add(L, t, "findmodule", NFindModule);
 
         // map
@@ -604,6 +605,42 @@ public sealed partial class LuaScriptEngine
         L.PushString(File.ReadAllText(full));
         L.PushString("@" + ChunkPath(full));
         return 2;
+    }
+
+    /// <summary>Resolves a path for azmud.writefile: like loadfile, but the file need not exist yet.</summary>
+    private string ResolveScriptPathForWrite(string path)
+    {
+        if (Options.AllowedUnsafeFeatures.HasFlag(LuaUnsafeFeatures.AnyFilePath) && Path.IsPathRooted(path))
+            return Path.GetFullPath(path);
+        var roots = ScriptRoots;
+        if (roots.Count == 0) throw new LuaApiException("no scripts directory is configured for this profile");
+        // Prefer the first root that already has the file (a shared module wins over creating a copy in the
+        // profile's own folder); otherwise create it in the profile's own scripts directory.
+        foreach (var (dir, _) in roots)
+        {
+            var full = Path.GetFullPath(Path.Combine(dir, path));
+            if (IsInside(dir, full) && File.Exists(full)) return full;
+        }
+        var first = Path.GetFullPath(Path.Combine(roots[0].Directory, path));
+        if (IsInside(roots[0].Directory, first)) return first;
+        throw new LuaApiException($"cannot write {path}: scripts may only write files inside the profile's scripts directory or a shared script directory");
+    }
+
+    private int NWriteFile(LuaState L)
+    {
+        var path = Str(L, 1, "azmud.writefile");
+        var contents = Str(L, 2, "azmud.writefile");
+        var full = ResolveScriptPathForWrite(path);
+        try
+        {
+            File.WriteAllText(full, contents);
+            L.PushString(full);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            throw new LuaApiException($"azmud.writefile: cannot write {path}: {ex.Message}");
+        }
+        return 1;
     }
 
     private int NFindModule(LuaState L)

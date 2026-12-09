@@ -1,0 +1,666 @@
+{
+  "format": "azmud-profile",
+  "formatVersion": 2,
+  "name": "pkuxkx",
+  "host": "mud.pkuxkx.net",
+  "port": 8081,
+  "character": "jumpershao",
+  "savePassword": true,
+  "options": {
+    "azmud.autoLogin": "1",
+    "azmud.credentialId": "480295f1503847b1b44bafc3dd15384b",
+    "azmud.lastConnected": "2026-12-09T07:14:12Z",
+    "azmud.prefs.version": "1",
+    "azmud.totalSeconds": "110940",
+    "azmud.window.chat.timestamps": "1",
+    "pref.ANSIBold": "bright",
+    "pref.BypassPkuxkxMxpImage": "1",
+    "pref.CommandEchoFormat": "<#00FF00>> <#FFFF00>%command <#808080><%time>",
+    "pref.DoMCCP": "0",
+    "pref.HidePromptMarker": "1",
+    "pref.LooseMxp": "1",
+    "pref.OutputFontName": "新宋体等宽",
+    "pref.OutputFontSize": "14",
+    "pref.PromptMarkerEndsLine": "1",
+    "pref.TermType": "azMUD",
+    "pref.TimeFormat": "hh:nn:ss.zzz"
+  },
+  "root": {
+    "name": "",
+    "id": "395edd117f20403cb845047679900700",
+    "children": [
+      {
+        "type": "class",
+        "name": "General",
+        "id": "b6fa78ced51743169dd0e4d64d22a389",
+        "children": [
+          {
+            "type": "alias",
+            "name": "lk",
+            "id": "6fc94b0c42b44b7ba088ba2d17551ba8",
+            "script": "look"
+          },
+          {
+            "type": "variable",
+            "name": "target",
+            "id": "88d2fc07ad0545b9bebaadabb8deb72d",
+            "variableType": "String",
+            "value": "orc"
+          },
+          {
+            "type": "macro",
+            "name": "F1",
+            "id": "82de03adc08043379712af6445b8f50c",
+            "script": "look"
+          },
+          {
+            "type": "macro",
+            "name": "F2",
+            "id": "9888c96548f34c2ca17dfeddf5ef4d64",
+            "script": "score;who"
+          },
+          {
+            "type": "trigger",
+            "name": "",
+            "id": "2df7286442134401bb9b3725e7c0b0d1",
+            "pattern": "即将开始检测你的客户端对MXP的支持程度",
+            "flags": "OnLine",
+            "script": "#SENDRAW %concat(%char(27), \"[1z<SUPPORTS +image>\");"
+          },
+          {
+            "type": "variable",
+            "name": "aaa",
+            "id": "50b3081e63354ad499db335d963385f3",
+            "variableType": "String",
+            "value": "zzz"
+          },
+          {
+            "type": "event",
+            "name": "",
+            "id": "f8c9f930d2ea440d80e04e11b4226ee7",
+            "enabled": false,
+            "eventName": "onGA",
+            "script": "#echo >>> GA <<<;"
+          },
+          {
+            "type": "event",
+            "name": "",
+            "id": "f66f292c84c943c9881565dd520f193b",
+            "eventName": "onLoad",
+            "language": "Lua",
+            "script": "require(\"main\")\r\n\r\n"
+          },
+          {
+            "type": "alias",
+            "name": "fm",
+            "id": "86eb163ed0514b5aa0c3240ba5a07124",
+            "script": "halt;\r\nfullme %0;"
+          },
+          {
+            "type": "variable",
+            "name": "__rx1",
+            "id": "de5ffff059eb4767b8808d1ab352b787"
+          },
+          {
+            "type": "variable",
+            "name": "__rx2",
+            "id": "0602046fb332421ab8fefce8280d77fb"
+          },
+          {
+            "type": "variable",
+            "name": "__rx3",
+            "id": "cc9fbd5d035a4f62b7e6781bcf52a7d4"
+          },
+          {
+            "type": "variable",
+            "name": "__rx4",
+            "id": "98827be98ede4c9f86178627a619c3ef"
+          },
+          {
+            "type": "variable",
+            "name": "__rx5",
+            "id": "6974ad70fe5b4729ae19ca9cbe4b037d"
+          },
+          {
+            "type": "variable",
+            "name": "__rx6",
+            "id": "a096f33a3b05478a93a2c4bbad7096b7"
+          },
+          {
+            "type": "variable",
+            "name": "__rx7",
+            "id": "abd88d228615479298080f4f37d527ec"
+          },
+          {
+            "type": "variable",
+            "name": "__rx8",
+            "id": "6775080ddf3d46da914d3c2366c5607d"
+          },
+          {
+            "type": "variable",
+            "name": "__rx9",
+            "id": "ca7106d51687457f89c03f893b544e59"
+          },
+          {
+            "type": "variable",
+            "name": "__rx10",
+            "id": "ca71796bd5b141a59f9d918a68eb1889"
+          },
+          {
+            "type": "variable",
+            "name": "__rx11",
+            "id": "2f447874467f45f29072943ab0c254d3"
+          },
+          {
+            "type": "variable",
+            "name": "__rx12",
+            "id": "31716ba5487f4319a418ad35a3659ae6"
+          },
+          {
+            "type": "variable",
+            "name": "__rx13",
+            "id": "29aefbef5dcf4d6ab5e2399af3c56054"
+          },
+          {
+            "type": "variable",
+            "name": "__rx14",
+            "id": "a511b517f09f481b9be527e08ff76c2c"
+          },
+          {
+            "type": "variable",
+            "name": "__rx15",
+            "id": "f8fd9bad28f2442a8add032c18e04f65"
+          },
+          {
+            "type": "variable",
+            "name": "__rx16",
+            "id": "031006b8879f4ca78f254e01f751d20c"
+          },
+          {
+            "type": "variable",
+            "name": "__rx17",
+            "id": "1851f36df00247959405233bfc0453db"
+          },
+          {
+            "type": "variable",
+            "name": "__rx18",
+            "id": "d383cf4c448046ebbf9c7584c804bf90"
+          },
+          {
+            "type": "variable",
+            "name": "__rx19",
+            "id": "ecf963fbe000431c80af2ca7330f4fbb"
+          },
+          {
+            "type": "variable",
+            "name": "__rx20",
+            "id": "79ae82e6d14f4f13b796bce03db819bb"
+          },
+          {
+            "type": "variable",
+            "name": "__rx21",
+            "id": "dcf6b580f7d446958e22332a35f043e6"
+          },
+          {
+            "type": "variable",
+            "name": "__rx22",
+            "id": "5c18a96bf1924742b6e3e6ba5ce36529"
+          },
+          {
+            "type": "variable",
+            "name": "__rx23",
+            "id": "8cb6028489aa4bf7a02b44a94e7566ea"
+          },
+          {
+            "type": "variable",
+            "name": "__rx24",
+            "id": "99c446f22ffa4b75b1ee1cef3467201e"
+          },
+          {
+            "type": "variable",
+            "name": "__rx25",
+            "id": "f60d5b254f73494db65faba3a2e2fc4d"
+          },
+          {
+            "type": "variable",
+            "name": "__rx26",
+            "id": "f347375d554c4066a9e6ecf381a1b211"
+          },
+          {
+            "type": "variable",
+            "name": "__rx27",
+            "id": "9ff933e8080646df92053ccbafbddd96"
+          },
+          {
+            "type": "variable",
+            "name": "__rx28",
+            "id": "21124c07e179441aa14e5e3bf2897fe2"
+          },
+          {
+            "type": "variable",
+            "name": "__rx29",
+            "id": "fe9602a6da784413960bec8c85516db3"
+          },
+          {
+            "type": "variable",
+            "name": "__rx30",
+            "id": "09c5248ae80a42f3b7f717576c85fb49"
+          },
+          {
+            "type": "variable",
+            "name": "__rx31",
+            "id": "4fc001d2fd7e43d7aa9cd64bd6d5ab32"
+          },
+          {
+            "type": "variable",
+            "name": "__rx32",
+            "id": "19b0d5a189c044bf9e4f321eec54be05"
+          },
+          {
+            "type": "variable",
+            "name": "__rx33",
+            "id": "7d1a39285eb44552988ace0612d38af1"
+          }
+        ]
+      },
+      {
+        "type": "class",
+        "name": "Combat",
+        "id": "58403a40a62c4ba6b264046ff1dc2d9a",
+        "children": [
+          {
+            "type": "trigger",
+            "name": "hpwatch",
+            "id": "29e0f83566f743adaecb8b5a41b61f93",
+            "pattern": "^<(\\d+)hp (\\d+)m (\\d+)mv>",
+            "patternType": "Regex",
+            "flags": "OnPrompt",
+            "script": "#if (%1 < 30) {#echo LOW HP!}"
+          },
+          {
+            "type": "trigger",
+            "name": "",
+            "id": "14003e4af6ee4050a2716a1cfba741c8",
+            "pattern": "^You feel a little hungry.",
+            "triggerType": "Gmcp",
+            "flags": "OnLine",
+            "script": "#echo Time to eat!"
+          },
+          {
+            "type": "alarm",
+            "name": "tick",
+            "id": "4d0a2e5b15b74fe68c043f20d4f49d33",
+            "enabled": false,
+            "timeSpec": "*60",
+            "script": "#echo tick"
+          }
+        ]
+      },
+      {
+        "type": "class",
+        "name": "Buttons",
+        "id": "937fb8dda41d4738822857b650966078",
+        "children": [
+          {
+            "type": "button",
+            "name": "",
+            "id": "3066349b678a41f390ee95c5d8b544cd",
+            "caption": "Look",
+            "script": "look"
+          },
+          {
+            "type": "button",
+            "name": "",
+            "id": "7c41cdff1a1d442ba029924b8254b340",
+            "caption": "Who",
+            "script": "who"
+          },
+          {
+            "type": "button",
+            "name": "",
+            "id": "bcd97a89c93e4e259cc22b1a28d49d25",
+            "caption": "Score",
+            "script": "score"
+          },
+          {
+            "type": "button",
+            "name": "",
+            "id": "5618b23c31de499c88fa2fdf0eb90623",
+            "caption": "Colours",
+            "script": "colors"
+          },
+          {
+            "type": "button",
+            "name": "",
+            "id": "b68cf1ad520e47b4a025573f1c84b575",
+            "buttonType": "Toggle",
+            "caption": "AFK on",
+            "offCaption": "AFK off",
+            "offScript": "say back",
+            "script": "say brb"
+          }
+        ]
+      },
+      {
+        "type": "variable",
+        "name": "fullme",
+        "id": "3f6015b7343d43d7b7108dd77b1d2020",
+        "variableType": "Record",
+        "value": "id=1796794662991510"
+      },
+      {
+        "type": "path",
+        "name": "totemple",
+        "id": "336b03c4145a4d8492fd7e46b0e2bede",
+        "speedwalk": "n"
+      },
+      {
+        "type": "event",
+        "name": "",
+        "id": "6d30cbe90c584dbaa609904e305c53a1",
+        "eventName": "onConnect",
+        "script": "#echo Connected!;\r\n#lo log_%time(yyyyMMdd_hhmmss)_%char.ans;"
+      },
+      {
+        "type": "class",
+        "name": "AutoLog",
+        "id": "253bc8cd68234d4093063762d9a55ba4",
+        "enabled": false,
+        "children": [
+          {
+            "type": "trigger",
+            "name": "",
+            "id": "659beff2fe524108b713b65090f4be53",
+            "enabled": false,
+            "pattern": "^您的英文名字（要注册新人物请输入new。）：",
+            "flags": "OnLine, OnPrompt",
+            "script": "#CH"
+          },
+          {
+            "type": "trigger",
+            "name": "",
+            "id": "f51f2c001ca845358548852e1fdb8441",
+            "enabled": false,
+            "pattern": "^此ID档案已存在，请输入密码：",
+            "flags": "OnLine, OnPrompt",
+            "script": "#PW"
+          }
+        ]
+      },
+      {
+        "type": "class",
+        "name": "fullme",
+        "id": "188db7688110430f97b2c3009fa6529c",
+        "children": [
+          {
+            "type": "trigger",
+            "name": "",
+            "id": "2168bf794e1f4d99b2ee83821b8b5a25",
+            "pattern": "^http://fullme.pkuxkx.net/robot.php?filename=(*)",
+            "flags": "OnLine",
+            "script": "#t+ fullme/gag;\r\nfullme.id = %1;\r\n#pku_fullme %1;"
+          },
+          {
+            "type": "trigger",
+            "name": "",
+            "id": "a052f8c4cec2413f947798be225954f4",
+            "pattern": "fullme (*): saved *\\(*)",
+            "flags": "OnLine",
+            "script": "#showpic %2;"
+          },
+          {
+            "type": "class",
+            "name": "gag",
+            "id": "6d27342cb7bc43ac9aeb89f4f0b5c1f1",
+            "enabled": false,
+            "children": [
+              {
+                "type": "trigger",
+                "name": "gag_empty",
+                "id": "0bafe415b44a4785868cde94c2a1f7c7",
+                "enabled": false,
+                "pattern": "^(*)$",
+                "flags": "OnLine",
+                "script": "#if (%1 = \"\") {#gag} {#class fullme/gag 0};"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "class",
+        "name": "Chat",
+        "id": "c396267ed2044190a848d9830a33c871",
+        "children": [
+          {
+            "type": "trigger",
+            "name": "",
+            "id": "69fe79b2e54a446ab4cb5465461f7be1",
+            "pattern": "【{智能问答|北侠QQ群}】",
+            "flags": "OnLine",
+            "script": "#cap chat;"
+          },
+          {
+            "type": "trigger",
+            "name": "",
+            "id": "bf45dbeeed80403bbfdd3b763ad2043d",
+            "pattern": "【??】",
+            "flags": "OnLine",
+            "script": "#cap chat;"
+          }
+        ]
+      },
+      {
+        "type": "class",
+        "name": "who",
+        "id": "dc37f7db7db144bd967c03eefe073cc1",
+        "enabled": false,
+        "children": [
+          {
+            "type": "trigger",
+            "name": "",
+            "id": "8e96a922024445cfb028a3ed3ae13964",
+            "enabled": false,
+            "pattern": "跳跳",
+            "flags": "OnLine",
+            "language": "Lua",
+            "script": "\r\nfor _, seg in ipairs(azmud.line:styles()) do\r\n  print(seg.start, seg.text, seg.fg, seg.bg, seg.bold)\r\nend\r\nprint(zs.execfunc(\"styles_to_ansi\"))"
+          },
+          {
+            "type": "trigger",
+            "name": "",
+            "id": "7e656f0d05f54f14b777854d4462a47f",
+            "enabled": false,
+            "pattern": "@",
+            "flags": "OnLine",
+            "script": "#say >>> hit <<<<;"
+          },
+          {
+            "type": "class",
+            "name": "begin",
+            "id": "92f656c383db4312ba3cee730cb2e6da",
+            "children": [
+              {
+                "type": "trigger",
+                "name": "",
+                "id": "04b953fd5e9a43ad85f01ca64833e3ff",
+                "pattern": "「北大侠客行」*在线玩家",
+                "flags": "OnLine",
+                "language": "Lua",
+                "script": "azmud.zscript(\"#class who/catch 1\");\r\nwholist = {};"
+              }
+            ]
+          },
+          {
+            "type": "class",
+            "name": "catch",
+            "id": "3d3414bcfdc94d9db3f1dc161a19897c",
+            "enabled": false,
+            "children": [
+              {
+                "type": "trigger",
+                "name": "",
+                "id": "31109ce7af844bc693b1f9812d53f490",
+                "enabled": false,
+                "pattern": "({\uD83D\uDC00|\uD83D\uDC02|\uD83D\uDC05|\uD83D\uDC07|\uD83D\uDC09|\uD83D\uDC0D|\uD83D\uDC0E|\uD83D\uDC11|\uD83D\uDC12|\uD83D\uDC13|\uD83D\uDC15|\uD83D\uDC16})",
+                "flags": "OnLine",
+                "language": "Lua",
+                "script": "local pos = (string.find(\"\uD83D\uDC00\uD83D\uDC02\uD83D\uDC05\uD83D\uDC07\uD83D\uDC09\uD83D\uDC0D\uD83D\uDC0E\uD83D\uDC11\uD83D\uDC12\uD83D\uDC13\uD83D\uDC15\uD83D\uDC16\", matches[1])+3)/4\r\nwholist[pos] = style_to_ansi(azmud.line:styles())\r\nprintf(\">>>>> hit %d <<<<<\", pos)"
+              },
+              {
+                "type": "trigger",
+                "name": "",
+                "id": "10dabebe897b4a0fb91d4f2d64d6234b",
+                "enabled": false,
+                "pattern": "共列出 * 位玩家，",
+                "flags": "OnLine",
+                "language": "Lua",
+                "script": "azmud.zscript(\"#class who|catch 0\")\r\n\r\nfor i = 1, 12 do \r\n\r\n  printf(\"%2d %s\", i, wholist[i] or \"\")\r\n\r\nend"
+              },
+              {
+                "type": "trigger",
+                "name": "",
+                "id": "fe8faa609a034afbbba96cd9e1bfd4ac",
+                "enabled": false,
+                "pattern": "== 未完继续 ",
+                "flags": "OnLine",
+                "script": "next"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "trigger",
+        "name": "",
+        "id": "fa725e4dfb274c90a2ecb6f2269a8920",
+        "enabled": false,
+        "pattern": "^你说道：(.*)",
+        "patternType": "Regex",
+        "flags": "OnLine",
+        "language": "Lua",
+        "script": "print(matches[1])"
+      },
+      {
+        "type": "trigger",
+        "name": "",
+        "id": "43ec779d18f04b9e8f25c6119f182c43",
+        "pattern": "这是一家价钱低廉的客栈",
+        "flags": "OnLine",
+        "conditions": [
+          {
+            "pattern": "打听到各地的风土人情",
+            "conditionType": "NextLine",
+            "flags": "OnLine",
+            "script": "hehe"
+          }
+        ]
+      },
+      {
+        "type": "alias",
+        "name": "rl",
+        "id": "4ecbf163e7fb45cd87e9e120f004884f",
+        "script": "#reloadlua"
+      },
+      {
+        "type": "alias",
+        "name": "fm",
+        "id": "f58dbdb556c44dd99788a0292fc27f67",
+        "script": "halt;\r\nfullme %0;"
+      },
+      {
+        "type": "alias",
+        "name": "tt",
+        "id": "ed062fb9a70640278f5b40fb8bce9b3e",
+        "language": "Lua",
+        "script": "printf(\"test!\")\r\nlocal r = azmud.every(0.5, function()\r\n  printf(\"every 0.5!\")\r\nend)\r\nazmud.after(5, function()\r\n\r\nprintf(\"5 hit!!!\");\r\nr:cancel()\r\n\r\nend)\r\n"
+      },
+      {
+        "type": "alias",
+        "name": "tt1",
+        "id": "79a9a216516d4a93a501599efee0b693",
+        "language": "Lua",
+        "script": "set_timer(\"tt1\", 0.25, function()\r\n    printf(\"tt1 coming...\")\r\nend)"
+      },
+      {
+        "type": "alias",
+        "name": "tt2",
+        "id": "3d870b110337449fa9695bdfe9bc2b14",
+        "language": "Lua",
+        "script": "del_timer(\"tt1\");"
+      },
+      {
+        "type": "alias",
+        "name": "ttt",
+        "id": "911bc3b69bee4dcc9015ba52008a8dcc",
+        "language": "Lua",
+        "script": "t = { name = \"Lua\", 10, 20, nested = { a = 1, list = { true, false } }, f = print }\r\ndump(t)\r\ndump(t.name)"
+      },
+      {
+        "type": "alias",
+        "name": "v",
+        "id": "7c1c069bfa3f44b184d3ae82520e995d",
+        "language": "Lua",
+        "script": "Printf(\"%s = %s\", matches[0], dump(get_global_expr(matches[0])))"
+      },
+      {
+        "type": "class",
+        "name": "__rx1",
+        "id": "b1d42996f8574e4892cad821b2c7e4ea",
+        "children": [
+          {
+            "type": "trigger",
+            "name": "",
+            "id": "256454369561494c9c4d113d36b1867e",
+            "pattern": "    这里明显的出口有 up 和 west。",
+            "patternType": "Regex",
+            "flags": "OnLine",
+            "script": "这里明显的出口有 (.*) 和 (.*)。"
+          }
+        ]
+      },
+      {
+        "type": "variable",
+        "name": "cur_room",
+        "id": "cb6519d1f70349d2a480b67f78beb6cb",
+        "variableType": "Record",
+        "value": "id=1036|name=拍卖行|area=扬州|desc=这是一家官家办理的长期拍卖行，提供拍卖中介服务，柜台上挂着一只牌子(paizi)。|exit=south|minimap_raw=|items=\"小万蓉=zcyy|飞万霜=vvll|发发=fafa\"|item_list=小万蓉(zcyy)<cr>飞万霜(vvll)<cr>发发(fafa)"
+      },
+      {
+        "type": "variable",
+        "name": "gmcp",
+        "id": "7f7064a48ede40cc8024fe298aa2f64d",
+        "variableType": "Record",
+        "value": "status=\"water=39|jing=1688|qi=3185|food=39|jingli=2471\""
+      },
+      {
+        "type": "class",
+        "name": "GMCP",
+        "id": "0d22aa9e260c444e90a37c636a21e7bd"
+      },
+      {
+        "type": "class",
+        "name": "GAP",
+        "id": "84da598fd27b4941b39b23dc302baf1e",
+        "children": [
+          {
+            "type": "trigger",
+            "name": "",
+            "id": "919f559b29a54dfc93fadb284efc3d4b",
+            "pattern": "^GMCP.",
+            "flags": "OnLine",
+            "script": "#GAG"
+          },
+          {
+            "type": "trigger",
+            "name": "",
+            "id": "947b01d32beb424abc946dc2a8af2bf9",
+            "pattern": "<hidden>",
+            "flags": "OnLine",
+            "script": "#GAG"
+          }
+        ]
+      }
+    ]
+  }
+}
