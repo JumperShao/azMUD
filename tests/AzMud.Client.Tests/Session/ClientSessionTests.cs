@@ -388,6 +388,25 @@ public class ClientSessionTests
     }
 
     [Fact]
+    public async Task NoInput_flushes_say_lines_queued_by_input_triggers()
+    {
+        // print()/Lua say uses #SAY timing, which queues into the trigger line's InsertAfter. #NOINPUT
+        // returns before Output() flushes it; without an explicit flush those lines are lost forever.
+        var h = new SessionHarness();
+        h.Engine.On("block-and-say", c =>
+        {
+            h.Engine.Host!.Say("SAY_AFTER_NOINPUT", c.Line);
+            c.Line!.NoInput = true;
+        });
+        h.AddTrigger("^quit$", "block-and-say", TriggerFlags.OnInput);
+        await h.ConnectAsync();
+        h.Session.SubmitInput("quit");
+        h.Run();
+        Assert.DoesNotContain("quit\r\n", h.Sent); // command still blocked
+        Assert.Contains("SAY_AFTER_NOINPUT", h.Texts); // but print output shown
+    }
+
+    [Fact]
     public async Task Gag_in_an_input_trigger_hides_the_echo_but_sends_the_command()
     {
         // cMUD (KB 2739): "In zMUD, using the #GAG command within an #ONINPUT trigger would prevent any command text from

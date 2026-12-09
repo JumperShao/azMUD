@@ -242,6 +242,29 @@ public class ScriptingTests
         Assert.True(lines.IndexOf("INNER") < lines.IndexOf("DONE"));
     }
 
+    [AvaloniaFact]
+    public async Task LuaPrint_InInputTrigger_ShowsWhenNoInputBlocksTheCommand()
+    {
+        // print() queues into the trigger line; #NOINPUT used to skip the only flush point (Output()).
+        await using var h = await LoopbackHarness.StartAsync(withMap: false, configure: p =>
+        {
+            p.Root.Add(new Trigger
+            {
+                Pattern = "^blockme$",
+                PatternType = TriggerPatternType.Regex,
+                Flags = TriggerFlags.OnInput,
+                Language = ScriptLanguage.Lua,
+                Script = "azmud.zscript('#NOINPUT'); print('PRINT_SURVIVES_NOINPUT'); Print('ECHO_SURVIVES_NOINPUT')",
+            });
+        });
+
+        h.ViewModel.Input.Submit("blockme");
+        await WaitForLine(h.ViewModel, "PRINT_SURVIVES_NOINPUT");
+        Assert.DoesNotContain("blockme", Sent(h)); // command still blocked
+        Assert.Contains("ECHO_SURVIVES_NOINPUT", Lines(h.ViewModel));
+        Assert.Empty(Errors(h.ViewModel));
+    }
+
     // ------------------------------------------------------------------ Lua ⇄ zScript
 
     [AvaloniaFact]

@@ -1269,7 +1269,13 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
                 _inputTriggerDepth--;
             }
             // cMUD: #NOINPUT stops the command being sent; #GAG only hides its echo (KB 2739, "#GAG in #ONINPUT").
-            if (ctx.NoInput) return;
+            if (ctx.NoInput)
+            {
+                // No command is sent, so no echo line reaches Output(). Flush #SAY/print lines
+                // queued by input triggers here or they would stay in InsertAfter forever.
+                foreach (var extra in ctx.InsertAfter) DisplayInserted(extra);
+                return;
+            }
             hideEcho = ctx.Gagged;
             command = ctx.Line.Text;
         }
