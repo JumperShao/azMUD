@@ -9,6 +9,11 @@ function Printf(fmt, ...)
     Print(string.format(fmt, ...))
 end
 
+function trim(s)
+    return s:match("^%s*(.-)%s*$")
+end
+
+
 -- style恢复为原始的带Ansi颜色控制符的文本
 function style_to_ansi(segs)
     local attrs = {

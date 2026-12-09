@@ -5,8 +5,11 @@
 ]]
 
 require("misc_function")
+require("dump")
 require("ls_adapt.basic")
 
-Printf("[debug] Basic LUA module loaded.")
+require("pkuxkx.map.map_main") -- 先测试
+
+Printf("$HIY$Basic LUA module loaded.$NOR$")
 
 
