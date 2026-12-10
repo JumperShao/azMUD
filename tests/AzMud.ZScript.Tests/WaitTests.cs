@@ -177,4 +177,75 @@ public sealed class WaitTests : ScriptTestBase
         Assert.True(task.IsCompletedSuccessfully);
         Assert.Equal(["done"], Host.Sent);
     }
+
+    // ---------------------------------------------------------------- #UNWAIT
+
+    [Fact]
+    public void Unwait_CancelsTheWaitAndTheRestOfTheScript()
+    {
+        Run("#WAIT 1000;after wait");
+        Assert.Empty(Host.Sent);
+        Assert.Equal(1, Engine.PendingScripts);
+        Run("#UNWAIT");
+        Host.Drain();
+        // The wait is skipped but the commands after it must not run.
+        Assert.Empty(Host.Sent);
+        Host.AdvanceMs(2000);
+        Assert.Empty(Host.Sent);
+        Assert.Equal(0, Engine.PendingScripts);
+    }
+
+    [Fact]
+    public void Unwait_CancelsAllPendingWaits()
+    {
+        Run("#WAIT 1000;one");
+        Run("#WAIT 5000;two");
+        Run("#WAIT 9000;three");
+        Assert.Equal(3, Engine.PendingScripts);
+        Run("#UNWAIT");
+        Host.AdvanceMs(10000);
+        Assert.Empty(Host.Sent);
+        Assert.Equal(0, Engine.PendingScripts);
+    }
+
+    [Fact]
+    public void Unwait_LeavesWaitForAndWaitSignalAlone()
+    {
+        // #UNWAIT only ends #WAIT delays; other wait kinds still finish normally.
+        Run("#WAITFOR {^go} 5000 {#say waitfor done}");
+        Run("#WAITSIGNAL sig 5000 {#say signal done}");
+        Run("#WAIT 5000 {#say wait done}");
+        Run("#UNWAIT");
+        Assert.Empty(Host.Echoes);
+        // A waitfor match still runs its commands (into the matched line's InsertAfter).
+        var line = Host.ReceiveLine("go");
+        Assert.Contains(line.InsertAfter, l => l.Text == "waitfor done");
+        Run("#SIGNAL sig");
+        Host.Drain();
+        Assert.Contains(Host.Echoes, e => e == "signal done");
+        // The #WAIT's continuation was abandoned; advancing time runs nothing else.
+        Host.AdvanceMs(6000);
+        Assert.DoesNotContain(Host.Echoes, e => e == "wait done");
+    }
+
+    [Fact]
+    public void Unwait_WithNoWaitsDoesNotHurtLaterWaits()
+    {
+        Run("#UNWAIT");
+        Run("#WAIT 10;fresh");
+        Host.AdvanceMs(20);
+        Assert.Equal(["fresh"], Host.Sent);
+    }
+
+    [Fact]
+    public void Unwait_InsideThreadCancelsThatThreadsWait()
+    {
+        Engine.Execute("#THREAD worker {#say start;#wait 5000;#say end};#say main", new AzMud.Core.Scripting.ScriptContext());
+        Host.Drain();
+        Assert.Equal(["main", "start"], Host.Echoes);
+        Run("#UNWAIT");
+        Host.AdvanceMs(6000);
+        // worker's "#say end" never runs.
+        Assert.Equal(["main", "start"], Host.Echoes);
+    }
 }

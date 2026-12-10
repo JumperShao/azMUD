@@ -288,6 +288,7 @@ Language features (parser and interpreter) are covered by the tests in `tests/Az
 | #UNROOMKIND |  |
 | #SHOWPIC |  |
 | #INSERTPIC |  |
+| #UNWAIT |  |
 | #PKU_FULLME |  |
 | #RELOADLUA | `#RELOADLUA [0|1]`: resets the Lua state (globals, require cache, Lua-made settings); re-runs onLoad unless 0 |
 | #ZAP | same as `#DISCONNECT` (zMUD) |

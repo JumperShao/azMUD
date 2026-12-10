@@ -61,6 +61,11 @@ internal static partial class CommandRegistrations
         RegAsync("SECTION", Section);
         RegAsync("THREAD", Thread);
         RegAsync("WAIT", Wait);
+        Reg("UNWAIT", c =>
+        {
+            c.Engine.ThreadStopHandlers.StopAllDelays();
+            return Flow.Normal;
+        });
         RegAsync("WAITFOR", WaitFor);
         RegAsync("WAITSIGNAL", WaitSignal);
         RegAsync("WAITTHREAD", WaitThread);
@@ -404,6 +409,7 @@ internal static partial class CommandRegistrations
         thread.ResumeAction = () => tcs.TrySetResult(true);
         void OnStop() => tcs.TrySetResult(false);
         c.Engine.ThreadStopHandlers[thread.Id] = OnStop;
+        c.Engine.ThreadStopHandlers.MarkDelay(thread.Id);
         var abort = c.Engine.AbortToken.Register(OnStop);
         try
         {

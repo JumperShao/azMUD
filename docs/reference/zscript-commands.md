@@ -4968,6 +4968,23 @@ Synonym: `#ACTION`.
 
 **Examples:** `#UNV tank`. `#VAR a 123;#VAR b a;#UNVAR @b` removes `@a`.
 
+### #UNWAIT
+
+**azMUD extension — not a command in cMUD 3.34.** Its minimum abbreviation is `#UNWAIT` (no shorter form).
+
+**Syntax:** `#UNWAIT`
+
+**Semantics**
+
+- Cancels **every** `#WAIT` currently in progress and abandons the rest of each waiting script — the commands after the `#WAIT` do not run. This is the missing "unwait": an in-flight `#WAIT` cannot otherwise be cut short from another script.
+- The wait is skipped (its full delay is not awaited), but the killed script is abandoned just as if it had been stopped: use `#STOP` to target one named/numbered thread, `#ABORT` to stop everything, `#UNWAIT` to stop just the plain `#WAIT`s.
+- Only `#WAIT` is affected. `#WAITFOR`, `#WAITSIGNAL`, `#SECTION` and suspended threads keep waiting as before; `#UNWAIT` with no waits in progress is harmless.
+- A new `#WAIT` started afterwards works normally.
+
+**Examples:** `#UNWAIT`
+
+**See also:** `#WAIT`, `#STOP`, `#ABORT`, `#SUSPEND`/`#RESUME`.
+
 ### #UNWATCH
 
 **No help article (DB only).**
@@ -5163,6 +5180,7 @@ Alternatives: `varname = value`, `varname := value`.
 
 - **zMUD compatibility:** zMUD's `#WAIT` used a message loop and misbehaved when several waits were active. The DB text still has zMUD's meaning for no argument ("If omitted, the delay is until the next buffer is received from the MUD"), which conflicts with the cMUD help. Follow the help.
 - Two triggers that both `#WAIT` and then assign the same variable have nondeterministic ordering.
+- azMUD adds `#UNWAIT` to cancel in-progress `#WAIT`s from another script (the rest of each waiting script is abandoned).
 
 ### #WAITFOR
 
