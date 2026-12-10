@@ -1,7 +1,7 @@
 {
   "Version": 4,
   "Theme": "Dark",
-  "FontFamily": "Consolas, Cascadia Mono, Courier New",
+  "FontFamily": "新宋体等宽",
   "FontSize": 12,
   "ScrollbackLines": 20000,
   "HistorySize": 500,

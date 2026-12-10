@@ -277,6 +277,7 @@ azmud.trigger(".*", function()
 
 end, {
     name = "ls_adaptor_onReceive",
+    class = "ls_adaptor",
     regex = true,
     matchcolor = true,        -- matches[0] 取到含颜色控制符的行
     online = true,            -- 普通行
@@ -320,6 +321,7 @@ azmud.trigger(".*", function()
 
 end, {
         name = "ls_adaptor_onSend",
+        class = "ls_adaptor",
         regex = true,
         input = true,                      -- 关键：标记为 OnInput 触发
         priority = -2000000000,            -- 尽量第一个执行

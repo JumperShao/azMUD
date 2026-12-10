@@ -22,6 +22,7 @@
     "pref.OutputFontName": "新宋体等宽",
     "pref.OutputFontSize": "14",
     "pref.PromptMarkerEndsLine": "1",
+    "pref.ShowTime": "0",
     "pref.TermType": "azMUD",
     "pref.TimeFormat": "hh:nn:ss.zzz"
   },
@@ -365,13 +366,11 @@
         "type": "class",
         "name": "AutoLog",
         "id": "253bc8cd68234d4093063762d9a55ba4",
-        "enabled": false,
         "children": [
           {
             "type": "trigger",
             "name": "",
             "id": "659beff2fe524108b713b65090f4be53",
-            "enabled": false,
             "pattern": "^您的英文名字（要注册新人物请输入new。）：",
             "flags": "OnLine, OnPrompt",
             "script": "#CH"
@@ -380,7 +379,6 @@
             "type": "trigger",
             "name": "",
             "id": "f51f2c001ca845358548852e1fdb8441",
-            "enabled": false,
             "pattern": "^此ID档案已存在，请输入密码：",
             "flags": "OnLine, OnPrompt",
             "script": "#PW"
@@ -398,7 +396,7 @@
             "id": "2168bf794e1f4d99b2ee83821b8b5a25",
             "pattern": "^http://fullme.pkuxkx.net/robot.php?filename=(*)",
             "flags": "OnLine",
-            "script": "#t+ fullme/gag;\r\nfullme.id = %1;\r\n#pku_fullme %1;"
+            "script": "#class fullme/gag 1;\r\nfullme.id = %1;\r\n#pku_fullme %1;"
           },
           {
             "type": "trigger",
@@ -407,6 +405,15 @@
             "pattern": "fullme (*): saved *\\(*)",
             "flags": "OnLine",
             "script": "#showpic %2;"
+          },
+          {
+            "type": "trigger",
+            "name": "",
+            "id": "6fec8aeaf86b46df886e6e60277be38f",
+            "pattern": "^[> ]*你突然感到精神一振，浑身似乎又充满了力量！",
+            "patternType": "Regex",
+            "flags": "OnLine",
+            "script": "#showpic"
           },
           {
             "type": "class",
@@ -447,6 +454,14 @@
             "pattern": "【??】",
             "flags": "OnLine",
             "script": "#cap chat;"
+          },
+          {
+            "type": "trigger",
+            "name": "",
+            "id": "239fc5e39ac14db48b18704f6cbe3797",
+            "pattern": "GMCP.Message *\"type\":\"pic\"*\"name\":\"(*)\"*\"url\":\"(*)\"}",
+            "flags": "OnLine",
+            "script": "//#echo [QQ图片 %1];\r\n#insertpic %2;"
           }
         ]
       },
@@ -502,10 +517,10 @@
                 "name": "",
                 "id": "31109ce7af844bc693b1f9812d53f490",
                 "enabled": false,
-                "pattern": "({\uD83D\uDC00|\uD83D\uDC02|\uD83D\uDC05|\uD83D\uDC07|\uD83D\uDC09|\uD83D\uDC0D|\uD83D\uDC0E|\uD83D\uDC11|\uD83D\uDC12|\uD83D\uDC13|\uD83D\uDC15|\uD83D\uDC16})",
+                "pattern": "({🐀|🐂|🐅|🐇|🐉|🐍|🐎|🐑|🐒|🐓|🐕|🐖})",
                 "flags": "OnLine",
                 "language": "Lua",
-                "script": "local pos = (string.find(\"\uD83D\uDC00\uD83D\uDC02\uD83D\uDC05\uD83D\uDC07\uD83D\uDC09\uD83D\uDC0D\uD83D\uDC0E\uD83D\uDC11\uD83D\uDC12\uD83D\uDC13\uD83D\uDC15\uD83D\uDC16\", matches[1])+3)/4\r\nwholist[pos] = style_to_ansi(azmud.line:styles())\r\nprintf(\">>>>> hit %d <<<<<\", pos)"
+                "script": "local pos = (string.find(\"🐀🐂🐅🐇🐉🐍🐎🐑🐒🐓🐕🐖\", matches[1])+3)/4\r\nwholist[pos] = style_to_ansi(azmud.line:styles())\r\nprintf(\">>>>> hit %d <<<<<\", pos)"
               },
               {
                 "type": "trigger",
@@ -604,34 +619,18 @@
         "script": "Printf(\"%s = %s\", matches[0], dump(get_global_expr(matches[0])))"
       },
       {
-        "type": "class",
-        "name": "__rx1",
-        "id": "b1d42996f8574e4892cad821b2c7e4ea",
-        "children": [
-          {
-            "type": "trigger",
-            "name": "",
-            "id": "256454369561494c9c4d113d36b1867e",
-            "pattern": "    这里明显的出口有 up 和 west。",
-            "patternType": "Regex",
-            "flags": "OnLine",
-            "script": "这里明显的出口有 (.*) 和 (.*)。"
-          }
-        ]
-      },
-      {
         "type": "variable",
         "name": "cur_room",
         "id": "cb6519d1f70349d2a480b67f78beb6cb",
         "variableType": "Record",
-        "value": "id=1036|name=拍卖行|area=扬州|desc=这是一家官家办理的长期拍卖行，提供拍卖中介服务，柜台上挂着一只牌子(paizi)。|exit=south|minimap_raw=|items=\"小万蓉=zcyy|飞万霜=vvll|发发=fafa\"|item_list=小万蓉(zcyy)<cr>飞万霜(vvll)<cr>发发(fafa)"
+        "value": "id=1019|name=北大街|area=扬州|desc=这是一条宽阔的青石街道，向南北两头延伸。北边是北城门通向城外。南边显得很繁忙。东边是一座两层的楼阁，挂着「太白遗风」的招帘，门额上悬挂一方横匾，「醉仙楼」三字擦得闪闪发亮，乃是苏学士的手笔。阵阵酒肉香酒香让你垂涎欲滴。西边是一座古朴的庙宇，香火缭绕，那就是天下学武之人所共同敬仰的武庙了。|exit=east;north;south;west|minimap_raw=\u001b[0;39;49m                   北门               \u001b[0m<CR>\u001b[0;39;49m                    ｜     \u001b[0m<CR>\u001b[0;39;49m          \u001b[0;38;2;255;135;95;49m武庙\u001b[0;39;49m----\u001b[0;38;2;0;255;0;49m北大街\u001b[0;39;49m----醉仙楼    \u001b[0m<CR>\u001b[0;39;49m                    ｜     \u001b[0m<CR>\u001b[0;39;49m                  北大街              \u001b[0m<CR>|items=|item_list=<无物品>"
       },
       {
         "type": "variable",
         "name": "gmcp",
         "id": "7f7064a48ede40cc8024fe298aa2f64d",
         "variableType": "Record",
-        "value": "status=\"water=39|jing=1688|qi=3185|food=39|jingli=2471\""
+        "value": "status=\"water=230|jing=1688|qi=3185|food=230|jingli=4942|max_jing=1688|is_busy=false|int=49|fighter_spirit=60|per=27|is_fighting=false|max_qi=3185|con=62|dex=59|potential=93625|str=60|neili=9608|eff_qi=3185|eff_jing=1688\""
       },
       {
         "type": "class",
@@ -660,6 +659,67 @@
             "script": "#GAG"
           }
         ]
+      },
+      {
+        "type": "class",
+        "name": "capture",
+        "id": "499b82ccafe54b4a846b218d3d8825be",
+        "children": [
+          {
+            "type": "class",
+            "name": "info",
+            "id": "2942189b780140379bea124a6764d712",
+            "children": [
+              {
+                "type": "class",
+                "name": "info_begin",
+                "id": "8ce1efbd3b2b4dce952d6dc012931fb4",
+                "children": [
+                  {
+                    "type": "trigger",
+                    "name": "",
+                    "id": "6dd3ff208d8f4f66ae5b3b55a65f2a35",
+                    "pattern": "┌──*──┐",
+                    "flags": "OnLine",
+                    "script": "#capture info;\r\n#class capture/info/info_capture 1;"
+                  }
+                ]
+              },
+              {
+                "type": "class",
+                "name": "info_capture",
+                "id": "2e70f0ab94364bc4852943e116106a0b",
+                "enabled": false,
+                "children": [
+                  {
+                    "type": "trigger",
+                    "name": "",
+                    "id": "5f57abd30c394a53b199131763fbb847",
+                    "enabled": false,
+                    "priority": -4,
+                    "pattern": "*",
+                    "flags": "OnLine",
+                    "script": "#capture info;"
+                  },
+                  {
+                    "type": "trigger",
+                    "name": "",
+                    "id": "5e7353fe71514059a1096b42391e0bd5",
+                    "enabled": false,
+                    "pattern": "└─*─┘",
+                    "flags": "OnLine",
+                    "script": "#class capture/info/info_capture 0;"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "class",
+        "name": "ls_adaptor",
+        "id": "aa88304415a5405199f21ddee58cd020"
       }
     ]
   }

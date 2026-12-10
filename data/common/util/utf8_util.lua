@@ -379,23 +379,13 @@ function gbk_gsub(str, pattern, repl, n)
     return table.concat(result)
 end
 
--- lc.dll 转换后, 会多一个\0字符, 需要去掉.
+-- 兼容就代码, 提供这2个函数, 方便直接调用, 也可以直接调用 g2u u2g
 function lc_a2u(str)
-    local str = lc.a2u(str or "")
-    str = str or ""
-    if #str > 0 then
-        str = string.sub(str, 1, -2)
-    end
-    return str
+    return g2u(str)
 end
 
 function lc_u2a(str)
-    local str = lc.u2a(str or "")
-    str = str or ""
-    if #str > 0 then
-        str = string.sub(str, 1, -2)
-    end
-    return str
+    return u2g(str)
 end
 
 
