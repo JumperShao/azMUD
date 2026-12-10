@@ -51,6 +51,13 @@ function azmud.mxp(text) return W.mxp(tostr(text)) end
 function azmud.execute(text) return W.execute(tostr(text)) end
 function azmud.zscript(code) return W.zscript(tostr(code)) end
 
+-- UTF-8/Unicode <-> GBK byte strings. u2g returns a byte string (use #s / string.byte to inspect the GBK bytes);
+-- g2u decodes such a byte string back to a normal UTF-8 Lua string. Global aliases are provided too.
+azmud.u2g = W.u2g
+azmud.g2u = W.g2u
+u2g = W.u2g
+g2u = W.g2u
+
 -- Reads a text file inside a configured script directory (shared or profile).
 -- Paths are relative to those roots. Raises an error if the file is missing or outside a root.
 function azmud.readfile(path) return W.readfile(tostr(path)) end

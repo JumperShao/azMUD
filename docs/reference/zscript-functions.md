@@ -2524,6 +2524,7 @@ These points matter when running scripts imported from zMUD `.MUD` files. They a
 A run of the same scripts through cMUD 3.34 and azMUD (October 2026) showed these azMUD additions. A script that uses them does not run the same way in cMUD.
 
 - `%reverse(s)` (reverses a string), `%trunc(n)` (zMUD's name for `%int`), `%date`, `%connected` and azMUD's other extensions: not functions in cMUD 3.34, where a line that uses one does not compile.
+- `%u2g(text)` and `%g2u(bytes)` (UTF-8/Unicode ⇄ GBK): azMUD extensions for Chinese-MUD text. `%u2g` encodes Unicode text to GBK and returns a byte-preserving string (one char per byte, values 0-255 — "中文" is `%char(214) %char(208) %char(206) %char(196)`, i.e. `D6 D0 CE C4`); use `%len`/`%asc` to inspect the bytes. `%g2u` decodes such a byte string back to Unicode (`%g2u(%u2g(s))` = `s`). Characters GBK cannot encode become `?`; invalid GBK bytes decode to U+FFFD.
 - `%json`: cMUD 3.34 returns its argument unchanged; azMUD converts to and from JSON as the v3 help describes.
 - `%addkey` with several `key,value` pairs: cMUD 3.34 uses only the first pair; azMUD adds them all.
 - `%subregex` `(?...)` conditionals and `(?LIST)`/`(?INSTANCE)` symbols: cMUD 3.34 leaves them in the result as written.

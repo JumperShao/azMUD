@@ -65,6 +65,12 @@ public sealed record InlineImage(string FileName, string? Url = null, string? Ty
     /// <summary>The height to show it at in pixels (MXP's <c>H</c>), or null for the image's own.</summary>
     public int? Height { get; init; }
 
+    /// <summary>
+    /// Caps the drawn height in pixels (azMUD's MXP <c>HMax</c> extension): an image taller than this is scaled down
+    /// proportionally. Null means no cap. Only inserted/scripted images set it; MUD-sent images keep their own size.
+    /// </summary>
+    public int? MaxHeight { get; init; }
+
     /// <summary>Space left and right of it (MXP's <c>HSpace</c>).</summary>
     public int HSpace { get; init; }
 

@@ -229,4 +229,37 @@ public class OutputMenuTests
         await Ui.WaitUntil(() => view.Main.GetVisibleLines() is { Count: > 0 } shown && shown[^1].Text == "line 299", what: "the view at the end");
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task Middle_click_toggles_the_split_between_scrollback_and_following()
+    {
+        var buffer = new OutputBuffer(1000);
+        for (var i = 0; i < 300; i++) buffer.Append(new StyledLine($"line {i}"));
+        var view = new MudOutputView { Buffer = buffer, FontFamily = FontFamily.Default, FontSize = 13, SplitScrollback = true };
+        var window = new Window { Content = view, Width = 600, Height = 400 };
+        window.Show();
+        await Ui.WaitUntil(() => view.Main.Bounds.Height > 100 && view.Main.GetVisibleLines().Count > 5, what: "the output laid out");
+
+        Assert.False(view.Main.IsScrolledBack);
+        Assert.False(view.Live.IsVisible); // normal: no split
+
+        // Middle click over the output enters the split (scrollback above, live pane below).
+        var at = new Avalonia.Point(view.Main.Padding.Left + 20, 30);
+        window.MouseDown(at, Avalonia.Input.MouseButton.Middle);
+        window.MouseUp(at, Avalonia.Input.MouseButton.Middle);
+        await Ui.WaitUntil(() => view.Live.IsVisible && view.Live.Bounds.Height > 0, what: "the split opened");
+        Ui.Drain();
+        Assert.True(view.Main.IsScrolledBack);
+        Assert.True(view.Live.IsVisible);
+
+        // A second middle click returns to following the newest output; the split closes.
+        window.MouseDown(at, Avalonia.Input.MouseButton.Middle);
+        window.MouseUp(at, Avalonia.Input.MouseButton.Middle);
+        await Ui.WaitUntil(() => !view.Live.IsVisible, what: "the split closed");
+        Ui.Drain();
+        Assert.False(view.Main.IsScrolledBack);
+        Assert.False(view.Live.IsVisible);
+        await Ui.WaitUntil(() => view.Main.GetVisibleLines() is { Count: > 0 } shown && shown[^1].Text == "line 299", what: "following the end again");
+        window.Close();
+    }
 }

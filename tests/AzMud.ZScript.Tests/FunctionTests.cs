@@ -309,6 +309,18 @@ public sealed class FunctionTests : ScriptTestBase
     }
 
     [Fact]
+    public void Utf8Gbk_round_trip()
+    {
+        // "中文" is D6 D0 CE C4 in GBK; the byte string carries one 0-255 char per byte.
+        Assert.Equal("\xD6\xD0\xCE\xC4", EvalText("%u2g(\"中文\")"));
+        Assert.Equal("4", EvalText("%len(%u2g(\"中文\"))"));
+        Assert.Equal("中文", EvalText("%g2u(%u2g(\"中文\"))"));
+        // ASCII is unchanged in both encodings; unrepresentable Unicode becomes '?' on encode.
+        Assert.Equal("abc", EvalText("%u2g(abc)"));
+        Assert.Equal("abc", EvalText("%g2u(abc)"));
+    }
+
+    [Fact]
     public void Params_And_Numparam()
     {
         Run("#say %numparam %param(2) %params(2) %params", Args("a", "b", "c"));

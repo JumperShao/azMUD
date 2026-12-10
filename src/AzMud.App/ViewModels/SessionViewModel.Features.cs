@@ -232,6 +232,29 @@ public sealed partial class SessionViewModel
         Client?.Client?.ShowMxp($"<IMAGE fname=\"{file}\">");
     }
 
+    /// <summary>
+    /// #INSERTPIC: inserts an image inline at the current output position. An http(s) URL goes through MXP
+    /// <c>&lt;IMAGE url&gt;</c> so the client's image loader downloads it; a local file is resolved (session
+    /// <c>images/</c> folder, session folder, or the data directory) and injected as <c>&lt;IMAGE fname&gt;</c>
+    /// with its full path. As with any MXP &lt;IMAGE&gt;, the placeholder stays where the tag was even when
+    /// more text arrives, and nothing is shown while the image is still loading.
+    /// </summary>
+    public void InsertPicture(string source)
+    {
+        source = source.Trim();
+        if (source.Length == 0) return;
+        // HMax caps the drawn height at 200 px (the renderer scales down keeping the aspect ratio). Only this
+        // command sets it, so MUD-sent <IMAGE> and #PKU_FULLME keep their natural size.
+        if (Uri.TryCreate(source, UriKind.Absolute, out var u) && u.Scheme is "http" or "https")
+        {
+            Client?.Client?.ShowMxp($"<IMAGE url=\"{SecurityElement.Escape(source)}\" hmax=\"200\">");
+            return;
+        }
+        var resolved = ResolvePictureSource(source);
+        var file = SecurityElement.Escape(resolved);
+        Client?.Client?.ShowMxp($"<IMAGE fname=\"{file}\" hmax=\"200\">");
+    }
+
     /// <summary>As <see cref="ShowPicture"/>; completes when the image is shown (or failed).</summary>
     public async Task<bool> ShowPictureAsync(string source)
     {

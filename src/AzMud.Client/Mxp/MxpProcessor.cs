@@ -446,6 +446,7 @@ public sealed class MxpProcessor : ITextSink
         {
             Width = Pixels(a.GetValueOrDefault("w")),
             Height = Pixels(a.GetValueOrDefault("h")),
+            MaxHeight = Pixels(a.GetValueOrDefault("hmax")),
             HSpace = Pixels(a.GetValueOrDefault("hspace")) ?? 0,
             VSpace = Pixels(a.GetValueOrDefault("vspace")) ?? 0,
             Align = a.GetValueOrDefault("align")?.Trim().ToLowerInvariant() is { Length: > 0 } align ? align : null,

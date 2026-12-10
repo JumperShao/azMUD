@@ -48,7 +48,7 @@ public static class ZScriptEvents
     /// <c>ExecuteInWindow</c>, <c>ExecuteInAllSessions</c>, <c>OpenSession</c>, <c>RenameWindow</c>, <c>FocusWindow</c>,
     /// <c>LockAsync</c>, <c>EditSetting</c>, <c>SetFrozen</c>, <c>SetWordWrap</c>, <c>ShowImage</c>, <c>ShowPicture</c>, <c>SetIconState</c>,
     /// <c>LaunchProgram</c>, <c>LoadPackage</c>, <c>UnloadPackage</c>, <c>SetPackages</c>, <c>ShowDebugger</c>,
-    /// <c>ShowHelp</c>, <c>SetSystemStyle</c>, <c>RemoveLines</c>), then its arguments as text.
+    /// <c>ShowHelp</c>, <c>SetSystemStyle</c>, <c>RemoveLines</c>, <c>InsertPicture</c>), then its arguments as text.
     /// </summary>
     public const string Ui = "azMUD.Ui";
 

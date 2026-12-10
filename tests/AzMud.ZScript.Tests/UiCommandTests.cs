@@ -251,6 +251,42 @@ public sealed class UiCommandTests : ScriptTestBase, IDisposable
     }
 
     [Fact]
+    public void InsertPic_PassesUrlAndLocalFileToTheUi()
+    {
+        var ui = UseUi();
+        // A network URL is passed through untouched (the UI decides to inject <IMAGE url>).
+        Run("#INSERTPIC https://example.com/pic.png?x=1&y=2");
+        Assert.Equal(["InsertPicture https://example.com/pic.png?x=1&y=2"], ui.Calls);
+
+        // A local picture inside the data directory is accepted (the UI resolves it to a real file).
+        var local = Path.Combine(Path.GetTempPath(), "azmud-insertpic.png");
+        File.WriteAllText(local, "x");
+        try
+        {
+            Run($"#INSERTPIC \"{local}\"");
+            Assert.Equal(["InsertPicture https://example.com/pic.png?x=1&y=2", $"InsertPicture {local}"], ui.Calls);
+        }
+        finally { File.Delete(local); }
+    }
+
+    [Fact]
+    public void InsertPic_RejectsLocalFilesOutsideTheDataDirectory()
+    {
+        var ui = UseUi();
+        Run("#INSERTPIC ../../etc/passwd");
+        Assert.Contains(Host.Errors, e => e.Contains("inside the data directory"));
+        Assert.Empty(ui.Calls); // a rejected source never reaches the UI
+    }
+
+    [Fact]
+    public void InsertPic_WithoutArgumentDoesNothing()
+    {
+        var ui = UseUi();
+        Run("#INSERTPIC");
+        Assert.Empty(ui.Calls);
+    }
+
+    [Fact]
     public void PkuFullme_PassesTheFilenameToTheUi()
     {
         var ui = UseUi();
@@ -261,9 +297,10 @@ public sealed class UiCommandTests : ScriptTestBase, IDisposable
     [Fact]
     public void UiCommandsWithoutAUiRaiseTheUiEvent()
     {
-        Run("#FREEZE;#NAME tank");
+        Run("#FREEZE;#NAME tank;#INSERTPIC https://example.com/p.png");
         Assert.Contains(Host.Events, e => e.Name == ZScriptEvents.Ui && e.Args is ["SetFrozen", "1"]);
         Assert.Contains(Host.Events, e => e.Name == ZScriptEvents.Ui && e.Args is ["RenameWindow", "tank"]);
+        Assert.Contains(Host.Events, e => e.Name == ZScriptEvents.Ui && e.Args is ["InsertPicture", "https://example.com/p.png"]);
     }
 
     [Fact]

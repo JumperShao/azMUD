@@ -563,6 +563,17 @@ public class MxpProcessorTests
     }
 
     [Fact]
+    public void Image_HMax_sets_the_max_height_cap()
+    {
+        var p = new Probe();
+        var line = p.Line(Secure + "<IMAGE pic.png hmax=200>");
+        var image = line.StyleAt(line.Text.IndexOf(InlineImage.Placeholder)).Image!;
+        Assert.Equal(200, image.MaxHeight);
+        Assert.Null(image.Width);
+        Assert.Null(image.Height);
+    }
+
+    [Fact]
     public void BypassPkuxkxImage_drops_a_fullme_zmud_image_at_its_position()
     {
         const string tag = "<IMAGE fname=XXXXX, url='http://fullme.pkuxkx.net/zmud/', W=500, H=100 align=left>";

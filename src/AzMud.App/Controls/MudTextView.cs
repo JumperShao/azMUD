@@ -883,6 +883,12 @@ public sealed class MudTextView : Control
             if (w <= 0) w = h > 0 ? h : _charWidth;
             if (h <= 0) h = _rowHeight;
         }
+        // azMUD HMax: cap the drawn height, keeping the aspect ratio (used by scripted/inserted images only).
+        if (image.MaxHeight is { } maxH && h > maxH)
+        {
+            w *= maxH / h;
+            h = maxH;
+        }
         var room = maxWidth - 2 * image.HSpace;
         var scale = 1.0;
         if (WordWrap && w > room && room > 1)

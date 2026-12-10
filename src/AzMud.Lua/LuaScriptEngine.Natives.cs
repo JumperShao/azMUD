@@ -113,6 +113,10 @@ public sealed partial class LuaScriptEngine
         Add(L, t, "windowname", l => { l.PushString(Host.Profile.Name); return 1; });
         Add(L, t, "raise", NRaise);
 
+        // UTF-8/Unicode <-> GBK byte-string conversion (Lua strings are byte containers; PushBuffer/ToBuffer keep raw bytes).
+        Add(L, t, "u2g", NUtf8ToGbk);
+        Add(L, t, "g2u", NGbkToUtf8);
+
         // execution context
         Add(L, t, "numparam", l => { l.PushInteger(Math.Max(0, CurrentContext.Args.Count - 1)); return 1; });
         Add(L, t, "param", NParam);
@@ -274,6 +278,25 @@ public sealed partial class LuaScriptEngine
         var style = CombineStyle(fg, bg).ApplyTo(TextStyle.Default);
         Host.Echo(new StyledLine(text, style) { IsLocal = true });
         return 0;
+    }
+
+    private int NUtf8ToGbk(LuaState L)
+    {
+        // The argument is normal Unicode text (Lua source and strings are UTF-8; Str decodes it). Return the raw GBK
+        // bytes so Lua holds a true byte string: #s and string.byte see the GBK bytes, not a UTF-8 re-encoding.
+        var bytes = EncodingBridge.Utf8ToGbk(Str(L, 1, "azmud.u2g"));
+        L.PushBuffer(bytes);
+        return 1;
+    }
+
+    private int NGbkToUtf8(LuaState L)
+    {
+        // The argument is a GBK byte string; read its raw bytes and decode. PushString encodes the Unicode result as
+        // UTF-8, so the returned Lua string compares equal to a UTF-8 source literal of the same Chinese text.
+        if (L.Type(1) is not LuaType.String) throw new LuaApiException("bad argument #1 to 'azmud.g2u' (string expected, got " + TypeOf(L, 1) + ")");
+        var bytes = L.ToBuffer(1) ?? [];
+        L.PushString(EncodingBridge.GbkToUtf8(bytes));
+        return 1;
     }
 
     private int NProfile(LuaState L)

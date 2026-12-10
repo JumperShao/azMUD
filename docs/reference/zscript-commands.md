@@ -2169,6 +2169,27 @@ Entry layout:
 
 **Examples:** `#SHOWPIC map.png`, `#SHOWPIC` (close)
 
+### #INSERTPIC
+
+> azMUD extension (not in cMUD's command table).
+
+**Syntax:** `#INSERTPIC source`
+
+- **Min. abbreviation:** `#INSERTPIC`
+- **Params:** p1 `String` (required) — a network URL (`http://` / `https://`) or a local image file.
+- **DB summary:** Insert a picture inline in the main output at the current position.
+
+**Semantics**
+
+- Inserts the picture **into the output line at the current cursor position**, not in a floating window (`#SHOWPIC`) or the image pane (`#IMAGE`). Like a MUD-sent MXP `<IMAGE>`, the placeholder stays where the tag was even as later text arrives.
+- A **network URL** is handed to `#MXP` as `<IMAGE url="...">`. The client's inline-image loader downloads it in the background and draws it — the same rendering, cache and size limits as a MUD-sent `<IMAGE>`. Remote downloads require `DownloadImage` to be on; when it is off the URL has no local file and nothing is drawn.
+- A **local file** is resolved like `#SHOWPIC`: an absolute path, or a name under the session's `images/` folder (or its `T` subfolder) or the session folder, falling back to zScript's data directory. It is injected as `<IMAGE fname="...">` with its full path and shown straight from disk (no download). A local file must stay inside the data directory; names that escape it are rejected.
+- Nothing is shown while the image is still loading; its place stays blank until it is ready. A failed image also stays blank.
+- An image **taller than 200 pixels is scaled down to a height of 200**, keeping its aspect ratio (width shrinks by the same factor). Images 200 px high or shorter are shown at their natural size. This cap applies only to `#INSERTPIC`; MUD-sent `<IMAGE>` tags and `#PKU_FULLME` keep their own size.
+- With `MXPDebug` on, the injected tag itself is displayed, as with any `#MXP` tag. Without a UI (e.g. a script host with no client) the command raises an `azMUD.Ui` event whose first argument is `InsertPicture` and whose second is the source.
+
+**Examples:** `#INSERTPIC https://fullme.pkuxkx.net/b2evo_captcha_tmpABC.jpg`, `#INSERTPIC map.png`
+
 ### #PKU_FULLME
 
 > azMUD extension (not in cMUD's command table).

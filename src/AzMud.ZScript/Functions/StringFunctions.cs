@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using AzMud.Core.Text;
 using AzMud.ZScript.Runtime;
 using AzMud.ZScript.Syntax;
 
@@ -200,6 +201,10 @@ internal static partial class FunctionRegistrations
         F("dicemin", c => Dice(c.Text(0), null, DiceMode.Min));
         F("dicemax", c => Dice(c.Text(0), null, DiceMode.Max));
         F("dicedev", c => Dice(c.Text(0), null, DiceMode.Deviation));
+        Ext("u2g", "String", c => EncodingBridge.Utf8ToGbkString(c.Text(0)),
+            "azMUD extension: encodes UTF-8/Unicode text to GBK bytes as a byte-preserving string");
+        Ext("g2u", "String", c => EncodingBridge.GbkStringToUtf8(c.Text(0)),
+            "azMUD extension: decodes a GBK byte-preserving string back to UTF-8/Unicode text");
     }
 
     internal static string Left(string s, long n) => s[..(int)Math.Clamp(n, 0, s.Length)];

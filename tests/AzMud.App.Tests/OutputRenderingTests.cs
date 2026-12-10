@@ -195,6 +195,30 @@ public class OutputRenderingTests
     }
 
     [AvaloniaFact]
+    public async Task HMax_scales_a_tall_image_down_to_the_cap_keeping_aspect_ratio()
+    {
+        using var dir = new TempDir();
+        // 300x400 (aspect 3:4). With HMax=200 the drawn size must be 150x200.
+        WritePng(Path.Combine(dir.Path, "images", "tall.png"), 300, 400);
+        var images = new SessionImages(() => dir.Path, () => false, new InlineImageCache());
+        var buffer = new OutputBuffer(100);
+        var capped = ImageLine("", new InlineImage("tall.png") { MaxHeight = 200 }, "");
+        var uncapped = ImageLine("", new InlineImage("tall.png"), "");
+        buffer.Append(capped);
+        buffer.Append(uncapped);
+        var (view, window) = Show(buffer, width: 900, configure: v => v.ImageSource = images);
+        await Ui.WaitUntil(() => images.Get(new InlineImage("tall.png")) is not null, what: "the image loaded");
+        Ui.Drain();
+        var box = view.CharacterBounds(capped, 0);
+        Assert.InRange(box.Height, 200, 200 + view.RowHeight);
+        Assert.InRange(box.Width, 150, 150 + view.CharWidth);
+        // Without the cap the image keeps its natural 400 px height.
+        var full = view.CharacterBounds(uncapped, 0);
+        Assert.InRange(full.Height, 400, 400 + view.RowHeight);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Images_are_found_on_disk_first_and_downloaded_only_when_DownloadImage_allows()
     {
         using var dir = new TempDir();

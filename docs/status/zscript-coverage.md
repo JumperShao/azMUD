@@ -287,6 +287,7 @@ Language features (parser and interpreter) are covered by the tests in `tests/Az
 | #ROOMKIND |  |
 | #UNROOMKIND |  |
 | #SHOWPIC |  |
+| #INSERTPIC |  |
 | #PKU_FULLME |  |
 | #RELOADLUA | `#RELOADLUA [0|1]`: resets the Lua state (globals, require cache, Lua-made settings); re-runs onLoad unless 0 |
 | #ZAP | same as `#DISCONNECT` (zMUD) |
@@ -533,6 +534,7 @@ Language features (parser and interpreter) are covered by the tests in `tests/Az
 |---|---|
 | %connected | azMUD extension: 1 if the session is connected |
 | %date | azMUD extension (zMUD compatibility): the date, formatted like %time (default: short date) |
+| %g2u | azMUD extension: decodes a GBK byte-preserving string back to UTF-8/Unicode text |
 | %reverse | azMUD extension: reverses a string |
 | %roomdonotenter | Do Not Enter: paths avoid the room unless it is where they go (its cost is 2147483647); a second argument (1 or 0) sets it (Edit map) |
 | %roomforceentry | Force Entry: a move into the room is accepted without waiting for its room text; a second argument (1 or 0) sets it (Edit map) |
@@ -544,6 +546,7 @@ Language features (parser and interpreter) are covered by the tests in `tests/Az
 | %roompause | Pause when speedwalking: a walk that reaches the room pauses there until #STEP; a second argument (1 or 0) sets it (Edit map) |
 | %roomtype | a room's type, by number or name (the map's types, any number); a second argument sets it (Edit map). Never Force Entry or Do Not Enter |
 | %trunc | azMUD extension (zMUD compatibility): same as %int |
+| %u2g | azMUD extension: encodes UTF-8/Unicode text to GBK bytes as a byte-preserving string |
 | %isdefined | same as `%defined` |
 
 ## Predefined variables

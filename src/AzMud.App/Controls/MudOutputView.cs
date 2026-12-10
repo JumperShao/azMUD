@@ -266,6 +266,16 @@ public sealed class MudOutputView : UserControl
             ScrollMain((int)Math.Round(e.Delta.Y * 3));
             e.Handled = true;
         });
+        // Middle click toggles the split: split -> follow the newest output; normal -> scroll back into the split.
+        AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (e.Handled) return;
+            if (e.GetCurrentPoint(this).Properties.IsMiddleButtonPressed)
+            {
+                ToggleSplit();
+                e.Handled = true;
+            }
+        });
 
         ContextMenu = BuildContextMenu();
     }
@@ -327,6 +337,17 @@ public sealed class MudOutputView : UserControl
 
     public void ScrollToEnd() => Main.ScrollToEnd();
     public void PageUp() => Main.PageUp();
+
+    /// <summary>
+    /// Middle click: toggles the current split display. When the split is showing, follows the newest output again
+    /// (closing it); otherwise scrolls back into the scrollback so the split appears. It never changes the
+    /// <see cref="SplitScrollback"/> preference — the split stays a temporary view state, as with wheel scrolling.
+    /// </summary>
+    public void ToggleSplit()
+    {
+        if (_splitShown) ScrollToEnd();
+        else ScrollMain(Math.Max(1, Main.ViewportRows - 1)); // one page back: enough to be scrolled back and open the split
+    }
 
     /// <summary>Scrolls the output by <paramref name="rowsUp"/> rows (towards older output when positive): cMUD's Ctrl-Up and Ctrl-Down.</summary>
     public void ScrollLines(int rowsUp) => ScrollMain(rowsUp);

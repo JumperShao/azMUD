@@ -362,6 +362,17 @@ azmud.color.parse("bold red on blue")    -- {fg="#CD0000", bg="#0000EE", bold=tr
 azmud.color.rgb(255, 128, 0)  azmud.color.frombgr(255)  azmud.color.tobgr("#ff0000")  azmud.color.names()
 ```
 
+### Text encoding (UTF-8 ⇄ GBK)
+For Chinese MUDs whose data bypasses the session's own encoding (URLs, HTTP replies, files, binary protocols):
+```lua
+azmud.u2g("中文")           -- GBK byte string: 4 bytes D6 D0 CE C4 (#s == 4, string.byte(s,1) == 0xD6)
+azmud.g2u(bytes)            -- decode a GBK byte string to a normal UTF-8 Lua string
+g2u(u2g("中文")) == "中文"  -- round trip; global aliases u2g/g2u work too
+```
+`u2g` returns a raw byte string (Lua strings are byte containers), so `#s` and `string.byte` see the GBK bytes.
+Characters GBK cannot encode become `?`; invalid GBK bytes decode to U+FFFD. `g2u` expects a string (numbers are
+rejected). Mirrors the zScript `%u2g` / `%g2u` functions.
+
 ### Modules
 `require("mylib.utils")` loads `mylib/utils.lua` or `mylib/utils/init.lua` from the profile's scripts directory.
 `dofile` and `loadfile` resolve paths there too. Hosts can add shared roots with `AdditionalScriptDirectories`: they are

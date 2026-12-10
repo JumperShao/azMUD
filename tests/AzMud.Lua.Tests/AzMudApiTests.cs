@@ -10,6 +10,20 @@ public sealed class AzMudApiTests : LuaTestBase
     // ---------------------------------------------------------------- output / input
 
     [Fact]
+    public void Utf8Gbk_round_trip()
+    {
+        // "中文" is D6 D0 CE C4 in GBK; u2g returns a true byte string, so #s is 4 and string.byte sees the GBK bytes.
+        Assert.Equal(true, Run("local s = azmud.u2g('中文') return #s == 4 and string.byte(s,1) == 0xD6 and string.byte(s,2) == 0xD0 and string.byte(s,3) == 0xCE and string.byte(s,4) == 0xC4"));
+        // The decoded string is a normal UTF-8 Lua literal again; both azmud.* and global aliases work.
+        Assert.Equal("中文", Run("return azmud.g2u(azmud.u2g('中文'))"));
+        Assert.Equal("中文", Run("return g2u(u2g('中文'))"));
+        Assert.Equal(true, Run("return u2g == azmud.u2g and g2u == azmud.g2u"));
+        // ASCII passes through unchanged; non-string input to g2u is rejected.
+        Assert.Equal("abc", Run("return g2u(u2g('abc'))"));
+        Assert.Contains("azmud.g2u", RunError("return g2u(42)"));
+    }
+
+    [Fact]
     public void Send_sends_each_argument_as_a_line()
     {
         Run("azmud.send('n', 'e', 3) send('say', 'hi') sendraw('\\3')");

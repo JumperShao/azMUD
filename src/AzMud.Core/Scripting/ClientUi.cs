@@ -203,6 +203,9 @@ public interface IClientUi
     /// <summary>#SHOWPIC: shows an image file in its own floating window (drag to move, double-click to close); an empty path closes it.</summary>
     void ShowPicture(string path) { }
 
+    /// <summary>#INSERTPIC: inserts an image inline at the current output position; an http(s) URL is downloaded and drawn by the client, a local path is shown from disk.</summary>
+    void InsertPicture(string source) { }
+
     /// <summary>#PKU_FULLME: downloads and joins the PKUXKX (北侠) verification pictures for a filename number.</summary>
     void PkuFullme(string filename) { }
 

@@ -68,6 +68,17 @@ internal static partial class CommandRegistrations
             else UiEvent(c, "ShowPicture", name);
             return Flow.Normal;
         });
+        Reg("INSERTPIC", c =>
+        {
+            var source = c.Text(0).Trim().Trim('"');
+            if (source.Length == 0) return Flow.Normal;
+            // An http(s) URL is downloaded by the client's MXP image loader; a local file must stay inside the
+            // data directory (as with #SHOWPIC/#IMAGE). The UI decides URL vs. local when it injects the tag.
+            if (!IsHttpUrl(source) && DataFile(c, source, anyExtension: true) is null) return Flow.Normal;
+            if (c.Ui is { } ui) ui.InsertPicture(source);
+            else UiEvent(c, "InsertPicture", source);
+            return Flow.Normal;
+        });
         Reg("PKU_FULLME", c =>
         {
             var filename = c.Text(0).Trim();
@@ -248,6 +259,10 @@ internal static partial class CommandRegistrations
     /// <summary>Raises the <see cref="ZScriptEvents.Ui"/> fallback event (no user interface).</summary>
     private static void UiEvent(CommandContext c, string member, params string[] args) =>
         c.Host.RaiseEvent(ZScriptEvents.Ui, [member, .. args]);
+
+    /// <summary>True for an absolute http(s) URL, which is fetched by the client rather than read from disk.</summary>
+    private static bool IsHttpUrl(string value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
 
     /// <summary>Resolves a file in the data directory, or reports an error.</summary>
     private static string? DataFile(CommandContext c, string name, bool anyExtension)
