@@ -1,0 +1,7 @@
+{
+  "host": "nixi.jumpershao.top",
+  "port": 9443,
+  "token": "",
+  "reconnectMs": 5000,
+  "heartbeatMs": 30000
+}

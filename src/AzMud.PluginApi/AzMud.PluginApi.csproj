@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!--
+      The contract between azMUD and external C# plugins. Keep this assembly dependency-free and stable:
+      plugins compile against it, and changing a signature breaks already compiled DLLs.
+    -->
+    <RootNamespace>AzMud.PluginApi</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+</Project>

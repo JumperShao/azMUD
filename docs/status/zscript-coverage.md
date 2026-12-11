@@ -291,6 +291,9 @@ Language features (parser and interpreter) are covered by the tests in `tests/Az
 | #UNWAIT |  |
 | #PKU_FULLME |  |
 | #RELOADLUA | `#RELOADLUA [0|1]`: resets the Lua state (globals, require cache, Lua-made settings); re-runs onLoad unless 0 |
+| #CSLOAD |  |
+| #CSUNLOAD |  |
+| #CSLIST |  |
 | #ZAP | same as `#DISCONNECT` (zMUD) |
 
 ## Functions
@@ -534,6 +537,7 @@ Language features (parser and interpreter) are covered by the tests in `tests/Az
 | Function | Notes |
 |---|---|
 | %connected | azMUD extension: 1 if the session is connected |
+| %cs | azMUD extension: call a function in a DLL loaded with #CSLOAD |
 | %date | azMUD extension (zMUD compatibility): the date, formatted like %time (default: short date) |
 | %g2u | azMUD extension: decodes a GBK byte-preserving string back to UTF-8/Unicode text |
 | %reverse | azMUD extension: reverses a string |

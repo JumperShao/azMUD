@@ -610,32 +610,43 @@ public sealed partial class SettingsEditorViewModel
         StatusText = wrapped ? $"Search wrapped to the {(delta > 0 ? "top" : "bottom")}." : "";
     }
 
+    /// <summary>The filter/search that last auto-expanded the folders of its matches; a refresh with the same one keeps
+    /// the folders the user has since collapsed.</summary>
+    private string _expandedFilter = "";
+
     /// <summary>Recomputes which nodes the tree shows (kind filter, search, package tab, class selector).</summary>
     public void ApplyFilter()
     {
         var filtering = IsFiltering;
+        var filter = filtering
+            ? $"{SearchText}|{SearchNamesOnly}|{string.Join(',', KindFilters.Where(f => f.IsChecked).Select(f => f.Kind))}"
+            : "";
+        // A new search or kind filter reveals its matches by expanding their folders. Recomputing the same filter
+        // (a Sync, Refresh or other data update) must not undo the user's own collapse/expand choices.
+        var expandMatches = filter != _expandedFilter;
+        _expandedFilter = filter;
         foreach (var top in Nodes)
         {
             var inTab = (SelectedPackage?.Contains(top) ?? true) && !IsHiddenDefault(top);
             if (!inTab)
             {
-                Filter(top, filtering, forceHidden: true);
+                Filter(top, filtering, forceHidden: true, expandMatches);
                 continue;
             }
-            Filter(top, filtering, forceHidden: false);
+            Filter(top, filtering, forceHidden: false, expandMatches);
         }
         UpdateTreeRoots();
         UpdateSearchMatches();
     }
 
-    private bool Filter(SettingNodeViewModel node, bool filtering, bool forceHidden)
+    private bool Filter(SettingNodeViewModel node, bool filtering, bool forceHidden, bool expandMatches)
     {
         if (node is ClassNodeViewModel c)
         {
             var any = false;
-            foreach (var child in c.Children) any |= Filter(child, filtering, forceHidden);
+            foreach (var child in c.Children) any |= Filter(child, filtering, forceHidden, expandMatches);
             var visible = !forceHidden && (!filtering || any || Matches(node));
-            if (visible && filtering && any) c.IsExpanded = true;
+            if (visible && filtering && any && expandMatches) c.IsExpanded = true;
             c.IsFilteredIn = visible;
             return visible && (any || Matches(node) || !filtering);
         }

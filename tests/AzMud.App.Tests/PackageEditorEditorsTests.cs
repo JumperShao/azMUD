@@ -10,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Button = Avalonia.Controls.Button;
 
@@ -18,7 +19,7 @@ namespace AzMud.App.Tests;
 /// <summary>
 /// The package editor's own editors, as cMUD's: the path editor (direction buttons, the trashcan, Reverse, Expand,
 /// Collapse and the keypad), the variable editor (string lists and database records in a table), and the package
-/// properties with Save Package As.
+/// properties with Save Package As. The variable editor shows table variables as a value tree with a node editor.
 /// </summary>
 public class PackageEditorEditorsTests
 {
@@ -137,92 +138,164 @@ public class PackageEditorEditorsTests
     // ------------------------------------------------------------------ the variable editor
 
     [AvaloniaFact]
-    public void A_string_list_is_edited_in_a_table_with_a_blank_row_to_add_to_the_end()
+    public void A_string_list_is_edited_as_a_tree_of_items_with_an_editable_leaf()
     {
         var variable = new Variable { Name = "foods", Type = VariableType.StringList, Value = "bread|water" };
         var rig = new Rig(variable);
         var node = rig.Select<VariableNodeViewModel>("foods");
         Assert.True(node.ShowTable);
-        Assert.Equal(["bread", "water", ""], node.Rows.Select(r => r.Value));
-        Assert.Equal(["1", "2", ""], node.Rows.Select(r => r.Number));
-        Assert.True(node.Rows[^1].IsNew);
+        Assert.Equal(["bread", "water"], node.TreeRoot.Children.Select(c => c.Label));
+        Assert.All(node.TreeRoot.Children, c => Assert.False(c.CanRename)); // a list's items are unnamed
         Assert.Equal("2 items", node.RowsSummary);
 
-        node.Rows[^1].Value = "cheese, aged"; // typing into the blank row adds an item, and a new blank row follows
-        Assert.Equal("bread|water|cheese, aged", node.Value);
-        Assert.Equal(4, node.Rows.Count);
-        Assert.True(node.Rows[^1].IsNew);
-        node.Rows[0].Value = "rye|bread"; // an item with the separator is quoted
-        Assert.Equal("\"rye|bread\"|water|cheese, aged", node.Value);
+        // The right-most editor edits the selected leaf's content.
+        node.SelectedNode = node.TreeRoot.Children[0];
+        Assert.True(node.CanEditNodeValue);
+        Assert.False(node.CanRenameNode);
+        node.NodeValue = "rye|bread"; // an item with the separator is quoted when written back
+        Assert.Equal("\"rye|bread\"|water", node.Value);
         Assert.Equal("bread|water", variable.Value); // drafts until Save
 
-        node.SelectedRow = node.Rows[1];
-        node.MoveRowUpCommand.Execute(null);
-        Assert.Equal("water|\"rye|bread\"|cheese, aged", node.Value);
-        node.DeleteRowCommand.Execute(null);
-        Assert.Equal("\"rye|bread\"|cheese, aged", node.Value);
-        node.SelectedRow = node.Rows[0];
-        node.InsertRowCommand.Execute(null);
-        node.SelectedRow!.Value = "salt";
-        Assert.Equal("salt|\"rye|bread\"|cheese, aged", node.Value);
-        Assert.False(node.MoveRowUpCommand.CanExecute(null)); // the first row
+        // + adds an item, ↑/↓ reorder the siblings, − removes the selected node.
+        node.AddNodeCommand.Execute(null);
+        Assert.Equal(["rye|bread", "water", "(empty)"], node.TreeRoot.Children.Select(c => c.Label));
+        Assert.Equal("\"rye|bread\"|water|", node.Value);
+        node.SelectedNode = node.TreeRoot.Children[2];
+        node.NodeValue = "new";
+        Assert.Equal("\"rye|bread\"|water|new", node.Value);
+        node.MoveNodeUpCommand.Execute(null);
+        Assert.Equal("\"rye|bread\"|new|water", node.Value);
+        node.DeleteNodeCommand.Execute(null);
+        Assert.Equal("\"rye|bread\"|water", node.Value);
 
         rig.Editor.Save();
-        Assert.Equal(["salt", "rye|bread", "cheese, aged"], AzMud.ZScript.Runtime.ZFormat.ParseList(variable.Value).Select(v => v.AsString()));
+        Assert.Equal(["rye|bread", "water"], AzMud.ZScript.Runtime.ZFormat.ParseList(variable.Value).Select(v => v.AsString()));
     }
 
     [AvaloniaFact]
-    public void A_database_record_is_edited_as_keys_and_values()
+    public void A_database_record_is_a_tree_whose_branch_names_can_be_renamed()
     {
-        var variable = new Variable { Name = "stats", Type = VariableType.Record, Value = "hp=100|mana=50" };
+        var variable = new Variable
+        {
+            Name = "stats", Type = VariableType.Record, Value = "hp=100|gear={weapon=sword|shield=wood}",
+        };
         var rig = new Rig(variable);
         var node = rig.Select<VariableNodeViewModel>("stats");
         Assert.True(node.IsRecord);
-        Assert.Equal(["hp", "mana", ""], node.Rows.Select(r => r.Key));
+        Assert.Equal(["hp", "gear"], node.TreeRoot.Children.Select(c => c.Label));
         Assert.Equal("2 keys", node.RowsSummary);
-        node.Rows[1].Value = "75";
-        node.Rows[^1].Key = "moves";
-        node.Rows[^2].Value = "200";
-        Assert.Equal("hp=100|mana=75|moves=200", node.Value);
 
-        // The text and the table follow each other; the type decides which is shown.
+        // A nested record is a branch; a leaf's content and any node's name are edited in the right-most column.
+        var gear = node.TreeRoot.Children[1];
+        Assert.Equal(VariableValueKind.Record, gear.Kind);
+        Assert.Equal(["weapon", "shield"], gear.Children.Select(c => c.Label));
+        node.SelectedNode = gear;
+        Assert.True(node.CanRenameNode);
+        Assert.False(node.CanEditNodeValue);
+        node.NodeName = "equipment";
+        Assert.Equal("hp=100|equipment={weapon=sword|shield=wood}", node.Value);
+        node.SelectedNode = gear.Children[0];
+        node.NodeValue = "axe";
+        Assert.Equal("hp=100|equipment={weapon=axe|shield=wood}", node.Value);
+        Assert.Equal("axe", gear.Children[0].Summary);
+
+        // The text and the tree follow each other; the type decides which is shown.
         node.ShowAsText = true;
         Assert.True(node.ShowText);
         node.Value = "hp=1";
         node.ShowAsText = false;
-        Assert.Equal(["hp", ""], node.Rows.Select(r => r.Key));
+        Assert.Equal(["hp"], node.TreeRoot.Children.Select(c => c.Label));
         node.Type = VariableType.Auto;
         Assert.False(node.HasTable);
         Assert.True(node.ShowText);
 
-        // Undo goes back through the edits, and the rows follow.
+        // Undo goes back through the edits, and the tree follows.
         rig.Editor.Undo();
         Assert.Equal(VariableType.Record, node.Type);
-        Assert.Equal(["hp", ""], node.Rows.Select(r => r.Key));
+        Assert.Equal(["hp"], node.TreeRoot.Children.Select(c => c.Label));
     }
 
     [AvaloniaFact]
-    public void The_variable_panel_shows_the_table_for_lists_and_records()
+    public void Expand_all_and_collapse_all_drive_every_branch()
+    {
+        var variable = new Variable
+        {
+            Name = "stats", Type = VariableType.Record,
+            Value = "hp=100|gear={weapon=sword|nested={a=1|b=2}}|empty=",
+        };
+        var node = new Rig(variable).Select<VariableNodeViewModel>("stats");
+        var branch = node.TreeRoot.Children[1];                 // gear
+        var nested = branch.Children[1];                        // nested record inside gear
+
+        Assert.False(branch.IsExpanded);
+        Assert.False(nested.IsExpanded);
+        node.ExpandAllCommand.Execute(null);
+        Assert.True(branch.IsExpanded);
+        Assert.True(nested.IsExpanded);
+
+        node.CollapseAllCommand.Execute(null);
+        Assert.False(branch.IsExpanded);
+        Assert.False(nested.IsExpanded);
+    }
+
+    [AvaloniaFact]
+    public void Expand_collapse_buttons_change_the_tree_view_items_in_the_ui()
+    {
+        var variable = new Variable
+        {
+            Name = "stats", Type = VariableType.Record,
+            Value = "hp=100|gear={weapon=sword|shield=wood}",
+        };
+        var rig = new Rig(variable);
+        var node = rig.Select<VariableNodeViewModel>("stats");
+        var window = Open(rig.Editor);
+        var tree = Named<TreeView>(window, "VariableTree");
+
+        var gear = node.TreeRoot.Children[1];
+        Assert.False(gear.IsExpanded);
+
+        // A real click runs the Button's Command (view model) and raises Click (the view drives the containers).
+        var expandButton = Named<Button>(window, "VariableExpandAllButton");
+        expandButton.Command!.Execute(null);
+        expandButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Ui.Drain();
+        Assert.True(gear.IsExpanded, "VM branch should expand");
+
+        var items = tree.GetVisualDescendants().OfType<TreeViewItem>().ToList();
+        var gearItem = items.FirstOrDefault(i => i.DataContext == gear);
+        Assert.NotNull(gearItem);
+        Assert.True(gearItem!.IsExpanded, "the TreeViewItem container should reflect the expanded state");
+
+        var collapseButton = Named<Button>(window, "VariableCollapseAllButton");
+        collapseButton.Command!.Execute(null);
+        collapseButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Ui.Drain();
+        Assert.False(gearItem.IsExpanded, "collapsing should update the container");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_variable_panel_shows_the_tree_for_lists_and_records()
     {
         var rig = new Rig(new Variable { Name = "foods", Type = VariableType.StringList, Value = "bread|water" },
             new Variable { Name = "gold", Value = "120" });
         rig.Select<VariableNodeViewModel>("foods");
         var window = Open(rig.Editor);
-        var rows = Named<ListBox>(window, "VariableRows");
-        Assert.Equal(3, rows.ItemCount);
-        foreach (var name in new[] { "VariableInsertButton", "VariableDeleteButton", "VariableUpButton", "VariableDownButton" })
+        var tree = Named<TreeView>(window, "VariableTree");
+        Assert.Equal(2, ((VariableNodeViewModel)rig.Editor.Selected!).TreeRoot.Children.Count);
+        foreach (var name in new[] { "VariableInsertButton", "VariableDeleteButton", "VariableUpButton", "VariableDownButton",
+                     "VariableExpandAllButton", "VariableCollapseAllButton" })
             Assert.NotNull(Named<Button>(window, name));
 
-        // Typing in a row selects it for the buttons.
-        var second = rows.GetVisualDescendants().OfType<TextBox>().Where(t => t.IsEffectivelyVisible).ElementAt(1);
-        second.Focus();
-        Ui.Drain();
+        // Selecting a tree row makes its name/value editable in the right-most column.
         var node = (VariableNodeViewModel)rig.Editor.Selected!;
-        Assert.Same(node.Rows[1], node.SelectedRow);
+        tree.SelectedItem = node.TreeRoot.Children[1];
+        Ui.Drain();
+        Assert.Same(node.TreeRoot.Children[1], node.SelectedNode);
 
         rig.Select<VariableNodeViewModel>("gold");
         Ui.Drain();
-        Assert.DoesNotContain(window.GetVisualDescendants().OfType<ListBox>(), l => l.Name == "VariableRows" && l.IsEffectivelyVisible);
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<TreeView>(), t => t.Name == "VariableTree" && t.IsEffectivelyVisible);
         window.Close();
     }
 

@@ -32,6 +32,10 @@ internal static partial class CommandTable
         Add(new CommandInfo("UNWAIT", "UNWAIT", [], '-') { IsExtension = true });
         Add(new CommandInfo("PKU_FULLME", "PKU_FULLME", [(ParamKind.String, false)], '-') { IsExtension = true });
         Add(new CommandInfo("RELOADLUA", "RELOADLUA", [(ParamKind.Expression, true)], '-') { IsExtension = true });
+        // External C# plugins (AzMud.PluginApi): load/unload/inspect DLLs for this session.
+        Add(new CommandInfo("CSLOAD", "CSLOAD", [(ParamKind.String, false), (ParamKind.String, true)], '-') { IsExtension = true });
+        Add(new CommandInfo("CSUNLOAD", "CSUNLOAD", [(ParamKind.String, false)], '-') { IsExtension = true });
+        Add(new CommandInfo("CSLIST", "CSLIST", [], '-') { IsExtension = true });
 
         CommandRegistrations.RegisterAll();
     }

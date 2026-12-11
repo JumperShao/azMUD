@@ -5620,3 +5620,46 @@ Commands azMUD adds; cMUD 3.34 does not have them.
 
 **Example:** `#UNROOMKIND shop`
 
+### #CSLOAD
+
+**Syntax:** `#CSLOAD <dll-path> [alias]`
+
+- **Min. abbreviation:** `#CSLOAD`
+- **Params:** p1 `String` — path of the DLL; p2 `String` (optional) — alias (defaults to the file name without `.dll`)
+
+**Semantics**
+
+- Loads an external C# DLL into the current session and creates an instance of every public class in it that implements `IAzMudPlugin` and has a parameterless constructor. See [`docs/guide/csharp-plugins.md`](../guide/csharp-plugins.md) for the SDK and the security model.
+- Relative paths are resolved from the application folder, then from its `plugins/` subfolder, then from the current directory.
+- Loading the same path under the same alias twice is a no-op; a different path under an existing alias is refused until `#CSUNLOAD`.
+- Plugins register functions that are called with `%cs("name", args...)`. Plugins can also push zScript events with `IAzMudApi.RaiseEvent`.
+- This command reports success or failure in the session output; a bad path or a DLL without plugin classes does not load anything.
+
+**Examples:** `#CSLOAD plugins/qq.dll`, `#CSLOAD C:/my plugins/py.dll py`
+
+### #CSUNLOAD
+
+**Syntax:** `#CSUNLOAD <alias>`
+
+- **Min. abbreviation:** `#CSUNLOAD`
+- **Params:** p1 `String` — the alias used by `#CSLOAD`
+
+**Semantics**
+
+- Calls `Shutdown()` on every plugin instance in that DLL, removes all of its registered `%cs` functions and unloads its load context. Session shutdown does the same for every loaded DLL.
+
+**Example:** `#CSUNLOAD qq`
+
+### #CSLIST
+
+**Syntax:** `#CSLIST`
+
+- **Min. abbreviation:** `#CSLIST`
+- **Params:** none
+
+**Semantics**
+
+- Lists the aliases of the DLLs currently loaded in this session.
+
+**Example:** `#CSLIST`
+

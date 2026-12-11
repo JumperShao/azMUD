@@ -192,6 +192,30 @@ public class SettingsEditorTreeTests
     }
 
     [AvaloniaFact]
+    public void Refreshing_while_filtered_does_not_expand_folders_again()
+    {
+        var (editor, window, _) = Open(Sample());
+        var food = Node(editor, "Food");
+        var drinks = Node(editor, "Drinks");
+
+        editor.SearchText = "drink";
+        Ui.Drain();
+        Assert.True(food.IsExpanded);
+        Assert.True(drinks.IsExpanded);
+
+        // The user collapses a folder that matches the search.
+        drinks.IsExpanded = false;
+        Ui.Drain();
+        Assert.False(drinks.IsExpanded);
+
+        // View > Refresh keeps the user's choice.
+        editor.Refresh();
+        Ui.Drain();
+        Assert.False(drinks.IsExpanded);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void The_tree_keys_move_expand_and_collapse_as_a_TreeViews()
     {
         var (editor, window, tree) = Open(Sample());

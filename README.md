@@ -215,6 +215,7 @@ reuse it. Scripts, the mapper and the UI share one thread, as in cMUD. Network I
 - [`docs/formats`](docs/formats) – cMUD file formats (`.dbm` maps, `.pkg` packages, session files), worked out
   from real files.
 - [`docs/reference`](docs/reference) – cMUD language, commands, functions and mapper behaviour.
+- [`docs/guide/csharp-plugins.md`](docs/guide/csharp-plugins.md) – loading external C# DLLs with `#CSLOAD` and calling them with `%cs()`.
 - [`docs/status/zscript-coverage.md`](docs/status/zscript-coverage.md) – which cMUD commands and functions are
   implemented.
 - [`docs/status/cmud-features-gap.md`](docs/status/cmud-features-gap.md) – cMUD's features and preferences next to

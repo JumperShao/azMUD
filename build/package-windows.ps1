@@ -10,12 +10,14 @@
   folder holds only azMUD.exe, the native Skia/HarfBuzz/SQLite/Lua libraries and Spelling/, plus data/common with the
   shared Lua scripts from the repository. PDBs are embedded in the assemblies. -NoSingleFile keeps the old layout with
   the hundreds of loose DLLs.
+  Publishing is NOT trimmed by default: full trimming removes framework methods that runtime-loaded C# plugins call,
+  so #CSLOAD would fail with MissingMethodException. Use -Trim only for a smaller package that does not load plugins.
 
 .EXAMPLE
-  pwsh build/package-windows.ps1                 # win-x64 and win-arm64
+  pwsh build/package-windows.ps1                 # win-x64 and win-arm64 (no-trim, plugin-ready)
   pwsh build/package-windows.ps1 -Arch x64 -Version 1.2.3
-  pwsh build/package-windows.ps1 -NoTrim         # untrimmed (PublishTrimmed=false)
-  pwsh build/package-windows.ps1 -NoSingleFile   # the old, loose-DLL layout
+  pwsh build/package-windows.ps1 -EnableTrim      # trimmed/smaller (plugins will NOT load)
+  pwsh build/package-windows.ps1 -NoSingleFile    # the old, loose-DLL layout
 #>
 [CmdletBinding()]
 param(
@@ -23,7 +25,7 @@ param(
     [string[]] $Arch = @('x64', 'arm64'),
     [string] $Version = '',
     [switch] $NoReadyToRun,
-    [switch] $NoTrim,
+    [switch] $EnableTrim,
     [switch] $NoSingleFile,
     [string] $Out = ''
 )
@@ -46,7 +48,8 @@ if (-not $Version) {
     $Version = (& dotnet msbuild $project -restore -t:MinVer -getProperty:MinVerVersion -nologo).Trim()
 }
 $r2r = if ($NoReadyToRun) { 'false' } else { 'true' }
-$trim = if ($NoTrim) { 'false' } else { 'true' }
+# No-trim by default: full trimming strips framework methods that runtime-loaded plugins call (#CSLOAD -> MissingMethodException).
+$trim = if ($EnableTrim) { 'true' } else { 'false' }
 Write-Host "==> azMUD $Version for Windows ($($Arch -join ', '); ReadyToRun=$r2r; trimmed=$trim; single-file=$(-not $NoSingleFile))"
 
 foreach ($a in $Arch) {
@@ -81,6 +84,39 @@ foreach ($a in $Arch) {
     $missing = $required | Where-Object { -not (Test-Path (Join-Path $stage $_)) }
     if ($missing) { throw "missing from ${rid}: $($missing -join ', ')" }
     Write-Host "  native libraries OK: lua54.dll libSkiaSharp.dll libHarfBuzzSharp.dll e_sqlite3.dll av_libglesv2.dll"
+
+    # The plugin SDK: a loose copy for compiling external C# plugins (the app itself bundles it into azMUD.exe),
+    # plus an empty plugins/ folder as the conventional place for the DLLs loaded by #CSLOAD.
+    $sdkSource = Join-Path $root 'src/AzMud.PluginApi/bin/Release/net10.0/AzMud.PluginApi.dll'
+    if (-not (Test-Path -LiteralPath $sdkSource -PathType Leaf)) {
+        throw "missing plugin SDK assembly: $sdkSource"
+    }
+    $sdkTarget = Join-Path $stage 'sdk'
+    New-Item -ItemType Directory -Force -Path $sdkTarget | Out-Null
+    Copy-Item -Force -LiteralPath $sdkSource -Destination $sdkTarget
+    $pluginsTarget = Join-Path $stage 'plugins'
+    New-Item -ItemType Directory -Force -Path $pluginsTarget | Out-Null
+    # Ship the working sample plugins so #CSLOAD can be tried immediately after unzip.
+    # Both are built to net10.0 and only reference AzMud.PluginApi, which the app bundles into azMUD.exe.
+    $samplePlugins = @(
+        (Join-Path $root 'samples/PyPlugin/bin/Release/net10.0/py.dll'),
+        (Join-Path $root 'samples/QqPlugin/bin/Release/net10.0/qq.dll')
+    )
+    foreach ($plugin in $samplePlugins) {
+        if (Test-Path -LiteralPath $plugin -PathType Leaf) {
+            Copy-Item -Force -LiteralPath $plugin -Destination $pluginsTarget
+            Write-Host "  sample plugin OK: plugins/$(Split-Path -Leaf $plugin)"
+            # Each plugin reads a same-named JSON file next to its DLL; ship the default template too.
+            $config = [System.IO.Path]::ChangeExtension($plugin, '.json')
+            if (Test-Path -LiteralPath $config -PathType Leaf) {
+                Copy-Item -Force -LiteralPath $config -Destination $pluginsTarget
+                Write-Host "  plugin config OK: plugins/$(Split-Path -Leaf $config)"
+            }
+        } else {
+            Write-Host "  sample plugin skipped (not built: $plugin)"
+        }
+    }
+    Write-Host "  plugin SDK OK: sdk/AzMud.PluginApi.dll, plugins/"
 
     # Ship the shared Lua scripts. A fresh install keeps its data in the application folder, so this lands at
     # <install>/data/common and is visible to every session's Lua engine from the first launch.

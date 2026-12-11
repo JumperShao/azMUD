@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>qq</AssemblyName>
+    <RootNamespace>AzMud.Samples.QqPlugin</RootNamespace>
+    <!-- Build with: dotnet build -c Release, then copy bin/Release/net10.0/qq.dll to azMUD/plugins/ -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AzMud.PluginApi\AzMud.PluginApi.csproj" />
+    <None Update="qq.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

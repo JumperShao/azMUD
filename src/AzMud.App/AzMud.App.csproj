@@ -69,6 +69,20 @@
     <PackageReference Include="WeCantSpell.Hunspell" Version="7.0.1" />
   </ItemGroup>
 
+  <!--
+    Root the framework assemblies that externally compiled plugins (see docs/guide/csharp-plugins.md) reference in
+    their metadata. Without this, full trimming removes them from the bundle and GetExportedTypes() on a plugin DLL
+    fails with FileNotFoundException('System.Runtime, Version=10.0.0.0') because the default load context cannot
+    resolve that strong-named reference any more. Rooting keeps them loadable at the cost of a little size.
+  -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="System.Runtime" />
+    <TrimmerRootAssembly Include="System.Private.CoreLib" />
+    <TrimmerRootAssembly Include="System.Collections" />
+    <TrimmerRootAssembly Include="System.Linq" />
+    <TrimmerRootAssembly Include="System.Diagnostics.Process" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\AzMud.Core\AzMud.Core.csproj" />
     <ProjectReference Include="..\AzMud.Client\AzMud.Client.csproj" />

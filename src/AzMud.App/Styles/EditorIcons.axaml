@@ -67,6 +67,12 @@
   <!-- Move down: an arrow down. -->
   <StreamGeometry x:Key="EditorIconMoveDown">F1 M12,21 L4.4,13 L19.6,13 Z M10.6,3 L13.4,3 L13.4,13.6 L10.6,13.6 Z</StreamGeometry>
 
+  <!-- Expand all: two chevrons pointing apart (up and down). -->
+  <StreamGeometry x:Key="EditorIconExpandAll">F1 M4.6,9.4 L6.4,11.2 L12,5.6 L17.6,11.2 L19.4,9.4 L12,2 Z M4.6,14.6 L6.4,12.8 L12,18.4 L17.6,12.8 L19.4,14.6 L12,22 Z</StreamGeometry>
+
+  <!-- Collapse all: two chevrons pointing together (towards the middle). -->
+  <StreamGeometry x:Key="EditorIconCollapseAll">F1 M4.6,4.4 L6.4,3 L12,7.3 L17.6,3 L19.4,4.4 L12,10 Z M4.6,20.4 L6.4,22.2 L12,16.6 L17.6,22.2 L19.4,20.4 L12,13 Z</StreamGeometry>
+
   <!-- Find Previous, Find Next (the search box): chevrons up and down. -->
   <StreamGeometry x:Key="EditorIconFindPrevious">F1 M4.6,15.4 L12,8 L19.4,15.4 L17.6,17.2 L12,11.6 L6.4,17.2 Z</StreamGeometry>
   <StreamGeometry x:Key="EditorIconFindNext">F1 M4.6,8.6 L6.4,6.8 L12,12.4 L17.6,6.8 L19.4,8.6 L12,16 Z</StreamGeometry>

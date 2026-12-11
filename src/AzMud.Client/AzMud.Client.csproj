@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AzMud.Core\AzMud.Core.csproj" />
+    <ProjectReference Include="..\AzMud.PluginApi\AzMud.PluginApi.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

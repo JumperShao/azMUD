@@ -7,10 +7,12 @@ using AzMud.App.Views;
 using AzMud.Core.Model;
 using AzMud.Core.Text;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Controls.Shapes;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using Button = AzMud.Core.Model.Button;
@@ -221,6 +223,28 @@ public class StatusBarTests
         h.ViewModel.Prefs.Set("StatusBackColor", tab.Session!.Profile, "#000080");
         Assert.Equal(Color.Parse("#FFFF00"), ((ISolidColorBrush)tab.StatusStrip.Window.Foreground!).Color);
         Assert.Equal(Color.Parse("#000080"), ((ISolidColorBrush)tab.StatusStrip.Window.Background!).Color);
+    }
+
+    [AvaloniaFact]
+    public async Task StatusBar_ShowsOnlyTheDotForConnection_AndNoNawsSize()
+    {
+        await using var h = TransportHarness.Create();
+        var tab = await h.ConnectAsync("Timers");
+        tab.TerminalColumns = 171;
+        tab.TerminalRows = 35;
+        var window = new MainWindow { DataContext = h.ViewModel, Width = 900, Height = 500 };
+        window.Show();
+        Ui.Drain();
+
+        var bar = Assert.Single(window.GetVisualDescendants().OfType<SessionStatusBar>());
+        // The connection is just the coloured dot, with its text on the tooltip (no layout space).
+        var dot = Assert.Single(bar.GetVisualDescendants().OfType<Ellipse>(), e => e.Classes.Contains("connection"));
+        Assert.True(dot.IsEffectivelyVisible);
+        var visible = bar.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "").ToList();
+        Assert.DoesNotContain(tab.ConnectionText, visible);
+        Assert.DoesNotContain("171×35", visible); // the NAWS size is no longer shown
+        Assert.Contains(tab.StatusText, visible); // the middle is still the status-information area
+        window.Close();
     }
 
     [AvaloniaFact]

@@ -5,6 +5,7 @@ using AzMud.Client.Logging;
 using AzMud.Client.Mcp;
 using AzMud.Client.Mxp;
 using AzMud.Client.Net;
+using AzMud.Client.Plugins;
 using AzMud.Client.Telnet;
 using AzMud.Client.Threading;
 using AzMud.Client.Triggers;
@@ -46,6 +47,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
     private readonly Func<ITransport> _transportFactory;
     private readonly bool _defaultTransport;
     private readonly Dictionary<ScriptLanguage, IScriptEngine> _engines = new();
+    private readonly PluginHost _pluginHost;
     private readonly Dictionary<string, MsdpValue> _msdp = new(StringComparer.OrdinalIgnoreCase);
     private readonly AnsiParser _parser;
     private readonly List<StyledLine?> _deferredPromptEchoes = new();
@@ -106,6 +108,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         if (_dispatcher is ScriptThreadDispatcher std && _ownsDispatcher)
             std.UnhandledException += (_, ex) => Error($"Unhandled exception: {ex.Message}");
         _time = timeProvider ?? TimeProvider.System;
+        _pluginHost = new PluginHost(this);
         // The default transport reads the options at each attempt, so a changed timeout or proxy applies from the next connect.
         _defaultTransport = transportFactory is null;
         _transportFactory = transportFactory ?? (() => new TcpTransport { ConnectTimeout = Options.ConnectTimeout, Proxy = Options.Proxy });
@@ -1681,6 +1684,11 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
             RunScript(enabled ? cls.OnEnableScript : cls.OnDisableScript, cls.ScriptLanguage, new ScriptContext { Source = cls });
     }
 
+    // ================================================================== external C# plugins
+
+    /// <summary>The session's external C# plugin host (see <c>#CSLOAD</c> and <c>%cs()</c>).</summary>
+    public IPluginHost PluginHost => _pluginHost;
+
     // ================================================================== scheduling
 
     public IDisposable Schedule(TimeSpan delay, Action action)
@@ -1757,6 +1765,7 @@ public sealed partial class ClientSession : IClientHost, IAsyncDisposable
         if (connection is not null) await connection.DisposeAsync().ConfigureAwait(false);
         void Cleanup()
         {
+            _pluginHost.UnloadAll();
             CancelPromptTimer();
             Alarms.Stop();
             Triggers.ResetAll();

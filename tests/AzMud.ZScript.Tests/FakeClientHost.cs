@@ -31,6 +31,11 @@ public sealed class FakeClientHost : IClientHost, ITriggerControl, IAlarmControl
 
     public bool IsConnected { get; set; } = true;
 
+    /// <summary>Plug a test plugin host in to exercise <c>%cs()</c> without loading a real DLL.</summary>
+    public IPluginHost? PluginHostOverride { get; set; }
+
+    IPluginHost? IClientHost.PluginHost => PluginHostOverride;
+
     public TimeSpan Now { get; private set; }
 
     public List<string> Sent { get; } = new();

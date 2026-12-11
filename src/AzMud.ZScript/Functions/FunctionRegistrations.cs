@@ -17,6 +17,7 @@ internal static partial class FunctionRegistrations
         RegisterDialogs();
         RegisterUi();
         RegisterDatabase();
+        RegisterPlugins();
     }
 
     private static FunctionInfo F(string name, FunctionHandler handler, string? note = null)

@@ -920,6 +920,170 @@ public sealed class TriggerConditionViewModel(TriggerNodeViewModel owner, int in
     }
 }
 
+/// <summary>The shape of one node of a variable's value: a leaf holds text, a record or list holds children.</summary>
+public enum VariableValueKind
+{
+    Leaf,
+    Record,
+    List,
+}
+
+/// <summary>
+/// A node in a variable's value tree. A database record's children are key/value nodes; a string list's children are
+/// items. Values that themselves look like records or lists (cMUD's <c>{a|b}</c> and <c>k=v|…</c>) become branches, so
+/// the editor can show and rename each level. Every edit writes the whole value back through the owning variable node.
+/// </summary>
+public sealed partial class VariableValueNodeViewModel : ViewModelBase
+{
+    private readonly VariableNodeViewModel _owner;
+    private readonly VariableValueKind _kind;
+    private string _key;
+    private string _text;
+
+    public VariableValueNodeViewModel(VariableNodeViewModel owner, VariableValueKind kind, string key, string text,
+        VariableValueNodeViewModel? parent = null)
+    {
+        _owner = owner;
+        _kind = kind;
+        _key = key;
+        _text = text;
+        Parent = parent;
+        Rebuild();
+    }
+
+    public ObservableCollection<VariableValueNodeViewModel> Children { get; } = [];
+
+    private bool _isExpanded;
+
+    /// <summary>Bound to TreeViewItem.IsExpanded so the expand/collapse buttons can drive the tree.</summary>
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set => SetProperty(ref _isExpanded, value);
+    }
+
+    /// <summary>The containing record or list (null for the root node).</summary>
+    public VariableValueNodeViewModel? Parent { get; }
+
+    /// <summary>The node's position among its siblings (0 based).</summary>
+    public int Index { get; internal set; }
+
+    public VariableValueKind Kind => _kind;
+
+    public bool IsBranch => _kind != VariableValueKind.Leaf;
+
+    /// <summary>Only a child of a record has a name that can be renamed; list items are unnamed.</summary>
+    public bool CanRename => Parent?.Kind == VariableValueKind.Record;
+
+    public string Key
+    {
+        get => _key;
+        set
+        {
+            if (_key == value) return;
+            _key = value ?? "";
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(Label));
+            _owner.NodeEdited();
+        }
+    }
+
+    /// <summary>The raw text of a leaf. On a branch <see cref="Children"/> is the source of truth.</summary>
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            if (_text == value) return;
+            _text = value ?? "";
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(Label));
+            _owner.NodeEdited();
+        }
+    }
+
+    public string Label => CanRename
+        ? (_key.Length > 0 ? _key : "(unnamed key)")
+        : _kind switch
+        {
+            VariableValueKind.Record => $"record ({Children.Count})",
+            VariableValueKind.List => $"list ({Children.Count})",
+            _ => _text.Length > 0 ? _text : "(empty)",
+        };
+
+    public string Summary => _kind switch
+    {
+        VariableValueKind.Record => $"Record: {Children.Count} key{(Children.Count == 1 ? "" : "s")}",
+        VariableValueKind.List => $"List: {Children.Count} item{(Children.Count == 1 ? "" : "s")}",
+        _ => _text,
+    };
+
+    /// <summary>Re-reads the children after the value changed outside this node.</summary>
+    internal void Rebuild()
+    {
+        Children.Clear();
+        if (_kind == VariableValueKind.Record)
+        {
+            var i = 0;
+            foreach (var (key, value) in AzMud.ZScript.Runtime.ZFormat.ParseRecord(_text))
+            {
+                var text = value.AsString();
+                Children.Add(new VariableValueNodeViewModel(_owner, Detect(text), key, text, this) { Index = i++ });
+            }
+        }
+        else if (_kind == VariableValueKind.List)
+        {
+            var i = 0;
+            foreach (var item in AzMud.ZScript.Runtime.ZFormat.ParseList(_text))
+            {
+                var text = item.AsString();
+                Children.Add(new VariableValueNodeViewModel(_owner, Detect(text), "", text, this) { Index = i++ });
+            }
+        }
+        Renumber();
+        OnPropertyChanged(nameof(Label));
+        OnPropertyChanged(nameof(Summary));
+    }
+
+    /// <summary>A value that holds a record/list becomes a branch; braces and quotes are unwrapped first.</summary>
+    private static VariableValueKind Detect(string text)
+    {
+        var inner = AzMud.ZScript.Runtime.ZFormat.UnquoteItem(text);
+        if (!ReferenceEquals(inner, text) && inner.Length > 0) text = inner;
+        if (AzMud.ZScript.Runtime.ZFormat.LooksLikeRecord(text)) return VariableValueKind.Record;
+        if (AzMud.ZScript.Runtime.ZFormat.SplitItems(text).Count > 1) return VariableValueKind.List;
+        return VariableValueKind.Leaf;
+    }
+
+    /// <summary>Renumber the siblings after an add, delete or move.</summary>
+    internal void Renumber()
+    {
+        for (var i = 0; i < Children.Count; i++) Children[i].Index = i;
+        OnPropertyChanged(nameof(Summary));
+    }
+
+    /// <summary>The node's value in cMUD's text format, braces marking nested collections.</summary>
+    internal string Serialize()
+    {
+        if (!IsBranch) return _text;
+        var parts = Children.Select(child => _kind == VariableValueKind.Record
+            ? $"{EncodeKey(child.Key)}={EncodeValue(child.Serialize(), child.IsBranch)}"
+            : EncodeValue(child.Serialize(), child.IsBranch));
+        return string.Join("|", parts);
+    }
+
+    private static string EncodeKey(string key) =>
+        key.IndexOfAny(['=', '|', '{', '}', '"']) >= 0 ? Quote(key) : key;
+
+    private static string EncodeValue(string text, bool branch)
+    {
+        if (branch) return "{" + text + "}";
+        return text.Contains('|') || text.StartsWith('"') ? Quote(text) : text;
+    }
+
+    private static string Quote(string text) => "\"" + text.Replace("\"", "\"\"") + "\"";
+}
+
 /// <summary>
 /// A row of the variable editor's table (cMUD's string list and database record editors): an item of a string list, or
 /// a key and its value. The last row is blank: typing into it adds a row (<see cref="IsNew"/>).
@@ -988,6 +1152,9 @@ public sealed partial class VariableNodeViewModel(Variable model, SettingsEditor
     private bool _writingRows;
     private bool _showAsText;
     private VariableRowViewModel? _selectedRow;
+    private VariableValueNodeViewModel? _treeRoot;
+    private VariableValueNodeViewModel? _selectedNode;
+    private bool _writingTree;
 
     private Variable M => (Variable)Current;
 
@@ -1030,7 +1197,11 @@ public sealed partial class VariableNodeViewModel(Variable model, SettingsEditor
             OnPropertyChanged();
             OnPropertyChanged(nameof(ShowTable));
             OnPropertyChanged(nameof(ShowText));
-            if (!value) RebuildRows();
+            if (!value)
+            {
+                RebuildRows();
+                RebuildTree();
+            }
         }
     }
 
@@ -1062,6 +1233,212 @@ public sealed partial class VariableNodeViewModel(Variable model, SettingsEditor
             var count = Rows.Count(r => !r.IsNew);
             return IsRecord ? $"{count} key{(count == 1 ? "" : "s")}" : $"{count} item{(count == 1 ? "" : "s")}";
         }
+    }
+
+    // ------------------------------------------------------------------ value tree
+
+    /// <summary>The root of the value tree. A table variable (record or list) is shown as a tree.</summary>
+    public VariableValueNodeViewModel TreeRoot
+    {
+        get
+        {
+            if (_treeRoot is null) RebuildTree();
+            return _treeRoot!;
+        }
+    }
+
+    /// <summary>The tree node whose name/value the right-most editor shows.</summary>
+    public VariableValueNodeViewModel? SelectedNode
+    {
+        get => _selectedNode;
+        set
+        {
+            if (!SetProperty(ref _selectedNode, value)) return;
+            NotifyNodeCommands();
+            OnPropertyChanged(nameof(NodeName));
+            OnPropertyChanged(nameof(NodeValue));
+            OnPropertyChanged(nameof(NodeSummary));
+            OnPropertyChanged(nameof(CanRenameNode));
+            OnPropertyChanged(nameof(CanEditNodeValue));
+            OnPropertyChanged(nameof(ShowNodeValue));
+            OnPropertyChanged(nameof(ShowNodeSummary));
+        }
+    }
+
+    public string NodeName
+    {
+        get => SelectedNode?.Key ?? "";
+        set
+        {
+            if (SelectedNode is null || SelectedNode.Key == value) return;
+            SelectedNode.Key = value ?? "";
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(NodeSummary));
+        }
+    }
+
+    public string NodeValue
+    {
+        get => SelectedNode?.Text ?? "";
+        set
+        {
+            if (SelectedNode is null || SelectedNode.Text == value) return;
+            SelectedNode.Text = value ?? "";
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(NodeSummary));
+        }
+    }
+
+    public string NodeSummary => SelectedNode?.Summary ?? "Select a node to edit it.";
+
+    public bool CanRenameNode => SelectedNode?.CanRename == true;
+
+    public bool CanEditNodeValue => SelectedNode is { IsBranch: false };
+
+    public bool ShowNodeValue => SelectedNode is not null && CanEditNodeValue;
+
+    public bool ShowNodeSummary => SelectedNode is not null && !CanEditNodeValue;
+
+    /// <summary>Re-reads the value tree after the value changed outside the tree (text, type, XML, Undo).</summary>
+    internal void RebuildTree()
+    {
+        if (_writingTree) return;
+        var kind = M.Type == VariableType.Record ? VariableValueKind.Record
+            : M.Type == VariableType.StringList ? VariableValueKind.List
+            : VariableValueKind.Leaf;
+        _treeRoot = new VariableValueNodeViewModel(this, kind, M.Name, M.Value);
+        _selectedNode = null;
+        OnPropertyChanged(nameof(TreeRoot));
+        OnPropertyChanged(nameof(SelectedNode));
+        OnPropertyChanged(nameof(NodeName));
+        OnPropertyChanged(nameof(NodeValue));
+        OnPropertyChanged(nameof(NodeSummary));
+        OnPropertyChanged(nameof(CanRenameNode));
+        OnPropertyChanged(nameof(CanEditNodeValue));
+        OnPropertyChanged(nameof(ShowNodeValue));
+        OnPropertyChanged(nameof(ShowNodeSummary));
+        NotifyNodeCommands();
+    }
+
+    /// <summary>A node was edited: the whole value is written back from the tree.</summary>
+    internal void NodeEdited() => WriteTree();
+
+    private void WriteTree()
+    {
+        if (_treeRoot is null) return;
+        _writingTree = true;
+        try
+        {
+            Set<Variable, string>(m => m.Value, (m, v) => m.Value = v, _treeRoot.Serialize(), "Value");
+        }
+        finally { _writingTree = false; }
+        NotifyNodeCommands();
+    }
+
+    private void NodeCommand(Action change)
+    {
+        Owner.EndTyping();
+        change();
+        WriteTree();
+        Owner.EndTyping();
+    }
+
+    /// <summary>+ : a key in a record, an item in a list; on a leaf it adds beside it in its parent.</summary>
+    [RelayCommand]
+    private void AddNode()
+    {
+        var parent = SelectedNode switch
+        {
+            null => TreeRoot,
+            { IsBranch: true } branch => branch,
+            { Parent: not null } leaf => leaf.Parent!,
+            _ => TreeRoot,
+        };
+        if (!parent.IsBranch) return;
+        VariableValueNodeViewModel node;
+        if (parent.Kind == VariableValueKind.Record)
+        {
+            var taken = parent.Children.Select(c => c.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var name = "new key";
+            for (var i = 2; taken.Contains(name); i++) name = $"new key {i}";
+            node = new VariableValueNodeViewModel(this, VariableValueKind.Leaf, name, "", parent);
+        }
+        else node = new VariableValueNodeViewModel(this, VariableValueKind.Leaf, "", "", parent);
+        NodeCommand(() =>
+        {
+            parent.Children.Add(node);
+            parent.Renumber();
+        });
+        SelectedNode = node;
+    }
+
+    private bool CanDeleteNode() => SelectedNode?.Parent is not null;
+
+    /// <summary>− : the selected node and its subtree.</summary>
+    [RelayCommand(CanExecute = nameof(CanDeleteNode))]
+    private void DeleteNode()
+    {
+        if (SelectedNode is not { Parent: not null } node) return;
+        var parent = node.Parent!;
+        var next = node.Index + 1 < parent.Children.Count ? parent.Children[node.Index + 1]
+            : node.Index > 0 ? parent.Children[node.Index - 1] : parent;
+        NodeCommand(() =>
+        {
+            parent.Children.Remove(node);
+            parent.Renumber();
+        });
+        SelectedNode = next;
+    }
+
+    private bool CanMoveNodeUp() => SelectedNode is { Parent: not null } node && node.Index > 0;
+
+    private bool CanMoveNodeDown() =>
+        SelectedNode is { Parent: not null } node && node.Index < node.Parent!.Children.Count - 1;
+
+    [RelayCommand(CanExecute = nameof(CanMoveNodeUp))]
+    private void MoveNodeUp() => MoveNode(-1);
+
+    [RelayCommand(CanExecute = nameof(CanMoveNodeDown))]
+    private void MoveNodeDown() => MoveNode(1);
+
+    private void MoveNode(int by)
+    {
+        if (SelectedNode is not { Parent: not null } node) return;
+        var parent = node.Parent!;
+        var to = node.Index + by;
+        if (to < 0 || to >= parent.Children.Count) return;
+        NodeCommand(() =>
+        {
+            parent.Children.Move(node.Index, to);
+            parent.Renumber();
+        });
+        SelectedNode = node;
+    }
+
+    /// <summary>Expand all branches so the whole value tree is visible.</summary>
+    [RelayCommand]
+    private void ExpandAll() => SetExpanded(true);
+
+    /// <summary>Collapse all branches so only the top-level nodes are visible.</summary>
+    [RelayCommand]
+    private void CollapseAll() => SetExpanded(false);
+
+    private void SetExpanded(bool expanded)
+    {
+        Expand(TreeRoot);
+
+        void Expand(VariableValueNodeViewModel node)
+        {
+            if (node.IsBranch) node.IsExpanded = expanded;
+            foreach (var child in node.Children) Expand(child);
+        }
+    }
+
+    private void NotifyNodeCommands()
+    {
+        DeleteNodeCommand.NotifyCanExecuteChanged();
+        MoveNodeUpCommand.NotifyCanExecuteChanged();
+        MoveNodeDownCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>Reads the rows from the value (after it changed other than through the table).</summary>
@@ -1193,15 +1570,21 @@ public sealed partial class VariableNodeViewModel(Variable model, SettingsEditor
         OnPropertyChanged(nameof(ShowText));
         OnPropertyChanged(nameof(HasTable));
         RebuildRows();
+        RebuildTree();
     }
 
     protected override void AfterContentReplaced()
     {
         base.AfterContentReplaced();
         RebuildRows();
+        RebuildTree();
     }
 
-    protected override void OnRefreshed() => RebuildRows();
+    protected override void OnRefreshed()
+    {
+        RebuildRows();
+        RebuildTree();
+    }
 
     public string? DefaultValue
     {

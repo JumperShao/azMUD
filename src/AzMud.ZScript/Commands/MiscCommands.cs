@@ -83,6 +83,50 @@ internal static partial class CommandRegistrations
             if (!c.HasValue(0) || c.Expr(0).AsBool()) c.Host.RaiseEvent("onLoad");
             return Flow.Normal;
         });
+        Reg("CSLOAD", c =>
+        {
+            if (c.Host.PluginHost is not { } plugins)
+            {
+                c.Error("this session does not support C# plugins");
+                return Flow.Normal;
+            }
+            try
+            {
+                var alias = c.HasValue(1) ? c.Text(1) : null;
+                c.Echo("[CS] " + plugins.Load(c.Text(0), alias));
+            }
+            catch (Exception ex)
+            {
+                // Trimming can strip framework exception messages, so include the type name too.
+                var detail = ex is System.Reflection.ReflectionTypeLoadException rle
+                    ? string.Join("; ", rle.LoaderExceptions.Select(e => e?.Message).Where(m => !string.IsNullOrEmpty(m)))
+                    : ex.Message;
+                c.Error($"cannot load plugin: {ex.GetType().Name}: {detail}");
+            }
+            return Flow.Normal;
+        });
+        Reg("CSUNLOAD", c =>
+        {
+            if (c.Host.PluginHost is not { } plugins)
+            {
+                c.Error("this session does not support C# plugins");
+                return Flow.Normal;
+            }
+            if (!plugins.Unload(c.Text(0))) c.Error($"plugin '{c.Text(0)}' is not loaded");
+            else c.Echo($"[CS] unloaded '{c.Text(0)}'");
+            return Flow.Normal;
+        });
+        Reg("CSLIST", c =>
+        {
+            if (c.Host.PluginHost is not { } plugins)
+            {
+                c.Error("this session does not support C# plugins");
+                return Flow.Normal;
+            }
+            var loaded = plugins.LoadedPlugins.OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToArray();
+            c.Echo(loaded.Length == 0 ? "[CS] no plugins loaded" : "[CS] loaded: " + string.Join(", ", loaded));
+            return Flow.Normal;
+        });
         Reg("IGNORE", c =>
         {
             // #IGNORE [value]: suspends (1) or resumes (0) all trigger processing; toggles without a value.

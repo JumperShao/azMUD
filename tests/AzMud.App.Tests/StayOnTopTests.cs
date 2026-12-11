@@ -310,12 +310,14 @@ public class StayOnTopTests
         Assert.True(host.ToolChromeControlsWholeWindow);
         if (!AzMud.App.Services.PlatformInfo.IsMacOS)
         {
-            // Windows and Linux keep the system title bar.
+            // Windows and Linux: no system title bar, just a resize frame; the tool header is the title bar.
             Assert.False(host.ExtendClientAreaToDecorationsHint);
+            Assert.Equal(WindowDecorations.BorderOnly, host.WindowDecorations);
             window.Close();
             return;
         }
 
+        Assert.Equal(WindowDecorations.Full, host.WindowDecorations);
         // No separate title bar: the client area extends under it, the header is 36 high (level with the traffic lights) and leaves the traffic lights room.
         Assert.True(host.ExtendClientAreaToDecorationsHint);
         Assert.Equal(36, host.ExtendClientAreaTitleBarHeightHint);

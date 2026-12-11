@@ -68,10 +68,17 @@ public partial class SettingsEditorView : UserControl, IPackageEditorActions
         };
         AddHandler(KeyDownEvent, (_, e) => HandleKey(e), RoutingStrategies.Tunnel);
         AddHandler(TextInputEvent, OnPaneTextInput, RoutingStrategies.Tunnel);
-        // The variable editor's table: the row typed in is the one its buttons work on.
-        AddHandler(GotFocusEvent, (_, e) =>
+        // The variable editor's expand/collapse buttons: a style TwoWay binding carries a chevron click back to the
+        // view model, but a view-model change does not reliably reach the TreeViewItem container. Drive the realized
+        // containers directly so these buttons work (the commands still update the model for new/expanded nodes).
+        AddHandler(Button.ClickEvent, (_, e) =>
         {
-            if (e.Source is Control { DataContext: VariableRowViewModel row }) row.Owner.SelectedRow = row;
+            if (e.Source is not Button { Name: "VariableExpandAllButton" or "VariableCollapseAllButton" }) return;
+            var expand = ((Button)e.Source).Name == "VariableExpandAllButton";
+            var tree = this.GetVisualDescendants().OfType<TreeView>().FirstOrDefault(t => t.Name == "VariableTree");
+            if (tree is null) return;
+            foreach (var item in tree.GetVisualDescendants().OfType<TreeViewItem>())
+                item.IsExpanded = expand;
         }, RoutingStrategies.Bubble);
         // Leaving a text field ends its typing: typing into it again is an Undo step of its own.
         AddHandler(LostFocusEvent, (_, _) => ViewModel?.EndTyping(), RoutingStrategies.Bubble, handledEventsToo: true);
@@ -326,6 +333,20 @@ public partial class SettingsEditorView : UserControl, IPackageEditorActions
         vm.Selected = node;
         if (Tree.ContainerFromItem(node) is { } row) row.Focus(NavigationMethod.Directional);
         else Dispatcher.UIThread.Post(() => Tree.ContainerFromItem(node)?.Focus(NavigationMethod.Directional), DispatcherPriority.Loaded);
+    }
+
+    /// <summary>
+    /// The chevron writes <see cref="SettingNodeViewModel.IsExpanded"/> itself: its binding is OneWay because a
+    /// virtualized row's chevron is recycled onto another node when the row list refreshes, and a TwoWay binding would
+    /// carry the old checked state over, expanding folders the user had collapsed.
+    /// </summary>
+    private void OnTreeExpanderClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleButton button && button.DataContext is SettingNodeViewModel node)
+        {
+            node.IsExpanded = button.IsChecked == true;
+            e.Handled = true;
+        }
     }
 
     /// <summary>A double-click on a class's row expands or collapses it (not on its check box or expander).</summary>

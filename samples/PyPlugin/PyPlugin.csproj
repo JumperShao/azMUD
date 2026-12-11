@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>py</AssemblyName>
+    <RootNamespace>AzMud.Samples.PyPlugin</RootNamespace>
+    <!-- Build with: dotnet build -c Release, then copy bin/Release/net10.0/py.dll to azMUD/plugins/ -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AzMud.PluginApi\AzMud.PluginApi.csproj" />
+    <None Update="py.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

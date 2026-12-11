@@ -19,6 +19,9 @@
     <ProjectReference Include="..\..\src\AzMud.Client\AzMud.Client.csproj" />
     <!-- The real zScript engine, for tests of what the session does while a script runs (ScriptHoldTests). -->
     <ProjectReference Include="..\..\src\AzMud.ZScript\AzMud.ZScript.csproj" />
+    <!-- Built as a real DLL and copied next to the tests, so PluginHost loads it exactly like a user plugin. -->
+    <ProjectReference Include="..\Fixtures\AzMud.TestPlugin\AzMud.TestPlugin.csproj"
+                      ReferenceOutputAssembly="false" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

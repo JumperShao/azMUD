@@ -498,7 +498,10 @@
               <DataTemplate DataType="vm:SettingNodeViewModel">
                 <DockPanel Margin="{Binding TreeDepth, Converter={x:Static v:TreeIndentConverter.Instance}}">
                   <Panel DockPanel.Dock="Left" Width="12" Margin="12,0">
-                    <ToggleButton Theme="{StaticResource SettingsTreeChevron}" IsChecked="{Binding IsExpanded}" IsVisible="{Binding HasTreeChildren}" />
+                    <!-- OneWay + Click (not a TwoWay IsChecked): a virtualized row's chevron is recycled onto a different
+                         setting on refresh, and a TwoWay binding writes its old checked state onto that node, expanding
+                         folders the user had collapsed. The click writes IsExpanded back explicitly instead. -->
+                    <ToggleButton Theme="{StaticResource SettingsTreeChevron}" IsChecked="{Binding IsExpanded, Mode=OneWay}" Click="OnTreeExpanderClick" IsVisible="{Binding HasTreeChildren}" />
                   </Panel>
                   <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="5" Margin="2,0" Opacity="{Binding IsGreyed, Converter={x:Static v:GreyedOpacityConverter.Instance}}"
                         Background="Transparent">

@@ -37,8 +37,8 @@ namespace AzMud.App.Views;
 /// </para>
 /// On macOS the tool header is the window's title bar (the client area extends under it, the traffic lights at its left;
 /// see <c>Styles/Dock.axaml</c>): Dock's <see cref="HostWindow"/> moves the window when the header is dragged (and docks
-/// it when it is dropped on a dock target), and a double-click on the header zooms it. Windows and Linux keep the system
-/// title bar.
+/// it when it is dropped on a dock target), and a double-click on the header zooms it. On Windows and Linux there is no
+/// system title bar either: the same header moves the window and only a resize frame remains around it.
 /// </remarks>
 public class ToolHostWindow : HostWindow, IHostWindow, IRaisableWindow
 {

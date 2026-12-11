@@ -116,23 +116,27 @@
     <Setter Property="IsVisible" Value="False" />
   </Style>
 
-  <!-- Floating windows keep the platform's decorations (resizing, and on Windows and Linux the title bar with the "Map —
-       Aardwolf" title); the tool's header drags the window (Dock's HostWindow), and dropping it on a dock target docks it
-       again. -->
+  <!-- Floating windows have no system title bar: Dock's tool header is the draggable title bar (with the tool's name,
+       the Stay on Top pin, the ▾ menu and Close), and dropping it on a dock target docks it again. BorderOnly keeps a
+       resize frame; the client area stays below it so the header does not overlap the frame. -->
   <Style Selector="HostWindow:toolwindow:toolchromecontrolswindow">
-    <Setter Property="WindowDecorations" Value="Full" />
+    <Setter Property="WindowDecorations" Value="BorderOnly" />
     <Setter Property="ExtendClientAreaToDecorationsHint" Value="False" />
   </Style>
   <Style Selector="HostWindow:documentwindow:documentchromecontrolswindow">
-    <Setter Property="WindowDecorations" Value="Full" />
+    <Setter Property="WindowDecorations" Value="BorderOnly" />
     <Setter Property="ExtendClientAreaToDecorationsHint" Value="False" />
   </Style>
   <!-- macOS, as the main window's unified title bar: the client area extends under the title bar and the tool's header is
        the title bar (the traffic lights sit at its left; ToolHostWindow marks the headers along the window's top edge),
-       so a floating panel looks like the docked one lifted out. -->
+       so a floating panel looks like the docked one lifted out. The system title bar stays there to host the lights. -->
   <Style Selector="HostWindow.mac:toolwindow:toolchromecontrolswindow">
+    <Setter Property="WindowDecorations" Value="Full" />
     <Setter Property="ExtendClientAreaToDecorationsHint" Value="True" />
     <Setter Property="ExtendClientAreaTitleBarHeightHint" Value="{DynamicResource CompactTitleBarHeight}" />
+  </Style>
+  <Style Selector="HostWindow.mac:documentwindow:documentchromecontrolswindow">
+    <Setter Property="WindowDecorations" Value="Full" />
   </Style>
   <!-- macOS centres the traffic lights about 18 points down in an extended title bar: a 36-point header puts the title,
        the pane's controls, the pin and the window buttons on the same line. -->

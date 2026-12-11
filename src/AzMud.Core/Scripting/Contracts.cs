@@ -462,6 +462,15 @@ public interface IClientHost
     /// nest; the data is processed, in order, when the last one is released. The default holds nothing.
     /// </summary>
     IDisposable HoldIncomingData() => NoHold.Instance;
+
+    /// <summary>
+    /// Queues work on the session's script thread. Safe from any thread. Hosts without a script thread run the
+    /// action inline; plugins use this to hand data back from their own background threads.
+    /// </summary>
+    void Post(Action action) => action();
+
+    /// <summary>The external C# plugin host of this session, if the host supports plugins.</summary>
+    IPluginHost? PluginHost => null;
 }
 
 /// <summary>The handle of a host that does not hold incoming data (<see cref="IClientHost.HoldIncomingData"/>).</summary>
